@@ -6,14 +6,13 @@ import { isDeepStrictEqual } from "node:util";
 import ts from "@typescript/typescript6";
 import { TlaConfigError } from "../../tla-ts/src/errors";
 import { fileSystem } from "../../tla-ts/src/file-system";
-import { INPUT_SIZES, type PerformanceStudy } from "../performance/model";
-import { verifyWorkModel } from "../performance/proof";
-import { PERFORMANCE_STUDIES } from "../performance/studies";
+import { INPUTS, MEASURED_STUDIES, type MeasuredStudy } from "../measurements/model";
+import { verifyStudy } from "../measurements/proof";
 import { fetchNpmRepository, getNpmRepositories } from "./npm-corpus";
 
 interface Workload {
   run: (size: number) => unknown;
-  controls?: () => unknown;
+  controls: () => unknown;
 }
 
 type LoadWorkload = (
@@ -21,10 +20,12 @@ type LoadWorkload = (
   tallyItems: <Values extends ArrayLike<unknown>>(values: Values) => Values,
 ) => Workload;
 
-const measureWork = async (directory: string, study: PerformanceStudy, id: string) => {
+const measure = async (directory: string, study: MeasuredStudy, id: string) => {
   if (study.name === "jstat")
-    execFileSync("make", ["jstat.js"], { cwd: join(directory, "package") });
-  const source = execFileSync("bun", ["build", "workload.ts", "--target=node", "--format=cjs"], {
+    execFileSync("make", ["-B", "jstat.js"], { cwd: join(directory, "package") });
+  const flags = ["build", "workload.ts", "--target=node", "--format=cjs"];
+  if (study.name === "valtio") flags.push("--define", "import.meta.env={}");
+  const source = execFileSync("bun", flags, {
     cwd: directory,
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
@@ -56,24 +57,26 @@ const measureWork = async (directory: string, study: PerformanceStudy, id: strin
       return values;
     },
   );
-  const counts: number[] = [];
+  const readings: unknown[] = [];
   const results: unknown[] = [];
-  for (const size of INPUT_SIZES) {
+  for (const input of INPUTS[study.kind]) {
     count = 0;
-    results.push(await workload.run(size));
-    counts.push(count);
+    const output = await workload.run(input);
+    if (study.kind === "performance") results.push(output);
+    readings.push(study.kind === "performance" ? count : output);
   }
-  results.push(await workload.controls?.());
-  return { results, counts };
+  results.push(await workload.controls());
+  return { results, readings };
 };
 
 const runVersion = async (
   directory: string,
-  study: PerformanceStudy,
+  study: MeasuredStudy,
   version: "original" | "proposed",
   matched: Set<number>,
 ) => {
-  const clean = await measureWork(directory, study, version);
+  const clean = await measure(directory, study, version);
+  if (study.kind === "correctness") return clean;
   const sources = new Map<string, string>();
   for (const [index, probe] of study.probes.entries()) {
     const path =
@@ -89,41 +92,43 @@ const runVersion = async (
       source.replaceAll(probe[0], () => probe[1]),
     );
   }
-  const counted = await measureWork(directory, study, `${version}-counted`);
+  const counted = await measure(directory, study, `${version}-counted`);
   for (const [path, source] of sources) fileSystem.writeFileSync(path, source);
   if (!isDeepStrictEqual(clean.results, counted.results))
     throw new TlaConfigError(`Instrumentation changed ${study.slug} on ${version}`);
   return counted;
 };
 
-const checkStudy = async (directory: string, study: PerformanceStudy) => {
+const checkStudy = async (directory: string, study: MeasuredStudy) => {
   const matched = new Set<number>();
-  fileSystem.writeFileSync(
-    join(directory, "workload.ts"),
-    `${study.example}\n${study.controls ?? ""}\n`,
-  );
+  fileSystem.writeFileSync(join(directory, "workload.ts"), `${study.example}\n${study.controls}\n`);
   const original = await runVersion(directory, study, "original", matched);
   const patch = { cwd: join(directory, "package"), input: study.patch };
-  execFileSync("git", ["apply", "-"], patch);
+  execFileSync("git", ["apply", "--whitespace=error", "-"], patch);
   const proposed = await runVersion(directory, study, "proposed", matched);
   execFileSync("git", ["apply", "--reverse", "-"], patch);
-  if (matched.size !== study.probes.length)
+  if (study.kind === "performance" && matched.size !== study.probes.length)
     throw new TlaConfigError(`An operation counter did not match ${study.slug}`);
   if (!isDeepStrictEqual(original.results, proposed.results))
-    throw new TlaConfigError(`The proposed patch changed the result of ${study.slug}`);
+    throw new TlaConfigError(
+      `The proposed patch changed a result that should match for ${study.slug}`,
+    );
   for (const [index, sample] of study.samples.entries()) {
-    if (original.counts[index] !== sample[0] || proposed.counts[index] !== sample[1])
+    if (original.readings[index] !== sample[0] || proposed.readings[index] !== sample[1])
       throw new TlaConfigError(
-        `${study.slug} at size ${INPUT_SIZES[index]} measured ${original.counts[index]} and ${proposed.counts[index]} ${study.unit}. Expected ${sample[0]} and ${sample[1]}.`,
+        `${study.slug} at n = ${INPUTS[study.kind][index]} measured ${original.readings[index]} and ${proposed.readings[index]} ${study.unit}. Expected ${sample[0]} and ${sample[1]}.`,
       );
   }
-  await verifyWorkModel(study);
+  await verifyStudy(study);
 };
 
-const slugs = new Set(process.argv.slice(2));
-const studies = PERFORMANCE_STUDIES.filter((study) => slugs.size === 0 || slugs.has(study.slug));
-if (slugs.size > 0 && studies.length !== slugs.size)
-  throw new TlaConfigError("Usage: check:performance [study-slug ...]");
+const category = process.argv[2];
+const slugs = new Set(process.argv.slice(3));
+const studies = MEASURED_STUDIES.filter(
+  (study) => study.kind === category && (slugs.size === 0 || slugs.has(study.slug)),
+);
+if (studies.length === 0 || (slugs.size > 0 && studies.length !== slugs.size))
+  throw new TlaConfigError(`Usage: check:${category} [study-slug ...]`);
 
 process.env.TZ = "UTC";
 const repositories = [
@@ -132,7 +137,25 @@ const repositories = [
 ];
 const dependencies = new Map([
   ["@reduxjs/toolkit", ["immer@11.2.14", "redux@5.0.1"]],
+  ["@tanstack/table-core", ["@tanstack/store@0.11.2"]],
+  ["color", ["color-convert@3.1.3", "color-string@2.1.3"]],
+  ["color-convert", ["color-name@2.0.0"]],
   ["d3-array", ["internmap@2.0.3"]],
+  ["d3-force", ["d3-dispatch@3.0.1", "d3-quadtree@3.0.2", "d3-timer@3.0.2"]],
+  ["d3-geo", ["d3-array@3.2.5"]],
+  [
+    "d3-scale",
+    [
+      "d3-array@3.2.5",
+      "d3-format@3.1.3",
+      "d3-interpolate@3.0.2",
+      "d3-time@3.1.1",
+      "d3-time-format@4.1.1",
+    ],
+  ],
+  ["d3-shape", ["d3-path@3.1.1"]],
+  ["d3-time", ["d3-array@3.2.5"]],
+  ["d3-time-format", ["d3-time@3.1.1"]],
   [
     "mathjs",
     [
@@ -149,12 +172,22 @@ const dependencies = new Map([
   ["ml-matrix", ["ml-array-rescale@2.0.0", "is-any-array@3.0.0"]],
   ["mnemonist", ["obliterator@2.0.5"]],
   ["rxjs", ["tslib@2.9.1"]],
+  ["valtio", ["proxy-compare@3.0.1"]],
+]);
+const extraFiles = new Map([
+  ["chroma-js", ["index.js"]],
+  ["d3-force", ["test/collide-test.js"]],
+  ["d3-geo", ["test/length-test.js"]],
+  ["d3-time-format", ["locale/cs-CZ.json"]],
+  ["jstat", ["Makefile"]],
+  ["mnemonist", ["*.js"]],
+  ["semver", ["classes", "internal", "functions"]],
 ]);
 for (const [name, group] of Map.groupBy(studies, (study) => study.name)) {
   const pin = repositories.find((repository) => repository.packages.includes(name));
   if (!pin) throw new TlaConfigError(`Unknown npm package: ${name}`);
   if (!fileSystem.existsSync(join(pin.directory, ".git"))) await fetchNpmRepository(pin);
-  const directory = fileSystem.mkdtempSync(join(tmpdir(), "performance-"));
+  const directory = fileSystem.mkdtempSync(join(tmpdir(), "study-"));
   try {
     const packages = dependencies.get(name);
     if (packages) {
@@ -168,24 +201,21 @@ for (const [name, group] of Map.groupBy(studies, (study) => study.name)) {
     const archive = join(directory, "package.tar");
     fileSystem.mkdirSync(source);
     const roots = new Set(group.map((study) => study.file.split("/")[0]));
-    if (name === "jstat") roots.add("Makefile");
-    if (name === "chroma-js") roots.add("index.js");
-    if (name === "mnemonist") {
-      roots.add("bit-vector.js");
-      roots.add("utils");
-    }
-    if (name === "semver") {
-      roots.add("classes");
-      roots.add("internal");
-      roots.add("functions");
-    }
-    execFileSync("git", ["archive", "--output", archive, pin.commit, "package.json", ...roots], {
+    for (const file of extraFiles.get(name) ?? []) roots.add(file);
+    if (name !== "tinycolor2") roots.add("package.json");
+    execFileSync("git", ["archive", "--output", archive, pin.commit, ...roots], {
       cwd: pin.directory,
     });
     execFileSync("tar", ["-xf", archive], { cwd: source });
+    if (name === "complex.js" || name === "fraction.js") {
+      const constructor = name === "complex.js" ? "Complex" : "Fraction";
+      fileSystem.appendFileSync(join(source, "src", name), `\nexport default ${constructor};\n`);
+    }
     for (const study of group) {
       await checkStudy(directory, study);
-      console.log(`${study.slug}  ${pin.commit}  ${study.file}:${study.line}  LessWork proved`);
+      console.log(
+        `${study.slug}  ${pin.commit}  ${study.file}:${study.line}  ${study.kind === "performance" ? "LessWork" : "Correct"} proved`,
+      );
     }
   } finally {
     fileSystem.rmSync(directory, { recursive: true, force: true });

@@ -347,9 +347,7 @@ const getBugListing = (
   const hunks = getPatchFiles(patch).flatMap((file) => file.hunks);
   return {
     ...bug,
-    category: NPM_BUGS.get(bug.slug)?.proof
-      ? "performance"
-      : (BUG_CATEGORIES.get(bug.slug) ?? "correctness"),
+    category: NPM_BUGS.get(bug.slug)?.category ?? BUG_CATEGORIES.get(bug.slug) ?? "correctness",
     downloads: bug.downloads ?? 0,
     stars: bug.stars ?? 0,
     title: chapter.title,

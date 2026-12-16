@@ -2,6 +2,7 @@ import type { PerformanceStudy } from "./model";
 
 export const PERFORMANCE_STUDIES: PerformanceStudy[] = [
   {
+    kind: "performance",
     name: "async",
     project: "Async",
     slug: "async-dependency-edges",
@@ -110,6 +111,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "async",
     project: "Async",
     slug: "async-heap-miss",
@@ -188,6 +190,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "big.js",
     project: "big.js",
     slug: "big-js-cancellation",
@@ -258,6 +261,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "big.js",
     project: "big.js",
     slug: "big-js-scale-digits",
@@ -316,6 +320,7 @@ export const run = (n: number) => new Big("1".repeat(n)).times("1000").toString(
 `,
   },
   {
+    kind: "performance",
     name: "chart.js",
     project: "Chart.js",
     slug: "chart-js-empty-viewport",
@@ -386,6 +391,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "chroma-js",
     project: "Chroma.js",
     slug: "chroma-js-equal-limits",
@@ -463,6 +469,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "chroma-js",
     project: "Chroma.js",
     slug: "chroma-js-lab-weights",
@@ -539,6 +546,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "chroma-js",
     project: "Chroma.js",
     slug: "chroma-js-oklab-columns",
@@ -598,6 +606,7 @@ export const run = (n: number) => Array.from({ length: n }, (_, index) =>
 `,
   },
   {
+    kind: "performance",
     name: "chroma-js",
     project: "Chroma.js",
     slug: "chroma-js-pascal-rows",
@@ -676,6 +685,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "chroma-js",
     project: "Chroma.js",
     slug: "chroma-js-unit-weights",
@@ -758,6 +768,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "d3-array",
     project: "d3-array",
     slug: "d3-array-cross-tuples",
@@ -831,6 +842,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "d3-array",
     project: "d3-array",
     slug: "d3-array-endpoint-buffer",
@@ -893,6 +905,7 @@ export const run = (n: number) => quantile(Array.from({ length: n }, (_, index) 
 `,
   },
   {
+    kind: "performance",
     name: "d3-array",
     project: "d3-array",
     slug: "d3-array-finished-iterator",
@@ -960,6 +973,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "d3-hierarchy",
     project: "d3-hierarchy",
     slug: "d3-hierarchy-height-walk",
@@ -1024,6 +1038,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "d3-hierarchy",
     project: "d3-hierarchy",
     slug: "d3-hierarchy-path-insert",
@@ -1095,6 +1110,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "d3-shape",
     project: "d3-shape",
     slug: "d3-shape-wiggle-deltas",
@@ -1174,6 +1190,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "date-fns",
     project: "date-fns",
     slug: "date-fns-closest-clones",
@@ -1257,6 +1274,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "date-fns",
     project: "date-fns",
     slug: "date-fns-minute-cursor",
@@ -1345,6 +1363,7 @@ export const run = (n: number) => eachMinuteOfInterval({
 `,
   },
   {
+    kind: "performance",
     name: "date-fns",
     project: "date-fns",
     slug: "date-fns-quarter-month-end",
@@ -1421,6 +1440,7 @@ export const run = (n: number) => eachQuarterOfInterval({
 `,
   },
   {
+    kind: "performance",
     name: "date-fns",
     project: "date-fns",
     slug: "date-fns-weekend-days",
@@ -1513,6 +1533,7 @@ export const run = (n: number) => eachWeekendOfInterval({
 `,
   },
   {
+    kind: "performance",
     name: "dayjs",
     project: "Day.js",
     slug: "dayjs-date-validity",
@@ -1571,6 +1592,7 @@ export const run = (n: number) => Array.from({ length: n }, (_, index) =>
 `,
   },
   {
+    kind: "performance",
     name: "dayjs",
     project: "Day.js",
     slug: "dayjs-duration-offset",
@@ -1635,6 +1657,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "decimal.js",
     project: "decimal.js",
     slug: "decimal-js-compare-coefficients",
@@ -1699,6 +1722,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "decimal.js",
     project: "decimal.js",
     slug: "decimal-js-sparse-product",
@@ -1760,6 +1784,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "effect",
     project: "Effect",
     slug: "effect-chunk-equality",
@@ -1831,6 +1856,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "effect",
     project: "Effect",
     slug: "effect-coefficient-round-trip",
@@ -1900,6 +1926,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "effect",
     project: "Effect",
     slug: "effect-concat-reducer",
@@ -1968,6 +1995,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "effect",
     project: "Effect",
     slug: "effect-division-alignment",
@@ -2042,6 +2070,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "effect",
     project: "Effect",
     slug: "effect-take-prefix",
@@ -2111,6 +2140,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "fp-ts",
     project: "fp-ts",
     slug: "fp-ts-chunks-tail",
@@ -2188,6 +2218,7 @@ export const run = (n: number) => chunksOf(1)(range(1, n));`,
 `,
   },
   {
+    kind: "performance",
     name: "immer",
     project: "Immer",
     slug: "immer-discarded-drafts",
@@ -2282,6 +2313,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "immer",
     project: "Immer",
     slug: "immer-inverse-set-order",
@@ -2394,6 +2426,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "immer",
     project: "Immer",
     slug: "immer-removed-value-clone",
@@ -2471,6 +2504,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "immutable",
     project: "Immutable.js",
     slug: "immutable-insert-first",
@@ -2533,6 +2567,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "immutable",
     project: "Immutable.js",
     slug: "immutable-subtract-array",
@@ -2606,6 +2641,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "jotai",
     project: "Jotai",
     slug: "jotai-positional-atoms",
@@ -2721,6 +2757,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "jstat",
     project: "jStat",
     slug: "jstat-absolute-deviations",
@@ -2783,6 +2820,7 @@ export const run = (n: number) => jStat.meandev(Array.from({ length: n }, (_, in
 `,
   },
   {
+    kind: "performance",
     name: "jstat",
     project: "jStat",
     slug: "jstat-cholesky-ranges",
@@ -2866,6 +2904,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "jstat",
     project: "jStat",
     slug: "jstat-matrix-views",
@@ -2947,6 +2986,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "jstat",
     project: "jStat",
     slug: "jstat-pca-symmetry",
@@ -3009,6 +3049,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "jstat",
     project: "jStat",
     slug: "jstat-regression-inverse",
@@ -3089,6 +3130,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "jstat",
     project: "jStat",
     slug: "jstat-scalar-zeros",
@@ -3175,6 +3217,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "lodash",
     project: "Lodash",
     slug: "lodash-pull-matches",
@@ -3256,6 +3299,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "lodash",
     project: "Lodash",
     slug: "lodash-sample-one",
@@ -3320,6 +3364,7 @@ export const run = (n: number) => lodash.sampleSize(Array(n).fill(8), 1);`,
 `,
   },
   {
+    kind: "performance",
     name: "lodash",
     project: "Lodash",
     slug: "lodash-xor-empty",
@@ -3379,6 +3424,7 @@ export const run = (n: number) => lodash.xor(...Array.from({ length: n }, () => 
 `,
   },
   {
+    kind: "performance",
     name: "lru-cache",
     project: "lru-cache",
     slug: "lru-cache-initial-fill",
@@ -3464,6 +3510,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "luxon",
     project: "Luxon",
     slug: "luxon-merge-prefix",
@@ -3530,6 +3577,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "luxon",
     project: "Luxon",
     slug: "luxon-xor-endpoints",
@@ -3619,6 +3667,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "mathjs",
     project: "Math.js",
     slug: "mathjs-binomial-factors",
@@ -3708,6 +3757,7 @@ diff --git a/src/function/probability/combinationsWithRep.js b/src/function/prob
 `,
   },
   {
+    kind: "performance",
     name: "mathjs",
     project: "Math.js",
     slug: "mathjs-matrix-dimensions",
@@ -3783,6 +3833,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "mathjs",
     project: "Math.js",
     slug: "mathjs-singleton-partitions",
@@ -3845,6 +3896,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "mathjs",
     project: "Math.js",
     slug: "mathjs-sorted-percentiles",
@@ -3936,6 +3988,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "ml-matrix",
     project: "ml-matrix",
     slug: "ml-matrix-diagonal-product",
@@ -4003,6 +4056,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "ml-matrix",
     project: "ml-matrix",
     slug: "ml-matrix-dot-flatten",
@@ -4072,6 +4126,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "ml-matrix",
     project: "ml-matrix",
     slug: "ml-matrix-mask-columns",
@@ -4157,6 +4212,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "ml-matrix",
     project: "ml-matrix",
     slug: "ml-matrix-nipals-score",
@@ -4219,6 +4275,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "ml-matrix",
     project: "ml-matrix",
     slug: "ml-matrix-power-square",
@@ -4275,6 +4332,7 @@ export const run = (n: number) => Matrix.ones(n, n).mpow(3).to2DArray();`,
 `,
   },
   {
+    kind: "performance",
     name: "ml-matrix",
     project: "ml-matrix",
     slug: "ml-matrix-self-correlation",
@@ -4348,6 +4406,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "mnemonist",
     project: "Mnemonist",
     slug: "mnemonist-select-bits",
@@ -4441,6 +4500,7 @@ diff --git a/bit-vector.js b/bit-vector.js
 `,
   },
   {
+    kind: "performance",
     name: "moment",
     project: "Moment.js",
     slug: "moment-era-midnight",
@@ -4564,6 +4624,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "moment",
     project: "Moment.js",
     slug: "moment-perfect-format",
@@ -4629,6 +4690,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "p-queue",
     project: "p-queue",
     slug: "p-queue-urgent-prepend",
@@ -4712,6 +4774,7 @@ export const run = async (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "radash",
     project: "Radash",
     slug: "radash-assign-copies",
@@ -4790,6 +4853,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "radash",
     project: "Radash",
     slug: "radash-merge-search",
@@ -4862,6 +4926,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "ramda",
     project: "Ramda",
     slug: "ramda-intersection-buffer",
@@ -4938,6 +5003,7 @@ export const run = (n: number) => intersection(["paid"], Array(n).fill("paid"));
 `,
   },
   {
+    kind: "performance",
     name: "ramda",
     project: "Ramda",
     slug: "ramda-partition-predicates",
@@ -5006,6 +5072,7 @@ export const run = (n: number) => partition(value => value % 2 === 0, Array.from
 `,
   },
   {
+    kind: "performance",
     name: "ramda",
     project: "Ramda",
     slug: "ramda-swap-copies",
@@ -5073,6 +5140,7 @@ export const run = (n: number) => swap(0, -1, Array.from({ length: n }, (_, inde
 `,
   },
   {
+    kind: "performance",
     name: "@reduxjs/toolkit",
     project: "Redux Toolkit",
     slug: "reduxjs-toolkit-batch-inserts",
@@ -5172,6 +5240,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "@reduxjs/toolkit",
     project: "Redux Toolkit",
     slug: "reduxjs-toolkit-rename-positions",
@@ -5270,6 +5339,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "remeda",
     project: "Remeda",
     slug: "remeda-ordered-selection",
@@ -5342,6 +5412,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "remeda",
     project: "Remeda",
     slug: "remeda-primitive-set-matching",
@@ -5417,6 +5488,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "reselect",
     project: "Reselect",
     slug: "reselect-promotion-writes",
@@ -5491,6 +5563,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "rxjs",
     project: "RxJS",
     slug: "rxjs-completed-queue",
@@ -5568,6 +5641,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "rxjs",
     project: "RxJS",
     slug: "rxjs-latest-flags",
@@ -5662,6 +5736,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "rxjs",
     project: "RxJS",
     slug: "rxjs-take-last-window",
@@ -5754,6 +5829,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "rxjs",
     project: "RxJS",
     slug: "rxjs-virtual-queue",
@@ -5838,6 +5914,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "semver",
     project: "semver",
     slug: "semver-range-setup",
@@ -5920,6 +5997,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "semver",
     project: "semver",
     slug: "semver-winning-versions",
@@ -6033,6 +6111,7 @@ diff --git a/ranges/min-satisfying.js b/ranges/min-satisfying.js
 `,
   },
   {
+    kind: "performance",
     name: "simple-statistics",
     project: "Simple Statistics",
     slug: "simple-statistics-exact-centroid",
@@ -6092,6 +6171,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "simple-statistics",
     project: "Simple Statistics",
     slug: "simple-statistics-rank-pairs",
@@ -6166,6 +6246,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "simple-statistics",
     project: "Simple Statistics",
     slug: "simple-statistics-rank-sort",
@@ -6241,6 +6322,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "simple-statistics",
     project: "Simple Statistics",
     slug: "simple-statistics-t-test-mean",
@@ -6307,6 +6389,7 @@ export const run = (n: number) => tTest(Array.from({ length: n }, (_, index) => 
 `,
   },
   {
+    kind: "performance",
     name: "simple-statistics",
     project: "Simple Statistics",
     slug: "simple-statistics-weighted-thresholds",
@@ -6390,6 +6473,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "@tanstack/query-core",
     project: "TanStack Query",
     slug: "tanstack-query-core-bounded-pages",
@@ -6454,6 +6538,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "@tanstack/query-core",
     project: "TanStack Query",
     slug: "tanstack-query-core-exact-hash",
@@ -6547,6 +6632,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "@tanstack/table-core",
     project: "TanStack Table",
     slug: "tanstack-table-core-merged-expansion",
@@ -6641,6 +6727,7 @@ export const controls = () => [
 `,
   },
   {
+    kind: "performance",
     name: "@tanstack/table-core",
     project: "TanStack Table",
     slug: "tanstack-table-core-row-fragments",
@@ -6723,6 +6810,7 @@ export const controls = () => [[], [row(0, 3, 2)], [row(0, 3, 2), row(4, 9, 2)],
 `,
   },
   {
+    kind: "performance",
     name: "@tanstack/virtual-core",
     project: "TanStack Virtual",
     slug: "tanstack-virtual-core-lane-completion",
@@ -6800,6 +6888,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "@tanstack/virtual-core",
     project: "TanStack Virtual",
     slug: "tanstack-virtual-core-snapshot-materialization",
@@ -6888,6 +6977,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "three",
     project: "Three.js",
     slug: "three-additive-tracks",
@@ -6982,6 +7072,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "three",
     project: "Three.js",
     slug: "three-arc-samples",
@@ -7058,6 +7149,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "three",
     project: "Three.js",
     slug: "three-listener-registration",
@@ -7186,6 +7278,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "three",
     project: "Three.js",
     slug: "three-path-search",
@@ -7289,6 +7382,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "three",
     project: "Three.js",
     slug: "three-ring-directions",
@@ -7430,6 +7524,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "three",
     project: "Three.js",
     slug: "three-subclip-range",
@@ -7496,6 +7591,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "underscore",
     project: "Underscore",
     slug: "underscore-intersection-misses",
@@ -7561,6 +7657,7 @@ export const run = (n: number) => intersection(Array(n).fill(-1), Array.from({ l
 `,
   },
   {
+    kind: "performance",
     name: "underscore",
     project: "Underscore",
     slug: "underscore-nan-search",
@@ -7638,6 +7735,7 @@ export const controls = () => [0, -3, -1, 2, 1.5, 10, -10].map(start => [indexOf
 `,
   },
   {
+    kind: "performance",
     name: "underscore",
     project: "Underscore",
     slug: "underscore-uniq-scan",
@@ -7711,6 +7809,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "zod",
     project: "Zod",
     slug: "zod-enum-reverse-lookup",
@@ -7786,6 +7885,7 @@ export const run = (n: number) => {
 `,
   },
   {
+    kind: "performance",
     name: "zod",
     project: "Zod",
     slug: "zod-strict-shape-keys",
@@ -7854,6 +7954,7019 @@ export const run = (n: number) => {
            extraKeys.push(key);
          }
        }
+`,
+  },
+  {
+    kind: "performance",
+    name: "bezier-js",
+    project: "Bézier.js",
+    slug: "bezier-js-interpolation-json",
+    file: "src/utils.js",
+    line: 157,
+    title: "Evaluating a high-degree curve serializes its control points",
+    summary:
+      "The general evaluator takes a deep copy of the points with a round trip through JSON. Its interpolation loop replaces entries in the working array without writing to the original point objects.",
+    workload:
+      "Evaluate a fifth-degree planar curve at `n` interior parameters. Count point records passed to the JSON serializer and retain the control points for comparison.",
+    calculation:
+      "The curve has six control points. The JSON path serializes all six for every evaluation. A shallow array copy isolates the rewritten slots and skips the serialization.",
+    unit: "serialized point records",
+    example: `import { Bezier } from "./package/src/bezier.js";
+
+export const run = (n: number) => {
+  const curve = new Bezier(Array.from({ length: 6 }, (_, x) => ({ x, y: x * x })));
+  const samples = Array.from({ length: n }, (_, i) => curve.get((i + 1) / (n + 1)));
+  return [samples, curve.points];
+};`,
+    controls: `export const controls = () => { const b = new Bezier([{x:0,y:1},{x:1,y:1},{x:2,y:2},{x:3,y:3},{x:4,y:5}]); return [b.get(0), b.get(0.5), b.get(1)]; };`,
+    probes: [["JSON.stringify(points)", "JSON.stringify(tallyItems(points))"]],
+    action: "EvaluateQuintic",
+    setup: ["0", "0"],
+    step: ["6", "0"],
+    original: "6 * n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [24, 0],
+      [30, 0],
+      [36, 0],
+      [42, 0],
+      [48, 0],
+      [54, 0],
+      [60, 0],
+      [72, 0],
+      [96, 0],
+      [144, 0],
+      [192, 0],
+      [288, 0],
+      [384, 0],
+    ],
+    fix: "Copy only the point references into a working array. The first interpolation pass already creates new point objects for every surviving entry.",
+    patch: `diff --git a/src/utils.js b/src/utils.js
+--- a/src/utils.js
++++ b/src/utils.js
+@@ -154,7 +154,7 @@ const utils = {
+     }
+\x20
+     // higher order curves: use de Casteljau's computation
+-    const dCpts = JSON.parse(JSON.stringify(points));
++    const dCpts = points.slice();
+     while (dCpts.length > 1) {
+       for (let i = 0; i < dCpts.length - 1; i++) {
+         dCpts[i] = {
+`,
+  },
+  {
+    kind: "performance",
+    name: "bezier-js",
+    project: "Bézier.js",
+    slug: "bezier-js-quadratic-padding",
+    file: "src/utils.js",
+    line: 135,
+    title: "Every interior quadratic sample allocates a fourth control slot",
+    summary:
+      "The low-degree evaluator shares an expression between cubic and quadratic curves. To provide the unused fourth control point, it creates a four-entry array for every quadratic sample.",
+    workload:
+      "Evaluate a quadratic at `n` positions excluding its endpoints. Count temporary arrays that append the zero point and compare every coordinate.",
+    calculation:
+      "The fourth coefficient is already zero for a quadratic. Selecting a zero point directly removes one allocation per sample.",
+    unit: "padded point arrays",
+    example: `import { Bezier } from "./package/src/bezier.js";
+
+export const run = (n: number) => {
+  const curve = new Bezier(0, 0, 1, 2, 2, 0);
+  return Array.from({ length: n }, (_, i) => curve.get((i + 1) / (n + 1)));
+};`,
+    controls: `export const controls = () => [new Bezier(0, 0, 1, 2, 2, 0).get(1), new Bezier(0, 0, 1, 1, 2, 2, 3, 3).get(0.4), new Bezier(0, 1, 2, 3, 4, 5, 6, 7, 8).get(0.5)];`,
+    probes: [["[p[0], p[1], p[2], ZERO]", "tallyWork([p[0], p[1], p[2], ZERO])"]],
+    action: "EvaluateQuadratic",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Select the fourth point separately and keep the existing coefficient arithmetic. The cubic path continues to read its actual fourth control point.",
+    patch: `diff --git a/src/utils.js b/src/utils.js
+--- a/src/utils.js
++++ b/src/utils.js
+@@ -132,7 +132,7 @@ const utils = {
+         c,
+         d = 0;
+       if (order === 2) {
+-        p = [p[0], p[1], p[2], ZERO];
++
+         a = mt2;
+         b = mt * t * 2;
+         c = t2;
+@@ -142,13 +142,14 @@ const utils = {
+         c = mt * t2 * 3;
+         d = t * t2;
+       }
++      const fourth = order === 2 ? ZERO : p[3];
+       const ret = {
+-        x: a * p[0].x + b * p[1].x + c * p[2].x + d * p[3].x,
+-        y: a * p[0].y + b * p[1].y + c * p[2].y + d * p[3].y,
++        x: a * p[0].x + b * p[1].x + c * p[2].x + d * fourth.x,
++        y: a * p[0].y + b * p[1].y + c * p[2].y + d * fourth.y,
+         t: t,
+       };
+       if (_3d) {
+-        ret.z = a * p[0].z + b * p[1].z + c * p[2].z + d * p[3].z;
++        ret.z = a * p[0].z + b * p[1].z + c * p[2].z + d * fourth.z;
+       }
+       return ret;
+     }
+`,
+  },
+  {
+    kind: "performance",
+    name: "color",
+    project: "Color",
+    slug: "color-channel-reads",
+    file: "index.js",
+    line: 467,
+    title: "Mixing two RGB colors constructs six extra colors",
+    summary:
+      "`mix` converts each input to RGB once. Reading red, green and blue then calls the model method again on each RGB color, copying the entire color for every scalar read.",
+    workload:
+      "Mix the same pair of translucent RGB colors `n` times at different weights. Count copies made by the same-model branch, including the two initial conversions per mix.",
+    calculation:
+      "Each mix makes two input copies and six more copies for the getters. A getter can read a channel directly when the current model matches the requested one.",
+    unit: "same-model color copies",
+    example: `import Color from "./package/index.js";
+
+export const run = (n: number) => {
+  const left = Color.rgb(160, 40, 50, 0.4);
+  const right = Color.rgb(40, 90, 70, 0.9);
+  return Array.from({ length: n }, (_, index) => left.mix(right, index / n).array());
+};`,
+    controls: `export const controls = () => { const red = Color.rgb(255, 0, 0); return [red.red(4).array(), red.array(), red.hue(), Color.hsl(135, 30, 20).green(), red.mix(Color('blue'), 1).hex()]; };`,
+    probes: [["return new Color(this);", "tallyWork(0, 1); return new Color(this);"]],
+    action: "ReadRgbChannel",
+    setup: ["0", "0"],
+    step: ["8", "2"],
+    original: "8 * n",
+    proposed: "2 * n",
+    minimum: 2,
+    samples: [
+      [32, 8],
+      [40, 10],
+      [48, 12],
+      [56, 14],
+      [64, 16],
+      [72, 18],
+      [80, 20],
+      [96, 24],
+      [128, 32],
+      [192, 48],
+      [256, 64],
+      [384, 96],
+      [512, 128],
+    ],
+    fix: "Read the existing channel for a same-model getter. Keep the conversion for other models and the copy for setters so a write cannot change the source.",
+    patch: `diff --git a/index.js b/index.js
+--- a/index.js
++++ b/index.js
+@@ -464,7 +464,7 @@ function getset(model, channel, modifier) {
+ \t\t\treturn result;
+ \t\t}
+\x20
+-		result = this[model]().color[channel];
++		result = (this.model === model ? this : this[model]()).color[channel];
+ \t\tif (modifier) {
+ \t\t\tresult = modifier(result);
+ \t\t}
+`,
+  },
+  {
+    kind: "performance",
+    name: "culori",
+    project: "Culori",
+    slug: "culori-average-filter",
+    file: "src/average.js",
+    line: 22,
+    title: "Averaging RGB colors filters each channel twice",
+    summary:
+      "The palette average removes missing channel values before choosing its reducer. The default numeric reducer filters the same values again, copying an already dense list.",
+    workload:
+      "Average `n` RGB colors with explicit opacity. Count entries copied into filtered arrays across all four channels. Verify the standalone number reducer on missing values too.",
+    calculation:
+      "Four channels each produce two arrays of `n` defined values. Passing the already filtered list to a private mean calculation removes the second set of copies.",
+    unit: "filtered values",
+    example: `import { average, averageNumber } from "./package/src/index.js";
+
+export const run = (n: number) => average(Array.from({ length: n }, (_, i) =>
+  ({ mode: "rgb", r: i / n, g: 0, b: 0.5, alpha: 1 })));`,
+    controls: `export const controls = () => [average(['red', 'green']), averageNumber([undefined, 2, 4]), averageNumber([]), average(['blue', 'red'], 'hsl')];`,
+    probes: [
+      [
+        "cc.map(c => c[ch]).filter(val => val !== undefined)",
+        "tallyItems(cc.map(c => c[ch]).filter(val => val !== undefined))",
+      ],
+      ["val.filter(v => v !== undefined)", "tallyItems(val.filter(v => v !== undefined))"],
+    ],
+    action: "CollectDefinedChannels",
+    setup: ["0", "0"],
+    step: ["8", "4"],
+    original: "8 * n",
+    proposed: "4 * n",
+    minimum: 2,
+    samples: [
+      [32, 16],
+      [40, 20],
+      [48, 24],
+      [56, 28],
+      [64, 32],
+      [72, 36],
+      [80, 40],
+      [96, 48],
+      [128, 64],
+      [192, 96],
+      [256, 128],
+      [384, 192],
+      [512, 256],
+    ],
+    fix: "Let the standalone reducer keep accepting missing values. Use a shared arithmetic mean directly for the palette path, where the list is already nonempty and filtered.",
+    patch: `diff --git a/src/average.js b/src/average.js
+--- a/src/average.js
++++ b/src/average.js
+@@ -18,9 +18,11 @@ const averageAngle = val => {
+ \treturn angle < 0 ? 360 + angle : angle;
+ };
+\x20
++const mean = a => a.reduce((sum, v) => sum + v, 0) / a.length;
++
+ const averageNumber = val => {
+ \tlet a = val.filter(v => v !== undefined);
+-	return a.length ? a.reduce((sum, v) => sum + v, 0) / a.length : undefined;
++	return a.length ? mean(a) : undefined;
+ };
+\x20
+ const isfn = o => typeof o === 'function';
+@@ -40,7 +42,7 @@ function average(colors, mode = 'rgb', overrides) {
+ \t\t\t\t} else if (def.average && isfn(def.average[ch])) {
+ \t\t\t\t\tfn = def.average[ch];
+ \t\t\t\t} else {
+-					fn = averageNumber;
++					fn = mean;
+ \t\t\t\t}
+ \t\t\t\tres[ch] = fn(arr, ch);
+ \t\t\t}
+`,
+  },
+  {
+    kind: "performance",
+    name: "culori",
+    project: "Culori",
+    slug: "culori-hue-normalization",
+    file: "src/fixup/hue.js",
+    line: 13,
+    title: "Unwrapping hue angles normalizes each interior angle twice",
+    summary:
+      "The hue adjustment normalizes both the current angle and its predecessor. Every interior angle was already normalized on the preceding step.",
+    workload:
+      "Unwrap `n` evenly spaced hue values along the shorter arc, including angles beyond one turn. Count calls to the hue normalizer.",
+    calculation:
+      "The first angle needs one normalization and every subsequent angle needs two. Carrying the preceding normalized angle reduces that to one call for each defined value.",
+    unit: "hue normalizations",
+    example: `import { fixupHueShorter } from "./package/src/index.js";
+
+export const run = (n: number) => fixupHueShorter(Array.from({ length: n }, (_, index) => index).map(index => 45 * index));`,
+    controls: `export const controls = () => [fixupHueShorter([-120, 30, undefined, -90, 720]), fixupHueShorter([]), fixupHueShorter([180])];`,
+    probes: [["hue % 360", "tallyWork(hue % 360)", "src/util/normalizeHue.js"]],
+    action: "UnwrapHue",
+    setup: ["0", "0"],
+    step: ["IF i = 1 THEN 1 ELSE 2", "1"],
+    original: "2 * n - 1",
+    proposed: "n",
+    minimum: 2,
+    samples: [
+      [7, 4],
+      [9, 5],
+      [11, 6],
+      [13, 7],
+      [15, 8],
+      [17, 9],
+      [19, 10],
+      [23, 12],
+      [31, 16],
+      [47, 24],
+      [63, 32],
+      [95, 48],
+      [127, 64],
+    ],
+    fix: "Carry the normalized value into the next iteration. Keep the break at an undefined hue so the next run begins at its own absolute angle.",
+    patch: `diff --git a/src/fixup/hue.js b/src/fixup/hue.js
+--- a/src/fixup/hue.js
++++ b/src/fixup/hue.js
+@@ -1,16 +1,16 @@
+ import normalizeHue from '../util/normalizeHue.js';
+\x20
+ const hue = (hues, fn) => {
++	let previous;
+ \treturn hues
+-		.map((hue, idx, arr) => {
+-			if (hue === undefined) {
+-				return hue;
+-			}
++		.map((hue, idx) => {
++			if (hue === undefined) return undefined;
+ \t\t\tlet normalized = normalizeHue(hue);
+-			if (idx === 0 || hues[idx - 1] === undefined) {
+-				return normalized;
+-			}
+-			return fn(normalized - normalizeHue(arr[idx - 1]));
++			let delta = idx === 0 || hues[idx - 1] === undefined
++				? normalized
++				: fn(normalized - previous);
++			previous = normalized;
++			return delta;
+ \t\t})
+ \t\t.reduce((acc, curr) => {
+ \t\t\tif (
+`,
+  },
+  {
+    kind: "performance",
+    name: "culori",
+    project: "Culori",
+    slug: "culori-stop-search",
+    file: "src/interpolate/interpolate.js",
+    line: 109,
+    title: "Gradient lookup scans all 257 stops for a sample near the end",
+    summary:
+      "The interpolator searches from the beginning for every sample. The gradient already has its stop positions in nondecreasing order.",
+    workload:
+      "Sample `n` distinct positions strictly inside the last interval of a gradient with 257 evenly spaced stops. Count comparisons in the interval search.",
+    calculation:
+      "The scan tests all 257 positions per sample. The endpoint checks put the answer in indices 1 through 256. Eight halvings locate the first stop at or above the sample.",
+    unit: "stop comparisons",
+    example: `import { interpolate } from "./package/src/index.js";
+
+export const run = (n: number) => {
+  const stops = Array.from({ length: 257 }, (_, index) =>
+    ({ mode: "rgb", r: index / 256, g: 0, b: 0 }));
+  const gradient = interpolate(stops);
+  return Array.from({ length: n }, (_, i) => gradient(1 - (i + 1) / (256 * (n + 1))));
+};`,
+    controls: `export const controls = () => { const gradient = interpolate(['red', ['blue', 0.5], ['green', 0.5], 'white']); return [0, 0.1, 0.5, 0.51, 0.8, 1].map(gradient); };`,
+    probes: [
+      ["positions[idx] < t", "tallyWork(positions[idx] < t)"],
+      ["positions[mid] < t", "tallyWork(positions[mid] < t)"],
+    ],
+    action: "LocateColorStop",
+    setup: ["0", "0"],
+    step: ["257", "8"],
+    original: "257 * n",
+    proposed: "8 * n",
+    minimum: 2,
+    samples: [
+      [1028, 32],
+      [1285, 40],
+      [1542, 48],
+      [1799, 56],
+      [2056, 64],
+      [2313, 72],
+      [2570, 80],
+      [3084, 96],
+      [4112, 128],
+      [6168, 192],
+      [8224, 256],
+      [12336, 384],
+      [16448, 512],
+    ],
+    fix: "Search for the first qualifying stop by bisection. An exact tie keeps the earlier index, matching the linear scan when two stops share a position.",
+    patch: `diff --git a/src/interpolate/interpolate.js b/src/interpolate/interpolate.js
+--- a/src/interpolate/interpolate.js
++++ b/src/interpolate/interpolate.js
+@@ -103,10 +103,12 @@ const interpolate_fn = (colors, mode = 'rgb', overrides, premap) => {
+\x20
+ \t\t// Convert \`t\` from [0, 1] to \`t0\` between the appropriate two colors.
+ \t\t// First, look for the two colors between which \`t\` is located.
+-		// Note: this can be optimized by searching for the index
+-		// through bisection instead of start-to-end.
+-		let idx = 0;
+-		while (positions[idx] < t) idx++;
++		let idx = 1, high = n;
++		while (idx < high) {
++			let mid = Math.floor((idx + high) / 2);
++			if (positions[mid] < t) idx = mid + 1;
++			else high = mid;
++		}
+ \t\tlet start = positions[idx - 1];
+ \t\tlet delta = positions[idx] - start;
+\x20
+`,
+  },
+  {
+    kind: "performance",
+    name: "d3-array",
+    project: "d3-array",
+    slug: "d3-array-blur-copy",
+    file: "src/blur.js",
+    line: 28,
+    title: "A two-axis blur copies a buffer it immediately overwrites",
+    summary:
+      "With both radii positive, the first horizontal pass reads the input and writes every position of the temporary buffer. The initial copy into that buffer has no reader.",
+    workload:
+      "Blur an `n`-by-`n` grid of floating-point values along both axes. Count the values copied by the initial slice and compare the complete blurred output.",
+    calculation:
+      "Copying the input writes `n²` values before the first pass. Allocating storage of the same type and length makes the first pass the first writer.",
+    unit: "copied input values",
+    example: `import { blur2 } from "./package/src/blur.js";
+
+export const run = (n: number) => {
+  const data = Float64Array.from({ length: n * n }, (_, i) => i % 7);
+  return blur2({ data, width: n, height: n }, 2, 1.5).data;
+};`,
+    controls: `export const controls = () => [blur2({data: [1, 2, 3, 4], width: 2}, 0, 1).data, blur2({data: new Uint8Array([1, 2, 4, 8]), width: 2}, 1, 1).data];`,
+    probes: [["values.slice()", "tallyItems(values.slice())"]],
+    action: "StartImageBlur",
+    setup: ["0", "0"],
+    step: ["n", "0"],
+    original: "n * n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [16, 0],
+      [25, 0],
+      [36, 0],
+      [49, 0],
+      [64, 0],
+      [81, 0],
+      [100, 0],
+      [144, 0],
+      [256, 0],
+      [576, 0],
+      [1024, 0],
+      [2304, 0],
+      [4096, 0],
+    ],
+    fix: "Allocate the intermediate buffer by length when both axes participate. Keep the copy for single-axis calls because those passes read the temporary buffer first.",
+    patch: `diff --git a/src/blur.js b/src/blur.js
+--- a/src/blur.js
++++ b/src/blur.js
+@@ -25,7 +25,7 @@ function Blur2(blur) {
+     if (!width || !height || (!rx && !ry)) return data;
+     const blurx = rx && blur(rx);
+     const blury = ry && blur(ry);
+-    const temp = values.slice();
++    const temp = blurx && blury ? new values.constructor(values.length) : values.slice();
+     if (blurx && blury) {
+       blurh(blurx, temp, values, width, height);
+       blurh(blurx, values, temp, width, height);
+`,
+  },
+  {
+    kind: "performance",
+    name: "d3-array",
+    project: "d3-array",
+    slug: "d3-array-flat-prefixes",
+    file: "src/group.js",
+    line: 14,
+    title: "Flattening grouped data copies every growing key prefix",
+    summary:
+      "`flatRollup` repeatedly flattens one level of the nested result. Each new row spreads the prefix accumulated so far, even when the current group has only one child.",
+    workload:
+      "Roll up one record by `n` successive keys and sum the prefix lengths copied by the flattening pass. Keep the returned key sequence and reduced value.",
+    calculation:
+      "The prefix lengths are one through `n − 1`. A depth-first traversal can keep one current path and copy it only when it emits a complete row.",
+    unit: "prefix entries",
+    example: `import { flatRollup, flatGroup } from "./package/src/group.js";
+
+export const run = (n: number) => {
+  const keys = Array.from({ length: n }, (_, i) => () => i);
+  return flatRollup([42], group => group.length, ...keys);
+};`,
+    controls: `export const controls = () => [flatGroup([1, 3, 4, 1], x => x % 2, x => x), flatRollup([1, 2, 1], list => list.length, x => x), flatGroup([], x => x, x => x)];`,
+    probes: [
+      ["[...g, key, value]", "[...tallyItems(g), key, value]"],
+      ["[...path, key, value]", "[...tallyItems(path), key, value]"],
+    ],
+    action: "AppendGroupingKey",
+    setup: ["0", "0"],
+    step: ["i - 1", "IF i = n THEN n - 1 ELSE 0"],
+    original: "(n * (n - 1)) \\div 2",
+    proposed: "n - 1",
+    minimum: 3,
+    samples: [
+      [6, 3],
+      [10, 4],
+      [15, 5],
+      [21, 6],
+      [28, 7],
+      [36, 8],
+      [45, 9],
+      [66, 11],
+      [120, 15],
+      [276, 23],
+      [496, 31],
+      [1128, 47],
+      [2016, 63],
+    ],
+    fix: "Traverse the nested entries with a stack of iterators. Push a key on descent and pop it on return. Construct each output row once, in the original order.",
+    patch: `diff --git a/src/group.js b/src/group.js
+--- a/src/group.js
++++ b/src/group.js
+@@ -10,10 +10,23 @@ export function groups(values, ...keys) {
+ }
+\x20
+ function flatten(groups, keys) {
+-  for (let i = 1, n = keys.length; i < n; ++i) {
+-    groups = groups.flatMap(g => g.pop().map(([key, value]) => [...g, key, value]));
++  if (keys.length < 2) return groups;
++  const rows = [], path = [], stack = [groups[Symbol.iterator]()];
++  while (stack.length) {
++    const step = stack[stack.length - 1].next();
++    if (step.done) {
++      stack.pop();
++      path.pop();
++      continue;
++    }
++    const [key, value] = step.value;
++    if (stack.length === keys.length) rows.push([...path, key, value]);
++    else {
++      path.push(key);
++      stack.push(value[Symbol.iterator]());
++    }
+   }
+-  return groups;
++  return rows;
+ }
+\x20
+ export function flatGroup(values, ...keys) {
+`,
+  },
+  {
+    kind: "performance",
+    name: "d3-array",
+    project: "d3-array",
+    slug: "d3-array-leaf-rewrites",
+    file: "src/group.js",
+    line: 61,
+    title: "Grouping rewrites every final bucket with itself",
+    summary:
+      "At the last key level, `group` already holds the arrays it should return. It still visits each entry, calls the identity reducer and writes the same array back into the map.",
+    workload:
+      "Group `n` numbers by their own values. Count map writes made by the second loop, after all values have entered their groups. Compare the ordered entries.",
+    calculation:
+      "Each of the `n` distinct keys gets a final write with the array already stored there. A real reduction or a further grouping level still needs that second pass.",
+    unit: "redundant map writes",
+    example: `import group, { rollup, groups } from "./package/src/group.js";
+
+export const run = (n: number) => Array.from(group(Array.from({ length: n }, (_, index) => index), x => x));`,
+    controls: `export const controls = () => [groups([1, 3, 4], x => x % 2, x => x), Array.from(rollup([1, 1, 2], list => list.length, x => x))];`,
+    probes: [
+      ["groups.set(key, regroup(values, i))", "tallyWork(groups.set(key, regroup(values, i)))"],
+    ],
+    action: "FinalizeGroup",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Return the grouped buckets as soon as the last key has been processed with the identity reducer. Preserve conversion to arrays for `groups` and keep custom reducers on their existing path.",
+    patch: `diff --git a/src/group.js b/src/group.js
+--- a/src/group.js
++++ b/src/group.js
+@@ -57,6 +57,7 @@ function nest(values, map, reduce, keys) {
+       if (group) group.push(value);
+       else groups.set(key, [value]);
+     }
++    if (i === keys.length && reduce === identity) return map(groups);
+     for (const [key, values] of groups) {
+       groups.set(key, regroup(values, i));
+     }
+`,
+  },
+  {
+    kind: "performance",
+    name: "d3-chord",
+    project: "d3-chord",
+    slug: "d3-chord-subgroup-ranges",
+    file: "src/chord.js",
+    line: 75,
+    title: "Chord layout generates complete index ranges only to filter them",
+    summary:
+      "The chord layout allocates a fresh list of every possible partner for each group. Filtering that list creates a second array containing the connected partners.",
+    workload:
+      "Lay out a square matrix with `n` groups and one link per group. Count candidate indices allocated by the range calls for undirected subgroups. Compare the angles, endpoints and group metadata.",
+    calculation:
+      "Each of `n` groups creates another `n` candidate indices. A loop in the same order can append the qualifying partners directly.",
+    unit: "temporary candidate indices",
+    example: `import chord, { chordDirected } from "./package/src/chord.js";
+
+export const run = (n: number) => {
+  const matrix = Array.from({ length: n }, (_, i) =>
+    Array.from({ length: n }, (_, j) => Number(j === (i + 1) % n)));
+  const result = chord()(matrix);
+  return [Array.from(result), result.groups];
+};`,
+    controls: `export const controls = () => [chordDirected()([[1, 0], [2, 1]]), chord().sortSubgroups((a, b) => b - a)([[0, 3], [4, 0]])];`,
+    probes: [["range(0, n).filter", "tallyItems(range(0, n)).filter"]],
+    action: "ChooseChordPartners",
+    setup: ["0", "0"],
+    step: ["n", "0"],
+    original: "n * n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [16, 0],
+      [25, 0],
+      [36, 0],
+      [49, 0],
+      [64, 0],
+      [81, 0],
+      [100, 0],
+      [144, 0],
+      [256, 0],
+      [576, 0],
+      [1024, 0],
+      [2304, 0],
+      [4096, 0],
+    ],
+    fix: "Scan candidate indices in the original order, including negative incoming indices for directed layouts. Preserve optional sorting of the collected partners.",
+    patch: `diff --git a/src/chord.js b/src/chord.js
+--- a/src/chord.js
++++ b/src/chord.js
+@@ -59,7 +59,10 @@ function chord(directed, transpose) {
+       for (const i of groupIndex) {
+         const x0 = x;
+         if (directed) {
+-          const subgroupIndex = range(~n + 1, n).filter(j => j < 0 ? matrix[~j * n + i] : matrix[i * n + j]);
++          const subgroupIndex = [];
++          for (let j = -n; j < n; ++j) {
++            if (j < 0 ? matrix[~j * n + i] : matrix[i * n + j]) subgroupIndex.push(j);
++          }
+           if (sortSubgroups) subgroupIndex.sort((a, b) => sortSubgroups(a < 0 ? -matrix[~a * n + i] : matrix[i * n + a], b < 0 ? -matrix[~b * n + i] : matrix[i * n + b]));
+           for (const j of subgroupIndex) {
+             if (j < 0) {
+@@ -72,7 +75,10 @@ function chord(directed, transpose) {
+           }
+           groups[i] = {index: i, startAngle: x0, endAngle: x, value: groupSums[i]};
+         } else {
+-          const subgroupIndex = range(0, n).filter(j => matrix[i * n + j] || matrix[j * n + i]);
++          const subgroupIndex = [];
++          for (let j = 0; j < n; ++j) {
++            if (matrix[i * n + j] || matrix[j * n + i]) subgroupIndex.push(j);
++          }
+           if (sortSubgroups) subgroupIndex.sort((a, b) => sortSubgroups(matrix[i * n + a], matrix[i * n + b]));
+           for (const j of subgroupIndex) {
+             let chord;
+`,
+  },
+  {
+    kind: "performance",
+    name: "d3-force",
+    project: "d3-force",
+    slug: "d3-force-exact-match",
+    file: "src/simulation.js",
+    line: 145,
+    title: "A nearest-node lookup keeps scanning after an exact match",
+    summary:
+      "The closest node has squared distance zero. The loop keeps computing distances for every remaining node, although none can meet its strict improvement test.",
+    workload:
+      "Search a stopped simulation with `n` nodes for the exact coordinates of its first node. Count squared distance calculations and compare the index returned.",
+    calculation:
+      "The original tests all `n` nodes. After accepting the first node the current radius is zero. No later node can have a smaller squared distance.",
+    unit: "squared distances",
+    example: `import simulation from "./package/src/simulation.js";
+
+export const run = (n: number) => {
+  const nodes = Array.from({ length: n }, (_, index) => index).map(x => ({ x, y: 2 * x }));
+  return simulation(nodes).stop().find(0, 0).index;
+};`,
+    controls: `export const controls = () => { const graph = simulation([{ x: 1, y: 1 }, { x: 1, y: 1 }, { x: 3, y: 2 }]).stop(); return [graph.find(1, 1), graph.find(1, 1, 0), graph.find(2.9, 2), graph.find(0, 0, 1)]; };`,
+    probes: [["dx * dx + dy * dy", "tallyWork(dx * dx + dy * dy)"]],
+    action: "FindExactNode",
+    setup: ["0", "0"],
+    step: ["1", "IF i = 1 THEN 1 ELSE 0"],
+    original: "n",
+    proposed: "1",
+    minimum: 2,
+    samples: [
+      [4, 1],
+      [5, 1],
+      [6, 1],
+      [7, 1],
+      [8, 1],
+      [9, 1],
+      [10, 1],
+      [12, 1],
+      [16, 1],
+      [24, 1],
+      [32, 1],
+      [48, 1],
+      [64, 1],
+    ],
+    fix: "Return the first accepted zero-distance node. Keep the strict radius check first, so a caller supplying radius zero gets the same result.",
+    patch: `diff --git a/src/simulation.js b/src/simulation.js
+--- a/src/simulation.js
++++ b/src/simulation.js
+@@ -143,7 +143,10 @@ export default function(nodes) {
+         dx = x - node.x;
+         dy = y - node.y;
+         d2 = dx * dx + dy * dy;
+-        if (d2 < radius) closest = node, radius = d2;
++      if (d2 < radius) {
++        if (d2 === 0) return node;
++        closest = node, radius = d2;
++      }
+       }
+\x20
+       return closest;
+`,
+  },
+  {
+    kind: "performance",
+    name: "d3-force",
+    project: "d3-force",
+    slug: "d3-force-link-pairs",
+    file: "src/link.js",
+    line: 55,
+    title: "Link initialization builds a temporary pair for every node",
+    summary:
+      "Constructing a link force turns every node into an ID and node pair. A map consumes the resulting array, and all of the pairs become disposable before the first link lookup.",
+    workload:
+      "Initialize a cycle of `n` links using numeric node identifiers. Count the intermediate pairs. Run a force step and compare the resolved endpoints and velocities.",
+    calculation:
+      "The map needs `n` entries. The original creates one two-element array for each entry. Direct insertion stores the same keys and nodes without those arrays.",
+    unit: "temporary pairs",
+    example: `import link from "./package/src/link.js";
+
+export const run = (n: number) => {
+  const nodes = Array.from({ length: n }, (_, index) => index).map(index => ({ index, x: index, y: index, vx: 0, vy: 0 }));
+  const links = nodes.map((_, i) => ({ source: i, target: (i + 1) % n }));
+  const force = link(links);
+  force.initialize(nodes, () => 0.75);
+  force(1);
+  return { nodes, links };
+};`,
+    controls: `export const controls = () => { const nodes = [{ index: 0 }, { index: 1 }]; const edges = [{ source: "0", target: "1" }]; link(edges).id(d => String(d.index)).initialize(nodes, () => 0.75); return edges; };`,
+    probes: [["[id(d, i, nodes), d]", "tallyWork([id(d, i, nodes), d])"]],
+    action: "IndexLinks",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Insert each node into the map directly. Call the identifier accessor once per node in input order so repeated identifiers still resolve to the last node.",
+    patch: `diff --git a/src/link.js b/src/link.js
+--- a/src/link.js
++++ b/src/link.js
+@@ -52,9 +52,14 @@ export default function(links) {
+     var i,
+         n = nodes.length,
+         m = links.length,
+-        nodeById = new Map(nodes.map((d, i) => [id(d, i, nodes), d])),
++        nodeById = new Map(),
+         link;
+\x20
++    for (i = 0; i < n; ++i) {
++      var node = nodes[i];
++      nodeById.set(id(node, i, nodes), node);
++    }
++
+     for (i = 0, count = new Array(n); i < m; ++i) {
+       link = links[i], link.index = i;
+       if (typeof link.source !== "object") link.source = find(nodeById, link.source);
+`,
+  },
+  {
+    kind: "performance",
+    name: "d3-geo",
+    project: "d3-geo",
+    slug: "d3-geo-graticule-extents",
+    file: "src/graticule.js",
+    line: 68,
+    title: "Changing a map grid's bounds rebuilds both sets of lines twice",
+    summary:
+      "The combined extent setter calls the major and minor setters. Each resets the precision, rebuilding line generators for both extents even though only one has changed.",
+    workload:
+      "Create a graticule and set both extents `n` times. Count longitude and latitude generator constructions, including initialization. Compare the final grid and outline.",
+    calculation:
+      "There are two axes per extent. Each of the two setters builds four generators, including during construction. Updating only the changed pair halves this work.",
+    unit: "line generator constructions",
+    example: `import graticule from "./package/src/graticule.js";
+
+export const run = (n: number) => {
+  const grid = graticule();
+  for (let i = 1; i <= n; i++) grid.extent([[-i, -15], [i, 15]]);
+  return [grid(), grid.outline()];
+};`,
+    controls: `export const controls = () => [graticule().extentMajor([[12, 15], [-10, -15]])(), graticule().precision(5).extentMinor([[-20, -15], [20, 15]])()];`,
+    probes: [
+      ["function graticuleX(y0, y1, dy) {", "function graticuleX(y0, y1, dy) { tallyWork(0); "],
+      ["function graticuleY(x0, x1, dx) {", "function graticuleY(x0, x1, dx) { tallyWork(0); "],
+    ],
+    action: "UpdateGridExtent",
+    setup: ["8", "4"],
+    step: ["8", "4"],
+    original: "8 * n + 8",
+    proposed: "4 * n + 4",
+    minimum: 2,
+    samples: [
+      [40, 20],
+      [48, 24],
+      [56, 28],
+      [64, 32],
+      [72, 36],
+      [80, 40],
+      [88, 44],
+      [104, 52],
+      [136, 68],
+      [200, 100],
+      [264, 132],
+      [392, 196],
+      [520, 260],
+    ],
+    fix: "Rebuild only the generators for the extent that changed. Retain the full refresh for a precision change.",
+    patch: `diff --git a/src/graticule.js b/src/graticule.js
+--- a/src/graticule.js
++++ b/src/graticule.js
+@@ -56,7 +56,9 @@ export default function graticule() {
+     Y0 = +_[0][1], Y1 = +_[1][1];
+     if (X0 > X1) _ = X0, X0 = X1, X1 = _;
+     if (Y0 > Y1) _ = Y0, Y0 = Y1, Y1 = _;
+-    return graticule.precision(precision);
++    X = graticuleX(Y0, Y1, 90);
++    Y = graticuleY(X0, X1, precision);
++    return graticule;
+   };
+\x20
+   graticule.extentMinor = function(_) {
+@@ -65,7 +67,9 @@ export default function graticule() {
+     y0 = +_[0][1], y1 = +_[1][1];
+     if (x0 > x1) _ = x0, x0 = x1, x1 = _;
+     if (y0 > y1) _ = y0, y0 = y1, y1 = _;
+-    return graticule.precision(precision);
++    x = graticuleX(y0, y1, 90);
++    y = graticuleY(x0, x1, precision);
++    return graticule;
+   };
+\x20
+   graticule.step = function(_) {
+`,
+  },
+  {
+    kind: "performance",
+    name: "d3-geo",
+    project: "d3-geo",
+    slug: "d3-geo-ring-radians",
+    file: "src/contains.js",
+    line: 86,
+    title: "Containment converts and discards the last vertex of every ring",
+    summary:
+      "A closed polygon ring repeats its first vertex at the end. The containment code maps that copy to a fresh pair of radians and immediately pops it off the list.",
+    workload:
+      "Test one point against `n` small rectangular polygons that all miss. Count calls converting their coordinate pairs and the query point to radians.",
+    calculation:
+      "Each polygon has four distinct vertices and one repeated endpoint. Including the query gives six conversions per polygon. Skipping the closing duplicate leaves five.",
+    unit: "coordinate conversions",
+    example: `import contains from "./package/src/contains.js";
+
+export const run = (n: number) => {
+  const coordinates = Array.from({ length: n }, (_, i) => [
+    [[i, 0], [i, 0.5], [i + 0.5, 0.5], [i + 0.5, 0], [i, 0]]
+  ]);
+  return contains({ type: "MultiPolygon", coordinates }, [-10, -10]);
+};`,
+    controls: `export const controls = () => { const shape = { type: 'Polygon', coordinates: [[[0, 0], [0, 5], [5, 5], [5, 0], [0, 0]]] }; return [contains(shape, [1, 1]), contains(shape, [6, 1])]; };`,
+    probes: [["function pointRadians(point) {", "function pointRadians(point) { tallyWork(0); "]],
+    action: "ConvertRingPoint",
+    setup: ["0", "0"],
+    step: ["6", "5"],
+    original: "6 * n",
+    proposed: "5 * n",
+    minimum: 2,
+    samples: [
+      [24, 20],
+      [30, 25],
+      [36, 30],
+      [42, 35],
+      [48, 40],
+      [54, 45],
+      [60, 50],
+      [72, 60],
+      [96, 80],
+      [144, 120],
+      [192, 160],
+      [288, 240],
+      [384, 320],
+    ],
+    fix: "Allocate the open ring at its final length. Convert only the coordinates used by the polygon test, keeping the original winding order.",
+    patch: `diff --git a/src/contains.js b/src/contains.js
+--- a/src/contains.js
++++ b/src/contains.js
+@@ -83,7 +83,9 @@ function containsPolygon(coordinates, point) {
+ }
+\x20
+ function ringRadians(ring) {
+-  return ring = ring.map(pointRadians), ring.pop(), ring;
++  var n = Math.max(0, ring.length - 1), result = new Array(n);
++  for (var i = 0; i < n; ++i) result[i] = pointRadians(ring[i]);
++  return result;
+ }
+\x20
+ function pointRadians(point) {
+`,
+  },
+  {
+    kind: "performance",
+    name: "d3-hierarchy",
+    project: "d3-hierarchy",
+    slug: "d3-hierarchy-fixed-layout",
+    file: "src/cluster.js",
+    line: 56,
+    title: "A fixed-spacing cluster layout searches for unused outer leaves",
+    summary:
+      "Cluster layout finds the two outer leaves to stretch a tree into a requested rectangle. Fixed node spacing uses the root and the supplied step sizes instead.",
+    workload:
+      "Lay out a chain of `n` edges with fixed spacing. Count child links traversed while locating the two extremes. Compare every coordinate.",
+    calculation:
+      "Both walks follow the full chain to the same leaf. Their `2n` links contribute only to the unused scaling interval.",
+    unit: "links in boundary searches",
+    example: `import cluster from "./package/src/cluster.js";
+import hierarchy from "./package/src/hierarchy/index.js";
+
+export const run = (n: number) => {
+  const root = hierarchy(n, depth => depth > 0 ? [depth - 1] : null);
+  return cluster().nodeSize([2, 3])(root).descendants().map(node => [node.x, node.y]);
+};`,
+    controls: `export const controls = () => cluster().size([20, 30])(hierarchy({ children: [1, 2, 3] })).descendants().map(node => [node.x, node.y]);`,
+    probes: [
+      ["children[0]", "tallyWork(children[0])"],
+      ["children[children.length - 1]", "tallyWork(children[children.length - 1])"],
+    ],
+    action: "LocateLayoutEnds",
+    setup: ["0", "0"],
+    step: ["2", "0"],
+    original: "2 * n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [8, 0],
+      [10, 0],
+      [12, 0],
+      [14, 0],
+      [16, 0],
+      [18, 0],
+      [20, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+      [96, 0],
+      [128, 0],
+    ],
+    fix: "Compute the interval only for a requested layout size or a custom separation function. Preserve calls to custom functions even with fixed spacing.",
+    patch: `diff --git a/src/cluster.js b/src/cluster.js
+--- a/src/cluster.js
++++ b/src/cluster.js
+@@ -53,10 +53,12 @@ export default function() {
+       }
+     });
+\x20
+-    var left = leafLeft(root),
+-        right = leafRight(root),
+-        x0 = left.x - separation(left, right) / 2,
+-        x1 = right.x + separation(right, left) / 2;
++    var x0, x1;
++    if (!nodeSize || separation !== defaultSeparation) {
++      const left = leafLeft(root), right = leafRight(root);
++      x0 = left.x - separation(left, right) / 2;
++      x1 = right.x + separation(right, left) / 2;
++    }
+\x20
+     // Second walk, normalizing x & y to the desired size.
+     return root.eachAfter(nodeSize ? function(node) {
+`,
+  },
+  {
+    kind: "performance",
+    name: "d3-hierarchy",
+    project: "d3-hierarchy",
+    slug: "d3-hierarchy-level-reversal",
+    file: "src/hierarchy/iterator.js",
+    line: 4,
+    title: "The breadth-first iterator reverses every tree level",
+    summary:
+      "Children already enter the next level in traversal order. Reversing that array and popping from its end visits the same nodes as a forward scan.",
+    workload:
+      "Iterate over a root with `n` children and count entries passed to `reverse`. Compare the exact order of data in the traversal.",
+    calculation:
+      "The root level has one entry and the child level has `n`. A forward scan consumes all `n + 1` entries without reversing either level.",
+    unit: "entries sent to reverse",
+    example: `import hierarchy from "./package/src/hierarchy/index.js";
+
+export const run = (n: number) => {
+  const tree = hierarchy({ children: Array.from({ length: n }, (_, index) => index) });
+  return Array.from(tree, node => node.data);
+};`,
+    controls: `export const controls = () => Array.from(hierarchy({ children: [{children: [1, 2]}, {children: [3]}] }), node => node.depth);`,
+    probes: [["next.reverse()", "tallyItems(next).reverse()"]],
+    action: "VisitTreeLevel",
+    setup: ["1", "0"],
+    step: ["1", "0"],
+    original: "n + 1",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [11, 0],
+      [13, 0],
+      [17, 0],
+      [25, 0],
+      [33, 0],
+      [49, 0],
+      [65, 0],
+    ],
+    fix: "Scan each level in insertion order with an index. Keep appending children only after the caller resumes the generator. The current level array remains live until its scan finishes.",
+    patch: `diff --git a/src/hierarchy/iterator.js b/src/hierarchy/iterator.js
+--- a/src/hierarchy/iterator.js
++++ b/src/hierarchy/iterator.js
+@@ -1,8 +1,9 @@
+ export default function*() {
+   var node = this, current, next = [node], children, i, n;
+   do {
+-    current = next.reverse(), next = [];
+-    while (node = current.pop()) {
++    current = next, next = [];
++    for (let j = 0; j < current.length; ++j) {
++      node = current[j];
+       yield node;
+       if (children = node.children) {
+         for (i = 0, n = children.length; i < n; ++i) {
+`,
+  },
+  {
+    kind: "performance",
+    name: "d3-interpolate",
+    project: "d3-interpolate",
+    slug: "d3-interpolate-numeric-array-prefix",
+    file: "src/numberArray.js",
+    line: 4,
+    title: "Typed-array interpolation copies a prefix it always replaces",
+    summary:
+      "Creating an interpolator copies the entire target array into an output buffer. Each call overwrites every component shared with the source before returning the buffer.",
+    workload:
+      "Interpolate between two typed arrays of length `n`. Count elements copied from the target during construction. Read the output at three fractions and compare both inputs afterward.",
+    calculation:
+      "The original slice copies `n` components. Only components past the shared prefix survive the first evaluation. Equal lengths leave no such tail.",
+    unit: "target components copied",
+    example: `import interpolate from "./package/src/numberArray.js";
+
+export const run = (n: number) => {
+  const from = Float64Array.from(Array.from({ length: n }, (_, index) => index));
+  const to = from.slice().reverse();
+  const sample = interpolate(from, to);
+  return [[0, 0.25, 1].map(t => Array.from(sample(t))), from, to];
+};`,
+    controls: `export const controls = () => [interpolate([1], new Float32Array([3, 5]))(0.5), interpolate([], new Int16Array([7]))(0.25), interpolate([1, 2], new Uint8Array([]))(0), interpolate(undefined, [2, 12])(0.5), interpolate([1], [2, 3])(0.5), interpolate([1], undefined)(0.25)];`,
+    probes: [
+      ["b.slice()", "tallyItems(b.slice())"],
+      ["b.subarray(n)", "tallyItems(b.subarray(n))"],
+    ],
+    action: "PrepareInterpolator",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Allocate the typed result at its final length. Copy only the tail beyond the shared prefix. Keep the slice for ordinary arrays.",
+    patch: `diff --git a/src/numberArray.js b/src/numberArray.js
+--- a/src/numberArray.js
++++ b/src/numberArray.js
+@@ -1,8 +1,10 @@
+ export default function(a, b) {
+   if (!b) b = [];
+   var n = a ? Math.min(b.length, a.length) : 0,
+-      c = b.slice(),
++      typed = isNumberArray(b),
++      c = typed ? new b.constructor(b.length) : b.slice(),
+       i;
++  if (typed && n < b.length) c.set(b.subarray(n), n);
+   return function(t) {
+     for (i = 0; i < n; ++i) c[i] = a[i] * (1 - t) + b[i] * t;
+     return c;
+`,
+  },
+  {
+    kind: "performance",
+    name: "d3-interpolate",
+    project: "d3-interpolate",
+    slug: "d3-interpolate-zoom-constants",
+    file: "src/zoom.js",
+    line: 50,
+    title: "Every zoom sample recomputes two constants",
+    summary:
+      "Each frame evaluates the hyperbolic sine and cosine of the starting parameter. Both depend on the endpoints chosen when the interpolator was created.",
+    workload:
+      "Sample one moving zoom at `n` evenly spaced times, including both endpoints. Count the two hyperbolic evaluations at the fixed start. Compare the sampled triples.",
+    calculation:
+      "The closure evaluates both functions `n` times each. Computing them when the path is created needs two evaluations for the entire path.",
+    unit: "fixed hyperbolic evaluations",
+    example: `import zoom from "./package/src/zoom.js";
+
+export const run = (n: number) => {
+  const interpolate = zoom([0, 0, 4], [8, 4, 2]);
+  return Array.from({ length: n }, (_, index) => index).map(i => interpolate(i / (n - 1)));
+};`,
+    controls: `export const controls = () => [zoom([1, 3, 2], [1, 3, 8])(0.5), zoom.rho(0.5)([2, 0, 1], [0, 3, 2])(0.75)];`,
+    probes: [
+      ["cosh(r0)", "tallyWork(cosh(r0))"],
+      ["sinh(r0)", "tallyWork(sinh(r0))"],
+    ],
+    action: "SampleZoomPath",
+    setup: ["0", "2"],
+    step: ["2", "0"],
+    original: "2 * n",
+    proposed: "2",
+    minimum: 2,
+    samples: [
+      [8, 2],
+      [10, 2],
+      [12, 2],
+      [14, 2],
+      [16, 2],
+      [18, 2],
+      [20, 2],
+      [24, 2],
+      [32, 2],
+      [48, 2],
+      [64, 2],
+      [96, 2],
+      [128, 2],
+    ],
+    fix: "Compute the start terms once in the moving-center branch and capture them in the interpolator. This pays for them at construction even if the caller never samples the path.",
+    patch: `diff --git a/src/zoom.js b/src/zoom.js
+--- a/src/zoom.js
++++ b/src/zoom.js
+@@ -45,10 +45,10 @@ export default (function zoomRho(rho, rho2, rho4) {
+           r0 = Math.log(Math.sqrt(b0 * b0 + 1) - b0),
+           r1 = Math.log(Math.sqrt(b1 * b1 + 1) - b1);
+       S = (r1 - r0) / rho;
++      const coshr0 = cosh(r0), sinhr0 = sinh(r0);
+       i = function(t) {
+         var s = t * S,
+-            coshr0 = cosh(r0),
+-            u = w0 / (rho2 * d1) * (coshr0 * tanh(rho * s + r0) - sinh(r0));
++            u = w0 / (rho2 * d1) * (coshr0 * tanh(rho * s + r0) - sinhr0);
+         return [
+           ux0 + u * dx,
+           uy0 + u * dy,
+`,
+  },
+  {
+    kind: "performance",
+    name: "d3-polygon",
+    project: "d3-polygon",
+    slug: "d3-polygon-mirrored-hull",
+    file: "src/hull.js",
+    line: 33,
+    title: "Convex hull construction mirrors the entire point cloud",
+    summary:
+      "The lower hull needs the opposite turn test to the upper hull. The implementation allocates an extra pair per point with a negated y coordinate, solely to reverse the sign of the cross product.",
+    workload:
+      "Build a convex hull of `n` points whose heights repeat every 17 samples. Count the coordinate pairs created for the reflected cloud and compare the ordered hull vertices.",
+    calculation:
+      "Each source point creates one reflected pair. Negating the turn direction inside the lower scan works on the existing sorted coordinates and needs no reflected pairs.",
+    unit: "mirrored pairs",
+    example: `import hull from "./package/src/hull.js";
+
+export const run = (n: number) => hull(Array.from({ length: n }, (_, i) => [i, (i * i) % 17]));`,
+    controls: `export const controls = () => [hull([]), hull([[2, 2], [1, 1], [3, 3]]), hull([[1, 0], [1, 0], [0, 2], [1, 2], [0, 0]])];`,
+    probes: [
+      [
+        "[sortedPoints[i][0], -sortedPoints[i][1]]",
+        "tallyWork([sortedPoints[i][0], -sortedPoints[i][1]])",
+      ],
+    ],
+    action: "BuildLowerHull",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Pass the orientation to the hull scan. Reflection multiplies the cross product by minus one, so both scans can use the same sorted points.",
+    patch: `diff --git a/src/hull.js b/src/hull.js
+--- a/src/hull.js
++++ b/src/hull.js
+@@ -7,13 +7,13 @@ function lexicographicOrder(a, b) {
+ // Computes the upper convex hull per the monotone chain algorithm.
+ // Assumes points.length >= 3, is sorted by x, unique in y.
+ // Returns an array of indices into points in left-to-right order.
+-function computeUpperHullIndexes(points) {
++function computeUpperHullIndexes(points, direction) {
+   const n = points.length,
+       indexes = [0, 1];
+   let size = 2, i;
+\x20
+   for (i = 2; i < n; ++i) {
+-    while (size > 1 && cross(points[indexes[size - 2]], points[indexes[size - 1]], points[i]) <= 0) --size;
++    while (size > 1 && direction * cross(points[indexes[size - 2]], points[indexes[size - 1]], points[i]) <= 0) --size;
+     indexes[size++] = i;
+   }
+\x20
+@@ -25,15 +25,13 @@ export default function(points) {
+\x20
+   var i,
+       n,
+-      sortedPoints = new Array(n),
+-      flippedPoints = new Array(n);
++      sortedPoints = new Array(n);
+\x20
+   for (i = 0; i < n; ++i) sortedPoints[i] = [+points[i][0], +points[i][1], i];
+   sortedPoints.sort(lexicographicOrder);
+-  for (i = 0; i < n; ++i) flippedPoints[i] = [sortedPoints[i][0], -sortedPoints[i][1]];
+\x20
+-  var upperIndexes = computeUpperHullIndexes(sortedPoints),
+-      lowerIndexes = computeUpperHullIndexes(flippedPoints);
++  var upperIndexes = computeUpperHullIndexes(sortedPoints, 1),
++      lowerIndexes = computeUpperHullIndexes(sortedPoints, -1);
+\x20
+   // Construct the hull polygon, removing possible duplicate endpoints.
+   var skipLeft = lowerIndexes[0] === upperIndexes[0],
+`,
+  },
+  {
+    kind: "performance",
+    name: "d3-quadtree",
+    project: "d3-quadtree",
+    slug: "d3-quadtree-empty-quadrants",
+    file: "src/find.js",
+    line: 40,
+    title: "Nearest-point search creates work items for empty quadrants",
+    summary:
+      "The search pushes four regions at each internal node. The loop pops each empty region and discards it.",
+    workload:
+      "Insert the origin and points with equal coordinates `2^-i` for `i` from one through `n`. Search for the point closest to `(-1, -1)`. Count region objects created for that search.",
+    calculation:
+      "The diagonal tree has `n` internal nodes and two occupied children at each split. The search needs one root region plus two per split. It creates four per split.",
+    unit: "region objects",
+    example: `import quadtree from "./package/src/quadtree.js";
+
+export const run = (n: number) => {
+  const points = Array.from({ length: n }, (_, i) => 2 ** (-i - 1));
+  return quadtree([[0, 0], ...points.map(x => [x, x])]).find(-1, -1);
+};`,
+    controls: `export const controls = () => [[0, 0], [2, 2], [2, 0], [0, 2], [1, 1]].map(([x, y]) => quadtree([[0, 0], [2, 0], [0, 2], [2, 2]]).find(x, y));`,
+    probes: [
+      [
+        "function(node, x0, y0, x1, y1) {",
+        "function(node, x0, y0, x1, y1) { tallyWork(0); ",
+        "src/quad.js",
+      ],
+    ],
+    action: "ScheduleQuadrant",
+    setup: ["1", "1"],
+    step: ["4", "2"],
+    original: "4 * n + 1",
+    proposed: "2 * n + 1",
+    minimum: 2,
+    samples: [
+      [17, 9],
+      [21, 11],
+      [25, 13],
+      [29, 15],
+      [33, 17],
+      [37, 19],
+      [41, 21],
+      [49, 25],
+      [65, 33],
+      [97, 49],
+      [129, 65],
+      [193, 97],
+      [257, 129],
+    ],
+    fix: "Apply the original swap of the query quadrant with quadrant zero while choosing the push order. Skip missing children. This keeps the visitation order for equal distances.",
+    patch: `diff --git a/src/find.js b/src/find.js
+--- a/src/find.js
++++ b/src/find.js
+@@ -37,18 +37,12 @@ export default function(x, y, radius) {
+       var xm = (x1 + x2) / 2,
+           ym = (y1 + y2) / 2;
+\x20
+-      quads.push(
+-        new Quad(node[3], xm, ym, x2, y2),
+-        new Quad(node[2], x1, ym, xm, y2),
+-        new Quad(node[1], xm, y1, x2, ym),
+-        new Quad(node[0], x1, y1, xm, ym)
+-      );
+-
+-      // Visit the closest quadrant first.
+-      if (i = (y >= ym) << 1 | (x >= xm)) {
+-        q = quads[quads.length - 1];
+-        quads[quads.length - 1] = quads[quads.length - 1 - i];
+-        quads[quads.length - 1 - i] = q;
++      i = (y >= ym) << 1 | (x >= xm);
++      for (let k = 3; k >= 0; --k) {
++        const j = k === 0 ? i : k === i ? 0 : k;
++        if (node[j]) quads.push(new Quad(node[j],
++            j & 1 ? xm : x1, j & 2 ? ym : y1,
++            j & 1 ? x2 : xm, j & 2 ? y2 : ym));
+       }
+     }
+\x20
+`,
+  },
+  {
+    kind: "performance",
+    name: "d3-scale",
+    project: "d3-scale",
+    slug: "d3-scale-band-copy",
+    file: "src/band.js",
+    line: 75,
+    title: "Copying a band scale lays out all bands five times",
+    summary:
+      "`copy` installs the domain before configuring rounding, padding and alignment. Each setter lays out the entire domain again, replacing the positions computed by the previous setter.",
+    workload:
+      "Configure a scale for `n` categories, installing the domain last. Make one copy and compare positions, step and bandwidth. Count the category indices produced across setup and copying.",
+    calculation:
+      "Setup creates `n` positions. The copy creates another `n` when it receives the domain and `4n` across four settings. Applying those settings while the domain is empty leaves one layout per scale.",
+    unit: "position indices",
+    example: `import band from "./package/src/band.js";
+
+export const run = (n: number) => {
+  const keys = Array.from({ length: n }, (_, index) => index);
+  const first = band().range([0, 600]).padding(0.2).align(0.25).round(true).domain(keys);
+  const copy = first.copy();
+  return [keys.map(copy), copy.step(), copy.bandwidth(), first.domain()];
+};`,
+    controls: `export const controls = () => [band().copy().domain(), band(["x", "y"], [100, 0]).paddingInner(0.15).copy()("x")];`,
+    probes: [["sequence(n)", "tallyItems(sequence(n))"]],
+    action: "ConfigureCopiedScale",
+    setup: ["0", "0"],
+    step: ["6", "2"],
+    original: "6 * n",
+    proposed: "2 * n",
+    minimum: 2,
+    samples: [
+      [24, 8],
+      [30, 10],
+      [36, 12],
+      [42, 14],
+      [48, 16],
+      [54, 18],
+      [60, 20],
+      [72, 24],
+      [96, 32],
+      [144, 48],
+      [192, 64],
+      [288, 96],
+      [384, 128],
+    ],
+    fix: "Set the range and layout options before adding the domain to the copy. The final domain setter computes positions with all settings in place.",
+    patch: `diff --git a/src/band.js b/src/band.js
+--- a/src/band.js
++++ b/src/band.js
+@@ -72,11 +72,12 @@ export default function band() {
+   };
+\x20
+   scale.copy = function() {
+-    return band(domain(), [r0, r1])
++    return band().range([r0, r1])
+         .round(round)
+         .paddingInner(paddingInner)
+         .paddingOuter(paddingOuter)
+-        .align(align);
++        .align(align)
++        .domain(domain());
+   };
+\x20
+   return initRange.apply(rescale(), arguments);
+`,
+  },
+  {
+    kind: "performance",
+    name: "d3-scale",
+    project: "d3-scale",
+    slug: "d3-scale-sorted-quantiles",
+    file: "src/sequentialQuantile.js",
+    line: 30,
+    title: "A sorted scale runs selection again for every quantile",
+    summary:
+      "The domain setter removes missing values, converts entries to numbers and sorts them. Yet `quantiles` passes that sorted array to the unsorted D3 quantile function for each boundary.",
+    workload:
+      "Request `n` quantile intervals from a reversed domain of `n` numbers. Count domain entries handed to the unsorted selector, which creates a numeric work buffer per call.",
+    calculation:
+      "The `n + 1` boundaries each send `n` entries through the unsorted path. With sorted inputs the two neighboring order statistics can be read directly.",
+    unit: "entries sent to selection",
+    example: `import scale from "./package/src/sequentialQuantile.js";
+
+export const run = (n: number) => scale().domain(Array.from({ length: n }, (_, index) => index).reverse()).quantiles(n);`,
+    controls: `export const controls = () => [scale().domain([null, 1, 3, 1, NaN, 2]).quantiles(5), scale().domain([1]).quantiles(2), scale().quantiles(2)];`,
+    probes: [["quantile(domain, i / n)", "quantile(tallyItems(domain), i / n)"]],
+    action: "ReadScaleQuantile",
+    setup: ["0", "0"],
+    step: ["n + 1", "0"],
+    original: "n * (n + 1)",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [20, 0],
+      [30, 0],
+      [42, 0],
+      [56, 0],
+      [72, 0],
+      [90, 0],
+      [110, 0],
+      [156, 0],
+      [272, 0],
+      [600, 0],
+      [1056, 0],
+      [2352, 0],
+      [4160, 0],
+    ],
+    fix: "Use `quantileSorted` for all boundaries. The domain already has the numeric order this function requires, including for repeated values.",
+    patch: `diff --git a/src/sequentialQuantile.js b/src/sequentialQuantile.js
+--- a/src/sequentialQuantile.js
++++ b/src/sequentialQuantile.js
+@@ -1,4 +1,4 @@
+-import {ascending, bisect, quantile} from "d3-array";
++import {ascending, bisect, quantileSorted} from "d3-array";
+ import {identity} from "./continuous.js";
+ import {initInterpolator} from "./init.js";
+\x20
+@@ -27,7 +27,7 @@ export default function sequentialQuantile() {
+   };
+\x20
+   scale.quantiles = function(n) {
+-    return Array.from({length: n + 1}, (_, i) => quantile(domain, i / n));
++    return Array.from({length: n + 1}, (_, i) => quantileSorted(domain, i / n));
+   };
+\x20
+   scale.copy = function() {
+`,
+  },
+  {
+    kind: "performance",
+    name: "d3-scale",
+    project: "d3-scale",
+    slug: "d3-scale-tick-powers",
+    file: "src/log.js",
+    line: 89,
+    title: "Logarithmic ticks recompute the same power for every multiplier",
+    summary:
+      "For a base-ten scale, nine candidate ticks in one decade share a power of ten. The nested loop evaluates that power again for each multiplier.",
+    workload:
+      "Request ticks from one through `10^n` with enough ticks to use the integer-base loop. Count calls to the scale's power function and compare the full tick array.",
+    calculation:
+      "Each complete decade makes nine calls. At the upper endpoint the loop tests one and two before breaking. The exponent changes only `n + 1` times.",
+    unit: "power evaluations",
+    example: `import log from "./package/src/log.js";
+
+export const run = (n: number) => log().domain([1, 10 ** n]).ticks(n + 2);`,
+    controls: `export const controls = () => [log().domain([-100, -1]).ticks(10), log().domain([0.001, 0.1]).ticks(10), log().base(2).domain([8, 1]).ticks(6)];`,
+    probes: [
+      ["pows(-i)", "tallyWork(pows(-i))"],
+      ["pows(i)", "tallyWork(pows(i))"],
+    ],
+    action: "GenerateLogTicks",
+    setup: ["2", "1"],
+    step: ["9", "1"],
+    original: "9 * n + 2",
+    proposed: "n + 1",
+    minimum: 2,
+    samples: [
+      [38, 5],
+      [47, 6],
+      [56, 7],
+      [65, 8],
+      [74, 9],
+      [83, 10],
+      [92, 11],
+      [110, 13],
+      [146, 17],
+      [218, 25],
+      [290, 33],
+      [434, 49],
+      [578, 65],
+    ],
+    fix: "Evaluate the power once per outer iteration. Preserve the division for reciprocal powers and the reversed multiplier order on a negative domain.",
+    patch: `diff --git a/src/log.js b/src/log.js
+--- a/src/log.js
++++ b/src/log.js
+@@ -85,15 +85,17 @@ export function loggish(transform) {
+     if (!(base % 1) && j - i < n) {
+       i = Math.floor(i), j = Math.ceil(j);
+       if (u > 0) for (; i <= j; ++i) {
++        const power = i < 0 ? pows(-i) : pows(i);
+         for (k = 1; k < base; ++k) {
+-          t = i < 0 ? k / pows(-i) : k * pows(i);
++          t = i < 0 ? k / power : k * power;
+           if (t < u) continue;
+           if (t > v) break;
+           z.push(t);
+         }
+       } else for (; i <= j; ++i) {
++        const power = i > 0 ? pows(-i) : pows(i);
+         for (k = base - 1; k >= 1; --k) {
+-          t = i > 0 ? k / pows(-i) : k * pows(i);
++          t = i > 0 ? k / power : k * power;
+           if (t < u) continue;
+           if (t > v) break;
+           z.push(t);
+`,
+  },
+  {
+    kind: "performance",
+    name: "d3-shape",
+    project: "d3-shape",
+    slug: "d3-shape-isolated-splines",
+    file: "src/curve/natural.js",
+    line: 26,
+    title: "Natural curves solve for control points on isolated samples",
+    summary:
+      "A missing reading on either side of a sample leaves no segment to interpolate. The natural curve still runs its control point solver on both axes and then draws no Bézier segments.",
+    workload:
+      "Use a line with `n` isolated points separated by gaps. Count calls to the spline solver and compare the full SVG strings, including the commands that close single points.",
+    calculation:
+      "Each of the `n` runs starts one x solve and one y solve. A run of length one needs a move and a close. Neither command uses control points.",
+    unit: "spline solves",
+    example: `import line from "./package/src/line.js";
+import natural from "./package/src/curve/natural.js";
+
+export const run = (n: number) => line()
+  .curve(natural)
+  .defined(point => point !== null)
+  (Array.from({ length: 2 * n }, (_, i) => i % 2 ? null : [i, 1]));`,
+    controls: `export const controls = () => [line().curve(natural)([]), line().curve(natural)([[1, 2], [2, 3]]), line().curve(natural)([[0, 1], [1, 4], [2, 3], [3, 2]])];`,
+    probes: [["function controlPoints(x) {", "function controlPoints(x) { tallyWork(0); "]],
+    action: "FitControlPoints",
+    setup: ["0", "0"],
+    step: ["2", "0"],
+    original: "2 * n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [8, 0],
+      [10, 0],
+      [12, 0],
+      [14, 0],
+      [16, 0],
+      [18, 0],
+      [20, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+      [96, 0],
+      [128, 0],
+    ],
+    fix: "Skip the solver for a single point. Keep the existing straight line for two points and the cubic interpolation for longer runs.",
+    patch: `diff --git a/src/curve/natural.js b/src/curve/natural.js
+--- a/src/curve/natural.js
++++ b/src/curve/natural.js
+@@ -22,7 +22,7 @@ Natural.prototype = {
+       this._line ? this._context.lineTo(x[0], y[0]) : this._context.moveTo(x[0], y[0]);
+       if (n === 2) {
+         this._context.lineTo(x[1], y[1]);
+-      } else {
++      } else if (n > 2) {
+         var px = controlPoints(x),
+             py = controlPoints(y);
+         for (var i0 = 0, i1 = 1; i1 < n; ++i0, ++i1) {
+`,
+  },
+  {
+    kind: "performance",
+    name: "d3-shape",
+    project: "d3-shape",
+    slug: "d3-shape-layer-peaks",
+    file: "src/order/insideOut.js",
+    line: 8,
+    title: "Inside-out stack ordering reads each height twice",
+    summary:
+      "The stack order needs a total and a peak position for each layer. It computes the totals, then sends the same layers through a separate scan to find the peaks.",
+    workload:
+      "Order three layers with `n` samples each. Count reads of the top coordinate of each sample while calculating the order. Compare the resulting permutation.",
+    calculation:
+      "Three layers times two passes gives six reads per sample position. Updating the running sum and the first maximum together needs three.",
+    unit: "height reads",
+    example: `import insideOut from "./package/src/order/insideOut.js";
+
+export const run = (n: number) => {
+  const layers = [1, 2, 3].map(offset =>
+    Array.from({ length: n }, (_, i) => [0, (i + offset) % 5])
+  );
+  return insideOut(layers);
+};`,
+    controls: `export const controls = () => [insideOut([]), insideOut([[], []]), insideOut([[[0, 2], [0, 2]], [[0, NaN], [0, -1]], [[0, -3], [0, 9]]])];`,
+    probes: [
+      ["series[i][1]", "tallyWork(series[i][1])", "src/order/appearance.js"],
+      ["series[i][1]", "tallyWork(series[i][1])", "src/order/ascending.js"],
+      ["layer[j][1]", "tallyWork(layer[j][1])"],
+    ],
+    action: "ReadLayerHeight",
+    setup: ["0", "0"],
+    step: ["6", "3"],
+    original: "6 * n",
+    proposed: "3 * n",
+    minimum: 2,
+    samples: [
+      [24, 12],
+      [30, 15],
+      [36, 18],
+      [42, 21],
+      [48, 24],
+      [54, 27],
+      [60, 30],
+      [72, 36],
+      [96, 48],
+      [144, 72],
+      [192, 96],
+      [288, 144],
+      [384, 192],
+    ],
+    fix: "Track the first maximum and the sum in one loop. Keep the first position on ties and use the existing test for which values enter the sum.",
+    patch: `diff --git a/src/order/insideOut.js b/src/order/insideOut.js
+--- a/src/order/insideOut.js
++++ b/src/order/insideOut.js
+@@ -1,17 +1,29 @@
+-import appearance from "./appearance.js";
+-import {sum} from "./ascending.js";
++import none from "./none.js";
+\x20
+ export default function(series) {
+   var n = series.length,
+       i,
+       j,
+-      sums = series.map(sum),
+-      order = appearance(series),
++      sums = new Array(n),
++      peaks = new Array(n),
++      order = none(series),
+       top = 0,
+       bottom = 0,
+       tops = [],
+       bottoms = [];
+\x20
++  for (i = 0; i < n; ++i) {
++    var layer = series[i], total = 0, peak = 0, max = -Infinity;
++    for (j = 0; j < layer.length; ++j) {
++      var value = +layer[j][1];
++      if (value) total += value;
++      if (value > max) max = value, peak = j;
++    }
++    sums[i] = total;
++    peaks[i] = peak;
++  }
++  order.sort(function(a, b) { return peaks[a] - peaks[b]; });
++
+   for (i = 0; i < n; ++i) {
+     j = order[i];
+     if (top < bottom) {
+`,
+  },
+  {
+    kind: "performance",
+    name: "d3-time-format",
+    project: "d3-time-format",
+    slug: "d3-time-format-first-thursday",
+    file: "src/locale.js",
+    line: 653,
+    title: "Formatting one ISO week finds January 1 twice",
+    summary:
+      "To decide whether to count the first Thursday, the formatter builds the same start-of-year date twice. The first copy is still available when it needs the weekday.",
+    workload:
+      "Format `n` consecutive days as ISO week numbers, beginning on December 28. Count calls to the UTC year floor inside the formatter and compare all week labels.",
+    calculation:
+      "The week count uses one year floor and the weekday check uses another. Both refer to the year of the same Thursday, so one call per date suffices.",
+    unit: "year floors",
+    example: `import { utcFormat } from "./package/src/index.js";
+
+export const run = (n: number) => {
+  const format = utcFormat("%V");
+  return Array.from({ length: n }, (_, i) => format(new Date(Date.UTC(2020, 11, 28 + i))));
+};`,
+    controls: `export const controls = () => [utcFormat('%V')(new Date(Date.UTC(2015, 0, 1))), utcFormat('%V')(new Date(Date.UTC(2021, 0, 1)))];`,
+    probes: [["utcYear(d)", "tallyWork(utcYear(d))"]],
+    action: "FormatWeekNumber",
+    setup: ["0", "0"],
+    step: ["2", "1"],
+    original: "2 * n",
+    proposed: "n",
+    minimum: 2,
+    samples: [
+      [8, 4],
+      [10, 5],
+      [12, 6],
+      [14, 7],
+      [16, 8],
+      [18, 9],
+      [20, 10],
+      [24, 12],
+      [32, 16],
+      [48, 24],
+      [64, 32],
+      [96, 48],
+      [128, 64],
+    ],
+    fix: "Hold the start of the year in a local variable. The count method works on its own date copies, so the original start still gives the correct weekday.",
+    patch: `diff --git a/src/locale.js b/src/locale.js
+--- a/src/locale.js
++++ b/src/locale.js
+@@ -561,7 +561,8 @@ function dISO(d) {
+\x20
+ function formatWeekNumberISO(d, p) {
+   d = dISO(d);
+-  return pad(timeThursday.count(timeYear(d), d) + (timeYear(d).getDay() === 4), p, 2);
++  var start = timeYear(d);
++  return pad(timeThursday.count(start, d) + (start.getDay() === 4), p, 2);
+ }
+\x20
+ function formatWeekdayNumberSunday(d) {
+@@ -650,7 +651,8 @@ function UTCdISO(d) {
+\x20
+ function formatUTCWeekNumberISO(d, p) {
+   d = UTCdISO(d);
+-  return pad(utcThursday.count(utcYear(d), d) + (utcYear(d).getUTCDay() === 4), p, 2);
++  var start = utcYear(d);
++  return pad(utcThursday.count(start, d) + (start.getUTCDay() === 4), p, 2);
+ }
+\x20
+ function formatUTCWeekdayNumberSunday(d) {
+`,
+  },
+  {
+    kind: "performance",
+    name: "d3-time",
+    project: "d3-time",
+    slug: "d3-time-tick-search",
+    file: "src/ticks.js",
+    line: 45,
+    title: "Every time axis rebuilds the same binary search helpers",
+    summary:
+      "The tick selector creates a bisector for a fixed table each time a chart asks for an interval. Its key accessor always reads the duration from the third column.",
+    workload:
+      "Choose tick intervals for `n` UTC axes of increasing span. Count bisectors constructed during those calls and include the selected boundaries in the output.",
+    calculation:
+      "Every request creates a bisector. Building the search function alongside the fixed interval table leaves zero constructions during axis selection, with one per table at module initialization.",
+    unit: "bisectors during selection",
+    example: `import { utcTickInterval } from "./package/src/ticks.js";
+
+export const run = (n: number) => Array.from({ length: n }, (_, i) =>
+  utcTickInterval(0, (i + 1) * 60000, 10).floor(new Date(123456789))
+);`,
+    controls: `export const controls = () => [utcTickInterval(0, 5, 5).floor(new Date(10)), utcTickInterval(0, 1e12, 5).floor(new Date(1e10))];`,
+    probes: [["bisector(([,, step]) => step)", "tallyWork(bisector(([,, step]) => step))"]],
+    action: "ChooseTickInterval",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Construct the bisector once per interval table. Only the search target changes from one request to the next.",
+    patch: `diff --git a/src/ticks.js b/src/ticks.js
+--- a/src/ticks.js
++++ b/src/ticks.js
+@@ -40,9 +40,11 @@ function ticker(year, month, week, day, hour, minute) {
+     return reverse ? ticks.reverse() : ticks;
+   }
+\x20
++  const search = bisector(([,, step]) => step).right;
++
+   function tickInterval(start, stop, count) {
+     const target = Math.abs(stop - start) / count;
+-    const i = bisector(([,, step]) => step).right(tickIntervals, target);
++    const i = search(tickIntervals, target);
+     if (i === tickIntervals.length) return year.every(tickStep(start / durationYear, stop / durationYear, count));
+     if (i === 0) return millisecond.every(Math.max(tickStep(start, stop, count), 1));
+     const [t, step] = tickIntervals[target / tickIntervals[i - 1][2] < tickIntervals[i][2] / target ? i - 1 : i];
+`,
+  },
+  {
+    kind: "performance",
+    name: "@dagrejs/graphlib",
+    project: "Graphlib",
+    slug: "dagrejs-graphlib-edge-pair",
+    file: "lib/graph.ts",
+    line: 803,
+    title: "Looking up one pair copies the entire neighborhood",
+    summary:
+      "`nodeEdges(v, w)` merges the incoming and outgoing edge records and filters every edge for the specified neighbor. A simple graph already indexes edges by their endpoints.",
+    workload:
+      "Build a directed star with `n` distinct spokes. Request only the edge between the hub and its last spoke. Count edge candidates passed to the neighborhood filter.",
+    calculation:
+      "The merged record supplies all `n` edges. In a graph without parallel edges, at most one edge in either direction can match. Direct lookups avoid the filter.",
+    unit: "filter candidates",
+    example: `import { Graph } from "./package/lib/graph.ts";
+
+export const run = (n: number) => {
+  const graph = new Graph();
+  for (let i = 0; i < n; i++) graph.setEdge("hub", String(i));
+  return graph.nodeEdges("hub", String(n - 1));
+};`,
+    controls: `export const controls = () => { const g = new Graph().setEdge('a', 'b').setEdge('b', 'a').setEdge('a', 'a'); const u = new Graph({ directed: false }).setEdge('b', 'a'); return [g.nodeEdges('a', 'b'), g.nodeEdges('a', 'a'), g.nodeEdges('a'), u.nodeEdges('b', 'a'), g.nodeEdges('d', 'e')]; };`,
+    probes: [["return edges.filter((edge) => {", "return edges.filter((edge) => { tallyWork(0); "]],
+    action: "FindAdjacentEdge",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Look up both directions for an endpoint pair in a simple graph. Retain incoming-first order, emit self-loops once and keep the scan for multigraphs and unrestricted queries.",
+    patch: `diff --git a/lib/graph.ts b/lib/graph.ts
+--- a/lib/graph.ts
++++ b/lib/graph.ts
+@@ -800,6 +800,14 @@ export class Graph<GraphLabel = Label, NodeLabel = Label, EdgeLabel = Label> {
+      */
+     nodeEdges(v: string, w?: string): Edge[] | undefined {
+         if (v in this._nodes) {
++            if (w !== undefined && !this._isMultigraph) {
++                const incoming = this._in[v]?.[edgeArgsToId(this._isDirected, w, v)];
++                const outgoing = this._out[v]?.[edgeArgsToId(this._isDirected, v, w)];
++                const pair: Edge[] = [];
++                if (incoming) pair.push(incoming);
++                if (outgoing && outgoing !== incoming) pair.push(outgoing);
++                return pair;
++            }
+             return this.filterEdges(Object.assign(Object.create(null), this._in[v], this._out[v]), v, w);
+         }
+         return undefined;
+`,
+  },
+  {
+    kind: "performance",
+    name: "@dagrejs/graphlib",
+    project: "Graphlib",
+    slug: "dagrejs-graphlib-last-relaxation",
+    file: "lib/alg/bellman-ford.ts",
+    line: 72,
+    title: "Bellman-Ford makes one more pass after distances stop changing",
+    summary:
+      "The algorithm breaks out of its main loop as soon as a full pass changes no distance. When that happens on the last allowed pass, a separate cycle check repeats the entire pass.",
+    workload:
+      "Register `n` vertices in reverse path order. Connect all but one in a directed chain. Count full relaxation passes and compare all distances and predecessors.",
+    calculation:
+      "Each of the first `n − 2` passes reaches one new vertex. The next pass changes nothing. That already rules out any further improvement, yet the cycle check adds a final pass.",
+    unit: "relaxation passes",
+    example: `import { Graph } from "./package/lib/graph.ts";
+import { bellmanFord } from "./package/lib/alg/bellman-ford.ts";
+
+export const run = (n: number) => {
+  const graph = new Graph();
+  for (let i = n - 1; i >= 0; i--) graph.setNode("v" + i);
+  for (let i = 0; i < n - 2; i++) graph.setEdge("v" + i, "v" + (i + 1));
+  return bellmanFord(graph, "v0");
+};`,
+    controls: `export const controls = () => [bellmanFord(new Graph().setNode('a'), 'a'), bellmanFord(new Graph().setEdge('a', 'b'), 'a', () => -1), bellmanFord(new Graph().setNodes(['a', 'b', 'c']), 'a')];`,
+    probes: [
+      [
+        "const relaxAllEdges = function (): void {",
+        "const relaxAllEdges = function (): void { tallyWork(0); ",
+      ],
+    ],
+    action: "RelaxGraphEdges",
+    setup: ["0", "0"],
+    step: ["1", "IF i < n THEN 1 ELSE 0"],
+    original: "n",
+    proposed: "n - 1",
+    minimum: 2,
+    samples: [
+      [4, 3],
+      [5, 4],
+      [6, 5],
+      [7, 6],
+      [8, 7],
+      [9, 8],
+      [10, 9],
+      [12, 11],
+      [16, 15],
+      [24, 23],
+      [32, 31],
+      [48, 47],
+      [64, 63],
+    ],
+    fix: "Return the result on a pass with no updates. Keep the negative-cycle check when all allowed passes made progress and for the one-vertex case.",
+    patch: `diff --git a/lib/alg/bellman-ford.ts b/lib/alg/bellman-ford.ts
+--- a/lib/alg/bellman-ford.ts
++++ b/lib/alg/bellman-ford.ts
+@@ -69,7 +69,7 @@ function runBellmanFord(
+         relaxAllEdges();
+         if (!didADistanceUpgrade) {
+             // Ιf no update was made in an iteration, Bellman-Ford has finished
+-            break;
++            return results;
+         }
+     }
+\x20
+`,
+  },
+  {
+    kind: "performance",
+    name: "@dagrejs/graphlib",
+    project: "Graphlib",
+    slug: "dagrejs-graphlib-leaf-successors",
+    file: "lib/graph.ts",
+    line: 417,
+    title: "A leaf test materializes every successor to check for one",
+    summary:
+      "`isLeaf` builds an array of all successors and reads its length. On an undirected graph it also constructs the union with every predecessor before deciding whether a neighbor exists.",
+    workload:
+      "Build a directed star with `n` leaves. Ask if the center is a leaf and count IDs materialized by the successor list.",
+    calculation:
+      "The center has `n` outgoing neighbors. Finding any one of them answers the question, so the test needs no array of names.",
+    unit: "materialized neighbor IDs",
+    example: `import { Graph } from "./package/lib/graph.ts";
+
+export const run = (n: number) => {
+  const graph = new Graph();
+  for (let i = 0; i < n; i++) graph.setEdge("hub", String(i));
+  return graph.isLeaf("hub");
+};`,
+    controls: `export const controls = () => { const g = new Graph({ directed: false }).setEdge('a', 'b').setNode('c'); return [g.isLeaf('a'), g.isLeaf('b'), g.isLeaf('c'), g.isLeaf('missing'), new Graph().setEdge('a', 'b').isLeaf('b')]; };`,
+    probes: [["Object.keys(sucsV)", "tallyItems(Object.keys(sucsV))"]],
+    action: "CheckForChild",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Inspect the adjacency records directly. Stop on the first outgoing entry and inspect incoming entries only in the undirected case.",
+    patch: `diff --git a/lib/graph.ts b/lib/graph.ts
+--- a/lib/graph.ts
++++ b/lib/graph.ts
+@@ -412,13 +412,11 @@ export class Graph<GraphLabel = Label, NodeLabel = Label, EdgeLabel = Label> {
+     }
+\x20
+     isLeaf(v: string): boolean {
+-        let neighbors: string[] | undefined;
+-        if (this.isDirected()) {
+-            neighbors = this.successors(v);
+-        } else {
+-            neighbors = this.neighbors(v);
++        for (const _child in this._sucs[v]) return false;
++        if (!this.isDirected()) {
++            for (const _parent in this._preds[v]) return false;
+         }
+-        return (neighbors?.length ?? 0) === 0;
++        return true;
+     }
+\x20
+     /**
+`,
+  },
+  {
+    kind: "performance",
+    name: "@dagrejs/graphlib",
+    project: "Graphlib",
+    slug: "dagrejs-graphlib-parent-search",
+    file: "lib/graph.ts",
+    line: 463,
+    title: "Sibling nodes repeat the same search for a surviving parent",
+    summary:
+      "When filtering a compound graph, the parent lookup records only the node where its search stops. All siblings traverse the same removed ancestors again.",
+    workload:
+      "Put `n` retained leaves below a chain of `n` parents and filter out the parents. Count calls to the parent resolver. Read every surviving parent.",
+    calculation:
+      "The first leaf visits `n + 1` nodes. Later leaves visit `n` each because only the root has a stored answer. Recording the result on the way back leaves one lookup for every later sibling.",
+    unit: "parent resolver calls",
+    example: `import { Graph } from "./package/lib/graph.ts";
+
+export const run = (n: number) => {
+  const graph = new Graph({ compound: true });
+  for (let i = 1; i < n; i++) graph.setParent("p" + i, "p" + (i - 1));
+  for (let i = 0; i < n; i++) graph.setParent("leaf" + i, "p" + (n - 1));
+  const copy = graph.filterNodes(name => name.startsWith("leaf"));
+  return copy.nodes().map(name => [name, copy.parent(name)]);
+};`,
+    controls: `export const controls = () => { const g = new Graph({ compound: true }).setParent('a', 'b').setParent('b', 'c'); return [g.filterNodes(v => v !== 'b').parent('a'), g.filterNodes(() => true).children('b')]; };`,
+    probes: [
+      [
+        "const findParent = (v: string): string | undefined => {",
+        "const findParent = (v: string): string | undefined => { tallyWork(0); ",
+      ],
+    ],
+    action: "ResolveParent",
+    setup: ["0", "0"],
+    step: ["IF i = 1 THEN n + 1 ELSE n", "IF i = 1 THEN n + 1 ELSE 1"],
+    original: "n * n + 1",
+    proposed: "2 * n",
+    minimum: 2,
+    samples: [
+      [17, 8],
+      [26, 10],
+      [37, 12],
+      [50, 14],
+      [65, 16],
+      [82, 18],
+      [101, 20],
+      [145, 24],
+      [257, 32],
+      [577, 48],
+      [1025, 64],
+      [2305, 96],
+      [4097, 128],
+    ],
+    fix: "Fill in the existing parent table for every node on the search path. Siblings can then use the answer for their immediate parent, including an absent ancestor.",
+    patch: `diff --git a/lib/graph.ts b/lib/graph.ts
+--- a/lib/graph.ts
++++ b/lib/graph.ts
+@@ -460,7 +460,9 @@ export class Graph<GraphLabel = Label, NodeLabel = Label, EdgeLabel = Label> {
+             } else if (parent in parents) {
+                 return parents[parent];
+             } else {
+-                return findParent(parent);
++                const ancestor = findParent(parent);
++                parents[v] = ancestor;
++                return ancestor;
+             }
+         };
+\x20
+`,
+  },
+  {
+    kind: "performance",
+    name: "@dagrejs/graphlib",
+    project: "Graphlib",
+    slug: "dagrejs-graphlib-unreachable-intermediate",
+    file: "lib/alg/floyd-warshall.ts",
+    line: 75,
+    title: "Floyd-Warshall tries routes through unreachable vertices",
+    summary:
+      "The algorithm adds a distance for every triple of vertices. If the starting vertex cannot reach the intermediate one, every such sum has an infinite first term.",
+    workload:
+      "Compute all shortest paths on a graph of `n` isolated vertices. Count candidate distance sums and compare the complete tables.",
+    calculation:
+      "Each of `n` intermediates has `n` possible starts and `n` destinations. Only the intermediate itself can reach it. Skipping the other starts leaves `n²` sums.",
+    unit: "candidate distance sums",
+    example: `import { Graph } from "./package/lib/graph.ts";
+import { floydWarshall } from "./package/lib/alg/floyd-warshall.ts";
+
+export const run = (n: number) => {
+  const graph = new Graph();
+  for (let i = 0; i < n; i++) graph.setNode("v" + i);
+  return floydWarshall(graph);
+};`,
+    controls: `export const controls = () => [floydWarshall(new Graph().setEdge('a', 'b').setEdge('b', 'c'), edge => edge.v === 'a' ? -1 : 3), floydWarshall(new Graph())];`,
+    probes: [["ik.distance + kj.distance", "tallyWork(ik.distance + kj.distance)"]],
+    action: "RelaxViaVertex",
+    setup: ["0", "0"],
+    step: ["n * n", "n"],
+    original: "n * n * n",
+    proposed: "n * n",
+    minimum: 2,
+    samples: [
+      [64, 16],
+      [125, 25],
+      [216, 36],
+      [343, 49],
+      [512, 64],
+      [729, 81],
+      [1000, 100],
+      [1728, 144],
+      [4096, 256],
+      [13824, 576],
+      [32768, 1024],
+      [110592, 2304],
+      [262144, 4096],
+    ],
+    fix: "Check reachability before entering the destination loop. Finite paths, including negative weights, still go through the original distance comparison.",
+    patch: `diff --git a/lib/alg/floyd-warshall.ts b/lib/alg/floyd-warshall.ts
+--- a/lib/alg/floyd-warshall.ts
++++ b/lib/alg/floyd-warshall.ts
+@@ -67,11 +67,12 @@ function runFloydWarshall(
+         nodes.forEach(function (i) {
+             const rowI = results[i];
+             if (!rowI) return;
++            const ik = rowI[k];
++            if (!ik || ik.distance === Number.POSITIVE_INFINITY) return;
+             nodes.forEach(function (j) {
+-                const ik = rowI[k];
+                 const kj = rowK[j];
+                 const ij = rowI[j];
+-                if (ik && kj && ij) {
++                if (kj && ij) {
+                     const altDistance = ik.distance + kj.distance;
+                     if (altDistance < ij.distance) {
+                         ij.distance = altDistance;
+`,
+  },
+  {
+    kind: "performance",
+    name: "dayjs",
+    project: "Day.js",
+    slug: "dayjs-extrema-filter",
+    file: "src/plugin/minMax/index.js",
+    line: 14,
+    title: "Selecting the latest date copies every candidate into a temporary list",
+    summary:
+      "The min/max plugin filters out missing entries into a fresh array. It uses that array only once, to pick a single date.",
+    workload:
+      "Select the maximum from `n` valid dates. Count references written to the intermediate filtered list and compare the final timestamps.",
+    calculation:
+      "All `n` entries survive the filter. Testing for missing entries inside the selection loop avoids all `n` temporary references.",
+    unit: "filtered date references",
+    example: `import dayjs from "./package/src/index.js";
+import minMax from "./package/src/plugin/minMax/index.js";
+
+dayjs.extend(minMax);
+
+export const run = (n: number) => dayjs.max(Array.from({ length: n }, (_, i) => dayjs(i))).valueOf();`,
+    controls: `export const controls = () => [dayjs.max([]), dayjs.min(null, dayjs(1), dayjs(3)).valueOf(), dayjs.max([dayjs(1), dayjs('bad')]).isValid()];`,
+    probes: [["dates.filter(date => date)", "tallyItems(dates.filter(date => date))"]],
+    action: "FindLatestDate",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Skip missing entries as the loop runs and carry the best original object forward. Preserve the first item on ties and the plugin's handling of invalid dates.",
+    patch: `diff --git a/src/plugin/minMax/index.js b/src/plugin/minMax/index.js
+--- a/src/plugin/minMax/index.js
++++ b/src/plugin/minMax/index.js
+@@ -11,12 +11,11 @@ export default (o, c, d) => {
+     if (dates.length === 1 && dates[0].length > 0) {
+       [dates] = dates
+     }
+-    dates = dates.filter(date => date)
+-    let result;
+-    [result] = dates
+-    for (let i = 1; i < dates.length; i += 1) {
+-      if (!dates[i].isValid() || dates[i][method](result)) {
+-        result = dates[i]
++    let result
++    for (let i = 0; i < dates.length; i += 1) {
++      const candidate = dates[i]
++      if (candidate && (!result || !candidate.isValid() || candidate[method](result))) {
++        result = candidate
+       }
+     }
+     return result
+`,
+  },
+  {
+    kind: "performance",
+    name: "dayjs",
+    project: "Day.js",
+    slug: "dayjs-negative-year-parse",
+    file: "src/plugin/negativeYear/index.js",
+    line: 8,
+    title: "Negative years parse their unsigned date twice",
+    summary:
+      "The negative-year plugin first parses the unsigned date in local time. Both branches immediately overwrite that result with another parse, even when the caller requested local time.",
+    workload:
+      "Read `n` dates with negative four-digit years. Count calls that parse the unsigned part of the date and compare all resulting years.",
+    calculation:
+      "The local path calls the same parser twice for each input. Selecting local or UTC parsing first leaves one parse per date.",
+    unit: "unsigned date parses",
+    example: `import dayjs from "./package/src/index.js";
+import negativeYear from "./package/src/plugin/negativeYear/index.js";
+
+dayjs.extend(negativeYear);
+
+export const run = (n: number) => Array.from({ length: n }, (_, i) => dayjs("-" + (2000 + i) + "-04-01").year());`,
+    controls: `export const controls = () => ['2020-01-05', '-2000-02-29', '-2021-12-31'].map(date => dayjs(date).format());`,
+    probes: [
+      ["dayjs(normalData)", "tallyWork(dayjs(normalData))"],
+      ["dayjs.utc(normalData)", "tallyWork(dayjs.utc(normalData))"],
+    ],
+    action: "ReadNegativeYear",
+    setup: ["0", "0"],
+    step: ["2", "1"],
+    original: "2 * n",
+    proposed: "n",
+    minimum: 2,
+    samples: [
+      [8, 4],
+      [10, 5],
+      [12, 6],
+      [14, 7],
+      [16, 8],
+      [18, 9],
+      [20, 10],
+      [24, 12],
+      [32, 16],
+      [48, 24],
+      [64, 32],
+      [96, 48],
+      [128, 64],
+    ],
+    fix: "Select the parser before constructing the date. The sign check and year adjustment still operate on the selected result.",
+    patch: `diff --git a/src/plugin/negativeYear/index.js b/src/plugin/negativeYear/index.js
+--- a/src/plugin/negativeYear/index.js
++++ b/src/plugin/negativeYear/index.js
+@@ -5,12 +5,7 @@ export default (_, c, dayjs) => {
+     const { date, utc } = cfg
+     if (typeof date === 'string' && date.charAt(0) === '-') {
+       const normalData = date.slice(1)
+-      let newDate = dayjs(normalData)
+-      if (utc) {
+-        newDate = dayjs.utc(normalData)
+-      } else {
+-        newDate = dayjs(normalData)
+-      }
++      const newDate = utc ? dayjs.utc(normalData) : dayjs(normalData)
+       const fullYear = newDate.year()
+       if (date.indexOf(\`-\${fullYear}\`) !== -1) {
+         return dayjs(newDate).subtract(fullYear * 2, 'year').toDate()
+`,
+  },
+  {
+    kind: "performance",
+    name: "effect",
+    project: "Effect",
+    slug: "effect-missing-update",
+    file: "packages/effect/src/Array.ts",
+    line: 2058,
+    title: "An out-of-range update copies a whole array before returning None",
+    summary:
+      "`modify` allocates an array from its input before it checks the index. A caller asking for the first position beyond an array already has enough information to rule it out.",
+    workload:
+      "Request an update at index `n` in an array of length `n`. Count items copied for the attempted update and check the returned option.",
+    calculation:
+      "Copying the input visits `n` items and then the range check discards the copy. Testing the array length first rules out the update without reading its contents.",
+    unit: "copied items",
+    example: `import { modify } from "./package/packages/effect/src/Array.ts";
+
+export const run = (n: number) => modify(Array.from({ length: n }, (_, index) => index), n, value => value + 1)._tag;`,
+    controls: `export const controls = () => [modify([1, 2], 1, value => value + 1), modify([], 0, Number), modify(new Set([1, 2]), 1, Number), modify([1], -1, Number)];`,
+    probes: [["Array.from(self)", "tallyItems(Array.from(self))"]],
+    action: "RejectMissingItem",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Reject an invalid array index before allocating a replacement. Keep the check after conversion for general iterables, whose length can be unknown.",
+    patch: `diff --git a/packages/effect/src/Array.ts b/packages/effect/src/Array.ts
+--- a/packages/effect/src/Array.ts
++++ b/packages/effect/src/Array.ts
+@@ -2055,8 +2055,11 @@ export const modify: {
+     f: (a: ReadonlyArray.Infer<S>) => B
+   ): Option.Option<ReadonlyArray.With<S, ReadonlyArray.Infer<S> | B>>
+ } = dual(3, <A, B>(self: Iterable<A>, i: number, f: (a: A) => B): Option.Option<Array<A | B>> => {
+-  const arr = Array.from(self)
+   const index = Math.floor(i)
++  if (Array.isArray(self) && isOutOfBounds(index, self)) {
++    return Option.none()
++  }
++  const arr = Array.from(self)
+   if (isOutOfBounds(index, arr)) {
+     return Option.none()
+   }
+`,
+  },
+  {
+    kind: "performance",
+    name: "effect",
+    project: "Effect",
+    slug: "effect-pair-staging",
+    file: "packages/effect/src/Array.ts",
+    line: 2375,
+    title: "Unzipping a generator retains every pair in a third list",
+    summary:
+      "Before splitting pairs into two columns, `unzip` drains a one-shot iterator into an array. That array keeps each intermediate pair alive until both columns are complete.",
+    workload:
+      "Generate `n` pairs of numbers on demand. Count how many pairs the implementation stores in a temporary input array, then check both columns.",
+    calculation:
+      "Materializing the generator stores `n` pair references. Each output column can grow as soon as the next pair arrives, leaving no need for the staging array.",
+    unit: "staged pairs",
+    example: `import { unzip } from "./package/packages/effect/src/Array.ts";
+
+export const run = (n: number) => {
+  function* pairs(): Generator<readonly [number, number]> {
+    for (let index = 0; index < n; index++) yield [index, -index];
+  }
+  return unzip(pairs());
+};`,
+    controls: `export const controls = () => [unzip([]), unzip([[1, 'x'], [2, 'y']] as const), unzip(new Set([[1, 'a'] as const]))];`,
+    probes: [["fromIterable(self)", "tallyItems(fromIterable(self))"]],
+    action: "UnzipPair",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Append both components of each pair during iteration. The two output arrays carry the result and a generator can release each pair as it advances.",
+    patch: `diff --git a/packages/effect/src/Array.ts b/packages/effect/src/Array.ts
+--- a/packages/effect/src/Array.ts
++++ b/packages/effect/src/Array.ts
+@@ -2372,17 +2372,13 @@ export const unzip: <S extends Iterable<readonly [any, any]>>(
+ ) => S extends NonEmptyReadonlyArray<readonly [infer A, infer B]> ? [NonEmptyArray<A>, NonEmptyArray<B>]
+   : S extends Iterable<readonly [infer A, infer B]> ? [Array<A>, Array<B>]
+   : never = (<A, B>(self: Iterable<readonly [A, B]>): [Array<A>, Array<B>] => {
+-    const input = fromIterable(self)
+-    if (isReadonlyArrayNonEmpty(input)) {
+-      const fa: NonEmptyArray<A> = [input[0][0]]
+-      const fb: NonEmptyArray<B> = [input[0][1]]
+-      for (let i = 1; i < input.length; i++) {
+-        fa[i] = input[i][0]
+-        fb[i] = input[i][1]
+-      }
+-      return [fa, fb]
+-    }
+-    return [[], []]
++  const fa: Array<A> = []
++  const fb: Array<B> = []
++  for (const pair of self) {
++    fa.push(pair[0])
++    fb.push(pair[1])
++  }
++  return [fa, fb]
+   }) as any
+\x20
+ /**
+`,
+  },
+  {
+    kind: "performance",
+    name: "effect",
+    project: "Effect",
+    slug: "effect-rotate-parts",
+    file: "packages/effect/src/Array.ts",
+    line: 2608,
+    title: "Rotating an array by one materializes two pieces before joining them",
+    summary:
+      "`rotate` splits the list at the pivot and concatenates the two pieces in the opposite order. Both pieces are temporary even for a one-position rotation.",
+    workload:
+      "Rotate `n` consecutive integers one position to the left. Count entries in the two arrays returned by the split. Retain both input and output to detect changes to the source.",
+    calculation:
+      "The two pieces contain one and `n − 1` elements. Direct placement fills a final array without allocating either piece.",
+    unit: "temporary split entries",
+    example: `import { rotate } from "./package/packages/effect/src/Array.ts";
+
+export const run = (n: number) => {
+  const values = Array.from({ length: n }, (_, index) => index);
+  return [rotate(values, -1), values];
+};`,
+    controls: `export const controls = () => [0, 1, -1, 5, -4, 1.2, NaN].map(count => [rotate([], count), rotate([1, 2, 3], count), rotate([, 2, , 4], count)]);`,
+    probes: [["return appendAll(s, f)", "tallyItems(s); tallyItems(f); return appendAll(s, f)"]],
+    action: "PlaceRotatedItem",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Write the suffix and then the prefix into an array of the final length. Resolve positive and negative rotations to the same pivot and preserve holes in the sliced suffix.",
+    patch: `diff --git a/packages/effect/src/Array.ts b/packages/effect/src/Array.ts
+--- a/packages/effect/src/Array.ts
++++ b/packages/effect/src/Array.ts
+@@ -2604,12 +2604,15 @@ export const rotate: {
+     if (isOutOfBounds(Math.abs(m), input) || m === 0) {
+       return copy(input)
+     }
+-    if (m < 0) {
+-      const [f, s] = splitAtNonEmpty(input, -m)
+-      return appendAll(s, f)
+-    } else {
+-      return rotate(input, m - len)
++    const pivot = m < 0 ? -m : len - m
++    const result = new Array<A>(len)
++    for (let i = pivot; i < len; i++) {
++      if (i in input) result[i - pivot] = input[i]
++    }
++    for (let i = 0; i < pivot; i++) {
++      result[len - pivot + i] = input[i]
+     }
++    return result
+   }
+   return []
+ })
+`,
+  },
+  {
+    kind: "performance",
+    name: "effect",
+    project: "Effect",
+    slug: "effect-separator-tail",
+    file: "packages/effect/src/Array.ts",
+    line: 2424,
+    title: "Inserting separators copies everything after the first element",
+    summary:
+      "`intersperse` starts its result with the first item. To add the separators it slices off a second array containing every remaining item and reads it once.",
+    workload:
+      "Put a separator between successive integers in an array of length `n`. Count the elements copied into the intermediate tail.",
+    calculation:
+      "The tail has `n − 1` elements. A loop beginning at index one can read those elements from the input itself.",
+    unit: "tail elements copied",
+    example: `import { intersperse } from "./package/packages/effect/src/Array.ts";
+
+export const run = (n: number) => intersperse(Array.from({ length: n }, (_, index) => index), -1);`,
+    controls: `export const controls = () => [intersperse([], 0), intersperse([1], 0), intersperse(new Set([2, 3, 1]), 0)];`,
+    probes: [["tailNonEmpty(input)", "tallyItems(tailNonEmpty(input))"]],
+    action: "InterleaveItem",
+    setup: ["0", "0"],
+    step: ["IF i > 1 THEN 1 ELSE 0", "0"],
+    original: "n - 1",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [3, 0],
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [11, 0],
+      [15, 0],
+      [23, 0],
+      [31, 0],
+      [47, 0],
+      [63, 0],
+    ],
+    fix: "Start the loop at the second item and append each separator alongside its next value. Keep the empty and single-item results unchanged.",
+    patch: `diff --git a/packages/effect/src/Array.ts b/packages/effect/src/Array.ts
+--- a/packages/effect/src/Array.ts
++++ b/packages/effect/src/Array.ts
+@@ -2421,12 +2421,8 @@ export const intersperse: {
+   const input = fromIterable(self)
+   if (isReadonlyArrayNonEmpty(input)) {
+     const out: NonEmptyArray<A | B> = [headNonEmpty(input)]
+-    const tail = tailNonEmpty(input)
+-    for (let i = 0; i < tail.length; i++) {
+-      if (i < tail.length) {
+-        out.push(middle)
+-      }
+-      out.push(tail[i])
++    for (let i = 1; i < input.length; i++) {
++      out.push(middle, input[i])
+     }
+     return out
+   }
+`,
+  },
+  {
+    kind: "performance",
+    name: "effect",
+    project: "Effect",
+    slug: "effect-union-staging",
+    file: "packages/effect/src/Array.ts",
+    line: 3364,
+    title: "Union builds a combined array before it starts deduplicating",
+    summary:
+      "Both arrays are already available. `union` concatenates them and then reads the resulting array once to construct a second result through the hash buckets.",
+    workload:
+      "Combine two disjoint, internally distinct lists of `n` integers. Count elements placed in the temporary concatenation and compare the ordered union.",
+    calculation:
+      "The staging list holds all `2n` input values. The same bucket table can process the two inputs in order without that intermediate list.",
+    unit: "staged elements",
+    example: `import { union } from "./package/packages/effect/src/Array.ts";
+
+export const run = (n: number) => {
+  const values = Array.from({ length: n }, (_, index) => index);
+  return union(values, values.map(value => value + n));
+};`,
+    controls: `export const controls = () => [union([], [1, 2]), union([NaN, 1], [NaN, 2]), union(new Set([1, 2]), new Set([2, 3]))];`,
+    probes: [["appendAll(a, b)", "tallyItems(appendAll(a, b))"]],
+    action: "InsertUnionMember",
+    setup: ["0", "0"],
+    step: ["2", "0"],
+    original: "2 * n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [8, 0],
+      [10, 0],
+      [12, 0],
+      [14, 0],
+      [16, 0],
+      [18, 0],
+      [20, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+      [96, 0],
+      [128, 0],
+    ],
+    fix: "Visit each input in sequence, sharing the existing collision-aware insertion routine. Keep the empty-input shortcuts and the original order of first occurrences.",
+    patch: `diff --git a/packages/effect/src/Array.ts b/packages/effect/src/Array.ts
+--- a/packages/effect/src/Array.ts
++++ b/packages/effect/src/Array.ts
+@@ -3360,10 +3360,16 @@ export const union: {
+   <A, B>(self: Iterable<A>, that: Iterable<B>): Array<A | B> => {
+     const a = fromIterable(self)
+     const b = fromIterable(that)
+-    if (isReadonlyArrayNonEmpty(a)) {
+-      return isReadonlyArrayNonEmpty(b) ? dedupe(appendAll(a, b)) : a
++    if (a.length === 0) return b
++    if (b.length === 0) return a
++    const buckets: HashBuckets = new Map()
++    const out: Array<A | B> = []
++    for (const list of [a, b]) {
++      for (const value of list) {
++        if (hashBucketsAdd(buckets, value)) out.push(value)
++      }
+     }
+-    return b
++    return out
+   }
+ )
+\x20
+`,
+  },
+  {
+    kind: "performance",
+    name: "effect",
+    project: "Effect",
+    slug: "effect-zip-final-read",
+    file: "packages/effect/src/Iterable.ts",
+    line: 959,
+    title: "A lazy zip reads an extra item after its left input ends",
+    summary:
+      "Once the left iterator reports completion, no further pair can exist. `zipWith` still pulls a value from the right iterator before checking that result.",
+    workload:
+      "Zip `n` single-item lists with separate two-item iterators. Consume every result and count calls to the right iterator.",
+    calculation:
+      "Each zip asks for one real pair and probes for completion once. The second right-hand read produces no pair. Checking the left result first removes one read per zip.",
+    unit: "right iterator reads",
+    example: `import { zipWith } from "./package/packages/effect/src/Iterable.ts";
+
+export const run = (n: number) => Array.from({ length: n }, (_, index) =>
+  Array.from(zipWith([index], [1, 2].values(), (left, right) => left + right)));`,
+    controls: `export const controls = () => [Array.from(zipWith([1, 2], [4], (a, b) => a + b)), Array.from(zipWith([1], [], Number)), Array.from(zipWith([], [2], Number))];`,
+    probes: [["thatIterator.next()", "tallyWork(thatIterator.next())"]],
+    action: "ReadZipPartner",
+    setup: ["0", "0"],
+    step: ["2", "1"],
+    original: "2 * n",
+    proposed: "n",
+    minimum: 2,
+    samples: [
+      [8, 4],
+      [10, 5],
+      [12, 6],
+      [14, 7],
+      [16, 8],
+      [18, 9],
+      [20, 10],
+      [24, 12],
+      [32, 16],
+      [48, 24],
+      [64, 32],
+      [96, 48],
+      [128, 64],
+    ],
+    fix: "Return immediately when the first iterator ends. This keeps the extra value available to a caller that retained the right iterator. A shorter right input still requires checking its next result.",
+    patch: `diff --git a/packages/effect/src/Iterable.ts b/packages/effect/src/Iterable.ts
+--- a/packages/effect/src/Iterable.ts
++++ b/packages/effect/src/Iterable.ts
+@@ -956,8 +956,9 @@ export const zipWith: {
+     return {
+       next() {
+         const selfResult = selfIterator.next()
++        if (selfResult.done) return { done: true, value: undefined }
+         const thatResult = thatIterator.next()
+-        if (selfResult.done || thatResult.done) {
++        if (thatResult.done) {
+           return { done: true, value: undefined }
+         }
+         return { done: false, value: f(selfResult.value, thatResult.value) }
+`,
+  },
+  {
+    kind: "performance",
+    name: "es-toolkit",
+    project: "es-toolkit",
+    slug: "es-toolkit-compaction-prefix",
+    file: "src/array/remove.ts",
+    line: 37,
+    title: "Removing the last item rewrites the entire prefix",
+    summary:
+      "The array compactor writes each retained item to its own index until a removal opens a gap. When only the last item matches, no value needs to move.",
+    workload:
+      "Remove the last of `n` integers. Count assignments to array elements and compare both the removed items and the remaining array.",
+    calculation:
+      "Every one of the first `n − 1` items has equal source and destination indices. Truncating the array after the scan already discards the final item.",
+    unit: "item assignments",
+    example: `import { remove } from "./package/src/array/remove.ts";
+
+export const run = (n: number) => {
+  const values = Array.from({ length: n }, (_, index) => index);
+  return [remove(values, value => value === n - 1), values];
+};`,
+    controls: `export const controls = () => { const values = [1, , 3, 4]; return [remove(values, x => x === 1), values, remove([1, 2], () => false)]; };`,
+    probes: [["arr[resultIndex++] = arr[i];", "tallyWork(0, 1); arr[resultIndex++] = arr[i];"]],
+    action: "KeepPrefixItem",
+    setup: ["0", "0"],
+    step: ["IF i < n THEN 1 ELSE 0", "0"],
+    original: "n - 1",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [3, 0],
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [11, 0],
+      [15, 0],
+      [23, 0],
+      [31, 0],
+      [47, 0],
+      [63, 0],
+    ],
+    fix: "Advance the write position without touching the array until the first removal. After a gap opens, use the original logic to move values and holes.",
+    patch: `diff --git a/src/array/remove.ts b/src/array/remove.ts
+--- a/src/array/remove.ts
++++ b/src/array/remove.ts
+@@ -27,6 +27,11 @@ export function remove<T>(arr: T[], shouldRemoveElement: (value: T, index: numbe
+       continue;
+     }
+\x20
++    if (resultIndex === i) {
++      resultIndex++;
++      continue;
++    }
++
+     // For handling sparse arrays
+     if (!Object.hasOwn(arr, i)) {
+       // oxlint-disable-next-line typescript/no-array-delete -- keeps the hole so the array can be compacted in place below
+`,
+  },
+  {
+    kind: "performance",
+    name: "es-toolkit",
+    project: "es-toolkit",
+    slug: "es-toolkit-exhausted-keys",
+    file: "src/array/intersectionBy.ts",
+    line: 42,
+    title: "Intersection keeps projecting after the last match",
+    summary:
+      "`intersectionBy` removes each matching key from a set so it can appear in the result only once. The scan continues after that set becomes empty.",
+    workload:
+      "Intersect `n` ascending integers starting at zero with the single key zero. Count identity mapper calls on both inputs.",
+    calculation:
+      "The right side needs one projection. The first left item consumes its only key. Each of the remaining `n − 1` projections sees an empty set.",
+    unit: "key projections",
+    example: `import { intersectionBy } from "./package/src/array/intersectionBy.ts";
+
+export const run = (n: number) => intersectionBy(Array.from({ length: n }, (_, index) => index), [0], value => Number(value));`,
+    controls: `export const controls = () => [intersectionBy([1, 1, 2], [2, 1], Number), intersectionBy([1, 2], [], Number), intersectionBy([1, 1], [2], Number)];`,
+    probes: [["Number(value)", "tallyWork(Number(value))", "workload.ts"]],
+    action: "MatchLastKey",
+    setup: ["1", "1"],
+    step: ["1", "IF i = 1 THEN 1 ELSE 0"],
+    original: "n + 1",
+    proposed: "2",
+    minimum: 2,
+    samples: [
+      [5, 2],
+      [6, 2],
+      [7, 2],
+      [8, 2],
+      [9, 2],
+      [10, 2],
+      [11, 2],
+      [13, 2],
+      [17, 2],
+      [25, 2],
+      [33, 2],
+      [49, 2],
+      [65, 2],
+    ],
+    fix: "Stop scanning when no unmatched keys remain. A pure mapper gives the same ordered intersection, including when the second input starts empty.",
+    patch: `diff --git a/src/array/intersectionBy.ts b/src/array/intersectionBy.ts
+--- a/src/array/intersectionBy.ts
++++ b/src/array/intersectionBy.ts
+@@ -39,7 +39,7 @@ export function intersectionBy<T, U>(
+   const result: T[] = [];
+   const mappedSecondSet = new Set(secondArr.map(mapper));
+\x20
+-  for (let i = 0; i < firstArr.length; i++) {
++  for (let i = 0; mappedSecondSet.size > 0 && i < firstArr.length; i++) {
+     const item = firstArr[i];
+     const mappedItem = mapper(item);
+\x20
+`,
+  },
+  {
+    kind: "performance",
+    name: "es-toolkit",
+    project: "es-toolkit",
+    slug: "es-toolkit-median-copy",
+    file: "src/math/medianBy.ts",
+    line: 26,
+    title: "The median copies a private list before sorting it",
+    summary:
+      "`medianBy` owns the list it builds with the projection function. `median` makes a defensive copy of that list even though no caller can observe it.",
+    workload:
+      "Compute the median of `n` negated indices and count values copied by the defensive slice. Keep the input in the result to check its order.",
+    calculation:
+      "The slice copies all `n` projections. Sorting the private list directly removes that pass and leaves the original collection unchanged.",
+    unit: "copied values",
+    example: `import { medianBy } from "./package/src/math/medianBy.ts";
+
+export const run = (n: number) => {
+  const values = Array.from({ length: n }, (_, index) => index);
+  return [medianBy(values, value => -value), values];
+};`,
+    controls: `export const controls = () => [medianBy([], Number), medianBy([5, 1, 1, 3], Number)];`,
+    probes: [["nums.slice()", "tallyItems(nums.slice())", "src/math/median.ts"]],
+    action: "SortProjectedValues",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Split the median calculation from its defensive copy. Keep copying for the public median function and let the projection path pass its own list directly to the internal helper.",
+    patch: `diff --git a/src/math/medianBy.ts b/src/math/medianBy.ts
+--- a/src/math/medianBy.ts
++++ b/src/math/medianBy.ts
+@@ -1,4 +1,4 @@
+-import { median } from './median.ts';
++import { medianInPlace } from './median.ts';
+\x20
+ /**
+  * Calculates the median of an array of elements when applying
+@@ -23,5 +23,5 @@ import { median } from './median.ts';
+ export function medianBy<T>(items: readonly T[], getValue: (element: T) => number): number {
+   const nums = items.map(x => getValue(x));
+\x20
+-  return median(nums);
++  return medianInPlace(nums);
+ }
+diff --git a/src/math/median.ts b/src/math/median.ts
+--- a/src/math/median.ts
++++ b/src/math/median.ts
+@@ -21,11 +21,15 @@
+  * // result will be 2.5
+  */
+ export function median(nums: readonly number[]): number {
++  return medianInPlace(nums.slice());
++}
++
++export function medianInPlace(nums: number[]): number {
+   if (nums.length === 0) {
+     return NaN;
+   }
+\x20
+-  const sorted = nums.slice().sort((a, b) => a - b);
++  const sorted = nums.sort((a, b) => a - b);
+   const middleIndex = Math.floor(sorted.length / 2);
+\x20
+   if (sorted.length % 2 === 0) {
+`,
+  },
+  {
+    kind: "performance",
+    name: "es-toolkit",
+    project: "es-toolkit",
+    slug: "es-toolkit-xor-projections",
+    file: "src/array/xorBy.ts",
+    line: 25,
+    title: "A symmetric difference computes each key three times",
+    summary:
+      "`xorBy` computes a union and an intersection before subtracting one from the other. All three operations call the same key function.",
+    workload:
+      "Pass two disjoint lists of `n` integers each. Count invocations of a pure identity mapper and check the ordered output.",
+    calculation:
+      "The union maps both lists. The intersection maps both again and the final difference maps the entire union. Keeping the first representative of each key needs one projection per input.",
+    unit: "mapper calls",
+    example: `import { xorBy } from "./package/src/array/xorBy.ts";
+
+export const run = (n: number) => {
+  const left = Array.from({ length: n }, (_, index) => index);
+  return xorBy(left, left.map(value => value + n), value => Number(value));
+};`,
+    controls: `export const controls = () => [xorBy([1, 1, 2, 3], [3, 3, 4, 4], Math.abs), xorBy([], [1, 1], Math.abs), xorBy([NaN, 0], [NaN, -0], Number)];`,
+    probes: [["Number(value)", "tallyWork(Number(value))", "workload.ts"]],
+    action: "ProjectExclusiveKey",
+    setup: ["0", "0"],
+    step: ["6", "2"],
+    original: "6 * n",
+    proposed: "2 * n",
+    minimum: 2,
+    samples: [
+      [24, 8],
+      [30, 10],
+      [36, 12],
+      [42, 14],
+      [48, 16],
+      [54, 18],
+      [60, 20],
+      [72, 24],
+      [96, 32],
+      [144, 48],
+      [192, 64],
+      [288, 96],
+      [384, 128],
+    ],
+    fix: "Index the left representatives by key. On the first occurrence of a right key, delete a shared entry or append a right-only one. This assumes the mapper produces the same key on repeated calls.",
+    patch: `diff --git a/src/array/xorBy.ts b/src/array/xorBy.ts
+--- a/src/array/xorBy.ts
++++ b/src/array/xorBy.ts
+@@ -1,6 +1,3 @@
+-import { differenceBy } from './differenceBy.ts';
+-import { intersectionBy } from './intersectionBy.ts';
+-import { unionBy } from './unionBy.ts';
+\x20
+ /**
+  * Computes the symmetric difference between two arrays using a custom mapping function.
+@@ -22,8 +19,17 @@ import { unionBy } from './unionBy.ts';
+  * // Returns [{ id: 1 }, { id: 3 }]
+  */
+ export function xorBy<T, U>(arr1: readonly T[], arr2: readonly T[], mapper: (item: T) => U): T[] {
+-  const union = unionBy(arr1, arr2, mapper);
+-  const intersection = intersectionBy(arr1, arr2, mapper);
+-
+-  return differenceBy(union, intersection, mapper);
++  const result = new Map<U, T>();
++  for (const item of arr1) {
++    const key = mapper(item);
++    if (!result.has(key)) result.set(key, item);
++  }
++  const seen = new Set<U>();
++  for (const item of arr2) {
++    const key = mapper(item);
++    if (seen.has(key)) continue;
++    seen.add(key);
++    if (!result.delete(key)) result.set(key, item);
++  }
++  return Array.from(result.values());
+ }
+`,
+  },
+  {
+    kind: "performance",
+    name: "es-toolkit",
+    project: "es-toolkit",
+    slug: "es-toolkit-zip-arguments",
+    file: "src/array/zipWith.ts",
+    line: 116,
+    title: "Zipping two lists allocates a temporary row for every call",
+    summary:
+      "`zipWith` maps the input arrays to a fresh list of arguments at every position. The callback receives the values as separate arguments, so the temporary list never escapes.",
+    workload:
+      "Zip two length-`n` lists using addition and the current index. Count temporary argument arrays created during traversal.",
+    calculation:
+      "All `n` positions have the same number of arguments. Filling one row repeatedly gives the callback the same values with a single allocation.",
+    unit: "argument arrays",
+    example: `import { zipWith } from "./package/src/array/zipWith.ts";
+
+export const run = (n: number) => {
+  const values = Array.from({ length: n }, (_, index) => index);
+  return zipWith(values, values, (left, right, index) => left + right + index);
+};`,
+    controls: `export const controls = () => [zipWith([1, 2], [3], (a, b, index) => [a, b, index]), zipWith([], value => value), zipWith([1, 2], (value, index) => value + index)];`,
+    probes: [["const elements: T[] =", "tallyWork(0, 1); const elements: T[] ="]],
+    action: "FillZipArguments",
+    setup: ["0", "1"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "1",
+    minimum: 2,
+    samples: [
+      [4, 1],
+      [5, 1],
+      [6, 1],
+      [7, 1],
+      [8, 1],
+      [9, 1],
+      [10, 1],
+      [12, 1],
+      [16, 1],
+      [24, 1],
+      [32, 1],
+      [48, 1],
+      [64, 1],
+    ],
+    fix: "Allocate a single argument array outside the loop and overwrite every slot at each position. Shorter inputs still contribute undefined.",
+    patch: `diff --git a/src/array/zipWith.ts b/src/array/zipWith.ts
+--- a/src/array/zipWith.ts
++++ b/src/array/zipWith.ts
+@@ -112,8 +112,11 @@ export function zipWith<T, R>(arr1: readonly T[], ...rest: any[]): R[] {
+   const maxIndex = Math.max(...arrs.map(arr => arr.length));
+   const result: R[] = Array(maxIndex);
+\x20
++  const elements: T[] = Array(arrs.length);
+   for (let i = 0; i < maxIndex; i++) {
+-    const elements: T[] = arrs.map(arr => arr[i]);
++    for (let column = 0; column < arrs.length; column++) {
++      elements[column] = arrs[column][i];
++    }
+     result[i] = combine(...elements, i);
+   }
+\x20
+`,
+  },
+  {
+    kind: "performance",
+    name: "fp-ts",
+    project: "fp-ts",
+    slug: "fp-ts-map-pop",
+    file: "src/ReadonlyMap.ts",
+    line: 283,
+    title: "Popping a map entry searches for its key twice",
+    summary:
+      "`pop` looks up the value and then calls `deleteAt`. For a custom equality relation both operations scan the keys. The first lookup already found the exact stored key needed for deletion.",
+    workload:
+      "Remove the last key from a map of `n` entries with case-insensitive string equality. Count key comparisons and compare the removed value and remaining entries.",
+    calculation:
+      "A differently cased query matches only the last key. The two searches each make `n` comparisons. Reusing the matched key reduces that to one search.",
+    unit: "key comparisons",
+    example: `import { pop } from "./package/src/ReadonlyMap.ts";
+
+const remove = pop({ equals: (a: string, b: string) => a.toLowerCase() === b.toLowerCase() });
+
+export const run = (n: number) => {
+  const values = new Map(Array.from({ length: n }, (_, i) => ["Key" + i, i] as const));
+  return remove("KEY" + (n - 1))(values);
+};`,
+    controls: `export const controls = () => [remove('a')(new Map()), remove('missing')(new Map([['A', 1]]))];`,
+    probes: [["E.equals(ka, k)", "tallyWork(E.equals(ka, k))"]],
+    action: "PopMappedValue",
+    setup: ["0", "0"],
+    step: ["2", "1"],
+    original: "2 * n",
+    proposed: "n",
+    minimum: 2,
+    samples: [
+      [8, 4],
+      [10, 5],
+      [12, 6],
+      [14, 7],
+      [16, 8],
+      [18, 9],
+      [20, 10],
+      [24, 12],
+      [32, 16],
+      [48, 24],
+      [64, 32],
+      [96, 48],
+      [128, 64],
+    ],
+    fix: "Call `lookupWithKey` once and delete the returned original key from a copy. A missing key still returns the empty option.",
+    patch: `diff --git a/src/ReadonlyMap.ts b/src/ReadonlyMap.ts
+--- a/src/ReadonlyMap.ts
++++ b/src/ReadonlyMap.ts
+@@ -273,15 +273,14 @@ export const modifyAt = <K>(
+  * @since 2.5.0
+  */
+ export function pop<K>(E: Eq<K>): (k: K) => <A>(m: ReadonlyMap<K, A>) => Option<readonly [A, ReadonlyMap<K, A>]> {
+-  const lookupE = lookup(E)
+-  const deleteAtE = deleteAt(E)
+-  return (k) => {
+-    const deleteAtEk = deleteAtE(k)
+-    return (m) =>
+-      pipe(
+-        lookupE(k, m),
+-        O.map((a) => [a, deleteAtEk(m)])
+-      )
++  const find = lookupWithKey(E)
++  return (k) => (m) => {
++    const found = find(k, m)
++    if (_.isNone(found)) return _.none
++    const [key, value] = found.value
++    const rest = new Map(m)
++    rest.delete(key)
++    return _.some([value, rest])
+   }
+ }
+\x20
+diff --git a/src/Map.ts b/src/Map.ts
+--- a/src/Map.ts
++++ b/src/Map.ts
+@@ -205,15 +205,14 @@ export const modifyAt = <K>(E: Eq<K>): (<A>(k: K, f: (a: A) => A) => (m: Map<K,
+  * @since 2.0.0
+  */
+ export function pop<K>(E: Eq<K>): (k: K) => <A>(m: Map<K, A>) => Option<[A, Map<K, A>]> {
+-  const lookupE = lookup(E)
+-  const deleteAtE = deleteAt(E)
+-  return (k) => {
+-    const deleteAtEk = deleteAtE(k)
+-    return (m) =>
+-      pipe(
+-        lookupE(k, m),
+-        O.map((a) => [a, deleteAtEk(m)])
+-      )
++  const find = lookupWithKey(E)
++  return (k) => (m) => {
++    const found = find(k, m)
++    if (_.isNone(found)) return _.none
++    const [key, value] = found.value
++    const rest = new Map(m)
++    rest.delete(key)
++    return _.some([value, rest])
+   }
+ }
+\x20
+`,
+  },
+  {
+    kind: "performance",
+    name: "fraction.js",
+    project: "Fraction.js",
+    slug: "fraction-js-continued-prefixes",
+    file: "src/fraction.js",
+    line: 1036,
+    title: "Fraction simplification rebuilds each approximation from scratch",
+    summary:
+      "Each longer prefix of a continued fraction defines a more precise candidate. `simplify` restarts at the end of each prefix and works backward through all earlier terms.",
+    workload:
+      "Build a fraction whose expansion has `n` ones followed by a two. Use a tolerance of `1e-60` to visit all `n` proper prefixes at the measured sizes. Count reciprocal calls during simplification.",
+    calculation:
+      "Prefix `i` needs `i − 1` reciprocal calls in the backward loop. Carrying the previous two numerators and denominators gives the next prefix by multiplication and addition. The formula counts prefixes visited.",
+    unit: "reciprocal calls",
+    example: `import Fraction from "./package/src/fraction.js";
+
+export const run = (n: number) => {
+  let top = 2n, bottom = 1n;
+  for (let i = 0; i < n; i++) [top, bottom] = [top + bottom, top];
+  return new Fraction(top, bottom).simplify(1e-60).toFraction();
+};`,
+    controls: `export const controls = () => [new Fraction(415, 93).simplify(0.1).toFraction(), new Fraction(-415, 93).simplify(0.01).toFraction(), new Fraction(5).simplify().toFraction()];`,
+    probes: [["s['inverse']()", "tallyWork(s['inverse']())"]],
+    action: "ExtendConvergent",
+    setup: ["0", "0"],
+    step: ["i - 1", "0"],
+    original: "(n * (n - 1)) \\div 2",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [6, 0],
+      [10, 0],
+      [15, 0],
+      [21, 0],
+      [28, 0],
+      [36, 0],
+      [45, 0],
+      [66, 0],
+      [120, 0],
+      [276, 0],
+      [496, 0],
+      [1128, 0],
+      [2016, 0],
+    ],
+    fix: "Extend each candidate from the previous two. Keep the original order, tolerance test and sign restoration, including the early return for a good enough candidate.",
+    patch: `diff --git a/src/fraction.js b/src/fraction.js
+--- a/src/fraction.js
++++ b/src/fraction.js
+@@ -1029,12 +1029,16 @@ Fraction.prototype = {
+     const thisABS = this['abs']();
+     const cont = thisABS['toContinued']();
+\x20
++    let p0 = C_ZERO, p1 = C_ONE;
++    let q0 = C_ONE, q1 = C_ZERO;
+     for (let i = 1; i < cont.length; i++) {
+-
+-      let s = newFraction(cont[i - 1], C_ONE);
+-      for (let k = i - 2; k >= 0; k--) {
+-        s = s['inverse']()['add'](cont[k]);
+-      }
++      const a = cont[i - 1];
++      const p = a * p1 + p0, q = a * q1 + q0;
++      p0 = p1;
++      p1 = p;
++      q0 = q1;
++      q1 = q;
++      const s = newFraction(p, q);
+\x20
+       let t = s['sub'](thisABS);
+       if (t['n'] * ieps < t['d']) { // More robust than Math.abs(t.valueOf()) < eps
+`,
+  },
+  {
+    kind: "performance",
+    name: "fuse.js",
+    project: "Fuse.js",
+    slug: "fuse-js-blank-results",
+    file: "src/core/index.ts",
+    line: 242,
+    title: "A blank search builds every result before returning the first suggestion",
+    summary:
+      "The blank-query branch maps every document to an item and index pair, then slices that array. A picker showing one default suggestion creates and discards all the remaining pairs.",
+    workload:
+      "Index `n` titles and run an empty search with a one-result limit. Count result objects constructed by the blank branch. Compare the returned title and source position.",
+    calculation:
+      "Mapping first creates `n` pairs. Restricting the input to the requested prefix before mapping builds exactly one.",
+    unit: "result objects",
+    example: `import Fuse from "./package/src/core/index.ts";
+
+export const run = (n: number) => {
+  const titles = Array.from({ length: n }, (_, i) => "Book " + i);
+  return new Fuse(titles).search("", { limit: 1 });
+};`,
+    controls: `export const controls = () => [0, 3, -1].map(limit => new Fuse(['abc', 'def']).search(' ', {limit}));`,
+    probes: [
+      [
+        "({\n        item,\n        refIndex: idx\n      })",
+        "tallyWork(({\n        item,\n        refIndex: idx\n      }))",
+      ],
+    ],
+    action: "ListInitialSuggestions",
+    setup: ["0", "1"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "1",
+    minimum: 2,
+    samples: [
+      [4, 1],
+      [5, 1],
+      [6, 1],
+      [7, 1],
+      [8, 1],
+      [9, 1],
+      [10, 1],
+      [12, 1],
+      [16, 1],
+      [24, 1],
+      [32, 1],
+      [48, 1],
+      [64, 1],
+    ],
+    fix: "Apply the limit to the input first. The slice still allocates a prefix array for a bounded request, but only displayed entries need result objects. The starting index stays zero.",
+    patch: `diff --git a/src/core/index.ts b/src/core/index.ts
+--- a/src/core/index.ts
++++ b/src/core/index.ts
+@@ -239,14 +239,11 @@ export default class Fuse<T> {
+\x20
+     // Empty string query returns all docs (useful for search UIs)
+     if (isString(query) && !query.trim()) {
+-      let docs: FuseResult<T>[] = this._docs.map((item, idx) => ({
++      const items = isNumber(limit) && limit > -1 ? this._docs.slice(0, limit) : this._docs
++      return items.map((item, idx) => ({
+         item,
+         refIndex: idx
+       }))
+-      if (isNumber(limit) && limit > -1) {
+-        docs = docs.slice(0, limit)
+-      }
+-      return docs
+     }
+\x20
+     // The heap selects a sorted top-N, so it only applies when sorting is on.
+`,
+  },
+  {
+    kind: "performance",
+    name: "fuse.js",
+    project: "Fuse.js",
+    slug: "fuse-js-removal-pass",
+    file: "src/tools/FuseIndex.ts",
+    line: 132,
+    title: "Removing one title scans the search index twice",
+    summary:
+      "`removeAt` first looks for the deleted record, then starts at the beginning again to adjust later document indices. Removing the final title still runs both passes over the earlier records.",
+    workload:
+      "Delete the last of `n` indexed titles. Count record inspections in the removal loops and compare the surviving serialized records and their source positions.",
+    calculation:
+      "Finding the last title takes `n` inspections. The second pass checks `n − 1` survivors. Updating later indices during the search visits each record only once, even when records are out of order.",
+    unit: "record inspections",
+    example: `import Fuse from "./package/src/core/index.ts";
+
+export const run = (n: number) => {
+  const titles = Array.from({ length: n }, (_, i) => "Book " + i);
+  const engine = new Fuse(titles);
+  engine.removeAt(n - 1);
+  return engine.getIndex().toJSON();
+};`,
+    controls: `export const controls = () => [0, 1, 2].map(i => {
+  const engine = new Fuse(["a", "", "b"]);
+  engine.removeAt(i);
+  return engine.getIndex().toJSON();
+});`,
+    probes: [
+      ["if (this.records[i].i === idx)", "tallyWork(0, 1); if (this.records[i].i === idx)"],
+      ["if (this.records[i].i > idx)", "tallyWork(0, 1); if (this.records[i].i > idx)"],
+      ["const record = this.records[i]", "tallyWork(0, 1); const record = this.records[i]"],
+    ],
+    action: "ShiftDocumentIds",
+    setup: ["0", "0"],
+    step: ["IF i = 1 THEN 1 ELSE 2", "1"],
+    original: "2 * n - 1",
+    proposed: "n",
+    minimum: 2,
+    samples: [
+      [7, 4],
+      [9, 5],
+      [11, 6],
+      [13, 7],
+      [15, 8],
+      [17, 9],
+      [19, 10],
+      [23, 12],
+      [31, 16],
+      [47, 24],
+      [63, 32],
+      [95, 48],
+      [127, 64],
+    ],
+    fix: "Record the position to remove while shifting higher document indices. Splice after the scan. If the deleted document was blank, there is no record to splice but later indices still move.",
+    patch: `diff --git a/src/tools/FuseIndex.ts b/src/tools/FuseIndex.ts
+--- a/src/tools/FuseIndex.ts
++++ b/src/tools/FuseIndex.ts
+@@ -120,19 +120,13 @@ export default class FuseIndex<T = any> {
+     // Find and remove the record at this doc-index, if one exists. Records are
+     // typically sorted by .i but the algorithm doesn't depend on it — parsed
+     // indexes via setIndexRecords may arrive in arbitrary order.
++    let removed = -1
+     for (let i = 0, len = this.records.length; i < len; i += 1) {
+-      if (this.records[i].i === idx) {
+-        this.records.splice(i, 1)
+-        break
+-      }
+-    }
+-
+-    // Decrement every record whose source-array index is now stale.
+-    for (let i = 0, len = this.records.length; i < len; i += 1) {
+-      if (this.records[i].i > idx) {
+-        this.records[i].i -= 1
+-      }
++      const record = this.records[i]
++      if (record.i === idx && removed === -1) removed = i
++      else if (record.i > idx) record.i -= 1
+     }
++    if (removed !== -1) this.records.splice(removed, 1)
+   }
+   // Removes records for the docs at the specified source-array indices, then
+   // shifts every surviving record's .i down by the count of removed indices
+`,
+  },
+  {
+    kind: "performance",
+    name: "fuse.js",
+    project: "Fuse.js",
+    slug: "fuse-js-zero-norm-weight",
+    file: "src/tools/fieldNorm.ts",
+    line: 36,
+    title: "Disabling field length weighting still counts every word",
+    summary:
+      "At a field weight of zero every positive token count produces the same factor, one. The indexer still checks every character for a word boundary and stores the result by token count.",
+    workload:
+      "Index `n` strings of `n` letters each with `fieldNormWeight` set to zero. Count characters inspected by the length normalizer and compare the complete serialized records.",
+    calculation:
+      "The normalizer reads `n²` characters. It treats an empty field as one token, so the base of its power is always positive. With a zero exponent the factor is independent of the text.",
+    unit: "characters inspected",
+    example: `import Fuse from "./package/src/core/index.ts";
+
+export const run = (n: number) => {
+  const titles = Array.from({ length: n }, () => "x".repeat(n));
+  return new Fuse(titles, { fieldNormWeight: 0 }).getIndex().toJSON();
+};`,
+    controls: `export const controls = () => [0, 1, 2].map(fieldNormWeight => new Fuse(['red', 'red apple'], {fieldNormWeight, includeScore: true}).search('red'));`,
+    probes: [["value.charCodeAt(i)", "tallyWork(value.charCodeAt(i))"]],
+    action: "ScoreFieldLength",
+    setup: ["0", "0"],
+    step: ["n", "0"],
+    original: "n * n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [16, 0],
+      [25, 0],
+      [36, 0],
+      [49, 0],
+      [64, 0],
+      [81, 0],
+      [100, 0],
+      [144, 0],
+      [256, 0],
+      [576, 0],
+      [1024, 0],
+      [2304, 0],
+      [4096, 0],
+    ],
+    fix: "Return the constant factor before counting words when weighting is off. Positive weights still distinguish long and short fields.",
+    patch: `diff --git a/src/tools/fieldNorm.ts b/src/tools/fieldNorm.ts
+--- a/src/tools/fieldNorm.ts
++++ b/src/tools/fieldNorm.ts
+@@ -20,6 +20,7 @@ export default function norm(
+\x20
+   return {
+     get(value: string): number {
++      if (weight === 0) return 1
+       // Count words by tallying word-starts (transitions from separator/start
+       // to non-separator). This avoids allocating a regex match array and
+       // correctly handles leading and trailing separators, which the old
+`,
+  },
+  {
+    kind: "performance",
+    name: "immer",
+    project: "Immer",
+    slug: "immer-splice-arguments",
+    file: "src/plugins/arrayMethods.ts",
+    line: 398,
+    title: "Recording an insertion copies every splice argument after the first two",
+    summary:
+      "The array plugin already has the inserted values. To record their new positions, it slices the arguments after the start and delete count and walks the resulting temporary array once.",
+    workload:
+      "Insert `n` numbers into the middle of a draft with one splice. Count arguments copied for bookkeeping after the native operation. Compare the final array and both directions of its patch list.",
+    calculation:
+      "The two control arguments are skipped and all `n` values are copied. Passing a starting position to the recorder allows it to visit the same arguments in place.",
+    unit: "copied arguments",
+    example: `import { enableArrayMethods, enablePatches, produceWithPatches } from "./package/src/immer.ts";
+
+enableArrayMethods();
+enablePatches();
+
+export const run = (n: number) => produceWithPatches([-1, -2], draft => {
+  draft.splice(1, 0, ...Array.from({ length: n }, (_, index) => index));
+});`,
+    controls: `export const controls = () => produceWithPatches([2, 3], draft => { draft.push(4); draft.unshift(1); draft.splice(2, 1); });`,
+    probes: [["args.slice(2)", "tallyItems(args.slice(2))"]],
+    action: "RecordSpliceValues",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Start at argument two for splice and at zero for push and unshift. Subtract the starting offset when computing each destination key so the generated patches refer to the same positions.",
+    patch: `diff --git a/src/plugins/arrayMethods.ts b/src/plugins/arrayMethods.ts
+--- a/src/plugins/arrayMethods.ts
++++ b/src/plugins/arrayMethods.ts
+@@ -222,10 +222,11 @@ export function enableArrayMethods() {
+ \tfunction handleInsertedValues(
+ \t\tstate: ProxyArrayState,
+ \t\tstartIndex: number,
+-		values: any[]
++		values: any[],
++		offset = 0
+ \t) {
+-		for (let i = 0; i < values.length; i++) {
+-			const index = "" + (startIndex + i)
++		for (let i = offset; i < values.length; i++) {
++			const index = "" + (startIndex + i - offset)
+ \t\t\tstate.assigned_!.set(index, true)
+ \t\t\thandleCrossReference(state, index, values[i])
+ \t\t}
+@@ -395,7 +396,7 @@ export function enableArrayMethods() {
+ \t\t\t\t\t\t// Handle cross-references for inserted values (args from index 2+)
+ \t\t\t\t\t\tif (insertCount > 0) {
+ \t\t\t\t\t\t\tconst startIndex = normalizeSliceIndex(args[0] ?? 0, lengthBefore)
+-							handleInsertedValues(state, startIndex, args.slice(2))
++							handleInsertedValues(state, startIndex, args, 2)
+ \t\t\t\t\t\t}
+ \t\t\t\t\t\treturn res
+ \t\t\t\t\t}
+`,
+  },
+  {
+    kind: "performance",
+    name: "immutable",
+    project: "Immutable.js",
+    slug: "immutable-sequence-boundary",
+    file: "src/CollectionImpl.js",
+    line: 618,
+    title: "Looking up the exclusive end of a sequence runs a full search",
+    summary:
+      "Indexed lookup rejects positions greater than the known size. A position exactly equal to that size falls through to `find`, which visits every item without a match.",
+    workload:
+      "Insert a separator between `n` successive numbers. Request index `2n − 1`, the exact size of the result. Count comparisons of sequence keys with that index.",
+    calculation:
+      "The sequence contains `n` values and `n − 1` separators. Its final key is `2n − 2`. The existing bounds check can rule out the requested key immediately.",
+    unit: "key comparisons",
+    example: `import { Seq } from "./package/src/Immutable.js";
+
+export const run = (n: number) => Seq(Array.from({ length: n }, (_, index) => index)).interpose(-1).get(2 * n - 1, -2);`,
+    controls: `export const controls = () => [0, 1, 2, -1, 6].map(index => Seq([5, 6]).interpose(0).get(index, -1));`,
+    probes: [
+      [
+        "this.find((_, key) => key === index, undefined, notSetValue)",
+        "this.find((_, key) => tallyWork(key) === index, undefined, notSetValue)",
+      ],
+    ],
+    action: "ReadPastSequence",
+    setup: ["-1", "0"],
+    step: ["2", "0"],
+    original: "2 * n - 1",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [7, 0],
+      [9, 0],
+      [11, 0],
+      [13, 0],
+      [15, 0],
+      [17, 0],
+      [19, 0],
+      [23, 0],
+      [31, 0],
+      [47, 0],
+      [63, 0],
+      [95, 0],
+      [127, 0],
+    ],
+    fix: "Include the exclusive end in the bounds check. Leave the search for sequences whose size is still unknown.",
+    patch: `diff --git a/src/CollectionImpl.js b/src/CollectionImpl.js
+--- a/src/CollectionImpl.js
++++ b/src/CollectionImpl.js
+@@ -615,7 +615,7 @@ mixin(IndexedCollection, {
+     index = wrapIndex(this, index);
+     return index < 0 ||
+       this.size === Infinity ||
+-      (this.size !== undefined && index > this.size)
++      (this.size !== undefined && index >= this.size)
+       ? notSetValue
+       : this.find((_, key) => key === index, undefined, notSetValue);
+   },
+`,
+  },
+  {
+    kind: "performance",
+    name: "immutable",
+    project: "Immutable.js",
+    slug: "immutable-skip-exhaustion",
+    file: "src/Operations.js",
+    line: 519,
+    title: "A lazy slice keeps skipping after the source is exhausted",
+    summary:
+      "The iterator for a slice ignores the results it receives while skipping. If the source size is unknown, the requested offset can be much larger than the number of values left.",
+    workload:
+      "Filter a single-item sequence so its length is unknown. Skip `n` elements and ask the resulting iterator for its first value. Count calls to the source iterator.",
+    calculation:
+      "One call reads the item and the next signals completion. The current loop performs `n` skips plus a final read. Stopping at the completion signal needs only two calls.",
+    unit: "iterator calls",
+    example: `import { Seq } from "./package/src/Immutable.js";
+
+export const run = (n: number) => Seq([7]).filter(() => true).skip(n).values().next();`,
+    controls: `export const controls = () => [0, 1, 2].map(n => Array.from(Seq([5, 6, 7]).filter(() => true).skip(n)));`,
+    probes: [
+      ["while (skipped++ < resolvedBegin) {", "while (skipped++ < resolvedBegin) { tallyWork(0);"],
+      [
+        "const step = iterator.next();\n      if (useKeys",
+        "const step = tallyWork(iterator.next());\n      if (useKeys",
+      ],
+    ],
+    action: "SkipIteratorEntry",
+    setup: ["1", "2"],
+    step: ["1", "0"],
+    original: "n + 1",
+    proposed: "2",
+    minimum: 2,
+    samples: [
+      [5, 2],
+      [6, 2],
+      [7, 2],
+      [8, 2],
+      [9, 2],
+      [10, 2],
+      [11, 2],
+      [13, 2],
+      [17, 2],
+      [25, 2],
+      [33, 2],
+      [49, 2],
+      [65, 2],
+    ],
+    fix: "Return the completion marker from the skip loop as soon as the source finishes. Short skips still yield the first remaining item.",
+    patch: `diff --git a/src/Operations.js b/src/Operations.js
+--- a/src/Operations.js
++++ b/src/Operations.js
+@@ -516,7 +516,7 @@ export function sliceFactory(collection, begin, end, useKeys) {
+     let iterations = 0;
+     return new Iterator(() => {
+       while (skipped++ < resolvedBegin) {
+-        iterator.next();
++        if (iterator.next().done) return iteratorDone();
+       }
+       if (++iterations > sliceSize) {
+         return iteratorDone();
+`,
+  },
+  {
+    kind: "performance",
+    name: "immutable",
+    project: "Immutable.js",
+    slug: "immutable-stack-bounds",
+    file: "src/Stack.js",
+    line: 37,
+    title: "A missing stack index walks every node",
+    summary:
+      "The stack stores its size, yet `get` follows the linked list until it reaches the end for an out-of-range index. A negative index below the lower bound has the same cost.",
+    workload:
+      "Request the element at index `n` from a stack of size `n`. Count the links followed in `get` and compare the supplied fallback.",
+    calculation:
+      "Every node has to advance the cursor once to exhaust the stack. The wrapped index and stored size already rule out a match.",
+    unit: "links followed",
+    example: `import { Stack } from "./package/src/Immutable.js";
+
+export const run = (n: number) => Stack(Array.from({ length: n }, (_, index) => index)).get(n, -1);`,
+    controls: `export const controls = () => [-5, -2, 0, 2, 3].map(index => Stack([1, 2, 3]).get(index, -1));`,
+    probes: [["while (head && index--) {", "while (head && index--) { tallyWork(0);"]],
+    action: "FollowStackLink",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Check the wrapped index before walking the linked list. Negative indexes that refer to an existing node still resolve relative to the end.",
+    patch: `diff --git a/src/Stack.js b/src/Stack.js
+--- a/src/Stack.js
++++ b/src/Stack.js
+@@ -34,6 +34,7 @@ export class Stack extends IndexedCollection {
+   get(index, notSetValue) {
+     let head = this._head;
+     index = wrapIndex(this, index);
++    if (index < 0 || index >= this.size) return notSetValue;
+     while (head && index--) {
+       head = head.next;
+     }
+`,
+  },
+  {
+    kind: "performance",
+    name: "jstat",
+    project: "jStat",
+    slug: "jstat-dot-placeholder",
+    file: "src/linearalgebra.js",
+    line: 96,
+    title: "jStat allocates an empty array for every scalar dot product",
+    summary:
+      "The matrix dot product computes one number per pair of rows. It writes a fresh array to each output slot and replaces it with the number without ever reading the array.",
+    workload:
+      "Take the rowwise dot product of two matrices with `n` rows and two columns. Count empty arrays stored in slots of the result.",
+    calculation:
+      "The outer loop installs a placeholder once per row. A single result array suffices because the running total lives in a local number. The count excludes that final result array.",
+    unit: "discarded row arrays",
+    example: `import jStat from "./package/dist/jstat.js";
+
+export const run = (n: number) => {
+  const rows = Array.from({ length: n }, (_, index) => [index, 2]);
+  return jStat.dot(rows, rows);
+};`,
+    controls: `export const controls = () => [jStat.dot([2, 3], [4, 5]), jStat.dot([[1], [2]], [[3], [4]])];`,
+    probes: [["res[row] = [];", "res[row] = tallyWork([]);"]],
+    action: "WriteDotProduct",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Write the final sum directly to each slot. Preserve the scalar return for a single row.",
+    patch: `diff --git a/src/linearalgebra.js b/src/linearalgebra.js
+--- a/src/linearalgebra.js
++++ b/src/linearalgebra.js
+@@ -93,7 +93,6 @@ jStat.extend({
+     ncol = left[0].length,
+     sum, col;
+     for (; row < nrow; row++) {
+-      res[row] = [];
+       sum = 0;
+       for (col = 0; col < ncol; col++)
+       sum += left[row][col] * right[row][col];
+`,
+  },
+  {
+    kind: "performance",
+    name: "jstat",
+    project: "jStat",
+    slug: "jstat-poisson-buffer",
+    file: "src/distribution.js",
+    line: 1017,
+    title: "jStat saves a probability table to return one sum",
+    summary:
+      "To compute a cumulative Poisson probability, jStat builds a list of every individual mass. It then walks that list backward and discards it.",
+    workload:
+      "Evaluate the cumulative probability through `n − 1` for a rate of five. Count probability values appended to temporary storage.",
+    calculation:
+      "Counts zero through `n − 1` contribute one mass each. Adding each mass as the loop counts down removes the temporary entries. The number of density evaluations stays the same.",
+    unit: "stored probability values",
+    example: `import jStat from "./package/dist/jstat.js";
+
+export const run = (n: number) => jStat.poisson.cdf(n - 1, 5);`,
+    controls: `export const controls = () => [-1, 0, 0.2, 2.5, 10].map(x => jStat.poisson.cdf(x, 1.5));`,
+    probes: [
+      ["sumarr.push(jStat.poisson.pdf(k, l))", "tallyWork(sumarr.push(jStat.poisson.pdf(k, l)))"],
+    ],
+    action: "AccumulatePoissonMass",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Start at the greatest integer at or below the cutoff. Accumulate in reverse order to preserve the rounding order used by `jStat.sum`. Negative cutoffs still give zero.",
+    patch: `diff --git a/src/distribution.js b/src/distribution.js
+--- a/src/distribution.js
++++ b/src/distribution.js
+@@ -1010,13 +1010,11 @@ jStat.extend(jStat.poisson, {
+   },
+\x20
+   cdf: function cdf(x, l) {
+-    var sumarr = [],
+-    k = 0;
+-    if (x < 0) return 0;
+-    for (; k <= x; k++) {
+-      sumarr.push(jStat.poisson.pdf(k, l));
++    var sum = 0;
++    for (var k = Math.floor(x); k >= 0; k--) {
++      sum += jStat.poisson.pdf(k, l);
+     }
+-    return jStat.sum(sumarr);
++    return sum;
+   },
+\x20
+   mean : function(l) {
+`,
+  },
+  {
+    kind: "performance",
+    name: "jstat",
+    project: "jStat",
+    slug: "jstat-zero-threshold",
+    file: "src/distribution.js",
+    line: 505,
+    title: "jStat evaluates 400 beta terms at a zero threshold",
+    summary:
+      "The noncentral t distribution starts with the normal probability at the negated shift. At a threshold of zero this is already the answer. The convergence loop still evaluates two beta terms at least 200 times.",
+    workload:
+      "Request the probability at zero for `n` distributions with different degrees of freedom and a shift of one. Count calls to the beta cumulative probability function from the series.",
+    calculation:
+      "The beta argument is zero for every positive degree of freedom. Both terms vanish, but the minimum iteration count costs 400 calls per distribution. The normal probability is outside the count.",
+    unit: "beta probability calls",
+    example: `import jStat from "./package/dist/jstat.js";
+
+export const run = (n: number) => Array.from({ length: n }, (_, index) => jStat.noncentralt.cdf(0, index + 2, 1));`,
+    controls: `export const controls = () => [-1, 0, 1].map(x => jStat.noncentralt.cdf(x, 5, -0.5));`,
+    probes: [
+      ["jStat.beta.cdf(y, j + 0.5, dof / 2)", "tallyWork(jStat.beta.cdf(y, j + 0.5, dof / 2))"],
+      ["jStat.beta.cdf(y, j+1, dof/2)", "tallyWork(jStat.beta.cdf(y, j+1, dof/2))"],
+    ],
+    action: "EvaluateZeroThreshold",
+    setup: ["0", "0"],
+    step: ["400", "0"],
+    original: "400 * n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [1600, 0],
+      [2000, 0],
+      [2400, 0],
+      [2800, 0],
+      [3200, 0],
+      [3600, 0],
+      [4000, 0],
+      [4800, 0],
+      [6400, 0],
+      [9600, 0],
+      [12800, 0],
+      [19200, 0],
+      [25600, 0],
+    ],
+    fix: "Return the initial probability for a zero threshold and positive degrees of freedom. Keep the central distribution shortcut and the series for positive and negative thresholds.",
+    patch: `diff --git a/src/distribution.js b/src/distribution.js
+--- a/src/distribution.js
++++ b/src/distribution.js
+@@ -494,6 +494,7 @@ jStat.extend(jStat.noncentralt, {
+     }
+\x20
+     var prob = jStat.normal.cdf(-ncp, 0, 1);
++    if (x === 0 && dof > 0) return prob;
+     var value = tol + 1;
+     // use value at last two steps to determine convergence
+     var lastvalue = value;
+`,
+  },
+  {
+    kind: "performance",
+    name: "lodash",
+    project: "Lodash",
+    slug: "lodash-concat-flatten",
+    file: "lodash.js",
+    line: 7018,
+    title: "Concatenation flattens its arguments into a throwaway list",
+    summary:
+      "`concat` first copies its initial array. It flattens the remaining arguments into a separate list and appends that list to the copy. The flattener already accepts an output array.",
+    workload:
+      "Append a list of `n` integers to a single-element array. Count entries passed from the flattened temporary list into the final output.",
+    calculation:
+      "The temporary contains exactly `n` entries. Using the private output as the destination removes the transfer and leaves both input arrays intact.",
+    unit: "transferred entries",
+    example: `import lodash from "./package/lodash.js";
+
+export const run = (n: number) => {
+  const values = Array.from({ length: n }, (_, index) => index);
+  const prefix = [-1];
+  return [lodash.concat(prefix, values), prefix, values];
+};`,
+    controls: `export const controls = () => [lodash.concat(), lodash.concat(1, [2], [[3]], 4), lodash.concat([1], [2, 3], 'four')];`,
+    probes: [["baseFlatten(args, 1)", "tallyItems(baseFlatten(args, 1))"]],
+    action: "AppendConcatValue",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Pass the copied first argument to the existing flatten routine. It then appends the remaining values directly while preserving one-level flattening.",
+    patch: `diff --git a/lodash.js b/lodash.js
+--- a/lodash.js
++++ b/lodash.js
+@@ -7015,7 +7015,8 @@
+       while (index--) {
+         args[index - 1] = arguments[index];
+       }
+-      return arrayPush(isArray(array) ? copyArray(array) : [array], baseFlatten(args, 1));
++      var result = isArray(array) ? copyArray(array) : [array];
++      return baseFlatten(args, 1, undefined, false, result);
+     }
+\x20
+     /**
+`,
+  },
+  {
+    kind: "performance",
+    name: "lodash",
+    project: "Lodash",
+    slug: "lodash-shared-pixels",
+    file: "lodash.js",
+    line: 2706,
+    title: "Deep cloning shared pixel data copies the same buffer for every reference",
+    summary:
+      "`cloneDeep` initializes a typed array copy before checking its table of previously visited objects. Each repeated reference allocates a new buffer and then discards it in favor of the first copy.",
+    workload:
+      "Clone a list of `n` references to a single `n`-byte view. Count bytes copied by the buffer helper. Check that the copies still share one view independent of the original.",
+    calculation:
+      "The current code copies `n` bytes on each of `n` visits. Looking up the view first means only the first visit needs a buffer copy.",
+    unit: "buffer bytes copied",
+    example: `import lodash from "./package/lodash.js";
+
+export const run = (n: number) => {
+  const pixels = new Uint8Array(n).fill(42);
+  const copies: Uint8Array[] = lodash.cloneDeep(Array(n).fill(pixels));
+  pixels[0] = 0;
+  return [copies[0], copies.every(item => item === copies[0])];
+};`,
+    controls: `export const controls = () => { const a = { x: [1, 2] }; const repeated = lodash.cloneDeep([a, a]); return [repeated[0] === repeated[1], repeated[0] !== a, lodash.cloneDeep([new Uint8Array([1]), new Uint8Array([2])])]; };`,
+    probes: [
+      [
+        "function cloneArrayBuffer(arrayBuffer) {",
+        "function cloneArrayBuffer(arrayBuffer) { tallyWork(0, arrayBuffer.byteLength);",
+      ],
+    ],
+    action: "CopyPixelBuffer",
+    setup: ["0", "0"],
+    step: ["n", "IF i = 1 THEN n ELSE 0"],
+    original: "n * n",
+    proposed: "n",
+    minimum: 2,
+    samples: [
+      [16, 4],
+      [25, 5],
+      [36, 6],
+      [49, 7],
+      [64, 8],
+      [81, 9],
+      [100, 10],
+      [144, 12],
+      [256, 16],
+      [576, 24],
+      [1024, 32],
+      [2304, 48],
+      [4096, 64],
+    ],
+    fix: "Check the existing clone table after the customizer and primitive checks, before allocating a destination. Register a new destination before visiting children to retain cycle handling.",
+    patch: `diff --git a/lodash.js b/lodash.js
+--- a/lodash.js
++++ b/lodash.js
+@@ -2679,6 +2679,10 @@
+       if (!isObject(value)) {
+         return value;
+       }
++      var stacked = stack && stack.get(value);
++      if (stacked) {
++        return stacked;
++      }
+       var isArr = isArray(value);
+       if (isArr) {
+         result = initCloneArray(value);
+@@ -2708,10 +2712,7 @@
+       }
+       // Check for circular references and return its corresponding clone.
+       stack || (stack = new Stack);
+-      var stacked = stack.get(value);
+-      if (stacked) {
+-        return stacked;
+-      }
++
+       stack.set(value, result);
+\x20
+       if (isSet(value)) {
+`,
+  },
+  {
+    kind: "performance",
+    name: "lodash",
+    project: "Lodash",
+    slug: "lodash-single-sort-key",
+    file: "lodash.js",
+    line: 3786,
+    title: "Sorting by one key creates a one-element criteria array for each item",
+    summary:
+      "`orderBy` supports several sort keys and always stores their values in a list. A single-key sort still creates one list per record, then reads only the first slot.",
+    workload:
+      "Sort `n` records by a single numeric rank, including ties. Count per-record criteria arrays and compare the final order.",
+    calculation:
+      "Each record needs one rank and its input position. Storing the rank directly removes `n` arrays while retaining the input index for stable ties.",
+    unit: "criteria arrays",
+    example: `import lodash from "./package/lodash.js";
+
+export const run = (n: number) => lodash.orderBy(Array.from({ length: n }, (_, id) => ({ id, rank: id % 3 })), ["rank"], ["desc"]);`,
+    controls: `export const controls = () => [lodash.orderBy([2, 1, null, undefined, NaN]), lodash.orderBy([{ a: 1, b: 2 }, { a: 1, b: 1 }], ['a', 'b']), lodash.sortBy([2, -1, -2], Math.abs)];`,
+    probes: [
+      ["var criteria = arrayMap(iteratees,", "tallyWork(0, 1); var criteria = arrayMap(iteratees,"],
+    ],
+    action: "DecorateSortItem",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Use the existing ascending comparator on a scalar for single-key sorts. Multiply by the chosen direction and break ties by original index. Keep the multi-key path.",
+    patch: `diff --git a/lodash.js b/lodash.js
+--- a/lodash.js
++++ b/lodash.js
+@@ -3781,6 +3781,16 @@
+\x20
+       var index = -1;
+       iteratees = arrayMap(iteratees, baseUnary(getIteratee()));
++      if (iteratees.length == 1) {
++        var getRank = iteratees[0],
++            direction = orders[0] == 'desc' ? -1 : 1;
++        var ranked = baseMap(collection, function(value) {
++          return { 'rank': getRank(value), 'index': ++index, 'value': value };
++        });
++        return baseSortBy(ranked, function(a, b) {
++          return direction * compareAscending(a.rank, b.rank) || a.index - b.index;
++        });
++      }
+\x20
+       var result = baseMap(collection, function(value, key, collection) {
+         var criteria = arrayMap(iteratees, function(iteratee) {
+`,
+  },
+  {
+    kind: "performance",
+    name: "lodash",
+    project: "Lodash",
+    slug: "lodash-unzip-results",
+    file: "lodash.js",
+    line: 8605,
+    title: "Combining unzipped rows allocates a second outer list",
+    summary:
+      "`unzipWith` owns the array of groups returned by `unzip`. It maps that array into another list of equal length, leaving every consumed group reachable until the mapping pass finishes.",
+    workload:
+      "Combine two rows of `n` values with addition. Measure the number of extra result slots allocated by the final mapping pass.",
+    calculation:
+      "The first array already has one slot per group. Replacing its entries as the combiner returns eliminates the extra `n` slots.",
+    unit: "extra result slots",
+    example: `import lodash from "./package/lodash.js";
+
+export const run = (n: number) => {
+  const values = Array.from({ length: n }, (_, index) => index);
+  return lodash.unzipWith([values, values], (a: number, b: number) => a + b);
+};`,
+    controls: `export const controls = () => [lodash.unzipWith([[1], [2, 3]], (...items: number[]) => items), lodash.unzipWith([]), lodash.unzipWith([[1, 2], [3, 4]])];`,
+    probes: [
+      [
+        "return arrayMap(result, function(group) {",
+        "tallyWork(0, result.length); return arrayMap(result, function(group) {",
+      ],
+    ],
+    action: "CombineUnzippedGroup",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Replace each private group with its combined value. The combiner receives the group members as separate arguments, so it cannot retain the outer array.",
+    patch: `diff --git a/lodash.js b/lodash.js
+--- a/lodash.js
++++ b/lodash.js
+@@ -8602,9 +8602,10 @@
+       if (iteratee == null) {
+         return result;
+       }
+-      return arrayMap(result, function(group) {
+-        return apply(iteratee, undefined, group);
+-      });
++      for (var index = 0; index < result.length; index++) {
++        result[index] = apply(iteratee, undefined, result[index]);
++      }
++      return result;
+     }
+\x20
+     /**
+`,
+  },
+  {
+    kind: "performance",
+    name: "luxon",
+    project: "Luxon",
+    slug: "luxon-split-cutoffs",
+    file: "src/interval.js",
+    line: 339,
+    title: "Interval splitting checks every cut against the end twice",
+    summary:
+      "`splitAt` keeps only points contained in the interval, then compares every accepted point to the end again. The fallback for the last piece even compares the end to itself.",
+    workload:
+      "Divide a span of `n + 1` minutes at each internal minute. Count numeric upper-bound comparisons in the output loop and compare the exact start and end of every piece.",
+    calculation:
+      "All `n` cuts have already passed the exclusive upper bound in `contains`. The only additional point is the end itself. That makes all `n + 1` comparisons redundant.",
+    unit: "extra upper-bound comparisons",
+    example: `import { DateTime, Interval } from "./package/src/luxon.js";
+
+export const run = (n: number) => {
+  const start = DateTime.utc(2025, 1, 1);
+  const span = Interval.after(start, { minutes: n + 1 });
+  const cuts = Array.from({ length: n }, (_, i) => start.plus({ minutes: i + 1 }));
+  return span.splitAt(...cuts).map(part => part.toISO());
+};`,
+    controls: `export const controls = () => Interval.after(DateTime.utc(2025, 1, 1), {days: 1}).splitAt(DateTime.utc(2024), DateTime.utc(2026)).map(part => part.toISO());`,
+    probes: [["+added > +this.e", "tallyWork(+added > +this.e)"]],
+    action: "AcceptSplitPoint",
+    setup: ["1", "0"],
+    step: ["1", "0"],
+    original: "n + 1",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [11, 0],
+      [13, 0],
+      [17, 0],
+      [25, 0],
+      [33, 0],
+      [49, 0],
+      [65, 0],
+    ],
+    fix: "Use the filtered point directly and fall back to the interval end after the last cut. The initial filter still rejects out-of-range dates.",
+    patch: `diff --git a/src/interval.js b/src/interval.js
+--- a/src/interval.js
++++ b/src/interval.js
+@@ -335,8 +335,7 @@ export default class Interval {
+       i = 0;
+\x20
+     while (s < this.e) {
+-      const added = sorted[i] || this.e,
+-        next = +added > +this.e ? this.e : added;
++      const next = sorted[i] || this.e;
+       results.push(Interval.fromDateTimes(s, next));
+       s = next;
+       i += 1;
+`,
+  },
+  {
+    kind: "performance",
+    name: "luxon",
+    project: "Luxon",
+    slug: "luxon-zero-unit-products",
+    file: "src/duration.js",
+    line: 806,
+    title: "Unit conversion repeatedly multiplies remainders it has cleared",
+    summary:
+      "After converting an accumulated value, Luxon sets the remainder to zero. The next requested unit still multiplies that zero by a conversion factor, and the list of cleared units grows on every pass.",
+    workload:
+      "Split `n` whole-second durations into years through milliseconds with `shiftToAll`. Count multiplications that convert accumulated remainders. Compare every returned field.",
+    calculation:
+      "Across eight target units the loop visits zero through seven prior units, for 28 products per conversion. Whole seconds have no fractional carry, so none of those products contribute.",
+    unit: "remainder products",
+    example: `import { Duration } from "./package/src/luxon.js";
+
+export const run = (n: number) => Array.from({ length: n }, (_, i) =>
+  Duration.fromObject({ seconds: i + 1 }).shiftToAll().toObject()
+);`,
+    controls: `export const controls = () => [Duration.fromObject({hours: 1.5, seconds: -3}).shiftToAll().toObject(), Duration.fromObject({days: 1, minutes: 2}).shiftTo('hours','seconds').toObject()];`,
+    probes: [
+      ["this.matrix[ak][k] * accumulated[ak]", "tallyWork(this.matrix[ak][k] * accumulated[ak])"],
+    ],
+    action: "ShiftDurationUnits",
+    setup: ["0", "0"],
+    step: ["28", "0"],
+    original: "28 * n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [112, 0],
+      [140, 0],
+      [168, 0],
+      [196, 0],
+      [224, 0],
+      [252, 0],
+      [280, 0],
+      [336, 0],
+      [448, 0],
+      [672, 0],
+      [896, 0],
+      [1344, 0],
+      [1792, 0],
+    ],
+    fix: "Skip matrix lookups and multiplication for cleared entries. Fractional carries and values that have yet to be converted still use the existing factors.",
+    patch: `diff --git a/src/duration.js b/src/duration.js
+--- a/src/duration.js
++++ b/src/duration.js
+@@ -803,6 +803,7 @@ export default class Duration {
+\x20
+         // anything we haven't boiled down yet should get boiled to this unit
+         for (const ak in accumulated) {
++          if (accumulated[ak] === 0) continue;
+           own += this.matrix[ak][k] * accumulated[ak];
+           accumulated[ak] = 0;
+         }
+`,
+  },
+  {
+    kind: "performance",
+    name: "mathjs",
+    project: "Math.js",
+    slug: "mathjs-chirp-symmetry",
+    file: "src/function/matrix/fft.js",
+    line: 103,
+    title: "An odd-length Fourier transform computes both halves of a symmetric chirp",
+    summary:
+      "The chirp calculation raises the same complex base to a power determined by the square of a signed index. Opposite indices produce equal powers, yet the loop evaluates both.",
+    workload:
+      "Transform a real signal of odd length `2n + 1`. Count complex powers used for the chirp and compare every real and imaginary output component.",
+    calculation:
+      "Indices run from `−2n` through `2n`. The zero term appears once, and the other `4n` positions come in pairs with identical squared indices.",
+    unit: "complex powers",
+    example: `import math from "./package/src/defaultInstance.js";
+
+export const run = (n: number) => math.fft(Array.from({ length: 2 * n + 1 }, (_, i) => i % 5))
+  .map((item: { re: number; im: number }) => [item.re, item.im]);`,
+    controls: `export const controls = () => [math.fft([1]), math.fft([1, 2, 3]), math.fft([3, 1, 2, 0])].map(row => row.map(String));`,
+    probes: [
+      ["pow(w, divideScalar(pow(i, 2), 2))", "tallyWork(pow(w, divideScalar(pow(i, 2), 2)))"],
+    ],
+    action: "ComputeChirp",
+    setup: ["1", "1"],
+    step: ["4", "2"],
+    original: "4 * n + 1",
+    proposed: "2 * n + 1",
+    minimum: 2,
+    samples: [
+      [17, 9],
+      [21, 11],
+      [25, 13],
+      [29, 15],
+      [33, 17],
+      [37, 19],
+      [41, 21],
+      [49, 25],
+      [65, 33],
+      [97, 49],
+      [129, 65],
+      [193, 97],
+      [257, 129],
+    ],
+    fix: "Compute one factor per nonnegative index. Place it at both symmetric positions. The subsequent products and divisions only read these factors.",
+    patch: `diff --git a/src/function/matrix/fft.js b/src/function/matrix/fft.js
+--- a/src/function/matrix/fft.js
++++ b/src/function/matrix/fft.js
+@@ -98,9 +98,11 @@ export const createFft = /* #__PURE__ */ factory(name, dependencies, ({
+   function _czt (arr) {
+     const n = arr.length
+     const w = exp(divideScalar(multiplyScalar(-1, multiplyScalar(I, tau)), n))
+-    const chirp = []
+-    for (let i = 1 - n; i < n; i++) {
+-      chirp.push(pow(w, divideScalar(pow(i, 2), 2)))
++    const chirp = new Array(n + n - 1)
++    for (let i = 0; i < n; i++) {
++      const factor = pow(w, divideScalar(pow(i, 2), 2))
++      chirp[n - 1 - i] = factor
++      chirp[n - 1 + i] = factor
+     }
+     const N2 = pow(2, ceil(log2(n + n - 1)))
+     const xp = [
+`,
+  },
+  {
+    kind: "performance",
+    name: "mathjs",
+    project: "Math.js",
+    slug: "mathjs-concat-prefixes",
+    file: "src/function/matrix/concat.js",
+    line: 118,
+    title: "Joining vectors copies the growing prefix at every step",
+    summary:
+      "The matrix concatenation routine clones each input and then joins the copies in pairs. On vectors, every join copies all the elements from earlier arguments one more time.",
+    workload:
+      "Concatenate `n` single-element arrays. Count output slots created by concatenation after the common input clones. Compare the final list and the source arrays.",
+    calculation:
+      "The pairwise joins write arrays of length two through `n`. One concatenation along the outer dimension writes the final `n` slots directly.",
+    unit: "concatenation slots",
+    example: `import math from "./package/src/defaultInstance.js";
+
+export const run = (n: number) => {
+  const inputs = Array.from({ length: n }, (_, index) => [index]);
+  return [math.concat(...inputs), inputs];
+};`,
+    controls: `export const controls = () => [math.concat([1, 2], [3, 4]), math.concat([[1]], [[2]], 1), math.concat([[1]], [[2]], 0), math.concat(math.matrix([1]), [2]).toArray()];`,
+    probes: [
+      ["a.concat(b)", "tallyItems(a.concat(b))", "src/utils/array.js"],
+      ["[].concat(...matrices)", "tallyItems([].concat(...matrices))"],
+    ],
+    action: "JoinVectors",
+    setup: ["0", "0"],
+    step: ["IF i = 1 THEN 0 ELSE i", "1"],
+    original: "n + (n * (n - 1)) \\div 2 - 1",
+    proposed: "n",
+    minimum: 3,
+    samples: [
+      [9, 4],
+      [14, 5],
+      [20, 6],
+      [27, 7],
+      [35, 8],
+      [44, 9],
+      [54, 10],
+      [77, 12],
+      [135, 16],
+      [299, 24],
+      [527, 32],
+      [1175, 48],
+      [2079, 64],
+    ],
+    fix: "Concatenate the cloned inputs in a single call when the requested dimension is zero. Preserve the original matrix conversion and use the recursive join on inner dimensions.",
+    patch: `diff --git a/src/function/matrix/concat.js b/src/function/matrix/concat.js
+--- a/src/function/matrix/concat.js
++++ b/src/function/matrix/concat.js
+@@ -113,6 +113,11 @@ export const createConcat = /* #__PURE__ */ factory(name, dependencies, ({ typed
+         throw new SyntaxError('At least one matrix expected')
+       }
+\x20
++      if (dim === 0) {
++        const joined = [].concat(...matrices)
++        return asMatrix ? matrix(joined) : joined
++      }
++
+       let res = matrices.shift()
+       while (matrices.length) {
+         res = _concat(res, matrices.shift(), dim)
+`,
+  },
+  {
+    kind: "performance",
+    name: "mathjs",
+    project: "Math.js",
+    slug: "mathjs-equal-pivot",
+    file: "src/function/matrix/partitionSelect.js",
+    line: 119,
+    title: "Selecting the last of equal values discards one slot per pass",
+    summary:
+      "Every value equal to the pivot moves to the large side of the partition. When all values tie, the next pass sees almost the same array, regardless of the randomly chosen pivot.",
+    workload:
+      "Select position `n − 1` in an array of `n` sevens. Count comparator calls and check the selected value as well as the partitioned list.",
+    calculation:
+      "A pass over `i` equal values compares all `i`, then removes one candidate. Summing from two through `n` gives the original count. A three-way partition finds the whole equal range in one pass.",
+    unit: "pivot comparisons",
+    example: `import math from "./package/src/defaultInstance.js";
+
+export const run = (n: number) => {
+  const data = Array(n).fill(7);
+  return [math.partitionSelect(data, n - 1), data];
+};`,
+    controls: `export const controls = () => [math.partitionSelect([4, 1, 7, 1, 3], 2), math.partitionSelect([3, 1, 6], 0, 'desc'), math.partitionSelect([5], 0)];`,
+    probes: [
+      ["compare(arr[r], pivot)", "tallyWork(compare(arr[r], pivot))"],
+      ["compare(arr[index], pivot)", "tallyWork(compare(arr[index], pivot))"],
+    ],
+    action: "PartitionEqualValues",
+    setup: ["0", "0"],
+    step: ["IF i = 1 THEN 0 ELSE i", "1"],
+    original: "n + (n * (n - 1)) \\div 2 - 1",
+    proposed: "n",
+    minimum: 3,
+    samples: [
+      [9, 4],
+      [14, 5],
+      [20, 6],
+      [27, 7],
+      [35, 8],
+      [44, 9],
+      [54, 10],
+      [77, 12],
+      [135, 16],
+      [299, 24],
+      [527, 32],
+      [1175, 48],
+      [2079, 64],
+    ],
+    fix: "Partition into smaller, equal and larger groups. Return when the requested rank falls inside the equal group. Otherwise continue on the side containing the requested rank.",
+    patch: `diff --git a/src/function/matrix/partitionSelect.js b/src/function/matrix/partitionSelect.js
+--- a/src/function/matrix/partitionSelect.js
++++ b/src/function/matrix/partitionSelect.js
+@@ -109,34 +109,27 @@ export const createPartitionSelect = /* #__PURE__ */ factory(name, dependencies,
+\x20
+     // if from == to we reached the kth element
+     while (from < to) {
+-      let r = from
+-      let w = to
+       const pivot = arr[Math.floor(Math.random() * (to - from + 1)) + from]
+-
+-      // stop if the reader and writer meets
+-      while (r < w) {
+-        // arr[r] >= pivot
+-        if (compare(arr[r], pivot) >= 0) { // put the large values at the end
+-          const tmp = arr[w]
+-          arr[w] = arr[r]
+-          arr[r] = tmp
+-          --w
+-        } else { // the value is smaller than the pivot, skip
+-          ++r
++      let low = from
++      let high = to
++      let index = from
++      while (index <= high) {
++        const order = compare(arr[index], pivot)
++        if (order < 0) {
++          const value = arr[index]
++          arr[index++] = arr[low]
++          arr[low++] = value
++        } else if (order > 0) {
++          const value = arr[index]
++          arr[index] = arr[high]
++          arr[high--] = value
++        } else {
++          index++
+         }
+       }
+-
+-      // if we stepped up (r++) we need to step one down (arr[r] > pivot)
+-      if (compare(arr[r], pivot) > 0) {
+-        --r
+-      }
+-
+-      // the r pointer is on the end of the first k elements
+-      if (k <= r) {
+-        to = r
+-      } else {
+-        from = r + 1
+-      }
++      if (k < low) to = low - 1
++      else if (k > high) from = high + 1
++      else return arr[k]
+     }
+\x20
+     return arr[k]
+`,
+  },
+  {
+    kind: "performance",
+    name: "ml-matrix",
+    project: "ml-matrix",
+    slug: "ml-matrix-empty-product",
+    file: "src/matrix.js",
+    line: 886,
+    title: "An empty matrix product reads every right-hand cell",
+    summary:
+      "A matrix with zero rows produces no output entries. The multiplication loop still copies the right operand one column at a time into a scratch buffer.",
+    workload:
+      "Multiply a zero-by-`n` matrix by an `n`-by-`n` identity matrix. Count reads used to populate that column buffer. Compare both dimensions of the result.",
+    calculation:
+      "Each of the `n` columns requires `n` reads before the empty row loop starts. The result shape follows directly from the dimensions.",
+    unit: "right operand reads",
+    example: `import Matrix from "./package/src/matrix.js";
+
+export const run = (n: number) => {
+  const product = new Matrix(0, n).mmul(Matrix.eye(n));
+  return [product.rows, product.columns];
+};`,
+    controls: `export const controls = () => [Matrix.eye(2).mmul(Matrix.ones(2, 3)).to2DArray(), new Matrix(2, 0).mmul(new Matrix(0, 3)).to2DArray()];`,
+    probes: [["Bcolj[k] = other.get(k, j);", "Bcolj[k] = tallyWork(other.get(k, j));"]],
+    action: "ReadRightColumn",
+    setup: ["0", "0"],
+    step: ["n", "0"],
+    original: "n * n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [16, 0],
+      [25, 0],
+      [36, 0],
+      [49, 0],
+      [64, 0],
+      [81, 0],
+      [100, 0],
+      [144, 0],
+      [256, 0],
+      [576, 0],
+      [1024, 0],
+      [2304, 0],
+      [4096, 0],
+    ],
+    fix: "Return the allocated result when it has no rows or no columns. Other inputs still use the column buffer.",
+    patch: `diff --git a/src/matrix.js b/src/matrix.js
+--- a/src/matrix.js
++++ b/src/matrix.js
+@@ -880,6 +880,7 @@ export class AbstractMatrix {
+\x20
+     let result = new Matrix(m, p);
+\x20
++    if (m === 0 || p === 0) return result;
+     let Bcolj = new Float64Array(n);
+     for (let j = 0; j < p; j++) {
+       for (let k = 0; k < n; k++) {
+`,
+  },
+  {
+    kind: "performance",
+    name: "ml-matrix",
+    project: "ml-matrix",
+    slug: "ml-matrix-kronecker-block",
+    file: "src/matrix.js",
+    line: 1323,
+    title: "The Kronecker product reads one scalar for every cell of a block",
+    summary:
+      "Each left-hand entry scales a whole copy of the right matrix. The inner loop calls the left matrix getter for every output cell, even though the left indices never change in that block.",
+    workload:
+      "Multiply a two-by-two matrix by an `n`-by-`n` matrix with `kroneckerProduct`. Count left operand reads inside the nested loops.",
+    calculation:
+      "The four blocks need four distinct scalars. Repeated lookup takes `4n²` reads, while one lookup per nonempty block needs four.",
+    unit: "left operand reads",
+    example: `import Matrix from "./package/src/matrix.js";
+
+export const run = (n: number) => new Matrix([[2, 1], [3, -1]]).kroneckerProduct(Matrix.eye(n)).to2DArray();`,
+    controls: `export const controls = () => [Matrix.eye(2).kroneckerProduct([[2, 5]]).to2DArray(), Matrix.eye(2).kroneckerProduct(new Matrix(0, 3)).to2DArray()];`,
+    probes: [
+      ["this.get(i, j) * other.get(k, l)", "tallyWork(this.get(i, j)) * other.get(k, l)"],
+      ["const scale = this.get(i, j);", "const scale = tallyWork(this.get(i, j));"],
+    ],
+    action: "WriteProductBlock",
+    setup: ["0", "4"],
+    step: ["4 * n", "0"],
+    original: "4 * n * n",
+    proposed: "4",
+    minimum: 2,
+    samples: [
+      [64, 4],
+      [100, 4],
+      [144, 4],
+      [196, 4],
+      [256, 4],
+      [324, 4],
+      [400, 4],
+      [576, 4],
+      [1024, 4],
+      [2304, 4],
+      [4096, 4],
+      [9216, 4],
+      [16384, 4],
+    ],
+    fix: "Read the scale once at the start of each block. Skip empty blocks and keep the existing output order.",
+    patch: `diff --git a/src/matrix.js b/src/matrix.js
+--- a/src/matrix.js
++++ b/src/matrix.js
+@@ -1316,11 +1316,13 @@ export class AbstractMatrix {
+     let q = other.columns;
+\x20
+     let result = new Matrix(m * p, n * q);
++    if (!p || !q) return result;
+     for (let i = 0; i < m; i++) {
+       for (let j = 0; j < n; j++) {
++        const scale = this.get(i, j);
+         for (let k = 0; k < p; k++) {
+           for (let l = 0; l < q; l++) {
+-            result.set(p * i + k, q * j + l, this.get(i, j) * other.get(k, l));
++            result.set(p * i + k, q * j + l, scale * other.get(k, l));
+           }
+         }
+       }
+`,
+  },
+  {
+    kind: "performance",
+    name: "ml-matrix",
+    project: "ml-matrix",
+    slug: "ml-matrix-max-norm-copy",
+    file: "src/matrix.js",
+    line: 842,
+    title: "The maximum norm copies a matrix to return one number",
+    summary:
+      "`norm('max')` creates a dense copy, replaces every entry with its absolute value and scans the copy for a maximum. A scalar accumulator can retain that maximum.",
+    workload:
+      "Take the maximum norm of a square matrix of order `n` with negative diagonal entries. Count temporary matrix cells allocated by the absolute-value helper.",
+    calculation:
+      "The copy holds `n²` cells. Tracking the largest magnitude while walking the original matrix needs no second matrix.",
+    unit: "temporary matrix cells",
+    example: `import Matrix from "./package/src/matrix.js";
+
+export const run = (n: number) => Matrix.eye(n).mul(-3).norm('max');`,
+    controls: `export const controls = () => [Matrix.zeros(0, 0).norm('max'), Matrix.rowVector([-7, 2]).norm('max'), Matrix.rowVector([1, NaN]).norm('max')];`,
+    probes: [["Matrix.abs(this)", "tallyWork(Matrix.abs(this), this.size)"]],
+    action: "ScanMagnitudes",
+    setup: ["0", "0"],
+    step: ["n", "0"],
+    original: "n * n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [16, 0],
+      [25, 0],
+      [36, 0],
+      [49, 0],
+      [64, 0],
+      [81, 0],
+      [100, 0],
+      [144, 0],
+      [256, 0],
+      [576, 0],
+      [1024, 0],
+      [2304, 0],
+      [4096, 0],
+    ],
+    fix: "Scan the input once and take absolute values as needed. Preserve the empty result and the original comparison order for `NaN` entries.",
+    patch: `diff --git a/src/matrix.js b/src/matrix.js
+--- a/src/matrix.js
++++ b/src/matrix.js
+@@ -838,8 +838,17 @@ export class AbstractMatrix {
+\x20
+   norm(type = 'frobenius') {
+     switch (type) {
+-      case 'max':
+-        return Matrix.abs(this).max();
++      case 'max': {
++        if (this.isEmpty()) return NaN;
++        let max = Math.abs(this.get(0, 0));
++        for (let row = 0; row < this.rows; row++) {
++          for (let col = 0; col < this.columns; col++) {
++            const value = Math.abs(this.get(row, col));
++            if (value > max) max = value;
++          }
++        }
++        return max;
++      }
+       case 'frobenius':
+         return Math.sqrt(this.dot(this));
+       default:
+`,
+  },
+  {
+    kind: "performance",
+    name: "ml-matrix",
+    project: "ml-matrix",
+    slug: "ml-matrix-strassen-clone",
+    file: "src/matrix.js",
+    line: 1127,
+    title: "Strassen multiplication clones its read-only left operand",
+    summary:
+      "The multiplication method clones the left matrix before deciding whether to pad or subdivide it. The small-matrix branch immediately passes the copy into ordinary multiplication.",
+    workload:
+      "Multiply two square matrices of order `n` below the recursion threshold. Count entries cloned at the entry point and compare the product and both inputs after the call.",
+    calculation:
+      "The initial clone contains all `n²` entries. Padding allocates a separate matrix when needed, and the base multiplication writes into a new result.",
+    unit: "cloned entries",
+    example: `import Matrix from "./package/src/matrix.js";
+
+export const run = (n: number) => {
+  const left = Matrix.eye(n);
+  const right = Matrix.ones(n, n);
+  const result = left.mmulStrassen(right);
+  return [result.to2DArray(), left.to2DArray(), right.to2DArray()];
+};`,
+    controls: `export const controls = () => new Matrix([[2, 4], [7, 1]]).mmulStrassen([[2, 1], [1, 1]]).to2DArray();`,
+    probes: [["let x = this.clone();", "let x = tallyWork(this.clone(), this.size);"]],
+    action: "PrepareLeftMatrix",
+    setup: ["0", "0"],
+    step: ["n", "0"],
+    original: "n * n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [16, 0],
+      [25, 0],
+      [36, 0],
+      [49, 0],
+      [64, 0],
+      [81, 0],
+      [100, 0],
+      [144, 0],
+      [256, 0],
+      [576, 0],
+      [1024, 0],
+      [2304, 0],
+      [4096, 0],
+    ],
+    fix: "Reuse the left input. Reassign the local reference when padding returns a new matrix. The recursion already creates separate blocks and intermediate results.",
+    patch: `diff --git a/src/matrix.js b/src/matrix.js
+--- a/src/matrix.js
++++ b/src/matrix.js
+@@ -1124,7 +1124,7 @@ export class AbstractMatrix {
+\x20
+   mmulStrassen(y) {
+     y = Matrix.checkMatrix(y);
+-    let x = this.clone();
++    let x = this;
+     let r1 = x.rows;
+     let c1 = x.columns;
+     let r2 = y.rows;
+`,
+  },
+  {
+    kind: "performance",
+    name: "ml-matrix",
+    project: "ml-matrix",
+    slug: "ml-matrix-upper-zeroes",
+    file: "src/dc/cholesky.js",
+    line: 34,
+    title: "Cholesky factorization clears an untouched triangle",
+    summary:
+      "The lower factor starts as a matrix of zero-filled typed arrays. After computing each row, the constructor writes zeros into the unused upper triangle again.",
+    workload:
+      "Factor the identity matrix of order `n`. Count explicit zero assignments above the diagonal and compare every entry of the returned factor.",
+    calculation:
+      "The row with `i − 1` cells to its right adds that many writes. Summed over the rows, this clears `n(n − 1)/2` cells whose initial values are still intact.",
+    unit: "extra zero writes",
+    example: `import { Matrix, CholeskyDecomposition } from "./package/src/index.js";
+
+export const run = (n: number) => new CholeskyDecomposition(Matrix.eye(n)).lowerTriangularMatrix.to2DArray();`,
+    controls: `export const controls = () => [new CholeskyDecomposition([[4, 2], [2, 5]]).lowerTriangularMatrix.to2DArray(), new CholeskyDecomposition([[1, 2], [2, 1]]).isPositiveDefinite()];`,
+    probes: [["l.set(j, k, 0)", "tallyWork(l.set(j, k, 0))"]],
+    action: "ClearUpperTriangle",
+    setup: ["0", "0"],
+    step: ["i - 1", "0"],
+    original: "(n * (n - 1)) \\div 2",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [6, 0],
+      [10, 0],
+      [15, 0],
+      [21, 0],
+      [28, 0],
+      [36, 0],
+      [45, 0],
+      [66, 0],
+      [120, 0],
+      [276, 0],
+      [496, 0],
+      [1128, 0],
+      [2016, 0],
+    ],
+    fix: "Remove the clearing loop. The constructor allocates fresh rows with `Float64Array`, and the factorization only writes on and below the diagonal.",
+    patch: `diff --git a/src/dc/cholesky.js b/src/dc/cholesky.js
+--- a/src/dc/cholesky.js
++++ b/src/dc/cholesky.js
+@@ -30,9 +30,7 @@ export default class CholeskyDecomposition {
+\x20
+       positiveDefinite &&= d > 0;
+       l.set(j, j, Math.sqrt(Math.max(d, 0)));
+-      for (k = j + 1; k < dimension; k++) {
+-        l.set(j, k, 0);
+-      }
++
+     }
+\x20
+     this.L = l;
+`,
+  },
+  {
+    kind: "performance",
+    name: "mnemonist",
+    project: "Mnemonist",
+    slug: "mnemonist-repeated-term",
+    file: "inverted-index.js",
+    line: 144,
+    title: "A repeated search term intersects its own posting list",
+    summary:
+      "The inverted index retrieves one sorted document list per term. Repeating a word makes the query merge a list with itself, including a fresh result array for each repetition.",
+    workload:
+      "Index `n` documents with a shared term. Query for that term `n + 1` times. Count the document identifiers returned by intermediate intersections. Compare the final document list.",
+    calculation:
+      "Each of the `n` intersections emits all `n` identifiers. When the current result and the next posting list are the same array, their intersection is already available.",
+    unit: "intermediate document identifiers",
+    example: `import InvertedIndex from "./package/inverted-index.js";
+
+export const run = (n: number) => {
+  const index = new InvertedIndex();
+  for (let i = 0; i < n; i++) index.add(["shared", String(i)]);
+  return index.get(Array(n + 1).fill("shared"));
+};`,
+    controls: `export const controls = () => (() => { const index = new InvertedIndex(); index.add(["a", "b"]); index.add(["a"]); return [index.get(["a", "b"]), index.get(["a", "x"])]; })();`,
+    probes: [
+      [
+        "helpers.intersectionUniqueArrays(results, c)",
+        "tallyItems(helpers.intersectionUniqueArrays(results, c))",
+      ],
+    ],
+    action: "IntersectPostings",
+    setup: ["0", "0"],
+    step: ["n", "0"],
+    original: "n * n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [16, 0],
+      [25, 0],
+      [36, 0],
+      [49, 0],
+      [64, 0],
+      [81, 0],
+      [100, 0],
+      [144, 0],
+      [256, 0],
+      [576, 0],
+      [1024, 0],
+      [2304, 0],
+      [4096, 0],
+    ],
+    fix: "Skip the merge when the references match. Distinct posting lists still use the ordered intersection algorithm.",
+    patch: `diff --git a/inverted-index.js b/inverted-index.js
+--- a/inverted-index.js
++++ b/inverted-index.js
+@@ -141,7 +141,7 @@ InvertedIndex.prototype.get = function(query) {
+       if (typeof c === 'undefined' || c.length === 0)
+         return [];
+\x20
+-      results = helpers.intersectionUniqueArrays(results, c);
++      if (results !== c) results = helpers.intersectionUniqueArrays(results, c);
+     }
+   }
+\x20
+`,
+  },
+  {
+    kind: "performance",
+    name: "mnemonist",
+    project: "Mnemonist",
+    slug: "mnemonist-symmetric-difference",
+    file: "set.js",
+    line: 259,
+    title: "An in-place set difference stores every shared value",
+    summary:
+      "The symmetric difference helper collects common elements before deleting them. The second set already provides each element once, so it can drive both additions and deletions.",
+    workload:
+      "Take the symmetric difference of two distinct sets containing the same `n` numbers. Count the shared entries written to the deletion list and compare the resulting order.",
+    calculation:
+      "All `n` entries go through the temporary list. Toggling membership while traversing the second set requires no stored deletions.",
+    unit: "queued deletions",
+    example: `import { disjunct } from "./package/set.js";
+
+export const run = (n: number) => {
+  const left = new Set(Array.from({ length: n }, (_, index) => index));
+  disjunct(left, new Set(left));
+  return Array.from(left);
+};`,
+    controls: `export const controls = () => (() => { const a = new Set([1, 2, 3]); disjunct(a, new Set([2, 4, 5])); const values = Array.from(a); disjunct(a, a); return [values, a.size]; })();`,
+    probes: [["toRemove.push(step.value)", "tallyWork(toRemove.push(step.value))"]],
+    action: "ToggleMembership",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Toggle each value from the second set once. Surviving original values keep their order and new ones follow the second set's order. Clear the set directly if both arguments alias it.",
+    patch: `diff --git a/set.js b/set.js
+--- a/set.js
++++ b/set.js
+@@ -249,26 +249,17 @@ exports.intersect = function(A, B) {
+  * @param  {Set} B - Second set.
+  */
+ exports.disjunct = function(A, B) {
+-  var iterator = A.values(),
+-      step;
+-
+-  var toRemove = [];
+-
+-  while ((step = iterator.next(), !step.done)) {
+-    if (B.has(step.value))
+-      toRemove.push(step.value);
++  if (A === B) {
++    A.clear();
++    return;
+   }
+\x20
+-  iterator = B.values();
+-
++  var iterator = B.values(), step;
+   while ((step = iterator.next(), !step.done)) {
+-    if (!A.has(step.value))
++    if (!A.delete(step.value))
+       A.add(step.value);
+   }
+\x20
+-  for (var i = 0, l = toRemove.length; i < l; i++)
+-    A.delete(toRemove[i]);
+-
+   return;
+ };
+\x20
+`,
+  },
+  {
+    kind: "performance",
+    name: "mnemonist",
+    project: "Mnemonist",
+    slug: "mnemonist-union-ranks",
+    file: "static-disjoint-set.js",
+    line: 87,
+    title: "A union by rank compares the ranks of two leaves",
+    summary:
+      "The disjoint set finds both roots, then chooses which tree to attach using the original arguments. Repeatedly joining a singleton to the same leaf puts a new root above the growing tree.",
+    workload:
+      "Join zero and one. Add `n` fresh singletons, each time using one as the second argument. Test connectivity between zero and one. Count upward parent steps in root searches.",
+    calculation:
+      "Searching from one during the joins takes one step, then two for each later join. The final check takes `n + 2` more steps. Using the root ranks keeps zero at the top and one a single step below it.",
+    unit: "upward parent steps",
+    example: `import DisjointSet from "./package/static-disjoint-set.js";
+
+export const run = (n: number) => {
+  const groups = new DisjointSet(n + 2);
+  groups.union(0, 1);
+  for (let i = 2; i < n + 2; i++) groups.union(i, 1);
+  return [groups.connected(0, 1), groups.dimension];
+};`,
+    controls: `export const controls = () => (() => { const s = new DisjointSet(6); s.union(0, 2).union(3, 4).union(2, 4); return [s.compile(), s.dimension]; })();`,
+    probes: [["    y = c;", "    y = tallyWork(c);"]],
+    action: "MergeComponents",
+    setup: ["1", "1"],
+    step: ["3", "1"],
+    original: "3 * n + 1",
+    proposed: "n + 1",
+    minimum: 2,
+    samples: [
+      [13, 5],
+      [16, 6],
+      [19, 7],
+      [22, 8],
+      [25, 9],
+      [28, 10],
+      [31, 11],
+      [37, 13],
+      [49, 17],
+      [73, 25],
+      [97, 33],
+      [145, 49],
+      [193, 65],
+    ],
+    fix: "Compare the ranks of the representatives returned by `find`. Keep path compression and the existing tie rule. The partition stays the same, though the internal representative may differ.",
+    patch: `diff --git a/static-disjoint-set.js b/static-disjoint-set.js
+--- a/static-disjoint-set.js
++++ b/static-disjoint-set.js
+@@ -84,8 +84,8 @@ StaticDisjointSet.prototype.union = function(x, y) {
+   this.dimension--;
+\x20
+   // x and y are not in the same set, we merge them
+-  var xRank = this.ranks[x],
+-      yRank = this.ranks[y];
++  var xRank = this.ranks[xRoot],
++      yRank = this.ranks[yRoot];
+\x20
+   if (xRank < yRank) {
+     this.parents[xRoot] = yRoot;
+`,
+  },
+  {
+    kind: "performance",
+    name: "radash",
+    project: "Radash",
+    slug: "radash-series-construction",
+    file: "src/series.ts",
+    line: 14,
+    title: "Building a series copies both indexes at every step",
+    summary:
+      "Each new member of a series triggers two object spreads. They copy all earlier keys and all earlier positions before storing the new pair.",
+    workload:
+      "Build a series of `n` distinct integers. Count entries copied by the index spreads. Exercise the resulting order with endpoint, successor and comparison calls.",
+    calculation:
+      "At position `i` each index has `i − 1` entries. Copying both on every step moves `n(n − 1)` entries in total. The records belong to this constructor and can grow in place.",
+    unit: "copied index entries",
+    example: `import { series } from "./package/src/series.ts";
+
+export const run = (n: number) => {
+  const order = series(Array.from({ length: n }, (_, index) => index));
+  return [order.first(), order.last(), order.next(n - 1), order.max(0, n - 1)];
+};`,
+    controls: `export const controls = () => { const values = ['a', 'b', 'a']; const s = series(values); values[0] = 'x'; return [s.first(), s.last(), s.previous('a'), s.next('b'), s.spin('a', -1)]; };`,
+    probes: [
+      [
+        "...acc.indexesByKey",
+        "...tallyWork(acc.indexesByKey, Reflect.ownKeys(acc.indexesByKey).length)",
+      ],
+      [
+        "...acc.itemsByIndex",
+        "...tallyWork(acc.itemsByIndex, Reflect.ownKeys(acc.itemsByIndex).length)",
+      ],
+    ],
+    action: "IndexSeriesMember",
+    setup: ["0", "0"],
+    step: ["2 * (i - 1)", "0"],
+    original: "n * (n - 1)",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [12, 0],
+      [20, 0],
+      [30, 0],
+      [42, 0],
+      [56, 0],
+      [72, 0],
+      [90, 0],
+      [132, 0],
+      [240, 0],
+      [552, 0],
+      [992, 0],
+      [2256, 0],
+      [4032, 0],
+    ],
+    fix: "Fill both records during one traversal. Use a separate index for positions so later changes to the caller's list still leave the series members intact.",
+    patch: `diff --git a/src/series.ts b/src/series.ts
+--- a/src/series.ts
++++ b/src/series.ts
+@@ -8,22 +8,12 @@ export const series = <T>(
+   items: T[],
+   toKey: (item: T) => string | symbol = item => \`\${item}\`
+ ) => {
+-  const { indexesByKey, itemsByIndex } = items.reduce(
+-    (acc, item, idx) => ({
+-      indexesByKey: {
+-        ...acc.indexesByKey,
+-        [toKey(item)]: idx
+-      },
+-      itemsByIndex: {
+-        ...acc.itemsByIndex,
+-        [idx]: item
+-      }
+-    }),
+-    {
+-      indexesByKey: {} as Record<string | symbol, number>,
+-      itemsByIndex: {} as Record<number, T>
+-    }
+-  )
++  const indexesByKey: Record<string | symbol, number> = Object.create(null)
++  const itemsByIndex: Record<number, T> = {}
++  items.forEach((item, idx) => {
++    indexesByKey[toKey(item)] = idx
++    itemsByIndex[idx] = item
++  })
+   /**
+    * Given two values in the series, returns the
+    * value that occurs earlier in the series
+`,
+  },
+  {
+    kind: "performance",
+    name: "ramda",
+    project: "Ramda",
+    slug: "ramda-clone-identity",
+    file: "source/internal/_clone.js",
+    line: 104,
+    title: "A chain of identical record shapes makes cloning quadratic",
+    summary:
+      "Ramda searches a list of previous objects to find a clone by identity. Its hash groups records by the types of their values, so every node with one object link lands in the same bucket.",
+    workload:
+      "Make a chain of `n` records whose last link points back to itself. Count explicit identity comparisons in the lookup loops, including the visit that closes the cycle.",
+    calculation:
+      "Looking up new records scans zero through `n − 1` earlier entries. Resolving the last link checks `n` more. A native identity map removes these JavaScript scans. Its internal operations are outside the count.",
+    unit: "explicit identity comparisons",
+    example: `import clone from "./package/source/clone.js";
+
+export const run = (n: number) => {
+  interface Link { next: Link }
+  const last = {} as Link;
+  last.next = last;
+  let head = last;
+  for (let index = 1; index < n; index++) head = { next: head };
+  return clone(head);
+};`,
+    controls: `export const controls = () => { const shared = { x: 1 }; const pair = clone([shared, shared]); return [pair[0] === pair[1], pair[0] === shared, clone([null, 1, ''])]; };`,
+    probes: [["element[0] === key", "tallyWork(element[0] === key)"]],
+    action: "FindClonedNode",
+    setup: ["0", "0"],
+    step: ["i", "0"],
+    original: "(n * (n + 1)) \\div 2",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [10, 0],
+      [15, 0],
+      [21, 0],
+      [28, 0],
+      [36, 0],
+      [45, 0],
+      [55, 0],
+      [78, 0],
+      [136, 0],
+      [300, 0],
+      [528, 0],
+      [1176, 0],
+      [2080, 0],
+    ],
+    fix: "Use a WeakMap to associate objects with their copies. Retain the original table for older runtimes. This avoids scanning same-shaped records while preserving cycles and shared children.",
+    patch: `diff --git a/source/internal/_clone.js b/source/internal/_clone.js
+--- a/source/internal/_clone.js
++++ b/source/internal/_clone.js
+@@ -12,7 +12,7 @@ import type from '../type.js';
+  */
+ export default function _clone(value, deep, map) {
+\x20
+-  map || (map = new _ObjectMap());
++  map || (map = typeof WeakMap === 'function' ? new WeakMap() : new _ObjectMap());
+\x20
+   // this avoids the slower switch with a quick if decision removing some milliseconds in each run.
+   if (_isPrimitive(value)) {
+`,
+  },
+  {
+    kind: "performance",
+    name: "ramda",
+    project: "Ramda",
+    slug: "ramda-nested-flatten",
+    file: "source/internal/_makeFlat.js",
+    line: 19,
+    title: "Flattening a nested list rewrites each value at every level",
+    summary:
+      "Every recursive call to `flatten` returns a new list. Its parent copies the entire list, including the values that already traveled through several deeper levels.",
+    workload:
+      "Build a list of `n` nested pairs, each containing an integer and the remaining list. Count writes to result arrays and compare the flattened sequences.",
+    calculation:
+      "The innermost nonempty level writes one number. Its parent writes two and the outer level writes `n`. One shared output needs one write per number.",
+    unit: "result entries written",
+    example: `import flatten from "./package/source/flatten.js";
+
+export const run = (n: number) => {
+  let nested: unknown[] = [];
+  for (let index = n; index > 0; index--) nested = [index, nested];
+  return flatten(nested);
+};`,
+    controls: `export const controls = () => [flatten([]), flatten([[1], 2, [3, [4]]]), flatten(['abc', new Uint8Array([2, 3])])];`,
+    probes: [["result[result.length] =", "tallyWork(0, 1); result[result.length] ="]],
+    action: "EmitFlatItem",
+    setup: ["0", "0"],
+    step: ["i", "1"],
+    original: "(n * (n + 1)) \\div 2",
+    proposed: "n",
+    minimum: 2,
+    samples: [
+      [10, 4],
+      [15, 5],
+      [21, 6],
+      [28, 7],
+      [36, 8],
+      [45, 9],
+      [55, 10],
+      [78, 12],
+      [136, 16],
+      [300, 24],
+      [528, 32],
+      [1176, 48],
+      [2080, 64],
+    ],
+    fix: "Pass a single destination through the recursive walk. Keep the one-level path for callers that only want to concatenate immediate children.",
+    patch: `diff --git a/source/internal/_makeFlat.js b/source/internal/_makeFlat.js
+--- a/source/internal/_makeFlat.js
++++ b/source/internal/_makeFlat.js
+@@ -8,15 +8,19 @@ import _isArrayLike from './_isArrayLike.js';
+  * @private
+  */
+ export default function _makeFlat(recursive) {
+-  return function flatt(list) {
++  function append(list, result) {
+     var value, jlen, j;
+-    var result = [];
+     var idx = 0;
+     var ilen = list.length;
+\x20
+     while (idx < ilen) {
+       if (_isArrayLike(list[idx])) {
+-        value = recursive ? flatt(list[idx]) : list[idx];
++        if (recursive) {
++          append(list[idx], result);
++          idx += 1;
++          continue;
++        }
++        value = list[idx];
+         j = 0;
+         jlen = value.length;
+         while (j < jlen) {
+@@ -28,6 +32,10 @@ export default function _makeFlat(recursive) {
+       }
+       idx += 1;
+     }
++  }
++  return function flatt(list) {
++    var result = [];
++    append(list, result);
+     return result;
+   };
+ }
+`,
+  },
+  {
+    kind: "performance",
+    name: "ramda",
+    project: "Ramda",
+    slug: "ramda-separator-lookahead",
+    file: "source/splitWhenever.js",
+    line: 24,
+    title: "Splitting a list tests almost every separator twice",
+    summary:
+      "`splitWhenever` looks ahead to close the current group and then tests the same value again on the next iteration.",
+    workload:
+      "Split an ascending list of `n` numbers at multiples of three. Count predicate calls and compare the resulting groups.",
+    calculation:
+      "One check runs at every position and another runs at every position except the last. The separator itself can close a pending group in a single pass.",
+    unit: "predicate calls",
+    example: `import splitWhenever from "./package/source/splitWhenever.js";
+
+export const run = (n: number) => splitWhenever((value: number) => Number(value) % 3 === 0, Array.from({ length: n }, (_, index) => index));`,
+    controls: `export const controls = () => [[], [0, 0], [0, 1, 2, 0, 0, 3], [1, 2]].map(values => splitWhenever((value: number) => value === 0, values));`,
+    probes: [["Number(value)", "tallyWork(Number(value))", "workload.ts"]],
+    action: "TestSeparator",
+    setup: ["0", "0"],
+    step: ["IF i < n THEN 2 ELSE 1", "1"],
+    original: "2 * n - 1",
+    proposed: "n",
+    minimum: 2,
+    samples: [
+      [7, 4],
+      [9, 5],
+      [11, 6],
+      [13, 7],
+      [15, 8],
+      [17, 9],
+      [19, 10],
+      [23, 12],
+      [31, 16],
+      [47, 24],
+      [63, 32],
+      [95, 48],
+      [127, 64],
+    ],
+    fix: "Emit nonempty groups when a separator arrives, then flush any final group. With a pure predicate, leading, trailing and consecutive separators still produce no empty groups.",
+    patch: `diff --git a/source/splitWhenever.js b/source/splitWhenever.js
+--- a/source/splitWhenever.js
++++ b/source/splitWhenever.js
+@@ -20,12 +20,12 @@ var splitWhenever = _curryN(2, [], function splitWhenever(pred, list) {
+   for (var i = 0;i < list.length;i = i + 1) {
+     if (!pred(list[i])) {
+       curr.push(list[i]);
+-    }
+-    if ((i < list.length - 1 && pred(list[i + 1]) || i === list.length - 1) && curr.length > 0) {
++    } else if (curr.length) {
+       acc.push(curr);
+       curr = [];
+     }
+   }
++  if (curr.length) { acc.push(curr); }
+   return acc;
+ });
+ export default splitWhenever;
+`,
+  },
+  {
+    kind: "performance",
+    name: "rxjs",
+    project: "RxJS",
+    slug: "rxjs-timed-snapshot",
+    file: "src/internal/operators/bufferTime.ts",
+    line: 138,
+    title: "Time-only buffering takes a snapshot on every arrival",
+    summary:
+      "The operator snapshots its list of buffers to handle callbacks that can close a full buffer while it is iterating. With no size limit, an arrival only appends values. Time alone controls the closing callback.",
+    workload:
+      "Send `n` values before advancing a virtual clock and then complete. Count buffer-record references copied by the snapshot and check the emitted batches.",
+    calculation:
+      "One buffer is open throughout this stream, so each value triggers a one-entry copy. With no size-based emission the current records can be read directly.",
+    unit: "buffer references copied",
+    example: `import { Subject } from "./package/src/internal/Subject.ts";
+import { bufferTime } from "./package/src/internal/operators/bufferTime.ts";
+import { VirtualTimeScheduler } from "./package/src/internal/scheduler/VirtualTimeScheduler.ts";
+
+export const run = (n: number) => {
+  const source = new Subject<number>();
+  const clock = new VirtualTimeScheduler();
+  const groups: number[][] = [];
+  source.pipe(bufferTime(10, clock)).subscribe(group => groups.push(group));
+  for (let i = 0; i < n; i++) source.next(i);
+  source.complete();
+  return groups;
+};`,
+    controls: `export const controls = () => { const source = new Subject<number>(); const groups: number[][] = []; source.pipe(bufferTime(10, null, 2, new VirtualTimeScheduler())).subscribe(x => groups.push(x)); source.next(1); source.next(2); source.next(3); source.complete(); return groups; };`,
+    probes: [["bufferRecords!.slice()", "tallyItems(bufferRecords!.slice())"]],
+    action: "AppendTimedValue",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Read the live records only when reaching a maximum size cannot trigger a synchronous emission. Retain the snapshot for finite buffer limits.",
+    patch: `diff --git a/src/internal/operators/bufferTime.ts b/src/internal/operators/bufferTime.ts
+--- a/src/internal/operators/bufferTime.ts
++++ b/src/internal/operators/bufferTime.ts
+@@ -135,7 +135,7 @@ export function bufferTime<T>(bufferTimeSpan: number, ...otherArgs: any[]): Oper
+         // don't mutate the array. It's hard, but not impossible to
+         // set up a buffer time that could mutate the array and
+         // cause issues here.
+-        const recordsCopy = bufferRecords!.slice();
++        const recordsCopy = maxBufferSize === Infinity ? bufferRecords! : bufferRecords!.slice();
+         for (const record of recordsCopy) {
+           // Loop over all buffers and
+           const { buffer } = record;
+`,
+  },
+  {
+    kind: "performance",
+    name: "simple-statistics",
+    project: "Simple Statistics",
+    slug: "simple-statistics-one-cluster",
+    file: "src/ckmeans.js",
+    line: 248,
+    title: "A single cluster still needs two tables in ckmeans",
+    summary:
+      "With one requested group, the only answer is the sorted input in a single array. The clustering code allocates a cost table and a table of split positions to find it.",
+    workload:
+      "Group `n` distinct values into one cluster. Count cells allocated by the two matrix constructors, excluding the sorted output.",
+    calculation:
+      "Each matrix has one row and `n` columns. No split can occur in the one-cluster case, so neither row contributes to a decision.",
+    unit: "matrix cells",
+    example: `import ckmeans from "./package/src/ckmeans.js";
+
+export const run = (n: number) => ckmeans(Array.from({ length: n }, (_, index) => index).reverse(), 1);`,
+    controls: `export const controls = () => [ckmeans([1, 1], 1), ckmeans([5, 2, 1, 4], 2), ckmeans([3], 1)];`,
+    probes: [
+      [
+        "makeMatrix(nClusters, sorted.length)",
+        "tallyWork(makeMatrix(nClusters, sorted.length), nClusters * sorted.length)",
+      ],
+    ],
+    action: "FillClusterTable",
+    setup: ["0", "0"],
+    step: ["2", "0"],
+    original: "2 * n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [8, 0],
+      [10, 0],
+      [12, 0],
+      [14, 0],
+      [16, 0],
+      [18, 0],
+      [20, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+      [96, 0],
+      [128, 0],
+    ],
+    fix: "Return the sorted copy after checking the requested group count. Keep the distinct-value check and the full optimization for multiple groups.",
+    patch: `diff --git a/src/ckmeans.js b/src/ckmeans.js
+--- a/src/ckmeans.js
++++ b/src/ckmeans.js
+@@ -235,6 +235,7 @@ function ckmeans(x, nClusters) {
+     }
+\x20
+     const sorted = numericSort(x);
++    if (nClusters === 1) return [sorted];
+     // we'll use this as the maximum number of clusters
+     const uniqueCount = uniqueCountSorted(sorted);
+\x20
+`,
+  },
+  {
+    kind: "performance",
+    name: "simple-statistics",
+    project: "Simple Statistics",
+    slug: "simple-statistics-permutation-storage",
+    file: "src/permutation_test.js",
+    line: 53,
+    title: "A permutation test saves every statistic to count the extremes",
+    summary:
+      "Only the number of results at least as extreme as the observation contributes to the final probability. The test keeps all shuffled differences until the final pass.",
+    workload:
+      "Run `n` permutations with a fixed random source. Count values written to the table of shuffled statistics. Keep the original group sizes and shuffle order.",
+    calculation:
+      "Each shuffle contributes one difference to the temporary table. Comparing the difference immediately retains the running count without storing the differences.",
+    unit: "saved test statistics",
+    example: `import test from "./package/src/permutation_test.js";
+
+export const run = (n: number) => test([1, 2, 6], [3, 5], "two_side", n, () => 0.375);`,
+    controls: `export const controls = () => ["two_side", "greater", "less"].map(mode => test([2, 2], [2], mode, 4, () => 0.2));`,
+    probes: [
+      ["testStatDsn[i] = permTestStatistic;", "testStatDsn[i] = tallyWork(permTestStatistic);"],
+    ],
+    action: "ScorePermutation",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Apply the selected comparison inside the shuffle loop. This also removes the final pass that reads one position beyond the array.",
+    patch: `diff --git a/src/permutation_test.js b/src/permutation_test.js
+--- a/src/permutation_test.js
++++ b/src/permutation_test.js
+@@ -49,8 +49,7 @@ function permutationTest(sampleX, sampleY, alternative, k, randomSource) {
+     // the generated test statistics.
+     const testStatistic = meanX - meanY;
+\x20
+-    // create test-statistic distribution
+-    const testStatDsn = new Array(k);
++    let numExtremeTStats = 0;
+\x20
+     // combine datsets so we can easily shuffle later
+     const allData = sampleX.concat(sampleY);
+@@ -69,35 +68,12 @@ function permutationTest(sampleX, sampleY, alternative, k, randomSource) {
+         // 2.re-calculate test statistic
+         const permTestStatistic = mean(permLeft) - mean(permRight);
+\x20
+-        // 3. store test statistic to build test statistic distribution
+-        testStatDsn[i] = permTestStatistic;
+-    }
+-
+-    // Calculate p-value depending on alternative
+-    // For this test, we calculate the percentage of 'extreme' test statistics (subject to our hypothesis)
+-    // more info on permutation test p-value calculations: https://onlinecourses.science.psu.edu/stat464/node/35
+-    let numExtremeTStats = 0;
+-    if (alternative === "two_side") {
+-        for (let i = 0; i <= k; i++) {
+-            if (Math.abs(testStatDsn[i]) >= Math.abs(testStatistic)) {
+-                numExtremeTStats += 1;
+-            }
+-        }
+-    } else if (alternative === "greater") {
+-        for (let i = 0; i <= k; i++) {
+-            if (testStatDsn[i] >= testStatistic) {
+-                numExtremeTStats += 1;
+-            }
+-        }
+-    } else {
+-        // alternative === 'less'
+-        for (let i = 0; i <= k; i++) {
+-            /* c8 ignore start */
+-            if (testStatDsn[i] <= testStatistic) {
+-                numExtremeTStats += 1;
+-            }
+-            /* c8 ignore end */
+-        }
++        const extreme = alternative === "two_side"
++            ? Math.abs(permTestStatistic) >= Math.abs(testStatistic)
++            : alternative === "greater"
++              ? permTestStatistic >= testStatistic
++              : permTestStatistic <= testStatistic;
++        if (extreme) numExtremeTStats++;
+     }
+\x20
+     return numExtremeTStats / k;
+`,
+  },
+  {
+    kind: "performance",
+    name: "simple-statistics",
+    project: "Simple Statistics",
+    slug: "simple-statistics-singleton-silhouettes",
+    file: "src/silhouette.js",
+    line: 22,
+    title: "Silhouette scoring computes distances that no point reads",
+    summary:
+      "A point in a cluster by itself receives a score of zero. If all clusters are singletons, the scorer still allocates a square distance matrix and computes every pair.",
+    workload:
+      "Give each of `n` points its own label. Count calls to the Euclidean distance function.",
+    calculation:
+      "Point `i` contributes a distance to each of the `i − 1` earlier points. None of the singleton branches looks up a distance.",
+    unit: "distance evaluations",
+    example: `import silhouette from "./package/src/silhouette.js";
+
+export const run = (n: number) => {
+  const labels = Array.from({ length: n }, (_, index) => index);
+  return silhouette(labels.map(index => [index, index + 2]), labels);
+};`,
+    controls: `export const controls = () => [silhouette([[0], [1], [3]], [0, 0, 1]), silhouette([[0], [0]], [0, 0])];`,
+    probes: [
+      [
+        "euclideanDistance(points[i], points[j])",
+        "tallyWork(euclideanDistance(points[i], points[j]))",
+      ],
+    ],
+    action: "CompareSingletons",
+    setup: ["0", "0"],
+    step: ["i - 1", "0"],
+    original: "(n * (n - 1)) \\div 2",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [6, 0],
+      [10, 0],
+      [15, 0],
+      [21, 0],
+      [28, 0],
+      [36, 0],
+      [45, 0],
+      [66, 0],
+      [120, 0],
+      [276, 0],
+      [496, 0],
+      [1128, 0],
+      [2016, 0],
+    ],
+    fix: "Check the groups before computing distances. Return one zero per point when all groups contain one point. Mixed group sizes still need the distances to singleton clusters.",
+    patch: `diff --git a/src/silhouette.js b/src/silhouette.js
+--- a/src/silhouette.js
++++ b/src/silhouette.js
+@@ -19,6 +19,9 @@ function silhouette(points, labels) {
+         throw new Error("must have exactly as many labels as points");
+     }
+     const groupings = createGroups(labels);
++    if (groupings.every(group => group.length === 1)) {
++        return Array(points.length).fill(0);
++    }
+     const distances = calculateAllDistances(points);
+     const result = [];
+     for (let i = 0; i < points.length; i++) {
+`,
+  },
+  {
+    kind: "performance",
+    name: "simple-statistics",
+    project: "Simple Statistics",
+    slug: "simple-statistics-tied-ranks",
+    file: "src/wilcoxon_rank_sum.js",
+    line: 33,
+    title: "The Wilcoxon test stores every position in a tie",
+    summary:
+      "All equal observations occupy one contiguous interval after sorting. The rank sum test builds an array with every index in each such interval and later walks it to assign the average.",
+    workload:
+      "Combine two samples of `n` identical values. Count positions written into the temporary list of tied ranks.",
+    calculation:
+      "The first position starts the list. Each remaining observation appends its own position. With an exclusive upper bound, the first and last positions suffice.",
+    unit: "stored tie positions",
+    example: `import rankSum from "./package/src/wilcoxon_rank_sum.js";
+
+export const run = (n: number) => rankSum(Array(n).fill(7), Array(n).fill(7));`,
+    controls: `export const controls = () => [rankSum([4, 2, 6], [2, 2, 4, 5]), rankSum([1], [2, 3]), rankSum([1, 3, 3], [0, 3])];`,
+    probes: [
+      ["[pooledSamples[0].rank]", "tallyWork([pooledSamples[0].rank])"],
+      ["tiedRanks.push(pooledSamples[i].rank)", "tallyWork(tiedRanks.push(pooledSamples[i].rank))"],
+    ],
+    action: "LocateRankRun",
+    setup: ["0", "0"],
+    step: ["2", "0"],
+    original: "2 * n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [8, 0],
+      [10, 0],
+      [12, 0],
+      [14, 0],
+      [16, 0],
+      [18, 0],
+      [20, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+      [96, 0],
+      [128, 0],
+    ],
+    fix: "Walk runs of equal values. Compute the average of the first and last one-based ranks, then add it for each member of the first sample.",
+    patch: `diff --git a/src/wilcoxon_rank_sum.js b/src/wilcoxon_rank_sum.js
+--- a/src/wilcoxon_rank_sum.js
++++ b/src/wilcoxon_rank_sum.js
+@@ -26,41 +26,19 @@ function wilcoxonRankSum(sampleX, sampleY) {
+         .concat(sampleY.map((y) => ({ label: "y", value: y })))
+         .sort((a, b) => a.value - b.value);
+\x20
+-    for (let rank = 0; rank < pooledSamples.length; rank++) {
+-        pooledSamples[rank].rank = rank;
+-    }
+-
+-    let tiedRanks = [pooledSamples[0].rank];
+-    for (let i = 1; i < pooledSamples.length; i++) {
+-        if (pooledSamples[i].value === pooledSamples[i - 1].value) {
+-            tiedRanks.push(pooledSamples[i].rank);
+-            if (i === pooledSamples.length - 1) {
+-                replaceRanksInPlace(pooledSamples, tiedRanks);
+-            }
+-        } else {
+-            if (tiedRanks.length > 1) {
+-                replaceRanksInPlace(pooledSamples, tiedRanks);
+-            }
+-            tiedRanks = [pooledSamples[i].rank];
+-        }
+-    }
+-
+-    function replaceRanksInPlace(pooledSamples, tiedRanks) {
+-        const average = (tiedRanks[0] + tiedRanks[tiedRanks.length - 1]) / 2;
+-        for (let i = 0; i < tiedRanks.length; i++) {
+-            pooledSamples[tiedRanks[i]].rank = average;
+-        }
+-    }
+-
+     let rankSum = 0;
+-
+-    for (let i = 0; i < pooledSamples.length; i++) {
+-        const sample = pooledSamples[i];
+-        if (sample.label === "x") {
+-            rankSum += sample.rank + 1;
++    for (let first = 0; first < pooledSamples.length;) {
++        let end = first + 1;
++        while (end < pooledSamples.length &&
++               pooledSamples[end].value === pooledSamples[first].value) {
++            end++;
+         }
++        const average = (first + end + 1) / 2;
++        for (let i = first; i < end; i++) {
++            if (pooledSamples[i].label === "x") rankSum += average;
++        }
++        first = end;
+     }
+-
+     return rankSum;
+ }
+\x20
+`,
+  },
+  {
+    kind: "performance",
+    name: "simple-statistics",
+    project: "Simple Statistics",
+    slug: "simple-statistics-weight-validation",
+    file: "src/weighted_variance.js",
+    line: 20,
+    title: "Weighted variance validates the same weights twice",
+    summary:
+      "The variance routine checks the weights and computes their sum. Its call to the weighted mean runs the entire validation again, including the sum.",
+    workload:
+      "Give `n` successive values positive weights. Count additions to the total inside the validation routine.",
+    calculation:
+      "The two validation calls each add `n` weights. One checked total serves both divisions. The model leaves the compensated mean and the deviation calculation unchanged.",
+    unit: "validation additions",
+    example: `import weightedVariance from "./package/src/weighted_variance.js";
+
+export const run = (n: number) => weightedVariance(Array.from({ length: n }, (_, index) => index), Array(n).fill(2));`,
+    controls: `export const controls = () => [weightedVariance([0, 2, 5], [0, 2, 3]), weightedVariance([4], [1])];`,
+    probes: [
+      [
+        "totalWeight += weights[i];",
+        "totalWeight += tallyWork(weights[i]);",
+        "src/validate_weighted_input.js",
+      ],
+    ],
+    action: "ValidateVarianceWeight",
+    setup: ["0", "0"],
+    step: ["2", "1"],
+    original: "2 * n",
+    proposed: "n",
+    minimum: 2,
+    samples: [
+      [8, 4],
+      [10, 5],
+      [12, 6],
+      [14, 7],
+      [16, 8],
+      [18, 9],
+      [20, 10],
+      [24, 12],
+      [32, 16],
+      [48, 24],
+      [64, 32],
+      [96, 48],
+      [128, 64],
+    ],
+    fix: "Split out the compensated mean calculation. Pass the validated sum to it from both entry points, keeping the original error messages.",
+    patch: `diff --git a/src/weighted_variance.js b/src/weighted_variance.js
+--- a/src/weighted_variance.js
++++ b/src/weighted_variance.js
+@@ -1,5 +1,5 @@
+ import validateWeightedInput from "./validate_weighted_input.js";
+-import weightedMean from "./weighted_mean.js";
++import { meanWithTotal } from "./weighted_mean.js";
+\x20
+ /**
+  * The [weighted variance](https://en.wikipedia.org/wiki/Weighted_arithmetic_mean#Weighted_sample_variance)
+@@ -17,7 +17,7 @@ import weightedMean from "./weighted_mean.js";
+  */
+ function weightedVariance(x, weights) {
+     const totalWeight = validateWeightedInput(x, weights, "weightedVariance");
+-    const mean = weightedMean(x, weights);
++    const mean = meanWithTotal(x, weights, totalWeight);
+     let weightedSumSquaredDeviations = 0;
+\x20
+     for (let i = 0; i < x.length; i++) {
+diff --git a/src/weighted_mean.js b/src/weighted_mean.js
+--- a/src/weighted_mean.js
++++ b/src/weighted_mean.js
+@@ -22,6 +22,10 @@ import validateWeightedInput from "./validate_weighted_input.js";
+  */
+ function weightedMean(x, weights) {
+     const totalWeight = validateWeightedInput(x, weights, "weightedMean");
++    return meanWithTotal(x, weights, totalWeight);
++}
++
++export function meanWithTotal(x, weights, totalWeight) {
+\x20
+     let weightedSum = x[0] * weights[0];
+     let correction = 0;
+`,
+  },
+  {
+    kind: "performance",
+    name: "@tanstack/query-core",
+    project: "TanStack Query",
+    slug: "tanstack-query-core-equal-array-buffer",
+    file: "packages/query-core/src/utils.ts",
+    line: 408,
+    title: "An unchanged query result fills an array it throws away",
+    summary:
+      "Structural sharing allocates a result buffer before comparing any rows. For an equal array of primitive values the function fills that buffer and returns the old array instead.",
+    workload:
+      "Compare two separate arrays containing the same `n` integers. Count the slots requested for the output array. Check that the previous result is reused and compare its contents.",
+    calculation:
+      "The eager allocation reserves `n` output positions. A scan of the common prefix can return the old array immediately when it reaches the end.",
+    unit: "output slots",
+    example: `import { replaceEqualDeep } from "./package/packages/query-core/src/utils.ts";
+
+export const run = (n: number) => {
+  const data = Array.from({ length: n }, (_, index) => index);
+  const result = replaceEqualDeep(data, data.slice());
+  return [result === data, result];
+};`,
+    controls: `export const controls = () => [replaceEqualDeep([1, 2, 3], [1, 2, 7]), replaceEqualDeep([{x:1}], [{x:1}]), replaceEqualDeep([1], [1, 2]), replaceEqualDeep({a: 1}, {b: 3})];`,
+    probes: [["new Array(bSize)", "tallyItems(new Array(bSize))"]],
+    action: "ReuseQueryArray",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Scan matching positions before allocating when the lengths agree. If a later entry differs, copy the matched prefix and resume the original deep comparison at the first mismatch.",
+    patch: `diff --git a/packages/query-core/src/utils.ts b/packages/query-core/src/utils.ts
+--- a/packages/query-core/src/utils.ts
++++ b/packages/query-core/src/utils.ts
+@@ -405,11 +405,14 @@ export function replaceEqualDeep(a: any, b: any, depth = 0): any {
+   const aSize = aItems.length
+   const bItems = array ? b : Object.keys(b)
+   const bSize = bItems.length
+-  const copy: any = array ? new Array(bSize) : {}
+-
+   let equalItems = 0
+-
+-  for (let i = 0; i < bSize; i++) {
++  if (array && aSize === bSize) {
++    while (equalItems < aSize && a[equalItems] === b[equalItems]) equalItems++
++    if (equalItems === aSize) return a
++  }
++  const copy: any = array ? new Array(bSize) : {}
++  for (let i = 0; i < equalItems; i++) copy[i] = a[i]
++  for (let i = equalItems; i < bSize; i++) {
+     const key: any = array ? i : bItems[i]
+     const aItem = a[key]
+     const bItem = b[key]
+`,
+  },
+  {
+    kind: "performance",
+    name: "@tanstack/query-core",
+    project: "TanStack Query",
+    slug: "tanstack-query-core-first-mutation",
+    file: "packages/query-core/src/mutationCache.ts",
+    line: 329,
+    title: "Finding the first idle mutation copies the entire cache",
+    summary:
+      "`MutationCache.find` turns its set into an array and only then begins testing entries. The first entry already satisfies the status filter in a newly built cache.",
+    workload:
+      "Build `n` idle mutations and find the first by status. Count the references copied by `getAll` for the lookup and return the matching mutation key.",
+    calculation:
+      "A snapshot of every entry costs `n` copies even for an immediate match. The original set already iterates in insertion order.",
+    unit: "snapshot entries",
+    example: `import { QueryClient } from "./package/packages/query-core/src/queryClient.ts";
+
+export const run = (n: number) => {
+  const client = new QueryClient();
+  const cache = client.getMutationCache();
+  for (let i = 0; i < n; i++) {
+    cache.build(client, { mutationKey: ["edit", i], gcTime: Infinity });
+  }
+  return cache.find({ status: "idle" })?.options.mutationKey;
+};`,
+    controls: `export const controls = () => {
+  const client = new QueryClient();
+  const cache = client.getMutationCache();
+  cache.build(client, { mutationKey: ["a"], gcTime: Infinity });
+  return [cache.find({ status: "success" }), cache.find({ predicate: () => true })?.options.mutationKey];
+};`,
+    probes: [["Array.from(this.#mutations)", "tallyItems(Array.from(this.#mutations))"]],
+    action: "LocateIdleMutation",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Iterate the set directly for status-only and unfiltered lookups. Preserve the snapshot for predicates and key comparisons, which may execute caller code.",
+    patch: `diff --git a/packages/query-core/src/mutationCache.ts b/packages/query-core/src/mutationCache.ts
+--- a/packages/query-core/src/mutationCache.ts
++++ b/packages/query-core/src/mutationCache.ts
+@@ -326,6 +326,12 @@ export class MutationCache extends Subscribable<MutationCacheListener> {
+   ): Mutation<TData, TError, TVariables, TOnMutateResult> | undefined {
+     const defaultedFilters = { exact: true, ...filters }
+\x20
++    if (!filters.predicate && !filters.mutationKey) {
++      for (const mutation of this.#mutations) {
++        if (matchMutation(defaultedFilters, mutation)) return mutation
++      }
++      return undefined
++    }
+     return this.getAll().find((mutation) =>
+       matchMutation(defaultedFilters, mutation),
+     ) as Mutation<TData, TError, TVariables, TOnMutateResult> | undefined
+`,
+  },
+  {
+    kind: "performance",
+    name: "@tanstack/query-core",
+    project: "TanStack Query",
+    slug: "tanstack-query-core-mutation-status",
+    file: "packages/query-core/src/utils.ts",
+    line: 279,
+    title: "Filtering completed edits serializes keys for idle mutations",
+    summary:
+      "An exact mutation filter serializes both keys before checking the requested status. When every entry is idle, a search for successful mutations can reject them all without serializing any key.",
+    workload:
+      "Build `n` idle mutations, then search for a successful one with an exact key. Count key hashes during matching and compare the resulting list.",
+    calculation:
+      "Each candidate causes two hashes before the status check rejects it. Moving the status test first removes both hashes for every idle entry.",
+    unit: "mutation key hashes",
+    example: `import { QueryClient } from "./package/packages/query-core/src/queryClient.ts";
+
+export const run = (n: number) => {
+  const client = new QueryClient();
+  const cache = client.getMutationCache();
+  for (let i = 0; i < n; i++) {
+    cache.build(client, { mutationKey: ["edit", i], gcTime: Infinity });
+  }
+  return cache.findAll({ exact: true, status: "success", mutationKey: ["edit", 1] })
+    .map(mutation => mutation.options.mutationKey);
+};`,
+    controls: `export const controls = () => {
+  const client = new QueryClient();
+  const cache = client.getMutationCache();
+  cache.build(client, { mutationKey: ["edit", 1], gcTime: Infinity });
+  return cache.findAll({ exact: true, status: "idle", mutationKey: ["edit", 1] }).length;
+};`,
+    probes: [
+      ["hashKey(mutation.options.mutationKey)", "tallyWork(hashKey(mutation.options.mutationKey))"],
+      ["hashKey(mutationKey)", "tallyWork(hashKey(mutationKey))"],
+    ],
+    action: "FilterMutationState",
+    setup: ["0", "0"],
+    step: ["2", "0"],
+    original: "2 * n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [8, 0],
+      [10, 0],
+      [12, 0],
+      [14, 0],
+      [16, 0],
+      [18, 0],
+      [20, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+      [96, 0],
+      [128, 0],
+    ],
+    fix: "Reject a status mismatch before comparing keys. Queries with matching status still run the same key test, and the optional predicate still runs last.",
+    patch: `diff --git a/packages/query-core/src/utils.ts b/packages/query-core/src/utils.ts
+--- a/packages/query-core/src/utils.ts
++++ b/packages/query-core/src/utils.ts
+@@ -271,6 +271,7 @@ export function matchMutation(
+   mutation: Mutation<any, any>,
+ ): boolean {
+   const { exact, status, predicate, mutationKey } = filters
++  if (status && mutation.state.status !== status) return false
+   if (mutationKey) {
+     if (!mutation.options.mutationKey) {
+       return false
+`,
+  },
+  {
+    kind: "performance",
+    name: "@tanstack/table-core",
+    project: "TanStack Table",
+    slug: "tanstack-table-core-mixed-sort-chunks",
+    file: "packages/table-core/src/features/row-sorting/sortFns.ts",
+    line: 177,
+    title: "Natural sorting scans two runs after their first characters decide the order",
+    summary:
+      "The alphanumeric comparator knows whether each current character is a digit. It still finds the ends of both runs before applying the rule that text comes before numbers.",
+    workload:
+      "Compare a word of `n` letters against a string of `n` digits with the built-in natural sort. Count character reads to classify the two runs and locate their ends.",
+    calculation:
+      "Both original scans read the full run, including its initial classification. Testing the two character classes immediately needs only the first character from each input.",
+    unit: "character reads",
+    example: `import { constructTable, coreFeatures, sortFn_alphanumeric } from "./package/packages/table-core/src/index.ts";
+import { storeReactivityBindings } from "./package/packages/table-core/src/store-reactivity-bindings.ts";
+
+const compare = (left: string | number, right: string | number) => {
+  const table = constructTable({
+    features: { ...coreFeatures, coreReactivityFeature: storeReactivityBindings() },
+    data: [{ value: left }, { value: right }],
+    columns: [{ id: "value", accessorKey: "value" }]
+  });
+  const [first, second] = table.getCoreRowModel().rows;
+  return sortFn_alphanumeric(first, second, "value");
+};
+
+export const run = (n: number) => compare("a".repeat(n), "7".repeat(n));`,
+    controls: `export const controls = () => [compare('2', 'a'), compare('r9', 'r10'), compare('same', 'same')];`,
+    probes: [
+      ["aStr.charCodeAt(ai)", "tallyWork(aStr.charCodeAt(ai))"],
+      ["bStr.charCodeAt(bi)", "tallyWork(bStr.charCodeAt(bi))"],
+      ["str.charCodeAt(end)", "tallyWork(str.charCodeAt(end))"],
+    ],
+    action: "CompareChunkKinds",
+    setup: ["0", "2"],
+    step: ["2", "0"],
+    original: "2 * n",
+    proposed: "2",
+    minimum: 2,
+    samples: [
+      [8, 2],
+      [10, 2],
+      [12, 2],
+      [14, 2],
+      [16, 2],
+      [18, 2],
+      [20, 2],
+      [24, 2],
+      [32, 2],
+      [48, 2],
+      [64, 2],
+      [96, 2],
+      [128, 2],
+    ],
+    fix: "Return immediately when the two character classes differ. Only matching classes need the run boundaries for comparison.",
+    patch: `diff --git a/packages/table-core/src/features/row-sorting/sortFns.ts b/packages/table-core/src/features/row-sorting/sortFns.ts
+--- a/packages/table-core/src/features/row-sorting/sortFns.ts
++++ b/packages/table-core/src/features/row-sorting/sortFns.ts
+@@ -174,6 +174,10 @@ function compareAlphanumeric(aStr: string, bStr: string) {
+     const aIsNumeric = isDigit(aStr.charCodeAt(ai))
+     const bIsNumeric = isDigit(bStr.charCodeAt(bi))
+\x20
++    if (aIsNumeric !== bIsNumeric) {
++      return aIsNumeric ? 1 : -1
++    }
++
+     const aEnd = findChunkEnd(aStr, ai, aIsNumeric)
+     const bEnd = findChunkEnd(bStr, bi, bIsNumeric)
+\x20
+@@ -195,11 +199,6 @@ function compareAlphanumeric(aStr: string, bStr: string) {
+       continue
+     }
+\x20
+-    // One is a string chunk, one is a number chunk — the string sorts first
+-    if (aIsNumeric !== bIsNumeric) {
+-      return aIsNumeric ? 1 : -1
+-    }
+-
+     // Both are numeric chunks
+     const numericComparison = compareNumericChunks(
+       aStr,
+`,
+  },
+  {
+    kind: "performance",
+    name: "three",
+    project: "Three.js",
+    slug: "three-attribute-clone",
+    file: "src/core/BufferAttribute.js",
+    line: 666,
+    title: "A float attribute clone copies its data twice",
+    summary:
+      "The float attribute constructor copies the input to a typed array. The following `copy` call immediately replaces that allocation with another copy of the same source.",
+    workload:
+      "Clone a three-component attribute with `n` entries. Count components copied by the constructor and the copy method. Mutate the clone and compare both arrays.",
+    calculation:
+      "Each of the two constructors copies `3n` components. Starting the clone with an empty view leaves the final copy responsible for all `3n`.",
+    unit: "copied components",
+    example: `import { Float32BufferAttribute, BufferAttribute } from "./package/src/core/BufferAttribute.js";
+
+export const run = (n: number) => {
+  const values = Float32Array.from({ length: n * 3 }, (_, i) => i);
+  const original = new Float32BufferAttribute(values, 3);
+  const copy = original.clone();
+  copy.setX(0, -1);
+  return [original.array, copy.array, copy.count];
+};`,
+    controls: `export const controls = () => [new BufferAttribute(new Uint8Array([1, 2]), 1, true).clone().array, new Float32BufferAttribute([], 2).clone().count];`,
+    probes: [
+      [
+        "new this.constructor( this.array, this.itemSize )",
+        "new this.constructor( tallyItems( this.array ), this.itemSize )",
+      ],
+      [
+        "new source.array.constructor( source.array )",
+        "new source.array.constructor( tallyItems( source.array ) )",
+      ],
+      [
+        "new this.constructor( this.array.subarray( 0, 0 ), this.itemSize )",
+        "new this.constructor( tallyItems( this.array.subarray( 0, 0 ) ), this.itemSize )",
+      ],
+    ],
+    action: "CloneFloatAttribute",
+    setup: ["0", "0"],
+    step: ["6", "3"],
+    original: "6 * n",
+    proposed: "3 * n",
+    minimum: 2,
+    samples: [
+      [24, 12],
+      [30, 15],
+      [36, 18],
+      [42, 21],
+      [48, 24],
+      [54, 27],
+      [60, 30],
+      [72, 36],
+      [96, 48],
+      [144, 72],
+      [192, 96],
+      [288, 144],
+      [384, 192],
+    ],
+    fix: "Give the clone constructor a zero-length typed view. The existing copy method still transfers data and metadata. This proposal assumes the subclass accepts an empty input.",
+    patch: `diff --git a/src/core/BufferAttribute.js b/src/core/BufferAttribute.js
+--- a/src/core/BufferAttribute.js
++++ b/src/core/BufferAttribute.js
+@@ -663,7 +663,7 @@ class BufferAttribute extends EventDispatcher {
+ \t */
+ \tclone() {
+\x20
+-		return new this.constructor( this.array, this.itemSize ).copy( this );
++		return new this.constructor( this.array.subarray( 0, 0 ), this.itemSize ).copy( this );
+\x20
+ \t}
+\x20
+`,
+  },
+  {
+    kind: "performance",
+    name: "three",
+    project: "Three.js",
+    slug: "three-closed-frame-crosses",
+    file: "src/extras/core/Curve.js",
+    line: 417,
+    title: "Closed curves compute binormals before correcting their twist",
+    summary:
+      "A closed curve adjusts each normal to make the first and last frames line up. It computes each binormal once before that correction and again afterward.",
+    workload:
+      "Compute the frames on a closed curve split into `n` segments. Count cross products that write binormals after the first frame. Compare all three vectors in every frame.",
+    calculation:
+      "The last `n` frames each receive two cross products. The twist calculation reads tangents and normals only. Computing the final binormal after the adjustment takes one cross product per frame.",
+    unit: "binormal cross products",
+    example: `import { CatmullRomCurve3 } from "./package/src/extras/curves/CatmullRomCurve3.js";
+import { Vector3 } from "./package/src/math/Vector3.js";
+
+export const run = (n: number) => {
+  const loop = new CatmullRomCurve3([
+    new Vector3(1, 0, 0), new Vector3(0, 1, 1),
+    new Vector3(-1, 0, 0), new Vector3(0, -1, 0)
+  ], true);
+  const frames = loop.computeFrenetFrames(n, true);
+  return [frames.tangents, frames.normals, frames.binormals].map(list => list.map(v => v.toArray()));
+};`,
+    controls: `export const controls = () => new CatmullRomCurve3([new Vector3(0, 0, 0), new Vector3(1, 1, 0), new Vector3(2, 0, 1)]).computeFrenetFrames(5, false).binormals.map(v => v.toArray());`,
+    probes: [
+      [
+        "binormals[ i ].crossVectors( tangents[ i ], normals[ i ] )",
+        "tallyWork(binormals[ i ].crossVectors( tangents[ i ], normals[ i ] ))",
+      ],
+    ],
+    action: "FinishCurveFrame",
+    setup: ["0", "0"],
+    step: ["2", "1"],
+    original: "2 * n",
+    proposed: "n",
+    minimum: 2,
+    samples: [
+      [8, 4],
+      [10, 5],
+      [12, 6],
+      [14, 7],
+      [16, 8],
+      [18, 9],
+      [20, 10],
+      [24, 12],
+      [32, 16],
+      [48, 24],
+      [64, 32],
+      [96, 48],
+      [128, 64],
+    ],
+    fix: "Allocate each binormal without copying the previous one. For closed curves, let the twist correction fill it. Open curves still compute it on the first pass.",
+    patch: `diff --git a/src/extras/core/Curve.js b/src/extras/core/Curve.js
+--- a/src/extras/core/Curve.js
++++ b/src/extras/core/Curve.js
+@@ -400,7 +400,7 @@ class Curve {
+\x20
+ \t\t\tnormals[ i ] = normals[ i - 1 ].clone();
+\x20
+-			binormals[ i ] = binormals[ i - 1 ].clone();
++			binormals[ i ] = new Vector3();
+\x20
+ \t\t\tvec.crossVectors( tangents[ i - 1 ], tangents[ i ] );
+\x20
+@@ -414,7 +414,7 @@ class Curve {
+\x20
+ \t\t\t}
+\x20
+-			binormals[ i ].crossVectors( tangents[ i ], normals[ i ] );
++			if ( closed !== true ) binormals[ i ].crossVectors( tangents[ i ], normals[ i ] );
+\x20
+ \t\t}
+\x20
+`,
+  },
+  {
+    kind: "performance",
+    name: "three",
+    project: "Three.js",
+    slug: "three-deinterleave-staging",
+    file: "src/core/InterleavedBufferAttribute.js",
+    line: 462,
+    title: "De-interleaving a buffer builds a second full list of values",
+    summary:
+      "Cloning one attribute outside a shared geometry extracts its components into a growable array. The method then copies that array into the typed buffer it returns.",
+    workload:
+      "Extract the last two coordinates of each three-component record for `n` records. Count writes into the temporary JavaScript array.",
+    calculation:
+      "The stride determines the source positions and the item size determines the exact output length. Staging two values per record adds `2n` temporary writes.",
+    unit: "temporary component writes",
+    example: `import { InterleavedBuffer } from "./package/src/core/InterleavedBuffer.js";
+import { InterleavedBufferAttribute } from "./package/src/core/InterleavedBufferAttribute.js";
+
+export const run = (n: number) => {
+  const data = new InterleavedBuffer(Float32Array.from({ length: n * 3 }, (_, i) => i), 3);
+  const view = new InterleavedBufferAttribute(data, 2, 1);
+  return Array.from(view.clone().array);
+};`,
+    controls: `export const controls = () => new InterleavedBufferAttribute(new InterleavedBuffer(new Uint16Array([1, 4, 7, 9]), 2), 1, 0, true).clone().array;`,
+    probes: [
+      [
+        "array.push( this.data.array[ index + j ] )",
+        "tallyWork(array.push( this.data.array[ index + j ] ))",
+      ],
+    ],
+    action: "ExtractAttribute",
+    setup: ["0", "0"],
+    step: ["2", "0"],
+    original: "2 * n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [8, 0],
+      [10, 0],
+      [12, 0],
+      [14, 0],
+      [16, 0],
+      [18, 0],
+      [20, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+      [96, 0],
+      [128, 0],
+    ],
+    fix: "Allocate the final typed array from the record count and item size. Fill successive output positions as the stride loop reads each component.",
+    patch: `diff --git a/src/core/InterleavedBufferAttribute.js b/src/core/InterleavedBufferAttribute.js
+--- a/src/core/InterleavedBufferAttribute.js
++++ b/src/core/InterleavedBufferAttribute.js
+@@ -451,7 +451,7 @@ class InterleavedBufferAttribute {
+\x20
+ \t\t\tlog( 'InterleavedBufferAttribute.clone(): Cloning an interleaved buffer attribute will de-interleave buffer data.' );
+\x20
+-			const array = [];
++			const array = new this.array.constructor( this.count * this.itemSize );
+\x20
+ \t\t\tfor ( let i = 0; i < this.count; i ++ ) {
+\x20
+@@ -459,13 +459,13 @@ class InterleavedBufferAttribute {
+\x20
+ \t\t\t\tfor ( let j = 0; j < this.itemSize; j ++ ) {
+\x20
+-					array.push( this.data.array[ index + j ] );
++					array[ i * this.itemSize + j ] = this.data.array[ index + j ];
+\x20
+ \t\t\t\t}
+\x20
+ \t\t\t}
+\x20
+-			return new BufferAttribute( new this.array.constructor( array ), this.itemSize, this.normalized );
++			return new BufferAttribute( array, this.itemSize, this.normalized );
+\x20
+ \t\t} else {
+\x20
+`,
+  },
+  {
+    kind: "performance",
+    name: "three",
+    project: "Three.js",
+    slug: "three-flat-normal-reset",
+    file: "src/core/BufferGeometry.js",
+    line: 1038,
+    title: "Non-indexed geometry clears every normal before replacing it",
+    summary:
+      "Recomputing vertex normals clears the existing buffer. On a non-indexed mesh, each triangle owns its three vertices and writes every normal before anything reads the previous value.",
+    workload:
+      "Compute normals twice for `n` triangles without an index. Count the explicit zero writes on the second pass. Compare the complete normal buffer.",
+    calculation:
+      "The reset writes one zero vector per vertex. The face loop immediately assigns all `3n` vectors. Only an indexed mesh needs a zero starting point for accumulation.",
+    unit: "normal resets",
+    example: `import { BufferGeometry } from "./package/src/core/BufferGeometry.js";
+import { BufferAttribute } from "./package/src/core/BufferAttribute.js";
+
+export const run = (n: number) => {
+  const mesh = new BufferGeometry();
+  const positions = Array.from({ length: n }, (_, i) => [i, 0, 0, i, 1, 0, i, 0, 1]);
+  mesh.setAttribute("position", new BufferAttribute(new Float32Array(positions.flat()), 3));
+  mesh.computeVertexNormals();
+  mesh.computeVertexNormals();
+  return Array.from(mesh.getAttribute("normal").array);
+};`,
+    controls: `export const controls = () => {
+  const mesh = new BufferGeometry();
+  mesh.setIndex([0, 1, 2]);
+  mesh.setAttribute("position", new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3));
+  mesh.computeVertexNormals();
+  mesh.computeVertexNormals();
+  return Array.from(mesh.getAttribute("normal").array);
+};`,
+    probes: [
+      ["normalAttribute.setXYZ( i, 0, 0, 0 )", "tallyWork(normalAttribute.setXYZ( i, 0, 0, 0 ))"],
+    ],
+    action: "ResetFaceNormals",
+    setup: ["0", "0"],
+    step: ["3", "0"],
+    original: "3 * n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [12, 0],
+      [15, 0],
+      [18, 0],
+      [21, 0],
+      [24, 0],
+      [27, 0],
+      [30, 0],
+      [36, 0],
+      [48, 0],
+      [72, 0],
+      [96, 0],
+      [144, 0],
+      [192, 0],
+    ],
+    fix: "Reset previously allocated normals only for indexed geometry. Keep both the face calculations and the final normalization step unchanged.",
+    patch: `diff --git a/src/core/BufferGeometry.js b/src/core/BufferGeometry.js
+--- a/src/core/BufferGeometry.js
++++ b/src/core/BufferGeometry.js
+@@ -1029,7 +1029,7 @@ class BufferGeometry extends EventDispatcher {
+ \t\t\t\tnormalAttribute = new BufferAttribute( new Float32Array( positionAttribute.count * 3 ), 3 );
+ \t\t\t\tthis.setAttribute( 'normal', normalAttribute );
+\x20
+-			} else {
++			} else if ( index ) {
+\x20
+ \t\t\t\t// reset existing normals to zero
+\x20
+`,
+  },
+  {
+    kind: "performance",
+    name: "three",
+    project: "Three.js",
+    slug: "three-polyhedron-slice",
+    file: "src/geometries/PolyhedronGeometry.js",
+    line: 63,
+    title: "Polyhedron construction duplicates every coordinate before converting it",
+    summary:
+      "The normal attribute receives a slice of the vertex list. Its constructor then builds an independent float array from that slice. The temporary JavaScript array has no later reader.",
+    workload:
+      "Construct a polyhedron from `n` triangle faces without subdivision. Count coordinates copied by the slice. Compare all positions and normals, including a control with subdivision.",
+    calculation:
+      "Each triangle has three vertices with three coordinates each. The slice copies `9n` values before the attribute takes its own copy.",
+    unit: "intermediate coordinate copies",
+    example: `import { PolyhedronGeometry } from "./package/src/geometries/PolyhedronGeometry.js";
+
+export const run = (n: number) => {
+  const faces = Array.from({ length: n }, () => [0, 1, 2]).flat();
+  const shape = new PolyhedronGeometry([1, 0, 0, 0, 1, 0, 0, 0, 1], faces);
+  return [shape.attributes.position.array, shape.attributes.normal.array];
+};`,
+    controls: `export const controls = () => new PolyhedronGeometry([1, 0, 0, 0, 1, 0, 0, 0, 1], [0, 1, 2], 2, 1).attributes.normal.array;`,
+    probes: [["vertexBuffer.slice()", "tallyItems(vertexBuffer.slice())"]],
+    action: "CopyFaceCoordinates",
+    setup: ["0", "0"],
+    step: ["9", "0"],
+    original: "9 * n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [36, 0],
+      [45, 0],
+      [54, 0],
+      [63, 0],
+      [72, 0],
+      [81, 0],
+      [90, 0],
+      [108, 0],
+      [144, 0],
+      [216, 0],
+      [288, 0],
+      [432, 0],
+      [576, 0],
+    ],
+    fix: "Pass the vertex list to the attribute constructor directly. It still allocates its own typed array, so normal updates leave positions untouched.",
+    patch: `diff --git a/src/geometries/PolyhedronGeometry.js b/src/geometries/PolyhedronGeometry.js
+--- a/src/geometries/PolyhedronGeometry.js
++++ b/src/geometries/PolyhedronGeometry.js
+@@ -60,7 +60,7 @@ class PolyhedronGeometry extends BufferGeometry {
+ \t\t// build non-indexed geometry
+\x20
+ \t\tthis.setAttribute( 'position', new Float32BufferAttribute( vertexBuffer, 3 ) );
+-		this.setAttribute( 'normal', new Float32BufferAttribute( vertexBuffer.slice(), 3 ) );
++		this.setAttribute( 'normal', new Float32BufferAttribute( vertexBuffer, 3 ) );
+ \t\tthis.setAttribute( 'uv', new Float32BufferAttribute( uvBuffer, 2 ) );
+\x20
+ \t\tif ( detail === 0 ) {
+`,
+  },
+  {
+    kind: "performance",
+    name: "@tweenjs/tween.js",
+    project: "Tween.js",
+    slug: "tweenjs-tween-js-playing-group",
+    file: "src/Group.ts",
+    line: 52,
+    title: "Checking for an active tween reads every group member first",
+    summary:
+      "`allStopped` asks for the complete list of tweens before applying a short-circuit test. When the first one is playing, the other objects never participate in the decision.",
+    workload:
+      "Construct a group with `n` members and start its first tween. Count reads of the group's member objects during the stopped-state check.",
+    calculation:
+      "Creating the list reads all `n` objects. Inspecting each entry directly stops after the first one in this group. This count excludes enumeration of property names.",
+    unit: "member reads",
+    example: `import Tween from "./package/src/Tween.ts";
+import Group from "./package/src/Group.ts";
+
+export const run = (n: number) => {
+  const entries = Array.from({ length: n }, () => new Tween({ x: 0 }));
+  const group = new Group(...entries);
+  entries[0].start(0);
+  return group.allStopped();
+};`,
+    controls: `export const controls = () => [new Group().allStopped(), new Group(new Tween({x: 2})).allStopped()];`,
+    probes: [["this._tweens[tweenId]", "tallyWork(this._tweens[tweenId])"]],
+    action: "CheckRunningGroup",
+    setup: ["0", "1"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "1",
+    minimum: 2,
+    samples: [
+      [4, 1],
+      [5, 1],
+      [6, 1],
+      [7, 1],
+      [8, 1],
+      [9, 1],
+      [10, 1],
+      [12, 1],
+      [16, 1],
+      [24, 1],
+      [32, 1],
+      [48, 1],
+      [64, 1],
+    ],
+    fix: "Inspect the group in place and return at the first playing member. With an empty group or only stopped tweens the loop falls through to true.",
+    patch: `diff --git a/src/Group.ts b/src/Group.ts
+--- a/src/Group.ts
++++ b/src/Group.ts
+@@ -49,7 +49,10 @@ export default class Group {
+\x20
+ \t/** Return true if all tweens in the group are not paused or playing. */
+ \tallStopped() {
+-		return this.getAll().every(tween => !tween.isPlaying())
++		for (const tweenId in this._tweens) {
++			if (Object.prototype.hasOwnProperty.call(this._tweens, tweenId) && this._tweens[tweenId].isPlaying()) return false
++		}
++		return true
+ \t}
+\x20
+ \tupdate(time?: number): void
+`,
+  },
+  {
+    kind: "performance",
+    name: "valtio",
+    project: "Valtio",
+    slug: "valtio-proxied-member",
+    file: "src/vanilla/utils/proxySet.ts",
+    line: 4,
+    title: "Membership tests wrap objects that are already reactive",
+    summary:
+      "Checking a set for an object first puts it inside a temporary reactive holder. Even an object returned by the set's own iterator goes through this conversion, which gives back the same proxy.",
+    workload:
+      "Read a reactive member once and look it up `n` times. Count temporary holders created by the conversion helper. Include the one needed to convert the original plain object.",
+    calculation:
+      "One holder converts the initial member. Another `n` holders wrap that already-reactive member on lookup. Its identity is available directly in the proxy state table.",
+    unit: "temporary proxy holders",
+    example: `import { proxySet } from "./package/src/vanilla/utils/proxySet.ts";
+
+export const run = (n: number) => {
+  const set = proxySet([{ id: 1 }]);
+  const member = Array.from(set)[0];
+  return Array.from({ length: n }, () => set.has(member));
+};`,
+    controls: `export const controls = () => {
+  const original = { id: 1 };
+  const set = proxySet([original, null]);
+  return [set.has(original), set.has(null), set.has({ id: 1 }), set.delete(original), set.size];
+};`,
+    probes: [["proxy({ x })", "tallyWork(proxy({ x }))"]],
+    action: "TestProxyMembership",
+    setup: ["1", "1"],
+    step: ["1", "0"],
+    original: "n + 1",
+    proposed: "1",
+    minimum: 2,
+    samples: [
+      [5, 1],
+      [6, 1],
+      [7, 1],
+      [8, 1],
+      [9, 1],
+      [10, 1],
+      [11, 1],
+      [13, 1],
+      [17, 1],
+      [25, 1],
+      [33, 1],
+      [49, 1],
+      [65, 1],
+    ],
+    fix: "Reuse a value already known to the proxy state map. Keep normalization for ordinary objects and skip the holder for null.",
+    patch: `diff --git a/src/vanilla/utils/proxySet.ts b/src/vanilla/utils/proxySet.ts
+--- a/src/vanilla/utils/proxySet.ts
++++ b/src/vanilla/utils/proxySet.ts
+@@ -1,8 +1,9 @@
+ import { proxy, unstable_getInternalStates } from '../../vanilla.ts'
+\x20
+ const { proxyStateMap, snapCache } = unstable_getInternalStates()
+-const maybeProxify = (x: any) => (typeof x === 'object' ? proxy({ x }).x : x)
+ const isProxy = (x: any) => proxyStateMap.has(x)
++const maybeProxify = (x: any) =>
++  typeof x === 'object' && x !== null && !isProxy(x) ? proxy({ x }).x : x
+\x20
+ type RSetLike<T> = { has(value: T): boolean }
+\x20
+`,
+  },
+  {
+    kind: "performance",
+    name: "valtio",
+    project: "Valtio",
+    slug: "valtio-second-set",
+    file: "src/vanilla/utils/proxySet.ts",
+    line: 138,
+    title: "Set union rebuilds a reactive result it has already populated",
+    summary:
+      "The union creates a new reactive set, adds all values to it, then passes that result to the reactive set constructor. The second constructor enumerates the same members again.",
+    workload:
+      "Unite two disjoint groups of `n` integers. Count members written to backing arrays by constructors, including the receiver and the converted argument. Check the result's insertion order.",
+    calculation:
+      "The two input constructions store `2n` values. Reconstructing the completed union writes another `2n`, although the populated result can be returned directly.",
+    unit: "constructor writes",
+    example: `import { proxySet } from "./package/src/vanilla/utils/proxySet.ts";
+
+export const run = (n: number) => {
+  const left = proxySet(Array.from({ length: n }, (_, index) => index));
+  const right = new Set(Array.from({ length: n }, (_, i) => n + i));
+  return Array.from(left.union(right));
+};`,
+    controls: `export const controls = () => {
+  const source = proxySet([1, 2]);
+  const other = new Set([2, 3]);
+  const joined = source.union(other);
+  joined.delete(1);
+  return [[...source], [...joined], [...source.intersection(other)], [...source.difference(other)], [...source.symmetricDifference(other)]];
+};`,
+    probes: [["initialData[initialIndex++] = v", "tallyWork(initialData[initialIndex++] = v)"]],
+    action: "FinishSetUnion",
+    setup: ["0", "0"],
+    step: ["4", "2"],
+    original: "4 * n",
+    proposed: "2 * n",
+    minimum: 2,
+    samples: [
+      [16, 8],
+      [20, 10],
+      [24, 12],
+      [28, 14],
+      [32, 16],
+      [36, 18],
+      [40, 20],
+      [48, 24],
+      [64, 32],
+      [96, 48],
+      [128, 64],
+      [192, 96],
+      [256, 128],
+    ],
+    fix: "Return the fresh result of each set operation directly. It already supports reactive updates. Callers still receive a collection independent of the two inputs.",
+    patch: `diff --git a/src/vanilla/utils/proxySet.ts b/src/vanilla/utils/proxySet.ts
+--- a/src/vanilla/utils/proxySet.ts
++++ b/src/vanilla/utils/proxySet.ts
+@@ -118,7 +118,7 @@ export function proxySet<T>(initialValues?: Iterable<T> | null) {
+         result.add(value)
+       }
+     }
+-    return proxySet(result)
++    return result
+   }
+\x20
+   function unionImpl<T, U>(
+@@ -135,7 +135,7 @@ export function proxySet<T>(initialValues?: Iterable<T> | null) {
+     const result = proxySet<unknown>()
+     for (const v of this.values()) result.add(v)
+     for (const v of otherSet.values()) result.add(v)
+-    return proxySet(result)
++    return result
+   }
+\x20
+   function differenceImpl<T, U>(
+@@ -151,7 +151,7 @@ export function proxySet<T>(initialValues?: Iterable<T> | null) {
+     const otherSet = proxySet(asIterable(other))
+     const result = proxySet<T>()
+     for (const v of this.values()) if (!otherSet.has(v)) result.add(v)
+-    return proxySet(result)
++    return result
+   }
+\x20
+   function symmetricDifferenceImpl<T, U>(
+@@ -172,7 +172,7 @@ export function proxySet<T>(initialValues?: Iterable<T> | null) {
+     for (const v of this.values()) if (!otherSet.has(v)) result.add(v)
+     // (v as T) -> v is unknown from RSetLike<unknown>, but has() accepts T and safely handles type mismatches
+     for (const v of otherSet.values()) if (!this.has(v as T)) result.add(v)
+-    return proxySet(result)
++    return result
+   }
+\x20
+   const vObject: InternalProxySet<T> = {
+`,
+  },
+  {
+    kind: "performance",
+    name: "zod",
+    project: "Zod",
+    slug: "zod-display-segments",
+    file: "packages/zod/src/v4/core/errors.ts",
+    line: 516,
+    title: "Printing a field path builds a second list of the same keys",
+    summary:
+      "`toDotPath` maps a path to its keys, then loops over those keys to build the display text. String and number segments pass through the first step unchanged.",
+    workload:
+      "Print a path of `n` numbered property names. Count entries written to the intermediate key list and verify the resulting dot notation.",
+    calculation:
+      "The first map creates a list of `n` keys. Extracting the key while formatting each segment removes that entire list.",
+    unit: "temporary path keys",
+    example: `import z from "./package/packages/zod/src/v4/index.ts";
+
+export const run = (n: number) => z.core.toDotPath(Array.from({ length: n }, (_, index) => "part" + index));`,
+    controls: `export const controls = () => [z.core.toDotPath(['item', 3, 'a.b', Symbol('c')]), z.core.toDotPath([{ key: 'list' }, { key: 1 }]), z.core.toDotPath([])];`,
+    probes: [
+      [
+        '_path.map((seg: any) => (typeof seg === "object" ? seg.key : seg))',
+        'tallyItems(_path.map((seg: any) => (typeof seg === "object" ? seg.key : seg)))',
+      ],
+    ],
+    action: "RenderPathSegment",
+    setup: ["0", "0"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "0",
+    minimum: 2,
+    samples: [
+      [4, 0],
+      [5, 0],
+      [6, 0],
+      [7, 0],
+      [8, 0],
+      [9, 0],
+      [10, 0],
+      [12, 0],
+      [16, 0],
+      [24, 0],
+      [32, 0],
+      [48, 0],
+      [64, 0],
+    ],
+    fix: "Resolve a wrapped key inside the rendering loop. Keep the existing handling of numeric indexes, symbols and quoted property names.",
+    patch: `diff --git a/packages/zod/src/v4/core/errors.ts b/packages/zod/src/v4/core/errors.ts
+--- a/packages/zod/src/v4/core/errors.ts
++++ b/packages/zod/src/v4/core/errors.ts
+@@ -513,8 +513,8 @@ export function treeifyError<T, U>(error: $ZodError<T>, mapper = (issue: $ZodIss
+  */
+ export function toDotPath(_path: readonly (string | number | symbol | StandardSchemaV1.PathSegment)[]): string {
+   const segs: string[] = [];
+-  const path: PropertyKey[] = _path.map((seg: any) => (typeof seg === "object" ? seg.key : seg));
+-  for (const seg of path) {
++  for (const segment of _path) {
++    const seg = typeof segment === "object" ? segment.key : segment;
+     if (typeof seg === "number") segs.push(\`[\${seg}]\`);
+     else if (typeof seg === "symbol") segs.push(\`[\${JSON.stringify(String(seg))}]\`);
+     else if (/[^\\w$]/.test(seg)) segs.push(\`[\${JSON.stringify(seg)}]\`);
+`,
+  },
+  {
+    kind: "performance",
+    name: "zod",
+    project: "Zod",
+    slug: "zod-indent-block",
+    file: "packages/zod/src/v4/core/doc.ts",
+    line: 37,
+    title: "Zod rebuilds the indentation for every line in a block",
+    summary:
+      "The code writer determines a common minimum indent for a whole block, then calls `repeat` for every line to add the same prefix at the new depth.",
+    workload:
+      "Write `n` lines at a fixed indentation depth using the document writer. Count prefix constructions and check all emitted lines.",
+    calculation:
+      "The current indentation stays fixed throughout one write call. Constructing its prefix once replaces `n` identical calls with one.",
+    unit: "indent prefix constructions",
+    example: `import { Doc } from "./package/packages/zod/src/v4/core/doc.ts";
+
+export const run = (n: number) => {
+  const writer = new Doc();
+  writer.indented(block => block.write(Array(n).fill("  value").join("\\n")));
+  return writer.content;
+};`,
+    controls: `export const controls = () => { const doc = new Doc(); doc.write(''); doc.write('a\\n  b'); doc.indented(block => block.write('    c\\n  d')); return doc.content; };`,
+    probes: [['" ".repeat(this.indent * 2)', 'tallyWork(" ".repeat(this.indent * 2))']],
+    action: "IndentGeneratedLine",
+    setup: ["0", "1"],
+    step: ["1", "0"],
+    original: "n",
+    proposed: "1",
+    minimum: 2,
+    samples: [
+      [4, 1],
+      [5, 1],
+      [6, 1],
+      [7, 1],
+      [8, 1],
+      [9, 1],
+      [10, 1],
+      [12, 1],
+      [16, 1],
+      [24, 1],
+      [32, 1],
+      [48, 1],
+      [64, 1],
+    ],
+    fix: "Construct the prefix at the start of the block and write each line directly. This also removes the two intermediate mapped arrays.",
+    patch: `diff --git a/packages/zod/src/v4/core/doc.ts b/packages/zod/src/v4/core/doc.ts
+--- a/packages/zod/src/v4/core/doc.ts
++++ b/packages/zod/src/v4/core/doc.ts
+@@ -34,9 +34,9 @@ export class Doc {
+     const content = arg as string;
+     const lines = content.split("\\n").filter((x) => x);
+     const minIndent = Math.min(...lines.map((x) => x.length - x.trimStart().length));
+-    const dedented = lines.map((x) => x.slice(minIndent)).map((x) => " ".repeat(this.indent * 2) + x);
+-    for (const line of dedented) {
+-      this.content.push(line);
++    const prefix = " ".repeat(this.indent * 2);
++    for (const line of lines) {
++      this.content.push(prefix + line.slice(minIndent));
+     }
+   }
+\x20
+`,
+  },
+  {
+    kind: "performance",
+    name: "zod",
+    project: "Zod",
+    slug: "zod-issue-serialization",
+    file: "packages/zod/src/v4/classic/errors.ts",
+    line: 62,
+    title: "Adding an issue serializes every preceding message again",
+    summary:
+      "The core error object already formats its message on first read. The deprecated `addIssue` method in the classic API bypasses that behavior and serializes all accumulated issues after every append.",
+    workload:
+      "Add `n` issues with distinct positions through the classic error API. Read the message once at the end and count issue entries sent to the JSON serializer.",
+    calculation:
+      "The first append serializes one issue and the last serializes `n`. Invalidating the formatted message on each append lets a single read serialize the final `n` entries once.",
+    unit: "serialized issue entries",
+    example: `import z from "./package/packages/zod/src/v4/index.ts";
+
+export const run = (n: number) => {
+  const error = new z.ZodError([]);
+  for (let index = 0; index < n; index++) {
+    error.addIssue({ code: "custom", path: [index], message: "Missing value" });
+  }
+  return error.message;
+};`,
+    controls: `export const controls = () => { const err = new z.ZodError([]); const first = err.message; err.addIssues([{ code: 'custom', path: [], message: 'One' }]); const next = err.message; err.addIssue({ code: 'custom', path: [0], message: 'Two' }); return [first, next, err.message, err.toString()]; };`,
+    probes: [
+      ["JSON.stringify(self.issues,", "JSON.stringify(tallyItems(self.issues),"],
+      [
+        "JSON.stringify(internals.def,",
+        "JSON.stringify(tallyItems(internals.def),",
+        "packages/zod/src/v4/core/errors.ts",
+      ],
+    ],
+    action: "AppendIssue",
+    setup: ["0", "0"],
+    step: ["i", "IF i = n THEN n ELSE 0"],
+    original: "(n * (n + 1)) \\div 2",
+    proposed: "n",
+    minimum: 2,
+    samples: [
+      [10, 4],
+      [15, 5],
+      [21, 6],
+      [28, 7],
+      [36, 8],
+      [45, 9],
+      [55, 10],
+      [78, 12],
+      [136, 16],
+      [300, 24],
+      [528, 32],
+      [1176, 48],
+      [2080, 64],
+    ],
+    fix: "Clear the stored message when either append method changes the list. Reuse the existing lazy getter to format it on demand. Formatting then reflects the issues at read time.",
+    patch: `diff --git a/packages/zod/src/v4/classic/errors.ts b/packages/zod/src/v4/classic/errors.ts
+--- a/packages/zod/src/v4/classic/errors.ts
++++ b/packages/zod/src/v4/classic/errors.ts
+@@ -1,6 +1,5 @@
+ import * as core from "../core/index.js";
+ import { $ZodError } from "../core/index.js";
+-import * as util from "../core/util.js";
+\x20
+ /** @deprecated Use \`z.core.$ZodIssue\` from \`@zod/core\` instead, especially if you are building a library on top of Zod. */
+ export type ZodIssue = core.$ZodIssue;
+@@ -59,11 +58,11 @@ const initializer = (inst: ZodError, issues: core.$ZodIssue[]) => {
+   _lazyMethod(proto, "flatten", (self) => (mapper: any) => core.flattenError(self, mapper));
+   _lazyMethod(proto, "addIssue", (self) => (issue: any) => {
+     self.issues.push(issue);
+-    self.message = JSON.stringify(self.issues, util.jsonStringifyReplacer, 2);
++    delete (self._zod as { message?: string }).message;
+   });
+   _lazyMethod(proto, "addIssues", (self) => (issues: any) => {
+     self.issues.push(...issues);
+-    self.message = JSON.stringify(self.issues, util.jsonStringifyReplacer, 2);
++    delete (self._zod as { message?: string }).message;
+   });
+   Object.defineProperty(proto, "isEmpty", {
+     configurable: true,
+`,
+  },
+  {
+    kind: "performance",
+    name: "zod",
+    project: "Zod",
+    slug: "zod-union-error-path",
+    file: "packages/zod/src/v4/core/errors.ts",
+    line: 429,
+    title: "Formatting a union error copies the parent path for every branch",
+    summary:
+      "`treeifyError` rebuilds the same parent path for each unsuccessful union alternative. A leaf with no local path immediately copies the entire prefix again.",
+    workload:
+      "Build a union error with `n` alternatives at a path of `n` components. Each alternative contributes a message at that same location. Count entries copied into joined paths and compare the complete error tree.",
+    calculation:
+      "Each branch copies `n` components on entry and `n` more at its leaf. Sharing one parent path leaves only the first `n` copies. Walking those paths in the output tree still takes work.",
+    unit: "copied path entries",
+    example: `import z from "./package/packages/zod/src/v4/index.ts";
+
+export const run = (n: number) => {
+  const errors = Array.from({ length: n }, (_, i) =>
+    [{ code: "custom" as const, path: [], message: String(i) }]);
+  const path = Array.from({ length: n }, (_, i) => "field" + i);
+  return z.treeifyError(new z.ZodError([{ code: "invalid_union", errors, path, message: "No match" }]));
+};`,
+    controls: `export const controls = () => { const result = z.object({ name: z.union([z.boolean(), z.string()]) }).safeParse({ name: 1 }); return result.success ? null : z.treeifyError(result.error); };`,
+    probes: [["[...path, ...issue.path]", "tallyItems([...path, ...issue.path])"]],
+    action: "ReportUnionBranch",
+    setup: ["0", "0"],
+    step: ["2 * n", "1"],
+    original: "2 * n * n",
+    proposed: "n",
+    minimum: 2,
+    samples: [
+      [32, 4],
+      [50, 5],
+      [72, 6],
+      [98, 7],
+      [128, 8],
+      [162, 9],
+      [200, 10],
+      [288, 12],
+      [512, 16],
+      [1152, 24],
+      [2048, 32],
+      [4608, 48],
+      [8192, 64],
+    ],
+    fix: "Join the parent path once before processing alternatives. Reuse the read-only prefix when the leaf contributes no more components. Keep a separate path for each distinct child.",
+    patch: `diff --git a/packages/zod/src/v4/core/errors.ts b/packages/zod/src/v4/core/errors.ts
+--- a/packages/zod/src/v4/core/errors.ts
++++ b/packages/zod/src/v4/core/errors.ts
+@@ -426,13 +426,14 @@ export function treeifyError<T, U>(error: $ZodError<T>, mapper = (issue: $ZodIss
+     for (const issue of error.issues) {
+       if (issue.code === "invalid_union" && issue.errors.length) {
+         // regular union error
+-        issue.errors.map((issues) => processError({ issues }, [...path, ...issue.path]));
++        const parent = [...path, ...issue.path];
++        for (const issues of issue.errors) processError({ issues }, parent);
+       } else if (issue.code === "invalid_key") {
+         processError({ issues: issue.issues }, [...path, ...issue.path]);
+       } else if (issue.code === "invalid_element") {
+         processError({ issues: issue.issues }, [...path, ...issue.path]);
+       } else {
+-        const fullpath = [...path, ...issue.path];
++        const fullpath = issue.path.length ? [...path, ...issue.path] : path;
+         if (fullpath.length === 0) {
+           result.errors.push(mapper(issue));
+           continue;
 `,
   },
 ];
