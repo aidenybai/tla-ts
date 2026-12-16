@@ -121,6 +121,23 @@ Twelve of the 24 are Next with a cookie-gated route, and one of those twelve use
 
 Ordering is not a coin flip. RFC 6265 §5.4 lists cookies with longer paths first and, among equal paths, the earlier creation first, so a cookie on `Path=/tenant` precedes the one on `Path=/` — and `document.cookie = "role=x; path=/tenant"` from any script already running on the origin puts its copy in front of the gate. That is how a marketing tag or a low-severity XSS becomes an auth bypass.
 
+That ordering is measured, not assumed. `audit/repro/browser-attack-cdp.mjs` drives a real Chromium over CDP, so the jar, the ordering and the `Cookie` header are the browser's own; the line below is captured off the wire, and the attacker's entire input is one `document.cookie` statement.
+
+```console
+$ node audit/repro/browser-attack-cdp.mjs 3211
+# chromium holds the jar; the Cookie lines are captured off the wire
+  document.cookie = "tenant=acme; path=/"
+  Cookie: tenant=acme
+  GET /api/orders -> {"service":"ops-service","pid":1366587,"tenant":"acme","list":[],"appPid":1366970}
+
+  document.cookie = "tenant=none; path=/api"   <- one line, any script on the origin
+  Cookie: tenant=none; tenant=acme   <- /api first, per RFC 6265 5.4
+  GET  /api/orders -> {"service":"ops-service","pid":1366587,"tenant":"none","list":[],"appPid":1366970}
+  POST /api/orders  x-tenant: victim -> {"service":"ops-service","pid":1366587,"tenant":"victim","list":["attacker-row"],"appPid":1366970}
+```
+
+The browser puts the `/api` copy first even though it was created second — length beats age — the matcher reads `none` and skips the gate, so the Proxy never writes `x-tenant` and the header the attacker adds reaches the route and the data process, which answers with the row the victim's own read then returns.
+
 None of this shows up in an anonymous scan, which is why the bug survives: `audit/repro/gate-live-reach.mjs` tries every cookie a site sets, plus ten common names, on every `3xx` route and prints `no logged-out gate accepted a cookie`; `audit/repro/cookie-live-echo.mjs` sets a sentinel value and looks for it in the HTML and finds no echo on any of 20 sites. Logged-out content is prebuilt and every gate checks a signed session, so proving the split on a live site needs two sessions rather than two requests. The lab has two.
 
 ## The model
