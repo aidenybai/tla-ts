@@ -752,9 +752,9 @@ export const parse = (
   };
 
   const expect = (text: string) => {
-    if (!isAt(text))
+    if (!accept(text))
       throw createUnexpected(`Expected ${JSON.stringify(text)} but found ${describeToken(peek())}`);
-    return advance();
+    return tokens[cursor - 1];
   };
 
   const expectExpressionIdentifier = () => {
