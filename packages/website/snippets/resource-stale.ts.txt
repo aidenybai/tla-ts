@@ -1,0 +1,17 @@
+const [user, { refetch }] = createResource(fetchUser);
+
+const message = createMemo(() => {
+  try {
+    return `value ${user()}`;
+  } catch (error) {
+    return `error ${error.message}`;
+  }
+});
+
+// the first fetch fails
+message(); // "error offline"
+
+refetch();
+
+user(); // undefined, the retry is pending
+message(); // still "error offline"

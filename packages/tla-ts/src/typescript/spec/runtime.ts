@@ -101,6 +101,7 @@ const DEFINITIONS = [
   LET a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty, engine |-> kind]))
       m == CreateMethodProperty(InstallStack(a.s, a.v), a.v, SV("message"), Str(units))
   IN ThrowValue(m.s, a.v)`,
+  `DerivedReturnError(s) == ThrowMessage(s, "TypeError", N("Derived constructors may only return object or undefined"))`,
   // A key as V8 writes it in a message, or Empty for one that V8 writes as its object.
   `MessageKey(s, k) ==
   CASE k.type = "symbol" -> SymbolDescriptiveString(s, k).value
@@ -367,8 +368,48 @@ const DEFINITIONS = [
   IF IsAbrupt(link) THEN link
   ELSE IF IsAsyncGraph(link.s, <<m>>, {}) THEN Assert(FALSE, "tla-ts can't require an ES module that awaits at its top level, where Node throws") ELSE
   LET promise == ModuleEvaluate(link.s, m) IN
-  IF Slots(promise.s, Val(promise)).state = "rejected" THEN ThrowRejection(promise.s, Val(promise))
+  IF Slots(promise.s, Val(promise)).state = "rejected" THEN ExplainCommonJSGlobalLikeNotDefinedError(ThrowRejection(promise.s, Val(promise)), m)
   ELSE Ok(promise.s, Empty)`,
+  `ExplainEntry(r, file) ==
+  IF <<r.s.realmId, file>> \\in DOMAIN r.s.moduleIds THEN ExplainCommonJSGlobalLikeNotDefinedError(r, r.s.moduleIds[<<r.s.realmId, file>>]) ELSE r`,
+  `ExplainCommonJSGlobalLikeNotDefinedError(r, m) ==
+  IF r.c.type # "throw" THEN r ELSE
+  LET explained == ExplainNotDefined(r.s, r.c.value, m) IN
+  IF IsAbrupt(explained) THEN Assert(FALSE, "tla-ts can't throw the error that Node's module loader throws where it can't explain a ReferenceError")
+  ELSE [r EXCEPT !.s = explained.s]`,
+  `ExplainNotDefined(s, e, m) ==
+  LET name == IF IsNullish(e) THEN Ok(s, Undefined) ELSE GetValue(s, Reference(e, SV("name"), TRUE, Empty)) IN
+  IF IsAbrupt(name) \\/ ~IsString(Val(name)) \\/ Val(name).value # N("ReferenceError") THEN name ELSE
+  LET message == GetValue(name.s, Reference(e, SV("message"), TRUE, Empty))
+      globals == {g \\in {N("require"), N("module"), N("exports"), N("__filename"), N("__dirname")} :
+                    ~IsAbrupt(message) /\\ IsString(Val(message)) /\\ Val(message).value = g \\o N(" is not defined")}
+  IN IF IsAbrupt(message) \\/ globals = {} THEN message ELSE
+  LET g == CHOOSE g \\in globals : TRUE IN
+  IF ModuleAt(s, m).hasTLA THEN
+    LET set == PutValue(message.s, Reference(e, SV("message"), TRUE, Empty),
+                        Str(N("Cannot determine intended module format because both '") \\o g \\o N("' and top-level await are present. If the code is intended to be CommonJS, wrap await in an async function. If the code is intended to be an ES module, ") \\o
+                            (CASE g = N("require") -> N("replace require() with import")
+                               [] g \\in {N("module"), N("exports")} -> N("use export instead of module.exports/exports")
+                               [] g = N("__filename") -> N("use import.meta.filename instead")
+                               [] g = N("__dirname") -> N("use import.meta.dirname instead")) \\o N(".")))
+    IN IF IsAbrupt(set) THEN set ELSE PutValue(set.s, Reference(e, SV("code"), TRUE, Empty), SV("ERR_AMBIGUOUS_MODULE_SYNTAX"))
+  ELSE
+  LET scoped == AppendToMessage(message.s, e, N(" in ES module scope"))
+      read == IF IsAbrupt(scoped) THEN scoped ELSE GetValue(scoped.s, Reference(e, SV("message"), TRUE, Empty))
+      text == CASE IsAbrupt(read) -> read
+                [] IsNullish(Val(read)) -> ThrowTypeError(read.s)
+                [] OTHER -> ToStr(read.s, Val(read))
+      advised == CASE IsAbrupt(text) -> text
+                   [] Len(Val(text).value) >= 8 /\\ SubSeq(Val(text).value, 1, 8) = N("require ") -> AppendToMessage(text.s, e, N(", you can use import instead"))
+                   [] OTHER -> text
+      json == IF ModuleAt(s, m).node = None THEN Empty ELSE HostModulePackageJson(ModuleAt(s, m).node.file)
+  IN IF IsAbrupt(advised) \\/ json = Empty THEN advised
+     ELSE AppendToMessage(advised.s, e, N("\\nThis file is being treated as an ES module because it has a '.js' file extension and '") \\o json \\o
+                                         N("' contains \\"type\\": \\"module\\". To treat it as a CommonJS script, rename it to use the '.cjs' file extension."))`,
+  `AppendToMessage(s, e, units) ==
+  LET old == GetValue(s, Reference(e, SV("message"), TRUE, Empty))
+      new == IF IsAbrupt(old) THEN old ELSE ApplyStringOrNumericBinaryOperator(old.s, Val(old), "+", Str(units))
+  IN IF IsAbrupt(new) THEN new ELSE PutValue(new.s, Reference(e, SV("message"), TRUE, Empty), Val(new))`,
   `IsAsyncGraph(s, modules, seen) ==
   IF modules = <<>> THEN FALSE ELSE
   LET m == Head(modules) rec == ModuleAt(s, m) IN
@@ -376,7 +417,7 @@ const DEFINITIONS = [
   ELSE rec.hasTLA \\/ IsAsyncGraph(s, Tail(modules) \\o MapSeq(rec.requests, LAMBDA r : rec.loaded[r]), seen \\cup {m})`,
   `SetupHostImport(s, id) ==
   LET f == CodeFunctionCreate(s, Intrinsic(s, "FunctionPrototype"), ModuleNode(id).code, FALSE, s.globalEnv, NoPrivateEnvironment)
-      fns == HostImportFunctions(f.s, <<"hostLoad", "hostDependencies", "hostIsInstantiated", "hostInstantiate", "hostEvaluate", "hostNamespace", "hostFailure", "hostUntrace">>, <<>>)
+      fns == HostImportFunctions(f.s, <<"hostLoad", "hostDependencies", "hostIsInstantiated", "hostInstantiate", "hostEvaluate", "hostNamespace", "hostFailure", "hostUntrace", "hostExplain">>, <<>>)
       r == Call(fns.s, f.v, Undefined, fns.v)
   IN IF IsAbrupt(r) THEN r ELSE Ok([r.s EXCEPT !.hostImport = Val(r)], Empty)`,
   `HostImportFunctions(s, methods, acc) ==
@@ -1957,6 +1998,7 @@ const HOST_PATCHES = [
          Ok(s, Bool(IF rec.kind = "source" THEN rec.status \\in {"linked", "evaluating", "evaluating-async", "evaluated"} ELSE rec.env # 0))
     [] m = "hostInstantiate" -> ResultThen(Undefined, ModuleLink(s, NumToSmallInt(Arg(args, 1).value)))
     [] m = "hostEvaluate" -> ModuleEvaluate(s, NumToSmallInt(Arg(args, 1).value))
+    [] m = "hostExplain" -> Ok(ExplainCommonJSGlobalLikeNotDefinedError(ThrowValue(s, Arg(args, 1)), NumToSmallInt(Arg(args, 2).value)).s, Undefined)
     [] m = "hostNamespace" -> GetModuleNamespace(s, NumToSmallInt(Arg(args, 1).value), FALSE)
     [] m = "processGet" ->
          IF Arg(args, 2) = SymToStringTag THEN Ok(s, Str(N("process")))
@@ -2276,6 +2318,48 @@ const MESSAGE_PATCHES: DefinitionPatch[] = [
     isEvery: true,
   },
   {
+    name: "GetThisBinding",
+    from: `IF env.thisStatus = "uninitialized" THEN ThrowError(s, "ReferenceError")`,
+    to: `IF env.thisStatus = "uninitialized" THEN ThrowMessage(s, "ReferenceError", N("Must call super constructor in derived class before accessing 'this' or returning from derived constructor"))`,
+  },
+  {
+    name: "BindThisValue",
+    from: `IF env.thisStatus = "initialized" THEN ThrowError(s, "ReferenceError")`,
+    to: `IF env.thisStatus = "initialized" THEN ThrowMessage(s, "ReferenceError", N("Super constructor may only be called once"))`,
+  },
+  {
+    name: "OrdinaryConstruct",
+    from: `ELSE IF r.c.value # Undefined THEN ThrowTypeError(r.s)`,
+    to: `ELSE IF r.c.value # Undefined THEN DerivedReturnError(r.s)`,
+  },
+  {
+    name: "InstanceofOperator",
+    from: `IF ~IsObject(target) THEN ThrowTypeError(s)`,
+    to: `IF ~IsObject(target) THEN ThrowMessage(s, "TypeError", N("Right-hand side of 'instanceof' is not an object"))`,
+  },
+  {
+    name: "InstanceofOperator",
+    from: `ELSE IF ~IsCallable(h.s, target) THEN ThrowTypeError(h.s)`,
+    to: `ELSE IF ~IsCallable(h.s, target) THEN ThrowMessage(h.s, "TypeError", N("Right-hand side of 'instanceof' is not callable"))`,
+  },
+  {
+    name: "OrdinaryHasInstance",
+    from: `ELSE IF ~IsObject(Val(p)) THEN ThrowTypeError(p.s)`,
+    to: `ELSE IF ~IsObject(Val(p)) /\\ (Val(p).type = "bigint" \\/ MessageKey(p.s, Val(p)) # Empty)
+  THEN ThrowMessage(p.s, "TypeError", N("Function has non-object prototype '") \\o (IF Val(p).type = "bigint" THEN PrimitiveToUnits(Val(p)) ELSE MessageKey(p.s, Val(p))) \\o N("' in instanceof check"))
+  ELSE IF ~IsObject(Val(p)) THEN ThrowTypeError(p.s)`,
+  },
+  {
+    name: "ToPrimitive",
+    from: `ELSE IF IsObject(Val(r)) THEN ThrowTypeError(r.s)`,
+    to: `ELSE IF IsObject(Val(r)) THEN ThrowMessage(r.s, "TypeError", N("Cannot convert object to primitive value"))`,
+  },
+  {
+    name: "TryPrimitiveMethods",
+    from: `IF names = <<>> THEN ThrowTypeError(s)`,
+    to: `IF names = <<>> THEN ThrowMessage(s, "TypeError", N("Cannot convert object to primitive value"))`,
+  },
+  {
     name: "ObjectBuiltin",
     from: `[] m = "setPrototypeOf" ->
          IF IsNullish(a1) THEN ThrowTypeError(s)`,
@@ -2366,21 +2450,13 @@ export const getMessageDefinitions = (
   realm: RuntimeRealm,
 ): GeneratedDefinition[] => {
   const changed = getPatchedDefinitions(library, overrides, MESSAGE_PATCHES);
-  const hostNames = [
-    ...realm.moduleGlobals.map((global) => global.name),
-    "require",
-    "module",
-    "exports",
-    "__filename",
-    "__dirname",
-  ];
   return [
     ...changed,
     {
       name: "NotDefined",
       arity: 3,
       text: `NotDefined(s, name, pos) ==
-  IF name \\in {${hostNames.map(getUnitsOf).join(", ")}} THEN ThrowError(s, "ReferenceError")
+  IF name \\in {${realm.moduleGlobals.map((global) => getUnitsOf(global.name)).join(", ")}} THEN ThrowError(s, "ReferenceError")
   ELSE ThrowMessageAt(s, "ReferenceError", name \\o N(" is not defined"), pos)`,
     },
   ];

@@ -172,9 +172,11 @@ const withFrame = <Result>(replay: Replay, expression: Expression, run: () => Re
   callStack.expressions.push(...frames);
   if (isTraced) callStack.expressions.push(expression);
   const outerSets = setTrace.sets;
+  const outerCallStack = setTrace.callStack;
   const sets = outerSets ?? [];
   const depth = sets.length;
   setTrace.sets = sets;
+  setTrace.callStack = callStack;
   try {
     return run();
   } catch (error) {
@@ -184,6 +186,7 @@ const withFrame = <Result>(replay: Replay, expression: Expression, run: () => Re
     if (!callStack.isFrozen) callStack.expressions.length -= frames.length + (isTraced ? 1 : 0);
     sets.length = depth;
     setTrace.sets = outerSets;
+    setTrace.callStack = outerCallStack;
   }
 };
 

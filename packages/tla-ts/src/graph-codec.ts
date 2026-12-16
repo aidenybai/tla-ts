@@ -871,7 +871,7 @@ export const decodeGraph = (
                 : readVarintSlow(length, secondByte);
           }
           const array: unknown[] = [];
-          array.length = length;
+          if (length > 0) array.length = length;
           local.push(array);
           for (let index = 0; index < length; index++) array[index] = readBinary();
           return array;
@@ -1040,6 +1040,10 @@ export const decodeGraph = (
                 ? (length & 127) | (secondByte << 7)
                 : readVarintSlow(length, secondByte);
           }
+          if (length === 0) return [];
+          if (length === 1) return [readBinary()];
+          if (length === 2) return [readBinary(), readBinary()];
+          if (length === 3) return [readBinary(), readBinary(), readBinary()];
           const array: unknown[] = [];
           array.length = length;
           for (let index = 0; index < length; index++) array[index] = readBinary();
@@ -1196,8 +1200,14 @@ export const decodeGraph = (
         return readValue(true);
       case ARRAY: {
         const length = next();
+        if (!isShared) {
+          if (length === 0) return [];
+          if (length === 1) return [readValue(false)];
+          if (length === 2) return [readValue(false), readValue(false)];
+          if (length === 3) return [readValue(false), readValue(false), readValue(false)];
+        }
         const array: unknown[] = [];
-        array.length = length;
+        if (length > 0) array.length = length;
         if (isShared) local.push(array);
         for (let index = 0; index < length; index++) array[index] = readValue(false);
         return array;

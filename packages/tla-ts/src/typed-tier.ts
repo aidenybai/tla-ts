@@ -119,6 +119,7 @@ import { isActualProbabilityShown, OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import {
   compareValues,
   createFunction,
+  createModelValue,
   createProductSet,
   createSet,
   createSortedFunction,
@@ -10759,6 +10760,12 @@ const search = (
   if ((check.symmetry?.length ?? 0) > 0 && plains.isPackedFnUsed) throw FN_WIDE;
   if ((check.symmetry?.length ?? 0) > 0 && plains.isRecMaskUsed) throw REC_WIDE;
   if ((check.symmetry?.length ?? 0) > 0 && plains.isStrMaskUsed) throw WIDE;
+  // TLC's permute can swap a model value for one of another type, whose comparisons with the state's other values throw.
+  for (const images of check.symmetry ?? []) {
+    for (const [name, image] of images) {
+      if (createModelValue(name).type !== image.type) throw UNSUPPORTED;
+    }
+  }
   const program = createProgram(
     environment,
     plains,
