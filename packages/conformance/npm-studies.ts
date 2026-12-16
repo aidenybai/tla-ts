@@ -28,6 +28,73 @@ export interface NpmStudy {
 
 const STUDIES_1: NpmStudy[] = [
   {
+    name: "ejs",
+    version: "7.0.2",
+    slug: "ejs-include-escape",
+    file: "lib/esm/ejs.js",
+    line: 114,
+    project: "EJS",
+    title: "An include escaped the template root in EJS",
+    summary:
+      "`include('/../outside')` resolved outside the template root, so EJS read and compiled a file the root was supposed to protect.",
+    example:
+      "`root` names the directory an absolute include resolves against. `resolveInclude` joined the name to that directory with `path.resolve`, which normalises `..` and never checks where the result landed, so `/../outside` left the root. EJS then read the file and compiled its text with `new Function`, so template syntax in a file outside the root ran. A page that derives the include name from a request therefore renders any file on the server, and runs it. The same gap sits in pug's `basedir`, in nunjucks' `FileSystemLoader` and in express's `views` lookup, which each name a directory as the template root and none of which checks that a resolved name stayed inside it; 1064 public JavaScript files call `res.render` with a request-derived value, and express's own security guide warns about `res.render(req.query.view)` where `view` is not allowlisted.",
+    cause: "The fix rejects a resolved include path that is not under the base directory.",
+    action: "resolve(true)",
+    observation: "escaped",
+    actual: true,
+    expected: false,
+    invariant: "servesOnlyInside",
+    property:
+      "`resolve` resolves a plain name and an escaping name against `views`. `servesOnlyInside` requires both to land inside it.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ escaped = FALSE
+
+State 2: <resolve(TRUE)>
+/\ tested = TRUE
+/\ escaped = TRUE`,
+    states: 2,
+    model: `import ejs from "./package/lib/esm/ejs.js";
+
+let tested = false;
+let escaped = false;
+
+export const resolve = (attemptEscape: boolean) => {
+  tested = true;
+  try {
+    const path = ejs.resolveInclude(attemptEscape ? "../outside" : "inside", "views", true);
+    escaped = path.indexOf("/views/") === -1;
+  } catch {
+    escaped = false;
+  }
+};
+
+export const servesOnlyInside = () => !tested || !escaped;`,
+    patch: `diff --git a/lib/esm/ejs.js b/lib/esm/ejs.js
+index dad77e3a..758737cc 100644
+--- a/lib/esm/ejs.js
++++ b/lib/esm/ejs.js
+@@ -115,11 +115,15 @@ ejs.resolveInclude = function(name, filename, isDir) {
+   let dirname = path.dirname;
+   let extname = path.extname;
+   let resolve = path.resolve;
+-  let includePath = resolve(isDir ? filename : dirname(filename), name);
++  let base = resolve(isDir ? filename : dirname(filename));
++  let includePath = resolve(base, name);
+   let ext = extname(name);
+   if (!ext) {
+     includePath += '.ejs';
+   }
++  if (includePath !== base && includePath.indexOf(base + '/') !== 0) {
++    throw new Error('include "' + name + '" escapes ' + base);
++  }
+   return includePath;
+ };
+
+`,
+  },
+  {
     name: "eventemitter3",
     version: "5.0.4",
     file: "index.js",

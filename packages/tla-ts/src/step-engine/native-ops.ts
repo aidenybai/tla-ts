@@ -3364,7 +3364,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (completion.type !== "return") return ABRUPT;
       if (completion.value instanceof NObj) return completion.value;
       if (isBase) return thisValue;
-      if (completion.value !== undefined) return crossing("ThrowTypeError", ["state"], [STATE]);
+      if (completion.value !== undefined) return crossing("DerivedReturnError", ["state"], [STATE]);
     } else if (isBase) return thisValue;
     return getThisBinding(environment);
   };
