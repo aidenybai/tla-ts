@@ -3098,6 +3098,18 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it("checks each element of the right operand of a union against the left one as TLC's SetEnumValue#cup does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nCONSTANTS A1, A2, B, C1\nVARIABLE x\nInit == x = {A1, A2} \\cup {B, C1}\nNext == UNCHANGED x\n====",
+      config: "CONSTANTS\nA1 = a_1\nA2 = a_2\nB = b\nC1 = c_1\nINIT Init\nNEXT Next",
+    });
+    expect([result.status, result.failure?.message]).toEqual([
+      "error",
+      "Attempted to check equality of the differently-typed model values a_1 and c_1",
+    ]);
+  });
+
   it.each([
     [
       "tests inequality",
