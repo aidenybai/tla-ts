@@ -771,6 +771,22 @@ describe("tlapm ships an obligation whose frontend fails", () => {
     expect(result.stderr).toContain("@!!reason:ENABLEDaxioms depends on assumptions of level > 1");
   });
 
+  it.each([
+    ["an anonymous assertion", "<1> (x' = 1) <=> FALSE OBVIOUS", "ENABLEDaxioms"],
+    [
+      "a nested SUFFICES",
+      "<1>1. (x' = 1) <=> FALSE\n<2> SUFFICES TRUE OBVIOUS\n<2> QED OBVIOUS",
+      "<1>1, ENABLEDaxioms",
+    ],
+  ])("tracks an action assumption through %s after HIDE", (_name, assertion, methods) => {
+    const directory = writeModule(
+      "Test",
+      `---- MODULE Test ----\nEXTENDS TLAPS\nVARIABLE x\nTHEOREM ASSUME (x' = 1) <=> FALSE PROVE (ENABLED (x' = 1)) <=> (ENABLED FALSE)\n${assertion}\n<1> HIDE (x' = 1) <=> FALSE\n<1> QED BY ${methods}\n====\n`,
+    );
+    const result = runTlapmIn(directory, [...PROVE, "--method", "zenon", "Test.tla"]);
+    expect(result.stderr).toContain("@!!reason:ENABLEDaxioms depends on assumptions of level > 1");
+  });
+
   it("keeps a parameter under ENABLED at state level for ENABLEDaxioms", () => {
     const directory = writeModule(
       "Test",

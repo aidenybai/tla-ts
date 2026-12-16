@@ -6,21 +6,25 @@ import {
   getCitedDefinition,
   getErrorNote,
   getFact,
-  mapAccumulate,
+  type Defn,
   type Expr,
   type Hyp,
   type Scope,
   type Warn,
 } from "./expression";
-import { getDefineHyp, getStepDefinition, setDefinition, setExpression } from "./generate";
+import {
+  getAssertionFact,
+  getDefineHyp,
+  getStepDefinition,
+  setDefinition,
+  setExpression,
+} from "./generate";
 import { getContextLevel, getLevelInfo } from "./levels";
-import { getStepName, type Proof, type Step } from "./proof";
+import type { Proof, Step } from "./proof";
 
-// tlapm shares level with the enclosing proof, which an assertion overwrites.
 interface CheckState {
   context: Hyp[];
-  level: { value: number };
-  stepLevels: Map<string, number>;
+  level: number;
 }
 
 const DUMMY_FACT = getFact(AT_NOWHERE, "Visible", "Always", undefined);
@@ -61,6 +65,7 @@ const isDirective = (context: Hyp[], index: number, expression: Expr) => {
 
 const visitTheorem = (context: Hyp[], proof: Proof, onWarning: Warn, isChecking: boolean) => {
   let isUsed = false;
+  const stepLevels = new Map<Defn, number>();
 
   const getLevels = (innerContext: Hyp[], step: Extract<Step, { kind: "Assert" | "Suffices" }>) => {
     if (!isChecking) return { hyps: 0, sequent: 0 };
@@ -107,9 +112,9 @@ const visitTheorem = (context: Hyp[], proof: Proof, onWarning: Warn, isChecking:
         target.definition.kind === "Operator" &&
         target.visibility === "Visible"
       )
-        level = Math.max(level, state.stepLevels.get(target.definition.name) ?? 0);
+        level = Math.max(level, stepLevels.get(target.definition) ?? 0);
     }
-    if (!isOnly) state.level.value = Math.max(state.level.value, level);
+    if (!isOnly) state.level = Math.max(state.level, level);
     if (!isFound || level <= 1) return { ...innerProof, isEnabledAxiomsSound: true };
     onWarning(
       getErrorNote(
@@ -120,101 +125,71 @@ const visitTheorem = (context: Hyp[], proof: Proof, onWarning: Warn, isChecking:
     return { ...innerProof, isEnabledAxiomsSound: false };
   };
 
-  const visitStep = (state: CheckState, step: Step): [CheckState, Step] => {
-    if (!step.step) throw new TlapmBugError();
-    const name = getStepName(step.step);
-    const stepLevels = new Map(state.stepLevels);
-    stepLevels.delete(name);
-    const definition = getStepDefinition(step, AT_NOWHERE, "Always");
+  const visitStep = (state: CheckState, step: Step): Step => {
     switch (step.kind) {
       case "Forget": {
         const count = state.context.length;
-        const innerContext = state.context.map((hyp, index): Hyp =>
-          hyp.kind === "Fact" && hyp.visibility === "Visible" && step.count + index < count
-            ? { ...hyp, visibility: "Hidden" }
-            : hyp,
-        );
-        return [{ ...state, stepLevels, context: innerContext }, step];
+        for (let index = 0; index + step.count < count; index++) {
+          const hyp = state.context[index];
+          if (hyp.kind === "Fact" && hyp.visibility === "Visible")
+            state.context[index] = { ...hyp, visibility: "Hidden" };
+        }
+        return step;
       }
       case "Hide": {
         const hidden = step.usable.defs.reduce(
           (current, def) => setDefinition("Hidden", current, def),
           state.context,
         );
-        const innerContext = step.usable.facts.reduceRight(
+        state.context = step.usable.facts.reduceRight(
           (current, fact) => setExpression(onWarning, "Hidden", fact, current),
           hidden,
         );
-        return [{ ...state, stepLevels, context: innerContext }, step];
+        return step;
       }
       case "Assert": {
         const levels = getLevels(state.context, step);
-        const proofLevel = { value: 0 };
-        const innerProof = visitProof(
-          {
-            context: [
-              ...state.context,
-              ...step.sequent.context,
-              DUMMY_FACT,
-              definition,
-              DUMMY_FACT,
-            ],
-            level: proofLevel,
-            stepLevels: new Map(stepLevels).set(name, levels.hyps),
-          },
-          step.proof,
-        );
-        state.level.value =
-          proofLevel.value < 2 ? proofLevel.value : Math.min(levels.sequent, proofLevel.value);
-        return [
-          {
-            context: [...state.context, definition, DUMMY_FACT],
-            level: state.level,
-            stepLevels: stepLevels.set(name, state.level.value),
-          },
-          { ...step, proof: innerProof },
-        ];
+        const definition = getStepDefinition(step, AT_NOWHERE, "Always");
+        const inner = {
+          context: [...state.context, ...step.sequent.context, DUMMY_FACT, definition, DUMMY_FACT],
+          level: 0,
+        };
+        stepLevels.set(definition.definition, levels.hyps);
+        const innerProof = visitProof(inner, step.proof);
+        state.level = inner.level < 2 ? inner.level : Math.min(levels.sequent, inner.level);
+        stepLevels.set(definition.definition, state.level);
+        // Deviation from tlapm: hiding a literal leaves the anonymous assertion of that literal visible.
+        state.context.push(definition, getAssertionFact(step, "Always"));
+        return { ...step, proof: innerProof };
       }
       case "Suffices": {
         const levels = getLevels(state.context, step);
-        state.level.value = levels.sequent;
-        const proofLevel = { value: 0 };
-        const innerProof = visitProof(
-          {
-            context: [...state.context, definition, DUMMY_FACT],
-            level: proofLevel,
-            stepLevels: new Map(stepLevels).set(name, levels.sequent),
-          },
-          step.proof,
-        );
-        return [
-          {
-            context: [
-              ...state.context,
-              ...step.sequent.context,
-              DUMMY_FACT,
-              definition,
-              DUMMY_FACT,
-            ],
-            level: proofLevel,
-            stepLevels: stepLevels.set(name, levels.hyps),
-          },
-          { ...step, proof: innerProof },
-        ];
+        const definition = getStepDefinition(step, AT_NOWHERE, "Always");
+        const inner = {
+          context: [...state.context, definition, getAssertionFact(step, "Always")],
+          level: 0,
+        };
+        stepLevels.set(definition.definition, levels.sequent);
+        const innerProof = visitProof(inner, step.proof);
+        // Deviation from tlapm: a nested SUFFICES must retain the enclosing proof's dependence on its QED.
+        state.level = Math.max(levels.sequent, inner.level);
+        stepLevels.set(definition.definition, levels.hyps);
+        for (const hyp of step.sequent.context) state.context.push(hyp);
+        state.context.push(DUMMY_FACT, definition, DUMMY_FACT);
+        return { ...step, proof: innerProof };
       }
       case "Use": {
         const facts = step.usable.facts;
         if (step.usable.defs.length === 0 && facts.length === 1) {
-          const fact = getFact(facts[0], "Visible", "Always", facts[0].location);
-          return [{ ...state, stepLevels, context: [...state.context, fact] }, step];
+          state.context.push(getFact(facts[0], "Visible", "Always", facts[0].location));
+        } else {
+          for (let index = 0; index < facts.length; index++) state.context.push(DUMMY_FACT);
         }
-        const innerContext = [...state.context, ...facts.map(() => DUMMY_FACT)];
-        return [{ ...state, stepLevels: stepLevels.set(name, 1), context: innerContext }, step];
+        return step;
       }
-      case "Define": {
-        const innerContext = [...state.context, ...step.definitions.map(getDefineHyp)];
-        return [{ ...state, stepLevels: stepLevels.set(name, 1), context: innerContext }, step];
-      }
+      case "Define":
+        for (const definition of step.definitions) state.context.push(getDefineHyp(definition));
+        return step;
       default:
         throw new TlapmBugError();
     }
@@ -230,14 +205,17 @@ const visitTheorem = (context: Hyp[], proof: Proof, onWarning: Warn, isChecking:
       case "By":
         return checkLeaf(state, innerProof, innerProof.isOnly);
       case "Steps": {
-        const [inner, steps] = mapAccumulate(state, innerProof.steps, visitStep);
-        const qed = { ...innerProof.qed, proof: visitProof(inner, innerProof.qed.proof) };
+        const steps = innerProof.steps.map((step) => visitStep(state, step));
+        const qed = { ...innerProof.qed, proof: visitProof(state, innerProof.qed.proof) };
         return { ...innerProof, steps, qed };
       }
     }
   };
 
-  const visited = visitProof({ context, level: { value: 0 }, stepLevels: new Map() }, proof);
+  const visited = visitProof(
+    { context: proof.kind === "Steps" ? context.slice() : context, level: 0 },
+    proof,
+  );
   return { isUsed, proof: visited };
 };
 

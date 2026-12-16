@@ -44,7 +44,7 @@ const getAssumedFacts = (offset: number, sequent: Sequent) =>
       : [],
   );
 
-export const getStepDefinition = (step: Step, body: Expr, time: Time): Hyp => {
+export const getStepDefinition = (step: Step, body: Expr, time: Time) => {
   if (!step.step) throw new TlapmBugError();
   return getDefinitionHyp(
     { kind: "Operator", name: getStepName(step.step), body, location: step.location },
@@ -83,14 +83,20 @@ export const proveAssertion = (context: Hyp[], step: Assertion, time: Time) => {
   };
 };
 
+export const getAssertionFact = (step: Assertion, time: Time) =>
+  getFact(
+    placeAt({ kind: "Ix", index: 1 }, step),
+    step.kind === "Suffices" || isAnonymous(step.step) ? "Visible" : "Hidden",
+    time,
+    step.location,
+  );
+
 export const useAssertion = (context: Hyp[], goal: Expr, step: Assertion, time: Time) => {
-  const visibility: Visibility =
-    step.kind === "Suffices" || isAnonymous(step.step) ? "Visible" : "Hidden";
   return {
     context: [
       ...context,
       getStepDefinition(step, placeAt(exprifySequent(step.sequent), step), time),
-      getFact(placeAt({ kind: "Ix", index: 1 }, step), visibility, time, step.location),
+      getAssertionFact(step, time),
     ],
     active: shiftExpr(2, goal),
   };
