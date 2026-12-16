@@ -14,7 +14,7 @@ page in ..cache: claim kind "media-file-exact"    # downgraded from workspace-fi
 page in ..cache: sibling inner.css undefined      # its CSS is never served
 ```
 
-When the *page* lives in a `..`-prefixed folder, line 371 returns null first, so `finalizeWorkspaceFileAsset` falls into its "link out of root" branch and mints a single-file `media-file-exact` grant instead of the `workspace-file` grant that permits siblings — the page renders unstyled. It fails closed (content dropped, never leaked), but five other spots share the loose pattern (`http.ts:1025,1027`, `attachmentPaths.ts:37`, `cloud/pinnedRuntime.ts:733`, `git/GitManager.ts:1195`), and the correct form already exists in `workspace/WorkspaceFileSystem.ts`.
+When the _page_ lives in a `..`-prefixed folder, line 371 returns null first, so `finalizeWorkspaceFileAsset` falls into its "link out of root" branch and mints a single-file `media-file-exact` grant instead of the `workspace-file` grant that permits siblings — the page renders unstyled. It fails closed (content dropped, never leaked), but five other spots share the loose pattern (`http.ts:1025,1027`, `attachmentPaths.ts:37`, `cloud/pinnedRuntime.ts:733`, `git/GitManager.ts:1195`), and the correct form already exists in `workspace/WorkspaceFileSystem.ts`.
 
 ## The model
 
@@ -56,14 +56,14 @@ Test for the parent segment itself, not for any name that begins with two dots:
 --- a/apps/server/src/assets/AssetAccess.ts
 +++ b/apps/server/src/assets/AssetAccess.ts
 @@ -368,7 +368,9 @@ const resolveCanonicalWorkspaceFile = Effect.fn("AssetAccess.resolveCanonicalWor
- 
+
      const path = yield* Path.Path;
      const relative = path.relative(canonicalRoot.value, canonicalFile.value);
 -    if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) return null;
 +    // `..odd.css` is a sibling inside the root; only `..` or `../<x>` escapes it.
 +    const escapesRoot = relative === ".." || relative.startsWith(`..${path.sep}`);
 +    if (relative === "" || escapesRoot || path.isAbsolute(relative)) return null;
- 
+
      if (input.previewBaseRelativePath !== undefined) {
        // The opened entry's own folder may be hidden; nothing below it may.
 ```

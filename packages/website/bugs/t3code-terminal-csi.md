@@ -4,7 +4,7 @@ A legal 71-character SGR sequence that arrives split across two PTY reads loses 
 
 ## The bug
 
-The pending-escape buffer is bounded (`MAX_PENDING_ESCAPE = 64`, `packages/shared/src/terminalOutput.ts:55`), and for a non-string introducer that overflows it the parser *discards the whole sequence* (`:811-818`). The string branch keeps its introducer; this one does not, so the remainder is parsed as text:
+The pending-escape buffer is bounded (`MAX_PENDING_ESCAPE = 64`, `packages/shared/src/terminalOutput.ts:55`), and for a non-string introducer that overflows it the parser _discards the whole sequence_ (`:811-818`). The string branch keeps its introducer; this one does not, so the remainder is parsed as text:
 
 ```text
 $ bun /tmp/repro/repro_csi.ts
