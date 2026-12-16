@@ -332,10 +332,8 @@ BeforeOf(s, from, names) ==
   LET values == CopyList(s, from, [i \in DOMAIN names |-> Val(BindingValue(from, names[i]))], 0)
   IN NewRecord(values.s, [i \in DOMAIN names |-> <<Str(names[i]), values.args[i]>>])`);
 
-const printText = (definition: Definition) => printDefinition(definition).join("\n");
-
 const printExpression = (expression: Expression) =>
-  printText({
+  printDefinition({
     kind: "Operator",
     name: "X",
     params: [],
@@ -846,7 +844,9 @@ const planModel = (
       if (definition === undefined || copied.has(name) || definition.kind !== "Operator") continue;
       copied.set(name, `Today${name}`);
       const body = copyDefinitions(definition.body);
-      steps.push(printText({ ...definition, name: `Today${name}`, body: renameModelValues(body) }));
+      steps.push(
+        printDefinition({ ...definition, name: `Today${name}`, body: renameModelValues(body) }),
+      );
     }
     return JSON.parse(JSON.stringify(expression), (key, value: unknown) =>
       (key === "name" || key === "operator") && typeof value === "string" && copied.has(value)
@@ -2475,7 +2475,7 @@ const planModel = (
   );
   if (next?.kind === "Operator" && rewrittenNext !== undefined) {
     steps.push(
-      printText({
+      printDefinition({
         ...next,
         body:
           checkSteps.length === 0
@@ -2491,7 +2491,7 @@ const planModel = (
   }
   const spec = definitions.get("Spec");
   if (spec?.kind === "Operator") {
-    steps.push(printText({ ...spec, body: rewriteGuards(spec.body) }));
+    steps.push(printDefinition({ ...spec, body: rewriteGuards(spec.body) }));
   }
   const fields = [
     ...(isMounting

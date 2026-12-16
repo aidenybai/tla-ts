@@ -6,8 +6,6 @@ import { printDefinition } from "../../printer";
 import { CODE_KINDS, getCodeStore, walkStoredCode } from "./code-store";
 import { type CodeDefinition, forEachBodyName, materializeDefinition, walkCode } from "./code-tree";
 
-const printText = (definition: OperatorDefinition) => printDefinition(definition).join("\n");
-
 const SUSPENDING = ["YieldThen", "YieldStarThen", "AwaitThen", "ReturnThen", "DisposeThen"];
 
 const LOCATION = { line: 0, column: 0 };
@@ -302,7 +300,7 @@ export const suspendDefinitions = (
     return {
       name: definition.name,
       arity: definition.arity,
-      text: printText({
+      text: printDefinition({
         ...parsed,
         body: transform(
           suspendingCalls.size === 0 ? parsed.body : renameCalls(parsed.body, suspendingCalls),
@@ -316,7 +314,7 @@ export const suspendDefinitions = (
     ...resumptions.map((resumption) => ({
       name: resumption.name,
       arity: resumption.params.length,
-      text: printText(resumption),
+      text: printDefinition(resumption),
     })),
     {
       name: "ResumeCode",

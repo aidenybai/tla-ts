@@ -3,7 +3,7 @@ import { parseModule } from "../../src/parser";
 import { printDefinition } from "../../src/printer";
 
 const getText = (text: string) =>
-  printDefinition(parseModule(`---- MODULE M ----\n${text}\n====\n`).definitions[0]).join("\n");
+  printDefinition(parseModule(`---- MODULE M ----\n${text}\n====\n`).definitions[0]);
 
 describe("printing TLA+ definitions for TypeScript models", () => {
   it.each([

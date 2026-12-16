@@ -234,9 +234,9 @@ const print = (expression: Expression): string[] => {
                   [
                     `RECURSIVE ${formatParameter({ name: definition.name, arity: definition.params.length })}`,
                   ],
-                  printDefinition(definition),
+                  getDefinitionLines(definition),
                 ]
-              : [printDefinition(definition)],
+              : [getDefinitionLines(definition)],
           )
           .flatMap((lines, index) => concat(index === 0 ? "LET " : "    ", lines)),
         ...printPart(["IN  "], expression.body, print(expression.body)),
@@ -338,7 +338,7 @@ const print = (expression: Expression): string[] => {
   }
 };
 
-export const printDefinition = (definition: Definition) => {
+const getDefinitionLines = (definition: Definition) => {
   const head =
     definition.kind === "Function"
       ? concat(definition.name, "[", printBounds(definition.bounds), "]")
@@ -349,6 +349,9 @@ export const printDefinition = (definition: Definition) => {
         ];
   return printPart(concat(head, " == "), definition.body, print(definition.body), "  ");
 };
+
+export const printDefinition = (definition: Definition) =>
+  getDefinitionLines(definition).join("\n");
 
 const formatParameter = (parameter: { name: string; arity: number }) =>
   parameter.arity === 0
