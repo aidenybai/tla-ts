@@ -7,7 +7,7 @@ LAB=${1:-/tmp/opencode/nextlab}
 PORT=${2:-3200}
 mkdir -p "$LAB/app/admin/auth" "$LAB/app/admin" "$LAB/app/api/secret" "$LAB/app/api/echo" \
   "$LAB/app/who" "$LAB/app/both" "$LAB/app/gated" "$LAB/app/deep" "$LAB/app/echo-wrap" \
-  "$LAB/app/override" "$LAB/app/boom" "$LAB/app/tenant"
+  "$LAB/app/override" "$LAB/app/boom" "$LAB/app/tenant" "$LAB/app/api/orders"
 cd "$LAB"
 NEXT=${NEXT:-16.5.2}
 [ -d node_modules/next ] || npm i "next@$NEXT" react@19.2.0 react-dom@19.2.0 --no-audit --no-fund
@@ -110,6 +110,22 @@ export default async function Tenant() {
   return <main>tenant.[{h.get("x-tenant") ?? "headers-from-client"}].</main>;
 }
 TSX
+# Per-tenant state that the Proxy's identity header writes into, for the write probe.
+cat > app/api/orders/route.ts <<'TS'
+export const dynamic = "force-dynamic";
+const orders = new Map<string, Set<string>>();
+export async function POST(request: Request) {
+  const tenant = request.headers.get("x-tenant") ?? "none";
+  const list = orders.get(tenant) ?? new Set<string>();
+  list.add(await request.text());
+  orders.set(tenant, list);
+  return Response.json({ tenant, list: [...list] });
+}
+export async function GET(request: Request) {
+  const tenant = request.headers.get("x-tenant") ?? "none";
+  return Response.json({ tenant, list: [...(orders.get(tenant) ?? [])] });
+}
+TS
 # A Server Action that takes a FormData argument, for the part-order probe.
 cat > app/echo-wrap/page.tsx <<'TSX'
 "use client";
@@ -157,6 +173,7 @@ export const config = {
     { source: "/gated", has: [{ type: "cookie", key: "role", value: "admin" }] },
     { source: "/override" },
     { source: "/tenant", has: [{ type: "cookie", key: "tenant", value: "acme" }] },
+    { source: "/api/orders", has: [{ type: "cookie", key: "tenant", value: "acme" }] },
   ],
 };
 TS

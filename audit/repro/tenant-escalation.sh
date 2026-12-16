@@ -19,3 +19,9 @@ probe "tenant=acme" "victim"
 probe "tenant=evil; tenant=acme" "victim"
 probe "tenant=acme; tenant=evil" "victim"
 probe "tenant=evil; tenant=acme" ""
+echo "# write as the client, landed in the victim tenant because the gate skipped"
+curl -s -X POST -H "Cookie: tenant=evil; tenant=acme" -H "x-tenant: victim" \
+  --data "forged-for-victim" "http://127.0.0.1:$PORT/api/orders"
+echo
+echo "# the victim reads its list and finds that row"
+curl -s -H "Cookie: tenant=acme; tenant=victim" "http://127.0.0.1:$PORT/api/orders"
