@@ -540,10 +540,8 @@ export const parse = (
   let precedingOperator: Precedence | undefined;
   const recursiveScopes: Set<string>[] = [];
   const openModules: Module[] = [];
-  let attemptFrame: number | undefined;
-  let attemptCount = 0;
-  const restorePoints: number[] = [];
-  const backtracks = new WeakMap<TlaSyntaxError, number>();
+  let recoverableError: TlaSyntaxError | undefined;
+  let restoreToken: Token | undefined;
 
   const isRecursiveName = (name: string) => recursiveScopes[recursiveScopes.length - 1].has(name);
 
@@ -638,13 +636,12 @@ export const parse = (
   const createError = (message: string, token: Point = peekRaw(), unexpected?: Token) => {
     const end = tokens[tokens.length - 1];
     const isEnd = token.line === end.line && token.column === end.column;
-    const error = new TlaSyntaxError(
+    recoverableError = new TlaSyntaxError(
       `${message} at line ${token.line}, column ${token.column}`,
       undefined,
       getFailure(message, token, isEnd, unexpected),
     );
-    if (attemptFrame !== undefined) backtracks.set(error, attemptFrame);
-    return error;
+    return recoverableError;
   };
 
   // tlapm reports a failure after the last token it read before the outermost attempt around it.
@@ -655,9 +652,9 @@ export const parse = (
     unexpected: Token | undefined,
   ) => {
     if (!isTlapm) return { reason: message, line: token.line, column: token.column, isEnd };
-    const restored = tokens[restorePoints[0] - 1];
     const reason = unexpected ? `Unexpected ${getTlapmName(unexpected)}` : message;
-    if (restored) return { reason, line: restored.line, column: restored.endColumn + 1, isEnd };
+    if (restoreToken)
+      return { reason, line: restoreToken.line, column: restoreToken.endColumn + 1, isEnd };
     const position = unexpected ? getPreviousEnd(unexpected) : token;
     return { reason, line: position.line, column: position.column, isEnd };
   };
@@ -666,42 +663,37 @@ export const parse = (
     createError(message, token, token);
 
   const attempt = <Result>(innerParse: () => Result): Result | undefined => {
-    const saved = {
-      cursor,
-      frame: attemptFrame,
-      restorePoints: restorePoints.length,
-      offsideColumns: offsideColumns.length,
-      recursiveScopes: recursiveScopes.length,
-    };
-    const frame = ++attemptCount;
-    attemptFrame = frame;
+    const start = cursor;
+    const savedRestoreToken = restoreToken;
+    const columnCount = offsideColumns.length;
+    const scopeCount = recursiveScopes.length;
     try {
-      const result = innerParse();
-      attemptFrame = saved.frame;
-      return result;
+      return innerParse();
     } catch (error) {
-      if (!(error instanceof TlaSyntaxError) || backtracks.get(error) !== frame) throw error;
-      cursor = saved.cursor;
-      attemptFrame = saved.frame;
-      restorePoints.length = saved.restorePoints;
-      offsideColumns.length = saved.offsideColumns;
-      recursiveScopes.length = saved.recursiveScopes;
+      if (!recoverableError || error !== recoverableError) throw error;
+      recoverableError = undefined;
+      cursor = start;
+      restoreToken = savedRestoreToken;
+      offsideColumns.length = columnCount;
+      recursiveScopes.length = scopeCount;
       return undefined;
     }
   };
 
   const commit = <Result>(innerParse: () => Result) => {
-    const frame = attemptFrame;
-    attemptFrame = undefined;
-    const result = innerParse();
-    attemptFrame = frame;
-    return result;
+    try {
+      return innerParse();
+    } catch (error) {
+      recoverableError = undefined;
+      throw error;
+    }
   };
 
   const withRestorePoint = <Result>(innerParse: () => Result) => {
-    restorePoints.push(cursor);
+    if (restoreToken) return innerParse();
+    restoreToken = tokens[cursor - 1];
     const result = innerParse();
-    restorePoints.pop();
+    restoreToken = undefined;
     return result;
   };
 
