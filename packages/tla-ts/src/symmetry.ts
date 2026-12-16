@@ -62,7 +62,7 @@ const toImages = (value: Value) => {
   for (const [index, key] of functionValue.domain.entries()) {
     const image = functionValue.range[index];
     if (!isModelValue(key) || !isModelValue(image)) {
-      throw createSymmetryError("Symmetry function must have model values as domain and range.");
+      throw new TlaEvaluationError("Symmetry function must have model values as domain and range.");
     }
     if (!isEqualLikeTlc(key, image)) permutation.set(key.name, image);
   }
