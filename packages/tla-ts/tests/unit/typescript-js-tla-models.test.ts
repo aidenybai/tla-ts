@@ -1639,6 +1639,34 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
     });
   });
 
+  describe("keeps an AsyncResource across a step", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-kept-resource-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (most: number) =>
+      `import { AsyncResource } from "node:async_hooks";\nlet resource: AsyncResource | undefined = undefined;\nlet count = 0;\nexport const keep = () => {\n  resource ??= new AsyncResource("task");\n};\nexport const run = () => {\n  if (count < 1) {\n    resource?.runInAsyncScope(() => {\n      count += 1;\n    });\n  }\n};\nexport const isSmall = () => count <= ${most};\n`;
+
+    it("agrees with Node", async () => {
+      const path = join(directory, "resource.ts");
+      writeFileSync(path, getSource(1));
+      expect(runStepsInNode(path, ["keep", "run", "run"])).toEqual(
+        Array.from({ length: 4 }, () => ({ isSmall: true })),
+      );
+      expectCounts(await checkModel(getSource(1))).toEqual(["deadlock", 3, 3]);
+    });
+
+    it("rejects another result", async () => {
+      expectCounts(await checkModel(getSource(0))).toEqual(["invariant-violation", 3, 3]);
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await checkModel(getSource(1), "spec.ts", "compared")).toEqual([
+        "deadlock",
+        3,
+        3,
+      ]);
+    });
+  });
+
   describe("settles a step of a program that queues no jobs", () => {
     const getSource = (limit: number) =>
       `// Each step then counts one more.\nlet count = 0;\nexport const step = () => {\n  if (count < 2) count++;\n};\nexport const isSmall = () => count < ${limit};\n`;
