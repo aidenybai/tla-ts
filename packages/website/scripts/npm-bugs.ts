@@ -11,9 +11,15 @@ import { TlaConfigError } from "../../tla-ts/src/errors";
 
 const repositories = [...corpus, ...extraRepositories];
 
-const POPULARITY: Record<string, { downloads: number; stars: number }> = popularity;
+interface Popularity {
+  downloads: number;
+  stars: number;
+}
 
-const getDownloads = (name: string) => POPULARITY[name]?.downloads ?? 0;
+export const POPULARITY: Record<string, Popularity | undefined> = popularity;
+
+const getPopularity = (study: { name: string; project: string }) =>
+  POPULARITY[study.name] ?? POPULARITY[study.project] ?? { downloads: 0, stars: 0 };
 
 const measuredStudies = await Promise.all(
   PERFORMANCE_STUDIES.map(async (study) => ({
@@ -24,8 +30,8 @@ const measuredStudies = await Promise.all(
 
 const studies = [...NPM_STUDIES, ...NPM_FUZZ_STUDIES, ...measuredStudies].sort(
   (left, right) =>
-    getDownloads(right.name) - getDownloads(left.name) ||
-    (POPULARITY[right.name]?.stars ?? 0) - (POPULARITY[left.name]?.stars ?? 0) ||
+    getPopularity(right).downloads - getPopularity(left).downloads ||
+    getPopularity(right).stars - getPopularity(left).stars ||
     left.project.localeCompare(right.project),
 );
 
@@ -151,8 +157,7 @@ export const NPM_BUGS = new Map(
         isFixed: FIXED_PACKAGES.has(study.name) || FIXED_SLUGS.has(study.slug ?? study.name),
         title: study.title,
         summary: study.summary,
-        downloads: POPULARITY[study.name]?.downloads ?? 0,
-        stars: POPULARITY[study.name]?.stars ?? 0,
+        ...getPopularity(study),
         proof: "failure" in study ? study.failure.source : undefined,
         body: getStudyBody(study, revision, pin.commit),
       },

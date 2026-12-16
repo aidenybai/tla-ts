@@ -129,19 +129,33 @@ export const replaceFreeVars = (
   return results[0];
 };
 
-export const getFreeVarSorts = (manager: AstManager, expr: number, count: number) => {
-  const sorts: (number | undefined)[] = [];
-  for (let index = 0; index < count; index++) sorts.push(undefined);
-  if (count === 0 || manager.freeVarBounds[expr] === 0) return sorts;
-  const exprs = [expr];
-  const deltas = [0];
+const collectFreeVarSortsInto = (
+  manager: AstManager,
+  expr: number,
+  count: number,
+  sorts: Int32Array,
+  remainingInit: number,
+  exprs: number[],
+  deltas: number[],
+): number => {
+  if (count === 0 || manager.freeVarBounds[expr] === 0) return remainingInit;
+  exprs.length = 0;
+  deltas.length = 0;
+  exprs.push(expr);
+  deltas.push(0);
   let visited: Set<number> | undefined;
-  let remaining = count;
+  let remaining = remainingInit;
   const freeVarBounds = manager.freeVarBounds;
   const kinds = manager.kinds;
+  const values = manager.values;
+  const managerSorts = manager.sorts;
+  const argStarts = manager.argStarts;
+  const argPool = manager.argPool;
   const numNodes = kinds.length;
-  for (let current = exprs.pop(); current !== undefined; current = exprs.pop()) {
-    const delta = deltas.pop() ?? 0;
+  while (exprs.length > 0) {
+    const current = exprs.pop();
+    const delta = deltas.pop();
+    if (current === undefined || delta === undefined) break;
     if (freeVarBounds[current] <= delta) continue;
     if (manager.getRefCount(current) > 1) {
       const key = delta * numNodes + current;
@@ -151,15 +165,16 @@ export const getFreeVarSorts = (manager: AstManager, expr: number, count: number
     }
     const kind = kinds[current];
     if (kind === KIND_VAR) {
-      const index = manager.values[current] - delta;
-      if (index < count && sorts[index] === undefined) {
-        sorts[index] = manager.sorts[current];
-        if (--remaining === 0) return sorts;
+      const index = values[current] - delta;
+      if (index < count && sorts[index] === -1) {
+        sorts[index] = managerSorts[current];
+        if (--remaining === 0) return 0;
       }
     } else if (kind === KIND_APP) {
-      const numArgs = manager.getNumArgs(current);
-      for (let index = 0; index < numArgs; index++) {
-        exprs.push(manager.getArg(current, index));
+      const start = argStarts[current];
+      const end = argStarts[current + 1];
+      for (let index = start; index < end; index++) {
+        exprs.push(argPool[index]);
         deltas.push(delta);
       }
     } else {
@@ -167,15 +182,31 @@ export const getFreeVarSorts = (manager: AstManager, expr: number, count: number
       const nextDelta = delta + data.sorts.length;
       exprs.push(data.body);
       deltas.push(nextDelta);
-      for (let index = 0; index < data.patterns.length; index++) {
-        exprs.push(data.patterns[index]);
+      const patterns = data.patterns;
+      for (let index = 0; index < patterns.length; index++) {
+        exprs.push(patterns[index]);
         deltas.push(nextDelta);
       }
-      for (let index = 0; index < data.noPatterns.length; index++) {
-        exprs.push(data.noPatterns[index]);
+      const noPatterns = data.noPatterns;
+      for (let index = 0; index < noPatterns.length; index++) {
+        exprs.push(noPatterns[index]);
         deltas.push(nextDelta);
       }
     }
+  }
+  return remaining;
+};
+
+export const getFreeVarSorts = (manager: AstManager, expr: number, count: number) => {
+  const sorts: (number | undefined)[] = [];
+  for (let i = 0; i < count; i++) sorts.push(undefined);
+  if (count === 0 || manager.freeVarBounds[expr] === 0) return sorts;
+  const scratch = new Int32Array(count).fill(-1);
+  const exprs: number[] = [];
+  const deltas: number[] = [];
+  collectFreeVarSortsInto(manager, expr, count, scratch, count, exprs, deltas);
+  for (let i = 0; i < count; i++) {
+    if (scratch[i] !== -1) sorts[i] = scratch[i];
   }
   return sorts;
 };
@@ -185,6 +216,9 @@ export const collectUsedVars = (manager: AstManager, expr: number, count: number
 
 export class UnusedVarsEliminator {
   private subst: VarSubst;
+  private exprsStack: number[] = [];
+  private deltasStack: number[] = [];
+  private usedSortsBuf = new Int32Array(64);
 
   constructor(private manager: AstManager) {
     this.subst = new VarSubst(manager, true);
@@ -192,60 +226,108 @@ export class UnusedVarsEliminator {
 
   apply(expr: number) {
     const manager = this.manager;
+    if (manager.kinds[expr] !== KIND_QUANTIFIER || manager.isLambda(expr)) {
+      manager.incRef(expr);
+      return expr;
+    }
+    const data = manager.getQuantifier(expr);
+    if (manager.isGroundApp(data.body)) {
+      manager.incRef(data.body);
+      return data.body;
+    }
+    const freeVarBounds = manager.freeVarBounds;
+    let maxBound = freeVarBounds[data.body];
+    const patterns = data.patterns;
+    const noPatterns = data.noPatterns;
+    for (let i = 0; i < patterns.length; i++) {
+      const b = freeVarBounds[patterns[i]];
+      if (b > maxBound) maxBound = b;
+    }
+    for (let i = 0; i < noPatterns.length; i++) {
+      const b = freeVarBounds[noPatterns[i]];
+      if (b > maxBound) maxBound = b;
+    }
+    const numDecls = data.sorts.length;
+    const bufLen = Math.max(numDecls, maxBound);
+    if (this.usedSortsBuf.length < bufLen) {
+      this.usedSortsBuf = new Int32Array(Math.max(this.usedSortsBuf.length * 2, bufLen));
+    }
+    const usedSorts = this.usedSortsBuf;
+    usedSorts.fill(-1, 0, bufLen);
+    let remaining = maxBound;
+    remaining = collectFreeVarSortsInto(
+      manager,
+      data.body,
+      freeVarBounds[data.body],
+      usedSorts,
+      remaining,
+      this.exprsStack,
+      this.deltasStack,
+    );
+    for (let i = 0; i < patterns.length && remaining > 0; i++) {
+      const p = patterns[i];
+      remaining = collectFreeVarSortsInto(
+        manager,
+        p,
+        freeVarBounds[p],
+        usedSorts,
+        remaining,
+        this.exprsStack,
+        this.deltasStack,
+      );
+    }
+    for (let i = 0; i < noPatterns.length && remaining > 0; i++) {
+      const np = noPatterns[i];
+      remaining = collectFreeVarSortsInto(
+        manager,
+        np,
+        freeVarBounds[np],
+        usedSorts,
+        remaining,
+        this.exprsStack,
+        this.deltasStack,
+      );
+    }
+    let usedDeclCount = 0;
+    for (let i = 0; i < numDecls; i++) {
+      if (usedSorts[i] !== -1) usedDeclCount++;
+    }
+    if (usedDeclCount === numDecls) {
+      manager.incRef(expr);
+      return expr;
+    }
     return manager.withoutTemporaries(() => {
-      const data =
-        manager.kinds[expr] === KIND_QUANTIFIER && !manager.isLambda(expr)
-          ? manager.getQuantifier(expr)
-          : null;
-      const kept = data === null ? expr : manager.isGroundApp(data.body) ? data.body : -1;
-      if (kept !== -1 || data === null) {
-        manager.incRef(kept);
-        return kept;
-      }
-      const usedSorts: (number | undefined)[] = [];
-      for (const term of [data.body, ...data.patterns, ...data.noPatterns])
-        for (const [index, sort] of getFreeVarSorts(
-          manager,
-          term,
-          manager.freeVarBounds[term],
-        ).entries()) {
-          if (sort !== undefined) usedSorts[index] = sort;
-        }
-      const numDecls = data.sorts.length;
-      if (usedSorts.slice(0, numDecls).filter((sort) => sort !== undefined).length === numDecls) {
-        manager.incRef(expr);
-        return expr;
-      }
       const keptSorts: number[] = [];
       const keptNames: SmtSymbol[] = [];
-      for (const [index, sort] of data.sorts.entries()) {
-        if (usedSorts[numDecls - index - 1] === undefined) continue;
-        keptSorts.push(sort);
-        keptNames.push(data.names[index]);
+      const dataSorts = data.sorts;
+      const dataNames = data.names;
+      for (let index = 0; index < numDecls; index++) {
+        if (usedSorts[numDecls - index - 1] === -1) continue;
+        keptSorts.push(dataSorts[index]);
+        keptNames.push(dataNames[index]);
       }
       const mapping: number[] = [];
+      for (let i = 0; i < bufLen; i++) mapping.push(-1);
       let numRemoved = 0;
-      for (let index = 0; index < Math.max(numDecls, usedSorts.length); index++) {
+      for (let index = 0; index < bufLen; index++) {
         const sort = usedSorts[index];
-        if (sort === undefined) {
+        if (sort === -1) {
           if (index < numDecls) numRemoved++;
-          mapping.push(-1);
           continue;
         }
         const variable = manager.mkVar(index - numRemoved, sort);
         manager.incRef(variable);
-        mapping.push(variable);
+        mapping[bufLen - 1 - index] = variable;
       }
-      mapping.reverse();
       const body = this.subst.apply(data.body, mapping);
-      const patterns =
+      const nextPatterns =
         numRemoved === numDecls
           ? []
-          : data.patterns.map((pattern) => this.subst.apply(pattern, mapping));
-      const noPatterns =
+          : patterns.map((pattern) => this.subst.apply(pattern, mapping));
+      const nextNoPatterns =
         numRemoved === numDecls
           ? []
-          : data.noPatterns.map((noPattern) => this.subst.apply(noPattern, mapping));
+          : noPatterns.map((noPattern) => this.subst.apply(noPattern, mapping));
       const result =
         numRemoved === numDecls
           ? body
@@ -254,15 +336,18 @@ export class UnusedVarsEliminator {
               sorts: keptSorts,
               names: keptNames,
               body,
-              patterns,
-              noPatterns,
+              patterns: nextPatterns,
+              noPatterns: nextNoPatterns,
             });
       if (result !== body) {
         manager.incRef(result);
-        for (const pattern of [...patterns, ...noPatterns]) manager.decRef(pattern);
+        for (let i = 0; i < nextPatterns.length; i++) manager.decRef(nextPatterns[i]);
+        for (let i = 0; i < nextNoPatterns.length; i++) manager.decRef(nextNoPatterns[i]);
         manager.decRef(body);
       }
-      for (const variable of mapping) if (variable !== -1) manager.decRef(variable);
+      for (let i = 0; i < mapping.length; i++) {
+        if (mapping[i] !== -1) manager.decRef(mapping[i]);
+      }
       return result;
     });
   }

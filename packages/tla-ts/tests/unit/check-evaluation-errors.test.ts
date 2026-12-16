@@ -2614,6 +2614,9 @@ describe("evaluation errors match TLC", () => {
     expect(await getMessage("C == x' + 1", "ACTION_CONSTRAINT C")).toBe(
       "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: TLC expected a boolean value, but did not find one. line 6, col 6 to line 6, col 11 of module M",
     );
+    expect(await getMessage("C == (x' + 1)", "ACTION_CONSTRAINT C")).toBe(
+      "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: TLC expected a boolean value, but did not find one. line 6, col 7 to line 6, col 12 of module M",
+    );
     const property = await checkSteps(
       "Spec == Init /\\ [][Next]_x\nP == [][x' + 1]_x",
       "SPECIFICATION Spec\nPROPERTY P",

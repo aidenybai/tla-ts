@@ -340,6 +340,7 @@ export interface Environment {
   facts: DefinitionFacts;
   narrowDefinitions: ReadonlySet<Definition>;
   startupValues: (Value | undefined)[];
+  preparedStartup: (ReadonlyMap<Definition, Value> | undefined)[];
   releaseExportInput?: (definition: Definition) => void;
   deferredStartup: Map<Definition, StartupDeferral>;
   startupErrors: (TlaAssertionError | undefined)[];
@@ -1438,6 +1439,15 @@ export const getStartupValue = (definition: Definition, environment: Environment
   if (definitionId === undefined) return undefined;
   const value = environment.startupValues[definitionId];
   if (value !== undefined) return value;
+  const prepared = environment.preparedStartup[definitionId];
+  if (prepared !== undefined) {
+    environment.preparedStartup[definitionId] = undefined;
+    const decoded = prepared.get(definition);
+    if (decoded !== undefined) {
+      environment.startupValues[definitionId] = decoded;
+      return decoded;
+    }
+  }
   const deferral = environment.deferredStartup.get(definition);
   if (deferral === undefined) return value;
   if (deferral === "withheld") throw new TlaWithheldValueError(definition.name);
@@ -1476,6 +1486,15 @@ export const getDeferredValue = (
   definitionId: number,
   environment: Environment,
 ) => {
+  const prepared = environment.preparedStartup[definitionId];
+  if (prepared !== undefined) {
+    environment.preparedStartup[definitionId] = undefined;
+    const decoded = prepared.get(definition);
+    if (decoded !== undefined) {
+      environment.startupValues[definitionId] = decoded;
+      return decoded;
+    }
+  }
   const value =
     environment.deferredStartup.size === 0 ? undefined : getStartupValue(definition, environment);
   const failure = environment.startupErrors[definitionId];
@@ -1498,9 +1517,14 @@ export const getLookupValue = (definition: Definition, environment: Environment)
   getStartupValue(definition, environment) ??
   (definition.kind === "Operator" ? getBodyLiteral(definition.body, environment) : undefined);
 
-export const hasStartupValue = (definition: Definition, environment: Environment) =>
-  environment.deferredStartup.get(definition) === "withheld" ||
-  getStartupValue(definition, environment) !== undefined;
+export const hasStartupValue = (definition: Definition, environment: Environment) => {
+  if (environment.deferredStartup.get(definition) === "withheld") return true;
+  const definitionId = environment.facts.ids.get(definition);
+  if (definitionId !== undefined && environment.preparedStartup[definitionId] !== undefined) {
+    return true;
+  }
+  return getStartupValue(definition, environment) !== undefined;
+};
 
 export const hasLookupValue = (definition: Definition, environment: Environment) =>
   hasStartupValue(definition, environment) ||
@@ -1549,6 +1573,7 @@ const evaluateAtStartup = (
   }
   markNormalized(value);
   environment.startupValues[definitionId] = value;
+  environment.preparedStartup[definitionId] = undefined;
   environment.releaseExportInput?.(definition);
 };
 
@@ -1556,7 +1581,8 @@ const getPendingSubstitute = (substitute: StartupSubstitute, environment: Enviro
   const definitionId = environment.facts.ids.get(substitute.definition);
   return definitionId !== undefined &&
     environment.deferredStartup.get(substitute.definition) !== "withheld" &&
-    (environment.startupValues[definitionId] === undefined ||
+    ((environment.startupValues[definitionId] === undefined &&
+      environment.preparedStartup[definitionId] === undefined) ||
       isReevaluationShown(substitute.definition, environment))
     ? definitionId
     : undefined;
@@ -1569,7 +1595,8 @@ const getPendingDefinition = (entry: StartupDefinition, environment: Environment
   const definitionId = environment.facts.ids.get(definition);
   return definitionId !== undefined &&
     environment.deferredStartup.get(definition) !== "withheld" &&
-    (environment.startupValues[definitionId] === undefined ||
+    ((environment.startupValues[definitionId] === undefined &&
+      environment.preparedStartup[definitionId] === undefined) ||
       (entry.isOverride && isReevaluationShown(definition, environment)))
     ? definitionId
     : undefined;

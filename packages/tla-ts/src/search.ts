@@ -6,6 +6,7 @@ import {
   type Definition,
   type Expression,
   type Module,
+  type OperatorDefinition,
   type SourceLocation,
 } from "./ast";
 import type { PlainRecord } from "./plain-module";
@@ -431,16 +432,23 @@ const isTrueValue = (
   environment: Environment,
   usage: string,
 ) => {
-  if (value === undefined) return false;
+  const builtin = getValueBuiltin(key, environment);
+  // TLC's SpecProcessor binds every Java override in defns, so a state-level one such as Trace has a value there too.
+  const description =
+    builtin?.signature !== undefined
+      ? formatBuiltin(builtin)
+      : value === undefined
+        ? undefined
+        : formatValue(value);
+  if (description === undefined) return false;
   const name =
     getReferenceName(reference, key, environment) ?? getKeyName(reference.writtenKey ?? key);
   if (value === false) {
     throw new TlaConfigError(`The spec is trivially false because ${name} is false.`);
   }
   if (value !== true) {
-    const builtin = getValueBuiltin(key, environment);
     throw new TlaConfigError(
-      `The operator ${name}, which equals ${builtin?.signature === undefined ? formatValue(value) : formatBuiltin(builtin)},\ncannot be used as a ${usage}`,
+      `The operator ${name}, which equals ${description},\ncannot be used as a ${usage}`,
     );
   }
   return true;
@@ -799,12 +807,16 @@ const getNamedExpressions = (
   );
 
 // SANY locates a parenthesized body at the expression inside the parentheses.
-const getBodyRange = (name: string, environment: Environment) => {
-  const definition = getDefinition(name, environment);
-  if (definition?.kind !== "Operator") return definition?.location.range;
-  return parenthesizedRanges.has(definition.body)
+const getOperatorBodyRange = (definition: OperatorDefinition) =>
+  parenthesizedRanges.has(definition.body)
     ? (definition.body.location.range ?? definition.bodyRange)
     : definition.bodyRange;
+
+const getBodyRange = (name: string, environment: Environment) => {
+  const definition = getDefinition(name, environment);
+  return definition?.kind === "Operator"
+    ? getOperatorBodyRange(definition)
+    : definition?.location.range;
 };
 
 const getPossiblePredicates = (names: string[], environment: Environment) => {
@@ -1052,7 +1064,7 @@ const getExpectedValue = (kind: string, expression: Expression, environment: Env
       ? getDefinition(expression.name, environment)
       : undefined;
   const body = definition ? getOpDefBody(definition) : expression;
-  const range = definition?.kind === "Operator" ? definition.bodyRange : undefined;
+  const range = definition?.kind === "Operator" ? getOperatorBodyRange(definition) : undefined;
   const location =
     range && body.kind !== "Number" ? formatRange(range) : describeNode(getActionPredicate(body));
   return `TLC expected a ${kind} value, but did not find one. ${location}`;

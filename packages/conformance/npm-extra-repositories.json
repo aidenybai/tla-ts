@@ -1298,5 +1298,705 @@
     "name": "solidssr-script-old",
     "repository": "https://github.com/solidjs/solid.git",
     "commit": "c6b68980dfd19825eb7e5a072a4fd91ce436ace1"
+  },
+  {
+    "name": "stylus-selector-old",
+    "repository": "https://github.com/stylus/stylus.git",
+    "commit": "1086c6c1fbd7a7fd0ce9ad94f6cf4a62fc79a6e9"
+  },
+  {
+    "name": "stylus-quote-old",
+    "repository": "https://github.com/stylus/stylus.git",
+    "commit": "1086c6c1fbd7a7fd0ce9ad94f6cf4a62fc79a6e9"
+  },
+  {
+    "name": "jsonptr-remove-old",
+    "repository": "https://github.com/manuelstofer/json-pointer.git",
+    "commit": "931b0f9c7178ca09778087b4b0ac7e4f505620c2"
+  },
+  {
+    "name": "jmespath-sort-old",
+    "repository": "https://github.com/jmespath/jmespath.js.git",
+    "commit": "f5f85697449b517f3f41969192a1d9367c4a0465"
+  },
+  {
+    "name": "xmldom-cr-old",
+    "repository": "https://github.com/xmldom/xmldom.git",
+    "commit": "0af8cf829d8a92bbac612903422c6947f5458f06"
+  },
+  {
+    "name": "xmldom-entity-old",
+    "repository": "https://github.com/xmldom/xmldom.git",
+    "commit": "0af8cf829d8a92bbac612903422c6947f5458f06"
+  },
+  {
+    "name": "mustache-proto-old",
+    "repository": "https://github.com/janl/mustache.js.git",
+    "commit": "bd29972ab8a0f4c592f35483615ab9a274396300"
+  },
+  {
+    "name": "passport-return-old",
+    "repository": "https://github.com/jaredhanson/passport.git",
+    "commit": "33b92f96616642864844753a481df7c5b823e047"
+  },
+  {
+    "name": "koa-head-old",
+    "repository": "https://github.com/koajs/koa.git",
+    "commit": "b7ead6f7a2bb56e2948b1c5e1cca77483e89c885"
+  },
+  {
+    "name": "koabp-extend-old",
+    "repository": "https://github.com/koajs/bodyparser.git",
+    "commit": "7e1ded3339adf1ad5d5402481d6f55fcdf0723dc"
+  },
+  {
+    "name": "mongoose-emptyor-old",
+    "repository": "https://github.com/Automattic/mongoose.git",
+    "commit": "afe43c422f9fd707ebeb02faf25b989c9d7ef02f"
+  },
+  {
+    "name": "mongodb-level-old",
+    "repository": "https://github.com/mongodb/node-mongodb-native.git",
+    "commit": "e2e8944a8efaa0293bc28e3e58d21a2878c45053"
+  },
+  {
+    "name": "terser-export-old",
+    "repository": "https://github.com/terser/terser.git",
+    "commit": "bd270d079070403e398df8a3b6652de0ed4dcc20"
+  },
+  {
+    "name": "escodegen-export-old",
+    "repository": "https://github.com/estools/escodegen.git",
+    "commit": "899cfdf5dc99de324fb6f1087aa9bab4d4bc2f00"
+  },
+  {
+    "name": "expvalid-mapped-old",
+    "repository": "https://github.com/express-validator/express-validator.git",
+    "commit": "7d06bc38579a77f32aaf10cff73584b9b0e737a0"
+  },
+  {
+    "name": "mysql-latin1-old",
+    "repository": "https://github.com/mysqljs/mysql.git",
+    "commit": "32a0293e6d7dbb6132d89ddf261dcd17bb50c080"
+  },
+  {
+    "name": "mariadb-date-old",
+    "repository": "https://github.com/mariadb-corporation/mariadb-connector-nodejs.git",
+    "commit": "a9bf77d18c5fa398181169418102fda153e23dcf"
+  },
+  {
+    "name": "memfs-rm-old",
+    "repository": "https://github.com/streamich/memfs.git",
+    "commit": "2a74f83e90b870fe8ded86b37907c20950cd7090"
+  },
+  {
+    "name": "memfs-rename-old",
+    "repository": "https://github.com/streamich/memfs.git",
+    "commit": "2a74f83e90b870fe8ded86b37907c20950cd7090"
+  },
+  {
+    "name": "handlebars-empty-old",
+    "repository": "https://github.com/handlebars-lang/handlebars.js.git",
+    "commit": "45ce15255e0f430ac6d19742b18e316b7539264e"
+  },
+  {
+    "name": "cronparser-dst-old",
+    "repository": "https://github.com/harrisiirak/cron-parser.git",
+    "commit": "b22f565d80a80486bf39c7718d90f580e2ca0019"
+  },
+  {
+    "name": "nodecron-dst-old",
+    "repository": "https://github.com/node-cron/node-cron.git",
+    "commit": "0be2ca03ffebc79fa823081b8a44bff6f731a583"
+  },
+  {
+    "name": "socketio-connect-old",
+    "repository": "https://github.com/socketio/socket.io.git",
+    "commit": "c239eb5d8945cee40a696a26e4aca00016f9565f"
+  },
+  {
+    "name": "socketio-mw-old",
+    "repository": "https://github.com/socketio/socket.io.git",
+    "commit": "c239eb5d8945cee40a696a26e4aca00016f9565f"
+  },
+  {
+    "name": "shellquote-hash-old",
+    "repository": "https://github.com/ljharb/shell-quote.git",
+    "commit": "6ecb8aa618ba6dc6c3b087fce6d7660320d2adeb"
+  },
+  {
+    "name": "shellquote-glob-old",
+    "repository": "https://github.com/ljharb/shell-quote.git",
+    "commit": "6ecb8aa618ba6dc6c3b087fce6d7660320d2adeb"
+  },
+  {
+    "name": "csvstr-linefeed-old",
+    "repository": "https://github.com/adaltas/node-csv.git",
+    "commit": "594c6469c4a7376c1048d13c47859c2f91674206"
+  },
+  {
+    "name": "fastcsv-escape-old",
+    "repository": "https://github.com/C2FO/fast-csv.git",
+    "commit": "49e5d2277e3eda3e4054c2cbf6f8bd54788cc147"
+  },
+  {
+    "name": "serjs-proto-old",
+    "repository": "https://github.com/yahoo/serialize-javascript.git",
+    "commit": "d972a4f1c5f500464604e300bc476a5a196c1baa"
+  },
+  {
+    "name": "fjs-bool-old",
+    "repository": "https://github.com/fastify/fast-json-stringify.git",
+    "commit": "e8ae860aa986db32ec5555cb47ad28e6e7f16638"
+  },
+  {
+    "name": "router-root-old",
+    "repository": "https://github.com/pillarjs/router.git",
+    "commit": "d4f4d863778a4db895b71c55aa8c26d45f61cf03"
+  },
+  {
+    "name": "router-regex-old",
+    "repository": "https://github.com/pillarjs/router.git",
+    "commit": "d4f4d863778a4db895b71c55aa8c26d45f61cf03"
+  },
+  {
+    "name": "speakeasy-counter-old",
+    "repository": "https://github.com/speakeasyjs/speakeasy.git",
+    "commit": "4e0aa91dee166306e07ea11e371d5a5df95f4391"
+  },
+  {
+    "name": "jws-plain-old",
+    "repository": "https://github.com/auth0/node-jws.git",
+    "commit": "34c45b2c04434f925b638de6a061de9339c0ea2e"
+  },
+  {
+    "name": "formidable-size-old",
+    "repository": "https://github.com/node-formidable/formidable.git",
+    "commit": "d0fbec13edc8add54a1afb9ce1a8d3db803f8d47"
+  },
+  {
+    "name": "formidable-fields-old",
+    "repository": "https://github.com/node-formidable/formidable.git",
+    "commit": "d0fbec13edc8add54a1afb9ce1a8d3db803f8d47"
+  },
+  {
+    "name": "lodash-set-old",
+    "repository": "https://github.com/lodash/lodash.git",
+    "commit": "cb0b9b9212521c08e3eafe7c8cb0af1b42b6649e"
+  },
+  {
+    "name": "underscore-group-old",
+    "repository": "https://github.com/jashkenas/underscore.git",
+    "commit": "9374840c22e348083d0d072f30dc980622523259"
+  },
+  {
+    "name": "aws4-plus-old",
+    "repository": "https://github.com/mhart/aws4.git",
+    "commit": "2bc7517338d86620709554845a437d174f48093a"
+  },
+  {
+    "name": "oauth1-query-old",
+    "repository": "https://github.com/ddo/oauth-1.0a.git",
+    "commit": "9abd63730d838135500568ae395f80a02a9d370d"
+  },
+  {
+    "name": "sirv-range-old",
+    "repository": "https://github.com/lukeed/sirv.git",
+    "commit": "1135207e92c40354543cbd15c763c7a61d79d432"
+  },
+  {
+    "name": "servehandler-304-old",
+    "repository": "https://github.com/vercel/serve-handler.git",
+    "commit": "ead85eb0819cde32eed2bc5726ff6c8ac895f975"
+  },
+  {
+    "name": "smapsupport-block-old",
+    "repository": "https://github.com/evanw/node-source-map-support.git",
+    "commit": "888339343236f0912ddc2f635e356e4ed9c0ddf3"
+  },
+  {
+    "name": "genmapping-dup-old",
+    "repository": "https://github.com/jridgewell/sourcemaps.git",
+    "commit": "a969b67424a2e16e3cf8b137d7146d9424bf8534"
+  },
+  {
+    "name": "katex-combine-old",
+    "repository": "https://github.com/KaTeX/KaTeX.git",
+    "commit": "8000fbd4e29cca2c0cb1e88b745af3ed2f436b66"
+  },
+  {
+    "name": "katex-nesting-old",
+    "repository": "https://github.com/KaTeX/KaTeX.git",
+    "commit": "8000fbd4e29cca2c0cb1e88b745af3ed2f436b66"
+  },
+  {
+    "name": "imf-protoarg-old",
+    "repository": "https://github.com/formatjs/formatjs.git",
+    "commit": "f9ce3f8aabd9a452524c29052f47a7f4171cc546"
+  },
+  {
+    "name": "i18next-proto-old",
+    "repository": "https://github.com/i18next/i18next.git",
+    "commit": "a51f84adf3896424b4ad7d97b579579b0dadb6e3"
+  },
+  {
+    "name": "globparent-neg-old",
+    "repository": "https://github.com/gulpjs/glob-parent.git",
+    "commit": "14213ad96719c9035b94613709dea4f1687933a4"
+  },
+  {
+    "name": "isglob-question-old",
+    "repository": "https://github.com/micromatch/is-glob.git",
+    "commit": "627ca7e552c69e8d62d620b4715a2658267b3d17"
+  },
+  {
+    "name": "elliptic-recover-old",
+    "repository": "https://github.com/indutny/elliptic.git",
+    "commit": "9b77436a59cc35eccf4ffb848259c8762a492ee7"
+  },
+  {
+    "name": "elliptic-eddsa-old",
+    "repository": "https://github.com/indutny/elliptic.git",
+    "commit": "9b77436a59cc35eccf4ffb848259c8762a492ee7"
+  },
+  {
+    "name": "jscookie-read-old",
+    "repository": "https://github.com/js-cookie/js-cookie.git",
+    "commit": "d7a10966e3f2cbcbfa96e34e7544d23aab9e3372"
+  },
+  {
+    "name": "ucookie-list-old",
+    "repository": "https://github.com/reactivestack/cookies.git",
+    "commit": "54f246ee61c487792331d42f40f2a34960ba2a5b"
+  },
+  {
+    "name": "bowser-yahoo-old",
+    "repository": "https://github.com/bowser-js/bowser.git",
+    "commit": "688cc78ae165fa1426d0aca438c8d2cfea33e04c"
+  },
+  {
+    "name": "uaparser-ladybird-old",
+    "repository": "https://github.com/faisalman/ua-parser-js.git",
+    "commit": "9330ea0ee5af08e3ed7e27831fa63dc52ac32582"
+  },
+  {
+    "name": "hproxyagent-target-old",
+    "repository": "https://github.com/TooTallNate/proxy-agents.git",
+    "commit": "b7e5f7ccce1a3ac5b339cc4c587974e8989cbc16"
+  },
+  {
+    "name": "pacagent-port-old",
+    "repository": "https://github.com/TooTallNate/proxy-agents.git",
+    "commit": "89dd7b91783ecda6eeee1a4f6f780bfd5c026ca1"
+  },
+  {
+    "name": "fastify-charset-old",
+    "repository": "https://github.com/fastify/fastify.git",
+    "commit": "b6effe0d948fc048c6e24fb98e9c3be5655e73e8"
+  },
+  {
+    "name": "fmw-host-old",
+    "repository": "https://github.com/delvedor/find-my-way.git",
+    "commit": "0458a1e44c025f664fd9c1e08f8f83703c1b1090"
+  },
+  {
+    "name": "prism-markup-old",
+    "repository": "https://github.com/PrismJS/prism.git",
+    "commit": "76dde18a575831c91491895193f56081ac08b0c5"
+  },
+  {
+    "name": "hljs-ini-old",
+    "repository": "https://github.com/highlightjs/highlight.js.git",
+    "commit": "8c9ed72808fb2a58180a0f2a128262a0cb67280b"
+  },
+  {
+    "name": "mysql2-zerodate-old",
+    "repository": "https://github.com/sidorares/node-mysql2.git",
+    "commit": "be78792dd66536256d6eaf40c95cea1a6845d4ff"
+  },
+  {
+    "name": "pgarray-quote-old",
+    "repository": "https://github.com/bendrucker/postgres-array.git",
+    "commit": "3d215dbec63d9f799cfda1438a07b657bb51748b"
+  },
+  {
+    "name": "micromark-comment-old",
+    "repository": "https://github.com/micromark/micromark.git",
+    "commit": "4aec52013e73e8b33d07dc6a55de7a2ff9fcf64e"
+  },
+  {
+    "name": "micromark-cdata-old",
+    "repository": "https://github.com/micromark/micromark.git",
+    "commit": "4aec52013e73e8b33d07dc6a55de7a2ff9fcf64e"
+  },
+  {
+    "name": "dotprop-inherited-old",
+    "repository": "https://github.com/sindresorhus/dot-prop.git",
+    "commit": "d5d11c71a70bfb643a45d22821ed6d284240fce5"
+  },
+  {
+    "name": "flat-numeric-old",
+    "repository": "https://github.com/hughsk/flat.git",
+    "commit": "05ac9ca6c4f612ca5ac30cd3ca8ccc396d97c4bf"
+  },
+  {
+    "name": "hgi-tree-old",
+    "repository": "https://github.com/npm/hosted-git-info.git",
+    "commit": "d4cadbcb6743a605a7e77998f826cc917033507a"
+  },
+  {
+    "name": "npa-scp-old",
+    "repository": "https://github.com/npm/npm-package-arg.git",
+    "commit": "eec1495617fb6addbedc22ad549871e978ea8126"
+  },
+  {
+    "name": "hcsmem-case-old",
+    "repository": "https://github.com/kornelski/http-cache-semantics.git",
+    "commit": "b1d4bd682fbab0252985de45219f4e7497c0067c"
+  },
+  {
+    "name": "lrucache-info-old",
+    "repository": "https://github.com/isaacs/node-lru-cache.git",
+    "commit": "d8a9a5bad057ff29b81ee536f97d195cb2cdd301"
+  },
+  {
+    "name": "hgi-proto-old",
+    "repository": "https://github.com/npm/hosted-git-info.git",
+    "commit": "d4cadbcb6743a605a7e77998f826cc917033507a"
+  },
+  {
+    "name": "o4a-azp-old",
+    "repository": "https://github.com/panva/oauth4webapi.git",
+    "commit": "5b5c5a902dc6615508f3d43ad733807b6cdad7bb"
+  },
+  {
+    "name": "o4a-userinfo-old",
+    "repository": "https://github.com/panva/oauth4webapi.git",
+    "commit": "5b5c5a902dc6615508f3d43ad733807b6cdad7bb"
+  },
+  {
+    "name": "superagent-multipart-old",
+    "repository": "https://github.com/ladjs/superagent.git",
+    "commit": "d26bf6ae1a181a00dc71b756d03e8120b92207c4"
+  },
+  {
+    "name": "superagent-redirect-old",
+    "repository": "https://github.com/ladjs/superagent.git",
+    "commit": "d26bf6ae1a181a00dc71b756d03e8120b92207c4"
+  },
+  {
+    "name": "happydom-rawtext-old",
+    "repository": "https://github.com/capricorn86/happy-dom.git",
+    "commit": "fd163520b74d9fa146be91f7b4e4f46d6cccbe13"
+  },
+  {
+    "name": "happydom-attrflag-old",
+    "repository": "https://github.com/capricorn86/happy-dom.git",
+    "commit": "fd163520b74d9fa146be91f7b4e4f46d6cccbe13"
+  },
+  {
+    "name": "pdf-lib-name-old",
+    "repository": "https://github.com/Hopding/pdf-lib.git",
+    "commit": "4beebbef7a261ed0be089bb1d63a5b6e28cc488a"
+  },
+  {
+    "name": "pdf-lib-cycle-old",
+    "repository": "https://github.com/Hopding/pdf-lib.git",
+    "commit": "4beebbef7a261ed0be089bb1d63a5b6e28cc488a"
+  },
+  {
+    "name": "ldapfilter-escape-old",
+    "repository": "https://github.com/ldapjs/filter.git",
+    "commit": "2f5fd6be88b26278536e18d02c4d6a3a4bb7425b"
+  },
+  {
+    "name": "ldapdn-space-old",
+    "repository": "https://github.com/ldapjs/dn.git",
+    "commit": "7aa09bcadf4c36db6576aa7b8a63d585061d8e4a"
+  },
+  {
+    "name": "bmpjs-header-old",
+    "repository": "https://github.com/shaozilee/bmp-js.git",
+    "commit": "60fa5ad6ac2f0ce0d2d157de187831a82cdb2cd6"
+  },
+  {
+    "name": "omggif-wideframe-old",
+    "repository": "https://github.com/deanm/omggif.git",
+    "commit": "334a0c0b6aa2eb5e63fae64ba7911ee647655ab2"
+  },
+  {
+    "name": "enhancedresolve-null-old",
+    "repository": "https://github.com/webpack/enhanced-resolve.git",
+    "commit": "95690153850bfcc89edcd3cfd597d49a1e15349a"
+  },
+  {
+    "name": "resolveexports-key-old",
+    "repository": "https://github.com/lukeed/resolve.exports.git",
+    "commit": "415bd6ab2fcf05a35df031c19d78bc12b9eb9042"
+  },
+  {
+    "name": "libmime-latin9-old",
+    "repository": "https://github.com/nodemailer/libmime.git",
+    "commit": "a6cd6802fa74faa2a98b08d73ee950c276de6215"
+  },
+  {
+    "name": "mqtt-utf8-old",
+    "repository": "https://github.com/mqttjs/mqtt-packet.git",
+    "commit": "550c2c177409e5d9e667feadb816e1bca67d4c9d"
+  },
+  {
+    "name": "mqtt-will-old",
+    "repository": "https://github.com/mqttjs/mqtt-packet.git",
+    "commit": "550c2c177409e5d9e667feadb816e1bca67d4c9d"
+  },
+  {
+    "name": "xmlcrypto-c14n-old",
+    "repository": "https://github.com/node-saml/xml-crypto.git",
+    "commit": "97ee5e4c9ddfb11362190e80c357d093ea30a47f"
+  },
+  {
+    "name": "xmlcrypto-id-old",
+    "repository": "https://github.com/node-saml/xml-crypto.git",
+    "commit": "97ee5e4c9ddfb11362190e80c357d093ea30a47f"
+  },
+  {
+    "name": "graphql-float-old",
+    "repository": "https://github.com/graphql/graphql-js.git",
+    "commit": "a58e1fb9c38e3483ee7ac9380e11cd1715ebe5e6"
+  },
+  {
+    "name": "graphql-typename-old",
+    "repository": "https://github.com/graphql/graphql-js.git",
+    "commit": "a58e1fb9c38e3483ee7ac9380e11cd1715ebe5e6"
+  },
+  {
+    "name": "graphql-oneof-old",
+    "repository": "https://github.com/graphql/graphql-js.git",
+    "commit": "a58e1fb9c38e3483ee7ac9380e11cd1715ebe5e6"
+  },
+  {
+    "name": "validator-hostregex-old",
+    "repository": "https://github.com/validatorjs/validator.js.git",
+    "commit": "7a8079709cd4cb27b2a1846e6f6508d68c9d928f"
+  },
+  {
+    "name": "qs-straybracket-old",
+    "repository": "https://github.com/ljharb/qs.git",
+    "commit": "4250edaae73315825c221b700f372ec7f086855e"
+  },
+  {
+    "name": "dayjs-earlyyear-old",
+    "repository": "https://github.com/iamkun/dayjs.git",
+    "commit": "4549b8d03307891143e8a50d39fcdab1f16f77cf"
+  },
+  {
+    "name": "dayjs-ordinal-old",
+    "repository": "https://github.com/iamkun/dayjs.git",
+    "commit": "4549b8d03307891143e8a50d39fcdab1f16f77cf"
+  },
+  {
+    "name": "datefns-fraction-old",
+    "repository": "https://github.com/date-fns/date-fns.git",
+    "commit": "cd53d2538cfa318404eff7ade6449b49bf34562e"
+  },
+  {
+    "name": "picomatch-class-old",
+    "repository": "https://github.com/micromatch/picomatch.git",
+    "commit": "6bb40679c218cefba5d4e9662408c5fdf699a8bb"
+  },
+  {
+    "name": "picomatch-extglob-old",
+    "repository": "https://github.com/micromatch/picomatch.git",
+    "commit": "6bb40679c218cefba5d4e9662408c5fdf699a8bb"
+  },
+  {
+    "name": "semver-prerelease-old",
+    "repository": "https://github.com/npm/node-semver.git",
+    "commit": "b37b033b585ad5e575afeccadb426ea41bc6cea4"
+  },
+  {
+    "name": "ssh2-zeropacket-old",
+    "repository": "https://github.com/mscdex/ssh2.git",
+    "commit": "844f1edfc41589737671f96a4f4e76afdf46abd4"
+  },
+  {
+    "name": "ssh2-padding-old",
+    "repository": "https://github.com/mscdex/ssh2.git",
+    "commit": "844f1edfc41589737671f96a4f4e76afdf46abd4"
+  },
+  {
+    "name": "basicftp-split-old",
+    "repository": "https://github.com/patrickjuchli/basic-ftp.git",
+    "commit": "1850100bd6840f159f3cb5ccd8fe9c4861cf7d6a"
+  },
+  {
+    "name": "iarnatoml-overflow-old",
+    "repository": "https://github.com/iarna/iarna-toml.git",
+    "commit": "9b386f8cda2617b76775808576dd83cc575faca6"
+  },
+  {
+    "name": "json5-surrogate-old",
+    "repository": "https://github.com/json5/json5.git",
+    "commit": "c3a75242772a5026a49c4017a16d9b3543b62776"
+  },
+  {
+    "name": "smoltoml-date-old",
+    "repository": "https://github.com/squirrelchat/smol-toml.git",
+    "commit": "69aa050fef018b71799519bb2cbb54f158a0c5f9"
+  },
+  {
+    "name": "negotiator-qvalue-old",
+    "repository": "https://github.com/jshttp/negotiator.git",
+    "commit": "14b0a7b88e7e7bb1cae38681195951bff29ca2fd"
+  },
+  {
+    "name": "onheaders-pairs-old",
+    "repository": "https://github.com/jshttp/on-headers.git",
+    "commit": "4b017af88f5375bbdf3ad2ee732d2c122e4f52b0"
+  },
+  {
+    "name": "proxyaddr-cidr-old",
+    "repository": "https://github.com/jshttp/proxy-addr.git",
+    "commit": "a11ad82545698af5c33e59f3ed0b52eab79bf610"
+  },
+  {
+    "name": "sqlstring-format-old",
+    "repository": "https://github.com/mysqljs/sqlstring.git",
+    "commit": "5aa85a7ae8ee1c1ace84e4b5d099836712f54275"
+  },
+  {
+    "name": "knex-raw-old",
+    "repository": "https://github.com/knex/knex.git",
+    "commit": "e25d54bcb707714a17f5a5744eba5c4246bb4d1d"
+  },
+  {
+    "name": "sequelize-quote-old",
+    "repository": "https://github.com/sequelize/sequelize.git",
+    "commit": "cb7f99ad05de56137672ab95586359ff6ceba004"
+  },
+  {
+    "name": "bignumber-base-old",
+    "repository": "https://github.com/MikeMcl/bignumber.js.git",
+    "commit": "275cd85181041d7b6bebf8ef9b70ee0b1bf056b0"
+  },
+  {
+    "name": "bignumber-zerodp-old",
+    "repository": "https://github.com/MikeMcl/bignumber.js.git",
+    "commit": "275cd85181041d7b6bebf8ef9b70ee0b1bf056b0"
+  },
+  {
+    "name": "fraction-print-old",
+    "repository": "https://github.com/rawify/Fraction.js.git",
+    "commit": "32737c93d0aa669efc51b326e40b07eb1b934afc"
+  },
+  {
+    "name": "colorconvert-hcg-old",
+    "repository": "https://github.com/Qix-/color-convert.git",
+    "commit": "5c106a633b5cd2de554d9c287ad31f9eeca7a271"
+  },
+  {
+    "name": "gifenc-view-old",
+    "repository": "https://github.com/mattdesl/gifenc.git",
+    "commit": "15e2c3e65ed03c977b42fec48de59b05ee9b9f54"
+  },
+  {
+    "name": "fastpng-adam7-old",
+    "repository": "https://github.com/image-js/fast-png.git",
+    "commit": "27478a456c70494ca1a54d3537c355344f8ffef1"
+  },
+  {
+    "name": "jsdiff-name-old",
+    "repository": "https://github.com/kpdecker/jsdiff.git",
+    "commit": "ed13aca03aa25735fafc0645d1185e7a1c68fd8c"
+  },
+  {
+    "name": "dmp-surrogate-old",
+    "repository": "https://github.com/JackuB/diff-match-patch.git",
+    "commit": "b51e1044a688503d3c299a7b14a6eaf9d59c75d3"
+  },
+  {
+    "name": "fuse-inverse-old",
+    "repository": "https://github.com/krisk/Fuse.git",
+    "commit": "45bac9fe2e71fe8c680c861a35a8b226c4ae6d5a"
+  },
+  {
+    "name": "cryptojs-base64-old",
+    "repository": "https://github.com/brix/crypto-js.git",
+    "commit": "808f499ec789fcd68416328a40b8735a5c962116"
+  },
+  {
+    "name": "cryptojs-pkcs7-old",
+    "repository": "https://github.com/brix/crypto-js.git",
+    "commit": "808f499ec789fcd68416328a40b8735a5c962116"
+  },
+  {
+    "name": "bcryptjs-legacy-old",
+    "repository": "https://github.com/dcodeIO/bcrypt.js.git",
+    "commit": "1211e9a2213e0b3ee232a204b3ce899beebce31a"
+  },
+  {
+    "name": "passportjwt-claims-old",
+    "repository": "https://github.com/mikenicholson/passport-jwt.git",
+    "commit": "fed94fa005c5b2dcb7e6d5d5372e3b20cae898f1"
+  },
+  {
+    "name": "passportlocal-query-old",
+    "repository": "https://github.com/jaredhanson/passport-local.git",
+    "commit": "33d420ba5f54939c85adc5e4b61009db6467a900"
+  },
+  {
+    "name": "passportbearer-scope-old",
+    "repository": "https://github.com/jaredhanson/passport-http-bearer.git",
+    "commit": "de23005b479b172f63ab58d312136d33dedf964b"
+  },
+  {
+    "name": "urlparse-percent-old",
+    "repository": "https://github.com/unshiftio/url-parse.git",
+    "commit": "8cd4c6c6435c1ea32243ec20c9cfe535251ec524"
+  },
+  {
+    "name": "urljoin-question-old",
+    "repository": "https://github.com/jfromaniello/url-join.git",
+    "commit": "c61851f0461babb322a035442b6e2b95dee56fad"
+  },
+  {
+    "name": "pathregexp-match-old",
+    "repository": "https://github.com/pillarjs/path-to-regexp.git",
+    "commit": "fa86f5718a587553ac87bf293ef553fc41b8c7c5"
+  },
+  {
+    "name": "nunjucks-urlize-old",
+    "repository": "https://github.com/mozilla/nunjucks.git",
+    "commit": "86a77f49da4779d55414d8337e1a4d7ec7582da5"
+  },
+  {
+    "name": "nunjucks-loader-old",
+    "repository": "https://github.com/mozilla/nunjucks.git",
+    "commit": "86a77f49da4779d55414d8337e1a4d7ec7582da5"
+  },
+  {
+    "name": "rxjs-merge-zero-old",
+    "repository": "https://github.com/ReactiveX/rxjs.git",
+    "commit": "e5351d02e225e275ac0e497c7b66eaa5f0c88791"
+  },
+  {
+    "name": "rxjs-buffer-zero-old",
+    "repository": "https://github.com/ReactiveX/rxjs.git",
+    "commit": "e5351d02e225e275ac0e497c7b66eaa5f0c88791"
+  },
+  {
+    "name": "redux-observable-old",
+    "repository": "https://github.com/reduxjs/redux.git",
+    "commit": "50b010210df25c470386f7e39a9389a4a77b3842"
+  },
+  {
+    "name": "moment-offset-old",
+    "repository": "https://github.com/moment/moment.git",
+    "commit": "15b45d48a176312e8f34143c5a800090abf4787f"
+  },
+  {
+    "name": "luxon-hour12-old",
+    "repository": "https://github.com/moment/luxon.git",
+    "commit": "4262a38ded7762e22608a9feb9f117b40d338ced"
   }
 ]

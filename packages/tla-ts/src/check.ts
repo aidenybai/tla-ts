@@ -151,12 +151,9 @@ import type { PreparedModule } from "./tlc/order";
 import type { SuccessorLaunch, SuccessorWorkers } from "./successor-workers";
 import type { PlainRecord } from "./plain-module";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
-import {
-  enumerateTypedFilter,
-  holdsTypedAssumption,
-  runTypedSearch,
-  type TypedResult,
-} from "./typed-tier";
+import type { TypedResult } from "./typed-tier";
+
+type TypedTierModule = typeof import("./typed-tier");
 import {
   createCanonicalizer,
   createModelValue,
@@ -503,25 +500,44 @@ export const checkSequentially = (
   clock: Clock,
   sequential: SequentialCheck = {},
 ): CheckResult | Promise<CheckResult> => {
-  const dumpWriter =
-    options.dump && createStateWriter(options.dump, options.writeFile, options.version);
-  const stateWriter = options.stateGraph
-    ? createGraphWriter(options.stateGraph, dumpWriter)
-    : dumpWriter;
-  const livenessDump = options.dump?.dot
-    ? createLivenessDump(options.dump, options.writeFile, options.version)
-    : undefined;
-  const launched: LaunchedWorkers = {};
-  try {
-    return searchStates(options, launched, stateWriter, livenessDump, sequential, startedAt, clock);
-  } catch (error) {
-    throw isStackOverflow(error) ? createStackOverflowError() : error;
-  } finally {
-    // Deviation from TLC: it returns without closing the writers after a failed assumption or initial state, which loses what they buffered.
-    livenessDump?.close();
-    stateWriter?.close();
-    launched.workers?.stop();
+  const run = (typedTier: TypedTierModule | undefined) => {
+    const dumpWriter =
+      options.dump && createStateWriter(options.dump, options.writeFile, options.version);
+    const stateWriter = options.stateGraph
+      ? createGraphWriter(options.stateGraph, dumpWriter)
+      : dumpWriter;
+    const livenessDump = options.dump?.dot
+      ? createLivenessDump(options.dump, options.writeFile, options.version)
+      : undefined;
+    const launched: LaunchedWorkers = {};
+    try {
+      return searchStates(
+        options,
+        launched,
+        stateWriter,
+        livenessDump,
+        sequential,
+        startedAt,
+        clock,
+        typedTier,
+      );
+    } catch (error) {
+      throw isStackOverflow(error) ? createStackOverflowError() : error;
+    } finally {
+      // Deviation from TLC: it returns without closing the writers after a failed assumption or initial state, which loses what they buffered.
+      livenessDump?.close();
+      stateWriter?.close();
+      launched.workers?.stop();
+    }
+  };
+  if (
+    options.preparedModules === undefined &&
+    options.maxSetSize === undefined &&
+    !sequential.isTypedTierSkipped
+  ) {
+    return import("./typed-tier").then(run);
   }
+  return run(undefined);
 };
 
 export const PERIODIC_START = 3000;
@@ -554,6 +570,7 @@ const searchStates = (
   sequential: SequentialCheck,
   startedAt: number,
   clock: Clock,
+  typedTier: TypedTierModule | undefined,
 ): CheckResult | Promise<CheckResult> => {
   const config =
     typeof options.config === "string"
@@ -641,8 +658,8 @@ const searchStates = (
     specification,
     config,
     options.onProgress,
-    isTierBounded && options.coverage === undefined
-      ? (filter) => enumerateTypedFilter(specification.environment, filter)
+    typedTier !== undefined && isTierBounded && options.coverage === undefined
+      ? (filter) => typedTier.enumerateTypedFilter(specification.environment, filter)
       : undefined,
   );
   output.captureMessages(specification.environment.runtime, options.errorCodes);
@@ -757,7 +774,10 @@ const searchStates = (
     findAssumptionViolation(
       specification.assumptions,
       environment,
-      (expression) => isTierBounded && holdsTypedAssumption(environment, expression),
+      (expression) =>
+        typedTier !== undefined &&
+        isTierBounded &&
+        typedTier.holdsTypedAssumption(environment, expression),
     );
   const hasPostconditions =
     config.postconditions.length > 0 ||
@@ -1899,7 +1919,7 @@ const searchStates = (
       : undefined;
   const typedSearch =
     typedChecks &&
-    runTypedSearch(environment, {
+    typedTier?.runTypedSearch(environment, {
       ...typedChecks,
       actions: isStepTaken ? nextActions : undefined,
       isDeadlockChecked: config.checkDeadlock,
