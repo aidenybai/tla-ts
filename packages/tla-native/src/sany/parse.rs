@@ -28,7 +28,7 @@ fn compare_locations(left: &Location, right: &Location) -> Ordering {
     }
 }
 
-type Instances<'a> = Vec<&'a Instance<'static>>;
+pub type Instances<'a> = Vec<&'a Instance<'static>>;
 
 pub fn for_each_child<'a>(expression: &'a Expression<'static>, visit: &mut dyn FnMut(&'a Expression<'static>)) {
     match &expression.kind {
@@ -335,9 +335,8 @@ fn add_imports(
     }
 }
 
-fn visit_dependencies<'a>(dependencies: &mut Dependencies, current: &'a Module<'static>, context: ModuleContext<'a>) {
-    let is_external = |name: &str| get_context_module(&context, name).is_none();
-    add_imports(dependencies, false, current.extends.iter().copied().filter(|name| is_external(name)), current.name);
+// ParseUnit.java:607 and 660: getInstances collects the INSTANCEs of every body unit but the inner modules.
+pub fn get_module_instances<'a>(current: &'a Module<'static>) -> Instances<'a> {
     let mut instances = Instances::new();
     for unit in &current.units {
         match unit {
@@ -353,6 +352,13 @@ fn visit_dependencies<'a>(dependencies: &mut Dependencies, current: &'a Module<'
             _ => {}
         }
     }
+    instances
+}
+
+fn visit_dependencies<'a>(dependencies: &mut Dependencies, current: &'a Module<'static>, context: ModuleContext<'a>) {
+    let is_external = |name: &str| get_context_module(&context, name).is_none();
+    add_imports(dependencies, false, current.extends.iter().copied().filter(|name| is_external(name)), current.name);
+    let instances = get_module_instances(current);
     let instancees: Vec<&'static str> = instances
         .iter()
         .filter(|instance| is_external(instance.module) && !is_internal_instance(current, instance))
@@ -510,7 +516,7 @@ impl SpecificationParser<'_> {
         let names: Vec<&'static str> =
             dependencies.extendees.iter().chain(&dependencies.instancees).copied().collect();
         for dependency in names {
-            let text = (self.load_module)(dependency);
+            let text = if self.sources.contains_key(dependency) { None } else { (self.load_module)(dependency) };
             self.calculate_dependencies(dependency, text, Some(name))?;
         }
         self.path.pop();

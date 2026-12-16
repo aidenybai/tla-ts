@@ -11,6 +11,7 @@ use super::compile::{
     Level, Node, NodeKind, Pattern, StateCache, Substitution, Taint,
 };
 use super::errors::{eval_exception, evaluation_error, tlc_error, unsupported, value_error, CheckError, CheckErrorKind, CheckResult, Frame};
+use super::failure::get_eval_exception_code;
 use super::fingerprint::set_fingerprint_polynomial;
 use super::format_location;
 use super::fx_hash::FxHashMap;
@@ -250,6 +251,7 @@ const ND_JSON_SERIALIZE_SIGNATURE: &str =
     "public static synchronized tlc2.value.impl.BoolValue tlc2.module.Json.ndSerialize(tlc2.value.impl.StringValue,tlc2.value.impl.Value) throws java.io.IOException";
 const TLC_FINGERPRINT_SIGNATURE: &str = "public static synchronized tlc2.value.impl.IntValue tlc2.module.TLCExt.tlcFingerprint(tlc2.value.impl.Value)";
 const TEXT_SERIALIZE_SIGNATURE: &str = "public static synchronized tlc2.value.impl.Value tlc2.module.Json.textSerialize(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel)";
+const TLC_GET_SIGNATURE: &str = "public static tlc2.value.impl.Value tlc2.module.TLCGetSet.TLCGetEval(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel)";
 
 const CHECKER_KEYS: [&str; 8] = ["diameter", "generated", "distinct", "queue", "stats", "config", "all", "all:named"];
 
@@ -278,7 +280,7 @@ pub struct Evaluator {
     pub is_tracing: Cell<bool>,
     pub is_untraced: Cell<bool>,
     pub printer: Rc<MessagePrinter>,
-    ordered: &'static HashMap<&'static str, OrderedModule>,
+    pub(super) ordered: &'static HashMap<&'static str, OrderedModule>,
     stack_limit: usize,
     is_integers_loaded: bool,
     module_names: Vec<&'static str>,
@@ -323,8 +325,17 @@ fn get_select_seq_error(error: CheckError) -> CheckError {
     }
 }
 
+// MethodValue.java:155-157: a MethodValue override rethrows an EvalException unwrapped.
 #[cold]
 pub(super) fn get_java_error(signature: &str, error: CheckError) -> CheckError {
+    if error.is_eval_exception || get_eval_exception_code(&error).is_some() {
+        return error;
+    }
+    get_evaluating_java_error(signature, error)
+}
+
+// EvaluatingValue.java:92-93: an override that takes the Tool wraps every error.
+fn get_evaluating_java_error(signature: &str, error: CheckError) -> CheckError {
     if error.kind != CheckErrorKind::Evaluation {
         return error;
     }
@@ -406,7 +417,9 @@ struct SetOrder {
 
 // TLC keeps a set enumeration or set map as a SetEnumValue that it normalizes only when an operation needs it.
 fn create_literal_set(values: Vec<Value>, has_unnormalized: &Cell<bool>) -> CheckResult<Value> {
-    let has_lazy = values.iter().any(|value| matches!(value, Value::Lazy(_)) && get_unnormalized(value).is_none());
+    let has_lazy = values.iter().any(|value| {
+        matches!(value, Value::Lazy(lazy) if !matches!(lazy.kind, LazyKind::Unnormalized(..) | LazyKind::Infinite(InfiniteSet::Nat | InfiniteSet::Int | InfiniteSet::String)))
+    });
     let is_comparable = values.len() < 2
         || values.iter().all(|value| matches!(value, Value::Int(_)))
         || values.iter().all(|value| matches!(value, Value::Str(_)))
@@ -1168,10 +1181,11 @@ impl Evaluator {
             let Some(range) = node.location.range else {
                 return Err(unsupported("a call stack frame without a source range"));
             };
-            let tokens = &self.ordered[module].tokens;
+            let ordered = &self.ordered[module];
+            let tokens = &ordered.tokens;
             let start = &tokens[range.start as usize];
             let end = end.unwrap_or_else(|| Point { line: tokens[range.end as usize].line, column: tokens[range.end as usize].end_column });
-            let line = format!("Line {}, column {} to line {}, column {} in {module}", start.line, start.column, end.line, end.column);
+            let line = format!("Line {}, column {} to line {}, column {} in {}", start.line, start.column, end.line, end.column, ordered.file);
             if line != previous {
                 lines.push(format!("{}. {line}\n", lines.len()));
                 previous = line;
@@ -1514,7 +1528,8 @@ impl Evaluator {
             (Err(error), _) => return error,
             (_, None) => return unsupported("an expression without a source range"),
         };
-        let tokens = &self.ordered[module].tokens;
+        let ordered = &self.ordered[module];
+        let tokens = &ordered.tokens;
         let start = &tokens[range.start as usize];
         if start.line == node.location.line && start.column == node.location.column {
             let form = if is_and { "a formula in a conjunction" } else { "a formula in a disjunction" };
@@ -1525,14 +1540,15 @@ impl Evaluator {
             Point { line: token.line, column: token.end_column }
         });
         evaluation_error(format!(
-            "Attempted to evaluate an expression of form P {} Q when {} was\n{}.\nline {}, col {} to line {}, col {} of module {module}",
+            "Attempted to evaluate an expression of form P {} Q when {} was\n{}.\nline {}, col {} to line {}, col {} of module {}",
             if is_and { "/\\" } else { "\\/" },
             if index == 0 { "P" } else { "Q" },
             get_kind_string(value),
             start.line,
             start.column,
             end.line,
-            end.column
+            end.column,
+            ordered.file
         ))
     }
 
@@ -1920,8 +1936,12 @@ impl Evaluator {
             return self.construct_unary_function(&bounds[0], &set, body, is_recursive, false, env, state);
         }
         let set_values = self.evaluate_bound_sets(bounds, env, state)?;
-        let is_lazy = set_values.iter().any(|set| matches!(set, Value::Lazy(_)));
+        // Tool.java:2366 converts a function eagerly only when every domain is Reducible, and an unnormalized SetEnumValue is.
+        let is_lazy = set_values.iter().any(|set| matches!(set, Value::Lazy(_)) && get_unnormalized(set).is_none());
         let is_lambda = is_recursive || self.is_keeping_lazy.get() || is_lazy;
+        if is_lambda && set_values.iter().any(|set| get_unnormalized(set).is_some()) {
+            return Err(unsupported("TLC's lazy function over a set it cannot normalize"));
+        }
         let mut keys = vec![];
         let mut values = vec![];
         self.evaluate_deferred(is_lambda, || {
@@ -2947,7 +2967,8 @@ impl Evaluator {
             }
             Builtin::TlcGet => {
                 self.record_effect()?;
-                match self.evaluate(&args[0], env, state)? {
+                // TLCGetSet.java:163 evaluates the argument inside the EvaluatingValue, which wraps its error.
+                match self.evaluate(&args[0], env, state).map_err(|error| get_evaluating_java_error(TLC_GET_SIGNATURE, error))? {
                     Value::Int(key) if key >= 0 && self.is_startup.get() => Err(evaluation_error(format!("TLCGet({key}) was undefined."))),
                     Value::Str(key) if self.is_startup.get() && CHECKER_KEYS.contains(&&*key.text) => {
                         Err(evaluation_error(format!("TLCGet({}) was undefined.", key.text)))
@@ -3029,7 +3050,7 @@ impl Evaluator {
                     Value::Str(_) => {}
                     _ => return Err(unsupported("TLC's cast error for an IOUtils Serialize format that is not a string")),
                 }
-                self.evaluate(&args[1], env, state).map_err(|error| get_java_error(TEXT_SERIALIZE_SIGNATURE, error))
+                self.evaluate(&args[1], env, state).map_err(|error| get_evaluating_java_error(TEXT_SERIALIZE_SIGNATURE, error))
             }
             Builtin::JsonDeserialize | Builtin::NdJsonDeserialize => {
                 let path = self.evaluate(&args[0], env, state)?;

@@ -609,6 +609,9 @@ impl Checker<'_> {
     }
 
     fn get_action_label(&self, action: &SpecAction) -> CheckResult<String> {
+        if action.is_instanced {
+            return Err(unsupported("TLC's name and location of an action through an INSTANCE"));
+        }
         let parameters = if action.parameters.is_empty() {
             String::new()
         } else {
@@ -1305,7 +1308,7 @@ pub(super) fn format_location(ordered: &HashMap<&'static str, OrderedModule>, lo
     let tokens = &ordered[module].tokens;
     let start = &tokens[range.start as usize];
     let end = &tokens[range.end as usize];
-    Ok(format!("line {}, col {} to line {}, col {} of module {}", start.line, start.column, end.line, end.end_column, module))
+    Ok(format!("line {}, col {} to line {}, col {} of module {}", start.line, start.column, end.line, end.end_column, ordered[module].file))
 }
 
 fn is_same_values(left: &[Value], right: &[Value]) -> CheckResult<bool> {
@@ -1404,7 +1407,10 @@ fn get_properties(
                 }
                 if converter.get_level(inner, &item.env) <= Level::State {
                     let invariant_name = match (&strip_hoisted(inner).kind, get_identifier_text(ordered, inner, item.module)) {
-                        (NodeKind::Definition(id), _) => evaluator.definitions[*id].name.to_string(),
+                        (NodeKind::Definition(id), _) => match get_written_call_name(ordered, inner, item.module) {
+                            Ok(written_name) if written_name.contains('!') => written_name,
+                            _ => evaluator.definitions[*id].name.to_string(),
+                        },
                         (_, Some(identifier)) => identifier.to_string(),
                         _ => part_name,
                     };
@@ -1429,8 +1435,9 @@ fn get_properties(
 
 pub(super) fn get_written_call_name(ordered: &HashMap<&'static str, OrderedModule>, node: &Node, module: &str) -> CheckResult<String> {
     let range = node.location.range.ok_or_else(|| unsupported("an expression without a source range"))?;
+    let unit = ordered.get(module).ok_or_else(|| unsupported("an expression without a module"))?;
     let mut name = String::new();
-    for token in &ordered[module].tokens[range.start as usize..=range.end as usize] {
+    for token in &unit.tokens[range.start as usize..=range.end as usize] {
         match token.kind {
             TokenKind::Identifier => name.push_str(token.text),
             _ if token.text == "!" => name.push('!'),
@@ -1633,6 +1640,7 @@ fn check(arguments: Arguments, printer: &Rc<MessagePrinter>, start_time: Instant
     }
     let mut modules: HashMap<&'static str, Module<'static>> = HashMap::new();
     let mut unit_tokens = vec![];
+    let mut inner_modules = vec![];
     for source in sources {
         let name: &'static str = source.module.name;
         let is_product_read =
@@ -1644,11 +1652,27 @@ fn check(arguments: Arguments, printer: &Rc<MessagePrinter>, start_time: Instant
             (source.module, source.tokens)
         };
         unit_tokens.push((name, get_unit_tokens(&tokens)));
+        let is_parameterized = |outer: &Module<'static>| !outer.constants.is_empty() || !outer.variables.is_empty();
+        let mut pending: Vec<(&Module<'static>, bool)> = module.modules.iter().map(|inner| (inner, name != root_name && is_parameterized(&module))).collect();
+        while let Some((inner, is_inside_parameters)) = pending.pop() {
+            if get_standard_module(inner.name).is_some() {
+                return Err(unsupported("an inner module named like a standard module"));
+            }
+            if is_inside_parameters {
+                return Err(unsupported("an inner module inside a module that declares constants or variables other than the root"));
+            }
+            pending.extend(inner.modules.iter().map(|nested| (nested, is_parameterized(inner))));
+            inner_modules.push((inner.clone(), name));
+        }
         modules.insert(name, module);
+    }
+    let inner_files: Vec<(&'static str, &'static str)> = inner_modules.iter().map(|(inner, file)| (inner.name, *file)).collect();
+    for (inner, _) in inner_modules {
+        modules.entry(inner.name).or_insert(inner);
     }
     let modules: &'static HashMap<&'static str, Module<'static>> = Box::leak(Box::new(modules));
     let ordered: &'static HashMap<&'static str, OrderedModule> = Box::leak(Box::new(
-        unit_tokens.into_iter().map(|(name, tokens)| (name, OrderedModule { tokens, module: &modules[name] })).collect(),
+        unit_tokens.into_iter().map(|(name, tokens)| (name, OrderedModule { tokens, module: &modules[name], file: name })).collect(),
     ));
     if !arguments.is_deadlock_checked {
         config.check_deadlock = false;
@@ -1656,7 +1680,23 @@ fn check(arguments: Arguments, printer: &Rc<MessagePrinter>, start_time: Instant
     if config.symmetry.is_some() && config.view.is_some() {
         return Err(unsupported("SYMMETRY together with VIEW"));
     }
-    let order = TlcOrder::new(ordered, root_name);
+    let order = TlcOrder::new(ordered, root_name)?;
+    let is_scoped_to_inner = |module: &Option<String>| module.as_deref().is_some_and(|name| inner_files.iter().any(|(inner, _)| *inner == name));
+    if config.constants.iter().any(|constant| is_scoped_to_inner(&constant.module))
+        || config.substitutions.iter().any(|substitution| is_scoped_to_inner(&substitution.module))
+    {
+        return Err(unsupported("a configuration entry scoped to an inner module"));
+    }
+    let ordered: &'static HashMap<&'static str, OrderedModule> = if inner_files.is_empty() {
+        ordered
+    } else {
+        let mut located: HashMap<&'static str, OrderedModule> =
+            ordered.iter().map(|(name, unit)| (*name, OrderedModule { tokens: unit.tokens.clone(), module: unit.module, file: name })).collect();
+        for (inner, file) in &inner_files {
+            located.insert(inner, OrderedModule { tokens: ordered[file].tokens.clone(), module: &modules[inner], file });
+        }
+        Box::leak(Box::new(located))
+    };
     let string_order = order.get_string_order(&config, root_extendees)?;
     let variables: Vec<&'static str> = order.get_declaration_order(SymbolKind::Variable);
     let interner = Interner::new(string_order);
@@ -1882,7 +1922,11 @@ fn check(arguments: Arguments, printer: &Rc<MessagePrinter>, start_time: Instant
     let mut actions = vec![];
     match specification.next {
         Some(NextRelation::Definition(id)) => evaluator.get_definition_actions(id, &mut actions)?,
-        Some(NextRelation::Expression(node, module)) => evaluator.get_next_actions(node, &None, module, &mut actions)?,
+        Some(NextRelation::Expression(node, module, is_substituted)) => {
+            evaluator.get_next_actions(node, &None, module, &mut actions)?;
+            // SpecProcessor.java:1263 wraps a next-state relation found through an INSTANCE in Specs.addSubsts's SubstInNode.
+            actions.iter_mut().for_each(|action| action.is_instanced |= is_substituted);
+        }
         None => {}
     }
     let converter = LiveConverter::new(&evaluator);
@@ -2208,6 +2252,9 @@ fn check(arguments: Arguments, printer: &Rc<MessagePrinter>, start_time: Instant
                 checker.evaluator.variables.iter().zip(values).filter(|(_name, value)| value.is_none()).map(|(name, _value)| *name).collect();
             unassigned.sort_unstable();
             let verb = if unassigned.len() > 1 { "s are" } else { " is" };
+            if checker.actions.iter().any(|action| action.is_instanced) {
+                return Err(unsupported("TLC's count of the actions of an INSTANCE"));
+            }
             let message = if checker.actions.len() == 1 {
                 format!("Successor state is not completely specified by the next-state action. The following variable{verb} not defined: {}.\n", unassigned.join(", "))
             } else {
@@ -2674,7 +2721,7 @@ fn compile_assumptions(
 
 enum NextRelation {
     Definition(DefinitionId),
-    Expression(&'static Node, &'static str),
+    Expression(&'static Node, &'static str, bool),
 }
 
 enum InitPredicate {
@@ -2782,21 +2829,21 @@ fn get_specification(
             _ => None,
         };
         let mut conjuncts = vec![];
-        expand_conjuncts(compiler, body, module, tag, false, &mut conjuncts);
+        expand_conjuncts(compiler, body, module, tag, false, false, &mut conjuncts);
         let mut init = vec![];
         let mut next = None;
         let mut temporals = vec![];
         let mut subscript_warnings = vec![];
         let mut is_untagged_found = false;
         let mut constant_conjuncts = vec![];
-        for SpecConjunct { node: conjunct, module: conjunct_module, is_tagged } in conjuncts {
+        for SpecConjunct { node: conjunct, module: conjunct_module, is_tagged, is_substituted } in conjuncts {
             if let NodeKind::Always(inner) = &conjunct.kind {
                 if let NodeKind::Action { is_angle: false, action, subscript } = &inner.kind {
                     subscript_warnings.extend(get_subscript_warnings(compiler, subscript, variables)?);
                     if next.is_some() {
                         return Err(unsupported("more than one [][Next]_v"));
                     }
-                    next = Some(NextRelation::Expression(action, conjunct_module));
+                    next = Some(NextRelation::Expression(action, conjunct_module, is_substituted));
                     continue;
                 }
             }
@@ -2864,6 +2911,7 @@ struct SpecConjunct {
     node: &'static Node,
     module: &'static str,
     is_tagged: bool,
+    is_substituted: bool,
 }
 
 fn expand_conjuncts(
@@ -2872,23 +2920,25 @@ fn expand_conjuncts(
     module: &'static str,
     tag: Option<DefinitionId>,
     is_tagged: bool,
+    is_substituted: bool,
     conjuncts: &mut Vec<SpecConjunct>,
 ) {
     match &node.kind {
-        NodeKind::StateHoisted { node: inner, .. } => expand_conjuncts(compiler, inner, module, tag, is_tagged, conjuncts),
+        NodeKind::StateHoisted { node: inner, .. } => expand_conjuncts(compiler, inner, module, tag, is_tagged, is_substituted, conjuncts),
         NodeKind::Junction { is_and: true, operands, .. } => {
             for operand in operands.iter() {
-                expand_conjuncts(compiler, operand, module, tag, is_tagged, conjuncts);
+                expand_conjuncts(compiler, operand, module, tag, is_tagged, is_substituted, conjuncts);
             }
         }
         NodeKind::Definition(id) if node.level != Level::Constant && !compiler.is_function_definition(*id) => {
             let (body, definition_module, _) = compiler.get_definition_slot(*id);
+            let is_substituted = is_substituted || compiler.is_substituted_definition(*id);
             if node.level == Level::State {
-                conjuncts.push(SpecConjunct { node: body, module: definition_module, is_tagged });
+                conjuncts.push(SpecConjunct { node: body, module: definition_module, is_tagged, is_substituted });
                 return;
             }
-            expand_conjuncts(compiler, body, definition_module, tag, is_tagged || tag == Some(*id), conjuncts);
+            expand_conjuncts(compiler, body, definition_module, tag, is_tagged || tag == Some(*id), is_substituted, conjuncts);
         }
-        _ => conjuncts.push(SpecConjunct { node, module, is_tagged }),
+        _ => conjuncts.push(SpecConjunct { node, module, is_tagged, is_substituted }),
     }
 }

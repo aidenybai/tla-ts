@@ -2,6 +2,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use crate::ast::{Location, Module, ModuleUnit};
+use crate::sany::parse::get_module_instances;
 use crate::lexer::{Token, TokenKind};
 
 use super::config::{ConfigValue, ModelConfig};
@@ -13,6 +14,8 @@ use super::jar_data::{SANY_BUILTINS, SANY_NODE_NAMES, SANY_OPERATOR_SYNONYMS, TL
 pub struct OrderedModule {
     pub tokens: Vec<Token<'static>>,
     pub module: &'static Module<'static>,
+    // TLAplusParser.java:1602: every node of a file carries the name of the file's first module.
+    pub file: &'static str,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -157,38 +160,6 @@ fn get_declarations(tokens: &[Token<'static>], start: usize) -> Vec<&'static str
     }
 }
 
-struct ModuleReferences {
-    extends: Vec<&'static str>,
-    instances: Vec<&'static str>,
-    all_extends: FxHashSet<&'static str>,
-}
-
-fn get_module_references(tokens: &[Token<'static>]) -> CheckResult<ModuleReferences> {
-    let mut references = ModuleReferences { extends: vec![], instances: vec![], all_extends: FxHashSet::default() };
-    for index in 1..tokens.len() {
-        let kind = tokens[index].kind;
-        let text = get_text(tokens, index).unwrap_or("");
-        if kind == TokenKind::ModuleEnd {
-            return Ok(references);
-        }
-        if kind == TokenKind::Separator && get_text(tokens, index + 1) == Some("MODULE") {
-            return Err(unsupported("TLC's order of a module that holds inner modules"));
-        }
-        if get_text(tokens, index - 1) == Some(".") {
-            continue;
-        }
-        if text == "EXTENDS" && index >= 3 && get_text(tokens, index - 3) == Some("MODULE") {
-            for name in get_declarations(tokens, index + 1) {
-                references.all_extends.insert(name);
-                references.extends.push(name);
-            }
-        } else if text == "INSTANCE" && get_kind(tokens, index + 1) == Some(TokenKind::Identifier) {
-            references.instances.push(get_text(tokens, index + 1).unwrap_or(""));
-        }
-    }
-    Ok(references)
-}
-
 fn is_adjacent(tokens: &[Token<'static>], left: usize, right: usize) -> bool {
     right < tokens.len()
         && tokens[right].line == tokens[left].line
@@ -253,14 +224,320 @@ fn intern_config_value(value: &ConfigValue, intern: &mut dyn FnMut(Cow<'static, 
     }
 }
 
+struct ModulePointer {
+    name: &'static str,
+    unit: &'static str,
+    module: &'static Module<'static>,
+    outer: Option<usize>,
+    inner: Vec<usize>,
+    extends: Vec<&'static str>,
+    instances: Vec<&'static str>,
+    context: Vec<(&'static str, usize)>,
+}
+
+struct ParseUnit {
+    root: usize,
+    extendees: Vec<&'static str>,
+    instancees: Vec<&'static str>,
+}
+
+// SpecObj.java:888-994 and ParseUnit.java:377-666: SANY loads modules in the order it resolves each module's EXTENDS and INSTANCE names, inner modules included.
+struct SpecObj {
+    pointers: Vec<ModulePointer>,
+    units: FxHashMap<&'static str, ParseUnit>,
+}
+
+impl SpecObj {
+    fn resolve(&self, pointer: usize, name: &str) -> Option<usize> {
+        self.pointers[pointer].context.iter().find(|entry| entry.0 == name).map(|entry| entry.1)
+    }
+
+    fn bind_if_not_bound(&mut self, pointer: usize, name: &'static str, target: usize) {
+        if self.resolve(pointer, name).is_none() {
+            self.pointers[pointer].context.push((name, target));
+        }
+    }
+
+    fn create_parse_unit(&mut self, name: &'static str, module: &'static Module<'static>, extra_extends: &[&'static str]) -> CheckResult<usize> {
+        let root = self.determine_module_relationships(name, module, None, extra_extends)?;
+        self.units.insert(name, ParseUnit { root, extendees: vec![], instancees: vec![] });
+        Ok(root)
+    }
+
+    fn determine_module_relationships(
+        &mut self,
+        unit: &'static str,
+        module: &'static Module<'static>,
+        outer: Option<usize>,
+        extra_extends: &[&'static str],
+    ) -> CheckResult<usize> {
+        let index = self.pointers.len();
+        let mut extends = module.extends.clone();
+        extends.extend_from_slice(extra_extends);
+        self.pointers.push(ModulePointer { name: module.name, unit, module, outer, inner: vec![], extends, instances: vec![], context: vec![] });
+        if let Some(outer) = outer {
+            self.pointers[outer].inner.push(index);
+        }
+        self.calculate_context_within_parse_unit(index)?;
+        for body_unit in &module.units {
+            if let ModuleUnit::Module(inner) = body_unit {
+                self.determine_module_relationships(unit, &module.modules[*inner], Some(index), &[])?;
+            }
+        }
+        self.pointers[index].instances = get_module_instances(module).iter().map(|instance| instance.module).collect();
+        Ok(index)
+    }
+
+    fn calculate_context_within_parse_unit(&mut self, current: usize) -> CheckResult<()> {
+        let mut ancestor = current;
+        while let Some(outer) = self.pointers[ancestor].outer {
+            for (name, target) in self.pointers[outer].context.clone() {
+                self.bind_if_not_bound(current, name, target);
+            }
+            let peers = self.pointers[outer].inner.clone();
+            for peer in &peers[..peers.len() - 1] {
+                self.bind_if_not_bound(current, self.pointers[*peer].name, *peer);
+            }
+            ancestor = outer;
+        }
+        self.handle_extensions(current, current, &mut vec![])
+    }
+
+    fn handle_extensions(&mut self, current: usize, other: usize, path: &mut Vec<usize>) -> CheckResult<()> {
+        path.push(other);
+        for name in self.pointers[other].extends.clone() {
+            let Some(resolvant) = self.resolve(current, name) else {
+                continue;
+            };
+            for inner in self.pointers[resolvant].inner.clone() {
+                self.bind_if_not_bound(current, self.pointers[inner].name, inner);
+                if path.contains(&resolvant) {
+                    return Err(unsupported("SANY's StackOverflowError for inner modules that extend each other"));
+                }
+                self.handle_extensions(current, resolvant, path)?;
+            }
+        }
+        path.pop();
+        Ok(())
+    }
+
+    fn load_spec(
+        &mut self,
+        modules: &HashMap<&'static str, OrderedModule>,
+        root: &'static str,
+        root_extendees: &[&'static str],
+        on_parse: &mut dyn FnMut(&'static str),
+    ) -> CheckResult<()> {
+        let root_module = self.create_parse_unit(root, modules[root].module, root_extendees)?;
+        let mut is_instantiation_found = false;
+        loop {
+            let mut next = self.find_next_unresolved_extension(root_module, &mut vec![]);
+            let is_extension_found = next.is_some();
+            if !is_extension_found {
+                next = self.find_next_unresolved_instantiation(root_module, &mut vec![]);
+                is_instantiation_found = next.is_some();
+            }
+            let Some((name, extender)) = next else {
+                return Ok(());
+            };
+            if !self.units.contains_key(name) {
+                let Some(loaded) = modules.get(name) else {
+                    return Err(unsupported(&format!("TLC's error for the missing module {name}")));
+                };
+                on_parse(name);
+                self.create_parse_unit(name, loaded.module, &[])?;
+            }
+            let extender_unit = self.pointers[extender].unit;
+            let relatives = self.units.get_mut(extender_unit).expect("the extender's parse unit");
+            if is_extension_found {
+                relatives.extendees.push(name);
+            }
+            if is_instantiation_found {
+                relatives.instancees.push(name);
+            }
+            self.check_non_circularity(name, name, &mut vec![])?;
+            let extendee_root = self.units[name].root;
+            if is_extension_found {
+                self.bind_if_not_bound(extender, name, extendee_root);
+                for module in self.get_modules_indirectly_extending(extender) {
+                    self.resolve_names_between_module_and_extension(module, extendee_root);
+                }
+            }
+            if is_instantiation_found {
+                self.bind_if_not_bound(extender, name, extendee_root);
+            }
+        }
+    }
+
+    fn find_next_unresolved_extension(&self, current: usize, visited: &mut Vec<usize>) -> Option<(&'static str, usize)> {
+        if visited.contains(&current) {
+            return None;
+        }
+        visited.push(current);
+        let pointer = &self.pointers[current];
+        if let Some(name) = pointer.extends.iter().find(|name| self.resolve(current, name).is_none()) {
+            return Some((name, current));
+        }
+        let resolved = pointer.extends.iter().chain(&pointer.instances).filter_map(|name| self.resolve(current, name));
+        for module in resolved.chain(pointer.inner.iter().copied()) {
+            if let Some(found) = self.find_next_unresolved_extension(module, visited) {
+                return Some(found);
+            }
+        }
+        None
+    }
+
+    fn find_next_unresolved_instantiation(&self, current: usize, visited: &mut Vec<usize>) -> Option<(&'static str, usize)> {
+        if visited.contains(&current) {
+            return None;
+        }
+        visited.push(current);
+        let pointer = &self.pointers[current];
+        let unresolved = pointer.instances.iter().find(|name| self.resolve(current, name).is_none() && !self.is_internal_instance(current, name));
+        if let Some(name) = unresolved {
+            return Some((name, current));
+        }
+        let resolved = pointer.extends.iter().chain(&pointer.instances).filter_map(|name| self.resolve(current, name));
+        for module in resolved.chain(pointer.inner.iter().copied()) {
+            if let Some(found) = self.find_next_unresolved_instantiation(module, visited) {
+                return Some(found);
+            }
+        }
+        None
+    }
+
+    // SpecObj.java:528: instanceResolvesToInternalModule reads only the module's top-level INSTANCEs.
+    fn is_internal_instance(&self, current: usize, name: &str) -> bool {
+        let module = self.pointers[current].module;
+        let mut seen = vec![];
+        for unit in &module.units {
+            match unit {
+                ModuleUnit::Module(index) => seen.push(module.modules[*index].name),
+                ModuleUnit::Instance(index) if module.instances[*index].module == name => return seen.contains(&name),
+                _ => {}
+            }
+        }
+        false
+    }
+
+    // SpecObj.java:369: nonCircularityBody appends each unit's instancees to its extendees.
+    fn check_non_circularity(&mut self, unit: &'static str, candidate: &'static str, visited: &mut Vec<&'static str>) -> CheckResult<()> {
+        if visited.contains(&candidate) {
+            return Ok(());
+        }
+        visited.push(candidate);
+        let relatives = self.units.get_mut(candidate).expect("a parsed unit");
+        for instancee in relatives.instancees.clone() {
+            if !relatives.extendees.contains(&instancee) {
+                relatives.extendees.push(instancee);
+            }
+        }
+        for referencee in relatives.extendees.clone() {
+            if referencee == unit {
+                return Err(unsupported("SANY's error for a circular dependency among modules"));
+            }
+            self.check_non_circularity(unit, referencee, visited)?;
+        }
+        Ok(())
+    }
+
+    fn get_modules_indirectly_extending(&self, module: usize) -> Vec<usize> {
+        let mut extenders = vec![module];
+        let mut index = 0;
+        while index < extenders.len() {
+            let extendee = extenders[index];
+            for candidate in 0..self.pointers.len() {
+                let is_extender = self.pointers[candidate].extends.iter().any(|name| self.resolve(candidate, name) == Some(extendee));
+                if is_extender && !extenders.contains(&candidate) {
+                    extenders.push(candidate);
+                }
+            }
+            index += 1;
+        }
+        extenders
+    }
+
+    fn resolve_names_between_module_and_extension(&mut self, extender: usize, extendee_root: usize) {
+        let inner_modules = self.pointers[extendee_root].inner.clone();
+        let pointer = &self.pointers[extender];
+        let names: Vec<&'static str> = pointer.extends.iter().chain(&pointer.instances).copied().collect();
+        for name in names {
+            if let Some(inner) = inner_modules.iter().find(|inner| self.pointers[**inner].name == name) {
+                self.bind_if_not_bound(extender, name, *inner);
+            }
+        }
+        for nested in self.pointers[extender].inner.clone() {
+            self.resolve_names_between_module_and_extension(nested, extendee_root);
+        }
+    }
+
+    fn calculate_dependencies(&self, unit: &'static str, order: &mut Vec<&'static str>) {
+        if order.contains(&unit) {
+            return;
+        }
+        let relatives = &self.units[unit];
+        for dependency in relatives.extendees.iter().chain(&relatives.instancees) {
+            self.calculate_dependencies(*dependency, order);
+        }
+        if !order.contains(&unit) {
+            order.push(unit);
+        }
+    }
+}
+
 pub struct TlcOrder<'m> {
     modules: &'m HashMap<&'static str, OrderedModule>,
+    inner_modules: FxHashMap<&'static str, OrderedModule>,
     root: &'static str,
 }
 
+fn add_inner_modules(
+    tokens: &[Token<'static>],
+    module: &'static Module<'static>,
+    file: &'static str,
+    modules: &HashMap<&'static str, OrderedModule>,
+    inner_modules: &mut FxHashMap<&'static str, OrderedModule>,
+) -> CheckResult<()> {
+    for inner in &module.modules {
+        if modules.contains_key(inner.name) || inner_modules.contains_key(inner.name) {
+            return Err(unsupported("TLC's order of an inner module that shares its name with another module"));
+        }
+        let start = tokens
+            .iter()
+            .position(|token| token.kind == TokenKind::Separator && token.line == inner.location.line && token.column == inner.location.column)
+            .expect("the inner module's header");
+        let mut depth = 0;
+        let mut end = start;
+        for (index, token) in tokens.iter().enumerate().skip(start) {
+            if token.kind == TokenKind::Separator && get_text(tokens, index + 1) == Some("MODULE") {
+                depth += 1;
+            }
+            if token.kind == TokenKind::ModuleEnd {
+                depth -= 1;
+                if depth == 0 {
+                    end = index;
+                    break;
+                }
+            }
+        }
+        let inner_tokens = tokens[start..=end].to_vec();
+        add_inner_modules(&inner_tokens, inner, file, modules, inner_modules)?;
+        inner_modules.insert(inner.name, OrderedModule { tokens: inner_tokens, module: inner, file });
+    }
+    Ok(())
+}
+
 impl<'m> TlcOrder<'m> {
-    pub fn new(modules: &'m HashMap<&'static str, OrderedModule>, root: &'static str) -> TlcOrder<'m> {
-        TlcOrder { modules, root }
+    pub fn new(modules: &'m HashMap<&'static str, OrderedModule>, root: &'static str) -> CheckResult<TlcOrder<'m>> {
+        let mut inner_modules = FxHashMap::default();
+        for ordered in modules.values() {
+            add_inner_modules(&ordered.tokens, ordered.module, ordered.file, modules, &mut inner_modules)?;
+        }
+        Ok(TlcOrder { modules, inner_modules, root })
+    }
+
+    fn get_module(&self, name: &str) -> &OrderedModule {
+        self.modules.get(name).or_else(|| self.inner_modules.get(name)).expect("a loaded module")
     }
 
     pub fn get_string_order(&self, config: &ModelConfig, root_extendees: &[&'static str]) -> CheckResult<Vec<Cow<'static, str>>> {
@@ -290,104 +567,25 @@ impl<'m> TlcOrder<'m> {
             }
             intern(text);
         }
-        let mut references: FxHashMap<&'static str, ModuleReferences> = FxHashMap::default();
-        for (name, module) in self.modules.iter() {
-            references.insert(name, get_module_references(&module.tokens)?);
-        }
-        let root_references = references.get_mut(self.root).expect("the root's references");
-        for name in root_extendees {
-            root_references.extends.push(name);
-            root_references.all_extends.insert(name);
-        }
-        let mut relations: FxHashSet<(&'static str, &'static str)> = FxHashSet::default();
-        let mut parsed_units: FxHashSet<&'static str> = FxHashSet::default();
-        let mut dependencies: FxHashMap<&'static str, Vec<&'static str>> = FxHashMap::default();
-        loop {
-            let found = self
-                .find_unresolved(&references, &relations, self.root, true, &mut FxHashSet::default())
-                .or_else(|| self.find_unresolved(&references, &relations, self.root, false, &mut FxHashSet::default()));
-            let Some((module, name)) = found else {
-                break;
-            };
-            relations.insert((module, name));
-            dependencies.entry(module).or_default().push(name);
-            if !parsed_units.insert(name) {
-                continue;
-            }
-            let Some(loaded) = self.modules.get(name) else {
-                return Err(unsupported(&format!("TLC's error for the missing module {name}")));
-            };
-            for text in get_token_texts(&loaded.tokens) {
+        let mut spec = SpecObj { pointers: vec![], units: FxHashMap::default() };
+        spec.load_spec(self.modules, self.root, root_extendees, &mut |name| {
+            for text in get_token_texts(&self.modules[name].tokens) {
                 intern(text);
             }
-        }
+        })?;
         for text in SEMANTIC_PRELUDE {
             intern(Cow::Borrowed(text));
         }
-        let mut analyzed: FxHashSet<&'static str> = FxHashSet::default();
-        self.analyze(self.root, &references, &dependencies, &mut analyzed, &mut intern);
+        let mut analyzed = vec![];
+        spec.calculate_dependencies(self.root, &mut analyzed);
+        for name in analyzed {
+            for token in &self.modules[name].tokens {
+                if token.kind == TokenKind::String {
+                    intern(Cow::Borrowed(token.text));
+                }
+            }
+        }
         Ok(order)
-    }
-
-    fn analyze(
-        &self,
-        name: &'static str,
-        references: &FxHashMap<&'static str, ModuleReferences>,
-        dependencies: &FxHashMap<&'static str, Vec<&'static str>>,
-        analyzed: &mut FxHashSet<&'static str>,
-        intern: &mut dyn FnMut(Cow<'static, str>),
-    ) {
-        if !analyzed.insert(name) {
-            return;
-        }
-        let empty = vec![];
-        let unit_dependencies = dependencies.get(name).unwrap_or(&empty);
-        let extendees = &references[name].all_extends;
-        let ordered: Vec<&'static str> = unit_dependencies
-            .iter()
-            .filter(|item| extendees.contains(*item))
-            .chain(unit_dependencies.iter().filter(|item| !extendees.contains(*item)))
-            .copied()
-            .collect();
-        for dependency in ordered {
-            self.analyze(dependency, references, dependencies, analyzed, intern);
-        }
-        for token in &self.modules[name].tokens {
-            if token.kind == TokenKind::String {
-                intern(Cow::Borrowed(token.text));
-            }
-        }
-    }
-
-    fn find_unresolved(
-        &self,
-        references: &FxHashMap<&'static str, ModuleReferences>,
-        relations: &FxHashSet<(&'static str, &'static str)>,
-        module: &'static str,
-        is_extension: bool,
-        visited: &mut FxHashSet<&'static str>,
-    ) -> Option<(&'static str, &'static str)> {
-        if !visited.insert(module) {
-            return None;
-        }
-        let module_references = references.get(module)?;
-        let is_resolved = |name: &'static str| relations.contains(&(module, name));
-        let names = if is_extension { &module_references.extends } else { &module_references.instances };
-        if let Some(name) = names.iter().find(|name| !is_resolved(name)) {
-            return Some((module, *name));
-        }
-        let nested: Vec<&'static str> = module_references
-            .extends
-            .iter()
-            .chain(module_references.instances.iter().filter(|name| is_resolved(name)))
-            .copied()
-            .collect();
-        for item in nested {
-            if let Some(found) = self.find_unresolved(references, relations, item, is_extension, visited) {
-                return Some(found);
-            }
-        }
-        None
     }
 
     fn get_units(&self, module: &OrderedModule, contexts: &mut FxHashMap<&'static str, SymbolTable>) -> Vec<(Location, Vec<SymbolEntry>)> {
@@ -495,7 +693,7 @@ impl<'m> TlcOrder<'m> {
 
     fn get_context<'c>(&self, name: &'static str, contexts: &'c mut FxHashMap<&'static str, SymbolTable>) -> &'c SymbolTable {
         if !contexts.contains_key(name) {
-            let module = &self.modules[name];
+            let module = self.get_module(name);
             let mut table = SymbolTable::new();
             for builtin in SANY_BUILTINS.iter().rev() {
                 table.put(create_entry(builtin, SymbolKind::Builtin, false));

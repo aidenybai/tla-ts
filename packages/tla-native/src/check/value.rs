@@ -509,7 +509,49 @@ fn equals_like_tlc(left: &Value, right: &Value) -> CheckResult<Option<bool>> {
             }
             are_elements_equal_like_tlc(&elements, &other)
         }
+        (Value::Lazy(lazy), _) => match &lazy.kind {
+            LazyKind::Infinite(set @ (InfiniteSet::Nat | InfiniteSet::Int | InfiniteSet::String)) => {
+                compare_user_value(*set, left, right).map(|ordering| Some(ordering == Ordering::Equal))
+            }
+            LazyKind::Infinite(_) | LazyKind::Sequences(_) => Ok(None),
+            _ => get_set_equality_error(left, right),
+        },
+        (Value::Set(_) | Value::Interval(..), Value::Lazy(_)) => get_set_equality_error(left, right),
         _ => Ok(None),
+    }
+}
+
+// SetEnumValue.java:131-136: a UserValue has no toSetEnum, so the set converts itself and fails.
+fn get_set_equality_error(left: &Value, right: &Value) -> CheckResult<Option<bool>> {
+    if !matches!(right, Value::Lazy(other) if is_user_value(&other.kind)) {
+        return Ok(None);
+    }
+    let set = Value::Set(to_finite_set(left)?);
+    Err(get_mismatch_error("Attempted to check equality of the set ", &set, " with the value:\n", right))
+}
+
+fn is_user_value(kind: &LazyKind) -> bool {
+    matches!(kind, LazyKind::Infinite(_) | LazyKind::Sequences(_))
+}
+
+// UserValue.java:24-31 hands another UserValue to Naturals.java:224, Integers.java:214 or Strings.java:29, which rank Nat below Int.
+fn compare_user_value(set: InfiniteSet, left: &Value, right: &Value) -> CheckResult<Ordering> {
+    let Value::Lazy(other) = right else {
+        return match right {
+            Value::Model(_) => Ok(Ordering::Greater),
+            _ => Err(get_mismatch_error("Attempted to compare overridden value ", left, " with non-overridden value:\n", right)),
+        };
+    };
+    match &other.kind {
+        LazyKind::Infinite(other_set) if *other_set == set => Ok(Ordering::Equal),
+        LazyKind::Infinite(InfiniteSet::Int) if set == InfiniteSet::Nat => Ok(Ordering::Less),
+        LazyKind::Infinite(InfiniteSet::Nat) if set == InfiniteSet::Int => Ok(Ordering::Greater),
+        kind if is_user_value(kind) => Err(match (get_message_text(left), get_message_text(right)) {
+            (Ok(left_text), Ok(right_text)) => value_error(format!("Attempted to compare {left_text} with the value\n{right_text}")),
+            (Err(error), _) | (_, Err(error)) => error,
+        }),
+        LazyKind::Unnormalized(..) => Err(tlc_error("TLC's comparison of an overridden value with a set it cannot normalize")),
+        _ => Err(get_mismatch_error("Attempted to compare overridden value ", left, " with non-overridden value:\n", right)),
     }
 }
 
@@ -757,10 +799,15 @@ fn compare_exactly(left: &Value, right: &Value) -> CheckResult<Ordering> {
             _ => compare_fcn_rcd_exactly(&get_fcn_rcd_view(function), left, right),
         },
         Value::Lambda(lambda) => Err(get_lambda_conversion_error(lambda)),
-        Value::Lazy(_) => match (get_unnormalized(left), right) {
+        Value::Lazy(lazy) => match (get_unnormalized(left), right) {
             (Some(_), Value::Model(model)) => compare_with_model(model, right, left),
             (Some((_, error)), _) => Err(error.clone()),
-            (None, _) => Err(tlc_error("TLC's comparison of a lazy set")),
+            (None, _) => match &lazy.kind {
+                LazyKind::Infinite(set @ (InfiniteSet::Nat | InfiniteSet::Int | InfiniteSet::String)) => compare_user_value(*set, left, right),
+                LazyKind::Infinite(_) | LazyKind::Sequences(_) => Err(tlc_error("TLC's comparison of a lazy set")),
+                _ if matches!(right, Value::Lazy(other) if is_user_value(&other.kind)) => compare_set_exactly(left, right),
+                _ => Err(tlc_error("TLC's comparison of a lazy set")),
+            },
         },
     }
 }
@@ -800,6 +847,9 @@ fn compare_set_exactly(left: &Value, right: &Value) -> CheckResult<Ordering> {
     let other = match right {
         Value::Set(_) | Value::Interval(..) => to_finite_set(right)?,
         Value::Model(model) => return compare_with_model(model, right, &set),
+        Value::Lazy(lazy) if is_user_value(&lazy.kind) => {
+            return Err(get_mismatch_error("Attempted to compare the set ", &set, " with the value:\n", right))
+        }
         Value::Lazy(_) => {
             return Err(match get_unnormalized(right) {
                 Some((_, error)) => error.clone(),
@@ -1070,7 +1120,12 @@ pub fn check_printable(value: &Value) -> CheckResult<()> {
             if let LazyKind::Operation(operator, left, right) = &lazy.kind {
                 check_enumerable_operands(*operator, left, right)?;
             }
-            match get_strict_expansion(lazy, value) {
+            let elements = match get_printed_elements(lazy) {
+                Ok(Some(elements)) => Ok(Some(Rc::new(elements))),
+                Ok(None) => get_strict_expansion(lazy, value),
+                Err(error) => Err(error),
+            };
+            match elements {
                 Ok(Some(elements)) => elements.iter().try_for_each(check_printable),
                 Ok(None) => Ok(()),
                 Err(error) if error.kind == CheckErrorKind::Evaluation => Err(error),
@@ -1078,6 +1133,102 @@ pub fn check_printable(value: &Value) -> CheckResult<()> {
             }
         }
         _ => Ok(()),
+    }
+}
+
+// TLC's Print and PrintT deep-normalize their arguments, so every set that these toSetEnum calls enumerate is normalized.
+fn get_printed_elements(lazy: &LazySet) -> CheckResult<Option<Vec<Value>>> {
+    match &lazy.kind {
+        LazyKind::Operation(SetOperator::Cup, left, right)
+            if is_enumerated_in_normalized_order(left, true) && is_enumerated_in_normalized_order(right, true) =>
+        {
+            let mut elements = to_finite_set(left)?.to_vec();
+            elements.extend(to_finite_set(right)?.iter().cloned());
+            sort_like_tlc(&elements).map(Some)
+        }
+        LazyKind::Operation(operator @ (SetOperator::Cap | SetOperator::Minus), left, right) => {
+            let is_cap = *operator == SetOperator::Cap;
+            let (enumerated, other) = if !is_cap || is_enumerable_class(left) { (left, right) } else { (right, left) };
+            if !is_enumerated_in_normalized_order(enumerated, true) {
+                return Ok(None);
+            }
+            let mut elements = vec![];
+            for element in to_finite_set(enumerated)?.iter() {
+                let is_member = match other {
+                    Value::Set(items) => search_like_tlc(items, element, true)?,
+                    _ => is_element_of(element, other)?,
+                };
+                if is_member == is_cap {
+                    elements.push(element.clone());
+                }
+            }
+            Ok(Some(elements))
+        }
+        LazyKind::Union(base) => {
+            check_union_enumerable(base)?;
+            Ok(None)
+        }
+        LazyKind::Filter(base, _) => {
+            let mut source = base;
+            while let Value::Lazy(inner) = source {
+                let LazyKind::Filter(inner_base, _) = &inner.kind else {
+                    break;
+                };
+                source = inner_base;
+            }
+            if !is_enumerable_class(source) {
+                return Err(value_error(format!(
+                    "Attempted to enumerate {{ x \\in S : p(x) }} when S:\n{}\nis not enumerable",
+                    get_message_text(source)?
+                )));
+            }
+            Ok(None)
+        }
+        _ => Ok(None),
+    }
+}
+
+// UnionValue.java:343-350: TLC's enumerator rejects a nonenumerable set, then a nonenumerable first element.
+fn check_union_enumerable(base: &Value) -> CheckResult<()> {
+    if !is_enumerable_class(base) {
+        get_message_text(base)?;
+        return Err(value_error(format!(
+            "Attempted to enumerate the nonenumerable set:\n{}",
+            pretty_print(format!("UNION({})", format_value(base)))
+        )));
+    }
+    let sets = to_finite_set(base)?;
+    let Some(first) = sets.first() else {
+        return Ok(());
+    };
+    let is_first_enumerable = is_enumerable_class(first);
+    let is_uniform = sets.iter().all(|set| is_enumerable_class(set) == is_first_enumerable);
+    if !is_uniform && !is_enumerated_in_normalized_order(base, true) {
+        return Err(unsupported("TLC's order of the sets of a UNION"));
+    }
+    if !is_first_enumerable {
+        return Err(value_error("Attempted to enumerate UNION(s), but some element of s is nonenumerable.".to_string()));
+    }
+    if !is_uniform {
+        return Err(unsupported("TLC's message for a later nonenumerable set of a UNION, which prints its enumerator object"));
+    }
+    Ok(())
+}
+
+// TLC enumerates these sets in normalized order once their element sets are: SubsetValue#elementsNormalized and the enumerators of SetOfTuplesValue, SetOfRcdsValue and SetOfFcnsValue.
+fn is_enumerated_in_normalized_order(value: &Value, is_deep_normalized: bool) -> bool {
+    match value {
+        Value::Set(elements) => is_deep_normalized || elements.len() <= 1,
+        Value::Interval(..) => true,
+        Value::Lazy(lazy) => match &lazy.kind {
+            LazyKind::Subset(_) => true,
+            LazyKind::Product(sets) | LazyKind::RecordSet(_, sets) => {
+                sets.iter().all(|set| is_enumerated_in_normalized_order(set, is_deep_normalized))
+            }
+            LazyKind::FunctionSet(_, range) => is_enumerated_in_normalized_order(range, is_deep_normalized),
+            _ => false,
+        },
+        _ => false,
     }
 }
 
@@ -1205,6 +1356,14 @@ pub fn is_finite_set(value: &Value) -> CheckResult<bool> {
     }
 }
 
+// SetOfRcdsValue.java:104: TLC prints the element without pretty-printing it.
+fn get_non_record_error(element: &Value, set: &Value) -> CheckError {
+    match (get_message_text(element), get_message_text(set)) {
+        (Ok(_), Ok(set_text)) => value_error(format!("Attempted to check if non-record\n{}\nis in the set of records:\n{set_text}", format_value(element))),
+        (Err(error), _) | (_, Err(error)) => error,
+    }
+}
+
 fn get_model_value_member(element: &Value, set: &str) -> CheckResult<bool> {
     match element {
         Value::Model(model) if model.model_type.is_none() => Ok(false),
@@ -1269,12 +1428,10 @@ fn get_component_elements(sets: &[Value], describe: impl Fn(usize, &Value) -> St
 
 // TLC's SetEnumValue#cap and #diff test elements in the order they were written, and its lazy sets in their own enumeration order.
 fn hide_unordered_membership_error(error: CheckError, enumerated: &Value, other: &Value) -> CheckError {
-    let is_ordered = match enumerated {
-        Value::Set(elements) => elements.len() <= 1,
-        Value::Interval(..) => true,
-        _ => false,
-    };
-    if error.kind != CheckErrorKind::Evaluation || is_ordered || is_same_membership_error(&error, enumerated, other) {
+    if error.kind != CheckErrorKind::Evaluation
+        || is_enumerated_in_normalized_order(enumerated, false)
+        || is_same_membership_error(&error, enumerated, other)
+    {
         return error;
     }
     unsupported("TLC's order of the elements of a set it tests for membership")
@@ -1313,6 +1470,16 @@ pub fn to_finite_set(value: &Value) -> CheckResult<Rc<Vec<Value>>> {
             }
             let elements = match &lazy.kind {
                 LazyKind::Unnormalized(_, error) => return Err(error.clone()),
+                LazyKind::Subset(base @ Value::Function(function)) => {
+                    // SubsetValue.java:535-547: TLC sizes the base before it enumerates it, so an empty function counts as an empty set.
+                    if !function.domain.is_empty() {
+                        return Err(value_error(format!(
+                            "Attempted to compute the value of an expression of form\nSUBSET S, but S is a non-enumerable value:\n{}",
+                            get_message_text(base)?
+                        )));
+                    }
+                    vec![Value::Set(Rc::new(vec![]))]
+                }
                 LazyKind::Subset(base) => {
                     let base = to_finite_set(base)?;
                     if base.len() > 20 {
@@ -1869,13 +2036,14 @@ pub fn is_element_of(element: &Value, set: &Value) -> CheckResult<bool> {
             LazyKind::FunctionSet(domain, range) => is_element_of_function_set(element, domain, range),
             LazyKind::RecordSet(names, sets) => {
                 let Value::Function(function) = element else {
-                    if let Value::Lambda(lambda) = element {
-                        return Err(get_lambda_conversion_error(lambda));
-                    }
-                    return get_model_value_member(element, "a set of records");
+                    return match element {
+                        Value::Lambda(lambda) => Err(get_lambda_conversion_error(lambda)),
+                        Value::Model(_) => get_model_value_member(element, "a set of records"),
+                        _ => Err(get_non_record_error(element, set)),
+                    };
                 };
                 if !function.domain.iter().all(|key| matches!(key, Value::Str(_))) {
-                    return Err(tlc_error("TLC's error for checking whether a non-record is in a set of records"));
+                    return Err(get_non_record_error(element, set));
                 }
                 if function.domain.len() != names.len() {
                     return Ok(false);
@@ -1897,7 +2065,8 @@ pub fn is_element_of(element: &Value, set: &Value) -> CheckResult<bool> {
                     return match element {
                         Value::Function(function) if function.domain.iter().all(|key| matches!(key, Value::Int(_))) => Ok(false),
                         Value::Lambda(lambda) => Err(get_lambda_tuple_error(lambda)),
-                        _ => get_model_value_member(element, "a set of tuples"),
+                        Value::Model(_) => get_model_value_member(element, "a set of tuples"),
+                        _ => Err(get_mismatch_error("Attempted to check if non-tuple\n", element, "\nis in the set of tuples:\n", set)),
                     };
                 };
                 if elements.len() != factors.len() {
@@ -2148,7 +2317,7 @@ fn get_expanded_lazy_set(lazy: &LazySet, value: &Value) -> Option<Rc<Vec<Value>>
     if let Some(elements) = lazy.enumerated.get() {
         return Some(elements.clone());
     }
-    to_finite_set(value).ok()
+    to_finite_set(value).ok().or_else(|| get_printed_elements(lazy).ok().flatten().map(Rc::new))
 }
 
 fn is_expanded_lazy_set(lazy: &LazySet) -> Option<bool> {

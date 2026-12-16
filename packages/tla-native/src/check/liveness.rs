@@ -371,11 +371,15 @@ impl<'e> LiveConverter<'e> {
                         return Err(unsupported("TLC's stack overflow while expanding a temporal formula"));
                     }
                     expanding.push(*id);
+                    let part_name = match get_written_call_name(ordered, node, module) {
+                        Ok(written_name) if written_name.contains('!') => written_name,
+                        _ => definition.name.to_string(),
+                    };
                     let result = self.expand_temporal(
                         definition.body,
                         &None,
                         definition.module,
-                        Some(definition.name.to_string()),
+                        Some(part_name),
                         is_substituted || definition.is_substituted,
                         expanding,
                         ordered,

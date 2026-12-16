@@ -4,6 +4,7 @@ use super::compile::{Builtin, Callee, DefinitionId, Level, Node, NodeKind};
 use super::errors::{stopped, tlc_error, unsupported, CheckError, CheckErrorKind, CheckResult, Frame};
 use super::eval::{get_binding, get_closure_env, Binding, Env, EvalState, Evaluator, LetCache, StateRef};
 use super::value::{create_lazy, is_tlc_enumerable, to_finite_set, values_equal, LazyKind, Value};
+use super::get_written_call_name;
 
 pub struct SpecAction {
     pub name: Option<&'static str>,
@@ -12,11 +13,13 @@ pub struct SpecAction {
     pub parameters: Vec<Value>,
     pub node: &'static Node,
     pub env: Env,
+    pub is_instanced: bool,
 }
 
 struct SplitClosure {
     name: &'static str,
     parameters: Vec<Value>,
+    is_instanced: bool,
 }
 
 struct Called {
@@ -25,6 +28,7 @@ struct Called {
     body: &'static Node,
     env: Env,
     args: &'static [Node],
+    is_substituted: bool,
 }
 
 fn is_tlc_failure<T>(result: &CheckResult<T>) -> bool {
@@ -149,7 +153,7 @@ impl Evaluator {
         if !definition.arities.is_empty() || definition.level == Level::Constant {
             return Err(unsupported("a NEXT operator with parameters or a constant body"));
         }
-        let split = SplitClosure { name: definition.name, parameters: vec![] };
+        let split = SplitClosure { name: definition.name, parameters: vec![], is_instanced: definition.is_substituted };
         let result = self.get_actions(definition.body, &None, Some(&split), definition.module, actions);
         if is_tlc_failure(&result) {
             return Err(unsupported("a NEXT whose split fails"));
@@ -165,6 +169,7 @@ impl Evaluator {
             parameters: closure.map(|item| item.parameters.clone()).unwrap_or_default(),
             node,
             env: env.clone(),
+            is_instanced: closure.is_some_and(|item| item.is_instanced),
         }
     }
 
@@ -217,8 +222,11 @@ impl Evaluator {
             return Ok(());
         };
         let called_module = if called.module.is_empty() { module } else { called.module };
-        let call_action =
-            SpecAction { name: Some(called.name), module, location: node.location, parameters: vec![], node, env: env.clone() };
+        // Generator.java's instantiated definitions are named I!Op, and Tool.java's getActions keeps a SubstInNode body whole at the INSTANCE's location.
+        let is_instanced = closure.is_some_and(|item| item.is_instanced)
+            || called.is_substituted
+            || get_written_call_name(self.ordered, node, module).is_ok_and(|written_name| written_name.contains('!'));
+        let call_action = SpecAction { name: Some(called.name), module, location: node.location, parameters: vec![], node, env: env.clone(), is_instanced };
         let is_constant_definition = called.args.is_empty() && called.body.level == Level::Constant;
         let has_constant_arguments = called.args.iter().all(|argument| argument.level == Level::Constant);
         if is_constant_definition || !has_constant_arguments {
@@ -226,7 +234,7 @@ impl Evaluator {
             return Ok(());
         }
         let result = self.bind_split_arguments(&called, env).and_then(|(bound, parameters)| {
-            let split = SplitClosure { name: called.name, parameters };
+            let split = SplitClosure { name: called.name, parameters, is_instanced };
             self.get_actions(called.body, &bound, Some(&split), called_module, actions)
         });
         if is_tlc_failure(&result) {
@@ -246,15 +254,16 @@ impl Evaluator {
                     body: definition.body,
                     env: None,
                     args: &[],
+                    is_substituted: definition.is_substituted,
                 })
             }
             NodeKind::Call { callee: Callee::Definition(id), args, .. } => {
                 let definition = &self.definitions[*id];
-                Some(Called { name: definition.name, module: definition.module, body: definition.body, env: None, args })
+                Some(Called { name: definition.name, module: definition.module, body: definition.body, env: None, args, is_substituted: definition.is_substituted })
             }
             NodeKind::Call { callee: Callee::Local(index), args, .. } => match get_binding(env, *index) {
                 Binding::Operator(closure) => {
-                    Some(Called { name: closure.name, module: closure.module, body: closure.body, env: get_closure_env(closure), args })
+                    Some(Called { name: closure.name, module: closure.module, body: closure.body, env: get_closure_env(closure), args, is_substituted: false })
                 }
                 _ => None,
             },
@@ -266,6 +275,7 @@ impl Evaluator {
                         body: closure.body,
                         env: get_closure_env(closure),
                         args: &[],
+                        is_substituted: false,
                     })
                 }
                 _ => None,

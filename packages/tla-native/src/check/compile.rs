@@ -808,9 +808,6 @@ impl<'c> Compiler<'c> {
         let Some(module) = self.modules.get(name) else {
             return Err(unsupported(&format!("the module {name}, which TLC implements in Java")));
         };
-        if !module.modules.is_empty() {
-            return Err(unsupported("inner modules"));
-        }
         for extendee in &module.extends {
             self.collect_definitions(extendee, id, definitions, visited)?;
         }
@@ -860,10 +857,15 @@ impl<'c> Compiler<'c> {
                     definitions.insert(instance_name, DefinitionEntry::Instance(instance_id));
                 }
                 None => {
-                    let entries: Vec<(&'static str, DefinitionEntry)> =
-                        self.contexts[instance_id].definitions.iter().map(|(key, entry)| (*key, *entry)).collect();
+                    // Generator.java:4856 imports no LOCAL definition, and SymbolTable.java:207-222 keeps the first of two definitions with one name.
+                    let entries: Vec<(&'static str, DefinitionEntry)> = self.contexts[instance_id]
+                        .definitions
+                        .iter()
+                        .filter(|(_key, entry)| !is_local_entry(entry))
+                        .map(|(key, entry)| (*key, *entry))
+                        .collect();
                     for (key, entry) in entries {
-                        definitions.insert(key, entry);
+                        definitions.entry(key).or_insert(entry);
                     }
                 }
             }
@@ -964,6 +966,10 @@ impl<'c> Compiler<'c> {
 
     pub fn is_function_definition(&self, id: DefinitionId) -> bool {
         self.definitions[id].is_function
+    }
+
+    pub fn is_substituted_definition(&self, id: DefinitionId) -> bool {
+        self.definitions[id].is_substituted
     }
 
     pub fn get_definition_level(&self, id: DefinitionId) -> Level {

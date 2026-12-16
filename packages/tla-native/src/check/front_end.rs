@@ -3,8 +3,8 @@ use std::rc::Rc;
 
 use crate::ast::{
     AssumeProve, Bound, BoundPattern, Declaration, Definition, DefinitionUnit, ExceptPathStep, Expression, ExpressionKind, Fact,
-    Facts, FunctionDefinition, Hypothesis, Instance, Junction, Module, ModuleUnit, NewSymbol, OperatorDefinition, Proof,
-    ProofStep, Quantifier, Statement, StepBody, SymbolLevel,
+    Facts, FunctionDefinition, Hypothesis, Instance, Junction, Module, ModuleUnit, NewSymbol, Operand, OperatorDefinition, Proof,
+    ProofStep, Quantifier, Selector, Statement, StepBody, SymbolLevel,
 };
 use crate::check::compile::split_instance_name;
 use crate::lexer::scan_tokens;
@@ -89,6 +89,13 @@ enum Local {
     Operator(Rc<Summary>),
     Function(Level, usize),
     Declared(u8, usize),
+    Instance(&'static str),
+}
+
+enum LetUnit<'e> {
+    Definition(&'e Definition<'static>),
+    Instance(&'e Instance<'static>),
+    Recursive(&'e Declaration<'static>),
 }
 
 enum Resolved<'a> {
@@ -269,8 +276,13 @@ impl<'a> FrontEnd<'a> {
                 }
                 ModuleUnit::Assumption(index) => {
                     let assumption = &module.assumptions[*index];
-                    if is_checked && self.check_expression(&assumption.expression, &scope)?.base > 0 {
-                        return Err("a non-constant assumption");
+                    if is_checked {
+                        self.label_scopes.push(assumption.name.map(|_name| LabelScope { depth: self.locals.len(), names: vec![] }));
+                        let level = self.check_expression(&assumption.expression, &scope)?;
+                        self.label_scopes.pop();
+                        if level.base > 0 {
+                            return Err("a non-constant assumption");
+                        }
                     }
                     if let Some(assumption_name) = assumption.name {
                         let entry = create_entry(Symbol::Fact, get_address(assumption), false);
@@ -280,8 +292,12 @@ impl<'a> FrontEnd<'a> {
                 ModuleUnit::Theorem(index) => {
                     let theorem = &module.theorems[*index];
                     let depth = self.locals.len();
-                    self.label_scopes.push(None);
+                    // Generator.java:5657 and 5741: SANY allows labels only in a named theorem or assumption, and pops the theorem's scope before its proof.
+                    let is_labeled = theorem.name.is_some() && matches!(theorem.statement, Statement::Expression(_));
+                    self.label_scopes.push(is_labeled.then(|| LabelScope { depth, names: vec![] }));
                     let level = if is_checked { self.check_statement(&theorem.statement, &scope)? } else { Level::default() };
+                    self.label_scopes.pop();
+                    self.label_scopes.push(None);
                     if let Some(theorem_name) = theorem.name {
                         let entry = create_entry(Symbol::Fact, get_address(theorem), false);
                         add_entry(&mut scope, theorem_name.to_string(), entry)?;
@@ -811,6 +827,51 @@ impl<'a> FrontEnd<'a> {
         self.check_expression(body, scope)
     }
 
+    fn check_let_unit(&mut self, unit: LetUnit, pending: &mut Vec<(String, usize)>, scope: &ModuleScope<'a>) -> FrontEndResult<()> {
+        match unit {
+            LetUnit::Recursive(declaration) => {
+                let arity = declaration.arity;
+                let summary =
+                    Summary { level: Level::default(), flows: vec![true; arity], maxima: vec![ACTION_LEVEL; arity], operators: vec![None; arity], crossings: vec![] };
+                self.declare(declaration.name, Local::Operator(Rc::new(summary)), scope)?;
+                pending.push((resolve_synonym(declaration.name).into_owned(), arity));
+            }
+            LetUnit::Definition(Definition::Operator(operator)) => {
+                let name = resolve_synonym(operator.name).into_owned();
+                let Some(position) = pending.iter().position(|(declared, _)| *declared == name) else {
+                    let summary = self.check_operator(operator, scope)?;
+                    return self.declare(operator.name, Local::Operator(Rc::new(summary)), scope);
+                };
+                if operator.params.len() != pending[position].1 || operator.params.iter().any(|param| param.arity > 0) {
+                    return Err("a recursive definition whose parameters differ from its declaration");
+                }
+                pending.remove(position);
+                let summary = self.check_operator(operator, scope)?;
+                let is_constant = summary.level.base == 0 && summary.level.params == 0;
+                if !is_constant || summary.maxima.iter().any(|maximum| *maximum < ACTION_LEVEL) {
+                    return Err("a non-constant recursive operator");
+                }
+            }
+            LetUnit::Definition(Definition::Function(function)) => {
+                if pending.iter().any(|(declared, _)| *declared == resolve_synonym(function.name)) {
+                    return Err("a function definition of a RECURSIVE declaration");
+                }
+                let level = self.check_function(function, scope)?;
+                self.declare(function.name, Local::Function(level, function.bounds.len()), scope)?;
+            }
+            LetUnit::Instance(instance) => {
+                let Some(instance_name) = instance.name.filter(|_name| instance.params.is_empty() && instance.substitutions.is_empty()) else {
+                    return Err("a LET instance with parameters or substitutions");
+                };
+                if !self.get_scope(instance.module)?.is_parameter_free {
+                    return Err("a LET instance of a module with declarations");
+                }
+                self.declare(instance_name, Local::Instance(instance.module), scope)?;
+            }
+        }
+        Ok(())
+    }
+
     fn check_function(&mut self, definition: &FunctionDefinition<'static>, scope: &ModuleScope<'a>) -> FrontEndResult<Level> {
         let depth = self.locals.len();
         self.push_label_scope();
@@ -1005,13 +1066,15 @@ impl<'a> FrontEnd<'a> {
         member: &'n str,
         scope: &ModuleScope<'a>,
     ) -> FrontEndResult<(Rc<ModuleScope<'a>>, &'n str)> {
-        if self.locals.iter().any(|(existing, _)| existing == instance_name) {
-            return Err("an instance reference through a local name");
-        }
-        let Some(Entry { symbol: Symbol::Instance(instance), .. }) = scope.entries.get(instance_name) else {
-            return Err("a reference through a name that is not an instance");
+        let module = match self.locals.iter().rev().find(|(existing, _)| existing == instance_name) {
+            Some((_, Local::Instance(module))) => *module,
+            Some(_) => return Err("an instance reference through a local name"),
+            None => match scope.entries.get(instance_name) {
+                Some(Entry { symbol: Symbol::Instance(instance), .. }) => instance.module,
+                _ => return Err("a reference through a name that is not an instance"),
+            },
         };
-        let mut target = self.get_scope(instance.module)?;
+        let mut target = self.get_scope(module)?;
         let mut member = member;
         while let Some((inner_name, inner_member)) = split_instance_name(member) {
             let inner = match target.entries.get(inner_name) {
@@ -1206,22 +1269,29 @@ impl<'a> FrontEnd<'a> {
                 self.apply_builtin("$Case", &pairs)
             }
             ExpressionKind::Let { definitions, instances, recursive, body } => {
-                if instances.as_ref().is_some_and(|instances| !instances.is_empty())
-                    || recursive.as_ref().is_some_and(|recursive| !recursive.is_empty())
-                {
-                    return Err("a LET with an instance or a RECURSIVE declaration");
+                let mut units: Vec<(u32, u32, LetUnit)> = definitions
+                    .iter()
+                    .map(|definition| {
+                        let location = match definition {
+                            Definition::Operator(operator) => operator.location,
+                            Definition::Function(function) => function.location,
+                        };
+                        (location.line, location.column, LetUnit::Definition(definition))
+                    })
+                    .collect();
+                for instance in instances.iter().flatten() {
+                    units.push((instance.location.line, instance.location.column, LetUnit::Instance(instance)));
                 }
-                for definition in definitions {
-                    match definition {
-                        Definition::Operator(operator) => {
-                            let summary = self.check_operator(operator, scope)?;
-                            self.declare(operator.name, Local::Operator(Rc::new(summary)), scope)?;
-                        }
-                        Definition::Function(function) => {
-                            let level = self.check_function(function, scope)?;
-                            self.declare(function.name, Local::Function(level, function.bounds.len()), scope)?;
-                        }
-                    }
+                for declaration in recursive.iter().flatten() {
+                    units.push((declaration.location.line, declaration.location.column, LetUnit::Recursive(declaration)));
+                }
+                units.sort_by_key(|unit| (unit.0, unit.1));
+                let mut pending: Vec<(String, usize)> = vec![];
+                for (_line, _column, unit) in units {
+                    self.check_let_unit(unit, &mut pending, scope)?;
+                }
+                if !pending.is_empty() {
+                    return Err("a RECURSIVE declaration without a definition");
                 }
                 self.check_expression_kind(body, scope)
             }
@@ -1389,6 +1459,36 @@ impl<'a> FrontEnd<'a> {
                     label_scope.names.push(name.to_string());
                 }
                 level
+            }
+            ExpressionKind::Subexpression { selectors, .. } => {
+                let [Selector::Name { name, args }, Selector::Operand(Operand::Number(number))] = selectors.as_slice() else {
+                    return Err("an expression outside the front end's subset");
+                };
+                if !args.is_empty() || split_instance_name(name).is_some() {
+                    return Err("an expression outside the front end's subset");
+                }
+                let Resolved::Entry(Symbol::Operator(definition, _)) = self.resolve(name, scope)? else {
+                    return Err("a subexpression of a symbol that is not a definition");
+                };
+                if scope.entries.get(resolve_synonym(name).as_ref()).is_none_or(|entry| entry.origin.instance != 0) {
+                    return Err("a subexpression of an instantiated definition");
+                }
+                let ExpressionKind::Junction { operands, is_bulleted: true, .. } = &definition.body.kind else {
+                    return Err("a subexpression of a definition that is not a bulleted list");
+                };
+                let index = *number as usize;
+                let is_operand = number.fract() == 0.0 && (1..=operands.len()).contains(&index);
+                if !definition.params.is_empty() || definition.is_recursive || definition.body.parenthesized.is_some() || !is_operand {
+                    return Err("a subexpression the front end does not select");
+                }
+                let locals = std::mem::take(&mut self.locals);
+                let excepts = std::mem::take(&mut self.excepts);
+                let label_scopes = std::mem::take(&mut self.label_scopes);
+                let level = self.check_expression(&operands[index - 1], scope);
+                self.locals = locals;
+                self.excepts = excepts;
+                self.label_scopes = label_scopes;
+                self.apply_builtin("$Nop", &[level?])
             }
             _ => Err("an expression outside the front end's subset"),
         }
