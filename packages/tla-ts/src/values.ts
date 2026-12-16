@@ -7709,7 +7709,7 @@ const finishFunctionCopy = (
   }
   const copiedRange = copier.copies.splice(copier.copies.length - value.range.length);
   // TLC copies the domain in the order it holds, which stays as written until its first normalize, and sorts the copy again.
-  const isSettled = value.domain.every(isSettledValue);
+  const isSettled = !isTypedModelValueCreated && value.domain.every(isSettledValue);
   const keys = isSettled ? value.domain : getWrittenKeys(value);
   const positions = keys === value.domain ? undefined : getKeyPositions(value.domain);
   const domain = isSettled ? keys : [...keys];

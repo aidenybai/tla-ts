@@ -458,6 +458,40 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "{{Ku2, Kc1, Ku1}, [f |-> {v \\in ({Ku2, Ka1} \\X {Ka1, Ku2}) : v \\in {Ka1}}]}",
+      [
+        "Line 5, column 9 to line 5, column 98 in M",
+        "Line 5, column 9 to line 5, column 89 in M",
+        "Line 5, column 76 to line 5, column 86 in M",
+        "Line 5, column 82 to line 5, column 86 in M",
+      ],
+      "Attempted to compare record:\n[f |-> {v \\in {<<u2, u2>>, <<u2, a_1>>, <<a_1, u2>>, <<a_1, a_1>>} : <expression line 5, col 76 to line 5, col 86 of module M> }]\nwith non-record\n{u2, c_1, u1}",
+    ],
+    [
+      "{{Ku1, Ka1}, {v \\in ({Ku1, Ka1} \\X {Ku1}) : v # Ka1}}",
+      [
+        "Line 5, column 9 to line 5, column 76 in M",
+        "Line 5, column 9 to line 5, column 67 in M",
+        "Line 5, column 59 to line 5, column 65 in M",
+      ],
+      "Attempted to check equality of the typed model value a_1 and the non-model value\n<<a_1, u1>>",
+    ],
+  ])(
+    "drops the fingerprint of a filter that fails as TLC's toString formats it while Init enumerates x \\in %s",
+    async (set, frames, reason) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANTS Ka1, Kc1, Ku1, Ku2\nVARIABLES x, y\nInit == x \\in ${set} /\\ y = 0\nNext == UNCHANGED <<x, y>>\n====`,
+        config: "CONSTANTS\nKu2 = u2\nKa1 = a_1\nKc1 = c_1\nKu1 = u1\nINIT Init\nNEXT Next",
+      });
+      expect([formatCallStackLines(result), result.failure?.fingerprint?.reason]).toEqual([
+        frames,
+        reason,
+      ]);
+    },
+  );
+
   it("holds the $Tuple of an EXCEPT selector with two arguments in the call stack, as SANY builds and TLC evaluates it", async () => {
     const result = await check({
       source:

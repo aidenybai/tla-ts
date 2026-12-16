@@ -526,6 +526,39 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
+  describe("loads a relative specifier without an extension from a bundler project that the entry imports, as Vite's build runs it", () => {
+    const getRun = (two: string) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(join(directory, "lib"), { recursive: true });
+      const files = {
+        "package.json": '{ "type": "module" }\n',
+        "lib/tsconfig.json":
+          '{ "compilerOptions": { "module": "esnext", "moduleResolution": "bundler", "strict": true, "allowImportingTsExtensions": true, "noEmit": true } }\n',
+        "lib/one.ts": "export const one = (): number => 1;\n",
+        "lib/two.ts": 'import { one } from "./one";\nexport const two = (): number => one() + 1;\n',
+        "main.ts": `import { two } from "./lib/two.ts";\nif (two() !== ${two}) {\n    throw new Error("two");\n}\n`,
+      };
+      for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
+      return directory;
+    };
+
+    it("agrees with Node", async () => {
+      const directory = getRun("2");
+      expect(getExit(await runViteBuild(directory))).toEqual([0, ""]);
+      expect(getExit(runCli(directory, ["main.ts"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", async () => {
+      const directory = getRun("3");
+      const node = await runViteBuild(directory);
+      const cli = runCli(directory, ["main.ts"]);
+      expect(node.status).toBe(1);
+      expect(node.stderr).toContain("Error: two");
+      expect(cli.status).toBe(1);
+      expect(cli.stderr).toContain("Error: two");
+    });
+  });
+
   it.each([
     ["./foo", { "foo.ts": "ts", "foo.js": "js" }, "foo.ts, foo.js", "js"],
     ["./foo", { "foo.ts": "ts", "foo.tsx": "tsx" }, "foo.ts, foo.tsx", "ts"],
@@ -2004,6 +2037,72 @@ describe("the CLI with TypeScript files", () => {
     expect(node.status).toBe(1);
     expect(node.stderr).toContain("fail.mjs:2");
     expect(getExit(runCli(directory, ["main.mjs"]))).toEqual(getExit(node));
+  });
+
+  it.each([
+    ["a require", "main.mjs", { "main.mjs": "require;\nexport {};\n" }],
+    ["a module in a function", "main.mjs", { "main.mjs": "const read = () => module;\nread();\n" }],
+    [
+      "a ReferenceError an imported module throws",
+      "main.mjs",
+      {
+        "main.mjs": 'import "./dep.mjs";\n',
+        "dep.mjs": 'throw new ReferenceError("__dirname is not defined");\n',
+      },
+    ],
+    [
+      "an exports in a .js file of a module package",
+      "main.js",
+      { "package.json": '{ "type": "module" }\n', "main.js": "exports;\n" },
+    ],
+    [
+      "a ReferenceError the program throws",
+      "main.mjs",
+      { "main.mjs": 'throw new ReferenceError("require is not defined");\n' },
+    ],
+  ])("prints Node's message for %s that an ES module leaves uncaught", (_name, entry, files) => {
+    const directory = copyFixtures("passing");
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+    const node = runNode(directory, entry);
+    expect(node.stderr).toContain(" is not defined in ES module scope");
+    expect(getExit(runCli(directory, [entry]))).toEqual(getExit(node));
+  });
+
+  it.each([
+    [
+      "an import()",
+      "main.mjs",
+      `const messages = [];
+try { await import("./plain.mjs"); } catch (error) { messages.push(error.message, error.code); }
+try { await import("./plain.mjs"); } catch (error) { messages.push(error.message); }
+try { await import("./awaits.mjs"); } catch (error) { messages.push(error.message, error.code); }
+try { exports; } catch (error) { messages.push(String(error)); }
+throw new Error(JSON.stringify(messages));
+`,
+    ],
+    [
+      "a require of an ES module",
+      "main.cjs",
+      `try { require("./plain.mjs"); } catch (error) { throw new Error(JSON.stringify(error.message)); }\n`,
+    ],
+    [
+      "a typeless TypeScript module",
+      "main.ts",
+      `let message = "";
+try { require("missing-package"); } catch (error) { message = String(error); }
+throw new Error(message);
+export {};
+`,
+    ],
+  ])("gives Node's message for a CommonJS global that %s catches", (_name, entry, source) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "package.json"), "{}\n");
+    writeFileSync(join(directory, "plain.mjs"), "require;\nexport {};\n");
+    writeFileSync(join(directory, "awaits.mjs"), "await 0;\nrequire;\nexport {};\n");
+    writeFileSync(join(directory, entry), source);
+    const node = runNode(directory, entry);
+    expect(node.stderr).toContain("is not defined");
+    expect(getWarnedExit(runCli(directory, [entry]))).toEqual(getWarnedExit(node));
   });
 
   it("reads the right source for functions in separate modules", () => {

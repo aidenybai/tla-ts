@@ -792,7 +792,7 @@ const parseProject = (configPath: string, targetFile: string, system: ProgramSys
   return parsed;
 };
 
-const getProject = (path: string, system: ProgramSystem) => {
+export const getProject = (path: string, system: ProgramSystem) => {
   if (!system.fileExists(path)) return undefined;
   const file = system.resolvePath(path).replaceAll("\\", "/");
   const configPath = ts.findConfigFile(file.slice(0, file.lastIndexOf("/")), system.fileExists);
@@ -815,7 +815,7 @@ const getProject = (path: string, system: ProgramSystem) => {
   return project;
 };
 
-const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => ({
+export const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => ({
   ...options,
   strict: true,
   strictNullChecks: true,
@@ -834,22 +834,18 @@ const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => (
   ignoreDeprecations: "6.0",
 });
 
-export const getProjectCompilerOptions = (path: string, system: ProgramSystem) => {
-  const project = getProject(path, system);
-  return project === undefined ? undefined : getProjectOptions(project.options);
-};
-
 export const getTypedFile = (
   literal: ts.StringLiteralLike,
   entry: string,
   system: ProgramSystem,
 ): string | undefined => {
   if (isTypeImport(literal)) return undefined;
+  const project = getProject(entry, system);
   const module = resolveLiteral(
     literal,
     literal.getSourceFile().fileName,
     literal.getSourceFile(),
-    getProjectCompilerOptions(entry, system) ?? COMPILER_OPTIONS,
+    project === undefined ? COMPILER_OPTIONS : getProjectOptions(project.options),
     system,
     undefined,
     system,

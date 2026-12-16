@@ -3289,6 +3289,40 @@ ASSUME TLCFP(a) = -887695703
 
   it.each([
     [
+      "PrintT(SetToBag({A1, U1, C1}))",
+      [
+        "error",
+        "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.PrintT(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compare the differently-typed model values a_1 and c_1",
+      ],
+    ],
+    [
+      "PrintT(<<SetToBag({A1, U1, C1})>>)",
+      [
+        "error",
+        "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.PrintT(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compare the differently-typed model values a_1 and c_1",
+      ],
+    ],
+    [
+      "Print(SetToBag({A1, U1, C1}), TRUE)",
+      [
+        "error",
+        "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.Print(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compare the differently-typed model values a_1 and c_1",
+      ],
+    ],
+    ["PrintT(SetToBag({A1, U1, A2}))", ["success", undefined]],
+  ])(
+    "sorts the keys of the copy that %s prints again, as TLC's FcnRcdValue#deepCopy leaves them unsorted",
+    async (print, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC, Bags\nCONSTANTS A1, A2, U1, C1\nVARIABLE x\nInit == ${print} /\\ x = 0\nNext == UNCHANGED x\n====`,
+        config: "CONSTANTS\nA1 = a_1\nA2 = a_2\nU1 = u1\nC1 = c_1\nINIT Init\nNEXT Next",
+      });
+      expect([result.status, result.failure?.message]).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
       "tests inequality",
       "\\E t \\in {<<k>> : k \\in Keys} : t # x",
       [
