@@ -137,6 +137,8 @@ const getIndexRows = (
   return rows;
 };
 
+const STATS_CLASS_NAME = "w-36 gap-0 max-sm:hidden [&>span]:w-[4.25rem]";
+
 interface ChevronProps {
   isOpen: boolean;
 }
@@ -214,8 +216,10 @@ const BugIndexList = () => {
                   <span className="min-w-0 text-faint tabular-nums sm:flex-1">
                     {row.count.toLocaleString("en-US")} bugs
                   </span>
-                  <ProjectStats bug={row.bug} className="max-sm:hidden" />
-                  <Chevron isOpen={row.isOpen} />
+                  <ProjectStats bug={row.bug} className={STATS_CLASS_NAME} />
+                  <span className="flex shrink-0 justify-end sm:w-16">
+                    <Chevron isOpen={row.isOpen} />
+                  </span>
                 </button>
               )}
               {row.kind === "bug" && (
@@ -231,8 +235,10 @@ const BugIndexList = () => {
                   <span className="min-w-0 max-sm:order-last max-sm:basis-full sm:flex-1 sm:truncate">
                     {row.bug.title}
                   </span>
-                  {row.isNamed && <ProjectStats bug={row.bug} className="max-sm:hidden" />}
-                  <FixLink bug={row.bug} />
+                  {row.isNamed && <ProjectStats bug={row.bug} className={STATS_CLASS_NAME} />}
+                  <span className="flex shrink-0 justify-end sm:w-16">
+                    <FixLink bug={row.bug} />
+                  </span>
                 </>
               )}
             </li>
