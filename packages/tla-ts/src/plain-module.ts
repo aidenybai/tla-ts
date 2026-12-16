@@ -120,6 +120,14 @@ export const resolveAcceptedModule = (
     return undefined;
   }
   const own = new Set<string>();
+  for (let index = 0; index < module.constants.length; index++) {
+    const name = module.constants[index].name;
+    if (imported.has(name)) return undefined;
+    own.add(name);
+  }
+  for (let index = 0; index < module.variables.length; index++) {
+    if (imported.has(module.variables[index].name)) return undefined;
+  }
   for (let index = 0; index < module.units.length; index++) {
     const unit = module.units[index];
     if (unit.kind === "Recursive") {

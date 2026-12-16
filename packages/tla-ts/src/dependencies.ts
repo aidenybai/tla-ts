@@ -466,6 +466,16 @@ const LEVEL_EDGE = 2;
 const BOUND_EDGE = 4;
 const SUBSTITUTE_EDGE = 8;
 
+export interface PreparedFacts {
+  row: Uint32Array;
+  names: string[];
+  edgeFlags: Uint8Array;
+  owners: Int32Array;
+  letParents: Int32Array;
+  letEffects: Uint32Array;
+  isWide: boolean;
+}
+
 export interface PackedPreparedFacts {
   words: number;
   definitionSlots: ReadonlyMap<string, number>;
@@ -485,6 +495,91 @@ export interface PreparedFactsTable {
   packs: readonly PackedPreparedFacts[];
   entries: ReadonlyMap<Definition, number>;
 }
+
+class PackedFactsMap extends Map<string, PreparedFacts> {
+  readonly pack: PackedPreparedFacts;
+  #entries: (PreparedFacts | undefined)[] | undefined;
+
+  constructor(pack: PackedPreparedFacts) {
+    super();
+    this.pack = pack;
+  }
+
+  #getSlot(slot: number): PreparedFacts {
+    this.#entries ??= Array.from({ length: this.pack.isWide.length });
+    const existing = this.#entries[slot];
+    if (existing !== undefined) return existing;
+    const pack = this.pack;
+    const edgeStart = pack.edgeStarts[slot];
+    const edgeEnd = pack.edgeStarts[slot + 1];
+    const names: string[] = [];
+    for (let index = edgeStart; index < edgeEnd; index++) {
+      names.push(pack.calleeNames[pack.edgeNameIds[index]]);
+    }
+    const letStart = pack.letStarts[slot];
+    const letEnd = pack.letStarts[slot + 1];
+    const entry: PreparedFacts = {
+      row: pack.rows.subarray(slot * pack.words, (slot + 1) * pack.words),
+      names,
+      edgeFlags: pack.edgeFlags.subarray(edgeStart, edgeEnd),
+      owners: pack.owners.subarray(edgeStart, edgeEnd),
+      letParents: pack.letParents.subarray(letStart, letEnd),
+      letEffects: pack.letEffects.subarray(letStart, letEnd),
+      isWide: pack.isWide[slot] === 1,
+    };
+    this.#entries[slot] = entry;
+    return entry;
+  }
+
+  override get size() {
+    return this.pack.definitionSlots.size;
+  }
+
+  override has(name: string) {
+    return this.pack.definitionSlots.has(name);
+  }
+
+  override get(name: string) {
+    const slot = this.pack.definitionSlots.get(name);
+    return slot === undefined ? undefined : this.#getSlot(slot);
+  }
+
+  #getAll() {
+    const all = new Map<string, PreparedFacts>();
+    for (const [name, slot] of this.pack.definitionSlots) all.set(name, this.#getSlot(slot));
+    return all;
+  }
+
+  override forEach(
+    callback: (value: PreparedFacts, key: string, map: Map<string, PreparedFacts>) => void,
+  ) {
+    for (const [key, value] of this.#getAll()) callback(value, key, this);
+  }
+
+  override entries() {
+    return this.#getAll().entries();
+  }
+
+  override keys() {
+    return this.pack.definitionSlots.keys();
+  }
+
+  override values() {
+    return this.#getAll().values();
+  }
+
+  override [Symbol.iterator]() {
+    return this.entries();
+  }
+}
+
+export const createPackedFactsMap = (
+  pack: PackedPreparedFacts,
+): ReadonlyMap<string, PreparedFacts> => new PackedFactsMap(pack);
+
+export const getPackedPreparedFacts = (
+  facts: ReadonlyMap<string, PreparedFacts> | undefined,
+): PackedPreparedFacts | undefined => (facts instanceof PackedFactsMap ? facts.pack : undefined);
 
 const PACK_SLOT_BITS = 20;
 const PACK_SLOT_MASK = (1 << PACK_SLOT_BITS) - 1;
@@ -869,7 +964,7 @@ export interface LocalFacts {
 export const createDefinitionFacts = (
   environment: DefinitionNames,
   assumptions: Expression[],
-  prepared?: PreparedFactsTable,
+  prepared?: PreparedFactsTable | ReadonlyMap<Definition, PreparedFacts>,
   letOwners: readonly LetOwners[] = [],
   shared?: LocalFacts,
   onLocalFacts?: (local: LocalFacts) => void,
@@ -909,13 +1004,15 @@ export const createDefinitionFacts = (
   }
   const extraCallers: number[] = [];
   const extraTargets: number[] = [];
+  const preparedTable = prepared !== undefined && "packs" in prepared ? prepared : undefined;
+  const preparedMap = prepared !== undefined && !("packs" in prepared) ? prepared : undefined;
   const resolvedPacks: ResolvedPack[] = [];
-  if (shared === undefined && prepared !== undefined && prepared.packs.length > 0) {
+  if (shared === undefined && preparedTable !== undefined && preparedTable.packs.length > 0) {
     const hasExtraReplaced = extraReplaced.length > 0;
-    for (let packIndex = 0; packIndex < prepared.packs.length; packIndex++) {
+    for (let packIndex = 0; packIndex < preparedTable.packs.length; packIndex++) {
       resolvedPacks.push(
         resolvePreparedPack(
-          prepared.packs[packIndex],
+          preparedTable.packs[packIndex],
           environment,
           ids,
           extraIds,
@@ -936,8 +1033,11 @@ export const createDefinitionFacts = (
       owners.push(owner);
     };
     const hasExtraReplaced = extraReplaced.length > 0;
-    const preparedEntries = prepared?.entries;
-    const preparedPacks = prepared?.packs;
+    const preparedEntries = preparedTable?.entries;
+    const preparedPacks = preparedTable?.packs;
+    const hasPreparedMap = preparedMap !== undefined && preparedMap.size > 0;
+    const hasSubstitutions = environment.substitutions.size > 0;
+    const hasConstants = environment.constants.size > 0;
     for (let id = 0; id < definitions.length; id++) {
       const definition = definitions[id];
 
@@ -988,6 +1088,39 @@ export const createDefinitionFacts = (
           local[localOffset + word] = packRows[rowOffset + word];
         }
         localImpurity[localOffset] = local[localOffset] & PURITY_MASK;
+        continue;
+      }
+      const mapped = hasPreparedMap ? preparedMap.get(definition) : undefined;
+      if (mapped !== undefined && mapped.row.length === words) {
+        const base = lets.parents.length;
+        letStarts[id] = base;
+        for (let letIndex = 0; letIndex < mapped.letParents.length; letIndex++) {
+          const parent = mapped.letParents[letIndex];
+          lets.parents.push(parent === -1 ? -1 : base + parent);
+          lets.effects.push(mapped.letEffects[letIndex]);
+        }
+        for (let edgeIndex = 0; edgeIndex < mapped.names.length; edgeIndex++) {
+          const name = mapped.names[edgeIndex];
+          const target = hasSubstitutions ? (environment.substitutions.get(name) ?? name) : name;
+          const callee = getAnalyzedDefinition(environment, target);
+          if (callee !== undefined) {
+            const flags =
+              mapped.edgeFlags[edgeIndex] |
+              (hasConstants && environment.constants.has(name) ? OVERRIDDEN_EDGE : 0) |
+              (hasSubstitutions && environment.substitutions.has(name) ? SUBSTITUTE_EDGE : 0);
+            const owner = mapped.owners[edgeIndex];
+            addEdge(callee, flags, owner === -1 ? -1 : base + owner);
+          } else if (hasExtraReplaced) {
+            const replaced = environment.replacedDefinitions.get(target);
+            const extraId = replaced === undefined ? undefined : extraIds.get(replaced);
+            if (extraId !== undefined) {
+              extraCallers.push(id);
+              extraTargets.push(extraId);
+            }
+          }
+        }
+        local.set(mapped.row, id * words);
+        localImpurity[id * words] = mapped.row[0] & PURITY_MASK;
         continue;
       }
       const addReplacedEdge = !hasExtraReplaced
@@ -1225,12 +1358,12 @@ export const createDefinitionFacts = (
       const hasSubstitutions = environment.substitutions.size > 0;
       for (let index = 0; index < extraReplaced.length && isEveryReady; index++) {
         const replaced = extraReplaced[index];
-        const entry = prepared?.entries.get(replaced);
+        const entry = preparedTable?.entries.get(replaced);
         const callerId = definitions.length + index;
-        if (entry !== undefined && prepared !== undefined) {
+        if (entry !== undefined && preparedTable !== undefined) {
           const packIndex = entry >>> PACK_SLOT_BITS;
           const slot = entry & PACK_SLOT_MASK;
-          const pack = prepared.packs[packIndex];
+          const pack = preparedTable.packs[packIndex];
           const rowFlags = pack.rows[slot * pack.words];
           if ((rowFlags & HAS_EXCEPT_READY) === 0) {
             isEveryReady = false;

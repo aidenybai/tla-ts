@@ -2806,6 +2806,7 @@ const planModel = (
           ];
     const roots = [
       "ModelCallBuiltin",
+      "SetToSeq",
       ...modelHeader,
       ...modelLoad,
       ...loweredTail,

@@ -10,7 +10,13 @@ import { parse } from "../../parser";
 import { createCheckEnvironment } from "../../search";
 import { getUnitTexts, type PreparedModule } from "../../tlc/order";
 import { getPlainValues, getRankedStrings, type Value } from "../../values";
-import { noteLetOwners, packPreparedFacts, type LetOwners } from "../../dependencies";
+import {
+  createPackedFactsMap,
+  getPackedPreparedFacts,
+  noteLetOwners,
+  packPreparedFacts,
+  type LetOwners,
+} from "../../dependencies";
 import {
   convertStreamToBinary,
   encodeGraph,
@@ -214,7 +220,9 @@ const prepareModules = (
   evaluateStartupDefinitions(started.startupModules, started.environment);
   const strings = getRankedStrings();
   const getFacts = (definitions: readonly Definition[]) =>
-    packPreparedFacts(definitions, started.environment, started.environment.facts.words);
+    createPackedFactsMap(
+      packPreparedFacts(definitions, started.environment, started.environment.facts.words),
+    );
   const letOwners: LetOwners = new WeakMap();
   for (const prepared of accepted) {
     for (const definition of prepared.module.definitions) noteLetOwners(definition, letOwners);
@@ -260,7 +268,7 @@ const encodePreparedModules = (modules: readonly PreparedModule[]) => {
       levels: prepared.levels?.map((levels) => lazyValue(levels)),
       texts: prepared.texts,
       values: new Map(entries[index].map((entry) => [entry[0], lazyValue(plain[position++])])),
-      facts: prepared.facts,
+      facts: getPackedPreparedFacts(prepared.facts),
       hasLetInstances: prepared.hasLetInstances,
       hasRuntimeVariables: prepared.hasRuntimeVariables,
       viewTables: prepared.viewTables,

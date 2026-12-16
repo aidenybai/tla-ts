@@ -3,14 +3,19 @@ import { TlaError, TlaGraphError } from "../../errors";
 import type { OperatorLevels } from "../../levels";
 import type { PreparedModule } from "../../tlc/order";
 import { parsePrintedUnits, PLAIN_VALUE_REVIVER, type Value } from "../../values";
-import { noteLetOwners, type LetOwners, type PackedPreparedFacts } from "../../dependencies";
+import {
+  createPackedFactsMap,
+  noteLetOwners,
+  type LetOwners,
+  type PackedPreparedFacts,
+} from "../../dependencies";
 import {
   convertBinaryToAsciiStream,
   decodeGraph,
   type EncodedGraph,
   type LazyCell,
 } from "../../graph-codec";
-import { createModuleView } from "../../module-view";
+import { createModuleView, LAZY_LEVELS } from "../../module-view";
 import { foldNames, type Family, getJsTlaDirectoryHash, HOOKS } from "./library";
 import { CLOCK_STOP, getClockRuns } from "./clock";
 import { getRuntimeRealmKey, type HostRealm, type RealmQuery, recordHostRealm } from "./realm";
@@ -355,6 +360,7 @@ const createLazyLevels = (
 ): (OperatorLevels | undefined)[] =>
   new Proxy(cells as unknown as (OperatorLevels | undefined)[], {
     get(target, property, receiver) {
+      if (property === LAZY_LEVELS) return true;
       if (typeof property === "string") {
         const index = Number(property);
         if (Number.isInteger(index) && index >= 0 && index < target.length) {
@@ -415,7 +421,7 @@ export const readPreparedModules = (
       tokens: [],
       levels,
       values,
-      facts: prepared.facts,
+      facts: prepared.facts === undefined ? undefined : createPackedFactsMap(prepared.facts),
     };
     if (oobTexts !== undefined && prepared.text.startsWith(OOB_TEXT_PREFIX)) {
       const sliceIndex = Number(prepared.text.slice(OOB_TEXT_PREFIX.length));

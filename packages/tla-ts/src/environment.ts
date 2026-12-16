@@ -148,6 +148,7 @@ import { createInstanceChecker, type KeyedDeclaration } from "./substitution-lev
 import { formatPrompt } from "./tlc/messages";
 import {
   createDefinitionFacts,
+  getPackedPreparedFacts,
   type LetOwners,
   type LocalFacts,
   type PackedPreparedFacts,
@@ -2275,7 +2276,7 @@ export const createEnvironment = (
     if (accepted) preparedTextModules.push(accepted);
     if (accepted?.values) preparedValues.push(accepted.values);
     if (ownPrepared?.letOwners) letOwners.add(ownPrepared.letOwners);
-    const acceptedFacts = accepted?.facts;
+    const acceptedFacts = getPackedPreparedFacts(accepted?.facts);
     if (acceptedFacts !== undefined) {
       let packIndex = preparedFactPacks.indexOf(acceptedFacts);
       if (packIndex === -1) {

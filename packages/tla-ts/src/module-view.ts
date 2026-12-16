@@ -314,6 +314,8 @@ const getKeptUnits = (tables: ViewTables, names: readonly string[], leaves: read
   return keptUnits;
 };
 
+export const LAZY_LEVELS = Symbol("lazyLevels");
+
 const createLazyViewLevels = (
   source: readonly (OperatorLevels | undefined)[],
   positions: Int32Array,
@@ -322,6 +324,7 @@ const createLazyViewLevels = (
   const isDecoded = new Uint8Array(positions.length);
   return new Proxy(cache, {
     get(target, property, receiver) {
+      if (property === LAZY_LEVELS) return true;
       if (typeof property === "string") {
         const index = Number(property);
         if (Number.isInteger(index) && index >= 0 && index < target.length) {
@@ -402,6 +405,8 @@ export const createModuleView = (prepared: PreparedModule) => {
   const hasTokens = prepared.tokens.length > 0;
   const name = prepared.name;
   const sourceLevels = prepared.levels;
+  const isLazyLevels =
+    sourceLevels !== undefined && Reflect.get(sourceLevels, LAZY_LEVELS) === true;
   const hasLetInstances = prepared.hasLetInstances;
   const hasRuntimeVariables = prepared.hasRuntimeVariables;
   return (names: readonly string[], leaves: readonly string[] = []): PreparedModule => {
@@ -421,11 +426,18 @@ export const createModuleView = (prepared: PreparedModule) => {
     let levels: (OperatorLevels | undefined)[] | undefined;
     if (sourceLevels !== undefined) {
       const definitions = module.definitions;
-      const keptPositions: number[] = [];
-      for (let position = 0; position < definitions.length; position++) {
-        if (isKept(definitions[position].location)) keptPositions.push(position);
+      if (isLazyLevels) {
+        const keptPositions: number[] = [];
+        for (let position = 0; position < definitions.length; position++) {
+          if (isKept(definitions[position].location)) keptPositions.push(position);
+        }
+        levels = createLazyViewLevels(sourceLevels, Int32Array.from(keptPositions));
+      } else {
+        levels = [];
+        for (let position = 0; position < definitions.length; position++) {
+          if (isKept(definitions[position].location)) levels.push(sourceLevels[position]);
+        }
       }
-      levels = createLazyViewLevels(sourceLevels, Int32Array.from(keptPositions));
     }
     const result: PreparedModule = {
       name,
