@@ -114,6 +114,53 @@ describe("tlapm reaches a tab while looking ahead", () => {
 });
 
 describe("tlapm resolves imported modules", () => {
+  it("reports a missing module after a long inline conjunction", () => {
+    const directory = writeModule(
+      "Wide10000",
+      `---- MODULE Wide10000 ----
+Value == ${"TRUE /\\ ".repeat(10_000)}(LET D == INSTANCE Missing IN TRUE)
+THEOREM TRUE OBVIOUS
+====
+`,
+    );
+    const result = runTlapmIn(directory, ["-N", "Wide10000.tla"]);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain(
+      'File "./Wide10000.tla", line 2, characters 80017-80035:\nError: Unknown module "Missing"\n',
+    );
+  });
+
+  it.each([
+    ["x", "59-77"],
+    ["<<x,y>>", "65-83"],
+  ])("reports an instance in the bound of %s before the set element", (name, columns) => {
+    const directory = writeModule(
+      "Test",
+      `---- MODULE Test ----
+f == {(LET I == INSTANCE Missing IN TRUE) : ${name} \\in {(LET I == INSTANCE Missing IN TRUE)}}
+THEOREM TRUE OBVIOUS
+====
+`,
+    );
+    const result = runTlapmIn(directory, ["-N", "Test.tla"]);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain(
+      `File "./Test.tla", line 2, characters ${columns}:\nError: Unknown module "Missing"\n`,
+    );
+  });
+
+  it("resolves a HIDE expression after loading the module's dependencies", () => {
+    const directory = writeModule(
+      "Test",
+      "---- MODULE Test ----\nHIDE (LET I == INSTANCE Missing IN TRUE)\nTHEOREM TRUE OBVIOUS\n====\n",
+    );
+    const result = runTlapmIn(directory, [...PRINT_OBLIGATIONS, "Test.tla"]);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain(
+      '@!!msg:File "./Test.tla", line 2, characters 13-31 :\nModule "Missing" unknown\n',
+    );
+  });
+
   it("finds an earlier request in a later module's submodules", () => {
     const directory = writeModule(
       "Test",

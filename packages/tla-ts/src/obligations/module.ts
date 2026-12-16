@@ -291,16 +291,34 @@ export const getDependencies = (module: Mule) => {
       addDependency(name, extending.extendeeLocations?.[index]);
   };
   const submodules = new Map<string, Mule>();
-  const addInstances = (value: unknown) => {
-    if (typeof value !== "object" || value === null) return;
-    if ("instance" in value && isInstanceDefinition(value.instance)) {
-      addDependency(value.instance.module, value.instance.location);
+  const pending: object[] = [];
+  const addInstances = (unit: ModuleUnit) => {
+    pending.push(unit.kind === "Theorem" ? unit.sequent : unit);
+    while (pending.length > 0) {
+      const value = pending[pending.length - 1];
+      pending.pop();
+      if ("instance" in value && isInstanceDefinition(value.instance)) {
+        addDependency(value.instance.module, value.instance.location);
+        pending.push(value.instance.substitutions);
+        continue;
+      }
+      // tlapm visits the bounds of a set comprehension before its element.
+      const children: unknown[] =
+        "kind" in value && value.kind === "SetOf" && "bounds" in value && "element" in value
+          ? [value.bounds, value.element]
+          : Array.isArray(value)
+            ? value
+            : Object.values(value);
+      for (let index = children.length - 1; index >= 0; index--) {
+        const child = children[index];
+        if (typeof child === "object" && child !== null) pending.push(child);
+      }
     }
-    for (const item of Object.values(value)) addInstances(item);
   };
   const visit = (unit: ModuleUnit) => {
+    if (unit.kind === "Mutate" && unit.mode === "Hide") return;
     if (unit.kind !== "Submod") {
-      addInstances(unit.kind === "Theorem" ? unit.sequent : unit);
+      addInstances(unit);
       return;
     }
     submodules.set(unit.module.name, unit.module);
