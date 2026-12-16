@@ -782,6 +782,32 @@ describe("random choices match TLC run with -fp 0 and the same -seed", () => {
     expect(outputs[0]).toEqual(["493"]);
   });
 
+  it("evaluates the VIEW as the generators of a trace under -continue reseed from the state it expands, as TLC's ConcurrentTLCTrace#getTrace does", async () => {
+    const outputs: (OutputLine[] | undefined)[][] = [];
+    await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 3 /\\ x\' = x + 1\nInv == x < 2\nView == IF PrintT(<<"view", x>>) THEN x ELSE 0\n====',
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv\nVIEW View\nCHECK_DEADLOCK FALSE",
+      seed: 4n,
+      isContinued: true,
+      onPrint: () => {},
+      onProgress: (progress) => {
+        if (progress.kind === "violation") {
+          outputs.push(progress.violation.trace.map((step) => step.output));
+        }
+      },
+    });
+    expect(outputs).toEqual([
+      [['<<"view", 1>>', '<<"view", 0>>', '<<"view", 1>>'], ['<<"view", 1>>', '<<"view", 1>>'], []],
+      [
+        ['<<"view", 2>>', '<<"view", 0>>', '<<"view", 1>>', '<<"view", 0>>'],
+        [],
+        ['<<"view", 2>>', '<<"view", 2>>'],
+        [],
+      ],
+    ]);
+  });
+
   it("draws once for a constant TLCEval in the next-state relation", async () => {
     const result = await check({
       source:

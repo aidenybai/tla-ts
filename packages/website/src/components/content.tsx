@@ -42,6 +42,7 @@ const Text = (props: TextProps) =>
 
 const BugModel = (props: BugModelBlock) => {
   const [view, setView] = useState<ModelView>("typescript");
+  const columns = props.trace.length > 2 ? 2 : 1;
   return (
     <Code.Root source={view === "tla" ? props.tla : props.typescript}>
       <Code.Header>
@@ -51,9 +52,14 @@ const BugModel = (props: BugModelBlock) => {
         {view !== "statechart" && <Code.Copy key={view} />}
       </Code.Header>
       {view === "statechart" ? (
-        <div className="relative -mx-4 -mt-2 -mb-4 grid h-[27.5rem] w-[calc(100%+2rem)] place-items-center sm:h-88">
+        <div
+          className={cn(
+            "relative -mx-4 -mt-2 -mb-4 grid w-[calc(100%+2rem)] place-items-center",
+            columns === 2 ? "h-[49rem] sm:h-[43rem]" : "h-[27.5rem] sm:h-88",
+          )}
+        >
           <Suspense fallback={<Spinner className="size-5 text-muted-foreground" />}>
-            <BugChart trace={props.trace} />
+            <BugChart trace={props.trace} columns={columns} />
           </Suspense>
         </div>
       ) : (

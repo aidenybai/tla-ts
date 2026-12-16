@@ -1,4 +1,9 @@
-import { isVirtualMachineError, TlaEvaluationError, TlaStackOverflowError } from "./errors";
+import {
+  isVirtualMachineError,
+  TlaEvaluationError,
+  TlaSetBoundError,
+  TlaStackOverflowError,
+} from "./errors";
 import { isExpressionImpure, isImpureDefinition } from "./dependencies";
 import {
   getValueSources,
@@ -217,6 +222,7 @@ const isCycleConstrained = (solution: Solution) =>
 export const isSkippedComparison = (error: unknown) =>
   error instanceof TlaEvaluationError &&
   !(error instanceof TlaStackOverflowError) &&
+  !(error instanceof TlaSetBoundError) &&
   !isVirtualMachineError(error) &&
   !isEvalException(error);
 
@@ -1134,6 +1140,7 @@ export const createLiveGraph = <State>(
     targets: number[],
     actionResults: Uint8Array,
     actions: number[],
+    selfPosition?: number,
   ) => {
     const start = behavior.edgeTargets.length;
     const actionCount = behavior.solution.actionChecks.length;
@@ -1151,9 +1158,12 @@ export const createLiveGraph = <State>(
     }
     behavior.edgeStarts[node] = start;
     behavior.edgeCounts[node] = targets.length;
-    const self = targets.indexOf(node);
+    const self = selfPosition ?? targets.indexOf(node);
     behavior.selfEdges[node] = self === -1 ? NO_NODE : start + self;
   };
+
+  let plainSeenStamps = new Int32Array(0);
+  let plainSeenStamp = 0;
 
   // TLC iterates in the slot order of a SetOfStates, a hash set whose capacity grows with use.
   let successorSlots = new Int32Array(0);
@@ -1228,6 +1238,17 @@ export const createLiveGraph = <State>(
     const actionCount = behavior.checks.actions.length;
     const actions: number[] = [];
     const successors: number[] = [];
+    let seenSuccessors: Set<number> | undefined;
+    let selfPosition = -1;
+    const hasSuccessor = (target: number) =>
+      seenSuccessors !== undefined ? seenSuccessors.has(target) : successors.includes(target);
+    const pushSuccessor = (target: number, action: number) => {
+      if (target === node && selfPosition === -1) selfPosition = successors.length;
+      successors.push(target);
+      actions.push(action);
+      if (seenSuccessors !== undefined) seenSuccessors.add(target);
+      else if (successors.length === 16) seenSuccessors = new Set(successors);
+    };
     const selfResults = new Uint8Array(actionCount);
     if (tableauNode.successors.length > 0) {
       checkAction(behavior, source, row, offset, state, createEdgeRows(1), 0, selfResults, 0);
@@ -1257,10 +1278,9 @@ export const createLiveGraph = <State>(
         return;
       }
       const existing = getNodeId(behavior, index, next);
-      if (existing !== undefined && successors.includes(existing)) continue;
+      if (existing !== undefined && hasSuccessor(existing)) continue;
       const target = existing ?? recordNode(behavior, index, next);
-      successors.push(target);
-      actions.push(0);
+      pushSuccessor(target, 0);
       if (existing === undefined) expandLate(behavior, tableau, source, target, row, offset);
     }
     const actionBatches = [selfResults];
@@ -1289,10 +1309,9 @@ export const createLiveGraph = <State>(
         for (const next of tableauNode.successors) {
           if (!isConsistent(behavior, next, source, successor.state, successorRow, 0)) continue;
           const existing = getNodeId(behavior, successor.index, next);
-          if (existing !== undefined && successors.includes(existing)) continue;
+          if (existing !== undefined && hasSuccessor(existing)) continue;
           const target = existing ?? recordNode(behavior, successor.index, next);
-          successors.push(target);
-          actions.push(stepCount + position);
+          pushSuccessor(target, stepCount + position);
           if (existing === undefined && isDone) {
             expandLate(
               behavior,
@@ -1327,7 +1346,7 @@ export const createLiveGraph = <State>(
           true,
         );
       }
-      writeNode(behavior, node, successors, actionResults, actions);
+      writeNode(behavior, node, successors, actionResults, actions, selfPosition);
     }
   };
 
@@ -1363,6 +1382,8 @@ export const createLiveGraph = <State>(
       const mark = lateWrites.length;
       const successors: number[] = [];
       const actions: number[] = [];
+      let seenSuccessors: Set<number> | undefined;
+      let selfPosition = -1;
       for (let position = 0; position < set.length; position++) {
         const successor = set[position];
 
@@ -1370,10 +1391,19 @@ export const createLiveGraph = <State>(
         for (const next of tableau.nodes[behavior.nodeTableaux[node]].successors) {
           if (consistency[next * set.length + position] === 0) continue;
           const existing = getNodeId(behavior, successor.index, next);
-          if (existing !== undefined && successors.includes(existing)) continue;
+          if (
+            existing !== undefined &&
+            (seenSuccessors !== undefined
+              ? seenSuccessors.has(existing)
+              : successors.includes(existing))
+          )
+            continue;
           const target = existing ?? recordNode(behavior, successor.index, next);
+          if (target === node && selfPosition === -1) selfPosition = successors.length;
           successors.push(target);
           actions.push(position);
+          if (seenSuccessors !== undefined) seenSuccessors.add(target);
+          else if (successors.length === 16) seenSuccessors = new Set(successors);
           if (existing === undefined && isDone) {
             expandLate(
               behavior,
@@ -1404,7 +1434,7 @@ export const createLiveGraph = <State>(
           false,
         );
       }
-      writeNode(behavior, node, successors, actionResults, actions);
+      writeNode(behavior, node, successors, actionResults, actions, selfPosition);
     }
     return behavior.errorNode === undefined
       ? undefined
@@ -1421,15 +1451,29 @@ export const createLiveGraph = <State>(
     setStateResults(behavior, index);
     const successors: number[] = [];
     const actions: number[] = [];
+    let selfPosition = -1;
+    if (++plainSeenStamp === 0x7fffffff) {
+      plainSeenStamps.fill(0);
+      plainSeenStamp = 1;
+    }
+    const stamp = plainSeenStamp;
     for (let position = 0; position < set.length; position++) {
-      const successor = set[position];
-
-      if (isWritten(behavior, successor.index) && successors.includes(successor.index)) continue;
-      successors.push(successor.index);
+      const target = set[position].index;
+      if (target >= plainSeenStamps.length) {
+        let size = Math.max(1024, plainSeenStamps.length * 2);
+        while (size <= target) size *= 2;
+        const grown = new Int32Array(size);
+        grown.set(plainSeenStamps);
+        plainSeenStamps = grown;
+      }
+      if (isWritten(behavior, target) && plainSeenStamps[target] === stamp) continue;
+      plainSeenStamps[target] = stamp;
+      if (target === index && selfPosition === -1) selfPosition = successors.length;
+      successors.push(target);
       actions.push(position);
     }
     if (!isWritten(behavior, index)) behavior.stateCount++;
-    writeNode(behavior, index, successors, actionResults, actions);
+    writeNode(behavior, index, successors, actionResults, actions, selfPosition);
   };
 
   const getPath = (behavior: BehaviorGraph<State>, target: number) => {

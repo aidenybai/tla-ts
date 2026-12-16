@@ -125,6 +125,7 @@ export default defineConfig({
         rules: {
           "tla-ts/no-fs-import": "error",
           "tla-ts/no-generated-destructuring": "error",
+          "tla-ts/no-optional-closures": "warn",
           "tla-ts/no-throw-closures": "warn",
         },
       },

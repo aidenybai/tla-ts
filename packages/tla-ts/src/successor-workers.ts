@@ -1,5 +1,8 @@
+import type { Expression } from "./ast";
 import type { CheckOptions } from "./check";
 import type { ModelConfig } from "./config";
+import type { Environment } from "./evaluate";
+import { TlaWithheldValueError } from "./errors";
 import {
   addSeenFingerprint,
   createSeenFingerprints,
@@ -25,6 +28,7 @@ import {
   WORKER_GONE,
 } from "./successor-control";
 import type { Successor } from "./successors";
+import type { PreparedModule } from "./tlc/order";
 import {
   createStateDecoder,
   createStateEncoder,
@@ -41,7 +45,11 @@ import {
   type Value,
 } from "./values";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
-import { encodeWorkerValues, type WorkerValues } from "./typescript/spec/worker-values";
+import {
+  encodeWorkerValues,
+  getWorkerReach,
+  type WorkerValues,
+} from "./typescript/spec/worker-values";
 import { CHECK_STACK_MB, getHeapLimitMb, getWorkerThreads, type WorkerThreads } from "./worker";
 
 // Deviation from TLC: reports what one worker does, where TLC's workers can vary between runs.
@@ -166,6 +174,7 @@ export interface WorkerUpdate {
 }
 
 export interface WorkerResult {
+  kind: "expanded";
   index: number;
   epoch: number;
   overhead: number;
@@ -177,6 +186,13 @@ export interface WorkerResult {
   marks: number[];
   flags: number;
 }
+
+interface WorkerWithheld {
+  kind: "withheld";
+  definition: string;
+}
+
+export type WorkerMessage = WorkerResult | WorkerWithheld;
 
 export const createSuccessorList = (seen: Int32Array, isRepeatSkipped: boolean) => {
   const states: (Value[] | undefined)[] = [];
@@ -381,8 +397,9 @@ const startSuccessorWorkers = (
     for (const port of ports) {
       let received = launched.receive(port);
       while (received) {
-        const result: WorkerResult = received.message;
-        results.set(result.index, result);
+        const message: WorkerMessage = received.message;
+        if (message.kind === "withheld") throw new TlaWithheldValueError(message.definition);
+        results.set(message.index, message);
         received = launched.receive(port);
       }
     }
@@ -487,16 +504,22 @@ const startSuccessorWorkers = (
       if (isStopped) return;
       isStopped = true;
       launched.stop();
+      drain();
     },
   };
 };
 
 export interface SuccessorWorkerLauncher {
   launch: typeof launchSuccessorWorkers;
-  encodeValues: typeof encodeWorkerValues;
+  encodeValues: (
+    preparedModules: readonly PreparedModule[],
+    environment: Environment,
+    next: Expression,
+  ) => ReturnType<typeof encodeWorkerValues>;
 }
 
 export const successorWorkerLauncher: SuccessorWorkerLauncher = {
   launch: launchSuccessorWorkers,
-  encodeValues: encodeWorkerValues,
+  encodeValues: (preparedModules, environment, next) =>
+    encodeWorkerValues(preparedModules, environment, getWorkerReach(environment, next)),
 };

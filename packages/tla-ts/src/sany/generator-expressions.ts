@@ -266,7 +266,7 @@ export const generateArgument = (
   generation: ModuleGeneration,
   operator: SymbolNode,
   index: number,
-  argument: Expression,
+  written: Expression,
   operatorLocation: SanyLocation,
 ): ExprOrOpArgNode => {
   const params =
@@ -276,7 +276,11 @@ export const generateArgument = (
       : undefined;
   if (params !== undefined && params.length <= index) return createNullNode(generation);
   const expectedArity = params?.[index]?.arity ?? 0;
-  if (expectedArity === 0) return generateExpression(generation, argument);
+  if (expectedArity === 0) return generateExpression(generation, written);
+  const argument: Expression =
+    written.kind === "ExceptAt"
+      ? { kind: "Identifier", name: "@", location: written.location }
+      : written;
   const span = getExpressionSpan(generation.file, argument);
   const location = getSpanLocation(generation.file, span);
   const position = `${index + 1} (counting from 1)`;

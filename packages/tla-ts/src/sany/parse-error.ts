@@ -496,34 +496,29 @@ const SET_LAST_OPERATOR = action((state) => {
   state.lastOperator = OPERATORS.get(state.token.image);
 });
 
-const getArguments = (heirs: SyntaxNode[]) => {
-  const last = heirs[heirs.length - 1];
-  const node = last.kind === "BangExt" ? last.heirs[last.heirs.length - 1] : last;
-  return node.kind === "OpArgs" ? node : undefined;
-};
+const isUnprefixedId = (node: SyntaxNode) =>
+  node.kind === "GeneralId" && node.heirs[0].kind !== "IdPrefix";
 
-// SANY also takes A!B!lbl(x) for a label, its bug tlaplus/tlaplus#885.
-const isLabel = (node: SyntaxNode) => {
-  if (node.kind === "GeneralId") return true;
-  const opArgs =
-    node.kind === "OpApplication" && node.heirs.length === 2 ? getArguments(node.heirs) : undefined;
-  return (
-    opArgs !== undefined &&
-    opArgs.heirs.every((argument, index) => index % 2 === 0 || argument.kind === "GeneralId")
-  );
-};
+// Deviation from SANY: TLAplusParser#isLabel takes A!B!lbl(x) for a label, its bug tlaplus/tlaplus#885.
+const isLabel = (node: SyntaxNode) =>
+  isUnprefixedId(node) ||
+  (node.kind === "OpApplication" &&
+    isUnprefixedId(node.heirs[0]) &&
+    node.heirs[1].heirs.every((argument, index) => index % 2 === 0 || isUnprefixedId(argument)));
 
 const rejectAtLabel = (state: ParserState, node: SyntaxNode) => {
-  const opArgs = node.kind === "OpApplication" ? getArguments(node.heirs) : undefined;
-  const parameter = opArgs?.heirs.find(
-    (argument, index) =>
-      index % 2 === 1 && argument.kind === "GeneralId" && argument.heirs[0].first.image === "@",
-  );
+  const isApplication = node.kind === "OpApplication";
+  const parameter = isApplication
+    ? node.heirs[1].heirs
+        .filter((argument, index) => index % 2 === 1 && argument.kind === "GeneralId")
+        .map((argument) => argument.heirs[argument.heirs.length - 1])
+        .find((argumentId) => argumentId.first.image === "@")
+    : undefined;
   if (parameter !== undefined) {
-    return `The @ symbol has special syntactic meaning and cannot be used as a label parameter at ${formatLocation(state, parameter.heirs[0].first, parameter.heirs[0].last)}.`;
+    return `The @ symbol has special syntactic meaning and cannot be used as a label parameter at ${formatLocation(state, parameter.first, parameter.last)}.`;
   }
-  const last = node.heirs[node.heirs.length - 1];
-  const name = last.kind === "BangExt" ? last.heirs[1] : node.heirs[0];
+  const generalId = isApplication ? node.heirs[0] : node;
+  const name = generalId.heirs[generalId.heirs.length - 1];
   return name.first.image === "@"
     ? `The @ symbol has special syntactic meaning and cannot be used as a label name at ${formatLocation(state, name.first, name.last)}.`
     : undefined;
@@ -630,6 +625,7 @@ const matchFcnConst = (state: ParserState) => {
 };
 
 const getStepLevel = (token: SanyToken) => {
+  // Deviation from SANY: TLAplusParser#getLevel reads the level with Integer.parseInt, so a step level past 2147483647 throws NumberFormatException; tla-ts checks the level.
   if (token.image[1] === "*") return -1;
   return token.image[1] === "+" ? -2 : Number.parseInt(token.image.slice(1));
 };
@@ -1758,15 +1754,38 @@ const PRODUCTIONS: Record<string, Production> = {
       ),
     ],
     (frame) => {
-      const head = frame.heirs[0];
+      const heirs = frame.heirs;
+      const head = heirs[0];
+      if (head.kind === "String" || head.kind === "Number") {
+        frame.node = head;
+        return;
+      }
+      const opArgs = heirs[1]?.kind === "OpArgs" ? heirs[1] : undefined;
+      const bangs = heirs.slice(opArgs === undefined ? 1 : 2);
+      if (bangs.length === 0) {
+        const generalId = createNode("GeneralId", [head]);
+        frame.node =
+          opArgs === undefined ? generalId : createNode("OpApplication", [generalId, opArgs]);
+        return;
+      }
+      const elements = [
+        createNode(
+          "IdPrefixElement",
+          opArgs === undefined ? [head, bangs[0].heirs[0]] : [head, opArgs, bangs[0].heirs[0]],
+        ),
+      ];
+      for (let index = 0; index < bangs.length - 1; index++) {
+        elements.push(
+          createNode("IdPrefixElement", [
+            ...bangs[index].heirs.slice(1),
+            bangs[index + 1].heirs[0],
+          ]),
+        );
+      }
+      const last = bangs[bangs.length - 1].heirs;
+      const generalId = createNode("GeneralId", [createNode("IdPrefix", elements), last[1]]);
       frame.node =
-        head.kind === "String" || head.kind === "Number"
-          ? head
-          : getArguments(frame.heirs) !== undefined
-            ? createNode("OpApplication", frame.heirs)
-            : frame.heirs.length === 1
-              ? createNode("GeneralId", frame.heirs)
-              : undefined;
+        last.length === 2 ? generalId : createNode("OpApplication", [generalId, last[2]]);
     },
   ),
   BangExt: production("Bang Extension", [

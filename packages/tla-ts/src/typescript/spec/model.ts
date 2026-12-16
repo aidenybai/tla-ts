@@ -30,8 +30,10 @@ import {
 import { foldNames } from "./library";
 import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
+import { getIoDriverCode, IO_DRIVER, IO_LOAD, IO_STEPS } from "./io";
 import { DRIVER, DRIVER_CODE, DRIVER_IMPORT, getDomDefinitions, getReactProject } from "./react";
 import { getModuleFormat } from "./resolve";
+import { stripTypes } from "./strip-types";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { getUnitsOf, isTlaString } from "./units";
 
@@ -46,6 +48,8 @@ interface JsTlaModel extends JsTlaSpec {
 }
 
 const ENDLESS_STEPS = 20;
+
+const DEFAULT_CALLS = 2;
 
 const MOST_EVENTS = 10;
 
@@ -587,6 +591,10 @@ interface ModelOptions {
   system?: ProgramSystem;
   isStrict?: boolean;
   heldExports?: ReadonlyMap<number, string>;
+  /** Calls each exported async function as an action that starts a call, and completes tla-ts:io's requests. */
+  isService?: boolean;
+  /** The most calls of each exported async function that run at once in a service. */
+  calls?: number;
 }
 
 const planModel = (
@@ -635,6 +643,7 @@ const planModel = (
     getReactProject(file, fileName, isCommonJs, system),
     options.heldExports ?? new Map(),
     file,
+    options.isService,
   );
   if (today.isScript) {
     return {
@@ -643,6 +652,20 @@ const planModel = (
       exportCounts: today.exportCounts,
     };
   }
+  const stripped = /\.[cm]?ts$/.test(fileName) ? stripTypes(file) : text;
+  const getStrippedSpan = (node: ts.Node) => {
+    if (stripped.length !== text.length) {
+      throw new TlaTypeScriptError(
+        "tla-ts can't find where Node's stripping leaves the code it rewrites",
+        node,
+      );
+    }
+    return { start: node.getStart(), end: node.end };
+  };
+  const getStrippedText = (node: ts.Node) => {
+    const span = getStrippedSpan(node);
+    return stripped.slice(span.start, span.end);
+  };
   const isModule =
     file.statements.some(
       (statement) =>
@@ -831,14 +854,21 @@ const planModel = (
   const steps: string[] = [];
   const isMounting = today.components.size > 0;
   const isDriven = isMounting || today.hooks.size > 0;
+  const startIndexes = new Map(today.started.map((name, index) => [name, index]));
   const appended = [
     ...(isDriven ? [DRIVER_CODE] : []),
+    ...(options.isService === true
+      ? [getIoDriverCode(startIndexes.size, options.calls ?? DEFAULT_CALLS)]
+      : []),
     ...[...today.imported].map(
       (entry) =>
         `import { ${/^[A-Za-z_$][\w$]*$/.test(entry[1].name) ? entry[1].name : JSON.stringify(entry[1].name)} as ${entry[0]} } from ${JSON.stringify(entry[1].specifier)};`,
     ),
   ];
-  const entries = new Set(isDriven ? Object.values(DRIVER) : []);
+  const entries = new Set([
+    ...(isDriven ? Object.values(DRIVER) : []),
+    ...(options.isService === true ? Object.values(IO_DRIVER) : []),
+  ]);
   let count = 0;
   const define = (prefix: string, innerText: (name: string) => string) => {
     count += 1;
@@ -1452,7 +1482,7 @@ const planModel = (
     visit(set);
     const parameters = definition.parameters.filter((name) => read.has(name));
     const name = `$tlaTsGuard${appended.length}`;
-    appended.push(`const ${name} = (${parameters.join(", ")}) => ${set.getText()};`);
+    appended.push(`const ${name} = (${parameters.join(", ")}) => ${getStrippedText(set)};`);
     entries.add(name);
     return { name, parameters, native: native?.getExpressionOperator(set, parameters) };
   };
@@ -1683,7 +1713,13 @@ const planModel = (
   const isAsync = /\b(?:async|Promise|then|setTimeout)\b/.test(text);
   const isRenamed = today.variables.some((stateVariable) => bindings.has(stateVariable.name));
   const lowered =
-    isAsync || isModule || isCommonJs || options.isLowerable === false || isRenamed || isDriven
+    isAsync ||
+    isModule ||
+    isCommonJs ||
+    options.isLowerable === false ||
+    options.isService === true ||
+    isRenamed ||
+    isDriven
       ? undefined
       : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)));
   const starts = (lowered === undefined ? [] : file.statements).flatMap((statement, index) => {
@@ -1853,12 +1889,16 @@ const planModel = (
   const rewrittenNext = next?.kind === "Operator" ? rewriteGuards(next.body) : undefined;
   for (const [action, bounds] of actions) {
     entries.add(bindings.get(action) ?? action);
+    const startIndex = startIndexes.get(action);
     const step = define(
       "Step",
       (name) =>
-        `${name}(a) ==\n  LET s == StepStart(${getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`})`,
+        `${name}(a) ==\n  LET s == StepStart(${getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args))` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`})`}`,
     );
-    const nativeCall = getNativeCall(action, "a[1]", (index) => `a[${index + 2}]`);
+    const nativeCall =
+      startIndex === undefined
+        ? getNativeCall(action, "a[1]", (index) => `a[${index + 2}]`)
+        : undefined;
     const run =
       nativeCall === undefined
         ? step
@@ -2117,7 +2157,6 @@ const planModel = (
       (binding === "*default*" ? "default" : (binding ?? name))
     );
   };
-  const thrown: string[] = [];
   const changes: string[] = [];
   const convertedTables = new Map<string, string>();
   const getConvertedTable = (set: Expression, converter: string, isSkippable: boolean) => {
@@ -2264,7 +2303,6 @@ const planModel = (
         (operatorName) =>
           `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE IN <<${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1]), TRUE, ${bounds.length === 1 ? "<<v>>" : "v"}>>\n     ELSE IF t = {} THEN <<>> ELSE <<OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1]), FALSE>>`,
       );
-      thrown.push(outcome);
       const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
       const shownName = getShownName(name);
       const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}[1]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]]) ELSE PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}[1])`;
@@ -2280,15 +2318,16 @@ const planModel = (
           ? printed
           : `IF ${changed} THEN ChangedStop(${getBinding(name)}) ELSE ${printed}`,
       );
+      exportTables.reports.push({ outcome, assumption: assumedNames.get(name) ?? name });
     }
   }
   const returned =
-    thrown.length === 0
+    exportTables.reports.length === 0
       ? undefined
       : define(
           "Returned",
           (operatorName) =>
-            `${operatorName} ==\n  LET ts == <<${thrown.join(", ")}>>\n      IsFailed(i) == ts[i] # <<>> /\\ ts[i][2]\n  IN IF \\A i \\in DOMAIN ts : ~IsFailed(i) THEN TRUE\n  ELSE Assert(FALSE, ts[CHOOSE i \\in DOMAIN ts : IsFailed(i) /\\ \\A j \\in 1..(i - 1) : ~IsFailed(j)][1])`,
+            `${operatorName} ==\n  LET ts == <<${exportTables.reports.map((report) => report.outcome).join(", ")}>>\n      IsFailed(i) == ts[i] # <<>> /\\ ts[i][2]\n  IN IF \\A i \\in DOMAIN ts : ~IsFailed(i) THEN TRUE\n  ELSE Assert(FALSE, ts[CHOOSE i \\in DOMAIN ts : IsFailed(i) /\\ \\A j \\in 1..(i - 1) : ~IsFailed(j)][1])`,
         );
   const shownNames = today.variables.map((innerVariable) => innerVariable.name);
   const defineStepCheck = (name: string) => {
@@ -2462,6 +2501,13 @@ const planModel = (
       if (definition.kind === "Operator") checkSteps.push(definition.body);
     }
   }
+  if (options.isService === true) {
+    const complete = getFreeName("CompleteRequest");
+    steps.push(
+      `${complete} == \\E i \\in 1..Len(ApplyTo(IoLabels, ${variable})) : ${variable}' \\in ApplyTo(IoComplete, <<${variable}, i>>)`,
+    );
+    checkSteps.push({ kind: "Identifier", name: complete, location: module.location });
+  }
   const startConditions = [
     ...changes,
     ...config.invariants
@@ -2512,6 +2558,7 @@ const planModel = (
       const name = bindings.get(innerVariable.name) ?? innerVariable.name;
       return { name, value: `ShownBinding(s, ${getUnitsOf(name)})` };
     }),
+    ...(options.isService === true ? [{ name: "openRequests", value: "IoLabels(s)" }] : []),
   ];
   const isSpelled = fields.every((field) => /^\w*[A-Za-z]\w*$/.test(field.name));
   const alias = define(
@@ -2538,12 +2585,13 @@ const planModel = (
             {
               start: statement.getStart(),
               end: statement.getEnd(),
-              text: statement.getText().replace(/\S/g, " "),
+              text: getStrippedText(statement).replace(/\S/g, " "),
             },
           ]
         : ts.canHaveModifiers(statement)
           ? (ts.getModifiers(statement) ?? []).flatMap((modifier) =>
-              modifier.kind === ts.SyntaxKind.ExportKeyword
+              modifier.kind === ts.SyntaxKind.ExportKeyword &&
+              getStrippedText(modifier) === "export"
                 ? [
                     {
                       start: modifier.getStart(),
@@ -2567,9 +2615,8 @@ const planModel = (
         throw new TlaTypeScriptError(`tla-ts can't find the declaration of ${choice.name}`);
       }
       return {
-        start: declaration.getStart(),
-        end: declaration.getEnd(),
-        text: `${bindings.get(choice.name) ?? choice.name} = (globalThis as { ${INITIAL}?: unknown[] }).${INITIAL}?.[${index}]`,
+        ...getStrippedSpan(declaration),
+        text: `${bindings.get(choice.name) ?? choice.name} = globalThis.${INITIAL}?.[${index}]`,
       };
     })
     .concat(exports)
@@ -2577,20 +2624,18 @@ const planModel = (
       starts.map((start) => ({
         start: start.statement.getStart(),
         end: start.statement.getEnd(),
-        text: `const ${start.name} = () => !(${start.condition.getText()});`,
+        text: `const ${start.name} = () => !(${getStrippedText(start.condition)});`,
       })),
     )
     .sort((left, right) => right.start - left.start)
     .reduce(
       (changed, change) => changed.slice(0, change.start) + change.text + changed.slice(change.end),
-      text,
+      stripped,
     );
   const augmented = [
     replaced,
     ...appended,
-    ...(choose.length === 0 || lowered !== undefined
-      ? []
-      : [`delete (globalThis as { ${INITIAL}?: unknown }).${INITIAL};`]),
+    ...(choose.length === 0 || lowered !== undefined ? [] : [`delete globalThis.${INITIAL};`]),
     "",
   ].join("\n");
   const endlessEvents = getFreeName("EndlessEvents");
@@ -2619,7 +2664,9 @@ const planModel = (
       `RenderedComponents == {${[...today.components].map(getBinding).join(", ")}}`,
       `RenderedHooks == {${[...today.hooks].map(getBinding).join(", ")}}`,
       MODEL_DEFINITIONS,
-      "ModelLoad(s) == Completed(ApplyTo(RunProgram, s)).s",
+      ...(options.isService === true
+        ? [IO_LOAD, "ModelLoad(s) == IoLoad(s)"]
+        : ["ModelLoad(s) == Completed(ApplyTo(RunProgram, s)).s"]),
       `ModelStart(s) ==\n  LET started == ModelLoad(s) IN\n  IF IsExiting(started) THEN Assert(FALSE, "tla-ts can't check a model that calls process.exit as it loads") ELSE started`,
       ...(lowered === undefined
         ? [
@@ -2634,6 +2681,9 @@ const planModel = (
           ]),
       "ModelStartState == ApplyTo(StartState, InitialState)",
       STEP_OF,
+      ...(options.isService === true
+        ? [`IoStops(e) == ${isStrict ? "TRUE" : "IsFault(e, {})"}`, IO_STEPS]
+        : []),
       ...steps,
       `ModelAlias == ApplyTo(${alias}, ${variable})`,
     ].join("\n");
@@ -2754,6 +2804,7 @@ export const compileModelToJsTla = (
         extensions: plan.extensions,
         assumptions: plan.assumptions,
         domDefinitions: plan.domDefinitions,
+        isService: options.isService,
       },
       system,
     }),

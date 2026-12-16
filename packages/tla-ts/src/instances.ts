@@ -211,6 +211,7 @@ export const mapChildren = (
         arms: expression.arms.map((arm) => ({
           condition: mapUnbound(arm.condition),
           body: mapUnbound(arm.body),
+          range: arm.range,
         })),
         other: expression.other ? mapUnbound(expression.other) : undefined,
       };
@@ -523,20 +524,29 @@ export const getSubstitutedName = (expression: Expression) => {
     : undefined;
 };
 
-export const hasSubstitutedName = (expression: Expression, names: ReadonlyMap<string, number>) =>
-  (expression.kind === "Identifier" &&
+export const hasSubstitutedName = (expression: Expression, names: ReadonlyMap<string, number>) => {
+  if (
+    expression.kind === "Identifier" &&
     isLocallyResolved(expression) &&
     expression.name.endsWith(SUBSTITUTION_SUFFIX) &&
-    names.has(getKeyName(expression.name.slice(0, -SUBSTITUTION_SUFFIX.length)))) ||
-  (substitutionFrames
-    .get(expression)
-    ?.some(
-      (frame) =>
-        frame.kind === "Identifier" &&
-        !frameSubstitutions.has(frame) &&
-        names.has(getKeyName(frame.name)),
-    ) ??
-    false);
+    names.has(getKeyName(expression.name.slice(0, -SUBSTITUTION_SUFFIX.length)))
+  ) {
+    return true;
+  }
+  const frames = substitutionFrames.get(expression);
+  if (frames === undefined) return false;
+  for (let index = 0; index < frames.length; index++) {
+    const frame = frames[index];
+    if (
+      frame.kind === "Identifier" &&
+      !frameSubstitutions.has(frame) &&
+      names.has(getKeyName(frame.name))
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
 
 const isVariableAlias = (expression: Expression): boolean =>
   expression.kind === "Identifier" ||

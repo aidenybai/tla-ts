@@ -104,16 +104,25 @@ export class StaticMatrix {
     this.scanRowToOffsets(targetCells);
     const previousSize = targetCells.length;
     let cancelled = 0;
-    for (const pivotCell of this.rows[pivotRow]) {
+    const pivotCells = this.rows[pivotRow];
+    const isOne = alpha === Rational.one;
+    const isMinusOne = alpha === Rational.minusOne;
+    for (let index = 0; index < pivotCells.length; index++) {
+      const pivotCell = pivotCells[index];
       const column = pivotCell.column;
       if (column === pivotColumn) continue;
+      const product = isOne
+        ? pivotCell.coeff
+        : isMinusOne
+          ? pivotCell.coeff.neg()
+          : pivotCell.coeff.mul(alpha);
       const offset = this.rowOffsets[column];
       if (offset === -1) {
-        this.addNewElement(target, column, alpha.mul(pivotCell.coeff));
+        this.addNewElement(target, column, product);
         continue;
       }
       const targetCell = targetCells[offset];
-      targetCell.coeff = targetCell.coeff.add(pivotCell.coeff.mul(alpha));
+      targetCell.coeff = targetCell.coeff.add(product);
       if (targetCell.coeff.isZero()) cancelled++;
     }
     for (let index = 0; index < previousSize; index++)
