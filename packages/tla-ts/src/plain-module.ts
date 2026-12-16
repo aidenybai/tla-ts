@@ -8,11 +8,8 @@ import {
 import { forEachChild } from "./instances";
 import {
   addArgumentParam,
-  AND_LEVELS,
-  APPLY_LEVELS,
   type ArgumentParams,
   BOUNDED_CHOOSE_LEVELS,
-  CASE_LEVELS,
   EXCEPT_LEVELS,
   EXISTS_LEVELS,
   FCN_CONSTRUCTOR_LEVELS,
@@ -20,17 +17,12 @@ import {
   getArgumentKey,
   getMaxLevel,
   getWeight,
-  IF_LEVELS,
   NO_REQUIRED_LEIBNIZ_ARGS,
   type OperatorLevels,
-  OR_LEVELS,
   PAIR_LEVELS,
   parseArgumentKey,
   putArgConstraint,
-  RCD_CONSTRUCTOR_LEVELS,
-  SELECT_LEVELS,
   SEQ_LEVELS,
-  SET_ENUMERATE_LEVELS,
   SET_OF_ALL_LEVELS,
   SUBSET_OF_LEVELS,
   TEMPORAL_LEVEL,
@@ -64,6 +56,8 @@ const NO_APPLIED = -1;
 const EMPTY_DATA: PlainData = { params: 0, all: 0, nonLeibniz: 0, applied: NO_APPLIED };
 
 const NO_ARGUMENTS: Expression[] = [];
+
+const NO_RANGES: PlainData[] = [];
 
 const NO_PARAMS: ReadonlySet<string> = new Set();
 
@@ -429,8 +423,13 @@ export const checkPlainModule = (
   let constrained = 0;
   let argConstraints = new Map<string, number>();
   let argParams: ArgumentParams = new Map();
-  const isNameFree = (name: string) =>
-    !own.has(name) && !context.imported.has(name) && locals.every((local) => local.name !== name);
+  const isNameFree = (name: string) => {
+    if (own.has(name) || context.imported.has(name)) return false;
+    for (let index = 0; index < locals.length; index++) {
+      if (locals[index].name === name) return false;
+    }
+    return true;
+  };
   // Binds a name, or fails where it's bound already, as SANY reports.
   const bind = (name: string, data: PlainData) => {
     if (!isNameFree(name)) return false;
@@ -515,30 +514,44 @@ export const checkPlainModule = (
     operands: PlainData[],
     ranges: PlainData[],
   ): PlainData | undefined => {
-    const calleeParams = getCalleeParams(callee);
-    const all = getBits(callee.allParams);
-    const nonLeibniz = getBits(callee.nonLeibnizParams);
-    let calleeApplied = 0;
-    if (callee.appliedParams !== undefined && callee.appliedParams.size > 0) {
-      for (const param of callee.appliedParams) {
-        if (hasFormal(callee, param)) continue;
-        const bit = getBit(param);
-        if (bit === undefined) return undefined;
-        calleeApplied |= 1 << bit;
+    let params = 0;
+    let allParams = 0;
+    let nonLeibnizParams = 0;
+    let applied = 0;
+    let isApplied = false;
+    const isSimpleCallee =
+      callee.params.size === 0 &&
+      callee.constraints.size === 0 &&
+      callee.allParams.size === 0 &&
+      callee.nonLeibnizParams.size === 0 &&
+      callee.appliedParams === undefined;
+    if (!isSimpleCallee) {
+      const calleeParams = getCalleeParams(callee);
+      const all = getBits(callee.allParams);
+      const nonLeibniz = getBits(callee.nonLeibnizParams);
+      let calleeApplied = 0;
+      if (callee.appliedParams !== undefined && callee.appliedParams.size > 0) {
+        for (const param of callee.appliedParams) {
+          if (hasFormal(callee, param)) continue;
+          const bit = getBit(param);
+          if (bit === undefined) return undefined;
+          calleeApplied |= 1 << bit;
+        }
       }
+      if (calleeParams === undefined || all === undefined || nonLeibniz === undefined) {
+        return undefined;
+      }
+      params = calleeParams;
+      allParams = all;
+      nonLeibnizParams = nonLeibniz;
+      applied = callee.appliedParams === undefined ? calleeParams : calleeApplied;
+      isApplied = callee.appliedParams !== undefined;
     }
-    if (calleeParams === undefined || all === undefined || nonLeibniz === undefined) {
-      return undefined;
-    }
-    let params = calleeParams;
-    let allParams = all;
-    let nonLeibnizParams = nonLeibniz;
-    let applied = callee.appliedParams === undefined ? calleeParams : calleeApplied;
-    let isApplied = callee.appliedParams !== undefined;
     for (let index = 0; index < operands.length; index++) {
       const operand = operands[index];
+      if (operand === EMPTY_DATA) continue;
       if (getWeight(callee, index) === 1) params |= operand.params;
-      constrain(operand.params, getMaxLevel(callee, index));
+      if (operand.params !== 0) constrain(operand.params, getMaxLevel(callee, index));
       allParams |= operand.all;
       nonLeibnizParams |= operand.nonLeibniz;
       const formal = callee.formals[index];
@@ -552,6 +565,7 @@ export const checkPlainModule = (
     }
     for (let index = 0; index < ranges.length; index++) {
       const range = ranges[index];
+      if (range === EMPTY_DATA) continue;
       params |= range.params;
       allParams |= range.all;
       nonLeibnizParams |= range.nonLeibniz;
@@ -580,8 +594,90 @@ export const checkPlainModule = (
     return operands;
   };
   const walkAll = (expressions: Expression[], callee: OperatorLevels, isInExcept: boolean) => {
+    if (expressions.length === 0) return apply(callee, NO_RANGES, NO_RANGES);
     const operands = walkEach(expressions, isInExcept);
-    return operands && apply(callee, operands, []);
+    return operands && apply(callee, operands, NO_RANGES);
+  };
+  const walkSimpleList = (
+    expressions: Expression[],
+    maxLevel: number,
+    isInExcept: boolean,
+  ): PlainData | undefined => {
+    let params = 0;
+    let allParams = 0;
+    let nonLeibnizParams = 0;
+    let applied = 0;
+    let isApplied = false;
+    for (let index = 0; index < expressions.length; index++) {
+      const operand = walk(expressions[index], isInExcept);
+      if (operand === undefined) return undefined;
+      if (operand === EMPTY_DATA) continue;
+      const operandParams = operand.params;
+      if (operandParams !== 0) {
+        params |= operandParams;
+        constrain(operandParams, maxLevel);
+      }
+      allParams |= operand.all;
+      nonLeibnizParams |= operand.nonLeibniz;
+      if (operand.applied !== NO_APPLIED) {
+        applied |= operand.applied;
+        isApplied = true;
+      } else {
+        applied |= operandParams;
+      }
+    }
+    return params === 0 && allParams === 0 && nonLeibnizParams === 0 && !isApplied
+      ? EMPTY_DATA
+      : {
+          params,
+          all: allParams,
+          nonLeibniz: nonLeibnizParams,
+          applied: isApplied ? applied : NO_APPLIED,
+        };
+  };
+  const mergePair = (first: PlainData, second: PlainData, maxLevel: number): PlainData => {
+    if (first === EMPTY_DATA && second === EMPTY_DATA) return EMPTY_DATA;
+    let params = 0;
+    let allParams = 0;
+    let nonLeibnizParams = 0;
+    let applied = 0;
+    let isApplied = false;
+    if (first !== EMPTY_DATA) {
+      if (first.params !== 0) {
+        params |= first.params;
+        constrain(first.params, maxLevel);
+      }
+      allParams |= first.all;
+      nonLeibnizParams |= first.nonLeibniz;
+      if (first.applied !== NO_APPLIED) {
+        applied |= first.applied;
+        isApplied = true;
+      } else {
+        applied |= first.params;
+      }
+    }
+    if (second !== EMPTY_DATA) {
+      if (second.params !== 0) {
+        params |= second.params;
+        constrain(second.params, maxLevel);
+      }
+      allParams |= second.all;
+      nonLeibnizParams |= second.nonLeibniz;
+      if (second.applied !== NO_APPLIED) {
+        applied |= second.applied;
+        isApplied = true;
+      } else {
+        applied |= second.params;
+      }
+    }
+    return params === 0 && allParams === 0 && nonLeibnizParams === 0 && !isApplied
+      ? EMPTY_DATA
+      : {
+          params,
+          all: allParams,
+          nonLeibniz: nonLeibnizParams,
+          applied: isApplied ? applied : NO_APPLIED,
+        };
   };
   const walkBound = (
     callee: OperatorLevels,
@@ -633,26 +729,88 @@ export const checkPlainModule = (
       }
       case "And":
       case "Or":
-        return walkAll(
-          expression.operands,
-          expression.kind === "And" ? AND_LEVELS : OR_LEVELS,
-          isInExcept,
-        );
-      case "If":
-        return walkAll(
-          [expression.condition, expression.consequent, expression.alternative],
-          IF_LEVELS,
-          isInExcept,
-        );
-      case "Case":
-        return walkAll(
-          [
-            ...expression.arms.flatMap((arm) => [arm.condition, arm.body]),
-            ...(expression.other ? [expression.other] : []),
-          ],
-          CASE_LEVELS,
-          isInExcept,
-        );
+        return walkSimpleList(expression.operands, 3, isInExcept);
+      case "If": {
+        const condition = walk(expression.condition, isInExcept);
+        if (condition === undefined) return undefined;
+        const consequent = walk(expression.consequent, isInExcept);
+        if (consequent === undefined) return undefined;
+        const alternative = walk(expression.alternative, isInExcept);
+        if (alternative === undefined) return undefined;
+        if (condition === EMPTY_DATA && consequent === EMPTY_DATA && alternative === EMPTY_DATA) {
+          return EMPTY_DATA;
+        }
+        return mergePair(mergePair(condition, consequent, 3), alternative, 3);
+      }
+      case "Case": {
+        let params = 0;
+        let allParams = 0;
+        let nonLeibnizParams = 0;
+        let applied = 0;
+        let isApplied = false;
+        const arms = expression.arms;
+        for (let index = 0; index < arms.length; index++) {
+          const arm = arms[index];
+          const condition = walk(arm.condition, isInExcept);
+          if (condition === undefined) return undefined;
+          if (condition !== EMPTY_DATA) {
+            if (condition.params !== 0) {
+              params |= condition.params;
+              constrain(condition.params, 3);
+            }
+            allParams |= condition.all;
+            nonLeibnizParams |= condition.nonLeibniz;
+            if (condition.applied !== NO_APPLIED) {
+              applied |= condition.applied;
+              isApplied = true;
+            } else {
+              applied |= condition.params;
+            }
+          }
+          const body = walk(arm.body, isInExcept);
+          if (body === undefined) return undefined;
+          if (body !== EMPTY_DATA) {
+            if (body.params !== 0) {
+              params |= body.params;
+              constrain(body.params, 3);
+            }
+            allParams |= body.all;
+            nonLeibnizParams |= body.nonLeibniz;
+            if (body.applied !== NO_APPLIED) {
+              applied |= body.applied;
+              isApplied = true;
+            } else {
+              applied |= body.params;
+            }
+          }
+        }
+        if (expression.other !== undefined) {
+          const other = walk(expression.other, isInExcept);
+          if (other === undefined) return undefined;
+          if (other !== EMPTY_DATA) {
+            if (other.params !== 0) {
+              params |= other.params;
+              constrain(other.params, 3);
+            }
+            allParams |= other.all;
+            nonLeibnizParams |= other.nonLeibniz;
+            if (other.applied !== NO_APPLIED) {
+              applied |= other.applied;
+              isApplied = true;
+            } else {
+              applied |= other.params;
+            }
+          }
+        }
+        return params === 0 && allParams === 0 && nonLeibnizParams === 0 && !isApplied
+          ? EMPTY_DATA
+          : {
+              params,
+              all: allParams,
+              nonLeibniz: nonLeibnizParams,
+              applied: isApplied ? applied : NO_APPLIED,
+            };
+      }
       case "Let": {
         if (expression.recursive !== undefined || expression.instances !== undefined) {
           return undefined;
@@ -685,9 +843,8 @@ export const checkPlainModule = (
           isInExcept,
         );
       case "SetEnumeration":
-        return walkAll(expression.elements, SET_ENUMERATE_LEVELS, isInExcept);
       case "Tuple":
-        return walkAll(expression.elements, TUPLE_LEVELS, isInExcept);
+        return walkSimpleList(expression.elements, 2, isInExcept);
       case "SetFilter":
         return walkBound(
           SUBSET_OF_LEVELS,
@@ -714,19 +871,47 @@ export const checkPlainModule = (
               getNames(expression.bounds),
               isInExcept,
             );
-      case "Record":
-        if (
-          expression.fields.some((field, index) =>
-            expression.fields.slice(0, index).some((earlier) => earlier.name === field.name),
-          )
-        ) {
-          return undefined;
+      case "Record": {
+        const fields = expression.fields;
+        const fieldCount = fields.length;
+        for (let index = 1; index < fieldCount; index++) {
+          const fieldName = fields[index].name;
+          for (let earlier = 0; earlier < index; earlier++) {
+            if (fields[earlier].name === fieldName) return undefined;
+          }
         }
-        return walkAll(
-          expression.fields.map((field) => field.value),
-          RCD_CONSTRUCTOR_LEVELS,
-          isInExcept,
-        );
+        let params = 0;
+        let allParams = 0;
+        let nonLeibnizParams = 0;
+        let applied = 0;
+        let isApplied = false;
+        for (let index = 0; index < fieldCount; index++) {
+          const operand = walk(fields[index].value, isInExcept);
+          if (operand === undefined) return undefined;
+          if (operand === EMPTY_DATA) continue;
+          const operandParams = operand.params;
+          if (operandParams !== 0) {
+            params |= operandParams;
+            constrain(operandParams, 3);
+          }
+          allParams |= operand.all;
+          nonLeibnizParams |= operand.nonLeibniz;
+          if (operand.applied !== NO_APPLIED) {
+            applied |= operand.applied;
+            isApplied = true;
+          } else {
+            applied |= operandParams;
+          }
+        }
+        return params === 0 && allParams === 0 && nonLeibnizParams === 0 && !isApplied
+          ? EMPTY_DATA
+          : {
+              params,
+              all: allParams,
+              nonLeibniz: nonLeibnizParams,
+              applied: isApplied ? applied : NO_APPLIED,
+            };
+      }
       case "Except": {
         const applied = walk(expression.function, isInExcept);
         if (applied === undefined) return undefined;
@@ -766,15 +951,20 @@ export const checkPlainModule = (
       case "FunctionApplication": {
         if (expression.args.length === 0) return undefined;
         const applied = walk(expression.function, isInExcept);
+        if (applied === undefined) return undefined;
         const args =
           expression.args.length === 1
             ? walk(expression.args[0], isInExcept)
-            : walkAll(expression.args, TUPLE_LEVELS, isInExcept);
-        return applied && args && apply(APPLY_LEVELS, [applied, args], []);
+            : walkSimpleList(expression.args, 2, isInExcept);
+        if (args === undefined) return undefined;
+        return mergePair(applied, args, 2);
       }
       case "FieldAccess": {
         const record = walk(expression.record, isInExcept);
-        return record && apply(SELECT_LEVELS, [record, EMPTY_DATA], []);
+        if (record === undefined) return undefined;
+        if (record === EMPTY_DATA) return EMPTY_DATA;
+        if (record.params !== 0) constrain(record.params, 2);
+        return record;
       }
       default:
         return undefined;
