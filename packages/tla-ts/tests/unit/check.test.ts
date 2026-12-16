@@ -3398,6 +3398,19 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it("compares the first key of a permuted function with each other key, as TLC's FcnRcdValue#sort does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS TLC\nCONSTANTS Ka1, Kc1, Ku1, Ku2\nVARIABLES x, y\nSym == Permutations({Kc1, Ku1})\nInit == x = 0 /\\ y = 0\nNext == y < 1 /\\ y' = y + 1 /\\ x' = [v \\in {Ku2, Ku1, Ka1} |-> 0]\n====",
+      config:
+        "CONSTANTS\nKa1 = a_1\nKu2 = u2\nKu1 = u1\nKc1 = c_1\nINIT Init\nNEXT Next\nSYMMETRY Sym\nCHECK_DEADLOCK FALSE",
+    });
+    expect([result.status, result.failure?.message]).toEqual([
+      "error",
+      `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values a_1 and c_1`,
+    ]);
+  });
+
   it("permutes a state before it normalizes the state for the VIEW, as TLC's TLCStateMut#fingerPrint does", async () => {
     const result = await check({
       source:
