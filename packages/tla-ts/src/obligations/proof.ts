@@ -33,7 +33,7 @@ export interface Obligation {
 interface ProofProps {
   location?: Locus;
   step?: StepNumber;
-  obligations?: Obligation[];
+  obligation?: Obligation;
   method?: OldMethod;
   useLocation?: Locus;
   isSuppressed?: boolean;

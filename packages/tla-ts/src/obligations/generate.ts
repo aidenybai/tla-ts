@@ -224,20 +224,21 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
       return proof;
     switch (proof.kind) {
       case "Obvious":
-        return { ...proof, obligations: [obligate(sequent, proof, { kind: "Main" }, summary)] };
+        return { ...proof, obligation: obligate(sequent, proof, { kind: "Main" }, summary) };
       case "Omitted":
         return {
           ...proof,
-          obligations: [
-            obligate(sequent, proof, { kind: "Omitted", omission: proof.omission }, summary),
-          ],
+          obligation: obligate(
+            sequent,
+            proof,
+            { kind: "Omitted", omission: proof.omission },
+            summary,
+          ),
         };
       case "Error":
         return {
           ...proof,
-          obligations: [
-            obligate(sequent, proof, { kind: "Error", message: proof.message }, summary),
-          ],
+          obligation: obligate(sequent, proof, { kind: "Error", message: proof.message }, summary),
         };
       case "By":
         throw new TlaProofError("Proof.Gen.generate");
@@ -294,7 +295,7 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
               ],
               active: shiftExpr(1, sequent.active),
             },
-            step: { ...step, obligations: [obligation] },
+            step: { ...step, obligation },
             time,
           };
         }
@@ -364,7 +365,8 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
     mode: "Use" | "Hide",
     usable: Usable,
     location: Locus | undefined,
-  ): [Hyp[], Obligation[]] => {
+    obligations: Obligation[],
+  ): Hyp[] => {
     const step: StepNumber = { kind: "Unnamed", level: 0, id: 0 };
     const generated = generateStep(
       { context, active: { ...AT_NOWHERE, location } },
@@ -374,7 +376,8 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
       "Always",
       undefined,
     );
-    return [generated.sequent.context, generated.step.obligations ?? []];
+    if (generated.step.obligation) obligations.push(generated.step.obligation);
+    return generated.sequent.context;
   };
 
   const mutate = (
@@ -382,45 +385,41 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
     mode: "Use" | "Hide",
     usable: Usable,
     location: Locus | undefined,
-  ): [Hyp[], Obligation[]] => {
-    if (usable.defs.length === 0 && usable.facts.length === 0) return [context, []];
+    obligations: Obligation[],
+  ): Hyp[] => {
+    if (usable.defs.length === 0 && usable.facts.length === 0) return context;
     const isDefs = usable.defs.length > 0;
     const [fact, ...facts] = usable.facts;
-    const [next, first] = mutateOne(
+    const next = mutateOne(
       context,
       mode,
       isDefs ? { defs: usable.defs, facts: [] } : { defs: [], facts: [fact] },
       location,
+      obligations,
     );
     const rest = isDefs ? usable.facts : facts.map((inner) => shiftExpr(1, inner));
-    const [last, others] = mutate(next, mode, { defs: [], facts: rest }, location);
-    return [last, [...first, ...others]];
+    return mutate(next, mode, { defs: [], facts: rest }, location, obligations);
   };
 
-  const collect = (proof: Proof): Obligation[] => {
-    const obligations: Obligation[] = [];
-    const visitProof = (item: Proof) => {
-      if (item.kind === "Steps") {
-        visitProof(item.qed.proof);
-        for (const step of item.steps) visitStep(step);
-        return;
-      }
-      if (item.obligations && !item.isSuppressed) obligations.push(...item.obligations);
-    };
-    const visitStep = (step: Step) => {
-      if (step.kind === "Use" && step.obligations && !step.isSuppressed)
-        obligations.push(...step.obligations);
-      if ("proof" in step) visitProof(step.proof);
-    };
-    visitProof(proof);
-    return obligations;
+  const collect = (proof: Proof, obligations: Obligation[]) => {
+    if (proof.kind !== "Steps") {
+      if (proof.obligation && !proof.isSuppressed) obligations.push(proof.obligation);
+      return;
+    }
+    collect(proof.qed.proof, obligations);
+    for (let index = 0; index < proof.steps.length; index++) {
+      const step = proof.steps[index];
+      if (step.kind === "Use" && step.obligation && !step.isSuppressed)
+        obligations.push(step.obligation);
+      if ("proof" in step) collect(step.proof, obligations);
+    }
   };
 
   const generateModule = (
     context: Hyp[],
     module: Mule,
-  ): { obligations: Obligation[]; summary: ModuleSummary } => {
-    const obligations: Obligation[] = [];
+    obligations: Obligation[],
+  ): ModuleSummary => {
     const summary: ModuleSummary = { total: 0, absent: [], omitted: [], theorems: [] };
     let current = context;
     for (const unit of module.body) {
@@ -441,7 +440,7 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
             getScopeTime(innerContext, "Always"),
             theorem,
           );
-          obligations.push(...collect(proof));
+          collect(proof, obligations);
           summary.theorems.push(theorem);
           addSummary(summary, theorem);
           const fact: Expr =
@@ -451,23 +450,17 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
           current.push(getFact(fact, "Hidden", "Always", unit.location));
           continue;
         }
-        case "Submod": {
-          const generated = generateModule(current.slice(), unit.module);
-          obligations.push(...generated.obligations);
-          addSummary(summary, generated.summary);
+        case "Submod":
+          addSummary(summary, generateModule(current.slice(), unit.module, obligations));
           continue;
-        }
-        case "Mutate": {
-          const [next, generated] = mutate(current, unit.mode, unit.usable, unit.location);
-          obligations.push(...generated);
-          current = next;
+        case "Mutate":
+          current = mutate(current, unit.mode, unit.usable, unit.location, obligations);
           continue;
-        }
         default:
           for (const hyp of getUnitHyps(unit)) current.push(hyp);
       }
     }
-    return { obligations, summary };
+    return summary;
   };
 
   return generateModule;

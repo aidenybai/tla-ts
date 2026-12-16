@@ -21,7 +21,7 @@ import {
 import { compareNames, flatten, getDependencies, STANDARD_MODULES, type Mule } from "./module";
 import { expandInstance, normalize, type Pipeline } from "./normalize";
 import { formatObligation, type PrinterOptions } from "./printer";
-import { getUnique, type Counter, type ObligationKind } from "./proof";
+import { getUnique, type Counter, type Obligation, type ObligationKind } from "./proof";
 import { createPragmas, type OldMethod } from "./pragma";
 import { createSimplifier } from "./simplify";
 import { createModuleConverter } from "./source";
@@ -276,8 +276,9 @@ export const getObligations = (
     if (module.isStandard) return [];
     const result = normalize(pipeline, normalized, undefined, module);
     if (!module.isImportant) return [];
-    const generated = generateModule([], result);
-    const obligations = generated.obligations.flatMap((obligation, index): PrintedObligation[] => {
+    const generated: Obligation[] = [];
+    const summary = generateModule([], result, generated);
+    const obligations = generated.flatMap((obligation, index): PrintedObligation[] => {
       const location = obligation.location;
       if (
         obligation.kind.kind === "Omitted" ||
@@ -300,8 +301,6 @@ export const getObligations = (
         },
       ];
     });
-    return [
-      { name: module.name, location: module.location, obligations, summary: generated.summary },
-    ];
+    return [{ name: module.name, location: module.location, obligations, summary }];
   });
 };
