@@ -2075,11 +2075,6 @@
     "commit": "1e223d3b1e26b7ebef7f402acf0e3b5533cc5833"
   },
   {
-    "name": "joi-proto-key",
-    "repository": "https://github.com/hapijs/joi.git",
-    "commit": "7cfb3ce20017a4289f7efdcd8803625d4be889df"
-  },
-  {
     "name": "marked-blockquote-stack-overflow",
     "repository": "https://github.com/markedjs/marked.git",
     "commit": "26199fe769c96a33b4c0fc4c9a490b87a7c20220"
