@@ -735,6 +735,13 @@ const getPackageType = (path: string, system: ProgramSystem) => {
   return type === "commonjs" || type === "module" ? type : undefined;
 };
 
+export const getTypeModuleManifest = (path: string, system: ProgramSystem) => {
+  const absolute = system.resolvePath(path);
+  return absolute.endsWith(".js") && getPackageType(absolute, system) === "module"
+    ? getPackageManifest(absolute, system)
+    : undefined;
+};
+
 const hasImportsTarget = (value: unknown): boolean =>
   typeof value === "string"
     ? value.startsWith("#")
