@@ -588,7 +588,15 @@ export const parse = (
     return node;
   };
 
-  const peekRaw = (offset = 0) => tokens[Math.min(cursor + offset, tokens.length - 1)];
+  const lastIndex = tokens.length - 1;
+  const endToken = tokens[lastIndex];
+  let didReachTab = false;
+  const peekRaw = (offset = 0) => {
+    const index = cursor + offset;
+    if (index < lastIndex) return tokens[index];
+    didReachTab = endToken.spelling === "\t";
+    return endToken;
+  };
 
   const peek = (offset = 0) => {
     const token = peekRaw(offset);
@@ -634,8 +642,7 @@ export const parse = (
   };
 
   const createError = (message: string, token: Point = peekRaw(), unexpected?: Token) => {
-    const end = tokens[tokens.length - 1];
-    const isEnd = token.line === end.line && token.column === end.column;
+    const isEnd = didReachTab || (token.line === endToken.line && token.column === endToken.column);
     recoverableError = new TlaSyntaxError(
       `${message} at line ${token.line}, column ${token.column}`,
       undefined,
@@ -712,12 +719,11 @@ export const parse = (
 
   // SANY's lexer reads a [] right before ASSUME or PROVE as one token, []ASSUME or []PROVE; tlapm has neither.
   const isBoxAt = (keyword: "ASSUME" | "PROVE", offset = 0) => {
+    if (isTlapm) return false;
     const box = peek(offset);
+    if (box.kind !== "Operator" || box.text !== "[]") return false;
     const next = peek(offset + 1);
     return (
-      !isTlapm &&
-      box.kind === "Operator" &&
-      box.text === "[]" &&
       next.kind === "Keyword" &&
       next.text === keyword &&
       next.line === box.line &&
@@ -838,16 +844,18 @@ export const parse = (
   const parseRequiredList = <Item>(parseItem: () => Item) =>
     isTlapm ? parseTlapmList(commit(parseItem), parseItem) : parseSeparated(parseItem);
 
-  const isBindableAt = (offset: number) => peek(offset).kind === "Identifier" && !isAt("@", offset);
+  const isIdentifier = (token: Token) => token.kind === "Identifier" && !isTlapmKeyword(token);
+
+  const isBindable = (token: Token) => isIdentifier(token) && token.text !== "@";
 
   const isBoundAhead = (start = 0) => {
     if (isAt("<<", start)) {
       let offset = start + 1;
-      while (isBindableAt(offset) || isAt(",", offset)) offset++;
+      while (isBindable(peek(offset)) || isAt(",", offset)) offset++;
       return isAt(">>", offset) && isAt("\\in", offset + 1);
     }
     let offset = start;
-    while (isBindableAt(offset)) {
+    while (isBindable(peek(offset))) {
       if (isAt("\\in", offset + 1)) return true;
       if (!isAt(",", offset + 1)) return false;
       offset += 2;
@@ -1115,11 +1123,10 @@ export const parse = (
   const parseBracket = (start: Token): Expression =>
     withBracketLayout(() => {
       const location = getLocation(start);
-      const isRecord = isAt("|->", 1);
-      if (
-        (isRecord || isAt(":", 1)) &&
-        (isRecord || isTlapm ? isFieldName(peek()) : peek().kind === "Identifier")
-      ) {
+      const field = peek();
+      const isName = isFieldName(field);
+      const isRecord = isName && isAt("|->", 1);
+      if (isRecord || ((isTlapm ? isName : field.kind === "Identifier") && isAt(":", 1))) {
         const first = cursor;
         const fields = parseRequiredList(() => {
           const fieldStart = cursor;
@@ -2015,7 +2022,7 @@ export const parse = (
       location,
     });
     if (
-      token.kind === "Identifier" &&
+      isIdentifier(token) &&
       peek(1).kind === "Operator" &&
       INFIX_OPERATORS.has(peek(1).text) &&
       peek(2).kind === "Identifier" &&
@@ -2029,7 +2036,7 @@ export const parse = (
     }
     const isPrefixDefinition = isDefinablePrefix(token);
     const isPostfixDefinition =
-      token.kind === "Identifier" &&
+      isIdentifier(token) &&
       peek(1).kind === "Operator" &&
       DEFINABLE_POSTFIX_OPERATORS.has(peek(1).text) &&
       isAt("==", 2);
@@ -2152,10 +2159,10 @@ export const parse = (
 
   const isDefinitionStart = () => {
     const token = peek();
-    const next = peek(1);
     if (token.kind !== "Identifier") {
-      return isDefinablePrefix(token) && next.kind === "Identifier" && isAt("==", 2);
+      return isDefinablePrefix(token) && peek(1).kind === "Identifier" && isAt("==", 2);
     }
+    const next = peek(1);
     // Deviation from SANY: TLAplusParser#belchDEF marks the definition at the first == it meets, so SANY rejects F[x \in LET y == 1 IN {y}] == x.
     if (isAt("(", 1) || isAt("[", 1)) return isAt("==", getClosingOffset(1));
     if (next.kind === "Operator" && DEFINABLE_POSTFIX_OPERATORS.has(next.text))
@@ -2258,8 +2265,7 @@ export const parse = (
     const token = peek();
     const parts = parseSeparated(() => {
       const part = peek();
-      const isName = part.kind === "Identifier" && !isTlapmKeyword(part);
-      if (!isName && part.kind !== "Operator") {
+      if (!isIdentifier(part) && part.kind !== "Operator") {
         throw createUnexpected(`Expected a definition name but found ${describeToken(part)}`, part);
       }
       cursor++;

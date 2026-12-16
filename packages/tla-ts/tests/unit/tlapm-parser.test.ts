@@ -89,6 +89,30 @@ describe("tlapm checks bracketed expressions", () => {
   });
 });
 
+describe("tlapm reaches a tab while looking ahead", () => {
+  it("stops at a reserved name before a later tab", () => {
+    const directory = writeModule("Test", "---- MODULE Test ----\nVARIABLE x TRUE\tx\n====\n");
+    const result = runTlapmIn(directory, ["-N", "Test.tla"]);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain(
+      'File "./Test.tla", line 2, character 11\nUnexpected keyword TRUE\n',
+    );
+    expect(result.stderr).not.toContain("Unexpected TAB");
+  });
+
+  it.each([
+    ["A == [\t1", 7],
+    ["A == [a,\t1", 9],
+  ])("reports the tab before restoring the bracket in %j", (body, column) => {
+    const directory = writeModule("Test", `---- MODULE Test ----\n${body}\n====\n`);
+    const result = runTlapmIn(directory, ["-N", "Test.tla"]);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain(
+      `File "./Test.tla", line 2, character ${column}\nUnexpected TAB character. TLAPS does not handle TAB characters in source files.\nFile "./Test.tla", line 2, character 5\nrequired expressions(s) missing before '['\n`,
+    );
+  });
+});
+
 describe("tlapm reads subexpression selectors", () => {
   it("reports a quoted colon after a selector bang", () => {
     const directory = writeModule(
