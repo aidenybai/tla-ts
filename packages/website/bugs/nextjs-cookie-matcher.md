@@ -46,23 +46,28 @@ export function proxy(request: NextRequest) {
   return NextResponse.next({ request: { headers } });
 }
 export const config = {
-  matcher: [{ source: "/tenant", has: [{ type: "cookie", key: "tenant", value: "acme" }] }],
+  matcher: [
+    { source: "/tenant", has: [{ type: "cookie", key: "tenant", value: "acme" }] },
+    { source: "/api/orders", has: [{ type: "cookie", key: "tenant", value: "acme" }] },
+  ],
 };
 ```
 
-A page that reads `x-tenant` gets the validated value when the gate runs and the client's own header when it does not. On `next@16.5.2` and on `next@16.6.0-canary.21`, under `next start`:
+A page that reads `x-tenant` gets the validated value when the gate runs and the client's own header when it does not. On `next@16.5.2` and on `next@16.6.0-canary.21`, under `next start`, `audit/repro/tenant-escalation.sh` prints:
 
 ```console
 $ ./audit/repro/tenant-escalation.sh 3210
-Cookie: tenant=acme                x-tenant: victim  -> tenant.[acme]                 gate ran, header rewritten
-Cookie: tenant=evil; tenant=acme   x-tenant: victim  -> tenant.[victim]               <- gate skipped
-Cookie: tenant=acme; tenant=evil   x-tenant: victim  -> tenant.[evil]                 <- checked one copy, injected the other
-Cookie: tenant=evil; tenant=acme   x-tenant: <none>  -> tenant.[headers-from-client]
+Cookie: tenant=acme                x-tenant: victim  -> <main>tenant.[acme].</main>
+Cookie: tenant=evil; tenant=acme   x-tenant: victim  -> <main>tenant.[victim].</main>
+Cookie: tenant=acme; tenant=evil   x-tenant: victim  -> <main>tenant.[evil].</main>
+Cookie: tenant=evil; tenant=acme   x-tenant: <none>  -> <main>tenant.[headers-from-client].</main>
+# write as the client, landed in the victim tenant because the gate skipped
+{"tenant":"victim","list":["forged-for-victim"]}
+# the victim reads its list and finds that row
+{"tenant":"victim","list":["forged-for-victim"]}
 ```
 
-Row two is the order a browser sends whenever a cookie with `Path=/tenant` shares the name with one on `Path=/` (RFC 6265 sorts the longer path first). Row three needs no skipped Proxy: `request.cookies.get` reads the last copy, so the Proxy validates `acme` and then writes `evil` into the header.
-
-Either way the page reads another tenant's rows, answers `200`, and logs nothing. The lab is `audit/lab.sh`, the prober is `audit/repro/tenant-escalation.sh`, and the transcript is `audit/repro/tenant-escalation.txt`.
+The first row is the gate doing its job. The second is the order a browser sends whenever a cookie with `Path=/tenant` shares the name with one on `Path=/` (RFC 6265 sorts the longer path first): the matcher sees `evil`, the Proxy never runs, and the client's `x-tenant: victim` is believed. The third needs no skipped Proxy: `request.cookies.get` reads the last copy, so the Proxy validates `acme` and then writes `evil` into the header. The last two rows are the write: the attacker never held a `victim` session, and the victim's next read returns the attacker's order. Both requests answer `200` and nothing logs the difference.
 
 ## The model
 
