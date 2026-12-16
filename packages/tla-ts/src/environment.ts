@@ -147,7 +147,6 @@ import { createInstanceChecker, type KeyedDeclaration } from "./substitution-lev
 import { formatPrompt } from "./tlc/messages";
 import {
   createDefinitionFacts,
-  isReevaluationShown,
   type LetOwners,
   type LocalFacts,
   type PreparedFacts,
@@ -195,7 +194,6 @@ interface EnvironmentOptions {
   systemProperties?: ReadonlyMap<string, string>;
   environmentVariables?: ReadonlyMap<string, string>;
   runtimeInvariants?: RuntimeInvariant[];
-  isCovered?: boolean;
 }
 
 export interface RuntimeInvariant {
@@ -410,6 +408,20 @@ export const createEnvironment = (
   const definitions = new Map<string, Definition>();
   // The levels of the definitions of the prepared modules that SANY's checks accepted, by key.
   const preparedLevels = new Map<string, OperatorLevels>();
+  const lazyPreparedLevels = new Map<
+    string,
+    [levels: readonly (OperatorLevels | undefined)[], position: number]
+  >();
+  const getOwnPreparedLevels = (key: string): OperatorLevels | undefined => {
+    const cached = preparedLevels.get(key);
+    if (cached !== undefined) return cached;
+    const lazy = lazyPreparedLevels.get(key);
+    if (lazy === undefined) return undefined;
+    lazyPreparedLevels.delete(key);
+    const levels = lazy[0][lazy[1]];
+    if (levels !== undefined) preparedLevels.set(key, levels);
+    return levels;
+  };
   const preparedTextModules: PreparedModule[] = [];
   const preparedValues: ReadonlyMap<Definition, Value>[] = [];
   const preparedFacts = new Map<Definition, PreparedFacts>();
@@ -1771,6 +1783,13 @@ export const createEnvironment = (
           variables.includes(variable) ||
           parsed.constants.some((constant) => constant.name === variable) ||
           extendedConstants.some((constant) => constant.name === variable);
+        const position = variables.indexOf(variable);
+        if (
+          position !== -1 &&
+          variableLocations[position] === declaredVariables[position]?.location
+        ) {
+          variableLocations[position] = linked.variableLocations[index];
+        }
         if (isDeclared) continue;
         variables.push(variable);
         variableLocations.push(linked.variableLocations[index]);
@@ -2143,7 +2162,7 @@ export const createEnvironment = (
         if (RUNTIME_VARIABLES.includes(name)) return undefined;
         const key = visible.get(name)?.key ?? name;
         if (definitions.has(key) || getReplacedLevelDefinition(key, name)) {
-          return preparedLevels.get(key);
+          return getOwnPreparedLevels(key);
         }
         return getSignatureLevels(name) ?? "declared";
       },
@@ -2230,19 +2249,23 @@ export const createEnvironment = (
         if (facts && !facts.isWide) narrowDefinitions.add(definition);
       }
     }
-    const definitionLevels = acceptedLevels
-      ? new Map(
-          module.definitions.map((definition, position) => [definition, acceptedLevels[position]]),
-        )
-      : leadingPlain &&
-        new Map(
-          plainLeading.map((definition, position) => [definition, leadingPlain.levels[position]]),
-        );
+    const definitionPositions =
+      acceptedLevels !== undefined
+        ? new Map(module.definitions.map((definition, position) => [definition, position]))
+        : undefined;
+    const definitionLevels =
+      acceptedLevels === undefined && leadingPlain !== undefined
+        ? new Map(
+            plainLeading.map((definition, position) => [definition, leadingPlain.levels[position]]),
+          )
+        : undefined;
     for (const definition of unit.definitions.values()) {
       const key = getKey(definition);
       definitions.set(key, definition);
-      const levels = acceptedLevels && definitionLevels?.get(definition);
-      if (levels) preparedLevels.set(key, levels);
+      if (acceptedLevels !== undefined) {
+        const position = definitionPositions?.get(definition);
+        if (position !== undefined) lazyPreparedLevels.set(key, [acceptedLevels, position]);
+      }
       parameterized.set(key, !isParameterFree);
       // SANY's checks resolved every body of a module they accepted.
       if (
@@ -2360,7 +2383,7 @@ export const createEnvironment = (
             getDefinition: (symbol) =>
               getParsedDefinition(visible.get(symbol)?.key ?? symbol, symbol),
             getQualifiedName: (symbol) => qualifiedNames.get(visible.get(symbol)?.key ?? symbol),
-            getPreparedLevels: (symbol) => preparedLevels.get(visible.get(symbol)?.key ?? symbol),
+            getPreparedLevels: (symbol) => getOwnPreparedLevels(visible.get(symbol)?.key ?? symbol),
             instances: instanceLevels.instances,
             recursiveSections,
             checkedNodes,
@@ -2583,7 +2606,7 @@ export const createEnvironment = (
         prepared.hasRuntimeVariables === false || !runtimeVariableName.test(prepared.text),
     );
   const getPreparedLevels = (name: string) =>
-    isPreparedLevelsLinked ? preparedLevels.get(name) : undefined;
+    isPreparedLevelsLinked ? getOwnPreparedLevels(name) : undefined;
   const analyzer = createLevelAnalyzer({
     // TLC's getLevelBound counts a theorem's arguments but not its body.
     constants: new Map([...constants.keys(), ...theorems.keys()].map((key) => [key, 0])),
@@ -2627,6 +2650,10 @@ export const createEnvironment = (
     facts,
     narrowDefinitions,
     startupValues: Array.from({ length: facts.ids.size }, (): Value | undefined => undefined),
+    preparedStartup: Array.from(
+      { length: facts.ids.size },
+      (): ReadonlyMap<Definition, Value> | undefined => undefined,
+    ),
     deferredStartup: new Map(),
     startupErrors: [],
     tlcEvalValues: new WeakMap(),
@@ -2669,8 +2696,7 @@ export const createEnvironment = (
     for (const definition of values.keys()) {
       const id = facts.ids.get(definition);
       if (id === undefined) continue;
-      const value = values.get(definition);
-      if (value !== undefined) environment.startupValues[id] = value;
+      environment.preparedStartup[id] = values;
     }
   }
   const getSubstitute = (key: string) => {
@@ -2690,10 +2716,10 @@ export const createEnvironment = (
         : [];
     }),
   );
-  // HACK: a copy has no startup value, so each reference evaluates the substitute's body.
-  for (const key of substitutions.keys()) {
+  // TLC's Tool#lookup evaluates the body of a substituted name's OpDefNode on each reference, so each substitute here is a copy without a startup value.
+  for (const [key, target] of substitutions) {
     const definition = getSubstitute(key);
-    if (definition && (options.isCovered || isReevaluationShown(definition, environment))) {
+    if (definition && !environment.constants.has(target)) {
       environment.reevaluatedSubstitutes.set(key, { ...definition });
     }
   }

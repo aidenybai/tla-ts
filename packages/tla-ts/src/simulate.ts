@@ -46,6 +46,7 @@ import {
 import { getActionLabel, toActionValue, type SpecAction } from "./spec-description";
 import { forEachSuccessor, type Successor } from "./successors";
 import {
+  formatErrorMessage,
   formatInnerMessage,
   formatNestedMessage,
   formatTlcDate,
@@ -566,7 +567,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       reportMessage(
         MESSAGE_CODE.general,
         `${getUnexpectedPrefix(failure)}${failure.message}`,
-        `${getUnexpectedPrefix(failure)}${formatNestedMessage(failure.message, true)}`,
+        `${getUnexpectedPrefix(failure)}${formatErrorMessage(failure)}`,
       );
       printSummary();
       return EXIT_STATUS.error;
@@ -583,7 +584,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   };
   let generated: State[];
   try {
-    generated = collectInitialStates(search.spec, environment, covered?.inits);
+    generated = collectInitialStates(search.spec, environment, covered?.inits ?? initActions);
   } catch (error) {
     return reportInitialException(error, undefined);
   }

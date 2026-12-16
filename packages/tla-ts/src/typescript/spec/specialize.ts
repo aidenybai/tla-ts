@@ -17,7 +17,6 @@ import {
   except,
   exceptAt,
   exists,
-  functionOf,
   getBool,
   getCodeStore,
   getDefinitionArity,
@@ -39,10 +38,9 @@ import {
   subscript,
   toCode,
   tuple,
-  withInnerLines,
 } from "./code-store";
 import { type CodeDefinition, printCode } from "./code-tree";
-import { getPatches, getSourceString } from "./units";
+import { getSourceUnits } from "./units";
 import { getOriginalText } from "./javascript-syntax";
 import {
   type AgentEntry,
@@ -5954,22 +5952,16 @@ export const specialize = (
       apply("\\in", ["id", setOf(emptyFunctionCodes.map(numeral))]),
     ),
   );
-  const sources = sourceFiles.map((sourceFile) =>
-    getSourceString(
-      (sourceSegments.get(sourceFile) ?? [])
-        .map((segment) => getOriginalText(sourceFile).slice(segment.start, segment.end))
-        .join(""),
-    ),
-  );
-  const getSourceTextName = (position: number) =>
-    position < files.length ? `SourceText${moduleKeys[position]}` : `SourceText${position + 1}`;
-  const getSourcePosition = (offset: string) =>
-    apply("+", [subscript("t", [numeral(2)]), apply("-", [offset, numeral(1)])]);
+  const sources = sourceFiles.map((sourceFile, position) => {
+    const text = (sourceSegments.get(sourceFile) ?? [])
+      .map((segment) => getOriginalText(sourceFile).slice(segment.start, segment.end))
+      .join("");
+    const key = position < files.length ? moduleKeys[position] : position + 1;
+    return defineOperator(`SourceText${key}`, [], getSourceUnits(text));
+  });
   const sourceDefinitions = [
-    ...sources.map((source, position) =>
-      defineOperator(getSourceTextName(position), [], string(source.value)),
-    ),
-    defineOperator("SourcePatches", [], tuple(sources.map((source) => getPatches(source.patches)))),
+    ...sources,
+    defineOperator("SourceTexts", [], tuple(sources.map(getDefinitionName))),
     defineOperator(
       "SourceIndex",
       ["id"],
@@ -5986,51 +5978,15 @@ export const specialize = (
         2,
       ),
     ),
+    // TLC prints the line numbers of the actions below, so keep SourceUnits on four lines.
     defineOperator(
       "SourceUnits",
       ["t"],
-      onLine(
-        withInnerLines(
-          letIn(
-            [
-              defineOperator(
-                "u",
-                [],
-                apply("StringUnits", [
-                  apply("SubSeq", [
-                    subscript(
-                      tuple(sources.map((_value, position) => getSourceTextName(position))),
-                      [apply("SourceIndex", [subscript("t", [numeral(1)])])],
-                    ),
-                    subscript("t", [numeral(2)]),
-                    subscript("t", [numeral(3)]),
-                  ]),
-                ]),
-              ),
-              onLine(
-                defineOperator(
-                  "p",
-                  [],
-                  subscript("SourcePatches", [
-                    apply("SourceIndex", [subscript("t", [numeral(1)])]),
-                  ]),
-                ),
-                6,
-              ),
-            ],
-            functionOf(
-              [boundIn("i", apply("DOMAIN", ["u"]))],
-              ifThen(
-                apply("\\in", [getSourcePosition("i"), apply("DOMAIN", ["p"])]),
-                subscript("p", [getSourcePosition("i")]),
-                subscript("u", ["i"]),
-              ),
-            ),
-          ),
-          2,
-        ),
-        2,
-      ),
+      apply("SubSeq", [
+        onLine(subscript("SourceTexts", [apply("SourceIndex", [subscript("t", [numeral(1)])])]), 2),
+        onLine(subscript("t", [numeral(2)]), 2),
+        onLine(subscript("t", [numeral(3)]), 2),
+      ]),
     ),
   ];
   return {

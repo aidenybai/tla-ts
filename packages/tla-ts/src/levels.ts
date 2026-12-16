@@ -2895,19 +2895,61 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       (maximum, levels) => Math.max(maximum, levels.level),
       CONSTANT_LEVEL,
     );
-    const getBound = (names: (levels: OperatorLevels) => ReadonlySet<string>) =>
-      recursive.flatMap((member, index) =>
-        [...names(firstPass[index])].map((name) => ({ name, entry: member.scope.get(name) })),
-      );
+    const getBound = (names: (levels: OperatorLevels) => ReadonlySet<string>) => {
+      const seen = new Map<string, Set<ScopeEntry | undefined>>();
+      const result: { name: string; entry: ScopeEntry | undefined }[] = [];
+      let hasFormal = false;
+      for (let index = 0; index < recursive.length; index++) {
+        const member = recursive[index];
+        const scope = member.scope;
+        for (const name of names(firstPass[index])) {
+          const entry = scope.get(name);
+          let entries = seen.get(name);
+          if (entries === undefined) {
+            entries = new Set([entry]);
+            seen.set(name, entries);
+            result.push({ name, entry });
+            if (entry?.kind === "Formal") hasFormal = true;
+          } else if (!entries.has(entry)) {
+            entries.add(entry);
+            result.push({ name, entry });
+            if (entry?.kind === "Formal") hasFormal = true;
+          }
+        }
+      }
+      return { items: result, hasFormal };
+    };
     const params = getBound((levels) => levels.params);
     const allParams = getBound((levels) => levels.allParams);
+    const sharedPlainParams = !params.hasFormal
+      ? new Set(params.items.map((item) => item.name))
+      : undefined;
+    const sharedPlainAllParams = !allParams.hasFormal
+      ? new Set(allParams.items.map((item) => item.name))
+      : undefined;
     const getMemberParams = (
       member: SectionMember,
       own: ReadonlySet<string>,
-      bound: typeof params,
+      bound: { items: { name: string; entry: ScopeEntry | undefined }[]; hasFormal: boolean },
+      sharedPlain: Set<string> | undefined,
     ) => {
+      if (sharedPlain !== undefined) {
+        let isSubset = true;
+        for (const name of own) {
+          if (!sharedPlain.has(name)) {
+            isSubset = false;
+            break;
+          }
+        }
+        if (isSubset) return sharedPlain;
+        const memberParams = new Set(sharedPlain);
+        for (const name of own) memberParams.add(name);
+        return memberParams;
+      }
       const memberParams = new Set(own);
-      for (const param of bound) {
+      const items = bound.items;
+      for (let index = 0; index < items.length; index++) {
+        const param = items[index];
         const local = member.scope.get(param.name);
         memberParams.add(
           param.entry?.kind !== "Formal" ||
@@ -2926,8 +2968,8 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       definitionLevels.set(member.definition, {
         ...levels,
         level: Math.max(levels.level, level),
-        params: getMemberParams(member, levels.params, params),
-        allParams: getMemberParams(member, levels.allParams, allParams),
+        params: getMemberParams(member, levels.params, params, sharedPlainParams),
+        allParams: getMemberParams(member, levels.allParams, allParams, sharedPlainAllParams),
       });
       if (member.isRechecked && !member.definition.isRecursive) {
         staleDefinitions.add(member.definition);

@@ -602,6 +602,29 @@ it("reports each property it fails to evaluate on the lasso before the propertie
   ]);
 });
 
+it("sorts the set a filter reads in place each time Next runs, as TLC's SetEnumValue enumerator does", () => {
+  const reported: string[] = [];
+  simulate({
+    source:
+      "---- MODULE M ----\nVARIABLE m\nInit == m = {}\nNext == <<1, {s \\in m : TRUE}>> \\notin m /\\ m' = {<<1, 0>>}\n====",
+    config: "INIT Init\nNEXT Next",
+    seed: 4n,
+    traceDepth: 3,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onSimulation: (output) => {
+      if (output.kind === "message" && output.level === MESSAGE_LEVEL.error)
+        reported.push(output.message);
+    },
+    onProgress: () => {},
+  });
+  expect(reported[0]).toBe(
+    "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to compare the set {<<1, 0>>} with the value:\n0",
+  );
+});
+
 it("draws another element when a constraint drops the successor it drew, as TLC's Tool#getNextStates checks the states its INextStateFunctor keeps", () => {
   const traces: string[][] = [];
   const status = simulate({
@@ -2032,3 +2055,39 @@ it("ranks the mode, seed, aril and scheduler of the config record TLC's Simulato
     '"3"',
   ]);
 });
+
+it.each([
+  [
+    "x = 0 /\\ \\A i \\in {1, 2, 3} : IF i = 1 THEN y = 0 ELSE {i}",
+    "@!@!@STARTMSG 2247:0 @!@!@\nIn computing initial states, TLC expected a boolean expression,\nbut instead found {3}.\nline 4, col 39 to line 4, col 66 of module M\n@!@!@ENDMSG 2247 @!@!@",
+  ],
+  [
+    "y = 0 /\\ {y} /\\ x = 0",
+    "In computing initial states, TLC expected a boolean expression,\nbut instead found {0}.\nline 4, col 18 to line 4, col 20 of module M",
+  ],
+  [
+    "y = 0 /\\ x = 0 /\\ {y}",
+    "@!@!@STARTMSG 2247:0 @!@!@\nIn computing initial states, TLC expected a boolean expression,\nbut instead found {0}.\nline 4, col 27 to line 4, col 29 of module M\n@!@!@ENDMSG 2247 @!@!@",
+  ],
+])(
+  "frames the non-boolean initial predicate %s in -tool mode only where TLC's simulator evaluates it with every variable assigned",
+  (init, toolMessage) => {
+    const messages: string[] = [];
+    simulate({
+      source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == ${init}\nNext == UNCHANGED <<x, y>>\n====`,
+      config: "INIT Init\nNEXT Next",
+      seed: 0n,
+      traceDepth: 2,
+      traceCount: 1n,
+      aril: 0n,
+      isGenerating: false,
+      scheduler: "random",
+      onSimulation: (output) => {
+        if (output.kind === "message" && output.code === 1000) messages.push(output.toolMessage);
+      },
+    });
+    expect(messages).toEqual([
+      `TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: ${toolMessage}`,
+    ]);
+  },
+);

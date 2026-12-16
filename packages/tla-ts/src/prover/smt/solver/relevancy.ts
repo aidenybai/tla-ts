@@ -144,8 +144,15 @@ export class RelevancyPropagator {
   }
 
   private propagateApp(expr: number) {
-    for (let index = this.context.manager.getNumArgs(expr) - 1; index >= 0; index--)
-      this.markAsRelevant(this.context.manager.getArg(expr, index));
+    if (!this.isEnabled) return;
+    const manager = this.context.manager;
+    const start = manager.argStarts[expr];
+    const end = manager.argStarts[expr + 1];
+    const pool = manager.argPool;
+    for (let index = end - 1; index >= start; index--) {
+      const arg = pool[index];
+      if (this.isRelevantFlags[arg] !== 1) this.markAsRelevant(arg);
+    }
   }
 
   propagateImplies(expr: number) {

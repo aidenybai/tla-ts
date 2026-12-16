@@ -2,6 +2,7 @@ import { getUnexpectedException, TlaConfigError } from "./errors";
 import { EXIT_STATUS, setExitCode } from "./exit-codes";
 import { createSanyLexer, getKind } from "./sany/lexer";
 import type { TlcVersion } from "./tlc/version";
+import { isTlcInteger } from "./values";
 
 export type ConfigValue =
   | { kind: "Number"; value: number }
@@ -181,7 +182,17 @@ export const parseConfig = (source: string, version: TlcVersion = "master"): Mod
         EXIT_STATUS.error,
       );
     }
-    if (token.kind === "Number") return { kind: "Number", value: Number(token.text) };
+    if (token.kind === "Number") {
+      const value = Number(token.text);
+      // Deviation from TLC: ModelConfig#parseValue lets Integer.parseInt fail on a number too big, where tla-ts reports it as TLC reports such a number in a module.
+      if (!isTlcInteger(value)) {
+        throw setExitCode(
+          new TlaConfigError(`TLC can't handle a number this big.\n${token.text}`),
+          EXIT_STATUS.error,
+        );
+      }
+      return { kind: "Number", value };
+    }
     if (token.kind === "String" && token.text.includes("\\")) {
       throw new TlaConfigError(
         `TLC found an error in the configuration file:\nescape sequences are not supported in strings at line ${token.line}`,

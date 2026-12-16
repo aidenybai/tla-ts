@@ -31,6 +31,33 @@ Small == x <= Limit
     );
   });
 
+  it.each([
+    ["4294967296", undefined],
+    [
+      "4294967297",
+      formatParseError([
+        'Was expecting "Step number"',
+        "line 6, col 1 to line 6, col 5 of module M: QED step's number has bad level.",
+        "",
+        "Residual stack trace follows:",
+        "QED step starting at line 6, column 1.",
+        "Proof starting at line 4, column 3.",
+        "Step starting at line 3, column 1.",
+        "Proof starting at line 3, column 1.",
+        "Theorem starting at line 2, column 1.",
+      ]),
+    ],
+  ])(
+    "checks a step level past 2147483647 as SANY checks <3> beside <4>, where SANY throws NumberFormatException, for a sibling at level %s",
+    (sibling, error) => {
+      expect(
+        getSanyParseError(
+          `---- MODULE M ----\nTHEOREM TRUE\n<1>1. TRUE\n  <4294967296>1. TRUE\n  <${sibling}>2. QED\n<1>2. QED\n====\n`,
+        ),
+      ).toBe(error);
+    },
+  );
+
   it("reports a LAMBDA outside an operator argument with what the parser expected", () => {
     const source = `---- MODULE lambda ----
 EXTENDS Naturals

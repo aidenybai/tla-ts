@@ -2,26 +2,20 @@ import type { Definition, Module } from "../../ast";
 import { parseConfig } from "../../config";
 import { createEnvironment } from "../../environment";
 import { natives } from "../../js-tla-native";
-import { TlaGraphError, TlaError } from "../../errors";
+import { TlaError } from "../../errors";
 import { evaluateStartupDefinitions, getStartupValue } from "../../evaluate";
 import type { OperatorLevels } from "../../levels";
 import { tokenize } from "../../lexer";
 import { parse } from "../../parser";
 import { createCheckEnvironment } from "../../search";
 import { getUnitTexts, type PreparedModule } from "../../tlc/order";
-import { getPlainValues, getRankedStrings, PLAIN_VALUE_REVIVER, type Value } from "../../values";
+import { getPlainValues, getRankedStrings, type Value } from "../../values";
+import { getPreparedFacts, noteLetOwners, type LetOwners } from "../../dependencies";
 import {
-  getPreparedFacts,
-  noteLetOwners,
-  type LetOwners,
-  type PreparedFacts,
-} from "../../dependencies";
-import {
-  decodeGraph,
+  convertStreamToBinary,
   encodeGraph,
   lazyValue,
   type EncodedGraph,
-  type LazyCell,
 } from "../../graph-codec";
 import { createModuleView, getViewTables } from "../../module-view";
 import { getLetInstanceExpansion } from "../../instances";
@@ -29,9 +23,7 @@ import { getDeferredBodyCheck } from "../../lazy-body";
 import {
   assembleRuntime,
   createLibrary,
-  foldNames,
   type JsTlaFiles,
-  type Family,
   getDependencies,
   getJsTlaTextsHash,
   HOOKS,
@@ -41,16 +33,13 @@ import {
 } from "./library";
 import { CANONICAL_MODULE } from "./canonical";
 import { NATIVE_MODULE } from "./native-module";
-import { CLOCK_STOP, getClockDefinitions, getClockRuns } from "./clock";
+import { getClockDefinitions } from "./clock";
 import { getRandomDefinitions } from "./random";
-import { parsePrintedUnits } from "./units";
 import {
   getRealmQuery,
   getRuntimeRealmKey,
   type HostRealm,
   isRejectedZone,
-  type RealmQuery,
-  recordHostRealm,
   type RuntimeRealm,
 } from "./realm";
 import {
@@ -61,256 +50,51 @@ import {
   INTERPRETER,
   RUNTIME_DEFINITIONS,
 } from "./runtime";
+import { getHostCalendars, getHostDateFormat, getHostTimeZone } from "./host-intl-data";
+import { registerHostIntlData } from "./host-intl-loader";
+import {
+  AGENT_CONFIG,
+  CONFIG,
+  createJsTlaRuntime,
+  getAgentSteps,
+  getGlobalNames,
+  getSchedulingReason,
+  getScriptSteps,
+  OOB_TEXT_PREFIX,
+  PREPARED_FILE,
+  readPrepared,
+  readPreparedHost,
+  recordNodeRealm,
+  ROOT,
+  SCRIPT_STEPS,
+  STREAMS_FILE,
+  type Gate,
+  type JsTlaRuntime,
+  type LibraryParts,
+  type WrittenPreparedHost,
+  type PreparedHost,
+  type RuntimeParts,
+} from "./prepare-fast";
 
-interface Stub {
-  name: string;
-  arity: number;
-}
+registerHostIntlData({ getHostCalendars, getHostDateFormat, getHostTimeZone });
 
-export interface Gate {
-  group: string;
-  triggers: readonly string[];
-  stubs: Stub[];
-  reached: string[];
-}
-
-export interface JsTlaRuntime {
-  modules: PreparedModule[];
-  getView: (names: readonly string[], leaves: readonly string[]) => PreparedModule;
-  names: ReadonlySet<string>;
-  families: Family[];
-  gates: Gate[];
-  internalKeys: ReadonlySet<string>;
-  resumableSteps: ReadonlySet<string>;
-  globals: ReadonlySet<string>;
-  realm: HostRealm;
-  getExtension: (name: string) => PreparedModule | undefined;
-  note?: string;
-}
-
-interface PreparedHost {
-  textsHash: string;
-  realmKey: string;
-  realmQuery: RealmQuery;
-  families: Family[];
-  gates: Gate[];
-  internalKeys: string[];
-  resumableSteps: string[];
-  graph: EncodedGraph;
-  extensions: EncodedGraph;
-}
+export {
+  AGENT_CONFIG,
+  CONFIG,
+  getAgentSteps,
+  getSchedulingReason,
+  getScriptSteps,
+  ROOT,
+  SCRIPT_STEPS,
+  type Gate,
+  type JsTlaRuntime,
+};
 
 export interface JsTlaHost {
   files: JsTlaFiles;
   realm: HostRealm;
   prepared?: PreparedHost;
 }
-
-// TLC compares a record's fields in the rank of their names, so RootOrder ranks type first.
-export const ROOT = `---- MODULE Program ----
-EXTENDS Naturals, Integers, Sequences, FiniteSets, TLC, ESBigNat, ESNumber, ESRuntime, ProgramCode
-RootOrder(r) == r.c.type = "throw"
-====
-`;
-
-export const getScriptSteps = (ended: string) => `VARIABLE programDone
-${getClockRuns("ApplyTo(RunProgram, t)")}
-Init ==
-  /\\ \\A r \\in ClockRuns(<<>>, InitialState) :
-       IF r.c.type = "throw" THEN ClockTrace(r.s) /\\ PrintT(ApplyTo(DescribeResult, r)) /\\ Assert(FALSE, "the script threw an exception") ELSE ${ended}
-  /\\ programDone = TRUE
-Next == UNCHANGED programDone`;
-
-export const SCRIPT_STEPS = getScriptSteps("TRUE");
-
-interface AgentCheck {
-  kind: "check";
-  ended: string;
-}
-
-interface AgentSearch {
-  kind: "search";
-  sought: string;
-}
-
-type AgentStepsOptions = AgentCheck | AgentSearch;
-
-const AGENT_STOPS = {
-  thrown: String.raw`Assert(FALSE, "tla-ts can't tell what the host does with an exception that one of test262's agents throws")`,
-  queued: String.raw`Assert(FALSE, "tla-ts can't run the jobs, tasks and asynchronous waits of test262's agents")`,
-  hosted: String.raw`Assert(FALSE, "tla-ts can't suspend test262's agent in a call that the host makes")`,
-  shared: String.raw`Assert(FALSE, "tla-ts can't run asynchronous waits on memory that test262's agents share")`,
-};
-
-export const getAgentSteps = (options: AgentStepsOptions) =>
-  foldNames(String.raw`VARIABLES agents, memory
-AgentVars == <<agents, memory>>
-${getClockRuns("ApplyTo(RunProgram, t)")}
-AgentLimit == 2
-AgentFrames(frames) ==
-  LET kept == SelectSeq(frames, LAMBDA frame : frame.step # "LoopRunThen")
-  IN [i \in DOMAIN kept |-> IF kept[i].step = "LoopFromThen" THEN [kept[i] EXCEPT !.args[2] = 0] ELSE kept[i]]
-AgentIsShared(w) == "agent" \in DOMAIN w \/ "block" \in DOMAIN w.buffer
-AgentWith(s) == [s EXCEPT !.blocks = memory.blocks, !.waiters = @ \o memory.waiters]
-AgentEnter(i, c) == AgentWith([EnterRealm(agents[i].heap, c.value.realmId) EXCEPT !.callers = c.value.callers])
-AgentStart(i) == AgentWith([EnterRealm(agents[i].heap, agents[i].realm) EXCEPT !.callers = Null])
-AgentHeap(s) == [EnterRealm(s, 1) EXCEPT !.callers = Null, !.blocks = <<>>, !.waiters = SelectSeq(@, LAMBDA w : ~AgentIsShared(w))]
-AgentSave(i, s, ags) ==
-  [agents |-> [ags EXCEPT ![i].heap = AgentHeap(s)],
-   memory |-> [blocks |-> s.blocks, waiters |-> SelectSeq(s.waiters, AgentIsShared)]]
-AgentMainEnd(r) ==
-  ${
-    options.kind === "search"
-      ? String.raw`IF r.c.type \notin {"normal", "throw"} THEN Assert(FALSE, "the script ended in an abrupt completion that isn't a throw")
-  ELSE [kind |-> IF ${options.sought} THEN "sought" ELSE "ended"]`
-      : String.raw`IF r.c.type = "throw" THEN ClockTrace(r.s) /\ PrintT(ApplyTo(DescribeResult, r)) /\ Assert(FALSE, "the script threw an exception")
-  ELSE IF r.c.type # "normal" THEN Assert(FALSE, "the script ended in an abrupt completion that isn't a throw")
-  ELSE IF ${options.ended} THEN [kind |-> "ended"] ELSE Assert(FALSE, "the script didn't end")`
-  }
-AgentSettle(i, r, ags) ==
-  LET state == IF IsSuspended(r) THEN [kind |-> "suspended", c |-> [r.c EXCEPT !.frames = AgentFrames(@)]]
-               ELSE IF i = 1 THEN AgentMainEnd(r)
-               ELSE IF r.c.type # "normal" THEN ${AGENT_STOPS.thrown}
-               ELSE [kind |-> "idle"]
-  IN IF \E w \in Range(r.s.waiters) : "agent" \notin DOMAIN w /\ "block" \in DOMAIN w.buffer THEN ${AGENT_STOPS.shared}
-     ELSE IF i > 1 /\ (r.s.jobs # <<>> \/ r.s.tasks # <<>> \/ \E w \in Range(r.s.waiters) : ~AgentIsShared(w))
-     THEN ${AGENT_STOPS.queued}
-     ELSE AgentSave(i, r.s, [ags EXCEPT ![i].state = state])
-AgentContinue(i, ags, c, r) ==
-  IF IsSuspended(r) THEN ${AGENT_STOPS.hosted} ELSE AgentSettle(i, AgentResumeFrames(c.frames, r), ags)
-AgentWoken(s) ==
-  LET lists == {s.tasks[k].waiters : k \in {j \in DOMAIN s.tasks : s.tasks[j].kind = "waiters"}}
-  IN {w.agent : w \in {x \in UNION {Range(list) : list \in lists} : "agent" \in DOMAIN x}}
-AgentUnwoken(s) ==
-  LET kept == [k \in DOMAIN s.tasks |-> IF s.tasks[k].kind = "waiters"
-                                         THEN [s.tasks[k] EXCEPT !.waiters = SelectSeq(@, LAMBDA w : "agent" \notin DOMAIN w)]
-                                         ELSE s.tasks[k]]
-  IN [s EXCEPT !.tasks = SelectSeq(kept, LAMBDA task : task.kind # "waiters" \/ task.waiters # <<>>)]
-AgentAtomics(i, c, r) ==
-  IF ~IsAbrupt(r) /\ Val(r).type = "agentBlocked"
-  THEN AgentSave(i, [r.s EXCEPT !.waiters = Append(@, [buffer |-> IF "block" \in DOMAIN Val(r).buffer THEN Val(r).buffer
-                                                                ELSE [agent |-> i, local |-> Val(r).buffer],
-                                                       byteIndex |-> Val(r).byteIndex, capability |-> Empty,
-                                                       deadline |-> Empty, agent |-> i])],
-                 [agents EXCEPT ![i].state = [kind |-> "blocked", c |-> c, canTimeOut |-> Val(r).canTimeOut]])
-  ELSE LET woken == AgentWoken(r.s)
-       IN AgentContinue(i, [j \in DOMAIN agents |-> IF j \in woken THEN [agents[j] EXCEPT !.state = [kind |-> "ready", c |-> @.c, value |-> SV("ok")]]
-                                                    ELSE agents[j]],
-                        c, [r EXCEPT !.s = AgentUnwoken(@)])
-AgentShare(s, b) ==
-  IF "owner" \in DOMAIN O(s, b).slots THEN s
-  ELSE [SetO(s, b, [O(s, b) EXCEPT !.slots = [@ EXCEPT !.data = ZeroBlock(0)] @@ [owner |-> Len(s.blocks) + 1]])
-        EXCEPT !.blocks = Append(@, O(s, b).slots.data)]
-RECURSIVE AgentDeliver(_, _, _, _)
-AgentDeliver(ags, j, slots, id) ==
-  IF j > Len(ags) THEN ags
-  ELSE LET t == EnterRealm(ags[j].heap, ags[j].realm)
-           copy == Alloc(t, MakeObject(Intrinsic(t, "SharedArrayBufferPrototype"), "arrayBuffer", slots))
-       IN AgentDeliver([ags EXCEPT ![j].heap = AgentHeap(copy.s), ![j].inbox = Append(@, [buffer |-> copy.v, id |-> id])], j + 1, slots, id)
-AgentPerform(i, c) ==
-  LET s == AgentEnter(i, c)
-      m == c.value.method
-      a1 == Arg(c.value.args, 1)
-      a2 == Arg(c.value.args, 2)
-      reporters == {j \in DOMAIN agents : agents[j].reports # <<>>}
-  IN CASE m = "atomics" -> AgentAtomics(i, c, AtomicsOperation(s, a1, a2))
-       [] m = "agentGetReport" /\ reporters = {} -> AgentContinue(i, agents, c, Ok(s, Null))
-       [] m = "agentGetReport" /\ reporters # {} ->
-            LET j == CHOOSE j \in reporters : \A k \in reporters : j <= k
-            IN AgentContinue(i, [agents EXCEPT ![j].reports = Tail(@)], c, Ok(s, Head(agents[j].reports)))
-       [] m \in {"agentSleep", "agentLeaving"} -> AgentContinue(i, agents, c, Ok(s, Undefined))
-       [] m = "agentReceiveBroadcast" -> AgentContinue(i, [agents EXCEPT ![i].callback = a1], c, Ok(s, Undefined))
-       [] m = "agentReport" ->
-            LET r == Call(s, Intrinsic(s, "String"), Undefined, <<a1>>)
-            IN IF IsAbrupt(r) THEN AgentContinue(i, agents, c, r)
-               ELSE AgentContinue(i, [agents EXCEPT ![i].reports = Append(@, Val(r))], c, Ok(r.s, Undefined))
-       [] m = "agentStart" ->
-            IF ~IsString(a1) THEN Assert(FALSE, "tla-ts can't start one of test262's agents from a value that isn't a string")
-            ELSE IF Len(agents) = AgentLimit THEN Assert(FALSE, "tla-ts can't yet explore the orders of more than one of test262's agents")
-            ELSE LET r == CreateAgentRealm(InitialState @@ [agentsStarted |-> TRUE, blocks |-> <<>>])
-                 IN AgentContinue(i, Append(agents, [state |-> [kind |-> "script", source |-> a1.value], heap |-> AgentHeap(r.s),
-                                                     realm |-> Val(r), callback |-> Undefined, inbox |-> <<>>, reports |-> <<>>]),
-                                  c, Ok([s EXCEPT !.agentsStarted = TRUE], Undefined))
-       [] m = "agentBroadcast" ->
-            IF ~IsObject(a1) \/ O(s, a1).class # "arrayBuffer" \/ ~O(s, a1).slots.shared \/ IsObject(a2)
-            THEN Assert(FALSE, "tla-ts can't broadcast to test262's agents other than a SharedArrayBuffer and a primitive")
-            ELSE IF \E w \in Range(s.waiters) : w.buffer = a1 THEN ${AGENT_STOPS.shared}
-            ELSE LET t == AgentShare(s, a1)
-                 IN AgentSave(i, t, [AgentDeliver(agents, 2, O(t, a1).slots, a2)
-                                     EXCEPT ![i].state = [kind |-> "broadcast", c |-> c]])
-       [] m = "agentMonotonicNow" -> ${CLOCK_STOP}
-AgentGo(next) == agents' = next.agents /\ memory' = next.memory
-AgentStep(i) ==
-  /\ i \in DOMAIN agents
-  /\ LET a == agents[i]
-         state == a.state
-     IN CASE state.kind = "suspended" -> AgentGo(AgentPerform(i, state.c))
-          [] state.kind = "ready" -> AgentGo(AgentContinue(i, agents, state.c, Ok(AgentEnter(i, state.c), state.value)))
-          [] state.kind = "broadcast" ->
-               /\ \A j \in DOMAIN agents : agents[j].inbox = <<>>
-               /\ AgentGo(AgentContinue(i, agents, state.c, Ok(AgentEnter(i, state.c), Undefined)))
-          [] state.kind = "blocked" ->
-               LET s == [AgentEnter(i, state.c) EXCEPT !.waiters = SelectSeq(@, LAMBDA w : "agent" \notin DOMAIN w \/ w.agent # i)]
-               IN state.canTimeOut /\ AgentGo(AgentContinue(i, agents, state.c, Ok(s, SV("timed-out"))))
-          [] state.kind = "script" -> AgentGo(AgentSettle(i, AgentScript(AgentStart(i), state.source), agents))
-          [] state.kind = "idle" ->
-               /\ a.inbox # <<>>
-               /\ AgentGo(AgentSettle(i, AgentCallArgumentsAt(<<0, 0>>, a.callback, Undefined,
-                                                              Ok(AgentStart(i), <<Head(a.inbox).buffer, Head(a.inbox).id>>)),
-                                      [agents EXCEPT ![i].inbox = Tail(@)]))
-          [] OTHER -> FALSE
-AgentLive == agents[1].state.kind \in {"suspended", "ready", "broadcast", "blocked"}
-Init ==
-  \E r \in ClockRuns(<<>>, InitialState @@ [agentsStarted |-> FALSE, blocks |-> <<>>]) :
-    LET next == AgentSettle(1, r, <<[state |-> Empty, heap |-> Empty, realm |-> 1, callback |-> Undefined, inbox |-> <<>>, reports |-> <<>>]>>)
-    IN agents = next.agents /\ memory = next.memory
-AgentCanStep(a) ==
-  \/ a.state.kind \in {"suspended", "ready", "script"}
-  \/ a.state.kind = "broadcast" /\ \A j \in DOMAIN agents : agents[j].inbox = <<>>
-  \/ a.state.kind = "blocked" /\ a.state.canTimeOut
-  \/ a.state.kind = "idle" /\ a.inbox # <<>>
-Next ==
-  \/ AgentLive /\ \E i \in DOMAIN agents : AgentStep(i)
-  \/ (~AgentLive \/ \A i \in DOMAIN agents : ~AgentCanStep(agents[i])) /\ UNCHANGED AgentVars
-AgentSpec == Init /\ [][Next]_AgentVars /\ \A i \in 1..AgentLimit : WF_AgentVars(AgentLive /\ AgentStep(i))
-AgentEnds == ${options.kind === "search" ? `[](agents[1].state.kind # "sought")` : `<>(agents[1].state.kind = "ended")`}`);
-
-export const getSchedulingReason = (
-  status: string,
-  message: string | undefined,
-  prints: readonly string[],
-) => {
-  const fields = /^\[\s*name \|->\s*<<([^>]*)>>,\s*message \|->\s*<<([^>]*)>>/.exec(
-    prints.at(-1) ?? "",
-  );
-  const outcome =
-    status === "liveness-violation"
-      ? "the main agent ends"
-      : message?.includes("the script threw an exception") === true
-        ? `the test throws ${parsePrintedUnits(fields?.[2]) || parsePrintedUnits(fields?.[1])}`
-        : `the test fails with "${message ?? status}"`;
-  return `tla-ts can't tell whether ${outcome}, which the host's scheduling decides`;
-};
-
-export const CONFIG = `INIT Init
-NEXT Next
-CONSTANTS None = None Empty = Empty Absent = Absent
-${[...HOOKS.keys()].map((hook) => `CONSTANT ${hook} <- Program${hook}`).join("\n")}
-`;
-
-export const AGENT_CONFIG = CONFIG.replace(
-  "INIT Init\nNEXT Next",
-  [
-    "SPECIFICATION AgentSpec",
-    "PROPERTY AgentEnds",
-    "CONSTANT HostAgentSuspend <- AgentSuspend",
-    "CONSTANT AtomicsBuiltin <- AgentAtomicsBuiltin",
-    "CONSTANT BlockWaiter <- AgentBlockWaiter",
-    "CONSTANT WaiterBuffer <- AgentWaiterBuffer",
-    "CONSTANT BufferBlock <- AgentBlock",
-    "CONSTANT SetBufferBlock <- AgentSetBlock",
-  ].join("\n"),
-);
 
 const EMPTY_PROGRAM = [
   "---- MODULE ProgramCode ----",
@@ -469,14 +253,6 @@ const prepareModules = (
   });
 };
 
-interface PreparedGraph {
-  modules: (Omit<PreparedModule, "tokens" | "levels" | "values" | "facts" | "letOwners"> & {
-    levels: LazyCell<OperatorLevels | undefined>[] | undefined;
-    values: ReadonlyMap<Definition, LazyCell<Value>>;
-    facts: ReadonlyMap<string, LazyCell<PreparedFacts>> | undefined;
-  })[];
-}
-
 const encodePreparedModules = (modules: readonly PreparedModule[]) => {
   const entries = modules.map((prepared) => [...(prepared.values ?? [])]);
   const plain = getPlainValues(entries.flat().map((entry) => entry[1]));
@@ -500,128 +276,6 @@ const encodePreparedModules = (modules: readonly PreparedModule[]) => {
   };
   return encodeGraph(graph, getDeferredBodyCheck(modules));
 };
-
-class DecodedMap<Key, Entry> extends Map<Key, Entry> {
-  readonly #holders: ReadonlyMap<Key, LazyCell<Entry>>;
-
-  constructor(holders: ReadonlyMap<Key, LazyCell<Entry>>) {
-    super();
-    this.#holders = holders;
-  }
-
-  override get size() {
-    return this.#holders.size;
-  }
-
-  override has(key: Key) {
-    return this.#holders.has(key);
-  }
-
-  override get(key: Key) {
-    return this.#holders.get(key)?.get();
-  }
-
-  #getAll() {
-    const all = new Map<Key, Entry>();
-    for (const [key, holder] of this.#holders) all.set(key, holder.get());
-    return all;
-  }
-
-  override forEach(callback: (value: Entry, key: Key, map: Map<Key, Entry>) => void) {
-    for (const [key, value] of this.#getAll()) callback(value, key, this);
-  }
-
-  override entries() {
-    return this.#getAll().entries();
-  }
-
-  override keys() {
-    return this.#holders.keys();
-  }
-
-  override values() {
-    return this.#getAll().values();
-  }
-
-  override [Symbol.iterator]() {
-    return this.entries();
-  }
-}
-
-const isPreparedGraph = (graph: unknown): graph is PreparedGraph =>
-  typeof graph === "object" && graph !== null && "modules" in graph && Array.isArray(graph.modules);
-
-const OOB_TEXT_PREFIX = "\u0000OOB:";
-
-const createLazyLevels = (
-  cells: readonly LazyCell<OperatorLevels | undefined>[],
-): (OperatorLevels | undefined)[] =>
-  new Proxy(cells as unknown as (OperatorLevels | undefined)[], {
-    get(target, property, receiver) {
-      if (typeof property === "string") {
-        const index = Number(property);
-        if (Number.isInteger(index) && index >= 0 && index < target.length) {
-          return cells[index].get();
-        }
-      }
-      return Reflect.get(target, property, receiver);
-    },
-  });
-
-const readPreparedModules = (
-  encoded: EncodedGraph,
-  oobTexts?: readonly (() => string)[],
-): PreparedModule[] => {
-  const letOwners: LetOwners = new WeakMap();
-  const deferredObjects = new Set<object>();
-  const graph = decodeGraph(encoded, PLAIN_VALUE_REVIVER, {
-    onDeferred: (object, key) => {
-      if (key === "body") noteLetOwners(object as Definition, letOwners);
-    },
-    deferredObjects,
-  });
-  if (!isPreparedGraph(graph)) throw new TlaGraphError("A bundled graph holds no modules");
-  for (const prepared of graph.modules) {
-    for (const definition of prepared.module.definitions) {
-      if (!deferredObjects.has(definition)) noteLetOwners(definition, letOwners);
-    }
-  }
-  return graph.modules.map((prepared) => {
-    const levels = prepared.levels && createLazyLevels(prepared.levels);
-    const values = new DecodedMap(prepared.values);
-    const facts = prepared.facts === undefined ? undefined : new DecodedMap(prepared.facts);
-    const module: PreparedModule = { ...prepared, letOwners, tokens: [], levels, values, facts };
-    if (oobTexts !== undefined && prepared.text.startsWith(OOB_TEXT_PREFIX)) {
-      const sliceIndex = Number(prepared.text.slice(OOB_TEXT_PREFIX.length));
-      const readText = oobTexts[sliceIndex];
-      let cachedText: string | undefined;
-      Object.defineProperty(module, "text", {
-        enumerable: true,
-        configurable: true,
-        get: () => (cachedText ??= readText()),
-      });
-    }
-    return module;
-  });
-};
-
-interface LibraryParts {
-  families: Family[];
-  gates: Gate[];
-  internalKeys: string[];
-  resumableSteps: string[];
-  globals: string[];
-}
-
-const getGlobalNames = (properties: RealmQuery["properties"]) =>
-  properties
-    .filter((property) => property.owner === "GlobalObject")
-    .map((property) => property.key);
-
-interface RuntimeParts extends LibraryParts {
-  modules: PreparedModule[];
-  getExtensions: () => PreparedModule[];
-}
 
 const getLibraryParts = (
   library: Library,
@@ -693,51 +347,6 @@ const prepareLibrary = (library: Library, realm: RuntimeRealm): RuntimeParts => 
   };
 };
 
-const readPrepared = (
-  prepared: PreparedHost,
-  oobTexts?: readonly (() => string)[],
-): RuntimeParts => ({
-  modules: readPreparedModules(prepared.graph, oobTexts),
-  getExtensions: () => readPreparedModules(prepared.extensions),
-  families: prepared.families,
-  gates: prepared.gates,
-  internalKeys: prepared.internalKeys,
-  resumableSteps: prepared.resumableSteps,
-  globals: getGlobalNames(prepared.realmQuery.properties),
-});
-
-const createJsTlaRuntime = (parts: RuntimeParts, realm: HostRealm): JsTlaRuntime => {
-  let extensions: ReadonlyMap<string, PreparedModule> | undefined;
-  const getView = createModuleView(parts.modules[parts.modules.length - 1]);
-  return {
-    modules: parts.modules.slice(0, -1),
-    getView: (names, leaves) => {
-      const viewed = getView(names, leaves);
-      viewed.view = { names, leaves };
-      return viewed;
-    },
-    names: new Set(
-      parts.modules.flatMap((prepared) =>
-        [
-          ...prepared.module.constants,
-          ...prepared.module.variables,
-          ...prepared.module.definitions,
-        ].map((declared) => declared.name),
-      ),
-    ),
-    families: parts.families,
-    internalKeys: new Set(parts.internalKeys),
-    resumableSteps: new Set(parts.resumableSteps),
-    globals: new Set(parts.globals),
-    gates: parts.gates,
-    realm,
-    getExtension: (name) => {
-      extensions ??= new Map(parts.getExtensions().map((extension) => [extension.name, extension]));
-      return extensions.get(name);
-    },
-  };
-};
-
 // The Node whose realm a recorded host holds, the project's reference, which .node-version pins.
 const REFERENCE_NODE = "26";
 
@@ -745,13 +354,6 @@ export const getRuntimeNote = (version: string, preparedRealmKey: string, realmK
   realmKey === preparedRealmKey
     ? undefined
     : `tla-ts prepares JS.tla for this Node's realm on Node ${version}, which takes several seconds; the prebuilt runtime holds another realm`;
-
-// Bun gives itself Node's version but has its own globals, so only Node records a realm.
-const recordNodeRealm = (query: RealmQuery) => {
-  const bun = globalThis.process?.versions.bun;
-  if (bun !== undefined) throw new TlaError(`tla-ts can't record the host on Bun ${bun}`);
-  return recordHostRealm(query);
-};
 
 const prepareDirectory = (directory: string) => {
   const innerFiles = readJsTlaFiles(directory);
@@ -805,30 +407,14 @@ export const prepareHostRuntime = (host: JsTlaHost) => {
     : createJsTlaRuntime(prepareLibrary(createLibrary(host.files), realm), realm);
 };
 
-const PREPARED_FILE = "js-tla-runtime.json";
-const STREAMS_FILE = "js-tla-runtime.streams";
 const OOB_TEXT_MIN_LENGTH = 4096;
-
-type ByteRange = [offset: number, length: number];
-
-interface WrittenPreparedHost extends Omit<PreparedHost, "graph" | "extensions"> {
-  graph: Pick<EncodedGraph, "tables">;
-  extensions: Pick<EncodedGraph, "tables">;
-  binaryLayout: [
-    graph: ByteRange,
-    graphBytes: ByteRange,
-    extensions: ByteRange,
-    extensionBytes: ByteRange,
-  ];
-  textSlices: [stringIndex: number, offset: number, length: number][];
-}
 
 export const writePreparedHost = (directory: string, prepared: PreparedHost) => {
   const fileSystem = process.getBuiltinModule("node:fs");
   const path = process.getBuiltinModule("node:path");
   const chunks: Uint8Array[] = [];
   let cursor = 0;
-  const pushChunk = (bytes: Uint8Array): ByteRange => {
+  const pushChunk = (bytes: Uint8Array): WrittenPreparedHost["binaryLayout"][number] => {
     const start = cursor;
     chunks.push(bytes);
     cursor += bytes.byteLength;
@@ -844,10 +430,20 @@ export const writePreparedHost = (directory: string, prepared: PreparedHost) => 
     }
     return pushChunk(bytes);
   };
+  const graphBinary = convertStreamToBinary(
+    prepared.graph.stream,
+    prepared.graph.tables[3],
+    prepared.graph.tables[5],
+  );
+  const extBinary = convertStreamToBinary(
+    prepared.extensions.stream,
+    prepared.extensions.tables[3],
+    prepared.extensions.tables[5],
+  );
   const binaryLayout: WrittenPreparedHost["binaryLayout"] = [
-    pushChunk(Buffer.from(prepared.graph.stream, "latin1")),
+    pushChunk(graphBinary.bytes),
     pushAlignedBytes(prepared.graph.bytes),
-    pushChunk(Buffer.from(prepared.extensions.stream, "latin1")),
+    pushChunk(extBinary.bytes),
     pushAlignedBytes(prepared.extensions.bytes),
   ];
   const graphStrings = prepared.graph.tables[0].slice();
@@ -863,96 +459,23 @@ export const writePreparedHost = (directory: string, prepared: PreparedHost) => 
   }
   const graphTables: EncodedGraph["tables"] = [...prepared.graph.tables];
   graphTables[0] = graphStrings;
+  if (graphBinary.starts !== undefined) graphTables[3] = graphBinary.starts;
+  if (graphBinary.lazyStarts !== undefined) graphTables[5] = graphBinary.lazyStarts;
+  const extTables: EncodedGraph["tables"] = [...prepared.extensions.tables];
+  if (extBinary.starts !== undefined) extTables[3] = extBinary.starts;
+  if (extBinary.lazyStarts !== undefined) extTables[5] = extBinary.lazyStarts;
   fileSystem.writeFileSync(
     path.join(directory, PREPARED_FILE),
     JSON.stringify({
       ...prepared,
       graph: { tables: graphTables },
-      extensions: { tables: prepared.extensions.tables },
+      extensions: { tables: extTables },
       binaryLayout,
+      binaryStream: true,
       textSlices,
     } satisfies WrittenPreparedHost),
   );
   fileSystem.writeFileSync(path.join(directory, STREAMS_FILE), Buffer.concat(chunks, cursor));
-};
-
-const readPreparedHost = (
-  isDifferential: boolean,
-): { prepared: PreparedHost; oobTexts: (() => string)[] } | undefined => {
-  const fileSystem = process.getBuiltinModule("node:fs");
-  const path = process.getBuiltinModule("node:path");
-  const getPath = (name: string) => path.join(import.meta.dirname, name);
-  if (!fileSystem.existsSync(getPath(PREPARED_FILE))) return undefined;
-  const written: WrittenPreparedHost = JSON.parse(
-    fileSystem.readFileSync(getPath(PREPARED_FILE), "utf8"),
-  );
-  const buffer = fileSystem.readFileSync(getPath(STREAMS_FILE));
-  const layout = written.binaryLayout;
-  const textSlices = written.textSlices ?? [];
-  const sliceBytes = (index: number): Uint8Array | undefined => {
-    const [offset, length] = layout[index];
-    if (length === 0) return undefined;
-    const view = buffer.subarray(offset, offset + length);
-    return (view.byteOffset & 3) === 0 ? view : Uint8Array.from(view);
-  };
-  if (isDifferential) {
-    const graphStrings = written.graph.tables[0];
-    for (const [stringIndex, offset, length] of textSlices) {
-      graphStrings[stringIndex] = buffer.toString("utf8", offset, offset + length);
-    }
-    const readLatin1 = (index: number) => {
-      const [offset, length] = layout[index];
-      return length === 0 ? "" : buffer.toString("latin1", offset, offset + length);
-    };
-    const readBase64 = (index: number) => {
-      const [offset, length] = layout[index];
-      return length === 0 ? undefined : buffer.subarray(offset, offset + length).toString("base64");
-    };
-    const graphBytes = readBase64(1);
-    const extBytes = readBase64(3);
-    const { binaryLayout: _b, textSlices: _t, ...rest } = written;
-    return {
-      prepared: {
-        ...rest,
-        graph: {
-          tables: written.graph.tables,
-          stream: readLatin1(0),
-          ...(graphBytes === undefined ? {} : { bytes: graphBytes }),
-        },
-        extensions: {
-          tables: written.extensions.tables,
-          stream: readLatin1(2),
-          ...(extBytes === undefined ? {} : { bytes: extBytes }),
-        },
-      },
-      oobTexts: [],
-    };
-  }
-  const oobTexts = textSlices.map(
-    ([_stringIndex, offset, length]) =>
-      () =>
-        buffer.toString("utf8", offset, offset + length),
-  );
-  const [gStreamOff, gStreamLen] = layout[0];
-  const [eStreamOff, eStreamLen] = layout[2];
-  return {
-    prepared: {
-      ...written,
-      graph: {
-        tables: written.graph.tables,
-        stream: "",
-        streamBytes: buffer.subarray(gStreamOff, gStreamOff + gStreamLen),
-        rawBytes: sliceBytes(1),
-      },
-      extensions: {
-        tables: written.extensions.tables,
-        stream: "",
-        streamBytes: buffer.subarray(eStreamOff, eStreamOff + eStreamLen),
-        rawBytes: sliceBytes(3),
-      },
-    },
-    oobTexts,
-  };
 };
 
 export const prepareRuntime = (directory: string) => {

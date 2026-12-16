@@ -83,7 +83,6 @@ interface AppliedConfig {
 const toValue = (value: ConfigValue): Value => {
   switch (value.kind) {
     case "Number":
-      // Deviation from TLC: ModelConfig#parseValue lets Integer.parseInt fail on a number too big, where tla-ts reports it as TLC reports such a number in a module.
       if (!isTlcInteger(value.value)) {
         throw setExitCode(
           new TlaModuleError(`TLC can't handle a number this big.\n${value.value}`),

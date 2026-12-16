@@ -5,6 +5,7 @@ import {
   type Definition,
   type Expression,
   type Module,
+  type OperatorDefinition,
   type SourceLocation,
 } from "./ast";
 import type { PlainRecord } from "./plain-module";
@@ -436,7 +437,15 @@ const isTrueValue = (
   environment: Environment,
   usage: string,
 ) => {
-  if (value === undefined) return false;
+  const builtin = getValueBuiltin(key, environment);
+  // TLC's SpecProcessor binds every Java override in defns, so a state-level one such as Trace has a value there too.
+  const description =
+    builtin?.signature !== undefined
+      ? formatBuiltin(builtin)
+      : value === undefined
+        ? undefined
+        : formatValue(value);
+  if (description === undefined) return false;
   const name =
     getReferenceName(reference, key, environment) ?? getKeyName(reference.writtenKey ?? key);
   if (value === false) {
@@ -444,7 +453,7 @@ const isTrueValue = (
   }
   if (value !== true) {
     throw new TlaConfigError(
-      `The operator ${name}, which equals ${formatValue(value)},\ncannot be used as a ${usage}`,
+      `The operator ${name}, which equals ${description},\ncannot be used as a ${usage}`,
     );
   }
   return true;
@@ -803,12 +812,16 @@ const getNamedExpressions = (
   );
 
 // SANY locates a parenthesized body at the expression inside the parentheses.
-const getBodyRange = (name: string, environment: Environment) => {
-  const definition = getDefinition(name, environment);
-  if (definition?.kind !== "Operator") return definition?.location.range;
-  return parenthesizedRanges.has(definition.body)
+const getOperatorBodyRange = (definition: OperatorDefinition) =>
+  parenthesizedRanges.has(definition.body)
     ? (definition.body.location.range ?? definition.bodyRange)
     : definition.bodyRange;
+
+const getBodyRange = (name: string, environment: Environment) => {
+  const definition = getDefinition(name, environment);
+  return definition?.kind === "Operator"
+    ? getOperatorBodyRange(definition)
+    : definition?.location.range;
 };
 
 const getPossiblePredicates = (names: string[], environment: Environment) => {
@@ -1019,7 +1032,7 @@ const getExpectedValue = (kind: string, expression: Expression, environment: Env
       ? getDefinition(expression.name, environment)
       : undefined;
   const body = definition ? getOpDefBody(definition) : expression;
-  const range = definition?.kind === "Operator" ? definition.bodyRange : undefined;
+  const range = definition?.kind === "Operator" ? getOperatorBodyRange(definition) : undefined;
   const location =
     range && body.kind !== "Number" ? formatRange(range) : describeNode(getActionPredicate(body));
   return `TLC expected a ${kind} value, but did not find one. ${location}`;
@@ -1144,7 +1157,6 @@ export const createCheckEnvironment = (
     systemProperties: options.systemProperties,
     environmentVariables: options.environmentVariables,
     runtimeInvariants: options.runtimeInvariants,
-    isCovered: options.coverage !== undefined,
   });
   return { order, specification };
 };
@@ -1287,7 +1299,7 @@ export const addActionCoverage = (
 export const collectInitialStates = (
   spec: Specification,
   environment: Environment,
-  coveredInits: CoveredAction[] | undefined,
+  replayInits: SpecAction[] | undefined,
 ): State[] => {
   const generated: State[] = [];
   const addGenerated = (state: State) => {
@@ -1296,8 +1308,8 @@ export const collectInitialStates = (
     return false;
   };
   const init = spec.init;
-  if (coveredInits) {
-    replayInitialStates(coveredInits, environment, addGenerated, (partial) =>
+  if (replayInits) {
+    replayInitialStates(replayInits, environment, addGenerated, (partial) =>
       addGenerated([...partial]),
     );
   } else if (init) {
@@ -1499,7 +1511,7 @@ export const createSearch = (
     ...getCoveredChecks("invariant", configInvariants),
     ...getCoveredChecks("invariant", properties.invariants, false),
   ];
-  // Deviation from TLC: CostModelCreator casts the Action it stored on an action constraint to an OpDefNode, so naming one operator as both kinds of constraint crashes TLC under -coverage.
+  // Deviation from TLC: CostModelCreator replaces the tool object of a constraint's definition with an Action, so under -coverage TLC reports any other use of the operator as undefined, and crashes on the cast when one operator is both kinds of constraint.
   const coveredActionConstraints = getCoveredChecks("constraint", actionConstraints);
   const coveredConstraints = getCoveredChecks("constraint", namedConstraints);
   const coveredInitialPredicates = getCoveredChecks("implied", properties.initialPredicates, false);
@@ -1642,6 +1654,13 @@ export const createSearch = (
       if (coverage && index < coveredInvariants.length) {
         const value = evaluateCovered(coverage, coveredInvariants[index], state, undefined);
         if (typeof value === "boolean") return !value;
+        if (
+          invariant.conjuncts.length === 1 &&
+          invariant.conjuncts[0].expression === invariant.expression
+        )
+          throw new TlaEvaluationError(
+            getExpectedValue("boolean", invariant.expression, environment),
+          );
       }
       for (let position = 0; position < invariant.conjuncts.length; position++) {
         const conjunct = invariant.conjuncts[position];

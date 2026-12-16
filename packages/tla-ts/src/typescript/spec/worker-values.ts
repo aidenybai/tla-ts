@@ -1,6 +1,6 @@
 import { getDefinitionExpressions, type Definition, type Expression } from "../../ast";
 import { getReferencedDefinitions, shareNumbers } from "../../dependencies";
-import type { Environment, StartupDeferral } from "../../evaluate";
+import { getStartupValue, type Environment, type StartupDeferral } from "../../evaluate";
 import { ENGINE_VALUE_NAMES } from "../../step-engine/engine";
 import type { PreparedModule } from "../../tlc/order";
 import {
@@ -53,9 +53,9 @@ export const encodeWorkerValues = (
     const definitions = preparedModules[moduleIndex].module.definitions;
     for (let index = 0; index < definitions.length; index++) {
       const definition = definitions[index];
-      const id = environment.facts.ids.get(definition);
-      const value = id === undefined ? undefined : environment.startupValues[id];
-      if (value === undefined || !reached.has(definition)) continue;
+      if (!reached.has(definition)) continue;
+      const value = getStartupValue(definition, environment);
+      if (value === undefined) continue;
       keys.push([moduleIndex, index]);
       startup.push(value);
     }
@@ -76,7 +76,9 @@ export const encodeWorkerValues = (
       const id = environment.facts.ids.get(definition);
       const deferral =
         environment.deferredStartup.get(definition) ??
-        (id !== undefined && environment.startupValues[id] !== undefined && !reached.has(definition)
+        (id !== undefined &&
+        !reached.has(definition) &&
+        getStartupValue(definition, environment) !== undefined
           ? "withheld"
           : undefined);
       if (deferral !== undefined) values.deferred.push([moduleIndex, index, deferral]);
@@ -96,7 +98,10 @@ export const installWorkerValues = (
   for (const [index, key] of values.valued.entries()) {
     const definition = preparedModules[key[0]].module.definitions[key[1]];
     const id = environment.facts.ids.get(definition);
-    if (id !== undefined) environment.startupValues[id] = decoded[index];
+    if (id !== undefined) {
+      environment.startupValues[id] = decoded[index];
+      environment.preparedStartup[id] = undefined;
+    }
   }
   for (const key of values.deferred) {
     environment.deferredStartup.set(preparedModules[key[0]].module.definitions[key[1]], key[2]);

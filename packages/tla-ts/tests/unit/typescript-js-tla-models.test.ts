@@ -1,15 +1,28 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { check } from "../../src";
+import { FRAME_ARG_KINDS } from "../../src/js-tla-frames";
+import { IO_MODEL } from "../../src/typescript/spec/io";
 import { exploreInNode } from "./compile-worker";
 import { runStepsInNode } from "./node-steps";
 
 interface ModelResult {
   status: string;
+  /** The invariant that a violation breaks. */
+  name: string | undefined;
   /** How many canonical forms reused the walk of their step's start, and why the others didn't. */
   reused: number;
   fallbacks: [string, number][];
@@ -32,8 +45,10 @@ const worker = new Worker(
     import(workerData.source + "/typescript/spec/model.ts"),
     import(workerData.source + "/typescript/spec/prepare.ts"),
     import(workerData.source + "/js-tla-canonical.ts"),
-  ]).then(([parallel, values, model, prepare, canonical]) => ({
+    import(workerData.source + "/typescript/spec/linearize.ts"),
+  ]).then(([parallel, values, model, prepare, canonical, linearize]) => ({
     check: parallel.check,
+    createCallGraph: linearize.createCallGraph,
     canonicalCounts: canonical.canonicalCounts,
     formatValue: values.formatValue,
     compileModelToJsTla: model.compileModelToJsTla,
@@ -44,7 +59,7 @@ const worker = new Worker(
     const loaded = await loading;
     try {
       const isHeap = spec.mode === "raw" || spec.mode === "compared";
-      const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isLowerable: !isHeap, isStrict: spec.isStrict });
+      const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isLowerable: !isHeap, isStrict: spec.isStrict, isService: spec.calls !== undefined, calls: spec.calls });
       // spec.mutation replaces text in ESCanonicalPlain where the model compares canonical forms,
       // and in the model's code otherwise.
       const isCompared = spec.mode === "compared";
@@ -130,8 +145,14 @@ const worker = new Worker(
       loaded.canonicalCounts.reused = 0;
       loaded.canonicalCounts.full = 0;
       loaded.canonicalCounts.fallbacks.clear();
-      const result = await loaded.check({
+      const callGraph = compiled.serviceVariables && loaded.createCallGraph(compiled.serviceVariables);
+      const checked = await loaded.check({
         ...compiled,
+        stateGraph: callGraph?.stateGraph,
+        // ESCanonicalPlain reads the program's types of its suspended calls' captures as ESCanonical does.
+        config: isCompared
+          ? compiled.config.replace("CONSTANT CodeArgs <- ProgramCodeArgs", "$&\\nCONSTANT PlainCodeArgs <- ProgramCodeArgs")
+          : compiled.config,
         preparedModules,
         loadModule: (name) =>
           name === "ProgramCode"
@@ -146,9 +167,11 @@ const worker = new Worker(
         workers: 1,
         onPrint: () => {},
       });
+      const result = callGraph ? callGraph.getResult(checked) : checked;
       parentPort.postMessage({
         id: spec.id,
         status: result.status,
+        name: result.violation?.name,
         distinct: result.distinctStates,
         generated: result.generatedStates,
         message: result.failure?.message ?? result.violation?.message,
@@ -197,6 +220,7 @@ const checkModel = (
   mutation?: [string, string],
   operators?: string,
   isStrict = true,
+  calls?: number,
 ) =>
   new Promise<ModelResult>((resolve) => {
     worker.postMessage({
@@ -207,11 +231,27 @@ const checkModel = (
       mutation,
       operators,
       isStrict,
+      calls,
     });
     pending.push(resolve);
   });
 
 const EXAMPLES = join(import.meta.dirname, "../fixtures/typescript/examples");
+
+const SERVICE = join(import.meta.dirname, "../fixtures/typescript/cli/service");
+
+interface ServiceOptions {
+  calls?: number;
+  isStrict?: boolean;
+  invariant?: string;
+}
+
+interface NodeRun {
+  seen: string[][];
+  results: string[];
+  status: string;
+  holds?: boolean;
+}
 
 const getCounts = (result: ModelResult) => [result.status, result.distinct, result.generated];
 
@@ -461,6 +501,467 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       writeFileSync(path, source);
       expect(runStepsInNode(path, ["fill"])).toEqual([{ isLinked: true }, { isLinked: false }]);
       expectCounts(await checkModel(source, path)).toEqual(["invariant-violation", 2, 2]);
+    });
+  });
+
+  describe("keeps an async call that waits on a pending promise across a step", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-held-call-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (captured = "") => `
+      const log: string[] = [];
+      let release: (() => void) | undefined;
+      const wait = async (label: string) => {${captured}
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        log.push(label);
+      };
+      const makeGarbage = () => {
+        let hidden = 0;
+        return () => (hidden += 1);
+      };
+      export const startFirst = () => {
+        if (release !== undefined || log.length > 0) return;
+        makeGarbage();
+        void wait("done");
+      };
+      export const startLast = () => {
+        if (release !== undefined || log.length > 0) return;
+        void wait("done");
+        makeGarbage();
+      };
+      export const finish = () => {
+        release?.();
+        release = undefined;
+      };
+      export const isDoneOnce = () => log.length <= 1;
+    `;
+
+    it("agrees with Node", async () => {
+      const path = join(directory, "held.ts");
+      writeFileSync(path, getSource());
+      expect(runStepsInNode(path, ["startFirst", "startLast", "finish", "startLast"])).toEqual(
+        Array.from({ length: 5 }, () => ({ isDoneOnce: true })),
+      );
+      expectCounts(await checkModel(getSource())).toEqual(["success", 3, 6]);
+    });
+
+    it("numbers the waiting call's objects and environments the same in either allocation order", async () => {
+      expectCounts(await checkModel(getSource(), "spec.ts", "raw")).toEqual(["success", 5, 8]);
+      expectCounts(await checkModel(getSource())).toEqual(["success", 3, 6]);
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await checkModel(getSource(), "spec.ts", "compared")).toEqual(["success", 3, 6]);
+    });
+
+    it("fails where the walk skips the environments of a suspended call's context", async () => {
+      const result = await checkModel(getSource(), "spec.ts", "compared", [
+        `[] kind = ${FRAME_ARG_KINDS.indexOf("context")} -> PlainContextRefs(a, r)`,
+        `[] kind = ${FRAME_ARG_KINDS.indexOf("context")} -> <<>>`,
+      ]);
+      expect(result.message).toContain("which is not in the domain of the function");
+    });
+
+    it("keeps a call that waits after a declaration, whose result it reads only as a value", async () => {
+      const source = getSource("\n        const before = log.length;").replace(
+        "log.push(label)",
+        "log.push(label + before)",
+      );
+      expectCounts(await checkModel(source)).toEqual(["success", 3, 6]);
+    });
+
+    const bindingSource = getSource()
+      .replace("log.push(label);", "")
+      .replace(
+        "await new Promise<void>",
+        "log.push(label);\n        const got = await new Promise<void>",
+      );
+
+    it("keeps a call whose last statement waits to initialize a binding with the awaited value", async () => {
+      const path = join(directory, "binding.ts");
+      writeFileSync(path, bindingSource);
+      expect(runStepsInNode(path, ["startFirst", "startLast", "finish", "startLast"])).toEqual(
+        Array.from({ length: 5 }, () => ({ isDoneOnce: true })),
+      );
+      expectCounts(await checkModel(bindingSource, "spec.ts", "compared")).toEqual([
+        "success",
+        3,
+        6,
+      ]);
+    });
+
+    it("fails where the walk skips the environment of a binding that a call waits to initialize", async () => {
+      const result = await checkModel(bindingSource, "spec.ts", "compared", [
+        `[] kind = ${FRAME_ARG_KINDS.indexOf("binding")} -> PlainReferenceRefs(a.c.value, r)`,
+        `[] kind = ${FRAME_ARG_KINDS.indexOf("binding")} -> PlainMaybeRef(a.c.value.this, r)`,
+      ]);
+      expect(result.message).toContain("which is not in the domain of the function");
+    });
+
+    it("fails where the rename skips the environment of a binding that a call waits to initialize", async () => {
+      const result = await checkModel(bindingSource, "spec.ts", "compared", [
+        `[] kind = ${FRAME_ARG_KINDS.indexOf("binding")} -> [a EXCEPT !.s = Empty, !.c.value = PlainRenameReference(@, number, r)]`,
+        `[] kind = ${FRAME_ARG_KINDS.indexOf("binding")} -> [a EXCEPT !.s = Empty]`,
+      ]);
+      expect(result.message).toContain("the native canonical form differs");
+    });
+  });
+
+  describe("starts a service's exported async calls and completes their requests in any order", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-service-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    mkdirSync(join(directory, "src"));
+    copyFileSync(join(SERVICE, "store.ts"), join(directory, "store.ts"));
+    const getRuns = (
+      cancel: string,
+      invariant: string,
+    ) => `import { isCompletedKept, select, update, updateUnless } from "../store.ts";
+export const cancel = async (id: "a") => {
+  ${cancel}
+};
+export const complete = async (id: "a") => {
+  await update(id, "completed");
+};
+${invariant}`;
+    const racing = `const status = await select(id);
+  if (status === "completed") throw new Error("The run is already complete");
+  await update(id, "cancelling");`;
+    const checkRuns = (source: string, options: ServiceOptions = {}) => {
+      writeFileSync(join(directory, "src", "runs.ts"), source);
+      return checkModel(
+        'export * as runs from "./runs.ts";\n',
+        join(directory, "src", "tla-ts-service.ts"),
+        "compared",
+        undefined,
+        undefined,
+        options.isStrict ?? false,
+        options.calls ?? 2,
+      );
+    };
+    const checkService = (cancel: string, options: ServiceOptions = {}) =>
+      checkRuns(
+        getRuns(
+          cancel,
+          options.invariant ?? "export const staysCompleted = () => isCompletedKept();\n",
+        ),
+        options,
+      );
+    const ioUrl = `data:text/javascript,${encodeURIComponent(IO_MODEL)}`;
+    const runsUrl = pathToFileURL(join(directory, "src", "runs.ts")).href;
+    const runScript = <Result>(body: string): Result =>
+      JSON.parse(
+        spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            `import { registerHooks } from "node:module";
+registerHooks({ resolve: (specifier, context, next) => specifier === "tla-ts:io" ? { url: ${JSON.stringify(ioUrl)}, shortCircuit: true } : next(specifier, context) });
+const io = await import(${JSON.stringify(ioUrl)});
+${body}`,
+          ],
+          { encoding: "utf8" },
+        ).stdout,
+      );
+    const runInNode = (steps: (["start", string] | ["complete", number])[]): NodeRun => {
+      const script = `const runs = await import(${JSON.stringify(runsUrl)});
+const store = await import(${JSON.stringify(pathToFileURL(join(directory, "store.ts")).href)});
+const seen = [];
+const results = [];
+for (const [kind, step] of ${JSON.stringify(steps)}) {
+  if (kind === "start") runs[step]("a").then((value) => results.push(\`runs.\${step}("a") returns \${value}\`), (error) => results.push(\`runs.\${step}("a") throws \${error.message}\`));
+  else io.complete(step);
+  await new Promise((resolve) => setImmediate(resolve));
+  seen.push(io.getLabels());
+}
+const holds = runs.staysCompleted?.();
+const read = store.select("a");
+io.complete(io.getLabels().length - 1);
+console.log(JSON.stringify({ seen, results, status: await read, holds }));`;
+      return runScript<NodeRun>(script);
+    };
+    const getOutcome = (run: NodeRun) => ({ results: run.results.toSorted(), status: run.status });
+    const orders: (["start", string] | ["complete", number])[][] = [
+      [
+        ["start", "cancel"],
+        ["complete", 0],
+        ["complete", 0],
+        ["start", "complete"],
+        ["complete", 0],
+      ],
+      [
+        ["start", "complete"],
+        ["complete", 0],
+        ["start", "cancel"],
+        ["complete", 0],
+      ],
+    ];
+    const getTraceTexts = (labels: string[]) =>
+      `<<${labels.map((label) => JSON.stringify(label)).join(", ")}>>`;
+
+    it("finds the trace where cancel reads running, complete writes completed, then cancel writes cancelling", async () => {
+      const result = await checkService(racing);
+      expect(result.status).toBe("invariant-violation");
+      const trace = [
+        [],
+        ["select a"],
+        ["select a", "update a completed"],
+        ["update a completed", "update a cancelling"],
+        ["update a cancelling"],
+        [],
+      ];
+      expect(result.trace?.map((state) => state.openRequests)).toEqual(trace.map(getTraceTexts));
+      expect(
+        runInNode([
+          ["start", "cancel"],
+          ["start", "complete"],
+          ["complete", 0],
+          ["complete", 0],
+          ["complete", 0],
+        ]),
+      ).toEqual({
+        seen: trace.slice(1),
+        results: ['runs.complete("a") returns undefined', 'runs.cancel("a") returns undefined'],
+        status: "cancelling",
+        holds: false,
+      });
+    });
+
+    it("reports the same trace with no invariant, as no order of the calls run one at a time gives its results and state", async () => {
+      const result = await checkService(racing, { invariant: "", calls: 1 });
+      expect([result.status, result.name]).toEqual(["invariant-violation", "Linearizable"]);
+      const racingRun = runInNode([
+        ["start", "cancel"],
+        ["start", "complete"],
+        ["complete", 0],
+        ["complete", 0],
+        ["complete", 0],
+      ]);
+      expect(
+        result.trace?.map((state) => [state.openRequests, state.running, state.returned]),
+      ).toEqual(
+        [[], ...racingRun.seen].map((labels, index) => [
+          getTraceTexts(labels),
+          getTraceTexts(
+            [[], ["cancel"], ["cancel", "complete"], ["cancel", "complete"], ["cancel"], []][
+              index
+            ].map((name) => `runs.${name}("a")`),
+          ),
+          getTraceTexts(
+            index === 4 ? [racingRun.results[0]] : index === 5 ? [racingRun.results[1]] : [],
+          ),
+        ]),
+      );
+      expect(getOutcome(racingRun)).toEqual({
+        results: ['runs.cancel("a") returns undefined', 'runs.complete("a") returns undefined'],
+        status: "cancelling",
+      });
+      expect(orders.map((order) => getOutcome(runInNode(order)))).toEqual([
+        {
+          results: ['runs.cancel("a") returns undefined', 'runs.complete("a") returns undefined'],
+          status: "completed",
+        },
+        {
+          results: [
+            'runs.cancel("a") throws The run is already complete',
+            'runs.complete("a") returns undefined',
+          ],
+          status: "completed",
+        },
+      ]);
+    });
+
+    it("passes with no invariant where cancel checks and writes in one request, whose runs each give what an order gives", async () => {
+      expectCounts(
+        await checkService(`await updateUnless(id, "cancelling", "completed");`, {
+          invariant: "",
+          calls: 1,
+        }),
+      ).toEqual(["success", 19, 60]);
+      const sequential = [
+        runInNode([
+          ["start", "cancel"],
+          ["complete", 0],
+          ["start", "complete"],
+          ["complete", 0],
+        ]),
+        runInNode([
+          ["start", "complete"],
+          ["complete", 0],
+          ["start", "cancel"],
+          ["complete", 0],
+        ]),
+      ].map(getOutcome);
+      for (const first of [0, 1]) {
+        expect(sequential).toContainEqual(
+          getOutcome(
+            runInNode([
+              ["start", "cancel"],
+              ["start", "complete"],
+              ["complete", first],
+              ["complete", 0],
+            ]),
+          ),
+        );
+      }
+    });
+
+    it("reports a result that no order of the calls gives while a call still runs", async () => {
+      const result = await checkRuns(`import { request } from "tla-ts:io";
+let isBusy = false;
+export const work = async () => {
+  isBusy = true;
+  await request("work", () => {});
+  isBusy = false;
+};
+export const isWorking = async () => isBusy;
+`);
+      expect([result.status, result.name]).toEqual(["invariant-violation", "Linearizable"]);
+      expect(result.trace?.map((state) => [state.running, state.returned])).toEqual([
+        ["<<>>", "<<>>"],
+        ['<<"runs.work()">>', "<<>>"],
+        ['<<"runs.work()">>', '<<"runs.isWorking() returns TRUE">>'],
+      ]);
+      expect(
+        runScript(`const concurrent = await import(${JSON.stringify(`${runsUrl}?concurrent`)});
+concurrent.work();
+const whileWorking = await concurrent.isWorking();
+io.complete(0);
+const alone = await (await import(${JSON.stringify(`${runsUrl}?alone`)})).isWorking();
+const after = await import(${JSON.stringify(`${runsUrl}?after`)});
+const working = after.work();
+io.complete(0);
+await working;
+console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
+      ).toEqual([true, false, false]);
+    });
+
+    it("passes where cancel checks and writes in one request", async () => {
+      expectCounts(
+        await checkService(`await updateUnless(id, "cancelling", "completed");`),
+      ).toEqual(["success", 82, 372]);
+    });
+
+    it("starts at most the given number of calls of each function at once", async () => {
+      expectCounts(await checkService(racing, { calls: 1 })).toEqual([
+        "invariant-violation",
+        23,
+        44,
+      ]);
+      expectCounts(await checkService(racing, { calls: 2 })).toEqual([
+        "invariant-violation",
+        86,
+        156,
+      ]);
+    });
+
+    const faulting = `const status = ((await select(id)) as unknown as { status: string }).status.length;
+  if (status === 0) await update(id, "cancelling");`;
+
+    it("stops on a fault that a call rejects with", async () => {
+      const result = await checkService(faulting);
+      expect(result.message).toContain(
+        "TypeError: Cannot read properties of undefined (reading 'length')",
+      );
+    });
+
+    it("stops on any rejection where it checks strictly", async () => {
+      const result = await checkService(racing, { isStrict: true });
+      expect(result.message).toContain("The run is already complete");
+    });
+
+    it("names the module that throws as the service loads", async () => {
+      const result = await checkService(
+        `${racing}\n};\nthrow new Error("boom");\nexport const unused = () => {`,
+      );
+      expect(result.message).toContain(
+        `tla-ts can't load the service: ${realpathSync(join(directory, "src", "runs.ts"))} throws boom`,
+      );
+    });
+  });
+
+  describe("keeps a generator suspended at a yield across a step", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-held-generator-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (limit: number) => `
+      function* once(value: number) {
+        return (yield value) as number;
+      }
+      const made: Generator<number, number, number>[] = [];
+      let seen = 0;
+      export const make = () => {
+        if (made.length === 0) made.push(once(1), once(2));
+      };
+      export const next = () => {
+        if (made.length > 0 && seen < 3) seen += made[seen % 2].next(seen).value;
+      };
+      export const isSmall = () => seen <= ${limit};
+    `;
+
+    it("agrees with Node", async () => {
+      const path = join(directory, "generator.ts");
+      writeFileSync(path, getSource(4));
+      expect(runStepsInNode(path, ["make", "next", "next", "next"])).toEqual(
+        Array.from({ length: 5 }, () => ({ isSmall: true })),
+      );
+      expectCounts(await checkModel(getSource(4), "spec.ts", "compared")).toEqual([
+        "deadlock",
+        4,
+        4,
+      ]);
+    });
+
+    it("rejects another result", async () => {
+      expectCounts(await checkModel(getSource(2), "spec.ts", "compared")).toEqual([
+        "invariant-violation",
+        4,
+        4,
+      ]);
+    });
+  });
+
+  describe("keeps a generator paused in a loop after a declaration", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-held-loop-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const source = `
+      function* count() {
+        let n = 0;
+        while (true) {
+          yield n;
+          n += 1;
+        }
+      }
+      let counter: Generator<number> | undefined;
+      let bumped = 0;
+      let seen = -1;
+      export const start = () => {
+        if (counter === undefined) {
+          counter = count();
+          seen = counter.next().value as number;
+        }
+      };
+      export const bump = () => {
+        bumped = 1;
+      };
+      export const next = () => {
+        if (counter !== undefined && seen < 1) seen = counter.next().value as number;
+      };
+      export const isSmall = () => seen <= 1;
+    `;
+
+    it("agrees with Node", async () => {
+      const path = join(directory, "count.ts");
+      writeFileSync(path, source);
+      expect(runStepsInNode(path, ["start", "bump", "next", "next"])).toEqual(
+        Array.from({ length: 5 }, () => ({ isSmall: true })),
+      );
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 6, 11]);
+    });
+
+    it("merges the states that differ only in the state a paused statement list left behind", async () => {
+      expectCounts(await checkModel(source, "spec.ts", "raw")).toEqual(["success", 8, 14]);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 6, 11]);
     });
   });
 

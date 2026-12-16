@@ -31,6 +31,7 @@ import {
   findGlobalName,
   getChoiceElements,
   getDeferredValue,
+  getStartupValue,
   getOperatorCode,
   getDomainOperator,
   getFieldSelector,
@@ -69,13 +70,13 @@ import {
   getLazySubsetAt,
   getLazySubsetCount,
   getRecordShape,
+  getSortedFiniteElements,
   getValueHash,
   hasShapedNames,
   isElementOf,
   isInterchangeableValue,
   isReducibleSet,
   isTlcInteger,
-  toFiniteSet,
   updateFunction,
   valuesEqual,
   type Value,
@@ -932,7 +933,7 @@ const compileExpression = (
         throw new Unsupported(`the definition ${expression.name}`);
       }
       const id = environment.facts.ids.get(definition);
-      const startup = id === undefined ? undefined : environment.startupValues[id];
+      const startup = getStartupValue(definition, environment);
       if (startup !== undefined) return addReference(unit, startup);
       const callee = getNativeOperator(unit.registry, {
         kind: "Closure",
@@ -1290,7 +1291,7 @@ const createHelpers = () => ({
   },
   filterPredicate: expectFilterPredicate,
   isReducible: isReducibleSet,
-  finiteElements: (set: Value) => toFiniteSet(set).elements,
+  finiteElements: getSortedFiniteElements,
   addBounded: addBoundedElement,
   normalizedSet: createNormalizedSet,
   functionDomain: getFunctionDomain,

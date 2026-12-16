@@ -10,7 +10,7 @@ import {
 } from "./equality-rules";
 import type { Expr, Expressions } from "./expr";
 import type { Index } from "./index-table";
-import { insertAll, type Queue } from "./node";
+import type { Queue } from "./node";
 import {
   addAbsurd,
   addAlpha,
@@ -22,7 +22,7 @@ import {
   addUnfold,
   addUseless,
 } from "./propositional-rules";
-import { getExtensionNodes } from "./tla/tla";
+import { addExtensionNodes } from "./tla/tla";
 
 export interface SearchContext {
   index: Index;
@@ -30,27 +30,17 @@ export interface SearchContext {
   exprs: Expressions;
 }
 
-export interface RuleState {
-  queue: Queue;
-}
-
 export type SearchRule = (
   context: SearchContext,
-  state: RuleState,
+  queue: Queue,
   formula: Expr,
   goalness: number,
 ) => boolean;
 
-const addExtensions: SearchRule = (context, state, formula, goalness) => {
-  const result = getExtensionNodes(context, formula, goalness);
-  if (result.nodes.length > 0) state.queue = insertAll(state.queue, result.nodes);
-  return result.isStopped;
-};
-
 const RULES: SearchRule[] = [
   addAbsurd,
   addClosure,
-  addExtensions,
+  addExtensionNodes,
   addJunctionTree,
   addAlpha,
   addBeta,
@@ -68,9 +58,7 @@ const RULES: SearchRule[] = [
 ];
 
 export const addNodes = (context: SearchContext, queue: Queue, formula: Expr, goalness: number) => {
-  const state: RuleState = { queue };
   for (let index = 0; index < RULES.length; index++) {
-    if (RULES[index](context, state, formula, goalness)) break;
+    if (RULES[index](context, queue, formula, goalness)) break;
   }
-  return state.queue;
 };

@@ -25,6 +25,7 @@ import {
   checkSteps,
   FIXTURES,
   formatCallStackLines,
+  formatFingerprintLines,
 } from "./check-harness";
 
 const DIST = join(import.meta.dirname, "../../dist/index.js");
@@ -1428,6 +1429,22 @@ IsTwo == x \\in {2, 3}
         2,
         2,
       ]);
+    },
+  );
+
+  it.each([
+    ["\\A n \\in 1..2147483647 : flags[n] # now \\/ flags[n] = 0", 2147483647],
+    ["\\E n \\in 1..2147483647 : flags[n] = 0 /\\ (now > 1 \\/ n < 2)", 3],
+  ])(
+    "reports the first failing binding of an action's %s without listing its bindings",
+    async (quantifier, argument) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES now, flags\nInit == now = 0 /\\ flags = [n \\in 1..2 |-> 0]\nNext == /\\ now < 3\n        /\\ ${quantifier}\n        /\\ now' = now + 1\n        /\\ UNCHANGED flags\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      });
+      expect(result.failure?.message).toBe(
+        `${UNEXPECTED_EXCEPTION}Attempted to apply function:\n<<0, 0>>\nto argument ${argument}, which is not in the domain of the function.`,
+      );
     },
   );
 
@@ -2925,6 +2942,27 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each([
+    ["CONSTRAINT", 3, 1],
+    ["ACTION_CONSTRAINT", 4, 2],
+  ])(
+    "covers an operator named as a %s that an invariant also uses, which TLC's CostModelCreator leaves undefined",
+    async (kind, checks, fallbacks) => {
+      const lines = await getCoverageLines(
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nSmall == x < 2\nInit == x = 0\nNext == x < 3 /\\ x' = x + 1\nInv == Small \\/ x >= 0\n====",
+        `INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n${kind} Small\nINVARIANT Inv`,
+      );
+      expect(lines?.slice(2)).toEqual([
+        [
+          `line 7, col 8 to line 7, col 22 of module M: ${checks}`,
+          `|line 7, col 8 to line 7, col 12 of module M: ${checks}`,
+          `|line 7, col 17 to line 7, col 22 of module M: ${fallbacks}`,
+        ],
+        ["line 4, col 10 to line 4, col 14 of module M: 3"],
+      ]);
+    },
+  );
+
   it("covers an operator that is both an action constraint and a state constraint once for each, where TLC's CostModelCreator crashes", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 3\nBelow == x < 2\n====",
@@ -2933,6 +2971,51 @@ ASSUME TLCFP(a) = -887695703
     expect(lines?.slice(2)).toEqual([
       ["line 6, col 10 to line 6, col 14 of module M: 1"],
       ["line 6, col 10 to line 6, col 14 of module M: 3"],
+    ]);
+  });
+
+  it("evaluates an invariant whose value isn't a boolean once under coverage, as TLC's Tool#isValid does", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 3 /\\ x' = x + 1\nInv == IF x = 2 THEN Print(x, x) ELSE TRUE\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      coverage: 1,
+      onPrint: (text) => prints.push(text),
+    });
+    expect([result.status, prints]).toEqual(["error", ["2  2"]]);
+  });
+
+  it("charges the domain element drawn before a body fails while TLC's toFcnRcd prints the function", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nStep[i \\in {1, 2}] == x' = x + i\nInit == x = 0\nNext == x < 2 /\\ Step[0]\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 6, col 9 to line 6, col 13 of module M: 2",
+      "line 6, col 18 to line 6, col 21 of module M: 2",
+      "|line 4, col 1 to line 4, col 32 of module M: 2",
+      "||line 4, col 23 to line 4, col 32 of module M: 1",
+      "||line 4, col 12 to line 4, col 17 of module M: 2:2",
+    ]);
+  });
+
+  it("charges the domain elements drawn up to the one whose body fails while TLC's toFcnRcd prints the function", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nF[i \\in {1, 2, 3}] == IF i = 3 THEN x' ELSE i\nInit == x = 0\nNext == x < 2 /\\ x' = F[0]\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 6, col 9 to line 6, col 13 of module M: 2",
+      "line 6, col 18 to line 6, col 26 of module M: 0",
+      "|line 6, col 23 to line 6, col 26 of module M: 2",
+      "||line 6, col 23 to line 6, col 23 of module M: 2",
+      "|||line 4, col 1 to line 4, col 45 of module M: 2",
+      "||||line 4, col 23 to line 4, col 45 of module M: 3",
+      "|||||line 4, col 26 to line 4, col 30 of module M: 3",
+      "|||||line 4, col 37 to line 4, col 38 of module M: 1",
+      "|||||line 4, col 45 to line 4, col 45 of module M: 2",
+      "||||line 4, col 9 to line 4, col 17 of module M: 2:6",
     ]);
   });
 
@@ -3633,6 +3716,135 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it.each([
+    [
+      "RandomElement",
+      "RandomElement(SUBSET (1..5)) # 7",
+      [
+        "line 6, col 8 to line 6, col 48 of module G: 2",
+        "|line 6, col 8 to line 6, col 12 of module G: 2",
+        "|line 6, col 17 to line 6, col 48 of module G: 2",
+        "||line 6, col 17 to line 6, col 44 of module G: 2",
+        "|||line 6, col 31 to line 6, col 43 of module G: 2:64",
+        "||||line 6, col 39 to line 6, col 42 of module G: 2",
+      ],
+    ],
+    [
+      "Permutations",
+      "Permutations(SUBSET {1}) # {}",
+      [
+        "line 6, col 8 to line 6, col 45 of module G: 2",
+        "|line 6, col 8 to line 6, col 12 of module G: 2",
+        "|line 6, col 17 to line 6, col 45 of module G: 2",
+        "||line 6, col 17 to line 6, col 40 of module G: 2",
+        "|||line 6, col 30 to line 6, col 39 of module G: 2:4",
+        "||||line 6, col 37 to line 6, col 39 of module G: 2",
+        "||line 6, col 44 to line 6, col 45 of module G: 2",
+      ],
+    ],
+    [
+      "SetToBag",
+      "SetToBag(SUBSET {1, 2}) # <<>>",
+      [
+        "line 6, col 8 to line 6, col 46 of module G: 2",
+        "|line 6, col 8 to line 6, col 12 of module G: 2",
+        "|line 6, col 17 to line 6, col 46 of module G: 2",
+        "||line 6, col 17 to line 6, col 39 of module G: 2",
+        "|||line 6, col 26 to line 6, col 38 of module G: 2:8",
+        "||||line 6, col 33 to line 6, col 38 of module G: 2",
+        "||line 6, col 43 to line 6, col 46 of module G: 2",
+      ],
+    ],
+  ])(
+    "charges the SUBSET that %s converts as TLC's toSetEnum does",
+    async (_name, conjunct, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE G ----\nEXTENDS TLC, Naturals, Bags\nVARIABLE v\nInit == v \\in 1..2\nNext == v' = 3 - v\nInv == v > 0 /\\ ${conjunct}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "x = [a : {1, 2}, b : Nat]",
+      [
+        "line 6, col 8 to line 6, col 32 of module G: 2",
+        "|line 6, col 8 to line 6, col 8 of module G: 2",
+        "|line 6, col 12 to line 6, col 32 of module G: 2",
+        "||line 6, col 13 to line 6, col 22 of module G: 2:2",
+        "||line 6, col 25 to line 6, col 31 of module G: 2",
+      ],
+    ],
+    [
+      "{1, 2} \\X Nat = x",
+      [
+        "line 6, col 8 to line 6, col 24 of module G: 2",
+        "|line 6, col 8 to line 6, col 20 of module G: 2",
+        "||line 6, col 8 to line 6, col 13 of module G: 2:2",
+        "||line 6, col 18 to line 6, col 20 of module G: 2",
+        "|line 6, col 24 to line 6, col 24 of module G: 2",
+      ],
+    ],
+    [
+      "[a : {1, 2}, b : [c : {1, 2}, d : Nat]] = x",
+      [
+        "line 6, col 8 to line 6, col 50 of module G: 2",
+        "|line 6, col 8 to line 6, col 46 of module G: 2",
+        "||line 6, col 9 to line 6, col 18 of module G: 2:2",
+        "||line 6, col 25 to line 6, col 45 of module G: 2",
+        "|||line 6, col 26 to line 6, col 35 of module G: 2:2",
+        "|||line 6, col 38 to line 6, col 44 of module G: 2",
+        "|line 6, col 50 to line 6, col 50 of module G: 2",
+      ],
+    ],
+    [
+      "\\A r \\in [a : {1, 2}, b : Nat] : TRUE",
+      [
+        "line 6, col 8 to line 6, col 44 of module G: 2",
+        "|line 6, col 17 to line 6, col 37 of module G: 2",
+        "||line 6, col 18 to line 6, col 27 of module G: 2:2",
+        "||line 6, col 30 to line 6, col 36 of module G: 2",
+      ],
+    ],
+    [
+      "{r \\in {1, 2} \\X Nat : TRUE} = x",
+      [
+        "line 6, col 8 to line 6, col 39 of module G: 2",
+        "|line 6, col 8 to line 6, col 35 of module G: 2",
+        "||line 6, col 15 to line 6, col 27 of module G: 2",
+        "|||line 6, col 15 to line 6, col 20 of module G: 2:2",
+        "|||line 6, col 25 to line 6, col 27 of module G: 2",
+        "|line 6, col 39 to line 6, col 39 of module G: 2",
+      ],
+    ],
+  ])(
+    "charges the first element of each component that %s draws before Nat, as TLC's SetOfRcdsValue and SetOfTuplesValue enumerators do",
+    async (conjunct, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE G ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = {}\nNext == UNCHANGED x\nInv == ${conjunct}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it("prints each frame once when a product with a sequence factor fails isEmpty under coverage, as TLC does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Sequences\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == \\E <<a, b>> \\in (<<>> \\o <<3, 1, 2>>) \\X {1} : TRUE\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      coverage: 1,
+    });
+    expect(formatCallStackLines(result)).toEqual([
+      "Line 4, column 9 to line 4, column 13 in M",
+      "Line 6, column 8 to line 6, column 58 in M",
+      "Line 6, column 24 to line 6, column 51 in M",
+      "Line 6, column 33 to line 6, column 43 in M",
+    ]);
+  });
+
   it("charges a product set once when symmetry permutes it, as TLC's SetOfTuplesValue#permute converts and caches it", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS N\nVARIABLES y\nInit == y = N \\X (1..2)\nNext == UNCHANGED y\nSym == Permutations(N)\n====",
@@ -3855,6 +4067,27 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
         "CONSTANT F <- FImpl\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
       );
       expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    ["TRUE", 40, "Shouldn't call isEmpty() on value TRUE"],
+    [
+      "Nat",
+      39,
+      "Attempted to enumerate a set of the form [D -> R],but the domain D:\nNat\ncannot be enumerated.",
+    ],
+  ])(
+    "fails to enumerate a filtered set of functions from %s under coverage as TLC's SetOfFcnsValue#elements does",
+    async (functionDomain, column, reason) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == \\E g \\in {h \\in [${functionDomain} -> {7, 8}] : TRUE} : x' = g\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+      });
+      expect([result.failure?.fingerprint?.reason, formatFingerprintLines(result)?.at(-1)]).toEqual(
+        [reason, `line 5, col 25 to line 5, col ${column} of module M`],
+      );
     },
   );
 
@@ -5601,6 +5834,57 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
         2,
         ["/\\ f = <<FALSE>>\n/\\ x = FALSE\n", "/\\ f = <<TRUE>>\n/\\ x = TRUE\n"],
       ]);
+    },
+  );
+
+  it.each([
+    ["Nat", "", "public static tlc2.value.impl.Value tlc2.module.Naturals.Nat()"],
+    ["JavaTime", "", "public static tlc2.value.impl.Value tlc2.module.TLC.JavaTime()"],
+    ["Big", "Big == Nat", ""],
+  ])(
+    "names the Java method a spec conjunct %s equals, as TLC's SpecProcessor prints its MethodValue",
+    async (conjunct, definition, signature) => {
+      await expect(
+        check({
+          source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\n${definition}\nSpec == ${conjunct} /\\ [][x' = x]_x\n====`,
+          config: "SPECIFICATION Spec",
+        }),
+      ).rejects.toThrow(
+        new TlaConfigError(
+          `The operator ${conjunct}, which equals ${signature === "" ? "Nat" : `<Java Method: ${signature}>`},\ncannot be used as a spec`,
+        ),
+      );
+    },
+  );
+
+  it.each([
+    [
+      "Trace",
+      "spec",
+      "Spec == x = 0 /\\ Trace /\\ [][x' = x]_x",
+      "SPECIFICATION Spec",
+      "public static tlc2.value.impl.TupleValue tlc2.module.TLCExt.getTrace(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel) throws java.io.IOException",
+    ],
+    [
+      "CounterExample",
+      "property",
+      "Spec == x = 0 /\\ [][x' = x]_x\nProp == []TRUE /\\ CounterExample",
+      "SPECIFICATION Spec\nPROPERTY Prop",
+      "public static tlc2.value.impl.Value tlc2.module.TLCExt.error(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel) throws java.io.IOException",
+    ],
+  ])(
+    "names the Java method a %s conjunct of a %s equals, though the operator reads the behavior",
+    async (conjunct, usage, definitions, config, signature) => {
+      await expect(
+        check({
+          source: `---- MODULE M ----\nEXTENDS Naturals, TLCExt\nVARIABLE x\n${definitions}\n====`,
+          config,
+        }),
+      ).rejects.toThrow(
+        new TlaConfigError(
+          `The operator ${conjunct}, which equals <Java Method: ${signature}>,\ncannot be used as a ${usage}`,
+        ),
+      );
     },
   );
 

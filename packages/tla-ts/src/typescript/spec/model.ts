@@ -26,6 +26,8 @@ import {
 import { foldNames } from "./library";
 import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
+import type { ServiceVariables } from "./linearize";
+import { getIoDriverCode, IO_CALLS, IO_DRIVER, IO_LOAD, IO_STEPS } from "./io";
 import { DRIVER, DRIVER_CODE, DRIVER_IMPORT, getDomDefinitions, getReactProject } from "./react";
 import { getModuleFormat } from "./resolve";
 import { stripTypes } from "./strip-types";
@@ -40,9 +42,12 @@ interface JsTlaModel extends JsTlaSpec {
   exportTables: ReadonlyMap<string, number>;
   shownNames: ReadonlyMap<string, string>;
   isLowered: boolean;
+  serviceVariables: ServiceVariables | undefined;
 }
 
 const ENDLESS_STEPS = 20;
+
+const DEFAULT_CALLS = 2;
 
 const MOST_EVENTS = 10;
 
@@ -576,6 +581,10 @@ interface ModelOptions {
   system?: ProgramSystem;
   isStrict?: boolean;
   heldExports?: ReadonlyMap<number, string>;
+  /** Calls each exported async function as an action that starts a call, and completes tla-ts:io's requests. */
+  isService?: boolean;
+  /** The most calls of each exported async function that run at once in a service. */
+  calls?: number;
 }
 
 const planModel = (
@@ -621,6 +630,7 @@ const planModel = (
     getReactProject(file, fileName, isCommonJs, system),
     options.heldExports ?? new Map(),
     file,
+    options.isService,
   );
   if (today.isScript) {
     return {
@@ -822,14 +832,21 @@ const planModel = (
   const steps: string[] = [];
   const isMounting = today.components.size > 0;
   const isDriven = isMounting || today.hooks.size > 0;
+  const startIndexes = new Map(today.started.map((name, index) => [name, index]));
   const appended = [
     ...(isDriven ? [DRIVER_CODE] : []),
+    ...(options.isService === true
+      ? [getIoDriverCode(startIndexes.size, options.calls ?? DEFAULT_CALLS)]
+      : []),
     ...[...today.imported].map(
       (entry) =>
         `import { ${/^[A-Za-z_$][\w$]*$/.test(entry[1].name) ? entry[1].name : JSON.stringify(entry[1].name)} as ${entry[0]} } from ${JSON.stringify(entry[1].specifier)};`,
     ),
   ];
-  const entries = new Set(isDriven ? Object.values(DRIVER) : []);
+  const entries = new Set([
+    ...(isDriven ? Object.values(DRIVER) : []),
+    ...(options.isService === true ? Object.values(IO_DRIVER) : []),
+  ]);
   let count = 0;
   const define = (prefix: string, innerText: (name: string) => string) => {
     count += 1;
@@ -1676,7 +1693,13 @@ const planModel = (
   const isAsync = /\b(?:async|Promise|then|setTimeout)\b/.test(text);
   const isRenamed = today.variables.some((stateVariable) => bindings.has(stateVariable.name));
   const lowered =
-    isAsync || isModule || isCommonJs || options.isLowerable === false || isRenamed || isDriven
+    isAsync ||
+    isModule ||
+    isCommonJs ||
+    options.isLowerable === false ||
+    options.isService === true ||
+    isRenamed ||
+    isDriven
       ? undefined
       : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)));
   const starts = (lowered === undefined ? [] : file.statements).flatMap((statement, index) => {
@@ -1844,13 +1867,35 @@ const planModel = (
       ? `${getCallSiteArguments(action)}(${state}, ${values(0)})`
       : getLeadingArguments(action, exported.get(action)?.parameters.length ?? 0, state, values);
   const rewrittenNext = next?.kind === "Operator" ? rewriteGuards(next.body) : undefined;
+  const getFreeName = (base: string): string =>
+    definitions.has(base) || exported.has(base) || runtime.names.has(base)
+      ? getFreeName(`${base}_`)
+      : base;
+  const calls = getFreeName("serviceCalls");
+  const idleInit =
+    options.isService === true
+      ? ` /\\ ${calls} = [isIdle |-> ApplyTo(IoLabels, ${variable}) = <<>>, running |-> <<>>, returned |-> <<>>]`
+      : "";
+  const getServiceStep = (outcomes: string, names: readonly string[]) => {
+    let outcome = "o";
+    while (names.includes(outcome)) outcome += "_";
+    return `\\E ${outcome} \\in ${outcomes} : IoStepped(${outcome}) /\\ ${variable}' = ${outcome}.s /\\ ${calls}' = IoCalls(${calls}, ${outcome})`;
+  };
+  const serviceActions: string[] = [];
   for (const [action, bounds] of actions) {
     entries.add(bindings.get(action) ?? action);
+    const startIndex = startIndexes.get(action);
     const step = define(
       "Step",
       (name) =>
-        `${name}(a) ==\n  LET s == StepStart(${getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`})`,
+        `${name}(a) ==\n  LET s == StepStart(${getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(<<${startIndex}, [i \\in DOMAIN converted.args |-> Shown(converted.s, converted.args[i], 0)]>>)>>)` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`})`}`,
     );
+    if (startIndex !== undefined) {
+      serviceActions.push(
+        `${action}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${getServiceStep(`ApplyTo(${step}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)`, bounds)}`,
+      );
+      continue;
+    }
     const nativeCall = getNativeCall(action, "a[1]", (index) => `a[${index + 2}]`);
     const run =
       nativeCall === undefined
@@ -2398,12 +2443,8 @@ const planModel = (
     `InitialStates(s) ==\n  UNION {ApplyTo(InitialChoice, <<s${choose.map((choice) => `, ${choice.bound}`).join("")}>>) : ${choose.length === 0 ? "x \\in {0}" : choose.map((choice) => `${choice.bound} \\in ${choice.set}`).join(", ")}}`,
     // The initial states are a constant, which TLC and tla-ts evaluate once, as they start.
     "InitialSet == ApplyTo(InitialStates, InitialState)",
-    `Init == ${variable} \\in InitialSet`,
+    `Init == ${variable} \\in InitialSet${idleInit}`,
   ];
-  const getFreeName = (base: string): string =>
-    definitions.has(base) || exported.has(base) || runtime.names.has(base)
-      ? getFreeName(`${base}_`)
-      : base;
   const mounts = [...today.components].map((name) => {
     const definition = definitions.get(name);
     const bounds = getBounds(name, definition?.kind === "Operator" ? definition.body : undefined);
@@ -2454,6 +2495,15 @@ const planModel = (
       if (definition.kind === "Operator") checkSteps.push(definition.body);
     }
   }
+  if (options.isService === true) {
+    const complete = getFreeName("CompleteRequest");
+    steps.push(
+      IO_CALLS,
+      ...serviceActions,
+      `${complete} == \\E i \\in 1..Len(ApplyTo(IoLabels, ${variable})) : ${getServiceStep(`ApplyTo(IoComplete, <<${variable}, i>>)`, ["i"])}`,
+    );
+    checkSteps.push({ kind: "Identifier", name: complete, location: module.location });
+  }
   const startConditions = [
     ...changes,
     ...config.invariants
@@ -2463,7 +2513,7 @@ const planModel = (
   steps.push(
     ...(isStateless
       ? [
-          `Init == ${variable} \\in ${startConditions.length === 0 ? "{}" : `IF ${startConditions.join(" \\/ ")} THEN {${started}} ELSE {}`}`,
+          `Init == ${variable} \\in ${startConditions.length === 0 ? "{}" : `IF ${startConditions.join(" \\/ ")} THEN {${started}} ELSE {}`}${idleInit}`,
           "ModuleRuns == ModelStartState.objs.size > 0",
           "ASSUME ModuleRuns",
         ]
@@ -2504,6 +2554,16 @@ const planModel = (
       const name = bindings.get(innerVariable.name) ?? innerVariable.name;
       return { name, value: `ShownBinding(s, ${getUnitsOf(name)})` };
     }),
+    ...(options.isService === true
+      ? [
+          { name: "openRequests", value: "IoLabels(s)" },
+          { name: "running", value: `${calls}.running` },
+          {
+            name: "returned",
+            value: `[i \\in DOMAIN ${calls}.returned |-> ${calls}.returned[i].call \\o " " \\o ${calls}.returned[i].result]`,
+          },
+        ]
+      : []),
   ];
   const isSpelled = fields.every((field) => /^\w*[A-Za-z]\w*$/.test(field.name));
   const alias = define(
@@ -2597,8 +2657,9 @@ const planModel = (
   const getModelSteps = () =>
     [
       "CONSTANTS TsNull, TsUndefined",
-      `VARIABLE ${variable}`,
-      `vars == <<${variable}>>`,
+      ...(options.isService === true
+        ? [`VARIABLES ${variable}, ${calls}`, `vars == <<${variable}, ${calls}>>`]
+        : [`VARIABLE ${variable}`, `vars == <<${variable}>>`]),
       "CanonicalState(s) == CanonicalStateOf(s, InitialState, HostFileIds)",
       settle,
       isModule
@@ -2609,7 +2670,9 @@ const planModel = (
       `RenderedComponents == {${[...today.components].map(getBinding).join(", ")}}`,
       `RenderedHooks == {${[...today.hooks].map(getBinding).join(", ")}}`,
       MODEL_DEFINITIONS,
-      "ModelLoad(s) == Completed(ApplyTo(RunProgram, s)).s",
+      ...(options.isService === true
+        ? [IO_LOAD, "ModelLoad(s) == IoLoad(s)"]
+        : ["ModelLoad(s) == Completed(ApplyTo(RunProgram, s)).s"]),
       `ModelStart(s) ==\n  LET started == ModelLoad(s) IN\n  IF IsExiting(started) THEN Assert(FALSE, "tla-ts can't check a model that calls process.exit as it loads") ELSE started`,
       ...(lowered === undefined
         ? [
@@ -2624,6 +2687,13 @@ const planModel = (
           ]),
       "ModelStartState == ApplyTo(StartState, InitialState)",
       STEP_OF,
+      ...(options.isService === true
+        ? [
+            `IoStops(e) == ${isStrict ? "TRUE" : "IsFault(e, {})"}`,
+            `IoNames == <<${today.started.map((name) => JSON.stringify(getShownName(name))).join(", ")}>>`,
+            IO_STEPS,
+          ]
+        : []),
       ...steps,
       `ModelAlias == ApplyTo(${alias}, ${variable})`,
     ].join("\n");
@@ -2692,6 +2762,7 @@ const planModel = (
         [...config.invariants, ...config.properties].map((name) => [name, getShownName(name)]),
       ),
       isLowered: lowered !== undefined,
+      serviceVariables: options.isService === true ? { heap: variable, calls } : undefined,
     };
   };
   return {
@@ -2744,6 +2815,7 @@ export const compileModelToJsTla = (
         extensions: plan.extensions,
         assumptions: plan.assumptions,
         domDefinitions: plan.domDefinitions,
+        isService: options.isService,
       },
       system,
     }),

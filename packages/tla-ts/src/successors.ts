@@ -24,8 +24,9 @@ import {
   expectBooleanBody,
   forEachBinding,
   forEachBoundElement,
-  getBodyLiteral,
   getBoundElements,
+  getBoundScopes,
+  getBodyLiteral,
   getCalledBody,
   getLazyFunction,
   toKeepLazyContext,
@@ -363,7 +364,7 @@ export const hasBranches = (
   return getChildren(expression).some((child) => hasBranches(child, environment, visited));
 };
 
-export const hasLateBranches = (expression: Expression, environment: Environment) => {
+export const isEnabledUnlikeSteps = (expression: Expression, environment: Environment) => {
   const isValue = (operand: Expression) =>
     (operand.kind === "Apply" &&
       operand.operator === "=" &&
@@ -439,7 +440,15 @@ export const hasLateBranches = (expression: Expression, environment: Environment
     return getParts(inner).some((part) => isBranching(part, innerLocals, seen));
   };
   const visited = new Set<Definition>();
-  const isLate = (inner: Expression, locals: Map<string, Definition>): boolean => {
+  const isUnlike = (inner: Expression, locals: Map<string, Definition>): boolean => {
+    const unchanged =
+      inner.kind === "Unchanged"
+        ? inner.expression
+        : inner.kind === "BoxAction"
+          ? inner.subscript
+          : undefined;
+    // TLC's Tool#enabledUnchanged checks a tuple's elements in its own order, so ENABLED can fail on one the step never reaches.
+    if (unchanged && getUnchangedVariables(unchanged, environment) === undefined) return true;
     if (
       inner.kind === "And" &&
       inner.operands
@@ -451,12 +460,12 @@ export const hasLateBranches = (expression: Expression, environment: Environment
     const called = getCalled(inner, locals);
     if (called && !visited.has(called)) {
       visited.add(called);
-      if (isLate(called.body, getCalledLocals(inner, locals))) return true;
+      if (isUnlike(called.body, getCalledLocals(inner, locals))) return true;
     }
     const innerLocals = getLocals(inner, locals);
-    return getParts(inner).some((part) => isLate(part, innerLocals));
+    return getParts(inner).some((part) => isUnlike(part, innerLocals));
   };
-  return isLate(expression, new Map());
+  return isUnlike(expression, new Map());
 };
 
 const isStateOnlyExpression = (
@@ -1307,19 +1316,6 @@ const compileRandomAction = (expression: Expression, environment: Environment) =
 
 const getForallIndex = (index: number, count: number) => (index === 0 ? 0 : count - index);
 
-const holdsRemainingInit = (
-  run: Run,
-  expression: Expression,
-  scopes: (Scope | undefined)[],
-  position: number,
-  partial: State,
-) => {
-  for (let index = position; index > 0; index--) {
-    if (!holds(run, expression, getContext(run, scopes[index], partial))) return false;
-  }
-  return true;
-};
-
 const compileAction = (
   expression: Expression,
   environment: Environment,
@@ -1439,33 +1435,41 @@ const compileAction = (
           onComplete(partial, action);
           return;
         }
-        const scopes: (Scope | undefined)[] = [];
-        forEachBinding(expression.bounds, getContext(run, scope, partial), (boundScope) => {
-          scopes.push(boundScope);
-          return false;
-        });
+        const bindings = getBoundScopes(
+          expression.bounds,
+          getBoundElements(expression.bounds, getContext(run, scope, partial)),
+          scope,
+        );
+        const getBoundScope = (index: number) =>
+          bindings.getScopeAt(getForallIndex(index, bindings.count));
         if (isBoundToValues) {
-          for (let index = 0; index < scopes.length; index++) {
-            const boundScope = scopes[getForallIndex(index, scopes.length)];
-            if (!holdsElement(run, boundScope, partial, action)) return;
+          for (let index = 0; index < bindings.count; index++) {
+            if (!holdsElement(run, getBoundScope(index), partial, action)) return;
           }
           onComplete(partial, action);
           return;
         }
         const visit = (index: number, nextPartial: State, nextAction: string | undefined): void => {
-          if (index === scopes.length) {
+          if (index === bindings.count) {
             onComplete(nextPartial, nextAction);
             return;
           }
-          const position = getForallIndex(index, scopes.length);
           if (index > 0 && run.isInit && isComplete(nextPartial)) {
-            if (holdsRemainingInit(run, expression.body, scopes, position, nextPartial)) {
-              onComplete(nextPartial, nextAction);
+            for (let rest = index; rest < bindings.count; rest++) {
+              const restContext = getContext(run, getBoundScope(rest), nextPartial);
+              const value = evaluate(expression.body, restContext);
+              if (!holdsValue(run, expression.body, value, false)) return;
             }
+            onComplete(nextPartial, nextAction);
             return;
           }
-          body(run, scopes[position], nextPartial, nextAction, true, (afterPartial, afterAction) =>
-            visit(index + 1, afterPartial, afterAction),
+          body(
+            run,
+            getBoundScope(index),
+            nextPartial,
+            nextAction,
+            true,
+            (afterPartial, afterAction) => visit(index + 1, afterPartial, afterAction),
           );
         };
         visit(0, partial, action);

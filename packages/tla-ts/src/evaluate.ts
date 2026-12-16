@@ -340,6 +340,7 @@ export interface Environment {
   facts: DefinitionFacts;
   narrowDefinitions: ReadonlySet<Definition>;
   startupValues: (Value | undefined)[];
+  preparedStartup: (ReadonlyMap<Definition, Value> | undefined)[];
   releaseExportInput?: (definition: Definition) => void;
   deferredStartup: Map<Definition, StartupDeferral>;
   startupErrors: (TlaAssertionError | undefined)[];
@@ -419,25 +420,28 @@ const getChildValue = (callStack: CallStack, child: Expression) => {
   return undefined;
 };
 
-const getReceiver = (expression: Expression, callStack: CallStack) => {
+const getReceiver = (expression: Expression, callStack: CallStack, scope: Scope | undefined) => {
   if (expression.kind === "FunctionApplication") {
     const applied = getChildValue(callStack, expression.function);
     return applied !== undefined && isFunctionValue(applied) ? expression.function : undefined;
   }
   if (expression.kind === "Except") return expression.function;
   if (expression.kind !== "Apply" || expression.args.length !== 2) return undefined;
-  if (["=", "#", "\\"].includes(expression.operator)) return expression.args[0];
-  if (expression.operator === "\\subseteq") {
+  const binding = lookupScope(scope, expression.operator);
+  const operator =
+    binding?.kind === "Operator" && binding.operator.kind === "Builtin"
+      ? binding.operator.name
+      : expression.operator;
+  if (["=", "#", "\\"].includes(operator)) return expression.args[0];
+  if (operator === "\\subseteq") {
     const left = getChildValue(callStack, expression.args[0]);
     return left !== undefined && isTlcEnumerable(left) ? expression.args[0] : undefined;
   }
-  if (expression.operator === "\\cap" || expression.operator === "\\cup") {
+  if (operator === "\\cap" || operator === "\\cup") {
     const left = getChildValue(callStack, expression.args[0]);
     return left !== undefined && isReducibleSet(left) ? expression.args[0] : expression.args[1];
   }
-  return expression.operator === "\\in" || expression.operator === "\\notin"
-    ? expression.args[1]
-    : undefined;
+  return operator === "\\in" || operator === "\\notin" ? expression.args[1] : undefined;
 };
 
 export interface Context {
@@ -1007,13 +1011,35 @@ export const forEachBoundElement = (
   return visitBound(bounds.length - 1, scope);
 };
 
+export const getBoundScopes = (
+  bounds: Bound[],
+  sets: ReturnType<typeof getQuantifierElements>[],
+  scope: Scope | undefined,
+) => {
+  const sizes = sets.map((set) => getElementCount(set));
+  const count = sizes.reduce((total, size) => total * size, 1);
+  const getScopeAt = (position: number) => {
+    let boundScope = scope;
+    let divisor = count;
+    for (let index = sets.length - 1; index >= 0; index--) {
+      divisor /= sizes[index];
+      const element = getElementAt(sets[index], Math.floor(position / divisor) % sizes[index]);
+      boundScope = bindPattern(boundScope, bounds[index].pattern, element);
+    }
+    return boundScope;
+  };
+  return { count, getScopeAt };
+};
+
+export type BoundScopes = ReturnType<typeof getBoundScopes>;
+
 export const forEachBinding = (
   bounds: Bound[],
   context: Context,
   visit: (scope: Scope | undefined) => boolean,
 ) => forEachBoundElement(bounds, getBoundElements(bounds, context), context.scope, visit);
 
-const getChargedBounds = (bounds: Bound[], context: Context, coverage: Coverage) => {
+export const getChargedBounds = (bounds: Bound[], context: Context, coverage: Coverage) => {
   const version = context.environment.runtime.version;
   return mapBoundSets(bounds, (set) => {
     const value = evaluate(set, context);
@@ -1394,6 +1420,15 @@ export const getStartupValue = (definition: Definition, environment: Environment
   if (definitionId === undefined) return undefined;
   const value = environment.startupValues[definitionId];
   if (value !== undefined) return value;
+  const prepared = environment.preparedStartup[definitionId];
+  if (prepared !== undefined) {
+    environment.preparedStartup[definitionId] = undefined;
+    const decoded = prepared.get(definition);
+    if (decoded !== undefined) {
+      environment.startupValues[definitionId] = decoded;
+      return decoded;
+    }
+  }
   const deferral = environment.deferredStartup.get(definition);
   if (deferral === undefined) return value;
   if (deferral === "withheld") throw new TlaWithheldValueError(definition.name);
@@ -1432,6 +1467,15 @@ export const getDeferredValue = (
   definitionId: number,
   environment: Environment,
 ) => {
+  const prepared = environment.preparedStartup[definitionId];
+  if (prepared !== undefined) {
+    environment.preparedStartup[definitionId] = undefined;
+    const decoded = prepared.get(definition);
+    if (decoded !== undefined) {
+      environment.startupValues[definitionId] = decoded;
+      return decoded;
+    }
+  }
   const value =
     environment.deferredStartup.size === 0 ? undefined : getStartupValue(definition, environment);
   const failure = environment.startupErrors[definitionId];
@@ -1454,9 +1498,14 @@ export const getLookupValue = (definition: Definition, environment: Environment)
   getStartupValue(definition, environment) ??
   (definition.kind === "Operator" ? getBodyLiteral(definition.body, environment) : undefined);
 
-export const hasStartupValue = (definition: Definition, environment: Environment) =>
-  environment.deferredStartup.get(definition) === "withheld" ||
-  getStartupValue(definition, environment) !== undefined;
+export const hasStartupValue = (definition: Definition, environment: Environment) => {
+  if (environment.deferredStartup.get(definition) === "withheld") return true;
+  const definitionId = environment.facts.ids.get(definition);
+  if (definitionId !== undefined && environment.preparedStartup[definitionId] !== undefined) {
+    return true;
+  }
+  return getStartupValue(definition, environment) !== undefined;
+};
 
 export const hasLookupValue = (definition: Definition, environment: Environment) =>
   hasStartupValue(definition, environment) ||
@@ -1505,6 +1554,7 @@ const evaluateAtStartup = (
   }
   markNormalized(value);
   environment.startupValues[definitionId] = value;
+  environment.preparedStartup[definitionId] = undefined;
   environment.releaseExportInput?.(definition);
 };
 
@@ -1512,7 +1562,8 @@ const getPendingSubstitute = (substitute: StartupSubstitute, environment: Enviro
   const definitionId = environment.facts.ids.get(substitute.definition);
   return definitionId !== undefined &&
     environment.deferredStartup.get(substitute.definition) !== "withheld" &&
-    (environment.startupValues[definitionId] === undefined ||
+    ((environment.startupValues[definitionId] === undefined &&
+      environment.preparedStartup[definitionId] === undefined) ||
       isReevaluationShown(substitute.definition, environment))
     ? definitionId
     : undefined;
@@ -1525,7 +1576,8 @@ const getPendingDefinition = (entry: StartupDefinition, environment: Environment
   const definitionId = environment.facts.ids.get(definition);
   return definitionId !== undefined &&
     environment.deferredStartup.get(definition) !== "withheld" &&
-    (environment.startupValues[definitionId] === undefined ||
+    ((environment.startupValues[definitionId] === undefined &&
+      environment.preparedStartup[definitionId] === undefined) ||
       (entry.isOverride && isReevaluationShown(definition, environment)))
     ? definitionId
     : undefined;
@@ -2791,7 +2843,9 @@ const traceEvaluator =
       const failed = error instanceof Error ? callStack.failures.get(error) : undefined;
       if (error instanceof Error) callStack.failures.set(error, expression);
       const receiver =
-        error instanceof TlaWarningAsError ? undefined : getReceiver(expression, callStack);
+        error instanceof TlaWarningAsError
+          ? undefined
+          : getReceiver(expression, callStack, context.scope);
       const isChildFailure =
         getChildren(expression).some((child) => child === failed) ||
         (expression.kind === "FunctionApplication" &&
@@ -3954,9 +4008,10 @@ export const getFunctionBuilder = (
       const name = bound.pattern.name;
       const evaluateAt = (key: Value) =>
         body(withScope(context, bindValue(context.scope, name, key)));
-      // TLC sizes the domain and evaluates the body at each element of a domain too large to hold.
+      // TLC's FcnLambdaValue#toFcnRcd sizes its domain first, which sorts a set literal in place.
+      getCardinality(domain);
+      // TLC evaluates the body at each element of a domain too large to hold.
       if (isBeyondSetBound(domain)) {
-        getCardinality(domain);
         forEachElement(domain, evaluateAt);
         // Deviation from TLC: toFcnRcd allocates the function before it evaluates the body and runs out of memory past the heap, where tla-ts keeps it lazy.
         return createLazy(domain, context);

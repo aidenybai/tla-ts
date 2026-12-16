@@ -115,6 +115,17 @@ ASSUME PrintT([c \in 1..Len(Sets), neg \in BOOLEAN, f \in BOOLEAN, limit \in 0..
     expect(await getPrinted("ESRuntime", body)).toEqual(expected);
   });
 
+  it("decodes each hexadecimal group as one code unit, including unmatched surrogates", async () => {
+    const body = String.raw`
+ASSUME PrintT(HexUnits("") = <<>>)
+ASSUME PrintT(HexUnits("00000041d8000061dc00d83dde00fffeffff") =
+              <<0, 65, 55296, 97, 56320, 55357, 56832, 65534, 65535>>)
+ASSUME PrintT(HexUnits("FAce") = <<64206>>)`;
+    const expected = await getPrinted("JS", body);
+    expect(expected).toEqual(["success", undefined, "TRUE", "TRUE", "TRUE"]);
+    expect(await getPrinted("ESRuntime", body)).toEqual(expected);
+  });
+
   it("reads identifiers as the TLA+ does", async () => {
     const expected = await getPrinted("JS", IDENTIFIER_VALUES);
     expect(expected[0]).toBe("success");

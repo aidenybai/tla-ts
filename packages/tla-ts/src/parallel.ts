@@ -170,6 +170,7 @@ export const checkWithClock = async (
       transfer === undefined ||
       typeof SharedArrayBuffer !== "function" ||
       attemptOptions.dump !== undefined ||
+      attemptOptions.stateGraph !== undefined ||
       attemptOptions.coverage !== undefined ||
       attemptOptions.maxStoredValues !== undefined ||
       attemptOptions.isContinued === true ||

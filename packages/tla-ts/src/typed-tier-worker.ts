@@ -1,4 +1,4 @@
-import { createChunkExpander } from "./typed-tier";
+import { createChunkExpander } from "./typed-tier-runtime";
 import type { TypedWorkerData, TypedWorkerMessage } from "./typed-tier-workers";
 
 const threads: typeof import("node:worker_threads") =

@@ -1969,6 +1969,73 @@ describe("the CLI with TypeScript files", () => {
     ]);
   });
 
+  it("prints the line and message of an error in an imported file", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "word.mjs"), 'export const word = "éα😀";\n');
+    writeFileSync(
+      join(directory, "fail.mjs"),
+      'import { word } from "./word.mjs";\nthrow new Error(word);\n',
+    );
+    writeFileSync(join(directory, "main.mjs"), 'import "./fail.mjs";\n');
+    const node = runNode(directory, "main.mjs");
+    expect(node.status).toBe(1);
+    expect(node.stderr).toContain("fail.mjs:2");
+    expect(getExit(runCli(directory, ["main.mjs"]))).toEqual(getExit(node));
+  });
+
+  it("reads the right source for functions in separate modules", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "word.mjs"), 'export const word = () => "éα😀";\n');
+    writeFileSync(join(directory, "size.mjs"), "export const size = (s) => s.length;\n");
+    writeFileSync(
+      join(directory, "main.mjs"),
+      `import { word } from "./word.mjs";
+import { size } from "./size.mjs";
+const local = () => 1;
+if (String(word) !== '() => "éα😀"' || String(size) !== "(s) => s.length" ||
+    String(local) !== "() => 1") throw new Error("wrong source");
+`,
+    );
+    const node = runNode(directory, "main.mjs");
+    expect(node.status).toBe(0);
+    expect(getExit(runCli(directory, ["main.mjs"]))).toEqual(getExit(node));
+  });
+
+  const getCharacters = (start: number, length: number) =>
+    Array.from({ length }, (_value, index) => String.fromCodePoint(start + index)).join("");
+
+  describe.each([
+    ["across the first supplementary code point", getCharacters(0xff00, 32768), "𐀀"],
+    ["starting at U+10041, whose low 16 bits spell A", getCharacters(0x10041, 4096), "𐁁"],
+    ["with alternating scripts and widths", "éAα😀文𐐀".repeat(1024), "😀"],
+  ])("reads function source %s", (_description, text, missing) => {
+    const source = `() => "${text}"`;
+    const file = "alphabet.cjs";
+    const checkSource = (expected: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, file),
+        `const read = ${source};
+const next = () => 1;
+if (String(read) !== ${JSON.stringify(expected)} || String(next) !== "() => 1") {
+  throw new Error(read().slice(254, 262));
+}
+`,
+      );
+      const node = runNode(directory, file);
+      expect(getExit(runCli(directory, [file]))).toEqual(getExit(node));
+      return node.status;
+    };
+
+    it("keeps every code unit in this function and the next", () => {
+      expect(checkSource(source)).toBe(0);
+    });
+
+    it("prints the same error as Node for a missing character", () => {
+      expect(checkSource(source.replace(missing, ""))).toBe(1);
+    });
+  });
+
   describe.each([
     ["script", "cjs"],
     ["module", "mjs"],
@@ -2017,8 +2084,18 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
+  it("prints a long Unicode message without splitting a surrogate pair", () => {
+    const directory = copyFixtures("passing");
+    const file = "message.mjs";
+    writeFileSync(join(directory, file), 'throw new Error("😀Aα".repeat(4096));\n');
+    const node = runNode(directory, file);
+    expect(node.status).toBe(1);
+    expect(getExit(runCli(directory, [file]))).toEqual(getExit(node));
+  });
+
   it.each([
     ["a lone surrogate", 'throw new Error("\\ud800");\n'],
+    ["a split pair", 'throw new Error("éAα😀文𐐀".repeat(1024).slice(254, 260));\n'],
     ["a control character", 'throw new Error("a\\u0001b");\n'],
     ["a character that the code lacks", "throw new Error(String.fromCharCode(233));\n"],
   ])("stops where an uncaught error's message holds %s", (_value, source) => {

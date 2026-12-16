@@ -245,27 +245,32 @@ const headNormDpair = (envir: Envir, dpair: Dpair) =>
   );
 
 interface Simplified {
-  readonly envir: Envir;
+  envir: Envir;
   readonly flexflex: Dpair[];
   readonly flexrigid: Dpair[];
 }
 
-const simpl0 = (start: Dpair, state: Simplified): Simplified | undefined => {
+const simRands = (
+  binders: readonly Binder[],
+  left: Term,
+  right: Term,
+  state: Simplified,
+): boolean => {
+  if (left.kind === "App" && right.kind === "App") {
+    if (!simRands(binders, left.fun, right.fun, state)) return false;
+    return simpl0({ binders, left: left.arg, right: right.arg }, state);
+  }
+  if (left.kind === "App" || right.kind === "App") {
+    throw new TlaIsabelleError("TERM", "SIMPL: operands mismatch");
+  }
+  return true;
+};
+
+const simpl0 = (start: Dpair, state: Simplified): boolean => {
   const normalized = headNormDpair(state.envir, start);
-  if (normalized === undefined) return undefined;
+  if (normalized === undefined) return false;
   const dpair = normalized[0];
   const envir = normalized[1];
-  const simRands = (left: Term, right: Term, current: Simplified): Simplified | undefined => {
-    if (left.kind === "App" && right.kind === "App") {
-      const next = simRands(left.fun, right.fun, current);
-      if (next === undefined) return undefined;
-      return simpl0({ binders: dpair.binders, left: left.arg, right: right.arg }, next);
-    }
-    if (left.kind === "App" || right.kind === "App") {
-      throw new TlaIsabelleError("TERM", "SIMPL: operands mismatch");
-    }
-    return current;
-  };
   const leftHead = headOf(dpair.left);
   const rightHead = headOf(dpair.right);
   if (leftHead.kind === "Var" && rightHead.kind === "Var") {
@@ -274,52 +279,49 @@ const simpl0 = (start: Dpair, state: Simplified): Simplified | undefined => {
       envBodyType(envir, rightHead.type),
       envir,
     );
-    if (unified === undefined) return undefined;
-    return { envir: unified, flexflex: [dpair, ...state.flexflex], flexrigid: state.flexrigid };
+    if (unified === undefined) return false;
+    state.envir = unified;
+    state.flexflex.push(dpair);
+    return true;
   }
   if (leftHead.kind === "Var") {
     const assigned = assignment(dpair.binders, dpair.left, dpair.right, envir);
-    if (assigned === CLASH) return undefined;
-    return assigned === undefined
-      ? { envir, flexflex: state.flexflex, flexrigid: [dpair, ...state.flexrigid] }
-      : { envir: assigned, flexflex: state.flexflex, flexrigid: state.flexrigid };
+    if (assigned === CLASH) return false;
+    if (assigned === undefined) {
+      state.envir = envir;
+      state.flexrigid.push(dpair);
+    } else {
+      state.envir = assigned;
+    }
+    return true;
   }
   if (rightHead.kind === "Var") {
     const assigned = assignment(dpair.binders, dpair.right, dpair.left, envir);
-    if (assigned === CLASH) return undefined;
-    return assigned === undefined
-      ? {
-          envir,
-          flexflex: state.flexflex,
-          flexrigid: [
-            { binders: dpair.binders, left: dpair.right, right: dpair.left },
-            ...state.flexrigid,
-          ],
-        }
-      : { envir: assigned, flexflex: state.flexflex, flexrigid: state.flexrigid };
+    if (assigned === CLASH) return false;
+    if (assigned === undefined) {
+      state.envir = envir;
+      state.flexrigid.push({ binders: dpair.binders, left: dpair.right, right: dpair.left });
+    } else {
+      state.envir = assigned;
+    }
+    return true;
   }
   if (
     (leftHead.kind === "Const" && rightHead.kind === "Const") ||
     (leftHead.kind === "Free" && rightHead.kind === "Free")
   ) {
-    if (leftHead.name !== rightHead.name) return undefined;
+    if (leftHead.name !== rightHead.name) return false;
     const unified = unifyTypesEnvir(leftHead.type, rightHead.type, envir);
-    if (unified === undefined) return undefined;
-    return simRands(dpair.left, dpair.right, {
-      envir: unified,
-      flexflex: state.flexflex,
-      flexrigid: state.flexrigid,
-    });
+    if (unified === undefined) return false;
+    state.envir = unified;
+    return simRands(dpair.binders, dpair.left, dpair.right, state);
   }
   if (leftHead.kind === "Bound" && rightHead.kind === "Bound") {
-    if (leftHead.index !== rightHead.index) return undefined;
-    return simRands(dpair.left, dpair.right, {
-      envir,
-      flexflex: state.flexflex,
-      flexrigid: state.flexrigid,
-    });
+    if (leftHead.index !== rightHead.index) return false;
+    state.envir = envir;
+    return simRands(dpair.binders, dpair.left, dpair.right, state);
   }
-  return undefined;
+  return false;
 };
 
 const isChanged = (envir: Envir, term: Term): boolean => {
@@ -332,23 +334,34 @@ const simpl = (envir: Envir, dpairs: readonly Dpair[]): Simplified | undefined =
   let currentEnvir = envir;
   let currentDpairs = dpairs;
   for (;;) {
-    let state: Simplified | undefined = { envir: currentEnvir, flexflex: [], flexrigid: [] };
+    const state: Simplified = { envir: currentEnvir, flexflex: [], flexrigid: [] };
     for (let index = currentDpairs.length - 1; index >= 0; index--) {
-      state = simpl0(currentDpairs[index], state);
-      if (state === undefined) return undefined;
+      if (!simpl0(currentDpairs[index], state)) return undefined;
     }
-    const remaining = [...state.flexrigid, ...state.flexflex];
+    if (state.flexflex.length > 1) state.flexflex.reverse();
+    if (state.flexrigid.length > 1) state.flexrigid.reverse();
+    const flexrigid = state.flexrigid;
+    const flexflex = state.flexflex;
     let hasChanged = false;
-    for (let index = 0; index < remaining.length; index++) {
-      const dpair = remaining[index];
+    for (let index = 0; index < flexrigid.length; index++) {
+      const dpair = flexrigid[index];
       if (isChanged(state.envir, dpair.left) || isChanged(state.envir, dpair.right)) {
         hasChanged = true;
         break;
       }
     }
+    if (!hasChanged) {
+      for (let index = 0; index < flexflex.length; index++) {
+        const dpair = flexflex[index];
+        if (isChanged(state.envir, dpair.left) || isChanged(state.envir, dpair.right)) {
+          hasChanged = true;
+          break;
+        }
+      }
+    }
     if (!hasChanged) return state;
     currentEnvir = state.envir;
-    currentDpairs = remaining;
+    currentDpairs = [...flexrigid, ...flexflex];
   }
 };
 

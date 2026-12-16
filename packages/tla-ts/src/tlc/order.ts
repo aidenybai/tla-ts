@@ -5,7 +5,7 @@ import type { PlainRecord } from "../plain-module";
 import {
   type Definition,
   type Expression,
-  getChildren,
+  forEachChild,
   type Instance,
   type Module,
   type SourceLocation,
@@ -618,8 +618,11 @@ const createModuleSet = (
 type ModuleSet = ReturnType<typeof createModuleSet>["getParsed"];
 
 const internExpressionStrings = (expression: Expression, intern: (text: string) => void): void => {
-  if (expression.kind === "String") intern(expression.value);
-  for (const child of getChildren(expression)) internExpressionStrings(child, intern);
+  const visit = (node: Expression): void => {
+    if (node.kind === "String") intern(node.value);
+    forEachChild(node, visit);
+  };
+  visit(expression);
 };
 
 const internStrings = (module: Module, intern: (text: string) => void) => {
@@ -899,11 +902,17 @@ const getStringOrder = (
   const parsedUnits = new Set<string | undefined>([undefined]);
   const dependencies = new Map<string | undefined, string[]>();
   // Without source text, only string literals are interned, unlike TLC reading the text.
-  if (typeof source !== "string") for (const name of SANY_NODE_NAMES) intern(name);
+  if (typeof source !== "string") {
+    for (let index = 0; index < SANY_NODE_NAMES.length; index++) order.add(SANY_NODE_NAMES[index]);
+  }
   getParsed(undefined).getModule();
-  for (const [index, text] of getTokenTexts(getUnitTokens(undefined)).entries()) {
-    if (index === 3) for (const name of SANY_NODE_NAMES) intern(name);
-    intern(text);
+  const rootTokenTexts = getTokenTexts(getUnitTokens(undefined));
+  for (let index = 0; index < rootTokenTexts.length; index++) {
+    if (index === 3) {
+      for (let nameIndex = 0; nameIndex < SANY_NODE_NAMES.length; nameIndex++)
+        order.add(SANY_NODE_NAMES[nameIndex]);
+    }
+    order.add(rootTokenTexts[index]);
   }
   const rootReferences = getUnitReferences(undefined);
   rootReferences.extends.push(...rootExtendees);
@@ -923,9 +932,10 @@ const getStringOrder = (
       throw createMissingModuleError(name, importer);
     }
     getParsed(name).getModule();
-    for (const text of getUnitParsedTexts(name)) intern(text);
+    const parsedTexts = getUnitParsedTexts(name);
+    for (let index = 0; index < parsedTexts.length; index++) order.add(parsedTexts[index]);
   }
-  for (const text of SEMANTIC_PRELUDE) intern(text);
+  for (let index = 0; index < SEMANTIC_PRELUDE.length; index++) order.add(SEMANTIC_PRELUDE[index]);
   const analyzed = new Set<string | undefined>();
   const analyze = (name: string | undefined) => {
     if (analyzed.has(name)) return;
@@ -941,13 +951,16 @@ const getStringOrder = (
       internStrings(source, intern);
       return;
     }
-    for (const text of getUnitStrings(name)) intern(text);
+    const unitStrings = getUnitStrings(name);
+    for (let index = 0; index < unitStrings.length; index++) order.add(unitStrings[index]);
   };
   analyze(undefined);
   for (const name of runtimeModules) {
     const tokens = getUnitTokens(name);
-    for (const text of getTokenTexts(tokens)) intern(text);
-    for (const text of getStrings(tokens)) intern(text);
+    const tokenTexts = getTokenTexts(tokens);
+    for (let index = 0; index < tokenTexts.length; index++) order.add(tokenTexts[index]);
+    const tokenStrings = getStrings(tokens);
+    for (let index = 0; index < tokenStrings.length; index++) order.add(tokenStrings[index]);
   }
   return [...order];
 };

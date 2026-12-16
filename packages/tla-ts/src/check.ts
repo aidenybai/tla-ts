@@ -110,11 +110,13 @@ import {
   type SpecDescription,
 } from "./spec-description";
 import {
+  createGraphWriter,
   createLivenessDump,
   createStateWriter,
   type GraphState,
   type LivenessDump,
   type StateDump,
+  type StateGraph,
   type StateWriter,
 } from "./state-graph";
 import {
@@ -155,12 +157,9 @@ import type { PreparedModule } from "./tlc/order";
 import type { SuccessorLaunch, SuccessorWorkers } from "./successor-workers";
 import type { PlainRecord } from "./plain-module";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
-import {
-  enumerateTypedFilter,
-  holdsTypedAssumption,
-  runTypedSearch,
-  type TypedResult,
-} from "./typed-tier";
+import type { TypedResult } from "./typed-tier";
+
+type TypedTierModule = typeof import("./typed-tier");
 import {
   createCanonicalizer,
   getValueHash,
@@ -196,6 +195,8 @@ export interface CheckOptions {
   maxSetSize?: number;
   /** TLC's -dump: writes the reachable states, or with `dot` the state graph, through writeFile. */
   dump?: StateDump;
+  /** Receives the state graph, which the check of a service's calls reads after the search. */
+  stateGraph?: StateGraph;
   /** TLC's -tool, which changes the messages of TLC's errors. */
   isTool?: boolean;
   /** TLC's -continue: reports each violation through onProgress and goes on. */
@@ -504,22 +505,44 @@ export const checkSequentially = (
   clock: Clock,
   sequential: SequentialCheck = {},
 ): CheckResult | Promise<CheckResult> => {
-  const stateWriter =
-    options.dump && createStateWriter(options.dump, options.writeFile, options.version);
-  const livenessDump = options.dump?.dot
-    ? createLivenessDump(options.dump, options.writeFile, options.version)
-    : undefined;
-  const launched: LaunchedWorkers = {};
-  try {
-    return searchStates(options, launched, stateWriter, livenessDump, sequential, startedAt, clock);
-  } catch (error) {
-    throw isStackOverflow(error) ? createStackOverflowError() : error;
-  } finally {
-    // Deviation from TLC: it returns without closing the writers after a failed assumption or initial state, which loses what they buffered.
-    livenessDump?.close();
-    stateWriter?.close();
-    launched.workers?.stop();
+  const run = (typedTier: TypedTierModule | undefined) => {
+    const dumpWriter =
+      options.dump && createStateWriter(options.dump, options.writeFile, options.version);
+    const stateWriter = options.stateGraph
+      ? createGraphWriter(options.stateGraph, dumpWriter)
+      : dumpWriter;
+    const livenessDump = options.dump?.dot
+      ? createLivenessDump(options.dump, options.writeFile, options.version)
+      : undefined;
+    const launched: LaunchedWorkers = {};
+    try {
+      return searchStates(
+        options,
+        launched,
+        stateWriter,
+        livenessDump,
+        sequential,
+        startedAt,
+        clock,
+        typedTier,
+      );
+    } catch (error) {
+      throw isStackOverflow(error) ? createStackOverflowError() : error;
+    } finally {
+      // Deviation from TLC: it returns without closing the writers after a failed assumption or initial state, which loses what they buffered.
+      livenessDump?.close();
+      stateWriter?.close();
+      launched.workers?.stop();
+    }
+  };
+  if (
+    options.preparedModules === undefined &&
+    options.maxSetSize === undefined &&
+    !sequential.isTypedTierSkipped
+  ) {
+    return import("./typed-tier").then(run);
   }
+  return run(undefined);
 };
 
 export const PERIODIC_START = 3000;
@@ -552,6 +575,7 @@ const searchStates = (
   sequential: SequentialCheck,
   startedAt: number,
   clock: Clock,
+  typedTier: TypedTierModule | undefined,
 ): CheckResult | Promise<CheckResult> => {
   const config = getModelConfig(options);
   const output = createOutputCapture(options.onPrint ?? console.log);
@@ -598,6 +622,7 @@ const searchStates = (
     options.maxStoredValues === undefined &&
     options.coverage === undefined &&
     options.dump === undefined &&
+    options.stateGraph === undefined &&
     !options.isContinued
       ? () =>
           launcher.launch(
@@ -635,8 +660,8 @@ const searchStates = (
     specification,
     config,
     options.onProgress,
-    isTierBounded && options.coverage === undefined
-      ? (filter) => enumerateTypedFilter(specification.environment, filter)
+    typedTier !== undefined && isTierBounded && options.coverage === undefined
+      ? (filter) => typedTier.enumerateTypedFilter(specification.environment, filter)
       : undefined,
   );
   output.captureMessages(specification.environment.runtime, options.errorCodes);
@@ -746,7 +771,10 @@ const searchStates = (
     findAssumptionViolation(
       specification.assumptions,
       environment,
-      (expression) => isTierBounded && holdsTypedAssumption(environment, expression),
+      (expression) =>
+        typedTier !== undefined &&
+        isTierBounded &&
+        typedTier.holdsTypedAssumption(environment, expression),
     );
   const hasPostconditions =
     config.postconditions.length > 0 ||
@@ -1573,6 +1601,7 @@ const searchStates = (
   const getGraphAction = (action: SpecAction) => ({
     name: action.name,
     signature: getActionSignature(action),
+    label: getActionLabel(action, { version: options.version }),
   });
   const getGraphState = (state: Value[], level: number) =>
     search.getGraphState(state, runtime.getFingerprint(state), level);
@@ -1635,6 +1664,7 @@ const searchStates = (
     const isStateInModel = search.satisfiesConstraints(successor.state, state);
     if (isStateInModel) search.trackStatePossible(successor.state);
     const isInModel = isStateInModel && search.satisfiesActionConstraints(state, successor.state);
+    if (isInModel && isCanonicalizedFirst) canonicalizeState(successor.state);
     const fingerprintState = isInModel ? getFingerprintState(successor.state) : successor.state;
     const hash = isInModel ? getModelStateHash(fingerprintState) : 0;
     if (isInModel) {
@@ -1666,7 +1696,6 @@ const searchStates = (
     runtime.generatedStates++;
     current.candidate = successor.state;
     current.candidateLevel = depths[index] + 1;
-    if (isCanonicalizedFirst) canonicalizeState(successor.state);
     if (action && liveness?.isTakingSteps) liveness.takeStep(state, successor.state, action);
     const found = lookUpSuccessor(state, successor);
     if (sourceState && found.isInModel) {
@@ -1889,6 +1918,7 @@ const searchStates = (
     !(config.checkDeadlock && isStepless) &&
     !sequential.isTypedTierSkipped &&
     options.dump === undefined &&
+    options.stateGraph === undefined &&
     isTierBounded &&
     isTypedSearchable &&
     !getDescription().isNextOverlapping
@@ -1896,7 +1926,7 @@ const searchStates = (
       : undefined;
   const typedSearch =
     typedChecks &&
-    runTypedSearch(environment, {
+    typedTier?.runTypedSearch(environment, {
       ...typedChecks,
       actions: isStepTaken ? nextActions : undefined,
       isDeadlockChecked: config.checkDeadlock,
@@ -2109,7 +2139,8 @@ const searchStates = (
     return createSuccess();
   }
   const isNamingEdges = Boolean(
-    options.dump?.dot && (options.dump.actionLabels || options.dump.colorize),
+    options.stateGraph ||
+    (options.dump?.dot && (options.dump.actionLabels || options.dump.colorize)),
   );
   const isNextSplit =
     isNamingEdges ||

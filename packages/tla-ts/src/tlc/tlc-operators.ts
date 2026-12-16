@@ -21,7 +21,7 @@ import {
   PERIODIC_STATE,
   type CheckerRuntime,
 } from "../runtime";
-import { advancePermutation } from "../symmetry";
+import { advancePermutation } from "../permutation";
 import { createActionRecord, createTlcRecord, setTlcValue } from "./tlcext-operators";
 import { getRandomElement } from "./random";
 import {
@@ -52,6 +52,7 @@ import { zeroPad } from "./messages";
 const formatCalendarVersion = (date: Date) =>
   `${date.getUTCFullYear()}.${zeroPad(date.getUTCMonth() + 1)}.${zeroPad(date.getUTCDate())}.${zeroPad(date.getUTCHours())}${zeroPad(date.getUTCMinutes())}${zeroPad(date.getUTCSeconds())}`;
 
+// Deviation from TLC: IdThread#getLocalValues sizes its copy by idx + 1, which overflows for register 2147483647, so TLCGet("all") drops that register.
 export const getRegisterFunction = <Key extends Value>(workerRegisters: Map<Key, Value>[]) =>
   createFunction(
     [...workerRegisters[0].keys()].map((key): [Value, Value] => [

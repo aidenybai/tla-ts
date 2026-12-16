@@ -404,8 +404,9 @@ export const mapAccumulate = <State, Item, Result>(
 interface MappedPrefix<State> {
   state: State;
   hyp: Hyp | undefined;
-  parent: MappedPrefix<State> | undefined;
-  next: WeakMap<Hyp, MappedPrefix<State>>;
+  firstKey: Hyp | undefined;
+  firstNext: MappedPrefix<State> | undefined;
+  next: WeakMap<Hyp, MappedPrefix<State>> | undefined;
 }
 
 export const createContextMap = <State>(
@@ -415,23 +416,46 @@ export const createContextMap = <State>(
   const empty: MappedPrefix<State> = {
     state: initial,
     hyp: undefined,
-    parent: undefined,
-    next: new WeakMap(),
+    firstKey: undefined,
+    firstNext: undefined,
+    next: undefined,
   };
   return (keys: Hyp[], inputs = keys) => {
-    const last = keys.reduce((prefix, key, index) => {
-      const known = prefix.next.get(key);
-      if (known) return known;
-      const [state, hyp] = step(prefix.state, inputs[index], key);
-      const mapped: MappedPrefix<State> = { state, hyp, parent: prefix, next: new WeakMap() };
-      prefix.next.set(key, mapped);
-      return mapped;
-    }, empty);
+    let prefix = empty;
+    const count = keys.length;
     const context: Hyp[] = [];
-    for (let prefix: MappedPrefix<State> | undefined = last; prefix; prefix = prefix.parent) {
-      if (prefix.hyp) context.push(prefix.hyp);
+    for (let index = 0; index < count; index++) {
+      const key = keys[index];
+      if (prefix.firstKey === key) {
+        prefix = prefix.firstNext as MappedPrefix<State>;
+        if (prefix.hyp !== undefined) context.push(prefix.hyp);
+        continue;
+      }
+      const known = prefix.next?.get(key);
+      if (known !== undefined) {
+        prefix = known;
+        if (prefix.hyp !== undefined) context.push(prefix.hyp);
+        continue;
+      }
+      const [state, hyp] = step(prefix.state, inputs[index], key);
+      const mapped: MappedPrefix<State> = {
+        state,
+        hyp,
+        firstKey: undefined,
+        firstNext: undefined,
+        next: undefined,
+      };
+      if (prefix.firstKey === undefined) {
+        prefix.firstKey = key;
+        prefix.firstNext = mapped;
+      } else {
+        if (prefix.next === undefined) prefix.next = new WeakMap();
+        prefix.next.set(key, mapped);
+      }
+      prefix = mapped;
+      if (hyp !== undefined) context.push(hyp);
     }
-    return { state: last.state, context: context.reverse() };
+    return { state: prefix.state, context };
   };
 };
 

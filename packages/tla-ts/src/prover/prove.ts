@@ -236,10 +236,16 @@ const isIncompleteCaseHyp = (hyp: Hyp, incompleteCaseHyps: ProveRun["incompleteC
 
 const getModuleName = (source: string) => /-{4,}\s*MODULE\s+(\w+)/.exec(source)?.[1] ?? "Main";
 
-const getObligationBase = (obligation: PrintedObligation): ObligationBase => ({
+const makeProofObligation = <Extra extends object>(
+  obligation: PrintedObligation,
+  extra: Extra,
+): ObligationBase & Extra => ({
   id: obligation.id,
   location: formatLocus(obligation.locus),
-  text: obligation.text,
+  get text() {
+    return obligation.text;
+  },
+  ...extra,
 });
 
 const getUnprovedReport = (
@@ -247,7 +253,7 @@ const getUnprovedReport = (
   status: "failed" | "unsupported",
   reason: string,
   attempts: ProofAttempt[] = [],
-): ProofResult => ({ obligation: { ...getObligationBase(obligation), status, reason }, attempts });
+): ProofResult => ({ obligation: makeProofObligation(obligation, { status, reason }), attempts });
 
 export const isProvedAttempt = (attempt: ProofAttempt) =>
   attempt.kind === "decided"
@@ -368,7 +374,7 @@ const proveWithBackends = async (
   const attempts: ProofAttempt[] = [];
   const failures: MethodFailure[] = [];
   const getProvedReport = (prover: string): ProofResult => ({
-    obligation: { ...getObligationBase(obligation), status: "proved", prover },
+    obligation: makeProofObligation(obligation, { status: "proved" as const, prover }),
     attempts,
   });
   const getPrior = (method: Method) => {
@@ -433,7 +439,10 @@ const proveWithBackends = async (
       active: { kind: "Internal", builtin: "FALSE" },
     };
     if (obligation.kind.kind === "Support" && isTrivial(falsified))
-      return { obligation: { ...getObligationBase(obligation), status: "trivial" }, attempts };
+      return {
+        obligation: makeProofObligation(obligation, { status: "trivial" as const }),
+        attempts,
+      };
     for (const method of methods.provers) {
       const prior = method === methods.provers[0] ? firstPrior : getPrior(method);
       if (prior && isProvedAttempt(prior)) {
@@ -456,7 +465,10 @@ const proveWithBackends = async (
   const sequent = expanded;
   if (obligation.kind.kind === "Support" && isTrivial(sequent)) {
     run.results.set(fingerprint.key, run.results.get(fingerprint.key) ?? new Map());
-    return { obligation: { ...getObligationBase(obligation), status: "trivial" }, attempts };
+    return {
+      obligation: makeProofObligation(obligation, { status: "trivial" as const }),
+      attempts,
+    };
   }
   let numberedSession: Promise<EncodingSession> | undefined;
   let shipped: Sequent | undefined;
@@ -508,7 +520,7 @@ const proveWithBackends = async (
       if (method.prover === "zenon" && run.isInProcess && run.settings.onInput === undefined) {
         const directShipped = getShipped();
         try {
-          decision = decideZenonDirect(directShipped, { timeLimitMs, signal });
+          decision = await decideZenonDirect(directShipped, { timeLimitMs, signal });
         } catch (error) {
           if (!(error instanceof TlaProverError)) throw error;
           recordEncodingFailure(method, error);

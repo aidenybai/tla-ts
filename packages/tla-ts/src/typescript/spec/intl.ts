@@ -1,7 +1,8 @@
 import ts from "@typescript/typescript6";
-import { getUnitsOf, joinInHalves, parsePrintedUnits } from "./units";
+import { getUnitsOf, joinInHalves } from "./units";
 import {
   decodeCodeUnits,
+  parsePrintedUnits,
   formatValue,
   getSequenceElements,
   isModelValue,

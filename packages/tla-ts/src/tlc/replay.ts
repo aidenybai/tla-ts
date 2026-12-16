@@ -1,4 +1,10 @@
-import { getChildren, isAssumeProve, type Expression, type SourceLocation } from "../ast";
+import {
+  getChildren,
+  isAssumeProve,
+  type Bound,
+  type Expression,
+  type SourceLocation,
+} from "../ast";
 import { getKindString } from "../builtins";
 import {
   formatRange,
@@ -9,6 +15,7 @@ import {
 } from "../errors";
 import { EXIT_STATUS, setExitCode } from "../exit-codes";
 import {
+  chargeContexts,
   chargeRandomOrder,
   countArgumentTuple,
   countCoverage,
@@ -37,6 +44,9 @@ import {
   freezeCallStack,
   getArgumentTuple,
   getBodyLiteral,
+  getBoundElements,
+  getBoundScopes,
+  getChargedBounds,
   getLazyFunction,
   hasLookupValue,
   getMissingArgumentDescriber,
@@ -53,6 +63,7 @@ import {
   lookupScope,
   resolveApplyOperator,
   resolveGlobalOperator,
+  type BoundScopes,
   type CallStack,
   type Context,
   type Environment,
@@ -101,7 +112,7 @@ interface ReplayAction {
   node?: number;
 }
 
-interface ActionItem {
+interface ExpressionItem {
   kind: "Predicate" | "Unchanged" | "Changed";
   expression: Expression;
   scope: Scope | undefined;
@@ -109,6 +120,30 @@ interface ActionItem {
   frameDepth: number;
   rest: ActionItem | undefined;
 }
+
+interface BoundItem {
+  kind: "Bound";
+  expression: Expression;
+  bindings: BoundScopes;
+  position: number;
+  node: number;
+  frameDepth: number;
+  rest: ActionItem | undefined;
+}
+
+type ActionItem = ExpressionItem | BoundItem;
+
+const getExpressionItem = (item: ActionItem): ExpressionItem =>
+  item.kind === "Bound"
+    ? {
+        kind: "Predicate",
+        expression: item.expression,
+        scope: item.bindings.getScopeAt(item.position),
+        node: item.node,
+        frameDepth: item.frameDepth,
+        rest: item.position > 1 ? { ...item, position: item.position - 1 } : item.rest,
+      }
+    : item;
 
 interface RunKind {
   isInit: boolean;
@@ -483,13 +518,14 @@ const proceedItems = (
   if (isComplete(partial) && isAssignedShortcut(replay)) {
     return proceedAssigned(replay, items, partial, node);
   }
-  if (items.kind === "Predicate") {
-    return visit(replay, items.expression, items.rest, items.scope, partial, items.node);
+  const item = getExpressionItem(items);
+  if (item.kind === "Predicate") {
+    return visit(replay, item.expression, item.rest, item.scope, partial, item.node);
   }
-  if (items.kind === "Unchanged") {
-    return visitUnchanged(replay, items.expression, items.rest, items.scope, partial, items.node);
+  if (item.kind === "Unchanged") {
+    return visitUnchanged(replay, item.expression, item.rest, item.scope, partial, item.node);
   }
-  return isChanged(replay, items, partial) && proceed(replay, items.rest, partial, items.node);
+  return isChanged(replay, item, partial) && proceed(replay, item.rest, partial, item.node);
 };
 
 const evaluateInPartial = (
@@ -513,7 +549,7 @@ const evaluateInPartial = (
   }
 };
 
-const isChanged = (replay: Replay, item: ActionItem, partial: State) => {
+const isChanged = (replay: Replay, item: ExpressionItem, partial: State) => {
   const before = evaluateAt(replay, item.node, item.expression, {
     environment: replay.environment,
     scope: item.scope,
@@ -547,7 +583,11 @@ const proceedAssigned = (
   node: number,
 ): boolean => {
   const coverage = replay.coverage;
-  for (let item = items; item !== undefined; item = item.rest) {
+  for (
+    let item = items && getExpressionItem(items);
+    item !== undefined;
+    item = item.rest && getExpressionItem(item.rest)
+  ) {
     if (coverage && coverage.frames.length > item.frameDepth) {
       const hidden = hideFrames(coverage, item.frameDepth);
       try {
@@ -826,12 +866,12 @@ const proceedWithValue = (
 
 const createItem = (
   replay: Replay,
-  kind: ActionItem["kind"],
+  kind: ExpressionItem["kind"],
   expression: Expression,
   scope: Scope | undefined,
   node: number,
   rest: ActionItem | undefined,
-): ActionItem => ({
+): ExpressionItem => ({
   kind,
   expression,
   scope,
@@ -969,28 +1009,28 @@ const getRandomOrder = (replay: Replay, set: Value, count: number) => {
   return order;
 };
 
-const forEachActionBinding = (
+const forEachExistentialBinding = (
   replay: Replay,
-  expression: Expression & { kind: "Exists" | "Forall" },
+  bounds: Bound[],
   context: Context,
   node: number,
   visitBinding: (scope: Scope | undefined) => boolean,
 ) => {
-  if (expression.kind === "Exists" && replay.generator) {
+  if (replay.generator) {
     const version = replay.environment.runtime.version;
     const orders = runAt(replay, node, () =>
-      mapBoundSets(expression.bounds, (set) => evaluate(set, context)),
+      mapBoundSets(bounds, (set) => evaluate(set, context)),
     ).map((set, position) => {
-      const elements = getQuantifierElements(set, expression.bounds[position].set, version);
+      const elements = getQuantifierElements(set, bounds[position].set, version);
       return !Array.isArray(elements) && elements.kind === "Interval"
         ? createRandomInterval(elements, replay.environment.runtime.getRandom(), version)
         : getRandomOrder(replay, set, getElementCount(elements));
     });
-    return forEachBoundElement(expression.bounds, orders, context.scope, visitBinding);
+    return forEachBoundElement(bounds, orders, context.scope, visitBinding);
   }
   return replay.coverage
-    ? forEachChargedBinding(expression.bounds, context, replay.coverage, visitBinding, node)
-    : forEachBinding(expression.bounds, context, visitBinding);
+    ? forEachChargedBinding(bounds, context, replay.coverage, visitBinding, node)
+    : forEachBinding(bounds, context, visitBinding);
 };
 
 const evaluateArgument = (
@@ -1108,24 +1148,40 @@ const visitApplication = (
     case "Exists": {
       const generator = replay.generator;
       let isProduced = false;
-      forEachActionBinding(replay, expression, context, node, (bound) => {
+      forEachExistentialBinding(replay, expression.bounds, context, node, (bound) => {
         isProduced = visit(replay, expression.body, items, bound, partial, node) || isProduced;
         return generator !== undefined && generator.kept > 0;
       });
       return isProduced;
     }
     case "Forall": {
-      const bounds: (Scope | undefined)[] = [];
-      forEachActionBinding(replay, expression, context, node, (bound) => {
-        bounds.push(bound);
-        return false;
-      });
-      if (bounds.length === 0) return proceed(replay, items, partial, node);
-      let rest = items;
-      for (let index = 1; index < bounds.length; index++) {
-        rest = createItem(replay, "Predicate", expression.body, bounds[index], node, rest);
+      const coverage = replay.coverage;
+      const charged =
+        coverage &&
+        runAt(replay, node, () => getChargedBounds(expression.bounds, context, coverage));
+      const sets = charged
+        ? charged.map((item) => item.elements)
+        : runAt(replay, node, () => getBoundElements(expression.bounds, context));
+      const bindings = getBoundScopes(expression.bounds, sets, context.scope);
+      if (coverage && charged) {
+        const charge = chargeContexts(coverage, charged);
+        for (let index = 0; index < bindings.count; index++) charge();
       }
-      return visit(replay, expression.body, rest, bounds[0], partial, node);
+      if (bindings.count === 0) return proceed(replay, items, partial, node);
+      // Deviation from TLC: Tool#getNextStates conses an ActionItemList entry for each element of an action's \A before it evaluates the first, so its memory grows with the bound.
+      const rest: ActionItem | undefined =
+        bindings.count > 1
+          ? {
+              kind: "Bound",
+              expression: expression.body,
+              bindings,
+              position: bindings.count - 1,
+              node,
+              frameDepth: replay.coverage?.frames.length ?? 0,
+              rest: items,
+            }
+          : items;
+      return visit(replay, expression.body, rest, bindings.getScopeAt(0), partial, node);
     }
     case "If": {
       const condition = evaluateAt(replay, node, expression.condition, context);

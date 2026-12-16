@@ -263,14 +263,14 @@ export const getObligations = (
     for (let index = 0; index < generated.length; index++) {
       const obligation = generated[index];
       if (obligation === "Skipped") continue;
-      const text =
-        obligation.kind.kind === "Error"
-          ? obligation.kind.message
-          : `${formatObligation(obligation.sequent, options.printing)}\n`;
+      let text = obligation.kind.kind === "Error" ? obligation.kind.message : undefined;
+      const printing = options.printing;
       obligations.push({
         id: index + 1,
         locus: obligation.location,
-        text,
+        get text() {
+          return (text ??= `${formatObligation(obligation.sequent, printing)}\n`);
+        },
         kind: obligation.kind,
         sequent: obligation.sequent,
         method: obligation.method,

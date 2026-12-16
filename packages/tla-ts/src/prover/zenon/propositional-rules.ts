@@ -1,8 +1,8 @@
 import { EQ_ID, getStringValue, type Expr, type Expressions } from "./expr";
-import { insertNode, makeNode } from "./node";
+import { insertNode, makeNode, type Queue } from "./node";
 import type { Definition } from "./parse";
 import { makeRelationRule, makeRule, type Rule } from "./proof";
-import type { RuleState, SearchRule } from "./rules";
+import type { SearchRule } from "./rules";
 
 const countConjuncts = (formula: Expr, needed: number): number => {
   if (needed <= 0) return 0;
@@ -65,11 +65,11 @@ const decomposeDisjunction = (
   return [isNegated ? exprs.enot(formula) : formula, ...accumulator];
 };
 
-export const addAbsurd: SearchRule = (context, state, formula, goalness) => {
+export const addAbsurd: SearchRule = (context, queue, formula, goalness) => {
   const exprs = context.exprs;
   if (formula.kind === "not" && context.index.isMember(formula.args[0])) {
-    state.queue = insertNode(
-      state.queue,
+    insertNode(
+      queue,
       makeNode(
         [formula, formula.args[0]],
         makeRule("close", [formula.args[0]]),
@@ -80,19 +80,19 @@ export const addAbsurd: SearchRule = (context, state, formula, goalness) => {
     );
     return true;
   }
-  const negation = exprs.enot(formula);
-  if (!context.index.isMember(negation)) return false;
-  state.queue = insertNode(
-    state.queue,
+  const negation = exprs.peekNot(formula);
+  if (negation === undefined || !context.index.isMember(negation)) return false;
+  insertNode(
+    queue,
     makeNode([formula, negation], makeRule("close", [formula]), "prop", goalness, []),
   );
   return true;
 };
 
-export const addClosure: SearchRule = (context, state, formula, goalness) => {
+export const addClosure: SearchRule = (context, queue, formula, goalness) => {
   const exprs = context.exprs;
   const close = (conclusions: Expr[], rule: Rule): boolean => {
-    state.queue = insertNode(state.queue, makeNode(conclusions, rule, "prop", goalness, []));
+    insertNode(queue, makeNode(conclusions, rule, "prop", goalness, []));
     return true;
   };
   if (formula.kind === "false") return close([formula], makeRule("false", []));
@@ -102,19 +102,18 @@ export const addClosure: SearchRule = (context, state, formula, goalness) => {
   if (
     operand?.kind === "app" &&
     operand.args.length === 2 &&
-    relations.isReflexive(operand.symbol) &&
+    relations.isReflexiveById(operand.symbolId) &&
     operand.args[0] === operand.args[1]
   )
     return close([formula], makeRelationRule("close_refl", operand.symbol, [operand.args[0]]));
   if (
     formula.kind === "app" &&
     formula.args.length === 2 &&
-    relations.isSymmetric(formula.symbol)
+    relations.isSymmetricById(formula.symbolId)
   ) {
-    const reversed = exprs.enot(
-      exprs.eapp2ById(formula.symbol, formula.symbolId, formula.args[1], formula.args[0]),
-    );
-    if (context.index.isMember(reversed))
+    const swapped = exprs.peekApp2ById(formula.symbolId, formula.args[1], formula.args[0]);
+    const reversed = swapped !== undefined ? exprs.peekNot(swapped) : undefined;
+    if (reversed !== undefined && context.index.isMember(reversed))
       return close(
         [formula, reversed],
         makeRelationRule("close_sym", formula.symbol, [formula.args[0], formula.args[1]]),
@@ -123,15 +122,10 @@ export const addClosure: SearchRule = (context, state, formula, goalness) => {
   if (
     operand?.kind === "app" &&
     operand.args.length === 2 &&
-    relations.isSymmetric(operand.symbol)
+    relations.isSymmetricById(operand.symbolId)
   ) {
-    const reversed = exprs.eapp2ById(
-      operand.symbol,
-      operand.symbolId,
-      operand.args[1],
-      operand.args[0],
-    );
-    if (context.index.isMember(reversed))
+    const reversed = exprs.peekApp2ById(operand.symbolId, operand.args[1], operand.args[0]);
+    if (reversed !== undefined && context.index.isMember(reversed))
       return close(
         [formula, reversed],
         makeRelationRule("close_sym", operand.symbol, [operand.args[1], operand.args[0]]),
@@ -146,14 +140,14 @@ export const addClosure: SearchRule = (context, state, formula, goalness) => {
   return false;
 };
 
-export const addJunctionTree: SearchRule = (context, state, formula, goalness) => {
+export const addJunctionTree: SearchRule = (context, queue, formula, goalness) => {
   const exprs = context.exprs;
   const operand = formula.kind === "not" ? formula.args[0] : undefined;
   const isConjunctive =
     formula.kind === "and" || operand?.kind === "or" || operand?.kind === "imply";
   if (isConjunctive && countConjuncts(formula, 3) === 0) {
-    state.queue = insertNode(
-      state.queue,
+    insertNode(
+      queue,
       makeNode([formula], makeRule("conj_tree", [formula]), "prop", goalness, [
         decomposeConjunction(exprs, false, [], formula),
       ]),
@@ -163,8 +157,8 @@ export const addJunctionTree: SearchRule = (context, state, formula, goalness) =
   const isDisjunctive =
     formula.kind === "or" || operand?.kind === "and" || formula.kind === "imply";
   if (isDisjunctive && countDisjuncts(formula, 3) === 0) {
-    state.queue = insertNode(
-      state.queue,
+    insertNode(
+      queue,
       makeNode(
         [formula],
         makeRule("disj_tree", [formula]),
@@ -178,10 +172,10 @@ export const addJunctionTree: SearchRule = (context, state, formula, goalness) =
   return false;
 };
 
-export const addAlpha: SearchRule = (context, state, formula, goalness) => {
+export const addAlpha: SearchRule = (context, queue, formula, goalness) => {
   const exprs = context.exprs;
   const add = (rule: Rule, branch: Expr[]): boolean => {
-    state.queue = insertNode(state.queue, makeNode([formula], rule, "prop", goalness, [branch]));
+    insertNode(queue, makeNode([formula], rule, "prop", goalness, [branch]));
     return true;
   };
   if (formula.kind === "and")
@@ -205,10 +199,10 @@ export const addAlpha: SearchRule = (context, state, formula, goalness) => {
   return false;
 };
 
-export const addBeta: SearchRule = (context, state, formula, goalness) => {
+export const addBeta: SearchRule = (context, queue, formula, goalness) => {
   const exprs = context.exprs;
   const add = (rule: Rule, branches: Expr[][]): boolean => {
-    state.queue = insertNode(state.queue, makeNode([formula], rule, "prop", goalness, branches));
+    insertNode(queue, makeNode([formula], rule, "prop", goalness, branches));
     return true;
   };
   if (formula.kind === "or" || formula.kind === "imply" || formula.kind === "equiv") {
@@ -235,17 +229,14 @@ export const addBeta: SearchRule = (context, state, formula, goalness) => {
   ]);
 };
 
-export const addDelta: SearchRule = (context, state, formula, goalness) => {
+export const addDelta: SearchRule = (context, queue, formula, goalness) => {
   const exprs = context.exprs;
   if (formula.kind === "ex") {
     const variable = formula.args[0];
     const body = formula.args[1];
-    const witness = exprs.substitute(
-      [[variable, exprs.etau(variable, formula.symbol, body)]],
-      body,
-    );
-    state.queue = insertNode(
-      state.queue,
+    const witness = exprs.substituteOne(variable, exprs.etau(variable, formula.symbol, body), body);
+    insertNode(
+      queue,
       makeNode([formula], makeRule("ex", [formula]), "prop", goalness, [[witness]]),
     );
     return true;
@@ -254,13 +245,14 @@ export const addDelta: SearchRule = (context, state, formula, goalness) => {
   const quantified = formula.args[0];
   const variable = quantified.args[0];
   const negatedBody = exprs.enot(quantified.args[1]);
-  const witness = exprs.substitute(
-    [[variable, exprs.etau(variable, quantified.symbol, negatedBody)]],
+  const witness = exprs.substituteOne(
+    variable,
+    exprs.etau(variable, quantified.symbol, negatedBody),
     negatedBody,
   );
   const existential = exprs.eex(variable, quantified.symbol, negatedBody);
-  state.queue = insertNode(
-    state.queue,
+  insertNode(
+    queue,
     makeNode([formula], makeRule("not_all_ex", [formula]), "prop", goalness, [
       [witness, existential],
     ]),
@@ -268,13 +260,13 @@ export const addDelta: SearchRule = (context, state, formula, goalness) => {
   return true;
 };
 
-export const addGamma: SearchRule = (context, state, formula, goalness) => {
+export const addGamma: SearchRule = (context, queue, formula, goalness) => {
   const exprs = context.exprs;
   if (formula.kind === "all") {
     const meta = exprs.emeta(formula);
-    const instance = exprs.substitute([[formula.args[0], meta]], formula.args[1]);
-    state.queue = insertNode(
-      state.queue,
+    const instance = exprs.substituteOne(formula.args[0], meta, formula.args[1]);
+    insertNode(
+      queue,
       makeNode([formula], makeRule("all", [formula, meta]), "arity", goalness, [[instance]]),
     );
     return true;
@@ -282,9 +274,9 @@ export const addGamma: SearchRule = (context, state, formula, goalness) => {
   if (formula.kind !== "not" || formula.args[0].kind !== "ex") return false;
   const quantified = formula.args[0];
   const meta = exprs.emeta(quantified);
-  const instance = exprs.enot(exprs.substitute([[quantified.args[0], meta]], quantified.args[1]));
-  state.queue = insertNode(
-    state.queue,
+  const instance = exprs.enot(exprs.substituteOne(quantified.args[0], meta, quantified.args[1]));
+  insertNode(
+    queue,
     makeNode([formula], makeRule("not_ex", [formula, meta]), "arity", goalness, [[instance]]),
   );
   return true;
@@ -292,7 +284,7 @@ export const addGamma: SearchRule = (context, state, formula, goalness) => {
 
 const unfold = (
   exprs: Expressions,
-  state: RuleState,
+  queue: Queue,
   formula: Expr,
   goalness: number,
   definition: Definition,
@@ -303,10 +295,7 @@ const unfold = (
   const body = definition.body;
   const add = (unfolded: Expr): boolean => {
     const rule: Rule = { name: "definition", definition, args: [formula, unfolded] };
-    state.queue = insertNode(
-      state.queue,
-      makeNode([formula], rule, "prop", goalness, [[unfolded]]),
-    );
+    insertNode(queue, makeNode([formula], rule, "prop", goalness, [[unfolded]]));
     return true;
   };
   if (params.length === 0 && args !== undefined && body.kind === "var")
@@ -322,21 +311,23 @@ const unfold = (
 
 const UNFOLD_KINDS = ["app", "var"] as const;
 
-export const addUnfold: SearchRule = (context, state, formula, goalness) => {
+export const addUnfold: SearchRule = (context, queue, formula, goalness) => {
   const exprs = context.exprs;
   const index = context.index;
-  const isAny = context.relations.isAny;
+  const isAnyById = context.relations.isAnyById;
   const isNegated = formula.kind === "not";
   const atom = isNegated ? formula.args[0] : formula;
   const negate = (inner: Expr) => (isNegated ? exprs.enot(inner) : inner);
   const tryUnfold = (term: Expr, wrap: (unfolded: Expr) => Expr) => {
     const definition =
-      term.kind === "app" || term.kind === "var" ? index.getDefinition(term.symbol) : undefined;
+      term.kind === "app" || term.kind === "var"
+        ? index.getDefinitionById(term.symbolId)
+        : undefined;
     return definition === undefined
       ? undefined
       : unfold(
           exprs,
-          state,
+          queue,
           formula,
           goalness,
           definition,
@@ -350,7 +341,7 @@ export const addUnfold: SearchRule = (context, state, formula, goalness) => {
       const result = tryUnfold(atom, negate);
       if (result !== undefined) return result;
     }
-    if (atom.kind !== "app" || atom.args.length !== 2 || !isAny(atom.symbol)) continue;
+    if (atom.kind !== "app" || atom.args.length !== 2 || !isAnyById(atom.symbolId)) continue;
     const left = atom.args[0];
     const right = atom.args[1];
     if (left.kind === kind) {

@@ -1185,7 +1185,7 @@ export const getSpecificationValue = (
       "variables",
       createSet(
         environment.variables.map((name, index) =>
-          createRecord([
+          createTlcRecord([
             ["name", name],
             ["location", toLocationValue(environment.variableLocations[index])],
             ...(coverage
