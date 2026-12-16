@@ -50,6 +50,7 @@ import {
   NRef,
   NSavedFrame,
   NSym,
+  numberFromTla,
   Raw,
   toRaw,
   toTla,
@@ -609,6 +610,11 @@ const readResult = (locals: Slot[], slot: number) => {
   return result;
 };
 
+const readVal = (locals: Slot[], slot: number) => {
+  const result = locals[slot];
+  return result === ABRUPT ? toCompletion(locals[slot + 1]).value : result;
+};
+
 const getIteratedVal = (iterated: NIterated) =>
   iterated.completion === undefined ? iterated.value : iterated.completion.value;
 
@@ -1165,10 +1171,18 @@ const compileIf = (
     getLocalName(condition.args[0]) === getLocalName(expression.consequent) &&
     scope.get(getLocalName(expression.consequent))?.rep !== "iterated"
   ) {
-    const result = compileLocal(unit, scope, getLocalName(expression.consequent));
+    const localName = getLocalName(expression.consequent);
+    const result = compileLocal(unit, scope, localName);
     if (result.rep !== "result") throw new TlaStepEngineFallback("IsAbrupt of another rep");
     const rest = compileExpression(unit, scope, expression.alternative);
     if (rest.rep !== "result") throw new TlaStepEngineFallback("a tail of another rep");
+    const slot = scope.get(localName)?.slot;
+    if (slot !== undefined) {
+      return {
+        rep: "result",
+        js: `(L[${slot}] === ABRUPT ? readResult(L, ${slot}) : ${rest.js})`,
+      };
+    }
     return { rep: "result", js: `(${result.js} === ABRUPT ? ABRUPT : ${rest.js})` };
   }
   if (
@@ -1436,6 +1450,12 @@ const compileApply = (
       return { rep: "result", js: `(${state}, abrupt(${completion}))` };
     }
     case "Val": {
+      if (isLocal(args[0])) {
+        const local = scope.get(getLocalName(args[0]));
+        if (local?.rep === "result") {
+          return { rep: "n", js: `readVal(L, ${local.slot})` };
+        }
+      }
       const result = isLocal(args[0])
         ? compileLocal(unit, scope, getLocalName(args[0]), { isValueOnly: true })
         : compileArg(0);
@@ -1482,6 +1502,35 @@ const compileApply = (
         return { rep: "n", js: addReference(unit, unitsToString(units.constant)) };
       }
       return { rep: "n", js: convert(unit, units, "units") };
+    }
+    case "Num": {
+      const value = compileArg(0);
+      if (value.constant !== undefined) {
+        const number = numberFromTla(value.constant);
+        return {
+          rep: "n",
+          js: Object.is(number, -0)
+            ? "-0"
+            : Number.isFinite(number)
+              ? String(number)
+              : addReference(unit, number),
+        };
+      }
+      return { rep: "n", js: `numberFromTla(toValue(${convert(unit, value, "raw")}))` };
+    }
+    case "IntV": {
+      const value = compileArg(0);
+      if (value.constant !== undefined) {
+        return { rep: "n", js: String(getNumber(value.constant)) };
+      }
+      return { rep: "n", js: `getNumber(toValue(${convert(unit, value, "raw")}))` };
+    }
+    case "Bool": {
+      const value = compileArg(0);
+      if (value.constant !== undefined) {
+        return { rep: "n", js: value.constant === true ? "true" : "false" };
+      }
+      return { rep: "n", js: `(toValue(${convert(unit, value, "raw")}) === true)` };
     }
     case "LocalReference":
       if (args.every((argument) => argument.kind !== "Identifier" || !isLocal(argument))) {
@@ -1744,6 +1793,7 @@ const HELPERS = {
   toValue,
   toObject,
   fromTla,
+  numberFromTla,
   toRaw,
   unitsToNames,
   unitsToString,
@@ -1765,6 +1815,7 @@ const HELPERS = {
   loopContinues,
   cross,
   readResult,
+  readVal,
   getVal,
   isSame,
   toBoolean,

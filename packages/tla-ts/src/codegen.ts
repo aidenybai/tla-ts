@@ -112,7 +112,8 @@ interface Generator {
   helpers: string[];
   counter: number;
   hasEmptied: boolean;
-  hasTlcEval: boolean;
+  hasTlcEval: boolean | undefined;
+  root: Expression;
   isUnsupported: boolean;
   inlined: Expression[];
 }
@@ -280,6 +281,9 @@ const getFreeNames = (expression: Expression, names = new Set<string>()) => {
 const getDelegateContext = (generator: Generator, expression: Expression, frame: Frame) => {
   if (frame.locals.size === 0 && !frame.isDetached) return frame.context;
   // TLC caches a constant TLCEval only where no name is bound, so a delegate that reaches one sees every local.
+  if (generator.hasTlcEval === undefined) {
+    generator.hasTlcEval = isTlcEvalReached(generator.root, generator.environment);
+  }
   const isEveryLocalCaptured =
     generator.hasTlcEval && isTlcEvalReached(expression, generator.environment);
   const freeNames = getFreeNames(expression);
@@ -1194,7 +1198,8 @@ const generateEvaluator = (
     helpers: [],
     counter: 0,
     hasEmptied: false,
-    hasTlcEval: environment.facts.hasTlcEval || isTlcEvalReached(expression, environment),
+    hasTlcEval: environment.facts.hasTlcEval ? true : undefined,
+    root: expression,
     isUnsupported: false,
     inlined: [],
   };
@@ -1413,7 +1418,9 @@ export const generateOperator = (
   const hasTlcEval =
     closure.definition !== undefined && !environment.bodyValues.has(closure.body)
       ? isDefinitionTlcEval(closure.definition, environment)
-      : environment.facts.hasTlcEval || isTlcEvalReached(closure.body, environment);
+      : environment.facts.hasTlcEval
+        ? true
+        : undefined;
   const generator: Generator = {
     environment,
     references: [],
@@ -1421,6 +1428,7 @@ export const generateOperator = (
     counter: 0,
     hasEmptied: false,
     hasTlcEval,
+    root: closure.body,
     isUnsupported: false,
     inlined: [],
   };

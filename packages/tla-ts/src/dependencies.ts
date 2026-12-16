@@ -1651,8 +1651,31 @@ export const isDefinitionStreamed = (definition: Definition, environment: Enviro
   environment.facts.isStreamedBody(definition.body) ||
   isImpureDefinition(definition, environment, "streamed");
 
+const hasDirectTlcEval = (expression: Expression, environment: Environment): boolean => {
+  const hasSubstitutions = environment.substitutions.size > 0;
+  const visit = (node: Expression): boolean => {
+    const name = getReferencedName(node);
+    if (name !== undefined && !isLocallyResolved(node)) {
+      const target = hasSubstitutions ? (environment.substitutions.get(name) ?? name) : name;
+      if (getAnalyzedDefinition(environment, target) === undefined) {
+        const builtinName = environment.builtins.get(target)?.name ?? target;
+        if (builtinName === "TLCEval") return true;
+      }
+    }
+    if (node.kind === "Identifier") {
+      const substitute = environment.boundSubstitutions.references.get(node);
+      if (substitute !== undefined && visit(substitute)) return true;
+    }
+    if (node.kind === "Selection") return visit(node.expression);
+    return someChild(node, visit);
+  };
+  return visit(expression);
+};
+
 export const isTlcEvalReached = (expression: Expression, environment: Environment) =>
-  (getExpressionsRow([expression], environment)[0] & TLC_EVAL) !== 0;
+  environment.facts.hasTlcEval
+    ? (getExpressionsRow([expression], environment)[0] & TLC_EVAL) !== 0
+    : hasDirectTlcEval(expression, environment);
 
 export const isDefinitionTlcEval = (definition: Definition, environment: Environment) =>
   isImpureDefinition(definition, environment, "tlcEval");

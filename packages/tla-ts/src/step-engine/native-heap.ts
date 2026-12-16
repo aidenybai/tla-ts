@@ -4,11 +4,13 @@ import {
   createFunction,
   createTuple,
   finishLazyRange,
+  getFieldSlots,
   getPageRecord,
   getShape,
   isCanonicalPage,
   LazyRangeFunction,
   REJECTION_BITS,
+  setRecordFields,
   stringToUnits,
   truncatePage,
   updateFunction,
@@ -519,20 +521,8 @@ export const getObjectSlots = (record: Value | undefined) =>
 const hasBindingsField = (base: FunctionValue) => getField(base, FIELDS.b) !== undefined;
 
 const updateEnvironment = (row: EnvironmentRow, base: FunctionValue): Value => {
-  let record: Value = base;
-  const set = (path: Value[], value: Value) => {
-    record = updateFunction(record, path, 0, () => value);
-  };
-  if (row.environmentKind !== getField(base, FIELDS.kind)) set(["kind"], row.environmentKind);
-  if (row.outer !== getField(base, FIELDS.outer)) set(["outer"], row.outer);
-  const names = row.names;
-  const values = row.values;
-  for (let index = 0; index < names.length; index++) {
-    if (names[index] === "kind" || names[index] === "outer") continue;
-    if (values[index] !== getField(base, createField(names[index]))) {
-      set([names[index]], values[index]);
-    }
-  }
+  const shape = base.writtenKeys === undefined ? getShape(base) : 0;
+  let bindingsValue: Value | undefined;
   const written = row.bindings;
   const source = row.bindingsTla;
   if (written !== undefined && isFunctionValue(source)) {
@@ -547,8 +537,43 @@ const updateEnvironment = (row: EnvironmentRow, base: FunctionValue): Value => {
       else bindings = updateFunction(bindings, [key], 0, () => value);
     }
     if (added.length > 0) bindings = combineFunctions(createFunction(added), getFunction(bindings));
-    if (bindings !== source) set(["b"], bindings);
+    if (bindings !== source) bindingsValue = bindings;
   }
+  if (shape > 0) {
+    let range: Value[] | undefined;
+    const setSlot = (slot: number, value: Value) => {
+      if (slot !== -1 && (range ?? base.range)[slot] !== value) {
+        range ??= base.range.slice();
+        range[slot] = value;
+      }
+    };
+    setSlot(FIELDS.kind.slots[shape], row.environmentKind);
+    setSlot(FIELDS.outer.slots[shape], row.outer);
+    const names = row.names;
+    const values = row.values;
+    for (let index = 0; index < names.length; index++) {
+      const name = names[index];
+      if (name === "kind" || name === "outer") continue;
+      setSlot(getFieldSlots(name)[shape], values[index]);
+    }
+    if (bindingsValue !== undefined) setSlot(FIELDS.b.slots[shape], bindingsValue);
+    return range === undefined ? base : setRecordFields(base, range);
+  }
+  let record: Value = base;
+  const set = (path: Value[], value: Value) => {
+    record = updateFunction(record, path, 0, () => value);
+  };
+  if (row.environmentKind !== getField(base, FIELDS.kind)) set(["kind"], row.environmentKind);
+  if (row.outer !== getField(base, FIELDS.outer)) set(["outer"], row.outer);
+  const names = row.names;
+  const values = row.values;
+  for (let index = 0; index < names.length; index++) {
+    if (names[index] === "kind" || names[index] === "outer") continue;
+    if (values[index] !== getField(base, createField(names[index]))) {
+      set([names[index]], values[index]);
+    }
+  }
+  if (bindingsValue !== undefined) set(["b"], bindingsValue);
   return record;
 };
 
@@ -685,6 +710,8 @@ export class NativeHeap {
   baseEnvironmentSize = 0;
   objectSize = 0;
   environmentSize = 0;
+  private objectReserved = -1;
+  private environmentReserved = -1;
   envsHeld = 0;
   isWritten = false;
   objectMark = 0;
@@ -756,13 +783,14 @@ export class NativeHeap {
     this.objectMark = getNumber(getField(mark, FIELDS.objects));
     this.environmentMark = getNumber(getField(mark, FIELDS.environments));
     this.realmId = getFieldOf(state, FIELDS.realmId);
-    this.fields.clear();
-    this.reserveObjects();
-    this.reserveEnvironments();
+    if (this.fields.size > 0) this.fields.clear();
+    if (this.objectSize > this.objectReserved) this.reserveObjects();
+    if (this.environmentSize > this.environmentReserved) this.reserveEnvironments();
   }
 
   private reserveObjects() {
     const size = this.objectSize;
+    this.objectReserved = size;
     reserveIds(this.refs, size);
     reserveIds(this.objectSource, size);
     reserveIds(this.objectBase, size);
@@ -783,6 +811,7 @@ export class NativeHeap {
 
   private reserveEnvironments() {
     const size = this.environmentSize;
+    this.environmentReserved = size;
     reserveIds(this.environmentSource, size);
     reserveIds(this.environmentBase, size);
     reserveIds(this.kind, size);
@@ -1501,8 +1530,8 @@ export class NativeHeap {
       this.isEnvironmentDirty[id] = false;
       this.environmentPageSeen[(id - 1) >> PAGE_BITS] = undefined;
     }
-    this.dirtyObjects = [];
-    this.dirtyEnvironments = [];
+    this.dirtyObjects.length = 0;
+    this.dirtyEnvironments.length = 0;
     for (const ref of this.madeRefs) ref.tla = undefined;
     this.madeRefs = [];
     this.fields.clear();
@@ -1517,7 +1546,32 @@ export class NativeHeap {
   }
 
   private getStateWith(objectHeap: Value, environmentHeap: Value): FunctionValue {
-    let state: Value = this.state;
+    const base = this.state;
+    const shape = base.writtenKeys === undefined ? getShape(base) : 0;
+    if (shape > 0) {
+      let range: Value[] | undefined;
+      const setSlot = (slot: number, value: Value) => {
+        if (slot !== -1 && (range ?? base.range)[slot] !== value) {
+          range ??= base.range.slice();
+          range[slot] = value;
+        }
+      };
+      setSlot(FIELDS.objs.slots[shape], objectHeap);
+      setSlot(FIELDS.envs.slots[shape], environmentHeap);
+      setSlot(FIELDS.envsHeld.slots[shape], this.envsHeld);
+      setSlot(FIELDS.written.slots[shape], this.isWritten);
+      setSlot(FIELDS.realmId.slots[shape], this.realmId);
+      if (this.frame !== undefined) {
+        this.frameTla ??= createTuple(this.frame.map(toTla));
+        setSlot(FIELDS.frame.slots[shape], this.frameTla);
+      }
+      if (this.isCallersRead) setSlot(FIELDS.callers.slots[shape], getFrameTla(this.callers));
+      if (this.fields.size > 0) {
+        for (const [name, value] of this.fields) setSlot(getFieldSlots(name)[shape], value);
+      }
+      return range === undefined ? base : setRecordFields(base, range);
+    }
+    let state: Value = base;
     const set = (field: Field, value: Value) => {
       if (getFieldOf(state, field) !== value) {
         state = updateFunction(state, [field.name], 0, () => value);
@@ -1562,8 +1616,8 @@ export class NativeHeap {
       this.kind[id] = undefined;
       this.isEnvironmentDirty[id] = false;
     }
-    this.dirtyObjects = [];
-    this.dirtyEnvironments = [];
+    this.dirtyObjects.length = 0;
+    this.dirtyEnvironments.length = 0;
     this.completion = new NCompletion("normal", undefined, 0);
     this.frame = undefined;
     this.frameTla = undefined;
@@ -1577,8 +1631,10 @@ export class NativeHeap {
     this.kind = [];
     this.isObjectDirty = [];
     this.isEnvironmentDirty = [];
-    this.dirtyObjects = [];
-    this.dirtyEnvironments = [];
+    this.objectReserved = -1;
+    this.environmentReserved = -1;
+    this.dirtyObjects.length = 0;
+    this.dirtyEnvironments.length = 0;
     this.frame = undefined;
     this.frameTla = undefined;
     this.isCallersRead = false;

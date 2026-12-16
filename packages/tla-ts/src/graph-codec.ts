@@ -219,17 +219,19 @@ export class LazyCell<Value> {
 type IsDeferred = (holder: object, key: string) => boolean;
 
 const getChildren = (value: object): unknown[] =>
-  value instanceof LazyBox
-    ? [value.value]
-    : value instanceof TokenLocation || value instanceof TokenRange
-      ? [value.table]
-      : Array.isArray(value)
-        ? value
-        : value instanceof Map
-          ? [...value].flat()
-          : value instanceof Set
-            ? [...value]
-            : Object.values(value);
+  ArrayBuffer.isView(value)
+    ? []
+    : value instanceof LazyBox
+      ? [value.value]
+      : value instanceof TokenLocation || value instanceof TokenRange
+        ? [value.table]
+        : Array.isArray(value)
+          ? value
+          : value instanceof Map
+            ? [...value].flat()
+            : value instanceof Set
+              ? [...value]
+              : Object.values(value);
 
 export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false): EncodedGraph => {
   const strings: string[] = [];
