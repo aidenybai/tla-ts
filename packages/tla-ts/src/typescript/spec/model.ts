@@ -379,11 +379,111 @@ const getSymmetricDefinitions = (symmetric: string[][]) => {
       ];
 };
 
-const getLoweredSteps = (names: string[]) => {
+interface StaticBlock {
+  name: string | undefined;
+  lines: number;
+  text: string;
+  references: readonly string[];
+}
+
+const STATIC_RECURSIVE = /^RECURSIVE ([A-Z][A-Za-z0-9_]*)\(/;
+const STATIC_DEFINITION = /^([A-Z][A-Za-z0-9_]*)(?:\([^)]*\))? ==/;
+const STATIC_COMMENT = /^\s*\\\*/;
+const CAPITALIZED_WORD = /\b[A-Z]\w*\b/g;
+
+const parseStaticBlocks = (source: string): readonly StaticBlock[] => {
+  const rawLines = source.split("\n");
+  const blocks: StaticBlock[] = [];
+  let activeName: string | undefined;
+  let activeLines: string[] = [];
+  const flush = () => {
+    if (activeLines.length === 0) return;
+    const text = activeLines.join("\n");
+    const references =
+      activeName === undefined ? [] : [...new Set(text.match(CAPITALIZED_WORD) ?? [])];
+    blocks.push({ name: activeName, lines: activeLines.length, text, references });
+    activeName = undefined;
+    activeLines = [];
+  };
+  for (let index = 0; index < rawLines.length; index++) {
+    const line = rawLines[index];
+    if (STATIC_COMMENT.test(line)) {
+      flush();
+      blocks.push({ name: undefined, lines: 1, text: "", references: [] });
+      continue;
+    }
+    const recursive = STATIC_RECURSIVE.exec(line);
+    if (recursive !== null) {
+      flush();
+      blocks.push({ name: recursive[1], lines: 1, text: line, references: [] });
+      continue;
+    }
+    const defined = STATIC_DEFINITION.exec(line);
+    if (defined !== null) {
+      flush();
+      activeName = defined[1];
+      activeLines = [line];
+      continue;
+    }
+    if (activeName !== undefined) {
+      activeLines.push(line);
+    } else {
+      blocks.push({ name: undefined, lines: 1, text: line, references: [] });
+    }
+  }
+  flush();
+  return blocks;
+};
+
+const MODEL_BLOCKS = parseStaticBlocks(MODEL_DEFINITIONS);
+const LOWERED_BLOCKS = parseStaticBlocks(LOWERED_DEFINITIONS);
+
+const filterStaticBlocks = (
+  sections: readonly (readonly StaticBlock[])[],
+  roots: readonly string[],
+) => {
+  const byName = new Map<string, StaticBlock[]>();
+  for (const section of sections) {
+    for (const block of section) {
+      if (block.name === undefined) continue;
+      const existing = byName.get(block.name);
+      if (existing === undefined) byName.set(block.name, [block]);
+      else existing.push(block);
+    }
+  }
+  const kept = new Set<string>();
+  const queue: string[] = [];
+  const mark = (name: string) => {
+    if (kept.has(name) || !byName.has(name)) return;
+    kept.add(name);
+    queue.push(name);
+  };
+  for (const text of roots) {
+    for (const match of text.matchAll(CAPITALIZED_WORD)) mark(match[0]);
+  }
+  for (let cursor = 0; cursor < queue.length; cursor++) {
+    const blocks = byName.get(queue[cursor]);
+    if (blocks === undefined) continue;
+    for (const block of blocks) {
+      for (const reference of block.references) mark(reference);
+    }
+  }
+  return sections.map((section) =>
+    section
+      .map((block) =>
+        block.name === undefined || kept.has(block.name)
+          ? block.text
+          : "\n".repeat(block.lines - 1),
+      )
+      .join("\n"),
+  );
+};
+
+const getLoweredSteps = (names: string[], loweredText = LOWERED_DEFINITIONS) => {
   const reset = (environment: string) =>
     `[${environment} EXCEPT ${names.map((name) => `!.b[${getUnitsOf(name)}].value = Undefined`).join(", ")}]`;
   return [
-    LOWERED_DEFINITIONS,
+    loweredText,
     "ModelRun == ApplyTo(ModelStart, InitialState)",
     "ModelEnv == E(ModelRun, ModelRun.globalEnv).declRec",
     `ModelBase == CanonicalState([ModelRun EXCEPT !.envs = HeapSet(@, ModelEnv, ${reset("E(ModelRun, ModelEnv)")}), !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])`,
@@ -426,6 +526,8 @@ FaultStepOf(s, name, args, documented) ==
 \* false, as SettledOf does.
 SettledStepOf(s, name, args) ==
   UNION {LET r == Completed(NotExited(x)) IN IF Val(r) = False THEN Assert(FALSE, UnsettledText(name)) ELSE ChangedOf(s, r) : x \in ModelRuns(s, name, args)}`;
+
+const STEP_OF_BLOCKS = parseStaticBlocks(STEP_OF);
 
 type CheckKind =
   | "FaultReturnsOf"
@@ -2654,8 +2756,8 @@ const planModel = (
       `EndlessCount == TLCGet("level") <= ${ENDLESS_STEPS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't check a model whose states never end: an action counts ${today.endlessCount} on at each step, and the check stopped after every state within ${ENDLESS_STEPS} steps`)})`,
     );
   }
-  const getModelSteps = () =>
-    [
+  const getModelSteps = () => {
+    const modelHeader = [
       "CONSTANTS TsNull, TsUndefined",
       ...(options.isService === true
         ? [`VARIABLES ${variable}, ${calls}`, `vars == <<${variable}, ${calls}>>`]
@@ -2669,24 +2771,17 @@ const planModel = (
           : "ModelContext(s) == ScriptContext(s)",
       `RenderedComponents == {${[...today.components].map(getBinding).join(", ")}}`,
       `RenderedHooks == {${[...today.hooks].map(getBinding).join(", ")}}`,
-      MODEL_DEFINITIONS,
+    ];
+    const modelLoad = [
       ...(options.isService === true
         ? [IO_LOAD, "ModelLoad(s) == IoLoad(s)"]
         : ["ModelLoad(s) == Completed(ApplyTo(RunProgram, s)).s"]),
       `ModelStart(s) ==\n  LET started == ModelLoad(s) IN\n  IF IsExiting(started) THEN Assert(FALSE, "tla-ts can't check a model that calls process.exit as it loads") ELSE started`,
-      ...(lowered === undefined
-        ? [
-            "StepEnd(s) == ClockStepEnd(CanonicalState([s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]))",
-            "StartState(s) == StepEnd(ModelStart(s))",
-          ]
-        : [
-            ...getSymmetricDefinitions(symmetric),
-            ...getLoweredSteps(lowered),
-            "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
-            ...(native?.definitions ?? []),
-          ]),
-      "ModelStartState == ApplyTo(StartState, InitialState)",
-      STEP_OF,
+    ];
+    const modelTail = [
+      lowered === undefined
+        ? "ModelStartState == ApplyTo(StartState, InitialState)"
+        : "ModelStartState == ModelRun",
       ...(options.isService === true
         ? [
             `IoStops(e) == ${isStrict ? "TRUE" : "IsFault(e, {})"}`,
@@ -2696,7 +2791,55 @@ const planModel = (
         : []),
       ...steps,
       `ModelAlias == ApplyTo(${alias}, ${variable})`,
+    ];
+    const loweredTail =
+      lowered === undefined
+        ? [
+            "StepEnd(s) == ClockStepEnd(CanonicalState([s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]))",
+            "StartState(s) == StepEnd(ModelStart(s))",
+          ]
+        : [
+            ...getSymmetricDefinitions(symmetric),
+            ...getLoweredSteps(lowered, "").slice(1),
+            "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
+            ...(native?.definitions ?? []),
+          ];
+    const roots = [
+      "ModelCallBuiltin",
+      "SetToSeq",
+      ...modelHeader,
+      ...modelLoad,
+      ...loweredTail,
+      ...modelTail,
+      ...assumptions,
+    ];
+    const [filteredModel, filteredLowered, filteredStepOf] =
+      lowered === undefined
+        ? (() => {
+            const [keptModel, keptStepOf] = filterStaticBlocks(
+              [MODEL_BLOCKS, STEP_OF_BLOCKS],
+              roots,
+            );
+            return [keptModel, "", keptStepOf];
+          })()
+        : filterStaticBlocks([MODEL_BLOCKS, LOWERED_BLOCKS, STEP_OF_BLOCKS], roots);
+    return [
+      ...modelHeader,
+      filteredModel,
+      ...modelLoad,
+      ...(lowered === undefined
+        ? loweredTail
+        : [
+            ...getSymmetricDefinitions(symmetric),
+            ...getLoweredSteps(lowered, filteredLowered),
+            "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
+            ...(native?.definitions ?? []),
+          ]),
+      modelTail[0],
+      filteredStepOf,
+      ...modelTail.slice(1),
     ].join("\n");
+  };
   const assumptions = [
     ...module.assumptions.flatMap((assumption) =>
       assumption.expression.kind === "Identifier"
