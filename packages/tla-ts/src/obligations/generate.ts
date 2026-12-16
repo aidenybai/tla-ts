@@ -111,13 +111,19 @@ const getFactTime = (context: Hyp[], fact: Expr, time: Time): Time => {
     : time;
 };
 
-export const setDefinition = (visibility: Visibility, context: Hyp[], def: UseDef): Hyp[] => {
-  if (def.kind !== "Dx") throw new TlaProofError(`Unknown definition ${def.name}`);
-  const index = context.length - def.index;
-  const hyp = context[index];
-  if (!hyp) return context;
-  if (hyp.kind !== "Defn") throw new TlaProofError("Indicated point is not a definition");
-  return context.map((entry, position) => (position === index ? { ...hyp, visibility } : entry));
+const setDefinitions = (context: Hyp[], defs: UseDef[], visibility: Visibility) => {
+  let result = context;
+  for (const def of defs) {
+    if (def.kind !== "Dx") throw new TlaProofError(`Unknown definition ${def.name}`);
+    const index = result.length - def.index;
+    const hyp = result[index];
+    if (!hyp) continue;
+    if (hyp.kind !== "Defn") throw new TlaProofError("Indicated point is not a definition");
+    if (hyp.visibility === visibility) continue;
+    if (result === context) result = context.slice();
+    result[index] = { ...hyp, visibility };
+  }
+  return result;
 };
 
 const isDomainMatch = (fact: Expr, domain: Expr) =>
@@ -126,26 +132,25 @@ const isDomainMatch = (fact: Expr, domain: Expr) =>
   fact.args[0].index === 0 &&
   isEqualExpr(domain, fact.args[1]);
 
-export const setExpression = (
-  onWarning: Warn,
-  visibility: Visibility,
-  fact: Expr,
-  context: Hyp[],
-): Hyp[] => {
+const hideExpression = (context: Hyp[], fact: Expr, onWarning: Warn): Hyp[] => {
   let isFound = false;
   let current = fact;
-  const result = [...context];
+  let result = context;
   for (let index = context.length - 1; index >= 0; index--) {
     current = shiftExpr(-1, current);
     const hyp = context[index];
     if (hyp.kind === "Fact" && isEqualExpr(hyp.expression, current)) {
       isFound = true;
-      result[index] = { ...hyp, visibility };
+      if (hyp.visibility === "Hidden") continue;
+      if (result === context) result = context.slice();
+      result[index] = { ...hyp, visibility: "Hidden" };
       continue;
     }
     if (hyp.kind === "Fresh" && hyp.domain && isDomainMatch(current, hyp.domain)) {
       isFound = true;
-      result[index] = { ...hyp, domainVisibility: visibility };
+      if (hyp.domainVisibility === "Hidden") continue;
+      if (result === context) result = context.slice();
+      result[index] = { ...hyp, domainVisibility: "Hidden" };
     }
   }
   if (!isFound) {
@@ -154,6 +159,19 @@ export const setExpression = (
     throw new TlaProofError(message, { failure: "proof.Gen.set_expr" });
   }
   return result;
+};
+
+export const hideStep = (context: Hyp[], usable: Usable, onWarning: Warn) =>
+  usable.facts.reduceRight(
+    (current, fact) => hideExpression(current, fact, onWarning),
+    setDefinitions(context, usable.defs, "Hidden"),
+  );
+
+export const hideModule = (context: Hyp[], usable: Usable, onWarning: Warn) => {
+  let current = setDefinitions(context, usable.defs, "Hidden");
+  // Deviation from tlapm: HIDE adds no hypotheses, so shifting later facts can hide the wrong ones.
+  for (const fact of usable.facts) current = hideExpression(current, fact, onWarning);
+  return current;
 };
 
 export interface LineRange {
@@ -310,21 +328,11 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
         }
         if (usable.facts.length > 0)
           throw new TlaProofError("Proof.Gen.gen_step: USE with facts and definitions");
-        const context = usable.defs.reduce(
-          (current, def) => setDefinition("Visible", current, def),
-          sequent.context,
-        );
+        const context = setDefinitions(sequent.context, usable.defs, "Visible");
         return { sequent: { ...sequent, context }, step, time };
       }
       case "Hide": {
-        const hidden = step.usable.defs.reduce(
-          (current, def) => setDefinition("Hidden", current, def),
-          sequent.context,
-        );
-        const context = step.usable.facts.reduceRight(
-          (current, fact) => setExpression(onWarning, "Hidden", fact, current),
-          hidden,
-        );
+        const context = hideStep(sequent.context, step.usable, onWarning);
         return { sequent: { ...sequent, context }, step, time };
       }
       case "Define":
@@ -364,7 +372,6 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
 
   const mutateOne = (
     context: Hyp[],
-    mode: "Use" | "Hide",
     usable: Usable,
     location: Locus | undefined,
     obligations: Obligation[],
@@ -372,9 +379,7 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
     const step: StepNumber = { kind: "Unnamed", level: 0, id: 0 };
     const generated = generateStep(
       { context, active: { ...AT_NOWHERE, location } },
-      mode === "Use"
-        ? { kind: "Use", usable, isOnly: false, location, step, useLocation: location }
-        : { kind: "Hide", usable, location, step },
+      { kind: "Use", usable, isOnly: false, location, step, useLocation: location },
       "Always",
       undefined,
     );
@@ -389,15 +394,14 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
     location: Locus | undefined,
     obligations: Obligation[],
   ): Hyp[] => {
+    if (mode === "Hide") return hideModule(context, usable, onWarning);
     let current =
       usable.defs.length === 0
         ? context
-        : mutateOne(context, mode, { defs: usable.defs, facts: [] }, location, obligations);
+        : mutateOne(context, { defs: usable.defs, facts: [] }, location, obligations);
     for (let index = 0; index < usable.facts.length; index++) {
-      const fact = usable.facts[index];
-      // Deviation from tlapm: HIDE adds no hypotheses, so shifting later facts can hide the wrong ones.
-      const facts = [mode === "Use" ? shiftExpr(index, fact) : fact];
-      current = mutateOne(current, mode, { defs: [], facts }, location, obligations);
+      const facts = [shiftExpr(index, usable.facts[index])];
+      current = mutateOne(current, { defs: [], facts }, location, obligations);
     }
     return current;
   };

@@ -33,7 +33,7 @@ import {
   type ModuleUnit,
   type Mule,
 } from "./module";
-import { setDefinition, setExpression } from "./generate";
+import { hideModule } from "./generate";
 import { getUnique, type Counter, type Proof } from "./proof";
 import type { createSimplifier } from "./simplify";
 import {
@@ -521,11 +521,9 @@ export const normalize = (
         const usable = pipeline.anonymizer.usable(current, unit.usable);
         emit({ ...unit, usable });
         if (unit.mode === "Hide" && module.isImportant) {
-          let context = getScopeHyps(current);
-          for (const def of usable.defs) context = setDefinition("Hidden", context, def);
-          for (const fact of usable.facts)
-            context = setExpression(pipeline.onWarning, "Hidden", fact, context);
-          current = adjoinAll(undefined, context);
+          const context = getScopeHyps(current);
+          const hidden = hideModule(context, usable, pipeline.onWarning);
+          if (hidden !== context) current = adjoinAll(undefined, hidden);
         }
         continue;
       }

@@ -12,13 +12,7 @@ import {
   type Scope,
   type Warn,
 } from "./expression";
-import {
-  getAssertionFact,
-  getDefineHyp,
-  getStepDefinition,
-  setDefinition,
-  setExpression,
-} from "./generate";
+import { getAssertionFact, getDefineHyp, getStepDefinition, hideStep } from "./generate";
 import { getContextLevel, getExprLevel, getLevelInfo } from "./levels";
 import type { Proof, Step } from "./proof";
 
@@ -132,17 +126,9 @@ const visitTheorem = (context: Hyp[], proof: Proof, onWarning: Warn, isChecking:
         }
         return step;
       }
-      case "Hide": {
-        const hidden = step.usable.defs.reduce(
-          (current, def) => setDefinition("Hidden", current, def),
-          state.context,
-        );
-        state.context = step.usable.facts.reduceRight(
-          (current, fact) => setExpression(onWarning, "Hidden", fact, current),
-          hidden,
-        );
+      case "Hide":
+        state.context = hideStep(state.context, step.usable, onWarning);
         return step;
-      }
       case "Assert": {
         const levels = getLevels(state.context, step);
         const definition = getStepDefinition(step, AT_NOWHERE, "Always");
