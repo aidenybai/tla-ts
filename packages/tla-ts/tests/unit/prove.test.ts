@@ -54,6 +54,15 @@ describe("prove follows tlapm's default method", () => {
     });
   });
 
+  it("rejects a false membership claim whose left operand is a nonfix equality", async () => {
+    const result = await prove({
+      source: String.raw`---- MODULE Nonfix ----
+THEOREM =(FALSE, FALSE) \in {} OBVIOUS
+====`,
+    });
+    expect(result.obligations.map((obligation) => obligation.status)).toEqual(["failed"]);
+  });
+
   it("rejects a cited fact that changes the second CASE arm of an assumption", async () => {
     const result = await prove({
       source: `---- MODULE CaseArms ----

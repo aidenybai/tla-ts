@@ -39,7 +39,6 @@ import {
   type TuplyBound,
 } from "./tuples";
 import { lookupOperator, type Fixity } from "./operators";
-import { regroup } from "./regroup";
 import {
   getUnique,
   type Counter,
@@ -302,10 +301,6 @@ export const createModuleConverter = (
       case "Identifier":
         return convertName(expression.name, [], location);
       case "Apply": {
-        if (expression.args.length === 2) {
-          const regrouped = regroup(expression);
-          if (regrouped !== expression) return recurse(regrouped);
-        }
         const args = expression.args.map(recurse);
         const operator = lookupOperator(expression.operator);
         if (operator.fixity !== "Nonfix") {

@@ -8,6 +8,20 @@ const getTexts = (body: string) =>
   )[0].obligations.map((obligation) => obligation.text);
 
 describe("proof obligations match tlapm", () => {
+  it("keeps the grouping of nonfix applications and prefix operators", () => {
+    expect(
+      getTexts(String.raw`THEOREM +(1, 2) * 3 = 9 OBVIOUS
+THEOREM =(FALSE, FALSE) \in {} OBVIOUS
+THEOREM SUBSET {0} \ {0} = {} OBVIOUS
+THEOREM (SUBSET {0}) \ {0} = {} OBVIOUS`),
+    ).toEqual([
+      "(1 + 2) * 3 = 9\n",
+      "(FALSE = FALSE) \\in {}\n",
+      "SUBSET ({0} \\ {0}) = {}\n",
+      "(SUBSET {0}) \\ {0} = {}\n",
+    ]);
+  });
+
   it.each(["! = 1", "!.a = 0, ! = 1", "!.[1] = 0"])(
     "requires a nonempty EXCEPT path in %s",
     (update) => {
