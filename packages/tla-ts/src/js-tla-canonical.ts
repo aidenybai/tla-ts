@@ -997,7 +997,8 @@ const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
   } else if (objectClass === "cell" && getDomain(slots).join() === "value") {
     fieldRefs(slots, FIELDS.value, realm, refs, path, maybeRef);
   } else if (objectClass === "cell" && COMBINATOR_CELL_DOMAINS.has(getDomain(slots).join())) {
-    if (hasField(slots, FIELDS.values)) fieldRefs(slots, FIELDS.values, realm, refs, path, valueRefs);
+    if (hasField(slots, FIELDS.values))
+      fieldRefs(slots, FIELDS.values, realm, refs, path, valueRefs);
   } else if (objectClass === "weakMap" || objectClass === "weakSet" || objectClass === "weakRef") {
   } else if (
     objectClass === "finalizationRegistry" &&
