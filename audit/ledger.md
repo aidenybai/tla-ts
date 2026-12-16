@@ -1,0 +1,68 @@
+# Vulnerability discovery ledger — 2026-12-16
+
+Goal: a novel, unpatched, internet-scale JS/Node/React/Next.js defect. Every row carries a
+command that reproduces it against a real server or the real library. Nothing enters without
+verbatim output.
+
+Lab: `next@16.5.2` (latest stable) and `next@16.6.0-canary.21` (latest canary), `react@19.2.0`,
+`cookie@0.7.2`, Node v26.15.0. Real `next build && next start`; requests sent as raw bytes over
+`node:net` so no client normalizes them first. Rebuild with `audit/lab.sh`.
+
+## Published
+
+**`packages/website/bugs/react-flight-order.md`** — *React decodes a reordered multipart reply
+into a different value.* `decodeReplyFromBusboy` resolves the root chunk as its field arrives, so
+a `FormData` argument only contains the `_1_*` parts that came before it. `decodeReply(FormData)`
+returns `[["a","b"]]` for the same parts that `decodeReplyFromBusboy` decodes to `[]`. `next start`
+uses the streaming entry point (`dist/server/app-render/action-handler.js:730`) and answers `200`
+with no log, so an action that reads a field gets its default. Evidence:
+`audit/repro/flight-order.txt`, `lane-actions/repro-1.sh`. Status: **open upstream**, fail-silent.
+
+**`packages/website/bugs/node-dual-framing.md`** — *Node.js sends `Content-Length` and
+`Transfer-Encoding` in the same message.* `_storeHeader` (`lib/internal/http/outgoing.js:683`)
+writes both framing headers whenever the app set both, keeps the socket alive, and never
+reconciles the body with the declared length. `node:http`'s own parser rejects the pair
+(`HPE_INVALID_TRANSFER_ENCODING`), `undici` refuses the response
+(`UND_ERR_RES_CONTENT_LENGTH_MISMATCH`), and a `Content-Length` reader stops mid-chunk, so the
+leftover bytes become the head of the next message. Reproduced end to end on Node v26.15.0 with
+no flags: `audit/repro/node-framing.txt`. Status: **open upstream**, `MUST NOT` sender rule.
+
+**`packages/website/bugs/nextjs-cookie-prototype.md`** — *A cookie named after an `Object.prototype`
+member reads as present in every request.* `matchHas` reads `cookies[key]` out of a plain object
+literal, so a presence condition keyed on `constructor` is satisfied by a request carrying no
+`Cookie` header, and a value condition on the same name throws a `TypeError` (500) on every
+request, even the one that sends the cookie. Reproduced on 16.5.2 and present in canary.21.
+Evidence: `audit/repro/cookie-prototype.txt`. Status: **open upstream**, security (fail-open),
+small blast radius.
+
+## Re-verified, already published
+
+**A duplicated cookie name skips a cookie-conditioned Proxy matcher.** Still open on 16.5.2 and
+canary.21 — `matchHas` is byte-identical between them. The matcher reads the first copy of
+`auth` and `cookies()` reads the last, so `Cookie: auth=0; auth=1` renders the page while the
+gate never runs. Evidence: `audit/repro/cookie-duplicate.txt` (`cookie.1. proxy.absent.`).
+Already published as `nextjs-cookie-matcher`; re-verified today, so it is a live vulnerability,
+not history.
+
+## Ruled out — do not re-report
+
+| Candidate | Why it is not a bug | Evidence |
+|---|---|---|
+| Path-normalization bypass of the Proxy (`//admin`, `/./admin`, `/%2e/admin`, `/x/../admin`, `/admin/..`, `/admin%2F`, `/admin%00`, case variants, `.json`/`.rsc`/segment forms) | The matcher and the router read the same WHATWG-normalized `nextUrl.pathname`; `.rsc` is stripped before the matcher sees it. 100+ variants, 0 disagreements. | `audit/path.sh` → `0 disagreements` |
+| `x-middleware-subrequest` recursion skip (CVE-2025-29927 shape) | The header is gone in 16.5.2; nothing reads it. | `grep -r middleware-subrequest dist/` → empty |
+| SVG through `/_next/image` loses its sandbox CSP | `setResponseHeaders` sets `Content-Security-Policy` unconditionally, before the body on every path (miss, hit, 304). | `dist/server/image-optimizer.js:933` |
+| `/_next/image` SSRF to private IPs | `isPrivateIp` rejects every non-`unicast` ipaddr.js range (`0.0.0.0`, CGNAT `100.64/10`, NAT64 `64:ff9b::`, 6to4, IPv4-mapped); the DNS answer is pinned, so rebinding cannot win; re-checked on each redirect hop. | `dist/server/is-private-ip.js`, `image-optimizer.js` `fetchExternalImage` |
+| Image optimizer redirect skipping `remotePatterns` | Real, but already published (`nextjs-image-redirect`); the private-IP check still runs on the new hop, so only public hosts leak. | that bug page |
+| Client-supplied `x-forwarded-host` | No effect on `request.url` or `nextUrl.host`: with `Host: 127.0.0.1:3200` the proxy still sees `localhost:3200` while `request.headers.get('host')` sees the real header. The header is passed through to the app, nothing more. | `audit/repro/x-forwarded.txt` |
+| Client-supplied `x-forwarded-proto` | Real and measured: it rewrites `request.url` and `nextUrl.protocol` (`http` → `https`), so a redirect built from `request.url` gets the client's scheme. It can only upgrade, which is the safe direction, so no page. | `audit/repro/x-forwarded.txt` |
+| Flight prototype pollution via `__proto__`/`constructor` keys, deep nesting, `$@` cycles, bad `Next-Action` ids, `decodeAction` fields | Each tested to a graceful result (no pollution; deep nesting only at 10k) | lane report, `lane-actions/` |
+| Cross-user RSC payload reuse through the `_rsc` cache-busting parameter | A page that reads `cookies()` answers `Cache-Control: private, no-cache, no-store` and `Vary: rsc, next-router-state-tree, ...`; two users get their own payload on the same `_rsc` URL. | `GET /who?_rsc` with `u=alice` / `u=bob` |
+| The Proxy is skipped for some HTTP methods | GET, HEAD, OPTIONS, POST and PUT all run it (the gated route sees `x-proxy-method` for each). | `curl -X {GET,HEAD,OPTIONS,POST,PUT}` |
+| Client-supplied `x-middleware-override-headers` | Ignored as an instruction. A client that sends `x-middleware-override-headers: x-user` with `x-user: fake` still reads the header the Proxy set (`real-user`), so the client cannot delete or replace a header the Proxy injected. | `/override` probe, 5 variants |
+| Duplicate `Host` header | Real `MUST`-reject violation: Node keeps the first and answers 200, where `h11` rejects. Framing stays intact, so it is a routing divergence (cache key, reset-link host), not a desync. Worth one line, not a page. | `lane-node/repro-3.mjs` |
+| Node request parsing (`TE: chunked` + `CL`, repeated/differing `CL`, `CL: 5, 5`, bad chunk sizes, bare LF, obs-fold, NUL in a value, space before colon) | Every one fails closed with `400` / `HPE_*`; 71-case corpus against llhttp 9.5 and h11 found no case where Node accepts a message another implementation frames differently. No request smuggling on the default ingest path. | `lane-node/compare.py` |
+
+## Open lanes
+
+- Live normalization probe on nextjs.org through ARTEX (task 2): still running, no findings so far. The local `audit/path.sh` corpus already covers the same ground with 0 disagreements.
+- Not probed: the image optimizer under real load (memory and cache keys are covered by existing pages), and RSC prefetch caching with a CDN in front.

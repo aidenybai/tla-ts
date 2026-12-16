@@ -1,0 +1,10 @@
+$ curl -s http://127.0.0.1:3200/admin/auth    # has: [{type:"cookie",key:"constructor"}], no Cookie header sent
+AUTH page cookie=
+AUTH page cookie=\",\"none\",\" proxy=\",\"yes\"]}]\nf:[[\"$\",\"meta\",\"0\",{\"charSet\":\"utf-8\"}],[\"$\",\"meta\",\"1\",{\"name\":\"viewport\",\"content\":\"width=device-width, initial-scale=1\"}]]\nc:null\n12:[]\n"])
+
+$ curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3200/api/secret   # has: [{type:"cookie",key:"toString",value:"1"}], no Cookie header
+500
+$ curl ... -H "Cookie: toString=1" http://127.0.0.1:3200/api/secret
+500
+$ node -e "const {parse}=require(\"cookie\"); ..."   # cookie@0.7.2
+keys [] read [object Object]
