@@ -5180,7 +5180,7 @@ export const run = (n: number) => {
   const time = DateTime.utc(2024, 1, n, 12);
   return Interval.fromDateTimes(time, time).count("days");
 };`,
-    controls: `export const controls = () => [Interval.after(DateTime.utc(2024, 1, 1), {days: 1}).count('days'), Interval.after(DateTime.utc(2024, 1, 1, 12), {hours: 14}).count('days'), Interval.invalid('missing').count('days')];`,
+    controls: `export const controls = () => [Interval.after(DateTime.utc(2024, 1, 1), {days: 1}).count('days'), Interval.after(DateTime.utc(2024, 1, 1, 12), {hours: 14}).count('days'), Interval.invalid('missing').count('days'), Interval.prototype.lastDateTime];`,
     action: "CountIncludedDates",
     expected: "0",
     samples: [
@@ -5202,7 +5202,7 @@ export const run = (n: number) => {
     */
    get lastDateTime() {
 -    return this.isValid ? (this.e ? this.e.minus(1) : null) : null;
-+    return this.isValid && !this.isEmpty() ? this.e.minus(1) : null;
++    return this.isValid && this.e && !this.isEmpty() ? this.e.minus(1) : null;
    }
 \x20
    /**

@@ -9853,7 +9853,7 @@ export const run = (n: number) => {
   for (let i = 0; i < n; i++) graph.setEdge("hub", String(i));
   return graph.nodeEdges("hub", String(n - 1));
 };`,
-    controls: `export const controls = () => { const g = new Graph().setEdge('a', 'b').setEdge('b', 'a').setEdge('a', 'a'); const u = new Graph({ directed: false }).setEdge('b', 'a'); return [g.nodeEdges('a', 'b'), g.nodeEdges('a', 'a'), g.nodeEdges('a'), u.nodeEdges('b', 'a'), g.nodeEdges('d', 'e')]; };`,
+    controls: `export const controls = () => { const g = new Graph().setEdge('a', 'b').setEdge('b', 'a').setEdge('a', 'a'); const u = new Graph({ directed: false }).setEdge('b', 'a').setEdge('b', ''); return [g.nodeEdges('a', 'b'), g.nodeEdges('a', 'a'), g.nodeEdges('a'), u.nodeEdges('b', 'a'), u.nodeEdges('b', ''), Reflect.apply(u.outEdges, u, ['b', null]), g.nodeEdges('d', 'e')]; };`,
     probes: [["return edges.filter((edge) => {", "return edges.filter((edge) => { tallyWork(0); "]],
     action: "FindAdjacentEdge",
     setup: ["0", "0"],
@@ -9884,7 +9884,7 @@ export const run = (n: number) => {
       */
      nodeEdges(v: string, w?: string): Edge[] | undefined {
          if (v in this._nodes) {
-+            if (w !== undefined && !this._isMultigraph) {
++            if (typeof v === "string" && typeof w === "string" && !this._isMultigraph) {
 +                const incoming = this._in[v]?.[edgeArgsToId(this._isDirected, w, v)];
 +                const outgoing = this._out[v]?.[edgeArgsToId(this._isDirected, v, w)];
 +                const pair: Edge[] = [];
