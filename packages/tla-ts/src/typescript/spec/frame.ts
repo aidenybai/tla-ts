@@ -9,13 +9,15 @@ import { formatString } from "../../printer";
 import {
   type FunctionNode,
   getCommonJsExports,
-  getCommonJsFunctions,
+  type CommonJsFunction,
   getAnyFunction,
   getBoundNames,
   hasExports,
+  hasModifier,
   isCast,
   isObjectType,
   isPlain,
+  isScript,
   isTypeReference,
   skipCasts,
 } from "../context";
@@ -38,16 +40,23 @@ export interface ExportCounts {
   calledOnLiterals: number;
 }
 
-interface CountedModel {
+export interface JsTlaScript {
+  isScript: true;
+  notes: string[];
   exportCounts: ExportCounts | undefined;
 }
 
-export const getExportCounts = (sourceFile: ts.SourceFile, model: CountedModel | undefined) =>
-  model === undefined
-    ? hasExports(sourceFile)
+export const getScriptEntry = (sourceFile: ts.SourceFile): JsTlaScript | undefined => {
+  const commonJs = getCommonJsExports(sourceFile);
+  if (!isScript(sourceFile, commonJs)) return undefined;
+  return {
+    isScript: true,
+    notes: [],
+    exportCounts: hasExports(sourceFile, commonJs)
       ? { called: 0, functions: 0, calledOnLiterals: 0 }
-      : undefined
-    : model.exportCounts;
+      : undefined,
+  };
+};
 
 export const SKIPPED_EXPORT = "tla-ts calls no ";
 
@@ -669,13 +678,7 @@ const getCollectionType = (type: ts.Type) => {
   const base =
     declaration !== undefined &&
     ts.isClassLike(declaration) &&
-    declaration.members.every(
-      (member) =>
-        ts.canHaveModifiers(member) &&
-        (ts.getModifiers(member) ?? []).some(
-          (modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword,
-        ),
-    )
+    declaration.members.every((member) => hasModifier(member, ts.SyntaxKind.StaticKeyword))
       ? type.getBaseTypes()?.at(0)
       : undefined;
   return base !== undefined && ["Set", "Map"].includes(getTypeName(base)) ? base : type;
@@ -976,7 +979,8 @@ export const frameModel = (
     return ts.forEachChild(node, (child) => readsState(child, visited) || undefined) ?? false;
   };
   const helpers = declarations.filter((declared) => !isLet(declared));
-  const commonJsLocals = new Set(getCommonJsExports(sourceFile).values());
+  const commonJs = getCommonJsExports(sourceFile);
+  const commonJsLocals = new Set(commonJs.locals.values());
   const listed = new Set([
     ...declarations.flatMap((declared) => {
       const symbol = getSymbol(declared.identifier);
@@ -1035,10 +1039,8 @@ export const frameModel = (
         : `its signature ${shown}, which takes the most parameters, and which dual dispatches to by its predicate`;
     return { value, note, isArityDispatched: arity !== undefined };
   };
-  const getPropertyExport = (
-    exported: ReturnType<typeof getCommonJsFunctions>[number],
-  ): Exported => ({
-    name: exported.name,
+  const getPropertyExport = (exported: CommonJsFunction): Exported => ({
+    name: exported.identifier.text,
     declaration: exported.node,
     identifier: exported.identifier,
     node: exported.node,
@@ -1170,7 +1172,7 @@ export const frameModel = (
   const exported = [
     ...boundExported,
     ...reexported,
-    ...getCommonJsFunctions(sourceFile).map(getPropertyExport),
+    ...Array.from(commonJs.functions.values(), getPropertyExport),
   ];
   const boundDeclarations = new Set(boundExported.map((definition) => definition.declaration));
   const unplainExported = helpers.flatMap((declared) => {
@@ -1854,12 +1856,7 @@ export const frameModel = (
     )[0];
     const isIn = (position: number) => {
       const parameter = declared?.[position];
-      return (
-        parameter !== undefined &&
-        (ts.getModifiers(parameter) ?? []).some(
-          (modifier) => modifier.kind === ts.SyntaxKind.InKeyword,
-        )
-      );
+      return parameter !== undefined && hasModifier(parameter, ts.SyntaxKind.InKeyword);
     };
     return given.reduce<Map<ts.Type, ts.Type> | undefined>((instantiation, argument, position) => {
       if (instantiation === undefined) return undefined;
@@ -3904,7 +3901,7 @@ export const frameModel = (
   }
   return {
     isScript: called.length === 0,
-    exportCounts: hasExports(sourceFile)
+    exportCounts: hasExports(sourceFile, commonJs)
       ? {
           called: called.length,
           functions: exported.length + unplainExported.length,

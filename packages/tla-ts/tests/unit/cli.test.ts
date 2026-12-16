@@ -1501,6 +1501,35 @@ describe("the CLI reports results like TLC", () => {
     expect(new Set(banners.map((banner) => banner[2])).size).toBe(5);
   });
 
+  it.each(["UnfingerprintedConstraint", "UnfingerprintedImpliedAction"])(
+    "prints TLC 1.7.4 coverage headings for %s",
+    (name) => {
+      const result = cli.runCliWith("cli-output", [
+        "-Dtla-ts.tlc=1.7.4",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "0",
+        "-fp",
+        "0",
+        "-coverage",
+        "1",
+        name,
+      ]);
+      const lines = getSteadyLines(result.stdout);
+      expect(lines).toContain("The coverage statistics at _");
+      expect(
+        lines
+          .filter((line) => line.startsWith("<"))
+          .map((line) => line.slice(0, line.indexOf(">") + 1)),
+      ).toEqual([
+        `<Init line 5, col 1 to line 5, col 4 of module ${name}>`,
+        `<Next line 6, col 1 to line 6, col 4 of module ${name}>`,
+      ]);
+    },
+  );
+
   it("reports the coverage of a simulation, again with its last progress, and of a depth-first search", () => {
     const getCoverage = (args: string[]) => {
       const lines = getSteadyLines(cli.runCliWith("cli-output", [...args, "Coverage"]).stdout);

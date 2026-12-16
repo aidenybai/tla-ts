@@ -7,10 +7,12 @@ import { getLineMarks } from "../../../website/src/lib/line-marks";
 import { fillRoot } from "../../../website/src/lib/page-html";
 import {
   getExploredSearch,
+  getSearch,
   getTraceSearch,
   type Search,
   type SearchState,
 } from "../../../website/src/lib/search";
+import { getSearchChart } from "../../../website/src/lib/search-chart";
 import { getSectionId } from "../../../website/src/lib/section-id";
 import { getChartLayout } from "../../../website/src/lib/statechart-layout";
 import { fileSystem } from "../../src/file-system";
@@ -60,6 +62,23 @@ const search = gen
 it("gives npm studies and featured bugs distinct URLs", () => {
   const featured = fileSystem.readdirSync(new URL("../../../website/bugs/", import.meta.url));
   expect([...NPM_BUGS.keys()].filter((slug) => featured.includes(`${slug}.md`))).toEqual([]);
+});
+
+it("keeps the five published fuzz examples replayable at their original URLs", () => {
+  for (const slug of [
+    "klona-holes",
+    "lodash-holes",
+    "dequal-constructor",
+    "underscore-constructor",
+    "fast-equals-constructor",
+  ]) {
+    const log = NPM_BUGS.get(slug)?.body.split("```text\n")[1].split("\n```")[0];
+    const replay = getBugReplay(slug, log ?? "");
+    expect(replay.trace).toEqual([
+      { call: undefined, variables: ["tested = FALSE", "safe = TRUE"] },
+      { call: "check", variables: ["tested = TRUE", "safe = FALSE"] },
+    ]);
+  }
 });
 
 it("shows the same currency.js counterexample in TLA+ and the statechart", async () => {
@@ -221,7 +240,101 @@ describe("property: line marks", () => {
   );
 });
 
+describe("the website reads TLC state graphs", () => {
+  const readGraph = (name: string) =>
+    fileSystem.readFileSync(
+      new URL(`../fixtures/state-graph/${name}.dot`, import.meta.url),
+      "utf8",
+    );
+
+  it("keeps only the first occurrence of each call on a repeated edge", () => {
+    const graph = getSearch(readGraph("FailedInvariant"), "x = 3", () => undefined);
+    expect(graph.checkedStates.map((state) => state.call)).toEqual([undefined, "A", "B", "B"]);
+    expect(graph.edges.map((edge) => edge.calls)).toEqual([["A"], ["B"], ["A"], ["B"]]);
+    expect(graph.states.map((state) => state.text)).toEqual(["x = 0", "x = 1", "x = 3"]);
+  });
+
+  it("lists the first path to the WaterJugs violation in discovery order", () => {
+    const graph = getSearch(readGraph("WaterJugs"), "large = 4, small = 3", () => undefined);
+    expect(graph.checkedStates).toHaveLength(14);
+    expect(graph.edges).toHaveLength(42);
+    expect(graph.listedStates).toBe(graph.states);
+    expect(graph.states.map((state) => state.text)).toEqual([
+      "large = 0, small = 0",
+      "large = 5, small = 0",
+      "large = 2, small = 3",
+      "large = 2, small = 0",
+      "large = 0, small = 2",
+      "large = 5, small = 2",
+      "large = 4, small = 3",
+    ]);
+    expect(graph.states.at(-1)).toBe(graph.checkedStates.at(-1));
+  });
+
+  it("keeps both Mutex roots and the rails for unfinished sibling branches", () => {
+    const graph = getSearch(readGraph("Mutex"), undefined, () => undefined);
+    expect(graph.states.map((state) => state.call)).toEqual([
+      undefined,
+      undefined,
+      "Request(0)",
+      "Request(1)",
+    ]);
+    expect(graph.states[2].variables[0].value).toBe('(0 :> "waiting" @@ 1 :> "idle")');
+    const rows = getGraphRows(graph).rows;
+    expect(rows.map((row) => graph.checkedStates.indexOf(row.state))).toEqual([
+      0, 2, 4, 8, 5, 3, 6, 9, 7, 1,
+    ]);
+    expect(rows[3].rails).toEqual([0, 1]);
+    expect(rows[4].rails).toEqual([0]);
+    expect(rows[5].rails).toEqual([]);
+    expect(getExploredSearch(graph).edges).toHaveLength(8);
+  });
+
+  it("matches Mutex cards to their states and transitions after arranging the rows", () => {
+    const graph = getSearch(readGraph("Mutex"), undefined, () => undefined);
+    const chart = getSearchChart(graph, undefined);
+    expect(chart.layout.cells.map((cell) => cell.id)).toEqual(
+      graph.listedStates.map((state) => state.id),
+    );
+    expect(
+      chart.layout.links.map((link) => [
+        chart.states[link.isUp ? link.toIndex : link.fromIndex].id,
+        chart.states[link.isUp ? link.fromIndex : link.toIndex].id,
+      ]),
+    ).toEqual(graph.edges.map((edge) => [edge.fromId, edge.toId]));
+  });
+});
+
 describe("property: search", () => {
+  it("uses the earliest visible source only when a state has no recorded parent", () => {
+    const states = [
+      createState(0, undefined),
+      createState(1, undefined),
+      createState(2, undefined),
+      createState(3, 4),
+    ];
+    const graph = {
+      states,
+      listedStates: states,
+      checkedStates: [...states, createState(4, undefined)],
+      edges: [
+        { fromId: "1", toId: "2", calls: ["later"] },
+        { fromId: "0", toId: "2", calls: ["first"] },
+        { fromId: "2", toId: "0", calls: ["back"] },
+        { fromId: "0", toId: "3", calls: ["other"] },
+        { fromId: "4", toId: "3", calls: ["a"] },
+        { fromId: "4", toId: "3", calls: ["b"] },
+      ],
+    };
+    expect(getGraphRows(graph).rows.map((row) => [row.state.id, row.link])).toEqual([
+      ["0", "root"],
+      ["2", "chain"],
+      ["1", "root"],
+      ["3", "root"],
+    ]);
+    expect(getExploredSearch(graph).edges).toEqual([graph.edges[4], graph.edges[5]]);
+  });
+
   testProperty(
     "lists every state of a search once in the graph rows",
     property(search, (drawn) => {
@@ -268,6 +381,30 @@ describe("property: search", () => {
 });
 
 describe("property: statechart layout", () => {
+  it("places a lone visible failure even when the rest of a cycle is hidden", () => {
+    const layout = getChartLayout(
+      [{ id: "0", label: "x = 0", color: undefined, hasIcon: true, isStart: false }],
+      [
+        ...Array.from({ length: 10 }, (_value, index) => ({
+          fromId: String(index),
+          toId: String(index + 1),
+          label: "next",
+          isOnBugPath: false,
+        })),
+        ...["0", "1", "2", "3"].map((toId) => ({
+          fromId: "10",
+          toId,
+          label: "reset",
+          isOnBugPath: false,
+        })),
+      ],
+      {},
+      undefined,
+    );
+    expect(layout.cells.map((cell) => cell.id)).toEqual(["0"]);
+    expect(layout.links).toEqual([]);
+  });
+
   testProperty(
     "places every state once, inside the chart, without overlap",
     property(search, (drawn) => {

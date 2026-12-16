@@ -1,4 +1,5 @@
 import type { Definition, Expression, OperatorDefinition } from "./ast";
+import type { PreparedModule } from "./tlc/order";
 
 export interface LazyBodies {
   build: (tree: number) => Expression;
@@ -62,6 +63,14 @@ export const createLazyShell = (
   });
 
 const isLazyShell = (definition: Definition): definition is LazyShell => "lazyTree" in definition;
+
+export const getDeferredBodyCheck = (modules: readonly PreparedModule[]) => {
+  const definitions = new Set<object>();
+  for (const prepared of modules) {
+    for (const definition of prepared.module.definitions) definitions.add(definition);
+  }
+  return (holder: object, key: string) => key === "body" && definitions.has(holder);
+};
 
 export const getBuiltBody = (definition: Definition) =>
   isLazyShell(definition) && definition.lazyBody === undefined ? undefined : definition.body;

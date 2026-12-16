@@ -2,6 +2,8 @@ import { getBuiltBody } from "./lazy-body";
 import {
   forEachChild,
   getChildren,
+  getRecursiveDeclarations,
+  hasSameSetAsPrevious,
   someChild,
   isLocallyResolved,
   type ApplyExpression,
@@ -499,9 +501,7 @@ const getSelectors = (reference: Reference): Selector[] =>
       : getNameSelectors(reference.operator, reference.args, reference.argumentCounts);
 
 export const getBoundSets = (bounds: Bound[]) =>
-  bounds
-    .filter((bound, index) => index === 0 || bounds[index - 1].set !== bound.set)
-    .map((bound) => bound.set);
+  bounds.filter((_bound, index) => !hasSameSetAsPrevious(bounds, index)).map((bound) => bound.set);
 
 export const getBinder = (
   expression: Expression,
@@ -3375,9 +3375,7 @@ export const resolveModule = (
     recursive.add(binding);
   }
   const nestedDefinitions = unit.nestedRecursion.flatMap((item) => item.definitions);
-  const recursiveDeclarations = module.units.flatMap((item) =>
-    item.kind === "Recursive" ? item.declarations : [],
-  );
+  const recursiveDeclarations = getRecursiveDeclarations(module);
   const recursiveDefinitions = getRecursiveDefinitions(
     module,
     [

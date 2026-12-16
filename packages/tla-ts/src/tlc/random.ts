@@ -1,4 +1,4 @@
-import { toEnumeratedSet } from "../builtins";
+import { getSetArgumentElements } from "../builtins";
 import { TlaEvaluationError } from "../errors";
 import { prettyPrint } from "../pretty-print";
 import type { TlcVersion } from "./version";
@@ -10,11 +10,13 @@ import {
   getFunctionDomain,
   getIntervalSize,
   type IntervalValue,
+  isCartesianProduct,
   isEmptySet,
   isOverriddenSet,
   isTlcEnumerable,
   markSortedSet,
   MAXIMUM_INTEGER,
+  normalizeShallowly,
   toFiniteSet,
   type Value,
 } from "../values";
@@ -390,25 +392,26 @@ export const createRandomInterval = (
 };
 
 export const getRandomElement = (set: Value, random: JavaRandom): Value => {
-  if (typeof set === "object" && set.kind === "FunctionSet") {
-    // TLC's SetOfFcnsValue#normalize sorts the range even when the domain is empty.
-    markSortedSet(set.range);
-    // TLC builds the chosen function without the interval its domain came from.
-    const domain = [...toEnumeratedSet(set.domain, "RandomElement", "a finite set", set).elements];
-    return createSortedFunction(
-      domain,
-      domain.map(() => getRandomElement(set.range, random)),
-    );
-  }
-  if (typeof set === "object" && set.kind === "RecordSet") {
-    return createRecord(
-      set.names.map((name, index): [string, Value] => [
-        name,
-        getRandomElement(set.sets[index], random),
-      ]),
-    );
-  }
-  if (typeof set === "object" && set.kind === "ProductSet") {
+  if (typeof set === "object" && isCartesianProduct(set)) {
+    normalizeShallowly(set);
+    if (set.kind === "FunctionSet") {
+      // TLC builds the chosen function without the interval its domain came from.
+      const domain = Array.from(
+        getSetArgumentElements(set.domain, "RandomElement", "a finite set", set),
+      );
+      return createSortedFunction(
+        domain,
+        domain.map(() => getRandomElement(set.range, random)),
+      );
+    }
+    if (set.kind === "RecordSet") {
+      return createRecord(
+        set.names.map((name, index): [string, Value] => [
+          name,
+          getRandomElement(set.sets[index], random),
+        ]),
+      );
+    }
     return createTuple(set.factors.map((factor) => getRandomElement(factor, random)));
   }
   if (typeof set === "object" && set.kind === "Interval") {
@@ -421,7 +424,7 @@ export const getRandomElement = (set: Value, random: JavaRandom): Value => {
     }
     return set.low + offset;
   }
-  const elements = toEnumeratedSet(set, "RandomElement", "a finite set").elements;
+  const elements = getSetArgumentElements(set, "RandomElement", "a finite set");
   const index = Math.floor(random.nextDouble() * elements.length);
   if (index >= elements.length) {
     throw new TlaEvaluationError(`Index ${index} out of bounds for length ${elements.length}`);

@@ -164,6 +164,24 @@ describe("check matches TLC", () => {
   );
 
   it.each([
+    [
+      "x' = x /\\ LET S == UNION {s \\in SUBSET (1..2) : 1 \\div (2-Cardinality(s)) >= 0} IN PrintT(({} \\X S) = {})",
+      "success",
+      ["TRUE"],
+    ],
+    ["x' = x /\\ PrintT((UNION {s \\in SUBSET {x} : PrintT(s)}) = Nat)", "error", ["{}", "{0}"]],
+  ])("compares sets without walking the union first in %s", async (next, status, expected) => {
+    const prints: string[] = [];
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe(status);
+    expect(prints).toEqual(expected);
+  });
+
+  it.each([
     ["1.7.4", ["1", "3", "0", "1", "2"], 11],
     ["master", ["0", "1", "2", "3"], 9],
   ] as const)(
@@ -1204,6 +1222,32 @@ IsTwo == x \\in {2, 3}
     ]);
   });
 
+  it("keeps assignments after a disjunction local to each branch", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source: [
+        "---- MODULE M ----",
+        "EXTENDS Naturals, TLC",
+        "VARIABLES x, y, z, w",
+        "Init == x = 0 /\\ y = 0 /\\ z = 0 /\\ w = 0",
+        "Next == /\\ x = 0 /\\ x' = 1",
+        "        /\\ (TLCSet(1, 1) \\/ TLCSet(1, 2))",
+        "        /\\ y' = TLCGet(1) /\\ z' = z",
+        "        /\\ x' > x /\\ UNCHANGED z /\\ w' = y'",
+        "        /\\ PrintT(<<x', y', z', w'>>)",
+        "====",
+      ].join("\n"),
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      onPrint: (text) => prints.push(text),
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "success",
+      3,
+      3,
+    ]);
+    expect(prints).toEqual(["<<1, 1, 0, 1>>", "<<1, 2, 0, 2>>"]);
+  });
+
   it("enters an operator argument whose value was cached under other primed variables, as TLC's LazyValue does", async () => {
     const result = await check({
       source: [
@@ -1643,6 +1687,113 @@ IsTwo == x \\in {2, 3}
     },
   );
 
+  it.each([
+    ["on the interpreter", undefined],
+    ["under coverage", 1],
+  ] as const)(
+    "checks the remaining bindings of Init in TLC order for each complete state %s",
+    async (_mode, coverage) => {
+      const prints: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----
+EXTENDS Naturals, TLC
+VARIABLE x
+Init == \\A i,j \\in (IF PrintT("range") THEN 1..2 ELSE {}) : PrintT(<<i,j>>) /\\ x \\in 1..2
+Next == x' = x
+====`,
+        config: "INIT Init\nNEXT Next",
+        maxSetSize: 1000000,
+        coverage,
+        onPrint: (line) => prints.push(line),
+      });
+      expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+        "success",
+        4,
+        2,
+      ]);
+      expect(prints).toEqual([
+        '"range"',
+        "<<1, 1>>",
+        "<<2, 2>>",
+        "<<1, 2>>",
+        "<<2, 1>>",
+        "<<2, 2>>",
+        "<<1, 2>>",
+        "<<2, 1>>",
+      ]);
+    },
+  );
+
+  it("stops at the first witness of ENABLED before binding a malformed tuple under coverage", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == ENABLED (\\E <<i,j>> \\in {<<1,2>>, <<2,3,4>>} : PrintT(<<i,j>>) /\\ x' = x) /\\ x' = x\n====",
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+      onPrint: (line) => prints.push(line),
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "success",
+      2,
+      1,
+    ]);
+    expect(prints).toEqual(["<<1, 2>>"]);
+  });
+
+  it.each([
+    ["during replay", undefined],
+    ["under coverage", 1],
+  ] as const)(
+    "reports the assertion before binding a malformed tuple %s",
+    async (_mode, coverage) => {
+      const result = await check({
+        source:
+          '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ (\\E <<i,j>> \\in {<<1,2>>, <<2,3,4>>} : PrintT(<<i,j>>) /\\ Assert(FALSE,"body") /\\ x\' = x)\n====',
+        config: "INIT Init\nNEXT Next",
+        coverage,
+      });
+      expect(result.failure).toMatchObject({
+        message:
+          'The first argument of Assert evaluated to FALSE; the second argument was:\n"body"',
+        exitCode: 14,
+      });
+    },
+  );
+
+  it.each([
+    ["during replay", undefined],
+    ["under coverage", 1],
+  ] as const)(
+    "checks every tuple before the first body of an action's \\A %s",
+    async (_mode, coverage) => {
+      const prints: string[] = [];
+      const result = await check({
+        source:
+          '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == \\A <<i,j>> \\in {<<1,2>>, <<2,3,4>>} : PrintT(<<i,j>>) /\\ Assert(FALSE,"body") /\\ x\' = x\n====',
+        config: "INIT Init\nNEXT Next",
+        coverage,
+        onPrint: (line) => prints.push(line),
+      });
+      expect(result.failure?.message).toBe(
+        `${UNEXPECTED_EXCEPTION}Argument mismatch in operator application.line 5, col 14 to line 5, col 14 of module M`,
+      );
+      expect(prints).toEqual([]);
+    },
+  );
+
+  it("charges each draw of a malformed tuple before reporting the mismatch", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == \\A <<i,j>> \\in {<<1,2>>, <<2>>} : PrintT(<<i,j>>) /\\ x' = x\n====",
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+    });
+    expect(formatCoverage(result)?.at(-1)).toContain(
+      "line 5, col 24 to line 5, col 39 of module M: 2:2",
+    );
+  });
+
   it("walks the subsets of a large power set backwards for an action's \\A on the interpreter, in TLC's order", async () => {
     const result = await check({
       source:
@@ -1983,6 +2134,20 @@ Words == {${words}}
       expect([result.generatedStates, result.distinctStates]).toEqual([3, 1]);
     },
   );
+
+  it("merges strings from a JSON reader substituted inside a prepared module", async () => {
+    const text = '---- MODULE Reader ----\nFoo(path) == <<"a">>\nS == Foo("f.json")\n====';
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Json, Reader\nVARIABLE x\nInit == x \\in {S[i] : i \\in DOMAIN S}\nNext == UNCHANGED x\n====",
+      config: "CONSTANT Foo <- JsonDeserialize\nINIT Init\nNEXT Next",
+      preparedModules: [
+        { name: "Reader", text, tokens: [], module: parseModule(text), levels: undefined },
+      ],
+      readFile: createFileReader(new Map([["f.json", '["ā", "ȁ"]']])),
+    });
+    expect([result.generatedStates, result.distinctStates]).toEqual([3, 1]);
+  });
 
   it("computes TLCFP with TLC's fingerprint", async () => {
     const result = await check({
@@ -3163,6 +3328,22 @@ ASSUME TLCFP(a) = -887695703
     expect([result.generatedStates, result.distinctStates, result.depth]).toEqual([22, 16, 4]);
   });
 
+  it.each(["f[1]", "Bound"])(
+    "rechecks unchanged entries when %s shrinks the allowed range",
+    async (limit) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE f\nInit == f = <<2, 2>>\nNext == f' = [f EXCEPT ![1] = 1]\nBound == f[1]\nTypeOK == f \\in [1..2 -> 0..${limit}]\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT TypeOK",
+      });
+      expect(result.violation?.name).toBe("TypeOK");
+      expect(result.violation?.trace.map((step) => formatValue(step.state.f))).toEqual([
+        "<<2, 2>>",
+        "<<1, 2>>",
+      ]);
+      expect([result.generatedStates, result.distinctStates, result.depth]).toEqual([2, 2, 2]);
+    },
+  );
+
   it("labels each step with the action TLC splits the next-state relation into", async () => {
     const getLabels = async (definitions: string, config = "INIT Init\nNEXT Next") => {
       const result = await check({
@@ -3320,6 +3501,30 @@ ASSUME TLCFP(a) = -887695703
     const result = await checkFixture("symmetry", "Symmetry");
     expect(result.status).toBe("success");
     expect([result.generatedStates, result.distinctStates, result.depth]).toEqual([42, 10, 7]);
+  });
+
+  it.each([
+    ["x' = x /\\ PrintT(ToString(Permutations({})))", '"{<<>>}"'],
+    [
+      "x' = x /\\ PrintT(ToString(Permutations({3,1,2,3})))",
+      '"{<<1, 2, 3>>, <<1, 3, 2>>, <<2, 1, 3>>, <<2, 3, 1>>, <<3, 1, 2>>, <<3, 2, 1>>}"',
+    ],
+    ["x' = x /\\ PrintT(Cardinality(Permutations(1..4)))", "24"],
+    [
+      "x' = x /\\ PrintT(CHOOSE p \\in Permutations(1..4) : p[1] = 3 /\\ p[2] = 2)",
+      "<<3, 2, 1, 4>>",
+    ],
+    ["x' = x /\\ LET S == {{}, {Any}} IN PrintT(IsFiniteSet(Permutations(S)))", "TRUE"],
+  ])("keeps the order and evaluation of Permutations in %s", async (next, expected) => {
+    const prints: string[] = [];
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      maxSetSize: 12,
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe("success");
+    expect(prints).toEqual([expected]);
   });
 
   it("reduces a set of records that a permutation partly moves", async () => {
@@ -7225,6 +7430,42 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     ]).toEqual(["invariant-violation", "Positive", ["1"]]);
   });
 
+  it("checks every binding of a quantified invariant under coverage", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 3\nSafe == \\A i \\in 0..2 : [](x <= i)\n====",
+      config: "INIT Init\nNEXT Next\nPROPERTY Safe",
+      coverage: 1,
+    });
+    expect([result.status, result.violation?.trace.map((step) => step.state.x)]).toEqual([
+      "invariant-violation",
+      [0, 1],
+    ]);
+    expect(
+      result.coverage?.relations
+        .filter((relation) => relation.kind === "invariant")
+        .map((relation) => relation.expressions[0].count),
+    ).toEqual([2, 1, 1]);
+  });
+
+  it.each([undefined, 1])(
+    "reports both names of a substituted invariant in order with -continue and coverage %s",
+    async (coverage) => {
+      const names: string[] = [];
+      await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 3\nInv == x > 0\nBad == x = 2\n====",
+        config: "INIT Init\nNEXT Next\nCONSTANT Bad <- Inv\nINVARIANT Inv Bad",
+        isContinued: true,
+        coverage,
+        onProgress: (progress) => {
+          if (progress.kind === "violation") names.push(progress.violation.name);
+        },
+      });
+      expect(names).toEqual(["Inv", "Bad"]);
+    },
+  );
+
   it("counts the coverage of each invariant it checks in an initial state under -continue", async () => {
     const result = await check({
       source:
@@ -10726,6 +10967,43 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it("collapses expressions with the same count and different costs in TLC 1.7.4", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (CHOOSE f \\in [{1,2} -> {x,x+1}] : f[1]=x)[1]\n====",
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+      version: "1.7.4",
+    });
+    expect(formatCoverage(result)?.at(-1)).toEqual([
+      "line 5, col 9 to line 5, col 58 of module M: 1",
+    ]);
+  });
+
+  it.each([
+    ["1.7.4", 8, 42],
+    ["master", 17, 50],
+  ] as const)(
+    "charges each draw from a quantifier bound in TLC %s order",
+    async (version, functionCost, tupleCost) => {
+      const getNext = async (next: string) =>
+        formatCoverage(
+          await check({
+            source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+            config: "INIT Init\nNEXT Next",
+            coverage: 1,
+            version,
+          }),
+        )?.at(-1);
+      expect(await getNext("(\\A f \\in [{1,2} -> {x,x+1}] : f[1] = f[1]) /\\ x' = x")).toContain(
+        `line 5, col 19 to line 5, col 36 of module M: 1:${functionCost}`,
+      );
+      expect(await getNext("(\\A f,g \\in {x,x+1} \\X {0,1} : f=f /\\ g=g) /\\ x' = x")).toContain(
+        `line 5, col 21 to line 5, col 36 of module M: 1:${tupleCost}`,
+      );
+    },
+  );
+
   it.each([
     [
       "\\E over filters that share an element",
@@ -10909,6 +11187,55 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     "charges the domain elements TLC's toFcnRcd draws before %s fails under -coverage",
     async (next, expected) => {
       expect(await getNextCoverageLines(next)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "x' = (((SUBSET (1..8)) \\cup {{}}) = {})",
+      [
+        "line 5, col 9 to line 5, col 47 of module M: 0",
+        "|line 5, col 15 to line 5, col 46 of module M: 2",
+        "||line 5, col 16 to line 5, col 40 of module M: 2",
+        "|||line 5, col 17 to line 5, col 29 of module M: 2",
+        "|||line 5, col 37 to line 5, col 40 of module M: 2:52",
+        "||||line 5, col 38 to line 5, col 39 of module M: 2",
+        "||line 5, col 45 to line 5, col 46 of module M: 2",
+      ],
+    ],
+    [
+      "x' = ((UNION {SUBSET (1..8)}) = {})",
+      [
+        "line 5, col 9 to line 5, col 43 of module M: 0",
+        "|line 5, col 15 to line 5, col 42 of module M: 2",
+        "||line 5, col 16 to line 5, col 36 of module M: 2",
+        "|||line 5, col 22 to line 5, col 36 of module M: 2:28",
+        "||||line 5, col 23 to line 5, col 35 of module M: 2",
+        "||line 5, col 41 to line 5, col 42 of module M: 2",
+      ],
+    ],
+    [
+      "x' = (((SUBSET {0}) \\cup {0}) = {})",
+      [
+        "line 5, col 9 to line 5, col 43 of module M: 0",
+        "|line 5, col 15 to line 5, col 42 of module M: 2",
+        "||line 5, col 16 to line 5, col 36 of module M: 2",
+        "|||line 5, col 17 to line 5, col 26 of module M: 2",
+        "|||line 5, col 34 to line 5, col 36 of module M: 2:22",
+        "||line 5, col 41 to line 5, col 42 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the union draws before %s fails to grow or normalize the set under -maxSetSize",
+    async (next, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\nInv == TRUE\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        maxSetSize: 12,
+        coverage: 1,
+      });
+      expect(result.status).toBe("error");
+      expect(formatCoverage(result)?.at(-1)).toEqual(expected);
     },
   );
 
@@ -12097,12 +12424,512 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
         "||||line 5, col 93 to line 5, col 100 of module M: 2",
       ],
     ],
+    [
+      "a union of a set of subsets",
+      "x' = [j \\in UNION {SUBSET {0}} |-> 0]",
+      [
+        "line 5, col 9 to line 5, col 45 of module M: 2",
+        "|line 5, col 14 to line 5, col 45 of module M: 2:4",
+        "||line 5, col 21 to line 5, col 38 of module M: 2",
+        "|||line 5, col 27 to line 5, col 38 of module M: 2:18",
+        "||||line 5, col 28 to line 5, col 37 of module M: 2",
+      ],
+    ],
+    [
+      "a binary union with a repeated element",
+      "x' = [j \\in (SUBSET {0}) \\cup {{}} |-> 0]",
+      [
+        "line 5, col 9 to line 5, col 49 of module M: 2",
+        "|line 5, col 14 to line 5, col 49 of module M: 2:4",
+        "||line 5, col 21 to line 5, col 42 of module M: 2",
+        "|||line 5, col 22 to line 5, col 31 of module M: 2",
+        "|||line 5, col 39 to line 5, col 42 of module M: 2:28",
+        "||||line 5, col 40 to line 5, col 41 of module M: 2",
+      ],
+    ],
+    [
+      "two parameters over one union",
+      "x' = LET D == UNION {SUBSET {0}} IN [j, k \\in D |-> 0]",
+      [
+        "line 5, col 9 to line 5, col 62 of module M: 2",
+        "|line 5, col 23 to line 5, col 40 of module M: 2",
+        "||line 5, col 29 to line 5, col 40 of module M: 2:32",
+        "|||line 5, col 30 to line 5, col 39 of module M: 2",
+        "|line 5, col 45 to line 5, col 62 of module M: 2:8",
+        "||line 5, col 55 to line 5, col 55 of module M: 2",
+      ],
+    ],
   ])(
     "charges a function's domain as TLC's FcnLambdaValue#toFcnRcd converts it under -coverage, for %s",
     async (_site, next, expected) => {
       expect(await getNextCoverageLines(next)).toEqual(expected);
     },
   );
+
+  it.each([
+    [
+      "x' = Cardinality(UNION {SUBSET (1..31)})",
+      [
+        "line 5, col 9 to line 5, col 48 of module M: 0",
+        "|line 5, col 14 to line 5, col 48 of module M: 2",
+        "||line 5, col 26 to line 5, col 47 of module M: 2",
+        "|||line 5, col 32 to line 5, col 47 of module M: 2:28",
+        "||||line 5, col 33 to line 5, col 46 of module M: 2",
+      ],
+    ],
+    [
+      "x' = Cardinality((SUBSET (1..31)) \\cup {{}})",
+      [
+        "line 5, col 9 to line 5, col 52 of module M: 0",
+        "|line 5, col 14 to line 5, col 52 of module M: 2",
+        "||line 5, col 26 to line 5, col 51 of module M: 2",
+        "|||line 5, col 27 to line 5, col 40 of module M: 2",
+        "|||line 5, col 48 to line 5, col 51 of module M: 2:52",
+        "||||line 5, col 49 to line 5, col 50 of module M: 2",
+      ],
+    ],
+    [
+      "x' = Cardinality({{}} \\cup (SUBSET (1..31)))",
+      [
+        "line 5, col 9 to line 5, col 52 of module M: 0",
+        "|line 5, col 14 to line 5, col 52 of module M: 2",
+        "||line 5, col 26 to line 5, col 51 of module M: 2",
+        "|||line 5, col 26 to line 5, col 29 of module M: 2:52",
+        "||||line 5, col 27 to line 5, col 28 of module M: 2",
+        "|||line 5, col 37 to line 5, col 50 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the union in %s through the rejected insertion without sizing the power set",
+    async (next, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\nInv == TRUE\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        maxSetSize: 12,
+        coverage: 1,
+      });
+      expect(result.failure?.message).toContain(
+        "Attempted to construct a set with too many elements (>12).",
+      );
+      expect(formatCoverage(result)?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    ["x' = x /\\ LET S == {s \\in SUBSET (1..31) : TRUE} IN PrintT((S \\X {}) = {})", "success"],
+    ["x' = x /\\ LET S == {s \\in SUBSET (1..31) : TRUE} IN PrintT((S \\X {x}) # {})", "error"],
+    [
+      "x' = x /\\ LET S == UNION {s \\in SUBSET (1..31) : TRUE} IN PrintT((S \\X {}) = {})",
+      "success",
+    ],
+  ])("charges a filter without sizing the entire power set in %s", async (next, status) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+      maxSetSize: 12,
+    });
+    expect(result.status).toBe(status);
+    if (status === "error")
+      expect(result.failure?.message).toContain(
+        "Attempted to construct a set with too many elements (>12).",
+      );
+  });
+
+  it.each([
+    ["1.7.4", ["{}", "{0}", "101", "{}", "{0}", "TRUE"]],
+    ["master", ["{}", "{0}", "{}", "{0}", "101", "{}", "{0}", "{}", "{0}", "TRUE"]],
+  ] as const)(
+    "opens each function domain once per enumeration on TLC %s",
+    async (version, expected) => {
+      const prints: string[] = [];
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ LET S == [(UNION {s \\in SUBSET {x} : PrintT(s)}) -> {x}] IN PrintT(IsFiniteSet(Permutations(S)) /\\ PrintT(101) /\\ IsFiniteSet(Permutations(S)))\n====",
+        config: "INIT Init\nNEXT Next",
+        version,
+        onPrint: (text) => prints.push(text),
+      });
+      expect(result.status).toBe("success");
+      expect(prints).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "x' = x /\\ PrintT(Cardinality((UNION {s \\in SUBSET {x} : PrintT(<<1,s>>)}) \\cup (UNION {s \\in SUBSET {x+1} : PrintT(<<2,s>>)})))",
+      "success",
+      ["<<1, {}>>", "<<2, {}>>", "<<1, {0}>>", "<<2, {1}>>", "2"],
+    ],
+    [
+      "x' = x /\\ PrintT(Cardinality((UNION {s \\in SUBSET {x} : PrintT(<<1,s>>)}) \\cup (UNION {s \\in SUBSET {x+1} : 1 \\div x > 0})))",
+      "error",
+      ["<<1, {}>>"],
+    ],
+  ])("opens each outer filter before drawing the union in %s", async (next, status, expected) => {
+    const prints: string[] = [];
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe(status);
+    expect(prints).toEqual(expected);
+  });
+
+  it.each([
+    [
+      "1.7.4",
+      "x' = x /\\ LET S == UNION {s \\in SUBSET {x} : PrintT(s)} IN PrintT(((1..2) \\X S) # {})",
+      ["{}", "{0}", "{}", "{0}", "{}", "{0}", "TRUE"],
+    ],
+    [
+      "master",
+      "x' = x /\\ LET S == UNION {s \\in SUBSET {x} : PrintT(s)} IN PrintT(((1..2) \\X S) # {})",
+      ["{}", "{0}", "{}", "{0}", "{}", "{0}", "{}", "{0}", "TRUE"],
+    ],
+    [
+      "1.7.4",
+      "x' = x /\\ LET S == UNION {s \\in SUBSET {x} : PrintT(s)} IN PrintT((S \\X (1..2)) # {})",
+      ["{}", "{0}", "TRUE"],
+    ],
+    [
+      "master",
+      "x' = x /\\ LET S == UNION {s \\in SUBSET {x} : PrintT(s)} IN PrintT((S \\X (1..2)) # {})",
+      ["{}", "{0}", "{}", "{0}", "TRUE"],
+    ],
+    [
+      "1.7.4",
+      "x' = x /\\ LET S == UNION {s \\in SUBSET (1..2) : 1 \\div (2-Cardinality(s)) >= 0} IN PrintT((S \\X {}) = {})",
+      ["TRUE"],
+    ],
+    [
+      "master",
+      "x' = x /\\ LET S == UNION {s \\in SUBSET (1..2) : 1 \\div (2-Cardinality(s)) >= 0} IN PrintT((S \\X {}) = {})",
+      ["TRUE"],
+    ],
+  ] as const)("draws only the sets needed by TLC %s for %s", async (version, next, expected) => {
+    const prints: string[] = [];
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      version,
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe("success");
+    expect(prints).toEqual(expected);
+  });
+
+  it.each([
+    [
+      "x' = x /\\ PrintT(RandomElement([1..2 -> (UNION {s \\in SUBSET {x} : PrintT(s)})]))",
+      "<<0, 0>>",
+    ],
+    [
+      "x' = x /\\ PrintT(RandomElement([1..2 -> ((UNION {s \\in SUBSET {x} : PrintT(s)}) \\ {1})]))",
+      "<<0, 0>>",
+    ],
+    [
+      "x' = x /\\ PrintT(RandomElement([1..2 -> (UNION {UNION {s \\in SUBSET {x} : PrintT(s)}})]))",
+      "<<0, 0>>",
+    ],
+    [
+      "x' = x /\\ LET S == UNION {s \\in SUBSET {x} : PrintT(s)} IN PrintT(<<IsFiniteSet(Permutations(S)),IsFiniteSet(Permutations(S))>>)",
+      "<<TRUE, TRUE>>",
+    ],
+  ])("repeats the filter on the outer set of UNION for each draw in %s", async (next, output) => {
+    const prints: string[] = [];
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      seed: 0n,
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe("success");
+    expect(prints).toEqual(["{}", "{0}", "{}", "{0}", output]);
+  });
+
+  it.each([
+    [
+      "x' = x /\\ LET S == SUBSET {x,1} IN PrintT(<<IsFiniteSet(Permutations(S)),IsFiniteSet(Permutations(S))>>)",
+      [0, 8, 0, 0],
+    ],
+    [
+      "x' = x /\\ LET S == {x,1} \\X {1} IN PrintT(<<IsABag(SetToBag(S)),IsABag(SetToBag(S))>>)",
+      [0, 12, 6, 0, 10, 0],
+    ],
+    [
+      "x' = x /\\ LET S == SUBSET {x,1} IN PrintT(<<RandomElement(S),RandomElement(S)>>)",
+      [0, 8, 0, 0],
+    ],
+    [
+      "x' = x /\\ LET S == [{x,1} -> {1,2}] IN PrintT(<<RandomElement([S -> {1}]),RandomElement([S -> {1}])>>)",
+      [0, 24, 0, 20, 0],
+    ],
+    [
+      "x' = x /\\ LET S == [{x,1} -> {1,2}] IN PrintT(<<BagUnion(S),BagUnion(S)>>)",
+      [0, 24, 0, 20, 0],
+    ],
+  ])("charges each conversion of a built-in set argument in %s", async (next, expected) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC, Bags\nVARIABLE x\nInit == x = 0\nNext == ${next}\nInv == TRUE\n====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      coverage: 1,
+      seed: 0n,
+    });
+    expect(result.status).toBe("success");
+    expect(
+      result.coverage?.relations.at(-1)?.expressions.map((expression) => expression.cost),
+    ).toEqual(expected);
+  });
+
+  it("charges the tuple in a permutation domain only as TLC orders the set", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nCONSTANTS a,b,c\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ LET S == {a, <<x>>} IN PrintT(Cardinality(Permutations(S)))\nInv == TRUE\n====",
+      "CONSTANTS a = a b = b c = c\nINIT Init\nNEXT Next\nINVARIANT Inv",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 6, col 9 to line 6, col 14 of module M: 1",
+      "line 6, col 28 to line 6, col 37 of module M: 1",
+      "|line 6, col 29 to line 6, col 29 of module M: 1",
+      "|line 6, col 32 to line 6, col 36 of module M: 1:2",
+      "||line 6, col 34 to line 6, col 34 of module M: 1",
+      "line 6, col 42 to line 6, col 77 of module M: 1",
+    ]);
+  });
+
+  it.each([
+    ["x' = IsFiniteSet(TLCEval(((x..50000) \\X (1..50000))))", [0, 0, 0, 52, 0, 0]],
+    ["x' = IsFiniteSet(TLCEval(([1..32 -> {x,1}])))", [0, 0, 0, 832, 0, 130, 0]],
+    ["x' = IsFiniteSet(TLCEval(([a:x..50000,b:1..50000])))", [0, 0, 0, 52, 0, 0]],
+    ["x' = IsFiniteSet(TLCEval(((x..7) \\X (1..8))))", [0, 0, 0, 52, 0, 0]],
+    ["x' = IsFiniteSet(TLCEval(([x..3 -> {x,1}])))", [0, 0, 0, 104, 0, 74, 0]],
+    [
+      "x' = IsFiniteSet(TLCEval(((x..2) \\X ((1..50000) \\X (1..50000)))))",
+      [0, 0, 0, 52, 0, 56, 0, 0],
+    ],
+    ["x' = IsFiniteSet(TLCEval((x..1) \\X (SUBSET (1..31))))", [0, 0, 0, 52, 0, 0]],
+    ["x' = IsFiniteSet(TLCEval([a: SUBSET (x..31), b:{x}]))", [0, 0, 0, 52, 0, 54, 0]],
+  ])("charges the product in %s through the first rejected insertion", async (next, expected) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\nInv == TRUE\n====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      maxSetSize: 12,
+      coverage: 1,
+    });
+    expect(result.failure?.message).toContain(
+      "Attempted to construct a set with too many elements (>12).",
+    );
+    expect(
+      result.coverage?.relations.at(-1)?.expressions.map((expression) => expression.cost),
+    ).toEqual(expected);
+  });
+
+  it("stops at the first infinite parameter before charging a later union under -coverage", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = ([i \\in Nat, j \\in UNION {SUBSET (1..8)} |-> 0] @@ (1 :> 5))\nInv == TRUE\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      maxSetSize: 12,
+      coverage: 1,
+    });
+    expect(result.failure?.message).toBe(
+      `${UNEXPECTED_EXCEPTION}Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.CombineFcn(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compute the number of elements in the overridden value Nat.`,
+    );
+  });
+
+  it("keeps the union in the fingerprint trace when sizing the second parameter fails", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = [i \\in {1}, j \\in (SUBSET (1..8)) \\cup {{}} |-> 0]\nInv == TRUE\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      maxSetSize: 12,
+      coverage: 1,
+    });
+    expect(result.failure?.fingerprint?.reason).toBe(
+      "Attempted to construct a set with too many elements (>12).",
+    );
+    expect(result.failure?.fingerprint?.sources.map((source) => source.kind)).toEqual(["Apply"]);
+  });
+
+  it.each([
+    [
+      "x' = x /\\ PrintT(ToString(LET S == {g \\in SUBSET {x} : g # {x}} IN [j \\in S \\cap S |-> j]))",
+      "|||line 5, col 51 to line 5, col 60 of module M: 1:1",
+    ],
+    [
+      "x' = x /\\ PrintT(LET S == {g \\in SUBSET {x} : g # {x}} IN Cardinality(S \\cap S))",
+      "||line 5, col 42 to line 5, col 51 of module M: 1:1",
+    ],
+    [
+      "x' = x /\\ PrintT(Cardinality(((SUBSET {0,1}) \\ (SUBSET {1})) \\X {0,1}))",
+      "||||line 5, col 40 to line 5, col 51 of module M: 1:7",
+    ],
+    [
+      "x' = x /\\ PrintT(Cardinality(((SUBSET {0,1}) \\cap (SUBSET {0})) \\cup (SUBSET {0})))",
+      "||||line 5, col 40 to line 5, col 51 of module M: 1:6",
+    ],
+  ])("counts the base set as TLC sizes the selection in %s", async (next, expected) => {
+    expect(await getNextCoverageLines(next)).toContain(expected);
+  });
+
+  it.each([
+    [
+      "x' = x /\\ PrintT(((SUBSET {0,1}) \\cap (SUBSET {0})) \\subseteq {})",
+      "|||line 5, col 28 to line 5, col 39 of module M: 1:1",
+    ],
+    [
+      "x' = x /\\ PrintT(((SUBSET {0,1}) \\cap (SUBSET {0})) \\subseteq SUBSET {0,1})",
+      "|||line 5, col 28 to line 5, col 39 of module M: 1:9",
+    ],
+    [
+      "x' = x /\\ PrintT(({v \\in SUBSET {0,1} : PrintT(v)} \\ (SUBSET {1})) \\subseteq {})",
+      "||||line 5, col 34 to line 5, col 45 of module M: 1:2",
+    ],
+    [
+      "x' = x /\\ PrintT(((SUBSET {0,1}) \\ (SUBSET {0,1})) \\subseteq {})",
+      "|||line 5, col 28 to line 5, col 39 of module M: 1:8",
+    ],
+  ])(
+    "charges the subset test through the first missing element or the last draw in %s",
+    async (next, expected) => {
+      expect(await getNextCoverageLines(next)).toContain(expected);
+    },
+  );
+
+  it("counts both passes when ToString prints the same difference twice", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ LET S == ({v \\in SUBSET {0,1} : PrintT(v)}) \\ SUBSET {0} IN PrintT(<<ToString(S), ToString(S)>>)\nInv == TRUE\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      coverage: 1,
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe("success");
+    expect(prints).toEqual([
+      "{}",
+      "{0}",
+      "{1}",
+      "{0, 1}",
+      "{}",
+      "{0}",
+      "{1}",
+      "{0, 1}",
+      '<<"{{1}, {0, 1}}", "{{1}, {0, 1}}">>',
+    ]);
+    expect(formatCoverage(result)?.at(-1)).toContain(
+      "||line 5, col 36 to line 5, col 47 of module M: 1:12",
+    );
+  });
+
+  it("prints the domains of a function even when its first parameter is infinite", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ PrintT(ToString([i \\in Nat, j \\in UNION {SUBSET (1..8)} |-> 0]))\nInv == TRUE\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      maxSetSize: 12,
+      coverage: 1,
+    });
+    expect(result.failure?.message).toBe(
+      `${UNEXPECTED_EXCEPTION}Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.ToString(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to construct a set with too many elements (>12).`,
+    );
+  });
+
+  it.each(["UNION {SUBSET (1..8)}", "(SUBSET (1..8)) \\cup {{}}"])(
+    "reports the infinite parameter before forcing %s to fingerprint the next state",
+    async (later) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = [i \\in Nat, j \\in ${later} |-> 0]\nInv == TRUE\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        maxSetSize: 12,
+        coverage: 1,
+      });
+      expect(result.failure?.message).toBe(
+        `${UNEXPECTED_EXCEPTION}Attempted to compute the number of elements in the overridden value Nat.`,
+      );
+    },
+  );
+
+  it.each([
+    [
+      "x=0 /\\ PrintT(Cardinality(DOMAIN ([j \\in ((SUBSET {F}) \\ (SUBSET {<<x>>})) |-> 0] @@ <<>>))) /\\ x'=1",
+      ["1", "0"],
+    ],
+    [
+      "x=0 /\\ PrintT((\\E j \\in ((SUBSET {F}) \\ (SUBSET {<<x>>})) : TRUE)) /\\ x'=1",
+      ["1", "FALSE"],
+    ],
+    [
+      "x=0 /\\ PrintT(Cardinality(DOMAIN ([j \\in ((SUBSET {F}) \\cap (SUBSET {<<x>>})) |-> 0] @@ <<>>))) /\\ x'=1",
+      ["1", "2"],
+    ],
+    [
+      "x=0 /\\ PrintT((\\E j \\in ((SUBSET {F}) \\cap (SUBSET {<<x>>})) : TRUE)) /\\ x'=1",
+      ["1", "TRUE"],
+    ],
+    ["x=0 /\\ PrintT(Cardinality((SUBSET {F}) \\ (SUBSET {<<x>>}))) /\\ x'=1", ["1", "0"]],
+    ["x=0 /\\ PrintT(ToString((SUBSET {F}) \\ (SUBSET {<<x>>}))) /\\ x'=1", ["1", '"{}"']],
+    ["x=0 /\\ PrintT(Cardinality((SUBSET {F}) \\cap (SUBSET {<<x>>}))) /\\ x'=1", ["1", "2"]],
+    [
+      "x=0 /\\ PrintT(Cardinality(DOMAIN ([j \\in (UNION {((SUBSET {F}) \\cap (SUBSET {<<x>>}))}) |-> 0] @@ <<>>))) /\\ x'=1",
+      ["1", "2"],
+    ],
+    [
+      "x=0 /\\ (\\E j \\in {z \\in SUBSET (((SUBSET {F}) \\cap (SUBSET {<<x>>})) \\X {u \\in SUBSET {x} : u = {}}) : TRUE} : TRUE) /\\ x'=1",
+      ["1"],
+    ],
+    [
+      "x=0 /\\ (\\E D \\in {(SUBSET {F}) \\ (SUBSET {<<x>>})} : PrintT(<<Cardinality(D), Cardinality(D \\X {0})>>)) /\\ x'=1",
+      ["1", "<<0, 0>>"],
+    ],
+    [
+      "x=0 /\\ PrintT(Cardinality(((SUBSET {F}) \\ (SUBSET {<<x>>})) \\X {0,1})) /\\ x'=1",
+      ["1", "0"],
+    ],
+  ])("runs the function once during membership in %s under -coverage", async (next, expected) => {
+    const prints: string[] = [];
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nF[i \\in 1..1] == IF i=0 THEN F[i] ELSE IF PrintT(i) THEN x ELSE x\nInit == x = 0\nNext == ${next}\nInv == TRUE\n====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      coverage: 1,
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe("success");
+    expect(prints).toEqual(expected);
+  });
+
+  it.each([
+    [
+      "x' = (\\E j \\in ((UNION {SUBSET {0}}) \\ (SUBSET {0})) : PrintT(j))",
+      [
+        "line 5, col 9 to line 5, col 73 of module M: 2",
+        "|line 5, col 15 to line 5, col 72 of module M: 2",
+        "||line 5, col 25 to line 5, col 59 of module M: 2",
+        "|||line 5, col 26 to line 5, col 43 of module M: 2",
+        "||||line 5, col 32 to line 5, col 43 of module M: 2:8",
+        "|||||line 5, col 33 to line 5, col 42 of module M: 2:6",
+        "||||||line 5, col 40 to line 5, col 42 of module M: 2",
+        "|||line 5, col 49 to line 5, col 58 of module M: 2",
+      ],
+    ],
+    [
+      "x' = {j : j \\in ((UNION {SUBSET {0}}) \\cap (SUBSET {0}))}",
+      [
+        "line 5, col 9 to line 5, col 65 of module M: 2",
+        "|line 5, col 14 to line 5, col 65 of module M: 2",
+        "||line 5, col 15 to line 5, col 15 of module M: 4",
+        "||line 5, col 26 to line 5, col 63 of module M: 2",
+        "|||line 5, col 27 to line 5, col 44 of module M: 2",
+        "||||line 5, col 33 to line 5, col 44 of module M: 2:8",
+        "|||||line 5, col 34 to line 5, col 43 of module M: 2:6",
+        "||||||line 5, col 41 to line 5, col 43 of module M: 2",
+        "|||line 5, col 53 to line 5, col 62 of module M: 2",
+      ],
+    ],
+  ])("counts draws from both levels of UNION in %s under -coverage", async (next, expected) => {
+    expect(await getNextCoverageLines(next)).toEqual(expected);
+  });
 
   it.each([
     [
