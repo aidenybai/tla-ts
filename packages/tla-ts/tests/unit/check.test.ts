@@ -3275,6 +3275,18 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("compares the elements of a set of more than 32 elements as TLC's ValueVec#sort does, past each one's neighbor", async () => {
+    const untyped = Array.from({ length: 30 }, (_value, index) => `U${index + 3}`);
+    const result = await check({
+      source: `---- MODULE M ----\nCONSTANTS A1, U1, A2, U2, C1, ${untyped.join(", ")}\nVARIABLE x\nInit == x = {C1, U2, A2, A1, U1, ${untyped.join(", ")}}\nNext == UNCHANGED x\n====`,
+      config: `CONSTANTS\nA1 = a_1\nU1 = u1\nA2 = a_2\nU2 = u2\nC1 = c_1\n${untyped.map((name) => `${name} = ${name.toLowerCase()}\n`).join("")}INIT Init\nNEXT Next`,
+    });
+    expect([result.status, result.failure?.message]).toEqual([
+      "error",
+      "Attempted to compare the differently-typed model values a_2 and c_1",
+    ]);
+  });
+
   it.each([
     [
       "tests inequality",

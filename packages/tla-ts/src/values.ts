@@ -2419,7 +2419,7 @@ const MAXIMUM_INSERTION_SORT_LENGTH = 32;
 
 export const createSet = (elements: Value[]): SetValue => {
   if (elements.length < 2 || isStrictlySorted(elements)) return createSortedSet(elements);
-  if (elements.length > MAXIMUM_INSERTION_SORT_LENGTH) {
+  if (elements.length > MAXIMUM_INSERTION_SORT_LENGTH && !hasTypedModelValues()) {
     const sorted = [...elements].sort(compareValues);
     // TLC makes each element after the first a compareTo receiver, which keeps a set it converts.
     for (let index = 1; index < elements.length; index++) cacheSet(elements[index]);
