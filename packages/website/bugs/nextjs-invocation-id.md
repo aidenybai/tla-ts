@@ -28,7 +28,7 @@ State 2: <request("pinned")>
 /\ served = "stale"
 ```
 
-`__ttl_sentinel__` is the marker `createCacheKey` uses when no id is present, so a client that sends that literal lands in the shared slot *and* takes the no-expiry branch. Cached failures behave the same way: `POC_BOOM=1` with `x-invocation-id: x` returns the cached 500 on every retry, past the TTL, while the shared entry recovers.
+`__ttl_sentinel__` is the marker `createCacheKey` uses when no id is present, so a client that sends that literal lands in the shared slot _and_ takes the no-expiry branch. Cached failures behave the same way: `POC_BOOM=1` with `x-invocation-id: x` returns the cached 500 on every retry, past the TTL, while the shared entry recovers.
 
 The stored payload itself carries no request data (the LRU is only written for prerender results), so this is staleness and wasted work rather than a cross-user mix — but it is all attacker-scheduled.
 

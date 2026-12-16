@@ -22,9 +22,9 @@ State 2: <setCookie("boolean-true")>
 
 Three separate consequences from one missing normalisation step:
 
-* `sameSite: true` is documented as Strict and type-checks, but the browser sees an unknown token and falls back to its default — cookies you asked to withhold on cross-site navigation are sent.
-* `sameSite: 'none'` and `partitioned: true` need `Secure`; a `__Host-` name requires `Secure` and no `Domain`. None of that is enforced, so the browser silently refuses to store the cookie.
-* `path`/`domain` are copied into the header, so a `;` in a value derived from the request (`/site/<tenant>`, a locale, a redirect target) ends the attribute list and starts new ones — `Path=/admin` wins in the example above, and an injected `Domain=example.com` makes Chromium reject the cookie outright.
+- `sameSite: true` is documented as Strict and type-checks, but the browser sees an unknown token and falls back to its default — cookies you asked to withhold on cross-site navigation are sent.
+- `sameSite: 'none'` and `partitioned: true` need `Secure`; a `__Host-` name requires `Secure` and no `Domain`. None of that is enforced, so the browser silently refuses to store the cookie.
+- `path`/`domain` are copied into the header, so a `;` in a value derived from the request (`/site/<tenant>`, a locale, a redirect target) ends the attribute list and starts new ones — `Path=/admin` wins in the example above, and an injected `Domain=example.com` makes Chromium reject the cookie outright.
 
 The same map also collapses two `set()` calls for one name to the last one, so a response cannot express two cookies with the same name at different paths.
 
