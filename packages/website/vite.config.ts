@@ -20,6 +20,7 @@ import { LOGO_PATH } from "./src/lib/logo";
 import { fillRoot } from "./src/lib/page-html";
 import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "./src/lib/docs";
 import { getBugReplay } from "./scripts/bug-replay";
+import { renderBugListings } from "./scripts/bug-logos";
 import { BUG_CATEGORIES } from "./scripts/bug-categories";
 import { NPM_BUGS, POPULARITY } from "./scripts/npm-bugs";
 import { NPM_FUZZ_STUDIES } from "../conformance/fuzz-studies";
@@ -437,7 +438,7 @@ const bugs = (): Plugin => ({
         stars: entry[1].stars,
       }),
     );
-    return `export const npmBugs = ${JSON.stringify(listings)};`;
+    return renderBugListings("npmBugs", listings);
   },
   configureServer(server) {
     const highlighter = createHighlighter();
@@ -461,7 +462,12 @@ const siteData = (): Plugin => ({
     return [
       `export const examples = ${JSON.stringify(paths.map((path) => getExample(path, highlight)))};`,
       `export const bugsHead = ${JSON.stringify(BUGS_HEAD)};`,
-      `export const featuredBugs = ${JSON.stringify(FEATURED_BUGS.map((bug) => getBugListing({ slug: bug.slug, project: bug.project, ...POPULARITY[bug.name] })))};`,
+      renderBugListings(
+        "featuredBugs",
+        FEATURED_BUGS.map((bug) =>
+          getBugListing({ slug: bug.slug, project: bug.project, ...POPULARITY[bug.name] }),
+        ),
+      ),
       `export const npmBugCount = ${LISTED_NPM_BUGS.length};`,
       `export const benchmarks = ${JSON.stringify(getBenchmarks())};`,
       `export const prompt = ${JSON.stringify(PROMPT.exec(readFileSync(README_URL, "utf8"))?.groups?.prompt)};`,
