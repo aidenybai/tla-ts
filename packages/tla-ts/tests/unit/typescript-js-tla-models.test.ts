@@ -1278,6 +1278,44 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
     });
   });
 
+  describe("keeps a pending Promise combinator across a step", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-kept-combinator-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (combinator: string, expected: string) =>
+      `let resolveFirst: ((value: number) => void) | undefined = undefined;\nlet result = "";\nexport const start = () => {\n  if (resolveFirst !== undefined) return;\n  void Promise.${combinator}([\n    new Promise<number>((resolve) => {\n      resolveFirst = resolve;\n    }),\n    2,\n  ]).then((value) => {\n    result = JSON.stringify(value);\n  });\n};\nexport const finish = () => {\n  resolveFirst?.(1);\n};\nexport const isSettled = () => result === "" || result === ${JSON.stringify(expected)};\n`;
+    const CASES = [
+      ["all", "[1,2]", 3],
+      ["allSettled", '[{"status":"fulfilled","value":1},{"status":"fulfilled","value":2}]', 3],
+      ["any", "2", 2],
+    ] as const;
+
+    it.each(CASES)("agrees with Node (%s)", async (combinator, expected) => {
+      const path = join(directory, `${combinator}.ts`);
+      writeFileSync(path, getSource(combinator, expected));
+      expect(runStepsInNode(path, ["start", "finish"])).toEqual(
+        Array.from({ length: 3 }, () => ({ isSettled: true })),
+      );
+      expectCounts(await checkModel(getSource(combinator, expected))).toEqual(["deadlock", 3, 3]);
+    });
+
+    it.each(CASES)("rejects another result (%s)", async (combinator, _expected, violatedStates) => {
+      expectCounts(await checkModel(getSource(combinator, "[]"))).toEqual([
+        "invariant-violation",
+        violatedStates,
+        violatedStates,
+      ]);
+    });
+
+    it.each(CASES)(
+      "numbers the state natively as ESCanonical does (%s)",
+      async (combinator, expected) => {
+        expectCounts(
+          await checkModel(getSource(combinator, expected), "spec.ts", "compared"),
+        ).toEqual(["deadlock", 3, 3]);
+      },
+    );
+  });
+
   describe("runs the step after a job outside the job, as Node does", () => {
     const getSource = (operator: string) =>
       `let count = 0;\nexport const once = () => {\n  if (count === 0) Promise.resolve().then(() => {\n    count = 1;\n  });\n};\nexport const twice = () => {\n  if (count === 0) {\n    Promise.resolve();\n    Promise.resolve().then(() => {\n      count = 1;\n    });\n  }\n};\nexport const isSmall = () => count ${operator} 1;\n`;
