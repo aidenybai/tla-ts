@@ -58,7 +58,12 @@ canary.21 — `matchHas` is byte-identical between them. The matcher reads the f
 `auth` and `cookies()` reads the last, so `Cookie: auth=0; auth=1` renders the page while the
 gate never runs. Evidence: `audit/repro/cookie-duplicate.txt` (`cookie.1. proxy.absent.`).
 Already published as `nextjs-cookie-matcher`; re-verified today, so it is a live vulnerability,
-not history. The page now also carries the impact proof: a Proxy that writes the tenant into
+not history. The page now also carries the impact proof, and it needs no header trust: a page
+that reads its own cookie (`cookies().get("role")`) is gated by a `role=admin` matcher, and
+`Cookie: role=evil; role=admin` leaves the gate skipped (`gate: skipped`) while the page renders
+`role.[admin]`. The reverse order (`role=admin; role=evil`) runs the gate and renders `role.[evil]`.
+Both orders are one a browser sends, since RFC 6265 puts the longer path first. Where the app does
+trust the Proxy, the same gap escalates further: a Proxy that writes the tenant into
 `x-tenant` protects the page only while the gate runs. `Cookie: tenant=acme` plus
 `x-tenant: victim` renders `tenant.[acme]` (header rewritten), while `Cookie: tenant=evil;
 tenant=acme` plus `x-tenant: victim` renders `tenant.[victim]` — the gate is skipped and the
@@ -67,7 +72,9 @@ matcher validates the first copy and `request.cookies.get` injects the last, so 
 bypassed without skipping it. A POST with the same two headers stores the body under `victim` (`{"tenant":"victim","list":["forged-for-victim"]}`)
 and the victim's own read returns it, so the gate bypass moves integrity as well as confidentiality. Same output on
 16.5.2 and canary.21. Evidence: `audit/repro/tenant-escalation.txt` (`audit/repro/tenant-escalation.sh`
-against `audit/lab.sh`). Vector: `AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N` = 9.1.
+against `audit/lab.sh`). Vector: `AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N` = 9.1. No `S:C`:
+the matcher, the Proxy and the page are one deployment. A 10.0 needs `S:C` with `C/I/A` all High,
+and a skipped gate still answers `200`, so `A` stays `N`.
 
 ## Ruled out — do not re-report
 
@@ -110,6 +117,8 @@ To reach 10.0 a finding needs `S:C` with `C:I:A` all High, or `C:H/I:H/A:H` at `
 - `__proto__` in a decoded action argument is deleted by `reviveModel` (`ReactFlightReplyServer.js:722`), so it is neither an own property nor a prototype write.
 - React's own `encodeReply` emits every `_<n>_<field>` part before `0` for all six argument shapes tried (one FormData, one nested in an object, one nested two deep, two FormDatas, string-then-FormData, FormData-then-string), and `decodeReplyFromBusboy` round-trips each one. The part-order bug needs a client that reorders.
 - A client-sent `x-middleware-rewrite`, `x-middleware-next` or absolute-URL rewrite is ignored: `/who`, `/tenant` and `/override` render themselves for all three headers. Only the Proxy's own response headers move a request.
+- 39 malformed requests (empty multipart, `0` not JSON, missing and duplicate chunks, `$@` cycles, wrong content types, chunk extensions, oversized paths, 2000 cookies, bare LF, pipelined requests) leave the server answering `/who` after every case: no crash, no wedge. Two report `none` only because the client stops at 3 s while the server waits for the `Content-Length` the request promised, which `/who` answers `200` for in 18 ms once the socket closes. Evidence: `audit/repro/request-bounds.txt`.
+- 960 concurrent requests per version, half against `/tenant` with a distinct `x-tenant` per request, produce 0 cross-request mismatches on 16.5.2 and on canary.21: the per-request store does not bleed headers between concurrent renders. Evidence: `audit/repro/request-bounds.txt`.
 
 ## Verification of this branch
 

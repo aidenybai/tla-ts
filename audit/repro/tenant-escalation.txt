@@ -5,6 +5,10 @@ Cookie: tenant=acme                x-tenant: victim  -> <main>tenant.[acme].</ma
 Cookie: tenant=evil; tenant=acme   x-tenant: victim  -> <main>tenant.[victim].</main>
 Cookie: tenant=acme; tenant=evil   x-tenant: victim  -> <main>tenant.[evil].</main>
 Cookie: tenant=evil; tenant=acme   x-tenant: <none>  -> <main>tenant.[headers-from-client].</main>
+# a page that reads its own cookie, no Proxy code involved
+Cookie: role=admin                 gate: ran     -> role.[admin]
+Cookie: role=evil; role=admin      gate: skipped -> role.[admin]
+Cookie: role=admin; role=evil      gate: ran     -> role.[evil]
 # write as the client, landed in the victim tenant because the gate skipped
 {"tenant":"victim","list":["forged-for-victim"]}
 # the victim reads its list and finds that row
@@ -16,6 +20,10 @@ Cookie: tenant=acme                x-tenant: victim  -> <main>tenant.[acme].</ma
 Cookie: tenant=evil; tenant=acme   x-tenant: victim  -> <main>tenant.[victim].</main>
 Cookie: tenant=acme; tenant=evil   x-tenant: victim  -> <main>tenant.[evil].</main>
 Cookie: tenant=evil; tenant=acme   x-tenant: <none>  -> <main>tenant.[headers-from-client].</main>
+# a page that reads its own cookie, no Proxy code involved
+Cookie: role=admin                 gate: ran     -> role.[admin]
+Cookie: role=evil; role=admin      gate: skipped -> role.[admin]
+Cookie: role=admin; role=evil      gate: ran     -> role.[evil]
 # write as the client, landed in the victim tenant because the gate skipped
 {"tenant":"victim","list":["forged-for-victim"]}
 # the victim reads its list and finds that row
