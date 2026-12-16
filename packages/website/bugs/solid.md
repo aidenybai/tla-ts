@@ -1,166 +1,132 @@
-# Pending next() calls hung in SolidJS
+# A memo kept a stale resource error in SolidJS
 
-Two pending `next()` calls on a `from()` iterator left the first promise hanging after the source closed.
+After a failed fetch, a memo over `createResource` kept showing the old error while the next fetch ran.
 
 ## The bug
 
-`from(source)` returns an async iterable over a subscription. Its iterator stored one waiting `next()` call. A second call replaced the first call's resolver.
+`createResource` stores the last error in a signal and the fetch in flight in a plain variable, `pr`. Its read function throws the error only when no fetch is in flight:
 
-When the source completed, errored or closed, the first promise never settled. Owner disposal had the same leak.
+```ts
+if (err !== undefined && !pr) throw err;
+```
+
+When a fetch fails, a memo that reads the resource catches the error. When the source changes or you call `refetch`, the resource starts a new fetch and sets `pr`. Neither the value signal nor the error signal changes, so the memo doesn't run again. It shows the old error until the new fetch settles, while a direct read of the resource returns the pending value.
 
 ## The model
 
-The model bundles the real `from.ts`. `finish` makes one to three `next()` calls, then completes, errors or returns, which makes nine cases. `terminalSourceSettlesAllPulls` counts the promises that settled after two microtask checkpoints. The listing leaves out the bundle.
+The model imports Solid 1.x's real `src/index.ts`, unchanged. It derives the fetcher from its type, `(source) => Promise<T>`: each call opens a request, and `settle` resolves or rejects any open request, in any order. `set` and `refetch` start fetches, up to four moves in all. `viewIsCurrent` says a memo over the resource must show what a direct read returns.
 
 ```ts
-let started = false;
-let checked = false;
-let actual = 0;
-let expected = 0;
+import { createMemo, createResource, createRoot, createSignal } from "./src/index.ts";
 
-export function finish(count: 1 | 2 | 3, kind: "complete" | "error" | "return"): void {
-  if (started) return;
-  started = true;
-  void (async () => {
-    // SolidFrom is the bundled from.ts.
-    let complete: () => void;
-    let error: (e: unknown) => void;
-    const it = SolidFrom.from((_next, e, c) => {
-      complete = c;
-      error = e;
-    })[Symbol.asyncIterator]();
-    let settled = 0;
-    for (let i = 0; i < count; i++) {
-      it.next().then(
-        () => {
-          settled++;
-        },
-        () => {
-          settled++;
-        },
-      );
-    }
-    if (kind === "complete") complete();
-    else if (kind === "error") error("source failed");
-    else it.return();
-    await Promise.resolve();
-    await Promise.resolve();
-    actual = settled;
-    expected = count;
-    checked = true;
-  })();
+interface Request {
+  resolve: (value: number) => void;
+  reject: (error: Error) => void;
+  isSettled: boolean;
 }
 
-export function terminalSourceSettlesAllPulls(): boolean {
-  return !checked || actual === expected;
-}
+const requests: Request[] = [];
+let moves = 0;
+const [source, setSource] = createSignal<number | null>(0);
+let resource: () => number | undefined = () => undefined;
+let refetchResource = () => {};
+let view = () => "";
+
+const describe = () => {
+  try {
+    return `value ${resource()}`;
+  } catch (error) {
+    return `error ${(error as Error).message}`;
+  }
+};
+
+createRoot(() => {
+  const [read, actions] = createResource(
+    source,
+    () =>
+      new Promise<number>((resolve, reject) => {
+        requests.push({ resolve, reject, isSettled: false });
+      }),
+  );
+  resource = read;
+  refetchResource = () => void actions.refetch();
+  view = createMemo(describe);
+});
+
+export const set = (value: 0 | 1 | 2) => {
+  if (moves === 4) return;
+  moves += 1;
+  setSource(value === 2 ? null : value);
+};
+
+export const refetch = () => {
+  if (moves === 4) return;
+  moves += 1;
+  refetchResource();
+};
+
+export const settle = (index: 0 | 1 | 2, isError: boolean) => {
+  const request = requests[index];
+  if (!request || request.isSettled) return;
+  request.isSettled = true;
+  if (isError) request.reject(new Error("offline"));
+  else request.resolve(index);
+};
+
+export const viewIsCurrent = () => view() === describe();
 ```
 
 ## What TLA-ts found
 
-`npx tla -deadlock` on the code before the fix (trimmed):
+`npx tla` on the code before the fix (trimmed):
 
 ```text
-Error: Invariant terminalSourceSettlesAllPulls is violated.
+Error: Invariant viewIsCurrent is violated.
 
 State 1: <Initial predicate>
-/\ started = FALSE
-/\ checked = FALSE
-/\ actual = 0
-/\ expected = 0
+/\ requests = << [reject |-> [function |-> ""], resolve |-> [function |-> ""], isSettled |-> FALSE] >>
+/\ moves = 0
 
-State 2: <finish(2,"error")>
-/\ started = TRUE
-/\ checked = TRUE
-/\ actual = 1
-/\ expected = 2
+State 2: <settle(0,TRUE)>
+/\ requests = << [reject |-> [function |-> ""], resolve |-> [function |-> ""], isSettled |-> TRUE] >>
+/\ moves = 0
+
+State 3: <set(1)>
+/\ requests = << [reject |-> [function |-> ""], resolve |-> [function |-> ""], isSettled |-> TRUE], [reject |-> [function |-> ""], resolve |-> [function |-> ""], isSettled |-> FALSE] >>
+/\ moves = 1
 ```
 
-Two calls were waiting when the source errored, and one settled. After the fix, the same model checks all 4 distinct states and finds no violation.
+The first fetch fails, and the memo shows `error offline`. Then the source changes to 1, and a second fetch starts. The memo still shows `error offline`, while a direct read returns `value undefined`. After the fix, the same model checks all 5,434 distinct states and finds no violation.
 
 ## The fix
 
-The iterator now keeps every waiting call, in the order they arrived. Each value goes to the oldest call, and every remaining call settles when the source ends.
+While an error is stored, the read function now also reads `track`. `load` already triggers `track` each time a fetch starts, so a memo that caught the error runs again and sees the new fetch. The `latest` getter had the same check and gets the same fix.
 
 ```diff
---- a/packages/signals/src/from.ts
-+++ b/packages/signals/src/from.ts
-@@ -166,10 +166,10 @@ export function from<T>(source: FromSource<T>): AsyncIterable<T> {
-       let done = false;
-       let failed = false;
-       let failure: unknown;
--      let waiting: {
-+      const waiting = new Set<{
-         resolve(r: IteratorResult<T>): void;
-         reject(e: unknown): void;
--      } | null = null;
-+      }>();
-       let unsubscribe: (() => void) | null = null;
-       let closed = false;
-       let queued = false;
-@@ -188,19 +188,17 @@ export function from<T>(source: FromSource<T>): AsyncIterable<T> {
-         } catch {}
-       };
-       const settle = () => {
--        if (!waiting) return;
--        const w = waiting;
--        if (has) {
--          waiting = null;
--          has = false;
--          w.resolve({ value: latest as T, done: false });
--        } else if (failed) {
--          waiting = null;
--          failed = false;
--          w.reject(failure);
--        } else if (done) {
--          waiting = null;
--          w.resolve({ value: undefined, done: true });
-+        for (const w of waiting) {
-+          if (has) {
-+            has = false;
-+            w.resolve({ value: latest as T, done: false });
-+          } else if (failed) {
-+            failed = false;
-+            w.reject(failure);
-+          } else if (done) {
-+            w.resolve(DONE);
-+          } else break;
-+          waiting.delete(w);
-         }
-       };
-
-@@ -209,7 +207,7 @@ export function from<T>(source: FromSource<T>): AsyncIterable<T> {
-           if (done) return;
-           latest = value;
-           has = true;
--          if (waiting && !queued) {
-+          if (waiting.size && !queued) {
-             queued = true;
-             queueMicrotask(() => {
-               queued = false;
-@@ -246,11 +244,10 @@ export function from<T>(source: FromSource<T>): AsyncIterable<T> {
-       const finish = (): IteratorResult<T> => {
-         close();
-         has = false;
--        if (waiting) {
--          const w = waiting;
--          waiting = null;
--          w.resolve(DONE);
--        }
-+        failed = false;
-+        failure = undefined;
-+        for (const w of waiting) w.resolve(DONE);
-+        waiting.clear();
-         return DONE;
-       };
-
-@@ -272,7 +269,7 @@ export function from<T>(source: FromSource<T>): AsyncIterable<T> {
-           }
-           if (done) return Promise.resolve({ value: undefined, done: true });
-           return new Promise((resolve, reject) => {
--            waiting = { resolve, reject };
-+            waiting.add({ resolve, reject });
-           });
-         },
-         return(): Promise<IteratorResult<T>> {
+--- a/packages/solid/src/reactive/signal.ts
++++ b/packages/solid/src/reactive/signal.ts
+@@ -685,7 +685,10 @@
+     const c = SuspenseContext && useContext(SuspenseContext),
+       v = value(),
+       err = error();
+-    if (err !== undefined && !pr) throw err;
++    if (err !== undefined) {
++      track();
++      if (!pr) throw err;
++    }
+     if (Listener && !Listener.user && c) {
+       createComputed(() => {
+         track();
+@@ -761,7 +764,10 @@
+       get() {
+         if (!resolved) return read();
+         const err = error();
+-        if (err && !pr) throw err;
++        if (err) {
++          track();
++          if (!pr) throw err;
++        }
+         return value();
+       }
+     }
 ```

@@ -314,6 +314,31 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "UNION {{Ka1}, {Ku1}, {Kc1}}",
+      ["error", "Attempted to check equality of the differently-typed model values a_1 and c_1"],
+    ],
+    [
+      "UNION {{Kc1, Ku1}, {Ka1, Ku1}}",
+      ["error", "Attempted to check equality of the differently-typed model values c_1 and a_1"],
+    ],
+    [
+      "UNION {{v} : v \\in {Ka1, Ku1, Kc1}}",
+      ["error", "Attempted to check equality of the differently-typed model values a_1 and c_1"],
+    ],
+    ["UNION {{Ka1, Ka2}, {Ku1}}", ["success", undefined]],
+  ])(
+    "checks each element of %s against the ones before it as TLC's UnionValue#union does",
+    async (value, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nCONSTANTS Ka1, Ku1, Kc1, Ka2\nVARIABLE x\nInit == x = ${value}\nNext == UNCHANGED x\n====`,
+        config: "CONSTANTS\nKa1 = a_1\nKu1 = u1\nKc1 = c_1\nKa2 = a_2\nINIT Init\nNEXT Next",
+      });
+      expect([result.status, result.failure?.message]).toEqual(expected);
+    },
+  );
+
   it.each(["[a |-> Len(3), s |-> CASE 1 -> 2]", "[a : Len(3), s : CASE 1 -> 2]"])(
     "evaluates the fields of %s in the order they're written, like TLC",
     async (expression) => {

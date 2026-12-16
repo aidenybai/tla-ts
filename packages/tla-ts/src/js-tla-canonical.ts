@@ -671,10 +671,17 @@ const OBJECT_DATA_BUILTINS = new Set([
   "Promise resolveFunction",
   "Promise rejectFunction",
   "Promise capabilityExecutor",
+  "Promise valueThunk",
+  "Promise thrower",
+  "Proxy revoke",
+  "Array fromAsyncFulfilled",
+  "Array fromAsyncRejected",
+  "AsyncGenerator returnFulfilled",
+  "AsyncGenerator returnRejected",
+  "Module messageEventGet",
   "Module createTask",
   "Module hostGlobal",
   "Module hrtimeGet",
-  "Module asyncResourceGet",
   "Module textEncoderGet",
   "Module performanceNow",
   "Module replaceableGet",
@@ -687,6 +694,36 @@ const OBJECT_DATA_BUILTINS = new Set([
   "Module getBuiltinModule",
 ]);
 
+const COMBINATOR_ELEMENT_BUILTINS = new Set([
+  "Promise allResolve",
+  "Promise allSettledResolve",
+  "Promise allSettledReject",
+  "Promise anyReject",
+  "Promise allKeyedResolve",
+  "Promise allSettledKeyedResolve",
+  "Promise allSettledKeyedReject",
+]);
+
+const COMBINATOR_CELL_DOMAINS = new Set(["remaining,values", "keys,remaining,values", "called"]);
+
+const FINALLY_BUILTINS = new Set(["Promise thenFinally", "Promise catchFinally"]);
+
+const FROM_ASYNC_VALUE_SLOTS = [
+  FIELDS.promise,
+  FIELDS.mapper,
+  FIELDS.thisArg,
+  FIELDS.awaited,
+  FIELDS.value,
+  FIELDS.mapped,
+  FIELDS.error,
+  FIELDS.a,
+  FIELDS.iterator,
+  FIELDS.next,
+  FIELDS.arrayLike,
+  FIELDS.onFulfilled,
+  FIELDS.onRejected,
+];
+
 const BUILTIN_SLOTS = ["constructor", "data", "id", "initialName", "realm"];
 
 const getDomain = (record: Value) =>
@@ -697,8 +734,19 @@ const getDomain = (record: Value) =>
 const isObjectDataBuiltin = (slots: Value) =>
   OBJECT_DATA_BUILTINS.has(getList(get(slots, FIELDS.id)).map(String).join(" "));
 
+const ASYNC_RESOURCE_BUILTINS = new Set(["Module asyncResource", "Module asyncResourceGet"]);
+
 const isAsyncResourceBuiltin = (slots: Value) =>
-  getList(get(slots, FIELDS.id)).map(String).join(" ") === "Module asyncResource";
+  ASYNC_RESOURCE_BUILTINS.has(getList(get(slots, FIELDS.id)).map(String).join(" "));
+
+const isCombinatorElementBuiltin = (slots: Value) =>
+  COMBINATOR_ELEMENT_BUILTINS.has(getList(get(slots, FIELDS.id)).map(String).join(" "));
+
+const isFinallyBuiltin = (slots: Value) =>
+  FINALLY_BUILTINS.has(getList(get(slots, FIELDS.id)).map(String).join(" "));
+
+const isAsyncFromSyncClose = (slots: Value) =>
+  getList(get(slots, FIELDS.id)).map(String).join(" ") === "AsyncFromSync close";
 
 const DEFAULT_CONSTRUCTOR_SLOTS = [
   ...BUILTIN_SLOTS,
@@ -724,6 +772,8 @@ const NAMED_BUILTINS = new Set([
   "Module domGet",
   "Module domSet",
   "Module domHas",
+  "Module domExceptionGet",
+  "AsyncFromSync unwrap",
 ]);
 
 const isNamedBuiltin = (slots: Value) =>
@@ -733,6 +783,9 @@ const isPlainBuiltin = (slots: Value) =>
   getDomain(slots).join() === BUILTIN_SLOTS.join() &&
   (isObjectDataBuiltin(slots) ||
     isAsyncResourceBuiltin(slots) ||
+    isCombinatorElementBuiltin(slots) ||
+    isFinallyBuiltin(slots) ||
+    isAsyncFromSyncClose(slots) ||
     isNamedBuiltin(slots) ||
     isModelValue(get(slots, FIELDS.data), "Empty"));
 
@@ -920,6 +973,23 @@ const awaitRefs = (data: Value, realm: Realm, refs: number[], path: Path) => {
   fieldRefs(data, FIELDS.frames, realm, refs, path, framesRefs);
 };
 
+const combinatorRefs = (comb: Value, realm: Realm, refs: number[], path: Path) => {
+  fieldRefs(comb, FIELDS.c, realm, refs, path, objectRef);
+  fieldRefs(comb, FIELDS.cap, realm, refs, path, capabilityRefs);
+  fieldRefs(comb, FIELDS.resolve, realm, refs, path, objectRef);
+  fieldRefs(comb, FIELDS.cell, realm, refs, path, objectRef);
+};
+
+const combinatorElementRefs = (data: Value, realm: Realm, refs: number[], path: Path) => {
+  fieldRefs(data, FIELDS.comb, realm, refs, path, combinatorRefs);
+  fieldRefs(data, FIELDS.called, realm, refs, path, objectRef);
+};
+
+const finallyRefs = (data: Value, realm: Realm, refs: number[], path: Path) => {
+  fieldRefs(data, FIELDS.onFinally, realm, refs, path, objectRef);
+  fieldRefs(data, FIELDS.c, realm, refs, path, objectRef);
+};
+
 const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
   const objectClass = getString(object, FIELDS.class);
   const slots = get(object, FIELDS.slots);
@@ -949,6 +1019,10 @@ const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
   } else if (objectClass === "proxy") {
     fieldRefs(slots, FIELDS.target, realm, refs, path, maybeRef);
     fieldRefs(slots, FIELDS.handler, realm, refs, path, maybeRef);
+  } else if (objectClass === "arrayIterator") {
+    fieldRefs(slots, FIELDS.iterated, realm, refs, path, maybeRef);
+  } else if (objectClass === "asyncFromSync") {
+    fieldRefs(slots, FIELDS.sync, realm, refs, path, iteratorRefs);
   } else if (objectClass === "promise") {
     fieldRefs(slots, FIELDS.result, realm, refs, path, maybeRef);
     if (getString(slots, FIELDS.state) === "pending") {
@@ -966,6 +1040,13 @@ const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
     fieldRefs(slots, FIELDS.reject, realm, refs, path, maybeRef);
   } else if (objectClass === "cell" && getDomain(slots).join() === "value") {
     fieldRefs(slots, FIELDS.value, realm, refs, path, maybeRef);
+  } else if (objectClass === "cell" && COMBINATOR_CELL_DOMAINS.has(getDomain(slots).join())) {
+    if (hasField(slots, FIELDS.values))
+      fieldRefs(slots, FIELDS.values, realm, refs, path, valueRefs);
+  } else if (objectClass === "cell" && hasField(slots, FIELDS.onFulfilled)) {
+    for (const field of FROM_ASYNC_VALUE_SLOTS) {
+      if (hasField(slots, field)) fieldRefs(slots, field, realm, refs, path, maybeRef);
+    }
   } else if (objectClass === "weakMap" || objectClass === "weakSet" || objectClass === "weakRef") {
   } else if (
     objectClass === "finalizationRegistry" &&
@@ -977,6 +1058,11 @@ const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
     if (isAsyncResourceBuiltin(slots)) {
       fieldRefs(slots, FIELDS.data, realm, refs, path, asyncResourceRefs);
     }
+    if (isCombinatorElementBuiltin(slots)) {
+      fieldRefs(slots, FIELDS.data, realm, refs, path, combinatorElementRefs);
+    }
+    if (isFinallyBuiltin(slots)) fieldRefs(slots, FIELDS.data, realm, refs, path, finallyRefs);
+    if (isAsyncFromSyncClose(slots)) fieldRefs(slots, FIELDS.data, realm, refs, path, iteratorRefs);
   } else if (
     objectClass === "builtin" &&
     isAwaitBuiltin(slots) &&
@@ -1281,6 +1367,9 @@ interface SuspendedChanges {
   pendingPromise: Record<string, (inner: Value) => Value>;
   generator: Record<string, (inner: Value) => Value>;
   awaitData: Record<string, (inner: Value) => Value>;
+  combinatorElementData: Record<string, (inner: Value) => Value>;
+  asyncFromSync: Record<string, (inner: Value) => Value>;
+  asyncFromSyncClose: Record<string, (inner: Value) => Value>;
 }
 
 const createSuspendedChanges = (
@@ -1401,10 +1490,22 @@ const createSuspendedChanges = (
       ),
     frames: renameFrames,
   };
+  const combinatorChanges = {
+    c: renameValue,
+    cap: renameCapability,
+    resolve: renameValue,
+    cell: renameValue,
+  };
   return {
     pendingPromise: pendingPromiseChanges,
     generator: generatorChanges,
     awaitData: awaitDataChanges,
+    asyncFromSync: { sync: renameIterator },
+    asyncFromSyncClose: { data: renameIterator },
+    combinatorElementData: {
+      comb: (comb: Value) => except(comb, combinatorChanges),
+      called: renameValue,
+    },
   };
 };
 
@@ -1945,6 +2046,10 @@ const canonicalStateOf = (
     trace: (trace: Value) => toRecord(trace, [["dropped", true]]),
   };
   const viewChanges = { buffer: renameMaybe };
+  const fromAsyncChanges = Object.fromEntries(
+    FROM_ASYNC_VALUE_SLOTS.map((field) => [field.name, renameMaybe]),
+  );
+  const finallyChanges = { onFinally: renameValue, c: renameValue };
   const intlChanges = Object.fromEntries(INTL_SLOTS.map((field) => [field.name, renameMaybe]));
   const functionChanges = {
     env: renameEnvironment,
@@ -2030,6 +2135,10 @@ const canonicalStateOf = (
                 .map(renameValue),
             ),
         });
+      case "arrayIterator":
+        return except(slots, { iterated: renameMaybe });
+      case "asyncFromSync":
+        return except(slots, getSuspendedChanges().asyncFromSync);
       case "promise":
         return getString(slots, FIELDS.state) === "pending"
           ? except(slots, getSuspendedChanges().pendingPromise)
@@ -2038,7 +2147,9 @@ const canonicalStateOf = (
       case "asyncGenerator":
         return except(slots, getSuspendedChanges().generator);
       case "cell":
-        return mapRange(slots, renameMaybe);
+        if (hasField(slots, FIELDS.values)) return except(slots, { values: renameValues });
+        if (hasField(slots, FIELDS.onFulfilled)) return except(slots, fromAsyncChanges);
+        return hasField(slots, FIELDS.called) ? slots : mapRange(slots, renameMaybe);
       case "builtin":
         return isDefaultConstructor(slots) && hasField(slots, FIELDS.fields)
           ? except(slots, {
@@ -2056,7 +2167,15 @@ const canonicalStateOf = (
                 ? except(slots, {
                     data: (data) => except(data, getSuspendedChanges().awaitData),
                   })
-                : slots;
+                : isCombinatorElementBuiltin(slots)
+                  ? except(slots, {
+                      data: (data) => except(data, getSuspendedChanges().combinatorElementData),
+                    })
+                  : isFinallyBuiltin(slots)
+                    ? except(slots, { data: (data) => except(data, finallyChanges) })
+                    : isAsyncFromSyncClose(slots)
+                      ? except(slots, getSuspendedChanges().asyncFromSyncClose)
+                      : slots;
       default:
         return except(slots, { target: renameMaybe, handler: renameMaybe });
     }

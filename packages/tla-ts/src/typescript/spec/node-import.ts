@@ -1,4 +1,4 @@
-export const NODE_IMPORT = `(function (hostLoad, hostDependencies, hostIsInstantiated, hostInstantiate, hostEvaluate, hostNamespace, hostFailure, hostUntrace) {
+export const NODE_IMPORT = `(function (hostLoad, hostDependencies, hostIsInstantiated, hostInstantiate, hostEvaluate, hostNamespace, hostFailure, hostUntrace, hostExplain) {
   "use strict";
   // Node's primordials: the built-ins as the realm first has them, which the program's code can't
   // replace.
@@ -128,6 +128,7 @@ export const NODE_IMPORT = `(function (hostLoad, hostDependencies, hostIsInstant
     try {
       await hostEvaluate(job.module);
     } catch (e) {
+      hostExplain(e, job.module);
       throw e;
     }
     return { module: job.module };

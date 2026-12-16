@@ -5364,6 +5364,95 @@ const result = [
     });
   });
 
+  describe("throws V8's message for a derived constructor, an instanceof, and a conversion to a primitive", () => {
+    const getSource = (expected: string) => `
+const read = (run: () => unknown) => {
+  try {
+    run();
+    return "none";
+  } catch (error) {
+    return \`\${(error as Error).constructor.name}: \${(error as Error).message}\`;
+  }
+};
+class Base {}
+class Returns extends Base {
+  constructor() {
+    super();
+    return 1 as unknown as Returns;
+  }
+}
+class Skips extends Base {
+  constructor(isCalled: boolean) {
+    if (isCalled) super();
+  }
+}
+class Reads extends Base {
+  constructor() {
+    const getThis = () => this;
+    getThis();
+    super();
+  }
+}
+class Twice extends Base {
+  constructor() {
+    super();
+    super();
+  }
+}
+const getMade = (prototype: unknown) => {
+  const made = function () {};
+  made.prototype = prototype;
+  return made as unknown as typeof Base;
+};
+const result = [
+  read(() => new Returns()),
+  read(() => new Skips(false)),
+  read(() => new Reads()),
+  read(() => new Twice()),
+  read(() => ({}) instanceof (1 as unknown as typeof Base)),
+  read(() => ({}) instanceof ({} as unknown as typeof Base)),
+  read(() => ({}) instanceof getMade(3)),
+  read(() => ({}) instanceof getMade("ab")),
+  read(() => ({}) instanceof getMade(Symbol("p"))),
+  read(() => ({}) instanceof getMade(undefined)),
+  read(() => ({}) instanceof getMade(2n)),
+  read(() => ({}) instanceof (getMade(1) as unknown as () => void).bind(null)),
+  read(() => \`\${{ toString: null, valueOf: null }}\`),
+  read(() => +({ [Symbol.toPrimitive]: () => ({}) } as unknown as number)),
+  read(() => \`\${Object.create(null)}\`),
+].join("|");
+      if (result !== ${JSON.stringify(expected)}) throw new Error(result);
+    `;
+    const expected = [
+      "TypeError: Derived constructors may only return object or undefined",
+      "ReferenceError: Must call super constructor in derived class before accessing 'this' or returning from derived constructor",
+      "ReferenceError: Must call super constructor in derived class before accessing 'this' or returning from derived constructor",
+      "ReferenceError: Super constructor may only be called once",
+      "TypeError: Right-hand side of 'instanceof' is not an object",
+      "TypeError: Right-hand side of 'instanceof' is not callable",
+      "TypeError: Function has non-object prototype '3' in instanceof check",
+      "TypeError: Function has non-object prototype 'ab' in instanceof check",
+      "TypeError: Function has non-object prototype 'Symbol(p)' in instanceof check",
+      "TypeError: Function has non-object prototype 'undefined' in instanceof check",
+      "TypeError: Function has non-object prototype '2' in instanceof check",
+      "TypeError: Function has non-object prototype '1' in instanceof check",
+      "TypeError: Cannot convert object to primitive value",
+      "TypeError: Cannot convert object to primitive value",
+      "TypeError: Cannot convert object to primitive value",
+    ].join("|");
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (await checkScript(getSource(expected.replace("prototype '3'", "prototype 3")))).message,
+      ).toContain(THREW);
+    });
+  });
+
   describe("names a callee that isn't callable by its text, as V8 does", () => {
     const getSource = (expected: string) => `
 const read = (run: () => unknown) => {
