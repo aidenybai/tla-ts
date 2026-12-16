@@ -81,6 +81,19 @@ not history.
 | Duplicate `Host` header                                                                                                                                                         | Real `MUST`-reject violation: Node keeps the first and answers 200, where `h11` rejects. Framing stays intact, so it is a routing divergence (cache key, reset-link host), not a desync. Worth one line, not a page.                                                                                                                      | session lane, not committed                                               |
 | Node request parsing (`TE: chunked` + `CL`, repeated/differing `CL`, `CL: 5, 5`, bad chunk sizes, bare LF, obs-fold, NUL in a value, space before colon)                        | Every one fails closed with `400` / `HPE_*`; 71-case corpus against llhttp 9.5 and h11 found no case where Node accepts a message another implementation frames differently. No request smuggling on the default ingest path.                                                                                                             | session lane, not committed                                               |
 
+## Verification of this branch
+
+- `audit/lab.sh` builds the lab from scratch on any port; `audit/repro/lab-verify.txt` replays every
+  published page and every probe row above against that fresh lab, on `:3203`.
+- Website build (`vite build`) exits 0 with all four pages listed.
+- `pnpm typecheck` exits 0.
+- `pnpm lint:changed` exits 0.
+- `pnpm test`: 18,108 passed, 3 failed in `npm-performance.test.ts` while two other suites ran on
+  the same box. That file alone gives `104 passed (104)`, exit 0, so the three are contention on the
+  SMT proof obligations, not the branch.
+- `pnpm check` fails only inside the untracked `tla-ts-train3/` worktree, whose JSON fixtures are
+  deliberately malformed. Nothing on this branch is reported.
+
 ## Open lanes
 
 - Live normalization probe on nextjs.org through ARTEX (task 2): still running, no findings so far. The local `audit/path.sh` corpus already covers the same ground with 0 disagreements.
