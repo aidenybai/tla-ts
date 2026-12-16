@@ -150,6 +150,7 @@ import {
   getSequenceLength,
   hasLazyKeys,
   hasObservedPass,
+  hasTypedModelValues,
   isReceiverEqual,
   isFunctionValue,
   isOverriddenSet,
@@ -4072,7 +4073,7 @@ export const getFunctionBuilder = (
       pairs.push([key, body(withScope(context, scope))]);
       return false;
     });
-    return hasLazyKeys(domain)
+    return hasLazyKeys(domain) || hasTypedModelValues()
       ? sortLikeFcnRcdValue(
           pairs.map((pair) => pair[0]),
           pairs.map((pair) => pair[1]),

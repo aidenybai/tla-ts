@@ -4495,6 +4495,27 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
+      "[v \\in {Kc1, Ku1, Ka1} |-> 0]",
+      ["error", "Attempted to compare the differently-typed model values c_1 and a_1"],
+    ],
+    [
+      "[v \\in {Kc1, Ku1, Ka1}, w \\in {1} |-> 0]",
+      ["error", "Attempted to compare the differently-typed model values c_1 and a_1"],
+    ],
+    ["{Kc1, Ku1, Ka1}", ["success", undefined]],
+  ])(
+    "compares the first key of %s with each other key as TLC's FcnRcdValue#sort does",
+    async (value, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nCONSTANTS Kc1, Ku1, Ka1\nVARIABLE x\nInit == x = ${value}\nNext == UNCHANGED x\n====`,
+        config: "CONSTANTS\nKc1 = c_1\nKu1 = u1\nKa1 = a_1\nINIT Init\nNEXT Next",
+      });
+      expect([result.status, result.failure?.message]).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
       "<<C, D>> # (C :> 1) @@ (D :> 2)",
       "CONSTANTS C = zz D = m3",
       "Attempted to compare an integer with non-integer:\nzz.",
