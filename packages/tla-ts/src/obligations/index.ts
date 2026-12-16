@@ -5,6 +5,7 @@ import {
   getErrorNote,
   getErrorSetting,
   getLocusPosition,
+  getLocusStart,
   getLocusPrefix,
   getLocusText,
   warnError,
@@ -12,12 +13,7 @@ import {
   type Warn,
   type Sequent,
 } from "./expression";
-import {
-  createGenerator,
-  type LineRange,
-  type ModuleSummary,
-  type TheoremSummary,
-} from "./generate";
+import { createGenerator, type LineRange, type ModuleSummary } from "./generate";
 import { compareNames, flatten, getDependencies, STANDARD_MODULES, type Mule } from "./module";
 import { expandInstance, normalize, type Pipeline } from "./normalize";
 import { formatObligation, type PrinterOptions } from "./printer";
@@ -149,54 +145,39 @@ const schedule = (modules: Map<string, Mule>, dependencies: Map<Mule, string[]>)
   return order;
 };
 
-const formatProofs = (kind: "missing" | "omitted", loci: Locus[], before: number) =>
-  loci.length === 0
-    ? []
-    : [
-        `    ${kind}_proofs_count = ${loci.length}`,
-        ...loci.map(
-          (locus, index) => `    ${kind}_proof_${before + index + 1} at ${getLocusPosition(locus)}`,
-        ),
-      ];
-
-const formatTheoremSummary = (theorem: TheoremSummary, missing: number, omitted: number) => {
-  const location = theorem.location;
-  const start = location
-    ? getLocusPosition({
-        ...location,
-        endLine: location.startLine,
-        endColumn: location.startColumn,
-      })
-    : "<unknown location>";
-  return [
-    `  ---- incomplete proof of theorem at ${start} ----`,
-    ...formatProofs("missing", theorem.absent, missing),
-    ...formatProofs("omitted", theorem.omitted, omitted),
-    "  ====",
-  ];
+const appendProofs = (
+  lines: string[],
+  kind: "missing" | "omitted",
+  loci: Locus[],
+  before: number,
+) => {
+  if (loci.length === 0) return before;
+  lines.push(`    ${kind}_proofs_count = ${loci.length}`);
+  for (let index = 0; index < loci.length; index++)
+    lines.push(`    ${kind}_proof_${before + index + 1} at ${getLocusPosition(loci[index])}`);
+  return before + loci.length;
 };
 
 export const formatSummary = (result: ModuleObligations) => {
   const summary = result.summary;
-  const theorems = summary.theorems.reduce(
-    (state, theorem) =>
-      theorem.absent.length + theorem.omitted.length === 0
-        ? state
-        : {
-            lines: [...state.lines, ...formatTheoremSummary(theorem, state.missing, state.omitted)],
-            missing: state.missing + theorem.absent.length,
-            omitted: state.omitted + theorem.omitted.length,
-          },
-    { lines: new Array<string>(), missing: 0, omitted: 0 },
-  );
-  return [
+  const lines = [
     `---- summary of module ${JSON.stringify(result.name)} ----`,
     `  obligations_count = ${summary.total}`,
-    ...(summary.absent.length > 0 ? [`  missing_proofs_count = ${summary.absent.length}`] : []),
-    ...(summary.omitted.length > 0 ? [`  omitted_proofs_count = ${summary.omitted.length}`] : []),
-    ...theorems.lines,
-    "====",
-  ].join("\n");
+  ];
+  if (summary.absent.length > 0) lines.push(`  missing_proofs_count = ${summary.absent.length}`);
+  if (summary.omitted.length > 0) lines.push(`  omitted_proofs_count = ${summary.omitted.length}`);
+  let missing = 0;
+  let omitted = 0;
+  for (const theorem of summary.theorems) {
+    if (theorem.absent.length + theorem.omitted.length === 0) continue;
+    const start = theorem.location ? getLocusStart(theorem.location) : "<unknown location>";
+    lines.push(`  ---- incomplete proof of theorem at ${start} ----`);
+    missing = appendProofs(lines, "missing", theorem.absent, missing);
+    omitted = appendProofs(lines, "omitted", theorem.omitted, omitted);
+    lines.push("  ====");
+  }
+  lines.push("====");
+  return lines.join("\n");
 };
 
 export const getObligations = (

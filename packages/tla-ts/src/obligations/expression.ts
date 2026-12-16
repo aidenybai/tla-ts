@@ -17,12 +17,15 @@ export interface ObligationWarning {
 
 export type Warn = (warning: ObligationWarning) => void;
 
+export const getLocusStart = (locus: Locus) =>
+  `line ${locus.startLine}, character ${locus.startColumn}`;
+
 export const getLocusPosition = (locus: Locus) => {
   const end = locus.endColumn - 1;
   if (locus.startLine !== locus.endLine)
     return `line ${locus.startLine}, character ${locus.startColumn} to line ${locus.endLine}, character ${end}`;
   return locus.startColumn >= end
-    ? `line ${locus.startLine}, character ${locus.startColumn}`
+    ? getLocusStart(locus)
     : `line ${locus.startLine}, characters ${locus.startColumn}-${end}`;
 };
 
