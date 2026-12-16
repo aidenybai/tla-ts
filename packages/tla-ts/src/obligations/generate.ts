@@ -158,50 +158,39 @@ export interface LineRange {
   end: number;
 }
 
-const obligate = (
-  sequent: Sequent,
-  from: { location?: Locus; method?: OldMethod; isEnabledAxiomsSound?: boolean },
-  kind: ObligationKind,
-): Obligation => ({
-  sequent,
-  location: from.location,
-  kind,
-  method: from.method,
-  isEnabledAxiomsSound: from.isEnabledAxiomsSound,
-});
-
 interface ProofSummary {
   total: number;
   absent: Locus[];
   omitted: Locus[];
 }
 
-const EMPTY_SUMMARY: ProofSummary = { total: 0, absent: [], omitted: [] };
-
-const joinSummaries = (left: ProofSummary, right: ProofSummary): ProofSummary => ({
-  total: left.total + right.total,
-  absent: [...left.absent, ...right.absent],
-  omitted: [...left.omitted, ...right.omitted],
-});
-
-const getStepSummary = (step: Step): ProofSummary => {
-  if (step.kind === "Use") return { ...EMPTY_SUMMARY, total: step.obligations?.length ?? 0 };
-  return "proof" in step ? getProofSummary(step.proof) : EMPTY_SUMMARY;
+const obligate = (
+  sequent: Sequent,
+  from: { location?: Locus; method?: OldMethod; isEnabledAxiomsSound?: boolean },
+  kind: ObligationKind,
+  summary: ProofSummary | undefined,
+): Obligation => {
+  if (summary) {
+    summary.total++;
+    if (kind.kind === "Omitted" && from.location) {
+      if (kind.omission === "Implicit") summary.absent.push(from.location);
+      if (kind.omission === "Explicit") summary.omitted.push(from.location);
+    }
+  }
+  return {
+    sequent,
+    location: from.location,
+    kind,
+    method: from.method,
+    isEnabledAxiomsSound: from.isEnabledAxiomsSound,
+  };
 };
 
-const getProofSummary = (proof: Proof): ProofSummary => {
-  if (proof.kind === "Steps") {
-    return [...proof.steps.map(getStepSummary), getProofSummary(proof.qed.proof)].reduce(
-      joinSummaries,
-    );
-  }
-  if (proof.kind !== "Omitted" || !proof.obligations || !proof.location)
-    return { ...EMPTY_SUMMARY, total: proof.obligations?.length ?? 0 };
-  return {
-    total: proof.obligations.length,
-    absent: proof.omission === "Implicit" ? [proof.location] : [],
-    omitted: proof.omission === "Explicit" ? [proof.location] : [],
-  };
+const addSummary = (summary: ProofSummary, next: ProofSummary) => {
+  summary.total += next.total;
+  for (let index = 0; index < next.absent.length; index++) summary.absent.push(next.absent[index]);
+  for (let index = 0; index < next.omitted.length; index++)
+    summary.omitted.push(next.omitted[index]);
 };
 
 export interface TheoremSummary extends ProofSummary {
@@ -219,7 +208,12 @@ interface GeneratedStep {
 }
 
 export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWarning: Warn) => {
-  const generate = (sequent: Sequent, proof: Proof, time: Time): Proof => {
+  const generate = (
+    sequent: Sequent,
+    proof: Proof,
+    time: Time,
+    summary: ProofSummary | undefined,
+  ): Proof => {
     const location = proof.location;
     if (
       !location ||
@@ -230,31 +224,40 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
       return proof;
     switch (proof.kind) {
       case "Obvious":
-        return { ...proof, obligations: [obligate(sequent, proof, { kind: "Main" })] };
+        return { ...proof, obligations: [obligate(sequent, proof, { kind: "Main" }, summary)] };
       case "Omitted":
         return {
           ...proof,
-          obligations: [obligate(sequent, proof, { kind: "Omitted", omission: proof.omission })],
+          obligations: [
+            obligate(sequent, proof, { kind: "Omitted", omission: proof.omission }, summary),
+          ],
         };
       case "Error":
         return {
           ...proof,
-          obligations: [obligate(sequent, proof, { kind: "Error", message: proof.message })],
+          obligations: [
+            obligate(sequent, proof, { kind: "Error", message: proof.message }, summary),
+          ],
         };
       case "By":
         throw new TlaProofError("Proof.Gen.generate");
       case "Steps": {
         const [inner, steps] = mapAccumulate({ sequent, time }, proof.steps, (state, step) => {
-          const next = generateStep(state.sequent, step, state.time);
+          const next = generateStep(state.sequent, step, state.time, summary);
           return [next, next.step];
         });
-        const qedProof = generate(inner.sequent, proof.qed.proof, inner.time);
+        const qedProof = generate(inner.sequent, proof.qed.proof, inner.time, summary);
         return { ...proof, steps, qed: { ...proof.qed, proof: qedProof } };
       }
     }
   };
 
-  const generateStep = (sequent: Sequent, step: Step, time: Time): GeneratedStep => {
+  const generateStep = (
+    sequent: Sequent,
+    step: Step,
+    time: Time,
+    summary: ProofSummary | undefined,
+  ): GeneratedStep => {
     switch (step.kind) {
       case "Forget": {
         const count = sequent.context.length;
@@ -269,7 +272,12 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
         const usable = step.usable;
         if (usable.defs.length === 0 && usable.facts.length === 1) {
           const fact = usable.facts[0];
-          const obligation = obligate({ ...sequent, active: fact }, step, { kind: "Support" });
+          const obligation = obligate(
+            { ...sequent, active: fact },
+            step,
+            { kind: "Support" },
+            summary,
+          );
           return {
             sequent: {
               context: [
@@ -320,7 +328,7 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
         };
       case "Assert": {
         const inner = proveAssertion(sequent.context, step.sequent, step, time);
-        const proof = generate(inner, step.proof, inner.time);
+        const proof = generate(inner, step.proof, inner.time, summary);
         const generated: Step = { ...step, proof };
         return {
           sequent: useAssertion(
@@ -340,6 +348,7 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
           useAssertion(true, sequent.context, sequent.active, step.sequent, step, time),
           step.proof,
           time,
+          summary,
         );
         const generated: Step = { ...step, proof };
         const next = proveAssertion(sequent.context, step.sequent, generated, time);
@@ -363,6 +372,7 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
         ? { kind: "Use", usable, isOnly: false, location, step, useLocation: location }
         : { kind: "Hide", usable, location, step },
       "Always",
+      undefined,
     );
     return [generated.sequent.context, generated.step.obligations ?? []];
   };
@@ -411,8 +421,7 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
     module: Mule,
   ): { obligations: Obligation[]; summary: ModuleSummary } => {
     const obligations: Obligation[] = [];
-    const theorems: TheoremSummary[] = [];
-    let summary = EMPTY_SUMMARY;
+    const summary: ModuleSummary = { total: 0, absent: [], omitted: [], theorems: [] };
     let current = context;
     for (const unit of module.body) {
       switch (unit.kind) {
@@ -420,15 +429,21 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
           const binding = bindTheoremName(unit.name, unit.sequent, unit.location);
           for (const hyp of binding.hyps) current.push(hyp);
           const innerContext = current.concat(binding.sequent.context);
+          const theorem: TheoremSummary = {
+            total: 0,
+            absent: [],
+            omitted: [],
+            location: unit.location,
+          };
           const proof = generate(
             { context: innerContext, active: binding.sequent.active },
             unit.proof,
             getScopeTime(innerContext, "Always"),
+            theorem,
           );
           obligations.push(...collect(proof));
-          const theorem = getProofSummary(proof);
-          theorems.push({ ...theorem, location: unit.location });
-          summary = joinSummaries(summary, theorem);
+          summary.theorems.push(theorem);
+          addSummary(summary, theorem);
           const fact: Expr =
             unit.name === undefined
               ? placeAt(exprifySequent(unit.sequent), unit)
@@ -439,7 +454,7 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
         case "Submod": {
           const generated = generateModule(current.slice(), unit.module);
           obligations.push(...generated.obligations);
-          summary = joinSummaries(summary, generated.summary);
+          addSummary(summary, generated.summary);
           continue;
         }
         case "Mutate": {
@@ -452,7 +467,7 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
           for (const hyp of getUnitHyps(unit)) current.push(hyp);
       }
     }
-    return { obligations, summary: { ...summary, theorems } };
+    return { obligations, summary };
   };
 
   return generateModule;

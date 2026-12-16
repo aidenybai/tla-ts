@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { getObligations } from "../../src/obligations";
+import { formatSummary, getObligations } from "../../src/obligations";
 import { findMethods } from "../../src/prover/prep/methods";
 
 const getTexts = (body: string) =>
@@ -9,6 +9,35 @@ const getTexts = (body: string) =>
   )[0].obligations.map((obligation) => obligation.text);
 
 describe("proof obligations match tlapm", () => {
+  it("numbers USE and PICK obligations but counts incomplete proofs in source order", () => {
+    const source = `---- MODULE Test ----
+USE TRUE
+THEOREM A == TRUE
+<1>1. TRUE
+<1>2. PICK x : x = x
+  OBVIOUS
+<1>3. TRUE
+  OMITTED
+<1> QED
+  BY TRUE
+THEOREM B == TRUE OBVIOUS
+====
+`;
+    const module = getObligations([{ file: "Test.tla", source }], () => undefined)[0];
+    expect(module.obligations.map((obligation) => obligation.id)).toEqual([1, 2, 3, 5, 8]);
+    expect(formatSummary(module)).toBe(`---- summary of module "Test" ----
+  obligations_count = 7
+  missing_proofs_count = 1
+  omitted_proofs_count = 1
+  ---- incomplete proof of theorem at line 3, character 1 ----
+    missing_proofs_count = 1
+    missing_proof_1 at line 4, characters 1-10
+    omitted_proofs_count = 1
+    omitted_proof_1 at line 8, characters 3-9
+  ====
+====`);
+  });
+
   it("keeps every prover when a pragma has 150,000 by groups", () => {
     const groups = 'by(prover:"zenon") '.repeat(150_000);
     const source = `---- MODULE Test ----\nM == TRUE (*{ ${groups}}*)\nTHEOREM TRUE BY M\n====`;
