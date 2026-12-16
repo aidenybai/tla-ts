@@ -73,6 +73,7 @@ import {
   createEnumeratedSet,
   createUnion,
   EMPTY_SET,
+  hasTypedModelValues,
   isEnumeratedSet,
   isMixedSet,
   type MixedSetValue,
@@ -178,7 +179,8 @@ export const CORE_OPERATORS: Builtin[] = [
       }
       return createEnumeratedSet(union.elements);
     };
-    if (isMixedSet(outer) || sets.some(isMixedSet)) return getUnionLikeTlc();
+    if (isMixedSet(outer) || sets.some(isMixedSet) || hasTypedModelValues())
+      return getUnionLikeTlc();
     if (sets.length === 0) return EMPTY_SET;
     // eslint-disable-next-line unicorn/no-new-array
     const convertedSets = new Array<SetValue>(sets.length);
