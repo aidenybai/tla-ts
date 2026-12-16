@@ -5541,22 +5541,45 @@ const getAppliedSequenceElements = (value: LazyFunctionValue) => {
   return elements;
 };
 
-const hasSequenceDomain = (value: LazyFunctionValue) =>
-  typeof value.domain === "object" && value.domain.kind === "Interval"
-    ? value.domain.low === 1 || value.domain.high < value.domain.low
-    : isSequenceDomain(getUnboundedElements(value.domain));
+const checkTupleDomain = (value: LazyFunctionValue) => {
+  if (!isSetValue(value.domain) || isOverriddenSet(value.domain)) {
+    throw new TlaEvaluationError(
+      "To convert a function of form [x \\in S |-> f(x)] to a tuple, the set S must be enumerable.",
+    );
+  }
+};
+
+const getSequenceDomainLength = (value: LazyFunctionValue) => {
+  const domain = value.domain;
+  if (typeof domain === "object" && domain.kind === "Interval") {
+    if (domain.high < domain.low) return 0;
+    return domain.low === 1 ? domain.high : undefined;
+  }
+  const keys = getUnboundedElements(domain);
+  return isSequenceDomain(keys) ? keys.length : undefined;
+};
+
+export const getSequenceLength = (value: Value) => {
+  if (!isFunctionValue(value)) return undefined;
+  if (value.kind === "LazyFunction") {
+    if (value.boundTupleLengths !== undefined) return undefined;
+    checkTupleDomain(value);
+    if (!value.enumerated) return getSequenceDomainLength(value);
+  }
+  const finite = toFiniteFunction(value);
+  return isSortedSequenceDomain(finite.domain) ? finite.range.length : undefined;
+};
 
 export const getSequenceElements = (value: Value): Value[] | undefined => {
   if (typeof value !== "object" || !isFunctionValue(value)) return undefined;
   if (value.kind === "LazyFunction") {
     if (value.boundTupleLengths !== undefined) return undefined;
-    if (!isSetValue(value.domain) || isOverriddenSet(value.domain)) {
-      throw new TlaEvaluationError(
-        "To convert a function of form [x \\in S |-> f(x)] to a tuple, the set S must be enumerable.",
-      );
-    }
+    checkTupleDomain(value);
     // Applying once and keeping the values is the same as TLC's toTuple when nothing observes an application.
-    if (!value.enumerated && (value.isApplicationObserved || !hasSequenceDomain(value))) {
+    if (
+      !value.enumerated &&
+      (value.isApplicationObserved || getSequenceDomainLength(value) === undefined)
+    ) {
       return getAppliedSequenceElements(value);
     }
   }

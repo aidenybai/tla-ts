@@ -147,6 +147,7 @@ import {
   getFunctionClass,
   getNormalizedSetElements,
   getSequenceElements,
+  getSequenceLength,
   hasLazyKeys,
   hasObservedPass,
   isReceiverEqual,
@@ -1011,13 +1012,44 @@ export const forEachBoundElement = (
   return visitBound(bounds.length - 1, scope);
 };
 
+const checkTuple = (pattern: TuplePattern, element: Value) => {
+  if (getSequenceLength(element) !== pattern.names.length) {
+    throw new TlaEvaluationError(describeArgumentMismatch(pattern));
+  }
+};
+
 export const getBoundScopes = (
   bounds: Bound[],
   sets: ReturnType<typeof getQuantifierElements>[],
   scope: Scope | undefined,
+  advance?: () => void,
 ) => {
   const sizes = sets.map((set) => getElementCount(set));
   const count = sizes.reduce((total, size) => total * size, 1);
+  // TLC's ContextEnumerator binds every tuple before the first body, advancing the leftmost bound first.
+  if (count > 0) {
+    for (let index = 0; index < bounds.length; index++) {
+      const pattern = bounds[index].pattern;
+      if (pattern.kind === "Tuple") checkTuple(pattern, getElementAt(sets[index], 0));
+    }
+    let position = 0;
+    let stride = 1;
+    for (let index = 0; index < bounds.length; index++) {
+      const pattern = bounds[index].pattern;
+      if (pattern.kind === "Tuple") {
+        for (let item = 1; item < sizes[index]; item++) {
+          if (advance) {
+            for (; position < item * stride; position++) advance();
+          }
+          checkTuple(pattern, getElementAt(sets[index], item));
+        }
+      }
+      stride *= sizes[index];
+    }
+    if (advance) {
+      for (; position < count; position++) advance();
+    }
+  }
   const getScopeAt = (position: number) => {
     let boundScope = scope;
     let divisor = count;

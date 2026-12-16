@@ -1761,6 +1761,27 @@ Next == x' = x
     },
   );
 
+  it.each([
+    ["during replay", undefined],
+    ["under coverage", 1],
+  ] as const)(
+    "checks every tuple before the first body of an action's \\A %s",
+    async (_mode, coverage) => {
+      const prints: string[] = [];
+      const result = await check({
+        source:
+          '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == \\A <<i,j>> \\in {<<1,2>>, <<2,3,4>>} : PrintT(<<i,j>>) /\\ Assert(FALSE,"body") /\\ x\' = x\n====',
+        config: "INIT Init\nNEXT Next",
+        coverage,
+        onPrint: (line) => prints.push(line),
+      });
+      expect(result.failure?.message).toBe(
+        `${UNEXPECTED_EXCEPTION}Argument mismatch in operator application.line 5, col 14 to line 5, col 14 of module M`,
+      );
+      expect(prints).toEqual([]);
+    },
+  );
+
   it("charges each draw of a malformed tuple before reporting the mismatch", async () => {
     const result = await check({
       source:

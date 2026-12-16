@@ -1162,11 +1162,12 @@ const visitApplication = (
       const sets = charged
         ? charged.map((item) => item.elements)
         : runAt(replay, node, () => getBoundElements(expression.bounds, context));
-      const bindings = getBoundScopes(expression.bounds, sets, context.scope);
-      if (coverage && charged) {
-        const charge = chargeContexts(coverage, charged);
-        for (let index = 0; index < bindings.count; index++) charge();
-      }
+      const bindings = getBoundScopes(
+        expression.bounds,
+        sets,
+        context.scope,
+        coverage && charged ? chargeContexts(coverage, charged) : undefined,
+      );
       if (bindings.count === 0) return proceed(replay, items, partial, node);
       // Deviation from TLC: Tool#getNextStates conses an ActionItemList entry for each element of an action's \A before it evaluates the first, so its memory grows with the bound.
       const rest: ActionItem | undefined =
