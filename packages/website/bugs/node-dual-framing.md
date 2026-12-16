@@ -32,9 +32,31 @@ $ # a client that trusts Content-Length stops after 5 bytes, so the rest is the 
 "5\r\nhe"
 ```
 
-Two framings, two boundaries. A reader that trusts `Content-Length` stops after five bytes, in the middle of the chunk payload, and leaves `llo\r\n0\r\n\r\n` to be read as the head of the next message. A reader that trusts `Transfer-Encoding` consumes all eleven bytes. The socket stays open, so both readings continue on the same connection.
+Two framings, two boundaries. A reader that trusts `Content-Length` stops after five bytes, in the middle of the chunk payload, and leaves `llo\r\n0\r\n\r\n` to be read as the head of the next message. A reader that trusts `Transfer-Encoding` consumes all eleven bytes. The socket stays open, so both readings continue on the same connection, and the second response on it is the one that gets misframed:
+
+```console
+$ node audit/repro/node-desync.mjs
+$ # two responses on one keep-alive connection, first one sets both headers
+"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n...\r\n\r\n5\r\nhello\r\n0\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 6\r\n...\r\n\r\nsecond"
+$ # what a Content-Length: 5 reader accepts as response 1
+"5\r\nhe"
+$ # and what it then reads as the start of response 2
+"llo\r\n0\r\n\r\nHTTP/1.1 200 O"
+```
+
+Real clients disagree on the pair, which is why the boundary matters:
+
+| client | framing it picks | result |
+| --- | --- | --- |
+| `curl` 8.5.0 | chunked | `hello` |
+| Python 3.12 `http.client` | chunked | `hello` |
+| Go `net/http` | chunked | `hello` |
+| Node `fetch` (undici) | rejects the response | `UND_ERR_RES_CONTENT_LENGTH_MISMATCH` |
+| a reader that prefers `Content-Length` | 5 bytes | `5\r\nhe` |
 
 An intermediary that prefers `Content-Length` reframes the leftover bytes as a new message, which is request smuggling in the request direction and response splitting in the response direction. The RFC puts the reconciliation on the intermediary, so a proxy that does not reconcile the pair frames the message the wrong way. A hop from Node to Node does not get that far: it fails outright.
+
+Next.js never emits the pair itself. A route handler that returns `new Response("hello", { headers: { "Content-Length": "5" } })` comes back as `Transfer-Encoding: chunked` with no `Content-Length`, so the trigger is a `node:http` app that writes its own headers, such as one forwarding an upstream's header object.
 
 Measured on Node v26.15.0 (llhttp 9.5.0, tag `v26.15.0`), with no flags. `undici` neither emits both headers nor accepts a response that has both.
 

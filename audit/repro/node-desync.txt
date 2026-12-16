@@ -1,0 +1,9 @@
+$ # two requests on one keep-alive connection, server log of the wire:
+"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\nDate: Wed, 16 Dec 2026 09:40:28 GMT\r\nConnection: keep-alive\r\nKeep-Alive: timeout=10\r\n\r\n5\r\nhello\r\n0\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 6\r\nDate: Wed, 16 Dec 2026 09:40:28 GMT\r\nConnection: keep-alive\r\nKeep-Alive: timeout=10\r\n\r\nsecond"
+
+$ # what a Content-Length: 5 reader accepts as response 1:
+"5\r\nhe"
+$ # and what it then reads as the start of response 2:
+"llo\r\n0\r\n\r\nHTTP/1.1 200 O"
+$ # a chunked reader instead consumes the whole first message and finds response 2:
+"HTTP/1.1 200 OK\r\nContent"
