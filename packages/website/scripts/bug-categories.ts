@@ -12,6 +12,7 @@ export const BUG_CATEGORIES = new Map<string, BugCategory>([
   ["nextjs-image-local-redirect", "security"],
   ["nextjs-image-key-collision", "security"],
   ["nextjs-remote-pattern-port", "security"],
+  ["nextjs-csrf-origin-matcher", "security"],
   ["tough-cookie", "security"],
   ["es-toolkit-clone-proto", "security"],
   ["rfdc-proto", "security"],
