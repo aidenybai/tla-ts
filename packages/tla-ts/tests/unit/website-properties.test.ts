@@ -101,10 +101,43 @@ it("shows the same currency.js counterexample in TLA+ and the statechart", async
   ]);
 });
 
-it("publishes the checked models for all 100 performance studies", () => {
-  const studies = [...NPM_BUGS.values()].filter((study) => study.proof);
-  expect(studies).toHaveLength(100);
+it("publishes the checked models for all performance studies", () => {
+  const studies = [...NPM_BUGS.values()].filter((study) => study.category === "performance");
+  expect(studies).toHaveLength(200);
   for (const study of studies) expect(study.proof).toContain("THEOREM LessWork");
+});
+
+it("publishes the result comparison and reproduction command for each measured correctness bug", () => {
+  const studies = [...NPM_BUGS].filter((entry) => entry[1].category === "correctness");
+  expect(studies).toHaveLength(150);
+  for (const [slug, study] of studies) {
+    expect(study.proof).toContain("THEOREM Correct");
+    expect(study.body).toContain(`pnpm --filter @tla-ts/conformance check:correctness ${slug}`);
+    expect(study.body).toContain("Error: Invariant ResultMatches is violated.");
+  }
+});
+
+it("shows the same Pareto result in the checked model and chart", async () => {
+  const slug = "jstat-pareto-scale";
+  const study = NPM_BUGS.get(slug);
+  expect(study?.category).toBe("correctness");
+  const log = study?.body.split("```text\n")[1].split("\n```")[0];
+  const replay = getBugReplay(slug, log ?? "", study?.proof);
+  const config = replay.tla.split("---- CONFIG Result ----\n")[1].split("====")[0];
+  const result = await check({ source: replay.tla, config });
+  expect(result.violation?.name).toBe("ResultMatches");
+  expect(result.violation?.trace.map((step) => step.state)).toEqual([
+    { input: 0, actual: 0, expected: 0 },
+    { input: 2, actual: 8, expected: 4 },
+  ]);
+  const chart = getTraceSearch(replay.trace, () => undefined);
+  expect(chart.states[1].variables).toEqual(
+    expect.arrayContaining([
+      { name: "input", value: "2" },
+      { name: "actual", value: "8" },
+      { name: "expected", value: "4" },
+    ]),
+  );
 });
 
 it("shows Zod's measured enum reads in the TLA+ model and statechart", async () => {

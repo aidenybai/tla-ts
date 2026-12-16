@@ -270,6 +270,86 @@
     "commit": "0f5c9095c38db71180a175990c73407db4a0db70"
   },
   {
+    "name": "bezier-js",
+    "repository": "https://github.com/Pomax/bezierjs.git",
+    "commit": "a41f3e08e9724c9973eca0eb5c1304120e72fc70"
+  },
+  {
+    "name": "complex.js",
+    "repository": "https://github.com/rawify/Complex.js.git",
+    "commit": "fe13869913d52939ba5fc23e39fb4b17835e47a9"
+  },
+  {
+    "name": "culori",
+    "repository": "https://github.com/Evercoder/culori.git",
+    "commit": "5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29"
+  },
+  {
+    "name": "d3-chord",
+    "repository": "https://github.com/d3/d3-chord.git",
+    "commit": "487069552ef1c0c21c8b663a0d9f1f13ab9a8041"
+  },
+  {
+    "name": "d3-force",
+    "repository": "https://github.com/d3/d3-force.git",
+    "commit": "6ed9384be17da10b1711a8b01b745948d23751d4"
+  },
+  {
+    "name": "d3-geo",
+    "repository": "https://github.com/d3/d3-geo.git",
+    "commit": "bcfc112de60605429a9e9397109ae4de5b0674fa"
+  },
+  {
+    "name": "d3-interpolate",
+    "repository": "https://github.com/d3/d3-interpolate.git",
+    "commit": "979398cca6a94144d4fa5ba17ccae3fcb123163a"
+  },
+  {
+    "name": "d3-path",
+    "repository": "https://github.com/d3/d3-path.git",
+    "commit": "b9ab34592535861e44ce9db03de4db2c2c9c866a"
+  },
+  {
+    "name": "d3-polygon",
+    "repository": "https://github.com/d3/d3-polygon.git",
+    "commit": "cde6c67cb8e8638b3f77219c4316f38457937d34"
+  },
+  {
+    "name": "d3-quadtree",
+    "repository": "https://github.com/d3/d3-quadtree.git",
+    "commit": "3dcc6fa10198186ad60e7460c56190c37b45863d"
+  },
+  {
+    "name": "d3-time",
+    "repository": "https://github.com/d3/d3-time.git",
+    "commit": "9831a9355322c09188a50b00665f0a3e984c77ac"
+  },
+  {
+    "name": "@dagrejs/graphlib",
+    "repository": "https://github.com/dagrejs/graphlib.git",
+    "commit": "f05e62cbd5d49cd0ebddab893e0ae636796cacf7"
+  },
+  {
+    "name": "fuse.js",
+    "repository": "https://github.com/krisk/Fuse.git",
+    "commit": "457fe762c6418357896d78311f7def8c937a64f8"
+  },
+  {
+    "name": "gl-matrix",
+    "repository": "https://github.com/toji/gl-matrix.git",
+    "commit": "6f96d577ee0217b5cfce334e2cad92a6ac3572d2"
+  },
+  {
+    "name": "@js-joda/core",
+    "repository": "https://github.com/js-joda/js-joda.git",
+    "commit": "2364adefa7985123ce6d17d4181bf93d0e179351"
+  },
+  {
+    "name": "@tweenjs/tween.js",
+    "repository": "https://github.com/tweenjs/tween.js.git",
+    "commit": "eb07dd2012862269e652129230a71baa4d3608ae"
+  },
+  {
     "name": "ip",
     "repository": "https://github.com/indutny/node-ip.git",
     "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
