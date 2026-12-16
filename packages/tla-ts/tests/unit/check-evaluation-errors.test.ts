@@ -719,6 +719,81 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
+      "<<Ku1, {v \\in ({Kc1} \\X {Ka1, Kc2}) : v # Ku1}>>",
+      "c_2 and a_1",
+      [
+        "line 7, col 14 to line 7, col 61 of module M",
+        "line 7, col 29 to line 7, col 47 of module M",
+        "line 7, col 38 to line 7, col 47 of module M",
+      ],
+    ],
+    [
+      '{{v \\in ({Ku1} \\X {Ka1, Kc1}) : v # <<"s", Kc1>>}, {Kc1, Ka1}}',
+      "c_1 and a_1",
+      [
+        "line 7, col 14 to line 7, col 75 of module M",
+        "line 7, col 23 to line 7, col 41 of module M",
+        "line 7, col 32 to line 7, col 41 of module M",
+      ],
+    ],
+    [
+      "[f |-> {v \\in ({Kc1} \\X {Ka1, Kc2}) : v # Ku1}]",
+      "c_2 and a_1",
+      [
+        "line 7, col 14 to line 7, col 60 of module M",
+        "line 7, col 29 to line 7, col 47 of module M",
+        "line 7, col 38 to line 7, col 47 of module M",
+      ],
+    ],
+  ])(
+    "reports the sources of a replayed %s whose filter fails as a symmetry permutes it, as TLC's permute of each value holding it does",
+    async (value, models, sources) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANTS Ka1, Ka2, Kc1, Kc2, Ku1\nVARIABLE x\nSym == Permutations({Ka2, Ku1})\nInit == x = 0\nNext == x' = ${value}\n====`,
+        config:
+          "CONSTANTS\nKc2 = c_2\nKa2 = a_2\nKa1 = a_1\nKu1 = u1\nKc1 = c_1\nINIT Init\nNEXT Next\nSYMMETRY Sym",
+      });
+      expect([result.failure?.message, formatFingerprintLines(result)]).toEqual([
+        `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values ${models}`,
+        sources,
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      "[f |-> [v \\in {Kc1, Ku3} |-> v]]",
+      "CONSTANTS Ka1, Kc1, Ku3\nVARIABLE x\nSym == Permutations({Ka1, Ku3})",
+      "CONSTANTS\nKu3 = u3\nKc1 = c_1\nKa1 = a_1",
+      "a_1 and c_1",
+    ],
+    [
+      "<<SUBSET {Ku1, Kc1}>>",
+      "CONSTANTS Ka1, Kc1, Ku1\nVARIABLE x\nSym == Permutations({Ku1, Ka1})",
+      "CONSTANTS\nKu1 = u1\nKc1 = c_1\nKa1 = a_1",
+      "c_1 and a_1",
+    ],
+  ])(
+    "reports no source for a replayed %s whose permuted value fails to sort, as TLC sorts that new value in compareTo",
+    async (value, declarations, constants, models) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\n${declarations}\nInit == x = 0\nNext == x' = ${value}\n====`,
+        config: `${constants}\nINIT Init\nNEXT Next\nSYMMETRY Sym`,
+      });
+      expect([
+        result.failure?.message,
+        formatFingerprintLines(result),
+        formatCallStackLines(result),
+      ]).toEqual([
+        `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values ${models}`,
+        undefined,
+        [],
+      ]);
+    },
+  );
+
+  it.each([
+    [
       'Request(s) ==\n  LET m == [type |-> SUBSET "req", src |-> s]\n  IN msgs\' = msgs \\cup {m}\nNext == \\E s \\in {1, 2} : Request(s)',
       [
         "line 6, col 14 to line 6, col 26 of module M",
