@@ -673,6 +673,52 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
+      "<<{Ka1, Ka2, Kc2}, Kc1>>",
+      [
+        "line 7, col 14 to line 7, col 37 of module M",
+        "line 7, col 16 to line 7, col 30 of module M",
+      ],
+    ],
+    [
+      "[f |-> {Ka1, Ka2, Kc2}, g |-> Kc1]",
+      [
+        "line 7, col 14 to line 7, col 47 of module M",
+        "line 7, col 21 to line 7, col 35 of module M",
+      ],
+    ],
+    [
+      "<<<<{Ka1, Ka2, Kc2}>>, Kc1>>",
+      [
+        "line 7, col 14 to line 7, col 41 of module M",
+        "line 7, col 16 to line 7, col 34 of module M",
+        "line 7, col 18 to line 7, col 32 of module M",
+      ],
+    ],
+    [
+      "{<<{Ka1, Ka2, Kc2}, Kc1>>}",
+      [
+        "line 7, col 14 to line 7, col 39 of module M",
+        "line 7, col 15 to line 7, col 38 of module M",
+        "line 7, col 17 to line 7, col 31 of module M",
+      ],
+    ],
+  ])(
+    "reports the sources of a replayed %s that a symmetry leaves in place, as TLC's compareTo of each value holding the failing set does",
+    async (value, sources) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANTS Ka1, Ka2, Kc1, Kc2, Ku1, Ku2\nVARIABLE x\nSym == Permutations({Ka1, Ku1, Ku2})\nInit == x = 0\nNext == x' = ${value}\n====`,
+        config:
+          "CONSTANTS\nKc2 = c_2\nKa2 = a_2\nKa1 = a_1\nKu2 = u2\nKc1 = c_1\nKu1 = u1\nINIT Init\nNEXT Next\nSYMMETRY Sym",
+      });
+      expect([result.failure?.message, formatFingerprintLines(result)]).toEqual([
+        `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values c_2 and a_1`,
+        sources,
+      ]);
+    },
+  );
+
+  it.each([
+    [
       'Request(s) ==\n  LET m == [type |-> SUBSET "req", src |-> s]\n  IN msgs\' = msgs \\cup {m}\nNext == \\E s \\in {1, 2} : Request(s)',
       [
         "line 6, col 14 to line 6, col 26 of module M",

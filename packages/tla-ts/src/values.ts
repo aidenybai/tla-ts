@@ -1099,6 +1099,8 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
       }
       const domain = value.domain;
       const range = value.range;
+      const sets = setTrace.sets;
+      sets?.push(value);
       let isInnerSettled = true;
       for (let index = 0; index < domain.length; index++) {
         isInnerSettled = compareWithItself(domain[index], isEquality) && isInnerSettled;
@@ -1106,6 +1108,7 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
       for (let index = 0; index < range.length; index++) {
         isInnerSettled = compareWithItself(range[index], isEquality) && isInnerSettled;
       }
+      sets?.pop();
       if (isInnerSettled) value.flags |= VALUE_SELF_COMPARED;
       return isInnerSettled;
     }
@@ -1116,10 +1119,13 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
       }
       value.flags |= VALUE_NORMALIZED;
       const elements = value.elements;
+      const sets = setTrace.sets;
+      sets?.push(value);
       let isInnerSettled = true;
       for (let index = 0; index < elements.length; index++) {
         isInnerSettled = compareWithItself(elements[index], isEquality) && isInnerSettled;
       }
+      sets?.pop();
       if (isInnerSettled) value.flags |= VALUE_SELF_COMPARED;
       return isInnerSettled;
     }
