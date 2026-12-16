@@ -588,6 +588,11 @@ export const parse = (
     return node;
   };
 
+  const ensureExpressionRange = (expression: Expression, start: number) =>
+    expression.location instanceof TokenLocation && expression.location.endToken >= 0
+      ? expression
+      : withRange(expression, start);
+
   const lastIndex = tokens.length - 1;
   const endToken = tokens[lastIndex];
   let didReachTab = false;
@@ -971,7 +976,7 @@ export const parse = (
       const start = cursor;
       const subscript = parsePrimary();
       return {
-        subscript: subscript.location.range ? subscript : withRange(subscript, start),
+        subscript: ensureExpressionRange(subscript, start),
         lastArgs: [],
       };
     }
@@ -1631,31 +1636,36 @@ export const parse = (
     left: Expression,
     right: Expression,
     isChained: boolean,
-    prefixEnd: Point,
+    endIndex: number,
   ): Expression => {
-    const location = getLocation(token);
     if (isJunction(token.text)) {
+      const prefixEnd = { line: table.lines[endIndex], column: table.endColumns[endIndex] };
       const kind = token.text === "/\\" ? "And" : "Or";
       if (isChained && left.kind === kind) {
         left.operands.push(right);
         (left.prefixEnds ??= []).push(prefixEnd);
         return left;
       }
-      return { kind, operands: [left, right], prefixEnds: [prefixEnd], location };
+      return {
+        kind,
+        operands: [left, right],
+        prefixEnds: [prefixEnd],
+        location: getLocation(token),
+      };
     }
     if (token.text === "\\X") {
       if (isChained && left.kind === "Product") {
         left.factors.push(right);
         return left;
       }
-      return { kind: "Product", factors: [left, right], location };
+      return { kind: "Product", factors: [left, right], location: getLocation(token) };
     }
     return {
       kind: "Apply",
       operator: token.text,
       spelling: token.spelling,
       args: [left, right],
-      location,
+      location: getLocation(token),
     };
   };
 
@@ -1687,13 +1697,11 @@ export const parse = (
 
   const parseSanyExpression = (minimumPrecedence: number): Expression => {
     const start = cursor;
-    const prefix = parsePrefix();
-    let left = prefix.location.range ? prefix : withRange(prefix, start);
+    let left = ensureExpressionRange(parsePrefix(), start);
     let previous: (InfixOperator & { text: string }) | undefined;
     while (true) {
       const token = peek();
       if (token.kind !== "Operator") break;
-      const location = getLocation(token);
       if (DEFINABLE_POSTFIX_OPERATORS.has(token.text) && minimumPrecedence <= 15) {
         advance();
         lastOperator = POSTFIX_PRECEDENCE;
@@ -1701,12 +1709,14 @@ export const parse = (
         continue;
       }
       if (token.text === "[") {
+        const location = getLocation(token);
         const args = parseFunctionArguments();
         lastOperator = FUNCTION_PRECEDENCE;
         left = withRange({ kind: "FunctionApplication", function: left, args, location }, start);
         continue;
       }
       if (token.text === "." && isFieldName(peek(1))) {
+        const location = getLocation(token);
         advance();
         rejectAt("a record field selector");
         const field = advance().text;
@@ -1732,10 +1742,7 @@ export const parse = (
       lastOperator = precedingOperator = infix;
       const right = parseExpression(infix.high + 1);
       const isChained = previous?.text === token.text;
-      left = withRange(
-        getInfixApplication(token, left, right, isChained, getRange(start).end),
-        start,
-      );
+      left = withRange(getInfixApplication(token, left, right, isChained, cursor - 1), start);
       previous = { ...infix, text: token.text };
     }
     return left;
@@ -1752,7 +1759,7 @@ export const parse = (
   const getTlapmOperand = (expression: Expression, start: number): TlapmOperand => ({
     start,
     end: cursor - 1,
-    expression: expression.location.range ? expression : withRange(expression, start),
+    expression: ensureExpressionRange(expression, start),
   });
 
   const getTlapmOperator = (
@@ -1857,7 +1864,7 @@ export const parse = (
               operands[0].expression,
               operands[1].expression,
               operands[0].joinedBy === token.text,
-              getRange(operands[0].start, operands[1].end).end,
+              operands[1].end,
             ),
           ),
           isLeft: isTlapmLeft(token.text, infix),
