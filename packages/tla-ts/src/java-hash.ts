@@ -9,14 +9,28 @@ export const getJavaHashCode = (text: string): number => {
 export const getLongHash = (value: bigint) =>
   Number(BigInt.asIntN(32, value ^ (BigInt.asUintN(64, value) >> 32n)));
 
-export const getHashMapOrder = <Key>(keys: Key[], getHashCode: (key: Key) => number) => {
+export const getHashMapCapacity = (size: number) => {
+  let capacity = 16;
+  while (size > capacity * 0.75) capacity *= 2;
+  return capacity;
+};
+
+export const getHashMapBucket = (hash: number, capacity: number) =>
+  (hash ^ (hash >>> 16)) & (capacity - 1);
+
+export const getHashMapOrder = <Key>(keys: Iterable<Key>, getHashCode: (key: Key) => number) => {
   const unique = [...new Set(keys)];
-  const capacity = 2 ** Math.max(4, Math.ceil(Math.log2(unique.length / 0.75)));
-  return unique
-    .map((key, index) => {
-      const hash = getHashCode(key);
-      return { key, index, bucket: (hash ^ (hash >>> 16)) & (capacity - 1) };
-    })
-    .sort((left, right) => left.bucket - right.bucket || left.index - right.index)
-    .map((entry) => entry.key);
+  const capacity = getHashMapCapacity(unique.length);
+  const buckets = unique.map((key) => getHashMapBucket(getHashCode(key), capacity));
+  if (buckets.length < 2) return unique;
+  const ends = new Uint32Array(capacity);
+  for (let index = 0; index < buckets.length; index++) ends[buckets[index]]++;
+  for (let bucket = 1; bucket < capacity; bucket++) ends[bucket] += ends[bucket - 1];
+  const ordered: Key[] = [];
+  ordered.length = unique.length;
+  for (let index = unique.length - 1; index >= 0; index--) {
+    const bucket = buckets[index];
+    ordered[--ends[bucket]] = unique[index];
+  }
+  return ordered;
 };

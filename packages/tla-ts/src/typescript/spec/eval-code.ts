@@ -1,14 +1,9 @@
 import ts from "@typescript/typescript6";
 import { TlaInvariantError } from "../../errors";
-import {
-  applyFunction,
-  getNormalizedSetElements,
-  getSequenceElements,
-  type Value,
-} from "../../values";
+import { applyFunction, getNormalizedSetElements, type Value } from "../../values";
 import type { CodeDefinition } from "./code-tree";
 import { getOuterParts, isReference } from "./locals";
-import { getUnitsOf } from "./units";
+import { getUnitsOf, getUnitsText } from "./units";
 
 export interface EvalKey {
   source: string;
@@ -232,11 +227,6 @@ const getEvalKey = (call: ts.CallExpression, source: string, outer: EvalScope): 
 };
 
 const getKeyText = (key: EvalKey | FunctionKey) => JSON.stringify(key);
-
-const getUnitsText = (value: Value) =>
-  Array.from(getSequenceElements(value) ?? [], (unit) => String.fromCharCode(Number(unit))).join(
-    "",
-  );
 
 const FUNCTION_GOALS: readonly FunctionKind[] = ["normal", "generator", "async", "asyncGenerator"];
 

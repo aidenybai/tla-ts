@@ -7,10 +7,10 @@ If one response writes a `Set-Cookie` header and also calls `cookies().set()`, t
 `appendMutableCookies` reads the response headers through `ResponseCookies`, which parses each `set-cookie` with `parseSetCookie`, then re-`set`s every parsed cookie:
 
 ```js
-const resCookies = new ResponseCookies(headers)
-const returnedCookies = resCookies.getAll()
-for (const cookie of modifiedCookieValues) resCookies.set(cookie)
-for (const cookie of returnedCookies) resCookies.set(cookie)
+const resCookies = new ResponseCookies(headers);
+const returnedCookies = resCookies.getAll();
+for (const cookie of modifiedCookieValues) resCookies.set(cookie);
+for (const cookie of returnedCookies) resCookies.set(cookie);
 ```
 
 `parseSetCookie` drops falsy attributes (`Max-Age=0`), and `normalizeCookie` fills in `path: '/'`. Measured on a route that returns a raw `set-cookie` and optionally calls `cookies().set('mine', '1')`:
@@ -96,7 +96,7 @@ Do not parse and rewrite headers the app already produced. Append the framework'
    const resCookies = new ResponseCookies(headers)
 -  const returnedCookies = resCookies.getAll()
 +  const returnedNames = new Set(resCookies.getAll().map((cookie) => cookie.name))
- 
+
 -  // Set the modified cookies as fallbacks.
 +  // Append the modified cookies as fallbacks, and leave the headers the app
 +  // already wrote untouched: parsing them and serialising them again drops
@@ -113,6 +113,6 @@ Do not parse and rewrite headers the app already produced. Append the framework'
 +      resCookies.set(cookie)
 +    }
    }
- 
+
    return true
 ```

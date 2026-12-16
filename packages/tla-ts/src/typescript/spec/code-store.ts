@@ -2,7 +2,7 @@ import { TlaUnsupportedError } from "../../errors";
 import { INFIX_OPERATORS } from "../../parser";
 import { formatString } from "../../printer";
 import { shareNumbers } from "../../dependencies";
-import { isTlcInteger } from "../../values";
+import { decodeCodeUnits, isTlcInteger } from "../../values";
 
 export type CodeNode = number;
 
@@ -232,7 +232,7 @@ export const codeUnits = (text: string) =>
 export const tuple = (elements: readonly Operand[]) => {
   const codes = toCodes(elements);
   return codes.length > 0 && codes.every(isCodeUnit)
-    ? codeUnits(codes.map((code) => String.fromCharCode(Number(store.getName(code)))).join(""))
+    ? codeUnits(decodeCodeUnits(codes.map((code) => Number(store.getName(code)))))
     : add(CODE_KINDS.Tuple, 0, codes);
 };
 

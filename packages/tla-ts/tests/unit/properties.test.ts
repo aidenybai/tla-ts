@@ -1,5 +1,5 @@
 import { gen, property } from "@anomaly/tear/pbt";
-import { describe, expect } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import { TlaGraphError } from "../../src/errors";
 import { decodeGraph, encodeGraph } from "../../src/graph-codec";
 import { getHashMapOrder, getJavaHashCode, getLongHash } from "../../src/java-hash";
@@ -100,6 +100,17 @@ describe("property: graph codec", () => {
 });
 
 describe("property: Java hashes", () => {
+  it("keeps Java's order for colliding keys across the first HashMap resize", () => {
+    const keys = [32, -16, 0, 1, 16, -1, 17, -32, 1, 9, 10, 11, 12];
+    expect(getHashMapOrder(keys, (key) => key)).toEqual([
+      32, 0, 16, -1, 1, 17, 9, 10, 11, 12, -16, -32,
+    ]);
+    keys.push(13);
+    expect(getHashMapOrder(keys, (key) => key)).toEqual([
+      32, 0, -1, 1, 9, 10, 11, 12, 13, -16, 16, 17, -32,
+    ]);
+  });
+
   testProperty(
     "hashes a concatenation as Java's polynomial does",
     property(text, text, (left, right) => {

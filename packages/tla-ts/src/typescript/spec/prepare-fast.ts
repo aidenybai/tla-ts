@@ -2,13 +2,12 @@ import type { Definition } from "../../ast";
 import { TlaError, TlaGraphError } from "../../errors";
 import type { OperatorLevels } from "../../levels";
 import type { PreparedModule } from "../../tlc/order";
-import { PLAIN_VALUE_REVIVER, type Value } from "../../values";
+import { parsePrintedUnits, PLAIN_VALUE_REVIVER, type Value } from "../../values";
 import { noteLetOwners, type LetOwners, type PreparedFacts } from "../../dependencies";
 import {
   convertBinaryToAsciiStream,
   decodeGraph,
   type EncodedGraph,
-  type LazyBox,
   type LazyCell,
 } from "../../graph-codec";
 import { createModuleView } from "../../module-view";
@@ -54,19 +53,26 @@ export interface PreparedHost {
   extensions: EncodedGraph;
 }
 
-export interface WrittenPreparedHost extends PreparedHost {
-  binaryLayout: [offset: number, length: number][];
+type ByteRange = [offset: number, length: number];
+
+export interface WrittenPreparedHost extends Omit<PreparedHost, "graph" | "extensions"> {
+  graph: Pick<EncodedGraph, "tables">;
+  extensions: Pick<EncodedGraph, "tables">;
+  binaryLayout: [
+    graph: ByteRange,
+    graphBytes: ByteRange,
+    extensions: ByteRange,
+    extensionBytes: ByteRange,
+  ];
   binaryStream?: boolean;
   textSlices: [stringIndex: number, offset: number, length: number][];
 }
 
-export interface PreparedGraph<Plain = Value> {
+interface PreparedGraph {
   modules: (Omit<PreparedModule, "tokens" | "levels" | "values" | "facts" | "letOwners"> & {
-    levels:
-      | (LazyBox<OperatorLevels | undefined> | LazyCell<OperatorLevels | undefined>)[]
-      | undefined;
-    values: Map<Definition, LazyBox<Plain> | LazyCell<Plain>>;
-    facts: Map<string, LazyBox<PreparedFacts> | LazyCell<PreparedFacts>> | undefined;
+    levels: LazyCell<OperatorLevels | undefined>[] | undefined;
+    values: ReadonlyMap<Definition, LazyCell<Value>>;
+    facts: ReadonlyMap<string, LazyCell<PreparedFacts>> | undefined;
   })[];
 }
 
@@ -260,12 +266,11 @@ export const getSchedulingReason = (
   const fields = /^\[\s*name \|->\s*<<([^>]*)>>,\s*message \|->\s*<<([^>]*)>>/.exec(
     prints.at(-1) ?? "",
   );
-  const getText = (units = "") => String.fromCharCode(...(units.match(/\d+/g) ?? []).map(Number));
   const outcome =
     status === "liveness-violation"
       ? "the main agent ends"
       : message?.includes("the script threw an exception") === true
-        ? `the test throws ${getText(fields?.[2]) || getText(fields?.[1])}`
+        ? `the test throws ${parsePrintedUnits(fields?.[2]) || parsePrintedUnits(fields?.[1])}`
         : `the test fails with "${message ?? status}"`;
   return `tla-ts can't tell whether ${outcome}, which the host's scheduling decides`;
 };
@@ -294,10 +299,10 @@ export const OOB_TEXT_PREFIX = "\u0000OOB:";
 export const PREPARED_FILE = "js-tla-runtime.json";
 export const STREAMS_FILE = "js-tla-runtime.streams";
 
-class DecodedFacts extends Map<string, PreparedFacts> {
-  readonly #holders: ReadonlyMap<string, LazyCell<PreparedFacts>>;
+class DecodedMap<Key, Entry> extends Map<Key, Entry> {
+  readonly #holders: ReadonlyMap<Key, LazyCell<Entry>>;
 
-  constructor(holders: ReadonlyMap<string, LazyCell<PreparedFacts>>) {
+  constructor(holders: ReadonlyMap<Key, LazyCell<Entry>>) {
     super();
     this.#holders = holders;
   }
@@ -306,73 +311,22 @@ class DecodedFacts extends Map<string, PreparedFacts> {
     return this.#holders.size;
   }
 
-  override has(name: string) {
-    return this.#holders.has(name);
+  override has(key: Key) {
+    return this.#holders.has(key);
   }
 
-  override get(name: string) {
-    return this.#holders.get(name)?.get();
-  }
-
-  #getAll() {
-    const all = new Map<string, PreparedFacts>();
-    for (const [name, holder] of this.#holders) all.set(name, holder.get());
-    return all;
-  }
-
-  override forEach(
-    callback: (value: PreparedFacts, key: string, map: Map<string, PreparedFacts>) => void,
-  ) {
-    for (const [name, facts] of this.#getAll()) callback(facts, name, this);
-  }
-
-  override entries() {
-    return this.#getAll().entries();
-  }
-
-  override keys() {
-    return this.#holders.keys();
-  }
-
-  override values() {
-    return this.#getAll().values();
-  }
-
-  override [Symbol.iterator]() {
-    return this.entries();
-  }
-}
-
-class DecodedValues extends Map<Definition, Value> {
-  readonly #holders: ReadonlyMap<Definition, LazyCell<Value>>;
-
-  constructor(holders: ReadonlyMap<Definition, LazyCell<Value>>) {
-    super();
-    this.#holders = holders;
-  }
-
-  override get size() {
-    return this.#holders.size;
-  }
-
-  override has(definition: Definition) {
-    return this.#holders.has(definition);
-  }
-
-  override get(definition: Definition) {
-    return this.#holders.get(definition)?.get();
+  override get(key: Key) {
+    return this.#holders.get(key)?.get();
   }
 
   #getAll() {
-    const all = new Map<Definition, Value>();
-    for (const [definition, holder] of this.#holders) all.set(definition, holder.get());
+    const all = new Map<Key, Entry>();
+    for (const [key, holder] of this.#holders) all.set(key, holder.get());
     return all;
   }
 
-  override forEach(
-    callback: (value: Value, definition: Definition, map: Map<Definition, Value>) => void,
-  ) {
-    for (const [definition, value] of this.#getAll()) callback(value, definition, this);
+  override forEach(callback: (value: Entry, key: Key, map: Map<Key, Entry>) => void) {
+    for (const [key, value] of this.#getAll()) callback(value, key, this);
   }
 
   override entries() {
@@ -403,7 +357,7 @@ const createLazyLevels = (
       if (typeof property === "string") {
         const index = Number(property);
         if (Number.isInteger(index) && index >= 0 && index < target.length) {
-          return (target[index] as unknown as LazyCell<OperatorLevels | undefined>).get();
+          return cells[index].get();
         }
       }
       return Reflect.get(target, property, receiver);
@@ -429,13 +383,9 @@ export const readPreparedModules = (
     }
   }
   return graph.modules.map((prepared) => {
-    const holders = prepared.levels as LazyCell<OperatorLevels | undefined>[] | undefined;
-    const levels = holders && createLazyLevels(holders);
-    const values = new DecodedValues(prepared.values as ReadonlyMap<Definition, LazyCell<Value>>);
-    const facts =
-      prepared.facts === undefined
-        ? undefined
-        : new DecodedFacts(prepared.facts as ReadonlyMap<string, LazyCell<PreparedFacts>>);
+    const levels = prepared.levels && createLazyLevels(prepared.levels);
+    const values = new DecodedMap(prepared.values);
+    const facts = prepared.facts === undefined ? undefined : new DecodedMap(prepared.facts);
     const module: PreparedModule = { ...prepared, letOwners, tokens: [], levels, values, facts };
     if (oobTexts !== undefined && prepared.text.startsWith(OOB_TEXT_PREFIX)) {
       const sliceIndex = Number(prepared.text.slice(OOB_TEXT_PREFIX.length));
@@ -557,22 +507,13 @@ export const readPreparedHost = (
     const graphBytes = readBase64(1);
     const extBytes = readBase64(3);
     const { binaryLayout: _b, binaryStream: _bs, textSlices: _t, ...rest } = written;
-    const graphTables: EncodedGraph["tables"] = [
-      graphStrings,
-      written.graph.tables[1],
-      written.graph.tables[2],
-      ...(graphDecoded.starts !== undefined ? [graphDecoded.starts] : []),
-      ...(written.graph.tables[4] !== undefined ? [written.graph.tables[4]] : []),
-      ...(graphDecoded.lazyStarts !== undefined ? [graphDecoded.lazyStarts] : []),
-    ] as EncodedGraph["tables"];
-    const extTables: EncodedGraph["tables"] = [
-      written.extensions.tables[0],
-      written.extensions.tables[1],
-      written.extensions.tables[2],
-      ...(extDecoded.starts !== undefined ? [extDecoded.starts] : []),
-      ...(written.extensions.tables[4] !== undefined ? [written.extensions.tables[4]] : []),
-      ...(extDecoded.lazyStarts !== undefined ? [extDecoded.lazyStarts] : []),
-    ] as EncodedGraph["tables"];
+    const graphTables: EncodedGraph["tables"] = [...written.graph.tables];
+    graphTables[0] = graphStrings;
+    if (graphDecoded.starts !== undefined) graphTables[3] = graphDecoded.starts;
+    if (graphDecoded.lazyStarts !== undefined) graphTables[5] = graphDecoded.lazyStarts;
+    const extTables: EncodedGraph["tables"] = [...written.extensions.tables];
+    if (extDecoded.starts !== undefined) extTables[3] = extDecoded.starts;
+    if (extDecoded.lazyStarts !== undefined) extTables[5] = extDecoded.lazyStarts;
     return {
       prepared: {
         ...rest,

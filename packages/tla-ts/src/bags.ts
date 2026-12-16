@@ -8,7 +8,7 @@ import {
   getOperator,
   getValue,
   isOutOfRange,
-  toEnumeratedSet,
+  getSetArgumentElements,
 } from "./builtins";
 import { TlaModuleError } from "./errors";
 import type { Builtin } from "./evaluate";
@@ -171,7 +171,7 @@ export const BAGS_OPERATORS: Builtin[] = [
   }),
   defineOperator("BagUnion", 1, (args) => {
     const set = getValue(args, 0, "BagUnion");
-    const elements = toEnumeratedSet(set, "BagUnion", "a finite enumerable set").elements;
+    const elements = getSetArgumentElements(set, "BagUnion", "a finite enumerable set");
     if (elements.length < 2) return elements[0] ?? EMPTY_BAG;
     const createUnionError = () =>
       new TlaModuleError(
@@ -227,7 +227,7 @@ export const BAGS_OPERATORS: Builtin[] = [
   defineOperator("SetToBag", 1, (args) => {
     const set = getValue(args, 0, "SetToBag");
     // TLC's Bags#SetToBag reports a wrong argument under the name BagToSet.
-    const elements = toEnumeratedSet(set, "BagToSet", FINITE_FUNCTION).elements;
+    const elements = getSetArgumentElements(set, "BagToSet", FINITE_FUNCTION);
     return createSortedFunction(
       [...elements],
       elements.map(() => 1),

@@ -5,12 +5,7 @@ import { parseModule } from "../../parser";
 import { TlaTypeScriptError } from "../../errors";
 import { ExportTables } from "../../export-tables";
 import { printDefinition } from "../../printer";
-import {
-  findUnnamedCommonJsExport,
-  getCommonJsExports,
-  getCommonJsFunctions,
-  isCast,
-} from "../context";
+import { getCommonJsExports, hasModifier, isCast } from "../context";
 import { getCompiledText, getDomDeclarations, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
 import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
@@ -24,6 +19,7 @@ import {
   frameModel,
   getDomainKey,
   type ExportCounts,
+  type JsTlaScript,
   SKIPPED_EXPORT,
   UNKNOWN_VALUES,
 } from "./frame";
@@ -54,12 +50,6 @@ const ENDLESS_STEPS = 20;
 const DEFAULT_CALLS = 2;
 
 const MOST_EVENTS = 10;
-
-interface JsTlaScript {
-  isScript: true;
-  notes: string[];
-  exportCounts: ExportCounts | undefined;
-}
 
 const MODEL_DEFINITIONS =
   foldNames(String.raw`CharacterOf == [u \in {CharacterUnits[c] : c \in DOMAIN CharacterUnits} |-> CHOOSE c \in DOMAIN CharacterUnits : CharacterUnits[c] = u]
@@ -347,10 +337,8 @@ BeforeOf(s, from, names) ==
   LET values == CopyList(s, from, [i \in DOMAIN names |-> Val(BindingValue(from, names[i]))], 0)
   IN NewRecord(values.s, [i \in DOMAIN names |-> <<Str(names[i]), values.args[i]>>])`);
 
-const printText = (definition: Definition) => printDefinition(definition).join("\n");
-
 const printExpression = (expression: Expression) =>
-  printText({
+  printDefinition({
     kind: "Operator",
     name: "X",
     params: [],
@@ -619,15 +607,12 @@ const planModel = (
     ...runtime.realm.scriptGlobals.map((global) => global.name),
     ...runtime.realm.moduleGlobals.map((global) => global.name),
   ];
-  const commonJsExports = getCommonJsExports(file);
-  const commonJsFunctions = getCommonJsFunctions(file);
+  const commonJs = getCommonJsExports(file);
   const isCommonJs =
-    (commonJsExports.size > 0 || commonJsFunctions.length > 0) &&
+    (commonJs.locals.size > 0 || commonJs.functions.size > 0) &&
     getModuleFormat(fileName, text, system) === "commonjs";
   const unnamed =
-    getModuleFormat(fileName, text, system) === "commonjs"
-      ? findUnnamedCommonJsExport(file)
-      : undefined;
+    getModuleFormat(fileName, text, system) === "commonjs" ? commonJs.unnamed : undefined;
   if (unnamed !== undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't check a function that ${unnamed.getText()} sets without a binding that names it, as exports.name = name names one`,
@@ -672,10 +657,7 @@ const planModel = (
     file.statements.some(
       (statement) =>
         (ts.isExportAssignment(statement) && statement.isExportEquals !== true) ||
-        (ts.canHaveModifiers(statement) &&
-          (ts.getModifiers(statement) ?? []).some(
-            (modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword,
-          )) ||
+        hasModifier(statement, ts.SyntaxKind.DefaultKeyword) ||
         (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
         (ts.isExportDeclaration(statement) &&
           statement.moduleSpecifier !== undefined &&
@@ -718,7 +700,7 @@ const planModel = (
           ? getFunction(node.expression)
           : undefined;
   const listed = new Set([
-    ...commonJsExports.values(),
+    ...commonJs.locals.values(),
     ...file.statements.flatMap((statement) =>
       ts.isExportDeclaration(statement) &&
       statement.moduleSpecifier === undefined &&
@@ -740,11 +722,7 @@ const planModel = (
         ]),
     );
   for (const statement of file.statements) {
-    const isExported =
-      ts.canHaveModifiers(statement) &&
-      (ts.getModifiers(statement) ?? []).some(
-        (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
-      );
+    const isExported = hasModifier(statement, ts.SyntaxKind.ExportKeyword);
     if (
       ts.isFunctionDeclaration(statement) &&
       (isExported || (statement.name !== undefined && listed.has(statement.name.text)))
@@ -803,16 +781,14 @@ const planModel = (
     }
   }
   const commonJsExported =
-    [...commonJsExports].find((entry) => exported.has(entry[1]))?.[0] ??
-    commonJsFunctions.find(
+    [...commonJs.locals].find((entry) => exported.has(entry[1]))?.[0] ??
+    [...commonJs.functions.values()].find(
       (commonJsFunction) =>
         !ts.isFunctionExpression(commonJsFunction.node) || commonJsFunction.node.name === undefined,
-    )?.name ??
+    )?.identifier.text ??
     "";
   for (const name of today.properties) {
-    const found = commonJsFunctions.find(
-      (commonJsFunction) => commonJsFunction.name === (bindings.get(name) ?? name),
-    );
+    const found = commonJs.functions.get(bindings.get(name) ?? name);
     if (found === undefined) {
       throw new TlaTypeScriptError(`tla-ts can't find the exported function ${name}`);
     }
@@ -885,7 +861,9 @@ const planModel = (
       if (definition === undefined || copied.has(name) || definition.kind !== "Operator") continue;
       copied.set(name, `Today${name}`);
       const body = copyDefinitions(definition.body);
-      steps.push(printText({ ...definition, name: `Today${name}`, body: renameModelValues(body) }));
+      steps.push(
+        printDefinition({ ...definition, name: `Today${name}`, body: renameModelValues(body) }),
+      );
     }
     return JSON.parse(JSON.stringify(expression), (key, value: unknown) =>
       (key === "name" || key === "operator") && typeof value === "string" && copied.has(value)
@@ -2547,7 +2525,7 @@ const planModel = (
   );
   if (next?.kind === "Operator" && rewrittenNext !== undefined) {
     steps.push(
-      printText({
+      printDefinition({
         ...next,
         body:
           checkSteps.length === 0
@@ -2563,7 +2541,7 @@ const planModel = (
   }
   const spec = definitions.get("Spec");
   if (spec?.kind === "Operator") {
-    steps.push(printText({ ...spec, body: rewriteGuards(spec.body) }));
+    steps.push(printDefinition({ ...spec, body: rewriteGuards(spec.body) }));
   }
   const fields = [
     ...(isMounting
