@@ -792,6 +792,22 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it("reports each value holding a set that fails to sort as TLC's deepNormalize walks a state before it evaluates the VIEW", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS Ka1, Kc1, Kc2, Ku1, Ku2, Ku3\nVARIABLES x, y\nInit == x \\in {Ku1, Kc1, Ku3} /\\ y = 0\nNext == y < 2 /\\ y' = y + 1 /\\ x' \\in {x, [f |-> Kc1, g |-> {Kc2, Ka1, Ku1, Ku2}]}\nSym == Permutations({Kc1, Ku1})\nView == x\n====",
+      config:
+        "CONSTANTS\nKu1 = u1\nKu3 = u3\nKc1 = c_1\nKa1 = a_1\nKu2 = u2\nKc2 = c_2\nINIT Init\nNEXT Next\nSYMMETRY Sym\nVIEW View",
+    });
+    expect([result.failure?.message, formatFingerprintLines(result)]).toEqual([
+      `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values a_1 and c_2`,
+      [
+        "line 6, col 43 to line 6, col 81 of module M",
+        "line 6, col 61 to line 6, col 80 of module M",
+      ],
+    ]);
+  });
+
   it.each([
     [
       'Request(s) ==\n  LET m == [type |-> SUBSET "req", src |-> s]\n  IN msgs\' = msgs \\cup {m}\nNext == \\E s \\in {1, 2} : Request(s)',

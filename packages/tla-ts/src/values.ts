@@ -2256,6 +2256,20 @@ const normalizeDeeplyWithin = (
     pending.push(value);
     return pending;
   }
+  // TLC's deepNormalize adds the source of each value it walks to the fingerprint trace of an error under it.
+  const sets = setTrace.sets;
+  sets?.push(value);
+  const pending = normalizeChildrenWithin(value, depth, deeper, walked);
+  sets?.pop();
+  return pending;
+};
+
+const normalizeChildrenWithin = (
+  value: ObjectValue,
+  depth: number,
+  deeper: Value[] | undefined,
+  walked: (SetValue | FunctionValue)[],
+): Value[] | undefined => {
   let pending = deeper;
   switch (value.kind) {
     case "Set":
