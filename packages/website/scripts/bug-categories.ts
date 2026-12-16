@@ -8,6 +8,7 @@ export const BUG_CATEGORIES = new Map<string, BugCategory>([
   ["nextjs-cookie-crlf", "security"],
   ["nextjs-cookie-name", "security"],
   ["nextjs-cookie-presence", "security"],
+  ["nextjs-image-redirect", "security"],
   ["tough-cookie", "security"],
   ["es-toolkit-clone-proto", "security"],
   ["rfdc-proto", "security"],
