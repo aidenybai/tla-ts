@@ -933,25 +933,25 @@ export const frameModel = (
     return { name: getName(declared, "state variable"), symbol, declared };
   });
   const stateSymbols = new Set(variables.map((variable) => variable.symbol));
-  const writesState = (node: ts.Node, visited: Set<ts.Node>): boolean => {
+  const findWrittenState = (node: ts.Node, visited: Set<ts.Node>): ts.Identifier | undefined => {
     const written = getWritten(node);
-    if (
-      written !== undefined &&
-      getWrittenRoots(written).some((root) => {
-        const symbol = ts.isIdentifier(root) ? getSymbol(root) : undefined;
-        return symbol !== undefined && stateSymbols.has(symbol);
-      })
-    ) {
-      return true;
-    }
+    const root =
+      written === undefined
+        ? undefined
+        : getWrittenRoots(written).find((candidate): candidate is ts.Identifier => {
+            const symbol = ts.isIdentifier(candidate) ? getSymbol(candidate) : undefined;
+            return symbol !== undefined && stateSymbols.has(symbol);
+          });
+    if (root !== undefined) return root;
     if (ts.isCallExpression(node)) {
       const helper = getTopLevelDeclaration(getSymbol(node.expression));
       if (helper !== undefined && !visited.has(helper)) {
         visited.add(helper);
-        if (writesState(helper, visited)) return true;
+        const found = findWrittenState(helper, visited);
+        if (found !== undefined) return found;
       }
     }
-    return ts.forEachChild(node, (child) => writesState(child, visited) || undefined) ?? false;
+    return ts.forEachChild(node, (child) => findWrittenState(child, visited));
   };
   const readsState = (node: ts.Node, visited: Set<ts.Node>): boolean => {
     if (ts.isIdentifier(node)) {
@@ -1605,6 +1605,10 @@ export const frameModel = (
       .find((keys) => innerNames.every((name) => keys.some((place) => place.includes(name))));
   };
   const getTarget = (type: ts.Type) => type.aliasSymbol ?? type.getSymbol();
+  const getOwnTargets = (type: ts.Type) => [
+    getTarget(type),
+    ...(isTypeReference(type) ? [type.target.getSymbol()] : []),
+  ];
   const getTypeArguments = (type: ts.Type) =>
     type.aliasTypeArguments ?? (isTypeReference(type) ? checker.getTypeArguments(type) : []);
   const isSameExpansion = (left: ts.Type, right: ts.Type): boolean => {
@@ -1838,14 +1842,29 @@ export const frameModel = (
     ).declarations?.[0];
     return declaration === undefined ? 0 : declaration.getStart();
   };
+  const getListed = (type: ts.Type) => {
+    const seen = new Set<ts.Type>();
+    let current = type;
+    while (current.flags & ts.TypeFlags.TypeParameter && !seen.has(current)) {
+      seen.add(current);
+      const substituted = getSubstitution(current);
+      if (substituted === undefined) return getConstraint(current) ?? current;
+      current = substituted;
+    }
+    return current;
+  };
   const getInstantiation = (constructor: Constructor, type: ts.Type) => {
-    if (getTarget(constructor.returned) !== getTarget(type)) {
-      return checker.isTypeAssignableTo(constructor.returned, type)
-        ? new Map<ts.Type, ts.Type>()
-        : undefined;
+    const returned = constructor.returned;
+    const given =
+      getTarget(returned) === getTarget(type)
+        ? getTypeArguments(returned)
+        : isTypeReference(returned) && returned.target.getSymbol() === getTarget(type)
+          ? checker.getTypeArguments(returned)
+          : undefined;
+    if (given === undefined) {
+      return checker.isTypeAssignableTo(returned, type) ? new Map<ts.Type, ts.Type>() : undefined;
     }
     const wanted = getTypeArguments(type);
-    const given = getTypeArguments(constructor.returned);
     if (given.length !== wanted.length) return undefined;
     const declared = (getTarget(type)?.declarations ?? []).flatMap((declaration) =>
       ts.isInterfaceDeclaration(declaration) ||
@@ -1862,13 +1881,17 @@ export const frameModel = (
       if (instantiation === undefined) return undefined;
       const target = wanted[position];
       if (!constructor.typeParameters.includes(argument)) {
-        return checker.isTypeAssignableTo(argument, target) &&
-          (!isIn(position) || checker.isTypeAssignableTo(target, argument))
+        const targetListed = getListed(target);
+        return checker.isTypeAssignableTo(argument, targetListed) &&
+          (!isIn(position) || checker.isTypeAssignableTo(targetListed, argument))
           ? instantiation
           : undefined;
       }
       const known = instantiation.get(argument);
-      return getConstraint(argument) === undefined && (known === undefined || known === target)
+      const constraint = getConstraint(argument);
+      return (constraint === undefined ||
+        checker.isTypeAssignableTo(getListed(target), constraint)) &&
+        (known === undefined || known === target)
         ? new Map([...instantiation, [argument, target]])
         : undefined;
     }, new Map());
@@ -2134,8 +2157,9 @@ export const frameModel = (
             ?.filter((constructor) => (constructor.runner !== undefined) === isRun);
           if (
             typeConstructors === undefined ||
-            typeConstructors.some((constructor) => getTarget(constructor.returned) === symbol) !==
-              isExact
+            typeConstructors.some((constructor) =>
+              getOwnTargets(constructor.returned).includes(symbol),
+            ) !== isExact
           ) {
             continue;
           }
@@ -3094,9 +3118,10 @@ export const frameModel = (
   const constructorGroups = getConstructorGroups().map((group) => {
     const made = new Map<ts.Symbol | undefined, Constructor[]>();
     for (const constructor of group) {
-      for (const target of new Set(
-        [constructor.returned, ...getBases(constructor.returned)].map(getTarget),
-      )) {
+      for (const target of new Set([
+        ...getOwnTargets(constructor.returned),
+        ...getBases(constructor.returned).map(getTarget),
+      ])) {
         const known = made.get(target);
         if (known === undefined) made.set(target, [constructor]);
         else known.push(constructor);
@@ -3192,8 +3217,21 @@ export const frameModel = (
   const isStepExport = (definition: Exported) => {
     if (isStarted(definition.node)) return true;
     if (variables.length === 0 || components.has(definition) || hooks.has(definition)) return false;
-    if (writesState(definition.body, new Set())) return true;
     const returnType = getReturnType(definition);
+    const written = findWrittenState(definition.body, new Set());
+    if (
+      written !== undefined &&
+      definition.node.parameters.length === 0 &&
+      returnType !== undefined &&
+      (returnType.flags & ts.TypeFlags.BooleanLike) !== 0 &&
+      getTag(definition) === undefined
+    ) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't tell whether ${getShownName(definition)} is an action or an invariant: it returns a boolean, as an invariant does, and writes ${written.text}, as an action does. Return nothing from an action, and write no state in an invariant`,
+        written,
+      );
+    }
+    if (written !== undefined) return true;
     return (
       returnType === undefined ||
       (returnType.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)) !== 0

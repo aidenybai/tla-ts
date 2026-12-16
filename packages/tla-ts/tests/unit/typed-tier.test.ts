@@ -512,6 +512,33 @@ describe("typed tier matches TLC", () => {
     });
   });
 
+  it.each([
+    [
+      "{Ka2, Ku1}",
+      "x = {Ku1, 1}",
+      {
+        isTierDeclined: true,
+        counts: [1, 0, 1],
+        message: "Attempted to compare the typed model value a_2 and the non-model value\n1",
+      },
+    ],
+    [
+      "{Ka1, Ka2}",
+      "x \\in {{Ka1}, {Ka2}, {Ka1, Ku1}}",
+      { isTierDeclined: false, counts: [5, 2, 1] },
+    ],
+  ])(
+    "leaves a symmetry of %s to the interpreter only where it changes a model value's type, since TLC compares the permuted state of %s",
+    async (set, initial, expected) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS Ka1, Ka2, Ku1\nVARIABLE x\nSym == Permutations(${set})\nInit == ${initial}\nNext == UNCHANGED x\n====`,
+          config: "CONSTANTS\nKa1 = a_1\nKa2 = a_2\nKu1 = u1\nINIT Init\nNEXT Next\nSYMMETRY Sym",
+        }),
+      ).toEqual(expected);
+    },
+  );
+
   it("infers the type of a sequence applied at index 2147483647 without a type slot for each position, then fails as TLC does", async () => {
     expect(
       await checkOnTier({

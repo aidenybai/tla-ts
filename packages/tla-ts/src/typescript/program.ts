@@ -486,10 +486,7 @@ const isCoveredByCorePrelude = (sourceFile: ts.SourceFile): boolean => {
       isSupported = false;
       return;
     }
-    if (
-      ts.isVariableDeclarationList(node) &&
-      (node.flags & (ts.NodeFlags.Using | ts.NodeFlags.AwaitUsing)) !== 0
-    ) {
+    if (ts.isVariableDeclarationList(node) && (node.flags & ts.NodeFlags.Using) !== 0) {
       isSupported = false;
       return;
     }
@@ -795,7 +792,7 @@ const parseProject = (configPath: string, targetFile: string, system: ProgramSys
   return parsed;
 };
 
-const getProject = (path: string, system: ProgramSystem) => {
+export const getProject = (path: string, system: ProgramSystem) => {
   if (!system.fileExists(path)) return undefined;
   const file = system.resolvePath(path).replaceAll("\\", "/");
   const configPath = ts.findConfigFile(file.slice(0, file.lastIndexOf("/")), system.fileExists);
@@ -818,7 +815,7 @@ const getProject = (path: string, system: ProgramSystem) => {
   return project;
 };
 
-const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => ({
+export const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => ({
   ...options,
   strict: true,
   strictNullChecks: true,
@@ -837,22 +834,18 @@ const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => (
   ignoreDeprecations: "6.0",
 });
 
-export const getProjectCompilerOptions = (path: string, system: ProgramSystem) => {
-  const project = getProject(path, system);
-  return project === undefined ? undefined : getProjectOptions(project.options);
-};
-
 export const getTypedFile = (
   literal: ts.StringLiteralLike,
   entry: string,
   system: ProgramSystem,
 ): string | undefined => {
   if (isTypeImport(literal)) return undefined;
+  const project = getProject(entry, system);
   const module = resolveLiteral(
     literal,
     literal.getSourceFile().fileName,
     literal.getSourceFile(),
-    getProjectCompilerOptions(entry, system) ?? COMPILER_OPTIONS,
+    project === undefined ? COMPILER_OPTIONS : getProjectOptions(project.options),
     system,
     undefined,
     system,
@@ -903,6 +896,9 @@ const emit = (path: string, text: string, options: ts.CompilerOptions, system: P
 
 const NON_ERASABLE_WORDS =
   /\b(?:enum|namespace|module|public|private|protected|readonly|override)\b/;
+
+const hasClassField = (node: ts.Node): boolean =>
+  ts.isPropertyDeclaration(node) || (ts.forEachChild(node, hasClassField) ?? false);
 
 const getModuleNodes = (statement: ts.Statement): ts.Node[] => {
   const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
@@ -1039,13 +1035,18 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
     ts.getImpliedNodeFormatForFile(system.resolvePath(path), undefined, system, {
       module: ts.ModuleKind.NodeNext,
     }) !== ts.ModuleKind.CommonJS;
-  if (!isElidable && options.erasableSyntaxOnly === true) return text;
   let parsed: ts.SourceFile | undefined;
   const getParsed = () => (parsed ??= parseFile(path, text));
+  const isDefiningFields =
+    options.useDefineForClassFields ??
+    (options.target ?? ts.ScriptTarget.LatestStandard) >= ts.ScriptTarget.ES2022;
+  const hasAssignedField =
+    !isDefiningFields && /\bclass\b/.test(text) && hasClassField(getParsed());
+  if (!isElidable && !hasAssignedField && options.erasableSyntaxOnly === true) return text;
   const isStrippable = !NON_ERASABLE_WORDS.test(text) || !hasNonErasableSyntax(getParsed());
   // tsc rejects such syntax in a project that allows only erasable syntax, and Node's stripping rejects it too.
   if (!isStrippable && options.erasableSyntaxOnly === true) return text;
-  if (isStrippable && !isElidable) return text;
+  if (isStrippable && !isElidable && !hasAssignedField) return text;
   if (
     options.isolatedModules !== true &&
     options.verbatimModuleSyntax !== true &&
@@ -1053,7 +1054,7 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
   ) {
     return emitInProject(path, options, system);
   }
-  return isStrippable && !isElided(getParsed(), path, text)
+  return isStrippable && !hasAssignedField && !isElided(getParsed(), path, text)
     ? text
     : emit(
         path,
@@ -1062,7 +1063,7 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
           target: ts.ScriptTarget.ESNext,
           module: ts.ModuleKind.Preserve,
           verbatimModuleSyntax: options.verbatimModuleSyntax,
-          useDefineForClassFields: options.useDefineForClassFields,
+          useDefineForClassFields: isDefiningFields,
           experimentalDecorators: options.experimentalDecorators,
         },
         system,
