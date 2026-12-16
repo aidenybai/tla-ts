@@ -43,7 +43,6 @@ interface TlapmOperand {
   start: number;
   end: number;
   expression: Expression;
-  joinedBy?: string;
 }
 
 interface TlapmOperator extends Precedence {
@@ -51,7 +50,6 @@ interface TlapmOperator extends Precedence {
   end: number;
   fixity: "Prefix" | "Infix" | "Postfix";
   isLeft: boolean;
-  joins?: string;
   apply: (operands: TlapmOperand[]) => Expression;
 }
 
@@ -401,10 +399,13 @@ const BUILTIN_CONSTANTS = new Set(["TRUE", "FALSE", "BOOLEAN", "STRING"]);
 
 const NO_OFFSIDE = -1;
 
+const isChainExpression = (expression: Expression) =>
+  expression.kind === "Product" ||
+  ((expression.kind === "And" || expression.kind === "Or") && !expression.isBulleted);
+
 const isOperatorExpression = (expression: Expression) =>
   expression.kind === "Prime" ||
-  expression.kind === "Product" ||
-  ((expression.kind === "And" || expression.kind === "Or") && !expression.isBulleted) ||
+  isChainExpression(expression) ||
   (expression.kind === "Apply" &&
     (expression.args.length === 2
       ? INFIX_OPERATORS.has(expression.operator)
@@ -1765,20 +1766,17 @@ export const parse = (
     fixity: TlapmOperator["fixity"],
     precedence: Precedence | InfixOperator,
     apply: TlapmOperator["apply"],
-  ): TlapmOperator => {
-    const infix = "isAssociative" in precedence ? precedence : undefined;
-    return {
-      low: precedence.low,
-      high: precedence.high,
-      start,
-      end: cursor - 1,
-      fixity,
-      isLeft:
-        infix !== undefined && (infix.isAssociative || infix.text === "%" || infix.text === "\\X"),
-      joins: infix?.text,
-      apply,
-    };
-  };
+  ): TlapmOperator => ({
+    low: precedence.low,
+    high: precedence.high,
+    start,
+    end: cursor - 1,
+    fixity,
+    isLeft:
+      "isAssociative" in precedence &&
+      (precedence.isAssociative || precedence.text === "%" || precedence.text === "\\X"),
+    apply,
+  });
 
   const parseTlapmNonfixPostfix = (token: Token) =>
     token.kind === "Operator" && DEFINABLE_POSTFIX_OPERATORS.has(token.text) && isAt("(", 1)
@@ -1876,7 +1874,8 @@ export const parse = (
             token,
             operands[0].expression,
             operands[1].expression,
-            operands[0].joinedBy === token.text,
+            isChainExpression(operands[0].expression) &&
+              !parenthesizedRanges.has(operands[0].expression),
             operands[1].end,
           ),
         );
@@ -1932,7 +1931,7 @@ export const parse = (
     const end = Math.max(operator.end, operands[operands.length - 1].end);
     const expression = operator.apply(operands);
     setRange(expression.location, start, end);
-    return { start, end, expression, joinedBy: operator.joins };
+    return { start, end, expression };
   };
 
   const reduceTlapmItems = (stack: TlapmItem[]) => {

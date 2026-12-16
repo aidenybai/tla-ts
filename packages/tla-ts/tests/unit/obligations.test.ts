@@ -8,6 +8,21 @@ const getTexts = (body: string) =>
   )[0].obligations.map((obligation) => obligation.text);
 
 describe("proof obligations match tlapm", () => {
+  it("keeps a bulleted conjunction together when the next operator is inline", () => {
+    expect(
+      getTexts(String.raw`THEOREM    /\ TRUE
+           /\ FALSE
+         \land TRUE OBVIOUS`),
+    ).toEqual(["(/\\ TRUE\n /\\ FALSE) /\\ TRUE\n"]);
+  });
+
+  it("extends a product only when its left operand is unparenthesized", () => {
+    expect(
+      getTexts(String.raw`THEOREM {0} \X {1} \times {2} OBVIOUS
+THEOREM ({0} \X {1}) \X {2} OBVIOUS`),
+    ).toEqual(["{0} \\X {1} \\X {2}\n", "({0} \\X {1}) \\X {2}\n"]);
+  });
+
   it("keeps every bracket after a quoted bang in operator arguments", () => {
     expect(
       getTexts(`THEOREM #(("!"), "!") OBVIOUS
