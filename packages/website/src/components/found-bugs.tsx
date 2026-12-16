@@ -250,9 +250,11 @@ export const BugCards = (props: BugCardsProps) => (
   </ul>
 );
 
+const blogBugs = featuredBugs.slice(0, 5);
+
 export const FoundBugs = () => (
   <>
-    <BugCards bugs={featuredBugs} />
-    {npmBugCount > 0 && <BugsLink count={npmBugCount} />}
+    <BugCards bugs={blogBugs} />
+    <BugsLink count={featuredBugs.length + npmBugCount - blogBugs.length} />
   </>
 );
