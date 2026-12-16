@@ -1397,6 +1397,44 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
     });
   });
 
+  describe("stops at a function that returns a boolean and writes state, as both an action and an invariant do", () => {
+    const getSource = (read: string) => `
+      let count = 0;
+      let listener = "none";
+      const untrack = (read: () => number) => {
+        const previous = listener;
+        listener = "untracked";
+        try {
+          return read();
+        } finally {
+          listener = previous;
+        }
+      };
+      export const increment = () => {
+        if (count < 3) count += 1;
+      };
+      export const isSmall = () => ${read} < 2;
+    `;
+
+    it("stops where it restores what it writes", async () => {
+      const result = await checkModel(getSource("untrack(() => count)"));
+      expect(result.status).not.toBe("success");
+      expect(result.message).toContain(
+        "tla-ts can't tell whether isSmall is an action or an invariant: it returns a boolean, as an invariant does, and writes listener, as an action does",
+      );
+    });
+
+    it("finds Node's violation where it writes no state", async () => {
+      const explored = await exploreInNode(getSource("count"), "spec.ts");
+      expect(explored.status).toBe("invariant-violation");
+      expectCounts(await checkModel(getSource("count"))).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
+
   describe("stops where a function whose return type may be a boolean returns false", () => {
     const getSource = (returned: string, isZ = true) => `
       let text = "abc";
