@@ -7,7 +7,7 @@ The port check compares strings against `url.port`, which is empty for a scheme'
 ```js
 if (pattern.port !== undefined) {
   if (pattern.port !== url.port) {
-    return false
+    return false;
   }
 }
 ```
