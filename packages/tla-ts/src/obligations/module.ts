@@ -290,7 +290,6 @@ export const getDependencies = (module: Mule) => {
     for (const [index, name] of extending.extendees.entries())
       addDependency(name, extending.extendeeLocations?.[index]);
   };
-  const locals = new Set<string>();
   const submodules = new Map<string, Mule>();
   const addInstances = (value: unknown) => {
     if (typeof value !== "object" || value === null) return;
@@ -304,13 +303,12 @@ export const getDependencies = (module: Mule) => {
       addInstances(unit.kind === "Theorem" ? unit.sequent : unit);
       return;
     }
-    locals.add(unit.module.name);
     submodules.set(unit.module.name, unit.module);
     addExtendees(unit.module);
     for (const item of unit.module.body) visit(item);
   };
   for (const item of module.body) visit(item);
-  for (const name of locals) dependencies.delete(name);
+  for (const name of submodules.keys()) dependencies.delete(name);
   addExtendees(module);
   return {
     dependencies: [...dependencies.keys()].sort(compareNames),

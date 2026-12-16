@@ -134,10 +134,7 @@ const loadMule = (
   return { ...mule, name };
 };
 
-const schedule = (modules: Map<string, Mule>) => {
-  const dependencies = new Map(
-    [...modules].map((entry) => [entry[0], getDependencies(entry[1]).dependencies]),
-  );
+const schedule = (modules: Map<string, Mule>, dependencies: Map<Mule, string[]>) => {
   const seen = new Set<string>();
   const order: Mule[] = [];
   const visit = (name: string) => {
@@ -145,7 +142,7 @@ const schedule = (modules: Map<string, Mule>) => {
     seen.add(name);
     const module = modules.get(name);
     if (!module) throw new TlaProofError(`Module "${name}" not found`);
-    for (const item of dependencies.get(name) ?? []) visit(item);
+    for (const item of dependencies.get(module) ?? []) visit(item);
     order.push(module);
   };
   for (const item of [...modules.keys()].sort(compareNames)) visit(item);
@@ -220,12 +217,16 @@ export const getObligations = (
   }
   const queue = [...modules.values()].sort((left, right) => compareNames(left.name, right.name));
   const requested = new Map<string, Locus | undefined>();
-  const found = new Set<string>();
+  const dependencies = new Map<Mule, string[]>();
   for (let index = 0; index < queue.length; index++) {
-    const result = getDependencies(queue[index]);
+    const module = queue[index];
+    const result = getDependencies(module);
+    dependencies.set(module, result.dependencies);
     for (const [name, submodule] of result.submodules) {
-      found.add(name);
-      if (!modules.has(name)) modules.set(name, submodule);
+      requested.delete(name);
+      if (modules.has(name)) continue;
+      modules.set(name, submodule);
+      dependencies.set(submodule, getDependencies(submodule).dependencies);
     }
     for (const name of result.dependencies) {
       if (modules.has(name) && !STANDARD_MODULES.has(name)) continue;
@@ -246,7 +247,7 @@ export const getObligations = (
       queue.push(loaded);
     }
   }
-  const missing = [...requested.keys()].filter((name) => !found.has(name)).sort(compareNames);
+  const missing = [...requested.keys()].sort(compareNames);
   for (const name of missing)
     warnError(onWarning, requested.get(name), `Unknown module ${JSON.stringify(name)}`);
   if (missing.length > 0)
@@ -264,7 +265,7 @@ export const getObligations = (
     latestModules: new Map(),
     onWarning,
   };
-  const order = schedule(modules).map((module) =>
+  const order = schedule(modules, dependencies).map((module) =>
     module.isStandard ? module : flatten(modules, module, new Set()),
   );
   const generateModule = createGenerator(new Set(mains.map((main) => main.file)), lines, onWarning);

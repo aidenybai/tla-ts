@@ -113,6 +113,45 @@ describe("tlapm reaches a tab while looking ahead", () => {
   });
 });
 
+describe("tlapm resolves imported modules", () => {
+  it("finds an earlier request in a later module's submodules", () => {
+    const directory = writeModule(
+      "Test",
+      "---- MODULE Test ----\nEXTENDS Alpha, Beta\nTHEOREM TRUE OBVIOUS\n====\n",
+    );
+    writeFileSync(
+      join(directory, "Alpha.tla"),
+      "---- MODULE Alpha ----\nI == INSTANCE Child\n====\n",
+    );
+    writeFileSync(
+      join(directory, "Beta.tla"),
+      "---- MODULE Beta ----\n---- MODULE Child ----\nV == TRUE\n====\n====\n",
+    );
+    const result = runTlapmIn(directory, [...PRINT_OBLIGATIONS, "Test.tla"]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain("@!!obl:TRUE\n");
+  });
+
+  it("reports each missing module once at its first request in load order", () => {
+    const directory = writeModule(
+      "Test",
+      "---- MODULE Test ----\nEXTENDS Bravo, Alpha\nTHEOREM TRUE OBVIOUS\n====\n",
+    );
+    writeFileSync(join(directory, "Bravo.tla"), "---- MODULE Bravo ----\nEXTENDS Missing\n====\n");
+    writeFileSync(
+      join(directory, "Alpha.tla"),
+      "---- MODULE Alpha ----\nEXTENDS Other, Missing\n====\n",
+    );
+    const result = runTlapmIn(directory, ["-N", "Test.tla"]);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toBe(
+      'File "./Alpha.tla", line 2, characters 16-22:\nError: Unknown module "Missing"\n' +
+        'File "./Alpha.tla", line 2, characters 9-13:\nError: Unknown module "Other"\n' +
+        ' tlapm ending abnormally with Failure("Module.Parser.load_module")\n\n',
+    );
+  });
+});
+
 describe("tlapm reads subexpression selectors", () => {
   it("reports a quoted colon after a selector bang", () => {
     const directory = writeModule(
