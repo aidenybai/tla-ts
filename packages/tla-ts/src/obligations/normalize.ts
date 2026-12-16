@@ -51,7 +51,7 @@ export interface Pipeline {
   anonymizer: Anonymizer;
   simplify: ReturnType<typeof createSimplifier>;
   salts: Counter;
-  latestModules: Map<string, Mule>;
+  latestModules: ReadonlyMap<string, Mule>;
   onWarning: Warn;
 }
 
@@ -312,7 +312,7 @@ const getParameters = (module: Mule) =>
 
 const instantiate = (
   pipeline: Pipeline,
-  modules: Map<string, Mule>,
+  modules: ReadonlyMap<string, Mule>,
   scope: Scope | undefined,
   instance: InstanceDefinition,
   isLocal: boolean,
@@ -495,7 +495,7 @@ export const normalize = (
         continue;
       case "Axiom":
         if (isRedundant(unit.name)) continue;
-        pipeline.latestModules = new Map(modules);
+        pipeline.latestModules = modules;
         emit({ ...unit, expression: pipeline.anonymizer.expr(current, unit.expression) });
         continue;
       case "Theorem": {
@@ -504,7 +504,7 @@ export const normalize = (
         const proof: Proof = isDuplicate
           ? { kind: "Obvious", location: unit.proof.location }
           : unit.proof;
-        pipeline.latestModules = new Map(modules);
+        pipeline.latestModules = modules;
         const sequent = pipeline.anonymizer.sequent(current, unit.sequent);
         const binding = bindTheoremName(name, sequent, unit.location);
         const proofScope = adjoinAll(
@@ -535,7 +535,7 @@ export const normalize = (
         continue;
       }
       case "Mutate":
-        pipeline.latestModules = new Map(modules);
+        pipeline.latestModules = modules;
         emit({ ...unit, usable: pipeline.anonymizer.usable(current, unit.usable) });
         continue;
       case "Submod":
@@ -544,6 +544,7 @@ export const normalize = (
     }
   }
   const normalized = { ...module, body, depth: scope?.size ?? 0 };
+  if (pipeline.latestModules === modules) pipeline.latestModules = new Map(modules);
   modules.set(module.name, normalized);
   return normalized;
 };
