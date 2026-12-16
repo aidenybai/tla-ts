@@ -37,7 +37,32 @@ The same file already fixed this for repeated query keys (`repeatedValues: 'ever
 
 ## What a skipped Proxy is worth
 
-The Proxy is where a request's identity gets written down, so a request that skips it falls back to whatever the client sent. This app sets the tenant header from the cookie the matcher validated:
+A matcher decides whether to run the Proxy, and the page decides what to show, but both count cookies by name. Two copies of one name make those decisions disagree, and no Proxy code has to trust anything for that to matter:
+
+```tsx
+// app/gated/page.tsx
+const jar = await cookies();
+return <main>role.[{jar.get("role")?.value ?? "none"}].</main>;
+```
+
+```ts
+export const config = {
+  matcher: [{ source: "/gated", has: [{ type: "cookie", key: "role", value: "admin" }] }],
+};
+```
+
+On `next@16.5.2` and on `next@16.6.0-canary.21`, under `next start`, `audit/repro/tenant-escalation.sh` prints:
+
+```console
+# a page that reads its own cookie, no Proxy code involved
+Cookie: role=admin                 gate: ran     -> role.[admin]
+Cookie: role=evil; role=admin      gate: skipped -> role.[admin]
+Cookie: role=admin; role=evil      gate: ran     -> role.[evil]
+```
+
+Row two is a client that only ever held `role=evil` rendering the admin view: the matcher read `evil` and skipped the gate, then `cookies()` read `admin`. Row three is the inverse, and it needs no skipped gate at all: the matcher read `admin` and ran, and the page rendered `evil`. Either order is one a browser produces when a cookie on a longer path shares the name with one on a shorter path, because RFC 6265 sends the longer path first.
+
+The second order also crosses the security boundary rather than only the display one, since the Proxy is where a request's identity gets written down:
 
 ```ts
 export function proxy(request: NextRequest) {
@@ -53,10 +78,7 @@ export const config = {
 };
 ```
 
-A page that reads `x-tenant` gets the validated value when the gate runs and the client's own header when it does not. On `next@16.5.2` and on `next@16.6.0-canary.21`, under `next start`, `audit/repro/tenant-escalation.sh` prints:
-
 ```console
-$ ./audit/repro/tenant-escalation.sh 3210
 Cookie: tenant=acme                x-tenant: victim  -> <main>tenant.[acme].</main>
 Cookie: tenant=evil; tenant=acme   x-tenant: victim  -> <main>tenant.[victim].</main>
 Cookie: tenant=acme; tenant=evil   x-tenant: victim  -> <main>tenant.[evil].</main>
@@ -67,7 +89,7 @@ Cookie: tenant=evil; tenant=acme   x-tenant: <none>  -> <main>tenant.[headers-fr
 {"tenant":"victim","list":["forged-for-victim"]}
 ```
 
-The first row is the gate doing its job. The second is the order a browser sends whenever a cookie with `Path=/tenant` shares the name with one on `Path=/` (RFC 6265 sorts the longer path first): the matcher sees `evil`, the Proxy never runs, and the client's `x-tenant: victim` is believed. The third needs no skipped Proxy: `request.cookies.get` reads the last copy, so the Proxy validates `acme` and then writes `evil` into the header. The last two rows are the write: the attacker never held a `victim` session, and the victim's next read returns the attacker's order. Both requests answer `200` and nothing logs the difference.
+Row two is the order a browser sends whenever a cookie on `Path=/tenant` shares the name with one on `Path=/`: the matcher sees `evil`, the Proxy never runs, and the client's own `x-tenant: victim` is believed. Row three needs no skipped Proxy: the Proxy validates `acme` and then `request.cookies.get` writes `evil` into the header. The last two rows are the write, so the same header decides which tenant a mutation lands in. The attacker never held a `victim` session, the victim's next read returns the attacker's order, and both requests answer `200` without a log line.
 
 ## The model
 
