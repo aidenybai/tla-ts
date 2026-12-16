@@ -3363,6 +3363,25 @@ ASSUME TLCFP(a) = -887695703
   );
 
   it.each([
+    ["{Kc2, Ka3, Kc1, Ku2}", "a_1 and c_2"],
+    ["{{Ka3, Kc1}, {Ku2}}", "c_1 and a_1"],
+  ])(
+    "permutes the set %s that Next builds in the order it holds it, as TLC's SetEnumValue#permute does",
+    async (set, models) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANTS Ka1, Ka3, Kc1, Kc2, Ku2\nVARIABLE x\nSym == Permutations({Ka1, Ka3})\nInit == x = 0\nNext == x' = ${set}\n====`,
+        config:
+          "CONSTANTS\nKc2 = c_2\nKc1 = c_1\nKu2 = u2\nKa3 = a_3\nKa1 = a_1\nINIT Init\nNEXT Next\nSYMMETRY Sym",
+      });
+      expect([result.status, result.failure?.message, result.distinctStates]).toEqual([
+        "error",
+        `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values ${models}`,
+        1,
+      ]);
+    },
+  );
+
+  it.each([
     [
       "tests inequality",
       "\\E t \\in {<<k>> : k \\in Keys} : t # x",
