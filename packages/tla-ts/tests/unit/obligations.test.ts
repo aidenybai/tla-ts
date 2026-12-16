@@ -151,6 +151,24 @@ THEOREM B OBVIOUS`);
     expect(texts.at(-1)).toBe("ASSUME B \nPROVE  B\n");
   });
 
+  it("keeps earlier obligations intact when hiding definitions at module and proof scope", () => {
+    const texts = getTexts(`A == TRUE
+B == FALSE
+USE DEF A, B
+THEOREM A OBVIOUS
+HIDE DEF B, A, B
+THEOREM A OBVIOUS
+THEOREM A
+<1> USE DEF A, B
+<1> HIDE DEF B
+<1> QED OBVIOUS`);
+    expect(texts).toEqual([
+      "ASSUME A == TRUE,\n       B == FALSE\nPROVE  A\n",
+      "A\n",
+      "ASSUME A == TRUE\nPROVE  A\n",
+    ]);
+  });
+
   it("numbers USE and PICK obligations but counts incomplete proofs in source order", () => {
     const source = `---- MODULE Test ----
 USE TRUE
