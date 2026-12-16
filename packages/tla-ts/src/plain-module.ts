@@ -227,9 +227,7 @@ export const resolveAcceptedModule = (
         return walk(expression.expression);
       case "If":
         return (
-          walk(expression.condition) &&
-          walk(expression.consequent) &&
-          walk(expression.alternative)
+          walk(expression.condition) && walk(expression.consequent) && walk(expression.alternative)
         );
       case "Case": {
         const arms = expression.arms;

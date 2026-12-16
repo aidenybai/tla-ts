@@ -1311,10 +1311,7 @@ export const getRecordShape = (names: Value[]) => {
   for (let index = 0; index < length; index++) {
     if (typeof names[index] !== "string") return 0;
   }
-  const key =
-    length === 2
-      ? `${String(names[0])}\u0000${String(names[1])}`
-      : names.join("\u0000");
+  const key = length === 2 ? `${String(names[0])}\u0000${String(names[1])}` : names.join("\u0000");
   const known = shapeIds.get(key);
   if (known !== undefined) return known;
   if (new Set(names).size !== length) return 0;
@@ -1497,8 +1494,10 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
     if (
       typeof left === "object" &&
       left.kind !== "ModelValue" &&
-      !((left.kind === "Function" || left.kind === "Set") &&
-        (left.flags & VALUE_SELF_COMPARED) !== 0)
+      !(
+        (left.kind === "Function" || left.kind === "Set") &&
+        (left.flags & VALUE_SELF_COMPARED) !== 0
+      )
     ) {
       compareWithItself(left, true);
     }
@@ -6982,9 +6981,7 @@ export const createChangedFunction = (source: FunctionValue, range: Value[]) => 
   let hash = source.hash;
   const keyHashes = shape > 0 ? shapeKeyHashes[shape] : undefined;
   const isSmallTuple =
-    keyHashes === undefined &&
-    source.functionClass === "tuple" &&
-    range.length <= TUPLE_KEY_LIMIT;
+    keyHashes === undefined && source.functionClass === "tuple" && range.length <= TUPLE_KEY_LIMIT;
   for (let index = 0; index < range.length && isInnerHashed; index++) {
     const previous = source.range[index];
     const next = range[index];

@@ -909,7 +909,8 @@ export const createDefinitionFacts = (
       letFirsts[id] = lets.parents.length;
       const entry = preparedEntries?.get(definition);
       const packIndex = entry === undefined ? -1 : entry >>> PACK_SLOT_BITS;
-      const pack = packIndex === -1 || preparedPacks === undefined ? undefined : preparedPacks[packIndex];
+      const pack =
+        packIndex === -1 || preparedPacks === undefined ? undefined : preparedPacks[packIndex];
       if (pack !== undefined && pack.words === words && entry !== undefined) {
         const slot = entry & PACK_SLOT_MASK;
         const base = lets.parents.length;
@@ -1097,10 +1098,7 @@ export const createDefinitionFacts = (
     for (let edge = edgeStarts[id]; edge < end; edge++) {
       const calleeId = callees[edge];
       if (
-        !isEvaluatedOnce(
-          definitions[calleeId],
-          reads[calleeId * words] | startup[calleeId],
-        ) ||
+        !isEvaluatedOnce(definitions[calleeId], reads[calleeId * words] | startup[calleeId]) ||
         ((edgeFlags[edge] & SUBSTITUTE_EDGE) !== 0 && (closedShown[calleeId] & SHOWN_MASK) !== 0)
       ) {
         scratchTargets[purityOut++] = calleeId;
@@ -1249,7 +1247,8 @@ export const createDefinitionFacts = (
       } else {
         const starts = new Int32Array(totalCount + 1);
         for (let index = 0; index < totalCount; index++) {
-          const baseCount = index < definitions.length ? edgeStarts[index + 1] - edgeStarts[index] : 0;
+          const baseCount =
+            index < definitions.length ? edgeStarts[index + 1] - edgeStarts[index] : 0;
           starts[index + 1] = starts[index] + baseCount + extraEdgeCounts[index];
         }
         const targets = new Int32Array(starts[totalCount]);

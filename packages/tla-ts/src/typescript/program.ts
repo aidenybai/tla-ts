@@ -477,11 +477,7 @@ const isCoveredByCorePrelude = (sourceFile: ts.SourceFile): boolean => {
   let isSupported = true;
   const collectDecls = (node: ts.Node): void => {
     if (!isSupported) return;
-    if (
-      ts.isFunctionLike(node) &&
-      "asteriskToken" in node &&
-      node.asteriskToken !== undefined
-    ) {
+    if (ts.isFunctionLike(node) && "asteriskToken" in node && node.asteriskToken !== undefined) {
       isSupported = false;
       return;
     }
@@ -802,7 +798,8 @@ const getProject = (path: string, system: ProgramSystem) => {
   if (!system.fileExists(path)) return undefined;
   const file = system.resolvePath(path).replaceAll("\\", "/");
   const configPath = ts.findConfigFile(file.slice(0, file.lastIndexOf("/")), system.fileExists);
-  const key = configPath === undefined ? undefined : system.isHost ? `${configPath}\0${file}` : configPath;
+  const key =
+    configPath === undefined ? undefined : system.isHost ? `${configPath}\0${file}` : configPath;
   const parsed =
     configPath === undefined || key === undefined
       ? undefined
