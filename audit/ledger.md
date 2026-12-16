@@ -154,9 +154,7 @@ The request path also evaluates no attacker string: `grep -rn 'new Function' dis
 - Website build (`vite build`) exits 0 with all four pages listed.
 - `pnpm typecheck` exits 0.
 - `pnpm lint:changed` exits 0.
-- `pnpm test`: 18,108 passed, 3 failed in `npm-performance.test.ts` while two other suites ran on
-  the same box. That file alone gives `104 passed (104)`, exit 0, so the three are contention on the
-  SMT proof obligations, not the branch.
+- `pnpm test`: 18,108 passed, 3 failed in `npm-performance.test.ts`. The same file alone gives `104 passed (104)`; pinned to one core behind ten CPU hogs it fails 13 of 104, a different 13 than the full-suite run, each after about 6 s. That is the SMT method's `SMT_SECONDS = 5` budget in `src/prover/prep/methods.ts` plus the two `check` calls before each proof: a loaded box spends the 5 s, the SMT process answers `unknown`, and the obligation is reported unproved. A different set of studies fails each time, which is what a budget looks like and what a wrong answer does not.
 - `pnpm check` fails only inside the untracked `tla-ts-train3/` worktree, whose JSON fixtures are
   deliberately malformed. Nothing on this branch is reported.
 
