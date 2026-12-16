@@ -301,6 +301,7 @@ const FEATURED_BUGS = [
   { slug: "nextjs-avif-memory", project: "Next.js", name: "next" },
   { slug: "nextjs-edge-undici", project: "Next.js", name: "next" },
   { slug: "nextjs-cookie-crlf", project: "Next.js", name: "next" },
+  { slug: "nextjs-cookie-name", project: "Next.js", name: "next" },
 ];
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),
