@@ -282,6 +282,40 @@ THEOREM TRUE BY X
   });
 });
 
+it("cannot prove a selected theorem using the second fact of a HIDE", () => {
+  const directory = writeModule(
+    "Test",
+    `---- MODULE Test ----
+A == TRUE
+B == FALSE
+USE A, B
+HIDE A, B
+THEOREM B OBVIOUS
+====
+`,
+  );
+  const result = runTlapmIn(directory, [
+    "--method",
+    "zenon",
+    "--threads",
+    "1",
+    "--toolbox",
+    "6",
+    "7",
+    "Test.tla",
+  ]);
+  expect(result.status).toBe(0);
+  expect(getResultLines(result.stderr)).toEqual([
+    "@!!status:to be proved",
+    "@!!status:failed",
+    "@!!prover:zenon",
+    "@!!meth:time-limit: 10",
+    "@!!already:false",
+    "[ERROR]: Could not prove or check:",
+    "[ERROR]: 1/1 obligation failed.",
+  ]);
+});
+
 describe("tlapm reads subexpression selectors", () => {
   it("reports a quoted colon after a selector bang", () => {
     const directory = writeModule(

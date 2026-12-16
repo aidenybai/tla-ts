@@ -9,6 +9,16 @@ const getTexts = (body: string) =>
   )[0].obligations.map((obligation) => obligation.text);
 
 describe("proof obligations match tlapm", () => {
+  it("leaves facts outside a module HIDE visible", () => {
+    const texts = getTexts(`A == TRUE
+B == FALSE
+C == TRUE
+USE A, B, C
+HIDE A, C
+THEOREM B OBVIOUS`);
+    expect(texts.at(-1)).toBe("ASSUME B \nPROVE  B\n");
+  });
+
   it("numbers USE and PICK obligations but counts incomplete proofs in source order", () => {
     const source = `---- MODULE Test ----
 USE TRUE

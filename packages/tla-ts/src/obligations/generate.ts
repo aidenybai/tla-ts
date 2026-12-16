@@ -397,7 +397,12 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
       location,
       obligations,
     );
-    const rest = isDefs ? usable.facts : facts.map((inner) => shiftExpr(1, inner));
+    // Deviation from tlapm: HIDE adds no hypotheses, so shifting later facts can hide the wrong ones.
+    const rest = isDefs
+      ? usable.facts
+      : mode === "Hide"
+        ? facts
+        : facts.map((inner) => shiftExpr(1, inner));
     return mutate(next, mode, { defs: [], facts: rest }, location, obligations);
   };
 
