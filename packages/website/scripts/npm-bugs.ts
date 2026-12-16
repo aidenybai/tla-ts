@@ -7,6 +7,7 @@ import { NPM_STUDIES } from "../../conformance/npm-studies";
 import { NPM_FUZZ_STUDIES } from "../../conformance/fuzz-studies";
 import packages from "./npm-packages.json";
 import popularity from "./popularity.json";
+import { PROJECT_NAMES } from "./project-names";
 import { FIXED_PACKAGES, FIXED_SLUGS } from "./fixed-bugs";
 import { TlaConfigError } from "../../tla-ts/src/errors";
 
@@ -164,7 +165,7 @@ export const NPM_BUGS = new Map(
     return [
       study.slug ?? study.name,
       {
-        project: study.project,
+        project: PROJECT_NAMES.get(study.project) ?? study.project,
         file: study.file,
         isFixed: FIXED_PACKAGES.has(study.name) || FIXED_SLUGS.has(study.slug ?? study.name),
         title: capitalize(study.title),
