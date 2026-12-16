@@ -3318,7 +3318,7 @@ ASSUME TLCFP(a) = -887695703
     "permutes the set x' takes from %s in the order TLC's SetEnumValue#elements leaves it in",
     async (set, models) => {
       const result = await check({
-        source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANTS Ka1, Ka3, Kd1, Ku1, Ku2\nVARIABLES x, y\nSym == Permutations({Ka3, Ku2})\nInit == x = Ka3 /\\ y = 0\nNext == y < 1 /\\ y' = y + 1 /\\ x' \\in ${set}\n====`,
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS Ka1, Ka3, Kd1, Ku1, Ku2\nVARIABLES x, y\nSym == Permutations({Ka3, Ku2})\nInit == x = Ka3 /\\ y = 0\nNext == y < 1 /\\ y' = y + 1 /\\ x' \\in ${set}\n====`,
         config:
           "CONSTANTS\nKa3 = a_3\nKu2 = u2\nKd1 = d_1\nKu1 = u1\nKa1 = a_1\nINIT Init\nNEXT Next\nSYMMETRY Sym",
       });
