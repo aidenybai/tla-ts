@@ -3381,6 +3381,23 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each([
+    ["Init == x = [v \\in {Ku3, Kc1} |-> v]\nNext == UNCHANGED x", ""],
+    ["Init == x = 0\nNext == x' = (Ku3 :> 1) @@ (Kc1 :> 2)", UNEXPECTED_EXCEPTION],
+  ])(
+    "sorts a function whose keys a symmetry moved as TLC's FcnRcdValue#sort compares them, for %s",
+    async (definitions, prefix) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANTS Ka1, Kc1, Ku1, Ku2, Ku3\nVARIABLE x\nSym == Permutations({Ka1, Ku3})\n${definitions}\n====`,
+        config:
+          "CONSTANTS\nKu3 = u3\nKu1 = u1\nKu2 = u2\nKc1 = c_1\nKa1 = a_1\nINIT Init\nNEXT Next\nSYMMETRY Sym\nCHECK_DEADLOCK FALSE",
+      });
+      expect(result.failure?.message).toBe(
+        `${prefix}Attempted to compare the differently-typed model values a_1 and c_1`,
+      );
+    },
+  );
+
   it("permutes a state before it normalizes the state for the VIEW, as TLC's TLCStateMut#fingerPrint does", async () => {
     const result = await check({
       source:

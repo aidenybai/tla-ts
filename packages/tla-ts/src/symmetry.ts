@@ -15,6 +15,7 @@ import {
   createSet,
   createSortedFunction,
   createSortedSet,
+  createWrittenFunction,
   formatValue,
   getRepeatedKey,
   getWrittenElements,
@@ -280,9 +281,9 @@ export const permuteValue = (value: Value, images: Images): Value => {
     const domain = permuteElements(functionValue.domain, images);
     const range = permuteElements(functionValue.range, images) ?? functionValue.range;
     if (domain) {
-      const permuted = createFunction(
-        domain.map((key, index): [Value, Value] => [key, range[index]]),
-      );
+      const pairs = domain.map((key, index): [Value, Value] => [key, range[index]]);
+      // TLC's FcnRcdValue#permute builds a function whose keys moved unnormalized, and sorts it as it compares it.
+      const permuted = hasTypedModelValues() ? createWrittenFunction(pairs) : createFunction(pairs);
       if (permuted.domain.length < domain.length) throw createRepeatedKeyError(domain);
       const isSameDomain = permuted.domain.every(
         (key, index) => key === functionValue.domain[index],
