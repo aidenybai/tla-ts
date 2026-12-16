@@ -1,0 +1,103 @@
+# Node.js sends `Content-Length` and `Transfer-Encoding` in the same message
+
+`node:http` writes both framing headers whenever an app sets both. RFC 9112 forbids a sender to do that, and `node:http`'s own parser rejects the pair, so a Node client and a Node server disagree about where the message ends.
+
+## The bug
+
+An app that forwards an upstream's headers and also sets a body length sets both headers:
+
+```ts
+response.writeHead(200, { "Content-Length": "5", "Transfer-Encoding": "chunked" });
+response.end("hello");
+```
+
+`_storeHeader` (`lib/internal/http/outgoing.js`) chooses a framing only when the app set neither header (`if (!state.contLen && !state.te)`), and otherwise writes the header list verbatim, so both reach the wire with `Connection: keep-alive`:
+
+```console
+$ node audit/repro/node-framing.mjs
+$ # a response whose app sets both headers, as node:http writes it
+"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\nDate: Wed, 16 Dec 2026 09:08:32 GMT\r\nConnection: keep-alive\r\nKeep-Alive: timeout=5\r\n\r\n5\r\nhello\r\n0\r\n\r\n"
+fetch: UND_ERR_RES_CONTENT_LENGTH_MISMATCH Response body length does not match content-length header
+node:http client: HPE_INVALID_TRANSFER_ENCODING Parse Error: Transfer-Encoding can't be present with Content-Length
+```
+
+The reverse is the same defect: the request direction writes both, and a `node:http` server handed those exact bytes answers `400 Bad Request`.
+
+```console
+$ # a request whose app sets both headers, as node:http writes it
+"POST /a HTTP/1.1\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\nHost: 127.0.0.1:41583\r\nConnection: close\r\n\r\n5\r\nhello\r\n0\r\n\r\n"
+$ # node:http server handed those exact bytes
+"HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n"
+$ # a client that trusts Content-Length stops after 5 bytes, so the rest is the next message
+"5\r\nhe"
+```
+
+Two framings, two boundaries. A reader that trusts `Content-Length` stops after five bytes, in the middle of the chunk payload, and leaves `llo\r\n0\r\n\r\n` to be read as the head of the next message. A reader that trusts `Transfer-Encoding` consumes all eleven bytes. The socket stays open, so both readings continue on the same connection.
+
+An intermediary that prefers `Content-Length` reframes the leftover bytes as a new message, which is request smuggling in the request direction and response splitting in the response direction. The RFC puts the reconciliation on the intermediary, so a proxy that does not reconcile the pair frames the message the wrong way. A hop from Node to Node does not get that far: it fails outright.
+
+Measured on Node v26.15.0 (llhttp 9.5.0, tag `v26.15.0`), with no flags. `undici` neither emits both headers nor accepts a response that has both.
+
+## The model
+
+One message, two readers, two boundaries. The invariant: the next message must start at the same offset for every reader.
+
+```ts
+let sent = false;
+let lengthSays = 0;
+let encodingSays = 0;
+
+export function send(
+  contentLength: "present" | "absent",
+  transferEncoding: "chunked" | "absent",
+): void {
+  if (sent) return;
+  // the bytes node:http writes for a chunked "hello" are "5\r\nhello\r\n0\r\n\r\n" (11)
+  lengthSays = contentLength === "present" ? 5 : transferEncoding === "chunked" ? 11 : 5;
+  encodingSays = transferEncoding === "chunked" ? 11 : lengthSays;
+  sent = true;
+}
+
+export function nextMessageStartsWhereEveryReaderAgrees(): boolean {
+  return !sent || lengthSays === encodingSays;
+}
+```
+
+## What TLA-ts found
+
+```text
+Error: Invariant nextMessageStartsWhereEveryReaderAgrees is violated.
+
+State 1: <Initial predicate>
+/\ sent = FALSE
+/\ lengthSays = 0
+/\ encodingSays = 0
+
+State 2: <send("present","chunked")>
+/\ sent = TRUE
+/\ lengthSays = 5
+/\ encodingSays = 11
+```
+
+## The fix
+
+Reconcile the pair before writing it, keeping the chunked framing:
+
+```diff
+--- a/lib/internal/http/outgoing.js
++++ b/lib/internal/http/outgoing.js
+@@ -679,5 +679,11 @@ function storeHeader(self, state, key, value, validate, lenient) {
+   if (validate)
+     validateHeaderValue(key, value, lenient);
++  // RFC 9112 6.1: a message with Transfer-Encoding must not also carry
++  // Content-Length. llhttp rejects the pair, so node:http writes bytes it
++  // cannot read back; the chunked framing wins.
++  if (key.toLowerCase() === 'content-length' && state.te) return;
++  if (key.toLowerCase() === 'transfer-encoding' && state.contLen)
++    state.header = state.header.replace(/^Content-Length:[^\r\n]*\r\n/im, '');
+   state.header += key + ': ' + value + '\r\n';
+   matchHeader(self, state, key, value);
+ }
+```
+
+`Content-Length` and `Transfer-Encoding` are also a `MUST`-reject pair on the read side, which `node:http` already upholds (`HPE_INVALID_TRANSFER_ENCODING`). The writer never applied the same rule to itself.
