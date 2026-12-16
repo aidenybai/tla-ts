@@ -22,7 +22,9 @@ export type ObligationKind =
   | { kind: "Error"; message: string }
   | { kind: "Omitted"; omission: Omission };
 
-export interface Obligation {
+export type Obligation = SelectedObligation | "Skipped";
+
+interface SelectedObligation {
   sequent: Sequent;
   location: Locus | undefined;
   kind: ObligationKind;
@@ -33,7 +35,7 @@ export interface Obligation {
 interface ProofProps {
   location?: Locus;
   step?: StepNumber;
-  obligations?: Obligation[];
+  obligation?: Obligation;
   method?: OldMethod;
   useLocation?: Locus;
   isSuppressed?: boolean;

@@ -67,6 +67,17 @@ describe("graphs", () => {
     expect(decoded[1].buffer).toBe(decoded[0].buffer);
   });
 
+  it("propagate a failed property read on a typed array", () => {
+    const failure = new Error("positions unavailable");
+    const lines = Object.defineProperty(Int32Array.of(1), "source", {
+      enumerable: true,
+      get() {
+        throw failure;
+      },
+    });
+    expect(() => encodeGraph({ lines })).toThrow(failure);
+  });
+
   it("read back a deferred value as its property is first read, sharing what the rest holds", () => {
     const shared = { line: 1 };
     const inner = { shared, list: [shared] };

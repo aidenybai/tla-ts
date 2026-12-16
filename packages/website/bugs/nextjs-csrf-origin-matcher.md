@@ -32,11 +32,7 @@ if (patternParts.length === 1 && (patternParts[0] === "*" || patternParts[0] ===
 The comment names `*.com` — a single-label wildcard — but the branch also catches `'*'` and `'**'`, which is exactly how you spell "any origin". So an app that sets
 
 ```ts
-experimental: {
-  serverActions: {
-    allowedOrigins: ["**"];
-  }
-}
+export default { experimental: { serverActions: { allowedOrigins: ["**"] } } };
 ```
 
 gets every cross-origin Server Action rejected, and the warning it logs only appears when an action is actually refused. `*.example.com` has the same problem one layer down: `a.b.example.com` matches `remotePatterns` but not this matcher, so copying a working image allowlist into `allowedOrigins` breaks the deeper subdomains. Case handling diverges too: DNS names are case-insensitive and the CSRF matcher lowercases both sides, while picomatch is case-sensitive, so an uppercase pattern works for actions and silently fails for images.

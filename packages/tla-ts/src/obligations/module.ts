@@ -5,7 +5,6 @@ import {
   getDefinitionHyp,
   getFact,
   getFresh,
-  mapAccumulate,
   type Builtin,
   type Defn,
   type Expr,
@@ -222,12 +221,25 @@ export const getUnitHyps = (unit: ModuleUnit): Hyp[] => {
   }
 };
 
-export const getHypSize = (unit: ModuleUnit) =>
-  unit.kind === "Axiom" || unit.kind === "Theorem"
-    ? unit.name === undefined
-      ? 1
-      : 2
-    : getUnitHyps(unit).length;
+export const getHypSize = (unit: ModuleUnit) => {
+  switch (unit.kind) {
+    case "Constants":
+    case "Recursives":
+      return unit.declarations.length;
+    case "Variables":
+      return unit.names.length;
+    case "Definition":
+      return 1;
+    case "Axiom":
+    case "Theorem":
+      return unit.name === undefined ? 1 : 2;
+    case "Mutate":
+      return unit.mode === "Use" ? unit.usable.facts.length : 0;
+    case "Submod":
+    case "Anoninst":
+      return 0;
+  }
+};
 
 const getNamedFact = (name: string, expression: Expr, location: Locus | undefined): Hyp[] => [
   getDefinitionHyp(
@@ -290,27 +302,43 @@ export const getDependencies = (module: Mule) => {
     for (const [index, name] of extending.extendees.entries())
       addDependency(name, extending.extendeeLocations?.[index]);
   };
-  const locals = new Set<string>();
   const submodules = new Map<string, Mule>();
-  const addInstances = (value: unknown) => {
-    if (typeof value !== "object" || value === null) return;
-    if ("instance" in value && isInstanceDefinition(value.instance)) {
-      addDependency(value.instance.module, value.instance.location);
+  const pending: object[] = [];
+  const addInstances = (unit: ModuleUnit) => {
+    pending.push(unit.kind === "Theorem" ? unit.sequent : unit);
+    while (pending.length > 0) {
+      const value = pending[pending.length - 1];
+      pending.pop();
+      if ("instance" in value && isInstanceDefinition(value.instance)) {
+        addDependency(value.instance.module, value.instance.location);
+        pending.push(value.instance.substitutions);
+        continue;
+      }
+      // tlapm visits the bounds of a set comprehension before its element.
+      const children: unknown[] =
+        "kind" in value && value.kind === "SetOf" && "bounds" in value && "element" in value
+          ? [value.bounds, value.element]
+          : Array.isArray(value)
+            ? value
+            : Object.values(value);
+      for (let index = children.length - 1; index >= 0; index--) {
+        const child = children[index];
+        if (typeof child === "object" && child !== null) pending.push(child);
+      }
     }
-    for (const item of Object.values(value)) addInstances(item);
   };
   const visit = (unit: ModuleUnit) => {
+    if (unit.kind === "Mutate" && unit.mode === "Hide") return;
     if (unit.kind !== "Submod") {
-      addInstances(unit.kind === "Theorem" ? unit.sequent : unit);
+      addInstances(unit);
       return;
     }
-    locals.add(unit.module.name);
     submodules.set(unit.module.name, unit.module);
     addExtendees(unit.module);
     for (const item of unit.module.body) visit(item);
   };
   for (const item of module.body) visit(item);
-  for (const name of locals) dependencies.delete(name);
+  for (const name of submodules.keys()) dependencies.delete(name);
   addExtendees(module);
   return {
     dependencies: [...dependencies.keys()].sort(compareNames),
@@ -339,63 +367,52 @@ const substituteUsable = (substitution: Substitution, usable: Usable): Usable =>
   }),
 });
 
-const substituteUnit = (
-  substitution: Substitution,
-  unit: ModuleUnit,
-): [Substitution, ModuleUnit] => {
+const substituteUnit = (substitution: Substitution, unit: ModuleUnit): ModuleUnit => {
   switch (unit.kind) {
     case "Constants":
     case "Recursives":
-      return [bumpBy(unit.declarations.length, substitution), unit];
     case "Variables":
-      return [bumpBy(unit.names.length, substitution), unit];
+      return unit;
     case "Definition":
-      return [
-        bumpBy(1, substitution),
-        { ...unit, definition: substituteDefn(substitution, unit.definition) },
-      ];
+      return { ...unit, definition: substituteDefn(substitution, unit.definition) };
     case "Axiom":
-      return [
-        bumpBy(getHypSize(unit), substitution),
-        { ...unit, expression: substituteExpr(substitution, unit.expression) },
-      ];
+      return { ...unit, expression: substituteExpr(substitution, unit.expression) };
     case "Theorem":
-      return [
-        bumpBy(getHypSize(unit), substitution),
-        { ...unit, sequent: substituteSequent(substitution, unit.sequent) },
-      ];
-    case "Submod":
-      return [
-        substitution,
-        {
-          ...unit,
-          module: { ...unit.module, body: substituteUnits(substitution, unit.module.body) },
-        },
-      ];
+      return { ...unit, sequent: substituteSequent(substitution, unit.sequent) };
+    case "Submod": {
+      const body = unit.module.body.slice();
+      substituteUnitsInPlace(substitution, body);
+      return { ...unit, module: { ...unit.module, body } };
+    }
     case "Mutate":
-      return [
-        unit.mode === "Hide" ? substitution : bumpBy(unit.usable.facts.length, substitution),
-        { ...unit, usable: substituteUsable(substitution, unit.usable) },
-      ];
+      return { ...unit, usable: substituteUsable(substitution, unit.usable) };
     case "Anoninst":
-      return [
-        substitution,
-        {
-          ...unit,
-          instance: {
-            ...unit.instance,
-            substitutions: unit.instance.substitutions.map((entry) => ({
-              ...entry,
-              expression: substituteExpr(substitution, entry.expression),
-            })),
-          },
+      return {
+        ...unit,
+        instance: {
+          ...unit.instance,
+          substitutions: unit.instance.substitutions.map((entry) => ({
+            ...entry,
+            expression: substituteExpr(substitution, entry.expression),
+          })),
         },
-      ];
+      };
   }
 };
 
-export const substituteUnits = (substitution: Substitution, units: ModuleUnit[]) =>
-  mapAccumulate(substitution, units, substituteUnit)[1];
+export const substituteUnitsInPlace = (
+  substitution: Substitution,
+  units: ModuleUnit[],
+  start = 0,
+) => {
+  let current = substitution;
+  for (let index = start; index < units.length; index++) {
+    const unit = units[index];
+    const next = bumpBy(getHypSize(unit), current);
+    units[index] = substituteUnit(current, unit);
+    current = next;
+  }
+};
 
 interface NamedSequent {
   hyps: Hyp[];

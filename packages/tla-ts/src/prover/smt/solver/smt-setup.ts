@@ -62,6 +62,68 @@ export interface SmtSetup {
   isArithAutoConfigSimplex?: boolean;
 }
 
+export interface ContextParams {
+  isMbqi: boolean;
+  mbqiMaxIterations: number;
+  isFindingMacros?: boolean;
+  isEmatching?: boolean;
+  relevancyLevel: number;
+  caseSplitStrategy?: number;
+  phaseSelection?: number;
+  restartStrategy?: number;
+  restartFactor?: number;
+  randomSeed?: number;
+  intHammerPeriod?: number;
+  isArithPropagatingEqs?: boolean;
+  qiCost?: string;
+  qiEagerThreshold?: number;
+  qiLazyThreshold?: number;
+  qiMaxInstances?: number;
+  qiMaxEagerMultipatterns?: number;
+  isQiUpdatingGeneration?: boolean;
+  mbqiMaxCexs?: number;
+  mbqiForceTemplate?: number;
+  mbqiId?: string;
+  isModelValidating?: boolean;
+  isArrayExtensional?: boolean;
+  isArrayFakeSupport?: boolean;
+  isProofsEnabled?: boolean;
+}
+
+export interface KernelParams extends Omit<ContextParams, "isArrayFakeSupport" | "relevancyLevel"> {
+  isFindingMacros: boolean;
+  relevancyLevel?: number;
+  isCoreMinimizing?: boolean;
+  setup?: SmtSetup;
+}
+
+export const getContextParams = (params: KernelParams): ContextParams => ({
+  isMbqi: params.isMbqi,
+  mbqiMaxIterations: params.mbqiMaxIterations,
+  isFindingMacros: params.isFindingMacros,
+  isEmatching: params.isEmatching,
+  relevancyLevel: params.relevancyLevel ?? 2,
+  caseSplitStrategy: params.caseSplitStrategy,
+  phaseSelection: params.phaseSelection,
+  restartStrategy: params.restartStrategy,
+  restartFactor: params.restartFactor,
+  randomSeed: params.randomSeed,
+  intHammerPeriod: params.intHammerPeriod,
+  isArithPropagatingEqs: params.isArithPropagatingEqs,
+  qiCost: params.qiCost,
+  qiEagerThreshold: params.qiEagerThreshold,
+  qiLazyThreshold: params.qiLazyThreshold,
+  qiMaxInstances: params.qiMaxInstances,
+  qiMaxEagerMultipatterns: params.qiMaxEagerMultipatterns,
+  isQiUpdatingGeneration: params.isQiUpdatingGeneration,
+  mbqiMaxCexs: params.mbqiMaxCexs,
+  mbqiForceTemplate: params.mbqiForceTemplate,
+  mbqiId: params.mbqiId,
+  isModelValidating: params.isModelValidating,
+  isArrayExtensional: params.isArrayExtensional,
+  isProofsEnabled: params.isProofsEnabled,
+});
+
 export const isMbqiByLogic = (setup: SmtSetup) =>
   setup.isAutoConfig && (AUFLIA_LOGICS.has(setup.logic ?? "") || setup.logic === "UFLRA");
 

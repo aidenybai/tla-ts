@@ -582,6 +582,37 @@ export interface Module {
   recordFields: string[];
 }
 
+export const getModuleUnitLocation = (unit: ModuleUnit): SourceLocation => {
+  switch (unit.kind) {
+    case "Definition":
+      return unit.definition.location;
+    case "Instance":
+      return unit.instance.location;
+    case "Assumption":
+      return unit.assumption.location;
+    case "Theorem":
+      return unit.theorem.location;
+    case "Use":
+      return unit.use.location;
+    case "Module":
+      return unit.module.location;
+    default:
+      return unit.location;
+  }
+};
+
+export const getRecursiveDeclarations = (module: Module): Declaration[] => {
+  const declarations: Declaration[] = [];
+  for (const unit of module.units) {
+    if (unit.kind !== "Recursive") continue;
+    for (const declaration of unit.declarations) declarations.push(declaration);
+  }
+  return declarations;
+};
+
+export const getRecursiveNames = (module: Module): string[] =>
+  getRecursiveDeclarations(module).map((declaration) => declaration.name);
+
 const functionConstructions = new WeakMap<FunctionDefinition, Expression>();
 
 export const getFunctionConstruction = (definition: FunctionDefinition) => {
@@ -603,6 +634,9 @@ export const getOpDefBody = (definition: Definition) =>
 
 export const isRecursiveConstruction = (expression: FunctionConstructionExpression) =>
   expression.isRecursive || expression.definition?.isSelfReferential === true;
+
+export const hasSameSetAsPrevious = (bounds: Bound[], index: number) =>
+  index > 0 && bounds[index - 1].set === bounds[index].set;
 
 export const getDefinitionExpressions = (definition: Definition) =>
   definition.kind === "Function"

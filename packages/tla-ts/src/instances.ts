@@ -3,6 +3,7 @@ import {
   getChildren,
   getFunctionConstruction,
   getReferencedName,
+  hasSameSetAsPrevious,
   isLocallyResolved,
   type Bound,
   type BoundPattern,
@@ -132,8 +133,7 @@ const mapBounds = (bounds: Bound[], map: (child: Expression) => Expression) =>
   bounds.reduce<Bound[]>((mapped, bound, index) => {
     mapped.push({
       pattern: bound.pattern,
-      set:
-        index > 0 && bounds[index - 1].set === bound.set ? mapped[index - 1].set : map(bound.set),
+      set: hasSameSetAsPrevious(bounds, index) ? mapped[index - 1].set : map(bound.set),
     });
     return mapped;
   }, []);
