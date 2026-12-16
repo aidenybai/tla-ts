@@ -35,6 +35,7 @@ interface Precedence {
 }
 
 interface InfixOperator extends Precedence {
+  text: string;
   isAssociative: boolean;
 }
 
@@ -59,11 +60,12 @@ type TlapmItem = TlapmOperand | TlapmOperator;
 const POSTFIX_PRECEDENCE = { low: 15, high: 15 };
 const FUNCTION_PRECEDENCE = { low: 16, high: 16 };
 
-const createInfix = (low: number, high: number, isAssociative: boolean) => ({
-  low,
-  high,
-  isAssociative,
-});
+const createInfix = (
+  text: string,
+  low: number,
+  high: number,
+  isAssociative: boolean,
+): [string, InfixOperator] => [text, { text, low, high, isAssociative }];
 
 const RELATIONS = [
   "=",
@@ -104,69 +106,66 @@ const RELATIONS = [
 ];
 
 export const INFIX_OPERATORS = new Map<string, InfixOperator>([
-  ["=>", createInfix(1, 1, false)],
-  ["<=>", createInfix(2, 2, false)],
-  ["~>", createInfix(2, 2, false)],
-  ["-+->", createInfix(2, 2, false)],
-  ["/\\", createInfix(3, 3, true)],
-  ["\\/", createInfix(3, 3, true)],
-  ...RELATIONS.map((relation): [string, InfixOperator] => [relation, createInfix(5, 5, false)]),
-  ["\\cdot", createInfix(5, 14, true)],
-  ["@@", createInfix(6, 6, true)],
-  [":>", createInfix(7, 7, false)],
-  ["<:", createInfix(7, 7, false)],
-  ["\\cup", createInfix(8, 8, true)],
-  ["\\cap", createInfix(8, 8, true)],
-  ["\\", createInfix(8, 8, false)],
-  ["..", createInfix(9, 9, false)],
-  ["...", createInfix(9, 9, false)],
-  ["##", createInfix(9, 13, true)],
-  ["$", createInfix(9, 13, true)],
-  ["$$", createInfix(9, 13, true)],
-  ["??", createInfix(9, 13, true)],
-  ["!!", createInfix(9, 13, false)],
-  ["\\sqcap", createInfix(9, 13, true)],
-  ["\\sqcup", createInfix(9, 13, true)],
-  ["\\uplus", createInfix(9, 13, true)],
-  ["\\wr", createInfix(9, 14, false)],
-  ["+", createInfix(10, 10, true)],
-  ["++", createInfix(10, 10, true)],
-  ["(+)", createInfix(10, 10, true)],
-  ["\\oplus", createInfix(10, 10, true)],
-  ["%", createInfix(10, 11, false)],
-  ["%%", createInfix(10, 11, true)],
-  ["|", createInfix(10, 11, true)],
-  ["||", createInfix(10, 11, true)],
-  ["\\X", createInfix(10, 13, false)],
-  ["-", createInfix(11, 11, true)],
-  ["--", createInfix(11, 11, true)],
-  ["(-)", createInfix(11, 11, true)],
-  ["\\ominus", createInfix(11, 11, true)],
-  ["*", createInfix(13, 13, true)],
-  ["**", createInfix(13, 13, true)],
-  ["/", createInfix(13, 13, false)],
-  ["//", createInfix(13, 13, false)],
-  ["\\div", createInfix(13, 13, false)],
-  ["\\o", createInfix(13, 13, true)],
-  ["(.)", createInfix(13, 13, true)],
-  ["\\odot", createInfix(13, 13, true)],
-  ["(/)", createInfix(13, 13, false)],
-  ["\\oslash", createInfix(13, 13, false)],
-  ["(\\X)", createInfix(13, 13, true)],
-  ["\\otimes", createInfix(13, 13, true)],
-  ["&", createInfix(13, 13, true)],
-  ["&&", createInfix(13, 13, true)],
-  ["\\star", createInfix(13, 13, true)],
-  ["\\bullet", createInfix(13, 13, true)],
-  ["\\bigcirc", createInfix(13, 13, true)],
-  ["^", createInfix(14, 14, false)],
-  ["^^", createInfix(14, 14, false)],
+  createInfix("=>", 1, 1, false),
+  createInfix("<=>", 2, 2, false),
+  createInfix("~>", 2, 2, false),
+  createInfix("-+->", 2, 2, false),
+  createInfix("/\\", 3, 3, true),
+  createInfix("\\/", 3, 3, true),
+  ...RELATIONS.map((relation) => createInfix(relation, 5, 5, false)),
+  createInfix("\\cdot", 5, 14, true),
+  createInfix("@@", 6, 6, true),
+  createInfix(":>", 7, 7, false),
+  createInfix("<:", 7, 7, false),
+  createInfix("\\cup", 8, 8, true),
+  createInfix("\\cap", 8, 8, true),
+  createInfix("\\", 8, 8, false),
+  createInfix("..", 9, 9, false),
+  createInfix("...", 9, 9, false),
+  createInfix("##", 9, 13, true),
+  createInfix("$", 9, 13, true),
+  createInfix("$$", 9, 13, true),
+  createInfix("??", 9, 13, true),
+  createInfix("!!", 9, 13, false),
+  createInfix("\\sqcap", 9, 13, true),
+  createInfix("\\sqcup", 9, 13, true),
+  createInfix("\\uplus", 9, 13, true),
+  createInfix("\\wr", 9, 14, false),
+  createInfix("+", 10, 10, true),
+  createInfix("++", 10, 10, true),
+  createInfix("(+)", 10, 10, true),
+  createInfix("\\oplus", 10, 10, true),
+  createInfix("%", 10, 11, false),
+  createInfix("%%", 10, 11, true),
+  createInfix("|", 10, 11, true),
+  createInfix("||", 10, 11, true),
+  createInfix("\\X", 10, 13, false),
+  createInfix("-", 11, 11, true),
+  createInfix("--", 11, 11, true),
+  createInfix("(-)", 11, 11, true),
+  createInfix("\\ominus", 11, 11, true),
+  createInfix("*", 13, 13, true),
+  createInfix("**", 13, 13, true),
+  createInfix("/", 13, 13, false),
+  createInfix("//", 13, 13, false),
+  createInfix("\\div", 13, 13, false),
+  createInfix("\\o", 13, 13, true),
+  createInfix("(.)", 13, 13, true),
+  createInfix("\\odot", 13, 13, true),
+  createInfix("(/)", 13, 13, false),
+  createInfix("\\oslash", 13, 13, false),
+  createInfix("(\\X)", 13, 13, true),
+  createInfix("\\otimes", 13, 13, true),
+  createInfix("&", 13, 13, true),
+  createInfix("&&", 13, 13, true),
+  createInfix("\\star", 13, 13, true),
+  createInfix("\\bullet", 13, 13, true),
+  createInfix("\\bigcirc", 13, 13, true),
+  createInfix("^", 14, 14, false),
+  createInfix("^^", 14, 14, false),
 ]);
 
 const NEGATION_PRECEDENCE = 12;
-
-const isTlapmLeft = (text: string, infix: InfixOperator) =>
-  infix.isAssociative || text === "%" || text === "\\X";
 
 const PREFIX_PRECEDENCE = new Map<string, Precedence>([
   ["~", { low: 4, high: 4 }],
@@ -1698,7 +1697,7 @@ export const parse = (
   const parseSanyExpression = (minimumPrecedence: number): Expression => {
     const start = cursor;
     let left = ensureExpressionRange(parsePrefix(), start);
-    let previous: (InfixOperator & { text: string }) | undefined;
+    let previous: InfixOperator | undefined;
     while (true) {
       const token = peek();
       if (token.kind !== "Operator") break;
@@ -1725,10 +1724,10 @@ export const parse = (
       }
       const infix = INFIX_OPERATORS.get(token.text);
       if (!infix || infix.low < minimumPrecedence) break;
+      const isChained = previous === infix;
       if (previous) {
         const isOverlapping = !(previous.low > infix.high || previous.high < infix.low);
-        const isChain = previous.text === token.text && infix.isAssociative;
-        if (isOverlapping && !isChain && !(previous.text === "\\X" && token.text === "\\X")) {
+        if (isOverlapping && !(isChained && (infix.isAssociative || token.text === "\\X"))) {
           throw createError(
             `Precedence conflict between ${previous.text} and ${token.text}`,
             token,
@@ -1741,9 +1740,8 @@ export const parse = (
       }
       lastOperator = precedingOperator = infix;
       const right = parseExpression(infix.high + 1);
-      const isChained = previous?.text === token.text;
       left = withRange(getInfixApplication(token, left, right, isChained, cursor - 1), start);
-      previous = { ...infix, text: token.text };
+      previous = infix;
     }
     return left;
   };
@@ -1765,16 +1763,22 @@ export const parse = (
   const getTlapmOperator = (
     start: number,
     fixity: TlapmOperator["fixity"],
-    precedence: Precedence,
+    precedence: Precedence | InfixOperator,
     apply: TlapmOperator["apply"],
-  ): TlapmOperator => ({
-    ...precedence,
-    start,
-    end: cursor - 1,
-    fixity,
-    isLeft: false,
-    apply,
-  });
+  ): TlapmOperator => {
+    const infix = "isAssociative" in precedence ? precedence : undefined;
+    return {
+      low: precedence.low,
+      high: precedence.high,
+      start,
+      end: cursor - 1,
+      fixity,
+      isLeft:
+        infix !== undefined && (infix.isAssociative || infix.text === "%" || infix.text === "\\X"),
+      joins: infix?.text,
+      apply,
+    };
+  };
 
   const parseTlapmNonfixPostfix = (token: Token) =>
     token.kind === "Operator" && DEFINABLE_POSTFIX_OPERATORS.has(token.text) && isAt("(", 1)
@@ -1857,19 +1861,15 @@ export const parse = (
           return undefined;
         }
         advance();
-        return {
-          ...getTlapmOperator(start, "Infix", infix, (operands) =>
-            getInfixApplication(
-              token,
-              operands[0].expression,
-              operands[1].expression,
-              operands[0].joinedBy === token.text,
-              operands[1].end,
-            ),
+        return getTlapmOperator(start, "Infix", infix, (operands) =>
+          getInfixApplication(
+            token,
+            operands[0].expression,
+            operands[1].expression,
+            operands[0].joinedBy === token.text,
+            operands[1].end,
           ),
-          isLeft: isTlapmLeft(token.text, infix),
-          joins: token.text,
-        };
+        );
       }
       if (token.kind !== "Operator" || !DEFINABLE_POSTFIX_OPERATORS.has(token.text))
         return undefined;
