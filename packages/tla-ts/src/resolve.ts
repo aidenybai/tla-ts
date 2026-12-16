@@ -142,7 +142,7 @@ export const SUBSTITUTE_RESOLUTION = { kind: "Local", isSubstitute: true } as co
 
 const SELF_RESOLUTION = { kind: "Local", isSelf: true } as const;
 
-const DEFINITION_RESOLUTION = { kind: "Local", isDefinition: true } as const;
+export const DEFINITION_RESOLUTION = { kind: "Local", isDefinition: true } as const;
 
 // SANY names the operator that a selection with arguments applies LAMBDA.
 export const SELECTION_NAME = "LAMBDA";

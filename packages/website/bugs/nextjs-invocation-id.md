@@ -1,10 +1,19 @@
-# `x-invocation-id` is a client-supplied cache key, and its entries never expire
+# `x-invocation-id` entries never expire in the Next.js response cache
 
-In minimal mode (the path Vercel uses) the response cache builds its key from a request header the client controls. A fresh value per request defeats the cache entirely, a pinned value is served forever, the literal `__ttl_sentinel__` aliases the shared slot, and a burst of ids evicts other invocations' entries.
+In minimal mode, which Vercel uses, a request header that the client controls sets the response cache key. A client can skip the cache on every request, or keep a stale response past its expiry.
 
 ## The bug
 
-`route-module.ts:1385` reads `req.headers['x-invocation-id']` and `response-cache/index.ts` joins it into the cache key (`createCacheKey(key, invocationID)`). The header is not in `INTERNAL_HEADERS`, so any client can set it. On the id branch the entry is returned before any expiry check:
+`route-module.ts:1385` reads `req.headers['x-invocation-id']`. `response-cache/index.ts` joins it into the cache key with `createCacheKey(key, invocationID)`. The header is not in `INTERNAL_HEADERS`, so any client can set it.
+
+A client can use the header in four ways:
+
+- A new value on each request misses the cache every time.
+- A pinned value returns the same entry with no expiry.
+- The literal `__ttl_sentinel__` selects the shared slot.
+- A burst of ids evicts the entries of other invocations.
+
+On the id branch, the cache returns the entry before any expiry check:
 
 ```js
 if (context.invocationID !== undefined) {
@@ -12,7 +21,7 @@ if (context.invocationID !== undefined) {
 }
 ```
 
-Measured with `NEXT_PRIVATE_MINIMAL_MODE=1 NEXT_PRIVATE_RESPONSE_CACHE_TTL=2000` and a page that prints its render counter:
+The measurement used `NEXT_PRIVATE_MINIMAL_MODE=1 NEXT_PRIVATE_RESPONSE_CACHE_TTL=2000` and a page that prints its render counter:
 
 ```text
 Error: Invariant staleEntriesAreNotServed is violated.
@@ -28,13 +37,15 @@ State 2: <request("pinned")>
 /\ served = "stale"
 ```
 
-`__ttl_sentinel__` is the marker `createCacheKey` uses when no id is present, so a client that sends that literal lands in the shared slot _and_ takes the no-expiry branch. Cached failures behave the same way: `POC_BOOM=1` with `x-invocation-id: x` returns the cached 500 on every retry, past the TTL, while the shared entry recovers.
+`createCacheKey` uses `__ttl_sentinel__` as the marker when no id is present. A client that sends that literal gets the shared slot and also takes the branch with no expiry check.
 
-The stored payload itself carries no request data (the LRU is only written for prerender results), so this is staleness and wasted work rather than a cross-user mix — but it is all attacker-scheduled.
+Cached failures behave the same way. With `POC_BOOM=1` and `x-invocation-id: x`, every retry returns the cached 500, past the TTL. The shared entry recovers.
+
+The stored payload contains no request data, because the LRU is only written for prerender results. The result is stale responses and wasted work, not a mix of data between users. An attacker chooses when all of it happens.
 
 ## The model
 
-An entry past its expiry must not be served. The invariant: a stale entry is never returned.
+The cache must not serve an entry past its expiry. `staleEntriesAreNotServed` says the cache never returns a stale entry.
 
 ```ts
 let tested = false;
@@ -71,7 +82,7 @@ State 2: <request("pinned")>
 
 ## The fix
 
-Honour the expiry on the id branch as well, so a client-chosen id cannot pin a response:
+Check the expiry on the id branch too, so an id that the client chooses can't pin a response:
 
 ```diff
 --- a/packages/next/src/server/response-cache/index.ts

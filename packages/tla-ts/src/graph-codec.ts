@@ -25,7 +25,7 @@ const BYTES = 19;
 const RANGE = 20;
 const LAZY_REF = 21;
 const SMALL_START = 22;
-const BYTES_LENGTH = 1024;
+const BYTES_LENGTH = 32;
 const SMALL_END = 1 << 28;
 
 const DIGITS = Array.from({ length: 65 }, (_value, index) => String.fromCharCode(35 + index))
@@ -39,9 +39,9 @@ export interface EncodedGraph {
     strings: string[],
     shapes: string[][],
     numbers: number[],
-    segments?: number[],
+    segments?: number[] | Int32Array,
     deferredShapes?: number[],
-    lazyPool?: number[],
+    lazyPool?: number[] | Int32Array,
   ];
   stream: string;
   bytes?: string;
@@ -64,12 +64,12 @@ export interface AsciiStreamConversion {
 
 export const convertStreamToBinary = (
   stream: string,
-  segmentStarts?: number[],
-  lazyPoolStarts?: number[],
+  segmentStarts?: number[] | Int32Array,
+  lazyPoolStarts?: number[] | Int32Array,
 ): BinaryStreamConversion => {
   const out = new Uint8Array(stream.length);
-  const starts = segmentStarts === undefined ? undefined : segmentStarts.slice();
-  const lazyStarts = lazyPoolStarts === undefined ? undefined : lazyPoolStarts.slice();
+  const starts = segmentStarts === undefined ? undefined : Array.from(segmentStarts);
+  const lazyStarts = lazyPoolStarts === undefined ? undefined : Array.from(lazyPoolStarts);
   let startIndex = 0;
   let nextStart = segmentStarts !== undefined && segmentStarts.length > 0 ? segmentStarts[0] : -1;
   let lazyIndex = 0;
@@ -132,12 +132,12 @@ export const convertStreamToBinary = (
 
 export const convertBinaryToAsciiStream = (
   bytes: Uint8Array,
-  segmentStarts?: number[],
-  lazyPoolStarts?: number[],
+  segmentStarts?: number[] | Int32Array,
+  lazyPoolStarts?: number[] | Int32Array,
 ): AsciiStreamConversion => {
   const digits: string[] = [];
-  const starts = segmentStarts === undefined ? undefined : segmentStarts.slice();
-  const lazyStarts = lazyPoolStarts === undefined ? undefined : lazyPoolStarts.slice();
+  const starts = segmentStarts === undefined ? undefined : Array.from(segmentStarts);
+  const lazyStarts = lazyPoolStarts === undefined ? undefined : Array.from(lazyPoolStarts);
   let startIndex = 0;
   let nextStart = segmentStarts !== undefined && segmentStarts.length > 0 ? segmentStarts[0] : -1;
   let lazyIndex = 0;
@@ -239,6 +239,7 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
   const shapes: string[][] = [];
   const shapeIds = new Map<string, number>();
   const numbers: number[] = [];
+  const numberIds = new Map<number, number>();
   const stream: number[] = [];
   const byteArrays: { offset: number; bytes: Uint8Array }[] = [];
   let byteLength = 0;
@@ -422,6 +423,13 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
     lazyPoolIds.set(lazyPool[poolIndex], poolIndex);
   let localIds: Map<object, number> | undefined;
   let currentLazyPool: object | undefined;
+  const getNumberId = (value: number) => {
+    const known = numberIds.get(value);
+    if (known !== undefined) return known;
+    numberIds.set(value, numbers.length);
+    numbers.push(value);
+    return numbers.length - 1;
+  };
   const getStringId = (text: string) => {
     const known = stringIds.get(text);
     if (known !== undefined) return known;
@@ -455,7 +463,7 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
           stream.push(value + SMALL_START);
           return;
         }
-        stream.push(NUMBER, numbers.push(value) - 1);
+        stream.push(NUMBER, getNumberId(value));
         return;
       case "string":
         stream.push(STRING, getStringId(value));

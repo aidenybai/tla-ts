@@ -1,10 +1,10 @@
-# A local image route that redirects defeats `remotePatterns` entirely
+# A redirect from a local image route skips remotePatterns in Next.js
 
-`/_next/image?url=/some/route` is checked against `localPatterns` as a same-origin fetch, then the route's `302` target is fetched with no pattern check at all. An app that allows no remote hosts can still be made to fetch any external host.
+The image optimizer follows a redirect from a local route with no pattern check. An app that allows no remote hosts can still be made to fetch any external host.
 
 ## The bug
 
-`fetchInternalImage` follows a redirect by validating the `Location` with `isRedirect: true`, which skips `hasRemoteMatch`:
+The optimizer checks `/_next/image?url=/some/route` against `localPatterns` as a same-origin fetch. Then it fetches the route's `302` target with no pattern check. `fetchInternalImage` follows a redirect by validating the `Location` with `isRedirect: true`, which skips `hasRemoteMatch`:
 
 ```js
 // Note - We intentionally skip validation for local/remotePatterns when
@@ -13,7 +13,7 @@
 const urlResult = validateUrlParam(locationHeader, imagesConfig, true);
 ```
 
-So the allowlist applies to the URL the client sent and nothing after it. Measured on a build whose only `remotePatterns` entry is `127.0.0.1:9300` — i.e. Google is _not_ allowed:
+The allowlist applies to the URL that the client sent and to nothing after it. This measurement uses a build whose only `remotePatterns` entry is `127.0.0.1:9300`, so Google is not allowed:
 
 ```text
 # ask for Google directly: correct
@@ -25,11 +25,13 @@ GET /_next/image?url=%2Fimg%2Fr&w=64&q=75
   -> 200  image/png  1000 bytes
 ```
 
-The route is the shape every app has when it proxies a CDN (`/api/avatar` → signed URL, `/img/cover` → storage bucket). Because the redirect is _relative_ at the point of the request, `localPatterns` admits it (or admits everything when unset), and the `302` is followed without consulting `remotePatterns` at all. The pinned-DNS guard still refuses literal private addresses, so what escapes is the public allowlist — the same conclusion as the remote-to-remote case, but here it needs no allowlisted remote host to begin with.
+Every app that proxies a CDN has a route of this shape. Examples are `/api/avatar`, which redirects to a signed URL, and `/img/cover`, which redirects to a storage bucket. The URL is relative at the point of the request, so `localPatterns` admits it, or admits everything when unset. The optimizer then follows the `302` without consulting `remotePatterns`.
+
+The pinned DNS guard still refuses literal private addresses, so the redirect escapes only the public allowlist. The remote to remote case has the same conclusion. This case needs no allowlisted remote host.
 
 ## The model
 
-A local request is admitted by `localPatterns`, then the route points somewhere else. The invariant: anything fetched off-origin satisfies `remotePatterns`.
+`localPatterns` admits a local request, then the route redirects somewhere else. `optimize` picks a local route or an external URL, and whether the local route redirects to an external host. `remoteFetchesAreAllowlisted` says every fetch off the origin satisfies `remotePatterns`.
 
 ```ts
 let tested = false;
@@ -76,7 +78,7 @@ State 2: <optimize("local-route",TRUE)>
 
 ## The fix
 
-Treat an absolute redirect as the remote fetch it is, and only keep the lenient path for redirects that stay on the origin:
+The fix treats an absolute redirect as a remote fetch, which must satisfy `remotePatterns`. Only redirects that stay on the origin keep the lenient path.
 
 ```diff
 --- a/packages/next/src/server/image-optimizer.ts

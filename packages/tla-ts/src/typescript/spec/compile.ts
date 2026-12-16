@@ -49,6 +49,7 @@ import {
   forEachTextName,
   layOutModule,
   getStoredCodeLength,
+  getStoredLengthUpperBound,
   materializeCode,
   materializeDefinition,
   printCode,
@@ -2770,25 +2771,28 @@ export const compileToJsTla = (
   }
   const named = compactCode(suspended, referenceTrees !== undefined);
   const definitions = named.map((item) => item.definition);
-  const sizes = definitions.map(
-    (definition) =>
-      1 +
-      (definition.code === undefined
-        ? (definition.text ?? "").length
-        : getStoredCodeLength(definition.code)),
-  );
-  const length = sizes.reduce((total, size) => total + size, -1);
-  if (length > mostCharacters) {
-    const definitionFiles = getDefinitionFiles();
-    const hostNames = new Set(hostDefinitions.map((definition) => definition.name));
-    for (const item of named) {
-      const file = definitionFiles.get(item.definition.name) ?? 0;
-      if (file === 0) continue;
-      for (const read of item.reads) {
-        if (!definitionFiles.has(read) && !hostNames.has(read)) definitionFiles.set(read, file);
+  const bound = getStoredLengthUpperBound(store, definitions);
+  if (bound > mostCharacters) {
+    const sizes = definitions.map(
+      (definition) =>
+        1 +
+        (definition.code === undefined
+          ? (definition.text ?? "").length
+          : getStoredCodeLength(definition.code)),
+    );
+    const length = sizes.reduce((total, size) => total + size, -1);
+    if (length > mostCharacters) {
+      const definitionFiles = getDefinitionFiles();
+      const hostNames = new Set(hostDefinitions.map((definition) => definition.name));
+      for (const item of named) {
+        const file = definitionFiles.get(item.definition.name) ?? 0;
+        if (file === 0) continue;
+        for (const read of item.reads) {
+          if (!definitionFiles.has(read) && !hostNames.has(read)) definitionFiles.set(read, file);
+        }
       }
+      throw getTooLong(String(length), definitionFiles, definitions, sizes);
     }
-    throw getTooLong(String(length), definitionFiles, definitions, sizes);
   }
   const steps = isRunningAgents
     ? model.agentSteps

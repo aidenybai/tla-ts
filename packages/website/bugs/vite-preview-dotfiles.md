@@ -1,10 +1,10 @@
-# `vite preview` serves dotfiles out of `dist`
+# `vite preview` serves dotfiles from `dist`
 
-The preview server mounts `dist` with `dev: true, ignores: false`, which removes sirv's dotfile rule, so anything the build copies into `dist` — including a `public/.env` — is readable at the root.
+`vite preview` serves every dotfile that the build copies into `dist`. A `public/.env` becomes readable at the site root.
 
 ## The bug
 
-Preview's static mount (`vite/src/node/preview.ts`) passes `dev: true` and `ignores: false`, and in that mode sirv has no dotfile test. Measured on a preview of a real `dist` snapshot:
+Preview's static mount in `vite/src/node/preview.ts` passes `dev: true` and `ignores: false`. In that mode sirv has no dotfile test. The measurement ran on a preview of a real `dist` snapshot:
 
 ```console
 $ printf 'SNAP_ENV_SECRET=1\n' > packages/website/dist-snap/.env
@@ -16,11 +16,17 @@ $ curl -s -w ' [%{http_code}]\n' 'http://localhost:5210/.env?raw'
 SNAP_ENV_SECRET=1 [200]
 ```
 
-Only files inside `dist` are affected (everything outside is blocked), so the exposure is exactly what the build emits — but `public/` is copied verbatim, so `public/.env`, `public/.well-known-token` or a stray `.DS_Store` become public in preview. Preview is the closest thing to production a static Vite app has; `serve`/`vite preview` in CI smoke tests sees the same files.
+Only files inside `dist` are affected, and preview blocks everything outside. The exposure is the set of files that the build emits. The build copies `public/` verbatim, so these files become public in preview:
+
+- `public/.env`
+- `public/.well-known-token`
+- A stray `.DS_Store`
+
+Preview is the closest thing to production that a static Vite app has. `serve` or `vite preview` in CI smoke tests sees the same files.
 
 ## The model
 
-The preview server is a public directory server; it should serve what a browser would have seen in production. The invariant: only real public files are served.
+The preview server is a public directory server. It should serve what a browser would see in production. `onlyPublicFilesAreServed` says the server serves only real public files.
 
 ```ts
 let tested = false;

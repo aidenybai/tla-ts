@@ -239,11 +239,36 @@ export const numberToTla = (number: number): Value => {
 };
 
 export const numberFromTla = (record: Value): number => {
+  const constants = registers.constants;
+  if (
+    typeof record === "object" &&
+    record.kind === "Function" &&
+    record.shape === constants.makeNumber.shape
+  ) {
+    const range = record.range;
+    const kind = range[constants.numberSlotK];
+    if (kind === "int") {
+      const integer = range[constants.numberSlotI];
+      if (typeof integer === "number") return integer;
+      return getNumber(integer);
+    }
+    if (kind === "nzero") return -0;
+    if (kind === "nan") return Number.NaN;
+    const isNegative = range[constants.numberSlotNeg] === true;
+    if (kind === "inf") return isNegative ? -Infinity : Infinity;
+    const limbs = getList(range[constants.numberSlotM]);
+    let mantissa = 0;
+    for (let index = limbs.length - 1; index >= 0; index--) {
+      mantissa = mantissa * 32768 + getNumber(limbs[index]);
+    }
+    const magnitude = mantissa * 2 ** getNumber(range[constants.numberSlotE]);
+    return isNegative ? -magnitude : magnitude;
+  }
   const kind = getField(record, FIELDS.k);
-  const isNegative = getField(record, FIELDS.neg) === true;
   if (kind === "int") return getNumber(getField(record, FIELDS.i));
   if (kind === "nzero") return -0;
   if (kind === "nan") return Number.NaN;
+  const isNegative = getField(record, FIELDS.neg) === true;
   if (kind === "inf") return isNegative ? -Infinity : Infinity;
   const limbs = getList(getFieldOf(record, FIELDS.m));
   let mantissa = 0;
@@ -354,12 +379,51 @@ export const isEmptyModel = (value: Value) =>
 
 export const fromTla = (value: Value): NativeValue => {
   if (typeof value !== "object") return new Raw(value);
+  const constants = registers.constants;
+  if (value === constants.undefinedValue) return undefined;
+  if (value === constants.nullValue) return null;
+  if (value === constants.trueValue) return true;
+  if (value === constants.falseValue) return false;
   if (isModelValue(value)) {
-    if (value.name === registers.constants.empty.name) return EMPTY;
-    if (value.name === registers.constants.absent.name) return ABSENT;
+    if (value.name === constants.empty.name) return EMPTY;
+    if (value.name === constants.absent.name) return ABSENT;
     return value;
   }
   if (value.kind !== "Function") return value;
+  const shape = value.shape;
+  if (shape > 0) {
+    if (shape === constants.makeTyped.shape) {
+      const range = value.range;
+      const typedKind = range[constants.typedSlotType];
+      if (typedKind === "number") return numberFromTla(range[constants.typedSlotValue]);
+      if (typedKind === "string") return unitsToString(range[constants.typedSlotValue]);
+      if (typedKind === "boolean") return range[constants.typedSlotValue] === true;
+      if (typedKind === "undefined") return undefined;
+      if (typedKind === "null") return null;
+      return value;
+    }
+    if (shape === constants.makeObjectRef.shape) {
+      const range = value.range;
+      const refKind = range[constants.refSlotType];
+      if (refKind === "object") {
+        return registers.nativeHeap.getRef(getNumber(range[constants.refSlotId]));
+      }
+      if (refKind === "symbol") {
+        return registers.nativeHeap.getSymbol(getNumber(range[constants.refSlotId]));
+      }
+      return value;
+    }
+    if (shape === constants.makeContext.shape) {
+      const range = value.range;
+      return new NCtx(
+        getNumber(range[constants.contextSlotLex]),
+        getNumber(range[constants.contextSlotVar]),
+        range[constants.contextSlotPriv],
+        fromTla(range[constants.contextSlotFn]),
+        fromTla(range[constants.contextSlotGen]),
+      );
+    }
+  }
   const type = getField(value, FIELDS.type);
   if (type === undefined) {
     if (value.domain.length === 5 && getField(value, FIELDS.lex) !== undefined) {
@@ -417,14 +481,32 @@ export const fromTla = (value: Value): NativeValue => {
 };
 
 export const descriptorFromTla = (record: Value): NDesc => {
-  const descriptor = new NDesc(
-    fromTla(getFieldOf(record, FIELDS.value)),
-    fromTla(getFieldOf(record, FIELDS.writable)),
-    fromTla(getFieldOf(record, FIELDS.get)),
-    fromTla(getFieldOf(record, FIELDS.set)),
-    fromTla(getFieldOf(record, FIELDS.enumerable)),
-    fromTla(getFieldOf(record, FIELDS.configurable)),
-  );
+  const constants = registers.constants;
+  let descriptor: NDesc;
+  if (
+    typeof record === "object" &&
+    record.kind === "Function" &&
+    record.shape === constants.makeDescriptor.shape
+  ) {
+    const range = record.range;
+    descriptor = new NDesc(
+      fromTla(range[constants.descriptorSlotValue]),
+      fromTla(range[constants.descriptorSlotWritable]),
+      fromTla(range[constants.descriptorSlotGet]),
+      fromTla(range[constants.descriptorSlotSet]),
+      fromTla(range[constants.descriptorSlotEnumerable]),
+      fromTla(range[constants.descriptorSlotConfigurable]),
+    );
+  } else {
+    descriptor = new NDesc(
+      fromTla(getFieldOf(record, FIELDS.value)),
+      fromTla(getFieldOf(record, FIELDS.writable)),
+      fromTla(getFieldOf(record, FIELDS.get)),
+      fromTla(getFieldOf(record, FIELDS.set)),
+      fromTla(getFieldOf(record, FIELDS.enumerable)),
+      fromTla(getFieldOf(record, FIELDS.configurable)),
+    );
+  }
   descriptor.tla = record;
   return descriptor;
 };
