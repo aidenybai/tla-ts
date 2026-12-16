@@ -9,6 +9,18 @@ const getTexts = (body: string) =>
   )[0].obligations.map((obligation) => obligation.text);
 
 describe("proof obligations match tlapm", () => {
+  it("binds the parameters of definitions with prover pragmas", () => {
+    expect(getTexts('P(x) == x (*{ by (prover:"zenon") }*)\nTHEOREM TRUE BY DEF P')).toEqual([
+      "ASSUME P(x) == x\nPROVE  TRUE\n",
+    ]);
+  });
+
+  it("reports unknown names inside definitions with prover pragmas", () => {
+    expect(() =>
+      getTexts('P == NotThere (*{ by (prover:"zenon") }*)\nTHEOREM TRUE OBVIOUS'),
+    ).toThrow('Operator "NotThere" not found');
+  });
+
   it("resolves an imported definition 12,000 theorems before its use", () => {
     const source =
       "---- MODULE Test ----\nI == INSTANCE Inner\nTHEOREM I!Z BY DEF I!A, I!Z\n====\n";

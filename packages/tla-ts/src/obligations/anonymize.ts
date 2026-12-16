@@ -322,9 +322,10 @@ export const createAnonymizer = (
   };
 
   const anonymizeDefn = (context: AnonContext, definition: Defn): Defn => {
-    if (definition.kind !== "Operator") return definition;
+    if (definition.kind !== "Operator" && definition.kind !== "Bpragma") return definition;
     const body = definition.body;
-    if (body.kind !== "Fcn") return { ...definition, body: anonymizeExpr(context, body) };
+    if (definition.kind === "Bpragma" || body.kind !== "Fcn")
+      return { ...definition, body: anonymizeExpr(context, body) };
     const inner = anonymizeExpr(
       adjoinContext(context, getFresh(definition.name, "Constant")),
       body,
