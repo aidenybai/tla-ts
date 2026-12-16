@@ -23470,6 +23470,21 @@ describe("initial predicate and next-state relation match TLC", () => {
     expect(result.violation?.name).toBe("Small");
   });
 
+  it.each([
+    ["[]Inv", "Inv <- Bad"],
+    ["[]Inv", "Inv <- [M] Bad"],
+    ["[]Inv /\\ [](x < 9)", "Inv <- Bad"],
+  ])(
+    "names the invariant property %s asserts by the operator under the box, not by its override in %s, as TLC does",
+    async (property, override) => {
+      const result = await checkBody(
+        `EXTENDS Integers\nVARIABLE x\nInv == x < 3\nBad == x > 5\nSpec == x = 0 /\\ [][x' = x + 1 /\\ x < 3]_x\nProperty == ${property}`,
+        `CONSTANT ${override}\nSPECIFICATION Spec\nPROPERTY Property\nCHECK_DEADLOCK FALSE`,
+      );
+      expect(result.violation?.name).toBe("Inv");
+    },
+  );
+
   it("rejects a property that quantifies over no elements as a tautology", async () => {
     await expect(
       checkBody(
