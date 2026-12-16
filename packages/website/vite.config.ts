@@ -311,6 +311,9 @@ const FEATURED_BUGS = [
   { slug: "nextjs-image-backslash", project: "Next.js", name: "next" },
   { slug: "nextjs-cookie-quoted", project: "Next.js", name: "next" },
   { slug: "nextjs-setcookie-roundtrip", project: "Next.js", name: "next" },
+  { slug: "nextjs-cookie-prototype", project: "Next.js", name: "next" },
+  { slug: "node-dual-framing", project: "Node.js", name: "node" },
+  { slug: "react-flight-order", project: "React", name: "react" },
   { slug: "vite-css-import-fs-bypass", project: "Vite", name: "vite" },
 ];
 const FEATURED_FILES = new Set(
