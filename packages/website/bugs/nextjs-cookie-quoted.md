@@ -30,11 +30,11 @@ let tested = false;
 let gate = "";
 let page = "";
 
-export function request(header: "auth=1" | "auth=\"1\""): void {
+export function request(header: "auth=1" | 'auth="1"'): void {
   if (tested) return;
   // the matcher strips the quotes, the parser behind cookies() keeps them
   gate = "1";
-  page = header === "auth=\"1\"" ? "\"1\"" : "1";
+  page = header === 'auth="1"' ? '"1"' : "1";
   tested = true;
 }
 
@@ -85,6 +85,6 @@ Use the same parser on both sides, so one header has one meaning:
 +          // compliant `Set-Cookie: auth="1"` matched here and failed the page.
 +          value = parseCookie(req.headers.cookie ?? '').get(hasItem.key)
          }
- 
+
          break
 ```
