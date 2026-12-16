@@ -14,8 +14,14 @@ $ GET /_next/image?url=http://127.0.0.1:9301/pic.png&w=48&q=75
 But once the request is allowed, `fetchExternalImage` follows a `302` by recursing on the redirect target — with no pattern check on that hop:
 
 ```js
-const redirect = new URL(locationHeader, href).href
-return fetchExternalImage(redirect, dangerouslyAllowLocalIP, maximumResponseBody, count - 1, abortSignal)
+const redirect = new URL(locationHeader, href).href;
+return fetchExternalImage(
+  redirect,
+  dangerouslyAllowLocalIP,
+  maximumResponseBody,
+  count - 1,
+  abortSignal,
+);
 ```
 
 With `remotePatterns: [{ protocol: 'http', hostname: '127.0.0.1', port: '9300' }]` and a `302` from `:9300` to `:9301`:
@@ -29,7 +35,7 @@ The optimizer fetched `:9301`, which it rejects when asked for it directly. The 
 
 > we intentionally skip validation for local/remotePatterns when validating redirect locations so that we don't break a src img redirect to a new domain (e.g. github.com => githubusercontent.com)
 
-The intent is reasonable; the consequence is that `remotePatterns` is a first-hop filter, not an allowlist. For an app that allowlists a host it trusts (its own CDN, an S3 bucket, a partner domain), that host's `Location` header decides what the origin fetches next. The pinned-DNS guard still applies, so a redirect to a literal private address is refused unless `dangerouslyAllowLocalIP` is set — measured earlier: `hostname resolved to private IP ["127.0.0.1"]`. What escapes is the *public* allowlist.
+The intent is reasonable; the consequence is that `remotePatterns` is a first-hop filter, not an allowlist. For an app that allowlists a host it trusts (its own CDN, an S3 bucket, a partner domain), that host's `Location` header decides what the origin fetches next. The pinned-DNS guard still applies, so a redirect to a literal private address is refused unless `dangerouslyAllowLocalIP` is set — measured earlier: `hostname resolved to private IP ["127.0.0.1"]`. What escapes is the _public_ allowlist.
 
 ## The model
 
@@ -110,7 +116,7 @@ Check the hop, not only the entry point: thread `remotePatterns` into the fetch 
 +      remotePatterns
      )
    }
- 
+
 @@ -994,7 +1001,8 @@ export async function fetchInternalImage(
    ) => Promise<void>,
    imagesConfig: ImageConfigComplete,
