@@ -105,6 +105,24 @@ The rows above carry two process ids because the tenant data is not in the Next 
 
 Scored as one authority, a duplicate cookie is `AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N` = **9.1**. Scored across the boundary the transcript shows — matcher in one process, data in another — the same bytes are `AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:N` = **10.0**. The evidence is identical; only the question changes.
 
+## Where it lands in production
+
+`audit/repro/cookie-live-exposure.mjs` asks three questions of 24 live sites, all answerable from outside: is it Next, does a route answer `3xx` to a client with no session, and what shape is the cookie that gate reads.
+
+| site           | logged-out gate  | cookies it sets, and where they are scoped                               |
+| -------------- | ---------------- | ------------------------------------------------------------------------ |
+| `cal.com`      | `307 /settings`  | `cal_signed_in` at `path=/`, `__Secure-cal_acquisition_v1` at `.cal.com` |
+| `vercel.com`   | `307 /admin`     | `_v-consent`, `_v-visitor-id` all at `.vercel.com`                       |
+| `clerk.com`    | `308 /dashboard` | `__signed_in` at `path=/`                                                |
+| `hashnode.com` | `307 /settings`  | `__Host-authjs.csrf-token` at `path=/`, `__Secure-authjs.callback-url`   |
+| `elastic.co`   | —                | `euid` at `.elastic.co`, sent **twice in one response**                  |
+
+Twelve of the 24 are Next with a cookie-gated route, and one of those twelve uses a `__Host-` cookie. That is the whole exposure question, because `__Host-` is the only prefix that forbids a duplicate: it requires `Secure`, `Path=/` and no `Domain`, so a browser can hold exactly one, and the bug needs two. A plain cookie, or a `__Secure-` one, can exist at a second path or on a parent domain, and then the browser sends both. `vercel.com` puts every cookie on `Domain=.vercel.com`, so any `*.vercel.com` origin can add a copy; `cal.com` does the same with `.cal.com`.
+
+Ordering is not a coin flip. RFC 6265 §5.4 lists cookies with longer paths first and, among equal paths, the earlier creation first, so a cookie on `Path=/tenant` precedes the one on `Path=/` — and `document.cookie = "role=x; path=/tenant"` from any script already running on the origin puts its copy in front of the gate. That is how a marketing tag or a low-severity XSS becomes an auth bypass.
+
+None of this shows up in an anonymous scan, which is why the bug survives: `audit/repro/gate-live-reach.mjs` tries every cookie a site sets, plus ten common names, on every `3xx` route and prints `no logged-out gate accepted a cookie`; `audit/repro/cookie-live-echo.mjs` sets a sentinel value and looks for it in the HTML and finds no echo on any of 20 sites. Logged-out content is prebuilt and every gate checks a signed session, so proving the split on a live site needs two sessions rather than two requests. The lab has two.
+
 ## The model
 
 Two copies of one cookie name, one parsed first and one parsed last. The request is served when the page sees `"1"`, and the invariant says that must only happen after the gate saw `"1"` too.
