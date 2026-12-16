@@ -40,164 +40,248 @@ const POLYNOMIALS: [u64; 131] = [
 
 pub const FINGERPRINT_POLYNOMIALS: usize = POLYNOMIALS.len();
 
-const POLYNOMIAL_BYTE: usize = 0x80;
-const BOOL_VALUE: u8 = 0;
-const INT_VALUE: u8 = 1;
-const STRING_VALUE: u8 = 3;
-const SET_ENUM_VALUE: u8 = 5;
-const FCN_RCD_VALUE: u8 = 9;
-const MODEL_VALUE: u8 = 21;
+const BOOL_VALUE: u64 = 0;
+const INT_VALUE: u64 = 1;
+const STRING_VALUE: u64 = 3;
+const SET_ENUM_VALUE: u64 = 5;
+const FCN_RCD_VALUE: u64 = 9;
+const MODEL_VALUE: u64 = 21;
 
 pub struct Fingerprinter {
-    slices: [[u64; 256]; 5],
+    polynomial: u64,
+    quotient: u64,
+    constants: folding::Constants,
 }
 
 pub fn set_fingerprint_polynomial(index: usize) -> Fingerprinter {
-    let polynomial = POLYNOMIALS[index];
-    let mut powers = Vec::with_capacity(72);
-    let mut power: u64 = 1 << 63;
-    while powers.len() < 72 {
-        powers.push(power);
-        power = (power >> 1) ^ if power & 1 == 0 { 0 } else { polynomial };
-    }
-    let byte_powers: Vec<u64> = powers[64..72].iter().rev().copied().collect();
-    let mut slices = [[0u64; 256]; 5];
-    for byte in 0..256 {
-        let mut entry = 0;
-        for (bit, power) in byte_powers.iter().enumerate() {
-            if (byte >> bit) & 1 != 0 {
-                entry ^= power;
-            }
-        }
-        slices[0][byte] = entry;
-    }
-    for zeros in 1..5 {
-        for byte in 0..256 {
-            let previous = slices[zeros - 1][byte];
-            slices[zeros][byte] = (previous >> 8) ^ slices[0][(previous & 0xff) as usize];
+    let polynomial = POLYNOMIALS[index].reverse_bits();
+    let divisor = 1u128 << 64 | polynomial as u128;
+    let mut remainder = polynomial as u128;
+    let mut quotient = 0u64;
+    for bit in (0..64).rev() {
+        remainder <<= 1;
+        if remainder >> 64 != 0 {
+            remainder ^= divisor;
+            quotient |= 1 << bit;
         }
     }
-    Fingerprinter { slices }
+    let mut powers = [0; 9];
+    let mut power = polynomial;
+    for entry in &mut powers {
+        *entry = power;
+        for _bit in 0..8 {
+            power = power << 1 ^ if power >> 63 != 0 { polynomial } else { 0 };
+        }
+    }
+    Fingerprinter { polynomial, quotient, constants: folding::get_constants(&powers) }
 }
 
-impl Fingerprinter {
-    fn extend_byte(&self, fingerprint: u64, byte: u8) -> u64 {
-        let index = ((byte as u64 ^ fingerprint) & 0xff) as usize;
-        (fingerprint >> 8) ^ self.slices[0][index]
+#[cfg(all(target_arch = "aarch64", target_feature = "aes"))]
+mod folding {
+    use std::arch::aarch64::{
+        uint64x2_t, uint8x16_t, vcombine_u64, vcreate_u64, vdup_n_u64, veorq_u64, vgetq_lane_u64, vld1q_u8, vmull_high_p64,
+        vmull_p64, vqtbl1q_u8, vreinterpretq_p64_u64, vreinterpretq_u64_p128, vreinterpretq_u64_u8, vreinterpretq_u8_u64,
+    };
+
+    pub type Folded = uint64x2_t;
+
+    pub struct Constants {
+        powers: [uint64x2_t; 9],
+        shifts: [uint8x16_t; 9],
     }
 
-    fn extend_tagged(&self, fingerprint: u64, tag: u8, word: u32) -> u64 {
-        let mixed = fingerprint ^ (tag as u64 | (word as u64) << 8);
-        (fingerprint >> 40)
-            ^ self.slices[4][(mixed & 0xff) as usize]
-            ^ self.slices[3][((mixed >> 8) & 0xff) as usize]
-            ^ self.slices[2][((mixed >> 16) & 0xff) as usize]
-            ^ self.slices[1][((mixed >> 24) & 0xff) as usize]
-            ^ self.slices[0][((mixed >> 32) & 0xff) as usize]
-    }
-
-    fn extend_int(&self, fingerprint: u64, word: u32) -> u64 {
-        let mixed = (fingerprint as u32) ^ word;
-        (fingerprint >> 32)
-            ^ self.slices[3][(mixed & 0xff) as usize]
-            ^ self.slices[2][((mixed >> 8) & 0xff) as usize]
-            ^ self.slices[1][((mixed >> 16) & 0xff) as usize]
-            ^ self.slices[0][(mixed >> 24) as usize]
+    pub fn get_constants(powers: &[u64; 9]) -> Constants {
+        let shifts = std::array::from_fn(|count| {
+            let indices: [u8; 16] = std::array::from_fn(|index| if (count..count + 8).contains(&index) { (index - count) as u8 } else { 0xff });
+            unsafe { vld1q_u8(indices.as_ptr()) }
+        });
+        Constants { powers: powers.map(|power| unsafe { vcombine_u64(vdup_n_u64(0), vcreate_u64(power)) }), shifts }
     }
 
     #[inline(always)]
-    fn extend_scalar(&self, fingerprint: u64, value: &Value) -> u64 {
-        match value {
-            Value::Bool(boolean) => {
-                let fingerprint = self.extend_byte(fingerprint, BOOL_VALUE);
-                self.extend_byte(fingerprint, if *boolean { 116 } else { 102 })
+    pub fn create(state: u64) -> Folded {
+        unsafe { vcombine_u64(vcreate_u64(state), vdup_n_u64(0)) }
+    }
+
+    #[inline(always)]
+    pub fn extend(constants: &Constants, state: Folded, bytes: u64, count: usize) -> Folded {
+        unsafe {
+            let mixed = veorq_u64(state, vcombine_u64(vcreate_u64(bytes.reverse_bits()), vdup_n_u64(0)));
+            let shifted = vreinterpretq_u64_u8(vqtbl1q_u8(vreinterpretq_u8_u64(mixed), constants.shifts[count]));
+            let product = vmull_high_p64(vreinterpretq_p64_u64(mixed), vreinterpretq_p64_u64(constants.powers[count]));
+            veorq_u64(shifted, vreinterpretq_u64_p128(product))
+        }
+    }
+
+    #[inline(always)]
+    pub fn split(state: Folded) -> (u64, u64) {
+        unsafe { (vgetq_lane_u64::<0>(state), vgetq_lane_u64::<1>(state)) }
+    }
+
+    #[inline(always)]
+    pub fn multiply(left: u64, right: u64) -> u128 {
+        unsafe { vmull_p64(left, right) }
+    }
+}
+
+// FP64.java:121-124 and 441-461: TLC's ByteModTable_7 fold, sliced to take up to eight bytes per lookup round.
+#[cfg(not(all(target_arch = "aarch64", target_feature = "aes")))]
+mod folding {
+    pub type Folded = u64;
+
+    pub struct Constants {
+        slices: [[u64; 256]; 8],
+    }
+
+    pub fn get_constants(powers: &[u64; 9]) -> Constants {
+        let mut slices = [[0; 256]; 8];
+        let mut power = powers[0];
+        for bit in (0..8).rev() {
+            for byte in (0..256).filter(|byte| byte >> bit & 1 != 0) {
+                slices[0][byte] ^= power.reverse_bits();
             }
-            Value::Int(number) => self.extend_tagged(fingerprint, INT_VALUE, *number as u32),
-            Value::Str(string) if string.text.is_ascii() => self.extend_string(fingerprint, string.text.as_bytes()),
+            power = power << 1 ^ if power >> 63 != 0 { powers[0] } else { 0 };
+        }
+        for zeros in 1..8 {
+            for byte in 0..256 {
+                let previous = slices[zeros - 1][byte];
+                slices[zeros][byte] = previous >> 8 ^ slices[0][previous as u8 as usize];
+            }
+        }
+        Constants { slices }
+    }
+
+    #[inline(always)]
+    pub fn create(state: u64) -> Folded {
+        state.reverse_bits()
+    }
+
+    #[inline(always)]
+    pub fn extend(constants: &Constants, state: Folded, bytes: u64, count: usize) -> Folded {
+        let mixed = state ^ bytes;
+        let mut folded = state.checked_shr(8 * count as u32).unwrap_or(0);
+        for index in 0..count {
+            folded ^= constants.slices[count - 1 - index][(mixed >> (8 * index)) as u8 as usize];
+        }
+        folded
+    }
+
+    #[inline(always)]
+    pub fn split(state: Folded) -> (u64, u64) {
+        (state.reverse_bits(), 0)
+    }
+
+    #[inline(always)]
+    pub fn multiply(left: u64, right: u64) -> u128 {
+        let mut product = 0;
+        let mut bits = left;
+        while bits != 0 {
+            product ^= (right as u128) << bits.trailing_zeros();
+            bits &= bits - 1;
+        }
+        product
+    }
+}
+
+use folding::{multiply, Folded};
+
+impl Fingerprinter {
+    #[inline(always)]
+    fn extend(&self, state: Folded, bytes: u64, count: usize) -> Folded {
+        folding::extend(&self.constants, state, bytes, count)
+    }
+
+    #[inline(always)]
+    fn extend_tagged(&self, state: Folded, tag: u64, word: u32) -> Folded {
+        self.extend(state, tag | (word as u64) << 8, 5)
+    }
+
+    #[inline(always)]
+    fn extend_scalar(&self, state: Folded, value: &Value) -> Folded {
+        match value {
+            Value::Bool(boolean) => self.extend(state, BOOL_VALUE | if *boolean { 116 << 8 } else { 102 << 8 }, 2),
+            Value::Int(number) => self.extend_tagged(state, INT_VALUE, *number as u32),
+            Value::Str(string) if string.text.is_ascii() => self.extend_string(state, string.text.as_bytes()),
             Value::Str(string) => {
                 let bytes: Vec<u8> = string.text.encode_utf16().map(|unit| unit as u8).collect();
-                self.extend_string(fingerprint, &bytes)
+                self.extend_string(state, &bytes)
             }
-            Value::Model(model) => self.extend_tagged(fingerprint, MODEL_VALUE, (model.rank + 1) as u32),
-            _ => fingerprint,
+            Value::Model(model) => self.extend_tagged(state, MODEL_VALUE, (model.rank + 1) as u32),
+            _ => state,
         }
     }
 
-    fn extend_string(&self, fingerprint: u64, bytes: &[u8]) -> u64 {
-        let mut fingerprint = self.extend_tagged(fingerprint, STRING_VALUE, bytes.len() as u32);
-        let whole = bytes.len() & !3;
-        for index in (0..whole).step_by(4) {
-            fingerprint = self.extend_int(
-                fingerprint,
-                u32::from_le_bytes([bytes[index], bytes[index + 1], bytes[index + 2], bytes[index + 3]]),
-            );
+    fn extend_string(&self, state: Folded, bytes: &[u8]) -> Folded {
+        let mut state = self.extend_tagged(state, STRING_VALUE, bytes.len() as u32);
+        let mut chunks = bytes.chunks_exact(8);
+        for chunk in &mut chunks {
+            state = self.extend(state, u64::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3], chunk[4], chunk[5], chunk[6], chunk[7]]), 8);
         }
-        for byte in &bytes[whole..] {
-            fingerprint = self.extend_byte(fingerprint, *byte);
+        let rest = chunks.remainder();
+        if rest.is_empty() {
+            return state;
         }
-        fingerprint
-    }
-
-    fn extend_set(&self, fingerprint: u64, length: usize) -> u64 {
-        self.extend_tagged(fingerprint, SET_ENUM_VALUE, length as u32)
-    }
-
-    fn extend_function(&self, fingerprint: u64, length: usize) -> u64 {
-        self.extend_tagged(fingerprint, FCN_RCD_VALUE, length as u32)
+        let mut word = 0;
+        for (index, byte) in rest.iter().enumerate() {
+            word |= (*byte as u64) << (8 * index);
+        }
+        self.extend(state, word, rest.len())
     }
 
     #[inline(always)]
-    fn extend_value(&self, fingerprint: u64, value: &Value) -> CheckResult<u64> {
+    fn extend_value(&self, state: Folded, value: &Value) -> CheckResult<Folded> {
         match value {
-            Value::Bool(_) | Value::Int(_) | Value::Str(_) | Value::Model(_) => Ok(self.extend_scalar(fingerprint, value)),
-            _ => self.extend_compound(fingerprint, value),
+            Value::Bool(_) | Value::Int(_) | Value::Str(_) | Value::Model(_) => Ok(self.extend_scalar(state, value)),
+            _ => self.extend_compound(state, value),
         }
     }
 
     #[inline(never)]
-    fn extend_compound(&self, fingerprint: u64, value: &Value) -> CheckResult<u64> {
+    fn extend_compound(&self, state: Folded, value: &Value) -> CheckResult<Folded> {
         match value {
-            Value::Bool(_) | Value::Int(_) | Value::Str(_) | Value::Model(_) => Ok(self.extend_scalar(fingerprint, value)),
+            Value::Bool(_) | Value::Int(_) | Value::Str(_) | Value::Model(_) => Ok(self.extend_scalar(state, value)),
             Value::Function(function) => {
-                let mut fingerprint = self.extend_function(fingerprint, function.domain.len());
+                let mut state = self.extend_tagged(state, FCN_RCD_VALUE, function.domain.len() as u32);
                 for index in 0..function.domain.len() {
-                    fingerprint = self.extend_value(fingerprint, &function.domain[index])?;
-                    fingerprint = self.extend_value(fingerprint, &function.range[index])?;
+                    state = self.extend_value(state, &function.domain[index])?;
+                    state = self.extend_value(state, &function.range[index])?;
                 }
-                Ok(fingerprint)
+                Ok(state)
             }
             Value::Interval(low, high) => {
                 let size = get_interval_size(*low, *high)?;
-                let mut fingerprint = self.extend_set(fingerprint, size);
+                let mut state = self.extend_tagged(state, SET_ENUM_VALUE, size as u32);
                 for element in *low..*low + size as i32 {
-                    fingerprint = self.extend_tagged(fingerprint, INT_VALUE, element as u32);
+                    state = self.extend_tagged(state, INT_VALUE, element as u32);
                 }
-                Ok(fingerprint)
+                Ok(state)
             }
-            Value::Set(elements) => self.extend_elements(fingerprint, elements),
+            Value::Set(elements) => self.extend_elements(state, elements),
             Value::Lazy(_) => {
                 let elements = to_finite_set(value).map_err(|_| tlc_error("TLC's error for fingerprinting an infinite set"))?;
-                self.extend_elements(fingerprint, &elements)
+                self.extend_elements(state, &elements)
             }
             Value::Lambda(_) => Err(tlc_error("TLC's error for fingerprinting a function it cannot enumerate")),
         }
     }
 
     #[inline(always)]
-    fn extend_elements(&self, fingerprint: u64, elements: &[Value]) -> CheckResult<u64> {
-        let mut fingerprint = self.extend_set(fingerprint, elements.len());
+    fn extend_elements(&self, state: Folded, elements: &[Value]) -> CheckResult<Folded> {
+        let mut state = self.extend_tagged(state, SET_ENUM_VALUE, elements.len() as u32);
         for element in elements {
-            fingerprint = self.extend_value(fingerprint, element)?;
+            state = self.extend_value(state, element)?;
         }
-        Ok(fingerprint)
+        Ok(state)
     }
 
     pub fn get_tlc_fingerprint(&self, state: &[Value]) -> CheckResult<u64> {
-        let mut fingerprint = self.slices[0][POLYNOMIAL_BYTE];
+        let mut folded = folding::create(self.polynomial);
         for value in state {
-            fingerprint = self.extend_value(fingerprint, value)?;
+            folded = self.extend_value(folded, value)?;
         }
-        Ok(fingerprint)
+        let (low, high) = folding::split(folded);
+        let quotient = high ^ (multiply(high, self.quotient) >> 64) as u64;
+        Ok((multiply(quotient, self.polynomial) as u64 ^ low).reverse_bits())
     }
 }
 

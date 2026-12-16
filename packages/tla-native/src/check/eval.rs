@@ -1820,7 +1820,7 @@ impl Evaluator {
         }
         let constant = EvalState::constant();
         let (env, state) = if is_hoisted { (&None, &constant) } else { (env, state) };
-        let set = self.evaluate(&bounds[0].set, env, state)?;
+        let set = self.evaluate(&bounds[0].set, env, state).map_err(|error| self.add_domain_frame(error, node))?;
         if *is_recursive || self.is_keeping_lazy.get() || matches!(set, Value::Lazy(_)) && get_unnormalized(&set).is_none() {
             return Ok(Some(set));
         }

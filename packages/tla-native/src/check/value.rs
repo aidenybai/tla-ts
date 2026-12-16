@@ -1069,9 +1069,6 @@ pub fn check_printable(value: &Value) -> CheckResult<()> {
         Value::Lazy(lazy) => {
             if let LazyKind::Operation(operator, left, right) = &lazy.kind {
                 check_enumerable_operands(*operator, left, right)?;
-                if is_empty_set(left).unwrap_or(true) || is_empty_set(right).unwrap_or(true) {
-                    return Err(unsupported("TLC's printing of a set operation with an empty operand"));
-                }
             }
             match get_strict_expansion(lazy, value) {
                 Ok(Some(elements)) => elements.iter().try_for_each(check_printable),
@@ -1576,7 +1573,7 @@ fn get_int_pair(function: &FunctionValue) -> Option<(i32, i32)> {
     }
 }
 
-fn find_key_index(function: &FunctionValue, key: &Value) -> CheckResult<Option<usize>> {
+pub fn find_key_index(function: &FunctionValue, key: &Value) -> CheckResult<Option<usize>> {
     match (key, function.domain.first()) {
         (Value::Int(number), Some(Value::Int(first))) => {
             let index = *number as i64 - *first as i64;

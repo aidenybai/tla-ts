@@ -145,6 +145,11 @@ fn add_entry<'a>(scope: &mut ModuleScope<'a>, name: String, entry: Entry<'a>) ->
     }
 }
 
+struct LabelScope {
+    depth: usize,
+    names: Vec<String>,
+}
+
 struct FrontEnd<'a> {
     sources: HashMap<&'static str, &'a ParsedSource>,
     scopes: HashMap<&'static str, Rc<ModuleScope<'a>>>,
@@ -157,6 +162,7 @@ struct FrontEnd<'a> {
     maxima: Vec<u8>,
     operator_arguments: Vec<Option<Vec<Level>>>,
     steps: Vec<(String, bool)>,
+    label_scopes: Vec<Option<LabelScope>>,
 }
 
 pub fn check_front_end(sources: &[ParsedSource]) -> FrontEndResult<()> {
@@ -172,6 +178,7 @@ pub fn check_front_end(sources: &[ParsedSource]) -> FrontEndResult<()> {
         maxima: vec![],
         operator_arguments: vec![],
         steps: vec![],
+        label_scopes: vec![],
     };
     for source in sources {
         front_end.get_scope(source.module.name)?;
@@ -273,6 +280,7 @@ impl<'a> FrontEnd<'a> {
                 ModuleUnit::Theorem(index) => {
                     let theorem = &module.theorems[*index];
                     let depth = self.locals.len();
+                    self.label_scopes.push(None);
                     let level = if is_checked { self.check_statement(&theorem.statement, &scope)? } else { Level::default() };
                     if let Some(theorem_name) = theorem.name {
                         let entry = create_entry(Symbol::Fact, get_address(theorem), false);
@@ -281,6 +289,7 @@ impl<'a> FrontEnd<'a> {
                     if let Some(proof) = theorem.proof.as_ref().filter(|_proof| is_checked) {
                         self.check_proof(proof, level.base == TEMPORAL_LEVEL, &scope)?;
                     }
+                    self.label_scopes.pop();
                     self.locals.truncate(depth);
                 }
                 ModuleUnit::Recursive { declarations, .. } if is_checked => {
@@ -524,13 +533,7 @@ impl<'a> FrontEnd<'a> {
 
     fn check_def_name(&mut self, name: &str, scope: &ModuleScope<'a>) -> FrontEndResult<()> {
         if let Some((instance_name, member)) = split_instance_name(name) {
-            if split_instance_name(member).is_some() || self.locals.iter().any(|(existing, _)| existing == instance_name) {
-                return Err("a nested instance reference");
-            }
-            let Some(Entry { symbol: Symbol::Instance(instance), .. }) = scope.entries.get(instance_name) else {
-                return Err("a reference through a name that is not an instance");
-            };
-            let target = self.get_scope(instance.module)?;
+            let (target, member) = self.get_instance_member(instance_name, member, scope)?;
             return match target.entries.get(resolve_synonym(member).as_ref()) {
                 Some(Entry { symbol: Symbol::Operator(..) | Symbol::Function(..), is_local: false, .. }) => Ok(()),
                 _ => Err("a DEF entry that is not a definition"),
@@ -673,9 +676,11 @@ impl<'a> FrontEnd<'a> {
         self.pending.push(address);
         let locals = std::mem::take(&mut self.locals);
         let excepts = std::mem::take(&mut self.excepts);
+        let label_scopes = std::mem::take(&mut self.label_scopes);
         let summary = self.check_operator(definition, &scope);
         self.locals = locals;
         self.excepts = excepts;
+        self.label_scopes = label_scopes;
         self.pending.pop();
         let summary = Rc::new(summary?);
         self.summaries.insert(address, summary.clone());
@@ -694,9 +699,11 @@ impl<'a> FrontEnd<'a> {
         self.pending.push(address);
         let locals = std::mem::take(&mut self.locals);
         let excepts = std::mem::take(&mut self.excepts);
+        let label_scopes = std::mem::take(&mut self.label_scopes);
         let level = self.check_function(definition, &scope);
         self.locals = locals;
         self.excepts = excepts;
+        self.label_scopes = label_scopes;
         self.pending.pop();
         let level = level?;
         self.function_levels.insert(address, level);
@@ -725,7 +732,16 @@ impl<'a> FrontEnd<'a> {
             return Err("a parameter named as its operator");
         }
         let params: Vec<(&str, usize)> = definition.params.iter().map(|param| (param.name, param.arity)).collect();
-        self.summarize(&params, &definition.body, scope)
+        self.push_label_scope();
+        let summary = self.summarize(&params, &definition.body, scope);
+        self.label_scopes.pop();
+        summary
+    }
+
+    fn push_label_scope(&mut self) {
+        let label_scope = (!self.label_scopes.iter().any(Option::is_none))
+            .then(|| LabelScope { depth: self.locals.len(), names: vec![] });
+        self.label_scopes.push(label_scope);
     }
 
     fn summarize(
@@ -797,7 +813,9 @@ impl<'a> FrontEnd<'a> {
 
     fn check_function(&mut self, definition: &FunctionDefinition<'static>, scope: &ModuleScope<'a>) -> FrontEndResult<Level> {
         let depth = self.locals.len();
+        self.push_label_scope();
         let level = self.check_function_body(definition, scope);
+        self.label_scopes.pop();
         self.locals.truncate(depth);
         level
     }
@@ -964,7 +982,10 @@ impl<'a> FrontEnd<'a> {
             },
             ExpressionKind::Lambda { params, body, operator: None, .. } if argument.location.range.is_some() => {
                 let params: Vec<(&str, usize)> = params.iter().map(|name| (*name, 0)).collect();
-                Rc::new(self.summarize(&params, body, scope)?)
+                self.label_scopes.push(None);
+                let summary = self.summarize(&params, body, scope);
+                self.label_scopes.pop();
+                Rc::new(summary?)
             }
             ExpressionKind::OperatorReference { operator, .. } => match self.resolve(operator, scope)? {
                 Resolved::Entry(Symbol::Operator(definition, module)) => self.get_summary(definition, module)?,
@@ -978,15 +999,34 @@ impl<'a> FrontEnd<'a> {
         Ok(Argument::Definition(summary.level, summary))
     }
 
+    fn get_instance_member<'n>(
+        &mut self,
+        instance_name: &str,
+        member: &'n str,
+        scope: &ModuleScope<'a>,
+    ) -> FrontEndResult<(Rc<ModuleScope<'a>>, &'n str)> {
+        if self.locals.iter().any(|(existing, _)| existing == instance_name) {
+            return Err("an instance reference through a local name");
+        }
+        let Some(Entry { symbol: Symbol::Instance(instance), .. }) = scope.entries.get(instance_name) else {
+            return Err("a reference through a name that is not an instance");
+        };
+        let mut target = self.get_scope(instance.module)?;
+        let mut member = member;
+        while let Some((inner_name, inner_member)) = split_instance_name(member) {
+            let inner = match target.entries.get(inner_name) {
+                Some(Entry { symbol: Symbol::Instance(inner), is_local: false, .. }) => *inner,
+                _ => return Err("a reference through a name that is not an instance"),
+            };
+            target = self.get_scope(inner.module)?;
+            member = inner_member;
+        }
+        Ok((target, member))
+    }
+
     fn resolve(&mut self, name: &str, scope: &ModuleScope<'a>) -> FrontEndResult<Resolved<'a>> {
         if let Some((instance_name, member)) = split_instance_name(name) {
-            if split_instance_name(member).is_some() || self.locals.iter().any(|(existing, _)| existing == instance_name) {
-                return Err("a nested instance reference");
-            }
-            let Some(Entry { symbol: Symbol::Instance(instance), .. }) = scope.entries.get(instance_name) else {
-                return Err("a reference through a name that is not an instance");
-            };
-            let target = self.get_scope(instance.module)?;
+            let (target, member) = self.get_instance_member(instance_name, member, scope)?;
             return match target.entries.get(resolve_synonym(member).as_ref()) {
                 Some(Entry { symbol: symbol @ (Symbol::Operator(..) | Symbol::Function(..)), is_local: false, .. }) => {
                     Ok(Resolved::Entry(*symbol))
@@ -1324,6 +1364,31 @@ impl<'a> FrontEnd<'a> {
             ExpressionKind::Fairness { is_strong, subscript, action } => {
                 let levels = [self.check_expression(subscript, scope)?, self.check_expression(action, scope)?];
                 self.apply_builtin(if *is_strong { "$SF" } else { "$WF" }, &levels)
+            }
+            ExpressionKind::Label { name, params, body, .. } => {
+                let Some(Some(label_scope)) = self.label_scopes.last() else {
+                    return Err("a label outside a definition");
+                };
+                if !self.excepts.is_empty() {
+                    return Err("a label inside EXCEPT");
+                }
+                let bound: Vec<&str> = self.locals[label_scope.depth..]
+                    .iter()
+                    .filter(|(_, local)| matches!(local, Local::Bound))
+                    .map(|(bound_name, _)| bound_name.as_str())
+                    .collect();
+                let is_exact = params.len() == bound.len()
+                    && params.iter().enumerate().all(|(index, param)| bound.contains(param) && !params[..index].contains(param));
+                if !is_exact || label_scope.names.iter().any(|existing| existing == name) {
+                    return Err("a label whose parameters or name SANY rejects");
+                }
+                self.label_scopes.push(Some(LabelScope { depth: self.locals.len(), names: vec![] }));
+                let level = self.check_expression(body, scope);
+                self.label_scopes.pop();
+                if let Some(Some(label_scope)) = self.label_scopes.last_mut() {
+                    label_scope.names.push(name.to_string());
+                }
+                level
             }
             _ => Err("an expression outside the front end's subset"),
         }

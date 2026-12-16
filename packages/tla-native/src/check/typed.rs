@@ -6,7 +6,7 @@ use super::compile::{Builtin, Callee, CompiledBound, DefinitionId, ExceptStep, E
 use super::eval::{get_unary_function_class, Binding, Env, EvalState, Evaluator};
 use super::errors::CheckResult;
 use super::value::{
-    apply_function_like_tlc, apply_function_ref, create_enumerated_set, create_tuple, find_except_index, get_domain, get_operation_elements, get_sequence_elements,
+    apply_function_like_tlc, apply_function_ref, create_enumerated_set, find_key_index, create_tuple, find_except_index, get_domain, get_operation_elements, get_sequence_elements,
     is_effectful, is_element_of, is_equal_like_tlc, is_overridden_set, is_set_value, set_function_value, to_finite_set, values_equal, FunctionClass, FunctionValue,
     InfiniteSet, LazyKind, SetOperator, Value, create_lazy, DEFAULT_SET_BOUND,
 };
@@ -16,6 +16,8 @@ const MAXIMUM_SET: usize = 1 << 16;
 const MAXIMUM_SEEN_KEYS: usize = 8;
 const MAXIMUM_DEPTH: usize = 1000;
 const MAXIMUM_STEPS: usize = 4096;
+const MAXIMUM_SCANNED_KEYS: usize = 16;
+const MAXIMUM_INLINED: usize = 4096;
 
 type Tuple = [i32; MAXIMUM_ARITY];
 
@@ -204,8 +206,74 @@ impl PartialEq for Type {
 }
 
 enum PathStep {
-    Field(Value),
+    Constant(Value),
+    Scalar(Scalar, Compiled<i32>),
     Key(Compiled<Value>),
+}
+
+fn is_identical_key(left: &Value, right: &Value) -> bool {
+    match (left, right) {
+        (Value::Str(left), Value::Str(right)) => Rc::ptr_eq(left, right),
+        (Value::Model(left), Value::Model(right)) => Rc::ptr_eq(left, right),
+        (Value::Int(left), Value::Int(right)) => left == right,
+        (Value::Bool(left), Value::Bool(right)) => left == right,
+        _ => false,
+    }
+}
+
+struct Path {
+    root: usize,
+    is_primed: bool,
+    steps: Vec<PathStep>,
+}
+
+impl PathStep {
+    #[inline(always)]
+    fn find(&self, frame: &mut Frame, function: &FunctionValue, find: impl Fn(&FunctionValue, &Value) -> CheckResult<Option<usize>>) -> Run<usize> {
+        let index = match self {
+            PathStep::Constant(key) if function.domain.len() <= MAXIMUM_SCANNED_KEYS && let Some(index) = function.domain.iter().position(|found| is_identical_key(found, key)) => {
+                return Ok(index);
+            }
+            PathStep::Constant(key) => find(function, key),
+            PathStep::Scalar(Scalar::Bool, key) => find(function, &Value::Bool(key(frame)? != 0)),
+            PathStep::Scalar(Scalar::Int, key) => find(function, &Value::Int(key(frame)?)),
+            PathStep::Scalar(_scalar, key) => {
+                let id = key(frame)?;
+                let values = frame.strings.values.borrow();
+                find(function, values.get(id as usize).and_then(Option::as_ref).ok_or(Deopt)?)
+            }
+            PathStep::Key(key) => find(function, &key(frame)?),
+        };
+        index.map_err(|_| Deopt)?.ok_or(Deopt)
+    }
+}
+
+impl Path {
+    #[inline(always)]
+    fn read<'s>(&self, frame: &mut Frame<'s>) -> Run<&'s Value> {
+        let state = if self.is_primed { frame.primed } else { frame.state };
+        let mut current = &state[self.root];
+        for step in &self.steps {
+            let Value::Function(function) = current else {
+                return Err(Deopt);
+            };
+            current = &function.range[step.find(frame, function, find_key_index)?];
+        }
+        Ok(current)
+    }
+
+    fn into_code(self, hint: Option<Type>) -> Code {
+        match hint {
+            Some(Type::Scalar(scalar)) => Code::Scalar(
+                scalar,
+                Box::new(move |frame| {
+                    let value = self.read(frame)?;
+                    read_scalar(frame.strings, scalar, value)
+                }),
+            ),
+            _ => Code::Value(Box::new(move |frame| Ok(self.read(frame)?.clone()))),
+        }
+    }
 }
 
 enum Code {
@@ -259,9 +327,19 @@ pub struct Frame<'s> {
     state: &'s [Value],
     primed: &'s [Value],
     strings: &'s Strings,
-    locals: Vec<Slot>,
+    locals: &'s mut Vec<Slot>,
     base: usize,
+    top: usize,
     depth: usize,
+    functions: &'s mut Vec<Option<Rc<[i32]>>>,
+    primed_functions: &'s mut Vec<Option<Rc<[i32]>>>,
+    next: &'s mut Vec<Value>,
+    memo: &'s mut Vec<Option<Slot>>,
+}
+
+#[derive(Default)]
+struct FrameBuffers {
+    locals: Vec<Slot>,
     functions: Vec<Option<Rc<[i32]>>>,
     primed_functions: Vec<Option<Rc<[i32]>>>,
     next: Vec<Value>,
@@ -360,7 +438,22 @@ impl Template {
     }
 }
 
-type Update = (Compiled<Tuple>, usize, Compiled<i32>);
+type Update = (Key, usize, Compiled<i32>);
+
+enum Key {
+    Scalar(Compiled<i32>),
+    Tuple(Compiled<Tuple>),
+}
+
+impl Key {
+    #[inline(always)]
+    fn find(&self, frame: &mut Frame, domain: &Domain) -> Run<usize> {
+        match self {
+            Key::Scalar(key) => domain.index_of(&[key(frame)?, 0, 0, 0]),
+            Key::Tuple(key) => domain.index_of(&key(frame)?),
+        }
+    }
+}
 
 struct Enter {
     arguments: Vec<Compiled<Slot>>,
@@ -374,12 +467,22 @@ impl Enter {
             return Err(Deopt);
         }
         frame.depth += 1;
-        let top = frame.locals.len();
+        let top = frame.top;
         for argument in &self.arguments {
             let slot = argument(frame)?;
-            frame.locals.push(slot);
+            let index = frame.top;
+            if index < frame.locals.len() {
+                frame.locals[index] = slot;
+            } else {
+                frame.locals.push(slot);
+            }
+            frame.top = index + 1;
         }
-        frame.locals.resize(top + self.callee.size.get(), Slot::Scalar(0));
+        let end = top + self.callee.size.get();
+        if frame.locals.len() < end {
+            frame.locals.resize(end, Slot::Scalar(0));
+        }
+        frame.top = end;
         Ok(std::mem::replace(&mut frame.base, top))
     }
 }
@@ -387,14 +490,12 @@ impl Enter {
 pub struct TypedAction {
     code: StepCode,
     strings: Rc<Strings>,
-    variables: Vec<Option<Rc<Domain>>>,
+    domains: Vec<(usize, Rc<Domain>)>,
     size: usize,
     function_count: usize,
-    buffers: Cell<Buffers>,
+    buffers: RefCell<FrameBuffers>,
     scalars: Vec<Option<Scalar>>,
 }
-
-type Buffers = (Vec<Slot>, Vec<Option<Rc<[i32]>>>, Vec<Value>);
 
 struct Compiler<'e> {
     evaluator: &'e Evaluator,
@@ -406,6 +507,8 @@ struct Compiler<'e> {
     memos: HashMap<*const Node, usize>,
     type_keys: Vec<Type>,
     step_count: usize,
+    inlining: Vec<DefinitionId>,
+    inlined_count: usize,
     target: Target,
     is_primed: bool,
     emitted: Emitted,
@@ -518,6 +621,41 @@ fn write_local(frame: &mut Frame, offset: usize, slot: Slot) {
     match (&mut frame.locals[index], slot) {
         (Slot::Scalar(old), Slot::Scalar(new)) => *old = new,
         (target, slot) => *target = slot,
+    }
+}
+
+fn bind_arguments(bindings: Vec<(usize, Compiled<Slot>)>, code: Code) -> Code {
+    if bindings.is_empty() {
+        return code;
+    }
+    let bind = move |frame: &mut Frame| -> Run<()> {
+        for (offset, code) in &bindings {
+            let slot = code(frame)?;
+            write_local(frame, *offset, slot);
+        }
+        Ok(())
+    };
+    match code {
+        Code::Scalar(scalar, code) => Code::Scalar(scalar, Box::new(move |frame| {
+            bind(frame)?;
+            code(frame)
+        })),
+        Code::Tuple(arity, code) => Code::Tuple(arity, Box::new(move |frame| {
+            bind(frame)?;
+            code(frame)
+        })),
+        Code::Set(arity, code) => Code::Set(arity, Box::new(move |frame| {
+            bind(frame)?;
+            code(frame)
+        })),
+        Code::Function(domain, range, code) => Code::Function(domain, range, Box::new(move |frame| {
+            bind(frame)?;
+            code(frame)
+        })),
+        Code::Value(code) => Code::Value(Box::new(move |frame| {
+            bind(frame)?;
+            code(frame)
+        })),
     }
 }
 
@@ -751,15 +889,15 @@ fn get_sequence(value: &Value) -> Run<&[Value]> {
     get_sequence_elements(value).ok_or(Deopt)
 }
 
-fn update_value(frame: &mut Frame, function: &Value, keys: &[Value], offset: usize, value: &Compiled<Value>) -> Run<Value> {
-    let Some((key, rest)) = keys.split_first() else {
+fn update_value(frame: &mut Frame, function: &Value, steps: &[PathStep], offset: usize, value: &Compiled<Value>) -> Run<Value> {
+    let Some((step, rest)) = steps.split_first() else {
         write_local(frame, offset, Slot::Value(function.clone()));
         return value(frame);
     };
     let Value::Function(function_value) = function else {
         return Err(Deopt);
     };
-    let index = find_except_index(function_value, key).map_err(|_| Deopt)?.ok_or(Deopt)?;
+    let index = step.find(frame, function_value, find_except_index)?;
     let updated = update_value(frame, &function_value.range[index], rest, offset, value)?;
     Ok(set_function_value(function_value, index, updated))
 }
@@ -989,30 +1127,23 @@ impl<'e> Compiler<'e> {
     fn compile_value_except(&mut self, base: Compiled<Value>, updates: &'static [ExceptUpdate], scope: &mut Scope, body: &Rc<Body>) -> Option<Code> {
         let mut compiled = Vec::with_capacity(updates.len());
         for update in updates.iter() {
-            let mut keys: Vec<Compiled<Value>> = Vec::with_capacity(update.path.len());
+            let mut steps = Vec::with_capacity(update.path.len());
             for step in update.path.iter() {
-                keys.push(match step {
-                    ExceptStep::Field(name) => {
-                        let name = name.clone();
-                        Box::new(move |_frame| Ok(name.clone()))
-                    }
-                    ExceptStep::Index(key) => self.compile_value(key, scope, body)?,
+                steps.push(match step {
+                    ExceptStep::Field(name) => PathStep::Constant(name.clone()),
+                    ExceptStep::Index(key) => self.compile_key_step(key, scope, body)?,
                 });
             }
             let offset = body.allocate(1);
             scope.entries.push((Type::Value, offset));
             let value = self.compile_value(&update.value, scope, body);
             scope.entries.pop();
-            compiled.push((keys, offset, value?));
+            compiled.push((steps, offset, value?));
         }
         Some(Code::Value(Box::new(move |frame| {
             let mut result = base(frame)?;
-            for (keys, offset, value) in &compiled {
-                let mut path = Vec::with_capacity(keys.len());
-                for key in keys {
-                    path.push(key(frame)?);
-                }
-                result = update_value(frame, &result, &path, *offset, value)?;
+            for (steps, offset, value) in &compiled {
+                result = update_value(frame, &result, steps, *offset, value)?;
             }
             Ok(result)
         })))
@@ -1215,35 +1346,7 @@ impl<'e> Compiler<'e> {
         let operators = scope.operators.iter().filter(|operator| operator.0 < position).copied().collect();
         let mut inner = Scope { entries, env: scope.env.clone(), prime_floor: scope.prime_floor, operators };
         let result = self.compile(operator, &mut inner, body, hint)?;
-        let bind = move |frame: &mut Frame| -> Run<()> {
-            for (offset, code) in &bindings {
-                let slot = code(frame)?;
-                write_local(frame, *offset, slot);
-            }
-            Ok(())
-        };
-        Some(match result {
-            Code::Scalar(scalar, code) => Code::Scalar(scalar, Box::new(move |frame| {
-                bind(frame)?;
-                code(frame)
-            })),
-            Code::Tuple(arity, code) => Code::Tuple(arity, Box::new(move |frame| {
-                bind(frame)?;
-                code(frame)
-            })),
-            Code::Set(arity, code) => Code::Set(arity, Box::new(move |frame| {
-                bind(frame)?;
-                code(frame)
-            })),
-            Code::Function(domain, range, code) => Code::Function(domain, range, Box::new(move |frame| {
-                bind(frame)?;
-                code(frame)
-            })),
-            Code::Value(code) => Code::Value(Box::new(move |frame| {
-                bind(frame)?;
-                code(frame)
-            })),
-        })
+        Some(bind_arguments(bindings, result))
     }
 
     fn compile_call(&mut self, id: DefinitionId, args: &'static [Node], scope: &mut Scope, body: &Rc<Body>, hint: Option<Type>) -> Option<Code> {
@@ -1252,7 +1355,31 @@ impl<'e> Compiler<'e> {
             let code = self.compile_definition_call(id, args, scope, body, hint)?;
             return Some(self.memoize(definition.body, code, scope));
         }
-        self.compile_definition_call(id, args, scope, body, hint)
+        if self.inlining.contains(&id) || self.inlined_count >= MAXIMUM_INLINED {
+            return self.compile_definition_call(id, args, scope, body, hint);
+        }
+        if definition.taint >= Taint::Reading || definition.arities.iter().any(|arity| *arity != 0) || definition.arities.len() != args.len() {
+            return None;
+        }
+        let mut inner = Scope::new();
+        let mut bindings = Vec::with_capacity(args.len());
+        for argument in args.iter() {
+            if let Some(entry) = match argument.kind {
+                NodeKind::Local(index) => scope.get(index),
+                _ => None,
+            } {
+                inner.entries.push(entry.clone());
+                continue;
+            }
+            let code = self.compile(argument, scope, body, None)?;
+            let offset = body.allocate(1);
+            inner.entries.push((code.get_type(), offset));
+            bindings.push((offset, code.into_slot()));
+        }
+        self.inlining.push(id);
+        let result = self.compile(definition.body, &mut inner, body, hint);
+        self.inlining.pop();
+        Some(bind_arguments(bindings, result?))
     }
 
     fn memoize(&mut self, node: &'static Node, code: Code, scope: &Scope) -> Code {
@@ -1416,9 +1543,8 @@ impl<'e> Compiler<'e> {
 
     fn leave(frame: &mut Frame, saved: usize) {
         frame.depth -= 1;
-        let top = frame.base;
+        frame.top = frame.base;
         frame.base = saved;
-        frame.locals.truncate(top);
     }
 
     fn compile_state_function(&mut self, id: DefinitionId) -> Option<Rc<StateFunction>> {
@@ -1459,25 +1585,21 @@ impl<'e> Compiler<'e> {
         Some(function)
     }
 
-    fn compile_key(&mut self, argument: &'static Node, domain: &Domain, scope: &mut Scope, body: &Rc<Body>) -> Option<Compiled<Tuple>> {
+    fn compile_key(&mut self, argument: &'static Node, domain: &Domain, scope: &mut Scope, body: &Rc<Body>) -> Option<Key> {
         match self.compile(argument, scope, body, None)? {
             Code::Value(key) => {
                 let scalar = get_element_scalar(domain.arity)?;
-                Some(Box::new(move |frame| {
-                    let value = key(frame)?;
-                    let mut tuple = [0; MAXIMUM_ARITY];
-                    tuple[0] = read_scalar(frame.strings, scalar, &value)?;
-                    Ok(tuple)
-                }))
+                Some(Key::Scalar(Box::new(move |frame| read_scalar(frame.strings, scalar, &key(frame)?))))
             }
+            Code::Scalar(scalar, key) => (get_scalar_element(scalar)? == domain.arity).then_some(Key::Scalar(key)),
             code => {
                 let (arity, key) = code.into_element()?;
-                (arity == domain.arity).then_some(key)
+                (arity == domain.arity).then_some(Key::Tuple(key))
             }
         }
     }
 
-    fn compile_path(&mut self, node: &'static Node, scope: &mut Scope, body: &Rc<Body>) -> Option<Code> {
+    fn compile_path(&mut self, node: &'static Node, scope: &mut Scope, body: &Rc<Body>) -> Option<Path> {
         let mut parts = vec![];
         let mut current = node;
         let (root, is_primed) = loop {
@@ -1504,21 +1626,31 @@ impl<'e> Compiler<'e> {
         let mut steps = Vec::with_capacity(parts.len());
         for part in parts.into_iter().rev() {
             steps.push(match part {
-                Ok(argument) => PathStep::Key(self.compile_value(argument, scope, body)?),
-                Err(field) => PathStep::Field(field.clone()),
+                Err(field) => PathStep::Constant(field.clone()),
+                Ok(argument) => self.compile_key_step(argument, scope, body)?,
             });
         }
-        Some(Code::Value(Box::new(move |frame| {
-            let state = if is_primed { frame.primed } else { frame.state };
-            let mut current = &state[root];
-            for step in &steps {
-                current = match step {
-                    PathStep::Field(field) => apply_function_ref(current, field).map_err(|_| Deopt)?,
-                    PathStep::Key(key) => apply_function_like_tlc(current, &key(frame)?).map_err(|_| Deopt)?,
-                };
-            }
-            Ok(current.clone())
-        })))
+        Some(Path { root, is_primed, steps })
+    }
+
+    fn compile_key_step(&mut self, argument: &'static Node, scope: &mut Scope, body: &Rc<Body>) -> Option<PathStep> {
+        if let Some(key) = self.get_key_constant(argument, scope) {
+            return Some(PathStep::Constant(key));
+        }
+        if let Some(key) = self.compile_state_value(argument) {
+            return Some(PathStep::Key(key));
+        }
+        Some(match self.compile(argument, scope, body, None)? {
+            Code::Scalar(scalar, key) if scalar != Scalar::Mask => PathStep::Scalar(scalar, key),
+            code => PathStep::Key(self.into_value(argument, code)?),
+        })
+    }
+
+    fn get_key_constant(&self, argument: &'static Node, scope: &Scope) -> Option<Value> {
+        match &argument.kind {
+            NodeKind::Local(index) if scope.get(*index).is_none() => scope.get_env_value(*index).filter(|value| !is_effectful(value)).cloned(),
+            _ => self.get_closed_value(argument),
+        }
     }
 
     fn compile_application(&mut self, function: &'static Node, argument: &'static Node, scope: &mut Scope, body: &Rc<Body>) -> Option<Code> {
@@ -1535,7 +1667,7 @@ impl<'e> Compiler<'e> {
             return Some(Code::Scalar(
                 range,
                 Box::new(move |frame| {
-                    let position = domain.index_of(&key(frame)?)?;
+                    let position = key.find(frame, &domain)?;
                     match &if is_primed { frame.primed } else { frame.state }[index] {
                         Value::Function(function) => read_scalar(frame.strings, range, function.range.get(position).ok_or(Deopt)?),
                         _ => Err(Deopt),
@@ -1549,7 +1681,7 @@ impl<'e> Compiler<'e> {
                 return Some(Code::Scalar(
                     range,
                     Box::new(move |frame| {
-                        let position = domain.index_of(&key(frame)?)?;
+                        let position = key.find(frame, &domain)?;
                         match read_local(frame, offset) {
                             Slot::Function(items) => items.get(position).copied().ok_or(Deopt),
                             _ => Err(Deopt),
@@ -1578,7 +1710,7 @@ impl<'e> Compiler<'e> {
                     range,
                     Box::new(move |frame| {
                         let items = items(frame)?;
-                        let position = domain.index_of(&key(frame)?)?;
+                        let position = key.find(frame, &domain)?;
                         items.get(position).copied().ok_or(Deopt)
                     }),
                 ))
@@ -1606,8 +1738,25 @@ impl<'e> Compiler<'e> {
         if let Some(equal) = self.compile_function_constant_equality(left, right).or_else(|| self.compile_function_constant_equality(right, left)) {
             return Some(equal);
         }
-        let left_code = self.compile(left, scope, body, None)?;
-        let right_code = self.compile(right, scope, body, Some(left_code.get_type()))?;
+        let path = match left.kind {
+            NodeKind::FunctionApplication { .. } | NodeKind::FieldAccess { .. } => self.compile_path(left, scope, body),
+            _ => None,
+        };
+        let (left_code, right_code) = match path {
+            Some(path) => {
+                let right_code = self.compile(right, scope, body, Some(Type::Value))?;
+                let hint = match right_code {
+                    Code::Scalar(scalar, _) => Some(Type::Scalar(scalar)),
+                    _ => None,
+                };
+                (path.into_code(hint), right_code)
+            }
+            None => {
+                let left_code = self.compile(left, scope, body, None)?;
+                let right_code = self.compile(right, scope, body, Some(left_code.get_type()))?;
+                (left_code, right_code)
+            }
+        };
         if let Some(equal) = Self::equate(left_code, right_code) {
             return Some(equal);
         }
@@ -1690,6 +1839,28 @@ impl<'e> Compiler<'e> {
                 }
                 Ok(items.iter().all(|item| members.binary_search(&[*item, 0, 0, 0]).is_ok()) as i32)
             }));
+        }
+        if let NodeKind::FunctionApplication { .. } | NodeKind::FieldAccess { .. } = element.kind {
+            if let Some(path) = self.compile_path(element, scope, body) {
+                let set_node = set;
+                return match self.compile(set_node, scope, body, None)? {
+                    Code::Set(Some(arity), set) if let Some(scalar) = get_element_scalar(arity) => Some(Box::new(move |frame| {
+                        let value = path.read(frame)?;
+                        let id = read_scalar(frame.strings, scalar, value)?;
+                        Ok(set(frame)?.binary_search(&[id, 0, 0, 0]).is_ok() as i32)
+                    })),
+                    set_code => {
+                        let set = match self.compile_state_value(set_node) {
+                            Some(set) => set,
+                            None => self.into_value(set_node, set_code)?,
+                        };
+                        Some(Box::new(move |frame| {
+                            let element = path.read(frame)?;
+                            is_member(element, &set(frame)?)
+                        }))
+                    }
+                };
+            }
         }
         let element_code = match self.compile(element, scope, body, None)? {
             Code::Set(arity, element) => {
@@ -2100,6 +2271,9 @@ impl<'e> Compiler<'e> {
     }
 
     fn compile(&mut self, node: &'static Node, scope: &mut Scope, body: &Rc<Body>, hint: Option<Type>) -> Option<Code> {
+        if !self.inlining.is_empty() {
+            self.inlined_count += 1;
+        }
         match &node.kind {
             NodeKind::Value(value) | NodeKind::Literal(value) => self.get_constant(value, hint),
             NodeKind::Hoisted { .. } => {
@@ -2629,7 +2803,7 @@ impl<'e> Compiler<'e> {
                 ))
             }
             NodeKind::FunctionApplication { function, argument } => match self.compile_path(node, scope, body) {
-                Some(code) => Some(code),
+                Some(path) => Some(path.into_code(hint)),
                 None => self.compile_application(function, argument, scope, body),
             },
             NodeKind::RecordSet { names, values } => {
@@ -2653,7 +2827,7 @@ impl<'e> Compiler<'e> {
                     Ok(create_lazy(LazyKind::FunctionSet(domain, range(frame)?)))
                 })))
             }
-            NodeKind::FieldAccess { .. } if let Some(code) = self.compile_path(node, scope, body) => Some(code),
+            NodeKind::FieldAccess { .. } if let Some(path) = self.compile_path(node, scope, body) => Some(path.into_code(hint)),
             NodeKind::FieldAccess { record, field } => match self.compile(record, scope, body, None)? {
                 Code::Value(record) => {
                     let field = field.clone();
@@ -2701,7 +2875,7 @@ impl<'e> Compiler<'e> {
                     Box::new(move |frame| {
                         let mut items = base(frame)?.to_vec();
                         for (key, offset, value) in &compiled {
-                            let position = element_domain.index_of(&key(frame)?)?;
+                            let position = key.find(frame, &element_domain)?;
                             write_local(frame, *offset, Slot::Scalar(items[position]));
                             items[position] = value(frame)?;
                         }
@@ -3275,7 +3449,7 @@ impl<'e> Compiler<'e> {
             let mut positions = [usize::MAX; MAXIMUM_ARITY];
             let mut values = [0; MAXIMUM_ARITY];
             for (slot, (key, offset, value)) in compiled.iter().enumerate() {
-                let position = domain.index_of(&key(frame)?)?;
+                let position = key.find(frame, &domain)?;
                 let current = match positions[..slot].iter().rposition(|earlier| *earlier == position) {
                     Some(earlier) => values[earlier],
                     None => read_scalar(frame.strings, range, base.range.get(position).ok_or(Deopt)?)?,
@@ -3309,7 +3483,7 @@ impl<'e> Compiler<'e> {
             };
             let mut items = base.range.clone();
             for (key, offset, value) in &compiled {
-                let position = domain.index_of(&key(frame)?)?;
+                let position = key.find(frame, &domain)?;
                 write_local(frame, *offset, Slot::Scalar(read_scalar(frame.strings, range, &items[position])?));
                 items[position] = get_scalar_value(frame.strings, range, value(frame)?)?;
             }
@@ -3355,6 +3529,8 @@ impl<'e> Compiler<'e> {
             memos: HashMap::new(),
             type_keys: vec![],
             step_count: 0,
+            inlining: vec![],
+            inlined_count: 0,
             target,
             is_primed: false,
             emitted: Emitted::Successor,
@@ -3367,11 +3543,12 @@ impl<'e> Compiler<'e> {
         compiler
     }
 
-    fn get_variable_domains(&self) -> Vec<Option<Rc<Domain>>> {
+    fn get_variable_domains(&self) -> Vec<(usize, Rc<Domain>)> {
         self.variables
             .iter()
-            .map(|variable| match variable {
-                Some(Type::Function(domain, _)) => Some(domain.clone()),
+            .enumerate()
+            .filter_map(|(index, variable)| match variable {
+                Some(Type::Function(domain, _)) => Some((index, domain.clone())),
                 _ => None,
             })
             .collect()
@@ -3392,12 +3569,8 @@ impl<'e> Compiler<'e> {
     }
 }
 
-fn has_domains(values: &[Value], domains: &[Option<Rc<Domain>>]) -> bool {
-    values.iter().zip(domains).all(|(value, domain)| match (value, domain) {
-        (_, None) => true,
-        (Value::Function(function), Some(domain)) => domain.is_domain_of(&function.domain),
-        _ => false,
-    })
+fn has_domains(values: &[Value], domains: &[(usize, Rc<Domain>)]) -> bool {
+    domains.iter().all(|(index, domain)| matches!(&values[*index], Value::Function(function) if domain.is_domain_of(&function.domain)))
 }
 
 pub fn compile_action(evaluator: &Evaluator, node: &'static Node, env: &Env, current: &[Value], widened: &[usize]) -> Option<TypedAction> {
@@ -3416,10 +3589,10 @@ fn compile_emitting_action(evaluator: &Evaluator, node: &'static Node, env: &Env
     Some(TypedAction {
         code,
         strings: compiler.strings.clone(),
-        variables: compiler.get_variable_domains(),
+        domains: compiler.get_variable_domains(),
         size: top.size.get(),
         function_count: compiler.state_functions.len(),
-        buffers: Cell::default(),
+        buffers: RefCell::default(),
         scalars: compiler.get_variable_scalars(),
     })
 }
@@ -3427,39 +3600,52 @@ fn compile_emitting_action(evaluator: &Evaluator, node: &'static Node, env: &Env
 impl TypedAction {
     #[inline(never)]
     pub fn run(&self, current: &[Value], found: &mut Vec<Rc<[Value]>>) -> Run<()> {
-        if !has_domains(current, &self.variables) {
+        if !has_domains(current, &self.domains) {
             return Err(Deopt);
         }
-        let (mut locals, mut functions, mut next) = self.buffers.take();
-        locals.resize(self.size, Slot::Scalar(0));
-        functions.clear();
-        functions.resize(self.function_count, None);
-        next.resize(current.len(), Value::Bool(false));
-        let mut frame =
-            Frame { state: current, primed: current, strings: &self.strings, locals, base: 0, depth: 0, functions, primed_functions: vec![], next, memo: vec![] };
-        let result = (self.code)(&mut frame, found);
-        self.buffers.set((frame.locals, frame.functions, frame.next));
-        result
+        let mut buffers = self.buffers.borrow_mut();
+        let buffers = &mut *buffers;
+        if buffers.locals.len() < self.size {
+            buffers.locals.resize(self.size, Slot::Scalar(0));
+        }
+        if self.function_count > 0 {
+            buffers.functions.clear();
+            buffers.functions.resize(self.function_count, None);
+        }
+        if buffers.next.len() != current.len() {
+            buffers.next.resize(current.len(), Value::Bool(false));
+        }
+        let mut frame = Frame {
+            state: current,
+            primed: current,
+            strings: &self.strings,
+            locals: &mut buffers.locals,
+            base: 0,
+            top: self.size,
+            depth: 0,
+            functions: &mut buffers.functions,
+            primed_functions: &mut buffers.primed_functions,
+            next: &mut buffers.next,
+            memo: &mut buffers.memo,
+        };
+        (self.code)(&mut frame, found)
     }
 }
 
 struct TypedPredicate {
     code: Compiled<i32>,
     strings: Rc<Strings>,
-    variables: Vec<Option<Rc<Domain>>>,
+    domains: Vec<(usize, Rc<Domain>)>,
     size: usize,
     function_count: usize,
     memo_count: usize,
-    buffers: Cell<PredicateBuffers>,
+    buffers: RefCell<PredicateBuffers>,
     scalars: Vec<Option<Scalar>>,
 }
 
 #[derive(Default)]
 struct PredicateBuffers {
-    locals: Vec<Slot>,
-    functions: Vec<Option<Rc<[i32]>>>,
-    primed_functions: Vec<Option<Rc<[i32]>>>,
-    memo: Vec<Option<Slot>>,
+    frame: FrameBuffers,
     memo_state: Vec<Value>,
 }
 
@@ -3506,11 +3692,11 @@ fn compile_typed_predicate(evaluator: &Evaluator, node: &'static Node, env: &Env
     Some(TypedPredicate {
         code,
         strings: compiler.strings.clone(),
-        variables: compiler.get_variable_domains(),
+        domains: compiler.get_variable_domains(),
         size: top.size.get(),
         function_count: compiler.state_functions.len(),
         memo_count: compiler.memos.len(),
-        buffers: Cell::default(),
+        buffers: RefCell::default(),
         scalars: compiler.get_variable_scalars(),
     })
 }
@@ -3518,45 +3704,44 @@ fn compile_typed_predicate(evaluator: &Evaluator, node: &'static Node, env: &Env
 impl TypedPredicate {
     #[inline(never)]
     fn run(&self, current: &[Value], next: &[Value]) -> Run<bool> {
-        if !has_domains(current, &self.variables) || !std::ptr::eq(current, next) && !has_domains(next, &self.variables) {
+        if !has_domains(current, &self.domains) || !std::ptr::eq(current, next) && !has_domains(next, &self.domains) {
             return Err(Deopt);
         }
-        let mut buffers = self.buffers.take();
-        buffers.locals.resize(self.size, Slot::Scalar(0));
+        let mut buffers = self.buffers.borrow_mut();
+        let buffers = &mut *buffers;
+        if buffers.frame.locals.len() < self.size {
+            buffers.frame.locals.resize(self.size, Slot::Scalar(0));
+        }
         let is_action = !std::ptr::eq(current, next);
         if !is_action || !is_same_state_identity(&buffers.memo_state, current) {
             buffers.memo_state.clear();
             if is_action {
                 buffers.memo_state.extend_from_slice(current);
             }
-            buffers.functions.clear();
-            buffers.functions.resize(self.function_count, None);
-            buffers.memo.clear();
-            buffers.memo.resize_with(self.memo_count, || None);
+            buffers.frame.functions.clear();
+            buffers.frame.functions.resize(self.function_count, None);
+            buffers.frame.memo.clear();
+            buffers.frame.memo.resize_with(self.memo_count, || None);
         }
-        buffers.primed_functions.clear();
-        buffers.primed_functions.resize(self.function_count, None);
+        if self.function_count > 0 {
+            buffers.frame.primed_functions.clear();
+            buffers.frame.primed_functions.resize(self.function_count, None);
+        }
+        let frame_buffers = &mut buffers.frame;
         let mut frame = Frame {
             state: current,
             primed: next,
             strings: &self.strings,
-            locals: buffers.locals,
+            locals: &mut frame_buffers.locals,
             base: 0,
+            top: self.size,
             depth: 0,
-            functions: buffers.functions,
-            primed_functions: buffers.primed_functions,
-            next: vec![],
-            memo: buffers.memo,
+            functions: &mut frame_buffers.functions,
+            primed_functions: &mut frame_buffers.primed_functions,
+            next: &mut frame_buffers.next,
+            memo: &mut frame_buffers.memo,
         };
-        let result = (self.code)(&mut frame);
-        self.buffers.set(PredicateBuffers {
-            locals: frame.locals,
-            functions: frame.functions,
-            primed_functions: frame.primed_functions,
-            memo: frame.memo,
-            memo_state: buffers.memo_state,
-        });
-        result.map(|value| value != 0)
+        (self.code)(&mut frame).map(|value| value != 0)
     }
 }
 
