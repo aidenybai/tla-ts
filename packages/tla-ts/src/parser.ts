@@ -214,17 +214,6 @@ const PREFIX_OPERATOR_REFERENCES = new Set(["-", "~", "-."]);
 
 const CIRCLED_OPERATORS = new Set(["+", "-", "/", "\\X"]);
 
-const OPERATOR_ARGUMENTS = new Set([
-  "SUBSET",
-  "UNION",
-  "DOMAIN",
-  "ENABLED",
-  "UNCHANGED",
-  "[]",
-  "<>",
-  ...DEFINABLE_POSTFIX_OPERATORS,
-]);
-
 const SELECTOR_SYMBOLS = new Set(["<<", ">>", ":", "@", "("]);
 
 // Deviation from SANY: TLAplusParser#OpOrExpr's lookahead omits PROPOSITION, LEMMA and COROLLARY, so SANY parses an operator argument before them as an expression.
@@ -1016,45 +1005,37 @@ export const parse = (
     );
   };
 
+  const isCircledOperator = (token: Token) => {
+    if (!CIRCLED_OPERATORS.has(token.text)) return false;
+    const open = peek(-1);
+    const close = peek(1);
+    return (
+      open.text === "(" &&
+      open.line === token.line &&
+      open.endColumn + 1 === token.column &&
+      close.text === ")" &&
+      close.line === token.line &&
+      close.column === token.endColumn + 1
+    );
+  };
+
   const parseArgument = (): Expression => {
     const token = peek();
-    const isOperatorAlone =
+    const isOperator =
       token.kind === "Operator" &&
-      (INFIX_OPERATORS.has(token.text) || PREFIX_OPERATOR_REFERENCES.has(token.text)) &&
-      isStandalone(token);
-    const isTlapmIncomplete =
-      isTlapm &&
-      token.kind !== "String" &&
-      (PREFIX_PRECEDENCE.has(token.text) ||
-        (CIRCLED_OPERATORS.has(token.text) &&
-          peek(-1).text === "(" &&
-          peek(-1).line === token.line &&
-          peek(-1).endColumn + 1 === token.column &&
-          peek(1).text === ")" &&
-          peek(1).line === token.line &&
-          peek(1).column === token.endColumn + 1));
-    if (isTlapmIncomplete && isStandalone(token)) throw createError("incomplete expression", token);
-    if (isOperatorAlone && !isTlapm && token.text === "\\X" && token.spelling !== "×") {
-      throw createError("\\X may not be used as an infix operator", token);
-    }
-    if (isOperatorAlone) {
-      cursor++;
-      return withRange(
-        {
-          kind: "OperatorReference",
-          operator: token.text,
-          spelling: token.spelling,
-          location: getLocation(token),
-        },
-        cursor - 1,
-      );
-    }
-    const isPrefixAlone =
-      token.kind !== "String" && OPERATOR_ARGUMENTS.has(token.text) && isStandalone(token);
-    if (isPrefixAlone) {
+      (INFIX_OPERATORS.has(token.text) || PREFIX_OPERATOR_REFERENCES.has(token.text));
+    const isPrefix = token.kind !== "String" && PREFIX_PRECEDENCE.has(token.text);
+    const isPostfix = token.kind === "Operator" && DEFINABLE_POSTFIX_OPERATORS.has(token.text);
+    if ((isOperator || isPrefix || isPostfix) && isStandalone(token)) {
+      if (isTlapm && (isPrefix || isCircledOperator(token))) {
+        throw createError("incomplete expression", token);
+      }
+      if (!isTlapm && token.text === "\\X" && token.spelling !== "×") {
+        throw createError("\\X may not be used as an infix operator", token);
+      }
       cursor++;
       const location = getLocation(token);
-      if (POSTFIX_OPERATORS.has(token.text)) {
+      if (isOperator || POSTFIX_OPERATORS.has(token.text)) {
         return withRange(
           { kind: "OperatorReference", operator: token.text, spelling: token.spelling, location },
           cursor - 1,
