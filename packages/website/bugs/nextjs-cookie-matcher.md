@@ -33,7 +33,36 @@ Cookie: auth=1; auth=0  -> 200  x-proxy=ran    secret=DENIED
 
 The missing `x-proxy` header is the Proxy not running; `SECRET-VISIBLE` is the value `cookies()` returned. A browser produces the duplicate whenever another host under the same registrable domain sets `Domain=.example.com; Path=/` (RFC 6265 orders the longest path first), and any non-browser client can just send both.
 
-The same file already fixed this for repeated query keys (`repeatedValues: 'every-value'`, "_so that a duplicate can't skip the Proxy for a handler that reads a different value_"). The cookie branch kept the single-value path.
+The same file already fixed this for repeated query keys (`repeatedValues: 'every-value'`, "_so that a duplicate can't skip the Proxy for a handler that reads a different value_"). The cookie branch kept the single-value path, and the native Go proxy already refuses the request outright: it compiles a repeat check from `getCookieConditionDuplicatePattern` and throws `InvalidGoProxyRequestError` when a condition's cookie appears twice (`dist/server/lib/native-proxy-matcher.js:47`, `:88`). The JavaScript matcher (`dist/shared/lib/router/utils/prepare-destination.js:69`) has no such check.
+
+## What a skipped Proxy is worth
+
+The Proxy is where a request's identity gets written down, so a request that skips it falls back to whatever the client sent. This app sets the tenant header from the cookie the matcher validated:
+
+```ts
+export function proxy(request: NextRequest) {
+  const headers = new Headers(request.headers);
+  headers.set("x-tenant", request.cookies.get("tenant")?.value ?? "unset");
+  return NextResponse.next({ request: { headers } });
+}
+export const config = {
+  matcher: [{ source: "/tenant", has: [{ type: "cookie", key: "tenant", value: "acme" }] }],
+};
+```
+
+A page that reads `x-tenant` gets the validated value when the gate runs and the client's own header when it does not. On `next@16.5.2` and on `next@16.6.0-canary.21`, under `next start`:
+
+```console
+$ ./audit/repro/tenant-escalation.sh 3210
+Cookie: tenant=acme                x-tenant: victim  -> tenant.[acme]                 gate ran, header rewritten
+Cookie: tenant=evil; tenant=acme   x-tenant: victim  -> tenant.[victim]               <- gate skipped
+Cookie: tenant=acme; tenant=evil   x-tenant: victim  -> tenant.[evil]                 <- checked one copy, injected the other
+Cookie: tenant=evil; tenant=acme   x-tenant: <none>  -> tenant.[headers-from-client]
+```
+
+Row two is the order a browser sends whenever a cookie with `Path=/tenant` shares the name with one on `Path=/` (RFC 6265 sorts the longer path first). Row three needs no skipped Proxy: `request.cookies.get` reads the last copy, so the Proxy validates `acme` and then writes `evil` into the header.
+
+Either way the page reads another tenant's rows, answers `200`, and logs nothing. The lab is `audit/lab.sh`, the prober is `audit/repro/tenant-escalation.sh`, and the transcript is `audit/repro/tenant-escalation.txt`.
 
 ## The model
 
