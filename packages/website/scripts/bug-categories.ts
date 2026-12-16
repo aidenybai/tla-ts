@@ -10,6 +10,7 @@ export const BUG_CATEGORIES = new Map<string, BugCategory>([
   ["nextjs-cookie-presence", "security"],
   ["nextjs-image-redirect", "security"],
   ["nextjs-image-local-redirect", "security"],
+  ["nextjs-image-key-collision", "security"],
   ["tough-cookie", "security"],
   ["es-toolkit-clone-proto", "security"],
   ["rfdc-proto", "security"],
