@@ -38,7 +38,7 @@ import {
   getUnbounded,
   type TuplyBound,
 } from "./tuples";
-import { lookupOperator, type Fixity } from "./operators";
+import { lookupOperator } from "./operators";
 import {
   getUnique,
   type Counter,
@@ -140,8 +140,7 @@ export const createModuleConverter = (
   const getLocus = (location: SourceLocation): Locus =>
     location.range ? getRangeLocus(location.range) : getPointLocus(location, 1);
 
-  const convertOperator = (name: string, location: Locus | undefined): Expr => {
-    const canonical = getCanonicalName(name);
+  const convertOperator = (canonical: string, location: Locus | undefined): Expr => {
     const builtin = BUILTINS.get(canonical);
     return placeAt(builtin ? { kind: "Internal", builtin } : { kind: "Opaque", name: canonical }, {
       location,
@@ -241,27 +240,10 @@ export const createModuleConverter = (
   const convertExpression = (expression: Expression, isExcept: boolean): Expr => {
     const location = getLocus(expression.location);
     const recurse = (inner: Expression) => convertExpression(inner, isExcept);
-    const getOperatorLocus = (args: Expr[], fixity: Fixity) => {
-      if (args.length === 2) return mergeLoci(args[0].location, args[1].location);
-      if (args.length !== 1 || !args[0].location) return location;
-      if (fixity === "Prefix") {
-        return mergeLoci(
-          { ...location, endLine: location.startLine, endColumn: location.startColumn + 1 },
-          args[0].location,
-        );
-      }
-      if (fixity === "Postfix") {
-        return mergeLoci(
-          { ...location, startLine: location.endLine, startColumn: location.endColumn - 1 },
-          args[0].location,
-        );
-      }
-      return location;
-    };
-    const applyPrefix = (builtin: Builtin, operand: Expr): Expr =>
+    const applyUnary = (builtin: Builtin, operand: Expr): Expr =>
       placeAt(
         { kind: "Apply", operator: { kind: "Internal", builtin }, args: [operand] },
-        { location: getOperatorLocus([operand], "Prefix") },
+        { location },
       );
     switch (expression.kind) {
       case "Number":
@@ -281,24 +263,15 @@ export const createModuleConverter = (
         const args = expression.args.map(recurse);
         const operator = lookupOperator(expression.operator);
         if (operator.fixity !== "Nonfix") {
-          const operatorLocus = getPointLocus(expression.location, 1);
-          const first = args[0]?.location;
-          const isNonfix =
-            args.length === 2 &&
-            first !== undefined &&
-            (operatorLocus.startLine < first.startLine ||
-              (operatorLocus.startLine === first.startLine &&
-                operatorLocus.startColumn < first.startColumn));
-          const operands = getOperatorLocus(args, operator.fixity);
           return placeAt(
-            { kind: "Apply", operator: convertOperator(expression.operator, undefined), args },
-            { location: isNonfix ? mergeLoci(operatorLocus, operands) : operands },
+            { kind: "Apply", operator: convertOperator(operator.name, undefined), args },
+            { location },
           );
         }
         return convertName(expression.operator, args, location, expression.argumentCounts);
       }
       case "OperatorReference":
-        return convertOperator(expression.operator, location);
+        return convertOperator(getCanonicalName(expression.operator), location);
       case "Lambda":
         return placeAt(
           {
@@ -321,17 +294,12 @@ export const createModuleConverter = (
           ),
         );
       }
-      case "Prime": {
-        const operand = recurse(expression.expression);
-        return placeAt(
-          { kind: "Apply", operator: { kind: "Internal", builtin: "Prime" }, args: [operand] },
-          { location: getOperatorLocus([operand], "Postfix") },
-        );
-      }
+      case "Prime":
+        return applyUnary("Prime", recurse(expression.expression));
       case "Unchanged":
-        return applyPrefix("UNCHANGED", recurse(expression.expression));
+        return applyUnary("UNCHANGED", recurse(expression.expression));
       case "Enabled":
-        return applyPrefix("ENABLED", recurse(expression.expression));
+        return applyUnary("ENABLED", recurse(expression.expression));
       case "If":
         return placeAt(
           {
@@ -464,17 +432,7 @@ export const createModuleConverter = (
           { location },
         );
       case "Tuple":
-        // tlapm's tuple parser keeps only the location of the closing >>.
-        return placeAt(
-          { kind: "Tuple", elements: expression.elements.map(recurse) },
-          {
-            location: {
-              ...location,
-              startLine: location.endLine,
-              startColumn: location.endColumn - 2,
-            },
-          },
-        );
+        return placeAt({ kind: "Tuple", elements: expression.elements.map(recurse) }, { location });
       case "FunctionConstruction":
         if (hasTuple(expression.bounds)) {
           return expandTuples(
@@ -568,7 +526,7 @@ export const createModuleConverter = (
             { location },
           );
         }
-        return applyPrefix(expression.kind === "Always" ? "BoxTrue" : "Diamond", recurse(inner));
+        return applyUnary(expression.kind === "Always" ? "BoxTrue" : "Diamond", recurse(inner));
       }
       case "BoxAction":
       case "AngleAction":

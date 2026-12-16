@@ -337,6 +337,24 @@ describe("tlapm reads optional operator parameters and arguments", () => {
 });
 
 describe("tlapm reads a postfix operator applied as a nonfix one", () => {
+  it.each([
+    ["^+({0})", "9-14"],
+    ["^+({0} \\X ({1}))", "9-22"],
+    ["({0})[1]^+", "10-18"],
+    ["({0}).k^+", "10-17"],
+    ["<<TRUE,FALSE>> ^+", "21-25"],
+  ])("reports the operator and operand span in %s", (expression, columns) => {
+    const directory = writeModule(
+      "Test",
+      `---- MODULE Test ----\nTHEOREM ${expression} OBVIOUS\n====\n`,
+    );
+    const result = runTlapmIn(directory, ["-N", "Test.tla"]);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain(
+      `File "./Test.tla", line 2, characters ${columns}:\nError: Operator "^+" not found\n`,
+    );
+  });
+
   it("applies ', ^+, ^* and ^# to the argument in parentheses", () => {
     const directory = writeModule(
       "Nonfix",

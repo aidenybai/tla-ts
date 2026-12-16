@@ -40,21 +40,15 @@ interface InfixOperator extends Precedence {
   isAssociative: boolean;
 }
 
-interface TlapmOperand {
-  start: number;
-  end: number;
-  expression: Expression;
-}
-
 interface TlapmOperator extends Precedence {
   start: number;
   end: number;
   fixity: "Prefix" | "Infix" | "Postfix";
   isLeft: boolean;
-  apply: (operands: TlapmOperand[]) => Expression;
+  apply: (operands: Expression[], end: number) => Expression;
 }
 
-type TlapmItem = TlapmOperand | TlapmOperator;
+type TlapmItem = Expression | TlapmOperator;
 
 const POSTFIX_PRECEDENCE = { low: 15, high: 15 };
 const FUNCTION_PRECEDENCE = { low: 16, high: 16 };
@@ -577,22 +571,24 @@ export const parse = (
     return range;
   };
 
-  const setRange = (location: SourceLocation, startIndex: number, endIndex = cursor - 1) => {
+  const getTokenLocation = (location: SourceLocation) => {
     if (!(location instanceof TokenLocation)) {
       throw new TlaError("The parser gives a range only to a location that it made");
     }
-    location.setRange(startIndex, endIndex);
+    return location;
   };
 
-  const withRange = <Node extends { location: SourceLocation }>(node: Node, startIndex: number) => {
-    setRange(node.location, startIndex);
+  const withRange = <Node extends { location: SourceLocation }>(
+    node: Node,
+    startIndex: number,
+    endIndex = cursor - 1,
+  ) => {
+    getTokenLocation(node.location).setRange(startIndex, endIndex);
     return node;
   };
 
   const ensureExpressionRange = (expression: Expression, start: number) =>
-    expression.location instanceof TokenLocation && expression.location.endToken >= 0
-      ? expression
-      : withRange(expression, start);
+    getTokenLocation(expression.location).endToken >= 0 ? expression : withRange(expression, start);
 
   const lastIndex = tokens.length - 1;
   const endToken = tokens[lastIndex];
@@ -956,7 +952,7 @@ export const parse = (
       const appliedArgs = isHooked ? elementArgs : [...elementArgs.slice(0, -1), []];
       const argumentCounts = appliedArgs.map((args) => args.length);
       const location = getLocation(token);
-      setRange(location, start, isHooked ? cursor - 1 : lastSelector);
+      location.setRange(start, isHooked ? cursor - 1 : lastSelector);
       const name = names.join("!");
       const subscript: Expression = argumentCounts.every((count) => count === 0)
         ? name === "@"
@@ -1143,7 +1139,7 @@ export const parse = (
             : fieldStart !== first || token.kind === "Identifier";
           const name = isIdentifierRequired ? expectIdentifier() : advance().text;
           openModules[openModules.length - 1].recordFields.push(name);
-          setRange(fieldLocation, fieldStart);
+          fieldLocation.setRange(fieldStart, cursor - 1);
           expect(isRecord ? "|->" : ":");
           const value = isRecord ? commit(parseExpression) : parseExpression();
           return { name, value, location: fieldLocation };
@@ -1286,6 +1282,8 @@ export const parse = (
       };
     }
     expect(">>");
+    // tlapm's tuple parser keeps only the location of the closing >>.
+    if (isTlapm) location.setRange(cursor - 1, cursor - 1);
     return { kind: "Tuple", elements, location };
   };
 
@@ -1756,12 +1754,6 @@ export const parse = (
     (token.kind === "Step" && isStepReference(token) && /^<\d/.test(token.text)) ||
     ((token.kind === "Operator" || token.kind === "Keyword") && TLAPM_ATOM_STARTS.has(token.text));
 
-  const getTlapmOperand = (expression: Expression, start: number): TlapmOperand => ({
-    start,
-    end: cursor - 1,
-    expression: ensureExpressionRange(expression, start),
-  });
-
   const getTlapmOperator = (
     start: number,
     fixity: TlapmOperator["fixity"],
@@ -1783,12 +1775,16 @@ export const parse = (
     token.kind === "Operator" && DEFINABLE_POSTFIX_OPERATORS.has(token.text) && isAt("(", 1)
       ? attempt(() =>
           withBracketLayout(() => {
+            const start = cursor;
             advance();
             advance();
             const operand = parseExpression();
-            const end = cursor - 1;
             expect(")");
-            return { end, expression: getPostfixApplication(token, operand) };
+            return withRange(
+              getPostfixApplication(token, operand),
+              start,
+              getTokenLocation(operand.location).endToken,
+            );
           }),
         )
       : undefined;
@@ -1826,25 +1822,18 @@ export const parse = (
             const left = parseExpression();
             expect(",");
             const right = parseExpression();
-            const end = cursor - 1;
             expect(")");
-            if (token.text === "\\X") {
-              const product = getInfixApplication(
-                token,
-                left,
-                right,
-                !parenthesizedRanges.has(left),
-                end,
-              );
-              setRange(product.location, start, end);
-              return product;
-            }
-            return {
-              kind: "Apply",
-              operator: token.text,
-              args: [left, right],
-              location: getLocation(token),
-            };
+            const end = getTokenLocation(right.location).endToken;
+            const expression: Expression =
+              token.text === "\\X"
+                ? getInfixApplication(token, left, right, !parenthesizedRanges.has(left), end)
+                : {
+                    kind: "Apply",
+                    operator: token.text,
+                    args: [left, right],
+                    location: getLocation(token),
+                  };
+            return withRange(expression, start, end);
           }),
         )
       : undefined;
@@ -1861,7 +1850,7 @@ export const parse = (
         if (!args) return undefined;
         return getTlapmOperator(start, "Postfix", TLAPM_SELECTION_PRECEDENCE, (operands) => ({
           kind: "FunctionApplication",
-          function: operands[0].expression,
+          function: operands[0],
           args,
           location,
         }));
@@ -1872,7 +1861,7 @@ export const parse = (
         const field = advance().text;
         return getTlapmOperator(start, "Postfix", TLAPM_SELECTION_PRECEDENCE, (operands) => ({
           kind: "FieldAccess",
-          record: operands[0].expression,
+          record: operands[0],
           field,
           location,
         }));
@@ -1883,14 +1872,13 @@ export const parse = (
           return undefined;
         }
         advance();
-        return getTlapmOperator(start, "Infix", infix, (operands) =>
+        return getTlapmOperator(start, "Infix", infix, (operands, end) =>
           getInfixApplication(
             token,
-            operands[0].expression,
-            operands[1].expression,
-            isChainExpression(operands[0].expression) &&
-              !parenthesizedRanges.has(operands[0].expression),
-            operands[1].end,
+            operands[0],
+            operands[1],
+            isChainExpression(operands[0]) && !parenthesizedRanges.has(operands[0]),
+            end,
           ),
         );
       }
@@ -1902,50 +1890,44 @@ export const parse = (
       }
       advance();
       return getTlapmOperator(start, "Postfix", POSTFIX_PRECEDENCE, (operands) =>
-        getPostfixApplication(token, operands[0].expression),
+        getPostfixApplication(token, operands[0]),
       );
     }
     if (isBullet(token)) {
       const junction = attempt(parseJunctionList);
-      return junction && getTlapmOperand(junction, start);
+      return junction && ensureExpressionRange(junction, start);
     }
     const nonfix = infix ? parseTlapmNonfixInfix(token) : undefined;
-    if (nonfix) return getTlapmOperand(nonfix, start);
+    if (nonfix) return nonfix;
     const nonfixPostfix = parseTlapmNonfixPostfix(token);
-    if (nonfixPostfix) {
-      setRange(nonfixPostfix.expression.location, start, nonfixPostfix.end);
-      return { start, end: nonfixPostfix.end, expression: nonfixPostfix.expression };
-    }
+    if (nonfixPostfix) return nonfixPostfix;
     const prefix = isOperator ? PREFIX_PRECEDENCE.get(token.text) : undefined;
     if (prefix) {
       const location = getLocation(token);
       advance();
       return getTlapmOperator(start, "Prefix", prefix, (operands) =>
-        getOperatorApplication(
-          token.text === "-" ? "-." : token.text,
-          operands[0].expression,
-          location,
-        ),
+        getOperatorApplication(token.text === "-" ? "-." : token.text, operands[0], location),
       );
     }
     if (!isTlapmAtomStart(token)) return undefined;
     const isTransparent = token.kind === "Operator" && OPENING_BRACKETS.has(token.text);
     const atom = isTransparent ? attempt(parsePrimary) : commit(parsePrimary);
-    return atom && getTlapmOperand(atom, start);
+    return atom && ensureExpressionRange(atom, start);
   };
 
   const isTlapmOperator = (item: TlapmItem | undefined): item is TlapmOperator =>
     item !== undefined && "fixity" in item;
 
-  const isTlapmOperand = (item: TlapmItem | undefined): item is TlapmOperand =>
+  const isTlapmOperand = (item: TlapmItem | undefined): item is Expression =>
     item !== undefined && !("fixity" in item);
 
-  const applyTlapmOperator = (operator: TlapmOperator, operands: TlapmOperand[]) => {
-    const start = Math.min(operator.start, operands[0].start);
-    const end = Math.max(operator.end, operands[operands.length - 1].end);
-    const expression = operator.apply(operands);
-    setRange(expression.location, start, end);
-    return { start, end, expression };
+  const applyTlapmOperator = (operator: TlapmOperator, operands: Expression[]) => {
+    const start = Math.min(operator.start, getTokenLocation(operands[0].location).startToken);
+    const end = Math.max(
+      operator.end,
+      getTokenLocation(operands[operands.length - 1].location).endToken,
+    );
+    return withRange(operator.apply(operands, end), start, end);
   };
 
   const reduceTlapmItems = (stack: TlapmItem[]) => {
@@ -2002,7 +1984,7 @@ export const parse = (
         while (stack.length > 1) reduceTlapmItems(stack);
         const result = stack[0];
         if (!isTlapmOperand(result)) throw createError("incomplete expression");
-        return result.expression;
+        return result;
       });
     });
 
@@ -2747,7 +2729,7 @@ export const parse = (
     const nested = nestSteps(items, index, level, levelSpan, true);
     if (!nested) return { proof: undefined, span: levelSpan, next: index, end: undefined };
     const location = getLocation(tokens[item.first]);
-    setRange(location, item.first, nested.end);
+    location.setRange(item.first, nested.end);
     return {
       proof: { kind: "Steps", level: nested.level, steps: nested.steps, location },
       span: nested.span,
@@ -2809,7 +2791,7 @@ export const parse = (
       : { proof: undefined, span: item.span, next: index + 1, end: undefined };
     const end = proof.end ?? item.end;
     const location = getLocation(item.token);
-    setRange(location, item.start, end);
+    location.setRange(item.start, end);
     const step: ProofStep = {
       name: getStepName(item.token),
       token: item.token.text,
@@ -2971,7 +2953,7 @@ export const parse = (
           const unitLocation = getLocation(advance());
           const declarations = parseDeclarations();
           module.constants.push(...declarations);
-          setRange(unitLocation, tokenIndex);
+          unitLocation.setRange(tokenIndex, cursor - 1);
           module.units.push({ kind: "Constants", declarations, location: unitLocation });
           continue;
         }
@@ -2987,14 +2969,14 @@ export const parse = (
             );
           });
           module.variables.push(...declarations);
-          setRange(unitLocation, tokenIndex);
+          unitLocation.setRange(tokenIndex, cursor - 1);
           module.units.push({ kind: "Variables", declarations, location: unitLocation });
           continue;
         }
         case "RECURSIVE": {
           const unitLocation = getLocation(advance());
           const declarations = declareRecursive();
-          setRange(unitLocation, tokenIndex);
+          unitLocation.setRange(tokenIndex, cursor - 1);
           module.units.push({ kind: "Recursive", declarations, location: unitLocation });
           continue;
         }
@@ -3020,7 +3002,7 @@ export const parse = (
       const suppression = isTlapm ? parseSuppression() : undefined;
       const token = peek();
       if (token.kind === "ModuleEnd") {
-        setRange(location, moduleStart, tokenIndex);
+        location.setRange(moduleStart, tokenIndex);
         module.recordFields = [...new Set(module.recordFields)].sort();
         openModules.pop();
         recursiveScopes.pop();
