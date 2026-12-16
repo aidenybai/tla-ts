@@ -312,6 +312,11 @@ const FEATURED_BUGS = [
   { slug: "nextjs-cookie-quoted", project: "Next.js", name: "next" },
   { slug: "nextjs-setcookie-roundtrip", project: "Next.js", name: "next" },
   { slug: "vite-css-import-fs-bypass", project: "Vite", name: "vite" },
+  { slug: "nextjs-cookie-attributes", project: "Next.js", name: "next" },
+  { slug: "nextjs-invocation-id", project: "Next.js", name: "next" },
+  { slug: "nextjs-revalidatetag-cache", project: "Next.js", name: "next" },
+  { slug: "vite-symlink-fs-escape", project: "Vite", name: "vite" },
+  { slug: "vite-preview-dotfiles", project: "Vite", name: "vite" },
 ];
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),
