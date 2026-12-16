@@ -102,7 +102,7 @@ scored as the two components the transcript shows.
 
 ## Severity of each finding
 
-Vectors are CVSS 3.1. Scores assume the default deployment (`next start` on Node, no CDN in front) and the attacker as an unauthenticated client.
+Vectors are CVSS 3.1. Scores assume the default deployment (`next start` on Node, no CDN in front) and a gate whose cookie value the client chooses, which is the lab's shape and the only one that reaches `PR:N`. Where the gated cookie is a signed session the attacker must hold, the same split is `PR:L`: `.../S:C/C:H/I:H/A:N` = **9.6** and `.../S:U/...` = **8.1**. All 20 live gated routes refused every forged cookie (`audit/repro/gate-live-reach.txt`), so the deployed instances sit in the `PR:L` range; `10.0` is the ceiling of the lab's reading, not the claim for the web.
 
 | Page                      | Vector                                | Base    | Why it stops there                                                                                                                                                                                                                                                                                                                                                 |
 | ------------------------- | ------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

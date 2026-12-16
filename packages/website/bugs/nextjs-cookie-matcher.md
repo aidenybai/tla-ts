@@ -105,6 +105,8 @@ The rows above carry two process ids because the tenant data is not in the Next 
 
 Scored as one authority, a duplicate cookie is `AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N` = **9.1**. Scored across the boundary the transcript shows — matcher in one process, data in another — the same bytes are `AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:N` = **10.0**. The evidence is identical; only the question changes.
 
+`10.0` is the ceiling of that reading, not what every deployment earns. It needs `PR:N`, which holds while the gated cookie is a value the client chooses, as both lab matchers are. Where the gate checks a signed session the attacker must already hold, `PR` is `L`: the same split is **9.6** across the boundary and **8.1** inside one authority, and a gate that only hides content rather than data drops to **5.8**.
+
 ## Where it lands in production
 
 `audit/repro/cookie-live-exposure.mjs` asks three questions of 24 live sites, all answerable from outside: is it Next, does a route answer `3xx` to a client with no session, and what shape is the cookie that gate reads.
