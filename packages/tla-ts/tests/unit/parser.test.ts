@@ -335,6 +335,15 @@ ASSUME Apply(Labeled!lab)
     },
   );
 
+  it.each(["! = 1", "!.a = 0, ! = 1", "!.[1] = 0"])(
+    "requires a field or index after every EXCEPT bang in %s",
+    (update) => {
+      expect(() =>
+        parseModule(`---- MODULE M ----\nA == [[a |-> 1] EXCEPT ${update}]\n====`),
+      ).toThrow(TlaSyntaxError);
+    },
+  );
+
   it("selects a field named with an underscore as SANY does", () => {
     const module = parseModule("---- MODULE M ----\nA(r) == [r EXCEPT !._ = r._]\n====");
     expect(module.definitions[0].body).toMatchObject({

@@ -8,6 +8,15 @@ const getTexts = (body: string) =>
   )[0].obligations.map((obligation) => obligation.text);
 
 describe("proof obligations match tlapm", () => {
+  it.each(["! = 1", "!.a = 0, ! = 1", "!.[1] = 0"])(
+    "requires a nonempty EXCEPT path in %s",
+    (update) => {
+      expect(() => getTexts(`A == [[a |-> 1] EXCEPT ${update}]\nTHEOREM TRUE OBVIOUS`)).toThrow(
+        'Could not parse "M.tla" successfully.',
+      );
+    },
+  );
+
   it("reads keyword fields in records, record sets, selections and updates", () => {
     expect(
       getTexts(`THEOREM [TRUE |-> 1, THEOREM |-> 2].THEOREM = 2 OBVIOUS

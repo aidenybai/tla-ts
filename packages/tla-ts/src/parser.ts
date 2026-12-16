@@ -1168,9 +1168,10 @@ export const parse = (
           const heirStarts = [cursor];
           expect("!");
           const components: (string | Expression[])[] = [];
-          while (isAt(".") || isAt("[")) {
+          do {
             heirStarts.push(cursor);
             if (accept(".")) {
+              // Deviation from tlapm: it discards the dot in !.[1] and accepts the update as ![1].
               if (!isFieldName(peek()))
                 throw createUnexpected(`Expected a field name but found ${describeToken(peek())}`);
               rejectAt("a record field selector");
@@ -1180,7 +1181,7 @@ export const parse = (
             expect("[");
             components.push(parseSeparated(() => parseExpression()));
             expect("]");
-          }
+          } while (isAt(".") || isAt("["));
           heirStarts.push(cursor, cursor + 1);
           expect("=");
           const value = parseExpression();
