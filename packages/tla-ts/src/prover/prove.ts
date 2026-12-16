@@ -379,8 +379,15 @@ const proveWithBackends = async (
     attempts,
   });
   const getPrior = (method: Method) => {
-    if (!run.isFingerprinted(obligation)) run.results.delete(fingerprint.key);
-    const prior = run.results.get(fingerprint.key)?.get(method.prover);
+    if (!run.isFingerprinted(obligation)) {
+      run.results.delete(fingerprint.key);
+      if (fingerprint.failureKey) run.results.delete(fingerprint.failureKey);
+    }
+    const prior =
+      run.results.get(fingerprint.key)?.get(method.prover) ??
+      (fingerprint.failureKey
+        ? run.results.get(fingerprint.failureKey)?.get(method.prover)
+        : undefined);
     if (
       prior?.kind === "stored" &&
       prior.isLegacy &&
@@ -400,10 +407,11 @@ const proveWithBackends = async (
     });
   const record = (attempt: ProofAttempt) => {
     attempts.push(attempt);
-    run.results.set(
-      fingerprint.key,
-      (run.results.get(fingerprint.key) ?? new Map()).set(attempt.method.prover, attempt),
-    );
+    const key =
+      fingerprint.failureKey && !isProvedAttempt(attempt)
+        ? fingerprint.failureKey
+        : fingerprint.key;
+    run.results.set(key, (run.results.get(key) ?? new Map()).set(attempt.method.prover, attempt));
   };
   const recordEncodingFailure = (method: Method, error: TlaProverError) => {
     record({ kind: "unencoded", method, reason: error.message });

@@ -3,6 +3,7 @@ import type { PrintedObligation } from "../../obligations";
 import {
   adjoin,
   getCitedDefinition,
+  isBuiltinApply,
   type Builtin,
   type Expr,
   type Scope,
@@ -147,6 +148,7 @@ const isMethodArgument = (argument: Expr) => argument.kind === "Num" || argument
 
 interface ProofFingerprint {
   key: string;
+  failureKey?: string;
   legacyResults: "all" | "failures" | "none";
 }
 
@@ -529,6 +531,43 @@ const computeFingerprint = (
 export const getIsabelleFingerprint = (sequent: Sequent) =>
   computeFingerprint(sequent, "Isabelle", "").key;
 
+const getEnabledWitness = (sequent: Sequent) => {
+  const active = sequent.active;
+  if (!isBuiltinApply(active, "ENABLED") || active.args.length !== 1) return undefined;
+  const action = active.args[0];
+  if (action.kind !== "Ix") return undefined;
+  const context = sequent.context;
+  const index = context.length - action.index;
+  const hyp = context[index];
+  if (hyp?.kind !== "Defn" || hyp.visibility !== "Hidden" || hyp.definition.kind !== "Operator")
+    return undefined;
+  const pending = [hyp.definition.body];
+  let witness: Extract<Expr, { kind: "Num" }> | undefined;
+  while (pending.length > 0) {
+    const item = pending.pop();
+    if (item?.kind !== "Apply" || item.operator.kind !== "Internal" || item.args.length !== 2)
+      return undefined;
+    if (item.operator.builtin === "Conj") {
+      pending.push(item.args[1], item.args[0]);
+      continue;
+    }
+    const left = item.args[0];
+    const right = item.args[1];
+    if (item.operator.builtin !== "Eq" || !isBuiltinApply(left, "Prime") || left.args.length !== 1)
+      return undefined;
+    const target = left.args[0];
+    if (target.kind !== "Ix" || context[index - target.index]?.kind !== "Flex") return undefined;
+    if (
+      right.kind !== "Num" ||
+      right.fraction !== "" ||
+      (witness && witness.integer !== right.integer)
+    )
+      return undefined;
+    witness = right;
+  }
+  return witness;
+};
+
 export const getFingerprint = (
   obligation: PrintedObligation,
   frontends?: ReadonlySet<string>,
@@ -538,5 +577,17 @@ export const getFingerprint = (
     for (const frontend of FRONTENDS) if (frontends.has(frontend)) prefix += `${frontend};`;
     if (frontends.has("enabledaxioms")) prefix += String(obligation.isEnabledAxiomsSound);
   }
-  return computeFingerprint(obligation.sequent, frontends, prefix);
+  const sequent = obligation.sequent;
+  const exact = computeFingerprint(sequent, frontends, prefix);
+  if (frontends?.size !== 2 || !frontends.has("expandenabled") || !frontends.has("autouse"))
+    return exact;
+  // Deviation from tlapm: a hidden action can share an ENABLED proof only when the same value witnesses every assignment.
+  const witness = getEnabledWitness(sequent);
+  if (!witness) return exact;
+  const shared = computeFingerprint(
+    { context: sequent.context, active: witness },
+    frontends,
+    `${prefix}witness;`,
+  );
+  return { ...shared, failureKey: exact.key };
 };

@@ -114,6 +114,29 @@ describe("tlapm reaches a tab while looking ahead", () => {
 });
 
 describe("tlapm proof reuse", () => {
+  it("reuses an ENABLED proof across independent assignments and rejects conflicting values", () => {
+    const directory = writeModule(
+      "Test",
+      `---- MODULE Test ----
+EXTENDS Naturals, TLAPS
+VARIABLES x, y, z
+A == x' = 1 /\\ y' = 1
+B == z' = 1
+C == x' = 1 /\\ x' = 2
+THEOREM ENABLED A BY ExpandENABLED, AutoUSE, Zenon
+THEOREM ENABLED B BY ExpandENABLED, AutoUSE, Zenon
+THEOREM ENABLED C BY ExpandENABLED, AutoUSE, Zenon
+====
+`,
+    );
+    const result = runTlapmIn(directory, [...PROVE, "--method", "zenon", "Test.tla"]);
+    const lines = getResultLines(result.stderr);
+    expect(lines.filter((line) => line === "@!!already:true")).toHaveLength(1);
+    expect(lines.filter((line) => line === "@!!status:proved")).toHaveLength(2);
+    expect(result.stderr).toContain("@!!status:failed\n@!!prover:zenon\n");
+    expect(result.stderr).toContain("PROVE  ENABLED C");
+  });
+
   it("shares expansion proofs for opaque state predicates at the same level", () => {
     const source =
       "---- MODULE Test ----\nEXTENDS TLAPS\nVARIABLE x\nA == x = 1\nTHEOREM ENABLED A => A BY ExpandENABLED, Zenon\n====\n";
