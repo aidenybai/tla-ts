@@ -387,23 +387,17 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
     location: Locus | undefined,
     obligations: Obligation[],
   ): Hyp[] => {
-    if (usable.defs.length === 0 && usable.facts.length === 0) return context;
-    const isDefs = usable.defs.length > 0;
-    const [fact, ...facts] = usable.facts;
-    const next = mutateOne(
-      context,
-      mode,
-      isDefs ? { defs: usable.defs, facts: [] } : { defs: [], facts: [fact] },
-      location,
-      obligations,
-    );
-    // Deviation from tlapm: HIDE adds no hypotheses, so shifting later facts can hide the wrong ones.
-    const rest = isDefs
-      ? usable.facts
-      : mode === "Hide"
-        ? facts
-        : facts.map((inner) => shiftExpr(1, inner));
-    return mutate(next, mode, { defs: [], facts: rest }, location, obligations);
+    let current =
+      usable.defs.length === 0
+        ? context
+        : mutateOne(context, mode, { defs: usable.defs, facts: [] }, location, obligations);
+    for (let index = 0; index < usable.facts.length; index++) {
+      const fact = usable.facts[index];
+      // Deviation from tlapm: HIDE adds no hypotheses, so shifting later facts can hide the wrong ones.
+      const facts = [mode === "Use" ? shiftExpr(index, fact) : fact];
+      current = mutateOne(current, mode, { defs: [], facts }, location, obligations);
+    }
+    return current;
   };
 
   const collect = (proof: Proof, obligations: Obligation[]) => {

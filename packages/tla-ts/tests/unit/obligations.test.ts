@@ -9,6 +9,14 @@ const getTexts = (body: string) =>
   )[0].obligations.map((obligation) => obligation.text);
 
 describe("proof obligations match tlapm", () => {
+  it("hides 12,000 facts without losing the following theorem", () => {
+    const facts = "TRUE, ".repeat(11_999);
+    expect(getTexts(`USE TRUE\nHIDE ${facts}TRUE\nTHEOREM TRUE OBVIOUS`)).toEqual([
+      "TRUE\n",
+      "TRUE\n",
+    ]);
+  });
+
   it("leaves facts outside a module HIDE visible", () => {
     const texts = getTexts(`A == TRUE
 B == FALSE
