@@ -1463,12 +1463,27 @@ export const createNativePorts = (program: Program): NativePorts => {
     "result",
     (isIncrement: Value, isPostfix: Value, reference: Result) => {
       if (reference === ABRUPT) return ABRUPT;
-      if (!(reference instanceof NRef)) {
+      if (typeof reference !== "object" || reference === null || !(reference instanceof NRef)) {
         return crossing(
           "UpdateValueThen",
           ["raw", "raw", "result"],
           [isIncrement, isPostfix, reference],
         );
+      }
+      const base = reference.base;
+      if (typeof base === "object" && base !== null && base instanceof NLocalBase && !base.constant) {
+        const currentHeap = registers.nativeHeap;
+        const frame = currentHeap.frame ?? currentHeap.getFrame();
+        const index = base.slot - 1;
+        if (index >= 0 && index < frame.length) {
+          const old = frame[index];
+          if (typeof old === "number") {
+            const updated = isIncrement === true ? old + 1 : old - 1;
+            frame[index] = updated;
+            currentHeap.frameTla = undefined;
+            return isPostfix === true ? old : updated;
+          }
+        }
       }
       const value = getValue(reference);
       if (value === ABRUPT) return ABRUPT;
@@ -2203,8 +2218,15 @@ export const createNativePorts = (program: Program): NativePorts => {
   const iteratorSymbol = getSymbol("SymIterator@ESRuntime");
   const speciesSymbol = getSymbol("SymSpecies@ESRuntime");
 
-  const iterate = (context: NativeValue, value: NativeValue): typeof ABRUPT =>
-    abrupt(new NCompletion("iterate", value, registers.constants.empty, context));
+  const iterate = (context: NativeValue, value: NativeValue): typeof ABRUPT => {
+    const currentHeap = registers.nativeHeap;
+    const completion = currentHeap.iterateCompletion;
+    completion.value = value;
+    completion.target = registers.constants.empty;
+    completion.ctx = context;
+    currentHeap.completion = completion;
+    return ABRUPT;
+  };
   define(
     "Iterate",
     ["state", "n", "n"],
@@ -2249,10 +2271,8 @@ export const createNativePorts = (program: Program): NativePorts => {
       value: NativeValue,
       result: Result,
     ): Slot => {
-      const completion =
-        result === ABRUPT
-          ? heap().completion
-          : new NCompletion("normal", result, registers.constants.empty);
+      if (result !== ABRUPT) return iterate(context, result === EMPTY ? value : result);
+      const completion = heap().completion;
       if (loopContinues(completion, getFieldOf(loop, FIELDS.labels))) {
         return iterate(context, completion.value === EMPTY ? value : completion.value);
       }

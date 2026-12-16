@@ -132,9 +132,9 @@ export class NDesc {
 
 export class NCompletion {
   readonly type: string;
-  readonly value: NativeValue;
-  readonly target: Value;
-  readonly ctx: NativeValue;
+  value: NativeValue;
+  target: Value;
+  ctx: NativeValue;
 
   constructor(type: string, value: NativeValue, target: Value, context: NativeValue = undefined) {
     this.type = type;
