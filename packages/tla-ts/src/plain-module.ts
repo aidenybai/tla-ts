@@ -635,11 +635,7 @@ export const checkPlainModule = (
           applied: isApplied ? applied : NO_APPLIED,
         };
   };
-  const mergePair = (
-    first: PlainData,
-    second: PlainData,
-    maxLevel: number,
-  ): PlainData => {
+  const mergePair = (first: PlainData, second: PlainData, maxLevel: number): PlainData => {
     if (first === EMPTY_DATA && second === EMPTY_DATA) return EMPTY_DATA;
     let params = 0;
     let allParams = 0;
@@ -741,11 +737,7 @@ export const checkPlainModule = (
         if (consequent === undefined) return undefined;
         const alternative = walk(expression.alternative, isInExcept);
         if (alternative === undefined) return undefined;
-        if (
-          condition === EMPTY_DATA &&
-          consequent === EMPTY_DATA &&
-          alternative === EMPTY_DATA
-        ) {
+        if (condition === EMPTY_DATA && consequent === EMPTY_DATA && alternative === EMPTY_DATA) {
           return EMPTY_DATA;
         }
         return mergePair(mergePair(condition, consequent, 3), alternative, 3);

@@ -1775,7 +1775,10 @@ const compileApply = (
               : operator === "!"
                 ? `const value = ${value}; if (value === ABRUPT) return ABRUPT; return typeof value === "boolean" ? !value : ${portId}("!", value);`
                 : `const value = ${value}; if (value === ABRUPT) return ABRUPT; return typeof value === "number" ? ${operator}value : ${portId}(${JSON.stringify(operator)}, value);`;
-          const compute = addFunction(unit, (functionName) => `function ${functionName}(L) { ${body} }`);
+          const compute = addFunction(
+            unit,
+            (functionName) => `function ${functionName}(L) { ${body} }`,
+          );
           return { rep: "result", js: `${compute}(L)` };
         }
       }
@@ -2181,19 +2184,7 @@ const HELPERS = {
   concatSequences,
 };
 
-const INLINE_BINARY_OPS = new Set([
-  "+",
-  "-",
-  "*",
-  "/",
-  "%",
-  "<<",
-  ">>",
-  ">>>",
-  "&",
-  "^",
-  "|",
-]);
+const INLINE_BINARY_OPS = new Set(["+", "-", "*", "/", "%", "<<", ">>", ">>>", "&", "^", "|"]);
 
 const INLINE_RELATIONAL_OPS = new Set(["<", ">", "<=", ">="]);
 

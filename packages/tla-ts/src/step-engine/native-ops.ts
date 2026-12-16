@@ -1471,7 +1471,12 @@ export const createNativePorts = (program: Program): NativePorts => {
         );
       }
       const base = reference.base;
-      if (typeof base === "object" && base !== null && base instanceof NLocalBase && !base.constant) {
+      if (
+        typeof base === "object" &&
+        base !== null &&
+        base instanceof NLocalBase &&
+        !base.constant
+      ) {
         const currentHeap = registers.nativeHeap;
         const frame = currentHeap.frame ?? currentHeap.getFrame();
         const index = base.slot - 1;

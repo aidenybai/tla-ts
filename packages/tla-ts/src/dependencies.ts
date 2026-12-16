@@ -205,12 +205,7 @@ const collectLocalFacts = (
     substitutes: ReadonlyMap<string, Substitute> | undefined,
   ) => {
     const kind = node.kind;
-    if (
-      kind === "Number" ||
-      kind === "String" ||
-      kind === "Decimal" ||
-      kind === "ExceptAt"
-    ) {
+    if (kind === "Number" || kind === "String" || kind === "Decimal" || kind === "ExceptAt") {
       if (hasVariables && hasSubstitutedName(node, environment.variableIndex)) {
         if (!isOperatorArgument) row[0] |= ABOVE_CONSTANT_BOUND;
         if (isLevelCounted) row[0] |= VARIABLE_LEVEL_FLAGS;

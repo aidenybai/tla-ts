@@ -1551,10 +1551,7 @@ const createNativeOperatorCode = (
         }
         return call(...nativeArgs);
       } catch (error) {
-        if (
-          error instanceof TlaAssertionError ||
-          (outer !== undefined && isStackOverflow(error))
-        ) {
+        if (error instanceof TlaAssertionError || (outer !== undefined && isStackOverflow(error))) {
           throw error;
         }
         const fallbackBindings: ArgumentBinding[] = [];
