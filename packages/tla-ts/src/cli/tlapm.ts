@@ -235,7 +235,9 @@ const getDirectoryPrefix = (directory: string) =>
   directory === "" || directory.endsWith("/") ? directory : `${directory}/`;
 
 const readSource = (path: string, file = path) =>
-  fileSystem.existsSync(path) ? { file, source: fileSystem.readFileSync(path, "utf8") } : undefined;
+  fileSystem.existsSync(path)
+    ? { file, path, source: fileSystem.readFileSync(path, "utf8") }
+    : undefined;
 
 const createModuleReader = (files: string[], parsed: ParsedArgs) => {
   const prefixes = [
@@ -259,7 +261,7 @@ const createModuleReader = (files: string[], parsed: ParsedArgs) => {
       if (found) return found;
     }
     const library = TLAPM_LIBRARY.get(path.slice(0, -4));
-    if (library !== undefined) return { file: path, source: library };
+    if (library !== undefined) return { file: path, path: undefined, source: library };
     for (const prefix of parents) {
       const found = readSource(prefix + path, path);
       if (found) return found;
@@ -608,7 +610,8 @@ export const runTlapm = async (args: string[]) => {
     return range;
   }, WHOLE_MODULE);
   const readModule = createModuleReader(files, parsed);
-  const moduleNames = new Set<string>();
+  const inputPaths = new Map<string, string>();
+  const sourceFiles = new Set<string>();
   const errorSettings: ObligationWarning[] = [];
   const readInputs = function* () {
     for (const file of files) {
@@ -619,6 +622,7 @@ export const runTlapm = async (args: string[]) => {
         errorSettings.push(getErrorSetting(undefined, `File "<unknown>"\n\n${message}`));
         throw new TlaProofError(message, { failure: "Module.Parser.parse_file" });
       }
+      if (input.path !== undefined) inputPaths.set(input.file, input.path);
       yield input;
     }
   };
@@ -626,8 +630,9 @@ export const runTlapm = async (args: string[]) => {
     getObligations(
       readInputs(),
       (name) => {
-        moduleNames.add(name);
-        return readModule(name);
+        const dependency = readModule(name);
+        if (dependency?.path !== undefined) sourceFiles.add(dependency.path);
+        return dependency;
       },
       {
         lines,
@@ -695,7 +700,7 @@ export const runTlapm = async (args: string[]) => {
     solver: parsed.get("--solver")?.[0] ?? process.env.TLAPM_SMT_SOLVER,
   };
   const statuses: number[] = [];
-  for (const [index, module] of modules.entries()) {
+  for (const module of modules) {
     const directory = `${cacheDirectory}/${module.name}.tlaps`;
     const fingerprintsPath = `${directory}/fingerprints`;
     const loadedPath = parsed.get("--usefp")?.[0] ?? fingerprintsPath;
@@ -731,12 +736,10 @@ export const runTlapm = async (args: string[]) => {
         ...checkStrictly(module, lines.start > 0 || lines.end < Infinity, parsed.has("--summary")),
       );
     if (!isProcessing) continue;
-    saveHistory(
-      fingerprintsPath,
-      [...moduleNames, ...modules.slice(0, index + 1).map((innerModule) => innerModule.name)].map(
-        (name) => `${name}.tla`,
-      ),
-    );
+    // Deviation from tlapm: Its history can copy an unrelated file with the same name from the working directory.
+    const inputPath = module.location && inputPaths.get(module.location.file);
+    if (inputPath !== undefined) sourceFiles.add(inputPath);
+    saveHistory(fingerprintsPath, sourceFiles);
     const proving = await proveModule(module, directory, fingerprintsPath, settings).then(
       (isFailed): Outcome<boolean> => ({ kind: "done", value: isFailed }),
       getAbortedOutcome,

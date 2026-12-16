@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
@@ -319,6 +327,32 @@ describe("tlapm shares its cache with tlapm", () => {
         : value,
     );
   };
+
+  it("archives the input and import used for the proof when their directory differs from the working directory", () => {
+    const directory = copyFixtures("tlapm-cli");
+    mkdirSync(join(directory, "sub"));
+    const input = "---- MODULE Test ----\nEXTENDS Dep\nTHEOREM Flag BY DEF Flag\n====\n";
+    const dependency = "---- MODULE Dep ----\nFlag == TRUE\n====\n";
+    writeFileSync(join(directory, "sub/Test.tla"), input);
+    writeFileSync(join(directory, "sub/Dep.tla"), dependency);
+    writeFileSync(
+      join(directory, "Test.tla"),
+      "---- MODULE Test ----\nTHEOREM FALSE OBVIOUS\n====\n",
+    );
+    const result = runTlapmIn(directory, [
+      "--threads",
+      "1",
+      "--nofp",
+      "--method",
+      "zenon",
+      "sub/Test",
+    ]);
+    expect(result.status).toBe(0);
+    const history = join(directory, ".tlacache/Test.tlaps/fingerprints.history");
+    const snapshot = join(history, readdirSync(history)[0]);
+    expect(readFileSync(join(snapshot, "Test.tla"), "utf8")).toBe(input);
+    expect(readFileSync(join(snapshot, "Dep.tla"), "utf8")).toBe(dependency);
+  });
 
   it("writes the theory and the fingerprints tlapm writes", () => {
     const directory = copyFixtures("tlapm-cli");

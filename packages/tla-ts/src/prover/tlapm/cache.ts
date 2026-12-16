@@ -193,7 +193,7 @@ const encodeTable = (table: FingerprintTable) => {
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
-export const saveHistory = (path: string, sources: string[]) => {
+export const saveHistory = (path: string, sources: Set<string>) => {
   const now = new Date();
   const history = `${path}.history`;
   const directory = join(
