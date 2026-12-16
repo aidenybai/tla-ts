@@ -113,6 +113,25 @@ describe("tlapm reaches a tab while looking ahead", () => {
   });
 });
 
+describe("tlapm proof reuse", () => {
+  it("rechecks a theorem when it uses a different LET definition", () => {
+    const directory = writeModule(
+      "Test",
+      "---- MODULE Test ----\nTHEOREM LET A == TRUE B == FALSE IN A OBVIOUS\n====\n",
+    );
+    const args = [...PROVE, "--method", "zenon", "Test.tla"];
+    const first = runTlapmIn(directory, args);
+    expect(first.stderr).toContain("@!!status:proved\n");
+    writeFileSync(
+      join(directory, "Test.tla"),
+      "---- MODULE Test ----\nTHEOREM LET A == TRUE B == FALSE IN B OBVIOUS\n====\n",
+    );
+    const second = runTlapmIn(directory, args);
+    expect(second.stderr).toContain("@!!status:failed\n");
+    expect(second.stderr).toContain("@!!already:false\n");
+  });
+});
+
 describe("tlapm resolves imported modules", () => {
   it.each([
     ["I!C[0] = FALSE", "failed"],
