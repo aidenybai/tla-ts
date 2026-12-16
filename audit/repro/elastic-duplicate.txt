@@ -1,0 +1,4 @@
+$ curl -sI https://www.elastic.co/ | grep -i set-cookie
+set-cookie: euid=<value>; Expires=Tuesday, 19 January 2038 01:00:00 GMT; Path=/; Secure; Domain=.elastic.co;
+set-cookie: euid=<value>; Expires=Tuesday, 19 January 2038 01:00:00 GMT; Path=/; Secure; Domain=.elastic.co;
+set-cookie: ai_search=<value>; Path=/; Secure; SameSite=Lax; Max-Age=604800
