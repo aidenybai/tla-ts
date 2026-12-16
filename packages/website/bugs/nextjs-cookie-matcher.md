@@ -142,6 +142,17 @@ The browser puts the `/api` copy first even though it was created second — len
 
 None of this shows up in an anonymous scan, which is why the bug survives: `audit/repro/gate-live-reach.mjs` tries every cookie a site sets, plus ten common names, on every `3xx` route and prints `no logged-out gate accepted a cookie`; `audit/repro/cookie-live-echo.mjs` sets a sentinel value and looks for it in the HTML and finds no echo on any of 20 sites. Logged-out content is prebuilt and every gate checks a signed session, so proving the split on a live site needs two sessions rather than two requests. The lab has two.
 
+The other half is not in the framework. `has` decides whether the Proxy runs, so a request that fails the condition gets no Proxy at all — and any header the Proxy would have overwritten keeps the client's value. `audit/repro/anonymous-escalation.sh` sends no cookie and no duplicate, only `x-tenant: victim`, and still writes into that tenant:
+
+```console
+$ ./audit/repro/anonymous-escalation.sh 3210
+-- no cookie, one header: the client names the tenant
+   GET  /api/orders   x-tenant: victim               -> {"service":"ops-service","pid":1365969,"tenant":"victim","list":[],"appPid":1366440}
+   POST /api/orders   x-tenant: victim               -> {"service":"ops-service","pid":1365969,"tenant":"victim","list":["anonymous-row"],"appPid":1366440}
+```
+
+So a condition-gated Proxy is not a gate: it is an identity stamp that is off for every request that misses the condition. Put the gate in `source` and let the Proxy run for every request on the path, or stamp the identity unconditionally and have the route reject what it dislikes.
+
 ## The model
 
 Two copies of one cookie name, one parsed first and one parsed last. The request is served when the page sees `"1"`, and the invariant says that must only happen after the gate saw `"1"` too.
