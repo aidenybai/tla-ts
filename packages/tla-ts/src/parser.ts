@@ -597,7 +597,8 @@ export const parse = (
       table,
     );
 
-  const tokenRanges = Array.from<TokenRange | undefined>({ length: tokens.length });
+  const tokenRanges: (TokenRange | undefined)[] = [];
+  tokenRanges.length = tokens.length;
 
   const getRange = (startIndex: number, endIndex = cursor - 1) => {
     const cached = startIndex === endIndex ? tokenRanges[startIndex] : undefined;
