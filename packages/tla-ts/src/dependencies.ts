@@ -1,6 +1,7 @@
 import {
   forEachChild,
   forEachDefinitionExpression,
+  getChildren,
   getDefinitionExpressions,
   getReferencedName,
   isLocallyResolved,
@@ -398,25 +399,60 @@ export const isWideString = (text: string) => WIDE_CHARACTER.test(text);
 
 export const isDeserializer = (name: string) => DESERIALIZERS.has(name);
 
-const isWideExpression = (expression: Expression, checked: Set<Expression>): boolean => {
-  const visit = (node: Expression): boolean => {
-    if (node.kind === "Selection") {
-      if (checked.has(node.expression)) return false;
-      checked.add(node.expression);
+interface PendingChildren {
+  children: readonly Expression[];
+  next: number;
+  parent: PendingChildren | undefined;
+}
+
+type ResolveName = (name: string) => string;
+
+const isWideExpression = (
+  root: Expression,
+  checked: Set<Expression>,
+  resolveName: ResolveName | undefined,
+) => {
+  let expression = root;
+  let pending: PendingChildren | undefined;
+  for (;;) {
+    if (expression.kind === "String") {
+      if (isWideString(expression.value)) return true;
+    } else if (expression.kind === "Identifier") {
+      if (resolveName && isDeserializer(resolveName(expression.name))) return true;
+    } else if (expression.kind === "Selection") {
+      const selected = expression.expression;
+      if (!checked.has(selected)) {
+        checked.add(selected);
+        expression = selected;
+        continue;
+      }
+    } else {
+      if (
+        expression.kind === "Apply" &&
+        isDeserializer(resolveName ? resolveName(expression.operator) : expression.operator)
+      )
+        return true;
+      const children = getChildren(expression);
+      if (children.length > 0) {
+        if (children.length > 1) pending = { children, next: 1, parent: pending };
+        expression = children[0];
+        continue;
+      }
     }
-    return (
-      (node.kind === "String" && isWideString(node.value)) ||
-      (node.kind === "Apply" && isDeserializer(node.operator)) ||
-      someChild(node, visit)
-    );
-  };
-  return visit(expression);
+    if (pending === undefined) return false;
+    expression = pending.children[pending.next++];
+    if (pending.next === pending.children.length) pending = pending.parent;
+  }
 };
 
-export const isWideDefinition = (definition: Definition, checked: Set<Expression>) =>
-  isWideExpression(definition.body, checked) ||
+export const isWideDefinition = (
+  definition: Definition,
+  checked: Set<Expression>,
+  resolveName?: ResolveName,
+) =>
+  isWideExpression(definition.body, checked, resolveName) ||
   (definition.kind === "Function" &&
-    definition.bounds.some((bound) => isWideExpression(bound.set, checked)));
+    definition.bounds.some((bound) => isWideExpression(bound.set, checked, resolveName)));
 
 const OVERRIDDEN_EDGE = 1;
 const LEVEL_EDGE = 2;

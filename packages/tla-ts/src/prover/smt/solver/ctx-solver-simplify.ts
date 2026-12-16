@@ -6,7 +6,7 @@ import { RefVector } from "./ref-vector";
 import { Rewriter } from "./rewriter";
 import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { SmtKernel } from "./smt-kernel";
-import type { KernelParams } from "./solver";
+import type { KernelParams } from "./smt-setup";
 
 const FRESH_SYMBOL = 0xbeef101;
 

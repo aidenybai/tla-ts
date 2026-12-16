@@ -9,11 +9,13 @@ import {
   type Expr,
   type ExprCore,
   type Hyp,
+  type Locus,
   type Sequent,
 } from "./expression";
 
 export type Substitution =
   | { kind: "Shift"; amount: number }
+  | { kind: "Local"; count: number; args: Expr[]; location: Locus | undefined }
   | { kind: "Cons"; expression: Expr; rest: Substitution }
   | { kind: "Compose"; outer: Substitution; inner: Substitution }
   | { kind: "Bump"; amount: number; rest: Substitution };
@@ -61,6 +63,16 @@ const applyIndexAt = (
     switch (current.kind) {
       case "Shift":
         return makeShiftedIx(idx + current.amount + outerShift, from);
+      case "Local": {
+        const args = current.args;
+        const parameter = idx - current.count;
+        if (idx < 1 || parameter > args.length) return makeShiftedIx(idx + outerShift, from);
+        if (parameter > 0) return placeAt({ kind: "Ix", index: parameter + outerShift }, from);
+        if (args.length === 0) return placeAt({ kind: "Ix", index: idx + outerShift }, from);
+        const operator = placeAt({ kind: "Ix", index: idx + args.length }, current);
+        const applied = placeAt({ kind: "Apply", operator, args }, from);
+        return outerShift === 0 ? applied : shiftAt(outerShift, 0, applied);
+      }
       case "Cons":
         if (idx === 1) {
           const expr = stripProps(current.expression);

@@ -1,4 +1,4 @@
-import type { Bound, Expression } from "../ast";
+import { hasSameSetAsPrevious, type Bound, type Expression } from "../ast";
 import { TlaSyntaxError } from "../errors";
 import { createLevelFields } from "./builtins";
 import {
@@ -135,11 +135,10 @@ const checkRecursion = (generation: ModuleGeneration, node: ExprNode) => {
 };
 
 const getBoundGroups = (bounds: Bound[]) =>
-  bounds.reduce<Bound[][]>((groups, bound) => {
+  bounds.reduce<Bound[][]>((groups, bound, index) => {
     const last = groups[groups.length - 1];
     const isSameGroup =
-      last !== undefined &&
-      last[0].set === bound.set &&
+      hasSameSetAsPrevious(bounds, index) &&
       bound.pattern.kind === "Name" &&
       last[0].pattern.kind === "Name";
     if (isSameGroup) last.push(bound);

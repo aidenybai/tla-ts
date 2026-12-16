@@ -442,11 +442,17 @@ const getRanges = (tokens: TokenList) => {
   return ranges;
 };
 
+const getDistinctTexts = (unit: TokenList): ModuleTexts => ({
+  parsed: [...new Set(getTokenTexts(unit))],
+  strings: [...new Set(getStrings(unit))],
+});
+
+export const getUnitTexts = (tokens: Token[]): ModuleTexts => getDistinctTexts(listTokens(tokens));
+
 export const getModuleTexts = (tokens: Token[]): ModuleTexts => {
   const list = listTokens(tokens);
   const range = getModuleRange(list, getRanges(list));
-  const unit = list.slice(range.start, range.end);
-  return { parsed: [...new Set(getTokenTexts(unit))], strings: [...new Set(getStrings(unit))] };
+  return getDistinctTexts(list.slice(range.start, range.end));
 };
 
 const STORED_TEXTS = new Map(

@@ -28,6 +28,25 @@ describe("prove with workers matches one thread", () => {
     expect(reported).toEqual(sequential.obligations.map((obligation) => obligation.id));
   });
 
+  it("reports queued proofs in order when workers take on more work", async () => {
+    const source = [
+      "---- MODULE Facts ----",
+      "EXTENDS TLAPS",
+      ...Array.from({ length: 12 }, (_value, index) => `THEOREM "${index}" = "${index}" BY Zenon`),
+      "====",
+    ].join("\n");
+    const reported: number[] = [];
+    const result = await tlaTs.prove({
+      source,
+      workers: 2,
+      onObligation: (obligation) => reported.push(obligation.id),
+    });
+    expect(result.obligations.filter((obligation) => obligation.status === "proved")).toHaveLength(
+      12,
+    );
+    expect(reported).toEqual(Array.from({ length: 24 }, (_value, index) => index + 1));
+  });
+
   it("stops when its signal aborts", async () => {
     const controller = new AbortController();
     const proving = tlaTs.prove({

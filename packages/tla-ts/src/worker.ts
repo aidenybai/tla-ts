@@ -21,18 +21,16 @@ export interface Port<Message> {
   start?: () => void;
 }
 
-export interface WorkerHandle {
+interface WorkerHandle {
   postMessage(message: unknown, transfer?: readonly unknown[]): void;
   terminate(): void;
 }
 
-interface WebWorker<Message> {
-  postMessage(message: unknown, transfer?: readonly unknown[]): void;
+interface WebWorker<Message> extends WorkerHandle {
   addEventListener: {
     (type: "message", listener: (event: PortEvent<Message>) => void): void;
     (type: "error", listener: (error: unknown) => void): void;
   };
-  terminate(): void;
 }
 
 declare const Worker: new <Message>(url: URL, options: { type: "module" }) => WebWorker<Message>;
@@ -56,32 +54,44 @@ export const isWorkerSupported = () =>
   typeof Worker === "function" ||
   (typeof process !== "undefined" && process.versions?.node !== undefined);
 
-export const spawnWorker = async <Message>(
+export const spawnWorkers = async <Message>(
   url: URL,
-  onMessage: (message: Message) => void,
+  listeners: ((message: Message) => void)[],
   onError: (error: unknown) => void,
-): Promise<WorkerHandle> => {
-  if (typeof Worker === "function") {
-    const worker = new Worker<Message>(url, { type: "module" });
-    worker.addEventListener("message", (event) => onMessage(event.data));
-    worker.addEventListener("error", onError);
-    return worker;
+): Promise<WorkerHandle[]> => {
+  const workers: WorkerHandle[] = [];
+  try {
+    if (typeof Worker === "function") {
+      for (const onMessage of listeners) {
+        const worker = new Worker<Message>(url, { type: "module" });
+        workers.push(worker);
+        worker.addEventListener("message", (event) => onMessage(event.data));
+        worker.addEventListener("error", onError);
+      }
+      return workers;
+    }
+    const threads: typeof import("node:worker_threads") = await import(
+      /* @vite-ignore */ /* webpackIgnore: true */ WORKER_THREADS_MODULE
+    );
+    const v8: typeof import("node:v8") = await import(
+      /* @vite-ignore */ /* webpackIgnore: true */ V8_MODULE
+    );
+    for (const onMessage of listeners) {
+      const worker = new threads.Worker(url, {
+        resourceLimits: {
+          stackSizeMb: CHECK_STACK_MB,
+          maxOldGenerationSizeMb: Math.floor(v8.getHeapStatistics().heap_size_limit / 2 ** 20),
+        },
+      });
+      workers.push(worker);
+      worker.on("message", onMessage);
+      worker.on("error", onError);
+    }
+    return workers;
+  } catch (error) {
+    for (const worker of workers) worker.terminate();
+    throw error;
   }
-  const threads: typeof import("node:worker_threads") = await import(
-    /* @vite-ignore */ /* webpackIgnore: true */ WORKER_THREADS_MODULE
-  );
-  const v8: typeof import("node:v8") = await import(
-    /* @vite-ignore */ /* webpackIgnore: true */ V8_MODULE
-  );
-  const worker = new threads.Worker(url, {
-    resourceLimits: {
-      stackSizeMb: CHECK_STACK_MB,
-      maxOldGenerationSizeMb: Math.floor(v8.getHeapStatistics().heap_size_limit / 2 ** 20),
-    },
-  });
-  worker.on("message", onMessage);
-  worker.on("error", onError);
-  return worker;
 };
 
 export const getParentPort = async <Message>(): Promise<Port<Message>> => {
