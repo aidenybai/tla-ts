@@ -346,15 +346,15 @@ export const adjoinAll = (scope: Scope | undefined, hyps: Hyp[]) =>
 
 export const getScopeHyps = (scope: Scope | undefined): Hyp[] => {
   const hyps: Hyp[] = [];
-  for (let current = scope; current; current = current.rest) hyps.push(current.hyp);
-  return hyps.reverse();
+  hyps.length = scope?.size ?? 0;
+  for (let current = scope; current; current = current.rest) hyps[current.size - 1] = current.hyp;
+  return hyps;
 };
 
 export const findNamed = (scope: Scope | undefined, name: string) => {
-  let depth = 0;
+  const size = scope?.size ?? 0;
   for (let current = scope; current; current = current.rest) {
-    if (getHypName(current.hyp) === name) return { depth, hyp: current.hyp };
-    depth++;
+    if (getHypName(current.hyp) === name) return { depth: size - current.size, hyp: current.hyp };
   }
   return undefined;
 };
