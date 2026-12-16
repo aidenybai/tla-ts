@@ -1981,7 +1981,7 @@ const compareFunctionLikeTlc = (
   }
   return compareTlcFunctions(
     { ...functionValue, low: getIntervalLow(left, functionValue.domain) },
-    left,
+    functionValue,
     right,
     isEquality,
   );

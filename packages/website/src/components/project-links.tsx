@@ -48,6 +48,13 @@ export const BugsLink = (props: BugsLinkProps) => (
   </a>
 );
 
+export const AllBugsLink = () => (
+  <a href={BUGS_ROUTE} className={ARROW_LINK_CLASS_NAME}>
+    View all bugs
+    <IconArrowRightShort aria-hidden className="size-3.5" />
+  </a>
+);
+
 export const DocsLink = () => (
   <a href="/docs" className={ARROW_LINK_CLASS_NAME}>
     Read the docs

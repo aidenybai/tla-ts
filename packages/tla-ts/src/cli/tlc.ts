@@ -15,6 +15,7 @@ import {
   TlaStackLimitError,
   TlaStackOverflowError,
   TlaSyntaxError,
+  TlaTypeScriptError,
   createStackOverflowError,
   getErrorCode,
   getUnexpectedException,
@@ -737,9 +738,15 @@ const checkSpec = async (
       setFlagsFromString("--turbo-filter=-*");
       // V8's Sparkplug repays its cost on workers, which each warm up their own copy of the generated functions.
       if (args.workers > 1) setFlagsFromString("--sparkplug");
-      const result = await check({ ...options, onLongSearch: optimizeEverywhere }).finally(
-        optimizeEverywhere,
-      );
+      const callGraph =
+        compiled?.serviceVariables &&
+        (await import("../typescript/spec/linearize")).createCallGraph(compiled.serviceVariables);
+      const checked = await check({
+        ...options,
+        stateGraph: callGraph?.stateGraph,
+        onLongSearch: optimizeEverywhere,
+      }).finally(optimizeEverywhere);
+      const result = callGraph?.getResult(checked) ?? checked;
       if (compiled !== undefined && result.failure?.message === STACK_OVERFLOW_MESSAGE) {
         throw new TlaStackLimitError(CHECK_STACK_MB, result.depth);
       }
@@ -945,6 +952,14 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
               isTypeScript
                 ? `Checking ${basename(path)}`
                 : `Checking ${basename(path)} with ${basename(path, ".tla")}.cfg`,
+            );
+          }
+          if (
+            isService(path) &&
+            (parsed.mode !== "model-check" || parsed.dfidDepth !== undefined)
+          ) {
+            throw new TlaTypeScriptError(
+              "tla-ts can't check a service's calls in simulation or depth-first search: it compares them with the whole state graph",
             );
           }
           const checkFile = async (isLowerable: boolean): Promise<number> => {

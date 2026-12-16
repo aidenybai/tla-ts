@@ -364,7 +364,7 @@ export const hasBranches = (
   return getChildren(expression).some((child) => hasBranches(child, environment, visited));
 };
 
-export const hasLateBranches = (expression: Expression, environment: Environment) => {
+export const isEnabledUnlikeSteps = (expression: Expression, environment: Environment) => {
   const isValue = (operand: Expression) =>
     (operand.kind === "Apply" &&
       operand.operator === "=" &&
@@ -439,8 +439,63 @@ export const hasLateBranches = (expression: Expression, environment: Environment
     const innerLocals = getLocals(inner, locals);
     return getParts(inner).some((part) => isBranching(part, innerLocals, seen));
   };
+  const assigned = new Set<number>();
+  const addAssigned = (
+    inner: Expression,
+    locals: Map<string, Definition>,
+    seen: Set<Definition>,
+  ): void => {
+    const isAssignment = inner.kind === "Apply" && isAssignmentOperator(inner.operator);
+    const index = isAssignment ? getAssignableIndex(inner.args[0], environment, false) : undefined;
+    if (index !== undefined) {
+      assigned.add(index);
+      return;
+    }
+    const isUnresolvedAssignment = isAssignment && isPossiblyAssignable(inner.args[0], false);
+    if (isUnresolvedAssignment) {
+      for (const variableIndex of environment.variableIndex.values()) assigned.add(variableIndex);
+    }
+    const called = getCalled(inner, locals);
+    if (called && !seen.has(called)) {
+      seen.add(called);
+      addAssigned(called.body, getCalledLocals(inner, locals), seen);
+    }
+    const innerLocals = getLocals(inner, locals);
+    for (const part of inner.kind === "And" ? inner.operands : getParts(inner)) {
+      addAssigned(part, innerLocals, seen);
+    }
+  };
+  addAssigned(expression, new Map(), new Set());
+  const getAssignedUnchanged = (unchanged: Expression, isEnabled: boolean) =>
+    getUnchangedVariables(unchanged, environment, isEnabled)?.filter((variable) =>
+      assigned.has(variable.index),
+    ) ?? [];
+  // TLC's Tool#enabledUnchanged warns about the first changed variable in its own order, which can differ from the step's.
+  const isWarningUnlike = (unchanged: Expression) => {
+    const enabledOrder = getAssignedUnchanged(unchanged, true);
+    return getAssignedUnchanged(unchanged, false).some(
+      (variable, position) => variable.expression !== enabledOrder[position]?.expression,
+    );
+  };
   const visited = new Set<Definition>();
-  const isLate = (inner: Expression, locals: Map<string, Definition>): boolean => {
+  const isUnlike = (inner: Expression, locals: Map<string, Definition>): boolean => {
+    const unchanged =
+      inner.kind === "Unchanged"
+        ? inner.expression
+        : inner.kind === "BoxAction"
+          ? inner.subscript
+          : undefined;
+    // TLC's Tool#enabledUnchanged checks a tuple's elements in its own order, so ENABLED can fail on one the step never reaches.
+    if (unchanged && getUnchangedVariables(unchanged, environment) === undefined) return true;
+    if (unchanged && isWarningUnlike(unchanged)) return true;
+    if (
+      inner.kind === "And" &&
+      inner.operands.some(
+        (operand) => operand.kind === "Unchanged" && isWarningUnlike(operand.expression),
+      )
+    ) {
+      return true;
+    }
     if (
       inner.kind === "And" &&
       inner.operands
@@ -452,12 +507,12 @@ export const hasLateBranches = (expression: Expression, environment: Environment
     const called = getCalled(inner, locals);
     if (called && !visited.has(called)) {
       visited.add(called);
-      if (isLate(called.body, getCalledLocals(inner, locals))) return true;
+      if (isUnlike(called.body, getCalledLocals(inner, locals))) return true;
     }
     const innerLocals = getLocals(inner, locals);
-    return getParts(inner).some((part) => isLate(part, innerLocals));
+    return getParts(inner).some((part) => isUnlike(part, innerLocals));
   };
-  return isLate(expression, new Map());
+  return isUnlike(expression, new Map());
 };
 
 const isStateOnlyExpression = (

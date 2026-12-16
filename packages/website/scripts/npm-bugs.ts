@@ -5,7 +5,9 @@ import extraRepositories from "../../conformance/npm-extra-repositories.json";
 import corpus from "../../conformance/npm-repositories.json";
 import { NPM_STUDIES } from "../../conformance/npm-studies";
 import { NPM_FUZZ_STUDIES } from "../../conformance/fuzz-studies";
+import packages from "./npm-packages.json";
 import popularity from "./popularity.json";
+import { PROJECT_NAMES } from "./project-names";
 import { FIXED_PACKAGES, FIXED_SLUGS } from "./fixed-bugs";
 import { TlaConfigError } from "../../tla-ts/src/errors";
 
@@ -94,19 +96,30 @@ ${study.patch}\`\`\`
 `;
 };
 
+const PACKAGES: Record<string, string | undefined> = packages;
+
+const capitalize = (text: string) => {
+  const word = /^[a-z]+(?=[ ,])/.exec(text)?.[0];
+  return word === undefined || text.includes(`\`${word}\``) || text.includes(`${word}(`)
+    ? text
+    : `${word[0].toUpperCase()}${text.slice(1)}`;
+};
+
 const getStudyBody = (study: (typeof studies)[number], revision: string, commit: string) => {
   const source = `${revision}/${study.file}#L${study.line}`;
   if ("failure" in study) return getPerformanceBody(study, source, commit, study.failure.trace);
   const entry = study.entry ?? study.file;
-  const release = `https://www.npmjs.com/package/${study.name}/v/${study.version}`;
+  const packageName = PACKAGES[study.name] ?? study.name;
+  const release = `https://www.npmjs.com/package/${packageName}/v/${study.version}`;
+  const reproduction = `Running [${packageName}@${study.version}](${release}) in Node gave the same result.`;
   return `
 ## The bug
 
-${study.example} Running [${study.name}@${study.version}](${release}) in Node gave the same result.
+${study.example.includes("\n") && !study.example.includes("\`\`\`") ? `\`\`\`text\n${study.example}\n\`\`\`\n\n${reproduction}` : `${capitalize(study.example)} ${reproduction}`}
 
 ## The model
 
-${study.property}${study.bundle ? ` The check uses a ${study.bundle === "node" ? "Node" : "browser"} bundle of [${entry}](${revision}/${entry}).` : ""}
+${capitalize(study.property)}${study.bundle ? ` The check uses a ${study.bundle === "node" ? "Node" : "browser"} bundle of [${entry}](${revision}/${entry}).` : ""}
 ${
   study.record
     ? `
@@ -137,7 +150,7 @@ After the fix, the same model checks ${study.states === 1 ? "one distinct state"
 
 ## The fix
 
-${study.cause}
+${capitalize(study.cause)}
 
 \`\`\`diff
 ${study.patch}\`\`\`
@@ -152,11 +165,11 @@ export const NPM_BUGS = new Map(
     return [
       study.slug ?? study.name,
       {
-        project: study.project,
+        project: PROJECT_NAMES.get(study.project) ?? study.project,
         file: study.file,
         isFixed: FIXED_PACKAGES.has(study.name) || FIXED_SLUGS.has(study.slug ?? study.name),
-        title: study.title,
-        summary: study.summary,
+        title: capitalize(study.title),
+        summary: capitalize(study.summary),
         ...getPopularity(study),
         proof: "failure" in study ? study.failure.source : undefined,
         body: getStudyBody(study, revision, pin.commit),

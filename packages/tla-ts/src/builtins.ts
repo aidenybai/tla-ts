@@ -13,6 +13,7 @@ import {
   isFingerprintedSince,
   isOverriddenSet,
   isSetValue,
+  markSortedSet,
   MAXIMUM_INTEGER,
   MINIMUM_INTEGER,
   setTrace,
@@ -71,6 +72,7 @@ export const toEnumeratedSet = (value: Value, name: string, expected: string, re
   if (!isSetValue(value) || isOverriddenSet(value)) {
     throw createWrongValueError(name, expected, reported);
   }
+  markSortedSet(value);
   return toChargedFiniteSet(value);
 };
 
