@@ -50,6 +50,9 @@ ArgRefs(kind, a, r) ==
     [] kind = ${kind("class")} -> ModelStop("a suspended class definition")
     [] kind = ${kind("result")} -> MaybeRef(a.c.value, r)
     [] kind = ${kind("binding")} -> ReferenceRefs(a.c.value, r)
+    [] kind = ${kind("index")} -> <<>>
+    [] kind = ${kind("list")} -> ValueRefs(a.c.value, r)
+    [] kind = ${kind("callee")} -> MaybeRef(a.c.value.f, r) \o MaybeRef(a.c.value.this, r)
     [] OTHER -> <<>>
 FrameArgKinds ==
   [${[...FRAME_ARGS].map((entry) => `${entry[0]} |-> <<${entry[1].map(kind).join(", ")}>>`).join(", ")}]
@@ -307,6 +310,10 @@ RenameArg(kind, a, number, r) ==
          [i \in DOMAIN a |-> [a[i] EXCEPT !.value = RenameMaybe(@, number, r), !.method = RenameMaybe(@, number, r)]]
     [] kind = ${kind("result")} -> [a EXCEPT !.s = Empty, !.c.value = RenameMaybe(@, number, r)]
     [] kind = ${kind("binding")} -> [a EXCEPT !.s = Empty, !.c.value = RenameReference(@, number, r)]
+    [] kind = ${kind("index")} -> [a EXCEPT !.s = Empty]
+    [] kind = ${kind("list")} -> [a EXCEPT !.s = Empty, !.c.value = RenameValues(@, number, r)]
+    [] kind = ${kind("callee")} ->
+         [a EXCEPT !.s = Empty, !.c.value.f = RenameMaybe(@, number, r), !.c.value.this = RenameMaybe(@, number, r)]
     [] OTHER -> a
 \* The entries that a Map or Set iterator has passed and the canonical form drops, of the collection
 \* in r.objs that it iterates.

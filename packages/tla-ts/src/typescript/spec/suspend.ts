@@ -32,33 +32,38 @@ interface Capture {
   kind: FrameArg;
 }
 
-const getBoundKind = (definition: Definition, scope: readonly Capture[]): FrameArg => {
-  const record =
-    definition.kind === "Operator" &&
-    definition.params.length === 0 &&
-    definition.body.kind === "FieldAccess" &&
-    definition.body.field === "it"
-      ? definition.body.record
-      : undefined;
+const RESULT_KINDS = new Map<string, FrameArg>([
+  ["StatementResult", "result"],
+  ["IdentifierValue", "result"],
+  ["MemberValue", "result"],
+  ["ArrayCreate", "result"],
+  ["OrdinaryObjectCreate", "result"],
+  ["ToStr", "result"],
+  ["ResolveBinding", "binding"],
+  ["SpreadIntoArray", "index"],
+  ["IteratorToList", "list"],
+  ["CalleeThen", "callee"],
+]);
+
+const RESULT_CAPTURES = new Set(RESULT_KINDS.values());
+
+const getResultKind = (value: Expression, scope: readonly Capture[]): FrameArg => {
+  const record = value.kind === "FieldAccess" && value.field === "it" ? value.record : undefined;
   if (
     record?.kind === "Identifier" &&
     scope.some((local) => local.name === record.name && local.kind === "loop")
   ) {
     return "iterator";
   }
-  if (
-    definition.kind !== "Operator" ||
-    definition.params.length > 0 ||
-    definition.body.kind !== "Apply"
-  ) {
-    return "state";
-  }
-  return definition.body.operator === "StatementResult"
-    ? "result"
-    : definition.body.operator === "ResolveBinding"
-      ? "binding"
-      : "state";
+  return value.kind === "Apply"
+    ? (RESULT_KINDS.get(value.operator.replace(/(?:[0-9a-z]{8}_)?\d+$/, "")) ?? "state")
+    : "state";
 };
+
+const getBoundKind = (definition: Definition, scope: readonly Capture[]): FrameArg =>
+  definition.kind === "Operator" && definition.params.length === 0
+    ? getResultKind(definition.body, scope)
+    : "state";
 
 const STRICT_KINDS = new Set<Expression["kind"]>([
   "Apply",
@@ -396,7 +401,7 @@ export const suspendDefinitions = (
     const captures = scope
       .filter((local) => local.name !== name && read.has(local.name))
       .map((local) =>
-        (local.kind === "result" || local.kind === "binding") && !isReadAsResult(rest, local.name)
+        RESULT_CAPTURES.has(local.kind) && !isReadAsResult(rest, local.name)
           ? ({ name: local.name, kind: "state" } satisfies Capture)
           : local,
       );
@@ -411,7 +416,7 @@ export const suspendDefinitions = (
         arity: 0,
         location: LOCATION,
       })),
-      body: transform(rest, [...captures, { name, kind: "state" }]),
+      body: transform(rest, [...captures, { name, kind: getResultKind(value, scope) }]),
       isLocal: false,
       isRecursive: false,
       location: LOCATION,

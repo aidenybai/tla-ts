@@ -14,7 +14,7 @@ import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { check } from "../../src";
-import { FRAME_ARG_KINDS } from "../../src/js-tla-frames";
+import { FRAME_ARG_KINDS, type FrameArg } from "../../src/js-tla-frames";
 import { IO_MODEL } from "../../src/typescript/spec/io";
 import { exploreInNode } from "./compile-worker";
 import { runStepsInNode } from "./node-steps";
@@ -919,6 +919,111 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
         4,
       ]);
     });
+  });
+
+  describe("keeps a generator suspended at a yield among the operands it evaluated first", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-held-operands-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (statement: string, limit = 3) => `
+      const append = (list: number[], item: number) => [...list, item];
+      const appendLast = (...parts: (number[] | number)[]) => [...(parts[0] as number[]), parts[1] as number];
+      const merge = (pair: { list: number[]; item: number }) => [...pair.list, pair.item];
+      let seen: number[] = [];
+      function* run(): Generator<number, never, number> {
+        while (true) ${statement};
+      }
+      let iterator: Generator<number, never, number> | undefined;
+      export const start = () => {
+        if (iterator !== undefined) return;
+        iterator = run();
+        iterator.next(0);
+      };
+      export const send = (value: 1 | 2) => {
+        if (iterator !== undefined && seen.length < 3) iterator.next(value);
+      };
+      export const isSmall = () => seen.length <= ${limit};
+    `;
+    const statements = {
+      spread: "seen = [...seen, yield seen.length]",
+      argument: "seen = append(seen, yield seen.length)",
+      method: "seen = [...seen].concat(yield seen.length)",
+      spreadArgument: "seen = appendLast(...[[...seen]], yield seen.length)",
+      object: "seen = merge({ list: seen, item: yield seen.length })",
+      template: "seen = [...seen, Number(`${seen.length}${yield seen.length}`)]",
+    };
+    const getArm = (kind: FrameArg, body: string) =>
+      `[] kind = ${FRAME_ARG_KINDS.indexOf(kind)} -> ${body}`;
+
+    it.each(Object.entries(statements))(
+      "agrees with Node where the yield is in %s",
+      async (name, statement) => {
+        const path = join(directory, `${name}.ts`);
+        writeFileSync(path, getSource(statement));
+        expect(runStepsInNode(path, ["start", "send", "send", "send", "send"])).toEqual(
+          Array.from({ length: 6 }, () => ({ isSmall: true })),
+        );
+        expectCounts(await checkModel(getSource(statement), "spec.ts", "compared")).toEqual([
+          "deadlock",
+          16,
+          16,
+        ]);
+      },
+    );
+
+    it("rejects another result", async () => {
+      expectCounts(
+        await checkModel(getSource(statements.spread, 2), "spec.ts", "compared"),
+      ).toEqual(["invariant-violation", 9, 9]);
+    });
+
+    it.each([
+      [
+        "list",
+        getArm("list", "PlainValueRefs(a.c.value, r)"),
+        getArm("list", "<<>>"),
+        statements.spreadArgument,
+      ],
+      [
+        "callee",
+        getArm("callee", "PlainMaybeRef(a.c.value.f, r) \\o PlainMaybeRef(a.c.value.this, r)"),
+        getArm("callee", "PlainMaybeRef(a.c.value.f, r)"),
+        statements.method,
+      ],
+    ] as const)(
+      "fails where the walk skips the objects of a %s capture",
+      async (_kind, walk, skipped, statement) => {
+        const result = await checkModel(getSource(statement), "spec.ts", "compared", [
+          walk,
+          skipped,
+        ]);
+        expect(result.message).toContain("which is not in the domain of the function");
+      },
+    );
+
+    it.each([
+      ["index", getArm("index", "[a EXCEPT !.s = Empty]"), getArm("index", "a"), statements.spread],
+      [
+        "list",
+        "!.c.value = PlainRenameValues(@, number, r)]",
+        "!.c.value = @]",
+        statements.spreadArgument,
+      ],
+      [
+        "callee",
+        "!.c.value.this = PlainRenameMaybe(@, number, r)]",
+        "!.c.value.this = @]",
+        statements.method,
+      ],
+    ] as const)(
+      "fails where the rename skips a %s capture",
+      async (_kind, rename, skipped, statement) => {
+        const result = await checkModel(getSource(statement), "spec.ts", "compared", [
+          rename,
+          skipped,
+        ]);
+        expect(result.message).toContain("the native canonical form differs");
+      },
+    );
   });
 
   describe("keeps a generator paused in a loop after a declaration", () => {

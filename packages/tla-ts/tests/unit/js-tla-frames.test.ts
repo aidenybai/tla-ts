@@ -97,7 +97,40 @@ describe("the types of a compiled call's captures", () => {
     expect(getCaptureKinds("q1.s", resolved)).toEqual(["state"]);
   });
 
-  it("keeps a state where the result is a callee's, whose value is a record of a function and its this", () => {
-    expect(getCaptureKinds("Val(q1).f", "CalleeThen(Member1(s, ctx))")).toEqual(["state"]);
+  it.each([
+    ["IdentifierValue(s, ctx.lex, Units1, TRUE, <<>>)", "result"],
+    ["MemberValue1(s, ctx, Units2)", "result"],
+    ["MemberValuej9onqh0h_3(s, ctx, Units2)", "result"],
+    ['ArrayCreate(s, 0, Intrinsic(s, "ArrayPrototype"))', "result"],
+    ['OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))', "result"],
+    ["ToStr(s, Undefined)", "result"],
+    ["SpreadIntoArray(s, Undefined, Undefined, 0)", "index"],
+    ["IteratorToList(s, Undefined, <<>>)", "list"],
+    ["CalleeThen(Member1(s, ctx))", "callee"],
+  ])("types the result of %s that the resumed code reads only through Val as %s", (bound, kind) => {
+    expect(getCaptureKinds("Val(q1)", bound)).toEqual([kind]);
+    expect(getCaptureKinds("q1.s", bound)).toEqual(["state"]);
+  });
+
+  it("keeps a state where the result is another call's, whose value it can't tell", () => {
+    expect(getCaptureKinds("Val(q1)", "Member1(s, ctx)")).toEqual(["state"]);
+  });
+
+  it("types the value that a call waits on by the expression it waits on", () => {
+    const codeArgs = suspendDefinitions(
+      [
+        {
+          name: "Statements1",
+          arity: 2,
+          text: "Statements1(s, ctx) ==\n  LET q1 == StatementResult(AwaitThen(ctx, Ok(s, 1)), Empty)\n  IN  StatementResult(AwaitThen(ctx, Ok(q1.s, 2)), Val(q1))",
+        },
+      ],
+      new Set(),
+      [],
+      new Map(),
+    ).codeArgs;
+    expect(codeArgs).toBe(
+      `ProgramCodeArgs == <<<<${FRAME_ARG_KINDS.indexOf("context")}>>, <<${FRAME_ARG_KINDS.indexOf("result")}>>, <<>>>>`,
+    );
   });
 });
