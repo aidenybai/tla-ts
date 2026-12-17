@@ -2021,9 +2021,7 @@ export const toSetEnumLikeTlc = (value: Value) => toArgumentSet(value, getCharge
 
 const getSetElementsLikeTlc = (left: SetValue | MixedSetValue, right: Value) => {
   const other = isEnumeratedSet(right) ? right : toSetEnumLikeTlc(right);
-  markSortedSet(left);
-  markSortedSet(other);
-  return { elements: toFiniteSet(left).elements, otherElements: toFiniteSet(other).elements };
+  return { elements: getSortedFiniteElements(left), otherElements: getSortedFiniteElements(other) };
 };
 
 const compareSetLikeTlc = (left: ObjectValue, right: Value, isEquality: boolean): number => {
