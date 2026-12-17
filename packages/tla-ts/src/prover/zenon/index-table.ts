@@ -236,8 +236,8 @@ export const createIndex = (exprs: Expressions) => {
   const eqRightPool: Expr[][] = [];
   const neqLeftPool: Expr[][] = [];
   const neqRightPool: Expr[][] = [];
-  const stringEqualities: [Expr, string][] = [];
-  const reversedStringEqualities: [Expr, string][] = [];
+  const stringEqualities: [Expr, Expr][] = [];
+  const reversedStringEqualities: [Expr, Expr][] = [];
   const definitions: (Definition | undefined)[] = [];
   let hasDefinitions = false;
   let lemmaPresent = EMPTY_UINT8;
@@ -305,14 +305,14 @@ export const createIndex = (exprs: Expressions) => {
           right.args.length === 1 &&
           right.args[0].kind === "var"
         ) {
-          stringEqualities.unshift([left, right.args[0].symbol]);
+          stringEqualities.push([left, right]);
         } else if (
           left.kind === "app" &&
           left.symbolId === stringSymbolId &&
           left.args.length === 1 &&
           left.args[0].kind === "var"
         ) {
-          reversedStringEqualities.unshift([right, left.args[0].symbol]);
+          reversedStringEqualities.push([right, left]);
         }
       }
       pushIndexed(positive, formula.symbolId, formula);
@@ -335,10 +335,12 @@ export const createIndex = (exprs: Expressions) => {
     }
     formulaCount++;
     if (formulaCount > topFormulaCount) topFormulaCount = formulaCount;
-    const lemmaId = id < formulaLemmaIds.length ? formulaLemmaIds[id] : -1;
-    if (lemmaId !== -1) {
-      lemmaPresent[lemmaId] = 1;
-      if (lemmaProofs[lemmaId].length > 0) newLemmaIds.push(lemmaId);
+    if (lemmaCount > 0) {
+      const lemmaId = id < formulaLemmaIds.length ? formulaLemmaIds[id] : -1;
+      if (lemmaId !== -1) {
+        lemmaPresent[lemmaId] = 1;
+        if (lemmaProofs[lemmaId].length > 0) newLemmaIds.push(lemmaId);
+      }
     }
   };
 
@@ -413,14 +415,14 @@ export const createIndex = (exprs: Expressions) => {
             right.args.length === 1 &&
             right.args[0].kind === "var"
           ) {
-            stringEqualities.shift();
+            stringEqualities.pop();
           } else if (
             left.kind === "app" &&
             left.symbolId === stringSymbolId &&
             left.args.length === 1 &&
             left.args[0].kind === "var"
           ) {
-            reversedStringEqualities.shift();
+            reversedStringEqualities.pop();
           }
         }
       }
@@ -453,8 +455,10 @@ export const createIndex = (exprs: Expressions) => {
         }
       }
     }
-    const lemmaId = id < formulaLemmaIds.length ? formulaLemmaIds[id] : -1;
-    if (lemmaId !== -1) lemmaPresent[lemmaId] = 0;
+    if (lemmaCount > 0) {
+      const lemmaId = id < formulaLemmaIds.length ? formulaLemmaIds[id] : -1;
+      if (lemmaId !== -1) lemmaPresent[lemmaId] = 0;
+    }
   };
 
   const addTrans = (formula: RelationExpr) => {
@@ -676,6 +680,7 @@ export const createIndex = (exprs: Expressions) => {
     getAllNegTransRightById,
     addLemma,
     searchLemma,
+    hasPendingLemma: () => newLemmaIds.length > 0 || suspects.length > 0,
     addDefinition: (definition: Definition) => {
       definitions[exprs.getSymbolId(definition.symbol)] = definition;
       hasDefinitions = true;

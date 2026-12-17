@@ -4251,6 +4251,30 @@ export const createNativePorts = (program: Program): NativePorts => {
     const id = getNumber(environment);
     return new NCtx(id, id, registers.constants.noPrivateEnvironment, null, null);
   });
+  define("ScriptContext", ["state"], "n", () => {
+    const id = getNumber(heap().getField(FIELDS.globalEnv));
+    return new NCtx(id, id, registers.constants.noPrivateEnvironment, null, null);
+  });
+  let hasInitializedActionHelpers = false;
+  let hasActionHelpers = true;
+  const checkHasActionHelpers = () => {
+    if (!hasInitializedActionHelpers) {
+      hasInitializedActionHelpers = true;
+      const renderedComponents = getTlaDefinition(program, "RenderedComponents@ProgramCode");
+      const renderedHooks = getTlaDefinition(program, "RenderedHooks@ProgramCode");
+      hasActionHelpers = !(
+        renderedComponents?.kind === "Operator" &&
+        renderedComponents.params.length === 0 &&
+        renderedComponents.body.kind === "SetEnumeration" &&
+        renderedComponents.body.elements.length === 0 &&
+        renderedHooks?.kind === "Operator" &&
+        renderedHooks.params.length === 0 &&
+        renderedHooks.body.kind === "SetEnumeration" &&
+        renderedHooks.body.elements.length === 0
+      );
+    }
+    return hasActionHelpers;
+  };
   define("CreateArrayFromList", ["state", "n"], "result", (_state: unknown, values: NativeValue) =>
     createArrayFromList(toList(values)),
   );
@@ -4292,7 +4316,9 @@ export const createNativePorts = (program: Program): NativePorts => {
         throw new TlaStepEngineFallback("a model call of module.exports");
       }
       const func = readModelBinding(text);
-      const helper = callTla(program, "ActionHelper@ProgramCode", [name]);
+      const helper = checkHasActionHelpers()
+        ? callTla(program, "ActionHelper@ProgramCode", [name])
+        : registers.constants.emptyTuple;
       const isPlainCall = getList(helper).length === 0;
       const target =
         func === ABRUPT || isPlainCall ? func : readModelBinding(unitsToString(helper));
