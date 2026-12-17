@@ -5,6 +5,7 @@ import { compilations } from "virtual:compilations";
 import { examples } from "virtual:site-data";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { getHighlightColors } from "@/lib/highlight-colors";
 import { vec } from "@/lib/sandbox-figure";
 import type { Token } from "@/lib/site-data";
 import {
@@ -149,7 +150,14 @@ const SCAN_EACH_MS = 230;
 const TYPED_MS = 10_150;
 const TYPED_EACH_MS = 270;
 const NUDGE_MS = 1000;
+const ARROW_MS = 550;
+const ARROW_BEND_PX = 96;
 const MAZE = examples[0];
+const REGIONS = [
+  { name: "move", typescript: "export const move", tla: "move(" },
+  { name: "heartIsSafe", typescript: "export const heartIsSafe", tla: "heartIsSafe ==" },
+];
+const REGION_COLORS = getHighlightColors(REGIONS.map((region) => region.name));
 const TYPESCRIPT_LINES = MAZE.typescript.lines
   .slice(MAZE.typescript.code.split("\n").findIndex((line) => line.startsWith("export const move")))
   .flatMap((line) => breakBefore(line, "return;", "    "));
@@ -171,43 +179,58 @@ interface CodePanelProps {
 }
 
 const CodePanel = (props: CodePanelProps) => (
-  <div className={cn("absolute w-[550px] font-mono text-[#d6e9ff]", props.className)}>
+  <div className={cn("absolute w-[550px] font-sans text-[#d6e9ff]", props.className)}>
     <div className="absolute inset-0 translate-x-[7px] -translate-y-[6px] rounded-xl border border-[#8fc4ff]/35" />
-    <div className="relative overflow-hidden rounded-xl border border-[#8fc4ff]/40 bg-[#04070c]/85 p-6 shadow-[0_0_60px_rgb(80_150_255/0.18)]">
+    <div className="relative rounded-xl border border-[#8fc4ff]/40 bg-[#04070c]/85 p-6 shadow-[0_0_60px_rgb(80_150_255/0.18)]">
       <span className="absolute -top-px -left-px size-5 rounded-tl-xl border-t-2 border-l-2 border-[#8fc4ff]" />
       <span className="absolute -top-px -right-px size-5 rounded-tr-xl border-t-2 border-r-2 border-[#8fc4ff]" />
       <span className="absolute -bottom-px -left-px size-5 rounded-bl-xl border-b-2 border-l-2 border-[#8fc4ff]" />
       <span className="absolute -right-px -bottom-px size-5 rounded-br-xl border-r-2 border-b-2 border-[#8fc4ff]" />
-      <div className="[text-shadow:1px_0_rgb(255_40_90/0.45),-1px_0_rgb(0_210_255/0.45)]">
-        <p className="mb-4 flex items-center justify-between border-b border-[#8fc4ff]/25 pb-3 text-lg tracking-widest text-white uppercase">
-          <span className="flex items-center gap-3">
-            {props.mark}
-            {props.name}
-          </span>
-        </p>
-        {props.lines.map((line, index) => (
+      <p className="mb-4 flex items-center gap-3 border-b border-[#8fc4ff]/25 pb-3 text-xl font-medium text-white">
+        {props.mark}
+        {props.name}
+      </p>
+      {props.lines.map((line, index) => {
+        const text = line.map((token) => token.content).join("");
+        const region = REGIONS.find((candidate) => text.startsWith(candidate[props.side]));
+        const marked = line.findIndex((token) => region && token.content.includes(region.name));
+        return (
           <span
-            key={`${index} ${line.map((token) => token.content).join("")}`}
+            key={`${index} ${text}`}
             data-side={props.side}
             data-line={index}
-            className="-mx-2 block min-h-8 rounded-sm px-2 text-[17px] leading-8 whitespace-pre"
+            className="-mx-2 block min-h-8 rounded-sm px-2 font-mono text-[17px] leading-8 whitespace-pre"
           >
-            {line.map((token, order) => (
-              <span
-                key={`${order} ${token.content}`}
-                style={{ color: token.style["--token-dark"] }}
-              >
-                {token.content}
-              </span>
-            ))}
+            {line.map((token, order) => {
+              const style = { color: token.style["--token-dark"] };
+              if (!region || order !== marked)
+                return (
+                  <span key={`${order} ${token.content}`} style={style}>
+                    {token.content}
+                  </span>
+                );
+              const at = token.content.indexOf(region.name);
+              const tint = `color-mix(in srgb, ${REGION_COLORS[region.name]} 22%, transparent)`;
+              return (
+                <span key={`${order} ${token.content}`} style={style}>
+                  {token.content.slice(0, at)}
+                  <span
+                    data-region={region.name}
+                    style={{
+                      backgroundColor: tint,
+                      boxShadow: `2px 0 0 ${tint}, -2px 0 0 ${tint}`,
+                    }}
+                    className="rounded-xs"
+                  >
+                    {region.name}
+                  </span>
+                  {token.content.slice(at + region.name.length)}
+                </span>
+              );
+            })}
           </span>
-        ))}
-      </div>
-      <div className="absolute inset-0 bg-[repeating-linear-gradient(to_bottom,transparent_0_2px,rgb(0_0_0/0.4)_2px_4px)]" />
-      <div
-        data-band
-        className="absolute inset-x-0 -top-16 h-16 bg-linear-to-b from-transparent via-white/10 to-transparent"
-      />
+        );
+      })}
     </div>
   </div>
 );
@@ -485,14 +508,39 @@ export const ExplainerZoom = () => {
           line.style.clipPath = `inset(0 ${(1 - typed) * 100}% 0 0)`;
         }
       }
-      for (const band of panels.querySelectorAll<HTMLElement>("[data-band]"))
-        band.style.translate = `0 ${(time / 7) % 520}px`;
-      const mazeLeft = scene.projectSquare(firstColumn, firstRow, { x: -0.6, y: 3 });
-      const mazeRight = scene.projectSquare(firstColumn, firstRow, { x: 6.6, y: 3 });
-      for (const tether of panels.querySelectorAll("line")) {
-        const maze = tether.dataset.tether === "typescript" ? mazeLeft : mazeRight;
-        tether.setAttribute("x2", String(maze.x * STAGE.width));
-        tether.setAttribute("y2", String(maze.y * STAGE.height));
+      const origin = panels.getBoundingClientRect();
+      const toStage = STAGE.width / origin.width;
+      for (const arrow of panels.querySelectorAll<SVGGElement>("[data-arrow]")) {
+        const source = panels.querySelector(
+          `[data-side="typescript"] [data-region="${arrow.dataset.arrow}"]`,
+        );
+        const output = panels.querySelector(
+          `[data-side="tla"] [data-region="${arrow.dataset.arrow}"]`,
+        );
+        const line = output?.closest<HTMLElement>("[data-line]");
+        const paths = arrow.querySelectorAll("path");
+        if (!source || !output || !line) continue;
+        const sourceBox = source.getBoundingClientRect();
+        const sourceEnd = source.closest("[data-line]")?.lastElementChild?.getBoundingClientRect();
+        const outputBox = output.getBoundingClientRect();
+        const fromX = ((sourceEnd ?? sourceBox).right - origin.left) * toStage + 8;
+        const fromY = (sourceBox.top + sourceBox.height / 2 - origin.top) * toStage;
+        const toX = (outputBox.left - origin.left) * toStage - 10;
+        const toY = (outputBox.top + outputBox.height / 2 - origin.top) * toStage;
+        const bendX = Math.max(fromX, toX - ARROW_BEND_PX);
+        const drawn = getClamped(
+          0,
+          ARROW_MS,
+          time - TYPED_MS - Number(line.dataset.line) * TYPED_EACH_MS + ARROW_MS,
+        );
+        paths[0].setAttribute(
+          "d",
+          `M ${fromX} ${fromY} H ${bendX} C ${(bendX + toX) / 2} ${fromY}, ${(bendX + toX) / 2} ${toY}, ${toX} ${toY}`,
+        );
+        paths[0].setAttribute("stroke-dashoffset", String(1 - drawn));
+        paths[0].setAttribute("opacity", String(Math.min(1, drawn * 20)));
+        paths[1].setAttribute("transform", `translate(${toX} ${toY})`);
+        paths[1].setAttribute("opacity", String(getClamped(0.9, 1, drawn)));
       }
       const dial = getCompass(eye, target);
       for (const [index, polygon] of [...compass.querySelectorAll("polygon")].entries()) {
@@ -567,38 +615,6 @@ export const ExplainerZoom = () => {
             aria-label="One maze among thousands that TLA-ts checks. The ones that pass drop away and the ones with a bug gather."
             className="absolute inset-0 size-full contrast-[1.15] saturate-[1.3]"
           />
-          <div ref={panelsRef} className="pointer-events-none absolute inset-0 opacity-0">
-            <svg aria-hidden className="absolute inset-0 size-full text-[#8fc4ff]">
-              <line
-                data-tether="typescript"
-                x1="650"
-                y1="430"
-                stroke="currentColor"
-                strokeWidth="1.5"
-              />
-              <line data-tether="tla" x1="1240" y1="430" stroke="currentColor" strokeWidth="1.5" />
-            </svg>
-            <CodePanel
-              side="typescript"
-              name={MAZE.fileName}
-              mark={<TypeScriptMark className="size-7 text-sm [text-shadow:none]" />}
-              lines={TYPESCRIPT_LINES}
-              className="top-[250px] left-[100px]"
-            />
-            <CodePanel
-              side="tla"
-              name={MAZE.fileName.replace(/\.ts$/, ".tla")}
-              mark={
-                <img
-                  alt=""
-                  src={`${import.meta.env.BASE_URL}tla-plus-logo.jpg`}
-                  className="h-7 rounded-sm"
-                />
-              }
-              lines={tlaLines}
-              className="top-[250px] left-[1240px]"
-            />
-          </div>
           <div
             ref={leaderRef}
             className="pointer-events-none absolute top-0 left-0 font-sans text-3xl text-[#d6e9ff] opacity-0"
@@ -650,6 +666,42 @@ export const ExplainerZoom = () => {
           />
         </div>
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse,transparent_28%,#0003_70%,#0009)]" />
+        <div ref={panelsRef} className="pointer-events-none absolute inset-0 opacity-0">
+          <CodePanel
+            side="typescript"
+            name={MAZE.fileName}
+            mark={<TypeScriptMark className="size-7 text-sm" />}
+            lines={TYPESCRIPT_LINES}
+            className="top-[250px] left-[60px]"
+          />
+          <CodePanel
+            side="tla"
+            name={MAZE.fileName.replace(/\.ts$/, ".tla")}
+            mark={
+              <img
+                alt=""
+                src={`${import.meta.env.BASE_URL}tla-plus-logo.jpg`}
+                className="h-7 rounded-sm"
+              />
+            }
+            lines={tlaLines}
+            className="top-[250px] left-[1310px]"
+          />
+          <svg
+            aria-hidden
+            fill="none"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="absolute inset-0 size-full"
+          >
+            {REGIONS.map((region) => (
+              <g key={region.name} data-arrow={region.name} stroke={REGION_COLORS[region.name]}>
+                <path pathLength={1} strokeDasharray={1} strokeWidth="2.5" />
+                <path d="M -9 -5.5 L 0 0 L -9 5.5" strokeWidth="2.25" />
+              </g>
+            ))}
+          </svg>
+        </div>
         <svg
           aria-hidden
           className="pointer-events-none absolute inset-0 size-full opacity-[0.14] mix-blend-overlay"
