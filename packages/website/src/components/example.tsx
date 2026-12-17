@@ -27,7 +27,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { useRun, type RunState } from "@/hooks/use-run";
 import { useSearchPath } from "@/hooks/use-search-path";
 import { placeStart, useStartScrub } from "@/hooks/use-start-scrub";
-import { AgentSession } from "./agent-session";
+import { MazeFixSession } from "./agent-session";
 import { Maze, type MazeCall } from "./maze";
 import { DIRECTIONS, getNextSquare, MAZE_HEART, type Square } from "./maze-scene";
 import { Code, type ModelView } from "./code";
@@ -708,27 +708,7 @@ const ExampleTour = () => {
       },
       {
         note: "My coding agent fixes the bug and checks it again.",
-        panel: (
-          <AgentSession.Root title="Claude Code" directory="~/maze">
-            <AgentSession.Prompt>fix the bug TLA-ts found</AgentSession.Prompt>
-            <AgentSession.Tool name="Bash" input="npx tla maze.ts" />
-            <AgentSession.Result>Invariant heartIsSafe is violated.</AgentSession.Result>
-            <AgentSession.Tool name="Update" input="maze.ts" />
-            <AgentSession.Result>Updated maze.ts with 1 addition and 1 removal</AgentSession.Result>
-            <AgentSession.Change
-              line={3}
-              removed={'".......", "..#.#..", "..#o#..",'}
-              added={'".......", "..###..", "..#o#..",'}
-            />
-            <AgentSession.Tool name="Bash" input="npx tla maze.ts" />
-            <AgentSession.Result>
-              Model checking completed. No error has been found.
-            </AgentSession.Result>
-            <AgentSession.Reply>
-              I closed the gap in the wall. The heart is safe in every state.
-            </AgentSession.Reply>
-          </AgentSession.Root>
-        ),
+        panel: <MazeFixSession />,
         startsAt: 25.4,
         place: "center",
         isZoomed: false,

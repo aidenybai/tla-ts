@@ -117,11 +117,22 @@ const AgentSessionReply = (props: LineProps) => (
   </p>
 );
 
-export const AgentSession = {
-  Root: AgentSessionRoot,
-  Prompt: AgentSessionPrompt,
-  Tool: AgentSessionTool,
-  Result: AgentSessionResult,
-  Change: AgentSessionChange,
-  Reply: AgentSessionReply,
-};
+export const MazeFixSession = () => (
+  <AgentSessionRoot title="Claude Code" directory="~/maze">
+    <AgentSessionPrompt>fix the bug TLA-ts found</AgentSessionPrompt>
+    <AgentSessionTool name="Bash" input="npx tla maze.ts" />
+    <AgentSessionResult>Invariant heartIsSafe is violated.</AgentSessionResult>
+    <AgentSessionTool name="Update" input="maze.ts" />
+    <AgentSessionResult>Updated maze.ts with 1 addition and 1 removal</AgentSessionResult>
+    <AgentSessionChange
+      line={3}
+      removed={'".......", "..#.#..", "..#o#..",'}
+      added={'".......", "..###..", "..#o#..",'}
+    />
+    <AgentSessionTool name="Bash" input="npx tla maze.ts" />
+    <AgentSessionResult>Model checking completed. No error has been found.</AgentSessionResult>
+    <AgentSessionReply>
+      I closed the gap in the wall. The heart is safe in every state.
+    </AgentSessionReply>
+  </AgentSessionRoot>
+);
