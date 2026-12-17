@@ -1,5 +1,6 @@
 import { cubicBezier } from "motion";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ToggleGroup } from "@/components/ui/toggle-group";
 import { vec } from "@/lib/sandbox-figure";
 import {
   ease,
@@ -14,7 +15,7 @@ import {
 import { Logo } from "./logo";
 import { createMazeScene, type PlainBoard } from "./maze-scene";
 
-const LOOP_MS = 22_000;
+const LOOP_MS = 20_000;
 const PULL_MS = [1400, 7600];
 const DROP_MS = [7700, 9300];
 const DROP_EACH_MS = 600;
@@ -23,8 +24,8 @@ const FLIGHT_MS = 1700;
 const DIVE_MS = [11_700, 14_400];
 const ALONE_MS = [12_300, 13_700];
 const REPLAY_MS = 14_700;
-const MOVE_MS = 300;
-const TITLE_MS = [20_000, 20_700];
+const MOVE_MS = 120;
+const TITLE_MS = [17_900, 18_600];
 const PITCH = 9;
 const COLUMNS = 60;
 const ROWS = 36;
@@ -108,7 +109,7 @@ const CAPTIONS = [
   { text: "A test checks one case", from: 200, to: 2300 },
   { text: "TLA-ts checks every case", from: 2700, to: 7500 },
   { text: "and keeps the ones that break", from: 8300, to: 12_000 },
-  { text: `Bug found in ${PATH.length - 1} moves`, from: REPLAYED_MS, to: TITLE_MS[0] - 300 },
+  { text: "Bug found with TLA-ts", from: REPLAYED_MS, to: TITLE_MS[0] - 300 },
 ];
 
 const getReplayStep = (time: number) => {
@@ -129,12 +130,18 @@ const getReplayStep = (time: number) => {
   };
 };
 
+const TABS = [
+  { value: "all", label: "All" },
+  { value: "passed", label: "Passed" },
+  { value: "bugs", label: "Bugs" },
+];
 const NUMBER_FORMAT = new Intl.NumberFormat("en-US");
 
 export const ExplainerZoom = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bloomRef = useRef<HTMLCanvasElement>(null);
-  const countRef = useRef<HTMLParagraphElement>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const [tab, setTab] = useState("all");
   const captionsRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
   const dancerRef = useRef<HTMLDivElement>(null);
@@ -147,11 +154,11 @@ export const ExplainerZoom = () => {
   useEffect(() => {
     const canvas = canvasRef.current;
     const bloom = bloomRef.current;
-    const count = countRef.current;
+    const tabs = tabsRef.current;
     const captions = captionsRef.current;
     const title = titleRef.current;
     const dancer = dancerRef.current;
-    if (!canvas || !bloom || !count || !captions || !title || !dancer) return;
+    if (!canvas || !bloom || !tabs || !captions || !title || !dancer) return;
     const glow = bloom.getContext("2d");
     const root = document.documentElement;
     const wasDark = root.classList.contains("dark");
@@ -175,13 +182,13 @@ export const ExplainerZoom = () => {
       );
       const isDetailed = distance < DETAIL_DISTANCE;
       const boards: PlainBoard[] = [];
-      let checked = 0;
-      let states = 0;
+      let passed = 0;
+      let failed = 0;
       for (const board of BOARDS) {
         const check = CHECKS[board.which];
         const checkStep = getCheckStep(check, time - board.startMs, board.stepMs, false);
-        if (time >= board.startMs) states += checkStep.reached;
-        if (checkStep.end !== "none") checked += 1;
+        if (checkStep.end === "pass") passed += 1;
+        if (checkStep.end === "bug") failed += 1;
         const isFirst = board === FIRST;
         const step = isFirst && time >= ALONE_MS[1] ? getReplayStep(time) : checkStep;
         const dropped = board.hasBug
@@ -238,8 +245,16 @@ export const ExplainerZoom = () => {
       glow?.clearRect(0, 0, bloom.width, bloom.height);
       glow?.drawImage(canvas, 0, 0, bloom.width, bloom.height);
       const titled = ease(TITLE_MS[0], TITLE_MS[1], time);
-      count.textContent = `${NUMBER_FORMAT.format(checked)} mazes checked · ${NUMBER_FORMAT.format(states)} states`;
-      count.style.opacity = String(ease(PULL_MS[0], PULL_MS[0] + 600, time) - titled);
+      for (const [name, value] of [
+        ["all", passed + failed],
+        ["passed", passed],
+        ["bugs", failed],
+      ] as const) {
+        const count = tabs.querySelector(`[data-count="${name}"]`);
+        if (count) count.textContent = NUMBER_FORMAT.format(value);
+      }
+      setTab(time >= DROP_MS[0] ? "bugs" : "all");
+      tabs.style.opacity = String(ease(PULL_MS[0], PULL_MS[0] + 600, time) - titled);
       for (const [index, caption] of [...captions.children].entries())
         if (caption instanceof HTMLElement)
           caption.style.opacity = String(
@@ -247,7 +262,8 @@ export const ExplainerZoom = () => {
               ease(CAPTIONS[index].to, CAPTIONS[index].to + 400, time),
           );
       title.style.opacity = String(titled);
-      canvas.style.opacity = String(1 - 0.88 * titled);
+      canvas.style.opacity = String(1 - 0.97 * titled);
+      bloom.style.opacity = String(1 - 0.9 * titled);
       for (const part of dancer.querySelectorAll<SVGElement>("g, path"))
         part.style.animationDelay = `${-Math.max(0, time - TITLE_MS[0])}ms`;
       canvas.dataset.loop = String(LOOP_MS);
@@ -281,17 +297,38 @@ export const ExplainerZoom = () => {
           className="pointer-events-none absolute inset-0 size-full mix-blend-screen blur-2xl brightness-150 saturate-150"
         />
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_55%,rgb(0_0_0/0.7)_100%)]" />
-        <p
-          ref={countRef}
-          className="absolute top-10 left-12 font-mono text-2xl text-muted-foreground tabular-nums opacity-0"
-        />
+        <div
+          ref={tabsRef}
+          style={{ zoom: 2.4 }}
+          className="pointer-events-none absolute top-4 left-5 font-sans opacity-0"
+        >
+          <ToggleGroup.Root label="Mazes" variant="pill" value={tab} onValueChange={setTab}>
+            {TABS.map((item) => (
+              <ToggleGroup.Item key={item.value} value={item.value}>
+                {item.label}
+                <span data-count={item.value} className="ml-1 text-faint tabular-nums" />
+              </ToggleGroup.Item>
+            ))}
+          </ToggleGroup.Root>
+        </div>
         <div
           ref={captionsRef}
           className="pointer-events-none absolute inset-x-0 bottom-0 h-72 bg-linear-to-t from-black via-black/70 to-transparent font-sans text-7xl font-medium tracking-tight text-foreground"
         >
           {CAPTIONS.map((caption) => (
             <p key={caption.text} className="absolute inset-x-0 bottom-16 text-center opacity-0">
-              {caption.text}
+              {caption.text
+                .split(/(TLA-ts)/)
+                .map((part, index) => ({ part, order: index }))
+                .map((piece) =>
+                  piece.order % 2 === 1 ? (
+                    <span key={piece.order} className="font-serif font-normal">
+                      {piece.part}
+                    </span>
+                  ) : (
+                    piece.part
+                  ),
+                )}
             </p>
           ))}
         </div>
