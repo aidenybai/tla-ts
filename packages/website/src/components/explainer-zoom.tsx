@@ -383,7 +383,7 @@ export const ExplainerZoom = () => {
         <div
           ref={tabsRef}
           style={{ zoom: 1.9 }}
-          className="pointer-events-none absolute inset-x-0 top-5 flex justify-center font-sans opacity-0"
+          className="pointer-events-none absolute inset-x-0 top-0 flex h-28 items-start justify-center bg-linear-to-b from-black via-black/70 to-transparent pt-5 font-sans opacity-0"
         >
           <ToggleGroup.Root label="Mazes" variant="pill" value={tab} onValueChange={setTab}>
             {TABS.map((item) => (
