@@ -27,7 +27,6 @@ import {
 } from "./explainer";
 import { Logo } from "./logo";
 import { createMazeScene, type PlainBoard } from "./maze-scene";
-import { getCompass } from "./view-compass";
 
 const LOOP_MS = 19_400;
 const PULL_MS = [700, 6250];
@@ -146,8 +145,6 @@ const getReplayStep = (time: number) => {
   };
 };
 
-const COMPASS_SLOTS = Array.from({ length: 16 }, (_value, index) => index);
-const COMPASS_AXES = ["x", "y", "z"];
 const PANELS_MS = [8800, 13_700];
 const PANELS_IN_MS = 800;
 const PANELS_OUT_MS = 700;
@@ -257,7 +254,6 @@ export const ExplainerZoom = () => {
   const tabsRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLParagraphElement>(null);
   const leaderRef = useRef<HTMLDivElement>(null);
-  const compassRef = useRef<HTMLDivElement>(null);
   const panelsRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef({ toggle: () => {}, seek: (_to: number) => {} });
@@ -297,7 +293,6 @@ export const ExplainerZoom = () => {
     const tabs = tabsRef.current;
     const hint = hintRef.current;
     const leader = leaderRef.current;
-    const compass = compassRef.current;
     const panels = panelsRef.current;
     const controls = controlsRef.current;
     const narration = narrationRef.current;
@@ -312,7 +307,6 @@ export const ExplainerZoom = () => {
       !tabs ||
       !hint ||
       !leader ||
-      !compass ||
       !panels ||
       !controls ||
       !narration ||
@@ -569,18 +563,6 @@ export const ExplainerZoom = () => {
         paths[1].setAttribute("transform", `translate(${toX} ${toY})`);
         paths[1].setAttribute("opacity", String(getClamped(0.9, 1, drawn)));
       }
-      const dial = getCompass(eye, target);
-      for (const [index, polygon] of [...compass.querySelectorAll("polygon")].entries()) {
-        const shape = dial.shapes.at(index);
-        polygon.setAttribute("points", shape?.points ?? "");
-        polygon.setAttribute("fill", shape?.fill ?? "none");
-        polygon.setAttribute("opacity", String(shape?.opacity ?? 0));
-      }
-      for (const [index, letter] of [...compass.querySelectorAll("text")].entries()) {
-        letter.setAttribute("x", String(dial.letters[index].at[0]));
-        letter.setAttribute("y", String(dial.letters[index].at[1]));
-      }
-      compass.style.opacity = String(1 - ease(TITLE_MS[0], TITLE_MS[1], time));
       const soft = focus.getContext("2d");
       soft?.clearRect(0, 0, focus.width, focus.height);
       soft?.drawImage(canvas, 0, 0, focus.width, focus.height);
@@ -798,28 +780,6 @@ export const ExplainerZoom = () => {
             <TypeScriptMark className="size-16 text-4xl" />
             <span className="text-foreground">TypeScript</span>
           </p>
-        </div>
-        <div
-          ref={compassRef}
-          className="pointer-events-none absolute top-6 right-8 flex flex-col items-center font-sans text-lg text-muted-foreground"
-        >
-          <svg aria-hidden viewBox="-6.5 -6.5 13 13" className="size-36">
-            {COMPASS_SLOTS.map((slot) => (
-              <polygon key={slot} />
-            ))}
-            {COMPASS_AXES.map((axis) => (
-              <text
-                key={axis}
-                fontSize="1.3"
-                textAnchor="middle"
-                dominantBaseline="central"
-                fill="currentColor"
-              >
-                {axis}
-              </text>
-            ))}
-          </svg>
-          Persp
         </div>
         <p
           ref={hintRef}
