@@ -81,7 +81,7 @@ import {
 import { layOutProgramCode } from "./program-code";
 import { getEncodedUnits, getUnitsOf, getUnitsText } from "./units";
 import { parseCommonJs } from "./cjs-lexer";
-import { DOM_MODEL, DOM_MODULE } from "./react";
+import { buildDomDefinitions, DOM_MODEL, DOM_MODULE, type DomTables } from "./react";
 import { IO_MODEL, IO_MODULE } from "./io";
 import { NODE_IMPORT } from "./node-import";
 import {
@@ -144,7 +144,7 @@ interface JsTlaSteps {
   candidates?: readonly string[];
   extensions?: readonly string[];
   assumptions?: readonly string[];
-  domDefinitions?: readonly CodeDefinition[];
+  domTables?: DomTables;
   /** Resolves tla-ts:io, whose requests a service's model completes. */
   isService?: boolean;
 }
@@ -491,7 +491,27 @@ export const compactCode = (
   };
   const firsts = new Map<string, string>();
   const shapes = new StoredShapes();
-  const firstShapes = new Map<number, NamedSpan[]>();
+  const defCapacity = Math.max(16, definitions.length);
+  let shapeTableSize = 32;
+  while (shapeTableSize < defCapacity * 2) shapeTableSize *= 2;
+  let shapeTableMask = shapeTableSize - 1;
+  let shapeTable = new Int32Array(shapeTableSize);
+  const shapeHashes = new Int32Array(defCapacity);
+  const shapeStarts = new Int32Array(defCapacity);
+  const shapeEnds = new Int32Array(defCapacity);
+  const shapeNames: string[] = [];
+  shapeNames.length = defCapacity;
+  let shapeCount = 0;
+  const growShapeTable = () => {
+    shapeTableSize *= 2;
+    shapeTableMask = shapeTableSize - 1;
+    shapeTable = new Int32Array(shapeTableSize);
+    for (let index = 0; index < shapeCount; index++) {
+      let slot = shapeHashes[index] & shapeTableMask;
+      while (shapeTable[slot] !== 0) slot = (slot + 1) & shapeTableMask;
+      shapeTable[slot] = index + 1;
+    }
+  };
   const rename = (text: string) =>
     text.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g, (name) => merged.get(name) ?? name);
   const foldStoredNodeFast = (node: CodeNode): CodeNode => {
@@ -569,17 +589,37 @@ export const compactCode = (
     shapes.addHead(store, code);
     walker.walkReplace(code, foldAndShape);
     const hash = shapes.getHash(start);
-    const candidates = firstShapes.get(hash);
-    const first = candidates?.find((candidate) =>
-      shapes.isSame(candidate.start, candidate.end, start, shapes.length),
-    );
-    if (first !== undefined) {
-      recordMerged(name, first.name);
+    const end = shapes.length;
+    let slot = hash & shapeTableMask;
+    let foundName: string | undefined;
+    for (;;) {
+      const entry = shapeTable[slot];
+      if (entry === 0) break;
+      const index = entry - 1;
+      if (
+        shapeHashes[index] === hash &&
+        shapes.isSame(shapeStarts[index], shapeEnds[index], start, end)
+      ) {
+        foundName = shapeNames[index];
+        break;
+      }
+      slot = (slot + 1) & shapeTableMask;
+    }
+    if (foundName !== undefined) {
+      recordMerged(name, foundName);
       shapes.length = start;
     } else {
-      const shape = { name, start, end: shapes.length };
-      if (candidates === undefined) firstShapes.set(hash, [shape]);
-      else candidates.push(shape);
+      if (shapeCount * 2 >= shapeTableSize) {
+        growShapeTable();
+        slot = hash & shapeTableMask;
+        while (shapeTable[slot] !== 0) slot = (slot + 1) & shapeTableMask;
+      }
+      const index = shapeCount++;
+      shapeHashes[index] = hash;
+      shapeStarts[index] = start;
+      shapeEnds[index] = end;
+      shapeNames[index] = name;
+      shapeTable[slot] = index + 1;
     }
     return { name, arity: definition.arity, code };
   };
@@ -770,7 +810,7 @@ export const compactCode = (
     currentReadIds = readTextIds;
     seqPos = index === 0 ? 0 : sequenceEnds[index - 1];
     seqEnd = sequenceEnds[index];
-    walker.walkCollect(definition.code, replaceKeptFast, onFastTextId, onFastWord);
+    walker.walkCollect(definition.code, replaceKeptFast, onFastTextId, onFastWord, true);
     kept.push(words);
   }
   const unitsDefinitions = unitsNames.getDefinitions((name, code) => {
@@ -781,7 +821,7 @@ export const compactCode = (
     currentNames = words.names;
     currentReads = words.reads;
     currentReadIds = readTextIds;
-    walker.walkCollect(code, keepStoredNode, onFastTextId, onFastWord);
+    walker.walkCollect(code, keepStoredNode, onFastTextId, onFastWord, true);
     return words;
   });
   return [...unitsDefinitions, ...kept];
@@ -2158,7 +2198,7 @@ const loadFiles = (
   isModule: boolean,
   host: Pick<
     JsTlaSteps,
-    "isTest262Host" | "candidates" | "domDefinitions" | "isStrict" | "isCompiled" | "isService"
+    "isTest262Host" | "candidates" | "domTables" | "isStrict" | "isCompiled" | "isService"
   >,
   names: ParsedNames,
   system: ProgramSystem,
@@ -2414,7 +2454,7 @@ const loadFiles = (
                 !ts.isCallExpression(literal.parent) &&
                 literal.text === DOM_MODULE &&
                 path === entry &&
-                host.domDefinitions !== undefined
+                host.domTables !== undefined
               ? DOM_MODULE
               : kind === "module" &&
                   !ts.isCallExpression(literal.parent) &&
@@ -3173,9 +3213,9 @@ export const compileToJsTla = (
       arity: 1,
       text: runProgram,
     },
-    ...(model.domDefinitions ?? [
-      { name: "HostDomOwners", arity: 3, text: "HostDomOwners(kind, fallback, key) == {}" },
-    ]),
+    ...(model.domTables !== undefined
+      ? buildDomDefinitions(model.domTables)
+      : [{ name: "HostDomOwners", arity: 3, text: "HostDomOwners(kind, fallback, key) == {}" }]),
     {
       name: "SettleJobs",
       arity: 1,

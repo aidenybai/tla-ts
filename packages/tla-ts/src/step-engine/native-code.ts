@@ -1393,12 +1393,7 @@ const compileExcept = (
         throw new TlaStepEngineFallback("a frame index");
       const index = convert(unit, compileExpression(unit, scope, step.args[0]), "raw");
       const value = convert(unit, compileExpression(unit, scope, update.value), "n");
-      const written = addFunction(
-        unit,
-        (name) =>
-          `function ${name}(L) { ${base.js}; const heap = registers.nativeHeap; const frame = heap.getFrame(); const slot = getNumber(${index}) - 1; const written = toNative(${value}); if (slot >= 0 && slot < frame.length) frame[slot] = written; heap.frameTla = undefined; return STATE; }`,
-      );
-      return { rep: "state", js: `${written}(L)` };
+      return { rep: "state", js: `(${base.js}, fastSetFrameSlot(${index}, ${value}))` };
     }
     if (path.length === 1 && path[0] === "written") {
       const value = convert(unit, compileExpression(unit, scope, update.value), "raw");
@@ -1421,12 +1416,7 @@ const compileExcept = (
   ) {
     unit.entryFrameSlot ??= unit.slotCount++;
     const slot = unit.entryFrameSlot;
-    const restored = addFunction(
-      unit,
-      (name) =>
-        `function ${name}(L) { const result = ${base.js}; const heap = registers.nativeHeap; const saved = L[${slot}]; if (!(saved instanceof NSavedFrame)) throw new TlaStepEngineFallback("an unsaved frame"); heap.frame = saved.frame; heap.frameTla = saved.frameTla; return result; }`,
-    );
-    return { rep: "result", js: `${restored}(L)` };
+    return { rep: "result", js: `fastRestoreFrame(${base.js}, L, ${slot})` };
   }
   if (
     (base.rep === "raw" || base.rep === "n") &&
@@ -1665,15 +1655,13 @@ const compileApply = (
       const index = getNumber(compileArg(1).constant) - 1;
       const nameValue = convert(unit, compileArg(2), "raw");
       const program = addReference(unit, unit.natives.program);
-      const reps = addReference(unit, ["state", "raw", "raw"]);
+      const reps = addReference(unit, LOCAL_VALUE_REPS);
       unit.isCrossing = true;
       nextVersion(unit);
-      const read = addFunction(
-        unit,
-        (functionName) =>
-          `function ${functionName}(L) { ${state}; const heap = registers.nativeHeap; const found = (heap.frame ?? heap.getFrame())[${index}]; return found === EMPTY ? cross(${program}, ${JSON.stringify(key)}, ${reps}, "result", [STATE, ${index + 1}, ${nameValue}]) : found; }`,
-      );
-      return { rep: "result", js: `${read}(L)` };
+      return {
+        rep: "result",
+        js: `(${state}, fastLocalValue(${index}, ${program}, ${JSON.stringify(key)}, ${reps}, ${nameValue}))`,
+      };
     }
     case "PutValue": {
       if (args.length === 3) {
@@ -1686,12 +1674,10 @@ const compileApply = (
           const portId = addReference(unit, putPort.run);
           const index = localRef.index;
           nextVersion(unit);
-          const write = addFunction(
-            unit,
-            (functionName) =>
-              `function ${functionName}(L) { ${state}; const value = ${written}; const heap = registers.nativeHeap; const frame = heap.frame ?? heap.getFrame(); if (${index} < frame.length && frame[${index}] !== EMPTY) { frame[${index}] = value; heap.frameTla = undefined; return EMPTY; } return ${portId}(STATE, ${refId}, value); }`,
-          );
-          return { rep: "result", js: `${write}(L)` };
+          return {
+            rep: "result",
+            js: `(${state}, fastPutLocal(${index}, ${written}, ${refId}, ${portId}))`,
+          };
         }
       }
       break;
@@ -1706,12 +1692,10 @@ const compileApply = (
           const portId = addReference(unit, putPort.run);
           const index = localRef.index;
           nextVersion(unit);
-          const write = addFunction(
-            unit,
-            (functionName) =>
-              `function ${functionName}(L) { const value = ${written}; if (value === ABRUPT) return ABRUPT; const heap = registers.nativeHeap; const frame = heap.frame ?? heap.getFrame(); if (${index} < frame.length && frame[${index}] !== EMPTY) { frame[${index}] = value; heap.frameTla = undefined; return value; } return ${portId}(${refId}, value); }`,
-          );
-          return { rep: "result", js: `${write}(L)` };
+          return {
+            rep: "result",
+            js: `fastPutLocalThen(${index}, ${written}, ${refId}, ${portId})`,
+          };
         }
       }
       break;
@@ -1741,15 +1725,11 @@ const compileApply = (
           const refId = addReference(unit, localRef.reference);
           const portId = addReference(unit, updatePort.run);
           const index = localRef.index;
-          const delta = isIncrement ? "+ 1" : "- 1";
-          const returned = isPostfix ? "old" : "updated";
           nextVersion(unit);
-          const update = addFunction(
-            unit,
-            (functionName) =>
-              `function ${functionName}(L) { ${state}; const heap = registers.nativeHeap; const frame = heap.frame ?? heap.getFrame(); if (${index} < frame.length) { const old = frame[${index}]; if (typeof old === "number") { const updated = old ${delta}; frame[${index}] = updated; heap.frameTla = undefined; return ${returned}; } } return ${portId}(${isIncrement}, ${isPostfix}, ${refId}); }`,
-          );
-          return { rep: "result", js: `${update}(L)` };
+          return {
+            rep: "result",
+            js: `(${state}, fastUpdateLocal(${index}, ${isIncrement}, ${isPostfix}, ${refId}, ${portId}))`,
+          };
         }
       }
       break;
@@ -1767,12 +1747,10 @@ const compileApply = (
           const portId = addReference(unit, compoundPort.run);
           const index = localRef.index;
           nextVersion(unit);
-          const compound = addFunction(
-            unit,
-            (functionName) =>
-              `function ${functionName}(L) { const old = ${oldExpr}; const right = ${rightExpr}; if (right === ABRUPT) return ABRUPT; if (typeof old === "number" && typeof right === "number") { const updated = old ${operator} right; const heap = registers.nativeHeap; const frame = heap.frame ?? heap.getFrame(); if (${index} < frame.length && frame[${index}] !== EMPTY) { frame[${index}] = updated; heap.frameTla = undefined; return updated; } } return ${portId}(${refId}, old, ${JSON.stringify(operator)}, right); }`,
-          );
-          return { rep: "result", js: `${compound}(L)` };
+          return {
+            rep: "result",
+            js: `fastCompoundLocal(${index}, ${oldExpr}, ${JSON.stringify(operator)}, ${rightExpr}, ${refId}, ${portId})`,
+          };
         }
       }
       break;
@@ -1783,12 +1761,7 @@ const compileApply = (
         if (boolPort !== undefined) {
           const value = convert(unit, compileArg(0), "n");
           const portId = addReference(unit, boolPort.run);
-          const check = addFunction(
-            unit,
-            (functionName) =>
-              `function ${functionName}(L) { const value = ${value}; return typeof value === "boolean" ? value : ${portId}(value); }`,
-          );
-          return { rep: "raw", js: `${check}(L)` };
+          return { rep: "raw", js: `fastToBoolean(${value}, ${portId})` };
         }
       }
       break;
@@ -1800,12 +1773,7 @@ const compileApply = (
           const left = convert(unit, compileArg(0), "n");
           const right = convert(unit, compileArg(1), "n");
           const portId = addReference(unit, eqPort.run);
-          const compare = addFunction(
-            unit,
-            (functionName) =>
-              `function ${functionName}(L) { const left = ${left}; const right = ${right}; if ((typeof left === "number" && typeof right === "number") || (typeof left === "string" && typeof right === "string") || (typeof left === "boolean" && typeof right === "boolean")) return left === right; return ${portId}(left, right); }`,
-          );
-          return { rep: "raw", js: `${compare}(L)` };
+          return { rep: "raw", js: `fastStrictEq(${left}, ${right}, ${portId})` };
         }
       }
       break;
@@ -1823,19 +1791,18 @@ const compileApply = (
             operator === "void")
         ) {
           const value = convert(unit, compileArg(1), "result");
-          const portId = addReference(unit, unaryPort.run);
           nextVersion(unit);
-          const body =
-            operator === "void"
-              ? `const value = ${value}; return value === ABRUPT ? ABRUPT : undefined;`
-              : operator === "!"
-                ? `const value = ${value}; if (value === ABRUPT) return ABRUPT; return typeof value === "boolean" ? !value : ${portId}("!", value);`
-                : `const value = ${value}; if (value === ABRUPT) return ABRUPT; return typeof value === "number" ? ${operator}value : ${portId}(${JSON.stringify(operator)}, value);`;
-          const compute = addFunction(
-            unit,
-            (functionName) => `function ${functionName}(L) { ${body} }`,
-          );
-          return { rep: "result", js: `${compute}(L)` };
+          if (operator === "void") {
+            return { rep: "result", js: `fastVoidThen(${value})` };
+          }
+          const portId = addReference(unit, unaryPort.run);
+          if (operator === "!") {
+            return { rep: "result", js: `fastNotThen(${value}, ${portId})` };
+          }
+          return {
+            rep: "result",
+            js: `fastUnaryThen(${JSON.stringify(operator)}, ${value}, ${portId})`,
+          };
         }
       }
       break;
@@ -1845,12 +1812,7 @@ const compileApply = (
         const value = convert(unit, compileArg(0), "n");
         const result = convert(unit, compileArg(1), "result");
         nextVersion(unit);
-        const update = addFunction(
-          unit,
-          (functionName) =>
-            `function ${functionName}(L) { const value = ${value}; const result = ${result}; if (result !== ABRUPT) return result === EMPTY ? value : result; const completion = registers.nativeHeap.completion; return completion.value === EMPTY ? abrupt(new NCompletion(completion.type, toNative(value), completion.target)) : ABRUPT; }`,
-        );
-        return { rep: "result", js: `${update}(L)` };
+        return { rep: "result", js: `fastUpdateEmptyThen(${value}, ${result})` };
       }
       break;
     }
@@ -1863,12 +1825,10 @@ const compileApply = (
           const right = convert(unit, compileArg(2), "result");
           const portId = addReference(unit, binaryPort.run);
           nextVersion(unit);
-          const compute = addFunction(
-            unit,
-            (functionName) =>
-              `function ${functionName}(L) { const left = ${left}; const right = ${right}; if (right === ABRUPT) return ABRUPT; if (typeof left === "number" && typeof right === "number") return left ${operator} right; return ${portId}(left, ${JSON.stringify(operator)}, right); }`,
-          );
-          return { rep: "result", js: `${compute}(L)` };
+          return {
+            rep: "result",
+            js: `fastBinaryThen(${left}, ${JSON.stringify(operator)}, ${right}, ${portId})`,
+          };
         }
       }
       break;
@@ -1886,12 +1846,10 @@ const compileApply = (
           const right = convert(unit, compileArg(2), "result");
           const portId = addReference(unit, relPort.run);
           nextVersion(unit);
-          const compute = addFunction(
-            unit,
-            (functionName) =>
-              `function ${functionName}(L) { const left = ${left}; const right = ${right}; if (right === ABRUPT) return ABRUPT; if ((typeof left === "number" && typeof right === "number") || (typeof left === "string" && typeof right === "string")) return left ${operator} right; return ${portId}(left, ${JSON.stringify(operator)}, right); }`,
-          );
-          return { rep: "result", js: `${compute}(L)` };
+          return {
+            rep: "result",
+            js: `fastRelThen(${left}, ${JSON.stringify(operator)}, ${right}, ${portId})`,
+          };
         }
       }
       break;
@@ -1909,12 +1867,10 @@ const compileApply = (
           const right = convert(unit, compileArg(2), "result");
           const portId = addReference(unit, eqPort.run);
           nextVersion(unit);
-          const compute = addFunction(
-            unit,
-            (functionName) =>
-              `function ${functionName}(L) { const left = ${left}; const right = ${right}; if (right === ABRUPT) return ABRUPT; if ((typeof left === "number" && typeof right === "number") || (typeof left === "string" && typeof right === "string") || (typeof left === "boolean" && typeof right === "boolean")) return left ${operator} right; return ${portId}(left, ${JSON.stringify(operator)}, right); }`,
-          );
-          return { rep: "result", js: `${compute}(L)` };
+          return {
+            rep: "result",
+            js: `fastEqThen(${left}, ${JSON.stringify(operator)}, ${right}, ${portId})`,
+          };
         }
       }
       break;
@@ -1924,12 +1880,7 @@ const compileApply = (
         const value = convert(unit, compileArg(0), "n");
         const result = convert(unit, compileArg(1), "result");
         nextVersion(unit);
-        const compute = addFunction(
-          unit,
-          (functionName) =>
-            `function ${functionName}(L) { const value = ${value}; const result = ${result}; return result === ABRUPT ? ABRUPT : value; }`,
-        );
-        return { rep: "result", js: `${compute}(L)` };
+        return { rep: "result", js: `fastResultThen(${value}, ${result})` };
       }
       break;
     }
@@ -1940,12 +1891,7 @@ const compileApply = (
           const result = convert(unit, compileArg(0), "result");
           const portId = addReference(unit, getPort.run);
           nextVersion(unit);
-          const read = addFunction(
-            unit,
-            (functionName) =>
-              `function ${functionName}(L) { const value = ${result}; if (value === ABRUPT) return ABRUPT; return typeof value === "object" && value !== null && value instanceof NRef ? ${portId}(STATE, value) : value; }`,
-          );
-          return { rep: "result", js: `${read}(L)` };
+          return { rep: "result", js: `fastGetValueThen(${result}, ${portId})` };
         }
       }
       break;
@@ -1956,12 +1902,7 @@ const compileApply = (
         const value = convert(unit, compileArg(2), "n");
         const result = convert(unit, compileArg(3), "result");
         nextVersion(unit);
-        const step = addFunction(
-          unit,
-          (functionName) =>
-            `function ${functionName}(L) { const context = ${context}; const value = ${value}; const result = ${result}; if (result === ABRUPT) return ABRUPT; const heap = registers.nativeHeap; const completion = heap.iterateCompletion; completion.value = value; completion.target = registers.constants.empty; completion.ctx = context; heap.completion = completion; return ABRUPT; }`,
-        );
-        return { rep: "result", js: `${step}(L)` };
+        return { rep: "result", js: `fastForIncrementThen(${context}, ${value}, ${result})` };
       }
       break;
     }
@@ -2172,13 +2113,357 @@ const resolveLazyFragment = (
   return usable;
 };
 
+const LOCAL_VALUE_REPS: Rep[] = ["state", "raw", "raw"];
+const LAZY_REPS_CACHE: Rep[][] = [
+  [],
+  ["state"],
+  ["state", "n"],
+  ["state", "n", "n"],
+  ["state", "n", "n", "n"],
+  ["state", "n", "n", "n", "n"],
+];
+
+const getLazyReps = (count: number): Rep[] =>
+  count < LAZY_REPS_CACHE.length
+    ? LAZY_REPS_CACHE[count]
+    : Array.from({ length: count }, (_item, index): Rep => (index === 0 ? "state" : "n"));
+
+const callLazy2 = (
+  slot: LazyFragmentSlot,
+  natives: NativePorts,
+  key: string,
+  reps: Rep[],
+  arg0: Slot,
+  arg1: Slot,
+): Slot => {
+  const frag =
+    slot.fragment !== undefined ? slot.fragment : resolveLazyFragment(natives, slot, key);
+  if (frag === null) return crossResult(natives.program, key, reps, [arg0, arg1]);
+  // eslint-disable-next-line unicorn/no-new-array
+  const inner = new Array<Slot>(frag.slotCount);
+  inner[0] = arg0;
+  inner[1] = arg1;
+  return frag.run(inner);
+};
+
+const callLazy3 = (
+  slot: LazyFragmentSlot,
+  natives: NativePorts,
+  key: string,
+  reps: Rep[],
+  arg0: Slot,
+  arg1: Slot,
+  arg2: Slot,
+): Slot => {
+  const frag =
+    slot.fragment !== undefined ? slot.fragment : resolveLazyFragment(natives, slot, key);
+  if (frag === null) return crossResult(natives.program, key, reps, [arg0, arg1, arg2]);
+  // eslint-disable-next-line unicorn/no-new-array
+  const inner = new Array<Slot>(frag.slotCount);
+  inner[0] = arg0;
+  inner[1] = arg1;
+  inner[2] = arg2;
+  return frag.run(inner);
+};
+
+const callLazyN = (
+  slot: LazyFragmentSlot,
+  natives: NativePorts,
+  key: string,
+  reps: Rep[],
+  args: Slot[],
+): Slot => {
+  const frag =
+    slot.fragment !== undefined ? slot.fragment : resolveLazyFragment(natives, slot, key);
+  if (frag === null) return crossResult(natives.program, key, reps, args);
+  // eslint-disable-next-line unicorn/no-new-array
+  const inner = new Array<Slot>(frag.slotCount);
+  for (let index = 0; index < args.length; index++) inner[index] = args[index];
+  return frag.run(inner);
+};
+
+const callFrag2 = (frag: Fragment, arg0: Slot, arg1: Slot): Slot => {
+  // eslint-disable-next-line unicorn/no-new-array
+  const inner = new Array<Slot>(frag.slotCount);
+  inner[0] = arg0;
+  inner[1] = arg1;
+  return frag.run(inner);
+};
+
+const callFrag3 = (frag: Fragment, arg0: Slot, arg1: Slot, arg2: Slot): Slot => {
+  // eslint-disable-next-line unicorn/no-new-array
+  const inner = new Array<Slot>(frag.slotCount);
+  inner[0] = arg0;
+  inner[1] = arg1;
+  inner[2] = arg2;
+  return frag.run(inner);
+};
+
+const callFragN = (frag: Fragment, args: Slot[]): Slot => {
+  // eslint-disable-next-line unicorn/no-new-array
+  const inner = new Array<Slot>(frag.slotCount);
+  for (let index = 0; index < args.length; index++) inner[index] = args[index];
+  return frag.run(inner);
+};
+
+const fastSetFrameSlot = (index: Slot, value: Slot): typeof STATE => {
+  const heap = registers.nativeHeap;
+  const frame = heap.getFrame();
+  const slot = getNumber(index) - 1;
+  const written = toNative(value);
+  if (slot >= 0 && slot < frame.length) frame[slot] = written;
+  heap.frameTla = undefined;
+  return STATE;
+};
+
+const fastRestoreFrame = (result: Slot, locals: Slot[], slot: number): Slot => {
+  const heap = registers.nativeHeap;
+  const saved = locals[slot];
+  if (!(saved instanceof NSavedFrame)) throw new TlaStepEngineFallback("an unsaved frame");
+  heap.frame = saved.frame;
+  heap.frameTla = saved.frameTla;
+  return result;
+};
+
+const fastLocalValue = (
+  index: number,
+  program: Program,
+  key: string,
+  reps: Rep[],
+  nameValue: Slot,
+): Slot => {
+  const heap = registers.nativeHeap;
+  const found = (heap.frame ?? heap.getFrame())[index];
+  return found === EMPTY
+    ? cross(program, key, reps, "result", [STATE, index + 1, nameValue])
+    : found;
+};
+
+const fastPutLocal = (
+  index: number,
+  value: NativeValue,
+  reference: NRef,
+  port: (...args: unknown[]) => Slot,
+): Slot => {
+  const heap = registers.nativeHeap;
+  const frame = heap.frame ?? heap.getFrame();
+  if (index < frame.length && frame[index] !== EMPTY) {
+    frame[index] = value;
+    heap.frameTla = undefined;
+    return EMPTY;
+  }
+  return port(STATE, reference, value);
+};
+
+const fastPutLocalThen = (
+  index: number,
+  value: Slot,
+  reference: NRef,
+  port: (...args: unknown[]) => Slot,
+): Slot => {
+  if (value === ABRUPT) return ABRUPT;
+  const heap = registers.nativeHeap;
+  const frame = heap.frame ?? heap.getFrame();
+  if (index < frame.length && frame[index] !== EMPTY) {
+    frame[index] = toNative(value);
+    heap.frameTla = undefined;
+    return value;
+  }
+  return port(reference, value);
+};
+
+const fastUpdateLocal = (
+  index: number,
+  isIncrement: boolean,
+  isPostfix: boolean,
+  reference: NRef,
+  port: (...args: unknown[]) => Slot,
+): Slot => {
+  const heap = registers.nativeHeap;
+  const frame = heap.frame ?? heap.getFrame();
+  if (index < frame.length) {
+    const old = frame[index];
+    if (typeof old === "number") {
+      const updated = isIncrement ? old + 1 : old - 1;
+      frame[index] = updated;
+      heap.frameTla = undefined;
+      return isPostfix ? old : updated;
+    }
+  }
+  return port(isIncrement, isPostfix, reference);
+};
+
+const applyNumericBinary = (left: number, operator: string, right: number): number => {
+  switch (operator) {
+    case "+":
+      return left + right;
+    case "-":
+      return left - right;
+    case "*":
+      return left * right;
+    case "/":
+      return left / right;
+    case "%":
+      return left % right;
+    case "<<":
+      return left << right;
+    case ">>":
+      return left >> right;
+    case ">>>":
+      return left >>> right;
+    case "&":
+      return left & right;
+    case "^":
+      return left ^ right;
+    default:
+      return left | right;
+  }
+};
+
+const fastCompoundLocal = (
+  index: number,
+  old: NativeValue,
+  operator: string,
+  right: Slot,
+  reference: NRef,
+  port: (...args: unknown[]) => Slot,
+): Slot => {
+  if (right === ABRUPT) return ABRUPT;
+  if (typeof old === "number" && typeof right === "number") {
+    const updated = applyNumericBinary(old, operator, right);
+    const heap = registers.nativeHeap;
+    const frame = heap.frame ?? heap.getFrame();
+    if (index < frame.length && frame[index] !== EMPTY) {
+      frame[index] = updated;
+      heap.frameTla = undefined;
+      return updated;
+    }
+  }
+  return port(reference, old, operator, right);
+};
+
+const fastToBoolean = (value: NativeValue, port: (value: NativeValue) => boolean): boolean =>
+  typeof value === "boolean" ? value : port(value);
+
+const fastStrictEq = (
+  left: NativeValue,
+  right: NativeValue,
+  port: (left: NativeValue, right: NativeValue) => boolean,
+): boolean => {
+  if (
+    (typeof left === "number" && typeof right === "number") ||
+    (typeof left === "string" && typeof right === "string") ||
+    (typeof left === "boolean" && typeof right === "boolean")
+  ) {
+    return left === right;
+  }
+  return port(left, right);
+};
+
+const fastVoidThen = (value: Slot): Slot => (value === ABRUPT ? ABRUPT : undefined);
+
+const fastNotThen = (value: Slot, port: (operator: string, value: Slot) => Slot): Slot => {
+  if (value === ABRUPT) return ABRUPT;
+  return typeof value === "boolean" ? !value : port("!", value);
+};
+
+const fastUnaryThen = (
+  operator: string,
+  value: Slot,
+  port: (operator: string, value: Slot) => Slot,
+): Slot => {
+  if (value === ABRUPT) return ABRUPT;
+  if (typeof value === "number") {
+    if (operator === "-") return -value;
+    if (operator === "+") return value;
+    return ~value;
+  }
+  return port(operator, value);
+};
+
+const fastUpdateEmptyThen = (value: NativeValue, result: Slot): Slot => {
+  if (result !== ABRUPT) return result === EMPTY ? value : result;
+  const completion = registers.nativeHeap.completion;
+  return completion.value === EMPTY
+    ? abrupt(new NCompletion(completion.type, toNative(value), completion.target))
+    : ABRUPT;
+};
+
+const fastBinaryThen = (
+  left: NativeValue,
+  operator: string,
+  right: Slot,
+  port: (left: NativeValue, operator: string, right: Slot) => Slot,
+): Slot => {
+  if (right === ABRUPT) return ABRUPT;
+  if (typeof left === "number" && typeof right === "number") {
+    return applyNumericBinary(left, operator, right);
+  }
+  return port(left, operator, right);
+};
+
+const fastRelThen = (
+  left: NativeValue,
+  operator: string,
+  right: Slot,
+  port: (left: NativeValue, operator: string, right: Slot) => Slot,
+): Slot => {
+  if (right === ABRUPT) return ABRUPT;
+  if (
+    (typeof left === "number" && typeof right === "number") ||
+    (typeof left === "string" && typeof right === "string")
+  ) {
+    if (operator === "<") return left < right;
+    if (operator === ">") return left > right;
+    if (operator === "<=") return left <= right;
+    return left >= right;
+  }
+  return port(left, operator, right);
+};
+
+const fastEqThen = (
+  left: NativeValue,
+  operator: string,
+  right: Slot,
+  port: (left: NativeValue, operator: string, right: Slot) => Slot,
+): Slot => {
+  if (right === ABRUPT) return ABRUPT;
+  if (
+    (typeof left === "number" && typeof right === "number") ||
+    (typeof left === "string" && typeof right === "string") ||
+    (typeof left === "boolean" && typeof right === "boolean")
+  ) {
+    return operator === "===" ? left === right : left !== right;
+  }
+  return port(left, operator, right);
+};
+
+const fastResultThen = (value: NativeValue, result: Slot): Slot =>
+  result === ABRUPT ? ABRUPT : value;
+
+const fastGetValueThen = (value: Slot, port: (state: typeof STATE, ref: NRef) => Slot): Slot => {
+  if (value === ABRUPT) return ABRUPT;
+  return value instanceof NRef ? port(STATE, value) : value;
+};
+
+const fastForIncrementThen = (context: NativeValue, value: NativeValue, result: Slot): Slot => {
+  if (result === ABRUPT) return ABRUPT;
+  const heap = registers.nativeHeap;
+  const completion = heap.iterateCompletion;
+  completion.value = value;
+  completion.target = registers.constants.empty;
+  completion.ctx = context;
+  heap.completion = completion;
+  return ABRUPT;
+};
+
 const compileLazyFragmentCall = (
   unit: Unit,
   scope: Map<string, Local>,
   args: Expression[],
   key: string,
 ): Code => {
-  const reps: Rep[] = args.map((_argument, index) => (index === 0 ? "state" : "n"));
+  const reps = getLazyReps(args.length);
   const values = args.map((argument, index) =>
     convert(unit, compileExpression(unit, scope, argument), reps[index]),
   );
@@ -2189,15 +2474,22 @@ const compileLazyFragmentCall = (
   const nativesRef = addReference(unit, unit.natives);
   const repsRef = addReference(unit, reps);
   const keyText = JSON.stringify(key);
-  const bindings = values.map((value, index) => `const a${index} = ${value};`).join(" ");
-  const argList = values.map((_value, index) => `a${index}`).join(", ");
-  const fills = values.map((_value, index) => `inner[${index}] = a${index};`).join(" ");
-  const call = addFunction(
-    unit,
-    (name) =>
-      `function ${name}(L) { ${bindings} const frag = ${slotRef}.fragment !== undefined ? ${slotRef}.fragment : resolveLazyFragment(${nativesRef}, ${slotRef}, ${keyText}); if (frag === null) return crossResult(${nativesRef}.program, ${keyText}, ${repsRef}, [${argList}]); const inner = new Array(frag.slotCount); ${fills} return frag.run(inner); }`,
-  );
-  return { rep: "result", js: `${call}(L)` };
+  if (values.length === 2) {
+    return {
+      rep: "result",
+      js: `callLazy2(${slotRef}, ${nativesRef}, ${keyText}, ${repsRef}, ${values[0]}, ${values[1]})`,
+    };
+  }
+  if (values.length === 3) {
+    return {
+      rep: "result",
+      js: `callLazy3(${slotRef}, ${nativesRef}, ${keyText}, ${repsRef}, ${values[0]}, ${values[1]}, ${values[2]})`,
+    };
+  }
+  return {
+    rep: "result",
+    js: `callLazyN(${slotRef}, ${nativesRef}, ${keyText}, ${repsRef}, [${values.join(", ")}])`,
+  };
 };
 
 const compileFragmentCall = (
@@ -2219,12 +2511,16 @@ const compileFragmentCall = (
   }
   unit.isCrossing ||= fragment.isCrossing;
   const callee = addReference(unit, fragment);
-  const call = addFunction(
-    unit,
-    (name) =>
-      `function ${name}(L) { const inner = new Array(${callee}.slotCount); ${values.map((value, index) => `inner[${index}] = ${value};`).join(" ")} return ${callee}.run(inner); }`,
-  );
-  return { rep: fragment.rep, js: `${call}(L)` };
+  if (values.length === 2) {
+    return { rep: fragment.rep, js: `callFrag2(${callee}, ${values[0]}, ${values[1]})` };
+  }
+  if (values.length === 3) {
+    return {
+      rep: fragment.rep,
+      js: `callFrag3(${callee}, ${values[0]}, ${values[1]}, ${values[2]})`,
+    };
+  }
+  return { rep: fragment.rep, js: `callFragN(${callee}, [${values.join(", ")}])` };
 };
 
 const compileCrossing = (
@@ -2319,6 +2615,31 @@ const HELPERS = {
   getSequenceHead,
   getSequenceTail,
   concatSequences,
+  callLazy2,
+  callLazy3,
+  callLazyN,
+  callFrag2,
+  callFrag3,
+  callFragN,
+  fastSetFrameSlot,
+  fastRestoreFrame,
+  fastLocalValue,
+  fastPutLocal,
+  fastPutLocalThen,
+  fastUpdateLocal,
+  fastCompoundLocal,
+  fastToBoolean,
+  fastStrictEq,
+  fastVoidThen,
+  fastNotThen,
+  fastUnaryThen,
+  fastUpdateEmptyThen,
+  fastBinaryThen,
+  fastRelThen,
+  fastEqThen,
+  fastResultThen,
+  fastGetValueThen,
+  fastForIncrementThen,
 };
 
 const INLINE_BINARY_OPS = new Set(["+", "-", "*", "/", "%", "<<", ">>", ">>>", "&", "^", "|"]);

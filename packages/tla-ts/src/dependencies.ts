@@ -12,7 +12,14 @@ import {
 } from "./ast";
 import type { Closure, Environment } from "./evaluate";
 import { hasSubstitutedName, substitutionFrames } from "./instances";
-import { CODE_KINDS, getLazyStoredBody, type LazyStoredCode } from "./lazy-body";
+import {
+  CODE_KINDS,
+  getBuiltBody,
+  getLazyBodies,
+  getLazyStoredBody,
+  type LazyBodies,
+  type LazyStoredCode,
+} from "./lazy-body";
 import { ACTION_LEVEL, CONSTANT_LEVEL, TEMPORAL_LEVEL, VARIABLE_LEVEL } from "./levels";
 import { getBoundNames } from "./resolve";
 
@@ -1082,18 +1089,7 @@ export interface LocalFacts {
 }
 
 interface StoredTextTable {
-  readonly resolved: Uint8Array;
-  readonly isVarId: Uint8Array;
-  readonly hasPreMarkedVars: boolean;
-  readonly calleeIds: Int32Array;
-  readonly calleeFlagsIdent: Uint8Array;
-  readonly calleeFlagsApply: Uint8Array;
-  readonly rowFlagsIdent: Uint32Array;
-  readonly rowFlagsApply: Uint32Array;
-  readonly effectFlags: Uint32Array;
-  readonly isTlcGet: Uint8Array;
-  readonly varIndex: Int32Array;
-  readonly resolve: (textId: number) => void;
+  readonly collect: (id: number, tree: number) => void;
 }
 
 export const createDefinitionFacts = (
@@ -1104,23 +1100,23 @@ export const createDefinitionFacts = (
   shared?: LocalFacts,
   onLocalFacts?: (local: LocalFacts) => void,
 ): DefinitionFacts => {
-  const definitions = [
-    ...new Set([
-      ...environment.definitions.values(),
-      ...[...environment.replacedDefinitions].flatMap((entry) =>
-        environment.builtins.get(entry[0])?.isReplacedBodyAnalyzed === true ? [entry[1]] : [],
-      ),
-    ]),
-  ];
-  const words = 1 + ((environment.variables.length + 31) >>> 5);
+  const definitions: Definition[] = [];
   const ids = new Map<Definition, number>();
-  for (let id = 0; id < definitions.length; id++) {
-    const definition = definitions[id];
-
-    ids.set(definition, id);
+  for (const definition of environment.definitions.values()) {
+    if (!ids.has(definition)) {
+      ids.set(definition, definitions.length);
+      definitions.push(definition);
+    }
   }
+  for (const [name, replaced] of environment.replacedDefinitions) {
+    if (environment.builtins.get(name)?.isReplacedBodyAnalyzed === true && !ids.has(replaced)) {
+      ids.set(replaced, definitions.length);
+      definitions.push(replaced);
+    }
+  }
+  const words = 1 + ((environment.variables.length + 31) >>> 5);
   const local = new Uint32Array(definitions.length * words);
-  const localImpurity = new Uint32Array(definitions.length * words);
+  const localImpurity = new Uint32Array(definitions.length);
   const lets: LetColumns = {
     numbers: new Map(),
     parents: shared === undefined ? [] : Array.from(shared.letParents),
@@ -1177,11 +1173,25 @@ export const createDefinitionFacts = (
     const hasOriginalNames = environment.originalNames.size > 0;
     const hasTheorems = environment.theorems.size > 0;
     let storedTables: Map<LazyStoredCode, StoredTextTable> | undefined;
+    let lastStored: LazyStoredCode | undefined;
+    let lastTable: StoredTextTable | undefined;
+    let localTextIds = new Int32Array(256);
     const getStoredTextTable = (stored: LazyStoredCode): StoredTextTable => {
+      if (stored === lastStored && lastTable !== undefined) return lastTable;
       storedTables ??= new Map();
       const existing = storedTables.get(stored);
-      if (existing !== undefined) return existing;
-      const texts = stored.code.texts;
+      if (existing !== undefined) {
+        lastStored = stored;
+        lastTable = existing;
+        return existing;
+      }
+      const code = stored.code;
+      const kinds = code.kinds;
+      const names = code.names;
+      const firsts = code.firsts;
+      const counts = code.counts;
+      const operands = code.operands;
+      const texts = code.texts;
       const textCount = texts.length;
       const accepted = stored.accepted;
       const resolved = new Uint8Array(textCount);
@@ -1194,6 +1204,7 @@ export const createDefinitionFacts = (
       const effectFlags = new Uint32Array(textCount);
       const isTlcGet = new Uint8Array(textCount);
       const varIndex = new Int32Array(textCount);
+      const localRefCounts = new Uint16Array(textCount);
       const resolve = (textId: number) => {
         resolved[textId] = 1;
         calleeIds[textId] = -1;
@@ -1346,9 +1357,8 @@ export const createDefinitionFacts = (
         }
         const ownDefs = stored.definitions;
         const ownNodes = stored.definitionNodes;
-        const codeNames = stored.code.names;
         for (let tree = 0; tree < ownDefs.length; tree++) {
-          const textId = codeNames[ownNodes[tree]];
+          const textId = names[ownNodes[tree]];
           if (special[textId] === 1 || resolved[textId] === 1) continue;
           const def = ownDefs[tree];
           const calleeId = ids.get(def);
@@ -1360,71 +1370,25 @@ export const createDefinitionFacts = (
           calleeFlagsIdent[textId] = def.params.length > 0 ? LEVEL_EDGE : LEVEL_EDGE | BOUND_EDGE;
         }
       }
-      const table: StoredTextTable = {
-        resolved,
-        isVarId,
-        hasPreMarkedVars,
-        calleeIds,
-        calleeFlagsIdent,
-        calleeFlagsApply,
-        rowFlagsIdent,
-        rowFlagsApply,
-        effectFlags,
-        isTlcGet,
-        varIndex,
-        resolve,
-      };
-      storedTables.set(stored, table);
-      return table;
-    };
-    let localTextIds = new Int32Array(256);
-    let localTextDepth = 0;
-    const pushLocalTextId = (textId: number) => {
-      if (localTextDepth === localTextIds.length) {
-        const grown = new Int32Array(localTextIds.length * 2);
-        grown.set(localTextIds);
-        localTextIds = grown;
-      }
-      localTextIds[localTextDepth++] = textId;
-    };
-    const isLocalTextId = (textId: number): boolean => {
-      for (let index = localTextDepth - 1; index >= 0; index--) {
-        if (localTextIds[index] === textId) return true;
-      }
-      return false;
-    };
-    const collectStoredEdges = (id: number, stored: LazyStoredCode, tree: number) => {
-      const table = getStoredTextTable(stored);
-      const code = stored.code;
-      const kinds = code.kinds;
-      const names = code.names;
-      const firsts = code.firsts;
-      const counts = code.counts;
-      const operands = code.operands;
-      const texts = code.texts;
-      const resolved = table.resolved;
-      const resolveText = table.resolve;
-      const isVarId = table.isVarId;
-      const hasPreMarkedVars = table.hasPreMarkedVars;
-      const calleeIds = table.calleeIds;
-      const calleeFlagsIdent = table.calleeFlagsIdent;
-      const calleeFlagsApply = table.calleeFlagsApply;
-      const rowFlagsIdent = table.rowFlagsIdent;
-      const rowFlagsApply = table.rowFlagsApply;
-      const effectFlags = table.effectFlags;
-      const isTlcGet = table.isTlcGet;
-      const varIndex = table.varIndex;
-      const localOffset = id * words;
-      letStarts[id] = lets.parents.length;
+      let localTextDepth = 0;
+      let currentId = 0;
+      let localOffset = 0;
       let row0 = HAS_EXCEPT_READY;
       let owner = -1;
-      const defNode = stored.definitionNodes[tree];
-      const defFirst = firsts[defNode];
-      const paramCount = counts[defNode] - 1;
-      localTextDepth = 0;
-      for (let paramIndex = 0; paramIndex < paramCount; paramIndex++) {
-        pushLocalTextId(names[operands[defFirst + paramIndex]]);
-      }
+      const pushLocalTextId = (textId: number) => {
+        if (localTextDepth === localTextIds.length) {
+          const grown = new Int32Array(localTextIds.length * 2);
+          grown.set(localTextIds);
+          localTextIds = grown;
+        }
+        localTextIds[localTextDepth++] = textId;
+        localRefCounts[textId]++;
+      };
+      const unwindLocals = (targetDepth: number) => {
+        while (localTextDepth > targetDepth) {
+          localRefCounts[localTextIds[--localTextDepth]]--;
+        }
+      };
       const walkStored = (startNode: number): void => {
         const savedLocalDepth = localTextDepth;
         let node = startNode;
@@ -1440,12 +1404,12 @@ export const createDefinitionFacts = (
           }
           if (kind === CODE_KINDS.Identifier) {
             const textId = names[node];
-            if (isLocalTextId(textId)) {
-              if (!hasPreMarkedVars && hasVariables && resolved[textId] === 0) resolveText(textId);
+            if (localRefCounts[textId] > 0) {
+              if (!hasPreMarkedVars && hasVariables && resolved[textId] === 0) resolve(textId);
               if (isVarId[textId] === 1) row0 |= ABOVE_CONSTANT_BOUND | VARIABLE_LEVEL_FLAGS;
               break;
             }
-            if (resolved[textId] === 0) resolveText(textId);
+            if (resolved[textId] === 0) resolve(textId);
             row0 |= rowFlagsIdent[textId];
             let eff = effectFlags[textId];
             if (isTlcGet[textId] === 1) eff |= REPEATED_EFFECT;
@@ -1461,7 +1425,7 @@ export const createDefinitionFacts = (
               edgeFlags.push(calleeFlagsIdent[textId]);
               owners.push(owner);
             } else if (calleeId <= -2) {
-              extraCallers.push(id);
+              extraCallers.push(currentId);
               extraTargets.push(-calleeId - 2);
             }
             break;
@@ -1470,11 +1434,11 @@ export const createDefinitionFacts = (
           const count = counts[node];
           if (kind === CODE_KINDS.Apply) {
             const textId = names[node];
-            if (isLocalTextId(textId)) {
-              if (!hasPreMarkedVars && hasVariables && resolved[textId] === 0) resolveText(textId);
+            if (localRefCounts[textId] > 0) {
+              if (!hasPreMarkedVars && hasVariables && resolved[textId] === 0) resolve(textId);
               if (isVarId[textId] === 1) row0 |= ABOVE_CONSTANT_BOUND | VARIABLE_LEVEL_FLAGS;
             } else {
-              if (resolved[textId] === 0) resolveText(textId);
+              if (resolved[textId] === 0) resolve(textId);
               row0 |= rowFlagsApply[textId];
               let eff = effectFlags[textId];
               if (isTlcGet[textId] === 1) {
@@ -1496,7 +1460,7 @@ export const createDefinitionFacts = (
                 edgeFlags.push(calleeFlagsApply[textId]);
                 owners.push(owner);
               } else if (calleeId <= -2) {
-                extraCallers.push(id);
+                extraCallers.push(currentId);
                 extraTargets.push(-calleeId - 2);
               }
             }
@@ -1523,7 +1487,7 @@ export const createDefinitionFacts = (
                 pushLocalTextId(names[operands[innerFirst + paramIndex]]);
               }
               walkStored(operands[innerFirst + innerParams]);
-              localTextDepth = innerDepth;
+              unwindLocals(innerDepth);
               pushLocalTextId(names[innerDef]);
               owner = outer;
             }
@@ -1567,17 +1531,39 @@ export const createDefinitionFacts = (
               pushLocalTextId(names[operands[slot]]);
             }
             walkStored(operands[bodySlot]);
-            localTextDepth = depthBefore;
+            unwindLocals(depthBefore);
             break;
           }
           for (let slot = first; slot < first + count; slot++) walkStored(operands[slot]);
           break;
         }
-        localTextDepth = savedLocalDepth;
+        unwindLocals(savedLocalDepth);
       };
-      walkStored(stored.bodyNodes[tree]);
-      local[localOffset] = row0;
-      localImpurity[localOffset] = row0 & PURITY_MASK;
+      const defNodes = stored.definitionNodes;
+      const bodyNodes = stored.bodyNodes;
+      const table: StoredTextTable = {
+        collect: (id: number, tree: number) => {
+          currentId = id;
+          localOffset = id * words;
+          letStarts[id] = lets.parents.length;
+          row0 = HAS_EXCEPT_READY;
+          owner = -1;
+          const defNode = defNodes[tree];
+          const defFirst = firsts[defNode];
+          const paramCount = counts[defNode] - 1;
+          for (let paramIndex = 0; paramIndex < paramCount; paramIndex++) {
+            pushLocalTextId(names[operands[defFirst + paramIndex]]);
+          }
+          walkStored(bodyNodes[tree]);
+          unwindLocals(0);
+          local[localOffset] = row0;
+          localImpurity[id] = row0 & PURITY_MASK;
+        },
+      };
+      storedTables.set(stored, table);
+      lastStored = stored;
+      lastTable = table;
+      return table;
     };
     for (let id = 0; id < definitions.length; id++) {
       const definition = definitions[id];
@@ -1628,7 +1614,7 @@ export const createDefinitionFacts = (
         for (let word = 0; word < words; word++) {
           local[localOffset + word] = packRows[rowOffset + word];
         }
-        localImpurity[localOffset] = local[localOffset] & PURITY_MASK;
+        localImpurity[id] = local[localOffset] & PURITY_MASK;
         continue;
       }
       const mapped = hasPreparedMap ? preparedMap.get(definition) : undefined;
@@ -1661,13 +1647,13 @@ export const createDefinitionFacts = (
           }
         }
         local.set(mapped.row, id * words);
-        localImpurity[id * words] = mapped.row[0] & PURITY_MASK;
+        localImpurity[id] = mapped.row[0] & PURITY_MASK;
         continue;
       }
       if (definition.kind === "Operator") {
         const lazyStored = getLazyStoredBody(definition);
         if (lazyStored !== undefined && lazyStored.stored.accepted !== undefined) {
-          collectStoredEdges(id, lazyStored.stored, lazyStored.tree);
+          getStoredTextTable(lazyStored.stored).collect(id, lazyStored.tree);
           continue;
         }
       }
@@ -1682,7 +1668,7 @@ export const createDefinitionFacts = (
           };
       const row = collectEdges(definition, environment, words, lets, addEdge, addReplacedEdge);
       local.set(row, id * words);
-      localImpurity[id * words] = row[0] & PURITY_MASK;
+      localImpurity[id] = row[0] & PURITY_MASK;
     }
     edgeStarts[definitions.length] = callees.length;
     if (onLocalFacts !== undefined) {
@@ -1702,7 +1688,7 @@ export const createDefinitionFacts = (
   const readLocalEdges = (read: LocalFacts) => {
     local.set(read.rows);
     for (let id = 0; id < definitions.length; id++) {
-      localImpurity[id * words] = local[id * words] & PURITY_MASK;
+      localImpurity[id] = local[id * words] & PURITY_MASK;
     }
     return read;
   };
@@ -1803,10 +1789,9 @@ export const createDefinitionFacts = (
   }
   let closedShown: Uint32Array;
   if (environment.substitutions.size > 0) {
-    closedShown = closeSingleWord(localImpurity, words, readEdges, readScc, SHOWN_MASK);
+    closedShown = closeSingleWord(localImpurity, 1, readEdges, readScc, SHOWN_MASK);
   } else {
-    closedShown = new Uint32Array(definitionCount);
-    for (let id = 0; id < definitionCount; id++) closedShown[id] = localImpurity[id * words];
+    closedShown = localImpurity;
   }
   let purityOut = 0;
   for (let id = 0; id < definitionCount; id++) {
@@ -1829,7 +1814,7 @@ export const createDefinitionFacts = (
   };
   const purity = closeSingleWord(
     localImpurity,
-    words,
+    1,
     purityEdges,
     computeSccOrder(purityEdges, sccScratch, true),
     PURITY_MASK,
@@ -2009,7 +1994,7 @@ export const createDefinitionFacts = (
     if (shownExceptCache === null) return undefined;
     return (shownExceptCache[id] & SHOWN_EXCEPT_MASK) !== 0;
   };
-  const effects = closeSingleWord(localImpurity, words, readEdges, readScc, EFFECT_MASK);
+  const effects = closeSingleWord(localImpurity, 1, readEdges, readScc, EFFECT_MASK);
   const varying = collectReachedBodies(definitions, assumptions, environment, {
     ids,
     effects,
@@ -2357,6 +2342,11 @@ const collectReachedBodies = (
   const isEveryBodyWalked = hasEffectfulValue;
   const walked = { parameterBodies, streamedBodies };
   let walkedCount = 0;
+  const deferredGroups: { bodies: LazyBodies; pending: Set<Definition>; cursor: number }[] = [];
+  const deferredByBodies = new Map<
+    LazyBodies,
+    { bodies: LazyBodies; pending: Set<Definition>; cursor: number }
+  >();
   return {
     bodies: varyingBodies,
     hasEffectfulValue,
@@ -2364,7 +2354,35 @@ const collectReachedBodies = (
       for (; walkedCount < definitions.length; walkedCount++) {
         if (isEffectfulDefinition(walkedCount)) continue;
         if (isEveryBodyWalked || isStreamedDefinition(walkedCount)) {
-          visitBody(definitions[walkedCount], false);
+          const definition = definitions[walkedCount];
+          if (getBuiltBody(definition) === undefined) {
+            const lazyBodies = getLazyBodies(definition);
+            if (lazyBodies !== undefined) {
+              let group = deferredByBodies.get(lazyBodies);
+              if (group === undefined) {
+                group = {
+                  bodies: lazyBodies,
+                  pending: new Set(),
+                  cursor: lazyBodies.built?.length ?? 0,
+                };
+                deferredByBodies.set(lazyBodies, group);
+                deferredGroups.push(group);
+              }
+              group.pending.add(definition);
+              continue;
+            }
+          }
+          visitBody(definition, false);
+        }
+      }
+      for (let index = 0; index < deferredGroups.length; index++) {
+        const group = deferredGroups[index];
+        const built = group.bodies.built;
+        if (built === undefined || group.cursor >= built.length) continue;
+        const pending = group.pending;
+        for (; group.cursor < built.length; group.cursor++) {
+          const builtDefinition = built[group.cursor];
+          if (pending.delete(builtDefinition)) visitBody(builtDefinition, false);
         }
       }
       return walked;

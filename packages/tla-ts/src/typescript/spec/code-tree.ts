@@ -2263,10 +2263,47 @@ const layoutStoredHeadOnly = (store: CodeStore, node: CodeNode, gap: number, lay
   return store.operands[first + params];
 };
 
-const layoutStoredList = (store: CodeStore, start: number, end: number, layout: Layout) => {
+const OP_INFIX = 1;
+const OP_PREFIX = 2;
+const OP_UMINUS = 4;
+const OP_TILDE = 8;
+
+const buildOperatorFlags = (store: CodeStore) => {
+  const flags = new Uint8Array(store.texts.length);
+  const textIds = store.textIds;
+  for (const operator of INFIX_OPERATORS.keys()) {
+    const id = textIds.get(operator);
+    if (id !== undefined && id < flags.length) flags[id] |= OP_INFIX;
+  }
+  for (const operator of PREFIX_WORDS) {
+    const id = textIds.get(operator);
+    if (id !== undefined && id < flags.length) flags[id] |= OP_PREFIX;
+  }
+  const minusId = textIds.get("-.");
+  if (minusId !== undefined && minusId < flags.length) flags[minusId] |= OP_UMINUS;
+  const tildeId = textIds.get("~");
+  if (tildeId !== undefined && tildeId < flags.length) flags[tildeId] |= OP_TILDE;
+  return flags;
+};
+
+const layoutStoredList = (
+  store: CodeStore,
+  start: number,
+  end: number,
+  layout: Layout,
+  asciiBase: number,
+  operatorFlags: Uint8Array,
+) => {
   for (let slot = start; slot < end; slot++) {
     if (slot > start) layout.writeId(",", NO_GAP, TOK_COMMA);
-    layoutStoredExpression(store, store.operands[slot], slot === start ? NO_GAP : SPACE, layout);
+    layoutStoredExpression(
+      store,
+      store.operands[slot],
+      slot === start ? NO_GAP : SPACE,
+      layout,
+      asciiBase,
+      operatorFlags,
+    );
   }
 };
 
@@ -2276,6 +2313,8 @@ const layoutStoredBounds = (
   end: number,
   layout: Layout,
   gap: number,
+  asciiBase: number,
+  operatorFlags: Uint8Array,
 ) => {
   for (let slot = start; slot < end; slot++) {
     if (slot > start) layout.writeId(",", NO_GAP, TOK_COMMA);
@@ -2287,7 +2326,14 @@ const layoutStoredBounds = (
       TOK_STORE_BASE + boundNameId,
     );
     layout.writeId("\\in", SPACE, TOK_IN_SET);
-    layoutStoredExpression(store, store.operands[store.firsts[bound]], SPACE, layout);
+    layoutStoredExpression(
+      store,
+      store.operands[store.firsts[bound]],
+      SPACE,
+      layout,
+      asciiBase,
+      operatorFlags,
+    );
   }
 };
 
@@ -2297,6 +2343,7 @@ const layoutStoredTokens = (
   gap: number,
   layout: Layout,
   asciiBase: number,
+  operatorFlags: Uint8Array,
 ): void => {
   const first = store.firsts[node];
   const count = store.counts[node];
@@ -2320,29 +2367,48 @@ const layoutStoredTokens = (
     case CODE_KINDS.Apply: {
       const nameId = store.names[node];
       const operator = store.texts[nameId];
-      if (count === 2 && INFIX_OPERATORS.has(operator)) {
-        layoutStoredExpression(store, store.operands[first], gap, layout, asciiBase);
+      const opFlags = nameId < operatorFlags.length ? operatorFlags[nameId] : 0;
+      if (count === 2 && (opFlags & OP_INFIX) !== 0) {
+        layoutStoredExpression(store, store.operands[first], gap, layout, asciiBase, operatorFlags);
         layout.writeId(operator, SPACE, TOK_STORE_BASE + nameId);
-        layoutStoredExpression(store, store.operands[first + 1], SPACE, layout, asciiBase);
-        return;
-      }
-      if (count === 1 && (operator === "-." || operator === "~")) {
-        layout.writeId(
-          operator === "-." ? "-" : "~",
-          gap,
-          operator === "-." ? TOK_MINUS : TOK_TILDE,
+        layoutStoredExpression(
+          store,
+          store.operands[first + 1],
+          SPACE,
+          layout,
+          asciiBase,
+          operatorFlags,
         );
-        layoutStoredExpression(store, store.operands[first], NO_GAP, layout, asciiBase);
         return;
       }
-      if (count === 1 && PREFIX_WORDS.has(operator)) {
+      if (count === 1 && (opFlags & (OP_UMINUS | OP_TILDE)) !== 0) {
+        const isMinus = (opFlags & OP_UMINUS) !== 0;
+        layout.writeId(isMinus ? "-" : "~", gap, isMinus ? TOK_MINUS : TOK_TILDE);
+        layoutStoredExpression(
+          store,
+          store.operands[first],
+          NO_GAP,
+          layout,
+          asciiBase,
+          operatorFlags,
+        );
+        return;
+      }
+      if (count === 1 && (opFlags & OP_PREFIX) !== 0) {
         layout.writeId(operator, gap, TOK_STORE_BASE + nameId);
-        layoutStoredExpression(store, store.operands[first], SPACE, layout, asciiBase);
+        layoutStoredExpression(
+          store,
+          store.operands[first],
+          SPACE,
+          layout,
+          asciiBase,
+          operatorFlags,
+        );
         return;
       }
       layout.writeId(operator, gap, TOK_STORE_BASE + nameId);
       layout.writeId("(", NO_GAP, TOK_LPAREN);
-      layoutStoredList(store, first, first + count, layout);
+      layoutStoredList(store, first, first + count, layout, asciiBase, operatorFlags);
       layout.writeId(")", NO_GAP, TOK_RPAREN);
       return;
     }
@@ -2353,7 +2419,14 @@ const layoutStoredTokens = (
       const armCount = (count - (hasOther ? 1 : 0)) >> 1;
       for (let arm = 0; arm < armCount; arm++) {
         if (arm > 0) layout.writeId("[]", innerIndent, TOK_BOX);
-        layoutStoredExpression(store, store.operands[first + 2 * arm], SPACE, layout, asciiBase);
+        layoutStoredExpression(
+          store,
+          store.operands[first + 2 * arm],
+          SPACE,
+          layout,
+          asciiBase,
+          operatorFlags,
+        );
         layout.writeId("->", SPACE, TOK_ARROW);
         layoutStoredExpression(
           store,
@@ -2361,13 +2434,21 @@ const layoutStoredTokens = (
           SPACE,
           layout,
           asciiBase,
+          operatorFlags,
         );
       }
       if (hasOther) {
         layout.writeId("[]", innerIndent, TOK_BOX);
         layout.writeId("OTHER", SPACE, TOK_OTHER);
         layout.writeId("->", SPACE, TOK_ARROW);
-        layoutStoredExpression(store, store.operands[first + count - 1], SPACE, layout, asciiBase);
+        layoutStoredExpression(
+          store,
+          store.operands[first + count - 1],
+          SPACE,
+          layout,
+          asciiBase,
+          operatorFlags,
+        );
       }
       return;
     }
@@ -2389,12 +2470,12 @@ const layoutStoredTokens = (
     }
     case CODE_KINDS.Tuple:
       layout.writeId("<<", gap, TOK_LTUPLE);
-      layoutStoredList(store, first, first + count, layout);
+      layoutStoredList(store, first, first + count, layout, asciiBase, operatorFlags);
       layout.writeId(">>", NO_GAP, TOK_RTUPLE);
       return;
     case CODE_KINDS.SetEnumeration:
       layout.writeId("{", gap, TOK_LBRACE);
-      layoutStoredList(store, first, first + count, layout);
+      layoutStoredList(store, first, first + count, layout, asciiBase, operatorFlags);
       layout.writeId("}", NO_GAP, TOK_RBRACE);
       return;
     case CODE_KINDS.Record: {
@@ -2413,6 +2494,7 @@ const layoutStoredTokens = (
           SPACE,
           layout,
           asciiBase,
+          operatorFlags,
         );
       }
       layout.writeId("]", NO_GAP, TOK_RBRACKET);
@@ -2420,7 +2502,14 @@ const layoutStoredTokens = (
     }
     case CODE_KINDS.Except: {
       layout.writeId("[", gap, TOK_LBRACKET);
-      layoutStoredExpression(store, store.operands[first], NO_GAP, layout, asciiBase);
+      layoutStoredExpression(
+        store,
+        store.operands[first],
+        NO_GAP,
+        layout,
+        asciiBase,
+        operatorFlags,
+      );
       layout.writeId("EXCEPT", SPACE, TOK_EXCEPT);
       const updateCount = count - 1;
       for (let updateIndex = 0; updateIndex < updateCount; updateIndex++) {
@@ -2439,7 +2528,14 @@ const layoutStoredTokens = (
           }
           layout.writeId("[", NO_GAP, TOK_LBRACKET);
           const stepFirst = store.firsts[step];
-          layoutStoredList(store, stepFirst, stepFirst + store.counts[step], layout);
+          layoutStoredList(
+            store,
+            stepFirst,
+            stepFirst + store.counts[step],
+            layout,
+            asciiBase,
+            operatorFlags,
+          );
           layout.writeId("]", NO_GAP, TOK_RBRACKET);
         }
         layout.writeId("=", SPACE, TOK_EQ);
@@ -2449,19 +2545,20 @@ const layoutStoredTokens = (
           SPACE,
           layout,
           asciiBase,
+          operatorFlags,
         );
       }
       layout.writeId("]", NO_GAP, TOK_RBRACKET);
       return;
     }
     case CODE_KINDS.FunctionApplication:
-      layoutStoredExpression(store, store.operands[first], gap, layout, asciiBase);
+      layoutStoredExpression(store, store.operands[first], gap, layout, asciiBase, operatorFlags);
       layout.writeId("[", NO_GAP, TOK_LBRACKET);
-      layoutStoredList(store, first + 1, first + count, layout);
+      layoutStoredList(store, first + 1, first + count, layout, asciiBase, operatorFlags);
       layout.writeId("]", NO_GAP, TOK_RBRACKET);
       return;
     case CODE_KINDS.FieldAccess: {
-      layoutStoredExpression(store, store.operands[first], gap, layout, asciiBase);
+      layoutStoredExpression(store, store.operands[first], gap, layout, asciiBase, operatorFlags);
       layout.writeId(".", NO_GAP, TOK_DOT);
       const fieldId = store.names[node];
       layout.writeId(store.texts[fieldId], NO_GAP, TOK_STORE_BASE + fieldId);
@@ -2469,16 +2566,30 @@ const layoutStoredTokens = (
     }
     case CODE_KINDS.FunctionConstruction:
       layout.writeId("[", gap, TOK_LBRACKET);
-      layoutStoredBounds(store, first, first + count - 1, layout, NO_GAP);
+      layoutStoredBounds(store, first, first + count - 1, layout, NO_GAP, asciiBase, operatorFlags);
       layout.writeId("|->", SPACE, TOK_MAPSTO);
-      layoutStoredExpression(store, store.operands[first + count - 1], SPACE, layout, asciiBase);
+      layoutStoredExpression(
+        store,
+        store.operands[first + count - 1],
+        SPACE,
+        layout,
+        asciiBase,
+        operatorFlags,
+      );
       layout.writeId("]", NO_GAP, TOK_RBRACKET);
       return;
     case CODE_KINDS.Exists:
       layout.writeId("\\E", gap, TOK_EXISTS);
-      layoutStoredBounds(store, first, first + count - 1, layout, SPACE);
+      layoutStoredBounds(store, first, first + count - 1, layout, SPACE, asciiBase, operatorFlags);
       layout.writeId(":", SPACE, TOK_COLON);
-      layoutStoredExpression(store, store.operands[first + count - 1], SPACE, layout, asciiBase);
+      layoutStoredExpression(
+        store,
+        store.operands[first + count - 1],
+        SPACE,
+        layout,
+        asciiBase,
+        operatorFlags,
+      );
       return;
     default:
       throw new TlaUnsupportedError(`tla-ts can't print a node of kind ${store.kinds[node]}`);
@@ -2490,20 +2601,27 @@ const layoutStoredExpression = (
   root: CodeNode,
   rootGap: number,
   layout: Layout,
-  asciiBase = TOK_STORE_BASE + store.texts.length,
+  asciiBase: number,
+  operatorFlags: Uint8Array,
 ): void => {
   let node = root;
   let gap = rootGap;
   let openCount = 0;
   for (;;) {
-    const placement = PLACEMENTS[store.placements[node]];
-    const first = placement.indent === SPACE ? gap : placement.indent;
-    if (placement.blankIndent >= 0) layout.writeBlankLine(placement.blankIndent);
-    let tokensGap = first;
-    if (placement.isParenthesized) {
-      layout.writeId("(", first, TOK_LPAREN);
-      openCount++;
-      tokensGap = NO_GAP;
+    const placementId = store.placements[node];
+    let tokensGap = gap;
+    let innerIndent = SPACE;
+    if (placementId !== 0) {
+      const placement = PLACEMENTS[placementId];
+      const first = placement.indent === SPACE ? gap : placement.indent;
+      if (placement.blankIndent >= 0) layout.writeBlankLine(placement.blankIndent);
+      tokensGap = first;
+      if (placement.isParenthesized) {
+        layout.writeId("(", first, TOK_LPAREN);
+        openCount++;
+        tokensGap = NO_GAP;
+      }
+      innerIndent = placement.innerIndent;
     }
     const kind = store.kinds[node];
     if (kind === CODE_KINDS.Let) {
@@ -2518,22 +2636,36 @@ const layoutStoredExpression = (
           SPACE,
           layout,
         );
-        layoutStoredExpression(store, bodyNode, SPACE, layout, asciiBase);
+        layoutStoredExpression(store, bodyNode, SPACE, layout, asciiBase, operatorFlags);
       }
-      layout.writeId("IN", placement.innerIndent, TOK_IN);
+      layout.writeId("IN", innerIndent, TOK_IN);
       node = store.operands[letFirst + defCount];
       gap = SPACE;
     } else if (kind === CODE_KINDS.If) {
       layout.writeId("IF", tokensGap, TOK_IF);
       const ifFirst = store.firsts[node];
-      layoutStoredExpression(store, store.operands[ifFirst], SPACE, layout, asciiBase);
+      layoutStoredExpression(
+        store,
+        store.operands[ifFirst],
+        SPACE,
+        layout,
+        asciiBase,
+        operatorFlags,
+      );
       layout.writeId("THEN", SPACE, TOK_THEN);
-      layoutStoredExpression(store, store.operands[ifFirst + 1], SPACE, layout, asciiBase);
+      layoutStoredExpression(
+        store,
+        store.operands[ifFirst + 1],
+        SPACE,
+        layout,
+        asciiBase,
+        operatorFlags,
+      );
       layout.writeId("ELSE", SPACE, TOK_ELSE);
       node = store.operands[ifFirst + 2];
       gap = SPACE;
     } else {
-      layoutStoredTokens(store, node, tokensGap, layout, asciiBase);
+      layoutStoredTokens(store, node, tokensGap, layout, asciiBase, operatorFlags);
       break;
     }
   }
@@ -2601,6 +2733,7 @@ export const layOutStoredModule = (
     if (typeof parts[index] !== "string") treeCount++;
   }
   const asciiBase = TOK_STORE_BASE + store.texts.length;
+  const operatorFlags = buildOperatorFlags(store);
   const layout = new Layout(name, true, undefined, asciiBase + 256, Math.max(1024, store.size * 2));
   const bodyStarts = new Int32Array(treeCount);
   const definitionNodes = new Int32Array(treeCount);
@@ -2627,7 +2760,14 @@ export const layOutStoredModule = (
     (node, currentLayout) => {
       const tree = nextTree++;
       const written = writeStoredHead(store, node, NO_GAP, currentLayout);
-      layoutStoredExpression(store, written.bodyNode, SPACE, currentLayout, asciiBase);
+      layoutStoredExpression(
+        store,
+        written.bodyNode,
+        SPACE,
+        currentLayout,
+        asciiBase,
+        operatorFlags,
+      );
       const end = currentLayout.getCount();
       bodyStarts[tree] = written.bodyStart;
       definitionNodes[tree] = node;

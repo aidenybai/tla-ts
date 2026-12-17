@@ -1721,10 +1721,15 @@ export const evaluateStartupDefinitions = (
   options: StartupOptions = {},
 ) => {
   const isShown = createStartupShown(environment);
-  const isDeferred = (definition: Definition) =>
-    options.isDeferring !== false &&
-    environment.runtimeModules.has(getBodyModule(definition) ?? "") &&
-    !isShown(definition);
+  const isDeferred = (definition: Definition) => {
+    if (options.isDeferring === false) return false;
+    const module = getBodyModule(definition) ?? "";
+    return (
+      (environment.runtimeModules.has(module) ||
+        (module === "ProgramCode" && environment.runtimeModules.size > 0)) &&
+      !isShown(definition)
+    );
+  };
   for (const module of modules) {
     for (const substitute of module.substitutes) {
       const definitionId = getPendingSubstitute(substitute, environment);

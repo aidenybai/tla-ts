@@ -2,7 +2,18 @@ import ts from "@typescript/typescript6";
 import { resolveImport } from "../common-js";
 import { isTypeReference, skipCasts } from "../context";
 import type { ProgramSystem } from "../system";
-import { getUnitsOf } from "./units";
+import {
+  apply,
+  codeUnits,
+  type CodeNode,
+  defineOperator,
+  numeral,
+  parenthesized,
+  recordOf,
+  setOf,
+  string,
+} from "./code-store";
+import type { CodeDefinition } from "./code-tree";
 
 export interface ReactProject {
   isReactJsx: boolean;
@@ -35,116 +46,210 @@ const NAMESPACES = [
   },
 ];
 
-export const getDomDefinitions = (declarations: ts.SourceFile) => {
+export interface DomTables {
+  readonly kinds: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly members: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly optional: ReadonlySet<string>;
+  readonly initials: readonly number[];
+}
+
+export const getDomTables = (declarations: ts.SourceFile): DomTables => {
   const interfaces = new Map<string, ts.InterfaceDeclaration[]>();
   const globals = new Set<string>();
-  for (const statement of declarations.statements) {
+  for (let index = 0; index < declarations.statements.length; index++) {
+    const statement = declarations.statements[index];
     if (ts.isInterfaceDeclaration(statement)) {
-      interfaces.set(statement.name.text, [
-        ...(interfaces.get(statement.name.text) ?? []),
-        statement,
-      ]);
+      const name = statement.name.text;
+      const list = interfaces.get(name);
+      if (list === undefined) interfaces.set(name, [statement]);
+      else list.push(statement);
     } else if (ts.isVariableStatement(statement)) {
-      for (const declaration of statement.declarationList.declarations) {
-        if (ts.isIdentifier(declaration.name)) globals.add(declaration.name.text);
+      const decls = statement.declarationList.declarations;
+      for (let declIndex = 0; declIndex < decls.length; declIndex++) {
+        const name = decls[declIndex].name;
+        if (ts.isIdentifier(name)) globals.add(name.text);
       }
     } else if (ts.isFunctionDeclaration(statement) && statement.name !== undefined) {
       globals.add(statement.name.text);
     }
   }
-  const getMembers = (name: string) =>
-    (interfaces.get(name) ?? []).flatMap((declaration) => [...declaration.members]);
-  const getMemberNames = (name: string) =>
-    new Set(
-      getMembers(name).flatMap((member) =>
-        member.name !== undefined &&
-        (ts.isIdentifier(member.name) || ts.isStringLiteral(member.name))
-          ? [member.name.text]
-          : [],
-      ),
-    );
-  const getAncestors = (name: string) => {
+  const heritage = new Map<string, string[]>();
+  for (const [name, decls] of interfaces) {
+    const parents: string[] = [];
+    for (let declIndex = 0; declIndex < decls.length; declIndex++) {
+      const clauses = decls[declIndex].heritageClauses;
+      if (clauses === undefined) continue;
+      for (let clauseIndex = 0; clauseIndex < clauses.length; clauseIndex++) {
+        const types = clauses[clauseIndex].types;
+        for (let typeIndex = 0; typeIndex < types.length; typeIndex++) {
+          const expression = types[typeIndex].expression;
+          if (ts.isIdentifier(expression)) parents.push(expression.text);
+        }
+      }
+    }
+    if (parents.length > 0) heritage.set(name, parents);
+  }
+  const ancestorsByInterface = new Map<string, Set<string>>();
+  const getAncestors = (name: string): Set<string> => {
+    const known = ancestorsByInterface.get(name);
+    if (known !== undefined) return known;
     const found = new Set<string>();
     const pending = [name];
     for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
       if (found.has(next)) continue;
+      const resolved = ancestorsByInterface.get(next);
+      if (resolved !== undefined) {
+        for (const item of resolved) found.add(item);
+        continue;
+      }
       found.add(next);
-      for (const declaration of interfaces.get(next) ?? []) {
-        for (const clause of declaration.heritageClauses ?? []) {
-          for (const type of clause.types) {
-            if (ts.isIdentifier(type.expression)) pending.push(type.expression.text);
-          }
-        }
+      const parents = heritage.get(next);
+      if (parents === undefined) continue;
+      for (let parentIndex = 0; parentIndex < parents.length; parentIndex++) {
+        pending.push(parents[parentIndex]);
       }
     }
+    ancestorsByInterface.set(name, found);
     return found;
   };
-  const getTags = (tagMap: string) =>
-    getMembers(tagMap).flatMap((member) =>
-      ts.isPropertySignature(member) &&
-      ts.isStringLiteral(member.name) &&
-      member.type !== undefined &&
-      ts.isTypeReferenceNode(member.type) &&
-      ts.isIdentifier(member.type.typeName)
-        ? [[member.name.text, member.type.typeName.text] as const]
-        : [],
-    );
   const nodeKinds = new Map<string, Set<string>>([
     ["#text", getAncestors("Text")],
     ["#comment", getAncestors("Comment")],
     ["#document", getAncestors("Document")],
     ["", getAncestors("Element")],
-    ...NAMESPACES.flatMap((namespace) => [
-      [namespace.uri, getAncestors(namespace.element)] as const,
-      ...namespace.tagMaps.flatMap((tagMap) =>
-        getTags(tagMap).map((tag) => [`${namespace.uri} ${tag[0]}`, getAncestors(tag[1])] as const),
-      ),
-    ]),
   ]);
-  const kinds = new Map([
-    ...nodeKinds,
-    ["#node", new Set([...nodeKinds.values()].flatMap((names) => [...names]))],
-    ["window", new Set([...getAncestors("Window"), "window"])],
-    ["Event", getAncestors("Event")],
-    ["ErrorEvent", getAncestors("ErrorEvent")],
-  ]);
-  const members = new Map(
-    [...new Set([...kinds.values()].flatMap((names) => [...names]))].map((owner) => [
-      owner,
-      owner === "window" ? globals : getMemberNames(owner),
-    ]),
-  );
-  const optional = new Set(
-    [...members.keys()].flatMap((owner) =>
-      getMembers(owner).flatMap((member) =>
-        member.questionToken !== undefined &&
-        member.name !== undefined &&
-        (ts.isIdentifier(member.name) || ts.isStringLiteral(member.name))
-          ? [member.name.text]
-          : [],
-      ),
-    ),
-  );
+  for (let nsIndex = 0; nsIndex < NAMESPACES.length; nsIndex++) {
+    const namespace = NAMESPACES[nsIndex];
+    nodeKinds.set(namespace.uri, getAncestors(namespace.element));
+    const tagTypes = new Map<string, string>();
+    for (let tmIndex = 0; tmIndex < namespace.tagMaps.length; tmIndex++) {
+      const decls = interfaces.get(namespace.tagMaps[tmIndex]);
+      if (decls === undefined) continue;
+      for (let dIndex = 0; dIndex < decls.length; dIndex++) {
+        const members = decls[dIndex].members;
+        for (let mIndex = 0; mIndex < members.length; mIndex++) {
+          const member = members[mIndex];
+          if (
+            ts.isPropertySignature(member) &&
+            ts.isStringLiteral(member.name) &&
+            member.type !== undefined &&
+            ts.isTypeReferenceNode(member.type) &&
+            ts.isIdentifier(member.type.typeName)
+          ) {
+            tagTypes.set(member.name.text, member.type.typeName.text);
+          }
+        }
+      }
+    }
+    const prefix = `${namespace.uri} `;
+    for (const [tagName, typeName] of tagTypes) {
+      nodeKinds.set(prefix + tagName, getAncestors(typeName));
+    }
+  }
+  const allNodeOwners = new Set<string>();
+  for (const names of nodeKinds.values()) {
+    for (const name of names) allNodeOwners.add(name);
+  }
+  const windowOwners = new Set<string>(getAncestors("Window"));
+  windowOwners.add("window");
+  const kinds = new Map<string, Set<string>>(nodeKinds);
+  kinds.set("#node", allNodeOwners);
+  kinds.set("window", windowOwners);
+  kinds.set("Event", getAncestors("Event"));
+  kinds.set("ErrorEvent", getAncestors("ErrorEvent"));
+  const ownerSet = new Set<string>();
+  for (const names of kinds.values()) {
+    for (const name of names) ownerSet.add(name);
+  }
+  const members = new Map<string, Set<string>>();
+  const optional = new Set<string>();
+  const seenAscii = new Uint8Array(128);
+  const initials: number[] = [];
+  const addInitial = (code: number) => {
+    if (code < 128) {
+      if (seenAscii[code] === 0) {
+        seenAscii[code] = 1;
+        initials.push(code);
+      }
+      return;
+    }
+    if (!initials.includes(code)) initials.push(code);
+  };
+  for (const owner of ownerSet) {
+    if (owner === "window") {
+      members.set(owner, globals);
+      for (const name of globals) addInitial(name.charCodeAt(0));
+      continue;
+    }
+    const memberNames = new Set<string>();
+    const decls = interfaces.get(owner);
+    if (decls !== undefined) {
+      for (let dIndex = 0; dIndex < decls.length; dIndex++) {
+        const declMembers = decls[dIndex].members;
+        for (let mIndex = 0; mIndex < declMembers.length; mIndex++) {
+          const member = declMembers[mIndex];
+          if (
+            member.name !== undefined &&
+            (ts.isIdentifier(member.name) || ts.isStringLiteral(member.name))
+          ) {
+            const name = member.name.text;
+            memberNames.add(name);
+            addInitial(name.charCodeAt(0));
+            if (member.questionToken !== undefined) optional.add(name);
+          }
+        }
+      }
+    }
+    members.set(owner, memberNames);
+  }
+  return { kinds, members, optional, initials };
+};
+
+const combineBalanced = (items: readonly CodeNode[], start: number, end: number): CodeNode => {
+  if (end - start === 1) return items[start];
+  const mid = (start + end) >>> 1;
+  return apply("@@", [combineBalanced(items, start, mid), combineBalanced(items, mid, end)]);
+};
+
+export const buildDomDefinitions = (tables: DomTables): CodeDefinition[] => {
+  const memberFields: [string, CodeNode][] = [];
+  for (const [owner, memberNames] of tables.members) {
+    const elements: CodeNode[] = [];
+    for (const name of memberNames) elements.push(codeUnits(name));
+    memberFields.push([owner, setOf(elements)]);
+  }
+  const kindEntries: CodeNode[] = [];
+  for (const [kind, owners] of tables.kinds) {
+    const ownerNodes: CodeNode[] = [];
+    for (const name of owners) ownerNodes.push(string(name));
+    kindEntries.push(parenthesized(apply(":>", [codeUnits(kind), setOf(ownerNodes)])));
+  }
+  const initialNodes: CodeNode[] = [];
+  for (let index = 0; index < tables.initials.length; index++) {
+    initialNodes.push(numeral(tables.initials[index]));
+  }
+  const optionalNodes: CodeNode[] = [];
+  for (const name of tables.optional) optionalNodes.push(codeUnits(name));
   return [
     {
       name: "HostDomMembers",
       arity: 0,
-      text: `HostDomMembers == [${[...members].map((entry) => `${entry[0]} |-> {${[...entry[1]].map(getUnitsOf).join(", ")}}`).join(",\n  ")}]`,
+      code: defineOperator("HostDomMembers", [], recordOf(memberFields)),
     },
     {
       name: "HostDomKinds",
       arity: 0,
-      text: `HostDomKinds == ${[...kinds].map((kind) => `(${getUnitsOf(kind[0])} :> {${[...kind[1]].map((name) => JSON.stringify(name)).join(", ")}})`).join("\n  @@ ")}`,
+      code: defineOperator("HostDomKinds", [], combineBalanced(kindEntries, 0, kindEntries.length)),
     },
     {
       name: "HostDomInitials",
       arity: 0,
-      text: `HostDomInitials == {${[...new Set([...members.values()].flatMap((names) => [...names].map((name) => name.charCodeAt(0))))].join(", ")}}`,
+      code: defineOperator("HostDomInitials", [], setOf(initialNodes)),
     },
     {
       name: "HostDomOptional",
       arity: 0,
-      text: `HostDomOptional == {${[...optional].map(getUnitsOf).join(", ")}}`,
+      code: defineOperator("HostDomOptional", [], setOf(optionalNodes)),
     },
     {
       name: "HostDomOwners",

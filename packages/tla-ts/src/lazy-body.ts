@@ -58,6 +58,7 @@ export interface LazyBodies {
   build: (tree: number) => Expression;
   onBuilt: (definition: OperatorDefinition, names: number) => void;
   stored?: LazyStoredCode;
+  built?: OperatorDefinition[];
 }
 
 interface LazyMeta {
@@ -82,6 +83,7 @@ const buildBody = (shell: LazyShell) => {
   const accepted = meta.bodies.stored?.accepted;
   if (accepted !== undefined) accepted.resolveDefinition(shell);
   meta.bodies.onBuilt(shell, meta.names);
+  (meta.bodies.built ??= []).push(shell);
   return body;
 };
 
@@ -132,6 +134,9 @@ export const getDeferredBodyCheck = (modules: readonly PreparedModule[]) => {
 
 export const getBuiltBody = (definition: Definition) =>
   isLazyShell(definition) ? definition[LAZY_META].body : definition.body;
+
+export const getLazyBodies = (definition: Definition): LazyBodies | undefined =>
+  isLazyShell(definition) ? definition[LAZY_META].bodies : undefined;
 
 export const deferNames = (definition: Definition, start: number) => {
   if (!isLazyShell(definition)) return false;

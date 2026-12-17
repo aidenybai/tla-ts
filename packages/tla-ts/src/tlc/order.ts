@@ -100,13 +100,23 @@ export interface PreparedModule {
 
 interface ModuleUnit {
   location: SourceLocation;
-  apply: (table: SymbolTable) => void;
+  entry?: SymbolEntry;
+  apply?: (table: SymbolTable) => void;
 }
 
-const sortUnits = (units: ModuleUnit[]) =>
-  units.sort((left, right) =>
+const sortUnits = (units: ModuleUnit[]) => {
+  let isSorted = true;
+  for (let index = 1; index < units.length; index++) {
+    if (isBefore(units[index].location, units[index - 1].location)) {
+      isSorted = false;
+      break;
+    }
+  }
+  if (isSorted) return units;
+  return units.sort((left, right) =>
     isBefore(left.location, right.location) ? -1 : isBefore(right.location, left.location) ? 1 : 0,
   );
+};
 
 const SEMANTIC_PRELUDE = ["LAMBDA", "$$InAssume", "nullODN", "nullOpArg", "nullLabelNode"];
 
@@ -123,7 +133,6 @@ const createSymbolTable = (): SymbolTable => {
   let heads = new Int32Array(capacity).fill(-1);
   let next = new Int32Array(16);
   let threshold = 8;
-  const keys = new Set<string>();
   const inserted: SymbolEntry[] = [];
   const rehash = () => {
     const newCapacity = capacity * 2 + 1;
@@ -144,27 +153,34 @@ const createSymbolTable = (): SymbolTable => {
   };
   const table: SymbolTable = {
     put: (entry) => {
-      if (keys.has(entry.key)) return;
+      const entryKey = entry.key;
+      let bucket = entry.hash % capacity;
+      for (let current = heads[bucket]; current !== -1; current = next[current]) {
+        if (inserted[current].key === entryKey) return;
+      }
       const index = inserted.length;
-      if (index >= threshold) rehash();
+      if (index >= threshold) {
+        rehash();
+        bucket = entry.hash % capacity;
+      }
       if (index >= next.length) {
         const grown = new Int32Array(next.length * 2);
         grown.set(next);
         next = grown;
       }
-      const bucket = entry.hash % capacity;
       next[index] = heads[bucket];
       heads[bucket] = index;
-      keys.add(entry.key);
       inserted.push(entry);
     },
     inserted,
     ownStart: 0,
     enumerate: () => {
       const entries: SymbolEntry[] = [];
+      entries.length = inserted.length;
+      let out = 0;
       for (let bucket = capacity - 1; bucket >= 0; bucket--) {
         for (let current = heads[bucket]; current !== -1; current = next[current]) {
-          entries.push(inserted[current]);
+          entries[out++] = inserted[current];
         }
       }
       return entries;
@@ -667,16 +683,19 @@ const createContexts = (getParsed: ModuleSet) => {
         },
       });
     };
-    const recursiveNames = new Set(
-      module.definitions.filter((definition) => definition.isRecursive).map((item) => item.name),
-    );
-    const declarationKeywords = new Set(
-      module.units.flatMap((moduleUnit) =>
-        moduleUnit.kind === "Constants" || moduleUnit.kind === "Variables"
-          ? [`${moduleUnit.location.line}:${moduleUnit.location.column}`]
-          : [],
-      ),
-    );
+    const recursiveNames = new Set<string>();
+    const defs = module.definitions;
+    for (let index = 0; index < defs.length; index++) {
+      if (defs[index].isRecursive) recursiveNames.add(defs[index].name);
+    }
+    const declarationKeywords: number[] = [];
+    const moduleUnits = module.units;
+    for (let index = 0; index < moduleUnits.length; index++) {
+      const moduleUnit = moduleUnits[index];
+      if (moduleUnit.kind === "Constants" || moduleUnit.kind === "Variables") {
+        declarationKeywords.push(moduleUnit.location.line * 0x100000 + moduleUnit.location.column);
+      }
+    }
     if (tokens.length === 0) {
       for (const moduleUnit of module.units) {
         if (
@@ -722,7 +741,7 @@ const createContexts = (getParsed: ModuleSet) => {
       const kind = DECLARATION_KINDS.get(text);
       if (
         kind !== undefined &&
-        declarationKeywords.has(`${tokens.getLine(index)}:${tokens.getColumn(index)}`)
+        declarationKeywords.includes(tokens.getLine(index) * 0x100000 + tokens.getColumn(index))
       ) {
         declare(index, kind);
       }
@@ -752,16 +771,18 @@ const createContexts = (getParsed: ModuleSet) => {
         apply: (table) => table.put(createEntry(name, "theorem", false)),
       });
     }
+    const hasStatements = statementLocations.length > 0;
     const isStatement = (location: SourceLocation) =>
+      hasStatements &&
       statementLocations.some(
         (statement) => statement.line === location.line && statement.column === location.column,
       );
-    for (const definition of module.definitions) {
+    for (let index = 0; index < defs.length; index++) {
+      const definition = defs[index];
       if (isStatement(definition.location)) continue;
-      const name = getCanonicalName(definition.name);
       units.push({
         location: definition.location,
-        apply: (table) => table.put(createEntry(name, "definition", definition.isLocal)),
+        entry: createEntry(getCanonicalName(definition.name), "definition", definition.isLocal),
       });
     }
     for (const instance of module.instances) {
@@ -805,7 +826,12 @@ const createContexts = (getParsed: ModuleSet) => {
     contexts.set(name ?? "", table);
     putStart(table, unit, unit.getModule().extends);
     table.ownStart = table.inserted.length;
-    for (const item of getUnits(unit)) item.apply(table);
+    const items = getUnits(unit);
+    for (let index = 0; index < items.length; index++) {
+      const item = items[index];
+      if (item.entry !== undefined) table.put(item.entry);
+      else item.apply?.(table);
+    }
     return table;
   };
   return {
@@ -816,18 +842,22 @@ const createContexts = (getParsed: ModuleSet) => {
     },
     getLetOrder: (definitions: Definition[], instances: Instance[]) => {
       const table = createSymbolTable();
-      const units = [
+      const units: ModuleUnit[] = [
         ...definitions.map((definition): ModuleUnit => ({
           location: definition.location,
-          apply: (letTable) =>
-            letTable.put(createEntry(getCanonicalName(definition.name), "definition", false)),
+          entry: createEntry(getCanonicalName(definition.name), "definition", false),
         })),
         ...instances.map((instance): ModuleUnit => ({
           location: instance.location,
           apply: (letTable) => putInstance(letTable, instance),
         })),
       ];
-      for (const unit of sortUnits(units)) unit.apply(table);
+      const sorted = sortUnits(units);
+      for (let index = 0; index < sorted.length; index++) {
+        const unit = sorted[index];
+        if (unit.entry !== undefined) table.put(unit.entry);
+        else unit.apply?.(table);
+      }
       return table.enumerate().map((entry) => entry.name);
     },
   };
