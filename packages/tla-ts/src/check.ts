@@ -1389,7 +1389,6 @@ const searchStates = (
     const action = found.result.step?.action;
     const successor = found.result.step?.successor;
     const actionName = action?.name ?? error.action;
-    const traceFailure = found.result.failed && getTraceFailure(found.result.failed, found.lines);
     const message = getIncompleteSuccessorMessage(
       error.variables,
       actionName,
@@ -1398,10 +1397,14 @@ const searchStates = (
     );
     const live = captureOutput(() => addFailedLiveState(index, liveSuccessors));
     const added = live.result;
-    const trace = traces.getStateTrace(index, {
+    const stateTrace = traces.getStateTrace(index, {
       incomplete: error.state,
       isPrintedOnly: true,
-    }).trace;
+    });
+    const trace = stateTrace.trace;
+    const traceFailure =
+      stateTrace.traceFailure ??
+      (found.result.failed && getTraceFailure(found.result.failed, found.lines));
     // Deviation from TLC: printTrace throws an NPE for a successor with a function of Nat.
     for (const value of successor ?? []) if (value !== undefined) getValueHash(value);
     const checked = checkFailedTrace(
