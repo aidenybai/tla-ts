@@ -165,7 +165,6 @@ const TLA_STARTS = [
 interface CodePanelProps {
   side: "typescript" | "tla";
   name: string;
-  status: string;
   mark: ReactNode;
   lines: Token[][];
   className: string;
@@ -184,17 +183,6 @@ const CodePanel = (props: CodePanelProps) => (
           <span className="flex items-center gap-3">
             {props.mark}
             {props.name}
-          </span>
-          <span className="flex items-center gap-2">
-            {props.status}
-            <span
-              className={cn(
-                "size-3",
-                props.side === "tla"
-                  ? "rounded-full bg-[#ff3b5c]"
-                  : "bg-white [clip-path:polygon(0_0,100%_50%,0_100%)]",
-              )}
-            />
           </span>
         </p>
         {props.lines.map((line, index) => (
@@ -593,7 +581,6 @@ export const ExplainerZoom = () => {
             <CodePanel
               side="typescript"
               name={MAZE.fileName}
-              status="Play"
               mark={<TypeScriptMark className="size-7 text-sm [text-shadow:none]" />}
               lines={TYPESCRIPT_LINES}
               className="top-[250px] left-[100px]"
@@ -601,7 +588,6 @@ export const ExplainerZoom = () => {
             <CodePanel
               side="tla"
               name={MAZE.fileName.replace(/\.ts$/, ".tla")}
-              status="Rec"
               mark={
                 <img
                   alt=""
