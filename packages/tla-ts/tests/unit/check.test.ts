@@ -3288,6 +3288,47 @@ ASSUME TLCFP(a) = -887695703
   });
 
   it.each([
+    ["{Ku2, Kc1, Ka3, Kc2}", "x' = 0", ["success", undefined, 2]],
+    ["{<<Ku2>>, <<Kc1>>, <<Ka3>>, <<Kc2>>}", "x' = 0", ["success", undefined, 2]],
+    [
+      "{Ku2, Kc1, Ka3, Kc2}",
+      "UNCHANGED x",
+      [
+        "error",
+        `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values a_1 and c_1`,
+        1,
+      ],
+    ],
+  ])(
+    "permutes %s before it sorts it when Next is %s, as TLC's TLCStateMut#fingerPrint does",
+    async (set, next, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANTS Ka1, Ka3, Kc1, Kc2, Ku2\nVARIABLE x\nSym == Permutations({Ka1, Ka3})\nInit == x = ${set}\nNext == ${next}\n====`,
+        config:
+          "CONSTANTS\nKc2 = c_2\nKc1 = c_1\nKu2 = u2\nKa3 = a_3\nKa1 = a_1\nINIT Init\nNEXT Next\nSYMMETRY Sym",
+      });
+      expect([result.status, result.failure?.message, result.distinctStates]).toEqual(expected);
+    },
+  );
+
+  it.each([
+    ["{{Kd1, Ku1, Ku2}, {Ka1}}", "d_1 and a_3"],
+    ["{{Kd1, Ku1, Ku2}}", "a_3 and d_1"],
+  ])(
+    "permutes the set x' takes from %s in the order TLC's SetEnumValue#elements leaves it in",
+    async (set, models) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS Ka1, Ka3, Kd1, Ku1, Ku2\nVARIABLES x, y\nSym == Permutations({Ka3, Ku2})\nInit == x = Ka3 /\\ y = 0\nNext == y < 1 /\\ y' = y + 1 /\\ x' \\in ${set}\n====`,
+        config:
+          "CONSTANTS\nKa3 = a_3\nKu2 = u2\nKd1 = d_1\nKu1 = u1\nKa1 = a_1\nINIT Init\nNEXT Next\nSYMMETRY Sym",
+      });
+      expect(result.failure?.message).toBe(
+        `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values ${models}`,
+      );
+    },
+  );
+
+  it.each([
     [
       "PrintT(SetToBag({A1, U1, C1}))",
       [
@@ -3318,6 +3359,61 @@ ASSUME TLCFP(a) = -887695703
         config: "CONSTANTS\nA1 = a_1\nA2 = a_2\nU1 = u1\nC1 = c_1\nINIT Init\nNEXT Next",
       });
       expect([result.status, result.failure?.message]).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "is initial and deadlocks",
+      "x = {Ku2, Kc1, Ka3, Kc2} /\\ y = 0",
+      "FALSE /\\ UNCHANGED <<x, y>>",
+      "y < 9",
+      [],
+    ],
+    [
+      "is initial and its successor violates Inv",
+      "x = {Ku2, Kc1, Ka3, Kc2} /\\ y = 0",
+      "y' = y + 1 /\\ x' = {}",
+      "y < 1",
+      [],
+    ],
+    [
+      "is initial and its successor leaves y undefined",
+      "x = {Ku2, Kc1, Ka3, Kc2} /\\ y = 0",
+      "x' = x",
+      "y < 9",
+      [],
+    ],
+    [
+      "is second and its successor violates Inv",
+      "x = {} /\\ y = 0",
+      "y' = y + 1 /\\ x' = IF y = 0 THEN {Ku2, Kc1, Ka3, Kc2} ELSE {}",
+      "y < 2",
+      ["/\\ x = {}\n/\\ y = 0\n"],
+    ],
+    [
+      "is second and its successor leaves y undefined",
+      "x = {} /\\ y = 0",
+      "IF y = 0 THEN y' = 1 /\\ x' = {Ku2, Kc1, Ka3, Kc2} ELSE x' = {}",
+      "y < 9",
+      ["/\\ x = {}\n/\\ y = 0\n"],
+    ],
+  ])(
+    "stops the trace at the state whose set fails to sort when it %s, as TLC's TLCTrace#printTrace fingerprints that state before it prints it",
+    async (_description, init, next, invariant, printed) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS Ka1, Ka3, Kc1, Kc2, Ku2\nVARIABLES x, y\nSym == Permutations({Ka1, Ka3})\nInv == ${invariant}\nInit == ${init}\nNext == ${next}\n====`,
+        config:
+          "CONSTANTS\nKc2 = c_2\nKc1 = c_1\nKu2 = u2\nKa3 = a_3\nKa1 = a_1\nINIT Init\nNEXT Next\nSYMMETRY Sym\nINVARIANT Inv",
+      });
+      const behavior = result.violation ?? result.failure;
+      expect([
+        behavior?.trace.map((step) => formatState(step.state)),
+        behavior?.traceFailure?.message,
+      ]).toEqual([
+        printed,
+        `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values a_1 and c_1`,
+      ]);
     },
   );
 
@@ -7023,6 +7119,29 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
           `${UNEXPECTED_EXCEPTION}The symmetry operator must specify a set of functions.`,
         ),
       );
+    },
+  );
+
+  it.each([
+    [
+      "Permutations({A2, U1, C1})",
+      "Attempted to compare the differently-typed model values c_1 and a_2",
+    ],
+    [
+      "Permutations({A1, U1}) \\cup Permutations({C1, U1})",
+      "Attempted to check equality of the differently-typed model values a_1 and c_1",
+    ],
+    ["{A1 :> C1, C1 :> A1}", "Attempted to compare the differently-typed model values c_1 and a_1"],
+  ])(
+    "reports the error that the symmetry %s raises from its typed model values as an unexpected exception, as Tool#getSymmetryPerms and MVPerm do",
+    async (symmetry, message) => {
+      await expect(
+        check({
+          source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANTS A1, A2, U1, C1\nVARIABLE x\nInit == x \\in {A1, U1}\nNext == UNCHANGED x\nSym == ${symmetry}\n====`,
+          config:
+            "CONSTANTS\nA1 = a_1\nA2 = a_2\nU1 = u1\nC1 = c_1\nINIT Init\nNEXT Next\nSYMMETRY Sym",
+        }),
+      ).rejects.toThrow(new TlaEvaluationError(`${UNEXPECTED_EXCEPTION}${message}`));
     },
   );
 

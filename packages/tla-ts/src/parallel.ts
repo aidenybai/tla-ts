@@ -335,8 +335,9 @@ const checkWithWorkers = async (
         statistics.generatedStates++;
         const isInModel = search.satisfiesConstraints(state);
         if (isInModel) {
-          canonicalize(state);
+          if (!search.isFingerprintedFirst) canonicalize(state);
           writeStateFingerprint(search.getFingerprintState(state), fingerprint);
+          if (search.isFingerprintedFirst) canonicalize(state);
           if (isSharedFingerprintsFull(sharedFingerprints)) {
             sharedFingerprints = growSharedFingerprints(sharedFingerprints);
           }
