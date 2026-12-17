@@ -5,7 +5,9 @@ import { compilations } from "virtual:compilations";
 import { examples } from "virtual:site-data";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { vec } from "@/lib/sandbox-figure";
+import type { Token } from "@/lib/site-data";
 import {
+  breakBefore,
   ease,
   getCheck,
   getCheckStep,
@@ -144,12 +146,9 @@ const SCAN_EACH_MS = 130;
 const TYPED_MS = 10_050;
 const TYPED_EACH_MS = 190;
 const MAZE = examples[0];
-const TYPESCRIPT_LINES = MAZE.typescript.code
-  .slice(MAZE.typescript.code.indexOf("export const move"))
-  .split("\n")
-  .flatMap((line) =>
-    line.endsWith(") return;") ? [line.slice(0, -" return;".length), "    return;"] : [line],
-  );
+const TYPESCRIPT_LINES = MAZE.typescript.lines
+  .slice(MAZE.typescript.code.split("\n").findIndex((line) => line.startsWith("export const move")))
+  .flatMap((line) => breakBefore(line, "return;", "    "));
 const TLA_STARTS = [
   { start: "---- MODULE", rows: 1 },
   { start: "VARIABLE", rows: 1 },
@@ -162,29 +161,57 @@ const TLA_STARTS = [
 interface CodePanelProps {
   side: "typescript" | "tla";
   name: string;
-  lines: string[];
+  status: string;
+  lines: Token[][];
   className: string;
 }
 
 const CodePanel = (props: CodePanelProps) => (
-  <div className={cn("absolute w-[550px] font-sans text-[#d6e9ff]", props.className)}>
+  <div className={cn("absolute w-[550px] font-mono text-[#d6e9ff]", props.className)}>
     <div className="absolute inset-0 translate-x-[7px] -translate-y-[6px] rounded-xl border border-[#8fc4ff]/35" />
-    <div className="relative rounded-xl border border-[#8fc4ff]/30 bg-linear-to-b from-[#8fc4ff]/10 to-[#8fc4ff]/[0.02] p-6">
+    <div className="relative overflow-hidden rounded-xl border border-[#8fc4ff]/40 bg-[#04070c]/85 p-6 shadow-[0_0_60px_rgb(80_150_255/0.18)]">
       <span className="absolute -top-px -left-px size-5 rounded-tl-xl border-t-2 border-l-2 border-[#8fc4ff]" />
       <span className="absolute -top-px -right-px size-5 rounded-tr-xl border-t-2 border-r-2 border-[#8fc4ff]" />
       <span className="absolute -bottom-px -left-px size-5 rounded-bl-xl border-b-2 border-l-2 border-[#8fc4ff]" />
       <span className="absolute -right-px -bottom-px size-5 rounded-br-xl border-r-2 border-b-2 border-[#8fc4ff]" />
-      <p className="mb-3 text-xl font-medium text-[#8fc4ff]">{props.name}</p>
-      {props.lines.map((line, index) => (
-        <span
-          key={`${index} ${line}`}
-          data-side={props.side}
-          data-line={index}
-          className="-mx-2 block rounded-sm px-2 font-mono text-[17px] leading-8 whitespace-pre"
-        >
-          {line || " "}
-        </span>
-      ))}
+      <div className="[text-shadow:1.5px_0_rgb(255_40_90/0.6),-1.5px_0_rgb(0_210_255/0.6)]">
+        <p className="mb-3 flex items-center justify-between text-lg tracking-widest text-white uppercase">
+          {props.name}
+          <span className="flex items-center gap-2">
+            {props.status}
+            <span
+              className={cn(
+                "size-3",
+                props.side === "tla"
+                  ? "rounded-full bg-[#ff3b5c]"
+                  : "bg-white [clip-path:polygon(0_0,100%_50%,0_100%)]",
+              )}
+            />
+          </span>
+        </p>
+        {props.lines.map((line, index) => (
+          <span
+            key={`${index} ${line.map((token) => token.content).join("")}`}
+            data-side={props.side}
+            data-line={index}
+            className="-mx-2 block min-h-8 rounded-sm px-2 text-[17px] leading-8 whitespace-pre"
+          >
+            {line.map((token, order) => (
+              <span
+                key={`${order} ${token.content}`}
+                style={{ color: token.style["--token-dark"] }}
+              >
+                {token.content}
+              </span>
+            ))}
+          </span>
+        ))}
+      </div>
+      <div className="absolute inset-0 bg-[repeating-linear-gradient(to_bottom,transparent_0_2px,rgb(0_0_0/0.4)_2px_4px)]" />
+      <div
+        data-band
+        className="absolute inset-x-0 -top-16 h-16 bg-linear-to-b from-transparent via-white/10 to-transparent"
+      />
     </div>
   </div>
 );
@@ -206,7 +233,7 @@ export const ExplainerZoom = () => {
   const leaderRef = useRef<HTMLDivElement>(null);
   const compassRef = useRef<HTMLDivElement>(null);
   const panelsRef = useRef<HTMLDivElement>(null);
-  const [tlaLines, setTlaLines] = useState<string[]>([]);
+  const [tlaLines, setTlaLines] = useState<Token[][]>([]);
   useEffect(() => {
     void compilations[MAZE.fileName]?.().then((compiled) => {
       const written = compiled.tla.code.split("\n");
@@ -215,13 +242,9 @@ export const ExplainerZoom = () => {
           const at = written.findIndex((line) => line.startsWith(part.start));
           return at === -1
             ? []
-            : written
+            : compiled.tla.lines
                 .slice(at, at + part.rows)
-                .flatMap((line) =>
-                  line.includes("== model'")
-                    ? [line.slice(0, line.indexOf(" model'")), line.slice(line.indexOf(" model'"))]
-                    : [line],
-                );
+                .flatMap((line) => breakBefore(line, " model'", ""));
         }),
       );
     });
@@ -390,7 +413,7 @@ export const ExplainerZoom = () => {
       const robot = scene.projectSquare(firstColumn, firstRow, firstSquare);
       leader.style.translate = `${robot.x * STAGE.width}px ${robot.y * STAGE.height}px`;
       leader.style.opacity = String(
-        ease(REPLAY_MS, REPLAY_MS + 300, time) - ease(TITLE_MS[0], TITLE_MS[1], time),
+        ease(PANELS_MS[1] - 200, PANELS_MS[1] + 100, time) - ease(TITLE_MS[0], TITLE_MS[1], time),
       );
       const replayed = ease(REPLAYED_MS, REPLAYED_MS + 200, time);
       for (const note of leader.querySelectorAll<HTMLElement>("[data-note]"))
@@ -410,6 +433,8 @@ export const ExplainerZoom = () => {
           line.style.clipPath = `inset(0 ${(1 - typed) * 100}% 0 0)`;
         }
       }
+      for (const band of panels.querySelectorAll<HTMLElement>("[data-band]"))
+        band.style.translate = `0 ${(time / 7) % 520}px`;
       const mazeLeft = scene.projectSquare(firstColumn, firstRow, { x: -0.6, y: 3 });
       const mazeRight = scene.projectSquare(firstColumn, firstRow, { x: 6.6, y: 3 });
       for (const tether of panels.querySelectorAll("line")) {
@@ -501,12 +526,14 @@ export const ExplainerZoom = () => {
             <CodePanel
               side="typescript"
               name={MAZE.fileName}
+              status="Play"
               lines={TYPESCRIPT_LINES}
               className="top-[250px] left-[100px]"
             />
             <CodePanel
               side="tla"
               name={MAZE.fileName.replace(/\.ts$/, ".tla")}
+              status="Rec"
               lines={tlaLines}
               className="top-[250px] left-[1240px]"
             />

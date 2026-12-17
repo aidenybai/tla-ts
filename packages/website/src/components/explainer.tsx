@@ -13,7 +13,7 @@ import { createMazeScene, MAZE_MAP, type PlainBoard, type Tried } from "./maze-s
 
 const EXAMPLE = examples[0];
 // Breaks a line of code before `text`, and indents the rest under it.
-const breakBefore = (line: Token[], text: string, indent: string): Token[][] => {
+export const breakBefore = (line: Token[], text: string, indent: string): Token[][] => {
   const at = line
     .map((token) => token.content)
     .join("")
