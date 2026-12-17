@@ -675,7 +675,7 @@ export const ExplainerZoom = () => {
         </div>
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse,transparent_28%,#0003_70%,#0009)]" />
         <div ref={panelsRef} className="pointer-events-none absolute inset-0 opacity-0">
-          <div className="absolute inset-0 scale-110 bg-black/35" />
+          <div className="absolute inset-0 scale-110 bg-black/60" />
           <CodePanel
             side="typescript"
             name={MAZE.fileName}
