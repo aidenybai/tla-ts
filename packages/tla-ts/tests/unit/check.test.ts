@@ -3288,6 +3288,28 @@ ASSUME TLCFP(a) = -887695703
   });
 
   it.each([
+    ["x = [{Kc1, Kc3} -> {Ku3, Ka2, Kd2}]", "error"],
+    ["x = {Ku3, Ka2, Kd2} \\X {Ku3, Ka2, Kd2}", "error"],
+    ["LET S == [{Kc1, Kc3} -> {Ku3, Ka2, Kd2}] IN \\E f \\in S : x = S", "error"],
+    ["x = [{Kc3} -> {Ku3, Ka2, Kd2}]", "success"],
+  ])(
+    "sorts the elements that %s enumerates from unsorted sets, as TLC's convertAndCache does",
+    async (init, status) => {
+      const result = await check({
+        source: `---- MODULE M ----\nCONSTANTS Ka2, Kc1, Kc3, Kd2, Ku3\nVARIABLE x\nInit == ${init}\nNext == UNCHANGED x\n====`,
+        config:
+          "CONSTANTS\nKa2 = a_2\nKu3 = u3\nKd2 = d_2\nKc1 = c_1\nKc3 = c_3\nINIT Init\nNEXT Next",
+      });
+      expect([result.status, result.failure?.message]).toEqual([
+        status,
+        status === "error"
+          ? "Attempted to compare the differently-typed model values d_2 and a_2"
+          : undefined,
+      ]);
+    },
+  );
+
+  it.each([
     ["{Ku2, Kc1, Ka3, Kc2}", "x' = 0", ["success", undefined, 2]],
     ["{<<Ku2>>, <<Kc1>>, <<Ka3>>, <<Kc2>>}", "x' = 0", ["success", undefined, 2]],
     [
