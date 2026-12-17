@@ -815,16 +815,25 @@ export const ExplainerZoom = () => {
                     piece.part
                   ),
                 )}
-              {caption.logos.length > 0 && (
-                <span className="mt-9 flex items-center justify-center gap-10 text-3xl font-normal tracking-normal text-foreground/60">
-                  {caption.logos.map((bug) => (
-                    <span key={bug.project} className="flex items-center gap-3">
-                      <ProjectLogo bug={bug} className="size-8" />
-                      {bug.project}
-                    </span>
-                  ))}
-                </span>
-              )}
+              {caption.logos.length > 0 &&
+                ["left", "right"].map((side) => (
+                  <span
+                    key={side}
+                    className={cn(
+                      "absolute bottom-[330px] flex flex-col gap-9 text-4xl font-normal tracking-normal text-foreground/70",
+                      side === "left" ? "left-28 items-start" : "right-28 items-end",
+                    )}
+                  >
+                    {caption.logos
+                      .filter((_bug, index) => (index % 2 === 0) === (side === "left"))
+                      .map((bug) => (
+                        <span key={bug.project} className="flex items-center gap-4">
+                          <ProjectLogo bug={bug} className="size-10" />
+                          {bug.project}
+                        </span>
+                      ))}
+                  </span>
+                ))}
             </p>
           ))}
         </div>
