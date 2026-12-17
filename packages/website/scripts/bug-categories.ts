@@ -73,4 +73,10 @@ export const BUG_CATEGORIES = new Map<string, BugCategory>([
   ["ldapjs-dn-trim-escaped-space", "security"],
   ["ldapjs-filter-four-byte-utf8", "security"],
   ["sax-duplicate-attribute", "security"],
+  ["xss-single-quoted-attribute", "security"],
+  ["jmespath-merge-prototype", "security"],
+  ["jsonpath-plus-safe-regex", "security"],
+  ["micromark-emphasis-quadratic", "security"],
+  ["micromark-list-quadratic", "security"],
+  ["cheerio-many-attributes", "security"],
 ]);

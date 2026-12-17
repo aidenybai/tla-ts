@@ -222,3 +222,35 @@ verbatim output under `audit/repro/`. All ran on Node v26.15.1 with the pinned v
 - **`packages/website/bugs/sax-duplicate-attribute.md`** — `sax@1.8.1`: strict mode silently
   accepts duplicate attributes and namespace declarations, keeping the first value with no error.
   Evidence: `audit/repro/sax-duplicate-attribute.txt`.
+
+## Library batch — 2026-12-17 (parser packages)
+
+Six further findings against installed npm packages, each with a script and its verbatim output
+under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
+`audit/lib-repro/package.json`.
+
+- **`packages/website/bugs/xss-single-quoted-attribute.md`** — `xss@1.0.17`: with
+  `singleQuotedAttributeValue: true`, attribute values are wrapped in `'` while only `"` is
+  escaped, so `href="http://x/' onmouseover='alert(1)"` becomes an `href` plus an
+  `onmouseover` handler. Evidence: `audit/repro/xss-single-quoted-attribute.txt`.
+- **`packages/website/bugs/jmespath-merge-prototype.md`** — `jmespath@0.16.0`:
+  `merge(@)` assigns an own `__proto__` key onto a plain object, making the result inherit
+  attacker fields that are absent from `Object.keys`; field lookup reads inherited properties
+  such as `constructor`. Evidence: `audit/repro/jmespath-merge-prototype.txt`.
+- **`packages/website/bugs/jsonpath-plus-safe-regex.md`** — `jsonpath-plus@11.3.0`: default
+  safe evaluation keeps regex literals and calls `RegExp.prototype.test`, so a 26-character
+  filter with a nested quantifier backtracks for about 532 ms. Conditional on an
+  attacker-controlled JSONPath query; the package security policy already warns about CPU use
+  and no timeout. Evidence: `audit/repro/jsonpath-plus-safe-regex.txt`.
+- **`packages/website/bugs/micromark-emphasis-quadratic.md`** — `micromark@4.0.3`:
+  matching runs of `*` cause `resolveAllAttention` to copy and splice a growing event slice
+  for each pair; 4,000 markers per side take about 701 ms. Evidence:
+  `audit/repro/micromark-emphasis-quadratic.txt`.
+- **`packages/website/bugs/micromark-list-quadratic.md`** — `micromark@4.0.3`: nested list
+  markers make `prepareList` copy and rescan a larger event slice for each closing list; 4,000
+  markers take about 897 ms and 8,000 take about 2.8 s. Evidence:
+  `audit/repro/micromark-list-quadratic.txt`.
+- **`packages/website/bugs/cheerio-many-attributes.md`** — `cheerio@1.2.0` with bundled
+  `parse5@7.3.0`: each attribute name scans all previous attributes, doing 127,992,000
+  comparisons on one tag with 16,000 unique attributes; `parse5@8.1.1` uses a `Set` threshold.
+  Evidence: `audit/repro/cheerio-many-attributes.txt`.
