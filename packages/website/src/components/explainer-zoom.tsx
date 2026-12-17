@@ -3,6 +3,7 @@ import { cubicBezier } from "motion";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { compilations } from "virtual:compilations";
 import { examples } from "virtual:site-data";
+import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { vec } from "@/lib/sandbox-figure";
 import type { Token } from "@/lib/site-data";
@@ -140,11 +141,14 @@ const getReplayStep = (time: number) => {
 
 const COMPASS_SLOTS = Array.from({ length: 16 }, (_value, index) => index);
 const COMPASS_AXES = ["x", "y", "z"];
-const PANELS_MS = [9300, 12_300];
+const PANELS_MS = [8800, 13_700];
+const PANELS_IN_MS = 800;
+const PANELS_OUT_MS = 700;
 const SCAN_MS = 9900;
-const SCAN_EACH_MS = 130;
-const TYPED_MS = 10_050;
-const TYPED_EACH_MS = 190;
+const SCAN_EACH_MS = 230;
+const TYPED_MS = 10_150;
+const TYPED_EACH_MS = 270;
+const NUDGE_MS = 1000;
 const MAZE = examples[0];
 const TYPESCRIPT_LINES = MAZE.typescript.lines
   .slice(MAZE.typescript.code.split("\n").findIndex((line) => line.startsWith("export const move")))
@@ -175,8 +179,8 @@ const CodePanel = (props: CodePanelProps) => (
       <span className="absolute -top-px -right-px size-5 rounded-tr-xl border-t-2 border-r-2 border-[#8fc4ff]" />
       <span className="absolute -bottom-px -left-px size-5 rounded-bl-xl border-b-2 border-l-2 border-[#8fc4ff]" />
       <span className="absolute -right-px -bottom-px size-5 rounded-br-xl border-r-2 border-b-2 border-[#8fc4ff]" />
-      <div className="[text-shadow:1.5px_0_rgb(255_40_90/0.6),-1.5px_0_rgb(0_210_255/0.6)]">
-        <p className="mb-3 flex items-center justify-between text-lg tracking-widest text-white uppercase">
+      <div className="[text-shadow:1px_0_rgb(255_40_90/0.45),-1px_0_rgb(0_210_255/0.45)]">
+        <p className="mb-4 flex items-center justify-between border-b border-[#8fc4ff]/25 pb-3 text-lg tracking-widest text-white uppercase">
           <span className="flex items-center gap-3">
             {props.mark}
             {props.name}
@@ -237,6 +241,7 @@ export const ExplainerZoom = () => {
   const leaderRef = useRef<HTMLDivElement>(null);
   const compassRef = useRef<HTMLDivElement>(null);
   const panelsRef = useRef<HTMLDivElement>(null);
+  const controlsRef = useRef<HTMLDivElement>(null);
   const [tlaLines, setTlaLines] = useState<Token[][]>([]);
   useEffect(() => {
     void compilations[MAZE.fileName]?.().then((compiled) => {
@@ -274,6 +279,7 @@ export const ExplainerZoom = () => {
     const leader = leaderRef.current;
     const compass = compassRef.current;
     const panels = panelsRef.current;
+    const controls = controlsRef.current;
     const narration = narrationRef.current;
     const captions = captionsRef.current;
     const title = titleRef.current;
@@ -288,6 +294,7 @@ export const ExplainerZoom = () => {
       !leader ||
       !compass ||
       !panels ||
+      !controls ||
       !narration ||
       !captions ||
       !title ||
@@ -303,10 +310,55 @@ export const ExplainerZoom = () => {
     const names = CHECKS.map((check) => scene.addLayout(check.map, check.tried));
     const aspect = STAGE.width / STAGE.height;
     let startedAt = performance.now();
-    const startWithSound = () => {
-      startedAt = performance.now();
-      narration.currentTime = 0;
-      void narration.play();
+    let pausedAt: number | undefined;
+    let shownAt = 0;
+    let hasSound = false;
+    const query = new URLSearchParams(location.search);
+    const hasControls = query.get("controls") !== "0" && query.get("at") === null;
+    controls.hidden = !hasControls;
+    const playButton = controls.querySelector("button");
+    const slider = controls.querySelector("input");
+    const seek = (to: number) => {
+      const next = ((to % LOOP_MS) + LOOP_MS) % LOOP_MS;
+      if (pausedAt === undefined) startedAt = performance.now() - next;
+      else pausedAt = next;
+      if (hasSound) narration.currentTime = next / 1000;
+    };
+    const togglePlaying = () => {
+      if (pausedAt === undefined) {
+        pausedAt = shownAt;
+        narration.pause();
+        return;
+      }
+      startedAt = performance.now() - pausedAt;
+      if (hasSound) {
+        narration.currentTime = pausedAt / 1000;
+        void narration.play().catch(() => undefined);
+      }
+      pausedAt = undefined;
+    };
+    const seekToSlider = () => seek(Number(slider?.value));
+    const pressKey = (event: KeyboardEvent) => {
+      if (!hasControls || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === " " && event.target !== playButton) togglePlaying();
+      else if (event.key === "ArrowLeft" && event.target !== slider) seek(shownAt - NUDGE_MS);
+      else if (event.key === "ArrowRight" && event.target !== slider) seek(shownAt + NUDGE_MS);
+      else return;
+      event.preventDefault();
+    };
+    playButton?.addEventListener("click", togglePlaying);
+    slider?.addEventListener("input", seekToSlider);
+    addEventListener("keydown", pressKey);
+    const startWithSound = (event: Event) => {
+      hasSound = true;
+      if (event.target instanceof Element && event.target.closest("[data-controls]")) {
+        narration.currentTime = shownAt / 1000;
+      } else {
+        startedAt = performance.now();
+        pausedAt = undefined;
+        narration.currentTime = 0;
+      }
+      if (pausedAt === undefined) void narration.play().catch(() => undefined);
       hint.style.opacity = "0";
       removeEventListener("pointerdown", startWithSound);
       removeEventListener("keydown", startWithSound);
@@ -324,7 +376,11 @@ export const ExplainerZoom = () => {
         const drift = (ahead % LOOP_MS) - LOOP_MS / 2;
         if (Math.abs(drift) > 80) startedAt -= drift;
       }
-      const time = held === null ? Math.max(0, now - startedAt) % LOOP_MS : Number(held);
+      const time =
+        held === null ? (pausedAt ?? Math.max(0, now - startedAt) % LOOP_MS) : Number(held);
+      shownAt = time;
+      controls.dataset.paused = String(pausedAt !== undefined);
+      if (slider) slider.value = String(time);
       const pulled = PULL_EASE(getClamped(PULL_MS[0], PULL_MS[1], time));
       const dived = DIVE_EASE(getClamped(DIVE_MS[0], DIVE_MS[1], time));
       const from = dived > 0 ? NEAR : OPEN;
@@ -417,23 +473,27 @@ export const ExplainerZoom = () => {
       const robot = scene.projectSquare(firstColumn, firstRow, firstSquare);
       leader.style.translate = `${robot.x * STAGE.width}px ${robot.y * STAGE.height}px`;
       leader.style.opacity = String(
-        ease(PANELS_MS[1] - 200, PANELS_MS[1] + 100, time) - ease(TITLE_MS[0], TITLE_MS[1], time),
+        ease(PANELS_MS[1] - 300, PANELS_MS[1], time) - ease(TITLE_MS[0], TITLE_MS[1], time),
       );
       const replayed = ease(REPLAYED_MS, REPLAYED_MS + 200, time);
       for (const note of leader.querySelectorAll<HTMLElement>("[data-note]"))
         note.style.opacity = String(note.dataset.note === "done" ? replayed : 1 - replayed);
       for (const spinner of leader.querySelectorAll<SVGElement>("[data-spinner]"))
         spinner.style.rotate = `${time * 0.46}deg`;
-      panels.style.opacity = String(
-        ease(PANELS_MS[0], PANELS_MS[0] + 300, time) - ease(PANELS_MS[1] - 300, PANELS_MS[1], time),
-      );
+      const entered = ease(PANELS_MS[0], PANELS_MS[0] + PANELS_IN_MS, time);
+      const left = ease(PANELS_MS[1] - PANELS_OUT_MS, PANELS_MS[1], time);
+      panels.style.opacity = String(entered - left);
+      panels.style.scale = String(0.96 + 0.04 * entered + 0.02 * left);
       for (const line of panels.querySelectorAll<HTMLElement>("[data-line]")) {
         const index = Number(line.dataset.line);
         if (line.dataset.side === "typescript") {
           const scanned = getClamped(0, SCAN_EACH_MS * 2, time - SCAN_MS - index * SCAN_EACH_MS);
           line.style.backgroundColor = `rgb(143 196 255 / ${0.28 * Math.sin(Math.PI * scanned)})`;
+          line.style.opacity = String(
+            getClamped(0, 300, time - PANELS_MS[0] - PANELS_IN_MS / 2 - index * 80),
+          );
         } else {
-          const typed = getClamped(0, 320, time - TYPED_MS - index * TYPED_EACH_MS);
+          const typed = getClamped(0, 480, time - TYPED_MS - index * TYPED_EACH_MS);
           line.style.clipPath = `inset(0 ${(1 - typed) * 100}% 0 0)`;
         }
       }
@@ -498,6 +558,9 @@ export const ExplainerZoom = () => {
       cancelAnimationFrame(frame);
       removeEventListener("pointerdown", startWithSound);
       removeEventListener("keydown", startWithSound);
+      removeEventListener("keydown", pressKey);
+      playButton?.removeEventListener("click", togglePlaying);
+      slider?.removeEventListener("input", seekToSlider);
       narration.pause();
       root.classList.toggle("dark", wasDark);
     };
@@ -696,6 +759,38 @@ export const ExplainerZoom = () => {
         >
           Click for sound
         </p>
+        <div
+          ref={controlsRef}
+          data-controls
+          style={{ zoom: 1.5 }}
+          className="group absolute inset-x-0 bottom-0 flex cursor-auto items-center gap-4 px-6 pb-3 font-sans"
+        >
+          <Button variant="ghost" size="icon" aria-label="Play or pause">
+            <svg
+              aria-hidden
+              viewBox="0 0 16 16"
+              className="size-4 fill-current group-data-[paused=true]:hidden"
+            >
+              <path d="M3 2h4v12H3zM9 2h4v12H9z" />
+            </svg>
+            <svg
+              aria-hidden
+              viewBox="0 0 16 16"
+              className="hidden size-4 fill-current group-data-[paused=true]:block"
+            >
+              <path d="M4 2l10 6-10 6z" />
+            </svg>
+          </Button>
+          <input
+            type="range"
+            aria-label="Playback position"
+            min={0}
+            max={LOOP_MS}
+            step={1}
+            defaultValue={0}
+            className="h-1 flex-1 cursor-pointer accent-white opacity-60 hover:opacity-100"
+          />
+        </div>
         <audio
           ref={narrationRef}
           src={`${import.meta.env.BASE_URL}zoom-narration.mp3`}
