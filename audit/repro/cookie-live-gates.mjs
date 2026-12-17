@@ -50,20 +50,35 @@ const get = async (url, cookie) => {
       location: response.headers.get("location") ?? "",
       length: body.length,
       title: /<title[^>]*>([^<]*)/i.exec(body)?.[1]?.slice(0, 40) ?? "",
-      isNext: body.includes("/_next/static/") || (response.headers.get("vary") ?? "").includes("next-router"),
+      isNext:
+        body.includes("/_next/static/") ||
+        (response.headers.get("vary") ?? "").includes("next-router"),
       cookies: (response.headers.getSetCookie?.() ?? []).map((line) => line.split("=")[0]),
     };
   } catch (error) {
-    return { status: "ERR", location: error.cause?.code ?? error.name, length: 0, title: "", isNext: false, cookies: [] };
+    return {
+      status: "ERR",
+      location: error.cause?.code ?? error.name,
+      length: 0,
+      title: "",
+      isNext: false,
+      cookies: [],
+    };
   }
 };
-const mark = (result) => `${result.status} ${result.location || "-"} ${result.length} ${result.title}`;
+const mark = (result) =>
+  `${result.status} ${result.location || "-"} ${result.length} ${result.title}`;
 
 const findings = [];
 const report = (site, path, label, variants) => {
   const marks = variants.map(({ result }) => mark(result));
   if (new Set(marks).size === 1) return;
-  findings.push({ site, path, label, rows: variants.map(({ cookie, result }) => `${cookie ?? "<no cookie>"} -> ${mark(result)}`) });
+  findings.push({
+    site,
+    path,
+    label,
+    rows: variants.map(({ cookie, result }) => `${cookie ?? "<no cookie>"} -> ${mark(result)}`),
+  });
 };
 
 for (const site of sites) {
@@ -78,23 +93,38 @@ for (const site of sites) {
     const anonymous = await get(site + path, null);
     if (anonymous.status >= 300 && anonymous.status < 400) gate.push({ path, anonymous });
   }
-  const label = gate.length === 0 ? "no redirecting route" : gate.map((entry) => entry.path).join(" ");
+  const label =
+    gate.length === 0 ? "no redirecting route" : gate.map((entry) => entry.path).join(" ");
   console.log(`${site.padEnd(30)} next, cookies=${names.join(",") || "none"}, gates=${label}`);
   if (gate.length === 0) continue;
 
   for (const { path, anonymous } of gate.slice(0, 2)) {
     const url = site + path;
     const variants = [{ cookie: null, result: anonymous }];
-    for (const name of [...names, "session", "token", "__Secure-next-auth.session-token", "next-auth.session-token"]) {
+    for (const name of [
+      ...names,
+      "session",
+      "token",
+      "__Secure-next-auth.session-token",
+      "next-auth.session-token",
+    ]) {
       variants.push({ cookie: `${name}=`, result: await get(url, `${name}=`) });
-      variants.push({ cookie: `${name}=a; ${name}=b`, result: await get(url, `${name}=a; ${name}=b`) });
-      variants.push({ cookie: `${name}=b; ${name}=a`, result: await get(url, `${name}=b; ${name}=a`) });
+      variants.push({
+        cookie: `${name}=a; ${name}=b`,
+        result: await get(url, `${name}=a; ${name}=b`),
+      });
+      variants.push({
+        cookie: `${name}=b; ${name}=a`,
+        result: await get(url, `${name}=b; ${name}=a`),
+      });
     }
     report(site, path, "gate answer", variants);
   }
 }
 
-console.log(`\n${findings.length === 0 ? "no gate answered differently" : `${findings.length} gates answered differently`}`);
+console.log(
+  `\n${findings.length === 0 ? "no gate answered differently" : `${findings.length} gates answered differently`}`,
+);
 for (const finding of findings) {
   console.log(`\n${finding.site}${finding.path}`);
   for (const row of finding.rows) console.log(`  ${row}`);

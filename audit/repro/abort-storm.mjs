@@ -9,7 +9,7 @@ const port = Number(process.argv[2] ?? 3210);
 const actionId = process.argv[3];
 const count = Number(process.argv[4] ?? 300);
 
-const body = "--B\r\nContent-Disposition: form-data; name=\"0\"\r\n\r\n[1]\r\n--B--\r\n";
+const body = '--B\r\nContent-Disposition: form-data; name="0"\r\n\r\n[1]\r\n--B--\r\n';
 
 const hangUp = (request, afterMs) =>
   new Promise((resolve) => {

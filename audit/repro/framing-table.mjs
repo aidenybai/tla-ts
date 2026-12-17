@@ -20,11 +20,17 @@ const cases = {
   "content-length, hex": ["Content-Length: 0x5", "hello"],
   "te chunked": ["Transfer-Encoding: chunked", "5\r\nhello\r\n0\r\n\r\n"],
   "te chunked, uppercase": ["Transfer-Encoding: Chunked", "5\r\nhello\r\n0\r\n\r\n"],
-  "te chunked, twice": ["Transfer-Encoding: chunked\r\nTransfer-Encoding: chunked", "5\r\nhello\r\n0\r\n\r\n"],
+  "te chunked, twice": [
+    "Transfer-Encoding: chunked\r\nTransfer-Encoding: chunked",
+    "5\r\nhello\r\n0\r\n\r\n",
+  ],
   "te chunked, comma": ["Transfer-Encoding: chunked, chunked", "5\r\nhello\r\n0\r\n\r\n"],
   "te identity then cl": ["Transfer-Encoding: identity\r\nContent-Length: 5", "hello"],
   "te gzip then chunked": ["Transfer-Encoding: gzip, chunked", "5\r\nhello\r\n0\r\n\r\n"],
-  "te chunked then cl": ["Transfer-Encoding: chunked\r\nContent-Length: 5", "5\r\nhello\r\n0\r\n\r\n"],
+  "te chunked then cl": [
+    "Transfer-Encoding: chunked\r\nContent-Length: 5",
+    "5\r\nhello\r\n0\r\n\r\n",
+  ],
 };
 
 const send = (headers, body) =>

@@ -45,7 +45,8 @@ for (let round = 0; round < rounds; round += 1) {
     if (note === "TIMEOUT") timeouts += 1;
     if (path === "/tenant" && seen !== tenant) {
       mismatches += 1;
-      if (mismatches <= 5) console.log(`MISMATCH sent=${tenant} got=${JSON.stringify(seen)} note=${note ?? ""}`);
+      if (mismatches <= 5)
+        console.log(`MISMATCH sent=${tenant} got=${JSON.stringify(seen)} note=${note ?? ""}`);
     }
   }
 }

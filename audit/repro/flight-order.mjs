@@ -15,15 +15,20 @@ const parts = [
   ["0", '["$K1"]'],
   ["_1_a", "b"],
 ];
-const form = (name, value) => `--B\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
-const show = (reply) => JSON.stringify(reply.map((arg) => (arg instanceof FormData ? [...arg.entries()] : arg)));
+const form = (name, value) =>
+  `--B\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+const show = (reply) =>
+  JSON.stringify(reply.map((arg) => (arg instanceof FormData ? [...arg.entries()] : arg)));
 
 const buffered = new FormData();
 for (const [name, value] of parts) buffered.append(name, value);
 console.log("decodeReply(FormData)          ", show(await RSC.decodeReply(buffered, {})));
 
 const stream = async (order) => {
-  const decoder = busboy({ headers: { "content-type": "multipart/form-data; boundary=B" }, defParamCharset: "utf8" });
+  const decoder = busboy({
+    headers: { "content-type": "multipart/form-data; boundary=B" },
+    defParamCharset: "utf8",
+  });
   const done = RSC.decodeReplyFromBusboy(decoder, {}, {});
   // a waiting consumer is what makes the root chunk resolve before later parts arrive
   done.then(() => {});

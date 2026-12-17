@@ -38,7 +38,11 @@ await new Promise((resolve) => responseServer.listen(0, "127.0.0.1", resolve));
 const responsePort = responseServer.address().port;
 
 console.log("$ # a response whose app sets both headers, as node:http writes it");
-console.log(show(await rawRequest(responsePort, "GET / HTTP/1.1\r\nHost: h\r\nConnection: keep-alive\r\n\r\n")));
+console.log(
+  show(
+    await rawRequest(responsePort, "GET / HTTP/1.1\r\nHost: h\r\nConnection: keep-alive\r\n\r\n"),
+  ),
+);
 
 try {
   const fetched = await fetch(`http://127.0.0.1:${responsePort}/`);
@@ -103,5 +107,11 @@ console.log("$ # node:http server handed those exact bytes");
 console.log(show(await rawRequest(parser.address().port, sentBytes.toString("latin1"))));
 parser.close();
 
-console.log("$ # a client that trusts Content-Length stops after 5 bytes, so the rest is the next message");
-console.log(show(sentBytes.subarray(sentBytes.indexOf("\r\n\r\n") + 4, sentBytes.indexOf("\r\n\r\n") + 4 + 5)));
+console.log(
+  "$ # a client that trusts Content-Length stops after 5 bytes, so the rest is the next message",
+);
+console.log(
+  show(
+    sentBytes.subarray(sentBytes.indexOf("\r\n\r\n") + 4, sentBytes.indexOf("\r\n\r\n") + 4 + 5),
+  ),
+);

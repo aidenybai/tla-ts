@@ -31,19 +31,39 @@ const raw = (bytes, { timeout = 3000 } = {}) =>
   });
 
 const get = (path, headers = {}) => {
-  const lines = [`GET ${path} HTTP/1.1`, `Host: ${host}:${port}`, "Connection: close", ...Object.entries(headers).map(([key, value]) => `${key}: ${value}`)];
+  const lines = [
+    `GET ${path} HTTP/1.1`,
+    `Host: ${host}:${port}`,
+    "Connection: close",
+    ...Object.entries(headers).map(([key, value]) => `${key}: ${value}`),
+  ];
   return `${lines.join("\r\n")}\r\n\r\n`;
 };
 const post = (path, headers, body) => {
   const given = Object.keys(headers).some((key) => /content-length|transfer-encoding/i.test(key));
   const length = given ? [] : [`Content-Length: ${Buffer.byteLength(body, "latin1")}`];
-  const lines = [`POST ${path} HTTP/1.1`, `Host: ${host}:${port}`, "Connection: close", ...length, ...Object.entries(headers).map(([key, value]) => `${key}: ${value}`)];
+  const lines = [
+    `POST ${path} HTTP/1.1`,
+    `Host: ${host}:${port}`,
+    "Connection: close",
+    ...length,
+    ...Object.entries(headers).map(([key, value]) => `${key}: ${value}`),
+  ];
   return `${lines.join("\r\n")}\r\n\r\n${body}`;
 };
 const multipart = (parts) =>
-  parts.map(([name, value]) => `--B\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`).join("") + "--B--\r\n";
+  parts
+    .map(
+      ([name, value]) =>
+        `--B\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`,
+    )
+    .join("") + "--B--\r\n";
 const action = (body, headers = {}) =>
-  post("/deep", { "Next-Action": actionId, "Content-Type": "multipart/form-data; boundary=B", ...headers }, body);
+  post(
+    "/deep",
+    { "Next-Action": actionId, "Content-Type": "multipart/form-data; boundary=B", ...headers },
+    body,
+  );
 
 const cases = {
   "empty multipart": action("--B--\r\n"),
@@ -56,12 +76,37 @@ const cases = {
   "part without root": action(multipart([["_1_a", "b"]])),
   "number overflow": action(multipart([["0", "[1e999]"]])),
   "minus only": action(multipart([["0", "[-]"]])),
-  "duplicate root": action(multipart([["0", '["a"]'], ["0", '["b"]']])),
-  "urlencoded to an action": post("/deep", { "Next-Action": actionId, "Content-Type": "application/x-www-form-urlencoded" }, "0=%5B%5D"),
-  "json to an action": post("/deep", { "Next-Action": actionId, "Content-Type": "application/json" }, "[]"),
+  "duplicate root": action(
+    multipart([
+      ["0", '["a"]'],
+      ["0", '["b"]'],
+    ]),
+  ),
+  "urlencoded to an action": post(
+    "/deep",
+    { "Next-Action": actionId, "Content-Type": "application/x-www-form-urlencoded" },
+    "0=%5B%5D",
+  ),
+  "json to an action": post(
+    "/deep",
+    { "Next-Action": actionId, "Content-Type": "application/json" },
+    "[]",
+  ),
   "action with no content type": post("/deep", { "Next-Action": actionId }, '0=["a"]'),
-  "chunk extension": post("/deep", { "Next-Action": actionId, "Content-Type": "multipart/form-data; boundary=B", "Transfer-Encoding": "chunked" }, "5;foo=bar\r\nhello\r\n0\r\n\r\n"),
-  "short content length": post("/deep", { "Next-Action": actionId, "Content-Length": "100" }, "0=[]"),
+  "chunk extension": post(
+    "/deep",
+    {
+      "Next-Action": actionId,
+      "Content-Type": "multipart/form-data; boundary=B",
+      "Transfer-Encoding": "chunked",
+    },
+    "5;foo=bar\r\nhello\r\n0\r\n\r\n",
+  ),
+  "short content length": post(
+    "/deep",
+    { "Next-Action": actionId, "Content-Length": "100" },
+    "0=[]",
+  ),
   "two pipelined requests": `${get("/who")}${get("/who")}`,
   "bad router state tree": get("/", { RSC: "1", "Next-Router-State-Tree": "!!!notbase64" }),
   "rsc query with bad tree": `${get("/?_rsc=abc", { RSC: "1", "Next-Router-State-Tree": "%%%%" })}`,
@@ -77,11 +122,20 @@ const cases = {
   "8kb path": get(`/${"a".repeat(8000)}`),
   "nul and dots in path": get("/%00/../who%2f"),
   "50 duplicate cookie headers": `${["GET /admin/auth HTTP/1.1", `Host: ${host}:${port}`, "Connection: close", ...Array.from({ length: 50 }, () => "Cookie: constructor=1")].join("\r\n")}\r\n\r\n`,
-  "2000 cookies": get("/admin/auth", { Cookie: Array.from({ length: 2000 }, (_, index) => `c${index}=v`).join("; ") }),
+  "2000 cookies": get("/admin/auth", {
+    Cookie: Array.from({ length: 2000 }, (_, index) => `c${index}=v`).join("; "),
+  }),
   "orders without a body": post("/api/orders", {}, ""),
-  "orders with a chunked body": post("/api/orders", { "Transfer-Encoding": "chunked", "x-tenant": "acme" }, "4\r\nbody\r\n0\r\n\r\n"),
+  "orders with a chunked body": post(
+    "/api/orders",
+    { "Transfer-Encoding": "chunked", "x-tenant": "acme" },
+    "4\r\nbody\r\n0\r\n\r\n",
+  ),
   "bare lf request": "GET /who HTTP/1.1\nHost: 127.0.0.1\nConnection: close\n\n",
-  "paused upload then fin": "POST /deep HTTP/1.1\r\nHost: 127.0.0.1\r\nNext-Action: " + actionId + "\r\nContent-Type: multipart/form-data; boundary=B\r\nContent-Length: 1000\r\n\r\n--B\r\n",
+  "paused upload then fin":
+    "POST /deep HTTP/1.1\r\nHost: 127.0.0.1\r\nNext-Action: " +
+    actionId +
+    "\r\nContent-Type: multipart/form-data; boundary=B\r\nContent-Length: 1000\r\n\r\n--B\r\n",
   "absolute form target": `GET http://${host}:${port}/who HTTP/1.1\r\nHost: ${host}:${port}\r\nConnection: close\r\n\r\n`,
   "header without value": `GET /who HTTP/1.1\r\nHost: ${host}:${port}\r\nX-Empty:\r\nConnection: close\r\n\r\n`,
   "space before colon": `GET /who HTTP/1.1\r\nHost: ${host}:${port}\r\nX-Bad : 1\r\nConnection: close\r\n\r\n`,

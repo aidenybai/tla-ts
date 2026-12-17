@@ -60,7 +60,10 @@ for (const site of sites) {
   const pairs = home.setCookies
     .map((line) => {
       const [pair] = line.split(";");
-      return pair.slice(0, pair.indexOf("=") + 1) + pair.slice(pair.indexOf("=") + 1, pair.indexOf("=") + 41);
+      return (
+        pair.slice(0, pair.indexOf("=") + 1) +
+        pair.slice(pair.indexOf("=") + 1, pair.indexOf("=") + 41)
+      );
     })
     .filter((pair) => pair.length > 2 && pair.endsWith("=") === false);
 
@@ -87,11 +90,15 @@ for (const site of sites) {
       readers += 1;
     }
   }
-  console.log(`${site.padEnd(28)} ${gate.path} anon ${gate.anonymous.status} ${gate.anonymous.location}  own=${pairs.length} changed=${opened.length}`);
+  console.log(
+    `${site.padEnd(28)} ${gate.path} anon ${gate.anonymous.status} ${gate.anonymous.location}  own=${pairs.length} changed=${opened.length}`,
+  );
   for (const open of opened) {
     console.log(`  ${open.pair.slice(0, 44)}`);
     console.log(`    alone     ${mark(open.attempt)}`);
-    console.log(`    empty;real ${mark(open.reverse)}${mark(open.reverse) === mark(open.attempt) ? "" : "   <- reads the first copy"}`);
+    console.log(
+      `    empty;real ${mark(open.reverse)}${mark(open.reverse) === mark(open.attempt) ? "" : "   <- reads the first copy"}`,
+    );
   }
 }
 
