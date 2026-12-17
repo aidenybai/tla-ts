@@ -1746,13 +1746,31 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
           rejectSecond?.(0);
         };
       `,
+      generator: (read: string) => `
+        let result = "";
+        function* run(): Generator<undefined, void, undefined> {
+          const time = ${read};
+          yield;
+          result = String(compare(time));
+        }
+        let iterator: Generator<undefined, void, undefined> | undefined = undefined;
+        export const start = () => {
+          if (iterator !== undefined) return;
+          iterator = run();
+          iterator.next();
+        };
+        export const finish = () => {
+          iterator?.next();
+        };
+      `,
     };
     const getSource = (holder: keyof typeof HOLDERS, read: string, relation: string) =>
       `const compare = (time: number) => time ${relation} ${read};\n${HOLDERS[holder](read)}\nexport const isTrue = () => result !== "false";\n`;
     const CASES = [
-      ["weakMap", 3, 4],
-      ["finally", 3, 4],
-      ["any", 3, 4],
+      ["weakMap", 3, 4, "canonical"],
+      ["finally", 3, 4, "canonical"],
+      ["any", 3, 4, "canonical"],
+      ["generator", 3, 4, "compared"],
     ] as const;
 
     it.each(CASES)(
@@ -1773,12 +1791,10 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
 
     it.each(CASES)(
       "takes the run where a time of Date.now differs from the next (%s)",
-      async (holder, _states, violationStates) => {
-        expectCounts(await checkModel(getSource(holder, "Date.now()", "==="))).toEqual([
-          "invariant-violation",
-          violationStates,
-          violationStates,
-        ]);
+      async (holder, _states, violationStates, mode) => {
+        expectCounts(
+          await checkModel(getSource(holder, "Date.now()", "==="), "spec.ts", mode),
+        ).toEqual(["invariant-violation", violationStates, violationStates]);
       },
     );
 

@@ -1,4 +1,4 @@
-import { defineOperator, getValue } from "./builtins";
+import { defineOperator, defineStateOperator, getValue } from "./builtins";
 import { TlaEvaluationError, TlaModuleError } from "./errors";
 import { type Context, getStartupValue } from "./evaluate";
 import { EXIT_STATUS } from "./exit-codes";
@@ -2985,7 +2985,7 @@ const getClockHolders = (state: Value, initial: Value, context: Context | undefi
 };
 
 export const JS_TLA_CANONICAL_OPERATORS = [
-  defineOperator("ClockHolders", 2, (args, context) =>
+  defineStateOperator("ClockHolders", 2, (args, context) =>
     getClockHolders(getValue(args, 0, "ClockHolders"), getValue(args, 1, "ClockHolders"), context),
   ),
   defineOperator("CanonicalStateOf", 3, (args, context) => {
