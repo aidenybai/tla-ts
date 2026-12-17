@@ -2015,12 +2015,16 @@ export const frameModel = (
         ? field
         : getFree(count + 1);
     };
-    const field =
-      keyed
-        ?.get(base)
-        ?.find((inner) => isSameConstructor(constructors.get(inner), constructor)) ?? getFree(0);
+    const fields = keyed?.get(base);
+    let match: string | undefined;
+    for (const inner of fields ?? []) {
+      if (isSameConstructor(constructors.get(inner), constructor)) {
+        match = inner;
+        break;
+      }
+    }
+    const field = match ?? getFree(0);
     if (!constructors.has(field)) {
-      const fields = keyed?.get(base);
       if (fields !== undefined) fields.push(field);
       else if (keyed !== undefined) keyed.set(base, [field]);
       else keyedFields.set(domainKey, new Map([[base, [field]]]));
