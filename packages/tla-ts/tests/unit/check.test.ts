@@ -3040,6 +3040,72 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it.each([
+    [
+      "{Ku3, Ka2, Kd2} \\X {Ku3, Ka2, Kd2}",
+      [
+        "line 4, col 9 to line 4, col 46 of module M: 2",
+        "|line 4, col 13 to line 4, col 46 of module M: 2:81",
+        "||line 4, col 13 to line 4, col 27 of module M: 2:12",
+        "|||line 4, col 14 to line 4, col 16 of module M: 2",
+        "|||line 4, col 19 to line 4, col 21 of module M: 2",
+        "|||line 4, col 24 to line 4, col 26 of module M: 2",
+        "||line 4, col 32 to line 4, col 46 of module M: 2:39",
+        "|||line 4, col 33 to line 4, col 35 of module M: 2",
+        "|||line 4, col 38 to line 4, col 40 of module M: 2",
+        "|||line 4, col 43 to line 4, col 45 of module M: 2",
+      ],
+    ],
+    [
+      "[{Kc1, Kc3} -> {Ku3, Ka2, Kd2}]",
+      [
+        "line 4, col 9 to line 4, col 43 of module M: 2",
+        "|line 4, col 13 to line 4, col 43 of module M: 2:81",
+        "||line 4, col 14 to line 4, col 23 of module M: 2",
+        "||line 4, col 28 to line 4, col 42 of module M: 2:51",
+        "|||line 4, col 29 to line 4, col 31 of module M: 2",
+        "|||line 4, col 34 to line 4, col 36 of module M: 2",
+        "|||line 4, col 39 to line 4, col 41 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the set x = %s enumerates as TLC prints the initial state it fails to fingerprint",
+    async (init, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nCONSTANTS Ka2, Kc1, Kc3, Kd2, Ku3\nVARIABLE x\nInit == x = ${init}\nNext == UNCHANGED x\n====`,
+        "CONSTANTS\nKa2 = a_2\nKu3 = u3\nKd2 = d_2\nKc1 = c_1\nKc3 = c_3\nINIT Init\nNEXT Next",
+      );
+      expect(lines?.[0]).toEqual(expected);
+    },
+  );
+
+  it("ends the run with TLC's exception where it can't print the initial state it failed on, before it would replay Init", async () => {
+    const lines: string[] = [];
+    const printer: MessagePrinter = {
+      isTool: false,
+      isDiffTrace: false,
+      version: "master",
+      print: (code, level, text) => lines.push(formatMessage(false, code, level, text)),
+      printOutput: (text) => lines.push(text),
+    };
+    const timing: Timing = {
+      startTime: 0,
+      isParsed: true,
+      livenessStartTime: undefined,
+      lastProgress: undefined,
+    };
+    const result = await check({
+      source:
+        "---- MODULE M ----\nCONSTANTS A1, A2, B, C1\nVARIABLE x\nInit == x = {A1, A2, B, C1}\nNext == UNCHANGED x\n====",
+      config: "CONSTANTS\nA1 = a_1\nA2 = a_2\nB = b\nC1 = c_1\nINIT Init\nNEXT Next",
+      coverage: 1,
+    });
+    expect(() => printResult(result, printer, timing)).toThrow(
+      `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values c_1 and a_2`,
+    );
+    expect(lines).toEqual([]);
+  });
+
   it("counts the tuple of a selector with two arguments in an EXCEPT that fails, as TLC's Tool#evalAppl does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE f\nG[n \\in {1, 2}] == f[n, n] + 1\nInit == f = [p \\in {1, 2} \\X {1, 2} |-> 0]\nNext == \\E a \\in {1, 2} : a > 0 /\\ f' = [f EXCEPT ![1, 1] = 2, ![a, G] = 1]\n====",
@@ -3383,6 +3449,77 @@ ASSUME TLCFP(a) = -887695703
       expect([result.status, result.failure?.message]).toEqual(expected);
     },
   );
+
+  it.each([
+    ["{Kc2, Ka3, Kc1, Ku2}", "a_1 and c_2"],
+    ["{{Ka3, Kc1}, {Ku2}}", "c_1 and a_1"],
+  ])(
+    "permutes the set %s that Next builds in the order it holds it, as TLC's SetEnumValue#permute does",
+    async (set, models) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANTS Ka1, Ka3, Kc1, Kc2, Ku2\nVARIABLE x\nSym == Permutations({Ka1, Ka3})\nInit == x = 0\nNext == x' = ${set}\n====`,
+        config:
+          "CONSTANTS\nKc2 = c_2\nKc1 = c_1\nKu2 = u2\nKa3 = a_3\nKa1 = a_1\nINIT Init\nNEXT Next\nSYMMETRY Sym",
+      });
+      expect([result.status, result.failure?.message, result.distinctStates]).toEqual([
+        "error",
+        `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values ${models}`,
+        1,
+      ]);
+    },
+  );
+
+  it.each([
+    ["Init == x = [v \\in {Ku3, Kc1} |-> v]\nNext == UNCHANGED x", ""],
+    ["Init == x = 0\nNext == x' = (Ku3 :> 1) @@ (Kc1 :> 2)", UNEXPECTED_EXCEPTION],
+  ])(
+    "sorts a function whose keys a symmetry moved as TLC's FcnRcdValue#sort compares them, for %s",
+    async (definitions, prefix) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANTS Ka1, Kc1, Ku1, Ku2, Ku3\nVARIABLE x\nSym == Permutations({Ka1, Ku3})\n${definitions}\n====`,
+        config:
+          "CONSTANTS\nKu3 = u3\nKu1 = u1\nKu2 = u2\nKc1 = c_1\nKa1 = a_1\nINIT Init\nNEXT Next\nSYMMETRY Sym\nCHECK_DEADLOCK FALSE",
+      });
+      expect(result.failure?.message).toBe(
+        `${prefix}Attempted to compare the differently-typed model values a_1 and c_1`,
+      );
+    },
+  );
+
+  it("compares the first key of a permuted function with each other key, as TLC's FcnRcdValue#sort does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS Ka1, Kc1, Ku1, Ku2\nVARIABLES x, y\nSym == Permutations({Kc1, Ku1})\nInit == x = 0 /\\ y = 0\nNext == y < 1 /\\ y' = y + 1 /\\ x' = [v \\in {Ku2, Ku1, Ka1} |-> 0]\n====",
+      config:
+        "CONSTANTS\nKa1 = a_1\nKu2 = u2\nKu1 = u1\nKc1 = c_1\nINIT Init\nNEXT Next\nSYMMETRY Sym\nCHECK_DEADLOCK FALSE",
+    });
+    expect([result.status, result.failure?.message]).toEqual([
+      "error",
+      `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values a_1 and c_1`,
+    ]);
+  });
+
+  it("applies a function BagCup builds from keys TLC can't sort without sorting it, as TLC's FcnRcdValue#select does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC, Bags\nCONSTANTS Ka1, Ka2, Ku1, Kc2\nVARIABLE x\nInit == x = (SetToBag({Ka1, Ku1, Kc2}) (+) SetToBag({Ku1}))[Ku1]\nNext == UNCHANGED x\n====",
+      config:
+        "CONSTANTS\nKa1 = a_1\nKa2 = a_2\nKu1 = u1\nKc2 = c_2\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    });
+    expect([result.status, result.failure?.message]).toEqual(["success", undefined]);
+  });
+
+  it("permutes a state before it normalizes the state for the VIEW, as TLC's TLCStateMut#fingerPrint does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS TLC\nCONSTANTS Ka1, Ka2, Ka3, Kc1, Ku1\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == y' = 1 /\\ x' = {Ku1, Kc1}\nSym == Permutations({Ka3, Ku1})\nView == x\n====",
+      config:
+        "CONSTANTS\nKa1 = a_1\nKc1 = c_1\nKa2 = a_2\nKu1 = u1\nKa3 = a_3\nINIT Init\nNEXT Next\nSYMMETRY Sym\nVIEW View\nCHECK_DEADLOCK FALSE",
+    });
+    expect(result.failure?.message).toBe(
+      `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values c_1 and a_3`,
+    );
+  });
 
   it.each([
     [

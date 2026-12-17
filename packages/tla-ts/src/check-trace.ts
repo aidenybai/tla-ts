@@ -118,6 +118,13 @@ export const createTraceBuilder = (context: TraceContext) => {
   const captureOutput = context.captureOutput;
   const is174 = runtime.version === "1.7.4";
   const isReducing = config.view !== undefined || config.symmetry !== undefined;
+  let isAliasDecoding = false;
+  for (const prepared of options.preparedModules ?? []) {
+    if (prepared.layout === undefined) continue;
+    for (const definition of prepared.module.definitions) {
+      if (definition.name === config.alias) isAliasDecoding = true;
+    }
+  }
   const getFingerprintState = search.getFingerprintState;
   const toRecord = search.toRecord;
 
@@ -799,14 +806,19 @@ export const createTraceBuilder = (context: TraceContext) => {
       ...(viewOutput.length > 0 && { aliasOutput: viewOutput }),
     };
     const alias = config.alias;
-    if (alias === undefined || traceOptions.isPrintedOnly) {
+    if (alias === undefined || (traceOptions.isPrintedOnly && !isAliasDecoding)) {
       // TLC's setErrState clears the current state, and printTrace makes none current for an initial state.
       if (!is174) runtime.keepStateObject(state, undefined);
       return { trace: [step], traceOutput };
     }
     const aliased = getAliasState(alias, state, state, 1, () => [state]);
-    context.tracedSteps.set(step, { state: step.state, action: undefined, alias: aliased.result });
-    return { trace: [step], traceOutput: [...traceOutput, ...aliased.lines] };
+    const traced = isAliasDecoding ? { ...step, state: aliased.result } : step;
+    context.tracedSteps.set(traced, {
+      state: step.state,
+      action: undefined,
+      alias: aliased.result,
+    });
+    return { trace: [traced], traceOutput: [...traceOutput, ...aliased.lines] };
   };
   const getIncompleteStep = (
     incomplete: State,

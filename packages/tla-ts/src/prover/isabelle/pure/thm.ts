@@ -7,6 +7,7 @@ import {
   above,
   normTerm,
   type Envir,
+  type TEnv,
 } from "./envir";
 import {
   allConst,
@@ -41,6 +42,7 @@ import {
   mapSeq,
   type Seq,
 } from "./seq";
+import { everyTableValue, isEmptyTable, lookupTable } from "./table";
 import { substType, type TyEnv } from "./type";
 import {
   HAS_VAR,
@@ -149,7 +151,8 @@ const unionTpairs = (left: readonly Tpair[], right: readonly Tpair[]): readonly 
 const maxidxTpairs = (tpairs: readonly Tpair[], maxidx: number) =>
   tpairs.reduce((result, pair) => maxidxOfTerm(pair[1], maxidxOfTerm(pair[0], result)), maxidx);
 
-export const axiomThm = (prop: Term): Thm => makeThm(maxidxOfTerm(prop), [], [], prop);
+export const axiomThm = (prop: Term): Thm =>
+  makeThm(maxidxOfTerm(prop), EMPTY_TERMS, EMPTY_TPAIRS, prop);
 
 export const nprems = (thm: Thm) => countPrems(thm.prop);
 export const premsOf = (thm: Thm) => stripImpPrems(thm.prop);
@@ -181,7 +184,7 @@ export const premOf = (thm: Thm, index: number) => {
 export const assume = (prop: Term): Thm => {
   if (!eqTyp(fastypeOf(prop), propT)) throw new TlaIsabelleError("THM", "assume: prop");
   if (maxidxOfTerm(prop) !== -1) throw new TlaIsabelleError("THM", "assume: variables");
-  return makeThm(-1, [prop], [], prop);
+  return makeThm(-1, [prop], EMPTY_TPAIRS, prop);
 };
 
 export const impliesIntr = (premise: Term, thm: Thm): Thm => {
@@ -251,35 +254,47 @@ export const forallElim = (term: Term, thm: Thm): Thm => {
   );
 };
 
-export const reflexive = (term: Term) => makeThm(maxidxOfTerm(term), [], [], mkEquals(term, term));
-
-const destEq = (thm: Thm): [Term, Term, Term] | undefined => {
-  const prop = thm.prop;
-  return prop.kind === "App" &&
-    prop.fun.kind === "App" &&
-    prop.fun.fun.kind === "Const" &&
-    prop.fun.fun.name === "Pure.eq"
-    ? [prop.fun.fun, prop.fun.arg, prop.arg]
-    : undefined;
-};
+export const reflexive = (term: Term) =>
+  makeThm(maxidxOfTerm(term), EMPTY_TERMS, EMPTY_TPAIRS, mkEquals(term, term));
 
 export const symmetric = (thm: Thm): Thm => {
-  const parts = destEq(thm);
-  if (parts === undefined) throw new TlaIsabelleError("THM", "symmetric");
-  return makeThm(thm.maxidx, thm.hyps, thm.tpairs, mkApp(mkApp(parts[0], parts[2]), parts[1]));
+  const prop = thm.prop;
+  if (
+    prop.kind !== "App" ||
+    prop.fun.kind !== "App" ||
+    prop.fun.fun.kind !== "Const" ||
+    prop.fun.fun.name !== "Pure.eq"
+  )
+    throw new TlaIsabelleError("THM", "symmetric");
+  return makeThm(
+    thm.maxidx,
+    thm.hyps,
+    thm.tpairs,
+    mkApp(mkApp(prop.fun.fun, prop.arg), prop.fun.arg),
+  );
 };
 
 export const transitive = (first: Thm, second: Thm): Thm => {
-  const left = destEq(first);
-  const right = destEq(second);
-  if (left === undefined || right === undefined)
+  const leftProp = first.prop;
+  const rightProp = second.prop;
+  if (
+    leftProp.kind !== "App" ||
+    leftProp.fun.kind !== "App" ||
+    leftProp.fun.fun.kind !== "Const" ||
+    leftProp.fun.fun.name !== "Pure.eq" ||
+    rightProp.kind !== "App" ||
+    rightProp.fun.kind !== "App" ||
+    rightProp.fun.fun.kind !== "Const" ||
+    rightProp.fun.fun.name !== "Pure.eq"
+  )
     throw new TlaIsabelleError("THM", "transitive: premises");
-  if (!aconv(left[2], right[1])) throw new TlaIsabelleError("THM", "transitive: middle term");
+  if (!aconv(leftProp.arg, rightProp.fun.arg))
+    throw new TlaIsabelleError("THM", "transitive: middle term");
   return makeThm(
     Math.max(first.maxidx, second.maxidx),
     unionHyps(first.hyps, second.hyps),
     unionTpairs(first.tpairs, second.tpairs),
-    mkApp(mkApp(left[0], left[1]), right[2]),
+    mkApp(mkApp(leftProp.fun.fun, leftProp.fun.arg), rightProp.arg),
   );
 };
 
@@ -290,19 +305,24 @@ export const betaConversion = (isFull: boolean, term: Term): Thm => {
     isFull || term.kind !== "App" || term.fun.kind !== "Abs"
       ? betaNorm(term)
       : substBound(term.arg, term.fun.body);
-  return makeThm(maxidxOfTerm(term), [], [], mkEquals(term, reduced));
+  return makeThm(maxidxOfTerm(term), EMPTY_TERMS, EMPTY_TPAIRS, mkEquals(term, reduced));
 };
 
 export const etaConversion = (term: Term) =>
-  makeThm(maxidxOfTerm(term), [], [], mkEquals(term, etaContract(term)));
+  makeThm(maxidxOfTerm(term), EMPTY_TERMS, EMPTY_TPAIRS, mkEquals(term, etaContract(term)));
 
 export const abstractRule = (name: string, variable: Term, thm: Thm): Thm => {
-  const parts = destEq(thm);
-  if (parts === undefined)
+  const prop = thm.prop;
+  if (
+    prop.kind !== "App" ||
+    prop.fun.kind !== "App" ||
+    prop.fun.fun.kind !== "Const" ||
+    prop.fun.fun.name !== "Pure.eq"
+  )
     throw new TlaIsabelleError("THM", "abstract_rule: premise not an equality");
   if (variable.kind !== "Free" && variable.kind !== "Var")
     throw new TlaIsabelleError("THM", "abstract_rule: not a variable");
-  if (occursIn(variable, variable.kind === "Free" ? thm.hyps : [], thm.tpairs))
+  if (occursIn(variable, variable.kind === "Free" ? thm.hyps : EMPTY_TERMS, thm.tpairs))
     throw new TlaIsabelleError(
       "THM",
       `abstract_rule: variable "${variable.name}" free in assumptions`,
@@ -312,39 +332,54 @@ export const abstractRule = (name: string, variable: Term, thm: Thm): Thm => {
     thm.hyps,
     thm.tpairs,
     mkEquals(
-      mkAbs(name, variable.type, abstractOver(variable, parts[1])),
-      mkAbs(name, variable.type, abstractOver(variable, parts[2])),
+      mkAbs(name, variable.type, abstractOver(variable, prop.fun.arg)),
+      mkAbs(name, variable.type, abstractOver(variable, prop.arg)),
     ),
   );
 };
 
 export const combination = (first: Thm, second: Thm): Thm => {
-  const left = destEq(first);
-  const right = destEq(second);
-  if (left === undefined || right === undefined)
+  const leftProp = first.prop;
+  const rightProp = second.prop;
+  if (
+    leftProp.kind !== "App" ||
+    leftProp.fun.kind !== "App" ||
+    leftProp.fun.fun.kind !== "Const" ||
+    leftProp.fun.fun.name !== "Pure.eq" ||
+    rightProp.kind !== "App" ||
+    rightProp.fun.kind !== "App" ||
+    rightProp.fun.fun.kind !== "Const" ||
+    rightProp.fun.fun.name !== "Pure.eq"
+  )
     throw new TlaIsabelleError("THM", "combination: premises");
-  const funType = fastypeOf(left[1]);
+  const funType = fastypeOf(leftProp.fun.arg);
   if (funType.kind !== "Type" || funType.name !== "fun")
     throw new TlaIsabelleError("THM", "combination: not function type");
-  if (!eqTyp(funType.args[0], fastypeOf(right[1])))
+  if (!eqTyp(funType.args[0], fastypeOf(rightProp.fun.arg)))
     throw new TlaIsabelleError("THM", "combination: types");
   return makeThm(
     Math.max(first.maxidx, second.maxidx),
     unionHyps(first.hyps, second.hyps),
     unionTpairs(first.tpairs, second.tpairs),
-    mkEquals(mkApp(left[1], right[1]), mkApp(left[2], right[2])),
+    mkEquals(mkApp(leftProp.fun.arg, rightProp.fun.arg), mkApp(leftProp.arg, rightProp.arg)),
   );
 };
 
 export const equalElim = (first: Thm, second: Thm): Thm => {
-  const parts = destEq(first);
-  if (parts === undefined) throw new TlaIsabelleError("THM", "equal_elim: major premise");
-  if (!aconv(second.prop, parts[1])) throw new TlaIsabelleError("THM", "equal_elim: not equal");
+  const prop = first.prop;
+  if (
+    prop.kind !== "App" ||
+    prop.fun.kind !== "App" ||
+    prop.fun.fun.kind !== "Const" ||
+    prop.fun.fun.name !== "Pure.eq"
+  )
+    throw new TlaIsabelleError("THM", "equal_elim: major premise");
+  if (!aconv(second.prop, prop.fun.arg)) throw new TlaIsabelleError("THM", "equal_elim: not equal");
   return makeThm(
     Math.max(first.maxidx, second.maxidx),
     unionHyps(first.hyps, second.hyps),
     unionTpairs(first.tpairs, second.tpairs),
-    parts[2],
+    prop.arg,
   );
 };
 
@@ -463,11 +498,58 @@ export const instantiate = (insts: readonly Instantiation[], thm: Thm): Thm => {
       throw new TlaIsabelleError("THM", "instantiate: type conflict");
   }
   const prop = instantiateTerm(insts, thm.prop);
-  const tpairs = thm.tpairs.map((pair): Tpair => [
-    instantiateTerm(insts, pair[0]),
-    instantiateTerm(insts, pair[1]),
-  ]);
+  const tpairs =
+    thm.tpairs.length === 0
+      ? EMPTY_TPAIRS
+      : thm.tpairs.map((pair): Tpair => [
+          instantiateTerm(insts, pair[0]),
+          instantiateTerm(insts, pair[1]),
+        ]);
   return makeThm(maxidxTpairs(tpairs, maxidxOfTerm(prop)), thm.hyps, tpairs, prop);
+};
+
+const instantiateTEnvTerm = (tyenv: TyEnv, hasTyEnv: boolean, tenv: TEnv, current: Term): Term => {
+  if ((current.flags & HAS_VAR) === 0) return current;
+  switch (current.kind) {
+    case "Var": {
+      const entry = lookupTable(tenv, current);
+      if (entry === undefined) return current;
+      const expectedType = hasTyEnv ? substType(tyenv, entry.type) : entry.type;
+      return eqTyp(expectedType, current.type) ? entry.term : current;
+    }
+    case "Abs": {
+      const body = instantiateTEnvTerm(tyenv, hasTyEnv, tenv, current.body);
+      return body === current.body ? current : mkAbs(current.name, current.type, body);
+    }
+    case "App": {
+      const fun = instantiateTEnvTerm(tyenv, hasTyEnv, tenv, current.fun);
+      const arg = instantiateTEnvTerm(tyenv, hasTyEnv, tenv, current.arg);
+      return fun === current.fun && arg === current.arg ? current : mkApp(fun, arg);
+    }
+    default:
+      return current;
+  }
+};
+
+export const instantiateMatchThm = (tyenv: TyEnv, tenv: TEnv, thm: Thm): Thm => {
+  const hasTyEnv = !isEmptyTable(tyenv);
+  const typed = hasTyEnv ? instantiateTypes(tyenv, thm) : thm;
+  if (isEmptyTable(tenv)) return typed;
+  if (
+    !everyTableValue(tenv, (entry) =>
+      eqTyp(hasTyEnv ? substType(tyenv, entry.type) : entry.type, fastypeOf(entry.term)),
+    )
+  )
+    throw new TlaIsabelleError("THM", "instantiate: type conflict");
+  const prop = instantiateTEnvTerm(tyenv, hasTyEnv, tenv, typed.prop);
+  const tpairs =
+    typed.tpairs.length === 0
+      ? EMPTY_TPAIRS
+      : typed.tpairs.map((pair): Tpair => [
+          instantiateTEnvTerm(tyenv, hasTyEnv, tenv, pair[0]),
+          instantiateTEnvTerm(tyenv, hasTyEnv, tenv, pair[1]),
+        ]);
+  return makeThm(maxidxTpairs(tpairs, maxidxOfTerm(prop)), typed.hyps, tpairs, prop);
 };
 
 const instantiateTypesTerm = (tyenv: TyEnv, term: Term): Term => {
@@ -501,11 +583,15 @@ const instantiateTypesTerm = (tyenv: TyEnv, term: Term): Term => {
 };
 
 export const instantiateTypes = (tyenv: TyEnv, thm: Thm): Thm => {
+  if (isEmptyTable(tyenv)) return thm;
   const prop = instantiateTypesTerm(tyenv, thm.prop);
-  const tpairs = thm.tpairs.map((pair): Tpair => [
-    instantiateTypesTerm(tyenv, pair[0]),
-    instantiateTypesTerm(tyenv, pair[1]),
-  ]);
+  const tpairs =
+    thm.tpairs.length === 0
+      ? EMPTY_TPAIRS
+      : thm.tpairs.map((pair): Tpair => [
+          instantiateTypesTerm(tyenv, pair[0]),
+          instantiateTypesTerm(tyenv, pair[1]),
+        ]);
   return makeThm(maxidxTpairs(tpairs, maxidxOfTerm(prop)), thm.hyps, tpairs, prop);
 };
 

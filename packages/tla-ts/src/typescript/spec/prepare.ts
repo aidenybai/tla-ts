@@ -9,7 +9,7 @@ import { tokenize } from "../../lexer";
 import { parse } from "../../parser";
 import { createCheckEnvironment } from "../../search";
 import { getUnitTexts, type PreparedModule } from "../../tlc/order";
-import { getPlainValues, getRankedStrings, type Value } from "../../values";
+import { getPlainValues, getRankedStrings, getValueHash, type Value } from "../../values";
 import {
   createPackedFactsMap,
   getPackedPreparedFacts,
@@ -258,7 +258,9 @@ const prepareModules = (
 
 const encodePreparedModules = (modules: readonly PreparedModule[]) => {
   const entries = modules.map((prepared) => [...(prepared.values ?? [])]);
-  const plain = getPlainValues(entries.flat().map((entry) => entry[1]));
+  const rawValues = entries.flat().map((entry) => entry[1]);
+  for (let index = 0; index < rawValues.length; index++) getValueHash(rawValues[index]);
+  const plain = getPlainValues(rawValues);
   let position = 0;
   const graph = {
     modules: modules.map((prepared, index) => ({

@@ -98,6 +98,7 @@ export const FIELDS = {
   cleanupCallback: createField("cleanupCallback"),
   cm: createField("cm"),
   code: createField("code"),
+  collection: createField("collection"),
   comb: createField("comb"),
   completion: createField("completion"),
   configurable: createField("configurable"),
@@ -158,14 +159,18 @@ export const FIELDS = {
   immutable: createField("immutable"),
   imports: createField("imports"),
   in: createField("in"),
+  index: createField("index"),
   init: createField("init"),
   initializers: createField("initializers"),
+  inner: createField("inner"),
   input: createField("input"),
   intrinsics: createField("intrinsics"),
   invert: createField("invert"),
   isConst: createField("isConst"),
   isHandled: createField("isHandled"),
   it: createField("it"),
+  items: createField("items"),
+  iterable: createField("iterable"),
   iterated: createField("iterated"),
   iterationKind: createField("iterationKind"),
   iterator: createField("iterator"),
@@ -203,7 +208,9 @@ export const FIELDS = {
   newTarget: createField("newTarget"),
   next: createField("next"),
   node: createField("node"),
+  nodes: createField("nodes"),
   obj: createField("obj"),
+  object: createField("object"),
   objects: createField("objects"),
   objRec: createField("objRec"),
   objs: createField("objs"),
@@ -225,6 +232,7 @@ export const FIELDS = {
   props: createField("props"),
   proto: createField("proto"),
   queue: createField("queue"),
+  r: createField("r"),
   randomKeys: createField("randomKeys"),
   realm: createField("realm"),
   realmId: createField("realmId"),
@@ -284,12 +292,19 @@ export const FIELDS = {
 
 export const getField = (record: Value | undefined, field: Field): Value | undefined => {
   if (typeof record !== "object" || record.kind !== "Function") return undefined;
-  const shape = record.shape > 0 ? record.shape : getShape(record);
+  let shape = record.shape;
   if (shape > 0) {
     const slot = field.slots[shape];
     return slot >= 0 ? record.range[slot] : undefined;
   }
   if (record.functionClass === "tuple") return undefined;
+  if (record.functionClass === "record") {
+    shape = getShape(record);
+    if (shape > 0) {
+      const slot = field.slots[shape];
+      return slot >= 0 ? record.range[slot] : undefined;
+    }
+  }
   const domain = record.domain;
   for (let index = 0; index < domain.length; index++) {
     if (domain[index] === field.name) return record.range[index];

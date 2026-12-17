@@ -14,7 +14,7 @@ import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { check } from "../../src";
-import { FRAME_ARG_KINDS } from "../../src/js-tla-frames";
+import { FRAME_ARG_KINDS, type FrameArg } from "../../src/js-tla-frames";
 import { IO_MODEL } from "../../src/typescript/spec/io";
 import { exploreInNode } from "./compile-worker";
 import { runStepsInNode } from "./node-steps";
@@ -88,9 +88,9 @@ const worker = new Worker(
         isOperators,
       );
       // A raw model's steps end in the state they leave, and a compared model's compute the
-      // canonical form both natively and with ESCanonical's TLA+, as the module ESCanonicalPlain
-      // whose definitions take other names, which tla-ts runs as written, with spec.mutation
-      // replaced in it.
+      // canonical form and the clock's step end both natively and with ESCanonical's TLA+, as
+      // the module ESCanonicalPlain whose definitions take other names, which tla-ts runs as
+      // written, with spec.mutation replaced in it.
       const canonical = compiled.loadModule("ESCanonical");
       const names = [...canonical.matchAll(/^([A-Z]\\w*)(?:\\(.*\\))? ==/gm)].map((match) => match[1]);
       const plain = canonical
@@ -103,7 +103,7 @@ const worker = new Worker(
         spec.mode === "raw"
           ? "StepEnd(s) == ClockStepEnd(" + state + ")"
           : spec.mode === "compared"
-            ? "StepEnd(s) == ClockStepEnd(LET native == CanonicalState(" + state + ") written == PlainCanonicalStateOf(" + state + ", InitialState, HostFileIds) IN IF native = written THEN native ELSE Assert(FALSE, \\"the native canonical form differs\\"))"
+            ? "StepEnd(s) == LET c == (LET native == CanonicalState(" + state + ") written == PlainCanonicalStateOf(" + state + ", InitialState, HostFileIds) IN IF native = written THEN native ELSE Assert(FALSE, \\"the native canonical form differs\\")) native == ClockStepEnd(c) IN IF native = PlainClockStepEnd(c) THEN native ELSE Assert(FALSE, \\"the native clock scan differs\\")"
             : line,
       // A lowered model's steps run on JS.tla and check that each state they lower materializes
       // to the canonical state it lowers, and a native one's that each native call that doesn't
@@ -177,7 +177,7 @@ const worker = new Worker(
         message: result.failure?.message ?? result.violation?.message,
         reused: loaded.canonicalCounts.reused,
         fallbacks: [...loaded.canonicalCounts.fallbacks],
-        trace: result.violation?.trace.map((step) =>
+        trace: (result.violation ?? result.failure)?.trace.map((step) =>
           Object.fromEntries(Object.entries(step.state).map((entry) => [entry[0], loaded.formatValue(entry[1])])),
         ),
         code,
@@ -921,6 +921,111 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
     });
   });
 
+  describe("keeps a generator suspended at a yield among the operands it evaluated first", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-held-operands-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (statement: string, limit = 3) => `
+      const append = (list: number[], item: number) => [...list, item];
+      const appendLast = (...parts: (number[] | number)[]) => [...(parts[0] as number[]), parts[1] as number];
+      const merge = (pair: { list: number[]; item: number }) => [...pair.list, pair.item];
+      let seen: number[] = [];
+      function* run(): Generator<number, never, number> {
+        while (true) ${statement};
+      }
+      let iterator: Generator<number, never, number> | undefined;
+      export const start = () => {
+        if (iterator !== undefined) return;
+        iterator = run();
+        iterator.next(0);
+      };
+      export const send = (value: 1 | 2) => {
+        if (iterator !== undefined && seen.length < 3) iterator.next(value);
+      };
+      export const isSmall = () => seen.length <= ${limit};
+    `;
+    const statements = {
+      spread: "seen = [...seen, yield seen.length]",
+      argument: "seen = append(seen, yield seen.length)",
+      method: "seen = [...seen].concat(yield seen.length)",
+      spreadArgument: "seen = appendLast(...[[...seen]], yield seen.length)",
+      object: "seen = merge({ list: seen, item: yield seen.length })",
+      template: "seen = [...seen, Number(`${seen.length}${yield seen.length}`)]",
+    };
+    const getArm = (kind: FrameArg, body: string) =>
+      `[] kind = ${FRAME_ARG_KINDS.indexOf(kind)} -> ${body}`;
+
+    it.each(Object.entries(statements))(
+      "agrees with Node where the yield is in %s",
+      async (name, statement) => {
+        const path = join(directory, `${name}.ts`);
+        writeFileSync(path, getSource(statement));
+        expect(runStepsInNode(path, ["start", "send", "send", "send", "send"])).toEqual(
+          Array.from({ length: 6 }, () => ({ isSmall: true })),
+        );
+        expectCounts(await checkModel(getSource(statement), "spec.ts", "compared")).toEqual([
+          "deadlock",
+          16,
+          16,
+        ]);
+      },
+    );
+
+    it("rejects another result", async () => {
+      expectCounts(
+        await checkModel(getSource(statements.spread, 2), "spec.ts", "compared"),
+      ).toEqual(["invariant-violation", 9, 9]);
+    });
+
+    it.each([
+      [
+        "list",
+        getArm("list", "PlainValueRefs(a.c.value, r)"),
+        getArm("list", "<<>>"),
+        statements.spreadArgument,
+      ],
+      [
+        "callee",
+        getArm("callee", "PlainMaybeRef(a.c.value.f, r) \\o PlainMaybeRef(a.c.value.this, r)"),
+        getArm("callee", "PlainMaybeRef(a.c.value.f, r)"),
+        statements.method,
+      ],
+    ] as const)(
+      "fails where the walk skips the objects of a %s capture",
+      async (_kind, walk, skipped, statement) => {
+        const result = await checkModel(getSource(statement), "spec.ts", "compared", [
+          walk,
+          skipped,
+        ]);
+        expect(result.message).toContain("which is not in the domain of the function");
+      },
+    );
+
+    it.each([
+      ["index", getArm("index", "[a EXCEPT !.s = Empty]"), getArm("index", "a"), statements.spread],
+      [
+        "list",
+        "!.c.value = PlainRenameValues(@, number, r)]",
+        "!.c.value = @]",
+        statements.spreadArgument,
+      ],
+      [
+        "callee",
+        "!.c.value.this = PlainRenameMaybe(@, number, r)]",
+        "!.c.value.this = @]",
+        statements.method,
+      ],
+    ] as const)(
+      "fails where the rename skips a %s capture",
+      async (_kind, rename, skipped, statement) => {
+        const result = await checkModel(getSource(statement), "spec.ts", "compared", [
+          rename,
+          skipped,
+        ]);
+        expect(result.message).toContain("the native canonical form differs");
+      },
+    );
+  });
+
   describe("keeps a generator paused in a loop after a declaration", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-held-loop-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -989,6 +1094,14 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
       expect((await checkModel(getSource("<=", "{}"))).message).toContain(
         "tla-ts can't keep a WeakRef whose target nothing else reaches",
       );
+    });
+
+    it("prints the module's variables in the state whose first step stops", async () => {
+      const result = await checkModel(getSource("<=", "{}"), "spec.ts", "canonical");
+      expect(result.message).toContain(
+        "tla-ts can't keep a WeakRef whose target nothing else reaches",
+      );
+      expect(result.trace).toEqual([{ refs: "<<>>", count: "0" }]);
     });
 
     it.each(["canonical", "compared"] as const)(
@@ -1482,6 +1595,319 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
         ]);
       },
     );
+  });
+
+  describe("keeps an iterator across a step", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-kept-iterator-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const SOURCES = {
+      string: (expected: string) => `
+        let iterator: StringIterator<string> | undefined = undefined;
+        let result = "";
+        export const start = () => {
+          if (iterator !== undefined) return;
+          iterator = "ab"[Symbol.iterator]();
+          iterator.next();
+        };
+        export const finish = () => {
+          if (iterator === undefined || result !== "") return;
+          result = JSON.stringify(iterator.next());
+        };
+        export const isRead = () => result === "" || result === ${JSON.stringify(expected)};
+      `,
+      regExpString: (expected: string) => `
+        let iterator: RegExpStringIterator<RegExpExecArray> | undefined = undefined;
+        let result = "";
+        export const start = () => {
+          if (iterator !== undefined) return;
+          iterator = "a1b2".matchAll(/\\d/g);
+          iterator.next();
+        };
+        export const finish = () => {
+          if (iterator === undefined || result !== "") return;
+          result = JSON.stringify(iterator.next().value?.[0]);
+        };
+        export const isRead = () => result === "" || result === ${JSON.stringify(expected)};
+      `,
+      forIn: (expected: string) => `
+        const object = { a: 1, b: 2 };
+        function* getKeys() {
+          for (const key in object) yield key;
+        }
+        let iterator: Generator<string> | undefined = undefined;
+        let result = "";
+        export const start = () => {
+          if (iterator !== undefined) return;
+          iterator = getKeys();
+          iterator.next();
+        };
+        export const finish = () => {
+          if (iterator === undefined || result !== "") return;
+          result = JSON.stringify(iterator.next());
+        };
+        export const isRead = () => result === "" || result === ${JSON.stringify(expected)};
+      `,
+      wrapForValid: (expected: string) => `
+        let count = 0;
+        const source = {
+          next: () => ({ value: ++count, done: false }),
+        };
+        let iterator: IteratorObject<number> | undefined = undefined;
+        let result = "";
+        export const start = () => {
+          if (iterator !== undefined) return;
+          iterator = Iterator.from(source);
+          iterator.next();
+        };
+        export const finish = () => {
+          if (iterator === undefined || result !== "") return;
+          result = JSON.stringify(iterator.next());
+        };
+        export const isRead = () => result === "" || result === ${JSON.stringify(expected)};
+      `,
+      helperMap: (expected: string) => `
+        let iterator: IteratorObject<number> | undefined = undefined;
+        let result = "";
+        export const start = () => {
+          if (iterator !== undefined) return;
+          iterator = [1, 2, 3].values().map((value) => value * 2);
+          iterator.next();
+        };
+        export const finish = () => {
+          if (iterator === undefined || result !== "") return;
+          result = JSON.stringify(iterator.next());
+        };
+        export const isRead = () => result === "" || result === ${JSON.stringify(expected)};
+      `,
+      helperFlatMap: (expected: string) => `
+        let iterator: IteratorObject<number> | undefined = undefined;
+        let result = "";
+        export const start = () => {
+          if (iterator !== undefined) return;
+          iterator = [1, 2].values().flatMap((value) => [value, value * 10]);
+          iterator.next();
+        };
+        export const finish = () => {
+          if (iterator === undefined || result !== "") return;
+          result = JSON.stringify(iterator.next());
+        };
+        export const isRead = () => result === "" || result === ${JSON.stringify(expected)};
+      `,
+      helperConcat: (expected: string) => `
+        let iterator: IteratorObject<number> | undefined = undefined;
+        let result = "";
+        export const start = () => {
+          if (iterator !== undefined) return;
+          iterator = Iterator.concat([1, 2], [3]);
+          iterator.next();
+        };
+        export const finish = () => {
+          if (iterator === undefined || result !== "") return;
+          result = JSON.stringify(iterator.next());
+        };
+        export const isRead = () => result === "" || result === ${JSON.stringify(expected)};
+      `,
+    };
+    const CASES = [
+      ["string", '{"value":"b","done":false}', 3],
+      ["regExpString", '"2"', 3],
+      ["forIn", '{"value":"b","done":false}', 3],
+      ["wrapForValid", '{"value":2,"done":false}', 3],
+      ["helperMap", '{"value":4,"done":false}', 3],
+      ["helperFlatMap", '{"value":10,"done":false}', 3],
+      ["helperConcat", '{"value":2,"done":false}', 3],
+    ] as const;
+
+    it.each(CASES)("agrees with Node (%s)", async (name, expected, states) => {
+      const path = join(directory, `${name}.ts`);
+      writeFileSync(path, SOURCES[name](expected));
+      expect(runStepsInNode(path, ["start", "finish"])).toEqual(
+        Array.from({ length: 3 }, () => ({ isRead: true })),
+      );
+      expectCounts(await checkModel(SOURCES[name](expected), "spec.ts", "compared")).toEqual([
+        "deadlock",
+        states,
+        states,
+      ]);
+    });
+
+    it.each(CASES)("rejects another result (%s)", async (name, _expected, states) => {
+      expectCounts(await checkModel(SOURCES[name]("wrong"), "spec.ts", "compared")).toEqual([
+        "invariant-violation",
+        states,
+        states,
+      ]);
+    });
+  });
+
+  describe("keeps a Map or Set iterator across a step that changes its collection", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-kept-collection-iterator-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (collection: string, change: string, changed: string, kept: string) => `
+      const collection = ${collection};
+      let iterator: IteratorObject<unknown> | undefined = undefined;
+      let isChanged = false;
+      let result = "";
+      export const start = () => {
+        if (iterator !== undefined) return;
+        iterator = collection.values();
+        iterator.next();
+      };
+      export const change = () => {
+        if (iterator === undefined || isChanged || result !== "") return;
+        isChanged = true;
+        ${change};
+      };
+      export const finish = () => {
+        if (iterator === undefined || result !== "") return;
+        result = JSON.stringify(iterator.next().value);
+      };
+      export const isRead = () => result === "" || result === (isChanged ? ${JSON.stringify(changed)} : ${JSON.stringify(kept)});
+    `;
+    const MAP = 'new Map([[1, "a"], [2, "b"], [3, "c"]])';
+    const SET = "new Set([1, 2, 3])";
+    const CASES = [
+      ["map-before", MAP, "collection.delete(1)", '"b"', '"b"'],
+      ["map-at", MAP, "collection.delete(2)", '"c"', '"b"'],
+      ["map-clear", MAP, 'collection.clear(); collection.set(4, "d")', '"d"', '"b"'],
+      ["set-before", SET, "collection.delete(1)", "2", "2"],
+      ["set-at", SET, "collection.delete(2)", "3", "2"],
+      ["set-clear", SET, "collection.clear(); collection.add(4)", "4", "2"],
+    ] as const;
+
+    it.each(CASES)("agrees with Node (%s)", async (name, collection, change, changed, kept) => {
+      const path = join(directory, `${name}.ts`);
+      writeFileSync(path, getSource(collection, change, changed, kept));
+      expect(runStepsInNode(path, ["start", "change", "finish"])).toEqual(
+        Array.from({ length: 4 }, () => ({ isRead: true })),
+      );
+      expectCounts(
+        await checkModel(getSource(collection, change, changed, kept), "spec.ts", "compared"),
+      ).toEqual(["deadlock", 5, 5]);
+    });
+
+    it.each(CASES)(
+      "rejects another result (%s)",
+      async (_name, collection, change, _changed, kept) => {
+        expectCounts(
+          await checkModel(getSource(collection, change, "wrong", kept), "spec.ts", "compared"),
+        ).toEqual(["invariant-violation", 5, 5]);
+      },
+    );
+  });
+
+  describe("keeps a time of the host's clock that only a built-in holds across a step", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-kept-time-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const HOLDERS = {
+      weakMap: (read: string) => `
+        const key = {};
+        const times = new WeakMap<object, number>();
+        let result = "";
+        export const start = () => {
+          if (times.has(key)) return;
+          times.set(key, ${read});
+        };
+        export const finish = () => {
+          if (!times.has(key) || result !== "") return;
+          result = String(compare(times.get(key) ?? 0));
+        };
+      `,
+      finally: (read: string) => `
+        let release: (() => void) | undefined = undefined;
+        let result = "";
+        export const start = () => {
+          if (release !== undefined) return;
+          Promise.reject(${read})
+            .finally(
+              () =>
+                new Promise<void>((resolve) => {
+                  release = resolve;
+                }),
+            )
+            .catch((time: number) => {
+              result = String(compare(time));
+            });
+        };
+        export const finish = () => {
+          release?.();
+        };
+      `,
+      any: (read: string) => `
+        let rejectSecond: ((reason: number) => void) | undefined = undefined;
+        let result = "";
+        export const start = () => {
+          if (rejectSecond !== undefined) return;
+          Promise.any([
+            Promise.reject(${read}),
+            new Promise<number>((_resolve, reject) => {
+              rejectSecond = reject;
+            }),
+          ]).catch((error: AggregateError) => {
+            result = String(compare(error.errors[0]));
+          });
+        };
+        export const finish = () => {
+          rejectSecond?.(0);
+        };
+      `,
+      generator: (read: string) => `
+        let result = "";
+        function* run(): Generator<undefined, void, undefined> {
+          const time = ${read};
+          yield;
+          result = String(compare(time));
+        }
+        let iterator: Generator<undefined, void, undefined> | undefined = undefined;
+        export const start = () => {
+          if (iterator !== undefined) return;
+          iterator = run();
+          iterator.next();
+        };
+        export const finish = () => {
+          iterator?.next();
+        };
+      `,
+    };
+    const getSource = (holder: keyof typeof HOLDERS, read: string, relation: string) =>
+      `const compare = (time: number) => time ${relation} ${read};\n${HOLDERS[holder](read)}\nexport const isTrue = () => result !== "false";\n`;
+    const CASES = [
+      ["weakMap", 3, 4, "canonical"],
+      ["finally", 3, 4, "canonical"],
+      ["any", 3, 4, "canonical"],
+      ["generator", 3, 4, "compared"],
+    ] as const;
+
+    it.each(CASES)(
+      "agrees with Node that a time of performance.now comes no later than the next (%s)",
+      async (holder, states) => {
+        const path = join(directory, `${holder}.ts`);
+        writeFileSync(path, getSource(holder, "performance.now()", "<="));
+        expect(runStepsInNode(path, ["start", "finish"])).toEqual(
+          Array.from({ length: 3 }, () => ({ isTrue: true })),
+        );
+        expectCounts(await checkModel(getSource(holder, "performance.now()", "<="))).toEqual([
+          "deadlock",
+          states,
+          states,
+        ]);
+      },
+    );
+
+    it.each(CASES)(
+      "takes the run where a time of Date.now differs from the next (%s)",
+      async (holder, _states, violationStates, mode) => {
+        expectCounts(
+          await checkModel(getSource(holder, "Date.now()", "==="), "spec.ts", mode),
+        ).toEqual(["invariant-violation", violationStates, violationStates]);
+      },
+    );
+
+    it.each(CASES)("scans the times natively as ESCanonical does (%s)", async (holder, states) => {
+      expectCounts(
+        await checkModel(getSource(holder, "performance.now()", "<="), "spec.ts", "compared"),
+      ).toEqual(["deadlock", states, states]);
+    });
   });
 
   describe("runs the step after a job outside the job, as Node does", () => {
