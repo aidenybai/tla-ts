@@ -894,8 +894,8 @@ const emit = (path: string, text: string, options: ts.CompilerOptions, system: P
   return emitted.outputText;
 };
 
-const NON_ERASABLE_WORDS =
-  /\b(?:enum|namespace|module|public|private|protected|readonly|override)\b/;
+const NON_ERASABLE_TEXT =
+  /\b(?:enum|namespace|module|public|private|protected|readonly|override)\b|(?:^|[!%&(*+,:;=>?[{|}-]|\b(?:return|yield|await|typeof|void|throw|case|in|of))\s*<(?![<=])/m;
 
 const hasClassField = (node: ts.Node): boolean =>
   ts.isPropertyDeclaration(node) || (ts.forEachChild(node, hasClassField) ?? false);
@@ -1043,7 +1043,7 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
   const hasAssignedField =
     !isDefiningFields && /\bclass\b/.test(text) && hasClassField(getParsed());
   if (!isElidable && !hasAssignedField && options.erasableSyntaxOnly === true) return text;
-  const isStrippable = !NON_ERASABLE_WORDS.test(text) || !hasNonErasableSyntax(getParsed());
+  const isStrippable = !NON_ERASABLE_TEXT.test(text) || !hasNonErasableSyntax(getParsed());
   // tsc rejects such syntax in a project that allows only erasable syntax, and Node's stripping rejects it too.
   if (!isStrippable && options.erasableSyntaxOnly === true) return text;
   if (isStrippable && !isElidable && !hasAssignedField) return text;
