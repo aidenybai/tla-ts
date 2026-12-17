@@ -22228,6 +22228,42 @@ describe("f @@ g matches TLC", () => {
       message: `Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.CombineFcn(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\n${reason}`,
     });
   });
+
+  it.each([
+    ["([a |-> 1] :> 1 @@ (3 :> 1 @@ 4 :> 1) :> 2)[[a |-> 1]]", "1"],
+    ["LET f == [a |-> 1] :> 2 @@ <<1, 2>> :> 1 IN f[[a |-> 1]] + 1", "3"],
+    ["LET f == [a |-> 1] :> 2 @@ <<1, 2>> :> 1 IN [f EXCEPT ![[a |-> 1]] = 3][[a |-> 1]]", "3"],
+  ])(
+    "applies %s to the function @@ builds without sorting it, as TLC's FcnRcdValue#select does",
+    async (expression, expected) => {
+      expect(await getPrinted(expression)).toEqual({
+        status: "success",
+        printed: [expected],
+        message: undefined,
+      });
+    },
+  );
+
+  it.each([
+    [
+      "([a |-> 1] :> 2 @@ <<1, 2>> :> 1)[<<1, 2>>]",
+      "Attempted to check equality of record:\n[a |-> 1]\nwith non-record\n<<1, 2>>",
+    ],
+    [
+      "LET f == [a |-> 1] :> 2 @@ <<1, 2>> :> 1 IN DOMAIN f",
+      "Attempted to compare record:\n[a |-> 1]\nwith non-record\n<<1, 2>>",
+    ],
+    [
+      "[a |-> 1] :> 2 @@ <<1, 2>> :> 1",
+      "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.PrintT(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compare record:\n[a |-> 1]\nwith non-record\n<<1, 2>>",
+    ],
+  ])("fails on %s where TLC first sorts the function @@ builds", async (expression, message) => {
+    expect(await getPrinted(expression)).toEqual({
+      status: "assumption-violation",
+      printed: [],
+      message,
+    });
+  });
 });
 
 describe("formatValue matches TLC", () => {

@@ -1051,6 +1051,35 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "SetToBag({Ka1, Ku1, Kc2}) (+) SetToBag({Ku1})",
+      "Attempted to compare the differently-typed model values a_1 and c_2",
+      undefined,
+      ["Line 5, column 9 to line 5, column 57 in M"],
+    ],
+    [
+      "[a |-> 1] :> 2 @@ <<1, 2>> :> 1",
+      "Attempted to compare record:\n[a |-> 1]\nwith non-record\n<<1, 2>>",
+      ["line 5, col 13 to line 5, col 21 of module M"],
+      [],
+    ],
+  ])(
+    "fails on x = %s only where TLC's FcnRcdValue#sort first sorts the function it built unsorted",
+    async (init, message, sources, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC, Bags\nCONSTANTS Ka1, Ku1, Kc2\nVARIABLE x\nInit == x = ${init}\nNext == UNCHANGED x\n====`,
+        config: "CONSTANTS\nKa1 = a_1\nKu1 = u1\nKc2 = c_2\nINIT Init\nNEXT Next",
+      });
+      expect([
+        result.failure?.message,
+        formatFingerprintLines(result),
+        formatCallStackLines(result),
+        result.failure?.exitCode,
+      ]).toEqual([message, sources, callStack, 75]);
+    },
+  );
+
   it.each(["\\E t \\in U : x' = t", "x' = CHOOSE t \\in U : TRUE"])(
     "reports a union of tuples and strings that %s fails to sort like TLC",
     async (next) => {
