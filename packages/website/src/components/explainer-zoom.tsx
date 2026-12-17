@@ -15,17 +15,17 @@ import {
 import { Logo } from "./logo";
 import { createMazeScene, type PlainBoard } from "./maze-scene";
 
-const LOOP_MS = 20_900;
-const PULL_MS = [2200, 7750];
-const DROP_MS = [7850, 8850];
+const LOOP_MS = 19_400;
+const PULL_MS = [700, 6250];
+const DROP_MS = [6350, 7350];
 const DROP_EACH_MS = 450;
-const GATHER_MS = [8650, 9850];
+const GATHER_MS = [7150, 8350];
 const FLIGHT_MS = 900;
-const DIVE_MS = [9750, 12_300];
-const ALONE_MS = [10_050, 11_000];
-const REPLAY_MS = 12_500;
+const DIVE_MS = [8250, 10_800];
+const ALONE_MS = [8550, 9500];
+const REPLAY_MS = 11_000;
 const MOVE_MS = 250;
-const TITLE_MS = [16_250, 16_850];
+const TITLE_MS = [14_750, 15_350];
 const PITCH = 9;
 const COLUMNS = 60;
 const ROWS = 36;
@@ -66,7 +66,7 @@ const BOARDS = (() => {
       column,
       row,
       hasBug: CHECKS[which].hasBug,
-      startMs: isFirst ? 300 : 2100 + Math.hypot(column, row) * 75 + random() * 500,
+      startMs: isFirst ? 300 : 600 + Math.hypot(column, row) * 75 + random() * 500,
       stepMs: isFirst ? 180 : 30 + random() * 25,
       thrown: [Math.cos(turn) * throwLength, Math.sin(turn) * throwLength],
       delayMs: random(),
@@ -107,10 +107,10 @@ const PATH = (() => {
 })();
 const REPLAYED_MS = REPLAY_MS + (PATH.length - 1) * MOVE_MS;
 const CAPTIONS = [
-  { text: "TLA-ts uses formal verification to check every case", from: 4150, to: 8250 },
-  { text: "keeps the ones that break", from: 8450, to: 9850 },
-  { text: "Under the hood, TypeScript compiles to TLA+", from: 10_050, to: 13_600 },
-  { text: "and every reachable state is checked", from: 13_800, to: TITLE_MS[0] - 200 },
+  { text: "TLA-ts uses formal verification to check every case", from: 2650, to: 6750 },
+  { text: "keeps the ones that break", from: 6950, to: 8350 },
+  { text: "Under the hood, TypeScript compiles to TLA+", from: 8550, to: 12_100 },
+  { text: "and every reachable state is checked", from: 12_300, to: TITLE_MS[0] - 200 },
 ];
 
 const getReplayStep = (time: number) => {
@@ -369,11 +369,11 @@ export const ExplainerZoom = () => {
           >
             <svg
               aria-hidden
-              className="absolute bottom-0 left-0 overflow-visible"
+              className="absolute bottom-0 left-0 overflow-visible text-[#8fc4ff]"
               width="1"
               height="1"
             >
-              <path d="M0 0L150 -110H230" fill="none" stroke="#8fc4ff" strokeWidth="1.5" />
+              <path d="M0 0L150 -110H230" fill="none" stroke="currentColor" strokeWidth="1.5" />
             </svg>
             <p className="absolute bottom-[90px] left-[244px] whitespace-nowrap">
               The robot reaches the heart
