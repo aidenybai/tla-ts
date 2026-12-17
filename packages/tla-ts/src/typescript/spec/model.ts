@@ -687,6 +687,7 @@ interface ModelOptions {
   isService?: boolean;
   /** The most calls of each exported async function that run at once in a service. */
   calls?: number;
+  compiledText?: string;
 }
 
 const planModel = (
@@ -697,7 +698,7 @@ const planModel = (
 ): ModelPlan | JsTlaScript => {
   const system = options.system ?? getHostSystem();
   const isStrict = options.isStrict ?? false;
-  const text = getCompiledText(fileName, source, system);
+  const text = options.compiledText ?? getCompiledText(fileName, source, system);
   const file = parseFile(fileName, text);
   const identifiers = new Set<string>();
   const collect = (node: ts.Node): void => {

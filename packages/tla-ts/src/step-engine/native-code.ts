@@ -2,6 +2,7 @@ import { getChildren, type Definition, type Expression } from "../ast";
 import { getIntegerTuple } from "../codegen";
 import { bindValue, evaluate, type Scope } from "../evaluate";
 import { TlaStepEngineFallback } from "../errors";
+import { CODE_KINDS, getLazyStoredBody, type StoredCodeView } from "../lazy-body";
 import {
   applyFunction,
   createRecord,
@@ -163,6 +164,7 @@ interface Unit {
   functions: string[];
   isCrossing: boolean;
   inlined: number;
+  branchDepth: number;
 }
 
 export interface Fragment {
@@ -1134,6 +1136,7 @@ const compileCase = (
   const version = unit.version;
   const bodies: Code[] = [];
   let isCarrying = false;
+  unit.branchDepth++;
   for (const arm of expression.arms) {
     unit.version = version;
     bodies.push(compileExpression(unit, scope, arm.body));
@@ -1144,6 +1147,7 @@ const compileCase = (
     expression.other === undefined
       ? { rep: bodies[0].rep, js: addFallback(unit, "a CASE with no arm true") }
       : compileExpression(unit, scope, expression.other);
+  unit.branchDepth--;
   isCarrying ||= unit.version !== version;
   unit.version = version;
   if (isCarrying) nextVersion(unit);
@@ -1276,10 +1280,12 @@ const compileIf = (
     };
   }
   const version = unit.version;
+  unit.branchDepth++;
   const consequent = compileExpression(unit, scope, expression.consequent);
   const after = unit.version;
   unit.version = version;
   const alternative = compileExpression(unit, scope, expression.alternative);
+  unit.branchDepth--;
   if (after !== version || unit.version !== version) nextVersion(unit);
   const joined = joinBranches(unit, consequent, alternative);
   return { rep: joined[0], js: `(${test} ? ${joined[1]} : ${joined[2]})` };
@@ -2015,13 +2021,14 @@ const compileApply = (
   }
   const definition = getTlaDefinition(unit.natives.program, key);
   if (key.endsWith("@ProgramCode") && definition?.kind === "Operator") {
-    if (
-      !definition.isRecursive &&
-      unit.inlined < INLINED_MOST &&
-      unit.natives.fragments.get(key) !== null
-    ) {
+    const existing = unit.natives.fragments.get(key);
+    if (existing !== undefined) {
+      if (existing !== null) return compileFragmentCall(unit, scope, args, existing);
+    } else if (!definition.isRecursive && unit.branchDepth === 0 && unit.inlined < INLINED_MOST) {
       const inlined = inlineFragment(unit, scope, args, key, definition);
       if (inlined !== undefined) return inlined;
+    } else if (isLazyResultCandidate(definition)) {
+      return compileLazyFragmentCall(unit, scope, args, key);
     } else {
       const fragment = getFragment(unit.natives, key);
       if (fragment !== null) return compileFragmentCall(unit, scope, args, fragment);
@@ -2114,6 +2121,84 @@ const MODEL_PORTS = new Set([
   "PathCall@ProgramCode",
   "Completed@ProgramCode",
 ]);
+
+interface LazyFragmentSlot {
+  fragment: Fragment | null | undefined;
+}
+
+const isStoredResultNode = (code: StoredCodeView, node: number, depth: number): boolean => {
+  if (depth > 8) return false;
+  const kind = code.kinds[node];
+  if (kind === CODE_KINDS.Apply) return true;
+  if (kind === CODE_KINDS.Let) {
+    const count = code.counts[node];
+    return (
+      count > 0 && isStoredResultNode(code, code.operands[code.firsts[node] + count - 1], depth + 1)
+    );
+  }
+  if (kind === CODE_KINDS.If) {
+    const first = code.firsts[node];
+    return (
+      isStoredResultNode(code, code.operands[first + 1], depth + 1) ||
+      isStoredResultNode(code, code.operands[first + 2], depth + 1)
+    );
+  }
+  if (kind === CODE_KINDS.Case) {
+    const first = code.firsts[node];
+    const count = code.counts[node];
+    return count >= 2 && isStoredResultNode(code, code.operands[first + 1], depth + 1);
+  }
+  return false;
+};
+
+const isLazyResultCandidate = (definition: Definition & { kind: "Operator" }): boolean => {
+  if (definition.params.length === 0 || definition.params[0].name !== "s") return false;
+  for (let index = 0; index < definition.params.length; index++) {
+    if (definition.params[index].arity > 0) return false;
+  }
+  const lazy = getLazyStoredBody(definition);
+  if (lazy === undefined) return false;
+  return isStoredResultNode(lazy.stored.code, lazy.stored.bodyNodes[lazy.tree], 0);
+};
+
+const resolveLazyFragment = (
+  natives: NativePorts,
+  slot: LazyFragmentSlot,
+  key: string,
+): Fragment | null => {
+  const fragment = getFragment(natives, key);
+  const usable = fragment !== null && fragment.rep === "result" ? fragment : null;
+  slot.fragment = usable;
+  return usable;
+};
+
+const compileLazyFragmentCall = (
+  unit: Unit,
+  scope: Map<string, Local>,
+  args: Expression[],
+  key: string,
+): Code => {
+  const reps: Rep[] = args.map((_argument, index) => (index === 0 ? "state" : "n"));
+  const values = args.map((argument, index) =>
+    convert(unit, compileExpression(unit, scope, argument), reps[index]),
+  );
+  nextVersion(unit);
+  unit.isCrossing = true;
+  const slot: LazyFragmentSlot = { fragment: undefined };
+  const slotRef = addReference(unit, slot);
+  const nativesRef = addReference(unit, unit.natives);
+  const repsRef = addReference(unit, reps);
+  const keyText = JSON.stringify(key);
+  const bindings = values.map((value, index) => `const a${index} = ${value};`).join(" ");
+  const argList = values.map((_value, index) => `a${index}`).join(", ");
+  const fills = values.map((_value, index) => `inner[${index}] = a${index};`).join(" ");
+  const call = addFunction(
+    unit,
+    (name) =>
+      `function ${name}(L) { ${bindings} const frag = ${slotRef}.fragment !== undefined ? ${slotRef}.fragment : resolveLazyFragment(${nativesRef}, ${slotRef}, ${keyText}); if (frag === null) return crossResult(${nativesRef}.program, ${keyText}, ${repsRef}, [${argList}]); const inner = new Array(frag.slotCount); ${fills} return frag.run(inner); }`,
+  );
+  return { rep: "result", js: `${call}(L)` };
+};
 
 const compileFragmentCall = (
   unit: Unit,
@@ -2213,6 +2298,8 @@ const HELPERS = {
   getResultCompletion,
   loopContinues,
   cross,
+  crossResult,
+  resolveLazyFragment,
   readResult,
   readVal,
   getVal,
@@ -2307,6 +2394,7 @@ const compileFragment = (
     isCrossing: false,
     functions: [],
     inlined: 0,
+    branchDepth: 0,
   };
   const scope = getParamScope(unit, definition);
   const body = compileExpression(unit, scope, definition.body);
@@ -2318,8 +2406,7 @@ const compileFragment = (
       ? ""
       : `${unit.references.map((_reference, index) => `const r${index} = references[${index}];`).join(" ")}\n`;
   const source = `"use strict"; ${refDecls}${unit.functions.join("\n")}
-return function native_${key.replace(/\W/g, "_")}(L) { ${saving}return ${result}; };
-//# sourceURL=native:${key}`;
+return function native_${key.replace(/\W/g, "_")}(L) { ${saving}return ${result}; };`;
   // eslint-disable-next-line no-new-func
   const factory = new Function(HELPER_PARAM_STRING, source);
   const refSlot = FACTORY_ARGS.length - 1;

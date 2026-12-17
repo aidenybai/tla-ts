@@ -169,6 +169,26 @@ export class CodeStore {
     return node;
   }
 
+  addOperands(kind: number, placement: number, name: number, operands: readonly Operand[]) {
+    const count = operands.length;
+    const node = this.size;
+    if (node === this.kinds.length) this.growNodes(node);
+    const first = this.operandSize;
+    if (first + count > this.operands.length)
+      this.operands = grow(this.operands, first + count, createInts);
+    this.kinds[node] = kind;
+    this.placements[node] = placement;
+    this.names[node] = name;
+    this.firsts[node] = first;
+    this.counts[node] = count;
+    this.size = node + 1;
+    this.operandSize = first + count;
+    for (let position = 0; position < count; position++) {
+      this.operands[first + position] = toCode(operands[position]);
+    }
+    return node;
+  }
+
   add(kind: number, placement: number, name: number, operands: readonly number[]) {
     const node = this.size;
     if (node === this.kinds.length) this.growNodes(node);
@@ -276,6 +296,10 @@ export const toCode = (operand: Operand): CodeNode => {
   if (typeof operand !== "string") return operand;
   const dotIndex = operand.indexOf(".");
   if (dotIndex === -1) return ref(operand);
+  const nextDot = operand.indexOf(".", dotIndex + 1);
+  if (nextDot === -1) {
+    return dot(ref(operand.slice(0, dotIndex)), operand.slice(dotIndex + 1));
+  }
   const fields = operand.split(".");
   let node = ref(fields[0]);
   for (let position = 1; position < fields.length; position++) node = dot(node, fields[position]);
@@ -315,7 +339,7 @@ export const apply = (operator: string, args: readonly Operand[]) => {
       toCode(args[1]),
       toCode(args[2]),
     );
-  return store.add(CODE_KINDS.Apply, INLINE_PLACEMENT, nameId, toCodes(args));
+  return store.addOperands(CODE_KINDS.Apply, INLINE_PLACEMENT, nameId, args);
 };
 
 export const isCodeUnitText = (text: string) => {
@@ -336,15 +360,39 @@ export const codeUnits = (text: string) =>
 export const tuple = (elements: readonly Operand[]) => {
   const length = elements.length;
   if (length === 0) return store.add0(CODE_KINDS.Tuple, INLINE_PLACEMENT, 0);
-  const codes = toCodes(elements);
-  if (store.kinds[codes[0]] === CODE_KINDS.Number && codes.every(isCodeUnit)) {
-    const units: number[] = [];
-    units.length = length;
-    for (let index = 0; index < length; index++) units[index] = Number(store.getName(codes[index]));
-    return codeUnits(decodeCodeUnits(units));
+  if (length === 1) {
+    const first = toCode(elements[0]);
+    if (isCodeUnit(first)) return codeUnits(String.fromCharCode(Number(store.getName(first))));
+    return store.add1(CODE_KINDS.Tuple, INLINE_PLACEMENT, 0, first);
   }
-  if (length === 1) return store.add1(CODE_KINDS.Tuple, INLINE_PLACEMENT, 0, codes[0]);
-  if (length === 2) return store.add2(CODE_KINDS.Tuple, INLINE_PLACEMENT, 0, codes[0], codes[1]);
+  if (length === 2) {
+    const first = toCode(elements[0]);
+    const second = toCode(elements[1]);
+    if (isCodeUnit(first) && isCodeUnit(second)) {
+      return codeUnits(
+        String.fromCharCode(Number(store.getName(first)), Number(store.getName(second))),
+      );
+    }
+    return store.add2(CODE_KINDS.Tuple, INLINE_PLACEMENT, 0, first, second);
+  }
+  const codes = toCodes(elements);
+  if (store.kinds[codes[0]] === CODE_KINDS.Number) {
+    let isAllUnits = true;
+    for (let index = 0; index < length; index++) {
+      if (!isCodeUnit(codes[index])) {
+        isAllUnits = false;
+        break;
+      }
+    }
+    if (isAllUnits) {
+      const units: number[] = [];
+      units.length = length;
+      for (let index = 0; index < length; index++) {
+        units[index] = Number(store.getName(codes[index]));
+      }
+      return codeUnits(decodeCodeUnits(units));
+    }
+  }
   if (length === 3)
     return store.add3(CODE_KINDS.Tuple, INLINE_PLACEMENT, 0, codes[0], codes[1], codes[2]);
   return store.add(CODE_KINDS.Tuple, INLINE_PLACEMENT, 0, codes);
@@ -389,22 +437,35 @@ export const setOf = (elements: readonly Operand[]) =>
     ? store.add0(CODE_KINDS.SetEnumeration, INLINE_PLACEMENT, 0)
     : elements.length === 1
       ? store.add1(CODE_KINDS.SetEnumeration, INLINE_PLACEMENT, 0, toCode(elements[0]))
-      : add(CODE_KINDS.SetEnumeration, 0, toCodes(elements));
+      : store.addOperands(CODE_KINDS.SetEnumeration, INLINE_PLACEMENT, 0, elements);
 
 export const recordOf = (fields: readonly (readonly [string, Operand])[]) => {
   const count = fields.length;
-  const fieldNodes: number[] = [];
-  fieldNodes.length = count;
+  const node = store.size;
+  if (node === store.kinds.length) store.add0(CODE_KINDS.Record, INLINE_PLACEMENT, 0);
+  else {
+    store.kinds[node] = CODE_KINDS.Record;
+    store.placements[node] = INLINE_PLACEMENT;
+    store.names[node] = 0;
+    store.size = node + 1;
+  }
+  const first = store.operandSize;
+  if (first + count > store.operands.length) {
+    store.operands = grow(store.operands, first + count, createInts);
+  }
+  store.firsts[node] = first;
+  store.counts[node] = count;
+  store.operandSize = first + count;
   for (let index = 0; index < count; index++) {
     const field = fields[index];
-    fieldNodes[index] = store.add1(
+    store.operands[first + index] = store.add1(
       CODE_KINDS.Field,
       INLINE_PLACEMENT,
       store.getTextId(field[0]),
       toCode(field[1]),
     );
   }
-  return store.add(CODE_KINDS.Record, INLINE_PLACEMENT, 0, fieldNodes);
+  return node;
 };
 
 export const getBool = (isTrue: boolean) => ref(isTrue ? "TRUE" : "FALSE");
@@ -778,9 +839,368 @@ export const walkStoredCode = (
   return node;
 };
 
+export interface StoredWalker {
+  walkReplace: (definition: CodeNode, replace: (node: CodeNode) => CodeNode) => void;
+  walkCollect: (
+    definition: CodeNode,
+    replace: (node: CodeNode) => CodeNode,
+    onTextId: (textId: number) => void,
+    onTextWord: (name: string, isInString: boolean) => void,
+  ) => void;
+}
+
+const EMPTY_WORDS: readonly string[] = [];
+
+export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
+  let slots = new Int32Array(256);
+  let nodes = new Int32Array(256);
+  const initialCount = codeStore.texts.length;
+  const textIsInfix = new Uint8Array(Math.max(256, initialCount));
+  const initialTextIds = codeStore.textIds;
+  for (const operator of INFIX_OPERATORS.keys()) {
+    const id = initialTextIds.get(operator);
+    if (id !== undefined && id < textIsInfix.length) textIsInfix[id] = 1;
+  }
+  const minusId = initialTextIds.get("-.") ?? -1;
+  const tildeId = initialTextIds.get("~") ?? -1;
+  let textWordKind = new Uint8Array(Math.max(256, initialCount));
+  const textExtraWords: (readonly string[] | undefined)[] = [];
+  const textStringWords: (readonly string[] | undefined)[] = [];
+  let depth = 0;
+  let currentReplace: (node: CodeNode) => CodeNode = (node) => node;
+  let currentOnTextId: (textId: number) => void = () => undefined;
+  let currentOnTextWord: (name: string, isInString: boolean) => void = () => undefined;
+
+  const analyzeWord = (id: number): number => {
+    const count = codeStore.texts.length;
+    if (id >= textWordKind.length) {
+      const next = new Uint8Array(Math.max(count, textWordKind.length * 2, 256));
+      next.set(textWordKind);
+      textWordKind = next;
+    }
+    const text = codeStore.texts[id];
+    const first = text.charCodeAt(0);
+    if (first >= 65 && first <= 90 && isWordName(text)) {
+      textWordKind[id] = 2;
+      return 2;
+    }
+    if (first === 34 || first === 92 || (first >= 65 && first <= 90)) {
+      const matches: string[] = [];
+      for (const match of text.matchAll(CAPITALIZED)) matches.push(match[0]);
+      if (matches.length > 0) {
+        const kind = first === 34 ? 4 : 3;
+        textWordKind[id] = kind;
+        if (id >= textExtraWords.length) textExtraWords.length = count;
+        textExtraWords[id] = matches;
+        return kind;
+      }
+    }
+    textWordKind[id] = 1;
+    return 1;
+  };
+
+  const growStack = (needed: number) => {
+    slots = grow(slots, needed, createInts);
+    nodes = grow(nodes, needed, createInts);
+  };
+
+  const visitId = (textId: number) => {
+    let kind = textId < textWordKind.length ? textWordKind[textId] : 0;
+    if (kind === 0) kind = analyzeWord(textId);
+    if (kind === 1) return;
+    if (kind === 2) {
+      currentOnTextId(textId);
+      return;
+    }
+    const words = textExtraWords[textId];
+    if (words === undefined) return;
+    const isInString = kind === 4;
+    for (let index = 0; index < words.length; index++) currentOnTextWord(words[index], isInString);
+  };
+
+  const walkReplaceAt = (slot: number) => {
+    const base = depth;
+    for (let tail = slot; tail >= 0;) {
+      const node = currentReplace(codeStore.operands[tail]);
+      if (depth === slots.length) growStack(depth + 1);
+      slots[depth] = tail;
+      nodes[depth] = node;
+      depth++;
+      const first = codeStore.firsts[node];
+      const count = codeStore.counts[node];
+      const kind = codeStore.kinds[node];
+      switch (kind) {
+        case CODE_KINDS.Apply: {
+          const nameId = codeStore.names[node];
+          if (count === 2 && nameId < textIsInfix.length && textIsInfix[nameId] === 1) {
+            walkReplaceAt(first);
+            tail = first + 1;
+          } else if (count === 1 && (nameId === minusId || nameId === tildeId)) {
+            tail = first;
+          } else {
+            for (let index = first; index < first + count; index++) walkReplaceAt(index);
+            tail = -1;
+          }
+          break;
+        }
+        case CODE_KINDS.If:
+          walkReplaceAt(first);
+          walkReplaceAt(first + 1);
+          tail = first + 2;
+          break;
+        case CODE_KINDS.Case: {
+          const hasOther = codeStore.names[node] === 1;
+          const end = first + count - (hasOther ? 1 : 0);
+          for (let index = first; index < end; index++) walkReplaceAt(index);
+          tail = hasOther ? first + count - 1 : -1;
+          break;
+        }
+        case CODE_KINDS.Let:
+          for (let index = first; index < first + count - 1; index++) {
+            const inner = codeStore.operands[index];
+            walkReplaceAt(codeStore.firsts[inner] + codeStore.counts[inner] - 1);
+          }
+          tail = first + count - 1;
+          break;
+        case CODE_KINDS.Tuple:
+        case CODE_KINDS.SetEnumeration:
+        case CODE_KINDS.FunctionApplication:
+          for (let index = first; index < first + count; index++) walkReplaceAt(index);
+          tail = -1;
+          break;
+        case CODE_KINDS.Record:
+          for (let index = first; index < first + count; index++) {
+            walkReplaceAt(codeStore.firsts[codeStore.operands[index]]);
+          }
+          tail = -1;
+          break;
+        case CODE_KINDS.Except:
+          walkReplaceAt(first);
+          for (let index = first + 1; index < first + count; index++) {
+            const update = codeStore.operands[index];
+            const updateFirst = codeStore.firsts[update];
+            const steps = codeStore.counts[update] - 1;
+            for (let stepIndex = updateFirst; stepIndex < updateFirst + steps; stepIndex++) {
+              const step = codeStore.operands[stepIndex];
+              if (codeStore.kinds[step] !== CODE_KINDS.FieldStep) {
+                const stepFirst = codeStore.firsts[step];
+                const stepEnd = stepFirst + codeStore.counts[step];
+                for (let argument = stepFirst; argument < stepEnd; argument++) {
+                  walkReplaceAt(argument);
+                }
+              }
+            }
+            walkReplaceAt(updateFirst + steps);
+          }
+          tail = -1;
+          break;
+        case CODE_KINDS.FieldAccess:
+          tail = first;
+          break;
+        case CODE_KINDS.FunctionConstruction:
+        case CODE_KINDS.Exists:
+          for (let index = first; index < first + count - 1; index++) {
+            walkReplaceAt(codeStore.firsts[codeStore.operands[index]]);
+          }
+          tail = first + count - 1;
+          break;
+        default:
+          tail = -1;
+          break;
+      }
+    }
+    const operands = codeStore.operands;
+    for (let index = depth - 1; index >= base; index--) {
+      operands[slots[index]] = nodes[index];
+    }
+    depth = base;
+  };
+
+  const walkCollectAt = (slot: number) => {
+    const base = depth;
+    for (let tail = slot; tail >= 0;) {
+      const node = currentReplace(codeStore.operands[tail]);
+      if (depth === slots.length) growStack(depth + 1);
+      slots[depth] = tail;
+      nodes[depth] = node;
+      depth++;
+      const first = codeStore.firsts[node];
+      const count = codeStore.counts[node];
+      const kind = codeStore.kinds[node];
+      switch (kind) {
+        case CODE_KINDS.String: {
+          const nameId = codeStore.names[node];
+          if (nameId >= textStringWords.length) textStringWords.length = codeStore.texts.length;
+          let words = textStringWords[nameId];
+          if (words === undefined) {
+            const text = codeStore.texts[nameId];
+            if (hasUpperAscii(text)) {
+              const formatted = formatString(text);
+              const matches: string[] = [];
+              for (const match of formatted.matchAll(CAPITALIZED)) matches.push(match[0]);
+              words = matches.length > 0 ? matches : EMPTY_WORDS;
+            } else {
+              words = EMPTY_WORDS;
+            }
+            textStringWords[nameId] = words;
+          }
+          for (let index = 0; index < words.length; index++) currentOnTextWord(words[index], true);
+          tail = -1;
+          break;
+        }
+        case CODE_KINDS.Identifier:
+          visitId(codeStore.names[node]);
+          tail = -1;
+          break;
+        case CODE_KINDS.Apply: {
+          const nameId = codeStore.names[node];
+          if (count === 2 && nameId < textIsInfix.length && textIsInfix[nameId] === 1) {
+            walkCollectAt(first);
+            visitId(nameId);
+            tail = first + 1;
+          } else if (count === 1 && (nameId === minusId || nameId === tildeId)) {
+            tail = first;
+          } else {
+            visitId(nameId);
+            for (let index = first; index < first + count; index++) walkCollectAt(index);
+            tail = -1;
+          }
+          break;
+        }
+        case CODE_KINDS.If:
+          currentOnTextWord("IF", false);
+          walkCollectAt(first);
+          currentOnTextWord("THEN", false);
+          walkCollectAt(first + 1);
+          currentOnTextWord("ELSE", false);
+          tail = first + 2;
+          break;
+        case CODE_KINDS.Case: {
+          const hasOther = codeStore.names[node] === 1;
+          currentOnTextWord("CASE", false);
+          const end = first + count - (hasOther ? 1 : 0);
+          for (let index = first; index < end; index++) walkCollectAt(index);
+          if (hasOther) {
+            currentOnTextWord("OTHER", false);
+            tail = first + count - 1;
+          } else tail = -1;
+          break;
+        }
+        case CODE_KINDS.Let:
+          currentOnTextWord("LET", false);
+          for (let index = first; index < first + count - 1; index++) {
+            const inner = codeStore.operands[index];
+            const innerFirst = codeStore.firsts[inner];
+            const params = codeStore.counts[inner] - 1;
+            visitId(codeStore.names[inner]);
+            for (let param = 0; param < params; param++) {
+              visitId(codeStore.names[codeStore.operands[innerFirst + param]]);
+            }
+            walkCollectAt(innerFirst + params);
+          }
+          currentOnTextWord("IN", false);
+          tail = first + count - 1;
+          break;
+        case CODE_KINDS.Tuple:
+        case CODE_KINDS.SetEnumeration:
+        case CODE_KINDS.FunctionApplication:
+          for (let index = first; index < first + count; index++) walkCollectAt(index);
+          tail = -1;
+          break;
+        case CODE_KINDS.Record:
+          for (let index = first; index < first + count; index++) {
+            const field = codeStore.operands[index];
+            visitId(codeStore.names[field]);
+            walkCollectAt(codeStore.firsts[field]);
+          }
+          tail = -1;
+          break;
+        case CODE_KINDS.Except:
+          walkCollectAt(first);
+          currentOnTextWord("EXCEPT", false);
+          for (let index = first + 1; index < first + count; index++) {
+            const update = codeStore.operands[index];
+            const updateFirst = codeStore.firsts[update];
+            const steps = codeStore.counts[update] - 1;
+            for (let stepIndex = updateFirst; stepIndex < updateFirst + steps; stepIndex++) {
+              const step = codeStore.operands[stepIndex];
+              if (codeStore.kinds[step] === CODE_KINDS.FieldStep) {
+                visitId(codeStore.names[step]);
+              } else {
+                const stepFirst = codeStore.firsts[step];
+                const stepEnd = stepFirst + codeStore.counts[step];
+                for (let argument = stepFirst; argument < stepEnd; argument++) {
+                  walkCollectAt(argument);
+                }
+              }
+            }
+            walkCollectAt(updateFirst + steps);
+          }
+          tail = -1;
+          break;
+        case CODE_KINDS.FieldAccess:
+          walkCollectAt(first);
+          visitId(codeStore.names[node]);
+          tail = -1;
+          break;
+        case CODE_KINDS.FunctionConstruction:
+          for (let index = first; index < first + count - 1; index++) {
+            const bound = codeStore.operands[index];
+            visitId(codeStore.names[bound]);
+            walkCollectAt(codeStore.firsts[bound]);
+          }
+          tail = first + count - 1;
+          break;
+        case CODE_KINDS.Exists:
+          currentOnTextWord("E", false);
+          for (let index = first; index < first + count - 1; index++) {
+            const bound = codeStore.operands[index];
+            visitId(codeStore.names[bound]);
+            walkCollectAt(codeStore.firsts[bound]);
+          }
+          tail = first + count - 1;
+          break;
+        default:
+          tail = -1;
+          break;
+      }
+    }
+    const operands = codeStore.operands;
+    for (let index = depth - 1; index >= base; index--) {
+      operands[slots[index]] = nodes[index];
+    }
+    depth = base;
+  };
+
+  const walkReplace = (definition: CodeNode, replace: (node: CodeNode) => CodeNode) => {
+    currentReplace = replace;
+    depth = 0;
+    walkReplaceAt(codeStore.firsts[definition] + codeStore.counts[definition] - 1);
+  };
+
+  const walkCollect = (
+    definition: CodeNode,
+    replace: (node: CodeNode) => CodeNode,
+    onTextId: (textId: number) => void,
+    onTextWord: (name: string, isInString: boolean) => void,
+  ) => {
+    currentReplace = replace;
+    currentOnTextId = onTextId;
+    currentOnTextWord = onTextWord;
+    depth = 0;
+    walkCollectAt(codeStore.firsts[definition] + codeStore.counts[definition] - 1);
+  };
+
+  return { walkReplace, walkCollect };
+};
+
 export class Shapes {
   items = new Int32Array(1 << 16);
   length = 0;
+
+  ensure(needed: number) {
+    if (needed > this.items.length) this.items = grow(this.items, needed, createInts);
+  }
 
   add(item: number) {
     if (this.length === this.items.length)
@@ -791,16 +1211,20 @@ export class Shapes {
 
   getHash(start: number) {
     let hash = 0x811c9dc5;
-    for (let index = start; index < this.length; index++) {
-      hash = Math.imul(hash ^ this.items[index], 0x01000193);
+    const items = this.items;
+    const end = this.length;
+    for (let index = start; index < end; index++) {
+      hash = Math.imul(hash ^ items[index], 0x01000193);
     }
     return hash;
   }
 
   isSame(start: number, end: number, otherStart: number, otherEnd: number) {
-    if (end - start !== otherEnd - otherStart) return false;
-    for (let index = 0; index < end - start; index++) {
-      if (this.items[start + index] !== this.items[otherStart + index]) return false;
+    const span = end - start;
+    if (span !== otherEnd - otherStart) return false;
+    const items = this.items;
+    for (let index = 0; index < span; index++) {
+      if (items[start + index] !== items[otherStart + index]) return false;
     }
     return true;
   }
@@ -810,39 +1234,52 @@ export class StoredShapes extends Shapes {
   addHead(codeStore: CodeStore, definition: CodeNode) {
     const params = codeStore.counts[definition] - 1;
     const first = codeStore.firsts[definition];
-    this.add(codeStore.placements[definition]);
-    this.add(params);
+    this.ensure(this.length + params + 2);
+    const items = this.items;
+    let out = this.length;
+    items[out++] = codeStore.placements[definition];
+    items[out++] = params;
+    const names = codeStore.names;
+    const operands = codeStore.operands;
     for (let param = 0; param < params; param++) {
-      this.add(codeStore.names[codeStore.operands[first + param]]);
+      items[out++] = names[operands[first + param]];
     }
+    this.length = out;
   }
 
   addNode(codeStore: CodeStore, node: CodeNode) {
     const kind = codeStore.kinds[node];
     const first = codeStore.firsts[node];
     const count = codeStore.counts[node];
-    this.add(kind);
-    this.add(codeStore.placements[node]);
+    this.ensure(this.length + 4);
+    const items = this.items;
+    let out = this.length;
+    items[out++] = kind;
+    items[out++] = codeStore.placements[node];
     switch (kind) {
       case CODE_KINDS.Number:
       case CODE_KINDS.String:
       case CODE_KINDS.Identifier:
       case CODE_KINDS.FieldAccess:
       case CODE_KINDS.Units:
-        this.add(codeStore.names[node]);
+        items[out++] = codeStore.names[node];
+        this.length = out;
         return;
       case CODE_KINDS.Apply:
-        this.add(codeStore.names[node]);
-        this.add(count);
+        items[out++] = codeStore.names[node];
+        items[out++] = count;
+        this.length = out;
         return;
       case CODE_KINDS.Case: {
         const hasOther = codeStore.names[node];
-        this.add((count - hasOther) / 2);
-        this.add(hasOther);
+        items[out++] = (count - hasOther) / 2;
+        items[out++] = hasOther;
+        this.length = out;
         return;
       }
       case CODE_KINDS.Let:
-        this.add(count - 1);
+        items[out++] = count - 1;
+        this.length = out;
         for (let slot = first; slot < first + count - 1; slot++) {
           const definition = codeStore.operands[slot];
           this.add(codeStore.names[definition]);
@@ -851,16 +1288,24 @@ export class StoredShapes extends Shapes {
         return;
       case CODE_KINDS.Tuple:
       case CODE_KINDS.SetEnumeration:
-        this.add(count);
+        items[out++] = count;
+        this.length = out;
         return;
-      case CODE_KINDS.Record:
-        this.add(count);
+      case CODE_KINDS.Record: {
+        this.ensure(out + count + 1);
+        const recItems = this.items;
+        recItems[out++] = count;
+        const names = codeStore.names;
+        const operands = codeStore.operands;
         for (let slot = first; slot < first + count; slot++) {
-          this.add(codeStore.names[codeStore.operands[slot]]);
+          recItems[out++] = names[operands[slot]];
         }
+        this.length = out;
         return;
+      }
       case CODE_KINDS.Except:
-        this.add(count - 1);
+        items[out++] = count - 1;
+        this.length = out;
         for (let slot = first + 1; slot < first + count; slot++) {
           const update = codeStore.operands[slot];
           const steps = codeStore.counts[update] - 1;
@@ -875,17 +1320,25 @@ export class StoredShapes extends Shapes {
         }
         return;
       case CODE_KINDS.FunctionApplication:
-        this.add(count - 1);
+        items[out++] = count - 1;
+        this.length = out;
         return;
       case CODE_KINDS.FunctionConstruction:
-      case CODE_KINDS.Exists:
-        this.add(count - 1);
+      case CODE_KINDS.Exists: {
+        this.ensure(out + (count - 1) * 2 + 1);
+        const boundItems = this.items;
+        boundItems[out++] = count - 1;
+        const names = codeStore.names;
+        const operands = codeStore.operands;
         for (let slot = first; slot < first + count - 1; slot++) {
-          this.add(-1);
-          this.add(codeStore.names[codeStore.operands[slot]]);
+          boundItems[out++] = -1;
+          boundItems[out++] = names[operands[slot]];
         }
+        this.length = out;
         return;
+      }
       default:
+        this.length = out;
         return;
     }
   }

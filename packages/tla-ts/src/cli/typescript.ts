@@ -656,12 +656,13 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
   const awaited = awaits.length === 1 ? getLocation(awaits[0]) : undefined;
   const unsettledText = awaited === undefined ? undefined : `${UNSETTLED_AWAIT_WARNING}${awaited}`;
   const script = getScriptEntry(sourceFile);
-  if (script === undefined) rejectModuleEntry(source, path, system);
+  if (script === undefined) rejectModuleEntry(source, path, system, text);
   const model =
     script ??
     (await import("../typescript/spec/model")).compileModelToJsTla(source, path, runtime, {
       ...options,
       system,
+      compiledText: text,
     });
   const spec = model.isScript
     ? compileToJsTla(source, path, runtime, {

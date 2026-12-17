@@ -63,6 +63,7 @@ import {
   type CodeNode,
   type CodeStore,
   codeUnits,
+  createStoredWalker,
   defineOperator,
   getCodeStore,
   getNumber,
@@ -75,7 +76,6 @@ import {
   ref,
   StoredShapes,
   tuple,
-  walkStoredCode,
   withInnerLines,
 } from "./code-store";
 import { layOutProgramCode } from "./program-code";
@@ -254,6 +254,7 @@ interface NamedDefinition {
   definition: CodeDefinition;
   names: string[];
   reads: string[];
+  readTextIds?: number[];
 }
 
 const getTreeWords = (definition: CodeDefinition) => {
@@ -453,17 +454,6 @@ const getStoredWords = (store: CodeStore, definition: CodeDefinition) => {
   return named;
 };
 
-const walkStoredBody = (
-  store: CodeStore,
-  definition: CodeNode,
-  replace: (node: CodeNode) => CodeNode,
-  visit?: (name: string, isInString: boolean) => void,
-) => {
-  const slot = store.firsts[definition] + store.counts[definition] - 1;
-  const body = walkStoredCode(store, store.operands[slot], replace, visit);
-  store.operands[slot] = body;
-};
-
 const keepStoredNode = (node: CodeNode) => node;
 
 export const compactCode = (
@@ -472,6 +462,7 @@ export const compactCode = (
 ): NamedDefinition[] => {
   const store = getCodeStore();
   if (isRowsMoved) store.moveRows();
+  const walker = createStoredWalker(store);
   const initialTextCount = store.texts.length;
   const hookTextIds = new Int32Array(initialTextCount);
   hookTextIds.fill(-1);
@@ -571,12 +562,12 @@ export const compactCode = (
     }
     store.names[code] = store.getTextId(name);
     if (HOOKS.has(name.replace(/^Program/, ""))) {
-      walkStoredBody(store, code, foldHook);
+      walker.walkReplace(code, foldHook);
       return { name, arity: definition.arity, code };
     }
     const start = shapes.length;
     shapes.addHead(store, code);
-    walkStoredBody(store, code, foldAndShape);
+    walker.walkReplace(code, foldAndShape);
     const hash = shapes.getHash(start);
     const candidates = firstShapes.get(hash);
     const first = candidates?.find((candidate) =>
@@ -639,6 +630,128 @@ export const compactCode = (
     if (!isInlined(sequence)) nameSequence(node, sequence);
     return node;
   };
+  if (isRowsMoved) {
+    let currentNames: string[] = [];
+    let currentReads: string[] = [];
+    const onExactTextId = (textId: number) => {
+      const word = store.texts[textId];
+      currentNames.push(word);
+      currentReads.push(word);
+    };
+    const onExactWord = (word: string, isInString: boolean) => {
+      currentNames.push(word);
+      if (!isInString) currentReads.push(word);
+    };
+    for (let index = 0; index < folded.length; index++) {
+      const definition = folded[index];
+      if (merged.has(definition.name)) continue;
+      if (definition.code === undefined) {
+        kept.push(
+          getTextWords({
+            ...definition,
+            text: unitsNames.renameText(rename(definition.text ?? "")),
+          }),
+        );
+        continue;
+      }
+      const words = getStoredWords(store, definition);
+      currentNames = words.names;
+      currentReads = words.reads;
+      seqPos = index === 0 ? 0 : sequenceEnds[index - 1];
+      seqEnd = sequenceEnds[index];
+      walker.walkCollect(definition.code, replaceKept, onExactTextId, onExactWord);
+      kept.push(words);
+    }
+    return [
+      ...unitsNames.getDefinitions((name, code) => {
+        const words = getStoredWords(store, { name, arity: 0, code });
+        currentNames = words.names;
+        currentReads = words.reads;
+        walker.walkCollect(code, keepStoredNode, onExactTextId, onExactWord);
+        return words;
+      }),
+      ...kept,
+    ];
+  }
+  const keptDefNames = new Set<string>();
+  for (let index = 0; index < folded.length; index++) {
+    const defName = folded[index].name;
+    if (!merged.has(defName)) {
+      keptDefNames.add(defName);
+      store.getTextId(defName);
+    }
+  }
+  const textCapacity = Math.max(256, store.texts.length * 2);
+  let isKeptDefText = new Uint8Array(textCapacity);
+  for (const defName of keptDefNames) {
+    const id = store.textIds.get(defName);
+    if (id !== undefined) isKeptDefText[id] = 1;
+  }
+  let seenGlobalText = new Uint8Array(textCapacity);
+  let seenReadEpoch = new Int32Array(textCapacity);
+  const ensureTextTables = (id: number) => {
+    if (id < isKeptDefText.length) return;
+    let nextLength = isKeptDefText.length;
+    while (nextLength <= id) nextLength *= 2;
+    const nextKept = new Uint8Array(nextLength);
+    nextKept.set(isKeptDefText);
+    isKeptDefText = nextKept;
+    const nextGlobal = new Uint8Array(nextLength);
+    nextGlobal.set(seenGlobalText);
+    seenGlobalText = nextGlobal;
+    const nextEpoch = new Int32Array(nextLength);
+    nextEpoch.set(seenReadEpoch);
+    seenReadEpoch = nextEpoch;
+  };
+  const replaceKeptFast = (node: CodeNode) => {
+    if (seqPos === seqEnd || node !== sequenceNodes[seqPos]) return renameNode(node);
+    const sequence = sequences[seqPos];
+    seqPos++;
+    if (!isInlined(sequence)) {
+      nameSequence(node, sequence);
+      const unitId = store.names[node];
+      ensureTextTables(unitId);
+      isKeptDefText[unitId] = 1;
+      keptDefNames.add(store.texts[unitId]);
+    }
+    return node;
+  };
+  const seenGlobalStrings = new Set<string>();
+  let epoch = 0;
+  let currentNames: string[] = [];
+  let currentReads: string[] = [];
+  let currentReadIds: number[] = [];
+  const onFastTextId = (textId: number) => {
+    if (textId >= isKeptDefText.length) ensureTextTables(textId);
+    if (seenGlobalText[textId] === 0) {
+      seenGlobalText[textId] = 1;
+      currentNames.push(store.texts[textId]);
+    }
+    if (isKeptDefText[textId] === 1 && seenReadEpoch[textId] !== epoch) {
+      seenReadEpoch[textId] = epoch;
+      currentReadIds.push(textId);
+      currentReads.push(store.texts[textId]);
+    }
+  };
+  const onFastWord = (word: string, isInString: boolean) => {
+    if (!seenGlobalStrings.has(word)) {
+      seenGlobalStrings.add(word);
+      currentNames.push(word);
+    }
+    if (!isInString && keptDefNames.has(word)) {
+      const id = store.textIds.get(word);
+      if (id !== undefined) {
+        if (id >= isKeptDefText.length) ensureTextTables(id);
+        if (seenReadEpoch[id] !== epoch) {
+          seenReadEpoch[id] = epoch;
+          currentReadIds.push(id);
+          currentReads.push(word);
+        }
+      } else {
+        currentReads.push(word);
+      }
+    }
+  };
   for (let index = 0; index < folded.length; index++) {
     const definition = folded[index];
     if (merged.has(definition.name)) continue;
@@ -649,19 +762,29 @@ export const compactCode = (
       continue;
     }
     const words = getStoredWords(store, definition);
+    const readTextIds: number[] = [];
+    words.readTextIds = readTextIds;
+    epoch++;
+    currentNames = words.names;
+    currentReads = words.reads;
+    currentReadIds = readTextIds;
     seqPos = index === 0 ? 0 : sequenceEnds[index - 1];
     seqEnd = sequenceEnds[index];
-    walkStoredBody(store, definition.code, replaceKept, visitWord(words));
+    walker.walkCollect(definition.code, replaceKeptFast, onFastTextId, onFastWord);
     kept.push(words);
   }
-  return [
-    ...unitsNames.getDefinitions((name, code) => {
-      const words = getStoredWords(store, { name, arity: 0, code });
-      walkStoredBody(store, code, keepStoredNode, visitWord(words));
-      return words;
-    }),
-    ...kept,
-  ];
+  const unitsDefinitions = unitsNames.getDefinitions((name, code) => {
+    const words = getStoredWords(store, { name, arity: 0, code });
+    const readTextIds: number[] = [];
+    words.readTextIds = readTextIds;
+    epoch++;
+    currentNames = words.names;
+    currentReads = words.reads;
+    currentReadIds = readTextIds;
+    walker.walkCollect(code, keepStoredNode, onFastTextId, onFastWord);
+    return words;
+  });
+  return [...unitsDefinitions, ...kept];
 };
 
 const keepNode = (expression: Expression) => expression;
@@ -677,22 +800,38 @@ const getDefinitionBlocks = (
   getRank: (name: string) => { block: number; position: number },
 ) => {
   const count = definitions.length;
+  const store = getCodeStore();
   const indexes = new Map<string, number>();
+  const defIndexByTextId = new Int32Array(store.texts.length);
+  defIndexByTextId.fill(-1);
   let minNameLength = Infinity;
   for (let index = 0; index < count; index++) {
     const defName = definitions[index].definition.name;
     indexes.set(defName, index);
+    const textId = store.textIds.get(defName);
+    if (textId !== undefined && textId < defIndexByTextId.length) defIndexByTextId[textId] = index;
     if (defName.length < minNameLength) minNameLength = defName.length;
   }
   const readStarts = new Int32Array(count + 1);
   const reads: number[] = [];
   for (let index = 0; index < count; index++) {
-    const defReads = definitions[index].reads;
-    for (let readIndex = 0; readIndex < defReads.length; readIndex++) {
-      const name = defReads[readIndex];
-      if (name.length < minNameLength) continue;
-      const read = indexes.get(name);
-      if (read !== undefined) reads.push(read);
+    const readTextIds = definitions[index].readTextIds;
+    if (readTextIds !== undefined) {
+      for (let readIndex = 0; readIndex < readTextIds.length; readIndex++) {
+        const textId = readTextIds[readIndex];
+        if (textId < defIndexByTextId.length) {
+          const read = defIndexByTextId[textId];
+          if (read >= 0) reads.push(read);
+        }
+      }
+    } else {
+      const defReads = definitions[index].reads;
+      for (let readIndex = 0; readIndex < defReads.length; readIndex++) {
+        const name = defReads[readIndex];
+        if (name.length < minNameLength) continue;
+        const read = indexes.get(name);
+        if (read !== undefined) reads.push(read);
+      }
     }
     readStarts[index + 1] = reads.length;
   }
@@ -1855,11 +1994,16 @@ const rejectEntry = (
   else rejectEarlyErrors(file.sourceFile, nodeParse);
 };
 
-export const rejectModuleEntry = (source: string, fileName: string, system = getHostSystem()) =>
+export const rejectModuleEntry = (
+  source: string,
+  fileName: string,
+  system = getHostSystem(),
+  compiledText?: string,
+) =>
   atSourceLocations(fileName, system, (names) => {
     const isFile = system.fileExists(fileName);
     const path = isFile ? system.realpath(system.resolvePath(fileName)) : fileName;
-    const text = getCompiledText(path, source.toWellFormed(), system);
+    const text = compiledText ?? getCompiledText(path, source.toWellFormed(), system);
     if (system.isHost) getRunProgram(fileName);
     const kind = isFile ? getModuleFormat(path, text, system) : "module";
     const transpiled = transpileFile(path, text, kind);

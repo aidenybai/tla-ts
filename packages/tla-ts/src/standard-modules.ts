@@ -390,9 +390,17 @@ const createSequencesOperators = (version: TlcVersion) => {
         } else {
           const leftRange = first.range;
           const rightRange = second.range;
-          if (leftRange.length === 0) return second;
-          if (rightRange.length === 0) return first;
-          return createTuple(leftRange.concat(rightRange));
+          const leftLength = leftRange.length;
+          const rightLength = rightRange.length;
+          if (leftLength === 0) return second;
+          if (rightLength === 0) return first;
+          // eslint-disable-next-line unicorn/no-new-array
+          const combined = new Array<Value>(leftLength + rightLength);
+          for (let index = 0; index < leftLength; index++) combined[index] = leftRange[index];
+          for (let index = 0; index < rightLength; index++) {
+            combined[leftLength + index] = rightRange[index];
+          }
+          return createTuple(combined);
         }
       }
       const left = getSequenceOrString(args, 0, CONCAT_LEFT_SEQUENCE_MESSAGE);
@@ -416,12 +424,30 @@ const createSequencesOperators = (version: TlcVersion) => {
       return rankString(left + right);
     }),
     defineOperator("Append", 2, (args) => {
+      const first = args[0];
+      const item = args[1];
+      if (
+        typeof first === "object" &&
+        first.kind === "Function" &&
+        first.functionClass === "tuple" &&
+        first.costModel === undefined &&
+        item !== undefined &&
+        !isCanonicalPage(first)
+      ) {
+        const range = first.range;
+        const length = range.length;
+        // eslint-disable-next-line unicorn/no-new-array
+        const next = new Array<Value>(length + 1);
+        for (let index = 0; index < length; index++) next[index] = range[index];
+        next[length] = item;
+        return createTuple(next);
+      }
       const sequence = getValue(args, 0, appendMessage);
-      const item = getValue(args, 1, "Append");
-      if (isCanonicalPage(sequence)) return appendPageRecord(sequence, item);
+      const value = getValue(args, 1, "Append");
+      if (isCanonicalPage(sequence)) return appendPageRecord(sequence, value);
       const elements = getSequenceArgument(args, 0, appendMessage);
       const next = elements.slice();
-      next.push(item);
+      next.push(value);
       return createTuple(next);
     }),
     defineOperator("Head", 1, (args) => {
