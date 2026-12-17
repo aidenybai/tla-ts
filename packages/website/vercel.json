@@ -30,6 +30,10 @@
       "destination": "/video.html"
     },
     {
+      "source": "/zoom",
+      "destination": "/zoom.html"
+    },
+    {
       "source": "/blog",
       "destination": "/blog.html"
     },

@@ -43,7 +43,7 @@ const SNIPPET = {
 };
 // How many times its size on the site the code is drawn.
 const CODE_ZOOM = 2.63;
-const STAGE = { width: 1920, height: 1080 };
+export const STAGE = { width: 1920, height: 1080 };
 const LOOP_MS = 28_000;
 // The play button over the first board is pressed at this moment, and the board's check starts.
 const PRESS_MS = 2600;
@@ -117,17 +117,17 @@ const POINTED = [
   ),
 ];
 
-const ease = (from: number, to: number, time: number) => {
+export const ease = (from: number, to: number, time: number) => {
   const part = Math.min(1, Math.max(0, (time - from) / (to - from)));
   return part * part * (3 - 2 * part);
 };
 
-const subscribeToResize = (onChange: () => void) => {
+export const subscribeToResize = (onChange: () => void) => {
   addEventListener("resize", onChange);
   return () => removeEventListener("resize", onChange);
 };
 
-const getRandom = (seed: number) => {
+export const getRandom = (seed: number) => {
   let state = seed;
   return () => {
     state = (state + 0x6d2b79f5) | 0;
@@ -139,7 +139,7 @@ const getRandom = (seed: number) => {
 
 // A board of its own: the first is the example's, and each other has a heart somewhere else,
 // walls round it that may leave a gap, and a few blocks in the way.
-const getMap = (index: number) => {
+export const getMap = (index: number, gapChance: number) => {
   if (index === 0) return MAZE_MAP.map((row) => [...row]);
   const random = getRandom(index);
   const heart = { x: 2 + Math.floor(random() * 4), y: 1 + Math.floor(random() * 4) };
@@ -148,7 +148,7 @@ const getMap = (index: number) => {
     for (const across of [-1, 0, 1])
       if ((across === 0) !== (down === 0) || random() < 0.6)
         map[heart.y + down][heart.x + across] = "#";
-  if (random() < 0.55) {
+  if (random() < gapChance) {
     const gap = MOVES[Math.floor(random() * MOVES.length)];
     map[heart.y + gap[1]][heart.x + gap[0]] = ".";
   }
@@ -164,7 +164,7 @@ const getMap = (index: number) => {
 
 // The check of a board, as TLA-ts makes it: every square a move reaches, nearest first, until a
 // move reaches the heart or there is no square left.
-const getCheck = (map: string[][]) => {
+export const getCheck = (map: string[][]) => {
   const tried: Tried[] = [{ square: START, parent: -1 }];
   const seen = new Set([`${START.x} ${START.y}`]);
   for (let index = 0; index < tried.length; index++)
@@ -180,7 +180,7 @@ const getCheck = (map: string[][]) => {
 };
 
 const LAYOUT_LIST = Array.from({ length: LAYOUTS }, (_value, index) => {
-  const map = getMap(index);
+  const map = getMap(index, 0.55);
   const squares = map.flatMap((row, y) => row.map((kind, x) => ({ x, y, kind })));
   return {
     map: map.map((row) => row.join("")),
@@ -279,7 +279,7 @@ interface TypeScriptMarkProps {
 }
 
 // The blue square with TS in its corner that marks a TypeScript file.
-const TypeScriptMark = (props: TypeScriptMarkProps) => (
+export const TypeScriptMark = (props: TypeScriptMarkProps) => (
   <span
     aria-hidden
     className={cn(
@@ -406,15 +406,19 @@ const getPressedKey = (which: number, since: number) => {
 };
 
 // A board's check at a moment after it started: where the robot is and what it has reached.
-const getStep = (which: number, since: number, isRepeated: boolean) => {
-  const layout = LAYOUT_LIST[which];
+interface Check {
+  tried: Tried[];
+  hasBug: boolean;
+}
+
+export const getCheckStep = (layout: Check, since: number, stepMs: number, isRepeated: boolean) => {
   const tried = layout.tried;
   const last = tried.length - 1;
-  const steps = since < 0 ? 0 : Math.floor(since / STEP_MS);
+  const steps = since < 0 ? 0 : Math.floor(since / stepMs);
   const step = isRepeated ? steps % (tried.length + REST_STEPS) : steps;
   const isResting = step > last;
   const index = Math.min(step, last);
-  const glide = since < 0 ? 1 : Math.min(1, (since % STEP_MS) / STEP_MS / GLIDE);
+  const glide = since < 0 ? 1 : Math.min(1, (since % stepMs) / stepMs / GLIDE);
   const moved = isResting ? 1 : glide * glide * (3 - 2 * glide);
   const to = tried[index].square;
   const from = tried[index].parent === -1 ? to : tried[tried[index].parent].square;
@@ -428,6 +432,9 @@ const getStep = (which: number, since: number, isRepeated: boolean) => {
     isHeartTaken: layout.hasBug && index === last && moved >= 1,
   };
 };
+
+const getStep = (which: number, since: number, isRepeated: boolean) =>
+  getCheckStep(LAYOUT_LIST[which], since, STEP_MS, isRepeated);
 
 // Sixteen seconds of TLA-ts checking mazes, on a 1920 by 1080 stage that fits the window, to
 // record. The example's code stands beside its board, the play button over the board is pressed,
@@ -568,6 +575,7 @@ export const Explainer = () => {
           width: 1,
           depth: 1,
           isNear: true,
+          isFar: false,
           ...getStep(
             0,
             time >= ARROWS_MS + 0.6 * HOP_MS ? Number.MAX_SAFE_INTEGER : time - PRESS_MS,
@@ -603,6 +611,7 @@ export const Explainer = () => {
             depth: 1,
             way: distance < 40 ? step.way : undefined,
             isNear: distance < 40,
+            isFar: false,
           });
         }
       const searched = ease(SEARCHED_MS[0], SEARCHED_MS[1], time);
@@ -665,6 +674,7 @@ export const Explainer = () => {
               end: checked <= node.column ? "none" : index === tried.length - 1 ? "bug" : "pass",
               isHeartTaken: index === tried.length - 1,
               isNear: true,
+              isFar: false,
             };
           }),
           held === null ? now : time,

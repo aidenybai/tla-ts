@@ -111,6 +111,7 @@ export interface PlainBoard {
   isHeartTaken: boolean;
   // Whether the board is near enough to draw the robot's ears and cap.
   isNear: boolean;
+  isFar: boolean;
 }
 
 // From the middle of one board of a plain to the middle of the next.
@@ -423,6 +424,7 @@ export const createMazeScene = (canvas: HTMLCanvasElement, isScreen: boolean) =>
   const layouts: {
     walls: Square[];
     heart: Square;
+    tops: ReturnType<typeof renderer.store>;
     washes: ReturnType<typeof renderer.store>[];
     ways: ReturnType<typeof renderer.store>[];
   }[] = [];
@@ -435,6 +437,13 @@ export const createMazeScene = (canvas: HTMLCanvasElement, isScreen: boolean) =>
     layouts.push({
       walls: layoutSquares.filter((square) => square.kind === "#"),
       heart: layoutSquares.find((square) => square.kind === "o") ?? { x: 0, y: 0 },
+      tops: renderer.store(
+        getPatches(
+          layoutSquares
+            .filter((square) => square.kind === "#")
+            .map((square) => [square.x - 3, square.y - 3, square.x - 2, square.y - 2]),
+        ),
+      ),
       // The squares of the first states, as one shape for each count of them.
       washes: tried.map((_state, last) =>
         renderer.store(
@@ -491,6 +500,20 @@ export const createMazeScene = (canvas: HTMLCanvasElement, isScreen: boolean) =>
           kind: KIND.track,
         },
       );
+      if (board.isFar) {
+        renderer.draw(layout.tops, within(base, place(vec(0, WALL_HEIGHT, 0))), {
+          tone: colours.block,
+          isFlat: true,
+        });
+        renderer.drawBlended(() => {
+          renderer.draw(layout.washes[board.reached - 1], within(base, place(vec(0, 0.012, 0))), {
+            tone: board.end === "pass" ? GREEN : board.end === "bug" ? RED : colours.trail,
+            alpha: board.end === "none" ? 0.12 : 0.24,
+            isFlat: true,
+          });
+        });
+        continue;
+      }
       for (const wall of layout.walls)
         renderer.draw(
           meshes.cube,
