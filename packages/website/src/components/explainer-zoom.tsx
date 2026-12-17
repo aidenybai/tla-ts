@@ -15,17 +15,17 @@ import {
 import { Logo } from "./logo";
 import { createMazeScene, type PlainBoard } from "./maze-scene";
 
-const LOOP_MS = 16_800;
+const LOOP_MS = 20_900;
 const PULL_MS = [2200, 7750];
 const DROP_MS = [7850, 8850];
 const DROP_EACH_MS = 450;
 const GATHER_MS = [8650, 9850];
 const FLIGHT_MS = 900;
-const DIVE_MS = [9750, 11_050];
-const ALONE_MS = [10_050, 10_750];
-const REPLAY_MS = 10_950;
-const MOVE_MS = 80;
-const TITLE_MS = [12_150, 12_750];
+const DIVE_MS = [9750, 12_300];
+const ALONE_MS = [10_050, 11_000];
+const REPLAY_MS = 12_500;
+const MOVE_MS = 250;
+const TITLE_MS = [16_250, 16_850];
 const PITCH = 9;
 const COLUMNS = 60;
 const ROWS = 36;
@@ -109,7 +109,8 @@ const CAPTIONS = [
   { text: "Tests cannot find all the bugs", from: 200, to: 3950 },
   { text: "TLA-ts uses formal verification to check every case", from: 4150, to: 8250 },
   { text: "keeps the ones that break", from: 8450, to: 9850 },
-  { text: "and shows the exact steps to the bug", from: 10_050, to: TITLE_MS[0] - 200 },
+  { text: "Under the hood, TypeScript compiles to TLA+", from: 10_050, to: 13_600 },
+  { text: "and every reachable state is checked", from: 13_800, to: TITLE_MS[0] - 200 },
 ];
 
 const getReplayStep = (time: number) => {
