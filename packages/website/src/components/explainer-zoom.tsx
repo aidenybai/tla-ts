@@ -307,6 +307,7 @@ export const ExplainerZoom = () => {
   const focusRef = useRef<HTMLCanvasElement>(null);
   const haloRef = useRef<HTMLCanvasElement>(null);
   const sessionRef = useRef<HTMLDivElement>(null);
+  const shadeRef = useRef<HTMLDivElement>(null);
   const lensRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLParagraphElement>(null);
   const leaderRef = useRef<HTMLDivElement>(null);
@@ -346,6 +347,7 @@ export const ExplainerZoom = () => {
     const focus = focusRef.current;
     const halo = haloRef.current;
     const session = sessionRef.current;
+    const shade = shadeRef.current;
     const lens = lensRef.current;
     const hint = hintRef.current;
     const leader = leaderRef.current;
@@ -361,6 +363,7 @@ export const ExplainerZoom = () => {
       !focus ||
       !halo ||
       !session ||
+      !shade ||
       !lens ||
       !hint ||
       !leader ||
@@ -637,6 +640,7 @@ export const ExplainerZoom = () => {
       lens.style.scale = String(spread);
       const named = 1 - ease(CAPTIONS[0].to - 250, CAPTIONS[0].to, time);
       halo.style.opacity = String(named);
+      shade.style.opacity = String(1 - named);
       if (mist && stencil && named > 0) {
         mist.globalCompositeOperation = "source-over";
         mist.fillRect(0, 0, halo.width, halo.height);
@@ -801,8 +805,12 @@ export const ExplainerZoom = () => {
           <rect width="100%" height="100%" filter="url(#zoom-grain)" />
         </svg>
         <div
+          ref={shadeRef}
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-72 bg-linear-to-t from-black via-black/70 to-transparent opacity-0"
+        />
+        <div
           ref={captionsRef}
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-72 bg-linear-to-t from-black via-black/70 to-transparent font-sans text-7xl font-medium tracking-tight text-foreground"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-72 font-sans text-7xl font-medium tracking-tight text-foreground"
         >
           {CAPTIONS.map((caption) => (
             <p
