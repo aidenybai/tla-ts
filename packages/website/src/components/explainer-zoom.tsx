@@ -3,7 +3,13 @@ import { cubicBezier } from "motion";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { compilations } from "virtual:compilations";
 import { examples } from "virtual:site-data";
-import { Button } from "@/components/ui/button";
+import {
+  MediaChip,
+  MediaClock,
+  MediaMuteChip,
+  MediaPlayChip,
+  MediaSeekBar,
+} from "@/components/media-controls";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { getHighlightColors } from "@/lib/highlight-colors";
 import { vec } from "@/lib/sandbox-figure";
@@ -150,6 +156,7 @@ const SCAN_EACH_MS = 230;
 const TYPED_MS = 10_150;
 const TYPED_EACH_MS = 270;
 const NUDGE_MS = 1000;
+const IDLE_MS = 2500;
 const ARROW_MS = 550;
 const ARROW_BEND_PX = 96;
 const MAZE = examples[0];
@@ -253,6 +260,8 @@ export const ExplainerZoom = () => {
   const compassRef = useRef<HTMLDivElement>(null);
   const panelsRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
+  const playerRef = useRef({ toggle: () => {}, seek: (_to: number) => {} });
+  const [clock, setClock] = useState({ time: 0, isPaused: false });
   const [tlaLines, setTlaLines] = useState<Token[][]>([]);
   useEffect(() => {
     void compilations[MAZE.fileName]?.().then((compiled) => {
@@ -323,12 +332,12 @@ export const ExplainerZoom = () => {
     let startedAt = performance.now();
     let pausedAt: number | undefined;
     let shownAt = 0;
+    let clockAt = 0;
+    let isClockPaused = false;
     let hasSound = false;
     const query = new URLSearchParams(location.search);
     const hasControls = query.get("controls") !== "0" && query.get("at") === null;
     controls.hidden = !hasControls;
-    const playButton = controls.querySelector("button");
-    const slider = controls.querySelector("input");
     const seek = (to: number) => {
       const next = ((to % LOOP_MS) + LOOP_MS) % LOOP_MS;
       if (pausedAt === undefined) startedAt = performance.now() - next;
@@ -348,17 +357,23 @@ export const ExplainerZoom = () => {
       }
       pausedAt = undefined;
     };
-    const seekToSlider = () => seek(Number(slider?.value));
     const pressKey = (event: KeyboardEvent) => {
       if (!hasControls || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.key === " " && event.target !== playButton) togglePlaying();
-      else if (event.key === "ArrowLeft" && event.target !== slider) seek(shownAt - NUDGE_MS);
-      else if (event.key === "ArrowRight" && event.target !== slider) seek(shownAt + NUDGE_MS);
+      const isOnControl =
+        event.target instanceof Element && event.target.closest("button, [role=slider]") !== null;
+      if (isOnControl) return;
+      if (event.key === " ") togglePlaying();
+      else if (event.key === "ArrowLeft") seek(shownAt - NUDGE_MS);
+      else if (event.key === "ArrowRight") seek(shownAt + NUDGE_MS);
       else return;
       event.preventDefault();
     };
-    playButton?.addEventListener("click", togglePlaying);
-    slider?.addEventListener("input", seekToSlider);
+    playerRef.current = { toggle: togglePlaying, seek };
+    let movedAt = -Infinity;
+    const notePointer = () => {
+      movedAt = performance.now();
+    };
+    addEventListener("pointermove", notePointer);
     addEventListener("keydown", pressKey);
     const startWithSound = (event: Event) => {
       hasSound = true;
@@ -390,8 +405,20 @@ export const ExplainerZoom = () => {
       const time =
         held === null ? (pausedAt ?? Math.max(0, now - startedAt) % LOOP_MS) : Number(held);
       shownAt = time;
-      controls.dataset.paused = String(pausedAt !== undefined);
-      if (slider) slider.value = String(time);
+      const isActive = String(pausedAt !== undefined || now - movedAt < IDLE_MS);
+      controls.dataset.active = isActive;
+      if (controls.parentElement?.parentElement)
+        controls.parentElement.parentElement.dataset.active = String(
+          hasControls && isActive === "true",
+        );
+      if (
+        hasControls &&
+        (Math.abs(time - clockAt) >= 100 || (pausedAt !== undefined) !== isClockPaused)
+      ) {
+        clockAt = time;
+        isClockPaused = pausedAt !== undefined;
+        setClock({ time, isPaused: isClockPaused });
+      }
       const pulled = PULL_EASE(getClamped(PULL_MS[0], PULL_MS[1], time));
       const dived = DIVE_EASE(getClamped(DIVE_MS[0], DIVE_MS[1], time));
       const from = dived > 0 ? NEAR : OPEN;
@@ -595,15 +622,14 @@ export const ExplainerZoom = () => {
       removeEventListener("pointerdown", startWithSound);
       removeEventListener("keydown", startWithSound);
       removeEventListener("keydown", pressKey);
-      playButton?.removeEventListener("click", togglePlaying);
-      slider?.removeEventListener("input", seekToSlider);
+      removeEventListener("pointermove", notePointer);
       narration.pause();
       root.classList.toggle("dark", wasDark);
     };
   }, []);
 
   return (
-    <main className="dark fixed inset-0 flex cursor-none items-center justify-center overflow-hidden bg-black">
+    <main className="group/stage dark fixed inset-0 flex cursor-none items-center data-[active=true]:cursor-auto justify-center overflow-hidden bg-black">
       <div
         style={{ width: STAGE.width, height: STAGE.height, zoom: scale }}
         className="relative shrink-0 overflow-hidden bg-black"
@@ -736,7 +762,10 @@ export const ExplainerZoom = () => {
           className="pointer-events-none absolute inset-x-0 bottom-0 h-72 bg-linear-to-t from-black via-black/70 to-transparent font-sans text-7xl font-medium tracking-tight text-foreground"
         >
           {CAPTIONS.map((caption) => (
-            <p key={caption.text} className="absolute inset-x-0 bottom-16 text-center opacity-0">
+            <p
+              key={caption.text}
+              className="absolute inset-x-0 bottom-16 text-center opacity-0 transition-[translate] duration-200 ease-out group-data-[active=true]/stage:-translate-y-16"
+            >
               {caption.text
                 .split(/(TLA-ts)/)
                 .map((part, index) => ({ part, order: index }))
@@ -800,33 +829,47 @@ export const ExplainerZoom = () => {
         <div
           ref={controlsRef}
           data-controls
-          style={{ zoom: 1.5 }}
-          className="group absolute inset-x-0 bottom-0 flex cursor-auto items-center gap-4 px-6 pb-3 font-sans"
+          style={{ zoom: 1.6 }}
+          className="absolute inset-x-0 bottom-0 flex cursor-auto flex-col gap-2.5 bg-linear-to-t from-black/85 to-transparent px-6 pt-10 pb-4 font-sans opacity-0 transition-opacity duration-200 ease-out focus-within:opacity-100 data-[active=true]:opacity-100"
         >
-          <Button variant="ghost" size="icon" aria-label="Play or pause">
-            <svg
-              aria-hidden
-              viewBox="0 0 16 16"
-              className="size-4 fill-current group-data-[paused=true]:hidden"
-            >
-              <path d="M3 2h4v12H3zM9 2h4v12H9z" />
-            </svg>
-            <svg
-              aria-hidden
-              viewBox="0 0 16 16"
-              className="hidden size-4 fill-current group-data-[paused=true]:block"
-            >
-              <path d="M4 2l10 6-10 6z" />
-            </svg>
-          </Button>
-          <input
-            type="range"
-            aria-label="Playback position"
-            min={0}
-            max={LOOP_MS}
-            step={1}
-            defaultValue={0}
-            className="h-1 flex-1 cursor-pointer accent-white opacity-60 hover:opacity-100"
+          <div className="flex items-center gap-1.5">
+            <MediaPlayChip
+              isPaused={clock.isPaused}
+              isWaiting={false}
+              onToggle={() => playerRef.current.toggle()}
+            />
+            <MediaMuteChip audioRef={narrationRef} />
+            <MediaClock time={clock.time / 1000} duration={LOOP_MS / 1000} failure={undefined} />
+            <div className="ms-auto">
+              <MediaChip
+                label="Fullscreen"
+                onClick={() =>
+                  void (document.fullscreenElement
+                    ? document.exitFullscreen()
+                    : document.documentElement.requestFullscreen())
+                }
+              >
+                <svg
+                  aria-hidden
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="size-3.5"
+                >
+                  <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" />
+                </svg>
+              </MediaChip>
+            </div>
+          </div>
+          <MediaSeekBar
+            time={clock.time / 1000}
+            duration={LOOP_MS / 1000}
+            marks={[]}
+            isDisabled={false}
+            onSeek={(seconds) => playerRef.current.seek(seconds * 1000)}
           />
         </div>
         <audio
