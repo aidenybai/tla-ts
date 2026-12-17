@@ -420,6 +420,15 @@ const DEFINITIONS = [
       fns == HostImportFunctions(f.s, <<"hostLoad", "hostDependencies", "hostIsInstantiated", "hostInstantiate", "hostEvaluate", "hostNamespace", "hostFailure", "hostUntrace", "hostExplain">>, <<>>)
       r == Call(fns.s, f.v, Undefined, fns.v)
   IN IF IsAbrupt(r) THEN r ELSE Ok([r.s EXCEPT !.hostImport = Val(r)], Empty)`,
+  `SetupEventTarget(s, id) ==
+  LET exports == RequireFile(s, id, 0) IN
+  IF IsAbrupt(exports) THEN exports ELSE SetEventTargetGlobals(exports.s, Val(exports), <<SV("EventTarget"), SV("Event"), SV("CustomEvent")>>)`,
+  `SetEventTargetGlobals(s, exports, names) ==
+  IF names = <<>> THEN Ok(s, Empty) ELSE
+  LET value == Get(s, exports, Head(names))
+      d == IF IsAbrupt(value) THEN value
+           ELSE DefinePropertyOrThrow(value.s, Intrinsic(s, "GlobalObject"), Head(names), DataDesc(Val(value), TRUE, FALSE, TRUE))
+  IN IF IsAbrupt(d) THEN d ELSE SetEventTargetGlobals(d.s, exports, Tail(names))`,
   `HostImportFunctions(s, methods, acc) ==
   IF methods = <<>> THEN [s |-> s, v |-> acc] ELSE
   LET f == CreateBuiltinFunction(s, <<"Module", Head(methods)>>, 0, <<>>, Empty) IN
@@ -624,7 +633,7 @@ const DEFINITIONS = [
   LET target == Alloc(SignalMethods(s), MakeObject(Null, "ordinary", [hostName |-> N("AbortSignal")]))
       filled == HiddenFields(target.s, target.v, <<<<SV("aborted"), aborted>>, <<SV("reason"), reason>>, <<SV("events"), Undefined>>,
                                                        <<SV("dependents"), Undefined>>>>)
-  IN StoppingProxy(filled, target.v, N("AbortSignal"), <<[trap |-> SV("get"), method |-> "abortSignalGet"]>>)`,
+  IN StoppingProxy(filled, target.v, N("AbortSignal"), <<[trap |-> SV("get"), method |-> "abortSignalGet"], [trap |-> SV("has"), method |-> "abortSignalHas"]>>)`,
   `HiddenGet(s, o, key) == OwnDataValue(O(s, o), key)`,
   `HiddenSet(s, o, key, value) == CreateDataProperty(s, o, key, value).s`,
   `HiddenFields(s, o, pairs) ==
@@ -1880,6 +1889,7 @@ const HOST_PATCHES = [
            [] Arg(args, 2) \\in {SV("throwIfAborted"), SV("addEventListener"), SV("removeEventListener")} ->
                 Ok(s, HiddenGet(s, HiddenGet(s, s.hostHandler, SV("signalMethods")), Arg(args, 2)))
            [] OTHER -> HostStop(N("AbortSignal"))
+    [] m = "abortSignalHas" -> IF Arg(args, 2) # SV("aborted") THEN HostStop(N("AbortSignal")) ELSE Ok(s, True)
     [] m = "domExceptionGet" ->
          CASE ~IsHostView(s, Arg(args, 3), Arg(args, 1)) -> HostStop(N("DOMException"))
            [] Arg(args, 2) = SV("name") -> Ok(s, data.name)
@@ -2026,6 +2036,8 @@ const HOST_PATCHES = [
          THEN Assert(FALSE, "tla-ts can't run Node's " \\o UnitsText(SubSeq(Arg(Val(list), 1).value, 13, Len(Arg(Val(list), 1).value))) \\o ", which reads or changes the host")
          ELSE IF IsString(Arg(Val(list), 1)) /\\ Len(Arg(Val(list), 1).value) > 17 /\\ SubSeq(Arg(Val(list), 1).value, 1, 17) = N("tla-ts:unmodeled:")
          THEN Assert(FALSE, "tla-ts can't run Node's " \\o UnitsText(SubSeq(Arg(Val(list), 1).value, 18, Len(Arg(Val(list), 1).value))) \\o ", which it doesn't model yet")
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:listener")
+         THEN Assert(FALSE, "tla-ts can't run an error that an EventTarget's listener throws or rejects with, which Node throws again in a later tick")
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:leave")
          THEN Assert(FALSE, "tla-ts can't run this part of Node's built-in module, which reads Node's internals")
          ELSE IF Arg(Val(list), 1) \\in {SV("node:util"), SV("util")} THEN UtilModule(list.s)

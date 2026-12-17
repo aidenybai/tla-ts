@@ -1804,6 +1804,34 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
     });
   });
 
+  describe("keeps an EventTarget and its listeners across a step", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-kept-target-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (most: number) =>
+      `class Counter extends EventTarget {\n  count = 0;\n}\nconst counter = new Counter();\nlet heard = 0;\nconst listener = () => {\n  heard += 1;\n};\nexport const listen = () => {\n  counter.addEventListener("tick", listener);\n};\nexport const mute = () => {\n  counter.removeEventListener("tick", listener);\n};\nexport const tick = () => {\n  if (counter.count === 2) return;\n  counter.count += 1;\n  counter.dispatchEvent(new Event("tick"));\n};\nexport const isHeard = () => heard <= ${most};\n`;
+
+    it("agrees with Node", async () => {
+      const path = join(directory, "counter.ts");
+      writeFileSync(path, getSource(2));
+      expect(runStepsInNode(path, ["listen", "listen", "tick", "mute", "tick"])).toEqual(
+        Array.from({ length: 6 }, () => ({ isHeard: true })),
+      );
+      expectCounts(await checkModel(getSource(2))).toEqual(["success", 21, 33]);
+    });
+
+    it("rejects another result", async () => {
+      expectCounts(await checkModel(getSource(1))).toEqual(["invariant-violation", 11, 11]);
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await checkModel(getSource(2), "spec.ts", "compared")).toEqual([
+        "success",
+        21,
+        33,
+      ]);
+    });
+  });
+
   describe("keeps an aborted AbortController across a step", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-kept-abort-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
