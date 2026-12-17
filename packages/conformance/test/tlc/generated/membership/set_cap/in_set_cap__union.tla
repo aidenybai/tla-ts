@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_set_cap__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \in ({1, 2} \cap {2, 3}))
+Test == PrintT(((UNION {{1}, {2}})) \in ({1, 2} \cap {2, 3}))
 ====
 
 (*--- recorded

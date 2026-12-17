@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE append_value_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(<<1>>, SUBSET {1, 2}))
+Test == PrintT(Append(<<1>>, (SUBSET {1, 2})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| <<1, {{}, {1}, {2}, {1, 2}}>>"
+  transcript: '| <<1, {{}, {1}, {2}, {1, 2}}>>'
 ---*)

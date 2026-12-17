@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01341 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(((FALSE <=> TRUE) :> (3 - -1)))[([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 7]).a] : b2143 \in UNION {UNION {{1, 1}, DOMAIN [x \in Nat |-> x + 1]}, ((7 .. 3) \cap ({1, 2} .. -1))}})
+Test == PrintT({(((FALSE <=> TRUE) :> (3 - -1)))[([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 7]).a] : b2143 \in (UNION {(UNION {{1, 1}, (DOMAIN [x \in Nat |-> x + 1])}), ((7 .. 3) \cap ({1, 2} .. -1))})})
 ====
 
 (*--- recorded

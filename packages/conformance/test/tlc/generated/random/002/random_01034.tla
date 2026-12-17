@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01034 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((0 .. 2147483647) \subseteq (2147483647 .. 0)) <=> (([a |-> 1] = [a |-> 1, b |-> TRUE]) /\ ({2, 1, 3} \subseteq 1..3))) /\ (\E b1660 \in DOMAIN ((1 :> 2) @@ (1 :> 2)) : ((-b1660) = (<<1>>).a))))
+Test == PrintT(((((0 .. 2147483647) \subseteq (2147483647 .. 0)) <=> (([a |-> 1] = [a |-> 1, b |-> TRUE]) /\ ({2, 1, 3} \subseteq 1..3))) /\ (\E b1660 \in (DOMAIN ((1 :> 2) @@ (1 :> 2))) : ((-b1660) = (<<1>>).a))))
 ====
 
 (*--- recorded

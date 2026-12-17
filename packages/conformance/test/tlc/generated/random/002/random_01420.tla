@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01420 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({(IF FALSE THEN 3 ELSE 1 - Len(0)), (-(\A b2265 \in 1..3 : FALSE))} \cup {((CHOOSE b2266 \in SUBSET {1} : FALSE) % (CHOOSE b2267 \in 1..3 : TRUE)), (Len(<<>>) + Head(<<1, 2>>))}))
+Test == PrintT(({(IF FALSE THEN 3 ELSE 1 - Len(0)), (-(\A b2265 \in 1..3 : FALSE))} \cup {((CHOOSE b2266 \in (SUBSET {1}) : FALSE) % (CHOOSE b2267 \in 1..3 : TRUE)), (Len(<<>>) + Head(<<1, 2>>))}))
 ====
 
 (*--- recorded

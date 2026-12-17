@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04089 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(CASE (Len(SubSeq(<<3, 1, 2>>, -1, 0)) < (LET b6429 == 3 IN b6429 + CASE FALSE -> 1 [] OTHER -> 0)) -> (CHOOSE b6430 \in {Head(<<1, 2>>), Append(<<1, 2>>, 0)} : ((1..3 \subseteq SUBSET {1}) => (<<3, 1, 2>> \o <<>>))) [] OTHER -> (-Append(SortSeq(<<1, 2>>, LAMBDA p, q : p < q), Len(<<>>))))
+Test == PrintT(CASE (Len(SubSeq(<<3, 1, 2>>, -1, 0)) < (LET b6429 == 3 IN b6429 + CASE FALSE -> 1 [] OTHER -> 0)) -> (CHOOSE b6430 \in {Head(<<1, 2>>), Append(<<1, 2>>, 0)} : ((1..3 \subseteq (SUBSET {1})) => (<<3, 1, 2>> \o <<>>))) [] OTHER -> (-Append(SortSeq(<<1, 2>>, LAMBDA p, q : p < q), Len(<<>>))))
 ====
 
 (*--- recorded

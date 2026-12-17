@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02571 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality((CASE (TRUE \/ FALSE) -> Cardinality(SUBSET {1}) [] OTHER -> Cardinality({1}) .. CASE (0 \in SUBSET {1}) -> (<<5, 6>> + [a |-> 1, b |-> TRUE]) [] OTHER -> ([a |-> 1, b |-> TRUE]).a)))
+Test == PrintT(Cardinality((CASE (TRUE \/ FALSE) -> Cardinality((SUBSET {1})) [] OTHER -> Cardinality({1}) .. CASE (0 \in (SUBSET {1})) -> (<<5, 6>> + [a |-> 1, b |-> TRUE]) [] OTHER -> ([a |-> 1, b |-> TRUE]).a)))
 ====
 
 (*--- recorded

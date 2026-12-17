@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE concat_bag__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SetToBag({1})) \o (SUBSET {1, 2}))
+Test == PrintT((SetToBag({1})) \o ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

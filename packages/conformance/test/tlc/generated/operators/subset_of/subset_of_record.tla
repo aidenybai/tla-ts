@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subset_of_record ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SUBSET [a |-> 1, b |-> 2])
+Test == PrintT(SUBSET ([a |-> 1, b |-> 2]))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09208 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE b14293 \in UNION {Nat, Nat} : (FALSE => FALSE)) - (-LET b14294 == 0 IN 3)) \in DOMAIN (CHOOSE f \in [{} -> 2..1] : TRUE)))
+Test == PrintT((((CHOOSE b14293 \in (UNION {Nat, Nat}) : (FALSE => FALSE)) - (-LET b14294 == 0 IN 3)) \in (DOMAIN (CHOOSE f \in [{} -> 2..1] : TRUE))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03848 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b6061 \in {(1 \div 2147483647), (-1 \div [x \in 1..2 |-> x])} : ((--1) = Len(<<1>>))} \cap ((CHOOSE b6062 \in UNION {2..1, 1..3} : (FALSE /\ FALSE)) + (Head(<<>>) + ({1, 2} + 0)))))
+Test == PrintT(({b6061 \in {(1 \div 2147483647), (-1 \div [x \in 1..2 |-> x])} : ((--1) = Len(<<1>>))} \cap ((CHOOSE b6062 \in (UNION {2..1, 1..3}) : (FALSE /\ FALSE)) + (Head(<<>>) + ({1, 2} + 0)))))
 ====
 
 (*--- recorded

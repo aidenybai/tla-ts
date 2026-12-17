@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06676 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([b10235 \in ({b10236 : b10236 \in Nat} \cap (SUBSET {1} \cap TRUE)) |-> (-([a |-> 1]).a)] @@ [b10237 \in UNION {(2..1 \cap <<1, 2>>), ({1, 2} \ {2, 1, 3})} |-> (((1 :> 2))[2] + (1 % 3))]))
+Test == PrintT(([b10235 \in ({b10236 : b10236 \in Nat} \cap ((SUBSET {1}) \cap TRUE)) |-> (-([a |-> 1]).a)] @@ [b10237 \in (UNION {(2..1 \cap <<1, 2>>), ({1, 2} \ {2, 1, 3})}) |-> (((1 :> 2))[2] + (1 % 3))]))
 ====
 
 (*--- recorded

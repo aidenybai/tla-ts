@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08033 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ([[a |-> 2, b |-> FALSE] EXCEPT !.a = @ + (CHOOSE b12395 \in TRUE : FALSE)]).a, b |-> (\A b12396 \in ({b12397 \in {1} : FALSE} \ UNION {SUBSET {1}, {2, 1, 3}}) : (LET b12398 == b12396 IN b12398 \in [<<5, 6>> EXCEPT !.a = -1]))])
+Test == PrintT([a |-> ([[a |-> 2, b |-> FALSE] EXCEPT !.a = @ + (CHOOSE b12395 \in TRUE : FALSE)]).a, b |-> (\A b12396 \in ({b12397 \in {1} : FALSE} \ (UNION {(SUBSET {1}), {2, 1, 3}})) : (LET b12398 == b12396 IN b12398 \in [<<5, 6>> EXCEPT !.a = -1]))])
 ====
 
 (*--- recorded

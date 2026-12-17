@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01147 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {((([x \in 1..2 |-> x])[3] * ((1 :> 2))[-1]) .. IF (<<1, 2>> = <<5, 6>>) THEN (7 + 7) ELSE (3 + 1)), (([[a |-> 1] EXCEPT !.a = 3]).a \in {Len(<<>>), ([a |-> 1]).a})})
+Test == PrintT((UNION {((([x \in 1..2 |-> x])[3] * ((1 :> 2))[-1]) .. IF (<<1, 2>> = <<5, 6>>) THEN (7 + 7) ELSE (3 + 1)), (([[a |-> 1] EXCEPT !.a = 3]).a \in {Len(<<>>), ([a |-> 1]).a})}))
 ====
 
 (*--- recorded

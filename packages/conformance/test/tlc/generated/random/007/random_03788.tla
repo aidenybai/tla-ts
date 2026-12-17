@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_03788 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({Head(SortSeq((<<>> \o <<1>>), LAMBDA p, q : p < q)) : b5976 \in DOMAIN ((-7) :> (1 - 1))})
+Test == PrintT({Head(SortSeq((<<>> \o <<1>>), LAMBDA p, q : p < q)) : b5976 \in (DOMAIN ((-7) :> (1 - 1)))})
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {1}"
+  transcript: '| {1}'
 ---*)

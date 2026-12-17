@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03857 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b6077 \in DOMAIN (CHOOSE f \in [{1, 2} \ {1} -> {1, 2} \ {1}] : TRUE) |-> ((([x \in Nat |-> x + 1])[b6077] * (b6077 + b6077)) * Len({0, 3}))])
+Test == PrintT([b6077 \in (DOMAIN (CHOOSE f \in [{1, 2} \ {1} -> {1, 2} \ {1}] : TRUE)) |-> ((([x \in Nat |-> x + 1])[b6077] * (b6077 + b6077)) * Len({0, 3}))])
 ====
 
 (*--- recorded

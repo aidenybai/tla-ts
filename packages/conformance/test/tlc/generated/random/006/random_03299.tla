@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03299 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<(Len((<<1, 2>> \o <<1>>)) \div ((TRUE <=> TRUE) /\ (0 \/ FALSE))), (CHOOSE b5245 \in ({b5246 \in 2..1 : FALSE} \cap DOMAIN <<5, 6>>) : (\E b5247 \in DOMAIN (1 :> 2) : ([a |-> 1] = [a |-> 1, b |-> TRUE])))>>)
+Test == PrintT(<<(Len((<<1, 2>> \o <<1>>)) \div ((TRUE <=> TRUE) /\ (0 \/ FALSE))), (CHOOSE b5245 \in ({b5246 \in 2..1 : FALSE} \cap (DOMAIN <<5, 6>>)) : (\E b5247 \in (DOMAIN (1 :> 2)) : ([a |-> 1] = [a |-> 1, b |-> TRUE])))>>)
 ====
 
 (*--- recorded

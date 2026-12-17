@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01328 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({([[x \in 1..2 |-> x] EXCEPT ![b2129] = -1])[([a |-> 1, b |-> TRUE]).a] : b2129 \in {(b2130 % 1) : b2130 \in <<0, 2>>}} \ ((DOMAIN <<5, 6>> \cup (SUBSET {1} \cap {x \in 1..3 : x > 1})) \ ((3 .. 7) \cap (3 .. 1)))))
+Test == PrintT(({([[x \in 1..2 |-> x] EXCEPT ![b2129] = -1])[([a |-> 1, b |-> TRUE]).a] : b2129 \in {(b2130 % 1) : b2130 \in <<0, 2>>}} \ (((DOMAIN <<5, 6>>) \cup ((SUBSET {1}) \cap {x \in 1..3 : x > 1})) \ ((3 .. 7) \cap (3 .. 1)))))
 ====
 
 (*--- recorded

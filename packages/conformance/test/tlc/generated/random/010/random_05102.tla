@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05102 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{b7938 \in (Len(<<3, 1, 2>>) \ (2..1 \cup {1})) : (\A b7939 \in (b7938 .. 3) : (<<3, 1, 2>> = [x \in Nat |-> x + 1]))}, DOMAIN (([x \in 1..2 |-> x] @@ (1 :> 2)) @@ [b7940 \in 1..3 |-> b7940])})
+Test == PrintT((UNION {{b7938 \in (Len(<<3, 1, 2>>) \ (2..1 \cup {1})) : (\A b7939 \in (b7938 .. 3) : (<<3, 1, 2>> = [x \in Nat |-> x + 1]))}, (DOMAIN (([x \in 1..2 |-> x] @@ (1 :> 2)) @@ [b7940 \in 1..3 |-> b7940]))}))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01552 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b2474 \in UNION {{3, 1}, {b2475 \in Nat : FALSE}} : ((\A b2476 \in SUBSET {1} : FALSE) <=> (b2474 < b2474))} \ ((CASE FALSE -> 2 [] OTHER -> 0 .. ((1 :> 2))[2147483647]) \cap ({3 : b2477 \in {2, 1, 3}} \cup CASE FALSE -> -1 [] OTHER -> 0))))
+Test == PrintT(({b2474 \in (UNION {{3, 1}, {b2475 \in Nat : FALSE}}) : ((\A b2476 \in (SUBSET {1}) : FALSE) <=> (b2474 < b2474))} \ ((CASE FALSE -> 2 [] OTHER -> 0 .. ((1 :> 2))[2147483647]) \cap ({3 : b2477 \in {2, 1, 3}} \cup CASE FALSE -> -1 [] OTHER -> 0))))
 ====
 
 (*--- recorded

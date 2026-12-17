@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06174 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([Tail(SubSeq(Append(<<>>, -1), (0 * 2147483647), (0 \div 2))) EXCEPT ![1] = ((CHOOSE b9497 \in DOMAIN <<5, 6>> : ({x \in 1..3 : x > 1} = {x \in 1..3 : x > 1})) + (LET b9498 == 1 IN -1 * Cardinality({1, 2})))])
+Test == PrintT([Tail(SubSeq(Append(<<>>, -1), (0 * 2147483647), (0 \div 2))) EXCEPT ![1] = ((CHOOSE b9497 \in (DOMAIN <<5, 6>>) : ({x \in 1..3 : x > 1} = {x \in 1..3 : x > 1})) + (LET b9498 == 1 IN -1 * Cardinality({1, 2})))])
 ====
 
 (*--- recorded

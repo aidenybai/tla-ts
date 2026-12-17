@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE in_subset__interval ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((1..3) \in (SUBSET {1, 2}))
+Test == PrintT((1..3) \in ((SUBSET {1, 2})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| FALSE"
+  transcript: '| FALSE'
 ---*)

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09230 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> Head((<<1, 2>> \o <<>>)), b |-> ({<<1>>, -1} /\ (TRUE => TRUE))] EXCEPT !.a = Cardinality({b14325 \in (1..3 \cap SUBSET {1}) : (<<3, 1, 2>> = [x \in Nat |-> x + 1])})])
+Test == PrintT([[a |-> Head((<<1, 2>> \o <<>>)), b |-> ({<<1>>, -1} /\ (TRUE => TRUE))] EXCEPT !.a = Cardinality({b14325 \in (1..3 \cap (SUBSET {1})) : (<<3, 1, 2>> = [x \in Nat |-> x + 1])})])
 ====
 
 (*--- recorded

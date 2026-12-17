@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02130 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((UNION {DOMAIN [x \in Nat |-> x + 1], UNION {SUBSET {1}, SUBSET {1}}} \cup [[a |-> TRUE, b |-> TRUE] EXCEPT !.a = @ + Head(<<5, 6>>)]) = DOMAIN ((0 :> 3) @@ ([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]))))
+Test == PrintT((((UNION {(DOMAIN [x \in Nat |-> x + 1]), (UNION {(SUBSET {1}), (SUBSET {1})})}) \cup [[a |-> TRUE, b |-> TRUE] EXCEPT !.a = @ + Head(<<5, 6>>)]) = (DOMAIN ((0 :> 3) @@ ([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x])))))
 ====
 
 (*--- recorded

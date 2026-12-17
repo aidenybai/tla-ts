@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07518 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (-(CHOOSE b11582 \in ({1, 2} \cap 2..1) : (TRUE <=> TRUE))), b |-> ({b11583 \in DOMAIN (1 :> 2) : (~(1 :> 2))} = {b11584 \in {[x \in Nat |-> x + 1] : b11585 \in {1}} : (TRUE => FALSE)})])
+Test == PrintT([a |-> (-(CHOOSE b11582 \in ({1, 2} \cap 2..1) : (TRUE <=> TRUE))), b |-> ({b11583 \in (DOMAIN (1 :> 2)) : (~(1 :> 2))} = {b11584 \in {[x \in Nat |-> x + 1] : b11585 \in {1}} : (TRUE => FALSE)})])
 ====
 
 (*--- recorded

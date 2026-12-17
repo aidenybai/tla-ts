@@ -1,7 +1,5 @@
 import type { SourceLocation, SourceRange } from "./ast";
 
-// The positions of a module's tokens, by token: the line and column where each starts, as a node's
-// location gives them, and the column where each ends.
 export interface PositionTable {
   readonly module: string;
   readonly lines: Int32Array;
@@ -9,9 +7,6 @@ export interface PositionTable {
   readonly endColumns: Int32Array;
 }
 
-// A node's location, whose range runs from one token of its module to another, which it reads from
-// the module's table rather than holding, so that a node holds one object for its position. The
-// parser sets the range once it reads the node's last token.
 export class TokenLocation implements SourceLocation {
   readonly line: number;
   readonly column: number;
@@ -59,3 +54,55 @@ export class TokenLocation implements SourceLocation {
     return { line: this.line, column: this.column, range: this.range };
   }
 }
+
+export class TokenRange implements SourceRange {
+  readonly module: string;
+  readonly #table: PositionTable;
+  readonly #startToken: number;
+  readonly #endToken: number;
+
+  constructor(module: string, table: PositionTable, startToken: number, endToken: number) {
+    this.module = module;
+    this.#table = table;
+    this.#startToken = startToken;
+    this.#endToken = endToken;
+  }
+
+  get table() {
+    return this.#table;
+  }
+
+  get startToken() {
+    return this.#startToken;
+  }
+
+  get endToken() {
+    return this.#endToken;
+  }
+
+  get start(): SourceLocation {
+    const table = this.#table;
+    return { line: table.lines[this.#startToken], column: table.columns[this.#startToken] };
+  }
+
+  get end(): SourceLocation {
+    const table = this.#table;
+    return { line: table.lines[this.#endToken], column: table.endColumns[this.#endToken] };
+  }
+
+  toJSON() {
+    return { module: this.module, start: this.start, end: this.end };
+  }
+}
+
+export const withRangeStart = (range: SourceRange, start: SourceLocation): SourceRange => ({
+  module: range.module,
+  start,
+  end: range.end,
+});
+
+export const withRangeEnd = (range: SourceRange, end: SourceLocation): SourceRange => ({
+  module: range.module,
+  start: range.start,
+  end,
+});

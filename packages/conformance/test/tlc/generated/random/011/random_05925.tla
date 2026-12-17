@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05925 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> Head(SubSeq({1}, <<5, 6>>, -1)), b |-> ({1, -1} => (FALSE /\ [a |-> 1, b |-> TRUE]))] EXCEPT !.a = @ + Cardinality(({0 : b9134 \in {1}} \cup DOMAIN [x \in 1..2 |-> x]))])
+Test == PrintT([[a |-> Head(SubSeq({1}, <<5, 6>>, -1)), b |-> ({1, -1} => (FALSE /\ [a |-> 1, b |-> TRUE]))] EXCEPT !.a = @ + Cardinality(({0 : b9134 \in {1}} \cup (DOMAIN [x \in 1..2 |-> x])))])
 ====
 
 (*--- recorded

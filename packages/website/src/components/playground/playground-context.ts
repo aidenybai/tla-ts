@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import outlines from "virtual:outlines";
 import { createPartsContext } from "@/lib/utils";
 import { BUILT_OUTPUT_LINES } from "@/lib/compilation";
@@ -12,18 +12,45 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { usePlaygroundFile } from "@/hooks/use-playground-file";
 import { usePlaygroundView } from "@/lib/playground-view";
 import { useRun } from "@/hooks/use-run";
-import { clearCrashNotes, takeCrashNote } from "@/lib/js-tla-worker";
+import { clearCrashNotes, jsTlaWorkerContext, takeCrashNote } from "@/lib/js-tla-worker";
 import { getErrorResult } from "@/lib/run-error";
+import type { RunProgress, RunResult } from "@/lib/run-worker";
 
 const NO_MARKS: Mark[] = [];
+const STOPPED_RESULT: RunResult = {
+  status: "unchecked",
+  title: "Stopped",
+  detail: "The check was stopped before it finished, so nothing was found either way.",
+  activeLine: undefined,
+  notes: [],
+};
+const INTENT_EVENTS = ["pointermove", "pointerdown", "keydown", "focusin"];
 
 export const usePlaygroundState = () => {
-  const file = usePlaygroundFile();
+  const worker = jsTlaWorkerContext.useParts();
+  const runner = useRun();
+  const [progress, setProgress] = useState<RunProgress>();
+  const discardRun = () => {
+    runner.stop();
+    runner.reset();
+  };
+  const file = usePlaygroundFile(discardRun);
   const compiler = useCompile(file.source, file.fileName);
-  const runner = useRun(true);
 
-  // A tab that crashed as the worker compiled or checked loads again with the note that the page
-  // left, which it shows as the result. A crash fires no pagehide, which leaving the page does.
+  useEffect(() => worker.listenToProgress(setProgress), [worker]);
+  const startCompiler = useEffectEvent(compiler.start);
+  useEffect(() => {
+    const controller = new AbortController();
+    const start = () => {
+      controller.abort();
+      worker.start();
+      startCompiler();
+    };
+    for (const type of INTENT_EVENTS) {
+      addEventListener(type, start, { passive: true, signal: controller.signal });
+    }
+    return () => controller.abort();
+  }, [worker]);
   useEffect(() => {
     addEventListener("pagehide", clearCrashNotes);
     const crash = takeCrashNote();
@@ -42,8 +69,6 @@ export const usePlaygroundState = () => {
   const isMapped = !compiler.isCompiling && compiler.error === undefined;
   const sourceMarks = (isMapped && compilation?.sourceMarks) || NO_MARKS;
   const outputMarks = (isMapped && compilation?.outputMarks) || NO_MARKS;
-  // Until the first compilation lands, the output is the outline of what it will hold, in the
-  // rows that the build wrote: see getOutline in vite.config.ts.
   const isSkeleton = compiler.tla === undefined && compiler.error === undefined;
   const outlineText = outlines[file.fileName];
   const outline = useMemo(
@@ -72,7 +97,6 @@ export const usePlaygroundState = () => {
     () => getLineMarks(tlaLines, outputMarks),
     [tlaLines, outputMarks],
   );
-  // An edit that is still compiling shows the last output without its marks, but keeps its folds.
   const foldLineMarks = useMemo(
     () => getLineMarks(tlaLines, compilation?.outputMarks ?? NO_MARKS),
     [tlaLines, compilation],
@@ -102,26 +126,27 @@ export const usePlaygroundState = () => {
           }),
     [tla, compilation, isSkeleton, outline, foldLineMarks, openFolds, pinnedLines],
   );
-  const canRun =
-    !runner.isRunning && compilation !== undefined && !compiler.isCompiling && !compiler.error;
+  const isRunning = runner.state === "running";
+  const isRunnable =
+    !isRunning && compilation !== undefined && !compiler.isCompiling && !compiler.error;
   const run = () => {
-    if (!canRun) return;
+    if (!isRunnable) return;
     usePlaygroundView.getState().setIsResultShown(true);
-    runner.run({
-      source: compilation.tla,
-      config: compilation.config,
-      modules: compilation.modules,
-      isSearchShown: true,
-      typescript: { source: file.source, fileName: file.fileName },
-    });
+    setProgress(undefined);
+    runner.run({ typescript: { source: file.source, fileName: file.fileName } });
   };
-  const discardRun = () => {
+  const stop = () => {
     runner.stop();
-    runner.reset();
+    runner.show(STOPPED_RESULT);
   };
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || (event.key !== "Enter" && event.key !== "b")) return;
+      if (
+        event.target instanceof Element &&
+        event.target.closest('[role="menu"], [role="listbox"]')
+      )
+        return;
       event.preventDefault();
       if (event.key === "Enter") run();
       else usePlaygroundView.setState((view) => ({ isResultShown: !view.isResultShown }));
@@ -143,18 +168,20 @@ export const usePlaygroundState = () => {
       discardRun();
       file.select(fileName);
     },
-    startCompiler: compiler.start,
     isSkeleton,
     outputRows: outputRows.slice(0, isHydrated ? undefined : BUILT_OUTPUT_LINES),
     toggleFold: (name: string) => setOpenFolds((open) => open.symmetricDifference(new Set([name]))),
     outputLineMarks,
     isOutputStale: compiler.tla !== undefined && (compiler.isCompiling || Boolean(compiler.error)),
     error: compiler.error,
+    retryCompile: compiler.retry,
     colors,
     isWide,
-    isRunning: runner.isRunning,
+    isRunning,
+    progress,
+    stop,
     result,
-    canRun,
+    canRun: isRunnable,
     run,
     workspaceRef,
     runButtonRef,
@@ -165,3 +192,9 @@ export const playgroundContext =
   createPartsContext<ReturnType<typeof usePlaygroundState>>("Playground.Root");
 
 export const usePlayground = playgroundContext.useParts;
+
+export const useIsResultOpen = () => {
+  const playground = usePlayground();
+  const isResultShown = usePlaygroundView((view) => view.isResultShown);
+  return isResultShown && (playground.isRunning || playground.result !== undefined);
+};

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08346 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> CASE (FALSE \/ TRUE) -> (0 + 2147483647) [] OTHER -> (0 % 3), b |-> ((7 \div -1) \in {b12910 \in FALSE : TRUE})] EXCEPT !.a = @ + (LET b12911 == Head(<<1, 2>>) IN (2147483647)[2] + Cardinality(({2, 1, 3} \cup SUBSET {1})))])
+Test == PrintT([[a |-> CASE (FALSE \/ TRUE) -> (0 + 2147483647) [] OTHER -> (0 % 3), b |-> ((7 \div -1) \in {b12910 \in FALSE : TRUE})] EXCEPT !.a = @ + (LET b12911 == Head(<<1, 2>>) IN (2147483647)[2] + Cardinality(({2, 1, 3} \cup (SUBSET {1}))))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00348 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> Cardinality(UNION {Nat, {}}), b |-> ([a |-> 0, b |-> FALSE] = [[a |-> 1, b |-> TRUE] EXCEPT !.a = 1])] EXCEPT !.a = (CHOOSE b579 \in DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![0] = -1] : ([Nat EXCEPT !.a = b579] = (CHOOSE r \in [a : {0} \cup {1}] : TRUE)))])
+Test == PrintT([[a |-> Cardinality((UNION {Nat, {}})), b |-> ([a |-> 0, b |-> FALSE] = [[a |-> 1, b |-> TRUE] EXCEPT !.a = 1])] EXCEPT !.a = (CHOOSE b579 \in (DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![0] = -1]) : ([Nat EXCEPT !.a = b579] = (CHOOSE r \in [a : {0} \cup {1}] : TRUE)))])
 ====
 
 (*--- recorded

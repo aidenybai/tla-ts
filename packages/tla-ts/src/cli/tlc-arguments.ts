@@ -1,25 +1,36 @@
-import { closeSync, openSync } from "node:fs";
+import { fileSystem } from "../file-system";
 import { availableParallelism } from "node:os";
-import type { ModuleOperator } from "../check";
-import { parseJavaDouble } from "../java-string";
+import type { CheckOptions, ModuleOperator } from "../check";
+import { parseJavaDouble, parseJavaInt, parseJavaLong, trimJava } from "../java-string";
 import type { ActionStatistics } from "../tlc/action-graph";
+import { FINGERPRINT_POLYNOMIAL_COUNT } from "../tlc/fingerprint";
 import { MAXIMUM_INTEGER } from "../values";
+import { getErrorCode } from "../errors";
+
+export interface DumpArgument {
+  path: string;
+  dotFormat: string | undefined;
+}
+
+const getDumpPath = (path: string, extension: string) =>
+  path.endsWith(extension) ? path : `${path}${extension}`;
 
 export interface TlcArguments {
   specs: string[];
   configPath: string | undefined;
   seed: bigint | undefined;
   aril: bigint;
-  workers: number;
+  // The workers -workers asks for, or undefined, for TLC's one, or several for a large program.
+  workers: number | undefined;
   coverage: number | undefined;
-  livenessCheck: string;
-  dump: string[] | undefined;
+  livenessCheck: NonNullable<CheckOptions["livenessCheck"]>;
+  dump: DumpArgument | undefined;
   fingerprintIndex: number | undefined;
   maxSetSize: number | undefined;
   isLazyValueExpanded: boolean;
   isViewPrinted: boolean;
-  // An extension: whether a TypeScript model's check prints its frame.
   isFramePrinted: boolean;
+  isStrictThrows: boolean;
   isShared: boolean;
   metadir: string | undefined;
   recoverDirectory: string | undefined;
@@ -34,6 +45,7 @@ export interface TlcArguments {
   isTool: boolean;
   isContinued: boolean;
   isDeadlockChecked: boolean;
+  isModuleDeadlockChecked: boolean;
   isWarningEnabled: boolean;
   isTraceSpecForced: boolean;
   isTraceSpecDisabled: boolean;
@@ -45,11 +57,13 @@ export interface TlcArguments {
   userFile: string | undefined;
   invariants: RuntimeInvariantTemplate[];
   moduleOperators: ModuleOperator[];
+  communityTraceModules: CommunityTraceModule[];
 }
 
 export interface SeededArguments extends TlcArguments {
   seed: bigint;
   fingerprintIndex: number;
+  workers: number;
 }
 
 export interface RuntimeInvariantTemplate {
@@ -57,7 +71,7 @@ export interface RuntimeInvariantTemplate {
   expression: string;
 }
 
-export interface TlcArgumentsError {
+interface TlcArgumentsError {
   kind: "command-line" | "uncaught";
   error: string;
   isTool: boolean;
@@ -67,8 +81,6 @@ interface MessageCodes {
   tlc: number[];
   sany: number[];
 }
-
-const FINGERPRINT_POLYNOMIALS = 131;
 
 const MAXIMUM_LONG = (1n << 63n) - 1n;
 
@@ -120,27 +132,44 @@ interface TraceFormat {
   module: string;
   constant: string;
   operators: Pick<ModuleOperator, "kind" | "operator">[];
+  communityModule: string | undefined;
 }
 
-const getDumpedTrace = (module: string, operator: string, constant: string): TraceFormat => ({
+interface CommunityTraceModule {
+  format: string;
+  module: string;
+}
+
+const getDumpedTrace = (
+  module: string,
+  operator: string,
+  constant: string,
+  communityModule: string | undefined,
+): TraceFormat => ({
   module,
   constant,
   operators: [{ kind: "postcondition", operator }],
+  communityModule,
 });
 
-const DUMPED_TRACES: Record<string, TraceFormat> = {
-  json: getDumpedTrace("_JsonTrace", "_JsonTrace", "_JsonTraceFile"),
-  tla: getDumpedTrace(
-    "_TLAPlusCounterExample",
-    "_TLAPlusCounterExample",
-    "_TLAPlusCounterExampleFile",
-  ),
-  tlc: getDumpedTrace("_TLCTrace", "_TLCTrace", "_TLCTraceFile"),
-  tlcplain: getDumpedTrace("_TLCTracePlain", "_TLCTrace", "_TLCTraceFile"),
-  tlctespec: getDumpedTrace("_TLCTESpec", "_TLCTrace", "_TLCTraceFile"),
-  tlcaction: getDumpedTrace("_TLCActionTrace", "_TLCTrace", "_TLCTraceFile"),
-  dot: getDumpedTrace("_DotTrace", "_DotTrace", "_DotTraceFile"),
-};
+const DUMPED_TRACES = new Map<string, TraceFormat>([
+  ["json", getDumpedTrace("_JsonTrace", "_JsonTrace", "_JsonTraceFile", undefined)],
+  [
+    "tla",
+    getDumpedTrace(
+      "_TLAPlusCounterExample",
+      "_TLAPlusCounterExample",
+      "_TLAPlusCounterExampleFile",
+      "IOUtils",
+    ),
+  ],
+  ["tlc", getDumpedTrace("_TLCTrace", "_TLCTrace", "_TLCTraceFile", undefined)],
+  ["tlcplain", getDumpedTrace("_TLCTracePlain", "_TLCTrace", "_TLCTraceFile", "IOUtils")],
+  ["tlcTESpec", getDumpedTrace("_TLCTESpec", "_TLCTrace", "_TLCTraceFile", "IOUtils")],
+  ["tlcaction", getDumpedTrace("_TLCActionTrace", "_TLCTrace", "_TLCTraceFile", "IOUtils")],
+  ["dot", getDumpedTrace("_DotTrace", "_DotTrace", "_DotTraceFile", "GraphViz")],
+  ["cbor", getDumpedTrace("_CBORTrace", "_CBORTrace", "_CBORTraceFile", "CBOR")],
+]);
 
 const getLoadedTrace = (module: string, prefix: string): TraceFormat => ({
   module,
@@ -149,12 +178,13 @@ const getLoadedTrace = (module: string, prefix: string): TraceFormat => ({
     { kind: "constraint", operator: `${prefix}Constraint` },
     { kind: "view", operator: `${prefix}View` },
   ],
+  communityModule: undefined,
 });
 
-const LOADED_TRACES: Record<string, TraceFormat> = {
-  tlc: getLoadedTrace("_TLCTrace", "_TLCTrace"),
-  json: getLoadedTrace("_JsonTrace", "_JsonTrace"),
-};
+const LOADED_TRACES = new Map<string, TraceFormat>([
+  ["tlc", getLoadedTrace("_TLCTrace", "_TLCTrace")],
+  ["json", getLoadedTrace("_JsonTrace", "_JsonTrace")],
+]);
 
 const isInRanges = (ranges: number[][], code: number) =>
   ranges.some((range) => code >= range[0] && code <= range[1]);
@@ -171,30 +201,12 @@ const getOverlap = (suppressed: number[], errors: number[]) =>
     (left, right) => left - right,
   );
 
-const DECIMAL_DIGIT = /\p{Nd}/u;
-
-const getDigitValue = (code: number) => {
-  let offset = 0;
-  while (DECIMAL_DIGIT.test(String.fromCharCode(code - offset - 1))) offset++;
-  return offset % 10;
-};
-
-// Integer.parseInt and Long.parseLong read a decimal digit of any script, one UTF-16 unit at a time.
-const parseJavaInteger = (text: string, bits: 32 | 64) => {
-  const digits = text.replace(/\p{Nd}/gu, (digit) =>
-    digit.length === 1 ? String(getDigitValue(digit.charCodeAt(0))) : digit,
-  );
-  if (!/^[+-]?\d+$/.test(digits)) return undefined;
-  const value = BigInt(digits);
-  return BigInt.asIntN(bits, value) === value ? value : undefined;
-};
-
 const createDefaults = (): TlcArguments => ({
   specs: [],
   configPath: undefined,
   seed: undefined,
   aril: 0n,
-  workers: 1,
+  workers: undefined,
   coverage: undefined,
   livenessCheck: "default",
   dump: undefined,
@@ -203,6 +215,7 @@ const createDefaults = (): TlcArguments => ({
   isLazyValueExpanded: true,
   isViewPrinted: false,
   isFramePrinted: false,
+  isStrictThrows: false,
   isShared: false,
   metadir: undefined,
   recoverDirectory: undefined,
@@ -217,6 +230,7 @@ const createDefaults = (): TlcArguments => ({
   isTool: false,
   isContinued: false,
   isDeadlockChecked: true,
+  isModuleDeadlockChecked: false,
   isWarningEnabled: true,
   isTraceSpecForced: false,
   isTraceSpecDisabled: false,
@@ -228,41 +242,81 @@ const createDefaults = (): TlcArguments => ({
   userFile: undefined,
   invariants: [],
   moduleOperators: [],
+  communityTraceModules: [],
 });
 
-const SWITCHES: Record<string, (parsed: TlcArguments) => void> = {
-  "-modelcheck": () => {},
-  "-difftrace": (parsed) => {
-    parsed.isDiffTrace = true;
-  },
-  "-deadlock": (parsed) => {
-    parsed.isDeadlockChecked = false;
-  },
-  "-cleanup": () => {},
-  "-frame": (parsed) => {
-    parsed.isFramePrinted = true;
-  },
-  "-shared": (parsed) => {
-    parsed.isShared = true;
-  },
-  "-nowarning": (parsed) => {
-    parsed.isWarningEnabled = false;
-  },
-  "-gzip": () => {},
-  "-terse": (parsed) => {
-    parsed.isLazyValueExpanded = false;
-  },
-  "-continue": (parsed) => {
-    parsed.isContinued = true;
-  },
-  "-view": (parsed) => {
-    parsed.isViewPrinted = true;
-  },
-  "-debug": () => {},
-  "-tool": (parsed) => {
-    parsed.isTool = true;
-  },
-};
+const SWITCHES = new Map<string, (parsed: TlcArguments) => void>([
+  ["-modelcheck", () => {}],
+  [
+    "-difftrace",
+    (parsed) => {
+      parsed.isDiffTrace = true;
+    },
+  ],
+  [
+    "-deadlock",
+    (parsed) => {
+      parsed.isDeadlockChecked = false;
+    },
+  ],
+  [
+    "-checkDeadlock",
+    (parsed) => {
+      parsed.isModuleDeadlockChecked = true;
+    },
+  ],
+  ["-cleanup", () => {}],
+  [
+    "-frame",
+    (parsed) => {
+      parsed.isFramePrinted = true;
+    },
+  ],
+  [
+    "-strictThrows",
+    (parsed) => {
+      parsed.isStrictThrows = true;
+    },
+  ],
+  [
+    "-shared",
+    (parsed) => {
+      parsed.isShared = true;
+    },
+  ],
+  [
+    "-nowarning",
+    (parsed) => {
+      parsed.isWarningEnabled = false;
+    },
+  ],
+  ["-gzip", () => {}],
+  [
+    "-terse",
+    (parsed) => {
+      parsed.isLazyValueExpanded = false;
+    },
+  ],
+  [
+    "-continue",
+    (parsed) => {
+      parsed.isContinued = true;
+    },
+  ],
+  [
+    "-view",
+    (parsed) => {
+      parsed.isViewPrinted = true;
+    },
+  ],
+  ["-debug", () => {}],
+  [
+    "-tool",
+    (parsed) => {
+      parsed.isTool = true;
+    },
+  ],
+]);
 
 interface ValueFlag {
   missing: string;
@@ -270,13 +324,13 @@ interface ValueFlag {
 }
 
 const applyInteger =
-  (
-    bits: 32 | 64,
+  <Integer extends number | bigint>(
+    parse: (text: string) => Integer | undefined,
     malformed: string,
-    apply: (parsed: TlcArguments, value: bigint, text: string) => string | undefined,
+    apply: (parsed: TlcArguments, value: Integer, text: string) => string | undefined,
   ) =>
   (parsed: TlcArguments, text: string) => {
-    const value = parseJavaInteger(text, bits);
+    const value = parse(text);
     return value === undefined
       ? `${malformed} But encountered ${text}`
       : apply(parsed, value, text);
@@ -289,176 +343,245 @@ const getIntervalFlag = (
   assign: (parsed: TlcArguments, minutes: number) => void,
 ): ValueFlag => ({
   missing,
-  apply: applyInteger(32, malformed, (parsed, minutes) => {
+  apply: applyInteger(parseJavaInt, malformed, (parsed, minutes) => {
     // TLC multiplies the minutes into an int of milliseconds.
-    const milliseconds = BigInt.asIntN(32, minutes * 60_000n);
-    if (milliseconds < 0n) return `Error: expect a nonnegative integer for -${name} option.`;
-    assign(parsed, Number(milliseconds) / 60_000);
+    const milliseconds = Math.imul(minutes, 60_000);
+    if (milliseconds < 0) return `Error: expect a nonnegative integer for -${name} option.`;
+    assign(parsed, milliseconds / 60_000);
   }),
 });
 
-const VALUE_FLAGS: Record<string, ValueFlag> = {
-  "-teSpecOutDir": {
-    missing: "Error: expected a path for -teSpecOutDir option.",
-    apply: (parsed, path) => {
-      parsed.traceSpecPath = path;
+const VALUE_FLAGS = new Map<string, ValueFlag>([
+  [
+    "-teSpecOutDir",
+    {
+      missing: "Error: expected a path for -teSpecOutDir option.",
+      apply: (parsed, path) => {
+        parsed.traceSpecPath = path;
+      },
     },
-  },
-  "-userFile": {
-    missing: "Error: need to specify the full qualified file.",
-    apply: (parsed, path) => {
-      try {
-        closeSync(openSync(path, "w"));
-      } catch {
-        return "Error: Failed to create user output log file.";
-      }
-      parsed.userFile = path;
+  ],
+  [
+    "-userFile",
+    {
+      missing: "Error: need to specify the full qualified file.",
+      apply: (parsed, path) => {
+        try {
+          fileSystem.closeSync(fileSystem.openSync(path, "w"));
+        } catch (error) {
+          if (getErrorCode(error) === undefined) throw error;
+          return "Error: Failed to create user output log file.";
+        }
+        parsed.userFile = path;
+      },
     },
-  },
-  "-lncheck": {
-    missing: "Error: expect a strategy such as final for -lncheck option.",
-    apply: (parsed, strategy) => {
-      parsed.livenessCheck = strategy.toLowerCase();
+  ],
+  [
+    "-lncheck",
+    {
+      missing: "Error: expect a strategy such as final for -lncheck option.",
+      apply: (parsed, strategy) => {
+        const lowered = strategy.toLowerCase();
+        parsed.livenessCheck =
+          lowered === "off" ? "off" : ["final", "seqfinal"].includes(lowered) ? "final" : "default";
+      },
     },
-  },
-  "-config": {
-    missing: "Error: expect a file name for -config option.",
-    apply: (parsed, path) => {
-      const name = path.replace(/\.cfg$/, "");
-      parsed.configPath = name.endsWith(".tla") ? name : `${name}.cfg`;
+  ],
+  [
+    "-config",
+    {
+      missing: "Error: expect a file name for -config option.",
+      apply: (parsed, path) => {
+        const name = path.replace(/\.cfg$/, "");
+        parsed.configPath = name.endsWith(".tla") ? name : `${name}.cfg`;
+      },
     },
-  },
-  "-coverage": getIntervalFlag(
-    "coverage",
-    "Error: coverage report interval required.",
-    "Error: An integer for coverage report interval required.",
-    (parsed, minutes) => {
-      parsed.coverage = minutes;
-    },
-  ),
-  "-checkpoint": getIntervalFlag(
-    "checkpoint",
-    "Error: checkpoint interval required.",
-    "Error: An integer for checkpoint interval is required.",
-    (parsed, minutes) => {
-      parsed.isCheckpointRequested = minutes > 0;
-    },
-  ),
-  "-depth": {
-    missing: "Error: trace length required.",
-    apply: applyInteger(32, "Error: An integer for trace length required.", (parsed, depth) => {
-      parsed.traceDepth = Number(depth);
-    }),
-  },
-  "-seed": {
-    missing: "Error: seed required.",
-    apply: applyInteger(64, "Error: An integer for seed required.", (parsed, seed) => {
-      parsed.seed = seed;
-    }),
-  },
-  "-aril": {
-    missing: "Error: aril required.",
-    apply: applyInteger(64, "Error: An integer for aril required.", (parsed, aril) => {
-      parsed.aril = aril;
-    }),
-  },
-  "-maxSetSize": {
-    missing: "Error: maxSetSize required.",
-    apply: applyInteger(32, "Error: An integer for maxSetSize required.", (parsed, bound, text) => {
-      if (bound < 1n) {
-        return `Error: Value in interval [0, ${MAXIMUM_INTEGER}] for maxSetSize required. But encountered ${text}`;
-      }
-      parsed.maxSetSize = Number(bound);
-    }),
-  },
-  "-recover": {
-    missing: "Error: need to specify the metadata directory for recovery.",
-    apply: (parsed, directory) => {
-      parsed.recoverDirectory = directory;
-    },
-  },
-  "-metadir": {
-    missing: "Error: need to specify the metadata directory.",
-    apply: (parsed, directory) => {
-      parsed.metadir = directory;
-    },
-  },
-  "-workers": {
-    missing: "Error: expect an integer or 'auto' for -workers option.",
-    apply: (parsed, text) => {
-      const count =
-        text.trim().toLowerCase() === "auto"
-          ? BigInt(availableParallelism())
-          : parseJavaInteger(text, 32);
-      if (count === undefined) {
-        return `Error: worker number or 'auto' required. But encountered ${text}`;
-      }
-      if (count < 1n) return "Error: at least one worker required.";
-      parsed.workers = Number(count);
-    },
-  },
-  "-dfid": {
-    missing: "Error: expect a nonnegative integer for -dfid option.",
-    apply: applyInteger(
-      32,
-      "Error: expect a nonnegative integer for -dfid option.",
-      (parsed, depth) => {
-        if (depth < 0n) return "Error: expect a nonnegative integer for -dfid option.";
-        parsed.dfidDepth = Number(depth);
+  ],
+  [
+    "-coverage",
+    getIntervalFlag(
+      "coverage",
+      "Error: coverage report interval required.",
+      "Error: An integer for coverage report interval required.",
+      (parsed, minutes) => {
+        parsed.coverage = minutes;
       },
     ),
-  },
-  "-fp": {
-    missing: "Error: expect an integer for -fp option.",
-    apply: applyInteger(32, "Error: A number for -fp is required.", (parsed, index) => {
-      if (index < 0n || index >= FINGERPRINT_POLYNOMIALS) {
-        return `Error: The number for -fp must be between 0 and ${FINGERPRINT_POLYNOMIALS - 1} (inclusive).`;
-      }
-      parsed.fingerprintIndex = Number(index);
-    }),
-  },
-  "-fpmem": {
-    missing: "Error: fpset memory size required.",
-    apply: (_parsed, text) => {
-      const size = parseJavaDouble(text);
-      if (size === undefined || size < 0 || Number.isNaN(size)) {
-        return `Error: An positive integer or a fraction for fpset memory size/percentage required. But encountered ${text}`;
-      }
-      if (size > 1) {
-        process.stdout.write(
-          "Using -fpmem with an abolute memory value has been deprecated. Please allocate memory for the TLC process via the JVM mechanisms and use -fpmem to set the fraction to be used for fingerprint storage.\n",
-        );
-      }
-    },
-  },
-  "-fpbits": {
-    missing: "Error: fpbits required.",
-    apply: applyInteger(32, "Error: An integer for fpbits required.", (_parsed, bits, text) =>
-      bits < 0n || bits > 30n
-        ? `Error: Value in interval [0, 30] for fpbits required. But encountered ${text}`
-        : undefined,
+  ],
+  [
+    "-checkpoint",
+    getIntervalFlag(
+      "checkpoint",
+      "Error: checkpoint interval required.",
+      "Error: An integer for checkpoint interval is required.",
+      (parsed, minutes) => {
+        parsed.isCheckpointRequested = minutes > 0;
+      },
     ),
-  },
-};
+  ],
+  [
+    "-depth",
+    {
+      missing: "Error: trace length required.",
+      apply: applyInteger(
+        parseJavaInt,
+        "Error: An integer for trace length required.",
+        (parsed, depth) => {
+          parsed.traceDepth = depth;
+        },
+      ),
+    },
+  ],
+  [
+    "-seed",
+    {
+      missing: "Error: seed required.",
+      apply: applyInteger(parseJavaLong, "Error: An integer for seed required.", (parsed, seed) => {
+        parsed.seed = seed;
+      }),
+    },
+  ],
+  [
+    "-aril",
+    {
+      missing: "Error: aril required.",
+      apply: applyInteger(parseJavaLong, "Error: An integer for aril required.", (parsed, aril) => {
+        parsed.aril = aril;
+      }),
+    },
+  ],
+  [
+    "-maxSetSize",
+    {
+      missing: "Error: maxSetSize required.",
+      apply: applyInteger(
+        parseJavaInt,
+        "Error: An integer for maxSetSize required.",
+        (parsed, bound, text) => {
+          if (bound < 1) {
+            return `Error: Value in interval [0, ${MAXIMUM_INTEGER}] for maxSetSize required. But encountered ${text}`;
+          }
+          parsed.maxSetSize = bound;
+        },
+      ),
+    },
+  ],
+  [
+    "-recover",
+    {
+      missing: "Error: need to specify the metadata directory for recovery.",
+      apply: (parsed, directory) => {
+        parsed.recoverDirectory = directory;
+      },
+    },
+  ],
+  [
+    "-metadir",
+    {
+      missing: "Error: need to specify the metadata directory.",
+      apply: (parsed, directory) => {
+        parsed.metadir = directory;
+      },
+    },
+  ],
+  [
+    "-workers",
+    {
+      missing: "Error: expect an integer or 'auto' for -workers option.",
+      apply: (parsed, text) => {
+        const count =
+          trimJava(text).toLowerCase() === "auto" ? availableParallelism() : parseJavaInt(text);
+        if (count === undefined) {
+          return `Error: worker number or 'auto' required. But encountered ${text}`;
+        }
+        if (count < 1) return "Error: at least one worker required.";
+        parsed.workers = count;
+      },
+    },
+  ],
+  [
+    "-dfid",
+    {
+      missing: "Error: expect a nonnegative integer for -dfid option.",
+      apply: applyInteger(
+        parseJavaInt,
+        "Error: expect a nonnegative integer for -dfid option.",
+        (parsed, depth) => {
+          if (depth < 0) return "Error: expect a nonnegative integer for -dfid option.";
+          parsed.dfidDepth = depth;
+        },
+      ),
+    },
+  ],
+  [
+    "-fp",
+    {
+      missing: "Error: expect an integer for -fp option.",
+      apply: applyInteger(parseJavaInt, "Error: A number for -fp is required.", (parsed, index) => {
+        if (index < 0 || index >= FINGERPRINT_POLYNOMIAL_COUNT) {
+          return `Error: The number for -fp must be between 0 and ${FINGERPRINT_POLYNOMIAL_COUNT - 1} (inclusive).`;
+        }
+        parsed.fingerprintIndex = index;
+      }),
+    },
+  ],
+  [
+    "-fpmem",
+    {
+      missing: "Error: fpset memory size required.",
+      apply: (_parsed, text) => {
+        const size = parseJavaDouble(text);
+        if (size === undefined || size < 0 || Number.isNaN(size)) {
+          return `Error: An positive integer or a fraction for fpset memory size/percentage required. But encountered ${text}`;
+        }
+        if (size > 1) {
+          process.stdout.write(
+            "Using -fpmem with an abolute memory value has been deprecated. Please allocate memory for the TLC process via the JVM mechanisms and use -fpmem to set the fraction to be used for fingerprint storage.\n",
+          );
+        }
+      },
+    },
+  ],
+  [
+    "-fpbits",
+    {
+      missing: "Error: fpbits required.",
+      apply: applyInteger(
+        parseJavaInt,
+        "Error: An integer for fpbits required.",
+        (_parsed, bits, text) =>
+          bits < 0 || bits > 30
+            ? `Error: Value in interval [0, 30] for fpbits required. But encountered ${text}`
+            : undefined,
+      ),
+    },
+  ],
+]);
 
 interface TraceFlag {
   name: string;
   missing: string;
-  formats: Record<string, TraceFormat>;
+  formats: ReadonlyMap<string, TraceFormat>;
 }
 
-const TRACE_FLAGS: Record<string, TraceFlag> = {
-  "-loadtrace": {
-    name: "-loadTrace",
-    missing: "Error: A format and a file name for loading traces required.",
-    formats: LOADED_TRACES,
-  },
-  "-dumptrace": {
-    name: "-dumpTrace",
-    missing: "Error: A format and a file name for dumping traces required.",
-    formats: DUMPED_TRACES,
-  },
-};
+const TRACE_FLAGS = new Map<string, TraceFlag>([
+  [
+    "-loadtrace",
+    {
+      name: "-loadTrace",
+      missing: "Error: A format and a file name for loading traces required.",
+      formats: LOADED_TRACES,
+    },
+  ],
+  [
+    "-dumptrace",
+    {
+      name: "-dumpTrace",
+      missing: "Error: A format and a file name for dumping traces required.",
+      formats: DUMPED_TRACES,
+    },
+  ],
+]);
 
 export const parseTlcArguments = (args: string[]): TlcArguments | TlcArgumentsError | "usage" => {
   const parsed = createDefaults();
@@ -479,14 +602,16 @@ export const parseTlcArguments = (args: string[]): TlcArguments | TlcArgumentsEr
   const take = () => args[argumentIndex++];
   while (argumentIndex < args.length) {
     const flag = take();
-    if (Object.hasOwn(SWITCHES, flag)) {
-      SWITCHES[flag](parsed);
+    const applySwitch = SWITCHES.get(flag);
+    if (applySwitch) {
+      applySwitch(parsed);
       continue;
     }
-    if (Object.hasOwn(VALUE_FLAGS, flag)) {
+    const valueFlag = VALUE_FLAGS.get(flag);
+    if (valueFlag) {
       const text = take();
-      if (text === undefined) return reject(VALUE_FLAGS[flag].missing);
-      const error = VALUE_FLAGS[flag].apply(parsed, text);
+      if (text === undefined) return reject(valueFlag.missing);
+      const error = valueFlag.apply(parsed, text);
       if (error !== undefined) return reject(error);
       continue;
     }
@@ -517,7 +642,7 @@ export const parseTlcArguments = (args: string[]): TlcArguments | TlcArgumentsEr
       }
       for (const option of simulateOptions.filter((item) => item.startsWith("num="))) {
         const count = option.replaceAll("num=", "");
-        parsed.traceCount = parseJavaInteger(count, 64);
+        parsed.traceCount = parseJavaLong(count);
         if (parsed.traceCount === undefined) {
           return {
             kind: "uncaught",
@@ -544,10 +669,9 @@ export const parseTlcArguments = (args: string[]): TlcArguments | TlcArgumentsEr
       }
       const codes = flag === "-suppressMessages" ? suppressedCodes : errorCodes;
       for (const item of splitLikeJava(text, ",")) {
-        const trimmed = item.replace(/^[^!-\uffff]+|[^!-\uffff]+$/g, "");
-        const parsedCode = parseJavaInteger(trimmed, 32);
-        if (parsedCode === undefined) return reject(`Error: For input string: "${trimmed}"`);
-        const code = Number(parsedCode);
+        const trimmed = trimJava(item);
+        const code = parseJavaInt(trimmed);
+        if (code === undefined) return reject(`Error: For input string: "${trimmed}"`);
         if (isInRanges(TLC_MESSAGE_CODES, code)) {
           codes.tlc.push(code);
           continue;
@@ -576,7 +700,7 @@ export const parseTlcArguments = (args: string[]): TlcArguments | TlcArgumentsEr
     if (flag === "-invlevel") {
       const text = take();
       if (text === undefined) return getMissing();
-      if (parseJavaInteger(text, 32) === undefined) {
+      if (parseJavaInt(text) === undefined) {
         return reject(`Error: An integer for -invlevel required. But encountered ${text}`);
       }
       parsed.invariants.push({
@@ -618,22 +742,32 @@ export const parseTlcArguments = (args: string[]): TlcArguments | TlcArgumentsEr
           `Trying to instantiate a custom IStateWriter implementation ${format.replaceAll("class,", "")}.`,
         );
       }
-      const arity = format?.startsWith("dot") && argumentIndex + 1 < args.length ? 2 : 1;
-      parsed.dump = args.slice(argumentIndex, argumentIndex + arity);
-      argumentIndex += arity;
-      if (parsed.dump.length === 0)
-        return reject("Error: A file name for dumping states required.");
+      if (format === undefined) return reject("Error: A file name for dumping states required.");
+      const isDot = format.startsWith("dot") && argumentIndex + 1 < args.length;
+      const file = args[isDot ? argumentIndex + 1 : argumentIndex];
+      argumentIndex += isDot ? 2 : 1;
+      // TLC's -dump without dot sets only the file, so it keeps the options of an earlier -dump dot.
+      parsed.dump = {
+        path: getDumpPath(file, isDot ? ".dot" : ".dump"),
+        dotFormat: isDot ? format.toLowerCase() : parsed.dump?.dotFormat,
+      };
       continue;
     }
-    if (Object.hasOwn(TRACE_FLAGS, flag.toLowerCase())) {
-      const traceFlag = TRACE_FLAGS[flag.toLowerCase()];
+    const traceFlag = TRACE_FLAGS.get(flag.toLowerCase());
+    if (traceFlag) {
       if (argumentIndex + 1 >= args.length) return reject(traceFlag.missing);
       const format = take();
       const path = take();
-      if (!Object.hasOwn(traceFlag.formats, format.toLowerCase())) {
+      const entry = [...traceFlag.formats].find(
+        (item) => item[0].toLowerCase() === format.toLowerCase(),
+      );
+      if (entry === undefined) {
         return reject(`Error: Unknown format ${format} given to ${traceFlag.name}.`);
       }
-      const trace = traceFlag.formats[format.toLowerCase()];
+      const trace = entry[1];
+      if (trace.communityModule !== undefined) {
+        parsed.communityTraceModules.push({ format: entry[0], module: trace.communityModule });
+      }
       parsed.moduleOperators.push(
         ...trace.operators.map((operator) => ({
           ...operator,
@@ -698,9 +832,11 @@ export const parseTlcArguments = (args: string[]): TlcArguments | TlcArgumentsEr
 
 const drawUint32 = () => BigInt(Math.floor(Math.random() * 2 ** 32));
 
-export const drawSeeds = (args: TlcArguments): SeededArguments => ({
+export const drawSeeds = (args: TlcArguments, workers: number): SeededArguments => ({
   ...args,
-  fingerprintIndex: args.fingerprintIndex ?? Math.floor(Math.random() * FINGERPRINT_POLYNOMIALS),
+  workers: args.workers ?? workers,
+  fingerprintIndex:
+    args.fingerprintIndex ?? Math.floor(Math.random() * FINGERPRINT_POLYNOMIAL_COUNT),
   seed: args.seed ?? BigInt.asIntN(64, (drawUint32() << 32n) | drawUint32()),
   // TLC seeds the simulator it draws a seed for without -aril.
   aril: args.seed === undefined ? 0n : args.aril,

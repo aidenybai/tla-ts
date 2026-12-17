@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02939 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(CHOOSE b4657 \in ((<<1, 2>> .. 2) \cup {b4658 \in 2..1 : TRUE}) : ((TRUE => TRUE) \/ (TRUE => FALSE))), CASE ((Nat \subseteq SUBSET {1}) <=> (TRUE <=> TRUE)) -> ([2147483647 EXCEPT !.a = 2147483647]).a [] OTHER -> (LET b4659 == 7 IN 7 \div Len(<<1, 2>>))})
+Test == PrintT({(CHOOSE b4657 \in ((<<1, 2>> .. 2) \cup {b4658 \in 2..1 : TRUE}) : ((TRUE => TRUE) \/ (TRUE => FALSE))), CASE ((Nat \subseteq (SUBSET {1})) <=> (TRUE <=> TRUE)) -> ([2147483647 EXCEPT !.a = 2147483647]).a [] OTHER -> (LET b4659 == 7 IN 7 \div Len(<<1, 2>>))})
 ====
 
 (*--- recorded

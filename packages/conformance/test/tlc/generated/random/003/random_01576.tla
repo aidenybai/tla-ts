@@ -20,7 +20,7 @@ correct:
 ---*)
 ---- MODULE random_01576 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE b2517 \in (7 .. 2147483647) : (1..3 = {})) + CASE (SUBSET {1} \subseteq {1}) -> (SUBSET {1} = 1) [] OTHER -> (TRUE \/ FALSE)) - (((1 * 1) % Cardinality({1, 2})) % IF (TRUE \in 2..1) THEN Cardinality({1, 2}) ELSE Len(<<3, 1, 2>>))))
+Test == PrintT((((CHOOSE b2517 \in (7 .. 2147483647) : (1..3 = {})) + CASE ((SUBSET {1}) \subseteq {1}) -> ((SUBSET {1}) = 1) [] OTHER -> (TRUE \/ FALSE)) - (((1 * 1) % Cardinality({1, 2})) % IF (TRUE \in 2..1) THEN Cardinality({1, 2}) ELSE Len(<<3, 1, 2>>))))
 ====
 
 (*--- recorded

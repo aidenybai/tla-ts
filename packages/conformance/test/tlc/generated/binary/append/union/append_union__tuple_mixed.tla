@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_union__tuple_mixed ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(UNION {{1}, {2}}, <<1, "a", {TRUE}>>))
+Test == PrintT(Append((UNION {{1}, {2}}), <<1, "a", {TRUE}>>))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00444 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({((<<5, 6>>)[2] - Cardinality(Nat)), ((1 - 0) + (3 + 3))} \cap ((DOMAIN (1 :> 2) \cap [[x \in Nat |-> x + 1] EXCEPT ![2] = 0]) \cap {b725 \in {b726 : b726 \in {1, 2}} : (b725 = 7)})))
+Test == PrintT(({((<<5, 6>>)[2] - Cardinality(Nat)), ((1 - 0) + (3 + 3))} \cap (((DOMAIN (1 :> 2)) \cap [[x \in Nat |-> x + 1] EXCEPT ![2] = 0]) \cap {b725 \in {b726 : b726 \in {1, 2}} : (b725 = 7)})))
 ====
 
 (*--- recorded

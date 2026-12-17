@@ -14,7 +14,7 @@ config: |
 ---- MODULE append_model_value__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
 CONSTANT mv
-Test == PrintT(Append(mv, SUBSET {1, 2}))
+Test == PrintT(Append(mv, (SUBSET {1, 2})))
 ====
 
 (*--- recorded

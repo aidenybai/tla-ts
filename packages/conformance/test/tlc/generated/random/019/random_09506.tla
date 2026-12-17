@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09506 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(LET b14762 == ([[a |-> 2, b |-> TRUE] EXCEPT !.a = (3 % -1)]).a IN (LET b14763 == ([a |-> 1] * b14762) IN Cardinality(Nat) - Cardinality(DOMAIN [x \in Nat |-> x + 1])))
+Test == PrintT(LET b14762 == ([[a |-> 2, b |-> TRUE] EXCEPT !.a = (3 % -1)]).a IN (LET b14763 == ([a |-> 1] * b14762) IN Cardinality(Nat) - Cardinality((DOMAIN [x \in Nat |-> x + 1]))))
 ====
 
 (*--- recorded

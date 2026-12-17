@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07715 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({((Append(<<1, 2>>, 1) \o Append([a |-> 1, b |-> TRUE], b11902)) \div ((CHOOSE f \in [{1, 2} \cap {2} -> 2..1] : TRUE))[([a |-> 1]).a]) : b11902 \in DOMAIN ((CHOOSE f \in [{1, 2} \cap {2} -> {2, 1, 3}] : TRUE) @@ SortSeq(<<>>, LAMBDA p, q : p < q))})
+Test == PrintT({((Append(<<1, 2>>, 1) \o Append([a |-> 1, b |-> TRUE], b11902)) \div ((CHOOSE f \in [{1, 2} \cap {2} -> 2..1] : TRUE))[([a |-> 1]).a]) : b11902 \in (DOMAIN ((CHOOSE f \in [{1, 2} \cap {2} -> {2, 1, 3}] : TRUE) @@ SortSeq(<<>>, LAMBDA p, q : p < q)))})
 ====
 
 (*--- recorded

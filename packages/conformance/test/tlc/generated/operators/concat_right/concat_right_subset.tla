@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE concat_right_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<9>> \o SUBSET {1, 2})
+Test == PrintT(<<9>> \o (SUBSET {1, 2}))
 ====
 
 (*--- recorded

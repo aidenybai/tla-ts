@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08737 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(Tail(Append(SubSeq(<<3, 1, 2>>, 2, 1), {b13529 \in Nat : FALSE})), (((CHOOSE r \in [a : {1, 2}] : TRUE)).a \div [a |-> LET b13530 == 0 IN b13530, b |-> (\E b13531 \in SUBSET {1} : TRUE)]), ((([a |-> 1, b |-> TRUE] + -1) - (2147483647 \div 7)) \div (Head(<<3, 1, 2>>) \div ([a |-> 1, b |-> TRUE]).a))))
+Test == PrintT(SubSeq(Tail(Append(SubSeq(<<3, 1, 2>>, 2, 1), {b13529 \in Nat : FALSE})), (((CHOOSE r \in [a : {1, 2}] : TRUE)).a \div [a |-> LET b13530 == 0 IN b13530, b |-> (\E b13531 \in (SUBSET {1}) : TRUE)]), ((([a |-> 1, b |-> TRUE] + -1) - (2147483647 \div 7)) \div (Head(<<3, 1, 2>>) \div ([a |-> 1, b |-> TRUE]).a))))
 ====
 
 (*--- recorded

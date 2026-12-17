@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE diff_subset__function_lazy ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \ ([x \in Nat |-> x]))
+Test == PrintT(((SUBSET {1, 2})) \ ([x \in Nat |-> x]))
 ====
 
 (*--- recorded
@@ -24,5 +24,5 @@ all:
     but it produced the following error:
     Attempted to check if the value:
     {}
-    is an element of the function [x \in Nat |-> <expression line 14, col 50 to line 14, col 50 of module diff_subset__function_lazy>]
+    is an element of the function [x \in Nat |-> <expression line 14, col 52 to line 14, col 52 of module diff_subset__function_lazy>]
 ---*)

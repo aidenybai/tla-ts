@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07890 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> IF (TRUE <=> FALSE) THEN CASE TRUE -> 0 [] OTHER -> 7 ELSE (2 % -1), b |-> (UNION {{1, 2}, SUBSET {1}} = (2..1 \ Nat))] EXCEPT !.a = @ + (((CHOOSE f \in [{1} -> {1, 2} \cap {2}] : TRUE) @@ ([x \in 1..2 |-> x] @@ <<5, 6>>)))[(CASE FALSE -> -1 [] OTHER -> 2 \div (SUBSET {1} \cup {x \in 1..3 : x > 1}))]])
+Test == PrintT([[a |-> IF (TRUE <=> FALSE) THEN CASE TRUE -> 0 [] OTHER -> 7 ELSE (2 % -1), b |-> ((UNION {{1, 2}, (SUBSET {1})}) = (2..1 \ Nat))] EXCEPT !.a = @ + (((CHOOSE f \in [{1} -> {1, 2} \cap {2}] : TRUE) @@ ([x \in 1..2 |-> x] @@ <<5, 6>>)))[(CASE FALSE -> -1 [] OTHER -> 2 \div ((SUBSET {1}) \cup {x \in 1..3 : x > 1}))]])
 ====
 
 (*--- recorded

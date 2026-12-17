@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07363 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((({x \in 1..3 : x > 1} % 7) \div (1 \div 0)) * (([x \in 1..2 |-> x])[2] * Head(<<1>>))) * (((-0) * [(1 :> 2) EXCEPT ![-1] = {1}]) + IF (\E b11326 \in SUBSET {1} : TRUE) THEN (7 * 2147483647) ELSE CASE FALSE -> 3 [] OTHER -> -1)))
+Test == PrintT((((({x \in 1..3 : x > 1} % 7) \div (1 \div 0)) * (([x \in 1..2 |-> x])[2] * Head(<<1>>))) * (((-0) * [(1 :> 2) EXCEPT ![-1] = {1}]) + IF (\E b11326 \in (SUBSET {1}) : TRUE) THEN (7 * 2147483647) ELSE CASE FALSE -> 3 [] OTHER -> -1)))
 ====
 
 (*--- recorded

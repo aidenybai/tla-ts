@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07221 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((DOMAIN (CHOOSE f \in [{} -> {2, 1, 3}] : TRUE) \ ({b11096 \in Nat : TRUE} \ UNION {{}, 2..1})) + ((Cardinality({2, 1, 3}) * Len(<<3, 1, 2>>)) % ((2147483647 * <<1, 2>>) \div (-2147483647)))))
+Test == PrintT((((DOMAIN (CHOOSE f \in [{} -> {2, 1, 3}] : TRUE)) \ ({b11096 \in Nat : TRUE} \ (UNION {{}, 2..1}))) + ((Cardinality({2, 1, 3}) * Len(<<3, 1, 2>>)) % ((2147483647 * <<1, 2>>) \div (-2147483647)))))
 ====
 
 (*--- recorded

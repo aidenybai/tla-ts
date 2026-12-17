@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_04545 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(CASE (2147483647 < 3) -> (-0) [] OTHER -> Cardinality({1, 2}) - Head(Append(<<>>, 7))), Cardinality(DOMAIN ((1 :> 2) @@ <<5, 6>>))})
+Test == PrintT({(CASE (2147483647 < 3) -> (-0) [] OTHER -> Cardinality({1, 2}) - Head(Append(<<>>, 7))), Cardinality((DOMAIN ((1 :> 2) @@ <<5, 6>>)))})
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {-5, 2}"
+  transcript: '| {-5, 2}'
 ---*)

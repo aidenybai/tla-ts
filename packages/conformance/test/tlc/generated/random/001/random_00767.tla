@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00767 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(CASE ((~(TRUE <=> FALSE)) => ((SUBSET {1} \cap 1..3) \subseteq UNION {{}, {1}})) -> (-(Head(<<1, 2>>) * (3 * 0))) [] OTHER -> ((CHOOSE f \in [{0} \cup {1} -> {1, 2} \cap {2}] : TRUE))[Head(SelectSeq(<<1>>, LAMBDA e : e > 0))])
+Test == PrintT(CASE ((~(TRUE <=> FALSE)) => (((SUBSET {1}) \cap 1..3) \subseteq (UNION {{}, {1}}))) -> (-(Head(<<1, 2>>) * (3 * 0))) [] OTHER -> ((CHOOSE f \in [{0} \cup {1} -> {1, 2} \cap {2}] : TRUE))[Head(SelectSeq(<<1>>, LAMBDA e : e > 0))])
 ====
 
 (*--- recorded

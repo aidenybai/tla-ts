@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05434 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality((({} \ {}) \cup UNION {<<3, 1, 2>>, Nat})) \div (LET b8412 == (CHOOSE b8413 \in {x \in 1..3 : x > 1} : FALSE) IN ([x \in 1..2 |-> x])[b8412] .. Cardinality({b8414 : b8414 \in {1}}))))
+Test == PrintT((Cardinality((({} \ {}) \cup (UNION {<<3, 1, 2>>, Nat}))) \div (LET b8412 == (CHOOSE b8413 \in {x \in 1..3 : x > 1} : FALSE) IN ([x \in 1..2 |-> x])[b8412] .. Cardinality({b8414 : b8414 \in {1}}))))
 ====
 
 (*--- recorded

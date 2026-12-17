@@ -20,7 +20,7 @@ import { type Dependency, mkJoin, mkLeaf } from "./dependency";
 import { Explanation } from "./explanation";
 import { LarTerm } from "./lar-term";
 import { type Nex, type NexMul, type NexSum, isALinearTerm, isElementary } from "./nex";
-import { type NlaCore } from "./nla-core";
+import type { NlaCore } from "./nla-core";
 import { LemmaBuilder } from "./nla-types";
 
 type ReportConflict = (explanation: Explanation) => void;
@@ -59,9 +59,9 @@ export class Intervals {
     return expr.children.some((child) => this.hasInfInterval(child));
   }
 
-  private mulHasInfInterval(mul: NexMul) {
+  private mulHasInfInterval(innerMul: NexMul) {
     let hasInf = false;
-    for (const child of mul.children) {
+    for (const child of innerMul.children) {
       if (!isElementary(child.expr)) return false;
       if (this.hasZeroInterval(child.expr)) return false;
       hasInf ||= this.hasInfInterval(child.expr);
@@ -92,11 +92,13 @@ export class Intervals {
     }
     const coeff = pairs[coeffIndex][0];
     const term = new LarTerm();
-    pairs.forEach((pair, index) => {
+    for (let index = 0; index < pairs.length; index++) {
+      const pair = pairs[index];
+
       if (coeff.equals(Rational.one)) term.addMonomial(pair[0], pair[1]);
       else if (index !== coeffIndex) term.addMonomial(pair[0].div(coeff), pair[1]);
       else term.addMonomial(Rational.one, pair[1]);
-    });
+    }
     return { term, coeff, constant };
   }
 

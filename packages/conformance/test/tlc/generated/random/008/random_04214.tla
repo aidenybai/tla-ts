@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04214 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((Cardinality({}) :> CASE FALSE -> 2147483647 [] OTHER -> 2) @@ ({0 : b6626 \in {2, 1, 3}} = (SUBSET {1} \cup {1}))))[(((FALSE /\ TRUE))[(1 * 0)] * ((CHOOSE b6627 \in {} : FALSE) - (2 % 3)))])
+Test == PrintT((((Cardinality({}) :> CASE FALSE -> 2147483647 [] OTHER -> 2) @@ ({0 : b6626 \in {2, 1, 3}} = ((SUBSET {1}) \cup {1}))))[(((FALSE /\ TRUE))[(1 * 0)] * ((CHOOSE b6627 \in {} : FALSE) - (2 % 3)))])
 ====
 
 (*--- recorded

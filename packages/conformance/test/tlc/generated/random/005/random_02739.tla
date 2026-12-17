@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02739 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({[b4325 \in (Len(<<1, 2>>) .. Head(<<>>)) |-> ((CHOOSE b4326 \in {1, 2} : FALSE) \div (b4325 + 3))], Cardinality(DOMAIN [(1 :> 2) EXCEPT ![-1] = 2])})
+Test == PrintT({[b4325 \in (Len(<<1, 2>>) .. Head(<<>>)) |-> ((CHOOSE b4326 \in {1, 2} : FALSE) \div (b4325 + 3))], Cardinality((DOMAIN [(1 :> 2) EXCEPT ![-1] = 2]))})
 ====
 
 (*--- recorded

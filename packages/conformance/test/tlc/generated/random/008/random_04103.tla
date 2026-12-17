@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04103 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((([b6446 \in [a |-> 1] |-> 2147483647])[Len(<<3, 1, 2>>)] :> (-CASE FALSE -> -1 [] OTHER -> 2)) \/ (((3 \in Nat) <=> (TRUE => [a |-> 1])) => (\A b6447 \in DOMAIN (1 :> 2) : (TRUE /\ TRUE)))))
+Test == PrintT(((([b6446 \in [a |-> 1] |-> 2147483647])[Len(<<3, 1, 2>>)] :> (-CASE FALSE -> -1 [] OTHER -> 2)) \/ (((3 \in Nat) <=> (TRUE => [a |-> 1])) => (\A b6447 \in (DOMAIN (1 :> 2)) : (TRUE /\ TRUE)))))
 ====
 
 (*--- recorded

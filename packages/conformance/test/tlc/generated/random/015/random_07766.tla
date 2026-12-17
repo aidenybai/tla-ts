@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07766 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((2 + 7) :> (0 % 2)) @@ (([a |-> 1, b |-> TRUE]).a :> (CHOOSE b11979 \in 2..1 : FALSE))) @@ [b11980 \in {(b11981 % b11981) : b11981 \in {b11982 \in SUBSET {1} : FALSE}} |-> ((b11980 % b11980) % (0 * b11980))]))
+Test == PrintT(((((2 + 7) :> (0 % 2)) @@ (([a |-> 1, b |-> TRUE]).a :> (CHOOSE b11979 \in 2..1 : FALSE))) @@ [b11980 \in {(b11981 % b11981) : b11981 \in {b11982 \in (SUBSET {1}) : FALSE}} |-> ((b11980 % b11980) % (0 * b11980))]))
 ====
 
 (*--- recorded

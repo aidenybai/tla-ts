@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03192 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq([SelectSeq((<<>> \o <<3, 1, 2>>), LAMBDA e : e > 0) EXCEPT ![1] = CASE ({1, 2} = Nat) -> (7 - -1) [] OTHER -> (CHOOSE b5075 \in 2..1 : FALSE)], IF ({2, 3} = UNION {SUBSET {1}, {1, 2}}) THEN (CHOOSE b5076 \in (0 .. 1) : (7 = b5076)) ELSE IF (-1 = 0) THEN (-1 % 3) ELSE LET b5077 == 1 IN 3, (((3 :> 0))[([a |-> 1, b |-> TRUE]).a] + (-Head(<<1, 2>>)))))
+Test == PrintT(SubSeq([SelectSeq((<<>> \o <<3, 1, 2>>), LAMBDA e : e > 0) EXCEPT ![1] = CASE ({1, 2} = Nat) -> (7 - -1) [] OTHER -> (CHOOSE b5075 \in 2..1 : FALSE)], IF ({2, 3} = (UNION {(SUBSET {1}), {1, 2}})) THEN (CHOOSE b5076 \in (0 .. 1) : (7 = b5076)) ELSE IF (-1 = 0) THEN (-1 % 3) ELSE LET b5077 == 1 IN 3, (((3 :> 0))[([a |-> 1, b |-> TRUE]).a] + (-Head(<<1, 2>>)))))
 ====
 
 (*--- recorded

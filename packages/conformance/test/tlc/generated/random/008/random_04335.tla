@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04335 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([(Head(<<1>>) :> (-0)) EXCEPT ![(-(2147483647 * -1))] = Cardinality((Nat \ Nat))] @@ [[b6828 \in UNION {SUBSET {1}, {}} |-> (b6828 % b6828)] EXCEPT ![((--1) % (-0))] = IF ([a |-> 1, b |-> TRUE] <=> TRUE) THEN SelectSeq(<<1>>, LAMBDA e : e > 0) ELSE Head(<<>>)]))
+Test == PrintT(([(Head(<<1>>) :> (-0)) EXCEPT ![(-(2147483647 * -1))] = Cardinality((Nat \ Nat))] @@ [[b6828 \in (UNION {(SUBSET {1}), {}}) |-> (b6828 % b6828)] EXCEPT ![((--1) % (-0))] = IF ([a |-> 1, b |-> TRUE] <=> TRUE) THEN SelectSeq(<<1>>, LAMBDA e : e > 0) ELSE Head(<<>>)]))
 ====
 
 (*--- recorded

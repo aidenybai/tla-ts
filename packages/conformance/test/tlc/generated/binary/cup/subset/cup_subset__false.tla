@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cup_subset__false ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \cup (FALSE))
+Test == PrintT(((SUBSET {1, 2})) \cup (FALSE))
 ====
 
 (*--- recorded

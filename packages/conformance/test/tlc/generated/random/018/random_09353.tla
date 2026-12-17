@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09353 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = @ + LET b14517 == (LET b14518 == -1 IN -1 + CASE TRUE -> 1 [] OTHER -> 2) IN (CHOOSE b14519 \in (SUBSET {1} \ Nat) : (TRUE => TRUE))])
+Test == PrintT([(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = @ + LET b14517 == (LET b14518 == -1 IN -1 + CASE TRUE -> 1 [] OTHER -> 2) IN (CHOOSE b14519 \in ((SUBSET {1}) \ Nat) : (TRUE => TRUE))])
 ====
 
 (*--- recorded

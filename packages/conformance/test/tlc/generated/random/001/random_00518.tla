@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00518 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (([[x \in 1..2 |-> x] EXCEPT ![3] = 1])[Head(<<1, 2>>)] \div Cardinality(DOMAIN <<5, 6>>)), b |-> (Tail(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0)) = (CHOOSE f \in [{} -> {1, 2} \cap {2}] : TRUE))])
+Test == PrintT([a |-> (([[x \in 1..2 |-> x] EXCEPT ![3] = 1])[Head(<<1, 2>>)] \div Cardinality((DOMAIN <<5, 6>>))), b |-> (Tail(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0)) = (CHOOSE f \in [{} -> {1, 2} \cap {2}] : TRUE))])
 ====
 
 (*--- recorded

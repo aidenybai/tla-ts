@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07598 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((LET b11689 == (\A b11690 \in <<5, 6>> : FALSE) IN CASE FALSE -> b11689 [] OTHER -> b11689 \cup ((TRUE - 1) = ([a |-> 1]).a)) = {([b11691 \in SUBSET {1} |-> -1])[Head(<<>>)], [a |-> ((1 :> 2) @@ [x \in 1..2 |-> x]), b |-> ({} \cap {})]}))
+Test == PrintT(((LET b11689 == (\A b11690 \in <<5, 6>> : FALSE) IN CASE FALSE -> b11689 [] OTHER -> b11689 \cup ((TRUE - 1) = ([a |-> 1]).a)) = {([b11691 \in (SUBSET {1}) |-> -1])[Head(<<>>)], [a |-> ((1 :> 2) @@ [x \in 1..2 |-> x]), b |-> ({} \cap {})]}))
 ====
 
 (*--- recorded

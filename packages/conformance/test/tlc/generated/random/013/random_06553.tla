@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06553 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(CHOOSE b10072 \in {b10073 \in (0 .. 2147483647) : (<<1, 2>> = FALSE)} : ((Nat \cap 2..1) \subseteq {b10072, b10072})), (CHOOSE b10074 \in DOMAIN (2147483647 :> -1) : (({x \in 1..3 : x > 1} \cup 2..1) \subseteq ([x \in 1..2 |-> x] \cup {1, 2})))})
+Test == PrintT({(CHOOSE b10072 \in {b10073 \in (0 .. 2147483647) : (<<1, 2>> = FALSE)} : ((Nat \cap 2..1) \subseteq {b10072, b10072})), (CHOOSE b10074 \in (DOMAIN (2147483647 :> -1)) : (({x \in 1..3 : x > 1} \cup 2..1) \subseteq ([x \in 1..2 |-> x] \cup {1, 2})))})
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE diff_false__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((FALSE) \ (UNION {{1}, {2}}))
+Test == PrintT((FALSE) \ ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

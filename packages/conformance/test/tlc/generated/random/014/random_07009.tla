@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07009 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[[[a |-> 1] EXCEPT !.a = @ + 2] EXCEPT !.a = Cardinality(1..3)] EXCEPT !.a = IF (TRUE \/ TRUE) THEN (CHOOSE b10742 \in 2..1 : TRUE) ELSE CASE FALSE -> 0 [] OTHER -> 2] EXCEPT !.a = (({1, -1} \subseteq DOMAIN [x \in 1..2 |-> x]) <=> ((1..3 \cap {}) = DOMAIN <<5, 6>>))])
+Test == PrintT([[[[[a |-> 1] EXCEPT !.a = @ + 2] EXCEPT !.a = Cardinality(1..3)] EXCEPT !.a = IF (TRUE \/ TRUE) THEN (CHOOSE b10742 \in 2..1 : TRUE) ELSE CASE FALSE -> 0 [] OTHER -> 2] EXCEPT !.a = (({1, -1} \subseteq (DOMAIN [x \in 1..2 |-> x])) <=> ((1..3 \cap {}) = (DOMAIN <<5, 6>>)))])
 ====
 
 (*--- recorded

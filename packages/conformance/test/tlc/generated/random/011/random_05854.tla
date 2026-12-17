@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05854 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b9033 \in ((CHOOSE b9034 \in {b9035 \in {x \in 1..3 : x > 1} : FALSE} : (TRUE => FALSE)) .. (-Head(<<3, 1, 2>>))) : ((\E b9036 \in (Nat \cup {2, 1, 3}) : (0 = -1)) /\ ((~TRUE) => (\E b9037 \in SUBSET {1} : FALSE)))})
+Test == PrintT({b9033 \in ((CHOOSE b9034 \in {b9035 \in {x \in 1..3 : x > 1} : FALSE} : (TRUE => FALSE)) .. (-Head(<<3, 1, 2>>))) : ((\E b9036 \in (Nat \cup {2, 1, 3}) : (0 = -1)) /\ ((~TRUE) => (\E b9037 \in (SUBSET {1}) : FALSE)))})
 ====
 
 (*--- recorded

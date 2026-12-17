@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04066 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CASE TRUE -> 1 [] OTHER -> 1 + ([x \in Nat |-> x + 1])[3]) .. ((7 \div 2147483647) * (<<5, 6>>)[-1])) \cap {b6402 \in UNION {DOMAIN [x \in Nat |-> x + 1], {7, 0}} : ((\A b6403 \in {1, 2} : TRUE) /\ ({1} = {}))}))
+Test == PrintT((((CASE TRUE -> 1 [] OTHER -> 1 + ([x \in Nat |-> x + 1])[3]) .. ((7 \div 2147483647) * (<<5, 6>>)[-1])) \cap {b6402 \in (UNION {(DOMAIN [x \in Nat |-> x + 1]), {7, 0}}) : ((\A b6403 \in {1, 2} : TRUE) /\ ({1} = {}))}))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06202 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Cardinality({[a |-> 1] : b9550 \in 2..1}) :> Len(SubSeq(<<1>>, 7, 0))) @@ ([b9551 \in {b9552 : b9552 \in {1, 2}} |-> (b9551 - b9551)] @@ ({2147483647 : b9553 \in <<5, 6>>} \cap DOMAIN [x \in 1..2 |-> x]))))
+Test == PrintT(((Cardinality({[a |-> 1] : b9550 \in 2..1}) :> Len(SubSeq(<<1>>, 7, 0))) @@ ([b9551 \in {b9552 : b9552 \in {1, 2}} |-> (b9551 - b9551)] @@ ({2147483647 : b9553 \in <<5, 6>>} \cap (DOMAIN [x \in 1..2 |-> x])))))
 ====
 
 (*--- recorded

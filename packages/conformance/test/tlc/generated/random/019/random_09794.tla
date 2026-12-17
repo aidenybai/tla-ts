@@ -17,5 +17,5 @@ Test == PrintT([b15198 \in ({CASE TRUE -> 2 [] OTHER -> 3, Len(<<1>>)} \cup (Len
 (*--- recorded
 all:
   exit: 0
-  transcript: "| [b15198 \\in {1, 2} \\cup 1 \\ 0..0 |-> <expression line 14, col 106 to line 14, col 165 of module random_09794>]"
+  transcript: '| [b15198 \in ({1, 2}) \cup (1 \ (0..0)) |-> <expression line 14, col 106 to line 14, col 165 of module random_09794>]'
 ---*)

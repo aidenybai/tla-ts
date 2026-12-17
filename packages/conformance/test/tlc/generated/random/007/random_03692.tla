@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03692 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((~([a |-> ((1 :> 2))[2], b |-> (\A b5832 \in SUBSET {1} : TRUE)] = (CHOOSE r \in [a : 2..1] : TRUE))))
+Test == PrintT((~([a |-> ((1 :> 2))[2], b |-> (\A b5832 \in (SUBSET {1}) : TRUE)] = (CHOOSE r \in [a : 2..1] : TRUE))))
 ====
 
 (*--- recorded

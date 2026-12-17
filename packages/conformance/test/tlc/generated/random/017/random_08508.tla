@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08508 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((\E b13181 \in {b13182 \in {1} : TRUE} : LET b13183 == 2147483647 IN [a |-> 1, b |-> TRUE]) \/ ((CHOOSE r \in [a : {1}] : TRUE) = [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + -1])) <=> (UNION {(3 .. 2147483647), (2 = 7)} = ((Nat \cap {1}) \cap ({2, 1, 3} \cup {x \in 1..3 : x > 1})))))
+Test == PrintT((((\E b13181 \in {b13182 \in {1} : TRUE} : LET b13183 == 2147483647 IN [a |-> 1, b |-> TRUE]) \/ ((CHOOSE r \in [a : {1}] : TRUE) = [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + -1])) <=> ((UNION {(3 .. 2147483647), (2 = 7)}) = ((Nat \cap {1}) \cap ({2, 1, 3} \cup {x \in 1..3 : x > 1})))))
 ====
 
 (*--- recorded

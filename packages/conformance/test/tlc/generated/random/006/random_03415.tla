@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03415 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN ((CASE TRUE -> -1 [] OTHER -> 2147483647 :> ([x \in Nat |-> x + 1])[2147483647]) @@ [b5421 \in DOMAIN (1 :> 2) |-> ([x \in Nat |-> x + 1])[b5421]]))
+Test == PrintT((DOMAIN ((CASE TRUE -> -1 [] OTHER -> 2147483647 :> ([x \in Nat |-> x + 1])[2147483647]) @@ [b5421 \in (DOMAIN (1 :> 2)) |-> ([x \in Nat |-> x + 1])[b5421]])))
 ====
 
 (*--- recorded

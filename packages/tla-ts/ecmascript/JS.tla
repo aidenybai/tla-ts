@@ -30,6 +30,8 @@ RECURSIVE Ok(_, _)
 RECURSIVE Abrupt(_, _)
 RECURSIVE ThrowValue(_, _)
 RECURSIVE IsAbrupt(_)
+RECURSIVE IsExiting(_)
+RECURSIVE Exited(_)
 RECURSIVE Val(_)
 RECURSIVE UpdateEmpty(_, _)
 RECURSIVE Suspend(_, _, _)
@@ -133,6 +135,7 @@ RECURSIVE ArraySetLength(_, _, _)
 RECURSIVE ArrayDeleteDown(_, _, _)
 RECURSIVE StringGetOwnProperty(_, _)
 RECURSIVE StringGetOwnIndex(_, _)
+RECURSIVE StringUnitsIndex(_, _)
 RECURSIVE IsCanonicalIntegerUnits(_)
 RECURSIVE StringDefineOwnProperty(_, _, _, _)
 RECURSIVE StringOwnPropertyKeys(_)
@@ -177,6 +180,8 @@ RECURSIVE IsLessThan(_, _, _, _)
 RECURSIVE CodeUnitLess(_, _)
 RECURSIVE Get(_, _, _)
 RECURSIVE GetValueProperty(_, _, _)
+RECURSIVE PrimitiveGet(_, _, _, _)
+RECURSIVE PrimitivePrototype(_)
 RECURSIVE GetMethod(_, _, _)
 RECURSIVE Set(_, _, _, _, _)
 RECURSIVE CreateDataProperty(_, _, _, _)
@@ -284,6 +289,7 @@ RECURSIVE OrdinaryCallEvaluateBody(_, _, _, _)
 RECURSIVE ConciseExpression(_)
 RECURSIVE BodyCode(_)
 RECURSIVE FunctionDeclarationInstantiation(_, _, _, _)
+RECURSIVE DedupeAfter(_, _)
 RECURSIVE Dedupe(_)
 RECURSIVE FunctionsToInitialize(_)
 RECURSIVE PickLastFunctions(_, _, _, _)
@@ -636,7 +642,11 @@ RECURSIVE NewRealm(_, _)
 RECURSIVE CreateRealm(_)
 RECURSIVE CreateRealmGlobal(_)
 RECURSIVE HostContextGlobal(_)
-RECURSIVE DefineContextHost262(_)
+RECURSIVE DefineContextHost262(_, _)
+RECURSIVE DefineAgent262(_, _, _)
+RECURSIVE DefineAgent262Methods(_, _, _)
+RECURSIVE HostAgentSuspend(_, _, _)
+RECURSIVE CreateAgentRealm(_)
 RECURSIVE ScriptContext(_)
 RECURSIVE Arg(_, _)
 RECURSIVE Rest(_, _)
@@ -906,6 +916,7 @@ RECURSIVE HostLocale(_)
 RECURSIVE HostCalendarYear(_)
 RECURSIVE HostCalendarMonthDay(_)
 RECURSIVE HostIntl(_)
+RECURSIVE HostLearn(_)
 RECURSIVE TestResult(_)
 RECURSIVE HasClass(_, _, _)
 RECURSIVE CanonicalizeKeyedCollectionKey(_)
@@ -1203,7 +1214,8 @@ RECURSIVE RegExpExec(_, _, _)
 RECURSIVE RxIsPairSecond(_, _)
 RECURSIVE RxCodePointAt(_, _)
 RECURSIVE RxInput(_, _)
-RECURSIVE RxInputIndex(_, _, _)
+RECURSIVE RxCharStart(_, _)
+RECURSIVE RxMatchInput(_, _, _, _)
 RECURSIVE GetStringIndex(_, _, _, _)
 RECURSIVE RxAdvanceIndex(_, _, _)
 RECURSIVE AdvanceStringIndex(_, _, _)
@@ -1248,12 +1260,16 @@ RECURSIVE AtomicValue(_, _, _)
 RECURSIVE AtomicModify(_, _, _, _)
 RECURSIVE AtomicReadModifyWrite(_, _, _, _, _)
 RECURSIVE DoWait(_, _, _, _, _, _)
+RECURSIVE BlockWaiter(_, _, _, _, _)
+RECURSIVE WaiterBuffer(_, _)
 RECURSIVE PassTime(_, _)
 RECURSIVE ResolveWaiters(_, _, _)
 RECURSIVE NotifyWaiters(_, _, _, _)
 RECURSIVE TimeOutWaiter(_)
 RECURSIVE AtomicsBuiltin(_, _, _, _, _, _)
+RECURSIVE AtomicsOperation(_, _, _)
 RECURSIVE FitsDataBlock(_)
+RECURSIVE IsReservable(_)
 RECURSIVE IntegerMin(_, _)
 RECURSIVE ElementSize(_)
 RECURSIVE IsBigIntElementType(_)
@@ -1264,6 +1280,8 @@ RECURSIVE BNShift(_, _)
 RECURSIVE FloatFromBits(_, _)
 RECURSIVE BigNatBytes(_, _)
 RECURSIVE BytesBigNat(_)
+RECURSIVE FloatBytes(_, _)
+RECURSIVE FloatFromBytes(_, _)
 RECURSIVE BigInt64Bits(_)
 RECURSIVE BigIntFromBits64(_)
 RECURSIVE NumericToRawBytes(_, _, _)
@@ -1273,13 +1291,15 @@ RECURSIVE IsDetachedBuffer(_, _)
 RECURSIVE IsSharedArrayBuffer(_, _)
 RECURSIVE IsFixedLengthArrayBuffer(_, _)
 RECURSIVE IsImmutableBuffer(_, _)
-RECURSIVE BlockOf(_)
-RECURSIVE BlockByte(_, _)
+RECURSIVE ZeroBlock(_)
 RECURSIVE BlockBytes(_, _, _)
 RECURSIVE BlockStore(_, _, _)
-RECURSIVE PageStore(_, _, _)
+RECURSIVE BlockCopy(_, _, _, _, _)
+RECURSIVE BufferBlock(_, _)
+RECURSIVE SetBufferBlock(_, _, _)
 RECURSIVE ArrayBufferByteLength(_, _)
-RECURSIVE SetBufferData(_, _, _)
+RECURSIVE CopyBufferBytes(_, _, _, _, _, _)
+RECURSIVE ResizeBuffer(_, _, _)
 RECURSIVE BufferBytes(_, _, _, _)
 RECURSIVE SetBufferBytes(_, _, _, _)
 RECURSIVE GetValueFromBuffer(_, _, _, _, _)
@@ -1528,7 +1548,7 @@ RECURSIVE InitializeModuleFunctions(_, _, _, _)
 RECURSIVE ModuleEvaluate(_, _)
 RECURSIVE SyntheticEvaluate(_, _)
 RECURSIVE InnerModuleEvaluation(_, _, _, _)
-RECURSIVE EvaluationList(_, _, _, _)
+RECURSIVE EvaluationList(_, _, _, _, _)
 RECURSIVE EvaluateRequests(_, _, _, _, _)
 RECURSIVE ExecuteModule(_, _)
 RECURSIVE ExecuteAsyncModule(_, _)
@@ -1954,6 +1974,8 @@ RECURSIVE IsTypeSequenceFrom(_, _, _)
 RECURSIVE ReadIntlOptions(_, _, _, _, _)
 RECURSIVE IntlConstruct(_, _, _, _, _)
 RECURSIVE IsDateTimeFormatConflict(_)
+RECURSIVE HostIntlAnswer(_)
+RECURSIVE HostLocaleAnswer(_)
 RECURSIVE CanonicalizeLocaleList(_, _)
 RECURSIVE CanonicalizeLocalesFrom(_, _, _, _, _)
 RECURSIVE CanonicalizeLocale(_, _, _)
@@ -2004,6 +2026,7 @@ RECURSIVE DurationUnit(_, _, _, _, _)
 RECURSIVE DurationUnitOptionsFrom(_, _, _, _, _, _)
 RECURSIVE DurationFormatConstruct(_, _, _, _)
 RECURSIVE DurationFormatMethod(_, _, _, _)
+RECURSIVE IntlCompare(_, _, _, _)
 RECURSIVE IntlLocaleCompare(_, _, _, _, _)
 RECURSIVE IntlTransformCase(_, _, _, _, _)
 RECURSIVE IntlFallbackSymbol(_)
@@ -2056,6 +2079,7 @@ LexicalDeclarationTypes == {"ClassDeclaration", "LexicalDeclaration", "UsingDecl
 BreakableStatementTypes ==
   {"DoWhileStatement", "WhileStatement", "ForStatement", "ForInStatement", "ForOfStatement",
    "ForAwaitStatement", "SwitchStatement"}
+LoopRepeatText == "A loop never ends: its iterations repeat a state"
 NoEnv == 0
 CoreIntrinsics ==
   << IntrinsicObject("ObjectPrototype", "", "immutableProto", [none |-> TRUE]),
@@ -3350,6 +3374,12 @@ IntlProperties ==
      V("IntlDurationFormatPrototype", SymToStringTag, SV("Intl.DurationFormat"), FALSE, FALSE, TRUE) >>
 RealmProperties == CoreProperties \o LibraryProperties \o MathNumberProperties \o JSONProperties \o StringProperties \o ArrayProperties \o ProxyProperties \o ReflectProperties \o ObjectProperties \o CollectionProperties \o DisposableProperties \o IteratorHelperProperties \o ShadowRealmProperties \o SymbolErrorProperties \o DateProperties \o RegExpProperties \o AtomicsProperties \o ArrayBufferProperties \o SharedArrayBufferProperties \o DataViewProperties \o TypedArrayProperties \o Uint8ArrayProperties \o GeneratorProperties \o PromiseProperties \o ModuleProperties \o TemporalTypesProperties \o TemporalProperties \o IntlProperties
 ContextPropertyList == RealmProperties
+Agent262Methods ==
+  << <<"agentStart", N("start"), 1>>, <<"agentBroadcast", N("broadcast"), 2>>, <<"agentGetReport", N("getReport"), 0>>,
+     <<"agentSleep", N("sleep"), 1>>, <<"agentMonotonicNow", N("monotonicNow"), 0>> >>
+AgentSide262Methods ==
+  << <<"agentReceiveBroadcast", N("receiveBroadcast"), 1>>, <<"agentReport", N("report"), 1>>,
+     <<"agentLeaving", N("leaving"), 0>>, <<"agentSleep", N("sleep"), 1>>, <<"agentMonotonicNow", N("monotonicNow"), 0>> >>
 InitialState ==
   LET s0 == [objs |-> HeapOf(IntrinsicObjects(0, 1)),
              envs |-> HeapOf(GlobalEnvironments(0, 0)),
@@ -3375,7 +3405,8 @@ InitialState ==
              canSuspend |-> TRUE,
              waiters |-> <<>>,
              disposables |-> <<>>,
-             out |-> <<>>]
+             out |-> <<>>,
+             exitCode |-> Empty]
   IN AddRealmProperties(s0, RealmProperties)
 NoPrivateEnvironment == [outer |-> Null, names |-> <<>>]
 OneNum == NumFromInt(1)
@@ -5325,7 +5356,23 @@ LegacyRegExpNone == [input |-> Empty, lastMatch |-> Empty, lastParen |-> Empty, 
                      rightContext |-> Empty, parens |-> [i \in 1..9 |-> Empty]]
 LittleEndian == TRUE
 MaxByteLength == 67108864
+BlockLimitText == "tla-ts can't build an ArrayBuffer of more than 67108864 bytes"
 BlockPageSize == 256
+BlockWrite(block, byteIndex, count, Read(_, _)) ==
+  IF count <= 0 THEN block
+  ELSE LET first == byteIndex \div BlockPageSize + 1
+           last == (byteIndex + count - 1) \div BlockPageSize + 1
+           page(p) ==
+             LET start == (p - 1) * BlockPageSize
+                 low == IntegerMax(start, byteIndex)
+                 high == IntegerMin(start + BlockPageSize, byteIndex + count)
+                 bytes == Read(low - byteIndex, high - low)
+             IN IF high - low = BlockPageSize THEN bytes
+                ELSE SubSeq(block.pages[p], 1, low - start) \o bytes
+                     \o SubSeq(block.pages[p], high - start + 1, Len(block.pages[p]))
+       IN IF first = last THEN [block EXCEPT !.pages[first] = page(first)]
+          ELSE LET pages == [k \in 1..(last - first + 1) |-> page(first + k - 1)]
+               IN [block EXCEPT !.pages = SubSeq(@, 1, first - 1) \o pages \o SubSeq(@, last + 1, Len(@))]
 DataViewGetters ==
   {"getInt8", "getUint8", "getInt16", "getUint16", "getInt32", "getUint32", "getBigInt64", "getBigUint64",
    "getFloat16", "getFloat32", "getFloat64"}
@@ -5661,6 +5708,10 @@ Ok(s, v) == [s |-> s, c |-> NormalCompletion(v)]
 Abrupt(s, c) == [s |-> s, c |-> c]
 ThrowValue(s, v) == [s |-> s, c |-> ThrowCompletion(v)]
 IsAbrupt(r) == r.c.type # "normal"
+\* Whether the program called process.exit with the exit code s.exitCode, after which no code runs:
+\* a call returns Exited, a try runs neither its catch nor its finally, and no job runs.
+IsExiting(s) == s.exitCode # Empty
+Exited(s) == ThrowValue(s, Undefined)
 Val(r) == r.c.value
 UpdateEmpty(c, v) ==
   IF c.value # Empty THEN c ELSE [c EXCEPT !.value = v]
@@ -6141,12 +6192,13 @@ ArrayDeleteDown(o, indices, i) ==
 StringGetOwnProperty(o, k) ==
   LET own == OrdinaryGetOwnProperty(o, k) IN
   IF own # Absent THEN own ELSE StringGetOwnIndex(o, k)
-StringGetOwnIndex(o, k) ==
+StringGetOwnIndex(o, k) == StringUnitsIndex(o.slots.data, k)
+StringUnitsIndex(units, k) ==
   IF ~IsString(k) \/ ~IsCanonicalIntegerUnits(k.value) THEN Absent
   ELSE LET index == StrToNum(k.value) IN
-       IF NumLess(index, NumFromInt(Len(o.slots.data))) /\ ~NumLess(index, NumFromInt(0)) /\
+       IF NumLess(index, NumFromInt(Len(units))) /\ ~NumLess(index, NumFromInt(0)) /\
           index # NegZero
-       THEN DataDesc(Str(<<o.slots.data[NumToSmallInt(index) + 1]>>), FALSE, TRUE, FALSE)
+       THEN DataDesc(Str(<<units[NumToSmallInt(index) + 1]>>), FALSE, TRUE, FALSE)
        ELSE Absent
 \* CanonicalNumericIndexString for the integers a string index can be.
 IsCanonicalIntegerUnits(units) ==
@@ -6378,8 +6430,19 @@ Get(s, v, k) == GetV(s, v, k, v)
 \* GetV (§7.3.3) on any value, which reads a primitive's property from its prototype.
 GetValueProperty(s, v, k) ==
   IF IsObject(v) THEN GetV(s, v, k, v)
-  ELSE LET o == ToObject(s, v) IN
-       IF IsAbrupt(o) THEN o ELSE GetV(o.s, Val(o), k, v)
+  ELSE IF IsNullish(v) THEN ToObject(s, v)
+  ELSE PrimitiveGet(s, v, k, v)
+\* GetV on a primitive, which reads what its wrapper object would hold without allocating it.
+PrimitiveGet(s, v, k, receiver) ==
+  IF v.type = "string" /\ k = SV("length") THEN Ok(s, IntV(Len(v.value)))
+  ELSE LET d == IF v.type = "string" THEN StringUnitsIndex(v.value, k) ELSE Absent IN
+       IF d # Absent THEN Ok(s, d.value) ELSE GetV(s, Intrinsic(s, PrimitivePrototype(v)), k, receiver)
+PrimitivePrototype(v) ==
+  CASE v.type = "string" -> "StringPrototype"
+    [] v.type = "boolean" -> "BooleanPrototype"
+    [] v.type = "number" -> "NumberPrototype"
+    [] v.type = "bigint" -> "BigIntPrototype"
+    [] v.type = "symbol" -> "SymbolPrototype"
 GetMethod(s, v, k) ==
   LET f == GetValueProperty(s, v, k) IN
   IF IsAbrupt(f) THEN f
@@ -6839,6 +6902,9 @@ GetThisValue(ref) == IF ref.this = Empty THEN ref.base ELSE ref.this
 GetValue(s, v) ==
   IF v.type # "reference" THEN Ok(s, v)
   ELSE IF IsUnresolvableReference(v) THEN ThrowError(s, "ReferenceError")
+  ELSE IF IsPropertyReference(v) /\ ~IsObject(v.base) /\ ~IsNullish(v.base) /\ v.name.type # "private" THEN
+    LET k == IF IsPropertyKey(v.name) THEN Ok(s, v.name) ELSE ToPropertyKey(s, v.name) IN
+    IF IsAbrupt(k) THEN k ELSE PrimitiveGet(k.s, v.base, Val(k), GetThisValue(v))
   ELSE IF IsPropertyReference(v) THEN
     LET base == ToObject(s, v.base) IN
     IF IsAbrupt(base) THEN base
@@ -6928,19 +6994,23 @@ SetFunctionLength(s, f, length) ==
 \* when it returns.
 CallObject(s, f, this, args) ==
   LET o == O(s, f) IN
-  CASE o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
+  CASE IsExiting(s) -> Exited(s)
+    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \o args)
     [] o.class = "proxy" -> ProxyCall(s, f, this, args)
     [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
     [] OTHER -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, this, args))
 \* Returns to the caller's realm and active calls after a call that started in state caller.
-InCallerRealm(caller, r) == [r EXCEPT !.s = [EnterRealm(r.s, caller.realmId) EXCEPT !.callers = caller.callers]]
+InCallerRealm(caller, r) ==
+  [r EXCEPT !.s = [EnterRealm(r.s, caller.realmId) EXCEPT !.callers = caller.callers],
+            !.c = IF IsExiting(r.s) THEN ThrowCompletion(Undefined) ELSE @]
 \* The active calls of built-in and ECMAScript functions, innermost first, for the caller and
 \* arguments properties of non-strict functions.
 PushCaller(s, f, args) == [s EXCEPT !.callers = [f |-> f, args |-> args, next |-> s.callers]]
 ConstructObject(s, f, args, newTarget) ==
   LET o == O(s, f) IN
-  CASE o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
+  CASE IsExiting(s) -> Exited(s)
+    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
     [] o.class = "bound" ->
          Construct(s, o.slots.target, o.slots.args \o args,
                    IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget)
@@ -7087,12 +7157,9 @@ FunctionDeclarationInstantiation(s, f, ctx, args) ==
                                             TRUE, Range(parameterBindings) \ Range(functionNames)),
                     e |-> ve.e]
          varEnv == varEnvResult.e
-         \* Step 32.a (§B.3.2.1): sloppy code hoists block functions not named by a parameter. Earlier
-         \* editions added "arguments" to the parameter names when the function needs an arguments
-         \* object, so a block function named arguments is not hoisted. Test262 and engines keep that, and so
-         \* does this, by checking the parameter bindings.
+         \* Step 32.a (§B.3.2.1): sloppy code hoists block functions not named by a parameter.
          hoisted == IF strict THEN <<>>
-                    ELSE SelectSeq(HoistableFunctions(code), LAMBDA d : d.BindingIdentifier.name \notin Range(parameterBindings))
+                    ELSE SelectSeq(HoistableFunctions(code), LAMBDA d : d.BindingIdentifier.name \notin Range(parameterNames))
          hoistedNames == SelectSeq(Dedupe(MapSeq(hoisted, LAMBDA d : d.BindingIdentifier.name)),
                                    LAMBDA name : name \notin Range(varNames) \cup Range(parameterBindings) \cup {N("arguments")})
          hoistedBound == CreateVarBindings(varEnvResult.s, varEnv, hoistedNames, varEnv, FALSE, {})
@@ -7105,11 +7172,15 @@ FunctionDeclarationInstantiation(s, f, ctx, args) ==
          bodyCtx == [ctx EXCEPT !.lex = lexEnv, !.var = varEnv]
          \* Step 36: initialize the functions.
          s6 == InitializeFunctions(s5, bodyCtx, varEnv, functionsToInitialize)
-     IN Ok(s6, bodyCtx)
-Dedupe(seq) ==
+     \* V8 sets the arguments object's binding, where §B.3.2.1 makes one in the var environment.
+     IN IF argumentsNeeded /\ hasExpressions /\ \E i \in DOMAIN hoisted : hoisted[i].BindingIdentifier.name = N("arguments")
+        THEN Assert(FALSE, "tla-ts can't tell which arguments binding a block function named arguments sets where a parameter has an expression")
+        ELSE Ok(s6, bodyCtx)
+DedupeAfter(seq, seen) ==
   IF seq = <<>> THEN <<>>
-  ELSE LET rest == Dedupe(Tail(seq)) IN
-       IF Head(seq) \in Range(rest) THEN <<Head(seq)>> \o Remove(rest, Head(seq)) ELSE <<Head(seq)>> \o rest
+  ELSE IF Head(seq) \in seen THEN DedupeAfter(Tail(seq), seen)
+  ELSE <<Head(seq)>> \o DedupeAfter(Tail(seq), seen \cup {Head(seq)})
+Dedupe(seq) == DedupeAfter(seq, {})
 \* The function declarations among a body's var scoped declarations, the last of each name, in
 \* the order of the last ones reversed, as step 15 of §10.2.11 lists them.
 FunctionsToInitialize(decls) ==
@@ -8205,7 +8276,11 @@ LoopRun(s, ctx, loop, v, k) ==
   IF k = 0 THEN LoopIteration(s, ctx, loop, v) ELSE LoopRunThen(loop, k, LoopRun(s, ctx, loop, v, k - 1))
 LoopRunThen(loop, k, r) ==
   IF IsSuspended(r) THEN Pass(r, "LoopRunThen", <<loop, k>>) ELSE IF r.c.type = "iterate" THEN LoopRun(r.s, r.ctx, loop, Val(r), k - 1) ELSE r
-LoopFrom(s, ctx, loop, v, k) == LoopFromThen(loop, k, LoopRun(s, ctx, loop, v, k))
+\* Deviation from Node: a loop whose 2^k iterations, from the 2^10th on, end in the state they began in stops, where Node runs it forever.
+LoopFrom(s, ctx, loop, v, k) ==
+  LET r == LoopRun(s, ctx, loop, v, k) IN
+  IF k >= 10 /\ r.c.type = "iterate" /\ r.s = s /\ r.ctx = ctx /\ Val(r) = v THEN Assert(FALSE, LoopRepeatText)
+  ELSE LoopFromThen(loop, k, r)
 LoopFromThen(loop, k, r) ==
   IF IsSuspended(r) THEN Pass(r, "LoopFromThen", <<loop, k>>) ELSE IF r.c.type = "iterate" THEN LoopFrom(r.s, r.ctx, loop, Val(r), k + 1) ELSE r
 \* The do-while statement (§14.7.2.2).
@@ -8406,11 +8481,11 @@ CaseClauseThen(ctx, rest, v, r) ==
 \* The try statement (§14.15).
 TryBlockThen(ctx, n, r) ==
   IF IsSuspended(r) THEN Pass(r, "TryBlockThen", <<ctx, n>>) ELSE
-  IF Has(n.Catch) /\ r.c.type = "throw" THEN TryCatchThen(ctx, n, CatchClauseEvaluation(r.s, ctx, n.Catch, r.c.value))
+  IF Has(n.Catch) /\ r.c.type = "throw" /\ ~IsExiting(r.s) THEN TryCatchThen(ctx, n, CatchClauseEvaluation(r.s, ctx, n.Catch, r.c.value))
   ELSE TryCatchThen(ctx, n, r)
 TryCatchThen(ctx, n, r) ==
   IF IsSuspended(r) THEN Pass(r, "TryCatchThen", <<ctx, n>>) ELSE
-  IF ~Has(n.Finally) THEN UpdateEmptyThen(Undefined, r)
+  IF ~Has(n.Finally) \/ IsExiting(r.s) THEN UpdateEmptyThen(Undefined, r)
   ELSE TryFinallyThen(r.c, EvaluateBlock(r.s, ctx, n.Finally.StatementList))
 TryFinallyThen(c, r) ==
   IF IsSuspended(r) THEN Pass(r, "TryFinallyThen", <<c>>) ELSE IF IsAbrupt(r) THEN UpdateEmptyThen(Undefined, r) ELSE Abrupt(r.s, UpdateEmpty(c, Undefined))
@@ -8530,7 +8605,7 @@ CreateIterResultObject(s, value, done) ==
 \* CreateForInIterator (§14.7.5.10.1).
 CreateForInIterator(s, obj) ==
   LET a == Alloc(s, MakeObject(Intrinsic(s, "ForInIteratorPrototype"), "forInIterator",
-                               [object |-> obj, visited |-> FALSE, visitedKeys |-> <<>>, remaining |-> <<>>]))
+                               [object |-> obj, visited |-> FALSE, visitedKeys |-> {}, remaining |-> <<>>]))
   IN Ok(a.s, JsIterator(a.v, Intrinsic(a.s, "ForInIteratorPrototype_next")))
 \* InitializeBoundName (§8.6.3): initializes the binding in env, or assigns it when env is
 \* NoEnv.
@@ -9453,12 +9528,40 @@ CreateRealmGlobal(s) ==
 \* The host's own globals of a new context, which it defines on the current realm's global.
 HostContextGlobal(s) == Ok(s, Empty)
 \* The $262 of a host whose new contexts have no $262, on its global: an object whose createRealm
-\* gives a new realm's global (CreateRealmGlobal).
-DefineContextHost262(s) ==
+\* gives a new realm's global (CreateRealmGlobal), and, where hasAgents, the agent object of
+\* test262's INTERPRETING.md. The host also defines print on its global, as INTERPRETING.md asks of
+\* every host.
+DefineContextHost262(s, hasAgents) ==
   LET host == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
       f == CreateBuiltinFunction(host.s, <<"Global", "createRealmGlobal">>, 0, N("createRealm"), Empty)
-      m == CreateMethodProperty(f.s, Val(host), SV("createRealm"), Val(f))
-  IN IF IsAbrupt(m) THEN m ELSE CreateMethodProperty(m.s, Intrinsic(s, "GlobalObject"), SV("$262"), Val(host))
+      c == CreateMethodProperty(f.s, Val(host), SV("createRealm"), Val(f))
+      m == IF hasAgents /\ ~IsAbrupt(c) THEN DefineAgent262(c.s, Val(host), Agent262Methods) ELSE c
+  IN IF IsAbrupt(m) THEN m ELSE
+  LET d == CreateMethodProperty(m.s, Intrinsic(s, "GlobalObject"), SV("$262"), Val(host)) IN IF IsAbrupt(d) THEN d ELSE
+  LET p == CreateBuiltinFunction(d.s, <<"Global", "print">>, 1, N("print"), Empty)
+  IN CreateMethodProperty(p.s, Intrinsic(s, "GlobalObject"), SV("print"), Val(p))
+\* $262.agent, whose methods the main agent calls.
+\* The $262.agent of an agent that $262.agent.start makes.
+DefineAgent262(s, host, methods) ==
+  LET agent == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
+      m == DefineAgent262Methods(agent.s, Val(agent), methods)
+  IN IF IsAbrupt(m) THEN m ELSE CreateMethodProperty(m.s, host, SV("agent"), Val(agent))
+DefineAgent262Methods(s, agent, methods) ==
+  IF methods = <<>> THEN Ok(s, Undefined) ELSE
+  LET f == CreateBuiltinFunction(s, <<"Global", Head(methods)[1]>>, Head(methods)[3], Head(methods)[2], Empty)
+      m == CreateMethodProperty(f.s, agent, Str(Head(methods)[2]), Val(f))
+  IN IF IsAbrupt(m) THEN m ELSE DefineAgent262Methods(m.s, agent, Tail(methods))
+\* Suspends an agent at a call of $262.agent's method m or an Atomics function, whose result the
+\* host's scheduler gives.
+HostAgentSuspend(s, m, args) == Unsupported(s, N("Unsupported: test262's agents, which run in parallel"))
+\* The realm of an agent that $262.agent.start makes, with its $262.agent on its global: [s, v] with
+\* v the realm's id, in a state whose current realm is still the caller's.
+CreateAgentRealm(s) ==
+  LET g == HostContextGlobal(NewRealm(s, ContextPropertyList)) IN IF IsAbrupt(g) THEN g ELSE
+  LET host == OrdinaryObjectCreate(g.s, Intrinsic(g.s, "ObjectPrototype"))
+      a == DefineAgent262(host.s, Val(host), AgentSide262Methods)
+      d == IF IsAbrupt(a) THEN a ELSE CreateMethodProperty(a.s, Intrinsic(a.s, "GlobalObject"), SV("$262"), Val(host))
+  IN IF IsAbrupt(d) THEN d ELSE Ok(EnterRealm(d.s, s.realmId), Len(d.s.realms))
 \* The realm the host starts with. Its environments are the first three.
 \* The context that script code of the current realm runs in, outside any private environment.
 ScriptContext(s) == Context(s.globalEnv, s.globalEnv, NoPrivateEnvironment, Null)
@@ -9552,12 +9655,12 @@ ForInRemaining(s, this, object, remaining, visitedKeys) ==
                                                    !.slots.remaining = <<>>, !.slots.visitedKeys = visitedKeys])
     IN ForInIteratorNext(s1, this)
   ELSE LET r == Head(remaining) IN
-  IF r \in Range(visitedKeys) THEN ForInRemaining(s, this, object, Tail(remaining), visitedKeys)
+  IF r \in visitedKeys THEN ForInRemaining(s, this, object, Tail(remaining), visitedKeys)
   ELSE LET d == GetOwnProperty(s, object, r) IN IF IsAbrupt(d) THEN d
   ELSE IF Val(d) = Absent THEN ForInRemaining(d.s, this, object, Tail(remaining), visitedKeys)
-  ELSE IF Val(d).enumerable # True THEN ForInRemaining(d.s, this, object, Tail(remaining), Append(visitedKeys, r))
+  ELSE IF Val(d).enumerable # True THEN ForInRemaining(d.s, this, object, Tail(remaining), visitedKeys \cup {r})
   ELSE CreateIterResultObject(SetO(d.s, this, [O(d.s, this) EXCEPT !.slots.visited = TRUE, !.slots.remaining = Tail(remaining),
-                                                                   !.slots.visitedKeys = Append(visitedKeys, r)]), r, FALSE)
+                                                                   !.slots.visitedKeys = visitedKeys \cup {r}]), r, FALSE)
 \* Functions of the global object and the test262 host.
 GlobalBuiltin(s, f, m, this, args, nt) ==
   CASE m = "print" ->
@@ -9570,6 +9673,8 @@ GlobalBuiltin(s, f, m, this, args, nt) ==
     [] m = "eval" -> PerformEval(s, ScriptContext(s), Arg(args, 1), FALSE, FALSE)
     [] m = "createRealm" -> CreateRealm(s)
     [] m = "createRealmGlobal" -> CreateRealmGlobal(s)
+    [] m \in {"agentStart", "agentBroadcast", "agentGetReport", "agentSleep", "agentMonotonicNow", "agentReceiveBroadcast",
+              "agentReport", "agentLeaving"} -> HostAgentSuspend(s, m, args)
     [] OTHER -> Unsupported(s, N("Unsupported: $262 host function"))
 IteratorBuiltin(s, f, m, this, args, nt) == Ok(s, this)
 ForInIteratorBuiltin(s, f, m, this, args, nt) == ForInIteratorNext(s, this)
@@ -12248,6 +12353,10 @@ HostCalendarMonthDay(key) == [found |-> "unknown"]
 \* the digits of a currency. Else found is "unknown", where the host's table leaves the key out,
 \* and "none" where the host has no Intl, as engine262 has none.
 HostIntl(key) == [found |-> "none"]
+\* HostLearn(<<"intl", key>>) or HostLearn(<<"locale", tag>>): what the host gives for a key of
+\* HostIntl or a tag of HostLocale that their tables leave out, as they give it, which a check
+\* learns as it runs. Else found is "unknown".
+HostLearn(key) == [found |-> "unknown"]
 \* A run whose jobs leave a promise rejected that nothing handles fails with the promise's reason, as
 \* Node fails such a script (HostPromiseRejectionTracker, §27.2.1.9).
 TestResult(r) ==
@@ -13657,7 +13766,7 @@ DateBuiltin(s, f, m, this, args, nt) ==
     [] m = "UTC" ->
          LET v == DateToNumbers(s, DateArgs(args, 7), <<>>) IN
          IF IsAbrupt(v) THEN v ELSE Ok(v.s, Num(TimeClip(DateFromComponents(Val(v)))))
-    [] m \in DOMAIN DateGetters \cup DOMAIN DateUTCGetters ->
+    [] m \in DOMAIN DateGetters \/ m \in DOMAIN DateUTCGetters ->
          LET t == ThisTimeValue(s, this) IN
          IF IsAbrupt(t) \/ NumIsNaN(Val(t).value) THEN t
          ELSE Ok(t.s, IntV(IF m \in DOMAIN DateGetters THEN DateFields(LocalTime(Val(t).value))[DateGetters[m]]
@@ -13838,7 +13947,9 @@ RxItemSet(item, rer) ==
                            strs |-> {item.strs[i] : i \in {j \in DOMAIN item.strs : Len(item.strs[j]) # 1}}])
 \* CompilePattern (§22.2.2.2) of a parsed pattern, and CompileSubpattern of its parts. dir is TRUE
 \* for forward.
-RxCompilePattern(pattern, rer) == RxCompileDisjunction(pattern.d, rer, TRUE)
+RxCompilePattern(pattern, rer) ==
+  LET m == RxCompileDisjunction(pattern.d, rer, TRUE) IN
+  [t |-> m.t, ms |-> m.ms, lookbehind |-> pattern.lookbehind]
 RxCompileDisjunction(d, rer, dir) ==
   IF Len(d) = 1 THEN RxCompileAlternative(d[1], rer, dir)
   ELSE [t |-> "alt", ms |-> [i \in DOMAIN d |-> RxCompileAlternative(d[i], rer, dir)]]
@@ -14104,6 +14215,7 @@ RxRun(matcher, input, index, groupCount) ==
 \*   path    the alternatives the parser is in, as <<start of the Disjunction, alternative>> pairs
 \*   decs    the numbers of the DecimalEscapes, and refs the GroupNames of \k escapes
 \*   singles the code points that are a whole ClassString of a ClassStringDisjunction
+\*   lookbehind whether a lookbehind assertion has appeared anywhere in the pattern
 \*   err     whether the parser found a Syntax Error
 \* Each parse operator returns [p, n]: the state after it and the node it parsed. A parsed character
 \* is its CharacterValue (§22.2.1.8). Outside UnicodeMode, it parses the grammar of §B.1.2.
@@ -14149,10 +14261,11 @@ ParsePattern(units, u, v) ==
                /\ i < j /\ p.groups[i].name # None /\ p.groups[i].name = p.groups[j].name
                /\ RxMightBothParticipate(p.groups[i].path, p.groups[j].path)
      THEN [ok |-> FALSE]
-     ELSE [ok |-> TRUE, pattern |-> [d |-> d.n, groups |-> p.groups, singles |-> p.singles]]
+     ELSE [ok |-> TRUE, pattern |-> [d |-> d.n, groups |-> p.groups, singles |-> p.singles, lookbehind |-> p.lookbehind]]
 RxParse(units, u, v, named, captures) ==
   RxDisjunction([src |-> units, pos |-> 0, u |-> u \/ v, v |-> v, named |-> named, captures |-> captures,
-                 groups |-> <<>>, path |-> <<>>, decs |-> <<>>, refs |-> <<>>, singles |-> {}, err |-> FALSE])
+                 groups |-> <<>>, path |-> <<>>, decs |-> <<>>, refs |-> <<>>, singles |-> {},
+                 lookbehind |-> FALSE, err |-> FALSE])
 \* MightBothParticipate (§22.2.1.3): two groups can't both participate in a match only when they are
 \* in different alternatives of one Disjunction.
 RxMightBothParticipate(x, y) ==
@@ -14189,7 +14302,7 @@ RxQuantified(p, a) ==
   ELSE RxNode(q.p, [t |-> "atom", atom |-> a.n, q |-> q.n, parenIndex |-> Len(p.groups),
                     parenCount |-> Len(q.p.groups) - Len(p.groups)])
 RxLookaround(p, ahead, positive) ==
-  LET d == RxDisjunction(p) IN
+  LET d == RxDisjunction(IF ahead THEN p ELSE [p EXCEPT !.lookbehind = TRUE]) IN
   IF d.p.err THEN d ELSE RxClose(d.p, N(")"), [t |-> "look", ahead |-> ahead, positive |-> positive, d |-> d.n])
 \* Quantifier :: QuantifierPrefix ?opt, as [min, max, greedy], or None. An unbounded max, or a bound
 \* that no match can reach, is RxInfinity.
@@ -14615,15 +14728,27 @@ RxInput(units, fullUnicode) ==
   IF ~fullUnicode THEN [chars |-> units, starts |-> <<>>]
   ELSE LET starts == SelectSeq([j \in 1..Len(units) |-> j], LAMBDA j : ~RxIsPairSecond(units, j)) IN
        [chars |-> [i \in DOMAIN starts |-> RxCodePointAt(units, starts[i])], starts |-> [i \in DOMAIN starts |-> starts[i] - 1]]
-\* The index into the input of the character that holds the code unit at index i.
-RxInputIndex(units, fullUnicode, i) ==
-  IF ~fullUnicode THEN i
-  ELSE i - Cardinality({j \in 1..(IF i + 1 < Len(units) THEN i + 1 ELSE Len(units)) : RxIsPairSecond(units, j)})
+\* Code unit indices are zero-based. If i points to a trail surrogate, its character
+\* starts one unit earlier.
+RxCharStart(units, i) == IF i < Len(units) /\ RxIsPairSecond(units, i + 1) THEN i - 1 ELSE i
+\* In Unicode mode, decode from the character before lastIndex for ^ and word
+\* boundaries. Keep the absolute code unit offset for GetStringIndex. The check
+\* for folded ClassStrings needs the entire input.
+RxMatchInput(o, units, fullUnicode, index) ==
+  LET start == IF fullUnicode THEN RxCharStart(units, index) ELSE index
+      offset == IF ~fullUnicode \/ start < 2 \/ o.foldedSingles # {} \/ o.matcher.lookbehind
+                THEN 0 ELSE RxCharStart(units, start - 1)
+      input == RxInput(IF offset = 0 THEN units ELSE SubSeq(units, offset + 1, Len(units)), fullUnicode)
+      first == CASE ~fullUnicode \/ start = 0 -> start
+                 [] offset # 0 -> 1
+                 [] start = Len(units) -> Len(input.chars)
+                 [] OTHER -> RxSearch(input.starts, start, 1, Len(input.starts)) - 1
+  IN [chars |-> input.chars, starts |-> input.starts, offset |-> offset, first |-> first]
 \* GetStringIndex (§22.2.7.4).
 GetStringIndex(units, input, fullUnicode, e) ==
   CASE ~fullUnicode -> e
     [] e >= Len(input.chars) -> Len(units)
-    [] OTHER -> input.starts[e + 1]
+    [] OTHER -> input.offset + input.starts[e + 1]
 \* AdvanceStringIndex (§22.2.7.3), on an integer index and on a Number.
 RxAdvanceIndex(units, index, unicode) ==
   IF ~unicode \/ index + 1 >= Len(units) THEN index + 1
@@ -14640,10 +14765,11 @@ RegExpBuiltinExec(s, R, S) ==
       global == 103 \in Range(o.flags)
       sticky == 121 \in Range(o.flags)
       fullUnicode == 117 \in Range(o.flags) \/ 118 \in Range(o.flags)
-      input == RxInput(units, fullUnicode)
       lastIndex == IF ~global /\ ~sticky THEN PosZero ELSE Val(len).value
-      found == IF NumLess(NumFromInt(Len(units)), lastIndex) THEN None
-               ELSE RxExecFrom(o, units, input, fullUnicode, sticky, NumToSmallInt(lastIndex))
+      pastEnd == NumLess(NumFromInt(Len(units)), lastIndex)
+      index == IF pastEnd THEN 0 ELSE NumToSmallInt(lastIndex)
+      input == RxMatchInput(o, units, fullUnicode, index)
+      found == IF pastEnd THEN None ELSE RxExecFrom(o, units, input, fullUnicode, sticky, index)
   IN IF o.foldedSingles # {} /\ \E c \in Range(input.chars) : c # RxScf(c) /\ RxScf(c) \in o.foldedSingles
      THEN Unsupported(len.s, N("Unsupported: a code point that folds to a ClassString of one code point under the i and v flags"))
      ELSE IF found = None THEN
@@ -14684,8 +14810,7 @@ UpdateLegacyRegExpStatics(s, R, units, start, end, captures) ==
 \* The first index at or after lastIndex where the pattern matches, with its MatchState, or None.
 \* After lastIndex, AdvanceStringIndex steps to each next character of the input in turn.
 RxExecFrom(o, units, input, fullUnicode, sticky, lastIndex) ==
-  IF lastIndex > Len(units) THEN None ELSE
-  LET first == RxInputIndex(units, fullUnicode, lastIndex)
+  LET first == input.first
       r == RxRun(o.matcher, input.chars, first, Len(o.groups))
   IN CASE r # MatchFailure -> [index |-> lastIndex, r |-> r]
        [] sticky -> None
@@ -15106,11 +15231,17 @@ DoWait(s, mode, ta, index, value, timeout) ==
      IN IF expectedValue # witness THEN result(cap.s, False, SV("not-equal"))
         ELSE IF mode = "async" /\ isZero THEN result(cap.s, False, SV("timed-out"))
         ELSE IF mode = "async" THEN
-          result([cap.s EXCEPT !.waiters = Append(@, [buffer |-> buffer, byteIndex |-> Val(byteIndex),
+          result([cap.s EXCEPT !.waiters = Append(@, [buffer |-> WaiterBuffer(cap.s, buffer), byteIndex |-> Val(byteIndex),
                                                       capability |-> Val(cap), deadline |-> deadline])],
                  True, Val(cap).promise)
-        ELSE IF isInfinite THEN Unsupported(t.s, N("Unsupported: Atomics.wait with no agent to notify it"))
-        ELSE result(PassTime(t.s, deadline), False, SV("timed-out"))
+        ELSE BlockWaiter(t.s, buffer, Val(byteIndex), isInfinite, deadline)
+\* The end of a synchronous wait on the block of buffer at byteIndex. No other agent can notify it,
+\* so it times out at deadline, or never ends where isInfinite.
+BlockWaiter(s, buffer, byteIndex, isInfinite, deadline) ==
+  IF isInfinite THEN Unsupported(s, N("Unsupported: Atomics.wait with no agent to notify it"))
+  ELSE Ok(PassTime(s, deadline), SV("timed-out"))
+\* The buffer whose block a waiter waits on.
+WaiterBuffer(s, buffer) == buffer
 \* The state with the clock moved on to time, when time is later and the clock can hold it.
 PassTime(s, time) ==
   IF NumLess(SystemTime(s), time) /\ NumLess(time, NumFromInt(IntLimit))
@@ -15139,7 +15270,8 @@ TimeOutWaiter(s) ==
       w == s.waiters[first]
   IN ResolveWaiters(PassTime([s EXCEPT !.waiters = SelectSeq(@, LAMBDA x : x # w)], w.deadline), <<w>>, SV("timed-out"))
 \* The Atomics functions (§25.4.4 to §25.4.17).
-AtomicsBuiltin(s, f, m, this, args, nt) ==
+AtomicsBuiltin(s, f, m, this, args, nt) == AtomicsOperation(s, m, args)
+AtomicsOperation(s, m, args) ==
   LET a1 == Arg(args, 1)
       a2 == Arg(args, 2)
       a3 == Arg(args, 3)
@@ -15178,26 +15310,27 @@ AtomicsBuiltin(s, f, m, this, args, nt) ==
          LET count == IF a3 = Undefined THEN Ok(byteIndex.s, Num(PosInf)) ELSE ToIntegerOrInfinity(byteIndex.s, a3) IN
          IF IsAbrupt(count) THEN count
          ELSE IF ~IsSharedArrayBuffer(count.s, O(count.s, a1).slots.buffer) THEN Ok(count.s, IntV(0))
-         ELSE LET r == NotifyWaiters(count.s, O(count.s, a1).slots.buffer, Val(byteIndex), Val(count).value)
+         ELSE LET r == NotifyWaiters(count.s, WaiterBuffer(count.s, O(count.s, a1).slots.buffer), Val(byteIndex), Val(count).value)
               IN Ok(r.s, IntV(r.count))
     [] m = "wait" -> DoWait(s, "sync", a1, a2, a3, Arg(args, 4))
     [] m = "waitAsync" -> DoWait(s, "async", a1, a2, a3, Arg(args, 4))
     [] OTHER -> AtomicReadModifyWrite(s, a1, a2, a3, m)
 \* ArrayBuffer (§25.1) and SharedArrayBuffer (§25.2) objects, and the byte encoding of numbers. A
 \* buffer has class "arrayBuffer" and slots:
-\*   data      its Data Block (see BlockOf), empty when detached
+\*   data      its Data Block (see ZeroBlock), empty when detached
 \*   detached  whether its [[ArrayBufferData]] is null
 \*   immutable whether it has [[ArrayBufferIsImmutable]] (proposal-immutable-arraybuffer)
-\*   max       its [[ArrayBufferMaxByteLength]], or Empty when it is fixed-length
+\*   max       its [[ArrayBufferMaxByteLength]] as a Number, or Empty when it is fixed-length
 \*   shared    whether it is a SharedArrayBuffer
 \* Its byte length is the length of its block. No host gives a buffer a detach key, so
 \* [[ArrayBufferDetachKey]] is always empty and isn't kept. With a single agent no other buffer can
 \* hold a SharedArrayBuffer's block, so two buffers share a block exactly when they are the same
 \* buffer, and a growable one's block grows with its byte length.
 \* The agent's [[LittleEndian]].
-\* The largest Data Block this implementation creates. CreateByteDataBlock throws a RangeError
-\* for a larger one.
+\* The largest Data Block that tla-ts builds.
 FitsDataBlock(n) == ~NumLess(NumFromInt(MaxByteLength), n)
+\* Node reserves memory for a buffer up to a limit that depends on the machine. tla-ts throws a RangeError from 7 PiB, as test262 expects.
+IsReservable(n) == NumLess(n, MkNum("fin", FALSE, 0, <<7>>, 50))
 IntegerMin(x, y) == IF x < y THEN x ELSE y
 \* TypedArray element types (Table 71).
 ElementSize(type) ==
@@ -15247,6 +15380,9 @@ FloatFromBits(bits, f) ==
 BigNatBytes(bits, n) == [i \in 1..n |-> BNToInt(BNLowBits(BNShiftRight(bits, 8 * (i - 1)), 8))]
 BytesBigNat(bytes) ==
   IF bytes = <<>> THEN <<>> ELSE BNAdd(BNFromInt(Head(bytes)), BNShiftLeft(BytesBigNat(Tail(bytes)), 8))
+\* The little-endian bytes of the Number x in format f, and the Number that such bytes encode.
+FloatBytes(x, f) == BigNatBytes(FloatBits(x, f), (f.precision + f.exponentBits) \div 8)
+FloatFromBytes(bytes, f) == FloatFromBits(BytesBigNat(bytes), f)
 \* A BigInt modulo 2^64, as the BigNat of its two's complement bits, and the BigInt that 64
 \* two's complement bits encode.
 BigInt64Bits(b) ==
@@ -15257,7 +15393,7 @@ BigIntFromBits64(bits) ==
 NumericToRawBytes(type, v, isLittleEndian) ==
   LET bytes ==
         CASE type \in {"float16", "float32", "float64"} ->
-               BigNatBytes(FloatBits(v.value, FloatFormat(type)), ElementSize(type))
+               FloatBytes(v.value, FloatFormat(type))
           [] type = "uint8clamped" -> <<NumToUint8Clamp(v.value)>>
           [] type \in {"int8", "uint8"} -> <<NumToUint8(v.value)>>
           [] type \in {"int16", "uint16"} -> LET low == NumToUint16(v.value) IN <<low % 256, low \div 256>>
@@ -15270,7 +15406,7 @@ NumericToRawBytes(type, v, isLittleEndian) ==
 RawBytesToNumeric(type, raw, isLittleEndian) ==
   LET bytes == IF isLittleEndian THEN raw ELSE Reverse(raw)
       halves == IF Len(bytes) = 4 THEN <<bytes[3] + 256 * bytes[4], bytes[1] + 256 * bytes[2]>> ELSE <<>>
-  IN CASE type \in {"float16", "float32", "float64"} -> Num(FloatFromBits(BytesBigNat(bytes), FloatFormat(type)))
+  IN CASE type \in {"float16", "float32", "float64"} -> Num(FloatFromBytes(bytes, FloatFormat(type)))
        [] type \in {"uint8", "uint8clamped"} -> IntV(bytes[1])
        [] type = "int8" -> IntV(IF bytes[1] >= 128 THEN bytes[1] - 256 ELSE bytes[1])
        [] type = "uint16" -> IntV(bytes[1] + 256 * bytes[2])
@@ -15287,34 +15423,44 @@ IsFixedLengthArrayBuffer(s, b) == O(s, b).slots.max = Empty
 IsImmutableBuffer(s, b) == O(s, b).slots.immutable
 \* A Data Block of byte values, in pages of BlockPageSize bytes, so that storing a few bytes copies
 \* their page and the list of pages rather than the whole block.
-BlockOf(bytes) ==
-  [size |-> Len(bytes),
-   pages |-> [k \in 1..((Len(bytes) + BlockPageSize - 1) \div BlockPageSize) |->
-                SubSeq(bytes, (k - 1) * BlockPageSize + 1, IntegerMin(k * BlockPageSize, Len(bytes)))]]
-BlockByte(block, byteIndex) == block.pages[byteIndex \div BlockPageSize + 1][(byteIndex % BlockPageSize) + 1]
+ZeroBlock(size) ==
+  LET count == size \div BlockPageSize
+      rest == size % BlockPageSize
+      pages == IF count = 0 THEN <<>> ELSE Repeat(Repeat(0, BlockPageSize), count)
+  IN [size |-> size, pages |-> IF rest = 0 THEN pages ELSE Append(pages, Repeat(0, rest))]
 \* The count bytes of a block from byteIndex.
-BlockBytes(block, byteIndex, count) == [i \in 1..count |-> BlockByte(block, byteIndex + i - 1)]
-\* A block with bytes stored from byteIndex, which replaces each page the bytes reach once: through
-\* EXCEPT on its one page when they reach one, so that the list of pages is copied once a store.
+BlockBytes(block, byteIndex, count) ==
+  IF count <= 0 THEN <<>>
+  ELSE LET first == byteIndex \div BlockPageSize + 1
+           last == (byteIndex + count - 1) \div BlockPageSize + 1
+           start == byteIndex % BlockPageSize
+       IN IF first = last THEN SubSeq(block.pages[first], start + 1, start + count)
+          ELSE SubSeq(block.pages[first], start + 1, BlockPageSize)
+               \o FoldLeftSeq(SubSeq(block.pages, first + 1, last - 1))
+               \o SubSeq(block.pages[last], 1, byteIndex + count - (last - 1) * BlockPageSize)
+\* Write a snapshot of the source range. Read(offset, n) supplies the n bytes starting at offset.
 BlockStore(block, byteIndex, bytes) ==
-  LET first == byteIndex \div BlockPageSize + 1
-      last == (byteIndex + Len(bytes) - 1) \div BlockPageSize + 1
-  IN IF bytes = <<>> THEN block
-     ELSE IF first = last THEN [block EXCEPT !.pages[first] = PageStore(@, byteIndex - (first - 1) * BlockPageSize, bytes)]
-     ELSE [block EXCEPT !.pages = [p \in DOMAIN block.pages |->
-             IF p < first \/ p > last THEN block.pages[p]
-             ELSE PageStore(block.pages[p], byteIndex - (p - 1) * BlockPageSize, bytes)]]
-\* A page with bytes stored from its offset start, which is negative where they start before it.
-PageStore(page, start, bytes) ==
-  LET from == IntegerMax(start, 0)
-      to == IntegerMin(start + Len(bytes), Len(page))
-  IN SubSeq(page, 1, from) \o SubSeq(bytes, from - start + 1, to - start) \o SubSeq(page, to + 1, Len(page))
-ArrayBufferByteLength(s, b) == O(s, b).slots.data.size
-SetBufferData(s, b, bytes) == SetO(s, b, [O(s, b) EXCEPT !.slots.data = BlockOf(bytes)])
-\* The count bytes of b's block from byteIndex.
-BufferBytes(s, b, byteIndex, count) == BlockBytes(O(s, b).slots.data, byteIndex, count)
-\* Stores bytes into b's block from byteIndex.
-SetBufferBytes(s, b, byteIndex, bytes) == SetO(s, b, [O(s, b) EXCEPT !.slots.data = BlockStore(@, byteIndex, bytes)])
+  BlockWrite(block, byteIndex, Len(bytes), LAMBDA offset, n : SubSeq(bytes, offset + 1, offset + n))
+BlockCopy(target, toIndex, source, fromIndex, count) ==
+  IF count <= 0 THEN target
+  ELSE IF count = target.size /\ count = source.size THEN source
+  ELSE IF toIndex % BlockPageSize = 0 /\ fromIndex % BlockPageSize = 0 /\ count % BlockPageSize = 0
+  THEN LET before == toIndex \div BlockPageSize
+           skip == fromIndex \div BlockPageSize
+           pages == count \div BlockPageSize
+       IN [target EXCEPT !.pages = SubSeq(@, 1, before) \o SubSeq(source.pages, skip + 1, skip + pages)
+                                   \o SubSeq(@, before + pages + 1, Len(@))]
+  ELSE BlockWrite(target, toIndex, count, LAMBDA offset, n : BlockBytes(source, fromIndex + offset, n))
+BufferBlock(s, b) == O(s, b).slots.data
+SetBufferBlock(s, b, block) == SetO(s, b, [O(s, b) EXCEPT !.slots.data = block])
+ArrayBufferByteLength(s, b) == BufferBlock(s, b).size
+CopyBufferBytes(s, to, toIndex, from, fromIndex, count) ==
+  SetBufferBlock(s, to, BlockCopy(BufferBlock(s, to), toIndex, BufferBlock(s, from), fromIndex, count))
+ResizeBuffer(s, b, size) ==
+  LET block == BufferBlock(s, b)
+  IN SetBufferBlock(s, b, BlockCopy(ZeroBlock(size), 0, block, 0, IntegerMin(block.size, size)))
+BufferBytes(s, b, byteIndex, count) == BlockBytes(BufferBlock(s, b), byteIndex, count)
+SetBufferBytes(s, b, byteIndex, bytes) == SetBufferBlock(s, b, BlockStore(BufferBlock(s, b), byteIndex, bytes))
 \* GetValueFromBuffer (§25.1.3.16) and SetValueInBuffer (§25.1.3.18). One agent sees every write
 \* to a shared block at once, so a shared block reads and writes as any other.
 GetValueFromBuffer(s, b, byteIndex, type, isLittleEndian) ==
@@ -15327,11 +15473,12 @@ AllocateBuffer(s, ctor, byteLength, maxByteLength, shared) ==
   IF maxByteLength # Empty /\ NumLess(maxByteLength, byteLength) THEN ThrowError(s, "RangeError")
   ELSE LET p == GetPrototypeFromConstructor(s, ctor, IF shared THEN "SharedArrayBufferPrototype" ELSE "ArrayBufferPrototype") IN
   IF IsAbrupt(p) THEN p
-  ELSE IF ~FitsDataBlock(byteLength) \/ (maxByteLength # Empty /\ ~FitsDataBlock(maxByteLength))
+  ELSE IF ~IsReservable(byteLength) \/ (maxByteLength # Empty /\ ~IsReservable(maxByteLength))
   THEN ThrowError(p.s, "RangeError")
+  ELSE IF ~FitsDataBlock(byteLength) THEN Assert(FALSE, BlockLimitText)
   ELSE LET a == Alloc(p.s, MakeObject(Val(p), "arrayBuffer",
-                        [data |-> BlockOf(Repeat(0, NumToSmallInt(byteLength))), detached |-> FALSE, immutable |-> FALSE, shared |-> shared,
-                         max |-> IF maxByteLength = Empty THEN Empty ELSE NumToSmallInt(maxByteLength)]))
+                        [data |-> ZeroBlock(NumToSmallInt(byteLength)), detached |-> FALSE, immutable |-> FALSE, shared |-> shared,
+                         max |-> maxByteLength]))
        IN Ok(a.s, a.v)
 \* AllocateImmutableArrayBuffer, for a Number byteLength and the bytes to copy into its start.
 AllocateImmutableArrayBuffer(s, byteLength, bytes) ==
@@ -15342,9 +15489,9 @@ AllocateImmutableArrayBuffer(s, byteLength, bytes) ==
 CloneArrayBuffer(s, b, byteOffset, length) ==
   LET a == AllocateBuffer(s, Intrinsic(s, "ArrayBuffer"), NumFromInt(length), Empty, FALSE) IN
   IF IsAbrupt(a) THEN a
-  ELSE Ok(SetBufferData(a.s, Val(a), BufferBytes(a.s, b, byteOffset, length)), Val(a))
+  ELSE Ok(CopyBufferBytes(a.s, Val(a), 0, b, byteOffset, length), Val(a))
 \* DetachArrayBuffer (§25.1.3.5) without a key.
-DetachArrayBuffer(s, b) == SetO(s, b, [O(s, b) EXCEPT !.slots.data = BlockOf(<<>>), !.slots.detached = TRUE])
+DetachArrayBuffer(s, b) == SetO(s, b, [O(s, b) EXCEPT !.slots.data = ZeroBlock(0), !.slots.detached = TRUE])
 \* GetArrayBufferMaxByteLengthOption (§25.1.3.7): a Number or Empty.
 GetArrayBufferMaxByteLengthOption(s, options) ==
   IF ~IsObject(options) THEN Ok(s, Empty)
@@ -15365,12 +15512,11 @@ ArrayBufferCopyAndDetach(s, b, newLength, preserveResizability) ==
   IF IsAbrupt(n) THEN n
   ELSE IF IsDetachedBuffer(n.s, b) \/ IsImmutableBuffer(n.s, b) THEN ThrowTypeError(n.s)
   ELSE LET max == IF preserveResizability = "preserve-resizability" /\ ~IsFixedLengthArrayBuffer(n.s, b)
-                  THEN NumFromInt(O(n.s, b).slots.max) ELSE Empty
+                  THEN O(n.s, b).slots.max ELSE Empty
            new == AllocateBuffer(n.s, Intrinsic(n.s, "ArrayBuffer"), Val(n).value, max, FALSE)
        IN IF IsAbrupt(new) THEN new
-          ELSE LET copied == BufferBytes(new.s, b, 0, IntegerMin(ArrayBufferByteLength(new.s, Val(new)),
-                                                                  ArrayBufferByteLength(new.s, b)))
-                   filled == SetBufferBytes(new.s, Val(new), 0, copied)
+          ELSE LET count == IntegerMin(ArrayBufferByteLength(new.s, Val(new)), ArrayBufferByteLength(new.s, b))
+                   filled == CopyBufferBytes(new.s, Val(new), 0, b, 0, count)
                IN Ok(DetachArrayBuffer(IF preserveResizability = "immutable"
                                        THEN SetO(filled, Val(new), [O(filled, Val(new)) EXCEPT !.slots.immutable = TRUE])
                                        ELSE filled, b),
@@ -15396,7 +15542,7 @@ BufferSlice(s, b, start, end, shared) ==
                      THEN ThrowTypeError(t)
                      ELSE LET count == IntegerMin(newLength, ArrayBufferByteLength(t, b) - Val(first))
                           IN Ok(IF count > 0
-                                THEN SetBufferBytes(t, nb, 0, BufferBytes(t, b, Val(first), count))
+                                THEN CopyBufferBytes(t, nb, 0, b, Val(first), count)
                                 ELSE t, nb)
 \* ArrayBuffer (§25.1.4 to §25.1.6) and the test262 host's $262.detachArrayBuffer.
 ArrayBufferBuiltin(s, f, m, this, args, nt) ==
@@ -15411,20 +15557,17 @@ ArrayBufferBuiltin(s, f, m, this, args, nt) ==
     [] m = "detached" -> Ok(s, Bool(IsDetachedBuffer(s, this)))
     [] m = "immutable" -> Ok(s, Bool(IsImmutableBuffer(s, this)))
     [] m = "maxByteLength" ->
-         Ok(s, IntV(IF IsDetachedBuffer(s, this) THEN 0
-                    ELSE IF IsFixedLengthArrayBuffer(s, this) THEN ArrayBufferByteLength(s, this)
-                    ELSE O(s, this).slots.max))
+         Ok(s, IF IsDetachedBuffer(s, this) THEN IntV(0)
+               ELSE IF IsFixedLengthArrayBuffer(s, this) THEN IntV(ArrayBufferByteLength(s, this))
+               ELSE Num(O(s, this).slots.max))
     [] m = "resizable" -> Ok(s, Bool(~IsFixedLengthArrayBuffer(s, this)))
     \* ArrayBuffer.prototype.resize (§25.1.6.6).
     [] m = "resize" ->
          LET n == ToIndex(s, a1) IN IF IsAbrupt(n) THEN n
          ELSE IF IsDetachedBuffer(n.s, this) THEN ThrowTypeError(n.s)
-         ELSE IF NumLess(NumFromInt(O(n.s, this).slots.max), Val(n).value) THEN ThrowError(n.s, "RangeError")
-         ELSE LET newLength == NumToSmallInt(Val(n).value)
-                  current == ArrayBufferByteLength(n.s, this)
-              IN Ok(SetBufferData(n.s, this, IF newLength <= current THEN BufferBytes(n.s, this, 0, newLength)
-                                            ELSE BufferBytes(n.s, this, 0, current) \o Repeat(0, newLength - current)),
-                    Undefined)
+         ELSE IF NumLess(O(n.s, this).slots.max, Val(n).value) THEN ThrowError(n.s, "RangeError")
+         ELSE IF ~FitsDataBlock(Val(n).value) THEN Assert(FALSE, BlockLimitText)
+         ELSE Ok(ResizeBuffer(n.s, this, NumToSmallInt(Val(n).value)), Undefined)
     [] m = "slice" -> BufferSlice(s, this, a1, Arg(args, 2), FALSE)
     \* ArrayBuffer.prototype.sliceToImmutable (proposal-immutable-arraybuffer).
     [] m = "sliceToImmutable" ->
@@ -15451,15 +15594,16 @@ SharedArrayBufferBuiltin(s, f, m, this, args, nt) ==
     [] m = "byteLength" -> Ok(s, IntV(ArrayBufferByteLength(s, this)))
     [] m = "growable" -> Ok(s, Bool(~IsFixedLengthArrayBuffer(s, this)))
     [] m = "maxByteLength" ->
-         Ok(s, IntV(IF IsFixedLengthArrayBuffer(s, this) THEN ArrayBufferByteLength(s, this) ELSE O(s, this).slots.max))
+         Ok(s, IF IsFixedLengthArrayBuffer(s, this) THEN IntV(ArrayBufferByteLength(s, this)) ELSE Num(O(s, this).slots.max))
     \* SharedArrayBuffer.prototype.grow (§25.2.5.3).
     [] m = "grow" ->
          LET n == ToIndex(s, Arg(args, 1)) IN IF IsAbrupt(n) THEN n ELSE
          LET current == ArrayBufferByteLength(n.s, this) IN
          IF NumSameValueZero(Val(n).value, NumFromInt(current)) THEN Ok(n.s, Undefined)
-         ELSE IF NumLess(Val(n).value, NumFromInt(current)) \/ NumLess(NumFromInt(O(n.s, this).slots.max), Val(n).value)
+         ELSE IF NumLess(Val(n).value, NumFromInt(current)) \/ NumLess(O(n.s, this).slots.max, Val(n).value)
          THEN ThrowError(n.s, "RangeError")
-         ELSE Ok(SetBufferData(n.s, this, BufferBytes(n.s, this, 0, current) \o Repeat(0, NumToSmallInt(Val(n).value) - current)), Undefined)
+         ELSE IF ~FitsDataBlock(Val(n).value) THEN Assert(FALSE, BlockLimitText)
+         ELSE Ok(ResizeBuffer(n.s, this, NumToSmallInt(Val(n).value)), Undefined)
     [] m = "slice" -> BufferSlice(s, this, Arg(args, 1), Arg(args, 2), TRUE)
 \* DataView objects (§25.3). A DataView has class "dataView" and slots:
 \*   buffer      [[ViewedArrayBuffer]]
@@ -15807,8 +15951,7 @@ SetTypedArrayFromTypedArray(s, target, targetOffset, source) ==
               targetIndex == NumToSmallInt(targetOffset) * targetSize + targetSlots.byteOffset
               count == Val(sourceLength)
           IN Ok(IF TypedArrayType(t, source) = TypedArrayType(t, target)
-                THEN SetBufferBytes(clone.s, targetSlots.buffer, targetIndex,
-                                    BufferBytes(clone.s, Val(clone), sourceIndex, targetSize * count))
+                THEN CopyBufferBytes(clone.s, targetSlots.buffer, targetIndex, Val(clone), sourceIndex, targetSize * count)
                 ELSE CopyConverted(clone.s, Val(clone), sourceIndex, TypedArrayType(t, source),
                                    targetSlots.buffer, targetIndex, TypedArrayType(t, target), count),
                 Undefined)
@@ -15909,7 +16052,7 @@ LocaleJoin(s, ta, k, len, parts, args) ==
 CopyBytesUp(s, from, fromIndex, to, toIndex, count) ==
   CASE count <= 0 -> s
     [] from # to \/ toIndex <= fromIndex \/ toIndex >= fromIndex + count ->
-         SetBufferBytes(s, to, toIndex, BufferBytes(s, from, fromIndex, count))
+         CopyBufferBytes(s, to, toIndex, from, fromIndex, count)
     [] OTHER -> CopyBytesUp(SetBufferBytes(s, to, toIndex, BufferBytes(s, from, fromIndex, 1)),
                             from, fromIndex + 1, to, toIndex + 1, count - 1)
 \* CompareTypedArrayElements (§23.2.4.7), as a Number.
@@ -15970,8 +16113,8 @@ TypedArrayMethod(s, ta, len, m, args) ==
                   slots == O(b.s, ta).slots
                   fromByte == Val(from) * size + slots.byteOffset
               IN Ok(IF count <= 0 THEN b.s
-                    ELSE SetBufferBytes(b.s, slots.buffer, Val(to) * size + slots.byteOffset,
-                                        BufferBytes(b.s, slots.buffer, fromByte, count * size)), ta)
+                    ELSE CopyBufferBytes(b.s, slots.buffer, Val(to) * size + slots.byteOffset,
+                                         slots.buffer, fromByte, count * size), ta)
     [] m = "entries" -> CreateArrayIterator(s, ta, "key+value")
     [] m = "keys" -> CreateArrayIterator(s, ta, "key")
     [] m = "values" -> CreateArrayIterator(s, ta, "value")
@@ -16617,7 +16760,8 @@ AddPromiseReactions(s, promise, onFulfilled, onRejected, cap) ==
 \* Runs the queued jobs in order until none are left (NewPromiseReactionJob §27.2.2.1 and
 \* NewPromiseResolveThenableJob §27.2.2.2), then the timeout jobs of the waits that can time out.
 RunJobs(s) ==
-  IF s.jobs = <<>> /\ \A i \in DOMAIN s.waiters : s.waiters[i].deadline = Empty THEN Ok(s, Undefined)
+  IF IsExiting(s) THEN Exited(s)
+  ELSE IF s.jobs = <<>> /\ \A i \in DOMAIN s.waiters : s.waiters[i].deadline = Empty THEN Ok(s, Undefined)
   ELSE IF s.jobs = <<>> THEN RunJobs(TimeOutWaiter(s))
   ELSE LET r == RunJob([s EXCEPT !.jobs = Tail(@)], Head(s.jobs)) IN
        IF IsAbrupt(r) THEN r ELSE RunJobs(r.s)
@@ -17318,7 +17462,7 @@ GatherAsyncRequests(s, m, phases, seen, acc) ==
   IF phases = <<>> THEN [result |-> acc, seen |-> seen]
   ELSE IF Head(phases).phase = "source" THEN GatherAsyncRequests(s, m, Tail(phases), seen, acc) ELSE
   LET gathered == GatherAsyncDependencies(s, ModuleAt(s, m).loaded[Head(phases).request], seen)
-  IN GatherAsyncRequests(s, m, Tail(phases), gathered.seen, Dedupe(acc \o gathered.result))
+  IN GatherAsyncRequests(s, m, Tail(phases), gathered.seen, acc \o DedupeAfter(gathered.result, Range(acc)))
 \* Link (§16.2.1.6.1.2, §16.2.1.8.4.4). A failed link leaves the modules it was linking unlinked.
 ModuleLink(s, m) ==
   IF ModuleAt(s, m).kind = "synthetic" THEN Ok(SyntheticLink(s, m), Empty) ELSE
@@ -17432,7 +17576,7 @@ InnerModuleEvaluation(s, m, stack, index) ==
     [] rec.status = "evaluating" -> Ok(s, [stack |-> stack, index |-> index])
     [] OTHER ->
          LET s1 == SetModule(s, m, [status |-> "evaluating", dfsAncestorIndex |-> index, pendingAsync |-> 0])
-             r == EvaluateRequests(s1, m, EvaluationList(s1, m, rec.phases, <<>>), Append(stack, m), index + 1)
+             r == EvaluateRequests(s1, m, EvaluationList(s1, m, rec.phases, <<>>, {}), Append(stack, m), index + 1)
          IN IF IsAbrupt(r) THEN r ELSE
          LET isAsync == rec.hasTLA \/ ModuleAt(r.s, m).pendingAsync > 0
              ordered == IF isAsync THEN [SetModule(r.s, m, [asyncOrder |-> r.s.asyncCount]) EXCEPT !.asyncCount = @ + 1]
@@ -17446,13 +17590,14 @@ InnerModuleEvaluation(s, m, stack, index) ==
                  Ok(popped.s, [stack |-> popped.stack, index |-> Val(r).index])
 \* BuildEvaluationList of the import-defer proposal: the modules a module evaluates first. A
 \* deferred request evaluates only the module's asynchronous dependencies, and a source one none.
-EvaluationList(s, m, phases, acc) ==
+EvaluationList(s, m, phases, acc, seen) ==
   IF phases = <<>> THEN acc ELSE
   LET required == ModuleAt(s, m).loaded[Head(phases).request]
       more == CASE Head(phases).phase = "source" -> <<>>
                 [] Head(phases).phase = "defer" -> GatherAsyncDependencies(s, required, {}).result
                 [] OTHER -> <<required>>
-  IN EvaluationList(s, m, Tail(phases), Dedupe(acc \o more))
+      added == DedupeAfter(more, seen)
+  IN EvaluationList(s, m, Tail(phases), acc \o added, seen \cup Range(added))
 EvaluateRequests(s, m, modules, stack, index) ==
   IF modules = <<>> THEN Ok(s, [stack |-> stack, index |-> index]) ELSE
   LET required == Head(modules)
@@ -18000,6 +18145,11 @@ NonISOResolveFields(s, cal, fields, type) ==
        [] fields.eraYear # Empty /\ era = Empty -> ThrowError(s, "RangeError")
        [] fields.eraYear # Empty /\ fields.year # Empty /\ fields.year # year -> ThrowError(s, "RangeError")
        [] code # Empty /\ ~(IF cal \in ArithmeticCalendars THEN IsValidMonthCodeForCalendar(cal, code) ELSE ~code.leap /\ code.month <= 12) ->
+            ThrowError(s, "RangeError")
+       \* A Chinese or Dangi year starts from January 21 to February 20 of the ISO year of its
+       \* number, so one before -271821 or after 275760, which the host's table leaves out, has no
+       \* date within the limits, and its months go uncomputed.
+       [] year # Empty /\ cal \in LunisolarCalendars /\ (BigIntLess(year, TI(-271821)) \/ BigIntLess(TI(275760), year)) ->
             ThrowError(s, "RangeError")
        [] year # Empty /\ fields.month # Empty /\ code # Empty /\ fields.month # TI(ordinal) -> ThrowError(s, "RangeError")
        [] OTHER -> Ok(s, [fields EXCEPT !.year = year, !.month = IF code = Empty THEN fields.month ELSE TI(ordinal)])
@@ -20772,6 +20922,10 @@ IsDateTimeFormatConflict(read) ==
   LET styled == read[SV("dateStyle")] # Empty \/ read[SV("timeStyle")] # Empty
       components == {DateTimeFormatOptions[i].property : i \in 1..11}
   IN styled /\ \E key \in components : read[key] # Empty
+\* HostIntl's answer to a key, and HostLocale's to a tag, or where their tables leave it out, what
+\* HostLearn gives.
+HostIntlAnswer(key) == LET found == HostIntl(key) IN IF found.found = "unknown" THEN HostLearn(<<"intl", key>>) ELSE found
+HostLocaleAnswer(tag) == LET found == HostLocale(tag) IN IF found.found = "unknown" THEN HostLearn(<<"locale", tag>>) ELSE found
 \* CanonicalizeLocaleList (ECMA-402 §9.2.1), as a list of canonical tags, which reads whether a tag
 \* is valid and its canonical form from HostLocale. A list longer than any a program makes stops,
 \* which would take that many steps to walk.
@@ -20802,7 +20956,7 @@ CanonicalizeLocalesFrom(s, o, k, len, seen) ==
 \* A tag's canonical form appended to seen where it isn't there yet: IsStructurallyValidLanguageTag
 \* and CanonicalizeUnicodeLocaleId, as the host answers them.
 CanonicalizeLocale(s, tag, seen) ==
-  LET host == HostLocale(tag) IN
+  LET host == HostLocaleAnswer(tag) IN
   CASE host.found = "invalid" -> ThrowError(s, "RangeError")
     [] host.found = "locale" -> Ok(s, IF host.canonical \in Range(seen) THEN seen ELSE Append(seen, host.canonical))
     [] OTHER -> Unsupported(s, N("Unsupported: a locale the host's table leaves out"))
@@ -20812,7 +20966,7 @@ FilterLocales(s, service, requested, options) ==
   LET o == IF options = Undefined THEN OrdinaryObjectCreate(s, Null) ELSE ToObject(s, options) IN IF IsAbrupt(o) THEN o ELSE
   LET matcher == GetStringOption(o.s, Val(o), SV("localeMatcher"), {N("lookup"), N("best fit")}, N("best fit")) IN
   IF IsAbrupt(matcher) THEN matcher ELSE
-  LET hosts == [i \in DOMAIN requested |-> HostLocale(requested[i])]
+  LET hosts == [i \in DOMAIN requested |-> HostLocaleAnswer(requested[i])]
       supported(i) == service \in (IF Val(matcher) = N("lookup") THEN hosts[i].lookup ELSE hosts[i].bestFit)
   IN IF \E i \in DOMAIN requested : hosts[i].found # "locale" \/ service \in hosts[i].differs
      THEN Unsupported(matcher.s, N("Unsupported: a locale the host's table leaves out"))
@@ -20938,7 +21092,7 @@ NumberFormatConstruct(s, newTarget, locales, options) ==
   LET notation == GetStringOption(units.s, Val(opts), SV("notation"), {N("standard"), N("scientific"), N("engineering"), N("compact")}, N("standard")) IN
   IF IsAbrupt(notation) THEN notation ELSE
   LET style == Val(units).style
-      digits == IF style = N("currency") /\ Val(notation) = N("standard") THEN HostIntl(<<"currencyDigits", Val(units).currency>>) ELSE Empty
+      digits == IF style = N("currency") /\ Val(notation) = N("standard") THEN HostIntlAnswer(<<"currencyDigits", Val(units).currency>>) ELSE Empty
   IN IF digits # Empty /\ digits.found # "digits" THEN Unsupported(notation.s, N("Unsupported: a currency the host's table leaves out")) ELSE
   LET defaults == CASE digits # Empty -> <<digits.digits, digits.digits>> [] style = N("percent") -> <<0, 0>> [] OTHER -> <<0, 3>>
       rounding == NumberFormatDigitOptions(notation.s, Val(opts), defaults[1], defaults[2], Val(notation))
@@ -20984,9 +21138,9 @@ IntlMathematicalKey(s, value) ==
 \* The answer of HostIntl to a service's method of an object of options config with arguments
 \* args, which stops where the host's table leaves it out.
 IntlAnswer(s, service, config, method, args) ==
-  LET answer == HostIntl(<<service, config, method, args>>) IN
+  LET answer == HostIntlAnswer(<<service, config, method, args>>) IN
   CASE answer.found = "error" -> ThrowError(s, answer.error)
-    [] answer.found \in {"options", "parts", "value", "array", "segments"} -> Ok(s, answer)
+    [] answer.found \in {"options", "parts", "value", "array", "segments", "rank"} -> Ok(s, answer)
     [] OTHER -> Unsupported(s, N("Unsupported: a value the host's Intl table leaves out"))
 \* Number.prototype.toLocaleString and BigInt.prototype.toLocaleString (ECMA-402 §20.2.1, §20.3.1)
 \* of a value's key: the format of a new Intl.NumberFormat.
@@ -21126,9 +21280,9 @@ IntlHostMethod(s, m, o, args) ==
        LET bound == CreateBuiltinFunction(s, <<"Intl", "Collator.boundCompare">>, 2, <<>>, o) IN
        Ok(SetSlots(bound.s, o, [boundCompare |-> Val(bound)]), Val(bound))
      ELSE
-     LET key == IntlMethodArguments(s, m, args) IN IF IsAbrupt(key) THEN key ELSE
+     LET key == IntlMethodArguments(s, m, args) IN IF IsAbrupt(key) THEN key
+     ELSE IF m = "Collator.boundCompare" THEN IntlCompare(key.s, config, Val(key)[1], Val(key)[2]) ELSE
      LET asked == CASE method \in {"format", "formatToParts"} /\ service # "PluralRules" -> "formatToParts"
-                    [] method = "boundCompare" -> "compare"
                     [] OTHER -> method
          answer == IntlAnswer(key.s, service, config, asked, Val(key))
      IN IF IsAbrupt(answer) THEN answer ELSE IntlResult(answer.s, method, Val(answer))
@@ -21152,7 +21306,7 @@ LocaleConstruct(s, newTarget, tag, options) ==
   LET opts == IF options = Undefined THEN OrdinaryObjectCreate(text.s, Null) ELSE ToObject(text.s, options) IN
   IF IsAbrupt(opts) THEN opts ELSE
   \* A Locale's tag is a valid one.
-  LET host == IF IsObject(tag) /\ O(o.s, tag).class = "intlLocale" THEN [found |-> "locale"] ELSE HostLocale(Val(text).value) IN
+  LET host == IF IsObject(tag) /\ O(o.s, tag).class = "intlLocale" THEN [found |-> "locale"] ELSE HostLocaleAnswer(Val(text).value) IN
   IF host.found = "invalid" THEN ThrowError(opts.s, "RangeError")
   ELSE IF host.found # "locale" THEN Unsupported(opts.s, N("Unsupported: a locale the host's table leaves out")) ELSE
   LET language == GetAnyStringOption(opts.s, Val(opts), SV("language")) IN IF IsAbrupt(language) THEN language
@@ -21405,11 +21559,17 @@ DurationFormatMethod(s, m, df, args) ==
   LET method == IF m = "DurationFormat.format" THEN "format" ELSE "formatToParts"
       answer == IntlAnswer(f.s, "DurationFormat", config, "formatToParts", <<<<"duration", [i \in 1..10 |-> TIUnits(Val(f)[i])]>>>>)
   IN IF IsAbrupt(answer) THEN answer ELSE IntlResult(answer.s, method, Val(answer))
+\* The compare of a Collator of options config (CompareStrings, ECMA-402 §10.3.3.2) of two strings'
+\* units: the sign of the difference of their ranks in the host's order of the strings the program
+\* writes, which HostIntl gives where the host orders them consistently, as each pair's compare is.
+IntlCompare(s, config, x, y) ==
+  LET left == IntlAnswer(s, "Collator", config, "rank", <<x>>) IN IF IsAbrupt(left) THEN left ELSE
+  LET right == IntlAnswer(left.s, "Collator", config, "rank", <<y>>) IN IF IsAbrupt(right) THEN right
+  ELSE Ok(right.s, IntV(CASE Val(left).rank < Val(right).rank -> -1 [] Val(left).rank = Val(right).rank -> 0 [] OTHER -> 1))
 \* String.prototype.localeCompare (ECMA-402 §19.1.1): the compare of a new Intl.Collator.
 IntlLocaleCompare(s, x, y, locales, options) ==
-  LET c == IntlConstruct(s, "Collator", Intrinsic(s, "IntlCollator"), locales, options) IN IF IsAbrupt(c) THEN c ELSE
-  LET answer == IntlAnswer(c.s, "Collator", IntlConstructedConfig(c.s, Val(c), "Collator"), "compare", <<x, y>>) IN
-  IF IsAbrupt(answer) THEN answer ELSE IntlResult(answer.s, "compare", Val(answer))
+  LET c == IntlConstruct(s, "Collator", Intrinsic(s, "IntlCollator"), locales, options) IN IF IsAbrupt(c) THEN c
+  ELSE IntlCompare(c.s, IntlConstructedConfig(c.s, Val(c), "Collator"), x, y)
 \* TransformCase (ECMA-402 §19.1.2) of a string's units in the locales given: as JS.tla's case
 \* mapping in the host's default locale, where it isn't one that tailors case, and else what
 \* HostIntl answers.

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07863 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN ((Cardinality({x \in 1..3 : x > 1}) - (7 * 3)) :> (DOMAIN [x \in 1..2 |-> x]).a))
+Test == PrintT((DOMAIN ((Cardinality({x \in 1..3 : x > 1}) - (7 * 3)) :> ((DOMAIN [x \in 1..2 |-> x])).a)))
 ====
 
 (*--- recorded
@@ -20,5 +20,5 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_07863 failed.
     Attempted to select field "a" from a non-record value 1..2
-    line 14, col 73 to line 14, col 101 of module random_07863
+    line 14, col 74 to line 14, col 104 of module random_07863
 ---*)

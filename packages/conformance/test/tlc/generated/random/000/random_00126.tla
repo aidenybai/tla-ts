@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00126 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b196 \in (UNION {{b197 \in 1..3 : FALSE}, ([x \in 1..2 |-> x] @@ <<5, 6>>)} \cap {(-7), IF TRUE THEN 2147483647 ELSE -1}) |-> ((Len(<<1>>) + (b196 % b196)) % ((-1 \div b196) \div (7 * 7)))])
+Test == PrintT([b196 \in ((UNION {{b197 \in 1..3 : FALSE}, ([x \in 1..2 |-> x] @@ <<5, 6>>)}) \cap {(-7), IF TRUE THEN 2147483647 ELSE -1}) |-> ((Len(<<1>>) + (b196 % b196)) % ((-1 \div b196) \div (7 * 7)))])
 ====
 
 (*--- recorded

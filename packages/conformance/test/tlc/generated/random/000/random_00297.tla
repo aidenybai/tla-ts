@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00297 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((2 .. 2) = (1..3 \ SUBSET {1})) /\ (\E b494 \in {b495 \in 1..3 : TRUE} : (FALSE \/ TRUE))) /\ (((0 + 2147483647) % ([a |-> 1]).a) = ((2147483647 * 2147483647) \div (2147483647 + 1)))))
+Test == PrintT(((((2 .. 2) = (1..3 \ (SUBSET {1}))) /\ (\E b494 \in {b495 \in 1..3 : TRUE} : (FALSE \/ TRUE))) /\ (((0 + 2147483647) % ([a |-> 1]).a) = ((2147483647 * 2147483647) \div (2147483647 + 1)))))
 ====
 
 (*--- recorded

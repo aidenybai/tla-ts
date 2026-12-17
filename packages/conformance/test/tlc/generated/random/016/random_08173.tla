@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08173 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((0 - 2) \div Cardinality({x \in 1..3 : x > 1})) \in {(b12641 - b12641) : b12641 \in ([x \in 1..2 |-> x] \ {x \in 1..3 : x > 1})}) - IF ((7 \in {x \in 1..3 : x > 1}) <=> (FALSE <=> FALSE)) THEN CASE (-1 < -1) -> Len(<<3, 1, 2>>) [] OTHER -> (Nat \div -1) ELSE ((7 - 1) \div [b12642 \in SUBSET {1} |-> b12642])))
+Test == PrintT(((((0 - 2) \div Cardinality({x \in 1..3 : x > 1})) \in {(b12641 - b12641) : b12641 \in ([x \in 1..2 |-> x] \ {x \in 1..3 : x > 1})}) - IF ((7 \in {x \in 1..3 : x > 1}) <=> (FALSE <=> FALSE)) THEN CASE (-1 < -1) -> Len(<<3, 1, 2>>) [] OTHER -> (Nat \div -1) ELSE ((7 - 1) \div [b12642 \in (SUBSET {1}) |-> b12642])))
 ====
 
 (*--- recorded

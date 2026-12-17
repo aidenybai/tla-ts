@@ -1,14 +1,4 @@
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { fileSystem } from "../../file-system";
 import { basename, join } from "node:path";
 import { version } from "../../../package.json";
 import { TlaProofError } from "../../errors";
@@ -41,7 +31,6 @@ const STORED_PROVERS = [
 
 type StoredProver = (typeof STORED_PROVERS)[number];
 
-// A constant constructor's tag is the value itself.
 const PROVERS: Record<StoredProver, { field: number; tag: number; isConstant?: boolean }> = {
   zenon: { field: 1, tag: 1 },
   isabelle: { field: 2, tag: 0 },
@@ -61,6 +50,8 @@ const FAIL_METHOD = 5;
 const REASONS = ["false", "timeout"];
 
 const VERSION = `tla-ts ${version}`;
+
+const WRITER = `${VERSION} fp2`;
 
 const CHECKED_VERSIONS = new Map([
   [PROVERS.zenon.field, 3],
@@ -100,7 +91,7 @@ const readBucket = (entry: OcamlValue | undefined): [OcamlValue, OcamlValue][] =
     : [];
 
 export const loadFingerprints = (table: FingerprintTable, path: string, isSafe: boolean) => {
-  const bytes = readFileSync(path);
+  const bytes = fileSystem.readFileSync(path);
   const magic = readMarshaled(bytes, 0);
   const contents = readMarshaled(bytes, magic.next).value;
   if (magic.value !== MAGIC_NUMBER || !isBlock(contents) || contents.tag !== 0)
@@ -111,16 +102,16 @@ export const loadFingerprints = (table: FingerprintTable, path: string, isSafe: 
     return !isSafe || index === undefined || getField(getField(result, 0), index) === VERSION;
   };
   table.clear();
-  (buckets !== undefined && isBlock(buckets) ? buckets.fields : [])
-    .flatMap((bucket) => readBucket(bucket).toReversed())
-    .forEach((entry) => {
-      if (typeof entry[0] !== "string" || !isBlock(entry[1]))
-        throw new TlaProofError("corrupted fingerprint file");
-      table.set(
-        entry[0],
-        entry[1].fields.map((result, field) => (isTrusted(result, field) ? result : 0)),
-      );
-    });
+  for (const entry of (buckets !== undefined && isBlock(buckets) ? buckets.fields : []).flatMap(
+    (bucket) => readBucket(bucket).toReversed(),
+  )) {
+    if (typeof entry[0] !== "string" || !isBlock(entry[1]))
+      throw new TlaProofError("corrupted fingerprint file");
+    table.set(
+      entry[0],
+      entry[1].fields.map((result, field) => (isTrusted(result, field) ? result : 0)),
+    );
+  }
 };
 
 const decodeResult = (
@@ -136,6 +127,7 @@ const decodeResult = (
   const reason = getField(getField(outcome, 0), 0);
   return {
     kind: "stored",
+    isLegacy: getField(result, 2) !== WRITER,
     method: {
       prover,
       timeLimitMs: seconds * 1000,
@@ -148,7 +140,7 @@ const decodeResult = (
   };
 };
 
-// Fpfile.fp_writes counts the date's months from 0.
+// tlapm's Fpfile.fp_writes counts the date's months from 0.
 const encodeResult = (prover: StoredProver, attempt: ProofAttempt) => {
   const now = new Date();
   const method = attempt.method;
@@ -185,7 +177,7 @@ const encodeResult = (prover: StoredProver, attempt: ProofAttempt) => {
         now.getMinutes(),
         now.getSeconds(),
       ),
-      VERSION,
+      WRITER,
       VERSION,
       VERSION,
     ),
@@ -195,31 +187,31 @@ const encodeResult = (prover: StoredProver, attempt: ProofAttempt) => {
 const encodeTable = (table: FingerprintTable) => {
   const length = 2 ** Math.max(9, Math.ceil(Math.log2(table.size / 2)));
   const buckets: OcamlValue[] = Array.from({ length }, () => 0);
-  table.forEach((record, fingerprint) => {
+  for (const [fingerprint, record] of table) {
     const index = hashKey(fingerprint) & (length - 1);
     buckets[index] = createBlock(0, fingerprint, createBlock(0, ...record), buckets[index]);
-  });
+  }
   return createBlock(0, createBlock(0, table.size, createBlock(0, ...buckets), 0, 512));
 };
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
-export const saveHistory = (path: string, sources: string[]) => {
+export const saveHistory = (path: string, sources: Set<string>) => {
   const now = new Date();
   const history = `${path}.history`;
   const directory = join(
     history,
     `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}_${pad(now.getMinutes())}_${pad(now.getSeconds())}`,
   );
-  mkdirSync(directory, { recursive: true });
-  [path, ...sources]
-    .filter((file) => existsSync(file))
-    .forEach((file) => cpSync(file, join(directory, basename(file)), { preserveTimestamps: true }));
-  readdirSync(history)
+  fileSystem.mkdirSync(directory, { recursive: true });
+  for (const file of [path, ...sources].filter((innerFile) => fileSystem.existsSync(innerFile)))
+    fileSystem.cpSync(file, join(directory, basename(file)), { preserveTimestamps: true });
+  for (const old of fileSystem
+    .readdirSync(history)
     .map((name) => join(history, name))
-    .sort((left, right) => statSync(right).mtimeMs - statSync(left).mtimeMs)
-    .slice(HISTORY_SIZE)
-    .forEach((old) => rmSync(old, { recursive: true, force: true }));
+    .sort((left, right) => fileSystem.statSync(right).mtimeMs - fileSystem.statSync(left).mtimeMs)
+    .slice(HISTORY_SIZE))
+    fileSystem.rmSync(old, { recursive: true, force: true });
 };
 
 export const getKnownResults = (table: FingerprintTable) => {
@@ -242,21 +234,21 @@ export const getKnownResults = (table: FingerprintTable) => {
   );
   const save = (path: string) => {
     table.clear();
-    results.forEach((attempts, fingerprint) => {
+    for (const [fingerprint, attempts] of results) {
       const record = [...(storedRecords.get(attempts) ?? Array<OcamlValue>(RECORD_SIZE).fill(0))];
-      STORED_PROVERS.forEach((prover) => {
+      for (const prover of STORED_PROVERS) {
         const attempt = attempts.get(prover);
         if (attempt)
           record[PROVERS[prover].field] =
             storedResults.get(attempt) ?? encodeResult(prover, attempt);
-      });
+      }
       table.set(fingerprint, record);
-    });
-    writeFileSync(
+    }
+    fileSystem.writeFileSync(
       `${path}.tmp`,
       Buffer.concat([writeMarshaled(MAGIC_NUMBER), writeMarshaled(encodeTable(table))]),
     );
-    renameSync(`${path}.tmp`, path);
+    fileSystem.renameSync(`${path}.tmp`, path);
   };
   return { results, save };
 };

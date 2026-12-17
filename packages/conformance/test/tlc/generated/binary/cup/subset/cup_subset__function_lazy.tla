@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cup_subset__function_lazy ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \cup ([x \in Nat |-> x]))
+Test == PrintT(((SUBSET {1, 2})) \cup ([x \in Nat |-> x]))
 ====
 
 (*--- recorded
@@ -25,6 +25,6 @@ all:
     Attempted to enumerate S \cup T when S:
     {{}, {1}, {2}, {1, 2}}
     and T:
-    [x \in Nat |-> <expression line 14, col 53 to line 14, col 53 of module cup_subset__function_lazy>]
+    [x \in Nat |-> <expression line 14, col 55 to line 14, col 55 of module cup_subset__function_lazy>]
     are not both enumerable
 ---*)

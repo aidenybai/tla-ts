@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE equals_set_ints__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({2, 1}) = (UNION {{1}, {2}}))
+Test == PrintT(({2, 1}) = ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| TRUE"
+  transcript: '| TRUE'
 ---*)

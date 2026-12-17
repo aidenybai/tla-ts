@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05788 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(((1..3 \cap {x \in 1..3 : x > 1}) = UNION {SUBSET {1}, {}}) \/ ((3 + 1) = SubSeq(<<>>, 2, 0))) EXCEPT !.a = Len([({2, 1, 3} \ {}) EXCEPT ![1] = (1..3 = 1)])])
+Test == PrintT([(((1..3 \cap {x \in 1..3 : x > 1}) = (UNION {(SUBSET {1}), {}})) \/ ((3 + 1) = SubSeq(<<>>, 2, 0))) EXCEPT !.a = Len([({2, 1, 3} \ {}) EXCEPT ![1] = (1..3 = 1)])])
 ====
 
 (*--- recorded

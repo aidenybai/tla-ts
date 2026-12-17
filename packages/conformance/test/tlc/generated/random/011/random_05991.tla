@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05991 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Append(SubSeq(<<1>>, 3, TRUE), CASE FALSE -> 2147483647 [] OTHER -> 2) = [b9233 \in UNION {{2, 1, 3}, {}} |-> (b9233 :> 0)]) \/ (UNION {{b9234 \in 2..1 : TRUE}, DOMAIN [x \in Nat |-> x + 1]} = [[[a |-> 1] EXCEPT !.a = @ + 7] EXCEPT !.a = @ + ({1} = Nat)])))
+Test == PrintT(((Append(SubSeq(<<1>>, 3, TRUE), CASE FALSE -> 2147483647 [] OTHER -> 2) = [b9233 \in (UNION {{2, 1, 3}, {}}) |-> (b9233 :> 0)]) \/ ((UNION {{b9234 \in 2..1 : TRUE}, (DOMAIN [x \in Nat |-> x + 1])}) = [[[a |-> 1] EXCEPT !.a = @ + 7] EXCEPT !.a = @ + ({1} = Nat)])))
 ====
 
 (*--- recorded

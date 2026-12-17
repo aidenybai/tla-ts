@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01410 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(((CHOOSE b2242 \in SUBSET {1} : TRUE) % Head(<<1, 2>>)) = Cardinality(DOMAIN <<5, 6>>)) : b2241 \in UNION {((2 \div 0) .. (-7)), {LET b2244 == 1 IN -1 : b2243 \in (2 .. 3)}}})
+Test == PrintT({(((CHOOSE b2242 \in (SUBSET {1}) : TRUE) % Head(<<1, 2>>)) = Cardinality((DOMAIN <<5, 6>>))) : b2241 \in (UNION {((2 \div 0) .. (-7)), {LET b2244 == 1 IN -1 : b2243 \in (2 .. 3)}})})
 ====
 
 (*--- recorded

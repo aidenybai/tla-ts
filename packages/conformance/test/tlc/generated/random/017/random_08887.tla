@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08887 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b13768 \in {b13769 \in DOMAIN (CHOOSE f \in [{1, 2} \cap {2} -> {1}] : TRUE) : ((TRUE => FALSE) \/ (TRUE => TRUE))} |-> Head(SubSeq(<<7, b13768>>, (-2147483647), Cardinality({1, 2})))])
+Test == PrintT([b13768 \in {b13769 \in (DOMAIN (CHOOSE f \in [{1, 2} \cap {2} -> {1}] : TRUE)) : ((TRUE => FALSE) \/ (TRUE => TRUE))} |-> Head(SubSeq(<<7, b13768>>, (-2147483647), Cardinality({1, 2})))])
 ====
 
 (*--- recorded

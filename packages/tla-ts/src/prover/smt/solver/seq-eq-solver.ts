@@ -22,7 +22,7 @@ import { Rational } from "./rational";
 import { isEmptySeq, mkConcatOf, mkSeqApp } from "./seq-decl-plugin";
 import type { SeqAxioms } from "./seq-axioms";
 
-export interface SeqLength {
+interface SeqLength {
   isKnown: boolean;
   value: Rational;
 }
@@ -34,7 +34,7 @@ interface SeqEqSolverHost {
   getLength(expr: number): SeqLength;
 }
 
-export interface BinaryEq {
+interface BinaryEq {
   x: number;
   xs: number[];
   ys: number[];
@@ -49,7 +49,7 @@ interface TernaryEq {
   y2: number;
 }
 
-export interface QuatEq {
+interface QuatEq {
   x1: number;
   xs: number[];
   x2: number;

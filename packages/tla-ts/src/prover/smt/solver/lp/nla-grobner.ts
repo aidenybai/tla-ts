@@ -23,7 +23,8 @@ import { type Nex, getDegree } from "./nex";
 import { NexCreator } from "./nex-creator";
 import { Impq } from "./numeric-pair";
 import type { RowCell } from "./static-matrix";
-import { NLA_PARAMS, type NlaCore } from "./nla-core";
+import type { NlaCore } from "./nla-core";
+import { NLA_PARAMS } from "./nla-params";
 import { type Ineq, LemmaBuilder, mkIneq } from "./nla-types";
 import { evaluatePdd, type Pdd, PddManager } from "./pdd";
 import { getPddInterval } from "./pdd-interval";
@@ -62,7 +63,7 @@ const divides = (divisor: Rational, value: Rational) =>
 
 const getPerfectSquareRoot = (coeff: Rational, vars: number[]) => {
   if (vars.length % 2 === 1) return undefined;
-  const root = coeff.root(2);
+  const root = coeff.getSquareRoot();
   if (root === undefined) return undefined;
   for (let index = 0; index < vars.length;) {
     const start = index;

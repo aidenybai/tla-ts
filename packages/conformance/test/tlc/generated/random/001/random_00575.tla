@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00575 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Len(SelectSeq(SelectSeq({1}, LAMBDA e : e > 0), LAMBDA e : e > 0)) \in UNION {{b973 \in ({2, 1, 3} \cup {2, 1, 3}) : (TRUE \/ FALSE)}, (UNION {{1, 2}, 2..1} \cup (3 .. -1))}))
+Test == PrintT((Len(SelectSeq(SelectSeq({1}, LAMBDA e : e > 0), LAMBDA e : e > 0)) \in (UNION {{b973 \in ({2, 1, 3} \cup {2, 1, 3}) : (TRUE \/ FALSE)}, ((UNION {{1, 2}, 2..1}) \cup (3 .. -1))})))
 ====
 
 (*--- recorded

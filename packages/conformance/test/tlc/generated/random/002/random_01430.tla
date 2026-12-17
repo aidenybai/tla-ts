@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01430 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [b2286 \in ((1 + -1) .. LET b2287 == 2 IN 3) |-> Head(Tail(<<1>>))])
+Test == PrintT((DOMAIN [b2286 \in ((1 + -1) .. LET b2287 == 2 IN 3) |-> Head(Tail(<<1>>))]))
 ====
 
 (*--- recorded

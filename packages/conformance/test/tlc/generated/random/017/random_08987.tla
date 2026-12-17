@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08987 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({LET b13953 == CASE (\A b13954 \in 2..1 : TRUE) -> (b13952 \div 2) [] OTHER -> ([a |-> 1, b |-> TRUE]).a IN Head(SubSeq(<<1>>, Nat, 7)) : b13952 \in DOMAIN [[b13955 \in SUBSET {1} |-> 0] EXCEPT ![LET b13956 == FALSE IN b13956] = CASE TRUE -> 7 [] OTHER -> 7]})
+Test == PrintT({LET b13953 == CASE (\A b13954 \in 2..1 : TRUE) -> (b13952 \div 2) [] OTHER -> ([a |-> 1, b |-> TRUE]).a IN Head(SubSeq(<<1>>, Nat, 7)) : b13952 \in (DOMAIN [[b13955 \in (SUBSET {1}) |-> 0] EXCEPT ![LET b13956 == FALSE IN b13956] = CASE TRUE -> 7 [] OTHER -> 7])})
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01253 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([SubSeq(SortSeq(Append(<<3, 1, 2>>, 2147483647), LAMBDA p, q : p < q), Cardinality(DOMAIN <<3, 1, 2>>), (Cardinality(TRUE) \div (TRUE <=> FALSE))) EXCEPT ![1] = ((DOMAIN (1 :> 2) \cap {b2004 \in {1, 2} : TRUE}) + ((1..3 \ {x \in 1..3 : x > 1}) - ([a |-> 1]).a))])
+Test == PrintT([SubSeq(SortSeq(Append(<<3, 1, 2>>, 2147483647), LAMBDA p, q : p < q), Cardinality((DOMAIN <<3, 1, 2>>)), (Cardinality(TRUE) \div (TRUE <=> FALSE))) EXCEPT ![1] = (((DOMAIN (1 :> 2)) \cap {b2004 \in {1, 2} : TRUE}) + ((1..3 \ {x \in 1..3 : x > 1}) - ([a |-> 1]).a))])
 ====
 
 (*--- recorded

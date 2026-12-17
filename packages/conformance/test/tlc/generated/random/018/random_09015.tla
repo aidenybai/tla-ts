@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09015 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b14004 \in UNION {IF FALSE THEN 3 ELSE -1, DOMAIN [x \in 1..2 |-> x]} : ((TRUE /\ FALSE) /\ (\A b14005 \in {x \in 1..3 : x > 1} : TRUE))) :> (IF (TRUE => FALSE) THEN (7 \div 2) ELSE LET b14006 == 3 IN 1 + ((-1 * 1) \div (CHOOSE f \in [{} -> {}] : TRUE)))))
+Test == PrintT(((CHOOSE b14004 \in (UNION {IF FALSE THEN 3 ELSE -1, (DOMAIN [x \in 1..2 |-> x])}) : ((TRUE /\ FALSE) /\ (\A b14005 \in {x \in 1..3 : x > 1} : TRUE))) :> (IF (TRUE => FALSE) THEN (7 \div 2) ELSE LET b14006 == 3 IN 1 + ((-1 * 1) \div (CHOOSE f \in [{} -> {}] : TRUE)))))
 ====
 
 (*--- recorded

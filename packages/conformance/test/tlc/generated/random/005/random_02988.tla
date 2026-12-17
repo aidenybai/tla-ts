@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02988 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[(-1 \in {2, 1, 3}) EXCEPT !.a = @ + (2147483647 \div 0)] EXCEPT !.a = @ + ((7 :> [a |-> 1]))[Head(<<1>>)]] EXCEPT !.a = @ + (CHOOSE b4745 \in ((2147483647 % 7) \cup DOMAIN <<5, 6>>) : (DOMAIN [x \in 1..2 |-> x] = (1..3 \cup 2..1)))])
+Test == PrintT([[[(-1 \in {2, 1, 3}) EXCEPT !.a = @ + (2147483647 \div 0)] EXCEPT !.a = @ + ((7 :> [a |-> 1]))[Head(<<1>>)]] EXCEPT !.a = @ + (CHOOSE b4745 \in ((2147483647 % 7) \cup (DOMAIN <<5, 6>>)) : ((DOMAIN [x \in 1..2 |-> x]) = (1..3 \cup 2..1)))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cap_tuple_mixed__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((<<1, "a", {TRUE}>>) \cap (SUBSET {1, 2}))
+Test == PrintT((<<1, "a", {TRUE}>>) \cap ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

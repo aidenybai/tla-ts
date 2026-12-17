@@ -20,6 +20,7 @@ import {
 } from "./recfun-decl-plugin";
 import { FC_CONTINUE, FC_DONE, Theory } from "./theory";
 import { VarSubst } from "./var-subst";
+import { getPresent } from "../../../get-present";
 
 export class TheoryRecfun extends Theory {
   readonly name = "recfun";
@@ -92,7 +93,7 @@ export class TheoryRecfun extends Theory {
           const item = this.propagationQueue[this.qhead];
           const expr = item.exprs[0];
           if (item.kind === ITEM_GUARD)
-            this.activateGuard(expr, this.guard2pending.get(expr) as number[]);
+            this.activateGuard(expr, getPresent(this.guard2pending.get(expr)));
           else if (item.kind === ITEM_CORE) this.blockCore(item.exprs);
           else if (item.kind === ITEM_CASE) this.assertCaseAxioms(expr);
           else this.assertBodyAxiom(expr);
@@ -111,7 +112,6 @@ export class TheoryRecfun extends Theory {
     });
   }
 
-  // The clause depth_limit => ~guard: the guard is below the current cutoff.
   private disableGuard(guard: number, guards: number[]) {
     if (!this.guard2pending.has(guard)) {
       this.disabledGuards.push(this.keep(guard));
@@ -137,7 +137,6 @@ export class TheoryRecfun extends Theory {
     if (isTrue && this.isCasePred(expr)) this.push(ITEM_BODY, [expr]);
   }
 
-  // Substitutes args for the variables of expr and simplifies.
   private applyArgs(depth: number, args: number[], expr: number) {
     const manager = this.manager;
     const subst = new VarSubst(manager, true);
@@ -150,7 +149,6 @@ export class TheoryRecfun extends Theory {
     return result;
   }
 
-  // Lambdas are quantifiers, but first-class array terms for the solver.
   private hasRealQuantifiers(expr: number) {
     const manager = this.manager;
     return (
@@ -180,19 +178,16 @@ export class TheoryRecfun extends Theory {
     this.context.mkThAxiom(core.map((expr) => negate(this.mkLiteralOf(expr))));
   }
 
-  // A function with one case gets the unit clause f(args) = rhs[args].
   private assertMacroAxiom(lhs: number) {
     const manager = this.manager;
-    const def = manager.recFunDefs.get(manager.decls[lhs])!;
+    const def = getPresent(manager.recFunDefs.get(manager.decls[lhs]));
     const rhs = this.applyArgs(this.getDepth(lhs), manager.getArgs(lhs), def.rhs);
     this.context.mkThAxiom([this.mkEqLit(lhs, rhs)]);
   }
 
-  // The clauses pred(args) <=> and(guards) for each case, and the clause that one case holds. A case
-  // without defined functions in its body gets its body axiom at once.
   private assertCaseAxioms(lhs: number) {
     const manager = this.manager;
-    const def = manager.recFunDefs.get(manager.decls[lhs])!;
+    const def = getPresent(manager.recFunDefs.get(manager.decls[lhs]));
     if (def.cases.length === 1) {
       this.assertMacroAxiom(lhs);
       return;
@@ -226,10 +221,9 @@ export class TheoryRecfun extends Theory {
     this.context.mkThAxiom(literals);
   }
 
-  // The axiom guards[args] => f(args) = rhs[args] of the case of pred.
   private assertBodyAxiom(pred: number) {
     const manager = this.manager;
-    const recFunCase = manager.recFunCases.get(manager.decls[pred])!;
+    const recFunCase = getPresent(manager.recFunCases.get(manager.decls[pred]));
     const args = manager.getArgs(pred);
     const depth = this.getDepth(pred);
     const lhs = manager.mkApp(recFunCase.def.decl, args, manager.sorts[recFunCase.rhs]);
@@ -259,8 +253,6 @@ export class TheoryRecfun extends Theory {
     for (const guard of this.disabledGuards) assumptions.push(this.keep(manager.mkNot(guard)));
   }
 
-  // Whether the core has the depth limit or a disabled guard, which the next round enables: the
-  // one of least depth, picked at random among those of equal depth.
   shouldResearch(unsatCore: readonly number[]) {
     const manager = this.manager;
     let isFound = false;
@@ -291,7 +283,6 @@ export class TheoryRecfun extends Theory {
     return true;
   }
 
-  // An argument of a defined function or case predicate is a beta redex of its expansion.
   isBetaRedex(parent: Enode) {
     return this.isDefined(parent.owner) || this.isCasePred(parent.owner);
   }

@@ -1,6 +1,6 @@
 {
-  "name": "tla-ts",
-  "version": "0.0.10",
+  "name": "tla",
+  "version": "0.0.21",
   "description": "A TLA+ interpreter and model checker in TypeScript, 2× faster than TLC",
   "keywords": [
     "formal verification",
@@ -10,7 +10,7 @@
     "tlaplus",
     "tlc"
   ],
-  "homepage": "https://github.com/aidenybai/tla-ts#readme",
+  "homepage": "https://tla-ts.com",
   "bugs": {
     "url": "https://github.com/aidenybai/tla-ts/issues"
   },
@@ -24,7 +24,7 @@
     "url": "git+https://github.com/aidenybai/tla-ts.git"
   },
   "bin": {
-    "tla-ts": "./dist/cli.js"
+    "tla": "./dist/cli.js"
   },
   "files": [
     "dist",
@@ -56,7 +56,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "NODE_ENV=production vp pack && bun scripts/dist-graph.ts",
+    "build": "NODE_ENV=production vp pack && bun scripts/dist-runtime.ts",
     "dev": "NODE_ENV=development vp pack --watch",
     "prepack": "cp ../../README.md ../../LICENSE .",
     "prepublishOnly": "nr build",
@@ -83,17 +83,20 @@
     "conformance:tlapm": "bun scripts/run.ts tlapm-conformance",
     "conformance:zenon": "bun scripts/run.ts zenon-conformance",
     "publint": "publint",
+    "self-check": "pnpm build && bun scripts/run.ts self-check",
     "test": "vp test",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@typescript/typescript6": "6.0.2",
-    "fflate": "^0.8.3"
+    "@typescript/typescript6": "6.0.2"
   },
   "devDependencies": {
+    "@anomaly/tear": "0.3.1",
     "@types/node": "^22",
+    "@types/react": "19.3.3",
     "publint": "^0.3.0",
     "react": "19.3.1",
+    "react-dom": "19.3.1",
     "react-reconciler": "0.33.0",
     "typescript": "^7.0.2",
     "vite-plus": "1.4.0"

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05561 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE r \in [a : {0} \cup {1}] : TRUE) = [a |-> Cardinality((Nat \cap SUBSET {1})), b |-> ((CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) = (CHOOSE b8611 \in 1..3 : TRUE))]))
+Test == PrintT(((CHOOSE r \in [a : {0} \cup {1}] : TRUE) = [a |-> Cardinality((Nat \cap (SUBSET {1}))), b |-> ((CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) = (CHOOSE b8611 \in 1..3 : TRUE))]))
 ====
 
 (*--- recorded

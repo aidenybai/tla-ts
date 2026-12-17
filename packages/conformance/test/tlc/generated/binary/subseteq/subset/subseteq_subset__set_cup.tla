@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subseteq_subset__set_cup ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \subseteq ({1} \cup {2}))
+Test == PrintT(((SUBSET {1, 2})) \subseteq ({1} \cup {2}))
 ====
 
 (*--- recorded

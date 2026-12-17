@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04170 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {UNION {{b6560 \in {1, 2} : TRUE}, Head(<<>>)}, {b6561 \in (1 .. -1) : (FALSE /\ FALSE)}} \cap (LET b6562 == (7 * 2147483647) IN Len(<<1, 2>>) \cap ((<<5, 6>>)[1] .. [a |-> 7, b |-> FALSE]))))
+Test == PrintT(((UNION {(UNION {{b6560 \in {1, 2} : TRUE}, Head(<<>>)}), {b6561 \in (1 .. -1) : (FALSE /\ FALSE)}}) \cap (LET b6562 == (7 * 2147483647) IN Len(<<1, 2>>) \cap ((<<5, 6>>)[1] .. [a |-> 7, b |-> FALSE]))))
 ====
 
 (*--- recorded

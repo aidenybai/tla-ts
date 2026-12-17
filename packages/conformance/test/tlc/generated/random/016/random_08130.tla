@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08130 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((\E b12561 \in (([a |-> 1] .. 3) \ ({2, 1, 3} \ {})) : (({} \cup {}) = DOMAIN <<5, 6>>)) => ((-(-2147483647)) \in {(0 * TRUE), IF TRUE THEN 2147483647 ELSE 3})))
+Test == PrintT(((\E b12561 \in (([a |-> 1] .. 3) \ ({2, 1, 3} \ {})) : (({} \cup {}) = (DOMAIN <<5, 6>>))) => ((-(-2147483647)) \in {(0 * TRUE), IF TRUE THEN 2147483647 ELSE 3})))
 ====
 
 (*--- recorded

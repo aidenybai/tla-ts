@@ -1,13 +1,29 @@
 declare module "virtual:site-data" {
+  export const bugsHead: Pick<import("@/lib/site-data").Chapter, "title" | "summary">;
+  export const featuredBugs: import("@/lib/site-data").BugListing[];
+  export const npmBugCount: number;
   export const examples: import("@/lib/site-data").CompiledExample[];
   export const benchmarks: import("@/lib/site-data").Benchmark[];
   export const prompt: string;
   export const install: import("@/lib/site-data").Source;
   export const reference: import("@/lib/site-data").ContentSection[];
+  export const snippets: Record<string, import("@/lib/site-data").Source>;
+}
+
+declare module "virtual:docs" {
+  export const chapters: Record<string, import("@/lib/site-data").Chapter>;
+}
+
+declare module "virtual:bugs" {
+  export const npmBugs: import("@/lib/site-data").BugListing[];
+}
+
+declare module "virtual:initial-compilation" {
+  const compilation: import("@/lib/compilation").Precompiled;
+  export default compilation;
 }
 
 declare module "virtual:compilations" {
-  export const initial: import("@/lib/compilation").Precompiled;
   export const compilations: Record<string, () => Promise<import("@/lib/compilation").Precompiled>>;
 }
 

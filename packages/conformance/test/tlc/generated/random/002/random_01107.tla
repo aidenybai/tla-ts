@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01107 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((LET b1769 == 0 IN 2 .. (3 - 7)) \subseteq DOMAIN ([x \in Nat |-> x + 1] @@ <<5, 6>>)) /\ ((\E b1770 \in ({x \in 1..3 : x > 1} \cap {1, 2}) : (TRUE /\ FALSE)) <=> ({1 : b1771 \in 2..1} \subseteq ({} \ {})))))
+Test == PrintT((((LET b1769 == 0 IN 2 .. (3 - 7)) \subseteq (DOMAIN ([x \in Nat |-> x + 1] @@ <<5, 6>>))) /\ ((\E b1770 \in ({x \in 1..3 : x > 1} \cap {1, 2}) : (TRUE /\ FALSE)) <=> ({1 : b1771 \in 2..1} \subseteq ({} \ {})))))
 ====
 
 (*--- recorded

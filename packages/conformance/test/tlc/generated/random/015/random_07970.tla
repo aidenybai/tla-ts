@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07970 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SelectSeq(Tail(({1 : b12306 \in {2, 1, 3}} \cap DOMAIN [x \in 1..2 |-> x])), LAMBDA e : e > 0))
+Test == PrintT(SelectSeq(Tail(({1 : b12306 \in {2, 1, 3}} \cap (DOMAIN [x \in 1..2 |-> x]))), LAMBDA e : e > 0))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE merge_string_set__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((STRING) @@ (UNION {{1}, {2}}))
+Test == PrintT((STRING) @@ ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

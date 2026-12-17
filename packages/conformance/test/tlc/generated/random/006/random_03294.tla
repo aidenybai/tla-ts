@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03294 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE r \in [a : {2, 1, 3}] : TRUE) EXCEPT !.a = (IF ({2, 1, 3} = Nat) THEN (CHOOSE b5236 \in SUBSET {1} : TRUE) ELSE CASE FALSE -> 1 [] OTHER -> 0 % LET b5237 == Cardinality(SUBSET {1}) IN (b5237 % 1))])
+Test == PrintT([(CHOOSE r \in [a : {2, 1, 3}] : TRUE) EXCEPT !.a = (IF ({2, 1, 3} = Nat) THEN (CHOOSE b5236 \in (SUBSET {1}) : TRUE) ELSE CASE FALSE -> 1 [] OTHER -> 0 % LET b5237 == Cardinality((SUBSET {1})) IN (b5237 % 1))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06375 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b9799 \in {Cardinality(Nat) : b9800 \in (2..1 \cup 1..3)} : (~UNION {[x \in 1..2 |-> x], 1..3})) \div (Tail((2147483647 .. 0)) \o (Tail(FALSE) \o [<<1, 2>> EXCEPT ![1] = 3]))))
+Test == PrintT(((CHOOSE b9799 \in {Cardinality(Nat) : b9800 \in (2..1 \cup 1..3)} : (~(UNION {[x \in 1..2 |-> x], 1..3}))) \div (Tail((2147483647 .. 0)) \o (Tail(FALSE) \o [<<1, 2>> EXCEPT ![1] = 3]))))
 ====
 
 (*--- recorded

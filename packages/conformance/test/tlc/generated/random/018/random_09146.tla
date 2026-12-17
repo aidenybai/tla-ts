@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09146 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(SortSeq(Append(<<-1, [a |-> 1]>>, (2147483647 * 1)), LAMBDA p, q : p < q), (CHOOSE b14208 \in ({b14209 : b14209 \in 2..1} \ (Nat \ SUBSET {1})) : (([x \in 1..2 |-> x])[2147483647] < (b14208 % b14208))), IF ((TRUE /\ TRUE) <=> (TRUE \/ FALSE)) THEN (CHOOSE b14210 \in {2147483647, 2} : (~[a |-> 1, b |-> TRUE])) ELSE CASE (<<1, 2>> = 1) -> Head(<<>>) [] OTHER -> ([a |-> 1, b |-> TRUE]).a))
+Test == PrintT(SubSeq(SortSeq(Append(<<-1, [a |-> 1]>>, (2147483647 * 1)), LAMBDA p, q : p < q), (CHOOSE b14208 \in ({b14209 : b14209 \in 2..1} \ (Nat \ (SUBSET {1}))) : (([x \in 1..2 |-> x])[2147483647] < (b14208 % b14208))), IF ((TRUE /\ TRUE) <=> (TRUE \/ FALSE)) THEN (CHOOSE b14210 \in {2147483647, 2} : (~[a |-> 1, b |-> TRUE])) ELSE CASE (<<1, 2>> = 1) -> Head(<<>>) [] OTHER -> ([a |-> 1, b |-> TRUE]).a))
 ====
 
 (*--- recorded

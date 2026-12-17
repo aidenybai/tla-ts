@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01003 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([[a |-> 2147483647, b |-> FALSE] EXCEPT !.a = (<<3, 1, 2>>)[-1]]).a * ((\A b1612 \in DOMAIN (1 :> 2) : <<-1, b1612>>) /\ (({1} \subseteq 2..1) /\ (TRUE => TRUE)))))
+Test == PrintT((([[a |-> 2147483647, b |-> FALSE] EXCEPT !.a = (<<3, 1, 2>>)[-1]]).a * ((\A b1612 \in (DOMAIN (1 :> 2)) : <<-1, b1612>>) /\ (({1} \subseteq 2..1) /\ (TRUE => TRUE)))))
 ====
 
 (*--- recorded

@@ -24,6 +24,7 @@ import { finalizeFpaModel, mkFpaConversion, mkFpValue, mkFpZero, mkRmValue } fro
 import { type Enode, NULL_THEORY_VAR, type ThEq } from "./egraph";
 import type { EufSolver } from "./euf-solver";
 import { addDependency, type Dependencies, ThSolver } from "./th-solver";
+import { getPresent } from "../../../../get-present";
 
 const BV_RM_TO_ZERO = 4;
 
@@ -250,7 +251,7 @@ export class FpaSolver extends ThSolver {
 
   override asserted(lit: number) {
     const outer = this.manager.beginTemporaries();
-    const converted = this.mkLiteral(this.convert(this.boolVar2expr(lit >> 1) as number));
+    const converted = this.mkLiteral(this.convert(getPresent(this.boolVar2expr(lit >> 1))));
     const conds = this.mkSideConditions();
     conds.push(converted);
     if ((lit & 1) === 1) for (const cond of conds) this.addClause([lit, cond]);
@@ -269,7 +270,7 @@ export class FpaSolver extends ThSolver {
     const manager = this.manager;
     const expr = node.owner;
     const sort = manager.sorts[expr];
-    const getValue = (arg: Enode) => values[arg.root.owner] as number;
+    const getValue = (arg: Enode) => getPresent(values[arg.root.owner]);
     const getWrappedValue = () => {
       const wrapped = this.getWrappedNode(expr);
       return wrapped === undefined ? undefined : getValue(wrapped);

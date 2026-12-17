@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04158 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(LET b6545 == ((CASE FALSE -> 1 [] OTHER -> 0 - ([a |-> 1, b |-> TRUE]).a) \div Cardinality(DOMAIN [x \in 1..2 |-> x])) IN (CHOOSE b6546 \in (((1 :> 2))[0] .. (0 - 2)) : ((SUBSET {1} \cup {1, 2}) \subseteq (<<3, 1, 2>> \cap {1}))))
+Test == PrintT(LET b6545 == ((CASE FALSE -> 1 [] OTHER -> 0 - ([a |-> 1, b |-> TRUE]).a) \div Cardinality((DOMAIN [x \in 1..2 |-> x]))) IN (CHOOSE b6546 \in (((1 :> 2))[0] .. (0 - 2)) : (((SUBSET {1}) \cup {1, 2}) \subseteq (<<3, 1, 2>> \cap {1}))))
 ====
 
 (*--- recorded

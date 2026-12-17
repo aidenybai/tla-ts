@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09371 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((DOMAIN [x \in Nat |-> x + 1] \cup ({2, 1, 3} \cup SUBSET {1})) \ Tail(Append(<<>>, 1))) \cup {(CASE FALSE -> 2 [] OTHER -> 7 + {2147483647, 7}), ((7 - 0) - (-0))}))
+Test == PrintT(((((DOMAIN [x \in Nat |-> x + 1]) \cup ({2, 1, 3} \cup (SUBSET {1}))) \ Tail(Append(<<>>, 1))) \cup {(CASE FALSE -> 2 [] OTHER -> 7 + {2147483647, 7}), ((7 - 0) - (-0))}))
 ====
 
 (*--- recorded

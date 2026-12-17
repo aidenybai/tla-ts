@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00568 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b962 \in UNION {{b963 \in {} : FALSE}, {b964 \in {2, 1, 3} : FALSE}} : (CHOOSE r \in [a : {2, 1, 3}] : TRUE)} \cap (([a |-> 1, b |-> FALSE] \cap DOMAIN <<5, 6>>) \cup {(b965 % [a |-> 1]) : b965 \in (1 .. 2147483647)})))
+Test == PrintT(({b962 \in (UNION {{b963 \in {} : FALSE}, {b964 \in {2, 1, 3} : FALSE}}) : (CHOOSE r \in [a : {2, 1, 3}] : TRUE)} \cap (([a |-> 1, b |-> FALSE] \cap (DOMAIN <<5, 6>>)) \cup {(b965 % [a |-> 1]) : b965 \in (1 .. 2147483647)})))
 ====
 
 (*--- recorded

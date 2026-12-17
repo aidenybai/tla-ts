@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00201 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {DOMAIN (CHOOSE f \in [{1} -> {2, 1, 3}] : TRUE), (DOMAIN [[a |-> 1] EXCEPT !.a = 0] \cap (({1, 2} \cup {2, 1, 3}) \cup (0 % 2147483647)))})
+Test == PrintT((UNION {(DOMAIN (CHOOSE f \in [{1} -> {2, 1, 3}] : TRUE)), ((DOMAIN [[a |-> 1] EXCEPT !.a = 0]) \cap (({1, 2} \cup {2, 1, 3}) \cup (0 % 2147483647)))}))
 ====
 
 (*--- recorded

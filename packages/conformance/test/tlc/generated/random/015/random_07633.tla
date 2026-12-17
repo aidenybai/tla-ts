@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07633 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF (\E b11739 \in (~(\A b11740 \in 1..3 : FALSE)) : (~({x \in 1..3 : x > 1} = b11739))) THEN CASE (({1} \ Nat) = {b11741 \in Nat : FALSE}) -> Len(Tail(<<>>)) [] OTHER -> ((0 + FALSE) + ([a |-> 1] + 7)) ELSE (CHOOSE b11742 \in UNION {({2, 1, 3} \cap {}), (SUBSET {1} \ [a |-> 1])} : (\E b11743 \in {0 : b11744 \in SUBSET {1}} : (b11743 /\ (1 :> 2)))))
+Test == PrintT(IF (\E b11739 \in (~(\A b11740 \in 1..3 : FALSE)) : (~({x \in 1..3 : x > 1} = b11739))) THEN CASE (({1} \ Nat) = {b11741 \in Nat : FALSE}) -> Len(Tail(<<>>)) [] OTHER -> ((0 + FALSE) + ([a |-> 1] + 7)) ELSE (CHOOSE b11742 \in (UNION {({2, 1, 3} \cap {}), ((SUBSET {1}) \ [a |-> 1])}) : (\E b11743 \in {0 : b11744 \in (SUBSET {1})} : (b11743 /\ (1 :> 2)))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08270 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE b12804 \in {b12805 \in {} : TRUE} : (FALSE /\ FALSE)) - Cardinality({1 : b12806 \in SUBSET {1}})) :> ((\E b12807 \in {3, 0} : (1 = -1)) - (-Cardinality(7)))))
+Test == PrintT((((CHOOSE b12804 \in {b12805 \in {} : TRUE} : (FALSE /\ FALSE)) - Cardinality({1 : b12806 \in (SUBSET {1})})) :> ((\E b12807 \in {3, 0} : (1 = -1)) - (-Cardinality(7)))))
 ====
 
 (*--- recorded

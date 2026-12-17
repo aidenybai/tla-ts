@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07106 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({Cardinality((Head(<<>>) .. Len(<<>>))), (((2147483647 % 3) \div (-7)) * (CHOOSE b10909 \in {b10910 : b10910 \in SUBSET {1}} : (\A b10911 \in {1} : FALSE)))})
+Test == PrintT({Cardinality((Head(<<>>) .. Len(<<>>))), (((2147483647 % 3) \div (-7)) * (CHOOSE b10909 \in {b10910 : b10910 \in (SUBSET {1})} : (\A b10911 \in {1} : FALSE)))})
 ====
 
 (*--- recorded

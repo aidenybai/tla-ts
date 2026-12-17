@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04085 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CASE (1 \in SUBSET {1}) -> CASE FALSE -> 7 [] OTHER -> 3 [] OTHER -> (2 - 1) + CASE (\A b6421 \in {x \in 1..3 : x > 1} : TRUE) -> Cardinality({1, 2}) [] OTHER -> (<<>> = (1 :> 2))) + (Head([<<1>> EXCEPT ![1] = 2147483647]) - IF (\E b6422 \in 2..1 : FALSE) THEN Cardinality(1) ELSE Len(<<1>>))))
+Test == PrintT(((CASE (1 \in (SUBSET {1})) -> CASE FALSE -> 7 [] OTHER -> 3 [] OTHER -> (2 - 1) + CASE (\A b6421 \in {x \in 1..3 : x > 1} : TRUE) -> Cardinality({1, 2}) [] OTHER -> (<<>> = (1 :> 2))) + (Head([<<1>> EXCEPT ![1] = 2147483647]) - IF (\E b6422 \in 2..1 : FALSE) THEN Cardinality(1) ELSE Len(<<1>>))))
 ====
 
 (*--- recorded

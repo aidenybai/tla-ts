@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01753 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b2784 \in (({1} \cup SUBSET {1}) \cap {b2785 : b2785 \in 2..1}) : (({2, 1, 3} \cup {1, 2}) \subseteq ((1 :> 2) @@ [x \in 1..2 |-> x]))} \cap ((([x \in Nat |-> x + 1] \ {1}) \ (0 .. 0)) \cap (((1 :> 2))[2] .. (2 - 1)))))
+Test == PrintT(({b2784 \in (({1} \cup (SUBSET {1})) \cap {b2785 : b2785 \in 2..1}) : (({2, 1, 3} \cup {1, 2}) \subseteq ((1 :> 2) @@ [x \in 1..2 |-> x]))} \cap ((([x \in Nat |-> x + 1] \ {1}) \ (0 .. 0)) \cap (((1 :> 2))[2] .. (2 - 1)))))
 ====
 
 (*--- recorded

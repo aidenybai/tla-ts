@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06886 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(Append(SubSeq(Tail(<<1>>), Cardinality({1, 2}), Head(SUBSET {1})), Cardinality(({x \in 1..3 : x > 1} \cup SUBSET {1}))), SubSeq(Tail(SelectSeq(<<1>>, LAMBDA e : e > 0)), Len(SortSeq(Nat, LAMBDA p, q : p < q)), (Cardinality({2, 1, 3}) - Len(<<1, 2>>)))))
+Test == PrintT(Append(Append(SubSeq(Tail(<<1>>), Cardinality({1, 2}), Head((SUBSET {1}))), Cardinality(({x \in 1..3 : x > 1} \cup (SUBSET {1})))), SubSeq(Tail(SelectSeq(<<1>>, LAMBDA e : e > 0)), Len(SortSeq(Nat, LAMBDA p, q : p < q)), (Cardinality({2, 1, 3}) - Len(<<1, 2>>)))))
 ====
 
 (*--- recorded

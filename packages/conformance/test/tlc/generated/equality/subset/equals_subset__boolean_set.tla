@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE equals_subset__boolean_set ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) = (BOOLEAN))
+Test == PrintT(((SUBSET {1, 2})) = (BOOLEAN))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| FALSE"
+  transcript: '| FALSE'
 ---*)

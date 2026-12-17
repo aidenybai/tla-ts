@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03332 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (Cardinality(DOMAIN [x \in Nat |-> x + 1]) * ((2147483647 - 2) \div ((1 :> 2))[3])), b |-> ((CASE FALSE -> 2 [] OTHER -> 3 - (CHOOSE b5295 \in {2, 1, 3} : TRUE)) < Len(<<-1, TRUE>>))])
+Test == PrintT([a |-> (Cardinality((DOMAIN [x \in Nat |-> x + 1])) * ((2147483647 - 2) \div ((1 :> 2))[3])), b |-> ((CASE FALSE -> 2 [] OTHER -> 3 - (CHOOSE b5295 \in {2, 1, 3} : TRUE)) < Len(<<-1, TRUE>>))])
 ====
 
 (*--- recorded

@@ -86,8 +86,6 @@ export class Bv2RealUtil {
     };
   }
 
-  // bv2real_util::is_bv2real(expr*, expr_ref&, expr_ref&, rational&, rational&): also a rational
-  // numeral that is not an integer.
   getBv2RealOrNumeral(expr: number): Bv2Real | undefined {
     const manager = this.manager;
     const found = this.getBv2Real(expr);
@@ -370,7 +368,8 @@ export class Bv2RealRewriter extends RewriterTpl {
     const util = this.util;
     const pair = this.getPair(s, t);
     if (pair === undefined || pair[0].root !== 2n) return undefined;
-    const [first, second] = pair;
+    const first = pair[0];
+    const second = pair[1];
     util.alignDivisors(first, second);
     const s1 = util.mkBvSub(first.s, second.s);
     const s2 = util.mkBvSub(first.t, second.t);
@@ -389,10 +388,10 @@ export class Bv2RealRewriter extends RewriterTpl {
       over,
       manager.mkBvNumeral(0n, manager.getBvSize(manager.sorts[over])),
     ]);
-    const mkAnd = (first: number, second: number) =>
-      manager.mkApp(OP_AND, [first, second], SORT_BOOL);
-    const mkImplies = (first: number, second: number) =>
-      manager.mkApp(OP_IMPLIES, [first, second], SORT_BOOL);
+    const mkAnd = (innerFirst: number, innerSecond: number) =>
+      manager.mkApp(OP_AND, [innerFirst, innerSecond], SORT_BOOL);
+    const mkImplies = (innerFirst: number, innerSecond: number) =>
+      manager.mkApp(OP_IMPLIES, [innerFirst, innerSecond], SORT_BOOL);
     const isS2Pos = manager.mkApp(OP_NOT, [isS2Nonpos], SORT_BOOL);
     if (isPositive) {
       util.sideConditions.push(mkImplies(mkAnd(leProxy, isS2Nonpos), leUnder));
@@ -416,7 +415,8 @@ export class Bv2RealRewriter extends RewriterTpl {
     if (withPolarity !== undefined) return withPolarity;
     const pair = this.getPair(s, t);
     if (pair === undefined) return -1;
-    const [first, second] = pair;
+    const first = pair[0];
+    const second = pair[1];
     util.alignDivisors(first, second);
     const t1 = util.mkBvSub(second.s, first.s);
     const t2 = util.mkBvSub(second.t, first.t);
@@ -443,7 +443,8 @@ export class Bv2RealRewriter extends RewriterTpl {
     const util = this.util;
     const pair = this.getPair(s, t);
     if (pair === undefined) return -1;
-    const [first, second] = pair;
+    const first = pair[0];
+    const second = pair[1];
     util.alignDivisors(first, second);
     const [s1, t1] = util.alignSizes(first.s, second.s);
     const [s2, t2] = util.alignSizes(first.t, second.t);
@@ -462,7 +463,8 @@ export class Bv2RealRewriter extends RewriterTpl {
     const util = this.util;
     const pair = this.getPair(s, t);
     if (pair === undefined) return -1;
-    const [first, second] = pair;
+    const first = pair[0];
+    const second = pair[1];
     util.alignDivisors(first, second);
     const [s1, t1] = util.alignSizes(first.s, second.s);
     const [s2, t2] = util.alignSizes(first.t, second.t);
@@ -490,7 +492,8 @@ export class Bv2RealRewriter extends RewriterTpl {
     const util = this.util;
     const pair = this.getPair(s, t);
     if (pair === undefined) return -1;
-    const [first, second] = pair;
+    const first = pair[0];
+    const second = pair[1];
     util.alignDivisors(first, second);
     return (
       util.mkBv2Real(
@@ -506,7 +509,8 @@ export class Bv2RealRewriter extends RewriterTpl {
     const util = this.util;
     const pair = this.getPair(s, t);
     if (pair === undefined) return -1;
-    const [first, second] = pair;
+    const first = pair[0];
+    const second = pair[1];
     const u1 = util.mkBvAdd(
       util.mkBvMul(first.s, second.s),
       util.mkBvMulByConstant(first.root, util.mkBvMul(second.t, first.t)),
@@ -519,7 +523,8 @@ export class Bv2RealRewriter extends RewriterTpl {
     const util = this.util;
     const pair = this.getPair(s, t);
     if (pair === undefined) return -1;
-    const [first, second] = pair;
+    const first = pair[0];
+    const second = pair[1];
     util.alignDivisors(first, second);
     return (
       util.mkBv2Real(

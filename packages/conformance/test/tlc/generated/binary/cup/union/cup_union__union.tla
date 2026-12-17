@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE cup_union__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \cup (UNION {{1}, {2}}))
+Test == PrintT(((UNION {{1}, {2}})) \cup ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {1, 2}"
+  transcript: '| {1, 2}'
 ---*)

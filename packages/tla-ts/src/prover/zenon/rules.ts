@@ -10,8 +10,7 @@ import {
 } from "./equality-rules";
 import type { Expr, Expressions } from "./expr";
 import type { Index } from "./index-table";
-import { insertNode, type Node, type Priority, type Queue } from "./node";
-import type { Rule } from "./proof";
+import type { Queue } from "./node";
 import {
   addAbsurd,
   addAlpha,
@@ -23,7 +22,7 @@ import {
   addUnfold,
   addUseless,
 } from "./propositional-rules";
-import { getExtensionNodes } from "./tla/tla";
+import { addExtensionNodes } from "./tla/tla";
 
 export interface SearchContext {
   index: Index;
@@ -31,37 +30,17 @@ export interface SearchContext {
   exprs: Expressions;
 }
 
-export type RuleResult = [Queue, boolean];
-
 export type SearchRule = (
   context: SearchContext,
   queue: Queue,
   formula: Expr,
   goalness: number,
-) => RuleResult;
-
-export const makeNode = (
-  conclusions: Expr[],
-  rule: Rule,
-  priority: Priority,
-  goalness: number,
-  branches: Expr[][],
-): Node => ({ conclusions, rule, priority, goalness, branches });
-
-export const unequal = (exprs: Expressions, left: Expr, right: Expr) =>
-  exprs.enot(exprs.eapp("=", [left, right]));
-
-export const insertAll = (queue: Queue, nodes: Node[]) => nodes.reduce(insertNode, queue);
-
-const addExtensions: SearchRule = (context, queue, formula, goalness) => {
-  const result = getExtensionNodes(context, formula, goalness);
-  return [insertAll(queue, result.nodes), result.isStopped];
-};
+) => boolean;
 
 const RULES: SearchRule[] = [
   addAbsurd,
   addClosure,
-  addExtensions,
+  addExtensionNodes,
   addJunctionTree,
   addAlpha,
   addBeta,
@@ -79,11 +58,7 @@ const RULES: SearchRule[] = [
 ];
 
 export const addNodes = (context: SearchContext, queue: Queue, formula: Expr, goalness: number) => {
-  let current = queue;
-  for (const rule of RULES) {
-    const result = rule(context, current, formula, goalness);
-    current = result[0];
-    if (result[1]) break;
+  for (let index = 0; index < RULES.length; index++) {
+    if (RULES[index](context, queue, formula, goalness)) break;
   }
-  return current;
 };

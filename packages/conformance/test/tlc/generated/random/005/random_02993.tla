@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02993 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<Cardinality(UNION {(1 .. 2), {[a |-> 1], 3}}), ((Head(<<1, 2>>) - (CHOOSE b4754 \in 1..3 : FALSE)) * Cardinality(({1, 2} \cap {x \in 1..3 : x > 1})))>>)
+Test == PrintT(<<Cardinality((UNION {(1 .. 2), {[a |-> 1], 3}})), ((Head(<<1, 2>>) - (CHOOSE b4754 \in 1..3 : FALSE)) * Cardinality(({1, 2} \cap {x \in 1..3 : x > 1})))>>)
 ====
 
 (*--- recorded

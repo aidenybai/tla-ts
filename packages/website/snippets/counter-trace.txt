@@ -1,0 +1,6 @@
+Error: Invariant small is violated.
+
+State 1: count = 0
+State 2: increment, count = 1
+State 3: increment, count = 2
+State 4: increment, count = 3

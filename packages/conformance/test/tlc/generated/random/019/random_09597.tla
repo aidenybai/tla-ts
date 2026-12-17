@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09597 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> (([a |-> 1]).a * (-1..3)), b |-> (LET b14902 == 0 IN 7 = IF FALSE THEN 2 ELSE 2)] EXCEPT !.a = @ + IF (~(2147483647 = [a |-> 1, b |-> TRUE])) THEN Len(SelectSeq(<<1, 2>>, LAMBDA e : e > 0)) ELSE (CHOOSE b14903 \in [FALSE EXCEPT !.a = @ + 1] : (FALSE => SUBSET {1}))])
+Test == PrintT([[a |-> (([a |-> 1]).a * (-1..3)), b |-> (LET b14902 == 0 IN 7 = IF FALSE THEN 2 ELSE 2)] EXCEPT !.a = @ + IF (~(2147483647 = [a |-> 1, b |-> TRUE])) THEN Len(SelectSeq(<<1, 2>>, LAMBDA e : e > 0)) ELSE (CHOOSE b14903 \in [FALSE EXCEPT !.a = @ + 1] : (FALSE => (SUBSET {1})))])
 ====
 
 (*--- recorded

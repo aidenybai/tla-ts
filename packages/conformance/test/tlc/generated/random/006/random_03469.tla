@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03469 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({([b5485 \in DOMAIN (1 :> 2) |-> (1 % b5484)])[LET b5486 == CASE <<5, 6>> -> 3 [] OTHER -> 1 IN (b5486 \div b5486)] : b5484 \in (Head(<<7, {x \in 1..3 : x > 1}>>) .. ((2 :> 1) \div (CHOOSE b5487 \in SUBSET {1} : TRUE)))})
+Test == PrintT({([b5485 \in (DOMAIN (1 :> 2)) |-> (1 % b5484)])[LET b5486 == CASE <<5, 6>> -> 3 [] OTHER -> 1 IN (b5486 \div b5486)] : b5484 \in (Head(<<7, {x \in 1..3 : x > 1}>>) .. ((2 :> 1) \div (CHOOSE b5487 \in (SUBSET {1}) : TRUE)))})
 ====
 
 (*--- recorded

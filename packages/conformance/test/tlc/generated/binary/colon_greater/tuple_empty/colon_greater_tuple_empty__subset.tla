@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE colon_greater_tuple_empty__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((<<>>) :> (SUBSET {1, 2}))
+Test == PrintT((<<>>) :> ((SUBSET {1, 2})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| (<<>> :> {{}, {1}, {2}, {1, 2}})"
+  transcript: '| (<<>> :> {{}, {1}, {2}, {1, 2}})'
 ---*)

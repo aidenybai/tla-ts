@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06306 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(Tail(Tail(Tail(<<1, 2>>))), Cardinality(DOMAIN (TRUE :> 3)), (((2 \div 7) * CASE FALSE -> (1 :> 2) [] OTHER -> -1) + ((7 :> -1))[(CHOOSE b9696 \in {x \in 1..3 : x > 1} : TRUE)])))
+Test == PrintT(SubSeq(Tail(Tail(Tail(<<1, 2>>))), Cardinality((DOMAIN (TRUE :> 3))), (((2 \div 7) * CASE FALSE -> (1 :> 2) [] OTHER -> -1) + ((7 :> -1))[(CHOOSE b9696 \in {x \in 1..3 : x > 1} : TRUE)])))
 ====
 
 (*--- recorded

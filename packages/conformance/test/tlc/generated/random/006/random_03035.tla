@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03035 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b4824 \in DOMAIN [b4825 \in (FALSE \cup {}) |-> LET b4826 == b4825 IN 2] : ([SelectSeq(<<1, 2>>, LAMBDA e : e > 0) EXCEPT ![1] = (7 \div b4824)] = (CHOOSE f \in [{1, 2} \cap {2} -> 2..1] : TRUE))})
+Test == PrintT({b4824 \in (DOMAIN [b4825 \in (FALSE \cup {}) |-> LET b4826 == b4825 IN 2]) : ([SelectSeq(<<1, 2>>, LAMBDA e : e > 0) EXCEPT ![1] = (7 \div b4824)] = (CHOOSE f \in [{1, 2} \cap {2} -> 2..1] : TRUE))})
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01674 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(LET b2669 == ((CASE TRUE -> 2 [] OTHER -> 1 - IF TRUE THEN 2 ELSE 2) % (([x \in Nat |-> x + 1])[2] % (-1 * 7))) IN (Head([<<1, 2>> EXCEPT ![1] = -1]) * (Head(<<1>>) :> (CHOOSE b2670 \in SUBSET {1} : 2..1))))
+Test == PrintT(LET b2669 == ((CASE TRUE -> 2 [] OTHER -> 1 - IF TRUE THEN 2 ELSE 2) % (([x \in Nat |-> x + 1])[2] % (-1 * 7))) IN (Head([<<1, 2>> EXCEPT ![1] = -1]) * (Head(<<1>>) :> (CHOOSE b2670 \in (SUBSET {1}) : 2..1))))
 ====
 
 (*--- recorded
@@ -19,5 +19,5 @@ all:
   exit: 10
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_01674 failed.
-    2215:0 TLC expected a boolean value, but did not find one. line 14, col 185 to line 14, col 218 of module random_01674
+    2215:0 TLC expected a boolean value, but did not find one. line 14, col 185 to line 14, col 220 of module random_01674
 ---*)

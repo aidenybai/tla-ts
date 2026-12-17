@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09590 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((IF ({b14890 \in 1..3 : TRUE} = ({1} \cup {})) THEN {(0 % 3) : b14891 \in DOMAIN [x \in Nat |-> x + 1]} ELSE (CASE FALSE -> -1 [] OTHER -> 3 * IF TRUE THEN <<3, 1, 2>> ELSE 7) .. (((0 * <<3, 1, 2>>) - (CHOOSE b14892 \in SUBSET {1} : FALSE)) \div ((CHOOSE b14893 \in 1..3 : <<3, 1, 2>>) + CASE TRUE -> 3 [] OTHER -> 3))))
+Test == PrintT((IF ({b14890 \in 1..3 : TRUE} = ({1} \cup {})) THEN {(0 % 3) : b14891 \in (DOMAIN [x \in Nat |-> x + 1])} ELSE (CASE FALSE -> -1 [] OTHER -> 3 * IF TRUE THEN <<3, 1, 2>> ELSE 7) .. (((0 * <<3, 1, 2>>) - (CHOOSE b14892 \in (SUBSET {1}) : FALSE)) \div ((CHOOSE b14893 \in 1..3 : <<3, 1, 2>>) + CASE TRUE -> 3 [] OTHER -> 3))))
 ====
 
 (*--- recorded

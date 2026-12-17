@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04321 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE r \in [a : {}] : TRUE) EXCEPT !.a = LET b6811 == ((2 % 0) + DOMAIN [x \in Nat |-> x + 1]) IN (((1 :> 2))[[a |-> 1]] % ([a |-> 1]).a)])
+Test == PrintT([(CHOOSE r \in [a : {}] : TRUE) EXCEPT !.a = LET b6811 == ((2 % 0) + (DOMAIN [x \in Nat |-> x + 1])) IN (((1 :> 2))[[a |-> 1]] % ([a |-> 1]).a)])
 ====
 
 (*--- recorded

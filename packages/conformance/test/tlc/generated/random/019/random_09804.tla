@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09804 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(CASE ((CHOOSE b15210 \in [a |-> 1, b |-> TRUE] : (FALSE = b15210)) = (([a |-> 1, b |-> TRUE]).a \div ([a |-> 1]).a)) -> IF ([<<>> EXCEPT ![1] = 3] = (CHOOSE f \in [{} -> 2..1] : TRUE)) THEN (CHOOSE b15211 \in {b15212 \in {x \in 1..3 : x > 1} : TRUE} : ({2, 1, 3} \subseteq SUBSET {1})) ELSE ([b15213 \in 2..1 |-> b15213])[(-1 - 7)] [] OTHER -> Head(Append(Tail(<<1, 2>>), (-1 % 0))))
+Test == PrintT(CASE ((CHOOSE b15210 \in [a |-> 1, b |-> TRUE] : (FALSE = b15210)) = (([a |-> 1, b |-> TRUE]).a \div ([a |-> 1]).a)) -> IF ([<<>> EXCEPT ![1] = 3] = (CHOOSE f \in [{} -> 2..1] : TRUE)) THEN (CHOOSE b15211 \in {b15212 \in {x \in 1..3 : x > 1} : TRUE} : ({2, 1, 3} \subseteq (SUBSET {1}))) ELSE ([b15213 \in 2..1 |-> b15213])[(-1 - 7)] [] OTHER -> Head(Append(Tail(<<1, 2>>), (-1 % 0))))
 ====
 
 (*--- recorded

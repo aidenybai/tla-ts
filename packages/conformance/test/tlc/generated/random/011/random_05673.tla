@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05673 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE f \in [1..2 -> 2..1] : TRUE) @@ (IF (~TRUE) THEN ([a |-> 1]).a ELSE Head([x \in Nat |-> x + 1]) :> (\E b8749 \in {b8750 \in 2..1 : TRUE} : (SUBSET {1} \subseteq 2..1)))))
+Test == PrintT(((CHOOSE f \in [1..2 -> 2..1] : TRUE) @@ (IF (~TRUE) THEN ([a |-> 1]).a ELSE Head([x \in Nat |-> x + 1]) :> (\E b8749 \in {b8750 \in 2..1 : TRUE} : ((SUBSET {1}) \subseteq 2..1)))))
 ====
 
 (*--- recorded

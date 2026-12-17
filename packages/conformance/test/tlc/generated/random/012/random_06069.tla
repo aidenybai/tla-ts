@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06069 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE f \in [{1, 2} -> {1, 2} \ {1}] : TRUE) @@ [b9347 \in {(-3), LET b9348 == 2 IN b9348} |-> Cardinality(UNION {[a |-> 1], 1..3})]))
+Test == PrintT(((CHOOSE f \in [{1, 2} -> {1, 2} \ {1}] : TRUE) @@ [b9347 \in {(-3), LET b9348 == 2 IN b9348} |-> Cardinality((UNION {[a |-> 1], 1..3}))]))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01105 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b1762 \in UNION {(([a |-> 1, b |-> TRUE] \cap Nat) \cup (2..1 \cap {1, 2})), {b1763 \in {b1764 \in {} : 2..1} : ([a |-> 1, b |-> TRUE] = [a |-> 1, b |-> TRUE])}} : (\E b1765 \in {(b1762 = 7) : b1766 \in (b1762 .. b1762)} : Len(SortSeq(<<1, 2>>, LAMBDA p, q : p < q)))))
+Test == PrintT((\E b1762 \in (UNION {(([a |-> 1, b |-> TRUE] \cap Nat) \cup (2..1 \cap {1, 2})), {b1763 \in {b1764 \in {} : 2..1} : ([a |-> 1, b |-> TRUE] = [a |-> 1, b |-> TRUE])}}) : (\E b1765 \in {(b1762 = 7) : b1766 \in (b1762 .. b1762)} : Len(SortSeq(<<1, 2>>, LAMBDA p, q : p < q)))))
 ====
 
 (*--- recorded

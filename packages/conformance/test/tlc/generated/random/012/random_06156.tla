@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06156 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((~(UNION {{7, {1, 2}}, {-1 : b9472 \in 1..3}} \subseteq SelectSeq([<<1>> EXCEPT ![1] = 7], LAMBDA e : e > 0))))
+Test == PrintT((~((UNION {{7, {1, 2}}, {-1 : b9472 \in 1..3}}) \subseteq SelectSeq([<<1>> EXCEPT ![1] = 7], LAMBDA e : e > 0))))
 ====
 
 (*--- recorded

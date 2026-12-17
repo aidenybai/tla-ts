@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06386 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE r \in [a : {}] : TRUE) \cap ({b9820 \in (3 .. 0) : ([a |-> 1] = [a |-> 1])} \ ({b9821 : b9821 \in {1, 2}} \ UNION {{1}, Nat}))))
+Test == PrintT(((CHOOSE r \in [a : {}] : TRUE) \cap ({b9820 \in (3 .. 0) : ([a |-> 1] = [a |-> 1])} \ ({b9821 : b9821 \in {1, 2}} \ (UNION {{1}, Nat})))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06219 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((IF (TRUE /\ FALSE) THEN (2 - 2) ELSE Head(<<3, 1, 2>>) * ((3 * 2147483647) \div IF TRUE THEN 1 ELSE -1)) = IF ((2147483647 .. 2) \subseteq (SUBSET {1} \cap -1)) THEN Head([<<3, 1, 2>> EXCEPT ![1] = 3]) ELSE Head(Append(<<1>>, -1))))
+Test == PrintT(((IF (TRUE /\ FALSE) THEN (2 - 2) ELSE Head(<<3, 1, 2>>) * ((3 * 2147483647) \div IF TRUE THEN 1 ELSE -1)) = IF ((2147483647 .. 2) \subseteq ((SUBSET {1}) \cap -1)) THEN Head([<<3, 1, 2>> EXCEPT ![1] = 3]) ELSE Head(Append(<<1>>, -1))))
 ====
 
 (*--- recorded

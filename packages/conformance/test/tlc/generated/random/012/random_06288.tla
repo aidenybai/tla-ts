@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06288 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SelectSeq((((2147483647 - 7) .. ([a |-> 1]).a) \cup UNION {UNION {{2, 1, 3}, 2..1}, ({2, 1, 3} \ SUBSET {1})}), LAMBDA e : e > 0))
+Test == PrintT(SelectSeq((((2147483647 - 7) .. ([a |-> 1]).a) \cup (UNION {(UNION {{2, 1, 3}, 2..1}), ({2, 1, 3} \ (SUBSET {1}))})), LAMBDA e : e > 0))
 ====
 
 (*--- recorded

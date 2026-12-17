@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07739 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Len(Append(<<3, 1, 2>>, 2)) :> ((1 % 1) % (2 + <<5, 6>>))) @@ (((1 % 3) :> (SUBSET {1} \cup 2..1)) @@ ((<<>> => FALSE) :> CASE TRUE -> -1 [] OTHER -> 1))))
+Test == PrintT(((Len(Append(<<3, 1, 2>>, 2)) :> ((1 % 1) % (2 + <<5, 6>>))) @@ (((1 % 3) :> ((SUBSET {1}) \cup 2..1)) @@ ((<<>> => FALSE) :> CASE TRUE -> -1 [] OTHER -> 1))))
 ====
 
 (*--- recorded

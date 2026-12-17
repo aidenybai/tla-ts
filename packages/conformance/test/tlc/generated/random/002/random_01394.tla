@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01394 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality(((UNION {{1, 2}, 1..3} \ (3 .. -1)) \ (DOMAIN [x \in Nat |-> x + 1] \cup (-1 .. 2147483647)))))
+Test == PrintT(Cardinality((((UNION {{1, 2}, 1..3}) \ (3 .. -1)) \ ((DOMAIN [x \in Nat |-> x + 1]) \cup (-1 .. 2147483647)))))
 ====
 
 (*--- recorded

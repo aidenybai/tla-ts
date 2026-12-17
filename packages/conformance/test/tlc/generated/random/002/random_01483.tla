@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01483 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({Head(<<1, 2>>), Cardinality([a |-> 1, b |-> TRUE])} \ (UNION {{1, 2}, 2..1} \cup {b2372 \in 1..3 : TRUE})) \cap DOMAIN [b2373 \in DOMAIN <<5, 6>> |-> ([a |-> 1, b |-> TRUE]).a]))
+Test == PrintT((({Head(<<1, 2>>), Cardinality([a |-> 1, b |-> TRUE])} \ ((UNION {{1, 2}, 2..1}) \cup {b2372 \in 1..3 : TRUE})) \cap (DOMAIN [b2373 \in (DOMAIN <<5, 6>>) |-> ([a |-> 1, b |-> TRUE]).a])))
 ====
 
 (*--- recorded

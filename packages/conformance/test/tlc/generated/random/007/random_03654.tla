@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03654 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {UNION {DOMAIN ([a |-> 1, b |-> TRUE] :> 7), ({b5781 \in {} : TRUE} \cup (<<5, 6>> \cup {2, 1, 3}))}, (((0 % 7) .. LET b5782 == 7 IN 1) \cup DOMAIN [[x \in 1..2 |-> x] EXCEPT ![[a |-> 1, b |-> TRUE]] = 3])})
+Test == PrintT((UNION {(UNION {(DOMAIN ([a |-> 1, b |-> TRUE] :> 7)), ({b5781 \in {} : TRUE} \cup (<<5, 6>> \cup {2, 1, 3}))}), (((0 % 7) .. LET b5782 == 7 IN 1) \cup (DOMAIN [[x \in 1..2 |-> x] EXCEPT ![[a |-> 1, b |-> TRUE]] = 3]))}))
 ====
 
 (*--- recorded

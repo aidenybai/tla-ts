@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05461 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CASE TRUE -> 0 [] OTHER -> 3 :> IF TRUE THEN [x \in Nat |-> x + 1] ELSE <<5, 6>>) @@ (({1} \ {}) \subseteq (2..1 \cup SUBSET {1}))))[((IF FALSE THEN 0 ELSE 0 + CASE FALSE -> -1 [] OTHER -> 1) \div (([a |-> 1, b |-> TRUE]).a * (CHOOSE b8452 \in {} : TRUE)))])
+Test == PrintT((((CASE TRUE -> 0 [] OTHER -> 3 :> IF TRUE THEN [x \in Nat |-> x + 1] ELSE <<5, 6>>) @@ (({1} \ {}) \subseteq (2..1 \cup (SUBSET {1})))))[((IF FALSE THEN 0 ELSE 0 + CASE FALSE -> -1 [] OTHER -> 1) \div (([a |-> 1, b |-> TRUE]).a * (CHOOSE b8452 \in {} : TRUE)))])
 ====
 
 (*--- recorded

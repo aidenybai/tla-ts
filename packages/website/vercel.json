@@ -14,8 +14,12 @@
       "destination": "https://raw.githubusercontent.com/aidenybai/tla-ts/main/README.md"
     },
     {
-      "source": "/(index.md|llms.txt)",
+      "source": "/(index.md|llms-full.txt)",
       "destination": "https://raw.githubusercontent.com/aidenybai/tla-ts/main/README.md"
+    },
+    {
+      "source": "/version",
+      "destination": "/version.txt"
     },
     {
       "source": "/playground",
@@ -24,6 +28,48 @@
     {
       "source": "/video",
       "destination": "/video.html"
+    },
+    {
+      "source": "/blog",
+      "destination": "/blog.html"
+    },
+    {
+      "source": "/docs",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/docs.md"
+    },
+    {
+      "source": "/docs/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/docs/:slug.md"
+    },
+    {
+      "source": "/bugs",
+      "destination": "/bugs.html"
+    },
+    {
+      "source": "/bugs/:slug",
+      "destination": "/bugs/:slug.html"
+    },
+    {
+      "source": "/docs",
+      "destination": "/docs.html"
+    },
+    {
+      "source": "/docs/:slug",
+      "destination": "/docs/:slug.html"
     }
   ],
   "headers": [
@@ -53,7 +99,75 @@
       ]
     },
     {
-      "source": "/(index.md|llms.txt)",
+      "source": "/(index.md|llms.txt|llms-full.txt)",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/markdown; charset=utf-8"
+        }
+      ]
+    },
+    {
+      "source": "/docs",
+      "headers": [
+        {
+          "key": "Vary",
+          "value": "Accept"
+        }
+      ]
+    },
+    {
+      "source": "/docs/:slug",
+      "headers": [
+        {
+          "key": "Vary",
+          "value": "Accept"
+        }
+      ]
+    },
+    {
+      "source": "/docs",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/markdown; charset=utf-8"
+        }
+      ]
+    },
+    {
+      "source": "/docs/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/markdown; charset=utf-8"
+        }
+      ]
+    },
+    {
+      "source": "/docs.md",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/markdown; charset=utf-8"
+        }
+      ]
+    },
+    {
+      "source": "/docs/:slug.md",
       "headers": [
         {
           "key": "Content-Type",
@@ -69,6 +183,18 @@
           "value": "public, max-age=31536000, immutable"
         }
       ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/book",
+      "destination": "/docs",
+      "permanent": true
+    },
+    {
+      "source": "/book/:slug",
+      "destination": "/docs/:slug",
+      "permanent": true
     }
   ]
 }

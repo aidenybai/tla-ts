@@ -23,7 +23,7 @@ export class MaxBvSharing extends RewriterTpl {
     const manager = this.manager;
     const op = manager.funcDecls[decl].op;
     if (!this.isInit || !SHARED_OPS.has(op) || args.length <= 2) return -1;
-    return manager.withTemporaries(() => {
+    return manager.withTemporary(() => {
       const numeral = manager.isBvNumeral(args[0]) ? args[0] : -1;
       const pending = numeral === -1 ? [...args] : args.slice(1);
       for (let merged = 0; pending.length > 1 && pending.length < MAX_NUM_ARGS_FOR_OPT;) {

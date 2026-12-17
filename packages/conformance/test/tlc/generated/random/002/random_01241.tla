@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01241 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b1991 \in UNION {{b1992 \in {b1993 \in {2, 1, 3} : TRUE} : ({1, 2} \subseteq 2..1)}, (([x \in 1..2 |-> x])[7] .. (1 % 3))} : (Head((<<1>> \o <<1, 2>>)) = Len(Append(<<3, 1, 2>>, b1991)))})
+Test == PrintT({b1991 \in (UNION {{b1992 \in {b1993 \in {2, 1, 3} : TRUE} : ({1, 2} \subseteq 2..1)}, (([x \in 1..2 |-> x])[7] .. (1 % 3))}) : (Head((<<1>> \o <<1, 2>>)) = Len(Append(<<3, 1, 2>>, b1991)))})
 ====
 
 (*--- recorded

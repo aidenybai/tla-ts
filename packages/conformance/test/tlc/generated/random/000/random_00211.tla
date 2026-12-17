@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00211 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SortSeq(<<Head([[a |-> 1, b |-> TRUE] EXCEPT !.a = 0]), CASE (TRUE => FALSE) -> Len(<<3, 1, 2>>) [] OTHER -> Cardinality(SUBSET {1})>>, LAMBDA p, q : p < q))
+Test == PrintT(SortSeq(<<Head([[a |-> 1, b |-> TRUE] EXCEPT !.a = 0]), CASE (TRUE => FALSE) -> Len(<<3, 1, 2>>) [] OTHER -> Cardinality((SUBSET {1}))>>, LAMBDA p, q : p < q))
 ====
 
 (*--- recorded

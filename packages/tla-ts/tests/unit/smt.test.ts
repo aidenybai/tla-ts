@@ -66,12 +66,29 @@ describe("decideSmt", () => {
     );
   });
 
+  it("answers unknown when the limit stops the model finder's analysis of a quantifier", () => {
+    const text = read("setext_test-1.smt");
+    for (let rlimit = 790; rlimit <= 835; rlimit++)
+      expect(decide(`(set-option :rlimit ${rlimit})\n${text}`)).toBe("unknown");
+  });
+
   it("proves a problem whose terms are nested thousands deep", () => {
     expect(decide(getDeepProblem(2500))).toBe("unsat");
   });
 
   it("answers instead of throwing when a recursion exhausts the stack", () => {
     expect(["unsat", "unknown"]).toContain(decide(getDeepProblem(20000)));
+  });
+
+  it("answers unknown where a number outgrows V8's BigInt, as Z3 runs out of memory", () => {
+    const problem = [
+      "(declare-fun r () Real)",
+      "(declare-fun f () (_ FloatingPoint 31 4))",
+      "(assert (= f ((_ to_fp 31 4) RNE r)))",
+      "(assert (> r 1.0))",
+      "(check-sat)",
+    ].join("\n");
+    expect(decide(problem)).toBe("unknown");
   });
 
   it("tells apart numerals past 2^53", () => {

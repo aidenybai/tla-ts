@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cup_nat__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Nat) \cup (UNION {{1}, {2}}))
+Test == PrintT((Nat) \cup ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05258 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(CASE (CASE (\A b8139 \in {2, 1, 3} : FALSE) -> ({1} \cup 1..3) [] OTHER -> (--1) = ((7 - 3) \div IF FALSE THEN 0 ELSE 7)) -> ((CHOOSE r \in [a : {2, 1, 3}] : TRUE)).a [] OTHER -> ((CHOOSE b8140 \in ({2, 1, 3} \ Nat) : (Nat = SUBSET {1})) :> (CHOOSE b8141 \in ({x \in 1..3 : x > 1} \cap {}) : (~<<1>>))))
+Test == PrintT(CASE (CASE (\A b8139 \in {2, 1, 3} : FALSE) -> ({1} \cup 1..3) [] OTHER -> (--1) = ((7 - 3) \div IF FALSE THEN 0 ELSE 7)) -> ((CHOOSE r \in [a : {2, 1, 3}] : TRUE)).a [] OTHER -> ((CHOOSE b8140 \in ({2, 1, 3} \ Nat) : (Nat = (SUBSET {1}))) :> (CHOOSE b8141 \in ({x \in 1..3 : x > 1} \cap {}) : (~<<1>>))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05251 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((\E b8128 \in DOMAIN ([x \in Nat |-> x + 1] @@ [x \in Nat |-> x + 1]) : ((CHOOSE r \in [a : {0} \cup {1}] : TRUE) \subseteq (~TRUE))) <=> (([<<3, 1, 2>> EXCEPT ![1] = {}] \o [<<>> EXCEPT ![1] = 2147483647]) = [b8129 \in ({1, 2} \cup [x \in 1..2 |-> x]) |-> {b8130 \in SUBSET {1} : FALSE}])))
+Test == PrintT(((\E b8128 \in (DOMAIN ([x \in Nat |-> x + 1] @@ [x \in Nat |-> x + 1])) : ((CHOOSE r \in [a : {0} \cup {1}] : TRUE) \subseteq (~TRUE))) <=> (([<<3, 1, 2>> EXCEPT ![1] = {}] \o [<<>> EXCEPT ![1] = 2147483647]) = [b8129 \in ({1, 2} \cup [x \in 1..2 |-> x]) |-> {b8130 \in (SUBSET {1}) : FALSE}])))
 ====
 
 (*--- recorded

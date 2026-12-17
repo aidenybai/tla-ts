@@ -4,7 +4,7 @@ import { convertAckrModel } from "./ackr-model-converter";
 import type { Goal } from "./goal";
 import { type AckrSolver, Lackr } from "./lackr";
 import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
-import type { RewriterOptions } from "./rewriter";
+import type { RewriterOptions } from "./rewriter-options";
 
 const checkGoal = (goal: Goal, name: string) => {
   if (goal.isCoresEnabled)

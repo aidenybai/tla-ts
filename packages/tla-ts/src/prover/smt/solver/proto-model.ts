@@ -7,18 +7,10 @@ import {
   FAMILY_SEQ,
   KIND_APP,
   KIND_QUANTIFIER,
-  KIND_VAR,
-  OP_AND,
   OP_ARRAY_MAP,
   OP_AS_ARRAY,
   OP_BIT2BOOL,
-  OP_EQ,
   OP_EXTRACT,
-  OP_CONST_ARRAY,
-  OP_ITE,
-  OP_SEQ_TO_RE,
-  OP_STORE,
-  QUANTIFIER_LAMBDA,
   SORT_BOOL,
   isArithSort,
 } from "./ast";
@@ -27,306 +19,22 @@ import {
   getNonRecConstructor,
   isRecursiveDatatype,
 } from "./datatype-decl-plugin";
-import { mkArrayApp, mkAsArray } from "./array-decl-plugin";
-import { mkFpNumeral, mkRmNumeral } from "./fpa-decl-plugin";
-import { MPF_ROUND_TOWARD_ZERO, mkNan, mkZero } from "./mpf";
+import { mkAsArray } from "./array-decl-plugin";
+import { mkFpNumeral } from "./fpa-decl-plugin";
+import { mkZero } from "./mpf";
 import { RandomGen } from "./random-gen";
-import { mkEmptySeq, mkSeqApp } from "./seq-decl-plugin";
 import { Rational } from "./rational";
 import { ObjHashtable, ObjMap } from "./hashtable";
 import { ModelEvaluator } from "./model-evaluator";
-import { ExprSafeReplace } from "./expr-safe-replace";
+import { ExprSafeReplace, VarSubst } from "./var-subst";
 import { RefVector } from "./ref-vector";
 import { CharFactory, SeqFactory } from "./seq-factory";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
-import { VarSubst } from "./var-subst";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { mkBvApp } from "./bv-decl-plugin";
-
-export const getManagerSomeValue = (manager: AstManager, sort: number): number => {
-  if (sort === SORT_BOOL) return manager.falseExpr;
-  if (manager.isRmSort(sort)) return mkRmNumeral(manager, MPF_ROUND_TOWARD_ZERO);
-  if (manager.isFpSort(sort))
-    return mkFpNumeral(manager, mkNan(manager.getEbits(sort), manager.getSbits(sort)));
-  if (isArithSort(sort)) return manager.mkNumeralOfSort(Rational.zero, sort);
-  if (manager.isBvSort(sort)) return manager.mkBvNumeral(0n, manager.getBvSize(sort));
-  if (manager.isArraySort(sort))
-    return mkArrayApp(
-      manager,
-      OP_CONST_ARRAY,
-      [getManagerSomeValue(manager, manager.getArrayRange(sort))],
-      [sort],
-    );
-  if (manager.isSeqSort(sort)) return mkEmptySeq(manager, sort);
-  if (manager.isReSort(sort))
-    return mkSeqApp(manager, OP_SEQ_TO_RE, [mkEmptySeq(manager, manager.getReSeqSort(sort))]);
-  if (manager.isCharSort(sort)) return manager.mkChar(65);
-  if (!manager.isDatatypeSort(sort)) return manager.mkModelValue(0, sort);
-  const constructor = getNonRecConstructor(manager, sort);
-  return manager.mkApp(
-    constructor,
-    manager.funcDecls[constructor].domain.map((argSort) => getManagerSomeValue(manager, argSort)),
-    sort,
-  );
-};
-
-interface FuncEntry {
-  args: number[];
-  result: number;
-}
-
-export class FuncInterp {
-  entries: FuncEntry[] = [];
-  private entryTable = new Map<string, FuncEntry>();
-  elseExpr: number | null = null;
-  private interp: number | null = null;
-  private arrayInterp: number | null = null;
-
-  constructor(
-    private manager: AstManager,
-    readonly arity: number,
-  ) {}
-
-  isPartial() {
-    return this.elseExpr === null;
-  }
-
-  getEntry(args: number[]) {
-    return this.entryTable.get(args.join(","));
-  }
-
-  insertNewEntry(args: number[], result: number) {
-    const manager = this.manager;
-    this.resetInterpCache();
-    manager.incRef(result);
-    for (const arg of args) manager.incRef(arg);
-    const entry = { args: [...args], result };
-    this.entries.push(entry);
-    this.entryTable.set(args.join(","), entry);
-  }
-
-  delEntry(index: number) {
-    this.resetInterpCache();
-    const entry = this.entries[index];
-    this.entries[index] = this.entries[this.entries.length - 1];
-    this.entries.pop();
-    this.entryTable.delete(entry.args.join(","));
-    this.releaseEntry(entry);
-  }
-
-  insertEntry(args: number[], result: number) {
-    this.resetInterpCache();
-    const entry = this.getEntry(args);
-    if (entry === undefined) {
-      this.insertNewEntry(args, result);
-      return;
-    }
-    this.manager.incRef(result);
-    this.manager.decRef(entry.result);
-    entry.result = result;
-  }
-
-  private resetInterpCache() {
-    if (this.interp !== null) this.manager.decRef(this.interp);
-    if (this.arrayInterp !== null) this.manager.decRef(this.arrayInterp);
-    this.interp = null;
-    this.arrayInterp = null;
-  }
-
-  private releaseEntry(entry: FuncEntry) {
-    for (const arg of entry.args) this.manager.decRef(arg);
-    this.manager.decRef(entry.result);
-  }
-
-  release() {
-    for (const entry of this.entries) this.releaseEntry(entry);
-    if (this.elseExpr !== null) this.manager.decRef(this.elseExpr);
-    this.resetInterpCache();
-  }
-
-  private getEntryArgs(expr: number) {
-    const manager = this.manager;
-    if (manager.getOp(expr) !== OP_ITE) return undefined;
-    const condition = manager.getArg(expr, 0);
-    if (!manager.isGroundApp(manager.getArg(expr, 1)) || this.arity === 0) return undefined;
-    if (this.arity === 1 && manager.getOp(condition) !== OP_EQ) return undefined;
-    if (
-      this.arity > 1 &&
-      (manager.getOp(condition) !== OP_AND || manager.getNumArgs(condition) !== this.arity)
-    )
-      return undefined;
-    const args: number[] = [];
-    for (let index = 0; index < this.arity; index++) {
-      const eq = this.arity === 1 ? condition : manager.getArg(condition, index);
-      if (manager.getOp(eq) !== OP_EQ) return undefined;
-      const left = manager.getArg(eq, 0);
-      const right = manager.getArg(eq, 1);
-      if (manager.kinds[left] === KIND_VAR && manager.values[left] === index) args.push(right);
-      else if (manager.kinds[right] === KIND_VAR && manager.values[right] === index)
-        args.push(left);
-      else return undefined;
-    }
-    return args;
-  }
-
-  setElse(expr: number) {
-    if (expr === this.elseExpr) return;
-    this.resetInterpCache();
-    let current = expr;
-    for (let args = this.getEntryArgs(current); args !== undefined;) {
-      if (this.getEntry(args) === undefined)
-        this.insertEntry(args, this.manager.getArg(current, 1));
-      current = this.manager.getArg(current, 2);
-      args = this.getEntryArgs(current);
-    }
-    this.manager.incRef(current);
-    if (this.elseExpr !== null) this.manager.decRef(this.elseExpr);
-    this.elseExpr = current;
-  }
-
-  copy() {
-    const copied = new FuncInterp(this.manager, this.arity);
-    for (const entry of this.entries) copied.insertNewEntry(entry.args, entry.result);
-    if (this.elseExpr !== null) copied.setElse(this.elseExpr);
-    return copied;
-  }
-
-  isConstant() {
-    const elseExpr = this.elseExpr;
-    if (elseExpr === null || !this.manager.isGroundApp(elseExpr)) return false;
-    return this.entries.every((entry) => entry.result === elseExpr);
-  }
-
-  getMaxOccResult() {
-    const counts = new Map<number, number>();
-    let best: number | null = null;
-    let max = 0;
-    for (const entry of this.entries) {
-      const count = (counts.get(entry.result) ?? 0) + 1;
-      counts.set(entry.result, count);
-      if (count > max) {
-        max = count;
-        best = entry.result;
-      }
-    }
-    return best;
-  }
-
-  compress() {
-    const manager = this.manager;
-    const elseExpr = this.elseExpr;
-    if (elseExpr === null || this.entries.length === 0 || !manager.isGroundApp(elseExpr)) return;
-    const kept = this.entries.filter((entry) => {
-      if (entry.result !== elseExpr) return true;
-      this.releaseEntry(entry);
-      return false;
-    });
-    if (kept.length < this.entries.length) {
-      this.resetInterpCache();
-      this.entries = kept;
-      this.entryTable = new Map(kept.map((entry) => [entry.args.join(","), entry]));
-    }
-    if (this.entries.length > 0 && this.isIdentity()) {
-      for (const entry of this.entries) this.releaseEntry(entry);
-      this.entries = [];
-      this.entryTable.clear();
-      this.resetInterpCache();
-      const identity = manager.mkVar(0, manager.sorts[elseExpr]);
-      manager.incRef(identity);
-      manager.decRef(elseExpr);
-      this.elseExpr = identity;
-    }
-  }
-
-  private isIdentity() {
-    const manager = this.manager;
-    const elseExpr = this.elseExpr;
-    if (this.arity !== 1 || elseExpr === null) return false;
-    for (const entry of this.entries)
-      if (entry.args[0] !== entry.result || entry.result === elseExpr) return false;
-    if (manager.kinds[elseExpr] === KIND_VAR) return true;
-    if (!manager.isUniqueValue(elseExpr) || manager.sorts[elseExpr] !== SORT_BOOL) return false;
-    return this.entries.length + 1 === 2;
-  }
-
-  // Z3 keeps the array, so the subterms it shares with other values stay shared.
-  getArrayInterp(decl: number) {
-    if (this.arrayInterp !== null) return this.arrayInterp;
-    const arrayInterp = this.mkArrayInterp(decl);
-    if (arrayInterp === undefined) return undefined;
-    this.manager.incRef(arrayInterp);
-    this.arrayInterp = arrayInterp;
-    return arrayInterp;
-  }
-
-  private mkArrayInterp(decl: number) {
-    const manager = this.manager;
-    const elseExpr = this.elseExpr;
-    if (elseExpr === null) return undefined;
-    const domain = manager.funcDecls[decl].domain;
-    const isGround =
-      manager.isGroundApp(elseExpr) &&
-      this.entries.every(
-        (entry) =>
-          manager.isGroundApp(entry.result) && entry.args.every((arg) => manager.isGroundApp(arg)),
-      );
-    if (!isGround) {
-      const interp = this.getInterp();
-      if (interp === null) return undefined;
-      const subst = new VarSubst(manager, false);
-      const body = subst.apply(
-        interp,
-        domain.map((sort, index) => manager.mkVar(this.arity - index - 1, sort)),
-      );
-      const lambda = manager.mkQuantifier({
-        kind: QUANTIFIER_LAMBDA,
-        sorts: [...domain],
-        names: domain.map((_value, index) => index),
-        body,
-        patterns: [],
-        noPatterns: [],
-        weight: 1,
-        qid: "",
-      });
-      manager.decRef(body);
-      return lambda;
-    }
-    const sort = manager.mkArraySort([...domain, manager.sorts[elseExpr]]);
-    return this.entries.reduce(
-      (array, entry) =>
-        entry.result === elseExpr
-          ? array
-          : mkArrayApp(manager, OP_STORE, [array, ...entry.args, entry.result]),
-      mkArrayApp(manager, OP_CONST_ARRAY, [elseExpr], [sort]),
-    );
-  }
-
-  getInterp() {
-    if (this.interp !== null) return this.interp;
-    const manager = this.manager;
-    const elseExpr = this.elseExpr;
-    if (elseExpr === null) return null;
-    let result = elseExpr;
-    const vars: number[] = [];
-    for (const entry of this.entries) {
-      if (entry.result === elseExpr) continue;
-      if (vars.length === 0)
-        entry.args.forEach((arg, index) => vars.push(manager.mkVar(index, manager.sorts[arg])));
-      const condition = manager.mkAnd(
-        entry.args.map((arg, index) => manager.mkEq(vars[index], arg)),
-      );
-      if (manager.isTrue(entry.result))
-        result = manager.isFalse(result) ? condition : manager.mkOr([condition, result]);
-      else if (manager.isFalse(entry.result)) {
-        const negated = manager.mkNot(condition);
-        result = manager.isTrue(result) ? negated : manager.mkAnd([negated, result]);
-      } else if (entry.result !== result)
-        result = manager.mkApp(OP_ITE, [condition, entry.result, result], manager.sorts[result]);
-    }
-    manager.incRef(result);
-    this.interp = result;
-    return result;
-  }
-}
+import { FuncInterp } from "./func-interp";
+import { getManagerSomeValue } from "./some-value";
+import { getPresent } from "../../../get-present";
 
 export class ProtoModel {
   readonly constInterps: ObjMap<number>;
@@ -342,7 +50,6 @@ export class ProtoModel {
   private enumeratedTerms: RefVector;
   private freshEnumerations = new Map<number, TermEnumeration>();
   private nextValue = new Map<number, number>();
-  // array_factory::m_ranges: the ranges whose fresh value an array's fresh value is waiting for.
   private freshArrayRanges: number[] = [];
   private finiteSorts = new Set<number>();
   private universes: ObjMap<RefVector>;
@@ -351,7 +58,6 @@ export class ProtoModel {
   private evaluator: ModelEvaluator;
   private rewriter: Rewriter;
   private refCount = 0;
-  // A model, rather than the proto_model it was made from, takes its values from the manager.
   private isFinal = false;
   private isCompact = false;
   private seqFactory: SeqFactory | undefined;
@@ -372,7 +78,6 @@ export class ProtoModel {
     this.enumeratedTerms = new RefVector(manager);
     this.auxDecls = new ObjHashtable((decl) => manager.getDeclHash(decl));
     this.evaluator = new ModelEvaluator(manager, this);
-    // proto_model::eval leaves array equalities unexpanded, where a model's evaluator expands them.
     if (isProto) this.evaluator.setExpandArrayEqualities(false);
     this.rewriter = new Rewriter(manager, TACTIC_REWRITER_OPTIONS);
   }
@@ -390,7 +95,6 @@ export class ProtoModel {
     this.updateFuncInterp(decl, interp)?.release();
   }
 
-  // model_core::update_func_interp: the replaced interpretation goes to the caller.
   updateFuncInterp(decl: number, interp: FuncInterp) {
     const old = this.funcInterps.get(decl);
     if (old === undefined) {
@@ -401,8 +105,6 @@ export class ProtoModel {
     return old;
   }
 
-  // add_rec_funs: a recursive function without an interpretation takes its definition, whose
-  // variables a function interpretation numbers from the first argument.
   addRecFuns() {
     const manager = this.manager;
     for (const def of manager.recFunDefs.values()) {
@@ -414,9 +116,10 @@ export class ProtoModel {
         continue;
       }
       const subst = new ExprSafeReplace(manager);
-      domain.forEach((sort, index) =>
-        subst.insert(manager.mkVar(domain.length - index - 1, sort), manager.mkVar(index, sort)),
-      );
+      for (let index = 0; index < domain.length; index++) {
+        const sort = domain[index];
+        subst.insert(manager.mkVar(domain.length - index - 1, sort), manager.mkVar(index, sort));
+      }
       const body = subst.apply(def.rhs);
       subst.release();
       const interp = new FuncInterp(manager, domain.length);
@@ -476,7 +179,6 @@ export class ProtoModel {
     this.evaluator.setModelCompletion(isModelCompletion);
   }
 
-  // model::unfold_as_array: the array an as-array denotes, from its function's interpretation.
   unfoldAsArray(expr: number) {
     const manager = this.manager;
     if (!manager.isApp(expr) || !isAsArray(manager, manager.decls[expr])) return expr;
@@ -620,8 +322,6 @@ export class ProtoModel {
     return this.mkValue(0, sort);
   }
 
-  // array_factory::mk_array_interp: as-array of a fresh function, whose interpretation the caller
-  // fills in.
   private mkArrayInterp(sort: number) {
     const manager = this.manager;
     const domain = manager.getSortParameters(sort).slice(0, -1);
@@ -633,8 +333,6 @@ export class ProtoModel {
     return { value, interp };
   }
 
-  // array_factory::get_fresh_value. Z3 falls back to two fresh indexes when the range has no fresh
-  // value; that case is left to the caller as a failure.
   private getFreshArrayValue(sort: number) {
     const manager = this.manager;
     if (this.getValueSet(sort).size === 0) return this.getSomeValue(sort);
@@ -762,7 +460,6 @@ export class ProtoModel {
     return [...this.values.keys()].filter((sort) => this.manager.isUninterpretedSort(sort));
   }
 
-  // A registered universe keeps its order, as model::get_universe does.
   getKnownUniverse(sort: number): number[] {
     return [...(this.universes.get(sort)?.items ?? this.values.get(sort) ?? [])];
   }
@@ -771,9 +468,6 @@ export class ProtoModel {
     for (const decl of this.funcDecls) this.funcInterps.get(decl)?.compress();
   }
 
-  // model::compress, which get-model and get-value apply, unlike the compress of a proto_model: it
-  // inlines the skolem functions and the arrays that the other interpretations use, and drops the
-  // skolem declarations that none uses.
   compact() {
     if (this.isCompact) return;
     const manager = this.manager;
@@ -812,7 +506,7 @@ export class ProtoModel {
         isEliminatingIte: false,
       });
       for (const decl of sort.sorted) {
-        const partition = sort.partitions.get(decl) as number;
+        const partition = getPresent(sort.partitions.get(decl));
         const cleanup = (expr: number) =>
           this.compactExpr(rewriter, expr, partition, sort.partitions, occurCounts);
         const value = this.constInterps.get(decl);
@@ -869,7 +563,6 @@ export class ProtoModel {
     this.isCompact = true;
   }
 
-  // can_inline_def: an interpretation that more than one other uses is inlined when it is small.
   private canInlineDef(decl: number, occurCounts: Map<number, number>) {
     if ((occurCounts.get(decl) ?? 0) <= 1) return true;
     const interp = this.funcInterps.get(decl);
@@ -878,7 +571,7 @@ export class ProtoModel {
     const todo = [interp.elseExpr];
     while (todo.length > 0) {
       if (interp.entries.length + subterms.size > 8) return false;
-      const expr = todo.pop() as number;
+      const expr = getPresent(todo.pop());
       if (subterms.has(expr)) continue;
       subterms.add(expr);
       if (this.manager.kinds[expr] === KIND_APP) todo.push(...this.manager.getArgs(expr));
@@ -888,7 +581,6 @@ export class ProtoModel {
     return true;
   }
 
-  // model::cleanup_expr: the result comes with a reference, which the caller releases.
   private compactExpr(
     rewriter: Rewriter,
     expr: number,
@@ -902,7 +594,6 @@ export class ProtoModel {
     const todo = [expr];
     while (todo.length > 0) {
       const current = todo[todo.length - 1];
-      // A numeral carries its value, so the rewriter keeps every constant as it is.
       if (
         manager.kinds[current] !== KIND_APP ||
         (manager.getNumArgs(current) === 0 && !isAsArray(manager, manager.decls[current]))
@@ -920,10 +611,10 @@ export class ProtoModel {
       todo.pop();
       const decl = manager.decls[current];
       const funcDecl = manager.funcDecls[decl];
-      const args = manager.mapArgs(current, (arg) => cache.get(arg) as number);
+      const args = manager.mapArgs(current, (arg) => getPresent(cache.get(arg)));
       const arrayDecl = isAsArray(manager, decl) ? funcDecl.parameters[0] : -1;
       const interp = this.funcInterps.get(arrayDecl === -1 ? decl : arrayDecl);
-      const result = manager.withTemporaries(() => {
+      const result = manager.withTemporary(() => {
         if (arrayDecl !== -1 && interp !== undefined && this.canInlineDef(arrayDecl, occurCounts)) {
           const arrayInterp = interp.getArrayInterp(arrayDecl);
           if (arrayInterp !== undefined) return arrayInterp;
@@ -937,7 +628,7 @@ export class ProtoModel {
           partitions.get(decl) !== partition
         ) {
           const subst = new VarSubst(manager, false);
-          const substituted = subst.apply(interp.getInterp() as number, args);
+          const substituted = subst.apply(getPresent(interp.getInterp()), args);
           subst.release();
           manager.releaseLater(substituted);
           return substituted;
@@ -956,7 +647,7 @@ export class ProtoModel {
       else trail.pushOwned(result);
       cache.set(current, result);
     }
-    const result = rewriter.rewrite(cache.get(expr) as number);
+    const result = rewriter.rewrite(getPresent(cache.get(expr)));
     trail.reset();
     return result;
   }
@@ -1004,7 +695,7 @@ export class ProtoModel {
       todo.pop();
       const decl = manager.decls[current];
       if (this.auxDecls.has(decl)) foundAuxDecls.add(decl);
-      const rewritten = manager.withTemporaries(() =>
+      const rewritten = manager.withTemporary(() =>
         this.rewriter.mkApp(
           decl,
           manager.mapArgs(current, (arg) => cache.get(arg) ?? arg),
@@ -1028,7 +719,7 @@ export class ProtoModel {
         interp.setElse(this.cleanupExpr(trail, interp.elseExpr, foundAuxDecls));
     for (let index = 0; index < this.constDecls.length; index++) {
       const decl = this.constDecls[index];
-      const value = this.constInterps.get(decl) as number;
+      const value = getPresent(this.constInterps.get(decl));
       const cleaned = this.cleanupExpr(trail, value, foundAuxDecls);
       if (cleaned !== value) this.registerConst(decl, cleaned);
     }
@@ -1042,7 +733,6 @@ export class ProtoModel {
     trail.reset();
   }
 
-  // The last constant takes the place of a removed one.
   unregisterDecl(decl: number) {
     const value = this.constInterps.get(decl);
     if (value !== undefined) {
@@ -1132,7 +822,6 @@ const isAsArray = (manager: AstManager, decl: number) =>
 const isArrayMap = (manager: AstManager, decl: number) =>
   manager.funcDecls[decl].family === FAMILY_ARRAY && manager.funcDecls[decl].op === OP_ARRAY_MAP;
 
-// for_each_expr: each distinct subterm, after its arguments.
 const forEachExpr = (manager: AstManager, expr: number, visit: (term: number) => void) => {
   const visited = new Set<number>();
   const walk = (term: number) => {
@@ -1145,8 +834,7 @@ const forEachExpr = (manager: AstManager, expr: number, visit: (term: number) =>
   walk(expr);
 };
 
-// top_sort: each declaration comes after the ones its interpretation uses. Like Z3's, it never pops
-// the path stack, so the declarations of a cycle get partitions of their own.
+// Z3 never pops the path stack, so a cycle's declarations get partitions of their own.
 class DeclTopSort {
   readonly sorted: number[] = [];
   readonly partitions = new Map<number, number>();

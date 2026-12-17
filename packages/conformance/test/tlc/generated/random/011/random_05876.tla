@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05876 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((Cardinality({2, 1, 3}) + IF TRUE THEN 7 ELSE 3) * [a |-> (-1 * 0), b |-> (<<>> = [x \in 1..2 |-> x])]) * (LET b9059 == CASE TRUE -> 2147483647 [] OTHER -> 2147483647 IN LET b9060 == 1 IN 7 \div (CHOOSE b9061 \in UNION {2..1, {}} : (\E b9062 \in <<5, 6>> : TRUE)))))
+Test == PrintT((((Cardinality({2, 1, 3}) + IF TRUE THEN 7 ELSE 3) * [a |-> (-1 * 0), b |-> (<<>> = [x \in 1..2 |-> x])]) * (LET b9059 == CASE TRUE -> 2147483647 [] OTHER -> 2147483647 IN LET b9060 == 1 IN 7 \div (CHOOSE b9061 \in (UNION {2..1, {}}) : (\E b9062 \in <<5, 6>> : TRUE)))))
 ====
 
 (*--- recorded

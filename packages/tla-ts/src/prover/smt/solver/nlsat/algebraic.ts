@@ -958,7 +958,6 @@ export class AlgebraicManager {
       : this.mkAnum(p, Mpbq.zero, bound.add(Mpbq.one), false);
   }
 
-  // Res_y(x^k - y, p(y)) has a^(1/k) as a root.
   private mkRoot(anum: Anum, k: number): Anum {
     const cell = getCell(anum);
     const factored = this.factor(this.getResultantCoeffs(this.getVarDifference(k, 1), cell.p));

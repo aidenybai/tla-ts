@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01100 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((IF (~(TRUE => TRUE)) THEN (SubSeq(<<1, 2>>, 2, 3) \o SubSeq(<<1>>, 2, 2)) ELSE {(-1 + 3), (-1 * 1)} :> (CHOOSE b1754 \in (({1, 2} \cap 2..1) \cup (SUBSET {1} \cap 1..3)) : ((7 + b1754) < Head(<<3, 1, 2>>)))))
+Test == PrintT((IF (~(TRUE => TRUE)) THEN (SubSeq(<<1, 2>>, 2, 3) \o SubSeq(<<1>>, 2, 2)) ELSE {(-1 + 3), (-1 * 1)} :> (CHOOSE b1754 \in (({1, 2} \cap 2..1) \cup ((SUBSET {1}) \cap 1..3)) : ((7 + b1754) < Head(<<3, 1, 2>>)))))
 ====
 
 (*--- recorded

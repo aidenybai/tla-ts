@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09195 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([([(CHOOSE f \in [{} -> {1, 2} \ {1}] : TRUE) EXCEPT ![Cardinality({x \in 1..3 : x > 1})] = Len(7)] @@ ([a |-> 2, b |-> TRUE] :> (2 + 1))) EXCEPT ![{Cardinality(DOMAIN [x \in 1..2 |-> x]) : b14266 \in {CASE FALSE -> 1 [] OTHER -> b14267 : b14267 \in (1..3 \cap {})}}] = ([(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = (CHOOSE f \in [{0} \cup {1} -> 2..1] : TRUE)]).a])
+Test == PrintT([([(CHOOSE f \in [{} -> {1, 2} \ {1}] : TRUE) EXCEPT ![Cardinality({x \in 1..3 : x > 1})] = Len(7)] @@ ([a |-> 2, b |-> TRUE] :> (2 + 1))) EXCEPT ![{Cardinality((DOMAIN [x \in 1..2 |-> x])) : b14266 \in {CASE FALSE -> 1 [] OTHER -> b14267 : b14267 \in (1..3 \cap {})}}] = ([(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = (CHOOSE f \in [{0} \cup {1} -> 2..1] : TRUE)]).a])
 ====
 
 (*--- recorded

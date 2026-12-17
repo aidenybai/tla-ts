@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06990 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([b10705 \in {2, 2} |-> (1 % 7)])[(Cardinality({}) * (1 - 2))] % ((CHOOSE b10706 \in DOMAIN [x \in 1..2 |-> x] : (7 < 0)) % ((CHOOSE b10707 \in {} : FALSE) - (-7)))))
+Test == PrintT((([b10705 \in {2, 2} |-> (1 % 7)])[(Cardinality({}) * (1 - 2))] % ((CHOOSE b10706 \in (DOMAIN [x \in 1..2 |-> x]) : (7 < 0)) % ((CHOOSE b10707 \in {} : FALSE) - (-7)))))
 ====
 
 (*--- recorded

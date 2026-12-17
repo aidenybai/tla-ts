@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07920 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE b12225 \in UNION {SUBSET {1}, [x \in 1..2 |-> x]} : (2..1 = {1})) .. CASE (3 \in 2..1) -> (0 \div 2) [] OTHER -> CASE FALSE -> 3 [] OTHER -> 2147483647) \cup UNION {(DOMAIN {} \ ({1, 2} \cup {1})), (({1, 2} \cap 1..3) \cap {b12226 \in {} : <<1, 2>>})}))
+Test == PrintT((((CHOOSE b12225 \in (UNION {(SUBSET {1}), [x \in 1..2 |-> x]}) : (2..1 = {1})) .. CASE (3 \in 2..1) -> (0 \div 2) [] OTHER -> CASE FALSE -> 3 [] OTHER -> 2147483647) \cup (UNION {((DOMAIN {}) \ ({1, 2} \cup {1})), (({1, 2} \cap 1..3) \cap {b12226 \in {} : <<1, 2>>})})))
 ====
 
 (*--- recorded

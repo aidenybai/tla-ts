@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01498 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {UNION {({7, 3} \cap {2, 7}), {b2389 \in (SUBSET {1} \cup SUBSET {1}) : ((1 :> 2) \subseteq [a |-> 1])}}, {(LET b2390 == 2 IN FALSE - Len(<<3, 1, 2>>)), Cardinality((1 .. 1))}})
+Test == PrintT((UNION {(UNION {({7, 3} \cap {2, 7}), {b2389 \in ((SUBSET {1}) \cup (SUBSET {1})) : ((1 :> 2) \subseteq [a |-> 1])}}), {(LET b2390 == 2 IN FALSE - Len(<<3, 1, 2>>)), Cardinality((1 .. 1))}}))
 ====
 
 (*--- recorded

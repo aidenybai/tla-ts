@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06967 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> Cardinality((0 + 0)), b |-> ((1..3 \ Nat) \subseteq UNION {{2, 1, 3}, {}})]).a)
+Test == PrintT(([a |-> Cardinality((0 + 0)), b |-> ((1..3 \ Nat) \subseteq (UNION {{2, 1, 3}, {}}))]).a)
 ====
 
 (*--- recorded

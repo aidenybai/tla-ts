@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00659 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> ((CHOOSE r \in [a : {0} \cup {1}] : TRUE)).a, b |-> (UNION {SUBSET {1}, 2..1} \subseteq DOMAIN [x \in 1..2 |-> x])] EXCEPT !.a = (CASE (~FALSE) -> (7 \div (1 :> 2)) [] OTHER -> (<<5, 6>> + 2147483647) - (Head(<<1>>) - Cardinality({1, 2})))])
+Test == PrintT([[a |-> ((CHOOSE r \in [a : {0} \cup {1}] : TRUE)).a, b |-> ((UNION {(SUBSET {1}), 2..1}) \subseteq (DOMAIN [x \in 1..2 |-> x]))] EXCEPT !.a = (CASE (~FALSE) -> (7 \div (1 :> 2)) [] OTHER -> (<<5, 6>> + 2147483647) - (Head(<<1>>) - Cardinality({1, 2})))])
 ====
 
 (*--- recorded

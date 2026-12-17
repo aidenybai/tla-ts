@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04091 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[[a |-> 0, b |-> TRUE] EXCEPT !.a = @ + Cardinality({x \in 1..3 : x > 1})] EXCEPT !.a = ((<<1>> \o <<3, 1, 2>>) - (2147483647 % 2))] EXCEPT !.a = (CHOOSE b6433 \in DOMAIN (0 :> 1) : (Cardinality({1}) = (2147483647 \div b6433)))])
+Test == PrintT([[[[a |-> 0, b |-> TRUE] EXCEPT !.a = @ + Cardinality({x \in 1..3 : x > 1})] EXCEPT !.a = ((<<1>> \o <<3, 1, 2>>) - (2147483647 % 2))] EXCEPT !.a = (CHOOSE b6433 \in (DOMAIN (0 :> 1)) : (Cardinality({1}) = (2147483647 \div b6433)))])
 ====
 
 (*--- recorded

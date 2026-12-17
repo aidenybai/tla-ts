@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01358 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[[[a |-> 1, b |-> TRUE] EXCEPT !.a = [a |-> 1]] EXCEPT !.a = @ + Len(TRUE)] EXCEPT !.a = ((CHOOSE f \in [{2, 1, 3} -> {1}] : TRUE))[({1, 2} \subseteq {})]] EXCEPT !.a = (-Cardinality(UNION {SUBSET {1}, SUBSET {1}}))])
+Test == PrintT([[[[[a |-> 1, b |-> TRUE] EXCEPT !.a = [a |-> 1]] EXCEPT !.a = @ + Len(TRUE)] EXCEPT !.a = ((CHOOSE f \in [{2, 1, 3} -> {1}] : TRUE))[({1, 2} \subseteq {})]] EXCEPT !.a = (-Cardinality((UNION {(SUBSET {1}), (SUBSET {1})})))])
 ====
 
 (*--- recorded

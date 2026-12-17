@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07035 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality((({1} \cap {1, 2}) \cap UNION {1..3, Nat})) - (CHOOSE b10788 \in {b10789 \in {2147483647 : b10790 \in <<1, 2>>} : ({1, 2} \subseteq Nat)} : ((b10788 :> 0) /\ IF FALSE THEN b10788 ELSE b10788))))
+Test == PrintT((Cardinality((({1} \cap {1, 2}) \cap (UNION {1..3, Nat}))) - (CHOOSE b10788 \in {b10789 \in {2147483647 : b10790 \in <<1, 2>>} : ({1, 2} \subseteq Nat)} : ((b10788 :> 0) /\ IF FALSE THEN b10788 ELSE b10788))))
 ====
 
 (*--- recorded

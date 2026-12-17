@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09090 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b14122 \in {(2147483647 + -1) : b14123 \in (SUBSET {1} \cup TRUE)} : ((b14122 * b14122) < CASE FALSE -> b14122 [] OTHER -> b14122)) :> (Len([<<3, 1, 2>> EXCEPT ![1] = 2]) - (-CASE FALSE -> 0 [] OTHER -> 3))))
+Test == PrintT(((CHOOSE b14122 \in {(2147483647 + -1) : b14123 \in ((SUBSET {1}) \cup TRUE)} : ((b14122 * b14122) < CASE FALSE -> b14122 [] OTHER -> b14122)) :> (Len([<<3, 1, 2>> EXCEPT ![1] = 2]) - (-CASE FALSE -> 0 [] OTHER -> 3))))
 ====
 
 (*--- recorded

@@ -3,7 +3,19 @@ name: Publish Any Commit
 on:
   push:
     branches: [main]
+    paths:
+      - "packages/tla-ts/**"
+      - "!packages/tla-ts/tests/**"
+      - "!packages/tla-ts/benchmarks/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/pkg-pr-new.yml"
   pull_request:
+    paths:
+      - "packages/tla-ts/**"
+      - "!packages/tla-ts/tests/**"
+      - "!packages/tla-ts/benchmarks/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/pkg-pr-new.yml"
 
 permissions:
   contents: read

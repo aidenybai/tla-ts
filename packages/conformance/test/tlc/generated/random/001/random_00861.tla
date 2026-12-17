@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00861 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b1396 \in (DOMAIN ([x \in 1..2 |-> x] @@ [x \in Nat |-> x + 1]) \ (({2, 1, 3} \cap Nat) \cap DOMAIN <<5, 6>>)) |-> (Len(Tail(<<3, 1, 2>>)) - ((CHOOSE f \in [1..2 -> 1..2] : TRUE))[([x \in Nat |-> x + 1])[b1396]])])
+Test == PrintT([b1396 \in ((DOMAIN ([x \in 1..2 |-> x] @@ [x \in Nat |-> x + 1])) \ (({2, 1, 3} \cap Nat) \cap (DOMAIN <<5, 6>>))) |-> (Len(Tail(<<3, 1, 2>>)) - ((CHOOSE f \in [1..2 -> 1..2] : TRUE))[([x \in Nat |-> x + 1])[b1396]])])
 ====
 
 (*--- recorded

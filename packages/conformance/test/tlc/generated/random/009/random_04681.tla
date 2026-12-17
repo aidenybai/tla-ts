@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04681 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (([[a |-> 1] EXCEPT !.a = @ + -1] * (2147483647 \div 0)) < ((3 \div 3) - ((1 :> 2))[1])), b |-> ({([a |-> 1, b |-> TRUE]).a, LET b7317 == 7 IN b7317} = UNION {{2147483647, 2147483647}, ({1} .. 2)})])
+Test == PrintT([a |-> (([[a |-> 1] EXCEPT !.a = @ + -1] * (2147483647 \div 0)) < ((3 \div 3) - ((1 :> 2))[1])), b |-> ({([a |-> 1, b |-> TRUE]).a, LET b7317 == 7 IN b7317} = (UNION {{2147483647, 2147483647}, ({1} .. 2)}))])
 ====
 
 (*--- recorded

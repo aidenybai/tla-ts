@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03618 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b5712 \in UNION {{(3 % 1), CASE FALSE -> 3 [] OTHER -> 2}, {(-[x \in 1..2 |-> x]), (1 - 2)}} |-> ((-(CHOOSE r \in [a : 2..1] : TRUE)) + (CHOOSE b5713 \in (3 .. -1) : (b5712 = 7)))])
+Test == PrintT([b5712 \in (UNION {{(3 % 1), CASE FALSE -> 3 [] OTHER -> 2}, {(-[x \in 1..2 |-> x]), (1 - 2)}}) |-> ((-(CHOOSE r \in [a : 2..1] : TRUE)) + (CHOOSE b5713 \in (3 .. -1) : (b5712 = 7)))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01162 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b1862 \in DOMAIN (CHOOSE f \in [1..2 -> {1, 2}] : TRUE) : (\A b1863 \in ((3 - b1862) .. (b1862 + b1862)) : ([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 3] < (7 % 2)))))
+Test == PrintT((\A b1862 \in (DOMAIN (CHOOSE f \in [1..2 -> {1, 2}] : TRUE)) : (\A b1863 \in ((3 - b1862) .. (b1862 + b1862)) : ([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 3] < (7 % 2)))))
 ====
 
 (*--- recorded

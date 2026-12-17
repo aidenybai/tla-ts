@@ -19,7 +19,7 @@ correct:
 ---*)
 ---- MODULE copies_in_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(CopiesIn(1, SUBSET {1, 2}))
+Test == PrintT(CopiesIn(1, (SUBSET {1, 2})))
 ====
 
 (*--- recorded

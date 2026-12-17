@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04718 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([b7379 \in UNION {Nat, <<3, 1, 2>>} |-> (Nat \cup 1..3)] @@ {b7380 \in UNION {2..1, 2..1} : (TRUE <=> FALSE)}))[Len({(<<1>>).a, IF FALSE THEN 0 ELSE -1})])
+Test == PrintT((([b7379 \in (UNION {Nat, <<3, 1, 2>>}) |-> (Nat \cup 1..3)] @@ {b7380 \in (UNION {2..1, 2..1}) : (TRUE <=> FALSE)}))[Len({(<<1>>).a, IF FALSE THEN 0 ELSE -1})])
 ====
 
 (*--- recorded

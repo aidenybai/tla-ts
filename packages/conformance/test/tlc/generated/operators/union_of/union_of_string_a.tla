@@ -22,7 +22,7 @@ correct:
 ---*)
 ---- MODULE union_of_string_a ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION "a")
+Test == PrintT(UNION ("a"))
 ====
 
 (*--- recorded

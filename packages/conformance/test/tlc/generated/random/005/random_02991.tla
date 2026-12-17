@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02991 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE f \in [{1} -> 1..2] : TRUE) @@ ((CASE TRUE -> 3 [] OTHER -> 2147483647 :> (-0)) @@ [b4751 \in UNION {{1}, Nat} |-> Len(<<1>>)])))
+Test == PrintT(((CHOOSE f \in [{1} -> 1..2] : TRUE) @@ ((CASE TRUE -> 3 [] OTHER -> 2147483647 :> (-0)) @@ [b4751 \in (UNION {{1}, Nat}) |-> Len(<<1>>)])))
 ====
 
 (*--- recorded

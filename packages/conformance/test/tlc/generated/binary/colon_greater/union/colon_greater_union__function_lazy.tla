@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE colon_greater_union__function_lazy ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) :> ([x \in Nat |-> x]))
+Test == PrintT(((UNION {{1}, {2}})) :> ([x \in Nat |-> x]))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| ({1, 2} :> [x \\in Nat |-> <expression line 14, col 54 to line 14, col 54 of module colon_greater_union__function_lazy>])"
+  transcript: '| ({1, 2} :> [x \in Nat |-> <expression line 14, col 56 to line 14, col 56 of module colon_greater_union__function_lazy>])'
 ---*)

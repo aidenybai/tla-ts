@@ -1,7 +1,8 @@
 import { OP_EQ } from "./ast";
 import { CLS_TH_LEMMA } from "./clause";
 import type { Context } from "./context";
-import { Literal, negate } from "./literal";
+import type { Literal } from "./literal";
+import { negate } from "./literal";
 
 const DACK_THRESHOLD = 10;
 const DACK_FACTOR = 0.1;

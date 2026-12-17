@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06067 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({((CHOOSE r \in [a : {0} \cup {1}] : TRUE))[(([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]))[(3 + 1)]], IF (\E b9346 \in ({1, 2} \ SUBSET {1}) : (SUBSET {1} \subseteq {x \in 1..3 : x > 1})) THEN ((7 * 7) % Cardinality(2..1)) ELSE Len(Append(<<>>, -1))})
+Test == PrintT({((CHOOSE r \in [a : {0} \cup {1}] : TRUE))[(([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]))[(3 + 1)]], IF (\E b9346 \in ({1, 2} \ (SUBSET {1})) : ((SUBSET {1}) \subseteq {x \in 1..3 : x > 1})) THEN ((7 * 7) % Cardinality(2..1)) ELSE Len(Append(<<>>, -1))})
 ====
 
 (*--- recorded

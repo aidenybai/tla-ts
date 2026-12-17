@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06326 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CASE ([<<>> EXCEPT !.a = 3] = (CHOOSE r \in [a : {1}] : TRUE)) -> ({b9723 \in SUBSET {1} : TRUE} \cup {0, -1}) [] OTHER -> LET b9724 == (-1 + 0) IN (b9724 - b9724) :> ((IF TRUE THEN 2 ELSE 0 % (0 % 3)) % Cardinality((1..3 \cup 2..1)))))
+Test == PrintT((CASE ([<<>> EXCEPT !.a = 3] = (CHOOSE r \in [a : {1}] : TRUE)) -> ({b9723 \in (SUBSET {1}) : TRUE} \cup {0, -1}) [] OTHER -> LET b9724 == (-1 + 0) IN (b9724 - b9724) :> ((IF TRUE THEN 2 ELSE 0 % (0 % 3)) % Cardinality((1..3 \cup 2..1)))))
 ====
 
 (*--- recorded

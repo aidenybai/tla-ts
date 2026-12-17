@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE union_of_set_filter ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {x \in 1..3 : x > 1})
+Test == PrintT(UNION ({x \in 1..3 : x > 1}))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06459 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(SelectSeq(SortSeq([<<3, 1, 2>> EXCEPT ![1] = 2147483647], LAMBDA p, q : p < q), LAMBDA e : e > 0), ((Cardinality(2..1) :> CASE FALSE -> 3 [] OTHER -> 0))[([[a |-> 1] EXCEPT !.a = 7]).a], IF ((TRUE => TRUE) => (2..1 = [a |-> 1])) THEN LET b9940 == (3 \div 2) IN (b9940 \div 7) ELSE (CHOOSE b9941 \in UNION {{1}, {x \in 1..3 : x > 1}} : CASE FALSE -> b9941 [] OTHER -> 3)))
+Test == PrintT(SubSeq(SelectSeq(SortSeq([<<3, 1, 2>> EXCEPT ![1] = 2147483647], LAMBDA p, q : p < q), LAMBDA e : e > 0), ((Cardinality(2..1) :> CASE FALSE -> 3 [] OTHER -> 0))[([[a |-> 1] EXCEPT !.a = 7]).a], IF ((TRUE => TRUE) => (2..1 = [a |-> 1])) THEN LET b9940 == (3 \div 2) IN (b9940 \div 7) ELSE (CHOOSE b9941 \in (UNION {{1}, {x \in 1..3 : x > 1}}) : CASE FALSE -> b9941 [] OTHER -> 3)))
 ====
 
 (*--- recorded

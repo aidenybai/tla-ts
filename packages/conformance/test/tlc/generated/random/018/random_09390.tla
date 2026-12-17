@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09390 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{b14569 \in DOMAIN (1 :> 2) : (b14569 = 0)}, (({2, 1, 3} \ {x \in 1..3 : x > 1}) = {7, -1})} \cap (CASE ([a |-> 1] = [a |-> 1]) -> ([a |-> 1]).a [] OTHER -> Head(<<>>) .. ((CHOOSE f \in [{1, 2} \cap {2} -> {1, 2}] : TRUE))[Cardinality(SUBSET {1})])))
+Test == PrintT(((UNION {{b14569 \in (DOMAIN (1 :> 2)) : (b14569 = 0)}, (({2, 1, 3} \ {x \in 1..3 : x > 1}) = {7, -1})}) \cap (CASE ([a |-> 1] = [a |-> 1]) -> ([a |-> 1]).a [] OTHER -> Head(<<>>) .. ((CHOOSE f \in [{1, 2} \cap {2} -> {1, 2}] : TRUE))[Cardinality((SUBSET {1}))])))
 ====
 
 (*--- recorded

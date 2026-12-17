@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01225 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({b1969 \in DOMAIN [x \in Nat |-> x + 1] : (0 \in 0)} \subseteq {b1970 \in {2147483647, 7} : (\A b1971 \in {} : FALSE)}) <=> (((<<1>> \o <<>>) \o <<1, 2147483647>>) = ([b1972 \in {1, 2} |-> b1972] @@ [b1973 \in {x \in 1..3 : x > 1} |-> -1]))))
+Test == PrintT((({b1969 \in (DOMAIN [x \in Nat |-> x + 1]) : (0 \in 0)} \subseteq {b1970 \in {2147483647, 7} : (\A b1971 \in {} : FALSE)}) <=> (((<<1>> \o <<>>) \o <<1, 2147483647>>) = ([b1972 \in {1, 2} |-> b1972] @@ [b1973 \in {x \in 1..3 : x > 1} |-> -1]))))
 ====
 
 (*--- recorded

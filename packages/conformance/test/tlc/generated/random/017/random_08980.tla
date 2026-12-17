@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08980 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (CHOOSE b13940 \in {b13941 \in (Nat \ SUBSET {1}) : (TRUE /\ <<1>>)} : (IF FALSE THEN 2147483647 ELSE b13940 \in DOMAIN [x \in 1..2 |-> x])), b |-> (Tail(SortSeq(<<1>>, LAMBDA p, q : p < q)) = ((-1 + 2) :> (2 \div 2147483647)))])
+Test == PrintT([a |-> (CHOOSE b13940 \in {b13941 \in (Nat \ (SUBSET {1})) : (TRUE /\ <<1>>)} : (IF FALSE THEN 2147483647 ELSE b13940 \in (DOMAIN [x \in 1..2 |-> x]))), b |-> (Tail(SortSeq(<<1>>, LAMBDA p, q : p < q)) = ((-1 + 2) :> (2 \div 2147483647)))])
 ====
 
 (*--- recorded

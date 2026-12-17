@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_09558 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality({LET b14844 == (7 + 3) IN Cardinality(SUBSET {1}) : b14843 \in ((2147483647 + -1) .. (0 % 3))}))
+Test == PrintT(Cardinality({LET b14844 == (7 + 3) IN Cardinality((SUBSET {1})) : b14843 \in ((2147483647 + -1) .. (0 % 3))}))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| 0"
+  transcript: '| 0'
 ---*)

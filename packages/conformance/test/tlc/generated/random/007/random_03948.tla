@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03948 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> Cardinality(({1} \cap SUBSET {1})), b |-> ((2147483647 = 1) /\ (\E b6211 \in {x \in 1..3 : x > 1} : TRUE))] EXCEPT !.a = @ + ((-(CHOOSE b6212 \in Nat : TRUE)) - (-(-1 - 7)))])
+Test == PrintT([[a |-> Cardinality(({1} \cap (SUBSET {1}))), b |-> ((2147483647 = 1) /\ (\E b6211 \in {x \in 1..3 : x > 1} : TRUE))] EXCEPT !.a = @ + ((-(CHOOSE b6212 \in Nat : TRUE)) - (-(-1 - 7)))])
 ====
 
 (*--- recorded

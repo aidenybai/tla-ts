@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cup_string_a__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(("a") \cup (SUBSET {1, 2}))
+Test == PrintT(("a") \cup ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

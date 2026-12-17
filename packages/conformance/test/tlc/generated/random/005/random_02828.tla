@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02828 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality((Cardinality(UNION {{2, 1, 3}, {}}) :> Head(SortSeq(<<1, 2>>, LAMBDA p, q : p < q)))))
+Test == PrintT(Cardinality((Cardinality((UNION {{2, 1, 3}, {}})) :> Head(SortSeq(<<1, 2>>, LAMBDA p, q : p < q)))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cross_subset__boolean_set ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \X (BOOLEAN))
+Test == PrintT(((SUBSET {1, 2})) \X (BOOLEAN))
 ====
 
 (*--- recorded

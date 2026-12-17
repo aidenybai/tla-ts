@@ -38,19 +38,16 @@ export const MAIN_THREAD_STACK_MB = 1.15;
 export const getCorpora = (): Corpus[] =>
   JSON.parse(readFileSync(join(CONFORMANCE_DIRECTORY, "corpora.json"), "utf8"));
 
-export const listFiles = (directory: string, isSorted = false): string[] => {
-  const entries = readdirSync(directory);
-  return (isSorted ? entries.sort() : entries).flatMap((entry) => {
-    const path = join(directory, entry);
-    return statSync(path).isDirectory() ? listFiles(path, isSorted) : [path];
-  });
-};
+export const listFiles = (directory: string): string[] =>
+  readdirSync(directory)
+    .sort()
+    .flatMap((entry) => {
+      const path = join(directory, entry);
+      return statSync(path).isDirectory() ? listFiles(path) : [path];
+    });
 
 export const TEST262_DIRECTORY = join(CORPORA_DIRECTORY, "test262", "test");
 
-// test262's tests, without the fixture files that its module tests import, among those whose ids
-// may start with one of the prefixes given: the entries of each prefix's directory that start as
-// its last part does, or every test where none is given.
 export const listTest262Files = (prefixes: readonly string[] = []) =>
   (prefixes.length === 0
     ? listFiles(TEST262_DIRECTORY)
@@ -87,15 +84,38 @@ const findCorpusFiles = (isIncluded: (path: string) => boolean): CorpusModule[] 
       .map((path) => ({ id: `${corpus.name}/${relative(root, path)}`, path }));
   });
 
+interface ManifestModel {
+  path: string;
+  runtime: string;
+  mode: string;
+}
+
+interface Manifest {
+  modules: { path: string; models: ManifestModel[] }[];
+}
+
+const EXAMPLES_DIRECTORY = join(CORPORA_DIRECTORY, "examples");
+
+export const findManifestModel = (configPath: string) => {
+  const manifestPath = join(dirname(configPath), "manifest.json");
+  if (!existsSync(manifestPath)) return undefined;
+  const manifest: Manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  return manifest.modules
+    .flatMap((module) =>
+      module.models.map((model) => ({ specPath: join(EXAMPLES_DIRECTORY, module.path), model })),
+    )
+    .find((entry) => entry.model.path === relative(EXAMPLES_DIRECTORY, configPath));
+};
+
 export const findModels = (): CorpusModel[] =>
-  findCorpusFiles(
-    (path) => path.endsWith(".cfg") && existsSync(path.replace(/\.cfg$/, ".tla")),
-  ).map((config) => ({
-    id: config.id,
-    directory: dirname(config.path),
-    specPath: config.path.replace(/\.cfg$/, ".tla"),
-    configPath: config.path,
-  }));
+  findCorpusFiles((path) => path.endsWith(".cfg"))
+    .map((config) => ({
+      id: config.id,
+      directory: dirname(config.path),
+      specPath: findManifestModel(config.path)?.specPath ?? config.path.replace(/\.cfg$/, ".tla"),
+      configPath: config.path,
+    }))
+    .filter((model) => existsSync(model.specPath));
 
 export const findModules = () => findCorpusFiles((path) => path.endsWith(".tla"));
 
@@ -128,7 +148,8 @@ export const LIBRARY_PATH = join(CONFORMANCE_DIRECTORY, ".library");
 export const linkLibraryModules = () => {
   rmSync(LIBRARY_PATH, { recursive: true, force: true });
   mkdirSync(LIBRARY_PATH);
-  getLibraryModules().forEach((path, name) => symlinkSync(path, join(LIBRARY_PATH, `${name}.tla`)));
+  for (const [name, path] of getLibraryModules())
+    symlinkSync(path, join(LIBRARY_PATH, `${name}.tla`));
 };
 
 export const getOption = (name: string) =>
@@ -152,16 +173,16 @@ interface ProcessRun {
   milliseconds: number;
 }
 
-export const runProcess = (
-  command: string,
-  args: string[],
-  directory?: string,
-  isOutputKept = true,
-) =>
+interface ProcessOptions {
+  directory?: string;
+  isOutputKept?: boolean;
+}
+
+export const runProcess = (command: string, args: string[], options: ProcessOptions = {}) =>
   new Promise<ProcessRun>((resolve) => {
     const startedAt = performance.now();
-    const output = isOutputKept ? "pipe" : "ignore";
-    const child = spawn(command, args, { cwd: directory, stdio: ["pipe", output, output] });
+    const output = options.isOutputKept === false ? "ignore" : "pipe";
+    const child = spawn(command, args, { cwd: options.directory, stdio: ["pipe", output, output] });
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
     const chunks: Buffer[] = [];
@@ -213,14 +234,13 @@ export const parseToolboxMessages = (output: string) =>
     .slice(1)
     .map((block) => {
       const fields = new Map<string, string>();
-      block
+      for (const field of block
         .slice(0, block.indexOf("@!!END"))
         .split("\n@!!")
-        .map((field, index) => (index === 0 ? field.replace(/^@!!/, "") : field))
-        .forEach((field) => {
-          const separator = field.indexOf(":");
-          fields.set(field.slice(0, separator), field.slice(separator + 1));
-        });
+        .map((innerField, index) => (index === 0 ? innerField.replace(/^@!!/, "") : innerField))) {
+        const separator = field.indexOf(":");
+        fields.set(field.slice(0, separator), field.slice(separator + 1));
+      }
       return fields;
     });
 
@@ -249,9 +269,8 @@ export const writeLines = (path: string, results: unknown[]) =>
 export const reportModuleResults = (path: string, results: { verdict: string }[]) => {
   writeResults(path, results);
   console.log("");
-  Map.groupBy(results, (result) => result.verdict).forEach((group, verdict) =>
-    console.log(`${verdict}: ${group.length}`),
-  );
+  for (const [verdict, group] of Map.groupBy(results, (result) => result.verdict))
+    console.log(`${verdict}: ${group.length}`);
   console.log(`modules: ${results.length} (${basename(path)} has the details)`);
 };
 

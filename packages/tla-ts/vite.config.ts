@@ -1,6 +1,9 @@
 import { defineConfig } from "vite-plus";
 import type { PackUserConfig } from "vite-plus/pack";
 
+const TYPESCRIPT = "@typescript/typescript6";
+const TYPESCRIPT_LOADER = "typescript6.js";
+
 const licenseBanner = `/**
  * @license tla-ts
  *
@@ -9,6 +12,11 @@ const licenseBanner = `/**
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  */`;
+
+const TYPESCRIPT_MODULE = "\0typescript";
+
+const SLOW_TESTS =
+  "tests/unit/{compile,ecmascript-number,ecmascript-sort,js-tla-evaluator,js-tla-native,js-tla-native-bindings,js-tla-native-errors,npm-measurements,shared-base,step-engine,successor-workers,typescript-cli,typescript-clock,typescript-cli-models,typescript-cli-modules,typescript-cli-node,typescript-code-store,typescript-compile-parses,typescript-examples,typescript-intl-times,typescript-js-tla,typescript-js-tla-api,typescript-js-tla-corpus,typescript-js-tla-models,typescript-js-tla-modules,typescript-js-tla-prepared,typescript-js-tla-realm,typescript-module-order,typescript-projects,typescript-react,typescript-react-components,typescript-react-events,typescript-react-hooks,typescript-react-trees}.test.ts";
 
 export default defineConfig({
   pack: {
@@ -20,20 +28,75 @@ export default defineConfig({
       cli: "./src/cli.ts",
       "parallel-worker": "./src/parallel-worker.ts",
       "prove-worker": "./src/prover/prove-worker.ts",
+      "successor-supervisor": "./src/successor-supervisor.ts",
+      "successor-worker": "./src/successor-worker.ts",
+      "typed-tier-worker": "./src/typed-tier-worker.ts",
+      "host-intl-data": "./src/typescript/spec/host-intl-data.ts",
     },
     format: ["esm", "cjs"],
     hash: false,
-    minify: process.env.NODE_ENV === "production",
+    inputOptions: (options, format) => {
+      if (format !== "es") return;
+      options.plugins = [
+        {
+          name: "load-typescript",
+          // Node scans TypeScript's entire CommonJS bundle for named exports on an ESM import.
+          resolveId: (specifier, importer) =>
+            specifier === TYPESCRIPT && !importer?.endsWith(".d.ts")
+              ? { id: `./${TYPESCRIPT_LOADER}`, external: true }
+              : undefined,
+          generateBundle() {
+            this.emitFile({
+              type: "asset",
+              fileName: TYPESCRIPT_LOADER,
+              source: `${licenseBanner}\nexport default process.getBuiltinModule("node:module").createRequire(import.meta.url)("${TYPESCRIPT}");\n`,
+            });
+          },
+        },
+        options.plugins,
+      ];
+    },
+    minify: process.env.NODE_ENV === "production" && { codegen: { asciiOnly: true } },
     outDir: "./dist",
     platform: "neutral",
+    plugins: [
+      // Node lexes a CommonJS module's whole source to build the namespace an import gets, about 45 ms for TypeScript.
+      {
+        name: "require-typescript",
+        resolveId: {
+          order: "pre",
+          handler: (id: string) => (id === "@typescript/typescript6" ? TYPESCRIPT_MODULE : null),
+        },
+        load: (id: string) =>
+          id === TYPESCRIPT_MODULE
+            ? `import { createRequire } from "node:module";\nexport default createRequire(import.meta.url)("@typescript/typescript6");`
+            : null,
+      },
+    ],
     target: "esnext",
     treeshake: true,
     tsconfig: "./tsconfig.build.json",
   } satisfies PackUserConfig,
   test: {
     globalSetup: ["./tests/setup/build.ts"],
-    include: ["tests/unit/**/*.test.ts"],
     passWithNoTests: true,
-    testTimeout: 30_000,
+    projects: [
+      {
+        test: {
+          name: "unit",
+          include: ["tests/unit/**/*.test.ts"],
+          exclude: [SLOW_TESTS],
+          testTimeout: 30_000,
+        },
+      },
+      {
+        test: {
+          name: "slow",
+          include: [SLOW_TESTS],
+          hookTimeout: 600_000,
+          testTimeout: 900_000,
+        },
+      },
+    ],
   },
 });

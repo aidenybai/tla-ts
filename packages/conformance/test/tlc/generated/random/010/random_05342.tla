@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05342 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![7] = 2] \subseteq ((Nat \div 2147483647) .. Len(<<>>))) <=> ({CASE TRUE -> b8257 [] OTHER -> 7 : b8257 \in (1..3 \ SUBSET {1})} \subseteq UNION {(2 .. 3), DOMAIN [x \in Nat |-> x + 1]})))
+Test == PrintT((((DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![7] = 2]) \subseteq ((Nat \div 2147483647) .. Len(<<>>))) <=> ({CASE TRUE -> b8257 [] OTHER -> 7 : b8257 \in (1..3 \ (SUBSET {1}))} \subseteq (UNION {(2 .. 3), (DOMAIN [x \in Nat |-> x + 1])}))))
 ====
 
 (*--- recorded

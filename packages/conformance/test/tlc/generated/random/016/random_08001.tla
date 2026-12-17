@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08001 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b12353 \in (DOMAIN [x \in 1..2 |-> x] \cap DOMAIN [x \in 1..2 |-> x]) : ((CHOOSE b12354 \in 2..1 : FALSE) = (1 * b12353))} \cap UNION {(Cardinality({}) .. (7 + 3)), (({1, 2} \ 2..1) \cup UNION {Nat, {2, 1, 3}})}))
+Test == PrintT(({b12353 \in ((DOMAIN [x \in 1..2 |-> x]) \cap (DOMAIN [x \in 1..2 |-> x])) : ((CHOOSE b12354 \in 2..1 : FALSE) = (1 * b12353))} \cap (UNION {(Cardinality({}) .. (7 + 3)), (({1, 2} \ 2..1) \cup (UNION {Nat, {2, 1, 3}}))})))
 ====
 
 (*--- recorded
@@ -21,5 +21,5 @@ all:
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_08001 failed.
     Attempted to compute the value of an expression of form
     CHOOSE x \in S: P, but no element of S satisfied P.
-    line 14, col 92 to line 14, col 121 of module random_08001
+    line 14, col 96 to line 14, col 125 of module random_08001
 ---*)

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02626 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(([Append((1 :> 2), 2147483647) EXCEPT ![1] = (3 * 2147483647)] \o ((7 * 2147483647) \in (Nat \cap {}))), ((([x \in Nat |-> x + 1] @@ [a |-> 1, b |-> TRUE]) @@ ([x \in Nat |-> x + 1] @@ <<5, 6>>)))[((CHOOSE f \in [{1} -> {1, 2} \cap {2}] : TRUE))[(-2)]], ([b4137 \in {2147483647 : b4138 \in SUBSET {1}} |-> ((1 :> 2))[0]]).a))
+Test == PrintT(SubSeq(([Append((1 :> 2), 2147483647) EXCEPT ![1] = (3 * 2147483647)] \o ((7 * 2147483647) \in (Nat \cap {}))), ((([x \in Nat |-> x + 1] @@ [a |-> 1, b |-> TRUE]) @@ ([x \in Nat |-> x + 1] @@ <<5, 6>>)))[((CHOOSE f \in [{1} -> {1, 2} \cap {2}] : TRUE))[(-2)]], ([b4137 \in {2147483647 : b4138 \in (SUBSET {1})} |-> ((1 :> 2))[0]]).a))
 ====
 
 (*--- recorded

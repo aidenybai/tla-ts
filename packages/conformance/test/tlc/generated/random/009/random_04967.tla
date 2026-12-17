@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04967 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality((([x \in 1..2 |-> x] \ SUBSET {1}) \cap {7, -1})) \in {b7735 \in {b7736 \in (SUBSET {1} \cap 2..1) : ([a |-> 1] = [a |-> 1, b |-> TRUE])} : (\E b7737 \in {b7738 \in {x \in 1..3 : x > 1} : TRUE} : ([a |-> 1, b |-> TRUE] = [a |-> 1]))}))
+Test == PrintT((Cardinality((([x \in 1..2 |-> x] \ (SUBSET {1})) \cap {7, -1})) \in {b7735 \in {b7736 \in ((SUBSET {1}) \cap 2..1) : ([a |-> 1] = [a |-> 1, b |-> TRUE])} : (\E b7737 \in {b7738 \in {x \in 1..3 : x > 1} : TRUE} : ([a |-> 1, b |-> TRUE] = [a |-> 1]))}))
 ====
 
 (*--- recorded

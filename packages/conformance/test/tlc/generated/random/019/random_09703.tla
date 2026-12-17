@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09703 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({b15055 \in DOMAIN [x \in Nat |-> x + 1] : (TRUE <=> FALSE)} \cup {b15056 \in ({} \cup FALSE) : (FALSE \/ FALSE)}) \ UNION {((2147483647 .. -1) \cap (SUBSET {1} \ {x \in 1..3 : x > 1})), ({3, 7} \cap DOMAIN <<5, 6>>)}))
+Test == PrintT((({b15055 \in (DOMAIN [x \in Nat |-> x + 1]) : (TRUE <=> FALSE)} \cup {b15056 \in ({} \cup FALSE) : (FALSE \/ FALSE)}) \ (UNION {((2147483647 .. -1) \cap ((SUBSET {1}) \ {x \in 1..3 : x > 1})), ({3, 7} \cap (DOMAIN <<5, 6>>))})))
 ====
 
 (*--- recorded

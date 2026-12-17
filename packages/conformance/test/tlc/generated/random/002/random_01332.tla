@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01332 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({([a |-> <<>>, b |-> FALSE]).a, (CASE FALSE -> 3 [] OTHER -> 2 \div (2 + 2))} \ DOMAIN ((CHOOSE f \in [{0} \cup {1} -> {1, 2} \cap {2}] : TRUE) @@ ([x \in Nat |-> x + 1] @@ [x \in Nat |-> x + 1]))))
+Test == PrintT(({([a |-> <<>>, b |-> FALSE]).a, (CASE FALSE -> 3 [] OTHER -> 2 \div (2 + 2))} \ (DOMAIN ((CHOOSE f \in [{0} \cup {1} -> {1, 2} \cap {2}] : TRUE) @@ ([x \in Nat |-> x + 1] @@ [x \in Nat |-> x + 1])))))
 ====
 
 (*--- recorded

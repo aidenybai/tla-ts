@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cup_union__int_maximum ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \cup (2147483647))
+Test == PrintT(((UNION {{1}, {2}})) \cup (2147483647))
 ====
 
 (*--- recorded

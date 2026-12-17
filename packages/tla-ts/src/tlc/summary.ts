@@ -5,6 +5,9 @@ export const getOptimisticProbability = (distinctStates: number, generatedStates
 
 const ACTUAL_PROBABILITY_THRESHOLD = 1e-10;
 
+export const isActualProbabilityShown = (distinctStates: number, generatedStates: number) =>
+  getOptimisticProbability(distinctStates, generatedStates) >= ACTUAL_PROBABILITY_THRESHOLD;
+
 const withDecimalPoint = (text: string) => (text.includes(".") ? text : `${text}.0`);
 
 export const toJavaString = (value: number) => {
@@ -69,14 +72,12 @@ export const getActualProbability = (distance: bigint) => {
   return Number(`${quotient + (isRoundedUp ? 1n : 0n)}e-${exponent + 1}`);
 };
 
-// The fingerprints come in runs, each of which holds only fingerprints below those of the next.
 export const getFingerprintDistance = (
   distinctStates: number,
   generatedStates: number,
   forEachRun: (visit: (run: BigInt64Array) => void) => void,
 ) => {
-  const probability = getOptimisticProbability(distinctStates, generatedStates);
-  if (probability < ACTUAL_PROBABILITY_THRESHOLD) return undefined;
+  if (!isActualProbabilityShown(distinctStates, generatedStates)) return undefined;
   let narrowest = Number.POSITIVE_INFINITY;
   let widest = 0x7fff_ffff_ffff_ffffn;
   let previous: bigint | undefined;

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01380 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(Head(Append(<<1, 2>>, 0)) .. LET b2203 == (CHOOSE b2204 \in 2..1 : TRUE) IN CASE FALSE -> b2203 [] OTHER -> 1), {Cardinality((Nat \ {})), Head(SubSeq(<<3, 1, 2>>, -1, 3))}})
+Test == PrintT((UNION {(Head(Append(<<1, 2>>, 0)) .. LET b2203 == (CHOOSE b2204 \in 2..1 : TRUE) IN CASE FALSE -> b2203 [] OTHER -> 1), {Cardinality((Nat \ {})), Head(SubSeq(<<3, 1, 2>>, -1, 3))}}))
 ====
 
 (*--- recorded

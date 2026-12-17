@@ -1,5 +1,6 @@
 import { OP_GE, OP_IS_INT, OP_LE } from "./ast";
-import { BoolVar, Literal, mkLiteral, negate } from "./literal";
+import type { BoolVar, Literal } from "./literal";
+import { mkLiteral, negate } from "./literal";
 import { Rational } from "./rational";
 import { KIND_GE, KIND_GT, KIND_LE, KIND_LT } from "./lp/constraints";
 import { type ApiBound, TheoryLraInternalize } from "./theory-lra-internalize";
@@ -57,7 +58,6 @@ export abstract class TheoryLraBounds extends TheoryLraInternalize {
     return true;
   }
 
-  // mk_ge of theory_lra: the atom of an objective bound, without the enode of its term.
   protected mkObjectiveBound(
     atom: number,
     thVar: number,

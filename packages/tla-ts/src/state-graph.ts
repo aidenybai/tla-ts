@@ -1,3 +1,4 @@
+import { TlaDumpLimitError } from "./errors";
 import { getHashMapOrder, getJavaHashCode, getLongHash } from "./java-hash";
 import type { TlcVersion } from "./tlc/version";
 import { formatState, type Value } from "./values";
@@ -13,6 +14,8 @@ export interface StateDump {
   strict?: boolean;
   /** TLC's -difftrace, which labels a successor with the variables its step changes. */
   isDiffTrace?: boolean;
+  /** The most characters a DOT dump keeps before the check stops with TlaDumpLimitError. */
+  maxLength?: number;
 }
 
 export interface GraphState {
@@ -22,9 +25,15 @@ export interface GraphState {
   getAlias: () => Record<string, Value> | undefined;
 }
 
-interface GraphAction {
+export interface GraphAction {
   name: string;
   signature: string;
+  label: string;
+}
+
+export interface StateGraph {
+  addInitialState: (state: GraphState) => void;
+  addStep: (state: GraphState, successor: GraphState, action: GraphAction | undefined) => void;
 }
 
 export interface StateWriter {
@@ -99,6 +108,16 @@ const createDotWriter = (
 ): StateWriter => {
   const is174 = version === "1.7.4";
   const lines = [header];
+  const maxLength = dump.maxLength ?? Infinity;
+  let length = header.length;
+  let stateCount = 0;
+  const addLine = (line: string) => {
+    lines.push(line);
+    length += line.length;
+    if (length <= maxLength) return;
+    lines.length = 0;
+    throw new TlaDumpLimitError(maxLength, stateCount);
+  };
   const ranks = new Map<number, Set<bigint>>();
   const colors = new Map<string, number>();
   // Deviation from TLC: it keys an edge by the XOR of its fingerprints, which merges distinct edges.
@@ -124,16 +143,16 @@ const createDotWriter = (
     [
       `subgraph cluster_legend {graph[style=bold];label = "Next State Actions" style="solid"\n`,
       `node [ labeljust="l",colorscheme="${COLOR_SCHEME}",style=filled,shape=record ]\n`,
-      ...getHashMapOrder([...colors.keys()], getJavaHashCode).map(
+      ...getHashMapOrder(colors.keys(), getJavaHashCode).map(
         (name) => `${name.replaceAll("!", ":")} [label="${name}",fillcolor=${colors.get(name)}]\n`,
       ),
       "}",
     ].join("");
   const getEnding = () =>
     [
-      ...getHashMapOrder([...ranks], (rank) => rank[0]).map(
+      ...getHashMapOrder(ranks, (rank) => rank[0]).map(
         (rank) =>
-          `{rank = same; ${getHashMapOrder([...rank[1]], getLongHash)
+          `{rank = same; ${getHashMapOrder(rank[1], getLongHash)
             .map((fingerprint) => `${fingerprint};`)
             .join("")}}\n`,
       ),
@@ -160,8 +179,9 @@ const createDotWriter = (
       dump.actionLabels && action ? escapeDotString(is174 ? action.name : action.signature) : "";
     const label = constraint === undefined ? name : `${name}\n${constraint}`;
     const attributes = isLabeled ? ` [label="${label}",color="${color}",fontcolor="${color}"]` : "";
-    lines.push(`${state.fingerprint} -> ${successor.fingerprint}${attributes};\n`);
+    addLine(`${state.fingerprint} -> ${successor.fingerprint}${attributes};\n`);
     if (!isSeen) {
+      stateCount++;
       const tooltip = is174 ? "" : `,tooltip="${toDotLabel(formatState(successor.getRecord()))}"`;
       const alias = successor.getAlias();
       const isDiffed = dump.isDiffTrace && !is174;
@@ -171,16 +191,17 @@ const createDotWriter = (
         : alias === undefined
           ? state.getRecord()
           : getLabelRecord(state);
-      const label = formatState(alias ?? successor.getRecord(), previous);
+      const innerLabel = formatState(alias ?? successor.getRecord(), previous);
       const fill = constraint === undefined ? "" : ",style = filled, fillcolor=lightyellow";
-      lines.push(`${successor.fingerprint} [label="${toDotLabel(label)}"${tooltip}${fill}];\n`);
+      addLine(`${successor.fingerprint} [label="${toDotLabel(innerLabel)}"${tooltip}${fill}];\n`);
     }
     addRank(state);
     writeSnapshot();
   };
   return {
     writeInitialState: (state) => {
-      lines.push(
+      stateCount++;
+      addLine(
         `${state.fingerprint} [label="${toDotLabel(formatState(getLabelRecord(state)))}",style = filled]\n`,
       );
       addRank(state);
@@ -194,15 +215,39 @@ const createDotWriter = (
       writeEdge(state, successor, false, true, action, constraint),
     writeStuttering: (state) => {
       if (!(is174 || dump.stuttering) || isDuplicate(state, state)) return;
-      lines.push(
+      addLine(
         `${state.fingerprint} -> ${state.fingerprint} [style="dashed"${is174 ? "" : ',color="lightgray"'}];\n`,
       );
       addRank(state);
       writeSnapshot();
     },
-    close: () => writeFile?.(dump.path, lines.join("") + getEnding()),
+    close: () => {
+      if (length <= maxLength) writeFile?.(dump.path, lines.join("") + getEnding());
+    },
   };
 };
+
+export const createGraphWriter = (
+  graph: StateGraph,
+  writer: StateWriter | undefined,
+): StateWriter => ({
+  writeInitialState: (state) => {
+    graph.addInitialState(state);
+    writer?.writeInitialState(state);
+  },
+  writeSuccessor: (state, successor, isSeen, action) => {
+    graph.addStep(state, successor, action);
+    writer?.writeSuccessor(state, successor, isSeen, action);
+  },
+  writeUnlabeledSuccessor: (state, successor, isSeen) => {
+    graph.addStep(state, successor, undefined);
+    writer?.writeUnlabeledSuccessor(state, successor, isSeen);
+  },
+  writeConstrained: (state, successor, action, constraint) =>
+    writer?.writeConstrained(state, successor, action, constraint),
+  writeStuttering: (state) => writer?.writeStuttering(state),
+  close: () => writer?.close(),
+});
 
 export const createStateWriter = (
   dump: StateDump,
@@ -292,7 +337,7 @@ export const createLivenessDump = (
     createWriter,
     close: () => {
       if (graphs.length === 0) return;
-      closers.forEach((close) => close());
+      for (const close of closers) close();
       // Deviation from TLC: the writers of its branches overwrite one another in the file, which leaves the tail of an earlier branch's graph past the end of a later one's.
       writeFile?.(path, graphs.join("\n"));
     },

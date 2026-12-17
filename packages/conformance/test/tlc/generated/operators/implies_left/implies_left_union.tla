@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE implies_left_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{1}, {2}} => TRUE)
+Test == PrintT((UNION {{1}, {2}}) => TRUE)
 ====
 
 (*--- recorded
@@ -21,5 +21,5 @@ all:
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module implies_left_union failed.
     Attempted to evaluate an expression of form P => Q when P was
     a set of the form {e1, ... ,eN}.
-    line 14, col 16 to line 14, col 39 of module implies_left_union
+    line 14, col 16 to line 14, col 41 of module implies_left_union
 ---*)

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04303 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SelectSeq((CHOOSE b6781 \in UNION {(2147483647 .. 0), DOMAIN [x \in 1..2 |-> x]} : ((\E b6782 \in SUBSET {1} : TRUE) \/ (2..1 = 2..1))), LAMBDA e : e > 0))
+Test == PrintT(SelectSeq((CHOOSE b6781 \in (UNION {(2147483647 .. 0), (DOMAIN [x \in 1..2 |-> x])}) : ((\E b6782 \in (SUBSET {1}) : TRUE) \/ (2..1 = 2..1))), LAMBDA e : e > 0))
 ====
 
 (*--- recorded

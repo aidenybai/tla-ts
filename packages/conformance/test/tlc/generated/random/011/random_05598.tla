@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05598 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE r \in [a : {}] : TRUE) EXCEPT !.a = @ + Cardinality((UNION {{}, 1..3} \cap (2..1 \cap {1, 2})))])
+Test == PrintT([(CHOOSE r \in [a : {}] : TRUE) EXCEPT !.a = @ + Cardinality(((UNION {{}, 1..3}) \cap (2..1 \cap {1, 2})))])
 ====
 
 (*--- recorded

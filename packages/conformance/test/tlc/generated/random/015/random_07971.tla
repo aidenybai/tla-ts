@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07971 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF (((Nat \cup 1..3) \ (Nat \cap 1..3)) \subseteq DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![FALSE] = 3]) THEN (((3 :> 2))[([x \in Nat |-> x + 1])[2]] + SortSeq(<<2147483647, 0>>, LAMBDA p, q : p < q)) ELSE (Cardinality((FALSE /\ TRUE)) * SelectSeq(<<3, 0>>, LAMBDA e : e > 0)))
+Test == PrintT(IF (((Nat \cup 1..3) \ (Nat \cap 1..3)) \subseteq (DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![FALSE] = 3])) THEN (((3 :> 2))[([x \in Nat |-> x + 1])[2]] + SortSeq(<<2147483647, 0>>, LAMBDA p, q : p < q)) ELSE (Cardinality((FALSE /\ TRUE)) * SelectSeq(<<3, 0>>, LAMBDA e : e > 0)))
 ====
 
 (*--- recorded

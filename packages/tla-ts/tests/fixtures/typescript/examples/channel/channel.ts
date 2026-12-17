@@ -1,10 +1,9 @@
 // A port of Channel.tla from Specifying Systems in tlaplus/Examples.
 type Data = "d1" | "d2";
 
-let chan: { val: Data; rdy: 0 | 1; ack: 0 | 1 };
+let chan!: { val: Data; rdy: 0 | 1; ack: 0 | 1 };
 
-/** @initially */
-export const isIdle = () => chan.ack === chan.rdy;
+if (chan.ack !== chan.rdy) process.exit();
 
 export const send = (data: Data) => {
   if (chan.rdy !== chan.ack) return;

@@ -1,12 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
-import { runSmtlibScript } from "../../src/prover/smt/solver/smtlib-script";
 import { decideSmt } from "../../src/prover/smt/solver/solver";
+import { runSmtlib } from "./smtlib-run";
 
-const run = (lines: string[]) => {
-  const output: string[] = [];
-  runSmtlibScript(lines.join("\n"), { timeLimitMs: 60000 }, (line) => output.push(line));
-  return output;
-};
+const run = (lines: string[]) => runSmtlib(lines, 60000);
 
 describe("set-logic after the first declaration, as Z3 5.3.2 prints it", () => {
   it("keeps the declared functions and the operators of every theory", () => {
@@ -314,6 +310,27 @@ describe("a malformed application or indexed constant, as Z3 5.3.2 reports it", 
       '(error "line 6 column 23: minimum number of exponent bits is 2")',
     ]);
   });
+});
+
+describe("a bit-vector numeral of 2^30 bits or more, as Z3 5.3.2 reads it", () => {
+  it("compares two numerals whose sort is wider than V8's largest BigInt", () => {
+    expect(
+      run([
+        "(simplify (= (_ bv5 1073741824) (_ bv6 1073741824)))",
+        "(simplify (= (_ bv5 4294967295) (_ bv6 4294967295)))",
+        '(echo "after")',
+      ]),
+    ).toEqual(["false", "false", "after"]);
+  });
+});
+
+describe("a bit-vector literal longer than V8's longest string, as Z3 5.3.2 prints it in 1 GB", () => {
+  it.each(["(_ bv5 536870913)", "(_ bv5 4294967292)"])(
+    "runs out of memory printing %s",
+    (numeral) => {
+      expect(run([`(simplify ${numeral})`, '(echo "after")'])).toEqual(['(error "out of memory")']);
+    },
+  );
 });
 
 describe("a qualified constant, as Z3 5.3.2 reports it", () => {

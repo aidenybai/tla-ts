@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02461 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([[b3877 \in {2147483647, 7} |-> (<<>> = [x \in 1..2 |-> x])] EXCEPT ![Cardinality(DOMAIN <<5, 6>>)] = Head(Tail(<<>>))])[[[[[a |-> 1] EXCEPT !.a = 2147483647] EXCEPT !.a = @ + CASE TRUE -> <<>> [] OTHER -> 2] EXCEPT !.a = ((CHOOSE b3878 \in Nat : FALSE) \div LET b3879 == 2 IN -1)]])
+Test == PrintT(([[b3877 \in {2147483647, 7} |-> (<<>> = [x \in 1..2 |-> x])] EXCEPT ![Cardinality((DOMAIN <<5, 6>>))] = Head(Tail(<<>>))])[[[[[a |-> 1] EXCEPT !.a = 2147483647] EXCEPT !.a = @ + CASE TRUE -> <<>> [] OTHER -> 2] EXCEPT !.a = ((CHOOSE b3878 \in Nat : FALSE) \div LET b3879 == 2 IN -1)]])
 ====
 
 (*--- recorded

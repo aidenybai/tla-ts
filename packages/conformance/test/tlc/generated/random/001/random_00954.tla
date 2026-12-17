@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00954 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[b1537 \in {LET b1538 == 0 IN 2, CASE TRUE -> -1 [] OTHER -> 0} |-> ((CHOOSE r \in [a : {0} \cup {1}] : TRUE))[Len(<<1, 2>>)]] EXCEPT ![(CHOOSE b1539 \in UNION {{1, -1}, UNION {{2, 1, 3}, 1..3}} : (Tail(<<>>) = (CHOOSE f \in [{1, 2} -> {}] : TRUE)))] = (((CHOOSE f \in [1..2 -> 1..2] : TRUE) @@ (CHOOSE f \in [{2, 1, 3} -> {2, 1, 3}] : TRUE))).a])
+Test == PrintT([[b1537 \in {LET b1538 == 0 IN 2, CASE TRUE -> -1 [] OTHER -> 0} |-> ((CHOOSE r \in [a : {0} \cup {1}] : TRUE))[Len(<<1, 2>>)]] EXCEPT ![(CHOOSE b1539 \in (UNION {{1, -1}, (UNION {{2, 1, 3}, 1..3})}) : (Tail(<<>>) = (CHOOSE f \in [{1, 2} -> {}] : TRUE)))] = (((CHOOSE f \in [1..2 -> 1..2] : TRUE) @@ (CHOOSE f \in [{2, 1, 3} -> {2, 1, 3}] : TRUE))).a])
 ====
 
 (*--- recorded

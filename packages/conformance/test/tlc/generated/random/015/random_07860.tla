@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07860 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b12137 \in DOMAIN [b12138 \in (3 .. FALSE) |-> LET b12139 == 1 IN b12138] |-> LET b12140 == Head((<<>> \o <<>>)) IN (Cardinality(SUBSET {1}) * Len(<<1>>))])
+Test == PrintT([b12137 \in (DOMAIN [b12138 \in (3 .. FALSE) |-> LET b12139 == 1 IN b12138]) |-> LET b12140 == Head((<<>> \o <<>>)) IN (Cardinality((SUBSET {1})) * Len(<<1>>))])
 ====
 
 (*--- recorded

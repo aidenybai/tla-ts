@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09519 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((-(CHOOSE b14786 \in ((2 - <<5, 6>>) :> (1 \div 7)) : (({x \in 1..3 : x > 1} = {2, 1, 3}) => (b14786 \in SUBSET {1})))))
+Test == PrintT((-(CHOOSE b14786 \in ((2 - <<5, 6>>) :> (1 \div 7)) : (({x \in 1..3 : x > 1} = {2, 1, 3}) => (b14786 \in (SUBSET {1}))))))
 ====
 
 (*--- recorded

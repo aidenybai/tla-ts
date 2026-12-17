@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09734 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((Head(<<1>>) \div (1 * [x \in Nat |-> x + 1])) .. (CHOOSE b15108 \in DOMAIN [x \in Nat |-> x + 1] : (\A b15109 \in {1} : TRUE))) \cup (((2 \div 2) :> (-1 % FALSE)) \ {LET b15111 == b15110 IN b15110 : b15110 \in UNION {{}, [a |-> 1]}})))
+Test == PrintT((((Head(<<1>>) \div (1 * [x \in Nat |-> x + 1])) .. (CHOOSE b15108 \in (DOMAIN [x \in Nat |-> x + 1]) : (\A b15109 \in {1} : TRUE))) \cup (((2 \div 2) :> (-1 % FALSE)) \ {LET b15111 == b15110 IN b15110 : b15110 \in (UNION {{}, [a |-> 1]})})))
 ====
 
 (*--- recorded

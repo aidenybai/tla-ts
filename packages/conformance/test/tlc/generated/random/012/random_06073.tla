@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06073 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b9354 \in ({([a |-> 1, b |-> TRUE]).a : b9355 \in ({2, 1, 3} \cup 1..3)} \cap ({b9356 : b9356 \in {}} \cup {1 : b9357 \in Nat})) : (Head(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0)) = (CHOOSE b9358 \in DOMAIN [x \in Nat |-> x + 1] : (FALSE /\ FALSE)))))
+Test == PrintT((\A b9354 \in ({([a |-> 1, b |-> TRUE]).a : b9355 \in ({2, 1, 3} \cup 1..3)} \cap ({b9356 : b9356 \in {}} \cup {1 : b9357 \in Nat})) : (Head(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0)) = (CHOOSE b9358 \in (DOMAIN [x \in Nat |-> x + 1]) : (FALSE /\ FALSE)))))
 ====
 
 (*--- recorded

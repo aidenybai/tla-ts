@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06639 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Head([Tail(<<>>) EXCEPT ![1] = (TRUE % 2147483647)]) .. CASE ((-1 * -1) = Cardinality(<<5, 6>>)) -> (Len(<<1>>) + (2147483647 % 2147483647)) [] OTHER -> CASE UNION {{x \in 1..3 : x > 1}, SUBSET {1}} -> (-0) [] OTHER -> (1 \div 2)))
+Test == PrintT((Head([Tail(<<>>) EXCEPT ![1] = (TRUE % 2147483647)]) .. CASE ((-1 * -1) = Cardinality(<<5, 6>>)) -> (Len(<<1>>) + (2147483647 % 2147483647)) [] OTHER -> CASE (UNION {{x \in 1..3 : x > 1}, (SUBSET {1})}) -> (-0) [] OTHER -> (1 \div 2)))
 ====
 
 (*--- recorded

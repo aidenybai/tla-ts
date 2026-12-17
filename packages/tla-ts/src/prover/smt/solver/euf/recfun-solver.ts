@@ -1,12 +1,4 @@
-import {
-  FAMILY_RECFUN,
-  OP_FUN_CASE_PRED,
-  OP_FUN_DEFINED,
-  OP_NUM_ROUNDS,
-  type RecFunCase,
-  type RecFunDef,
-  SORT_BOOL,
-} from "../ast";
+import { FAMILY_RECFUN, OP_FUN_CASE_PRED, OP_FUN_DEFINED, OP_NUM_ROUNDS, SORT_BOOL } from "../ast";
 import type { ProtoModel } from "../proto-model";
 import {
   ITEM_BODY,
@@ -19,6 +11,7 @@ import { VarSubst } from "../var-subst";
 import { type Enode, NULL_THEORY_VAR } from "./egraph";
 import type { EufSolver } from "./euf-solver";
 import { ThSolver } from "./th-solver";
+import { getPresent } from "../../../../get-present";
 
 export class RecfunSolver extends ThSolver {
   private disabledGuards: number[] = [];
@@ -62,7 +55,7 @@ export class RecfunSolver extends ThSolver {
 
   private assertMacroAxiom(lhs: number) {
     const manager = this.manager;
-    const def = manager.recFunDefs.get(manager.decls[lhs]) as RecFunDef;
+    const def = getPresent(manager.recFunDefs.get(manager.decls[lhs]));
     const rhs = this.applyArgs(manager.getArgs(lhs), def.rhs);
     const ctx = this.ctx;
     const oldGeneration = ctx.generation;
@@ -73,7 +66,7 @@ export class RecfunSolver extends ThSolver {
 
   private assertCaseAxioms(lhs: number) {
     const manager = this.manager;
-    const def = manager.recFunDefs.get(manager.decls[lhs]) as RecFunDef;
+    const def = getPresent(manager.recFunDefs.get(manager.decls[lhs]));
     if (def.cases.length === 1) {
       this.assertMacroAxiom(lhs);
       return;
@@ -117,7 +110,7 @@ export class RecfunSolver extends ThSolver {
 
   private assertBodyAxiom(pred: number) {
     const manager = this.manager;
-    const recFunCase = manager.recFunCases.get(manager.decls[pred]) as RecFunCase;
+    const recFunCase = getPresent(manager.recFunCases.get(manager.decls[pred]));
     const args = manager.getArgs(pred);
     const clause: number[] = [];
     for (const guard of recFunCase.guards) {
@@ -134,7 +127,7 @@ export class RecfunSolver extends ThSolver {
   }
 
   override asserted(lit: number) {
-    const expr = this.boolVar2expr(lit >> 1) as number;
+    const expr = getPresent(this.boolVar2expr(lit >> 1));
     if ((lit & 1) === 0 && this.isCasePred(expr)) this.pushProp(ITEM_BODY, [expr]);
   }
 
@@ -152,7 +145,7 @@ export class RecfunSolver extends ThSolver {
           const item = this.propagationQueue[this.qhead];
           const expr = item.exprs[0];
           if (item.kind === ITEM_GUARD)
-            this.assertGuard(expr, this.guard2pending.get(expr) as number[]);
+            this.assertGuard(expr, getPresent(this.guard2pending.get(expr)));
           else if (item.kind === ITEM_CORE) this.blockCore(item.exprs);
           else if (item.kind === ITEM_CASE) this.assertCaseAxioms(expr);
           else this.assertBodyAxiom(expr);
@@ -234,7 +227,7 @@ export class RecfunSolver extends ThSolver {
     let toDelete = -1;
     let count = 0;
     for (const lit of core) {
-      const expr = this.boolVar2expr(lit >> 1) as number;
+      const expr = getPresent(this.boolVar2expr(lit >> 1));
       if ((lit & 1) === 1 && this.disabledGuards.includes(expr)) {
         isFound = true;
         const generation = this.ctx.getMaxGeneration(expr);

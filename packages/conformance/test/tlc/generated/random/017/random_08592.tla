@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_08592 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality(UNION {{b13312 \in 2..1 : FALSE}, DOMAIN (1 :> 2)}) \div (IF ([a |-> 1] = [a |-> 1]) THEN (0 - 2) ELSE Cardinality({2, 1, 3}) + (-(CHOOSE b13313 \in 2..1 : TRUE)))))
+Test == PrintT((Cardinality((UNION {{b13312 \in 2..1 : FALSE}, (DOMAIN (1 :> 2))})) \div (IF ([a |-> 1] = [a |-> 1]) THEN (0 - 2) ELSE Cardinality({2, 1, 3}) + (-(CHOOSE b13313 \in 2..1 : TRUE)))))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| -1"
+  transcript: '| -1'
 ---*)

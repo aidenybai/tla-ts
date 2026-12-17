@@ -1,4 +1,3 @@
-// Array.prototype.sort copies its array before sorting, so a short array is insertion sorted in place, which is stable too.
 const MAX_INSERTION_SORT_LENGTH = 16;
 
 export const sortByKey = (values: number[], getKey: (value: number) => number) => {

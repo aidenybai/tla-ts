@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04732 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE f \in [1..2 -> 2..1] : TRUE) EXCEPT ![(\E b7397 \in ({2147483647, -1} \cap UNION {Nat, {}}) : (~(7 \in 1..3)))] = Cardinality([a |-> (1 - 1), b |-> (1 < 1)])])
+Test == PrintT([(CHOOSE f \in [1..2 -> 2..1] : TRUE) EXCEPT ![(\E b7397 \in ({2147483647, -1} \cap (UNION {Nat, {}})) : (~(7 \in 1..3)))] = Cardinality([a |-> (1 - 1), b |-> (1 < 1)])])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01834 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([b2905 \in (UNION {{2, 1, 3}, {1, 2}} \cap (1..3 \ {})) |-> (-Head(<<3, 1, 2>>))])[([[<<>> EXCEPT !.a = 2147483647] EXCEPT !.a = {b2906 \in {1, 2} : FALSE}]).a])
+Test == PrintT(([b2905 \in ((UNION {{2, 1, 3}, {1, 2}}) \cap (1..3 \ {})) |-> (-Head(<<3, 1, 2>>))])[([[<<>> EXCEPT !.a = 2147483647] EXCEPT !.a = {b2906 \in {1, 2} : FALSE}]).a])
 ====
 
 (*--- recorded

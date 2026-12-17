@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09123 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b14168 \in {b14169 \in {2, -1} : (b14169 = 2)} : (([a |-> 1] = [a |-> 1]) \/ (TRUE => TRUE))} \cup (({2147483647 : b14170 \in {1}} \cup ({x \in 1..3 : x > 1} .. 2)) \cap (UNION {{1}, SUBSET {1}} \cup {3 : b14171 \in 2..1}))))
+Test == PrintT(({b14168 \in {b14169 \in {2, -1} : (b14169 = 2)} : (([a |-> 1] = [a |-> 1]) \/ (TRUE => TRUE))} \cup (({2147483647 : b14170 \in {1}} \cup ({x \in 1..3 : x > 1} .. 2)) \cap ((UNION {{1}, (SUBSET {1})}) \cup {3 : b14171 \in 2..1}))))
 ====
 
 (*--- recorded

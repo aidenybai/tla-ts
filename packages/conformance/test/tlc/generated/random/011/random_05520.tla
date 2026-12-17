@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05520 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {((2147483647 .. 2) \cup (0 .. FALSE)), ({1, -1} \cap (7 .. [a |-> 1, b |-> TRUE]))} \cup {b8530 \in {Cardinality({x \in 1..3 : x > 1}) : b8531 \in {b8532 \in TRUE : FALSE}} : ((FALSE <=> FALSE) => ({1, 2} = {}))}))
+Test == PrintT(((UNION {((2147483647 .. 2) \cup (0 .. FALSE)), ({1, -1} \cap (7 .. [a |-> 1, b |-> TRUE]))}) \cup {b8530 \in {Cardinality({x \in 1..3 : x > 1}) : b8531 \in {b8532 \in TRUE : FALSE}} : ((FALSE <=> FALSE) => ({1, 2} = {}))}))
 ====
 
 (*--- recorded

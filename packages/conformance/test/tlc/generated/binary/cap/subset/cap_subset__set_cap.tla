@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cap_subset__set_cap ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \cap ({1, 2} \cap {2, 3}))
+Test == PrintT(((SUBSET {1, 2})) \cap ({1, 2} \cap {2, 3}))
 ====
 
 (*--- recorded

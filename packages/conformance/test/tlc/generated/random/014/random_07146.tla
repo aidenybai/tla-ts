@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07146 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b10978 \in ({b10979 \in DOMAIN [a |-> 1, b |-> TRUE] : ([a |-> 1, b |-> TRUE] = [a |-> 1, b |-> TRUE])} \ {(-b10980) : b10980 \in (7 .. 0)}) |-> (CHOOSE b10981 \in DOMAIN ([x \in Nat |-> x + 1] @@ [x \in Nat |-> x + 1]) : ((\A b10982 \in {1} : TRUE) \/ (TRUE \/ TRUE)))])
+Test == PrintT([b10978 \in ({b10979 \in (DOMAIN [a |-> 1, b |-> TRUE]) : ([a |-> 1, b |-> TRUE] = [a |-> 1, b |-> TRUE])} \ {(-b10980) : b10980 \in (7 .. 0)}) |-> (CHOOSE b10981 \in (DOMAIN ([x \in Nat |-> x + 1] @@ [x \in Nat |-> x + 1])) : ((\A b10982 \in {1} : TRUE) \/ (TRUE \/ TRUE)))])
 ====
 
 (*--- recorded

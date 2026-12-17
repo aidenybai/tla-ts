@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE sortseq_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SortSeq(UNION {{1}, {2}}, LAMBDA a, b : a < b))
+Test == PrintT(SortSeq((UNION {{1}, {2}}), LAMBDA a, b : a < b))
 ====
 
 (*--- recorded

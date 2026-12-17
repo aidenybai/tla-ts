@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08751 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(SortSeq(SelectSeq(<<0, -1>>, LAMBDA e : e > 0), LAMBDA p, q : p < q), (CASE (FALSE /\ FALSE) -> ((1 :> 2))[{x \in 1..3 : x > 1}] [] OTHER -> (1 \div 7) * Head((7 - 7))), Head(SubSeq(SelectSeq(<<1, 2>>, LAMBDA e : e > 0), (1..3 \subseteq SUBSET {1}), Head(<<>>)))))
+Test == PrintT(SubSeq(SortSeq(SelectSeq(<<0, -1>>, LAMBDA e : e > 0), LAMBDA p, q : p < q), (CASE (FALSE /\ FALSE) -> ((1 :> 2))[{x \in 1..3 : x > 1}] [] OTHER -> (1 \div 7) * Head((7 - 7))), Head(SubSeq(SelectSeq(<<1, 2>>, LAMBDA e : e > 0), (1..3 \subseteq (SUBSET {1})), Head(<<>>)))))
 ====
 
 (*--- recorded

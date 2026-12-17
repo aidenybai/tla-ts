@@ -92,7 +92,7 @@ const mkRandomInterval = (random: () => number, magnitude: number) => {
   return interval;
 };
 
-const GRID = Array.from({ length: 33 }, (_, index) => Rational.of(BigInt(index - 16), 2n));
+const GRID = Array.from({ length: 33 }, (_value, index) => Rational.of(BigInt(index - 16), 2n));
 
 const getSamples = (
   interval: DepInterval,
@@ -298,7 +298,10 @@ describe("dep_intervals", () => {
 const mkCreator = (weights: number[]) => {
   const creator = new NexCreator();
   creator.setNumberOfVars(weights.length);
-  weights.forEach((weight, variable) => creator.setVarWeight(variable, weight));
+  for (let variable = 0; variable < weights.length; variable++) {
+    const weight = weights[variable];
+    creator.setVarWeight(variable, weight);
+  }
   return creator;
 };
 
@@ -409,8 +412,8 @@ describe("cross_nested", () => {
     );
     const forms: string[] = [];
     new CrossNested(
-      (expr) => {
-        forms.push(printNex(expr));
+      (expression) => {
+        forms.push(printNex(expression));
         return false;
       },
       () => false,
@@ -434,8 +437,8 @@ describe("cross_nested", () => {
     );
     const forms: string[] = [];
     new CrossNested(
-      (expr) => {
-        forms.push(printNex(expr));
+      (expression) => {
+        forms.push(printNex(expression));
         return false;
       },
       () => false,
@@ -463,9 +466,9 @@ describe("cross_nested", () => {
     const forms = new Set<string>();
     const simplified = creator.simplify(original);
     new CrossNested(
-      (expr: Nex) => {
-        values.push(getNexVal(expr, getVarVal));
-        forms.add(printNex(expr));
+      (expression: Nex) => {
+        values.push(getNexVal(expression, getVarVal));
+        forms.add(printNex(expression));
         return false;
       },
       () => false,

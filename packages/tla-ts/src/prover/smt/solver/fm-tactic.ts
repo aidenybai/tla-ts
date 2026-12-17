@@ -24,8 +24,9 @@ import type { ProtoModel } from "./proto-model";
 import { getGcd, getLcm, Rational } from "./rational";
 import { RefVector } from "./ref-vector";
 import { UINT_MAX } from "./sat/clause";
+import { getPresent } from "../../../get-present";
 
-export interface FmOptions {
+interface FmOptions {
   isRealOnly: boolean;
   limit: number;
   cutoff1: number;
@@ -34,8 +35,6 @@ export interface FmOptions {
   isOcc: boolean;
 }
 
-// lits \/ (as[0]*xs[0] + ... + as[n-1]*xs[n-1] <= c), with < when strict. A literal is the index
-// of a Boolean constant, negative when negated.
 interface Constraint {
   id: number;
   lits: number[];
@@ -75,7 +74,7 @@ class ConstraintSet {
   }
 
   pop() {
-    const constraint = this.set.pop() as Constraint;
+    const constraint = getPresent(this.set.pop());
     this.id2pos[constraint.id] = -1;
     return constraint;
   }
@@ -425,7 +424,7 @@ class Fm {
         let coeff = mulArgs === undefined ? Rational.one : manager.getRationalValue(mulArgs[0]);
         if (isNegated) coeff = coeff.neg();
         const variable = this.toVar(
-          this.getVar(mulArgs === undefined ? monomial : mulArgs[1]) as number,
+          getPresent(this.getVar(mulArgs === undefined ? monomial : mulArgs[1])),
         );
         xs.push(variable);
         as.push(coeff);
@@ -504,7 +503,6 @@ class Fm {
     list.length = kept;
   }
 
-  // The coefficient of variable is unit in all of list, or undefined when a variable is real.
   private getUnitCoeff(list: Constraint[], variable: number) {
     let isUnit = true;
     for (const constraint of list)
@@ -784,6 +782,8 @@ class FmModelConverter {
 
   convert(model: ProtoModel) {
     const manager = this.manager;
+    const isCompleting = model.getModelCompletion();
+    model.setModelCompletion(true);
     const mkIte = (isMax: boolean, first: number, second: number) => {
       const condition = manager.mkApp(OP_GE, [first, second], SORT_BOOL);
       return manager.mkApp(
@@ -792,35 +792,39 @@ class FmModelConverter {
         manager.sorts[first],
       );
     };
-    const outer = manager.beginTemporaries();
-    for (let index = this.entries.length - 1; index >= 0; index--) {
-      const entry = this.entries[index];
-      const decl = entry.decl;
-      let lower: Rational | undefined;
-      let upper: Rational | undefined;
-      let lowerExpr = -1;
-      let upperExpr = -1;
-      for (const clause of entry.clauses.items) {
-        if (!manager.limit.inc()) throw new SmtCanceledError();
-        const processed = this.process(model, decl, clause);
-        if (processed === undefined) continue;
-        const bound = processed.bound;
-        if (processed.kind === LOWER) {
-          if (bound.expr !== -1)
-            lowerExpr = lowerExpr === -1 ? bound.expr : mkIte(true, lowerExpr, bound.expr);
-          else if (lower === undefined || bound.value.compare(lower) > 0) lower = bound.value;
-        } else if (bound.expr !== -1)
-          upperExpr = upperExpr === -1 ? bound.expr : mkIte(false, upperExpr, bound.expr);
-        else if (upper === undefined || bound.value.compare(upper) < 0) upper = bound.value;
+    try {
+      const outer = manager.beginTemporaries();
+      for (let index = this.entries.length - 1; index >= 0; index--) {
+        const entry = this.entries[index];
+        const decl = entry.decl;
+        let lower: Rational | undefined;
+        let upper: Rational | undefined;
+        let lowerExpr = -1;
+        let upperExpr = -1;
+        for (const clause of entry.clauses.items) {
+          if (!manager.limit.inc()) throw new SmtCanceledError();
+          const processed = this.process(model, decl, clause);
+          if (processed === undefined) continue;
+          const bound = processed.bound;
+          if (processed.kind === LOWER) {
+            if (bound.expr !== -1)
+              lowerExpr = lowerExpr === -1 ? bound.expr : mkIte(true, lowerExpr, bound.expr);
+            else if (lower === undefined || bound.value.compare(lower) > 0) lower = bound.value;
+          } else if (bound.expr !== -1)
+            upperExpr = upperExpr === -1 ? bound.expr : mkIte(false, upperExpr, bound.expr);
+          else if (upper === undefined || bound.value.compare(upper) < 0) upper = bound.value;
+        }
+        const value =
+          manager.funcDecls[decl].range === SORT_INT
+            ? this.getIntValue(lower, upper, lowerExpr, upperExpr, mkIte)
+            : this.getRealValue(lower, upper, lowerExpr, upperExpr, mkIte);
+        model.registerConst(decl, value);
       }
-      const value =
-        manager.funcDecls[decl].range === SORT_INT
-          ? this.getIntValue(lower, upper, lowerExpr, upperExpr, mkIte)
-          : this.getRealValue(lower, upper, lowerExpr, upperExpr, mkIte);
-      model.registerConst(decl, value);
+      manager.endTemporaries(outer);
+      return model;
+    } finally {
+      model.setModelCompletion(isCompleting);
     }
-    manager.endTemporaries(outer);
-    return model;
   }
 
   private getIntValue(

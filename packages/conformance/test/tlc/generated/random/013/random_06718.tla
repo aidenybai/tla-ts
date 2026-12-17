@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06718 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((UNION {{1, 1}, (1 .. 7)} = ((-1 .. 3) \ ({1} \ 2..1))) \/ (\E b10297 \in {b10298 \in DOMAIN [x \in 1..2 |-> x] : (TRUE /\ TRUE)} : (Len(1) = (b10297 + b10297)))))
+Test == PrintT((((UNION {{1, 1}, (1 .. 7)}) = ((-1 .. 3) \ ({1} \ 2..1))) \/ (\E b10297 \in {b10298 \in (DOMAIN [x \in 1..2 |-> x]) : (TRUE /\ TRUE)} : (Len(1) = (b10297 + b10297)))))
 ====
 
 (*--- recorded

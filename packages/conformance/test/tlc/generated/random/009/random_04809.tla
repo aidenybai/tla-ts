@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04809 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((~(\E b7500 \in DOMAIN (CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) : ({7, (1 :> 2)} \subseteq UNION {{x \in 1..3 : x > 1}, 1..3}))))
+Test == PrintT((~(\E b7500 \in (DOMAIN (CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)) : ({7, (1 :> 2)} \subseteq (UNION {{x \in 1..3 : x > 1}, 1..3})))))
 ====
 
 (*--- recorded

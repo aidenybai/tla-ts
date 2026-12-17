@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08353 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((<<((3 % 0) * (CHOOSE b12927 \in {1} : TRUE)), (([x \in 1..2 |-> x] @@ {1, 2}))[(<<5, 6>>)[1]]>> \o ((Append(<<3, 1, 2>>, 2147483647) \o <<3, 2147483647>>) :> (CHOOSE b12928 \in DOMAIN (1 :> 2) : (TRUE => TRUE)))))
+Test == PrintT((<<((3 % 0) * (CHOOSE b12927 \in {1} : TRUE)), (([x \in 1..2 |-> x] @@ {1, 2}))[(<<5, 6>>)[1]]>> \o ((Append(<<3, 1, 2>>, 2147483647) \o <<3, 2147483647>>) :> (CHOOSE b12928 \in (DOMAIN (1 :> 2)) : (TRUE => TRUE)))))
 ====
 
 (*--- recorded

@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_03695 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((~((\A b5838 \in {b5839 \in SUBSET {1} : FALSE} : (~TRUE)) \/ ((2 % 7) < Cardinality(2..1)))))
+Test == PrintT((~((\A b5838 \in {b5839 \in (SUBSET {1}) : FALSE} : (~TRUE)) \/ ((2 % 7) < Cardinality(2..1)))))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| FALSE"
+  transcript: '| FALSE'
 ---*)

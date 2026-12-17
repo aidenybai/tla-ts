@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00306 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({LET b507 == ([a |-> 1]).a IN (3 = b507) : b506 \in {b508 \in {b509 \in {1, 2} : TRUE} : (\E b510 \in Nat : TRUE)}} \cup UNION {(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q) = [b511 \in 2..1 |-> b511]), {b512 \in {2147483647, 2} : (<<>> = (1 :> 2))}}))
+Test == PrintT(({LET b507 == ([a |-> 1]).a IN (3 = b507) : b506 \in {b508 \in {b509 \in {1, 2} : TRUE} : (\E b510 \in Nat : TRUE)}} \cup (UNION {(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q) = [b511 \in 2..1 |-> b511]), {b512 \in {2147483647, 2} : (<<>> = (1 :> 2))}})))
 ====
 
 (*--- recorded

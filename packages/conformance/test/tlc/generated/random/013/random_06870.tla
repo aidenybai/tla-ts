@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06870 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {(DOMAIN (1 :> 2) \ DOMAIN [x \in 1..2 |-> x]), (IF TRUE THEN -1 ELSE 7 .. (3 - 0))} \cup (Head(Tail(<<3, 1, 2>>)) .. (Head(<<3, 1, 2>>) - Head(<<1, 2>>)))))
+Test == PrintT(((UNION {((DOMAIN (1 :> 2)) \ (DOMAIN [x \in 1..2 |-> x])), (IF TRUE THEN -1 ELSE 7 .. (3 - 0))}) \cup (Head(Tail(<<3, 1, 2>>)) .. (Head(<<3, 1, 2>>) - Head(<<1, 2>>)))))
 ====
 
 (*--- recorded

@@ -313,7 +313,6 @@ export class PolyRewriter {
     return hoisted === undefined ? sum : this.reduce(hoisted, Infinity);
   }
 
-  // TO_BUFFER: the first argument takes the place of the term, and the others go at the end.
   private getFlatArgs(expr: number, isSplit: (expr: number) => boolean) {
     const manager = this.manager;
     const buffer = [expr];

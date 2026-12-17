@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07809 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> Head(((<<>> \o <<1>>) \o <<2, -1>>)), b |-> (((SUBSET {1} \cap 1..3) = {7 : b12050 \in {}}) => (LET b12051 == 0 IN b12051 < ([a |-> 1]).a))])
+Test == PrintT([a |-> Head(((<<>> \o <<1>>) \o <<2, -1>>)), b |-> ((((SUBSET {1}) \cap 1..3) = {7 : b12050 \in {}}) => (LET b12051 == 0 IN b12051 < ([a |-> 1]).a))])
 ====
 
 (*--- recorded

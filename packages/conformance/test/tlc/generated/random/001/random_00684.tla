@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00684 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) EXCEPT !.a = LET b1143 == (2147483647 % 2147483647) IN Head(<<1>>)] EXCEPT !.a = @ + (((-1)[1] * (0 - 2)) * ((CHOOSE b1144 \in SUBSET {1} : FALSE) * LET b1145 == 0 IN 2147483647))])
+Test == PrintT([[(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) EXCEPT !.a = LET b1143 == (2147483647 % 2147483647) IN Head(<<1>>)] EXCEPT !.a = @ + (((-1)[1] * (0 - 2)) * ((CHOOSE b1144 \in (SUBSET {1}) : FALSE) * LET b1145 == 0 IN 2147483647))])
 ====
 
 (*--- recorded

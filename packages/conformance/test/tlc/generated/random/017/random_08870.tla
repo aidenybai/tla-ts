@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08870 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b13736 \in {(CASE FALSE -> 1 [] OTHER -> b13737 * LET b13738 == 0 IN b13737) : b13737 \in (IF FALSE THEN 2147483647 ELSE -1 .. [a |-> -1, b |-> TRUE])} |-> CASE (\A b13739 \in (SUBSET {1} \cap SUBSET {1}) : (<<1, 2>> /\ TRUE)) -> IF (b13736 < b13736) THEN [(1 :> 2) EXCEPT ![0] = b13736] ELSE (0 - b13736) [] OTHER -> Cardinality(({2, 1, 3} \cap 2..1))])
+Test == PrintT([b13736 \in {(CASE FALSE -> 1 [] OTHER -> b13737 * LET b13738 == 0 IN b13737) : b13737 \in (IF FALSE THEN 2147483647 ELSE -1 .. [a |-> -1, b |-> TRUE])} |-> CASE (\A b13739 \in ((SUBSET {1}) \cap (SUBSET {1})) : (<<1, 2>> /\ TRUE)) -> IF (b13736 < b13736) THEN [(1 :> 2) EXCEPT ![0] = b13736] ELSE (0 - b13736) [] OTHER -> Cardinality(({2, 1, 3} \cap 2..1))])
 ====
 
 (*--- recorded

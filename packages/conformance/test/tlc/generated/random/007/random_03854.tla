@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03854 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b6070 \in {CASE (\A b6072 \in Nat : TRUE) -> (b6071 % 1) [] OTHER -> LET b6073 == -1 IN TRUE : b6071 \in ((2..1 \cup SUBSET {1}) \cup DOMAIN [x \in 1..2 |-> x])} |-> ((({1, 2} = {1, 2}) + (b6070 % -1)) - ([[a |-> 1] EXCEPT !.a = @ + -1]).a)])
+Test == PrintT([b6070 \in {CASE (\A b6072 \in Nat : TRUE) -> (b6071 % 1) [] OTHER -> LET b6073 == -1 IN TRUE : b6071 \in ((2..1 \cup (SUBSET {1})) \cup (DOMAIN [x \in 1..2 |-> x]))} |-> ((({1, 2} = {1, 2}) + (b6070 % -1)) - ([[a |-> 1] EXCEPT !.a = @ + -1]).a)])
 ====
 
 (*--- recorded

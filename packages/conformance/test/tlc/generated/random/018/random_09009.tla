@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09009 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [[b13994 \in UNION {Nat, {1, 2}} |-> IF FALSE THEN b13994 ELSE -1] EXCEPT ![(((1 :> 2))[-1] - (CHOOSE b13995 \in {1, 2} : FALSE))] = (([a |-> 1, b |-> TRUE]).a % (2 - 3))])
+Test == PrintT((DOMAIN [[b13994 \in (UNION {Nat, {1, 2}}) |-> IF FALSE THEN b13994 ELSE -1] EXCEPT ![(((1 :> 2))[-1] - (CHOOSE b13995 \in {1, 2} : FALSE))] = (([a |-> 1, b |-> TRUE]).a % (2 - 3))]))
 ====
 
 (*--- recorded

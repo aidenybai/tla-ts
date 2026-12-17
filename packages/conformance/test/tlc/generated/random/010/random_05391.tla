@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05391 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN ((\A b8338 \in {} : FALSE) :> Len(<<3, 1, 2>>)) \subseteq DOMAIN (CHOOSE f \in [1..2 -> {1}] : TRUE)))
+Test == PrintT(((DOMAIN ((\A b8338 \in {} : FALSE) :> Len(<<3, 1, 2>>))) \subseteq (DOMAIN (CHOOSE f \in [1..2 -> {1}] : TRUE))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00180 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({LET b286 == 7 IN b286, (-1 - 0)} \ {[[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2], (-2)}) \ UNION {(CASE FALSE -> 2147483647 [] OTHER -> 7 .. (0 * 0)), ([b287 \in Nat |-> b287])[Len(<<3, 1, 2>>)]}))
+Test == PrintT((({LET b286 == 7 IN b286, (-1 - 0)} \ {[[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2], (-2)}) \ (UNION {(CASE FALSE -> 2147483647 [] OTHER -> 7 .. (0 * 0)), ([b287 \in Nat |-> b287])[Len(<<3, 1, 2>>)]})))
 ====
 
 (*--- recorded

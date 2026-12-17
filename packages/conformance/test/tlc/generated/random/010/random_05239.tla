@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05239 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((-(CHOOSE b8117 \in UNION {({} \ Nat), ({2, 1, 3} \ SUBSET {1})} : ((CHOOSE r \in [a : 2..1] : TRUE) = (CHOOSE r \in [a : {0} \cup {1}] : TRUE)))))
+Test == PrintT((-(CHOOSE b8117 \in (UNION {({} \ Nat), ({2, 1, 3} \ (SUBSET {1}))}) : ((CHOOSE r \in [a : 2..1] : TRUE) = (CHOOSE r \in [a : {0} \cup {1}] : TRUE)))))
 ====
 
 (*--- recorded

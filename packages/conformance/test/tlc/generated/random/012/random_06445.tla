@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06445 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Head((Tail(<<1, 2>>) \o <<2147483647, -1>>)) :> (CHOOSE b9920 \in (UNION {{2, 1, 3}, Nat} \cup {b9921 \in {x \in 1..3 : x > 1} : TRUE}) : ((7 .. 1) \ ({} \ 2..1)))))
+Test == PrintT((Head((Tail(<<1, 2>>) \o <<2147483647, -1>>)) :> (CHOOSE b9920 \in ((UNION {{2, 1, 3}, Nat}) \cup {b9921 \in {x \in 1..3 : x > 1} : TRUE}) : ((7 .. 1) \ ({} \ 2..1)))))
 ====
 
 (*--- recorded

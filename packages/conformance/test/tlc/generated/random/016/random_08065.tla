@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08065 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(-Len(SubSeq(<<>>, 0, 2))), (LET b12464 == IF TRUE THEN -1 ELSE 3 IN (CHOOSE b12465 \in {1, 2} : TRUE) + LET b12466 == Cardinality(SUBSET {1}) IN (2147483647 - <<3, 1, 2>>))})
+Test == PrintT({(-Len(SubSeq(<<>>, 0, 2))), (LET b12464 == IF TRUE THEN -1 ELSE 3 IN (CHOOSE b12465 \in {1, 2} : TRUE) + LET b12466 == Cardinality((SUBSET {1})) IN (2147483647 - <<3, 1, 2>>))})
 ====
 
 (*--- recorded

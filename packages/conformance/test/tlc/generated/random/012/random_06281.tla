@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06281 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (-(CHOOSE b9666 \in (2 .. 0) : (b9666 = b9666))), b |-> ((Cardinality({1}) \div (-1 - 1)) \in (({} \cap SUBSET {1}) \ ({1, 2} \cup 2..1)))])
+Test == PrintT([a |-> (-(CHOOSE b9666 \in (2 .. 0) : (b9666 = b9666))), b |-> ((Cardinality({1}) \div (-1 - 1)) \in (({} \cap (SUBSET {1})) \ ({1, 2} \cup 2..1)))])
 ====
 
 (*--- recorded

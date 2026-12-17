@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04727 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ((~(-1 = 3)) * (((1 :> 2) @@ (1 :> 2)))[(2147483647 + 0)]), b |-> (LET b7391 == LET b7392 == -1 IN b7392 IN (CHOOSE b7393 \in Nat : [a |-> 1, b |-> TRUE]) = (Cardinality(SUBSET {1}) \div CASE TRUE -> 2 [] OTHER -> 2147483647))])
+Test == PrintT([a |-> ((~(-1 = 3)) * (((1 :> 2) @@ (1 :> 2)))[(2147483647 + 0)]), b |-> (LET b7391 == LET b7392 == -1 IN b7392 IN (CHOOSE b7393 \in Nat : [a |-> 1, b |-> TRUE]) = (Cardinality((SUBSET {1})) \div CASE TRUE -> 2 [] OTHER -> 2147483647))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03492 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CASE ((~FALSE) <=> (2 \in {1})) -> Head(SubSeq(<<3, 1, 2>>, -1, 1)) [] OTHER -> ((CHOOSE r \in [a : {1}] : TRUE)).a .. CASE ((2..1 \cap Nat) \in DOMAIN [x \in Nat |-> x + 1]) -> (-(3 - 2147483647)) [] OTHER -> (CHOOSE b5518 \in UNION {Nat, {2, 1, 3}} : (7 \in 1..3))))
+Test == PrintT((CASE ((~FALSE) <=> (2 \in {1})) -> Head(SubSeq(<<3, 1, 2>>, -1, 1)) [] OTHER -> ((CHOOSE r \in [a : {1}] : TRUE)).a .. CASE ((2..1 \cap Nat) \in (DOMAIN [x \in Nat |-> x + 1])) -> (-(3 - 2147483647)) [] OTHER -> (CHOOSE b5518 \in (UNION {Nat, {2, 1, 3}}) : (7 \in 1..3))))
 ====
 
 (*--- recorded

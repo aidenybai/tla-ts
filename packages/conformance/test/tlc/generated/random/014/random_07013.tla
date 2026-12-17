@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07013 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b10751 \in ({CASE {2, 1, 3} -> 7 [] OTHER -> 0 : b10752 \in UNION {2..1, FALSE}} \cap ({b10753 : b10753 \in 1..3} \cap DOMAIN [x \in 1..2 |-> x])) : ((\A b10754 \in {b10755 : b10755 \in 1..3} : (\A b10756 \in {1, 2} : TRUE)) \/ ([[a |-> 1] EXCEPT !.a = b10751] \in {-1 : b10757 \in SUBSET {1}}))))
+Test == PrintT((\E b10751 \in ({CASE {2, 1, 3} -> 7 [] OTHER -> 0 : b10752 \in (UNION {2..1, FALSE})} \cap ({b10753 : b10753 \in 1..3} \cap (DOMAIN [x \in 1..2 |-> x]))) : ((\A b10754 \in {b10755 : b10755 \in 1..3} : (\A b10756 \in {1, 2} : TRUE)) \/ ([[a |-> 1] EXCEPT !.a = b10751] \in {-1 : b10757 \in (SUBSET {1})}))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cap_true__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((TRUE) \cap (SUBSET {1, 2}))
+Test == PrintT((TRUE) \cap ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

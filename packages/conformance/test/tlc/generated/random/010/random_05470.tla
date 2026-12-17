@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05470 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({Cardinality((2147483647 .. [a |-> 1])), IF (FALSE \/ FALSE) THEN Len({1}) ELSE (0 * -1)} \ ({LET b8465 == b8464 IN b8464 : b8464 \in ({2, 1, 3} \cap {})} \cap UNION {{-1 : b8466 \in {2, 1, 3}}, {0, 7}})))
+Test == PrintT(({Cardinality((2147483647 .. [a |-> 1])), IF (FALSE \/ FALSE) THEN Len({1}) ELSE (0 * -1)} \ ({LET b8465 == b8464 IN b8464 : b8464 \in ({2, 1, 3} \cap {})} \cap (UNION {{-1 : b8466 \in {2, 1, 3}}, {0, 7}}))))
 ====
 
 (*--- recorded

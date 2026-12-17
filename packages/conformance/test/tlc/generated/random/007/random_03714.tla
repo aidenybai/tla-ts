@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03714 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> LET b5870 == (7 * 2147483647) IN Len(<<1, 2>>), b |-> ((2 = 1) <=> (3 \in SUBSET {1}))] = [a |-> (Len(<<3, 1, 2>>) % IF FALSE THEN <<>> ELSE 3), b |-> ((FALSE => <<3, 1, 2>>) => (\A b5871 \in {x \in 1..3 : x > 1} : FALSE))]))
+Test == PrintT(([a |-> LET b5870 == (7 * 2147483647) IN Len(<<1, 2>>), b |-> ((2 = 1) <=> (3 \in (SUBSET {1})))] = [a |-> (Len(<<3, 1, 2>>) % IF FALSE THEN <<>> ELSE 3), b |-> ((FALSE => <<3, 1, 2>>) => (\A b5871 \in {x \in 1..3 : x > 1} : FALSE))]))
 ====
 
 (*--- recorded

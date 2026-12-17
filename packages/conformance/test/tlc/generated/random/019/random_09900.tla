@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09900 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ([b15394 \in (2147483647 \ {2, 1, 3}) |-> (1 * 2)])[Cardinality({2147483647, -1})], b |-> ((UNION {{}, {x \in 1..3 : x > 1}} = {b15395 \in SUBSET {1} : TRUE}) <=> ([(1 :> 2) EXCEPT !.a = 0] = (CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)))])
+Test == PrintT([a |-> ([b15394 \in (2147483647 \ {2, 1, 3}) |-> (1 * 2)])[Cardinality({2147483647, -1})], b |-> (((UNION {{}, {x \in 1..3 : x > 1}}) = {b15395 \in (SUBSET {1}) : TRUE}) <=> ([(1 :> 2) EXCEPT !.a = 0] = (CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)))])
 ====
 
 (*--- recorded

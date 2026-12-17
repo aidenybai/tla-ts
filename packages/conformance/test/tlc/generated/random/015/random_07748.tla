@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07748 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN ((((1 :> 2) @@ [x \in Nat |-> x + 1])).a :> (CHOOSE b11951 \in {1, -1} : (\E b11952 \in 1..3 : FALSE))))
+Test == PrintT((DOMAIN ((((1 :> 2) @@ [x \in Nat |-> x + 1])).a :> (CHOOSE b11951 \in {1, -1} : (\E b11952 \in 1..3 : FALSE)))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE domain_set_filter ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN {x \in 1..3 : x > 1})
+Test == PrintT(DOMAIN ({x \in 1..3 : x > 1}))
 ====
 
 (*--- recorded
@@ -21,5 +21,5 @@ all:
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module domain_set_filter failed.
     Attempted to apply the operator DOMAIN to a non-function
     (a set of the form {e1, ... ,eN})
-    line 14, col 16 to line 14, col 42 of module domain_set_filter
+    line 14, col 16 to line 14, col 44 of module domain_set_filter
 ---*)

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08900 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> (-(0 \div 1)), b |-> (~({} \subseteq SUBSET {1}))] = (CHOOSE r \in [a : 2..1] : TRUE)))
+Test == PrintT(([a |-> (-(0 \div 1)), b |-> (~({} \subseteq (SUBSET {1})))] = (CHOOSE r \in [a : 2..1] : TRUE)))
 ====
 
 (*--- recorded
@@ -21,5 +21,5 @@ all:
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_08900 failed.
     Attempted to compute the value of an expression of form
     CHOOSE x \in S: P, but no element of S satisfied P.
-    line 14, col 78 to line 14, col 107 of module random_08900
+    line 14, col 80 to line 14, col 109 of module random_08900
 ---*)

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08670 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SortSeq(Append(Cardinality(DOMAIN <<5, 6>>), ((-1 @@ [x \in 1..2 |-> x]))[(1 - 0)]), LAMBDA p, q : p < q))
+Test == PrintT(SortSeq(Append(Cardinality((DOMAIN <<5, 6>>)), ((-1 @@ [x \in 1..2 |-> x]))[(1 - 0)]), LAMBDA p, q : p < q))
 ====
 
 (*--- recorded

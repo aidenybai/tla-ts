@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04898 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (CHOOSE b7629 \in ((1..3 \ {}) \cap ({1, 2} \cup SUBSET {1})) : ((<<>> \o <<1>>) < (0 * b7629))), b |-> ({([a |-> 1]).a, (3 - 0)} = ((~FALSE) \cap ({x \in 1..3 : x > 1} \cap {})))])
+Test == PrintT([a |-> (CHOOSE b7629 \in ((1..3 \ {}) \cap ({1, 2} \cup (SUBSET {1}))) : ((<<>> \o <<1>>) < (0 * b7629))), b |-> ({([a |-> 1]).a, (3 - 0)} = ((~FALSE) \cap ({x \in 1..3 : x > 1} \cap {})))])
 ====
 
 (*--- recorded

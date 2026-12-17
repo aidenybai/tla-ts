@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00910 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SortSeq(<<LET b1467 == CASE TRUE -> 7 [] OTHER -> 2 IN Len(<<3, 1, 2>>), (-({1} = SUBSET {1}))>>, LAMBDA p, q : p < q))
+Test == PrintT(SortSeq(<<LET b1467 == CASE TRUE -> 7 [] OTHER -> 2 IN Len(<<3, 1, 2>>), (-({1} = (SUBSET {1})))>>, LAMBDA p, q : p < q))
 ====
 
 (*--- recorded

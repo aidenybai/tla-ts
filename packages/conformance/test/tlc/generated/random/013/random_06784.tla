@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06784 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((\E b10406 \in {7, -1} : ({2, 1, 3} = {1, 2})) \/ ((2147483647 .. -1) = UNION {{2, 1, 3}, SUBSET {1}})) @@ (CHOOSE f \in [{} -> {1, 2} \ {1}] : TRUE)))
+Test == PrintT((((\E b10406 \in {7, -1} : ({2, 1, 3} = {1, 2})) \/ ((2147483647 .. -1) = (UNION {{2, 1, 3}, (SUBSET {1})}))) @@ (CHOOSE f \in [{} -> {1, 2} \ {1}] : TRUE)))
 ====
 
 (*--- recorded

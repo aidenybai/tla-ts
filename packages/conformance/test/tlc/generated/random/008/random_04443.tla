@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04443 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(CHOOSE b6991 \in DOMAIN (<<5, 6>> @@ <<1>>) : SortSeq([<<>> EXCEPT ![1] = -1], LAMBDA p, q : p < q)) : b6990 \in (DOMAIN (<<5, 6>> @@ 2) \ ((3 .. 7) \cap (3 .. 2147483647)))})
+Test == PrintT({(CHOOSE b6991 \in (DOMAIN (<<5, 6>> @@ <<1>>)) : SortSeq([<<>> EXCEPT ![1] = -1], LAMBDA p, q : p < q)) : b6990 \in ((DOMAIN (<<5, 6>> @@ 2)) \ ((3 .. 7) \cap (3 .. 2147483647)))})
 ====
 
 (*--- recorded

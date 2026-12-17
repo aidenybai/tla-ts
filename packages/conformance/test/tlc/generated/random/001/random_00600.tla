@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00600 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((({0, 2} \cup {b1006 \in {1} : TRUE}) \cup (UNION {[a |-> 1, b |-> TRUE], {}} \cap ({2, 1, 3} \cup {}))) \cup {((2147483647 + 0) + (-TRUE)), Len(SortSeq(<<1>>, LAMBDA p, q : p < q))}))
+Test == PrintT(((({0, 2} \cup {b1006 \in {1} : TRUE}) \cup ((UNION {[a |-> 1, b |-> TRUE], {}}) \cap ({2, 1, 3} \cup {}))) \cup {((2147483647 + 0) + (-TRUE)), Len(SortSeq(<<1>>, LAMBDA p, q : p < q))}))
 ====
 
 (*--- recorded

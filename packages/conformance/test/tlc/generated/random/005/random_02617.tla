@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02617 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE r \in [a : 2..1] : TRUE)).a \div (LET b4120 == Cardinality(FALSE) IN LET b4121 == b4120 IN 7 - (CHOOSE b4122 \in ({} \cup 1..3) : (SUBSET {1} \subseteq SUBSET {1})))))
+Test == PrintT((((CHOOSE r \in [a : 2..1] : TRUE)).a \div (LET b4120 == Cardinality(FALSE) IN LET b4121 == b4120 IN 7 - (CHOOSE b4122 \in ({} \cup 1..3) : ((SUBSET {1}) \subseteq (SUBSET {1}))))))
 ====
 
 (*--- recorded

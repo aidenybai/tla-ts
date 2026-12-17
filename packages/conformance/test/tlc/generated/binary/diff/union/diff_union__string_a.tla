@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE diff_union__string_a ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \ ("a"))
+Test == PrintT(((UNION {{1}, {2}})) \ ("a"))
 ====
 
 (*--- recorded

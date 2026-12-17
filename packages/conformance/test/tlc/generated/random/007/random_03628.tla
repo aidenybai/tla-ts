@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03628 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b5733 \in ((({} /\ TRUE) \/ (\E b5734 \in {2, 1, 3} : FALSE)) \cup ((Nat \cap [a |-> 1]) \cap DOMAIN <<5, 6>>)) : (Len(SubSeq(<<>>, b5733, {})) \/ ((-b5733) < (7 \div 2147483647)))))
+Test == PrintT((CHOOSE b5733 \in ((({} /\ TRUE) \/ (\E b5734 \in {2, 1, 3} : FALSE)) \cup ((Nat \cap [a |-> 1]) \cap (DOMAIN <<5, 6>>))) : (Len(SubSeq(<<>>, b5733, {})) \/ ((-b5733) < (7 \div 2147483647)))))
 ====
 
 (*--- recorded

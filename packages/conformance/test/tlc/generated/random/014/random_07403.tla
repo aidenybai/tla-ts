@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07403 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> ([b11404 \in {} |-> 7])[Len([x \in Nat |-> x + 1])], b |-> (\E b11405 \in {7, 0} : (2..1 = {}))] EXCEPT !.a = @ + Cardinality({b11406 \in DOMAIN (1 :> 2) : (~TRUE)})])
+Test == PrintT([[a |-> ([b11404 \in {} |-> 7])[Len([x \in Nat |-> x + 1])], b |-> (\E b11405 \in {7, 0} : (2..1 = {}))] EXCEPT !.a = @ + Cardinality({b11406 \in (DOMAIN (1 :> 2)) : (~TRUE)})])
 ====
 
 (*--- recorded

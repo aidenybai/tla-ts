@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01995 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((2 \div 2) + (-1 * 2147483647)) .. ([a |-> 1, b |-> TRUE]).a) \cup UNION {((2 + 7) :> (1 * 7)), {b3157 \in {b3158 : b3158 \in {1, 2}} : (<<1, 2>> = (1 :> 2))}}))
+Test == PrintT(((((2 \div 2) + (-1 * 2147483647)) .. ([a |-> 1, b |-> TRUE]).a) \cup (UNION {((2 + 7) :> (1 * 7)), {b3157 \in {b3158 : b3158 \in {1, 2}} : (<<1, 2>> = (1 :> 2))}})))
 ====
 
 (*--- recorded

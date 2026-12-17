@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08778 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[SelectSeq(Tail(<<>>), LAMBDA e : e > 0) EXCEPT ![1] = Head((Nat \cap {2, 1, 3}))] EXCEPT ![((CHOOSE b13592 \in (2147483647 % 2147483647) : (~FALSE)) + LET b13593 == Cardinality({1}) IN LET b13594 == -1 IN 3)] = ((CHOOSE b13595 \in {b13596 \in SUBSET {1} : TRUE} : (TRUE /\ FALSE)) \div Len([<<>> EXCEPT ![1] = 3]))])
+Test == PrintT([[SelectSeq(Tail(<<>>), LAMBDA e : e > 0) EXCEPT ![1] = Head((Nat \cap {2, 1, 3}))] EXCEPT ![((CHOOSE b13592 \in (2147483647 % 2147483647) : (~FALSE)) + LET b13593 == Cardinality({1}) IN LET b13594 == -1 IN 3)] = ((CHOOSE b13595 \in {b13596 \in (SUBSET {1}) : TRUE} : (TRUE /\ FALSE)) \div Len([<<>> EXCEPT ![1] = 3]))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04146 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(LET b6532 == (1..3 * [a |-> 1]) IN Head(<<1, 2>>) % Cardinality((SUBSET {1} \cap {1, 2}))), (CHOOSE r \in [a : 2..1] : TRUE)})
+Test == PrintT({(LET b6532 == (1..3 * [a |-> 1]) IN Head(<<1, 2>>) % Cardinality(((SUBSET {1}) \cap {1, 2}))), (CHOOSE r \in [a : 2..1] : TRUE)})
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04419 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> Head(SubSeq(SubSeq(<<>>, 2, -1), LET b6953 == 2147483647 IN b6953, LET b6954 == 1 IN 3)), b |-> ((UNION {FALSE, 2..1} \subseteq ({} \cup 2..1)) => ((<<1>> \o <<3, 1, 2>>) = (CHOOSE f \in [{2, 1, 3} -> {0} \cup {1}] : TRUE)))])
+Test == PrintT([a |-> Head(SubSeq(SubSeq(<<>>, 2, -1), LET b6953 == 2147483647 IN b6953, LET b6954 == 1 IN 3)), b |-> (((UNION {FALSE, 2..1}) \subseteq ({} \cup 2..1)) => ((<<1>> \o <<3, 1, 2>>) = (CHOOSE f \in [{2, 1, 3} -> {0} \cup {1}] : TRUE)))])
 ====
 
 (*--- recorded

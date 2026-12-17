@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09545 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality((({2, 0} \cap {1, 3}) \cup ((7 \cup Nat) \ (-1 \in SUBSET {1})))))
+Test == PrintT(Cardinality((({2, 0} \cap {1, 3}) \cup ((7 \cup Nat) \ (-1 \in (SUBSET {1}))))))
 ====
 
 (*--- recorded

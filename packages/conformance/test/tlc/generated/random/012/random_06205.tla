@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06205 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Append(SortSeq(Tail(<<>>), LAMBDA p, q : p < q), IF (2 \in <<5, 6>>) THEN (CHOOSE b9555 \in Nat : TRUE) ELSE (CHOOSE b9556 \in SUBSET {1} : FALSE)) \o <<Head([<<>> EXCEPT ![1] = 0]), (Cardinality(Nat) + Cardinality(Nat))>>))
+Test == PrintT((Append(SortSeq(Tail(<<>>), LAMBDA p, q : p < q), IF (2 \in <<5, 6>>) THEN (CHOOSE b9555 \in Nat : TRUE) ELSE (CHOOSE b9556 \in (SUBSET {1}) : FALSE)) \o <<Head([<<>> EXCEPT ![1] = 0]), (Cardinality(Nat) + Cardinality(Nat))>>))
 ====
 
 (*--- recorded

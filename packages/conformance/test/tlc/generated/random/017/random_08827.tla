@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08827 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[(1 :> 2147483647) EXCEPT ![(Nat).a] = (1 % 7)] EXCEPT ![Cardinality(UNION {{1}, 1..3})] = (CHOOSE b13667 \in {b13668 \in {1} : TRUE} : (\E b13669 \in {1, 2} : TRUE))] EXCEPT !.a = @ + Head(Tail([<<>> EXCEPT ![1] = -1]))])
+Test == PrintT([[[(1 :> 2147483647) EXCEPT ![(Nat).a] = (1 % 7)] EXCEPT ![Cardinality((UNION {{1}, 1..3}))] = (CHOOSE b13667 \in {b13668 \in {1} : TRUE} : (\E b13669 \in {1, 2} : TRUE))] EXCEPT !.a = @ + Head(Tail([<<>> EXCEPT ![1] = -1]))])
 ====
 
 (*--- recorded

@@ -1,5 +1,5 @@
 (*---
-description: "- of int_negative and subset, including overflow and type errors."
+description: '- of int_negative and subset, including overflow and type errors.'
 ref: tlc2/module/Naturals.java; tlc2/module/Integers.java
 features:
   - value-matrix
@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE minus_int_negative__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((-3) - (SUBSET {1, 2}))
+Test == PrintT((-3) - ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

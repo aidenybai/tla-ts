@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08669 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((<<(([a |-> 1]).a - Cardinality(2..1)), (LET b13413 == 0 IN b13413 \div (CHOOSE b13414 \in 2..1 : 2147483647))>> \o SubSeq(Tail(SortSeq(<<1, 2>>, LAMBDA p, q : p < q)), ([[x \in 1..2 |-> x] EXCEPT ![7] = 2] % Cardinality({1})), (CHOOSE b13415 \in (SUBSET {1} \ {1}) : (<<>> = [x \in 1..2 |-> x])))))
+Test == PrintT((<<(([a |-> 1]).a - Cardinality(2..1)), (LET b13413 == 0 IN b13413 \div (CHOOSE b13414 \in 2..1 : 2147483647))>> \o SubSeq(Tail(SortSeq(<<1, 2>>, LAMBDA p, q : p < q)), ([[x \in 1..2 |-> x] EXCEPT ![7] = 2] % Cardinality({1})), (CHOOSE b13415 \in ((SUBSET {1}) \ {1}) : (<<>> = [x \in 1..2 |-> x])))))
 ====
 
 (*--- recorded

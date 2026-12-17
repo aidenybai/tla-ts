@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00224 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE b365 \in {b366 : b366 \in {1}} : (\E b367 \in Nat : FALSE)) \div Head([<<1, 2>> EXCEPT ![1] = -1])) \div (CASE (\E b368 \in 2..1 : TRUE) -> (1 - 3) [] OTHER -> Len(<<3, 1, 2>>) - Cardinality({b369 \in SUBSET {1} : FALSE}))))
+Test == PrintT((((CHOOSE b365 \in {b366 : b366 \in {1}} : (\E b367 \in Nat : FALSE)) \div Head([<<1, 2>> EXCEPT ![1] = -1])) \div (CASE (\E b368 \in 2..1 : TRUE) -> (1 - 3) [] OTHER -> Len(<<3, 1, 2>>) - Cardinality({b369 \in (SUBSET {1}) : FALSE}))))
 ====
 
 (*--- recorded

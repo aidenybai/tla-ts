@@ -31,10 +31,10 @@ type TermOf<Kind extends string, Used extends keyof TermFields> = { readonly kin
 > & { readonly [Key in Exclude<keyof TermFields, Used>]: undefined };
 
 export type Term =
-  | TermOf<"Const", "name" | "type">
-  | TermOf<"Free", "name" | "type">
-  | TermOf<"Var", "name" | "index" | "type">
-  | TermOf<"Bound", "index">
+  | TermOf<"Const", "name" | "type" | "loose" | "maxidx" | "flags">
+  | TermOf<"Free", "name" | "type" | "loose" | "maxidx" | "flags">
+  | TermOf<"Var", "name" | "index" | "type" | "loose" | "maxidx" | "flags">
+  | TermOf<"Bound", "index" | "loose" | "maxidx" | "flags">
   | TermOf<"Abs", "name" | "type" | "body" | "loose" | "maxidx" | "flags">
   | TermOf<"App", "fun" | "arg" | "loose" | "maxidx" | "flags">;
 
@@ -46,51 +46,101 @@ export const HAS_VAR = 1;
 export const HAS_REDEX = 2;
 export const HAS_ETA_REDEX = 4;
 
-export const maxidxOfTyp = (type: Typ, maxidx = -1) =>
-  Math.max(maxidx, type.kind === "TFree" ? -1 : type.kind === "TVar" ? type.index : type.maxidx);
+const EMPTY_TYPS: readonly Typ[] = [];
+const EMPTY_TERMS: Term[] = [];
 
-export const maxidxOfTerm = (term: Term, maxidx = -1): number => {
-  switch (term.kind) {
-    case "Var":
-      return Math.max(maxidx, term.index, maxidxOfTyp(term.type));
-    case "Const":
-    case "Free":
-      return maxidxOfTyp(term.type, maxidx);
-    case "Bound":
-      return maxidx;
-    default:
-      return Math.max(maxidx, term.maxidx);
-  }
+export const maxidxOfTyp = (type: Typ, maxidx = -1) => {
+  const typeMaxidx = type.kind === "TFree" ? -1 : type.kind === "TVar" ? type.index : type.maxidx;
+  return typeMaxidx > maxidx ? typeMaxidx : maxidx;
 };
 
-const looseOf = (term: Term) =>
-  term.kind === "Bound"
-    ? term.index + 1
-    : term.kind === "App" || term.kind === "Abs"
-      ? term.loose
-      : 0;
+export const maxidxOfTerm = (term: Term, maxidx = -1): number =>
+  term.maxidx > maxidx ? term.maxidx : maxidx;
+
+const looseOf = (term: Term) => term.loose;
 
 const freeBit = (name: string) =>
   8 <<
   ((name.length * 31 + (name.charCodeAt(0) | 0) * 7 + (name.charCodeAt(name.length - 1) | 0)) % 28);
 
-export const flagsOf = (term: Term) =>
-  term.kind === "Var"
-    ? HAS_VAR
-    : term.kind === "Free"
-      ? freeBit(term.name)
-      : term.kind === "App" || term.kind === "Abs"
-        ? term.flags
-        : 0;
+export const flagsOf = (term: Term) => term.flags;
 
-export const mayOccur = (pattern: Term, term: Term) => (flagsOf(pattern) & ~flagsOf(term)) === 0;
+export const mayOccur = (pattern: Term, term: Term) => (pattern.flags & ~term.flags) === 0;
 
-export const mkType = (name: string, args: readonly Typ[] = []): Typ => ({
+const makeBaseType = (name: string): Typ => ({ kind: "Type", name, args: [], maxidx: -1 });
+
+const BASE_TYPES: Record<string, Typ> = {
+  "PredicateLogic.c": makeBaseType("PredicateLogic.c"),
+  prop: makeBaseType("prop"),
+  dummy: makeBaseType("dummy"),
+  "Pure.proof": makeBaseType("Pure.proof"),
+  "Pure.prop": makeBaseType("Pure.prop"),
+  "HOL.bool": makeBaseType("HOL.bool"),
+  ind: makeBaseType("ind"),
+};
+
+const makeFunType = (domain: Typ, range: Typ): Typ => ({
   kind: "Type",
-  name,
-  args,
-  maxidx: args.reduce((result, arg) => maxidxOfTyp(arg, result), -1),
+  name: "fun",
+  args: [domain, range],
+  maxidx: maxidxOfTyp(range, maxidxOfTyp(domain)),
 });
+
+const C_TYPE = BASE_TYPES["PredicateLogic.c"];
+const PROP_TYPE = BASE_TYPES.prop;
+const FUN_C_C = makeFunType(C_TYPE, C_TYPE);
+const FUN_C_PROP = makeFunType(C_TYPE, PROP_TYPE);
+const FUN_PROP_PROP = makeFunType(PROP_TYPE, PROP_TYPE);
+const FUN_C_C_C = makeFunType(C_TYPE, FUN_C_C);
+const FUN_C_C_PROP = makeFunType(C_TYPE, FUN_C_PROP);
+const FUN_PROP_PROP_PROP = makeFunType(PROP_TYPE, FUN_PROP_PROP);
+const FUN_C_C_C_C = makeFunType(C_TYPE, FUN_C_C_C);
+const FUN_C_C_C_PROP = makeFunType(C_TYPE, FUN_C_C_PROP);
+const FUN_CC_C = makeFunType(FUN_C_C, C_TYPE);
+const FUN_CC_PROP = makeFunType(FUN_C_C, PROP_TYPE);
+const FUN_CPROP_C = makeFunType(FUN_C_PROP, C_TYPE);
+const FUN_CPROP_PROP = makeFunType(FUN_C_PROP, PROP_TYPE);
+const FUN_C_CC_C = makeFunType(C_TYPE, FUN_CC_C);
+const FUN_C_CC_PROP = makeFunType(C_TYPE, FUN_CC_PROP);
+const FUN_C_CPROP_C = makeFunType(C_TYPE, FUN_CPROP_C);
+const FUN_C_CPROP_PROP = makeFunType(C_TYPE, FUN_CPROP_PROP);
+
+export const funT = (domain: Typ, range: Typ): Typ => {
+  if (domain === C_TYPE) {
+    if (range === C_TYPE) return FUN_C_C;
+    if (range === PROP_TYPE) return FUN_C_PROP;
+    if (range === FUN_C_C) return FUN_C_C_C;
+    if (range === FUN_C_PROP) return FUN_C_C_PROP;
+    if (range === FUN_C_C_C) return FUN_C_C_C_C;
+    if (range === FUN_C_C_PROP) return FUN_C_C_C_PROP;
+    if (range === FUN_CC_C) return FUN_C_CC_C;
+    if (range === FUN_CC_PROP) return FUN_C_CC_PROP;
+    if (range === FUN_CPROP_C) return FUN_C_CPROP_C;
+    if (range === FUN_CPROP_PROP) return FUN_C_CPROP_PROP;
+  } else if (domain === PROP_TYPE) {
+    if (range === PROP_TYPE) return FUN_PROP_PROP;
+    if (range === FUN_PROP_PROP) return FUN_PROP_PROP_PROP;
+  } else if (domain === FUN_C_C) {
+    if (range === C_TYPE) return FUN_CC_C;
+    if (range === PROP_TYPE) return FUN_CC_PROP;
+  } else if (domain === FUN_C_PROP) {
+    if (range === PROP_TYPE) return FUN_CPROP_PROP;
+    if (range === C_TYPE) return FUN_CPROP_C;
+  }
+  return makeFunType(domain, range);
+};
+
+export const mkType = (name: string, args: readonly Typ[] = []): Typ => {
+  if (args.length === 0) {
+    const known = BASE_TYPES[name];
+    if (known !== undefined) return known;
+    return { kind: "Type", name, args, maxidx: -1 };
+  }
+  if (name === "fun" && args.length === 2) return funT(args[0], args[1]);
+  let maxidx = -1;
+  for (let index = 0; index < args.length; index++) maxidx = maxidxOfTyp(args[index], maxidx);
+  return { kind: "Type", name, args, maxidx };
+};
 export const mkTFree = (name: string, sort: Sort = []): Typ => ({ kind: "TFree", name, sort });
 export const mkTVar = (name: string, index: number, sort: Sort = []): Typ => ({
   kind: "TVar",
@@ -107,9 +157,9 @@ export const mkConst = (name: string, type: Typ): Term => ({
   body: undefined,
   fun: undefined,
   arg: undefined,
-  loose: undefined,
-  maxidx: undefined,
-  flags: undefined,
+  loose: 0,
+  maxidx: maxidxOfTyp(type),
+  flags: 0,
 });
 export const mkFree = (name: string, type: Typ): Term => ({
   kind: "Free",
@@ -119,23 +169,26 @@ export const mkFree = (name: string, type: Typ): Term => ({
   body: undefined,
   fun: undefined,
   arg: undefined,
-  loose: undefined,
-  maxidx: undefined,
-  flags: undefined,
+  loose: 0,
+  maxidx: maxidxOfTyp(type),
+  flags: freeBit(name),
 });
-export const mkVar = (name: string, index: number, type: Typ): Var => ({
-  kind: "Var",
-  name,
-  type,
-  index,
-  body: undefined,
-  fun: undefined,
-  arg: undefined,
-  loose: undefined,
-  maxidx: undefined,
-  flags: undefined,
-});
-export const mkBound = (index: number): Term => ({
+export const mkVar = (name: string, index: number, type: Typ): Var => {
+  const typeMaxidx = maxidxOfTyp(type);
+  return {
+    kind: "Var",
+    name,
+    type,
+    index,
+    body: undefined,
+    fun: undefined,
+    arg: undefined,
+    loose: 0,
+    maxidx: index > typeMaxidx ? index : typeMaxidx,
+    flags: HAS_VAR,
+  };
+};
+const COMMON_BOUNDS: readonly Term[] = Array.from({ length: 32 }, (_unused, index) => ({
   kind: "Bound",
   name: undefined,
   type: undefined,
@@ -143,10 +196,26 @@ export const mkBound = (index: number): Term => ({
   body: undefined,
   fun: undefined,
   arg: undefined,
-  loose: undefined,
-  maxidx: undefined,
-  flags: undefined,
-});
+  loose: index + 1,
+  maxidx: -1,
+  flags: 0,
+}));
+
+export const mkBound = (index: number): Term =>
+  index >= 0 && index < COMMON_BOUNDS.length
+    ? COMMON_BOUNDS[index]
+    : {
+        kind: "Bound",
+        name: undefined,
+        type: undefined,
+        index,
+        body: undefined,
+        fun: undefined,
+        arg: undefined,
+        loose: index + 1,
+        maxidx: -1,
+        flags: 0,
+      };
 export const mkAbs = (name: string, type: Typ, body: Term): Term => ({
   kind: "Abs",
   name,
@@ -155,10 +224,10 @@ export const mkAbs = (name: string, type: Typ, body: Term): Term => ({
   body,
   fun: undefined,
   arg: undefined,
-  loose: Math.max(looseOf(body) - 1, 0),
-  maxidx: maxidxOfTerm(body, maxidxOfTyp(type)),
+  loose: body.loose > 0 ? body.loose - 1 : 0,
+  maxidx: maxidxOfTyp(type, body.maxidx),
   flags:
-    flagsOf(body) |
+    body.flags |
     (body.kind === "App" && body.arg.kind === "Bound" && body.arg.index === 0 ? HAS_ETA_REDEX : 0),
 });
 export const mkApp = (fun: Term, arg: Term): Term => ({
@@ -169,18 +238,19 @@ export const mkApp = (fun: Term, arg: Term): Term => ({
   body: undefined,
   fun,
   arg,
-  loose: Math.max(looseOf(fun), looseOf(arg)),
-  maxidx: maxidxOfTerm(arg, maxidxOfTerm(fun)),
-  flags: flagsOf(fun) | flagsOf(arg) | (fun.kind === "Abs" ? HAS_REDEX : 0),
+  loose: fun.loose > arg.loose ? fun.loose : arg.loose,
+  maxidx: fun.maxidx > arg.maxidx ? fun.maxidx : arg.maxidx,
+  flags: fun.flags | arg.flags | (fun.kind === "Abs" ? HAS_REDEX : 0),
 });
 
-export const dummyT = mkType("dummy");
-export const propT = mkType("prop");
+export const dummyT = BASE_TYPES.dummy;
+export const propT = BASE_TYPES.prop;
 
-export const funT = (domain: Typ, range: Typ) => mkType("fun", [domain, range]);
-
-export const funTs = (domains: readonly Typ[], range: Typ) =>
-  domains.reduceRight((result, domain) => funT(domain, result), range);
+export const funTs = (domains: readonly Typ[], range: Typ) => {
+  let result = range;
+  for (let index = domains.length - 1; index >= 0; index--) result = funT(domains[index], result);
+  return result;
+};
 
 export const binderTypes = (type: Typ): Typ[] => {
   const types: Typ[] = [];
@@ -195,19 +265,27 @@ export const binderTypes = (type: Typ): Typ[] => {
 export const bodyType = (type: Typ): Typ =>
   type.kind === "Type" && type.name === "fun" ? bodyType(type.args[1]) : type;
 
-const eqSort = (left: Sort, right: Sort) =>
-  left === right ||
-  (left.length === right.length && left.every((name, index) => name === right[index]));
+const eqSort = (left: Sort, right: Sort) => {
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index++) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+};
 
 export const eqTyp = (left: Typ, right: Typ): boolean => {
   if (left === right) return true;
-  if (left.kind === "Type")
-    return (
-      right.kind === "Type" &&
-      left.name === right.name &&
-      left.args.length === right.args.length &&
-      left.args.every((arg, index) => eqTyp(arg, right.args[index]))
-    );
+  if (left.kind === "Type") {
+    if (right.kind !== "Type" || left.name !== right.name) return false;
+    const leftArgs = left.args;
+    const rightArgs = right.args;
+    if (leftArgs.length !== rightArgs.length) return false;
+    for (let index = 0; index < leftArgs.length; index++) {
+      if (!eqTyp(leftArgs[index], rightArgs[index])) return false;
+    }
+    return true;
+  }
   if (left.kind === "TFree")
     return right.kind === "TFree" && left.name === right.name && eqSort(left.sort, right.sort);
   return (
@@ -219,35 +297,50 @@ export const eqTyp = (left: Typ, right: Typ): boolean => {
 };
 
 export const fastypeOf1 = (types: readonly Typ[], term: Term): Typ => {
-  switch (term.kind) {
+  let current = term;
+  let appDepth = 0;
+  while (current.kind === "App") {
+    appDepth++;
+    current = current.fun;
+  }
+  let type: Typ;
+  switch (current.kind) {
     case "Const":
     case "Free":
     case "Var":
-      return term.type;
+      type = current.type;
+      break;
     case "Bound": {
-      const type = types[term.index];
-      if (type === undefined) throw new TlaIsabelleError("TYPE", "fastype_of: Bound");
-      return type;
+      const boundType = types[current.index];
+      if (boundType === undefined) throw new TlaIsabelleError("TYPE", "fastype_of: Bound");
+      type = boundType;
+      break;
     }
     case "Abs":
-      return funT(term.type, fastypeOf1([term.type, ...types], term.body));
-    case "App": {
-      const type = fastypeOf1(types, term.fun);
-      if (type.kind !== "Type" || type.name !== "fun")
-        throw new TlaIsabelleError("TYPE", "fastype_of: expected function type");
-      return type.args[1];
-    }
+      type = funT(current.type, fastypeOf1([current.type, ...types], current.body));
+      break;
   }
+  while (appDepth > 0) {
+    if (type.kind !== "Type" || type.name !== "fun")
+      throw new TlaIsabelleError("TYPE", "fastype_of: expected function type");
+    type = type.args[1];
+    appDepth--;
+  }
+  return type;
 };
 
-export const fastypeOf = (term: Term) => fastypeOf1([], term);
+export const fastypeOf = (term: Term) => fastypeOf1(EMPTY_TYPS, term);
 
-export const listComb = (head: Term, args: readonly Term[]) =>
-  args.reduce((result, arg) => mkApp(result, arg), head);
+export const listComb = (head: Term, args: readonly Term[]) => {
+  let result = head;
+  for (let index = 0; index < args.length; index++) result = mkApp(result, args[index]);
+  return result;
+};
 
 export const stripComb = (term: Term): [Term, Term[]] => {
+  if (term.kind !== "App") return [term, EMPTY_TERMS];
   const args: Term[] = [];
-  let current = term;
+  let current: Term = term;
   while (current.kind === "App") {
     args.push(current.arg);
     current = current.fun;
@@ -282,10 +375,15 @@ export const stripAllBody = (term: Term): Term =>
     ? stripAllBody(term.arg.body)
     : term;
 
-export const stripAllVars = (term: Term): { name: string; type: Typ }[] =>
-  term.kind === "App" && isAllConst(term.fun) && term.arg.kind === "Abs"
-    ? [{ name: term.arg.name, type: term.arg.type }, ...stripAllVars(term.arg.body)]
-    : [];
+export const stripAllVars = (term: Term): { name: string; type: Typ }[] => {
+  const vars: { name: string; type: Typ }[] = [];
+  let current = term;
+  while (current.kind === "App" && isAllConst(current.fun) && current.arg.kind === "Abs") {
+    vars.push({ name: current.arg.name, type: current.arg.type });
+    current = current.arg.body;
+  }
+  return vars;
+};
 
 export const updateApp = (term: App, fun: Term, arg: Term): Term =>
   fun === term.fun && arg === term.arg ? term : mkApp(fun, arg);
@@ -378,36 +476,83 @@ const substBoundsAt = (args: readonly Term[], level: number, term: Term): Term =
   }
 };
 
-export const substBounds = (args: readonly Term[], body: Term) =>
-  args.length === 0 ? body : substBoundsAt(args, 0, body);
+const substBoundAt = (arg: Term, level: number, term: Term): Term => {
+  if (looseOf(term) <= level) return term;
+  switch (term.kind) {
+    case "Bound":
+      return term.index === level ? incrBoundvars(level, arg) : mkBound(term.index - 1);
+    case "Abs":
+      return updateAbs(term, substBoundAt(arg, level + 1, term.body));
+    case "App":
+      return updateApp(
+        term,
+        substBoundAt(arg, level, term.fun),
+        substBoundAt(arg, level, term.arg),
+      );
+    default:
+      return term;
+  }
+};
 
-export const substBound = (arg: Term, body: Term) => substBounds([arg], body);
+export const substBounds = (args: readonly Term[], body: Term) =>
+  args.length === 0
+    ? body
+    : args.length === 1
+      ? substBoundAt(args[0], 0, body)
+      : substBoundsAt(args, 0, body);
+
+export const substBound = (arg: Term, body: Term) => substBoundAt(arg, 0, body);
 
 export const betapply = (fun: Term, arg: Term) =>
   fun.kind === "Abs" ? substBound(arg, fun.body) : mkApp(fun, arg);
 
-export const betapplys = (fun: Term, args: readonly Term[]) =>
-  args.reduce((result, arg) => betapply(result, arg), fun);
+export const betapplys = (fun: Term, args: readonly Term[]) => {
+  let result = fun;
+  for (let index = 0; index < args.length; index++) result = betapply(result, args[index]);
+  return result;
+};
 
 export const aconv = (left: Term, right: Term): boolean => {
-  if (left === right) return true;
-  switch (left.kind) {
-    case "App":
-      return right.kind === "App" && aconv(left.fun, right.fun) && aconv(left.arg, right.arg);
-    case "Abs":
-      return right.kind === "Abs" && aconv(left.body, right.body) && eqTyp(left.type, right.type);
-    case "Const":
-    case "Free":
-      return right.kind === left.kind && left.name === right.name && eqTyp(left.type, right.type);
-    case "Var":
-      return (
-        right.kind === "Var" &&
-        left.name === right.name &&
-        left.index === right.index &&
-        eqTyp(left.type, right.type)
-      );
-    case "Bound":
-      return right.kind === "Bound" && left.index === right.index;
+  let l = left;
+  let r = right;
+  for (;;) {
+    if (l === r) return true;
+    if (l.kind !== r.kind) return false;
+    switch (l.kind) {
+      case "App": {
+        const ra = r as typeof l;
+        if (l.loose !== ra.loose || l.flags !== ra.flags || l.maxidx !== ra.maxidx) return false;
+        if (!aconv(l.arg, ra.arg)) return false;
+        l = l.fun;
+        r = ra.fun;
+        continue;
+      }
+      case "Abs": {
+        const ra = r as typeof l;
+        if (
+          l.loose !== ra.loose ||
+          l.flags !== ra.flags ||
+          l.maxidx !== ra.maxidx ||
+          !eqTyp(l.type, ra.type)
+        ) {
+          return false;
+        }
+        l = l.body;
+        r = ra.body;
+        continue;
+      }
+      case "Const":
+      case "Free": {
+        const ra = r as typeof l;
+        return l.name === ra.name && eqTyp(l.type, ra.type);
+      }
+      case "Var": {
+        const ra = r as typeof l;
+        return l.index === ra.index && l.name === ra.name && eqTyp(l.type, ra.type);
+      }
+      case "Bound":
+        return l.index === (r as typeof l).index;
+    }
   }
 };
 
@@ -415,11 +560,21 @@ export const eqTerm = (left: Term, right: Term): boolean => {
   if (left === right) return true;
   switch (left.kind) {
     case "App":
-      return right.kind === "App" && eqTerm(left.fun, right.fun) && eqTerm(left.arg, right.arg);
+      return (
+        right.kind === "App" &&
+        left.loose === right.loose &&
+        left.flags === right.flags &&
+        left.maxidx === right.maxidx &&
+        eqTerm(left.fun, right.fun) &&
+        eqTerm(left.arg, right.arg)
+      );
     case "Abs":
       return (
         right.kind === "Abs" &&
         left.name === right.name &&
+        left.loose === right.loose &&
+        left.flags === right.flags &&
+        left.maxidx === right.maxidx &&
         eqTyp(left.type, right.type) &&
         eqTerm(left.body, right.body)
       );
@@ -475,14 +630,17 @@ export const abstractOver = (pattern: Term, body: Term) => abstractAt(pattern, 0
 export const mapTypes = (mapType: (type: Typ) => Typ, term: Term): Term => {
   const visit = (current: Term): Term => {
     switch (current.kind) {
-      case "Const":
+      case "Const": {
+        const type = mapType(current.type);
+        return type === current.type ? current : mkConst(current.name, type);
+      }
       case "Free": {
         const type = mapType(current.type);
-        return type === current.type ? current : { ...current, type };
+        return type === current.type ? current : mkFree(current.name, type);
       }
       case "Var": {
         const type = mapType(current.type);
-        return type === current.type ? current : { ...current, type };
+        return type === current.type ? current : mkVar(current.name, current.index, type);
       }
       case "Bound":
         return current;
@@ -497,8 +655,18 @@ export const mapTypes = (mapType: (type: Typ) => Typ, term: Term): Term => {
 
 export const mapAtyps = (mapAtyp: (type: Typ) => Typ, type: Typ): Typ => {
   if (type.kind !== "Type") return mapAtyp(type);
-  const args = type.args.map((arg) => mapAtyps(mapAtyp, arg));
-  return args.every((arg, index) => arg === type.args[index]) ? type : mkType(type.name, args);
+  const args = type.args;
+  let mapped: Typ[] | undefined;
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index];
+    const next = mapAtyps(mapAtyp, arg);
+    if (mapped !== undefined) mapped[index] = next;
+    else if (next !== arg) {
+      mapped = args.slice();
+      mapped[index] = next;
+    }
+  }
+  return mapped === undefined ? type : mkType(type.name, mapped);
 };
 
 const foldAterms = <State>(
@@ -538,10 +706,13 @@ export const foldAtyps = <State>(
   visit: (type: Typ, state: State) => State,
   type: Typ,
   state: State,
-): State =>
-  type.kind === "Type"
-    ? type.args.reduce((result, arg) => foldAtyps(visit, arg, result), state)
-    : visit(type, state);
+): State => {
+  if (type.kind !== "Type") return visit(type, state);
+  let result = state;
+  const args = type.args;
+  for (let index = 0; index < args.length; index++) result = foldAtyps(visit, args[index], result);
+  return result;
+};
 
 export const foldTypes = <State>(
   visit: (type: Typ, state: State) => State,
@@ -636,9 +807,9 @@ const mapAbsVars = (rename: (name: string) => string, term: Term): Term => {
 
 export const renameAbs = (pattern: Term, object: Term, term: Term): Term | undefined => {
   const renaming = new Map<string, string>();
-  matchBvs(pattern, object, []).forEach((pair) => {
+  for (const pair of matchBvs(pattern, object, [])) {
     if (!renaming.has(pair[0])) renaming.set(pair[0], pair[1]);
-  });
+  }
   if ([...renaming].every((pair) => pair[0] === pair[1])) return undefined;
   const renamed = mapAbsVars((name) => renaming.get(name) ?? name, term);
   return renamed === term ? undefined : renamed;

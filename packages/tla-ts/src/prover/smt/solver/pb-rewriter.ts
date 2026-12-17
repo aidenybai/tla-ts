@@ -32,7 +32,7 @@ export const hasUnitCoefficients = (manager: AstManager, decl: number) =>
     getPbCoeff(manager, decl, index).equals(Rational.one),
   );
 
-const isUnsigned = (value: Rational) =>
+export const isUnsigned = (value: Rational) =>
   value.isInt() && value.num >= 0n && value.num < 2n * INT32_LIMIT;
 
 const isInt32 = (value: Rational) =>
@@ -78,6 +78,7 @@ export const mkPbGe = (
   const normalized = normalize(coeffs, k);
   const bound = normalized.k.ceil();
   const isAllOnes = normalized.coeffs.every((coeff) => coeff.equals(Rational.one));
+  // Deviation from Z3: pb_util::mk_ge makes an at-least bound from 2^31 to 2^32 a negative int, which mk_func_decl rejects.
   return isAllOnes && isUnsigned(k)
     ? mkPbApp(manager, OP_AT_LEAST_K, [bound], args)
     : mkPbApp(manager, OP_PB_GE, [bound, ...normalized.coeffs], args);
@@ -95,7 +96,6 @@ export const mkPbEq = (
   return mkPbApp(manager, OP_PB_EQ, [normalized.k, ...normalized.coeffs], args);
 };
 
-// ast_util's mk_not and pb_util's negate.
 const negate = (manager: AstManager, expr: number) =>
   expr === manager.trueExpr
     ? manager.falseExpr
@@ -225,7 +225,6 @@ const prune = (manager: AstManager, args: PbArg[], bound: { k: Rational }, isEq:
   normalizePb(manager, args, bound, isEq);
 };
 
-// pb_rewriter::mk_app_core.
 export const mkPbAppCore = (
   manager: AstManager,
   decl: number,

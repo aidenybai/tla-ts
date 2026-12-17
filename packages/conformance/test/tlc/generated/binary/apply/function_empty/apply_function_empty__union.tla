@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE apply_function_empty__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([x \in {} |-> x])[UNION {{1}, {2}}])
+Test == PrintT(([x \in {} |-> x])[(UNION {{1}, {2}})])
 ====
 
 (*--- recorded

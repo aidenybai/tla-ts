@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05641 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {UNION {({b8714 \in {2, 1, 3} : FALSE} \cap {1 : b8715 \in {1}}), {Cardinality({2, 1, 3}), (7 * 3)}}, {Cardinality((TRUE /\ TRUE)), CASE (0 < 1) -> (7 - 3) [] OTHER -> ((1 :> 2))[-1]}})
+Test == PrintT((UNION {(UNION {({b8714 \in {2, 1, 3} : FALSE} \cap {1 : b8715 \in {1}}), {Cardinality({2, 1, 3}), (7 * 3)}}), {Cardinality((TRUE /\ TRUE)), CASE (0 < 1) -> (7 - 3) [] OTHER -> ((1 :> 2))[-1]}}))
 ====
 
 (*--- recorded

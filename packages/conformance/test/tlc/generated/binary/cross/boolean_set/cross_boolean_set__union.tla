@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE cross_boolean_set__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((BOOLEAN) \X (UNION {{1}, {2}}))
+Test == PrintT((BOOLEAN) \X ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {<<FALSE, 1>>, <<FALSE, 2>>, <<TRUE, 1>>, <<TRUE, 2>>}"
+  transcript: '| {<<FALSE, 1>>, <<FALSE, 2>>, <<TRUE, 1>>, <<TRUE, 2>>}'
 ---*)

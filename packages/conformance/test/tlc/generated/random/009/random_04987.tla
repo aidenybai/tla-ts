@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04987 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b7766 \in {((b7767 :> 0))[(b7767 * b7767)] : b7767 \in (Len(<<1, 2>>) .. (2 * 7))} |-> Cardinality(DOMAIN [[x \in 1..2 |-> x] EXCEPT ![1] = 2147483647])])
+Test == PrintT([b7766 \in {((b7767 :> 0))[(b7767 * b7767)] : b7767 \in (Len(<<1, 2>>) .. (2 * 7))} |-> Cardinality((DOMAIN [[x \in 1..2 |-> x] EXCEPT ![1] = 2147483647]))])
 ====
 
 (*--- recorded

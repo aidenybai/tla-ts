@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07125 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN (IF FALSE THEN 1 ELSE [x \in 1..2 |-> x] % (1 \div 1)) \subseteq (({b10940 \in {2, 1, 3} : TRUE} \cap {-1, 7}) \cap UNION {{[a |-> 1], 7}, UNION {{x \in 1..3 : x > 1}, 2..1}})))
+Test == PrintT(((DOMAIN (IF FALSE THEN 1 ELSE [x \in 1..2 |-> x] % (1 \div 1))) \subseteq (({b10940 \in {2, 1, 3} : TRUE} \cap {-1, 7}) \cap (UNION {{[a |-> 1], 7}, (UNION {{x \in 1..3 : x > 1}, 2..1})}))))
 ====
 
 (*--- recorded

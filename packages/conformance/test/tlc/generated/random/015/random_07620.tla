@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07620 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b11721 \in UNION {{2147483647, -1}, ({x \in 1..3 : x > 1} \cap 1..3)} : (\A b11722 \in DOMAIN (1 :> 2) : ([a |-> 1] = [a |-> 1]))) < CASE ((2 \in SUBSET {1}) /\ (<<1>> = (1 :> 2))) -> (([x \in 1..2 |-> x])[7] \div (7 % 3)) [] OTHER -> (CHOOSE b11723 \in {-1, SUBSET {1}} : ({x \in 1..3 : x > 1} = {1}))))
+Test == PrintT(((CHOOSE b11721 \in (UNION {{2147483647, -1}, ({x \in 1..3 : x > 1} \cap 1..3)}) : (\A b11722 \in (DOMAIN (1 :> 2)) : ([a |-> 1] = [a |-> 1]))) < CASE ((2 \in (SUBSET {1})) /\ (<<1>> = (1 :> 2))) -> (([x \in 1..2 |-> x])[7] \div (7 % 3)) [] OTHER -> (CHOOSE b11723 \in {-1, (SUBSET {1})} : ({x \in 1..3 : x > 1} = {1}))))
 ====
 
 (*--- recorded

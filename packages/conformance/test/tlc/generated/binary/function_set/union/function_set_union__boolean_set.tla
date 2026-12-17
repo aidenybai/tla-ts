@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE function_set_union__boolean_set ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(UNION {{1}, {2}}) -> (BOOLEAN)])
+Test == PrintT([((UNION {{1}, {2}})) -> (BOOLEAN)])
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {<<FALSE, FALSE>>, <<FALSE, TRUE>>, <<TRUE, FALSE>>, <<TRUE, TRUE>>}"
+  transcript: '| {<<FALSE, FALSE>>, <<FALSE, TRUE>>, <<TRUE, FALSE>>, <<TRUE, TRUE>>}'
 ---*)

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09368 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN ([a |-> 0, b |-> TRUE] :> Cardinality(Nat)) = (Head(<<2147483647, 7>>) .. (CHOOSE b14541 \in (Nat \ Nat) : (~TRUE)))))
+Test == PrintT(((DOMAIN ([a |-> 0, b |-> TRUE] :> Cardinality(Nat))) = (Head(<<2147483647, 7>>) .. (CHOOSE b14541 \in (Nat \ Nat) : (~TRUE)))))
 ====
 
 (*--- recorded

@@ -17,6 +17,7 @@ import { L_FALSE } from "../lbool";
 import { getGlobalSmtParams, SmtKernel } from "../smt-kernel";
 import type { Lemma, SpacerContext } from "./spacer-context";
 import { mkAndOf, pin } from "./spacer-util";
+import { getPresent } from "../../../../get-present";
 
 export type LemmaGeneralizer = (lemma: Lemma) => void;
 
@@ -55,7 +56,7 @@ const mkInductiveGeneralizer = (context: SpacerContext): LemmaGeneralizer => {
   const trueExpr = manager.trueExpr;
   return (lemma) => {
     if (lemma.getCube().length === 0) return;
-    const pt = (lemma.pob as NonNullable<Lemma["pob"]>).pt;
+    const pt = getPresent(lemma.pob).pt;
     let level = lemma.level;
     const cube = [...lemma.getCube()];
     let core: number[] = [];
@@ -217,7 +218,7 @@ const mkArrayEqGeneralizer =
       solver.pop(1);
     }
     if (!isDirty) return;
-    const pob = lemma.pob as NonNullable<Lemma["pob"]>;
+    const pob = getPresent(lemma.pob);
     const usedLevel = pob.pt.checkInductive(lemma.level, lits);
     if (usedLevel === undefined) return;
     lemma.updateCube(pob, lits);

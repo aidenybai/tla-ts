@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03875 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b6099 \in (Head(<<0, 1>>) .. IF (1..3 = SUBSET {1}) THEN (-1) ELSE LET b6100 == 3 IN 2147483647) |-> (-((7 \div 2147483647) + Cardinality({2, 1, 3})))])
+Test == PrintT([b6099 \in (Head(<<0, 1>>) .. IF (1..3 = (SUBSET {1})) THEN (-1) ELSE LET b6100 == 3 IN 2147483647) |-> (-((7 \div 2147483647) + Cardinality({2, 1, 3})))])
 ====
 
 (*--- recorded

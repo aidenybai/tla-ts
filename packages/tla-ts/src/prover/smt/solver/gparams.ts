@@ -1,4 +1,5 @@
 import { SmtInvariantError, SmtParseError } from "../../../errors";
+import { getPresent } from "../../../get-present";
 import { Rational } from "./rational";
 import type { SExpr } from "./smtlib-parser";
 import { Z3_PARAMETERS } from "./z3-parameters-text";
@@ -43,15 +44,15 @@ const OLD_PARAMETER_NAMES =
 const PARAMETER_RENAMES =
   "proof_mode proof soft_timeout timeout mbqi smt.mbqi relevancy smt.relevancy ematching smt.ematching macro_finder smt.macro_finder delay_units smt.delay_units case_split smt.case_split phase_selection smt.phase_selection restart_strategy smt.restart_strategy restart_factor smt.restart_factor arith_random_initial_value smt.arith.random_initial_value bv_reflect smt.bv.reflect bv_enable_int2bv_propagation smt.bv.enable_int2bv qi_cost smt.qi.cost qi_eager_threshold smt.qi.eager_threshold nl_arith smt.arith.nl pull_nested_quantifiers smt.pull_nested_quantifiers nnf_sk_hack nnf.sk_hack model_v2 model.v2 pi_non_nested_arith_weight pi.non_nested_arith_weight pi_warnings pi.warnings pp_decimal pp.decimal pp_decimal pp.decimal_precision pp_bv_literals pp.bv_literals pp_bv_neg pp.bv_neg pp_max_depth pp.max_depth pp_min_alias_size pp.min_alias_size";
 
-// smt.arith.nl.rounds only bounds arith.solver 2, which the port does not use.
 const PORTED_PARAMETERS = new Map([
   [
     "rewriter",
     "algebraic_number_evaluator arith_ineq_lhs arith_lhs blast_distinct blast_distinct_threshold bv_ineq_consistency_test_max elim_and expand_power expand_tan flat flat_and_or gcd_rounding hi_div0 hoist_ite hoist_mul local_ctx local_ctx_limit max_degree max_memory mul2concat pull_cheap_ite push_ite_bv som sort_store sort_sums split_concat_eq",
   ],
   [
+    // Z3's check-sat-using sets the script's logic after the smt tactic reads :logic.
     "smt",
-    "arith.branch_cut_ratio arith.nl.rounds array.extensional auto_config case_split ematching mbqi mbqi.max_iterations phase_selection qi.cost qi.eager_threshold qi.lazy_threshold random_seed relevancy restart_factor restart_strategy",
+    "arith.branch_cut_ratio arith.greatest_error_pivot arith.nl.rounds array.extensional auto_config case_split ematching logic mbqi mbqi.max_iterations phase_selection qi.cost qi.eager_threshold qi.lazy_threshold random_seed relevancy restart_factor restart_strategy",
   ],
   ["model", "compact"],
   ["nnf", "ignore_labels max_memory mode"],
@@ -80,6 +81,12 @@ export const getZ3Parameter = (moduleName: string, parameterName: string): Z3Par
     throw new SmtInvariantError(`Z3 has no parameter ${parameterName} at module ${moduleName}`);
   return parameter;
 };
+
+export const getZ3ParameterNames = (moduleName: string) =>
+  Array.from(
+    getPresent(getModuleRows(moduleName)).matchAll(/\n {2}(\S+) \(/g),
+    (match) => match[1],
+  );
 
 export const isPortedParameter = (moduleName: string, parameterName: string) =>
   PORTED_PARAMETERS.get(moduleName)?.split(" ").includes(parameterName) === true;

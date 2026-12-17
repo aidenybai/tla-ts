@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08558 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality(((-1 .. 3) \cup {b13259 \in 1..3 : TRUE})) .. ((UNION {Nat, {2, 1, 3}} = UNION {SUBSET {1}, 1..3}) - ((2 - 3) % (2 + 2147483647)))))
+Test == PrintT((Cardinality(((-1 .. 3) \cup {b13259 \in 1..3 : TRUE})) .. (((UNION {Nat, {2, 1, 3}}) = (UNION {(SUBSET {1}), 1..3})) - ((2 - 3) % (2 + 2147483647)))))
 ====
 
 (*--- recorded

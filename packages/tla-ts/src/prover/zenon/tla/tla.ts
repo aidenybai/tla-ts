@@ -1,15 +1,26 @@
 import {
+  EQ_ID,
   FALSE,
   isApp,
   TRUE,
+  type AppExpr,
   type Expr,
   type Expressions,
   type NegatedRelationExpr,
   type RelationExpr,
 } from "../expr";
-import type { Node } from "../node";
+import {
+  cons,
+  EMPTY_NODE_BRANCHES,
+  EMPTY_NODE_EXPRS,
+  insertNode,
+  LAZY_GOOD_RULE,
+  type Node,
+  type Priority,
+  type Queue,
+} from "../node";
 import type { Phrase } from "../parse";
-import { makeRule } from "../proof";
+import { makeRule, type Rule } from "../proof";
 import { getFunctionNodes, getFunctionSetNodes } from "./functions";
 import { getRecordNodes, getTupleNodes } from "./records";
 import { getRewriteNodes } from "./rewrites";
@@ -406,54 +417,98 @@ const getBoundedInstances = (context: TlaContext, formula: Expr, goalness: numbe
   return [];
 };
 
-const makePropositionEqualityNode = (
-  exprs: Expressions,
-  isNegated: boolean,
-  isLeft: boolean,
-  formula: Expr,
-  left: Expr,
-  right: Expr,
-  goalness: number,
-): Node => {
-  const proposition = isNegated && formula.kind === "not" ? formula.args[0] : formula;
-  const equality = equal(exprs, left, right);
-  const differ = exprs.enot(equal(exprs, proposition, isLeft ? left : right));
-  const other = isLeft ? right : left;
-  const rest = isNegated ? exprs.enot(other) : other;
-  return {
-    conclusions: [formula, equality],
-    rule: makeRule(
+class LazyPropEqNode implements Node {
+  declare conclusions: Expr[];
+  declare rule: Rule;
+  declare priority: Priority;
+  goalness: number;
+  declare branches: Expr[][];
+  declare branchCount: number;
+  declare words: number;
+  readonly exprs: Expressions;
+  readonly flags: number;
+  readonly formula: Expr;
+  readonly equality: AppExpr;
+
+  constructor(
+    exprs: Expressions,
+    flags: number,
+    formula: Expr,
+    equality: AppExpr,
+    goalness: number,
+  ) {
+    this.exprs = exprs;
+    this.flags = flags;
+    this.formula = formula;
+    this.equality = equality;
+    this.goalness = goalness;
+  }
+
+  materialize(node: Node): void {
+    const self = node as LazyPropEqNode;
+    const exprs = self.exprs;
+    const isNegated = (self.flags & 1) !== 0;
+    const isLeft = (self.flags & 2) !== 0;
+    const formula = self.formula;
+    const equality = self.equality;
+    const left = equality.args[0];
+    const right = equality.args[1];
+    const proposition = isNegated && formula.kind === "not" ? formula.args[0] : formula;
+    const differ = exprs.enot(equal(exprs, proposition, isLeft ? left : right));
+    const other = isLeft ? right : left;
+    const rest = isNegated ? exprs.enot(other) : other;
+    self.conclusions = [formula, equality];
+    self.rule = makeRule(
       isNegated ? (isLeft ? "np_eq_l" : "np_eq_r") : isLeft ? "p_eq_l" : "p_eq_r",
       isNegated
         ? [formula, equality, differ, rest, proposition, left, right]
         : [formula, equality, differ, other, formula, left, right],
-    ),
-    priority: "arity_eq",
-    goalness,
-    branches: [[differ], [rest]],
-  };
-};
+    );
+    self.branches = [[differ], [rest]];
+    self.materialize = undefined as unknown as (node: Node) => void;
+  }
+}
+LazyPropEqNode.prototype.conclusions = EMPTY_NODE_EXPRS;
+LazyPropEqNode.prototype.rule = LAZY_GOOD_RULE;
+LazyPropEqNode.prototype.priority = "arity_eq";
+LazyPropEqNode.prototype.branches = EMPTY_NODE_BRANCHES;
+LazyPropEqNode.prototype.branchCount = 2;
+LazyPropEqNode.prototype.words = 32;
 
-const getPropositionEqualityNodes = (context: TlaContext, formula: Expr, goalness: number) => {
+const EMPTY_NODES: Node[] = [];
+
+const getPropositionEqualityNodes = (
+  context: TlaContext,
+  formula: Expr,
+  goalness: number,
+): Node[] => {
   const exprs = context.exprs;
   const index = context.index;
   const atom = formula.kind === "not" ? formula.args[0] : formula;
-  if (atom.kind !== "app") return [];
-  const isNegated = formula.kind === "not";
-  const make = (isLeft: boolean) => (entry: [RelationExpr, number]) =>
-    makePropositionEqualityNode(
-      exprs,
-      isNegated,
-      isLeft,
-      formula,
-      entry[0].args[0],
-      entry[0].args[1],
-      goalness,
-    );
-  return [
-    ...index.findTransLeft("=", atom.symbol).map(make(true)),
-    ...index.findTransRight("=", atom.symbol).map(make(false)),
-  ];
+  if (atom.kind !== "app") return EMPTY_NODES;
+  const headId = atom.symbolId * 2;
+  const leftList = index.getTransLeftById(EQ_ID, headId);
+  const rightList = index.getTransRightById(EQ_ID, headId);
+  if (
+    (leftList === undefined || leftList.length === 0) &&
+    (rightList === undefined || rightList.length === 0)
+  ) {
+    return EMPTY_NODES;
+  }
+  const negBit = formula.kind === "not" ? 1 : 0;
+  const result: Node[] = [];
+  if (leftList !== undefined) {
+    const leftFlags = negBit | 2;
+    for (let position = leftList.length - 1; position >= 0; position--) {
+      result.push(new LazyPropEqNode(exprs, leftFlags, formula, leftList[position], goalness));
+    }
+  }
+  if (rightList !== undefined) {
+    for (let position = rightList.length - 1; position >= 0; position--) {
+      result.push(new LazyPropEqNode(exprs, negBit, formula, rightList[position], goalness));
+    }
+  }
+  return result;
 };
 
 const getEqualityPropositionNodes = (
@@ -461,46 +516,88 @@ const getEqualityPropositionNodes = (
   formula: Expr,
   isLeft: boolean,
 ): Node[] => {
-  const exprs = context.exprs;
-  if (!isApp(formula, "=", 2)) return [];
+  if (formula.kind !== "app" || formula.symbolId !== EQ_ID || formula.args.length !== 2) {
+    return EMPTY_NODES;
+  }
   const term = formula.args[isLeft ? 0 : 1];
-  if (term.kind !== "app") return [];
+  if (term.kind !== "app") return EMPTY_NODES;
   const index = context.index;
-  const make = (isNegated: boolean) => (entry: [Expr, number]) =>
-    makePropositionEqualityNode(
-      exprs,
-      isNegated,
-      isLeft,
-      entry[0],
-      formula.args[0],
-      formula.args[1],
-      entry[1],
-    );
-  return [
-    ...index.findPositive(term.symbol).map(make(false)),
-    ...index.findNegative(term.symbol).map(make(true)),
-  ];
+  const posList = index.getPositiveById(term.symbolId);
+  const negList = index.getNegativeById(term.symbolId);
+  if (
+    (posList === undefined || posList.length === 0) &&
+    (negList === undefined || negList.length === 0)
+  ) {
+    return EMPTY_NODES;
+  }
+  const exprs = context.exprs;
+  const leftBit = isLeft ? 2 : 0;
+  const result: Node[] = [];
+  if (posList !== undefined) {
+    for (let position = posList.length - 1; position >= 0; position--) {
+      const entry = posList[position];
+      result.push(new LazyPropEqNode(exprs, leftBit, entry, formula, index.getGoalness(entry)));
+    }
+  }
+  if (negList !== undefined) {
+    const negFlags = leftBit | 1;
+    for (let position = negList.length - 1; position >= 0; position--) {
+      const entry = negList[position];
+      result.push(new LazyPropEqNode(exprs, negFlags, entry, formula, index.getGoalness(entry)));
+    }
+  }
+  return result;
 };
 
-interface ExtensionNodes {
-  nodes: Node[];
-  isStopped: boolean;
-}
-
-export const getExtensionNodes = (
+export const addExtensionNodes = (
   context: TlaContext,
+  queue: Queue,
   formula: Expr,
   goalness: number,
-): ExtensionNodes => {
-  // OCaml evaluates the operands of @ right to left, so the last rules run first, which decides the names of fresh variables.
+): boolean => {
+  // Zenon's OCaml evaluates the operands of @ right to left, so the last rules run first.
   const bounded = getBoundedInstances(context, formula, goalness);
   const right = getEqualityPropositionNodes(context, formula, false);
   const left = getEqualityPropositionNodes(context, formula, true);
   const propositions = getPropositionEqualityNodes(context, formula, goalness);
   const rewrites = getRewriteNodes(context, formula, goalness);
   const props = getPropNodes(context, formula, goalness);
-  const items = [...props, ...rewrites, ...propositions, ...left, ...right, ...bounded];
-  const stop = items.indexOf("stop");
-  const kept = stop === -1 ? items : items.slice(0, stop);
-  return { nodes: kept.filter((item): item is Node => item !== "stop"), isStopped: stop !== -1 };
+  for (let index = 0; index < props.length; index++) {
+    const item = props[index];
+    if (item === "stop") return true;
+    insertNode(queue, item);
+  }
+  for (let index = 0; index < rewrites.length; index++) {
+    const item = rewrites[index];
+    if (item === "stop") return true;
+    insertNode(queue, item);
+  }
+  if (propositions.length > 0 || left.length > 0 || right.length > 0) {
+    let eqBack = queue.eqBack;
+    let eqBackLast = queue.eqBackLast;
+    let addedWords = 0;
+    for (let index = 0; index < propositions.length; index++) {
+      const node = propositions[index];
+      eqBack = cons(node, eqBack);
+      if (eqBackLast === undefined) eqBackLast = node;
+      addedWords += 32;
+    }
+    for (let index = 0; index < left.length; index++) {
+      const node = left[index];
+      eqBack = cons(node, eqBack);
+      if (eqBackLast === undefined) eqBackLast = node;
+      addedWords += 32;
+    }
+    for (let index = 0; index < right.length; index++) {
+      const node = right[index];
+      eqBack = cons(node, eqBack);
+      if (eqBackLast === undefined) eqBackLast = node;
+      addedWords += 32;
+    }
+    queue.nodeWords += addedWords;
+    queue.eqBack = eqBack;
+    queue.eqBackLast = eqBackLast;
+  }
+  for (let index = 0; index < bounded.length; index++) insertNode(queue, bounded[index]);
+  return false;
 };

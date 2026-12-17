@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09060 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b14081 \in (\A b14082 \in ((1..3 \cup Nat) \cup DOMAIN (1 :> 2)) : ((<<1>> \o <<>>) \o [<<>> EXCEPT ![1] = b14082])) : ([[[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 7] EXCEPT !.a = (0 + 3)] = ((CHOOSE b14083 \in {1, 2} : TRUE) * LET b14084 == 3 IN 7))})
+Test == PrintT({b14081 \in (\A b14082 \in ((1..3 \cup Nat) \cup (DOMAIN (1 :> 2))) : ((<<1>> \o <<>>) \o [<<>> EXCEPT ![1] = b14082])) : ([[[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 7] EXCEPT !.a = (0 + 3)] = ((CHOOSE b14083 \in {1, 2} : TRUE) * LET b14084 == 3 IN 7))})
 ====
 
 (*--- recorded

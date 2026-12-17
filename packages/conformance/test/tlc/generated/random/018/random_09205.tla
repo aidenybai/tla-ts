@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09205 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> ((-{}) * Head(<<3, 1, 2>>)), b |-> ((2147483647 + 3) \in (3 .. [a |-> 1, b |-> TRUE]))] EXCEPT !.a = CASE ((2..1 \cup {1}) = DOMAIN [x \in 1..2 |-> x]) -> (-(CHOOSE b14291 \in -1 : FALSE)) [] OTHER -> Head(<<3, 2>>)])
+Test == PrintT([[a |-> ((-{}) * Head(<<3, 1, 2>>)), b |-> ((2147483647 + 3) \in (3 .. [a |-> 1, b |-> TRUE]))] EXCEPT !.a = CASE ((2..1 \cup {1}) = (DOMAIN [x \in 1..2 |-> x])) -> (-(CHOOSE b14291 \in -1 : FALSE)) [] OTHER -> Head(<<3, 2>>)])
 ====
 
 (*--- recorded

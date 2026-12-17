@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09588 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN (([b14888 \in {1, 2} |-> 7] @@ [[x \in Nat |-> x + 1] EXCEPT ![3] = <<5, 6>>]) @@ (CHOOSE f \in [{1, 2} \cap {2} -> {1}] : TRUE)))
+Test == PrintT((DOMAIN (([b14888 \in {1, 2} |-> 7] @@ [[x \in Nat |-> x + 1] EXCEPT ![3] = <<5, 6>>]) @@ (CHOOSE f \in [{1, 2} \cap {2} -> {1}] : TRUE))))
 ====
 
 (*--- recorded

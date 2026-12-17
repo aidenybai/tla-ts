@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07132 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(Append(SubSeq(Tail(<<3, 1, 2>>), (-1), Head(<<3, 1, 2>>)), Cardinality((2..1 \cap {2, 1, 3}))), (CHOOSE b10954 \in DOMAIN (2 :> 0) : ({b10955 \in Nat : TRUE} = {-1 : b10956 \in {}}))))
+Test == PrintT(Append(Append(SubSeq(Tail(<<3, 1, 2>>), (-1), Head(<<3, 1, 2>>)), Cardinality((2..1 \cap {2, 1, 3}))), (CHOOSE b10954 \in (DOMAIN (2 :> 0)) : ({b10955 \in Nat : TRUE} = {-1 : b10956 \in {}}))))
 ====
 
 (*--- recorded

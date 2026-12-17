@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subseteq_union__boolean_set ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \subseteq (BOOLEAN))
+Test == PrintT(((UNION {{1}, {2}})) \subseteq (BOOLEAN))
 ====
 
 (*--- recorded

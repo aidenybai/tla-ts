@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_09081 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([a |-> ([a |-> 1]).a, b |-> (~TRUE)]).a :> (-Cardinality(DOMAIN <<5, 6>>))))
+Test == PrintT((([a |-> ([a |-> 1]).a, b |-> (~TRUE)]).a :> (-Cardinality((DOMAIN <<5, 6>>)))))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| <<-2>>"
+  transcript: '| <<-2>>'
 ---*)

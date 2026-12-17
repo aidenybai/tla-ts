@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06796 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((-Cardinality({b10429 \in SUBSET {1} : TRUE})) :> Head(SelectSeq(([x \in Nat |-> x + 1] @@ (1 :> 2)), LAMBDA e : e > 0))))
+Test == PrintT(((-Cardinality({b10429 \in (SUBSET {1}) : TRUE})) :> Head(SelectSeq(([x \in Nat |-> x + 1] @@ (1 :> 2)), LAMBDA e : e > 0))))
 ====
 
 (*--- recorded

@@ -6,7 +6,8 @@ export type TypargPosition = readonly number[];
 export const typargsOf = (type: Typ): TypargPosition[] => {
   const found = new Map<string, TypargPosition>();
   const visit = (current: Typ, path: readonly number[]) => {
-    if (current.kind === "Type") current.args.forEach((arg, index) => visit(arg, [...path, index]));
+    if (current.kind === "Type")
+      for (const [index, arg] of current.args.entries()) visit(arg, [...path, index]);
     else if (current.kind === "TVar" && !found.has(`${current.name}.${current.index}`))
       found.set(`${current.name}.${current.index}`, path);
   };

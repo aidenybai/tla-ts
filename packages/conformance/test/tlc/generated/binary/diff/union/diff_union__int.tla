@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE diff_union__int ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \ (Int))
+Test == PrintT(((UNION {{1}, {2}})) \ (Int))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {}"
+  transcript: '| {}'
 ---*)

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00915 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Len(Tail(Append(<<3, 1, 2>>, 2147483647))) :> (CHOOSE b1474 \in UNION {(0 .. 1), (<<>> \cup SUBSET {1})} : (([a |-> 1] = [a |-> 1]) <=> (1..3 \subseteq {1, 2})))))
+Test == PrintT((Len(Tail(Append(<<3, 1, 2>>, 2147483647))) :> (CHOOSE b1474 \in (UNION {(0 .. 1), (<<>> \cup (SUBSET {1}))}) : (([a |-> 1] = [a |-> 1]) <=> (1..3 \subseteq {1, 2})))))
 ====
 
 (*--- recorded

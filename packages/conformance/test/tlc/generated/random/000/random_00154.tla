@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00154 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Cardinality(UNION {2..1, Nat}) = ([[a |-> 1] EXCEPT !.a = @ + 2] * (2147483647 % 3)))).a)
+Test == PrintT(((Cardinality((UNION {2..1, Nat})) = ([[a |-> 1] EXCEPT !.a = @ + 2] * (2147483647 % 3)))).a)
 ====
 
 (*--- recorded

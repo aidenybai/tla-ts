@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05986 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[(Len(<<>>) :> (-1 * 7)) EXCEPT ![(([x \in 1..2 |-> x] @@ TRUE) = {1, -1})] = (-(CHOOSE b9224 \in SUBSET {1} : FALSE))] EXCEPT ![Len(SortSeq([<<>> EXCEPT ![1] = 7], LAMBDA p, q : p < q))] = ([b9225 \in (2 .. 0) |-> Cardinality({1})] - (CHOOSE b9226 \in ({2, 1, 3} \ {2, 1, 3}) : (FALSE => FALSE)))])
+Test == PrintT([[(Len(<<>>) :> (-1 * 7)) EXCEPT ![(([x \in 1..2 |-> x] @@ TRUE) = {1, -1})] = (-(CHOOSE b9224 \in (SUBSET {1}) : FALSE))] EXCEPT ![Len(SortSeq([<<>> EXCEPT ![1] = 7], LAMBDA p, q : p < q))] = ([b9225 \in (2 .. 0) |-> Cardinality({1})] - (CHOOSE b9226 \in ({2, 1, 3} \ {2, 1, 3}) : (FALSE => FALSE)))])
 ====
 
 (*--- recorded

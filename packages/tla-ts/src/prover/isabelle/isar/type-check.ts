@@ -30,18 +30,15 @@ interface NameScope {
   readonly constNames: ReadonlyMap<string, string>;
 }
 
-export interface PropToCheck {
+interface PropToCheck {
   readonly ast: Ast;
   readonly fixed: ReadonlySet<string>;
-  // The type the term must have, a proposition unless given.
   readonly type?: Typ;
 }
 
 export interface CheckOptions {
   readonly fixedTypes: ReadonlyMap<string, Typ>;
-  // The types of the schematic variables a term binding gives, Variable.def_type.
   readonly varTypes?: (name: string, index: number) => Typ | undefined;
-  // Proof_Context.mode_pattern: dummies and open type parameters become schematic.
   readonly isPattern?: boolean;
 }
 
@@ -110,7 +107,8 @@ const unify = (inference: Inference, left: Typ, right: Typ) => {
     resolvedRight.kind === "Type" &&
     resolvedLeft.name === resolvedRight.name
   ) {
-    resolvedLeft.args.forEach((arg, index) => unify(inference, arg, resolvedRight.args[index]));
+    for (const [index, arg] of resolvedLeft.args.entries())
+      unify(inference, arg, resolvedRight.args[index]);
     return;
   }
   if (
@@ -139,7 +137,6 @@ const instantiateScheme = (inference: Inference, type: Typ) => {
   return instantiate(type);
 };
 
-// Type.mark_polymorphic: each use of a term binding instantiates its type variables afresh.
 const instantiateTVars = (inference: Inference, type: Typ, params = new Map<string, Typ>()) => {
   const instantiate = (current: Typ): Typ => {
     if (current.kind === "Type") return mkType(current.name, current.args.map(instantiate));
@@ -186,10 +183,13 @@ const elaborate = (
     case "var": {
       const key = `${ast.name}.${ast.index}`;
       const known = inference.varTypes.get(key);
-      const bound = known === undefined ? inference.getVarType(ast.name, ast.index) : undefined;
+      const innerBound =
+        known === undefined ? inference.getVarType(ast.name, ast.index) : undefined;
       const type =
         known ??
-        (bound === undefined ? createParam(inference) : instantiateTVars(inference, bound));
+        (innerBound === undefined
+          ? createParam(inference)
+          : instantiateTVars(inference, innerBound));
       inference.varTypes.set(key, type);
       return [mkVar(ast.name, ast.index, type), type];
     }
@@ -227,7 +227,8 @@ const elaborate = (
 const matchScheme = (pattern: Typ, object: Typ, instantiation: Map<string, Typ>) => {
   if (pattern.kind === "Type") {
     if (object.kind === "Type")
-      pattern.args.forEach((arg, index) => matchScheme(arg, object.args[index], instantiation));
+      for (const [index, arg] of pattern.args.entries())
+        matchScheme(arg, object.args[index], instantiation);
     return;
   }
   instantiation.set(getSchemeKey(pattern), object);
@@ -273,7 +274,6 @@ export const checkProps = (
     nextParam: 0,
     nextDummy: 0,
   };
-  // Type_Infer.paramify_vars: the expected types' variables are open, the same in each.
   const expected = new Map<string, Typ>();
   const elaborated = props.map((prop) => {
     const [term, type] = elaborate(scope, inference, prop.fixed, [], prop.ast);

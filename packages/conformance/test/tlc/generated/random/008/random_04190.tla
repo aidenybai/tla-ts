@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04190 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({(IF FALSE THEN b6594 ELSE b6594 + (CHOOSE b6595 \in {2, 1, 3} : TRUE)) : b6594 \in ((-1 * 0) - (CHOOSE b6596 \in {1} : FALSE))} \ DOMAIN (CHOOSE f \in [2..1 -> 1..2] : TRUE)))
+Test == PrintT(({(IF FALSE THEN b6594 ELSE b6594 + (CHOOSE b6595 \in {2, 1, 3} : TRUE)) : b6594 \in ((-1 * 0) - (CHOOSE b6596 \in {1} : FALSE))} \ (DOMAIN (CHOOSE f \in [2..1 -> 1..2] : TRUE))))
 ====
 
 (*--- recorded

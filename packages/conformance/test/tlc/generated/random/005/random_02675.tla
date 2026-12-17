@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02675 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b4225 \in ({2147483647, 1} \cap UNION {2..1, {1}}) : ((2 % -1) \in {b4226 \in {2, 1, 3} : FALSE})) + (((-1 :> 3))[(-2)] - ((7 % 2147483647) \div (2 - 2)))))
+Test == PrintT(((CHOOSE b4225 \in ({2147483647, 1} \cap (UNION {2..1, {1}})) : ((2 % -1) \in {b4226 \in {2, 1, 3} : FALSE})) + (((-1 :> 3))[(-2)] - ((7 % 2147483647) \div (2 - 2)))))
 ====
 
 (*--- recorded

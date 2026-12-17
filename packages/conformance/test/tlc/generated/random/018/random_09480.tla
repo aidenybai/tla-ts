@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09480 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) = (CHOOSE r \in [a : {1, 2}] : TRUE)) <=> (UNION {SUBSET {1}, {1, 2}} = UNION {1..3, {2, 1, 3}})) <=> (\A b14727 \in (DOMAIN [x \in Nat |-> x + 1] \cap ({x \in 1..3 : x > 1} \cup {1, 2})) : ((2 * 2147483647) = (-b14727)))))
+Test == PrintT(((((CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) = (CHOOSE r \in [a : {1, 2}] : TRUE)) <=> ((UNION {(SUBSET {1}), {1, 2}}) = (UNION {1..3, {2, 1, 3}}))) <=> (\A b14727 \in ((DOMAIN [x \in Nat |-> x + 1]) \cap ({x \in 1..3 : x > 1} \cup {1, 2})) : ((2 * 2147483647) = (-b14727)))))
 ====
 
 (*--- recorded

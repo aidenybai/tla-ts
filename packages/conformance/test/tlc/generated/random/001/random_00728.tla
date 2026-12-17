@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00728 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((UNION {{7, 2147483647}, {b1198 \in 2..1 : FALSE}} \ (DOMAIN [x \in 1..2 |-> x] \cap (7 .. 3))) \cap {Len(<<3, -1>>), ((7 + 2147483647) % (CHOOSE b1199 \in Nat : TRUE))}))
+Test == PrintT((((UNION {{7, 2147483647}, {b1198 \in 2..1 : FALSE}}) \ ((DOMAIN [x \in 1..2 |-> x]) \cap (7 .. 3))) \cap {Len(<<3, -1>>), ((7 + 2147483647) % (CHOOSE b1199 \in Nat : TRUE))}))
 ====
 
 (*--- recorded

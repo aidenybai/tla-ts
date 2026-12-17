@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01370 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CASE TRUE -> 2 [] OTHER -> 0 .. IF TRUE THEN 1 ELSE 7) * [a |-> (2 \div 2147483647), b |-> (FALSE = {1})]) < IF ([[a |-> 1] EXCEPT !.a = @ + 2] \subseteq {2 : b2187 \in {}}) THEN (({x \in 1..3 : x > 1} \cup SUBSET {1}))[([a |-> 1, b |-> TRUE]).a] ELSE ((CHOOSE b2188 \in {x \in 1..3 : x > 1} : TRUE) + (-2147483647))))
+Test == PrintT((((CASE TRUE -> 2 [] OTHER -> 0 .. IF TRUE THEN 1 ELSE 7) * [a |-> (2 \div 2147483647), b |-> (FALSE = {1})]) < IF ([[a |-> 1] EXCEPT !.a = @ + 2] \subseteq {2 : b2187 \in {}}) THEN (({x \in 1..3 : x > 1} \cup (SUBSET {1})))[([a |-> 1, b |-> TRUE]).a] ELSE ((CHOOSE b2188 \in {x \in 1..3 : x > 1} : TRUE) + (-2147483647))))
 ====
 
 (*--- recorded

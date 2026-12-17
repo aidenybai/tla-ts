@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00033 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(CASE (Head(SortSeq(<<1>>, LAMBDA p, q : p < q)) = ((Nat \cup {x \in 1..3 : x > 1}) + ([a |-> 1]).a)) -> Cardinality(UNION {{1, 2147483647}, (2..1 \cap 1..3)}) [] OTHER -> ([b51 \in (CHOOSE f \in [2..1 -> {1}] : TRUE) |-> (-b51)])[Cardinality(([x \in 1..2 |-> x] \ 2..1))])
+Test == PrintT(CASE (Head(SortSeq(<<1>>, LAMBDA p, q : p < q)) = ((Nat \cup {x \in 1..3 : x > 1}) + ([a |-> 1]).a)) -> Cardinality((UNION {{1, 2147483647}, (2..1 \cap 1..3)})) [] OTHER -> ([b51 \in (CHOOSE f \in [2..1 -> {1}] : TRUE) |-> (-b51)])[Cardinality(([x \in 1..2 |-> x] \ 2..1))])
 ====
 
 (*--- recorded

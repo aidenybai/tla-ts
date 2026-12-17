@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08889 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = [b13772 \in (3 .. 3) |-> (b13772 % b13772)]] = ((Len(<<>>) * CASE TRUE -> 2 [] OTHER -> -1) < Cardinality(UNION {{1, 2}, SUBSET {1}}))))
+Test == PrintT(([(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = [b13772 \in (3 .. 3) |-> (b13772 % b13772)]] = ((Len(<<>>) * CASE TRUE -> 2 [] OTHER -> -1) < Cardinality((UNION {{1, 2}, (SUBSET {1})})))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01728 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(CASE ([[[a |-> 1, b |-> TRUE] EXCEPT !.a = -1] EXCEPT !.a = @ + [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2147483647]] = [a |-> (0 + [x \in Nat |-> x + 1]), b |-> (FALSE \/ TRUE)]) -> ((-Len(<<1, 2>>)) % (CHOOSE b2745 \in UNION {FALSE, 2..1} : (-1 = b2745))) [] OTHER -> Cardinality(({2 : b2746 \in 2..1} \ {1 : b2747 \in {x \in 1..3 : x > 1}})))
+Test == PrintT(CASE ([[[a |-> 1, b |-> TRUE] EXCEPT !.a = -1] EXCEPT !.a = @ + [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2147483647]] = [a |-> (0 + [x \in Nat |-> x + 1]), b |-> (FALSE \/ TRUE)]) -> ((-Len(<<1, 2>>)) % (CHOOSE b2745 \in (UNION {FALSE, 2..1}) : (-1 = b2745))) [] OTHER -> Cardinality(({2 : b2746 \in 2..1} \ {1 : b2747 \in {x \in 1..3 : x > 1}})))
 ====
 
 (*--- recorded

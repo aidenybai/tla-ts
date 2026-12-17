@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07267 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[[[a |-> 1] EXCEPT !.a = @ + -1] EXCEPT !.a = (CHOOSE b11189 \in Nat : FALSE)] EXCEPT !.a = @ + ((3 + 2) + (1 - 3))] EXCEPT !.a = LET b11190 == Cardinality(UNION {SUBSET {1}, 0}) IN LET b11191 == (-3) IN (b11190 \div b11190)])
+Test == PrintT([[[[[a |-> 1] EXCEPT !.a = @ + -1] EXCEPT !.a = (CHOOSE b11189 \in Nat : FALSE)] EXCEPT !.a = @ + ((3 + 2) + (1 - 3))] EXCEPT !.a = LET b11190 == Cardinality((UNION {(SUBSET {1}), 0})) IN LET b11191 == (-3) IN (b11190 \div b11190)])
 ====
 
 (*--- recorded

@@ -13,6 +13,7 @@ import type { Definition, Goal } from "./goal";
 import { combineHash, hashU } from "./hash";
 import { ObjMap } from "./hashtable";
 import { RewriterTpl } from "./rewriter-tpl";
+import { getPresent } from "../../../get-present";
 
 const GOLDEN_RATIO = 0x9e3779b9;
 
@@ -54,7 +55,6 @@ const forEachSubterm = (manager: AstManager, goal: Goal, visit: (expr: number) =
   }
 };
 
-// may_be_unique: the base of a bit-vector offset, or the term itself, is null for a unique value.
 const getUniqueBase = (manager: AstManager, expr: number) => {
   if (manager.isUniqueValue(expr)) return null;
   const isOffset =
@@ -117,7 +117,7 @@ class ReduceArgsRewriter extends RewriterTpl {
             funcDecl.domain.filter((_sort, index) => !bits[index]),
             funcDecl.range,
           )
-        : (argFuncs.funcs.get(representative) as number);
+        : getPresent(argFuncs.funcs.get(representative));
     if (representative === undefined) {
       argFuncs.byKey.set(key, app);
       argFuncs.funcs.set(app, newDecl);
@@ -146,7 +146,7 @@ const getDefinitions = (
       definitions.push({ decl: newDecl[1], def: -1 });
   for (const [decl, argFuncs] of declToArgFuncs.entries()) {
     const funcDecl = manager.funcDecls[decl];
-    const bits = declToArgs.get(decl) as boolean[];
+    const bits = getPresent(declToArgs.get(decl));
     const vars = funcDecl.domain.map((sort, index) => manager.mkVar(index, sort));
     const newArgs = vars.filter((_var, index) => !bits[index]);
     let def = -1;
@@ -194,7 +194,7 @@ const reduce = (manager: AstManager, goal: Goal) => {
       declToBases.set(decl, bases);
       return;
     }
-    const firstBases = declToBases.get(decl) as (number | null | undefined)[];
+    const firstBases = getPresent(declToBases.get(decl));
     for (const [index, base] of bases.entries())
       bits[index] = bits[index] && base !== undefined && firstBases[index] === base;
   });

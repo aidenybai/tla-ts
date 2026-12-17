@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05994 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b9243 \in {Head(<<-1, 2..1>>), ([a |-> 2147483647, b |-> TRUE]).a} : ((CHOOSE b9244 \in (b9243 .. -1) : (2147483647 < b9243)) \in DOMAIN [b9245 \in {1} |-> 1])})
+Test == PrintT({b9243 \in {Head(<<-1, 2..1>>), ([a |-> 2147483647, b |-> TRUE]).a} : ((CHOOSE b9244 \in (b9243 .. -1) : (2147483647 < b9243)) \in (DOMAIN [b9245 \in {1} |-> 1]))})
 ====
 
 (*--- recorded

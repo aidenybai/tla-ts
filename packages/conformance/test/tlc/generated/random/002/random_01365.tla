@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01365 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> Head([<<>> EXCEPT ![1] = 2147483647]), b |-> ((2..1 \ SUBSET {1}) = DOMAIN [x \in 1..2 |-> x])] EXCEPT !.a = (((CHOOSE f \in [2..1 -> 2..1] : TRUE))[CASE FALSE -> 1 [] OTHER -> 3] - Head(Tail(<<3, 1, 2>>)))])
+Test == PrintT([[a |-> Head([<<>> EXCEPT ![1] = 2147483647]), b |-> ((2..1 \ (SUBSET {1})) = (DOMAIN [x \in 1..2 |-> x]))] EXCEPT !.a = (((CHOOSE f \in [2..1 -> 2..1] : TRUE))[CASE FALSE -> 1 [] OTHER -> 3] - Head(Tail(<<3, 1, 2>>)))])
 ====
 
 (*--- recorded

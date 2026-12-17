@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00231 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(<<Len(SelectSeq(<<1, 2>>, LAMBDA e : e > 0)), ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 1]).a>>, LET b377 == Cardinality(DOMAIN [x \in 1..2 |-> x]) IN Len(Tail(<<>>))))
+Test == PrintT(Append(<<Len(SelectSeq(<<1, 2>>, LAMBDA e : e > 0)), ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 1]).a>>, LET b377 == Cardinality((DOMAIN [x \in 1..2 |-> x])) IN Len(Tail(<<>>))))
 ====
 
 (*--- recorded

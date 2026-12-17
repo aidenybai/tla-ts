@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03023 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([Tail(<<Len(<<1>>), (7 % -1)>>) EXCEPT ![1] = LET b4808 == ((1 \in SUBSET {1}) \/ (\A b4809 \in {1, 2} : FALSE)) IN Cardinality({0 : b4810 \in 2..1})])
+Test == PrintT([Tail(<<Len(<<1>>), (7 % -1)>>) EXCEPT ![1] = LET b4808 == ((1 \in (SUBSET {1})) \/ (\A b4809 \in {1, 2} : FALSE)) IN Cardinality({0 : b4810 \in 2..1})])
 ====
 
 (*--- recorded

@@ -1,11 +1,21 @@
-import type { ContentBlock, ContentSection } from "@/lib/site-data";
-import { Code } from "./code";
+import { lazy, Suspense, useState } from "react";
+import type { BugModelBlock, ContentBlock, ContentSection } from "@/lib/site-data";
+import { Code, type ModelView } from "./code";
+import { Diff } from "./diff";
 import { Section } from "./section";
+import { cn } from "cn";
 import { InlineCode } from "@/components/ui/inline-code";
+import { Link } from "@/components/ui/link";
+import { Spinner } from "@/components/ui/spinner";
+import { Table } from "@/components/ui/table";
+
+const BugChart = lazy(() => import("./bug-chart").then((loaded) => ({ default: loaded.BugChart })));
 
 interface TextProps {
   text: string;
 }
+
+const LINK = /\[([^\]]+)\]\(([^)]+)\)/;
 
 const Text = (props: TextProps) =>
   props.text
@@ -15,9 +25,49 @@ const Text = (props: TextProps) =>
       piece.isCode ? (
         <InlineCode key={piece.offset}>{piece.part}</InlineCode>
       ) : (
-        piece.part.replaceAll(/(?<=\w)'(?=\w)/g, "’")
+        piece.part
+          .split(LINK)
+          .map((part, index) => ({ part, order: index }))
+          .map((linked, _index, parts) =>
+            linked.order % 3 === 1 ? (
+              <Link key={`${piece.offset} ${linked.order}`} href={parts[linked.order + 1].part}>
+                {linked.part}
+              </Link>
+            ) : linked.order % 3 === 2 ? null : (
+              linked.part.replaceAll("'", "’").replaceAll(/(?<!\S)-(?=\d)/g, "−")
+            ),
+          )
       ),
     );
+
+const BugModel = (props: BugModelBlock) => {
+  const [view, setView] = useState<ModelView>("typescript");
+  const columns = props.trace.length > 2 ? 2 : 1;
+  return (
+    <Code.Root source={view === "tla" ? props.tla : props.typescript}>
+      <Code.Header>
+        <div className="flex-1 max-sm:contents">
+          <Code.Views view={view} setView={setView} />
+        </div>
+        {view !== "statechart" && <Code.Copy key={view} />}
+      </Code.Header>
+      {view === "statechart" ? (
+        <div
+          className={cn(
+            "relative -mx-4 -mt-2 -mb-4 grid w-[calc(100%+2rem)] place-items-center",
+            columns === 2 ? "h-[49rem] sm:h-[43rem]" : "h-[27.5rem] sm:h-88",
+          )}
+        >
+          <Suspense fallback={<Spinner className="size-5 text-muted-foreground" />}>
+            <BugChart trace={props.trace} columns={columns} />
+          </Suspense>
+        </div>
+      ) : (
+        <Code.Content />
+      )}
+    </Code.Root>
+  );
+};
 
 interface BlockProps {
   block: ContentBlock;
@@ -27,18 +77,38 @@ const Block = (props: BlockProps) => {
   const block = props.block;
   if (block.kind === "heading") {
     return (
-      <h3 className="mt-4 scroll-m-4 text-balance text-foreground">
+      <h3 className="mt-4 scroll-m-4 text-balance text-foreground italic">
         <Text text={block.text} />
       </h3>
     );
   }
   if (block.kind === "paragraph") {
     return (
-      <p className="text-pretty">
+      <p className="text-pretty wrap-anywhere">
         <Text text={block.text} />
       </p>
     );
   }
+  if (block.kind === "list") {
+    const List = block.isOrdered ? "ol" : "ul";
+    return (
+      <List
+        className={cn(
+          "flex flex-col gap-1.5 pl-5 text-pretty marker:text-faint",
+          block.isOrdered ? "list-decimal" : "list-disc",
+        )}
+      >
+        {block.items
+          .map((item, index) => ({ item, order: index }))
+          .map((entry) => (
+            <li key={entry.order}>
+              <Text text={entry.item} />
+            </li>
+          ))}
+      </List>
+    );
+  }
+  if (block.kind === "model") return <BugModel {...block} />;
   if (block.kind === "code") {
     return (
       <Code.Root source={block.source}>
@@ -49,36 +119,63 @@ const Block = (props: BlockProps) => {
       </Code.Root>
     );
   }
+  if (block.kind === "diff") {
+    return (
+      <Diff.Root>
+        <Diff.Header path={block.path} hunks={block.hunks} />
+        {block.hunks.map((hunk) => (
+          <Diff.Hunk key={hunk.lines[0].number} hunk={hunk} />
+        ))}
+      </Diff.Root>
+    );
+  }
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-left text-sm">
-        <thead>
-          <tr className="border-b text-faint max-sm:hidden">
-            {block.header.map((cell) => (
-              <th key={cell} className="py-2 pr-4 font-normal">
-                {cell}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {block.rows.map((row) => (
-            <tr
-              key={row[0]}
-              className="border-b last:border-b-0 max-sm:flex max-sm:flex-col max-sm:py-2"
-            >
-              {row.map((cell) => (
-                <td key={cell} className="py-2 pr-4 align-top first:whitespace-nowrap max-sm:py-1">
-                  <Text text={cell} />
-                </td>
-              ))}
-            </tr>
+    <Table.Root>
+      <Table.Head>
+        {block.header.map((cell) => (
+          <Table.HeadCell key={cell}>{cell}</Table.HeadCell>
+        ))}
+      </Table.Head>
+      <Table.Body>
+        {block.rows
+          .map((row, index) => ({ row, order: index }))
+          .map((item) => (
+            <Table.Row key={item.order}>
+              {item.row
+                .map((cell, index) => ({ cell, order: index }))
+                .map((entry) => (
+                  <Table.Cell
+                    key={entry.order}
+                    label={
+                      entry.order > 0 && block.header.length > 2
+                        ? block.header[entry.order]
+                        : undefined
+                    }
+                  >
+                    {entry.order === 0 ? (
+                      <div className="sm:w-max sm:max-w-72">
+                        <Text text={entry.cell} />
+                      </div>
+                    ) : (
+                      <Text text={entry.cell} />
+                    )}
+                  </Table.Cell>
+                ))}
+            </Table.Row>
           ))}
-        </tbody>
-      </table>
-    </div>
+      </Table.Body>
+    </Table.Root>
   );
 };
+
+interface BlocksProps {
+  blocks: ContentBlock[];
+}
+
+export const ContentBlocks = (props: BlocksProps) =>
+  props.blocks
+    .map((block, index) => ({ block, order: index }))
+    .map((item) => <Block key={item.order} block={item.block} />);
 
 interface ContentProps {
   sections: ContentSection[];
@@ -88,10 +185,6 @@ export const Content = (props: ContentProps) =>
   props.sections.map((section) => (
     <Section.Root key={section.title}>
       <Section.Title>{section.title}</Section.Title>
-      {section.blocks
-        .map((block, index) => ({ block, order: index }))
-        .map((item) => (
-          <Block key={item.order} block={item.block} />
-        ))}
+      <ContentBlocks blocks={section.blocks} />
     </Section.Root>
   ));

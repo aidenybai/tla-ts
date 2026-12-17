@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08079 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((\A b12487 \in ((1..3 \cup {1, 2}) \cup (Nat \cup {1, 2})) : (\A b12488 \in DOMAIN (1 :> 2) : (3 = 0))) <=> (((CHOOSE r \in [a : 2..1] : TRUE) \div (Nat % -1)) = Cardinality(Len(<<>>)))))
+Test == PrintT(((\A b12487 \in ((1..3 \cup {1, 2}) \cup (Nat \cup {1, 2})) : (\A b12488 \in (DOMAIN (1 :> 2)) : (3 = 0))) <=> (((CHOOSE r \in [a : 2..1] : TRUE) \div (Nat % -1)) = Cardinality(Len(<<>>)))))
 ====
 
 (*--- recorded

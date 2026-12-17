@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE head_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Head(UNION {{1}, {2}}))
+Test == PrintT(Head((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

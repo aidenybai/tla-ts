@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04299 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((SelectSeq(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0), LAMBDA e : e > 0) => ((Nat \cup {}) \subseteq {-1, 7})) => (({b6778 \in 2..1 : FALSE} \cap ({x \in 1..3 : x > 1} \cup 1..3)) = DOMAIN (1 :> 0))))
+Test == PrintT(((SelectSeq(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0), LAMBDA e : e > 0) => ((Nat \cup {}) \subseteq {-1, 7})) => (({b6778 \in 2..1 : FALSE} \cap ({x \in 1..3 : x > 1} \cup 1..3)) = (DOMAIN (1 :> 0)))))
 ====
 
 (*--- recorded

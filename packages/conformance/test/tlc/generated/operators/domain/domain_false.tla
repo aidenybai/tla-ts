@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE domain_false ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN FALSE)
+Test == PrintT(DOMAIN (FALSE))
 ====
 
 (*--- recorded
@@ -21,5 +21,5 @@ all:
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module domain_false failed.
     Attempted to apply the operator DOMAIN to a non-function
     (a Boolean value)
-    line 14, col 16 to line 14, col 27 of module domain_false
+    line 14, col 16 to line 14, col 29 of module domain_false
 ---*)

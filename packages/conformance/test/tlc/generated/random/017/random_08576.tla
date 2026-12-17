@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08576 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({((CHOOSE r \in [a : {}] : TRUE)).a, ((CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE)).a} \ DOMAIN ((0 + 2147483647) :> (3 % 3))))
+Test == PrintT(({((CHOOSE r \in [a : {}] : TRUE)).a, ((CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE)).a} \ (DOMAIN ((0 + 2147483647) :> (3 % 3)))))
 ====
 
 (*--- recorded

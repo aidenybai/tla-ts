@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_00717 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((~(((7 * 3) < (0 \div 2)) /\ ((\E b1182 \in SUBSET {1} : TRUE) /\ ([a |-> 1, b |-> TRUE] = [a |-> 1])))))
+Test == PrintT((~(((7 * 3) < (0 \div 2)) /\ ((\E b1182 \in (SUBSET {1}) : TRUE) /\ ([a |-> 1, b |-> TRUE] = [a |-> 1])))))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| TRUE"
+  transcript: '| TRUE'
 ---*)

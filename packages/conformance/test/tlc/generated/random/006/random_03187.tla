@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03187 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((SortSeq((0 :> 0), LAMBDA p, q : p < q) \ (DOMAIN FALSE \cap ({x \in 1..3 : x > 1} \cup {1}))) = ((({} \ SUBSET {1}) \cap (-1 .. 1)) \ {(CHOOSE b5073 \in {} : FALSE) : b5072 \in {-1, 7}})))
+Test == PrintT(((SortSeq((0 :> 0), LAMBDA p, q : p < q) \ ((DOMAIN FALSE) \cap ({x \in 1..3 : x > 1} \cup {1}))) = ((({} \ (SUBSET {1})) \cap (-1 .. 1)) \ {(CHOOSE b5073 \in {} : FALSE) : b5072 \in {-1, 7}})))
 ====
 
 (*--- recorded

@@ -16,8 +16,6 @@ import {
   UNEXPECTED_EVAL_EXCEPTION,
 } from "./errors";
 import {
-  describeNode,
-  describeRange,
   bindDefinitions,
   getLetSites,
   bindUncachedArguments,
@@ -27,10 +25,9 @@ import {
   getBoundElements,
   getBodyLiteral,
   getDefinition,
-  getLookupValue,
+  hasLookupValue,
   getReevaluatedDefinitions,
-  getRootKey,
-  getStartupValue,
+  hasStartupValue,
   getUnchangedVariables,
   isUnchangedState,
   lookupScope,
@@ -42,19 +39,22 @@ import {
   type Context,
   type Environment,
   type Scope,
-  type Thunk,
 } from "./evaluate";
+import { getRootKey } from "./root-key";
+import { describeNode, describeRange } from "./describe-expression";
 import { getLetDefinition, letDefinitions } from "./coverage";
 import {
   frameSubstitutions,
   getActionPredicate,
   getSubstitutedName,
   getSubstitutedOccurrence,
+  hasSubstitutedName,
   mapChildren,
   substitutionFrames,
-  withSubstitutionFrames,
+  withBoundFrames,
 } from "./instances";
-import { getArity, getKeyName } from "./resolve";
+import { getArity, getKeyName, untracedExpressions } from "./resolve";
+import { EMPTY_STATE } from "./runtime";
 import {
   ACTION_LEVEL,
   CONSTANT_LEVEL,
@@ -77,6 +77,7 @@ import {
   type LiveState,
 } from "./tableau";
 import { isEqualLikeTlc, type Value } from "./values";
+import { withRangeEnd } from "./source-location";
 
 export interface ScopedExpression {
   expression: Expression;
@@ -134,10 +135,7 @@ export const withExpandedSubstitutions = (
     if (owner) lets.set(bound, owner);
     return bound;
   }, expression);
-  const framed = withSubstitutionFrames(wrapped, frames);
-  const wrappedOwner = lets.get(wrapped);
-  if (wrappedOwner) lets.set(framed, wrappedOwner);
-  return framed;
+  return withBoundFrames(wrapped, frames, environment.boundSubstitutions);
 };
 
 export const createTautologyError = () =>
@@ -147,8 +145,6 @@ export const createTautologyError = () =>
   );
 
 const TEMPORAL_OPERATORS = new Set(["~>", "-+->"]);
-
-const definitionThunks = new WeakSet<Thunk>();
 
 export const getReferenceName = (
   reference: Expression & { kind: "Identifier" | "Apply" },
@@ -161,8 +157,6 @@ export const getReferenceName = (
     : (environment.instanceNames.get(written) ?? getDefinition(written, environment)?.name);
 };
 
-const recursiveLetBodies = new WeakSet<Expression>();
-
 const JUNCTIONS = new Map<string, "And" | "Or">([
   ["/\\", "And"],
   ["\\/", "Or"],
@@ -171,7 +165,7 @@ const JUNCTIONS = new Map<string, "And" | "Or">([
 const getConstantContext = (environment: Environment, scope: Scope | undefined): Context => ({
   environment,
   scope,
-  state: undefined,
+  state: EMPTY_STATE,
   next: undefined,
 });
 
@@ -193,35 +187,21 @@ export const getSanyLevel = (
   return environment.sanyLevels.analyze(expression, createBoundScope(bindings)).level;
 };
 
-// While a definition's own level bound is read, the definitions that its body reads the bounds of,
-// which the reading takes as constants.
-let calledDefinitions: Set<Definition> | undefined;
-
-// A definition's level bound but for the definitions it calls, and those it calls.
 const readOwnBound = (definition: Definition, environment: Environment) => {
-  const outer = calledDefinitions;
   const called = new Set<Definition>();
-  calledDefinitions = called;
-  // A read that throws leaves the next read its own definitions.
-  try {
-    const bound = Math.max(
-      ...getDefinitionExpressions(definition).map((item) =>
-        getLevel(item, undefined, environment, new Set(), new Map(), true),
-      ),
-    );
-    return { bound, called: [...called] };
-  } finally {
-    calledDefinitions = outer;
-  }
+  const bound = Math.max(
+    ...getDefinitionExpressions(definition).map((item) =>
+      getLevel(item, undefined, environment, new Set(), new Map(), true, called),
+    ),
+  );
+  return { bound, called: [...called] };
 };
 
-// Tool.getLevelBound of a definition's body reads the body of each definition it calls, but one that
-// the reading came through, which it takes as a constant, so the bound is the highest level of any
-// definition it reaches. A check reads each definition's bound once: the definitions it reaches, as
-// Tarjan's algorithm orders their cycles of calls without recursion, each cycle after those it
-// calls, as SANY checks the levels of a module's definitions in order. A chain of calls, as a
-// program's nested literals compile to, then takes no deeper stack than one definition does.
-const getDefinitionBound = (definition: Definition, environment: Environment): number => {
+const getDefinitionBound = (
+  definition: Definition,
+  environment: Environment,
+  calledDefinitions: Set<Definition> | undefined,
+): number => {
   const known = environment.levelBounds.get(definition);
   if (known !== undefined) return known;
   if (calledDefinitions !== undefined) {
@@ -268,9 +248,8 @@ const getDefinitionBound = (definition: Definition, environment: Environment): n
       );
     }
     if (lowLinks.get(frame.definition) !== indexes.get(frame.definition)) continue;
-    // A cycle of calls, whose definitions reach each other and so share one bound.
     const members = cycle.splice(cycle.indexOf(frame.definition));
-    members.forEach((member) => onCycle.delete(member));
+    for (const member of members) onCycle.delete(member);
     const bound = Math.max(
       ...members.flatMap((member) => {
         const read = own.get(member);
@@ -282,14 +261,11 @@ const getDefinitionBound = (definition: Definition, environment: Environment): n
         ];
       }),
     );
-    members.forEach((member) => environment.levelBounds.set(member, bound));
+    for (const member of members) environment.levelBounds.set(member, bound);
   }
   return environment.levelBounds.get(definition) ?? CONSTANT_LEVEL;
 };
 
-// The level that SANY gives an expression, with the levels of what its scope binds read in, as
-// Specs.getLevel finds it, or with isLevelBound the bound on it that Tool.getLevelBound finds
-// through the definitions the expression calls.
 export const getLevel = (
   expression: Expression,
   scope: Scope | undefined,
@@ -297,14 +273,21 @@ export const getLevel = (
   shadowed = new Set<string>(),
   bindingLevels = new Map<object, number>(),
   isLevelBound = false,
+  calledDefinitions?: Set<Definition>,
 ): number => {
-  // Specs.getLevel reads each level parameter of an expression once, however often it occurs, and
-  // Tool.getLevelBound reads each definition once.
   const getBodyLevel = (binding: object, body: Expression, bodyScope: Scope | undefined) => {
     const known = bindingLevels.get(binding);
     if (known !== undefined) return isLevelBound ? CONSTANT_LEVEL : known;
     bindingLevels.set(binding, CONSTANT_LEVEL);
-    const level = getLevel(body, bodyScope, environment, new Set(), bindingLevels, isLevelBound);
+    const level = getLevel(
+      body,
+      bodyScope,
+      environment,
+      new Set(),
+      bindingLevels,
+      isLevelBound,
+      calledDefinitions,
+    );
     bindingLevels.set(binding, level);
     return level;
   };
@@ -331,12 +314,14 @@ export const getLevel = (
       definition &&
       isLevelBound &&
       (environment.theorems.has(name) ||
-        getStartupValue(definition, environment) !== undefined ||
+        hasStartupValue(definition, environment) ||
         (isArgument && getArity(definition) > 0))
     ) {
       return CONSTANT_LEVEL;
     }
-    if (definition && isLevelBound) return getDefinitionBound(definition, environment);
+    if (definition && isLevelBound) {
+      return getDefinitionBound(definition, environment, calledDefinitions);
+    }
     if (definition) return getDefinitionLevel(definition, environment);
     const builtin = environment.builtins.get(environment.substitutions.get(name) ?? name);
     if (!builtin) return undefined;
@@ -369,12 +354,17 @@ export const getLevel = (
           bound.length === 0 ? shadowed : new Set([...shadowed, ...bound]),
           bindingLevels,
           isLevelBound,
+          calledDefinitions,
         ),
       );
       return child;
     });
     return level;
   };
+  // TLC's getLevelBoundAppl returns 1 for a substituted declaration named like a root variable.
+  if (isLevelBound && hasSubstitutedName(expression, environment.variableIndex)) {
+    return VARIABLE_LEVEL;
+  }
   switch (expression.kind) {
     case "Prime":
     case "Unchanged":
@@ -421,6 +411,7 @@ export const getLevel = (
           new Set([...shadowed, ...aliases.map((alias) => alias.name)]),
           bindingLevels,
           isLevelBound,
+          calledDefinitions,
         ),
         ...aliases
           .flatMap((alias) => getDefinitionExpressions(alias.standardDefinition))
@@ -438,7 +429,15 @@ export const getLevel = (
       if (expression.operator === "\\cdot") return ACTION_LEVEL;
       const operatorLevel = getNameLevel(expression.operator, expression);
       const argumentLevels = expression.args.map((argument) =>
-        getLevel(argument, scope, environment, shadowed, bindingLevels, isLevelBound),
+        getLevel(
+          argument,
+          scope,
+          environment,
+          shadowed,
+          bindingLevels,
+          isLevelBound,
+          calledDefinitions,
+        ),
       );
       const level = Math.max(operatorLevel, ...argumentLevels);
       const operator =
@@ -446,8 +445,6 @@ export const getLevel = (
           ? undefined
           : environment.getOperatorLevels(expression.operator);
       if (operator?.formals.length !== expression.args.length) return level;
-      // SANY levels a call by the operator's own level and the levels of the arguments to the
-      // formals that its level reads.
       let callLevel = operator.level;
       for (let index = 0; index < argumentLevels.length; index++) {
         if (operator.weights[index] === 1) callLevel = Math.max(callLevel, argumentLevels[index]);
@@ -499,13 +496,11 @@ export const expandTemporal = (
     childExpanding = expansion.expanding,
     definition?: Definition,
     substitutions = expansion.substitutions,
+    pathName?: string,
   ): ExpandedExpression[] =>
     expandTemporal(child, childScope, environment, isProperty, {
       name: childName,
-      path:
-        definition?.kind === "Operator" && definition.params.length === 0
-          ? [...expansion.path, definition.name]
-          : expansion.path,
+      path: pathName === undefined ? expansion.path : [...expansion.path, pathName],
       expanding: childExpanding,
       isSubstituted:
         expansion.isSubstituted ||
@@ -539,7 +534,6 @@ export const expandTemporal = (
         getActionPredicate(whole),
     },
   ];
-  // An instanced body reaches the theorem its module named, and a direct reference the one its INSTANCE made.
   const getTheoremReference = (
     reference: Expression & { kind: "Identifier" | "Apply" },
     key: string,
@@ -595,7 +589,7 @@ export const expandTemporal = (
     if (theorem) return getLeaf(theorem);
     if (binding?.kind === "Thunk" && !binding.isReleased) {
       if (
-        definitionThunks.has(binding) &&
+        environment.definitionThunks.has(binding) &&
         getBodyLiteral(binding.expression, environment) !== undefined
       ) {
         return getLeaf();
@@ -603,7 +597,7 @@ export const expandTemporal = (
       return expand(
         binding.expression,
         binding.scope,
-        definitionThunks.has(binding) && !isSubstitute
+        environment.definitionThunks.has(binding) && !isSubstitute
           ? (getReferenceName(expression, expression.name, environment) ?? expression.name)
           : expansion.name,
       );
@@ -615,13 +609,12 @@ export const expandTemporal = (
     const definition = environment.constants.has(expression.name)
       ? undefined
       : getDefinition(expression.name, environment);
-    // A name the configuration file substitutes looks up the target's definition, not the value processConstantDefns stored for it.
     const isConfigSubstitute = environment.substitutions.has(expression.name);
     if (
       !binding &&
       (definition?.kind === "Function" ||
         (definition?.kind === "Operator" && definition.params.length === 0)) &&
-      (isConfigSubstitute || getLookupValue(definition, environment) === undefined)
+      (isConfigSubstitute || !hasLookupValue(definition, environment))
     ) {
       if (expansion.expanding.has(definition)) {
         throw createStackOverflowError();
@@ -633,13 +626,15 @@ export const expandTemporal = (
       ) {
         return getLeaf(undefined, undefined, definition.body);
       }
+      const writtenName = isConfigSubstitute ? getKeyName(expression.name) : definition.name;
       return expand(
         getOpDefBody(definition),
         undefined,
-        getReferenceName(expression, expression.name, environment) ??
-          (isConfigSubstitute ? getKeyName(expression.name) : definition.name),
+        getReferenceName(expression, expression.name, environment) ?? writtenName,
         new Set([...expansion.expanding, definition]),
         definition,
+        undefined,
+        definition.kind === "Operator" ? writtenName : undefined,
       );
     }
   }
@@ -649,7 +644,6 @@ export const expandTemporal = (
     if (theorem) return getLeaf(theorem);
   }
   const context = getConstantContext(environment, scope);
-  // SpecProcessor#processConfigSpec and #processConfigProps take apart an application of a parameterized definition whatever its level.
   if (expression.kind === "Apply" && environment.runtime.version !== "1.7.4") {
     const operator = resolveApplyOperator(expression, context);
     const definition = isLocallyResolved(expression)
@@ -664,17 +658,24 @@ export const expandTemporal = (
     const isOwnArgumentFree =
       operator?.kind === "Closure" &&
       operator.params.every((param) => environment.instanceParams.has(param));
+    // TLC's lookup finds an override on an instanced body through its SubstInNode, so processConfigProps keeps the call.
+    const isOverridden =
+      operator?.kind === "Closure" &&
+      untracedExpressions.has(operator.body) &&
+      operator.body.kind === "Apply" &&
+      resolveApplyOperator(operator.body, getConstantContext(environment, operator.scope))?.kind !==
+        "Closure";
     const isExpandable =
       operator?.kind === "Closure" &&
       operator.params.length === expression.args.length &&
       !isRecursive &&
+      !isOverridden &&
       (!expansion.isSubstituted || isOwnArgumentFree);
     if (isExpandable) {
       const isArgumentFree = expansion.isSubstituted && isOwnArgumentFree;
-      if (isArgumentFree && definition && getLookupValue(definition, environment) !== undefined) {
+      if (isArgumentFree && definition && hasLookupValue(definition, environment)) {
         return getLeaf(undefined, definition);
       }
-      // SymbolNodeValueLookupProvider#lookup gives an applied definition as its literal body, which SpecProcessor takes whole.
       if (getBodyLiteral(operator.body, environment) !== undefined) return getLeaf();
       const bound = bindUncachedArguments(operator, expression.args, context);
       if (
@@ -733,17 +734,17 @@ export const bindLetDefinitions = (
     getLetSites(expression.definitions),
   );
   for (let current = bound; current && current !== scope; current = current.parent) {
-    if (current.binding.kind === "Thunk") definitionThunks.add(current.binding);
+    if (current.binding.kind === "Thunk") environment.definitionThunks.add(current.binding);
     const name = current.name;
     const definition = expression.definitions.find((item) => item.name === name);
     if (definition) letDefinitions.set(current, definition);
-    if (definition?.isRecursive) recursiveLetBodies.add(definition.body);
+    if (definition?.isRecursive) environment.recursiveLetBodies.add(definition.body);
   }
   return bound;
 };
 
 const isRecursiveClosure = (operator: Closure, environment: Environment) => {
-  if (recursiveLetBodies.has(operator.body)) return true;
+  if (environment.recursiveLetBodies.has(operator.body)) return true;
   const definition = getDefinition(getRootKey(operator.name, environment), environment);
   return definition?.body === operator.body && definition.isRecursive;
 };
@@ -822,13 +823,17 @@ export const toLiveExpression = (
       isLocallyResolved(expression) || getDefinition(name, environment) === undefined
         ? lookupScope(scope, name)
         : undefined;
-    if (binding?.kind === "Thunk" && !binding.isReleased && definitionThunks.has(binding)) {
+    if (
+      binding?.kind === "Thunk" &&
+      !binding.isReleased &&
+      environment.definitionThunks.has(binding)
+    ) {
       return expandCall(expression, scope, () =>
         expand(binding.expression, binding.scope, expression, scope),
       );
     }
     const definition = binding ? undefined : getDefinition(name, environment);
-    if (definition && getStartupValue(definition, environment) !== undefined) {
+    if (definition && hasStartupValue(definition, environment)) {
       return toCallAtom(expression, scope);
     }
     const operator =
@@ -843,7 +848,7 @@ export const toLiveExpression = (
     const junction =
       operator?.kind === "Builtin" && args.length === 2 ? JUNCTIONS.get(operator.name) : undefined;
     if (junction) {
-      const operands = args.map((arg) => convert(arg, scope));
+      const operands = args.map((argument) => convert(argument, scope));
       return toWhole(expression, scope, createJunction(junction, operands));
     }
     if (operator?.kind !== "Closure") return toCallAtom(expression, scope);
@@ -857,9 +862,11 @@ export const toLiveExpression = (
       () => {
         // TLC 1.7.4 evaluates the arguments of an operator it expands.
         if (is174) {
-          args
-            .filter((arg) => arg.kind !== "Lambda" && arg.kind !== "OperatorReference")
-            .forEach((arg) => evaluate(arg, context));
+          for (const argument of args.filter(
+            (innerArgument) =>
+              innerArgument.kind !== "Lambda" && innerArgument.kind !== "OperatorReference",
+          ))
+            evaluate(argument, context);
         }
         return expand(
           operator.body,
@@ -951,7 +958,10 @@ export const toLiveExpression = (
                 ...expression,
                 operands: operands.slice(0, index + 2),
                 prefixEnds: prefixEnds.slice(0, index + 1),
-                location: { ...expression.location, range: { ...range, end: prefixEnds[index] } },
+                location: {
+                  ...expression.location,
+                  range: withRangeEnd(range, prefixEnds[index]),
+                },
               };
         return toWhole(
           node,
@@ -961,6 +971,18 @@ export const toLiveExpression = (
       },
       convert(operands[0], scope),
     );
+  };
+
+  // TLC's Liveness#astToLive tries an IF guard on no state at any level, and translates both branches when that fails.
+  const evaluateGuard = (condition: Expression, scope: Scope | undefined) => {
+    try {
+      return evaluate(condition, getConstantContext(environment, scope));
+    } catch (error) {
+      if (!(error instanceof TlaEvaluationError) || error instanceof TlaStackOverflowError) {
+        throw error;
+      }
+      return undefined;
+    }
   };
 
   // These forms and calls are translated part by part at every level, so TLC evaluates a constant part of a called definition at startup; any other form below the temporal level is an atom.
@@ -994,11 +1016,9 @@ export const toLiveExpression = (
       case "Exists":
         return convertQuantifier(expression, scope);
       case "If": {
-        if (!is174 && getLevel(expression.condition, scope, environment) === CONSTANT_LEVEL) {
-          const condition = evaluate(expression.condition, getConstantContext(environment, scope));
-          if (typeof condition === "boolean") {
-            return convert(condition ? expression.consequent : expression.alternative, scope);
-          }
+        const guard = is174 ? undefined : evaluateGuard(expression.condition, scope);
+        if (typeof guard === "boolean") {
+          return convert(guard ? expression.consequent : expression.alternative, scope);
         }
         const condition = convert(expression.condition, scope);
         return toWhole(
@@ -1076,13 +1096,11 @@ export const toLiveExpression = (
   return convert(root, rootScope);
 };
 
-// Evaluates the atoms of a formula, which the interpreter and the typed tier evaluate differently.
 export interface LiveAtoms<State> {
   holdsState: (atom: LiveState | LiveEnabled, state: State) => boolean;
   holdsAction: (atom: LiveAction, state: State, next: State) => boolean;
 }
 
-// Whether a step leaves the subscript of <<A>>_v unchanged, so that the step doesn't take it.
 export const isUnchangedStep = (
   atom: LiveAction,
   state: Value[],
@@ -1145,7 +1163,6 @@ export const evaluateLive = <State>(
       return value;
     }
     case "Action":
-      if (expression.enabled && stateCache.get(expression.enabled) === false) return false;
       return next !== undefined && atoms.holdsAction(expression, state, next);
     case "Not":
       return !recurse(expression.body);
@@ -1161,38 +1178,59 @@ export const evaluateLive = <State>(
   }
 };
 
+const getNextPosition = (path: Value[][], cycleStart: number, position: number) =>
+  position + 1 < path.length ? position + 1 : cycleStart;
+
 export const evaluateOnLasso = (
   expression: LiveExpression,
   path: Value[][],
   cycleStart: number,
   position: number,
-  environment: Environment,
+  atoms: LiveAtoms<Value[]>,
 ): boolean => {
-  const getNext = (index: number) => (index + 1 < path.length ? index + 1 : cycleStart);
-  const getFuture = (index: number) =>
-    path.map((_state, offset) => offset).filter((offset) => offset >= Math.min(index, cycleStart));
-  const recurse = (operand: LiveExpression, index = position) =>
-    evaluateOnLasso(operand, path, cycleStart, index, environment);
   switch (expression.kind) {
     case "Not":
-      return !recurse(expression.body);
+      return !evaluateOnLasso(expression.body, path, cycleStart, position, atoms);
     case "And":
-      return expression.operands.every((operand) => recurse(operand));
+      for (let index = 0; index < expression.operands.length; index++) {
+        if (!evaluateOnLasso(expression.operands[index], path, cycleStart, position, atoms))
+          return false;
+      }
+      return true;
     case "Or":
-      return expression.operands.some((operand) => recurse(operand));
+      for (let index = 0; index < expression.operands.length; index++) {
+        if (evaluateOnLasso(expression.operands[index], path, cycleStart, position, atoms))
+          return true;
+      }
+      return false;
     case "Next":
-      return recurse(expression.body, getNext(position));
+      return evaluateOnLasso(
+        expression.body,
+        path,
+        cycleStart,
+        getNextPosition(path, cycleStart, position),
+        atoms,
+      );
     case "Always":
-      return getFuture(position).every((index) => recurse(expression.body, index));
+      for (let index = Math.min(position, cycleStart); index < path.length; index++) {
+        if (!evaluateOnLasso(expression.body, path, cycleStart, index, atoms)) return false;
+      }
+      return true;
     case "Eventually":
-      return getFuture(position).some((index) => recurse(expression.body, index));
-    default:
-      return evaluateLive(
+      for (let index = Math.min(position, cycleStart); index < path.length; index++) {
+        if (evaluateOnLasso(expression.body, path, cycleStart, index, atoms)) return true;
+      }
+      return false;
+    case "Boolean":
+      return expression.value;
+    case "State":
+    case "Enabled":
+      return atoms.holdsState(expression, path[position]);
+    case "Action":
+      return atoms.holdsAction(
         expression,
         path[position],
-        path[getNext(position)],
-        getInterpretedAtoms(environment),
-        new Map(),
+        path[getNextPosition(path, cycleStart, position)],
       );
   }
 };

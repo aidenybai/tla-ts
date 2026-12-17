@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE colon_greater_subset__set_map ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) :> ({x + 1 : x \in 1..2}))
+Test == PrintT(((SUBSET {1, 2})) :> ({x + 1 : x \in 1..2}))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| ({{}, {1}, {2}, {1, 2}} :> {2, 3})"
+  transcript: '| ({{}, {1}, {2}, {1, 2}} :> {2, 3})'
 ---*)

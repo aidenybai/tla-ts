@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_subset__int_minimum ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((-2147483647 - 1)) \in (SUBSET {1, 2}))
+Test == PrintT(((-2147483647 - 1)) \in ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

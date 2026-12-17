@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08720 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((<<((3 - 2147483647) \div Cardinality([x \in 1..2 |-> x])), IF (2 = 2147483647) THEN Cardinality(2..1) ELSE ((1 :> 2))[7]>> \div CASE ((<<3, 1, 2>> = [x \in Nat |-> x + 1]) /\ (FALSE /\ FALSE)) -> IF (SUBSET {1} = 1) THEN (CHOOSE b13505 \in SUBSET {1} : TRUE) ELSE IF TRUE THEN 3 ELSE 7 [] OTHER -> (Cardinality({x \in 1..3 : x > 1}) % (1 - 3))))
+Test == PrintT((<<((3 - 2147483647) \div Cardinality([x \in 1..2 |-> x])), IF (2 = 2147483647) THEN Cardinality(2..1) ELSE ((1 :> 2))[7]>> \div CASE ((<<3, 1, 2>> = [x \in Nat |-> x + 1]) /\ (FALSE /\ FALSE)) -> IF ((SUBSET {1}) = 1) THEN (CHOOSE b13505 \in (SUBSET {1}) : TRUE) ELSE IF TRUE THEN 3 ELSE 7 [] OTHER -> (Cardinality({x \in 1..3 : x > 1}) % (1 - 3))))
 ====
 
 (*--- recorded

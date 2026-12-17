@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 import { check, TlaConfigError, TlaEvaluationError } from "../../src";
-import { getUnexpectedException, TlaStackOverflowError } from "../../src/errors";
+import { printResult } from "../../src/cli/tlc-output";
+import {
+  getUnexpectedException,
+  STACK_OVERFLOW_MESSAGE,
+  TlaStackOverflowError,
+} from "../../src/errors";
 import { getExitCode } from "../../src/exit-codes";
+import { MESSAGE_CODE } from "../../src/tlc/messages";
 import type { TlcVersion } from "../../src/tlc/version";
 import { formatCallStackLines } from "./check-harness";
 
@@ -12,6 +18,49 @@ describe("check matches TLC 1.7.4", () => {
       config,
       version: "1.7.4",
     });
+
+  it.each([
+    "[ i \\in {1,2} |-> i ] # [ i \\in {1,3} |-> FALSE]",
+    "{[ i \\in {1,3} |-> FALSE], [ i \\in {1,2} |-> i]} # {}",
+    "[a |-> 1, b |-> 1] # [a |-> TRUE, c |-> 1]",
+  ])(
+    "checks the domains before comparing incompatible entries in %s (TLC #652)",
+    async (predicate) => {
+      const result = await check174(`Init == x = 0\nNext == (${predicate}) /\\ x' = x`);
+      expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+        "success",
+        2,
+        1,
+      ]);
+    },
+  );
+
+  it("reads SUBSET 1..2 as the power set of 1..2, where SANY 1.7.4 reads (SUBSET 1)..2", async () => {
+    const result = await check174("Init == x \\in SUBSET 1..2\nNext == x' = x");
+    expect([result.status, result.distinctStates]).toEqual(["success", 4]);
+  });
+
+  it.each([
+    ["[Nat -> {}]", ["FunctionSet"]],
+    ["[{} -> Nat]", ["FunctionSet"]],
+    ["[a : Nat, b : {}]", ["RecordSet"]],
+    ["Nat \\X {}", ["Product"]],
+    ["[a : [Nat -> {}], b : {}]", ["RecordSet", "FunctionSet"]],
+  ])(
+    "reports the set that failed to open in %s before reaching an empty component",
+    async (set, sources) => {
+      const result = await check174(`Init == x = 0\nNext == (\\A f \\in ${set} : TRUE) /\\ x' = x`);
+      expect(result.failure?.fingerprint?.sources.map((source) => source.kind)).toEqual(sources);
+    },
+  );
+
+  it.each(["{} \\X Nat", "[a : {}, b : [Nat -> {}]]", "[{} -> [Nat -> {}]]"])(
+    "leaves the unused set in %s unopened",
+    async (set) => {
+      const result = await check174(`Init == x = 0\nNext == (\\A f \\in ${set} : TRUE) /\\ x' = x`);
+      expect(result.status).toBe("success");
+    },
+  );
 
   it("keeps the outdegree of the states it expanded before a violation, a deadlocked state among them", async () => {
     const invariant = await check174(
@@ -160,6 +209,25 @@ describe("check matches TLC 1.7.4", () => {
     expect(await getRevision("1.7.4")).toBe("TLCGet(revision) was undefined.");
   });
 
+  it.each([
+    "[{} -> Nat]",
+    "[Nat -> {}]",
+    "[a : {}, b : Nat]",
+    "(Nat \\X {})",
+    "[a : {}, b : [Nat -> {}]]",
+  ])("sizes every component of %s before enumerating its power set", async (set) => {
+    const definitions = `Init == x = 0\nNext == (\\A f \\in SUBSET ${set} : TRUE) /\\ x' = x`;
+    const result = await check174(definitions);
+    expect(result.failure?.fingerprint?.reason).toBe(
+      "Attempted to compute the number of elements in the overridden value Nat.",
+    );
+    const current = await check({
+      source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\n${definitions}\n====`,
+      config: "INIT Init\nNEXT Next",
+    });
+    expect(current.status).toBe("success");
+  });
+
   it("sizes every component of a set of functions as TLC 1.7.4 does", async () => {
     const getCardinality = async (version: TlcVersion) => {
       const result = await check({
@@ -175,6 +243,117 @@ describe("check matches TLC 1.7.4", () => {
       /but it produced the following error:\nAttempted to compute the number of elements in the overridden value Nat\.$/,
     );
   });
+
+  it.each([
+    ["[i \\in {n \\in 1..4 : n # x} |-> i+x]", [2, 3, 2, 2, 2, 8, 2, 2], [0, 0, 0, 7, 9, 0, 0, 0]],
+    [
+      "[i \\in {n \\in 1..4 : n # x} |-> i+x][2]",
+      [2, 3, 2, 2, 2, 2, 8, 2, 2],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0],
+    ],
+    ["F[2]", [2, 3, 2, 2], [0, 0, 0, 0]],
+    [
+      "Make(IF x=0 THEN {x,x+1} ELSE {x})",
+      [2, 3, 2, 2, 2, 2, 2, 1, 1, 2],
+      [0, 0, 0, 0, 2, 0, 0, 3, 2, 0],
+    ],
+    ["Make({n \\in 1..4 : n # x})", [2, 3, 2, 2, 2, 2, 8, 2, 2], [0, 0, 0, 0, 2, 9, 0, 0, 0]],
+    [
+      "MakePair(IF x=0 THEN {x,x+1} ELSE {x})",
+      [2, 3, 2, 2, 2, 2, 2, 1, 1, 2],
+      [0, 0, 0, 0, 2, 0, 0, 10, 5, 0],
+    ],
+  ])(
+    "charges the function domain and skips body counts in %s",
+    async (expression, counts, costs) => {
+      const result = await check({
+        source: [
+          "---- MODULE M ----",
+          "EXTENDS Naturals, TLC",
+          "VARIABLE x",
+          "F[i \\in 0..2] == IF i=0 THEN x ELSE 1+F[i-1]",
+          "Make(S) == [i \\in {0} |-> [j \\in S |-> j]]",
+          "MakePair(S) == [i \\in {0} |-> [j,k \\in S |-> j+k]]",
+          "Init == x = 0",
+          `Next == x < 2 /\\ PrintT(${expression}) /\\ x' = x+1`,
+          "====",
+        ].join("\n"),
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        coverage: 1,
+        version: "1.7.4",
+      });
+      expect(result.status).toBe("success");
+      const rows = result.coverage?.relations[1].expressions;
+      expect(rows?.map((row) => row.count)).toEqual(counts);
+      expect(rows?.map((row) => row.cost)).toEqual(costs);
+    },
+  );
+
+  it.each([
+    ["S \\X {0}", 3, 2],
+    ["{0} \\X S", 4, 3],
+    ["S \\X S", 10, 5],
+    ["[one : S, two : {0}]", 3, 2],
+    ["[{0} -> S]", 3, 2],
+    ["(S \\X {0}) \\X {1}", 3, 2],
+    ["S \\X {}", 1, 1],
+    ["{} \\X S", 0, 0],
+    ["[one : S, two : {}]", 1, 1],
+    ["S \\X {} \\X S", 1, 1],
+    ["[(S \\X {0}) -> {0}]", 3, 2],
+    ["SUBSET [a:S]", 3, 2],
+    ["SUBSET [{0} -> S]", 3, 2],
+    ["[(S \\X {0}) -> S]", 13, 4],
+  ])(
+    "charges the caller's set when a nested function draws from %s",
+    async (domain, first, second) => {
+      const result = await check({
+        source: [
+          "---- MODULE M ----",
+          "EXTENDS Naturals, TLC",
+          "VARIABLE x",
+          `Make(S) == [i \\in {0} |-> [j \\in ${domain} |-> j]]`,
+          "Init == x = 0",
+          "Next == x < 2 /\\ PrintT(ToString(Make(IF x=0 THEN {x,x+1} ELSE {x}))) /\\ x' = x+1",
+          "====",
+        ].join("\n"),
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        coverage: 1,
+        version: "1.7.4",
+      });
+      expect(result.status).toBe("success");
+      const rows = result.coverage?.relations[1].expressions;
+      expect(rows?.filter((row) => row.count === 1).map((row) => row.cost)).toEqual([
+        first,
+        second,
+      ]);
+    },
+  );
+
+  it.each([
+    ["m # {x}", "success", [2, 3, 2, 2]],
+    ["IF x=0 THEN TRUE ELSE (1 \\div 0) = 1", "error", [2, 4, 2, 4, 2]],
+  ])(
+    "keeps a deferred filter out of its caller's coverage for %s",
+    async (predicate, status, counts) => {
+      const result = await check({
+        source: [
+          "---- MODULE M ----",
+          "EXTENDS Naturals, TLC",
+          "VARIABLE x",
+          `Make(S) == [i \\in {0} |-> {m \\in S : ${predicate}}]`,
+          "Init == x = 0",
+          "Next == x < 2 /\\ PrintT(ToString(Make(SUBSET {x}))) /\\ x' = x+1",
+          "====",
+        ].join("\n"),
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        coverage: 1,
+        version: "1.7.4",
+      });
+      expect(result.status).toBe(status);
+      expect(result.coverage?.relations[1].expressions.map((row) => row.count)).toEqual(counts);
+    },
+  );
 
   it("doesn't explain a set it can't enumerate", async () => {
     const result = await check174("Init == x = 0\nNext == \\E n \\in Nat : x' = n");
@@ -198,6 +377,27 @@ describe("check matches TLC 1.7.4", () => {
       ),
     );
   });
+
+  it.each([
+    [1, 1],
+    [2, 2],
+    [4, 2],
+  ])(
+    "rebuilds Init only for the missing prefix of a trace ending at x = %s",
+    async (limit, count) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0 /\\ PrintT("init")\nNext == PrintT(<<"step",x>>) /\\ x' = x + 1\nInv == x < ${limit}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        version: "1.7.4",
+        coverage: 1,
+      });
+      expect(result.coverage?.relations[0]).toMatchObject({
+        kind: "init",
+        distinct: count,
+        generated: count,
+      });
+    },
+  );
 
   it("doesn't rebuild the trace, so it prints nothing of the states again", async () => {
     const getTraceOutput = async (version: TlcVersion) => {
@@ -308,6 +508,19 @@ describe("check matches TLC 1.7.4", () => {
     expect(await getDistinctStates("1.7.4")).toBe(3);
   });
 
+  it("reads the level of the state a VIEW rebuilds the next step from, as TLC 1.7.4's Tool#getState does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == x < 3 /\\ TLCGet(\"level\") = x + 1 /\\ x' = x + 1 /\\ y' = 1 - y\nInv == x < 3\nView == x\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv\nVIEW View",
+      version: "1.7.4",
+    });
+    expect([result.status, result.violation?.trace.map((step) => step.state.x)]).toEqual([
+      "invariant-violation",
+      [0, 1, 2, 3],
+    ]);
+  });
+
   it("evaluates TLCGet in a temporal property before it starts the model checker", async () => {
     const checkVersion = (version: TlcVersion) =>
       check({
@@ -345,7 +558,7 @@ describe("check matches TLC 1.7.4", () => {
       source:
         "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = 1 - x\nSpec == Init /\\ [][Next]_x\nP == \\A k \\in {1 \\div 0} : <>(x = k)\n====",
       config: "SPECIFICATION Spec\nPROPERTY P",
-    }).catch((caught: unknown) => caught);
+    }).catch((innerError: unknown) => innerError);
     expect(error).toEqual(
       new TlaEvaluationError(
         `${getUnexpectedException("tlc2.tool.EvalException")}The second argument of \\div is 0.`,
@@ -401,4 +614,98 @@ describe("check matches TLC 1.7.4", () => {
       await expect(result).rejects.toThrow(new TlaEvaluationError(message));
     },
   );
+
+  const checkSpin = (definitions: string) =>
+    check({
+      source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nRECURSIVE Spin(_)\nSpin(n) == IF n = -1 THEN 0 ELSE Spin(n + 1)\nInit == x = 0\n${definitions}\nSpec == Init /\\ [][Next]_x\n====`,
+      config: "SPECIFICATION Spec\nPROPERTY Prop",
+      version: "1.7.4",
+    });
+
+  it.each([
+    ["the next-state relation", "Next == x' = Spin(x)\nProp == []<>(x = 0)"],
+    ["a temporal property", "Next == x' = (x + 1) % 3\nProp == []<>(Spin(x) = 0)"],
+  ])(
+    "reports a stack overflow in %s with the behavior, where TLC 1.7.4 prints a Java stack trace",
+    async (_title, definitions) => {
+      const result = await checkSpin(definitions);
+      expect([
+        result.failure?.code,
+        result.failure?.message,
+        result.failure?.trace.map((step) => step.state.x),
+      ]).toEqual([MESSAGE_CODE.stackOverflow, STACK_OVERFLOW_MESSAGE, [0]]);
+    },
+  );
+
+  it.each([
+    [
+      "the next-state relation, whose replay fails again",
+      "Next == x' = Spin(x)\nProp == []<>(x = 0)",
+      75,
+      [
+        "1: <Initial predicate>\nx = 0\n",
+        "The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n    The error call stack is empty.\n",
+        "1 states generated, 1 distinct states found, 0 states left on queue.",
+      ],
+    ],
+    [
+      "a temporal property, whose replay succeeds",
+      "Next == x' = (x + 1) % 3\nProp == []<>(IF x = 1 THEN Spin(x) = 0 ELSE TRUE)",
+      255,
+      [
+        "1: <Initial predicate>\nx = 0\n",
+        "2: <Next line 7, col 9 to line 7, col 24 of module M>\nx = 1\n",
+        "3 states generated, 3 distinct states found, 1 states left on queue.",
+        "The depth of the complete state graph search is 3.",
+        "The average outdegree of the complete state graph is 1 (minimum is 1, the maximum 1 and the 95th percentile is 1).",
+      ],
+    ],
+  ])(
+    "replays a state after a stack overflow in %s as TLC 1.7.4's ModelChecker does",
+    async (_title, definitions, exitCode, printed) => {
+      const result = await checkSpin(definitions);
+      const lines: string[] = [];
+      printResult(
+        result,
+        {
+          isTool: false,
+          isDiffTrace: false,
+          version: "1.7.4",
+          print: (_code, _level, text) => lines.push(text),
+          printOutput: () => {},
+        },
+        {
+          startTime: Date.now(),
+          isParsed: true,
+          livenessStartTime: undefined,
+          lastProgress: undefined,
+        },
+      );
+      expect([result.failure?.exitCode, lines]).toEqual([
+        exitCode,
+        [STACK_OVERFLOW_MESSAGE, "The behavior up to this point is:", ...printed],
+      ]);
+    },
+  );
+
+  it('locates the definition of :> in TLC 1.7.4\'s TLC, which has no note on TLCGet("all"), as SANY 1.7.4 does', async () => {
+    await expect(
+      check({
+        source:
+          "---- MODULE M ----\nEXTENDS TLC\na :> b == a\nVARIABLE x\nInit == x = 0\nNext == x' = x\n====",
+        config: "INIT Init\nNEXT Next",
+        version: "1.7.4",
+      }),
+    ).rejects.toMatchObject({
+      sany: {
+        warnings: [
+          {
+            location: "line 3, col 1 to line 3, col 11 of module M",
+            message:
+              "Multiple declarations or definitions for symbol :>.  \nThis duplicates the one at line 78, col 1 to line 78, col 27 of module TLC.",
+          },
+        ],
+      },
+    });
+  });
 });

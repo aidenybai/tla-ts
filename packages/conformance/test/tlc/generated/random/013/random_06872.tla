@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06872 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SelectSeq([a |-> (Len(<<>>) % (3 * -1)), b |-> (UNION {{x \in 1..3 : x > 1}, {x \in 1..3 : x > 1}} \subseteq UNION {1..3, {}})], LAMBDA e : e > 0))
+Test == PrintT(SelectSeq([a |-> (Len(<<>>) % (3 * -1)), b |-> ((UNION {{x \in 1..3 : x > 1}, {x \in 1..3 : x > 1}}) \subseteq (UNION {1..3, {}}))], LAMBDA e : e > 0))
 ====
 
 (*--- recorded

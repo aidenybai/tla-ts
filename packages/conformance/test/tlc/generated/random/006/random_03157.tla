@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03157 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((-(\E b5033 \in DOMAIN (2147483647 :> 0) : (\A b5034 \in (SUBSET {1} \cup {1, 2}) : ([a |-> 1, b |-> TRUE] = [a |-> 1])))))
+Test == PrintT((-(\E b5033 \in (DOMAIN (2147483647 :> 0)) : (\A b5034 \in ((SUBSET {1}) \cup {1, 2}) : ([a |-> 1, b |-> TRUE] = [a |-> 1])))))
 ====
 
 (*--- recorded

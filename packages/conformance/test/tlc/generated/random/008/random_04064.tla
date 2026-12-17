@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04064 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b6398 \in {((b6399 \div b6399) % (1 * 1)) : b6399 \in ({b6400 \in {1} : FALSE} \cup (0 .. 1))} : ((({1} \cup Nat) \subseteq UNION {2..1, 2..1}) => ({b6398 : b6401 \in {2, 1, 3}} \subseteq SelectSeq(TRUE, LAMBDA e : e > 0)))))
+Test == PrintT((\E b6398 \in {((b6399 \div b6399) % (1 * 1)) : b6399 \in ({b6400 \in {1} : FALSE} \cup (0 .. 1))} : ((({1} \cup Nat) \subseteq (UNION {2..1, 2..1})) => ({b6398 : b6401 \in {2, 1, 3}} \subseteq SelectSeq(TRUE, LAMBDA e : e > 0)))))
 ====
 
 (*--- recorded

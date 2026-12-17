@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08799 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Cardinality((2 .. -1)) + IF (SUBSET {1} \subseteq {2, 1, 3}) THEN (CHOOSE b13634 \in {} : FALSE) ELSE Len(<<>>)) .. (-CASE (\E b13635 \in {2, 1, 3} : FALSE) -> CASE TRUE -> 1 [] OTHER -> 0 [] OTHER -> Len(<<>>))))
+Test == PrintT(((Cardinality((2 .. -1)) + IF ((SUBSET {1}) \subseteq {2, 1, 3}) THEN (CHOOSE b13634 \in {} : FALSE) ELSE Len(<<>>)) .. (-CASE (\E b13635 \in {2, 1, 3} : FALSE) -> CASE TRUE -> 1 [] OTHER -> 0 [] OTHER -> Len(<<>>))))
 ====
 
 (*--- recorded

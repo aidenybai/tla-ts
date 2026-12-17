@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02225 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> (([a |-> 1, b |-> TRUE]).a % (-1 .. -1)), b |-> ((1..3 \subseteq SUBSET {1}) => ([a |-> 1] \in {}))] EXCEPT !.a = ((Append(<<3, 1, 2>>, 0) + LET b3499 == 3 IN 0) % LET b3500 == (-1 * 3) IN Head(<<>>))])
+Test == PrintT([[a |-> (([a |-> 1, b |-> TRUE]).a % (-1 .. -1)), b |-> ((1..3 \subseteq (SUBSET {1})) => ([a |-> 1] \in {}))] EXCEPT !.a = ((Append(<<3, 1, 2>>, 0) + LET b3499 == 3 IN 0) % LET b3500 == (-1 * 3) IN Head(<<>>))])
 ====
 
 (*--- recorded

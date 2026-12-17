@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00834 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({([[a |-> 1] EXCEPT !.a = b1358]).a : b1358 \in (Head(<<>>) .. Len(2..1))} \ UNION {((<<5, 6>> + 7) .. IF TRUE THEN 0 ELSE 2), {([x \in Nat |-> x + 1])[1], (2147483647 - 2)}}))
+Test == PrintT(({([[a |-> 1] EXCEPT !.a = b1358]).a : b1358 \in (Head(<<>>) .. Len(2..1))} \ (UNION {((<<5, 6>> + 7) .. IF TRUE THEN 0 ELSE 2), {([x \in Nat |-> x + 1])[1], (2147483647 - 2)}})))
 ====
 
 (*--- recorded

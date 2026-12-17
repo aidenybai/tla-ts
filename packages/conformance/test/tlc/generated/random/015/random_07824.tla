@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07824 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {DOMAIN [b12079 \in {b12080 \in {x \in 1..3 : x > 1} : TRUE} |-> (7 + b12079)], {(CASE FALSE -> 2 [] OTHER -> TRUE \div CASE TRUE -> 7 [] OTHER -> 2), (-(2147483647 % -1))}})
+Test == PrintT((UNION {(DOMAIN [b12079 \in {b12080 \in {x \in 1..3 : x > 1} : TRUE} |-> (7 + b12079)]), {(CASE FALSE -> 2 [] OTHER -> TRUE \div CASE TRUE -> 7 [] OTHER -> 2), (-(2147483647 % -1))}}))
 ====
 
 (*--- recorded

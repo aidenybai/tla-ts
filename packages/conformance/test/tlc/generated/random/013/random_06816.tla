@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06816 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((SubSeq(SelectSeq([a |-> 1, b |-> TRUE], LAMBDA e : e > 0), CASE TRUE -> 2 [] OTHER -> 0, (2 - -1)) @@ [a |-> ([x \in 1..2 |-> x])[3], b |-> (Nat \subseteq SUBSET {1})]) @@ (CHOOSE f \in [2..1 -> {0} \cup {1}] : TRUE)))
+Test == PrintT(((SubSeq(SelectSeq([a |-> 1, b |-> TRUE], LAMBDA e : e > 0), CASE TRUE -> 2 [] OTHER -> 0, (2 - -1)) @@ [a |-> ([x \in 1..2 |-> x])[3], b |-> (Nat \subseteq (SUBSET {1}))]) @@ (CHOOSE f \in [2..1 -> {0} \cup {1}] : TRUE)))
 ====
 
 (*--- recorded

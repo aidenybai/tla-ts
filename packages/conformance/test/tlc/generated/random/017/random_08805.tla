@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08805 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b13642 \in DOMAIN [Tail(<<>>) EXCEPT ![1] = (2 - 2)] : ((CHOOSE r \in [a : {2, 1, 3}] : TRUE) = [a |-> CASE FALSE -> 2147483647 [] OTHER -> 1, b |-> (<<3, 1, 2>> = [x \in 1..2 |-> x])])))
+Test == PrintT((\E b13642 \in (DOMAIN [Tail(<<>>) EXCEPT ![1] = (2 - 2)]) : ((CHOOSE r \in [a : {2, 1, 3}] : TRUE) = [a |-> CASE FALSE -> 2147483647 [] OTHER -> 1, b |-> (<<3, 1, 2>> = [x \in 1..2 |-> x])])))
 ====
 
 (*--- recorded

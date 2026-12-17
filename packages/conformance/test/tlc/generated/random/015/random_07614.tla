@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07614 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = (([a |-> 1, b |-> TRUE]).a \div {7 : b11712 \in {1}})] EXCEPT !.a = (LET b11713 == (7 * 7) IN <<b11713, b11713>> % Cardinality(UNION {2..1, {1, 2}}))])
+Test == PrintT([[(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = (([a |-> 1, b |-> TRUE]).a \div {7 : b11712 \in {1}})] EXCEPT !.a = (LET b11713 == (7 * 7) IN <<b11713, b11713>> % Cardinality((UNION {2..1, {1, 2}})))])
 ====
 
 (*--- recorded

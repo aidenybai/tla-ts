@@ -1,13 +1,9 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vite-plus/test";
 import { PATTERN_DATABASE } from "../../src/prover/smt/solver/pattern-database-text";
-import { runSmtlibScript } from "../../src/prover/smt/solver/smtlib-script";
+import { runSmtlib } from "./smtlib-run";
 
-const run = (lines: string[]) => {
-  const output: string[] = [];
-  runSmtlibScript(lines.join("\n"), { timeLimitMs: 5000 }, (line) => output.push(line));
-  return output.join("\n").split("\n");
-};
+const run = (lines: string[]) => runSmtlib(lines, 5000).join("\n").split("\n");
 
 const PREDICATES = ["(declare-fun p (Int Int) Bool)", "(declare-fun q (Int) Bool)"];
 
@@ -85,8 +81,6 @@ describe("a quantifier keeps what Z3 5.3.2 keeps", () => {
     ]);
   });
 
-  // Z3's enum2bv rewriter reads the no-patterns from a vector it has already shrunk, so it gets
-  // the ones the quantifier had before the rewrite.
   it("leaves the no-patterns of a quantifier over an enumeration as they were under dt2bv", () => {
     expect(
       run([
@@ -825,6 +819,70 @@ describe("the quantifier solver of sat.euf, as Z3 5.3.2 reads smt.ematching and 
       '(:reason-unknown "")',
       "(:rlimit 87)",
     ]);
+  });
+});
+
+describe("the sub-solver of sat.euf's mbqi, as Z3 5.3.2's mk_smt2_solver picks it", () => {
+  const getOutput = (options: string[], check: string) =>
+    run([
+      "(set-option :produce-models true)",
+      ...options,
+      "(declare-sort U 0)",
+      "(declare-fun f (U) U)",
+      "(declare-const a U)",
+      "(declare-const b U)",
+      "(assert (forall ((x U)) (= (f (f x)) x)))",
+      "(assert (not (= (f a) a)))",
+      "(assert (= (f b) a))",
+      check,
+      "(get-info :rlimit)",
+      "(get-model)",
+    ]);
+  const getModel = (rlimit: number) => [
+    "sat",
+    `(:rlimit ${rlimit})`,
+    "(",
+    "  ;; universe for U:",
+    "  ;;   U!val!0 U!val!1 ",
+    "  ;; -----------",
+    "  ;; definitions for universe elements:",
+    "  (declare-fun U!val!0 () U)",
+    "  (declare-fun U!val!1 () U)",
+    "  ;; cardinality constraint:",
+    "  (forall ((x U)) (or (= x U!val!0) (= x U!val!1)))",
+    "  ;; -----------",
+    "  (define-fun b () U",
+    "    U!val!1)",
+    "  (define-fun x!0 () U",
+    "    U!val!0)",
+    "  (define-fun a () U",
+    "    U!val!0)",
+    "  (define-fun f ((x!0 U)) U",
+    "    (ite (= x!0 U!val!0) U!val!1",
+    "      U!val!0))",
+    ")",
+  ];
+
+  it("is the smt kernel when sat.euf is set only on the tactic", () => {
+    expect(getOutput([], "(check-sat-using (using-params sat :euf true))")).toEqual(getModel(357));
+  });
+
+  it("seeds the smt kernel from the global smt.random_seed", () => {
+    expect(
+      getOutput(
+        ["(set-option :smt.random_seed 5)"],
+        "(check-sat-using (using-params sat :euf true))",
+      ),
+    ).toEqual(getModel(356));
+  });
+
+  it("reads the global sat parameters, not the tactic's", () => {
+    expect(
+      getOutput(
+        ["(set-option :sat.euf true)"],
+        "(check-sat-using (using-params sat :random_seed 7))",
+      ),
+    ).toEqual(getModel(243));
   });
 });
 

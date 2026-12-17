@@ -2,7 +2,7 @@ import { SmtInvariantError } from "../../../errors";
 import { KIND_APP, OP_NOT, OP_OR, SORT_BOOL } from "./ast";
 import { AssertedFormulas } from "./asserted-formulas";
 import { CS_ACTIVITY } from "./case-split-queue";
-import { Context } from "./context";
+import type { Context } from "./context";
 import type { Enode } from "./enode";
 import { getIdentityHash, ObjMap } from "./hashtable";
 import { L_FALSE, L_TRUE } from "./lbool";
@@ -22,8 +22,6 @@ class AuxContext {
   private context: Context;
   private asserted: AssertedFormulas;
 
-  // init_aux_context copies the kernel's smt_params and theories, so the context has a model
-  // finder too, though it never sees a quantifier.
   constructor(parent: Context) {
     this.asserted = new AssertedFormulas(
       parent.manager,
@@ -31,14 +29,12 @@ class AuxContext {
       true,
       parent.params.isProofsEnabled,
     );
-    this.context = new Context(parent.manager, {
+    this.context = parent.mkFresh({
       ...parent.params,
       relevancyLevel: 0,
       caseSplitStrategy: CS_ACTIVITY,
       isArrayFakeSupport: true,
     });
-    this.context.config = { ...parent.config, relevancyLevel: 0 };
-    for (const theory of parent.theories) this.context.registerFamily(theory.id);
     // Z3 gives the aux context no logic, so its setup adds every theory.
     this.context.setupContext(
       parent.setup === undefined ? undefined : { ...parent.setup, logic: undefined },
@@ -167,7 +163,7 @@ export class ModelChecker {
       sks.set(numDecls - index - 1, sk);
       if (model.isFinite(sort)) {
         const universe = model.getKnownUniverse(sort).map((value) => manager.mkEq(sk, value));
-        // ast_manager::mk_or keeps a single disjunct in an or.
+        // Z3's mk_or keeps a single disjunct in an or.
         const constraint = manager.mkApp(OP_OR, universe, SORT_BOOL);
         manager.incRef(constraint);
         aux.assert(constraint);
@@ -177,7 +173,7 @@ export class ModelChecker {
     const subst = new VarSubst(manager, true);
     try {
       const skBody = subst.apply(body, sks.items);
-      // m.mk_not, which makes (not true) of a true body too.
+      // Z3's m.mk_not makes (not true) of a true body too.
       const negated = manager.mkApp(OP_NOT, [skBody], SORT_BOOL);
       manager.incRef(negated);
       aux.assert(negated);

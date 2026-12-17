@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00264 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CASE ((<<1, 2>> \cup TRUE) = (0 .. 3)) -> IF (<<3, 1, 2>> = [x \in Nat |-> x + 1]) THEN (1 - 3) ELSE (CHOOSE b442 \in 2..1 : FALSE) [] OTHER -> UNION {(3 .. -1), ({} \ {})} .. ((([x \in Nat |-> x + 1] - [a |-> 1]) % (-1 + 7)) + ([a |-> 7, b |-> TRUE]).a)))
+Test == PrintT((CASE ((<<1, 2>> \cup TRUE) = (0 .. 3)) -> IF (<<3, 1, 2>> = [x \in Nat |-> x + 1]) THEN (1 - 3) ELSE (CHOOSE b442 \in 2..1 : FALSE) [] OTHER -> (UNION {(3 .. -1), ({} \ {})}) .. ((([x \in Nat |-> x + 1] - [a |-> 1]) % (-1 + 7)) + ([a |-> 7, b |-> TRUE]).a)))
 ====
 
 (*--- recorded

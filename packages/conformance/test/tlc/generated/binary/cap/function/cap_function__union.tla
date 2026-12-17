@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cap_function__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([x \in {1, 2} |-> x * 2]) \cap (UNION {{1}, {2}}))
+Test == PrintT(([x \in {1, 2} |-> x * 2]) \cap ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

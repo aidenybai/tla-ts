@@ -99,8 +99,8 @@ const createGenerator = (getNext: () => number) => {
         () => `(${getChild("set")} \\ ${getChild("set")})`,
         () => `{${getChild("int")}, ${getChild("int")}}`,
         () => `(${getChild("int")} .. ${getChild("int")})`,
-        () => `DOMAIN ${getChild("function")}`,
-        () => `UNION {${getChild("set")}, ${getChild("set")}}`,
+        () => `(DOMAIN ${getChild("function")})`,
+        () => `(UNION {${getChild("set")}, ${getChild("set")}})`,
         () => {
           const binder = getBinder();
           return `{${binder} \\in ${getChild("set")} : ${getChild("bool", [binder])}}`;
@@ -154,7 +154,7 @@ const createGenerator = (getNext: () => number) => {
         "2..1",
         "Nat",
         "{x \\in 1..3 : x > 1}",
-        "SUBSET {1}",
+        "(SUBSET {1})",
       ],
       seq: ["<<>>", "<<1>>", "<<1, 2>>", "<<3, 1, 2>>"],
       record: ["[a |-> 1]", "[a |-> 1, b |-> TRUE]"],
@@ -166,14 +166,15 @@ const createGenerator = (getNext: () => number) => {
   return { getExpression, pick };
 };
 
-// Deviation from TLC: TLC runs out of memory, or past the JVM's array limit, on these.
+// Deviation from TLC: TLC runs out of memory, or past the JVM's array limit, on these, and UnionValue#toString fails in place of the message or the printed value on 141, 384, 879, 6743, 7328 and 9028.
 const TLC_BUG_INDEXES = new Set([
-  102, 1576, 2309, 2420, 3226, 3504, 3717, 4041, 5211, 5311, 6258, 6550, 7052, 8304,
+  102, 141, 384, 879, 1576, 2309, 2420, 3226, 3504, 3717, 4041, 5211, 5311, 6258, 6550, 6743, 7052,
+  7328, 8304, 9028,
 ]);
 
 export const generateRandomExpressions = () => {
   const generator = createGenerator(createRandom(SEED));
-  Array.from({ length: TEST_COUNT }).forEach((_value, index) => {
+  for (const [index, _value] of Array.from({ length: TEST_COUNT }).entries()) {
     const type = generator.pick(TYPES);
     const shard = String(Math.floor(index / TESTS_PER_DIRECTORY)).padStart(3, "0");
     writeTest(
@@ -191,5 +192,5 @@ export const generateRandomExpressions = () => {
       `random_${String(index).padStart(5, "0")}`,
       `EXTENDS ${MODULES}\nTest == PrintT(${generator.getExpression(type, MAXIMUM_DEPTH, [])})`,
     );
-  });
+  }
 };

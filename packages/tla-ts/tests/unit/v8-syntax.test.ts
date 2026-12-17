@@ -3,9 +3,6 @@ import { Script } from "node:vm";
 import { describe, expect, it } from "vite-plus/test";
 import { getV8SyntaxError } from "../../src/typescript/v8-syntax/parser";
 
-// The SyntaxError that Node's V8 throws as it parses a script or a module, with its line, or
-// undefined where it accepts the source: a script through vm, and a module through Node's check,
-// which prints the line of the error.
 const getNodeError = (source: string, isModule: boolean) => {
   if (!isModule) {
     try {
@@ -39,8 +36,6 @@ interface SyntaxCase {
   isModule?: boolean;
 }
 
-// Each source V8 rejects as tla-ts does, with V8's message and line, and its accepted variant
-// that both accept.
 const checkCases = (cases: SyntaxCase[]) => {
   it.each(cases)("rejects $name as V8 does", (item) => {
     const isModule = item.isModule ?? false;
@@ -253,8 +248,8 @@ describe("parse a file's syntax as V8 does without a Node to parse it", () => {
       },
       {
         name: "a parameter past V8's limit",
-        source: `function f(\n${Array.from({ length: 65526 }, (_, index) => `a${index}`).join()}\n) {}`,
-        accepted: `function f(\n${Array.from({ length: 65525 }, (_, index) => `a${index}`).join()}\n) {}`,
+        source: `function f(\n${Array.from({ length: 65526 }, (_value, index) => `a${index}`).join()}\n) {}`,
+        accepted: `function f(\n${Array.from({ length: 65525 }, (_value, index) => `a${index}`).join()}\n) {}`,
       },
       {
         name: "an argument past V8's limit",

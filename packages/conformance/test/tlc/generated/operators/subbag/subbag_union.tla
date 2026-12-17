@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subbag_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubBag(UNION {{1}, {2}}))
+Test == PrintT(SubBag((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

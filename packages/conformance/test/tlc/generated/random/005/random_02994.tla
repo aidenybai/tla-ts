@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02994 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b4755 \in UNION {({2147483647, 7} \cup ({2, 1, 3} \ (1 :> 2))), {b4756 \in UNION {Nat, {}} : ([a |-> 1, b |-> TRUE] = TRUE)}} : (~(({x \in 1..3 : x > 1} \cup 1..3) \subseteq DOMAIN [x \in Nat |-> x + 1]))))
+Test == PrintT((CHOOSE b4755 \in (UNION {({2147483647, 7} \cup ({2, 1, 3} \ (1 :> 2))), {b4756 \in (UNION {Nat, {}}) : ([a |-> 1, b |-> TRUE] = TRUE)}}) : (~(({x \in 1..3 : x > 1} \cup 1..3) \subseteq (DOMAIN [x \in Nat |-> x + 1])))))
 ====
 
 (*--- recorded

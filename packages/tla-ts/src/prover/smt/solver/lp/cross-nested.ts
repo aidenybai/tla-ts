@@ -110,7 +110,10 @@ export class CrossNested {
       this.exploreOfExprOnSumAndVar(slot, variable, [...front]);
       if (this.isDone || this.isLimitExceeded) return;
       slot.set(copyOfExpr);
-      front.forEach((frontSlot, index) => frontSlot.set(copyOfFront[index]));
+      for (let index = 0; index < front.length; index++) {
+        const frontSlot = front[index];
+        frontSlot.set(copyOfFront[index]);
+      }
     }
   }
 

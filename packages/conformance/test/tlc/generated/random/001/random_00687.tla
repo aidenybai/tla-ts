@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00687 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[((1..3 \ {2, 1, 3}) \cap {b1151 \in TRUE : FALSE}) EXCEPT ![(CHOOSE b1152 \in {3, 2147483647} : (~TRUE))] = ((-2147483647) - (<<5, 6>>)[0])] EXCEPT ![(LET b1153 == IF TRUE THEN 2 ELSE 2 IN (2147483647 % 2) % Head(Tail(<<3, 1, 2>>)))] = (CHOOSE b1154 \in (CHOOSE r \in [a : 1..2] : TRUE) : ((FALSE /\ TRUE) <=> (SUBSET {1} = 1..3)))])
+Test == PrintT([[((1..3 \ {2, 1, 3}) \cap {b1151 \in TRUE : FALSE}) EXCEPT ![(CHOOSE b1152 \in {3, 2147483647} : (~TRUE))] = ((-2147483647) - (<<5, 6>>)[0])] EXCEPT ![(LET b1153 == IF TRUE THEN 2 ELSE 2 IN (2147483647 % 2) % Head(Tail(<<3, 1, 2>>)))] = (CHOOSE b1154 \in (CHOOSE r \in [a : 1..2] : TRUE) : ((FALSE /\ TRUE) <=> ((SUBSET {1}) = 1..3)))])
 ====
 
 (*--- recorded

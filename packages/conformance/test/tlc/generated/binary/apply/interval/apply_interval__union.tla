@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE apply_interval__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((1..3)[UNION {{1}, {2}}])
+Test == PrintT((1..3)[(UNION {{1}, {2}})])
 ====
 
 (*--- recorded
@@ -20,5 +20,5 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module apply_interval__union failed.
     A non-function (a set of the form i..j) was applied as a function.
-    line 14, col 16 to line 14, col 39 of module apply_interval__union
+    line 14, col 16 to line 14, col 41 of module apply_interval__union
 ---*)

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00329 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b555 \in {b556 \in (([x \in 1..2 |-> x])[2] .. (CHOOSE b557 \in SUBSET {1} : TRUE)) : (Head(<<>>) < LET b558 == b556 IN -1)} |-> (((b555 :> -1))[(2 - 2147483647)] * IF (b555 \in 2..1) THEN ([a |-> 1]).a ELSE ({} \cup {2, 1, 3}))])
+Test == PrintT([b555 \in {b556 \in (([x \in 1..2 |-> x])[2] .. (CHOOSE b557 \in (SUBSET {1}) : TRUE)) : (Head(<<>>) < LET b558 == b556 IN -1)} |-> (((b555 :> -1))[(2 - 2147483647)] * IF (b555 \in 2..1) THEN ([a |-> 1]).a ELSE ({} \cup {2, 1, 3}))])
 ====
 
 (*--- recorded

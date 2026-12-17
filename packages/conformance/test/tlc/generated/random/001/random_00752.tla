@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00752 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((DOMAIN SortSeq(<<>>, LAMBDA p, q : p < q) \subseteq DOMAIN (2147483647 :> 3)) <=> (\A b1234 \in (([a |-> 1, b |-> TRUE] \ 1..3) \cup UNION {Nat, 2..1}) : ([[a |-> 1] EXCEPT !.a = @ + 0] = [[a |-> 1, b |-> TRUE] EXCEPT !.a = b1234]))))
+Test == PrintT((((DOMAIN SortSeq(<<>>, LAMBDA p, q : p < q)) \subseteq (DOMAIN (2147483647 :> 3))) <=> (\A b1234 \in (([a |-> 1, b |-> TRUE] \ 1..3) \cup (UNION {Nat, 2..1})) : ([[a |-> 1] EXCEPT !.a = @ + 0] = [[a |-> 1, b |-> TRUE] EXCEPT !.a = b1234]))))
 ====
 
 (*--- recorded

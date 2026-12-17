@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04852 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Len(SelectSeq(<<1, 2>>, LAMBDA e : e > 0)) + ((CHOOSE f \in [{0} \cup {1} -> {1, 2} \cap {2}] : TRUE))[LET b7566 == 7 IN 2..1]) \div (([[x \in 1..2 |-> x] EXCEPT ![1] = 2] @@ (CHOOSE f \in [{} -> 2..1] : TRUE)))[CASE (\E b7567 \in SUBSET {1} : TRUE) -> IF FALSE THEN 2147483647 ELSE 2 [] OTHER -> LET b7568 == 2147483647 IN 7]))
+Test == PrintT(((Len(SelectSeq(<<1, 2>>, LAMBDA e : e > 0)) + ((CHOOSE f \in [{0} \cup {1} -> {1, 2} \cap {2}] : TRUE))[LET b7566 == 7 IN 2..1]) \div (([[x \in 1..2 |-> x] EXCEPT ![1] = 2] @@ (CHOOSE f \in [{} -> 2..1] : TRUE)))[CASE (\E b7567 \in (SUBSET {1}) : TRUE) -> IF FALSE THEN 2147483647 ELSE 2 [] OTHER -> LET b7568 == 2147483647 IN 7]))
 ====
 
 (*--- recorded

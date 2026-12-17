@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cross_subset__set_filter ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \X ({x \in 1..3 : x > 1}))
+Test == PrintT(((SUBSET {1, 2})) \X ({x \in 1..3 : x > 1}))
 ====
 
 (*--- recorded

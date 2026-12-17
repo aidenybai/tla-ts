@@ -219,7 +219,6 @@ export class QiQueue {
 
   constructor(private context: Context) {
     const manager = context.manager;
-    // qi_queue::setup reads the eager threshold before the setup tunes the parameters.
     this.eagerCostThreshold = context.params.qiEagerThreshold ?? EAGER_COST_THRESHOLD;
     this.checker = new Checker(context);
     const constantCost = getConstantCost(context.params.qiCost);
@@ -229,7 +228,7 @@ export class QiQueue {
         ? undefined
         : Math.fround(getFloat(constantCost.num) / getFloat(constantCost.den));
     for (const expr of this.costExprs) manager.incRef(expr);
-    // smt.qi.new_gen is the variable cost, so the queue holds that variable twice.
+    // Z3's smt.qi.new_gen is the variable cost, so the queue holds that variable twice.
     manager.incRef(this.costExprs[0]);
     this.subst = new VarSubst(manager, true);
     this.lemmas = new RefVector(manager);
@@ -334,15 +333,15 @@ export class QiQueue {
   }
 
   finalCheckEh() {
-    let result = true;
+    let isResult = true;
     for (let index = 0; index < this.delayedEntries.length; index++) {
       const entry = this.delayedEntries[index];
       if (entry.isInstantiated || entry.cost > this.context.config.qiLazyThreshold) continue;
-      result = false;
+      isResult = false;
       this.instantiatedTrail.push(index);
       this.instantiateEntry(entry);
     }
-    return result;
+    return isResult;
   }
 
   push() {

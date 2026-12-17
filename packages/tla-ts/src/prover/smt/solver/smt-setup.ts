@@ -1,6 +1,3 @@
-// Of the parameters a setup picks, the port takes those in SmtConfig and the MBQI that setup_AUFLIA
-// and setup_AUFLIRA turn on. The port has one arithmetic solver, so it stands in for the legacy
-// ones the setups for difference logic pick.
 import {
   type AstManager,
   FAMILY_ARITH,
@@ -17,7 +14,7 @@ import {
   FAMILY_SEQ,
   FAMILY_SPECIAL_RELATIONS,
 } from "./ast";
-import { SmtDefaultError, SmtUnsupportedError } from "../../../errors";
+import { SmtDefaultError } from "../../../errors";
 import { collectStaticFeatures, isDense, type StaticFeatures } from "./static-features";
 import { Rational } from "./rational";
 
@@ -62,16 +59,74 @@ const STATIC_FEATURE_LOGICS = new Set([
 export interface SmtSetup {
   logic: string | undefined;
   isAutoConfig: boolean;
-  // opt_solver sets arith.auto_config_simplex, which keeps setup_QF_IDL off the dense solver.
   isArithAutoConfigSimplex?: boolean;
 }
 
-// setup_default, which an incremental check takes.
+export interface ContextParams {
+  isMbqi: boolean;
+  mbqiMaxIterations: number;
+  isFindingMacros?: boolean;
+  isEmatching?: boolean;
+  relevancyLevel: number;
+  caseSplitStrategy?: number;
+  phaseSelection?: number;
+  restartStrategy?: number;
+  restartFactor?: number;
+  randomSeed?: number;
+  intHammerPeriod?: number;
+  isArithPropagatingEqs?: boolean;
+  qiCost?: string;
+  qiEagerThreshold?: number;
+  qiLazyThreshold?: number;
+  qiMaxInstances?: number;
+  qiMaxEagerMultipatterns?: number;
+  isQiUpdatingGeneration?: boolean;
+  mbqiMaxCexs?: number;
+  mbqiForceTemplate?: number;
+  mbqiId?: string;
+  isModelValidating?: boolean;
+  isArrayExtensional?: boolean;
+  isArrayFakeSupport?: boolean;
+  isProofsEnabled?: boolean;
+}
+
+export interface KernelParams extends Omit<ContextParams, "isArrayFakeSupport" | "relevancyLevel"> {
+  isFindingMacros: boolean;
+  relevancyLevel?: number;
+  isCoreMinimizing?: boolean;
+  setup?: SmtSetup;
+}
+
+export const getContextParams = (params: KernelParams): ContextParams => ({
+  isMbqi: params.isMbqi,
+  mbqiMaxIterations: params.mbqiMaxIterations,
+  isFindingMacros: params.isFindingMacros,
+  isEmatching: params.isEmatching,
+  relevancyLevel: params.relevancyLevel ?? 2,
+  caseSplitStrategy: params.caseSplitStrategy,
+  phaseSelection: params.phaseSelection,
+  restartStrategy: params.restartStrategy,
+  restartFactor: params.restartFactor,
+  randomSeed: params.randomSeed,
+  intHammerPeriod: params.intHammerPeriod,
+  isArithPropagatingEqs: params.isArithPropagatingEqs,
+  qiCost: params.qiCost,
+  qiEagerThreshold: params.qiEagerThreshold,
+  qiLazyThreshold: params.qiLazyThreshold,
+  qiMaxInstances: params.qiMaxInstances,
+  qiMaxEagerMultipatterns: params.qiMaxEagerMultipatterns,
+  isQiUpdatingGeneration: params.isQiUpdatingGeneration,
+  mbqiMaxCexs: params.mbqiMaxCexs,
+  mbqiForceTemplate: params.mbqiForceTemplate,
+  mbqiId: params.mbqiId,
+  isModelValidating: params.isModelValidating,
+  isArrayExtensional: params.isArrayExtensional,
+  isProofsEnabled: params.isProofsEnabled,
+});
+
 export const isMbqiByLogic = (setup: SmtSetup) =>
   setup.isAutoConfig && (AUFLIA_LOGICS.has(setup.logic ?? "") || setup.logic === "UFLRA");
 
-// setup_auto_config, which the smt tactic takes. Without a logic it names, setup_unknown picks
-// setup_AUFLIA or setup_AUFLIRA once the formulas have a quantifier.
 export const isMbqiByFeatures = (setup: SmtSetup, hasQuantifiers: boolean) =>
   setup.isAutoConfig &&
   (AUFLIA_LOGICS.has(setup.logic ?? "") ||
@@ -87,7 +142,7 @@ export const PS_OCCURRENCE = 6;
 export const PS_THEORY = 7;
 
 export const getPhaseSelection = (phaseSelection: number) => {
-  if (phaseSelection > PS_THEORY) throw new SmtUnsupportedError("an smt.phase_selection above 7");
+  if (phaseSelection > PS_THEORY) throw new SmtDefaultError("illegal phase selection numeral");
   return phaseSelection;
 };
 
@@ -98,8 +153,13 @@ export const RS_ARITHMETIC = 4;
 
 export const getRestartStrategy = (restartStrategy: number) => {
   if (restartStrategy > RS_ARITHMETIC)
-    throw new SmtUnsupportedError("an smt.restart_strategy above 4");
+    throw new SmtDefaultError("illegal restart strategy numeral");
   return restartStrategy;
+};
+
+export const checkSmtNumerals = (parameters: ReadonlyMap<string, string>) => {
+  getPhaseSelection(Number(parameters.get("smt.phase_selection") ?? "3"));
+  getRestartStrategy(Number(parameters.get("smt.restart_strategy") ?? "1"));
 };
 
 const IA_ZERO = 0;
@@ -107,11 +167,7 @@ export const IA_RANDOM_WHEN_SEARCHING = 1;
 export const IA_RANDOM = 2;
 
 export interface SmtConfig {
-  // The families of the theories in the order the setup makes them. FAMILY_POLY makes
-  // theory_polymorphism only once there are type variables, and setup_card's pseudo-Boolean theory
-  // comes after them all.
   theories: number[];
-  // A setup that leaves it keeps the relevancy the context was made with.
   relevancyLevel: number | undefined;
   phaseSelection: number;
   restartStrategy: number;
@@ -121,10 +177,12 @@ export interface SmtConfig {
   isNnfCnf: boolean;
   isEq2Ineq: boolean;
   isFindingMacros: boolean;
+  isEmatching: boolean;
   isUsingPatternDatabase: boolean;
   isEliminatingTermIte: boolean;
   isLiftingNonGroundIte: boolean;
   isEliminatingBounds: boolean;
+  isArithReflecting: boolean;
   isArithPropagatingEqs: boolean;
   arithPropagationThreshold: number;
   isArithBoundPropagating: boolean;
@@ -137,6 +195,7 @@ export interface SmtConfig {
   mbqiId: string;
   arrayLazyIeqDelay: number | undefined;
   isArraySimple: boolean;
+  isUsingExtGates: boolean;
 }
 
 const UNKNOWN_THEORIES = [
@@ -155,7 +214,6 @@ const UNKNOWN_THEORIES = [
   FAMILY_POLY,
 ];
 
-// The smt_params defaults. A setup changes the parameters the context already has.
 export const DEFAULT_CONFIG: SmtConfig = {
   theories: [],
   relevancyLevel: undefined,
@@ -167,10 +225,12 @@ export const DEFAULT_CONFIG: SmtConfig = {
   isNnfCnf: true,
   isEq2Ineq: false,
   isFindingMacros: false,
+  isEmatching: true,
   isUsingPatternDatabase: false,
   isEliminatingTermIte: false,
   isLiftingNonGroundIte: false,
   isEliminatingBounds: false,
+  isArithReflecting: true,
   isArithPropagatingEqs: true,
   arithPropagationThreshold: Infinity,
   isArithBoundPropagating: true,
@@ -183,9 +243,9 @@ export const DEFAULT_CONFIG: SmtConfig = {
   mbqiId: "",
   arrayLazyIeqDelay: undefined,
   isArraySimple: false,
+  isUsingExtGates: false,
 };
 
-// setup_unknown(), which closes with setup_relevancy.
 const setupUnknown = (config: SmtConfig, features: StaticFeatures) => {
   config.theories.push(...UNKNOWN_THEORIES);
   if (features.hasBv && features.numQuantifiers === 0) config.relevancyLevel = 0;
@@ -215,6 +275,7 @@ const setupQfDt = (config: SmtConfig) => {
 const setupDiffLogicParams = (config: SmtConfig) => {
   config.relevancyLevel = 0;
   config.isEq2Ineq = true;
+  config.isArithReflecting = false;
   config.isArithPropagatingEqs = false;
   config.isNnfCnf = false;
 };
@@ -314,6 +375,7 @@ const setupQfIdlByFeatures = (config: SmtConfig, features: StaticFeatures, setup
 
 const setupQfUfIdl = (config: SmtConfig) => {
   config.relevancyLevel = 0;
+  config.isArithReflecting = false;
   config.isNnfCnf = false;
   config.isEq2Ineq = true;
   config.restartStrategy = RS_GEOMETRIC;
@@ -328,6 +390,7 @@ const setupQfUfIdlByFeatures = (config: SmtConfig, features: StaticFeatures) => 
       "Benchmark has real variables but it is marked as QF_UFIDL (uninterpreted functions and difference logic).",
     );
   config.relevancyLevel = 0;
+  config.isArithReflecting = false;
   config.isNnfCnf = false;
   if (features.numUninterpretedFunctions === 0) {
     config.isEq2Ineq = true;
@@ -347,6 +410,7 @@ const setupQfUfIdlByFeatures = (config: SmtConfig, features: StaticFeatures) => 
 const setupQfUfLra = (config: SmtConfig) => {
   config.theories.push(FAMILY_ARITH);
   config.relevancyLevel = 0;
+  config.isArithReflecting = false;
   config.isNnfCnf = false;
 };
 
@@ -357,6 +421,8 @@ const setupQfUfLia = (config: SmtConfig) => {
 
 const setupQfBv = (config: SmtConfig) => {
   config.relevancyLevel = 0;
+  config.isArithReflecting = false;
+  config.isUsingExtGates = true;
   config.isNnfCnf = false;
   config.theories.push(FAMILY_BV);
 };
@@ -373,6 +439,7 @@ const setupQfUfLiaByFeatures = (config: SmtConfig, features: StaticFeatures) => 
 const setupQfAufBv = (config: SmtConfig) => {
   config.isArraySimple = false;
   config.relevancyLevel = 0;
+  config.isUsingExtGates = true;
   config.isNnfCnf = false;
   config.theories.push(FAMILY_BV, FAMILY_ARRAY);
 };
@@ -455,6 +522,7 @@ const setupAufLira = (config: SmtConfig, isArraySimple = true) => {
 
 const setupLra = (config: SmtConfig) => {
   config.relevancyLevel = 0;
+  config.isArithReflecting = false;
   config.isArithPropagatingEqs = false;
   config.isEliminatingTermIte = true;
   config.theories.push(FAMILY_ARITH);
@@ -602,9 +670,6 @@ const AUTO_SETUPS = new Map<
   ["QF_FFA", setupFf],
 ]);
 
-// setup::operator(), which changes the parameters of base. A context without a setup runs as with
-// auto_config false. setup_and_check configures by the static features of the asserted formulas,
-// and any other check by the logic alone.
 export const getSmtConfig = (
   manager: AstManager,
   setup: SmtSetup | undefined,
@@ -622,7 +687,6 @@ export const getSmtConfig = (
   )
     setupUnknown(config, collectStaticFeatures(manager, formulas));
   else if (defaultSetup !== undefined) defaultSetup(config);
-  // setup_auto_config skips the static features of the logics whose setups ignore them.
   else if (logic === "QF_BV") setupQfBv(config);
   else if (logic === "QF_AUFBV" || logic === "QF_ABV" || logic === "QF_UFBV") setupQfAufBv(config);
   else

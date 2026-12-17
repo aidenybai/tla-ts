@@ -1,9 +1,11 @@
 import {
+  getArgumentName,
   getAssumeProveBody,
   getAssumeProveExpression,
   getChildren,
   getDefinitionExpressions,
   getFunctionConstruction,
+  getRecursiveDeclarations,
   isAssumeProve,
   isNewDeclaration,
   type ApplyExpression,
@@ -31,7 +33,7 @@ import {
   substitutionFrames,
   withSubstitutionFrames,
 } from "./instances";
-import { defEntryErrors, parenthesizedRanges } from "./parser";
+import { parenthesizedRanges } from "./parser";
 import { STANDARD_LEVELS } from "./standard-definitions";
 import { resolveSynonym } from "./tlc/jar-data";
 import {
@@ -48,6 +50,7 @@ import {
   LOCAL_RESOLUTION,
   nullSelections,
   operandApplications,
+  operatorParamSelections,
   operatorSelectionErrors,
   selectionErrors,
   selectionArguments,
@@ -55,12 +58,14 @@ import {
   SELECTION_NAME,
   factReferences,
   generatedArgumentCounts,
+  untracedExpressions,
   type NullSelection,
   type SelectionArguments,
   type SubexpressionRecords,
 } from "./resolve";
+import { withRangeEnd } from "./source-location";
 
-type Lookup = (name: string) => Definition | undefined;
+export type Lookup = (name: string) => Definition | undefined;
 
 interface FoundLabel {
   label: Expression & { kind: "Label" };
@@ -81,30 +86,32 @@ interface SelectingName {
   argumentRanges?: (SourceRange | undefined)[];
 }
 
-const declaredArities = new WeakMap<Definition, number>();
-
 const resolveDefinition = (
   definition: Definition,
   resolve: (expression: Expression, bound: string[]) => Expression,
+  records: SubexpressionRecords,
 ) => {
   const resolved = mapDefinition(definition, resolve);
-  const arity = declaredArities.get(definition);
-  if (arity !== undefined) declaredArities.set(resolved, arity);
+  const arity = records.declaredArities.get(definition);
+  if (arity !== undefined) records.declaredArities.set(resolved, arity);
   return resolved;
 };
 
-const setDeclaredArities = (declarations: Declaration[], definitions: Definition[]) => {
-  // The first recursive definition of each name, which a declaration of the name declares.
+const setDeclaredArities = (
+  declarations: Declaration[],
+  definitions: Definition[],
+  records: SubexpressionRecords,
+) => {
   const recursive = new Map(
     definitions
       .filter((definition) => definition.isRecursive)
       .toReversed()
       .map((definition) => [definition.name, definition]),
   );
-  declarations.forEach((declaration) => {
+  for (const declaration of declarations) {
     const definition = recursive.get(declaration.name);
-    if (definition) declaredArities.set(definition, declaration.arity);
-  });
+    if (definition) records.declaredArities.set(definition, declaration.arity);
+  }
 };
 
 const getSelectorName = (selector: Selector) => {
@@ -179,15 +186,14 @@ const createApplication = (selection: Selection, body: Expression): Expression =
   const location = selection.location;
   if (selection.params.length === 0) return body;
   if (selection.args.length === 0) {
-    if (selection.params.some((param) => param.arity > 0)) {
-      throw createError("Selected an operator with operator parameters as an argument", location);
-    }
-    return {
-      kind: "Lambda",
-      params: selection.params.map((param) => param.name),
-      body,
-      location,
-    };
+    const params = selection.params.map((param) => param.name);
+    // Deviation from SANY: Generator#selectorToNode applies an operator argument selected behind an instance or a definition's parameters to no arguments and rejects it; tla-ts selects it, after those parameters.
+    const lambda: Expression =
+      body.kind === "Lambda"
+        ? { kind: "Lambda", params: [...params, ...body.params], body: body.body, location }
+        : { kind: "Lambda", params, body, location };
+    if (selection.params.some((param) => param.arity > 0)) operatorParamSelections.add(lambda);
+    return lambda;
   }
   if (selection.args.length !== selection.params.length) {
     throw createError(
@@ -232,21 +238,27 @@ const getCalleeParams = (
 const getOperatorArgument = (operand: Expression, arity: number): Expression => {
   if (operand.kind !== "Identifier" && operand.kind !== "OperatorReference") return operand;
   const operator = operand.kind === "Identifier" ? operand.name : operand.operator;
-  const params = Array.from({ length: arity }, (_value, index) => `argument${index}`);
+  const params = Array.from({ length: arity }, (_value, index) => getArgumentName(index));
+  const args: Expression[] = params.map((name) => ({
+    kind: "Identifier",
+    name,
+    location: operand.location,
+    resolution: LOCAL_RESOLUTION,
+  }));
   const application: ApplyExpression = {
     kind: "Apply",
     operator,
-    args: params.map((name) => ({
-      kind: "Identifier",
-      name,
-      location: operand.location,
-      resolution: LOCAL_RESOLUTION,
-    })),
+    args,
     location: operand.location,
     ...(operand.kind === "Identifier" && { resolution: operand.resolution }),
   };
+  untracedExpressions.add(application);
+  for (const argument of args) untracedExpressions.add(argument);
   operandApplications.set(operand, [...(operandApplications.get(operand) ?? []), application]);
-  return { kind: "Lambda", params, body: application, operator, location: operand.location };
+  return withSubstitutionFrames(
+    { kind: "Lambda", params, body: application, operator, location: operand.location },
+    substitutionFrames.get(operand) ?? [],
+  );
 };
 
 const getDefinitionBody = (definition: Definition) => {
@@ -371,8 +383,14 @@ const selectSubexpression = (
       if (selector.kind !== "Name" && !local) return undefined;
       if (selector.kind === "Name") {
         names.push(selector.name);
-        args.push(...selector.args);
         const name = names.join("!");
+        for (const [index, argument] of selector.args.entries())
+          selectionArguments.set(argument, {
+            operator: name,
+            index: args.length + index,
+            range: reference.selectorRanges?.[selectorIndex],
+          });
+        args.push(...selector.args);
         const definition = local
           ? local.find((candidate) => getSourceName(candidate) === name)
           : (lookup(name) ??
@@ -385,7 +403,7 @@ const selectSubexpression = (
     const end =
       reference.selectorRanges?.[selectors.findLastIndex((selector) => selector.kind === "Name")];
     return report(
-      start && end && { ...start, end: end.end },
+      start && end && withRangeEnd(start, end.end),
       `Unknown operator: \`${names.join("!")}'.`,
     );
   };
@@ -397,25 +415,24 @@ const selectSubexpression = (
       return undefined;
     }
     const definition = found.definition;
-    const arity = declaredArities.get(definition) ?? getArity(definition);
+    const arity = records.declaredArities.get(definition) ?? getArity(definition);
     const isLast = selectorIndex === selectors.length - 1;
     if (found.args.length !== arity) {
       const range = reference.argumentRanges?.[selectorIndex] ?? location.range;
       const message = `The operator ${resolveSynonym(found.name)} requires ${arity - found.earlier} arguments.`;
       if (!isOperator || found.args.length !== 0) {
         generatedArguments += found.earlier;
+        applications.push({
+          operator: found.name,
+          range: reference.selectorRanges?.[selectorIndex],
+          args: found.args.slice(0, found.earlier),
+          params: getParamArities(definition),
+        });
         return report(range, message);
       }
       deferToExpression(range, message);
     }
     generatedArguments += found.args.length;
-    found.args.forEach((arg, index) =>
-      selectionArguments.set(arg, {
-        operator: found.name,
-        index,
-        range: reference.selectorRanges?.[selectorIndex],
-      }),
-    );
     // TLC evaluates the LAMBDA SANY makes of a whole body selected by !: as the body's Java override.
     const isOverride =
       !local &&
@@ -428,7 +445,7 @@ const selectSubexpression = (
     if (isLast || isOverride) return { definition, args: found.args, isOverride };
     const range = definition.location.range;
     const isUndefined =
-      declaredArities.has(definition) &&
+      records.declaredArities.has(definition) &&
       range?.module === location.range?.module &&
       isBefore(location, definition.location);
     applications.push({
@@ -470,7 +487,7 @@ const selectSubexpression = (
         return;
       }
       if (!found) return report(range, missing);
-      found.applications.forEach((application) => checkNull(application, missing, true));
+      for (const application of found.applications) checkNull(application, missing, true);
       const params = found.label.params;
       if (selector.args.length !== params.length) {
         const message = `Label \`${selector.name}' used with wrong number of arguments.`;
@@ -526,7 +543,10 @@ const selectSubexpression = (
       current = current.body;
       return;
     }
-    if (current.kind === "Lambda" && current.operator !== undefined) {
+    if (
+      current.kind === "Lambda" &&
+      (current.operator !== undefined || records.instanceOperators.has(current))
+    ) {
       report(range, "Trying to select subexpression of an operator argument.");
       return;
     }
@@ -612,7 +632,11 @@ const selectSubexpression = (
       report(range, "Selecting subexpression of an EXCEPT not yet implemented.");
       return;
     }
-    const operands = binder ? binder.sets : getOperands(current);
+    const instanceArgumentCount =
+      current.kind === "Apply"
+        ? current.args.filter((argument) => records.instanceArguments.has(argument)).length
+        : 0;
+    const operands = binder ? binder.sets : getOperands(current)?.slice(instanceArgumentCount);
     if (!operands && current.kind !== "Identifier") {
       report(range, "Selecting subexpression of expression that has none.");
       return;
@@ -629,7 +653,8 @@ const selectSubexpression = (
     }
     const arity =
       current.kind === "Apply"
-        ? (getCalleeParams(current, findCallee(current.operator))?.[index]?.arity ?? 0)
+        ? (getCalleeParams(current, findCallee(current.operator))?.[instanceArgumentCount + index]
+            ?.arity ?? 0)
         : 0;
     current = arity > 0 ? getOperatorArgument(operand, arity) : operand;
   };
@@ -712,7 +737,13 @@ const selectSubexpression = (
       ? (substitutionFrames.get(definition.body) ?? [])
       : [],
   );
-  const framed = withSubstitutionFrames(current.kind === "Lambda" ? current.body : current, frames);
+  const framed =
+    current.kind === "Lambda"
+      ? withSubstitutionFrames(current.body, [
+          ...frames,
+          ...(substitutionFrames.get(current) ?? []),
+        ])
+      : withSubstitutionFrames(current, frames);
   if (substitutionFrames.has(framed)) {
     records.selectedDefinitions.set(framed, {
       definition: entered[0],
@@ -749,14 +780,22 @@ const getQualifiedSelectors = (
   args: Expression[],
   counts: number[] | undefined,
   lookup: Lookup,
+  getStandardDefinition: Lookup,
 ) => {
   if (!name.includes("!")) return undefined;
   const parts = name.split("!");
   const prefixCount =
-    parts.findIndex((_part, index) => lookup(parts.slice(0, index + 1).join("!"))) + 1;
+    parts.findIndex((_part, index) => {
+      const prefix = parts.slice(0, index + 1).join("!");
+      return (
+        lookup(prefix) ?? (index < parts.length - 1 ? getStandardDefinition(prefix) : undefined)
+      );
+    }) + 1;
   if (prefixCount === 0 || prefixCount === parts.length) return undefined;
   return getNameSelectors(name, args, counts);
 };
+
+const NO_DEFINITIONS: ReadonlySet<Definition> = new Set();
 
 const containsReference = (expression: Expression): boolean =>
   expression.kind === "Subexpression" ||
@@ -808,15 +847,15 @@ const resolveSubexpressions = (
 ): Expression => {
   if (!containsReference(expression)) return expression;
   if (expression.kind === "Let") {
-    if (expression.recursive) setDeclaredArities(expression.recursive, expression.definitions);
+    if (expression.recursive)
+      setDeclaredArities(expression.recursive, expression.definitions, records);
     const scope = createLocalScope(lookup, isBound);
-    [
-      ...expression.definitions.filter((definition) => !isInstantiated(definition)),
+    for (const definition of [
+      ...expression.definitions.filter((innerDefinition) => !isInstantiated(innerDefinition)),
       ...(expression.instances ?? []),
-    ]
-      .toSorted((left, right) => compareLocations(left.location, right.location))
-      .forEach(scope.bind);
-    expression.definitions.filter(isInstantiated).forEach(scope.bind);
+    ].toSorted((left, right) => compareLocations(left.location, right.location)))
+      scope.bind(definition);
+    for (const definition of expression.definitions.filter(isInstantiated)) scope.bind(definition);
     const resolved = new Map<Definition, Definition>();
     const local: Lookup = (name) => {
       const definition = scope.lookup(name);
@@ -824,15 +863,18 @@ const resolveSubexpressions = (
     };
     const isLocalGoal = (name: string) => !scope.isDefined(name) && isGoal(name);
     const definitions = expression.definitions.map((definition) => {
-      const result = resolveDefinition(definition, (child, bound) =>
-        resolveSubexpressions(
-          child,
-          local,
-          getStandardDefinition,
-          records,
-          isLocalGoal,
-          addBound(scope.isBound, bound),
-        ),
+      const result = resolveDefinition(
+        definition,
+        (child, bound) =>
+          resolveSubexpressions(
+            child,
+            local,
+            getStandardDefinition,
+            records,
+            isLocalGoal,
+            addBound(scope.isBound, bound),
+          ),
+        records,
       );
       resolved.set(definition, result);
       return result;
@@ -866,9 +908,9 @@ const resolveSubexpressions = (
       : mapped;
   }
   const resolveArguments = (args: Expression[], params: OperatorParam[] | undefined) =>
-    args.map((arg, index) =>
+    args.map((argument, index) =>
       resolveSubexpressions(
-        arg,
+        argument,
         lookup,
         getStandardDefinition,
         records,
@@ -932,9 +974,15 @@ const resolveSubexpressions = (
     mapped.kind === "Subexpression"
       ? mapped.selectors
       : mapped.kind === "Identifier"
-        ? getQualifiedSelectors(mapped.name, [], undefined, lookup)
+        ? getQualifiedSelectors(mapped.name, [], undefined, lookup, getStandardDefinition)
         : mapped.kind === "Apply"
-          ? getQualifiedSelectors(mapped.operator, mapped.args, mapped.argumentCounts, lookup)
+          ? getQualifiedSelectors(
+              mapped.operator,
+              mapped.args,
+              mapped.argumentCounts,
+              lookup,
+              getStandardDefinition,
+            )
           : undefined;
   const first = selectors?.[0];
   const setGeneratedArguments = (count: number) => {
@@ -1019,12 +1067,12 @@ const resolveInstance = (
 
 export const resolveInstanceSubexpressions = (
   instance: Instance,
-  module: Module,
+  lookup: Lookup,
   records: SubexpressionRecords,
 ): Instance =>
   resolveInstance(
     instance,
-    (name) => module.definitions.find((definition) => definition.name === name),
+    lookup,
     () => undefined,
     records,
     () => false,
@@ -1033,7 +1081,7 @@ export const resolveInstanceSubexpressions = (
 
 export const createModuleSubexpressions = (
   module: Module,
-  expand: ((expression: Expression) => Expression) | undefined,
+  expand: ((expression: Expression, lookup: Lookup) => Expression) | undefined,
   getAvailable: Lookup,
   getStandardDefinition: Lookup,
   records: SubexpressionRecords,
@@ -1073,17 +1121,10 @@ export const createModuleSubexpressions = (
     ];
   });
   const own = new Set([...module.definitions, ...clauses]);
-  setDeclaredArities(
-    module.units.flatMap((unit) => (unit.kind === "Recursive" ? unit.declarations : [])),
-    module.definitions,
-  );
-  const recursive = new Map(
-    module.units.flatMap((unit): [string, SourceLocation][] =>
-      unit.kind === "Recursive"
-        ? unit.declarations.map((declaration) => [declaration.name, declaration.location])
-        : [],
-    ),
-  );
+  const declarations = getRecursiveDeclarations(module);
+  setDeclaredArities(declarations, module.definitions, records);
+  const recursive = new Map<string, SourceLocation>();
+  for (const declaration of declarations) recursive.set(declaration.name, declaration.location);
   const isDeclaredBefore = (definition: Definition, location: SourceLocation) => {
     const declared = recursive.get(definition.name);
     return (
@@ -1101,7 +1142,8 @@ export const createModuleSubexpressions = (
       }
       return resolvedDefinitions.get(definition) ?? definition;
     };
-  const getExpanded = (expression: Expression) => (expand ? expand(expression) : expression);
+  const getExpanded = (expression: Expression, lookup: Lookup) =>
+    expand ? expand(expression, lookup) : expression;
   const ordered = [
     ...module.definitions.map((definition) => ({ definition, isClause: false })),
     ...clauses.map((definition) => ({ definition, isClause: true })),
@@ -1150,7 +1192,7 @@ export const createModuleSubexpressions = (
     const resolveDefs = (defs: Fact[]) =>
       defs.map((def) => {
         if (def.kind === "ModuleFact") return def;
-        const resolved = resolveSubexpressions(
+        return resolveSubexpressions(
           def,
           lookup,
           getStandardDefinition,
@@ -1159,9 +1201,6 @@ export const createModuleSubexpressions = (
           isBound,
           true,
         );
-        const errors = defEntryErrors.get(def);
-        if (errors) defEntryErrors.set(resolved, errors);
-        return resolved;
       });
     const resolveBounds = (bounds: Bound[]) =>
       bounds.map((bound) => ({ ...bound, set: resolveInProof(bound.set) }));
@@ -1211,7 +1250,7 @@ export const createModuleSubexpressions = (
                       local.isProofGoal,
                       local.isBound,
                     )
-                  : resolveDefinition(definition, local.resolveBound);
+                  : resolveDefinition(definition, local.resolveBound, records);
               scope.bind(resolved);
               return resolved;
             }),
@@ -1274,7 +1313,7 @@ export const createModuleSubexpressions = (
           const resolved = { ...step, body, proof: proofResolver.resolveProof(step.proof) };
           if (resolved.body.kind === "Define") {
             const scope = createLocalScope(resolver.lookup, resolver.isBound);
-            resolved.body.definitions.forEach(scope.bind);
+            for (const definition of resolved.body.definitions) scope.bind(definition);
             resolver = createProofResolver(scope.lookup, scope.isBound);
           }
           const names =
@@ -1311,20 +1350,28 @@ export const createModuleSubexpressions = (
   const isMapped = (expression: Expression) =>
     containsReference(expression) || (expand !== undefined && hasLetInstance(expression));
   let resolvedCount = 0;
-  const resolveDefinitionsBefore = (location: SourceLocation | undefined) => {
+  const resolveDefinitionsBefore = (
+    location: SourceLocation | undefined,
+    plain: ReadonlySet<Definition> = NO_DEFINITIONS,
+  ) => {
     for (; resolvedCount < ordered.length; resolvedCount++) {
       const entry = ordered[resolvedCount];
       const definition = entry.definition;
       if (location && !isBefore(definition.location, location)) return;
-      if (!getDefinitionExpressions(definition).some(isMapped)) continue;
+      if (plain.has(definition) || !getDefinitionExpressions(definition).some(isMapped)) continue;
       resolvedDefinitions.set(
         definition,
-        resolveDefinition(definition, (expression, bound) =>
-          resolve(
-            entry.isClause ? expression : getExpanded(expression),
-            definition.location,
-            bound,
-          ),
+        resolveDefinition(
+          definition,
+          (expression, bound) =>
+            resolve(
+              entry.isClause
+                ? expression
+                : getExpanded(expression, getVisibleLookup(definitionLookup, definition.location)),
+              definition.location,
+              bound,
+            ),
+          records,
         ),
       );
     }
@@ -1343,9 +1390,8 @@ export const createModuleSubexpressions = (
           : undefined;
       };
     },
-    resolve: (): Module => {
-      resolveDefinitionsBefore(undefined);
-      // A module with nothing to resolve stays itself, so that a check links a prepared module as it is.
+    resolve: (plain: ReadonlySet<Definition>): Module => {
+      resolveDefinitionsBefore(undefined, plain);
       if (
         resolvedDefinitions.size === 0 &&
         module.theorems.length === 0 &&
@@ -1367,7 +1413,14 @@ export const createModuleSubexpressions = (
             isMapped(assumption.expression)
               ? {
                   ...assumption,
-                  expression: resolve(getExpanded(assumption.expression), assumption.location, []),
+                  expression: resolve(
+                    getExpanded(
+                      assumption.expression,
+                      getVisibleLookup(definitionLookup, assumption.location),
+                    ),
+                    assumption.location,
+                    [],
+                  ),
                 }
               : assumption,
           ];
@@ -1385,7 +1438,9 @@ export const createModuleSubexpressions = (
                 getSharedBody(statement) ??
                 (statement.kind === "AssumeProve"
                   ? resolver.resolveStatement(statement)
-                  : resolver.resolveStatement(getExpanded(statement))),
+                  : resolver.resolveStatement(
+                      getExpanded(statement, getVisibleLookup(proofLookup, theorem.location)),
+                    )),
               proof:
                 theorem.proof &&
                 createModuleProofResolver(

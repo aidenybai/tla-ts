@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_set_map__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append({x + 1 : x \in 1..2}, SUBSET {1, 2}))
+Test == PrintT(Append({x + 1 : x \in 1..2}, (SUBSET {1, 2})))
 ====
 
 (*--- recorded

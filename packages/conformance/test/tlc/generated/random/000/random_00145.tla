@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00145 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({Head(SortSeq(SelectSeq(<<>>, LAMBDA e : e > 0), LAMBDA p, q : p < q)), ((Head(<<1, 2>>) * Len(<<>>)) % Cardinality(UNION {1..3, 1..3}))})
+Test == PrintT({Head(SortSeq(SelectSeq(<<>>, LAMBDA e : e > 0), LAMBDA p, q : p < q)), ((Head(<<1, 2>>) * Len(<<>>)) % Cardinality((UNION {1..3, 1..3})))})
 ====
 
 (*--- recorded

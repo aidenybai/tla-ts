@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06410 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((~(UNION {{}, SUBSET {1}} = {0, 3})) /\ (((1).a = (-3)) /\ [a |-> (-1 % TRUE), b |-> (TRUE <=> FALSE)])))
+Test == PrintT(((~((UNION {{}, (SUBSET {1})}) = {0, 3})) /\ (((1).a = (-3)) /\ [a |-> (-1 % TRUE), b |-> (TRUE <=> FALSE)])))
 ====
 
 (*--- recorded

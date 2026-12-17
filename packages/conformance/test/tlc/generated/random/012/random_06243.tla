@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06243 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(Append((\E b9614 \in (CHOOSE r \in [a : 2..1] : TRUE) : (<<1, 2>> = (1 :> 2))), Head((<<1, 2>> \o <<3, 1, 2>>))), ((CHOOSE f \in [2..1 -> {}] : TRUE))[IF (SUBSET {1} = {1}) THEN (7 + 1) ELSE Len(<<3, 1, 2>>)]))
+Test == PrintT(Append(Append((\E b9614 \in (CHOOSE r \in [a : 2..1] : TRUE) : (<<1, 2>> = (1 :> 2))), Head((<<1, 2>> \o <<3, 1, 2>>))), ((CHOOSE f \in [2..1 -> {}] : TRUE))[IF ((SUBSET {1}) = {1}) THEN (7 + 1) ELSE Len(<<3, 1, 2>>)]))
 ====
 
 (*--- recorded

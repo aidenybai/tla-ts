@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08530 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({Head(<<b13217, 7>>) : b13217 \in ({b13218 \in {1} : TRUE} \cap UNION {{1, 2}, {}})} \subseteq ((Head(<<>>) .. (-1 * 1)) \ ((7 % 7) .. ([a |-> 1]).a))))
+Test == PrintT(({Head(<<b13217, 7>>) : b13217 \in ({b13218 \in {1} : TRUE} \cap (UNION {{1, 2}, {}}))} \subseteq ((Head(<<>>) .. (-1 * 1)) \ ((7 % 7) .. ([a |-> 1]).a))))
 ====
 
 (*--- recorded

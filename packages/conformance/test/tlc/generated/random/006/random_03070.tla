@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03070 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b4868 \in {b4869 \in ((2 - -1) .. (--1)) : ((b4869 - b4869) = LET b4870 == 1 IN 3)} : ({b4871 \in ({2, 1, 3} \cup 2..1) : (<<1>> = [x \in 1..2 |-> x])} = UNION {({1, 2} \cup {1}), (SUBSET {1} \ {1})})))
+Test == PrintT((CHOOSE b4868 \in {b4869 \in ((2 - -1) .. (--1)) : ((b4869 - b4869) = LET b4870 == 1 IN 3)} : ({b4871 \in ({2, 1, 3} \cup 2..1) : (<<1>> = [x \in 1..2 |-> x])} = (UNION {({1, 2} \cup {1}), ((SUBSET {1}) \ {1})}))))
 ====
 
 (*--- recorded

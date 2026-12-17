@@ -5,6 +5,7 @@ import type { DatalogContext } from "./dl-context";
 import { MkInterpTailSimplifier } from "./dl-mk-interp-tail-simplifier";
 import { RuleSet } from "./dl-rule-set";
 import type { RuleTransformerPlugin } from "./dl-rule-transformer";
+import { getPresent } from "../../../../get-present";
 
 class ExpandMkbv extends RewriterTpl {
   source: RuleSet | undefined;
@@ -20,8 +21,8 @@ class ExpandMkbv extends RewriterTpl {
 
   reduceApp(decl: number, args: number[], _sort: number): number | Rewrite {
     const manager = this.manager;
-    const source = this.source as RuleSet;
-    const target = this.target as RuleSet;
+    const source = getPresent(this.source);
+    const target = getPresent(this.target);
     if (args.length === 0) {
       if (source.isOutputPredicate(decl)) target.setOutputPredicate(decl);
       return -1;

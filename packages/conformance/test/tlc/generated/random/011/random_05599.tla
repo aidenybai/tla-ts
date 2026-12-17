@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05599 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((({1, 2} \cup {1, 2}) \ (SUBSET {1} \cap {1, 2})) \subseteq ((SUBSET {1} \cap 2..1) \cap (<<1, 2>> \cup {2, 1, 3}))) \/ ((\A b8667 \in ({1, 2} \cup Nat) : (\E b8668 \in {} : FALSE)) \/ (~(CHOOSE r \in [a : {2, 1, 3}] : TRUE)))))
+Test == PrintT((((({1, 2} \cup {1, 2}) \ ((SUBSET {1}) \cap {1, 2})) \subseteq (((SUBSET {1}) \cap 2..1) \cap (<<1, 2>> \cup {2, 1, 3}))) \/ ((\A b8667 \in ({1, 2} \cup Nat) : (\E b8668 \in {} : FALSE)) \/ (~(CHOOSE r \in [a : {2, 1, 3}] : TRUE)))))
 ====
 
 (*--- recorded

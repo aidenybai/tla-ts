@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03839 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(Cardinality((b6050 .. b6050)) - (-(CHOOSE b6051 \in Nat : FALSE))) : b6050 \in ((LET b6052 == -1 IN b6052 - (<<1, 2>> \div 1)) .. Cardinality((SUBSET {1} \cup SUBSET {1})))})
+Test == PrintT({(Cardinality((b6050 .. b6050)) - (-(CHOOSE b6051 \in Nat : FALSE))) : b6050 \in ((LET b6052 == -1 IN b6052 - (<<1, 2>> \div 1)) .. Cardinality(((SUBSET {1}) \cup (SUBSET {1}))))})
 ====
 
 (*--- recorded

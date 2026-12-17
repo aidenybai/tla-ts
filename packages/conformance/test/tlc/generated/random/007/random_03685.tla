@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03685 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((--1) + Cardinality(SUBSET {1})) * IF (0 = 3) THEN (0 * 3) ELSE ((1 :> 2))[3]) % (((3 * 7) + ([a |-> 1]).a) - Head(Append(<<1>>, 2147483647)))))
+Test == PrintT(((((--1) + Cardinality((SUBSET {1}))) * IF (0 = 3) THEN (0 * 3) ELSE ((1 :> 2))[3]) % (((3 * 7) + ([a |-> 1]).a) - Head(Append(<<1>>, 2147483647)))))
 ====
 
 (*--- recorded

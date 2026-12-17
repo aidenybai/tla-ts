@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03363 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(((2147483647 - 1) :> (1 % 3)) @@ [b5340 \in UNION {Nat, Nat} |-> [a |-> 7, b |-> FALSE]]) EXCEPT ![Head(Tail(SortSeq(<<1>>, LAMBDA p, q : p < q)))] = (UNION {{7 : b5341 \in {1, 2}}, (<<3, 1, 2>> .. 2)} \cap (DOMAIN <<5, 6>> \ ({2, 1, 3} \ {x \in 1..3 : x > 1})))])
+Test == PrintT([(((2147483647 - 1) :> (1 % 3)) @@ [b5340 \in (UNION {Nat, Nat}) |-> [a |-> 7, b |-> FALSE]]) EXCEPT ![Head(Tail(SortSeq(<<1>>, LAMBDA p, q : p < q)))] = ((UNION {{7 : b5341 \in {1, 2}}, (<<3, 1, 2>> .. 2)}) \cap ((DOMAIN <<5, 6>>) \ ({2, 1, 3} \ {x \in 1..3 : x > 1})))])
 ====
 
 (*--- recorded

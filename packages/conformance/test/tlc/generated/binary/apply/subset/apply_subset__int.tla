@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE apply_subset__int ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2})[Int])
+Test == PrintT(((SUBSET {1, 2}))[Int])
 ====
 
 (*--- recorded
@@ -20,5 +20,5 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module apply_subset__int failed.
     A non-function (a set of the form SUBSET S) was applied as a function.
-    line 14, col 16 to line 14, col 35 of module apply_subset__int
+    line 14, col 16 to line 14, col 37 of module apply_subset__int
 ---*)

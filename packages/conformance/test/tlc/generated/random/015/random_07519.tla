@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07519 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[b11586 \in (((1 :> 2) \/ TRUE) .. ([a |-> 1]).a) |-> (CHOOSE b11587 \in UNION {SUBSET {1}, {1, 2}} : (<<>> = <<5, 6>>))] EXCEPT ![((CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE)).a] = ((Cardinality(FALSE) * Cardinality(1..3)) - (Cardinality([x \in 1..2 |-> x]) % Len(<<1, 2>>)))])
+Test == PrintT([[b11586 \in (((1 :> 2) \/ TRUE) .. ([a |-> 1]).a) |-> (CHOOSE b11587 \in (UNION {(SUBSET {1}), {1, 2}}) : (<<>> = <<5, 6>>))] EXCEPT ![((CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE)).a] = ((Cardinality(FALSE) * Cardinality(1..3)) - (Cardinality([x \in 1..2 |-> x]) % Len(<<1, 2>>)))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04238 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((({1, 2} \cap Nat) \cup ({1} \cap <<5, 6>>)) \ {b6664 \in UNION {2..1, 1..3} : (TRUE <=> FALSE)}) \cup {((-1 - 0) - (7 - -1)) : b6665 \in UNION {{0 : b6666 \in {2, 1, 3}}, (2..1 \cap 2..1)}}))
+Test == PrintT((((({1, 2} \cap Nat) \cup ({1} \cap <<5, 6>>)) \ {b6664 \in (UNION {2..1, 1..3}) : (TRUE <=> FALSE)}) \cup {((-1 - 0) - (7 - -1)) : b6665 \in (UNION {{0 : b6666 \in {2, 1, 3}}, (2..1 \cap 2..1)})}))
 ====
 
 (*--- recorded

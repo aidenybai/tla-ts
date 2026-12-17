@@ -3,9 +3,10 @@ import type { Goal } from "./goal";
 import { ObjMap } from "./hashtable";
 import { L_FALSE } from "./lbool";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { SmtKernel } from "./smt-kernel";
-import type { KernelParams } from "./solver";
+import type { KernelParams } from "./smt-setup";
 
 const FRESH_SYMBOL = 0xbeef101;
 
@@ -16,7 +17,7 @@ interface ExprPos {
   expr: number;
 }
 
-// The first kernel reads some parameters before using_params updates them.
+// Z3's first kernel reads some parameters before using_params updates them.
 export const createCtxSolverSimplify = (
   manager: AstManager,
   frontParams: KernelParams,

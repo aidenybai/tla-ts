@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03156 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> (CHOOSE b5029 \in {b5030 \in 2..1 : FALSE} : (FALSE \/ FALSE)), b |-> ((CHOOSE b5031 \in 1..3 : FALSE) = CASE FALSE -> 0 [] OTHER -> 2)] EXCEPT !.a = @ + (-(\A b5032 \in DOMAIN [x \in 1..2 |-> x] : ({1, 2} \subseteq {1, 2})))])
+Test == PrintT([[a |-> (CHOOSE b5029 \in {b5030 \in 2..1 : FALSE} : (FALSE \/ FALSE)), b |-> ((CHOOSE b5031 \in 1..3 : FALSE) = CASE FALSE -> 0 [] OTHER -> 2)] EXCEPT !.a = @ + (-(\A b5032 \in (DOMAIN [x \in 1..2 |-> x]) : ({1, 2} \subseteq {1, 2})))])
 ====
 
 (*--- recorded

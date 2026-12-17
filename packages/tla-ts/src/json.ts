@@ -10,10 +10,11 @@ import {
   overrideWithJava,
 } from "./builtins";
 import { TlaEvaluationError, TlaFileError, TlaSetBoundError, TlaUnsupportedError } from "./errors";
-import type { Builtin, BuiltinArgument, Context } from "./evaluate";
+import type { Builtin, Context } from "./evaluate";
 import { decodeJavaUtf8, trimJava } from "./java-string";
 import { readJson, type JsonElement } from "./json-reader";
 import { isEvalException } from "./tlc/messages";
+import { createTlcRecord } from "./tlc/tlcext-operators";
 import {
   applyFunction,
   createRecord,
@@ -124,7 +125,7 @@ const writeConverted = (
   write("");
   const texts: string[] = [];
   try {
-    elements.forEach((element) => texts.push(toText(element)));
+    for (const element of elements) texts.push(toText(element));
   } catch (error) {
     write(texts.join(""));
     throw error instanceof TlaEvaluationError ? toConversionError(error) : error;
@@ -152,7 +153,8 @@ const fromJson = (element: JsonElement): Value => {
   if (typeof element === "string") return rankString(element);
   if (Array.isArray(element)) return createTuple(element.map(fromJson));
   if (element instanceof Map) {
-    return createRecord(
+    // TLC's Json#getRecordValue builds an unnormalized RecordValue, which prints its fields in the order the JSON object lists them.
+    return createTlcRecord(
       [...element].map((member): [string, Value] => [rankString(member[0]), fromJson(member[1])]),
     );
   }
@@ -203,22 +205,23 @@ const getJavaExceptionClass = (error: TlaEvaluationError) => {
     : "util.Assert$TLCRuntimeException";
 };
 
+export const getNioException = (error: TlaFileError) =>
+  error.code === "ENOENT"
+    ? `java.nio.file.NoSuchFileException: ${error.path}`
+    : error.code === "EACCES"
+      ? `java.nio.file.AccessDeniedException: ${error.path}`
+      : `java.nio.file.FileSystemException: ${error.path}: ${error.reason}`;
+
 const openLikeNio = <Result>(open: () => Result) => {
   try {
     return open();
   } catch (error) {
     if (!(error instanceof TlaFileError)) throw error;
-    throw new TlaEvaluationError(
-      error.code === "ENOENT"
-        ? `java.nio.file.NoSuchFileException: ${error.path}`
-        : error.code === "EACCES"
-          ? `java.nio.file.AccessDeniedException: ${error.path}`
-          : `java.nio.file.FileSystemException: ${error.path}: ${error.reason}`,
-    );
+    throw new TlaEvaluationError(getNioException(error));
   }
 };
 
-// Files.newBufferedWriter writes the text over the start of a file that it neither truncates nor appends to.
+// TLC writes over the start of a file that it neither truncates nor appends to.
 const serializeWithOptions = (
   files: FileSystem,
   path: string,
@@ -268,7 +271,7 @@ const serializeWithOptions = (
   );
 };
 
-const makeParentDirectory = (files: FileSystem, path: string) => {
+export const makeParentDirectory = (files: FileSystem, path: string) => {
   const separator = path.lastIndexOf("/");
   if (separator !== -1) files.makeDirectory?.(path.slice(0, Math.max(separator, 1)));
 };
@@ -345,7 +348,7 @@ export const createJsonOperators = (files: FileSystem): Builtin[] => [
 
 export const createIoUtilsOperators = (
   files: FileSystem,
-  evaluateReplaced: (name: string, args: BuiltinArgument[], context: Context | undefined) => Value,
+  evaluateReplaced: (name: string, args: Value[], context: Context | undefined) => Value,
 ): Builtin[] => [
   overrideWithJava(
     {

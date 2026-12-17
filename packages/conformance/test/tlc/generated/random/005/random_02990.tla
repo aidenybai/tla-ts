@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02990 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(SortSeq(SubSeq(([a |-> 1] = <<5, 6>>), IF FALSE THEN 3 ELSE 1, (7 \div -1)), LAMBDA p, q : p < q), CASE (({x \in 1..3 : x > 1} = {2, 1, 3}) \/ (\A b4749 \in {} : TRUE)) -> ((0 - <<3, 1, 2>>))[(<<5, 6>>)[2]] [] OTHER -> (CASE FALSE -> 3 [] OTHER -> 1 + Cardinality(SUBSET {1})), Cardinality({(-0) : b4750 \in (Nat \cup {})})))
+Test == PrintT(SubSeq(SortSeq(SubSeq(([a |-> 1] = <<5, 6>>), IF FALSE THEN 3 ELSE 1, (7 \div -1)), LAMBDA p, q : p < q), CASE (({x \in 1..3 : x > 1} = {2, 1, 3}) \/ (\A b4749 \in {} : TRUE)) -> ((0 - <<3, 1, 2>>))[(<<5, 6>>)[2]] [] OTHER -> (CASE FALSE -> 3 [] OTHER -> 1 + Cardinality((SUBSET {1}))), Cardinality({(-0) : b4750 \in (Nat \cup {})})))
 ====
 
 (*--- recorded

@@ -85,9 +85,7 @@ const getFeatures = (feature: string, testName: string) =>
 const skipped: string[] = [];
 
 const getOutcomeForExit = (exit: number) =>
-  (Object.keys(OUTCOME_EXITS) as Outcome[]).find((outcome) =>
-    OUTCOME_EXITS[outcome].includes(exit),
-  );
+  Object.entries(OUTCOME_EXITS).find((entry) => entry[1].includes(exit))?.[0];
 
 const getConstructorArguments = (java: string) => {
   const start = java.search(/\bsuper\s*\(/);
@@ -132,7 +130,7 @@ const getDependencies = (directory: string, moduleName: string, seen = new Set<s
     ...text.matchAll(/\bEXTENDS\s+([\w\s,]+?)(?=\n\s*\n|\n\s*[A-Z(\\-]|$)/g),
   ].flatMap((match) => match[1].split(",").map((name) => name.trim()));
   const instantiated = [...text.matchAll(/\bINSTANCE\s+(\w+)/g)].map((match) => match[1]);
-  [...extended, ...instantiated].forEach((name) => getDependencies(directory, name, seen));
+  for (const name of [...extended, ...instantiated]) getDependencies(directory, name, seen);
   return seen;
 };
 
@@ -321,14 +319,14 @@ const writeModule = (path: string, pending: PendingTest, metadata: TestMetadata)
 
 const writePending = (pending: PendingTest) => {
   mkdirSync(pending.directory, { recursive: true });
-  pending.fixtures.forEach((fixture) => {
+  for (const fixture of pending.fixtures) {
     const target = join(pending.directory, fixture.as);
     if (fixture.from.endsWith(".tla")) {
       writeFileSync(target, readFileSync(fixture.from));
-      return;
+      continue;
     }
     cpSync(fixture.from, target);
-  });
+  }
   const path = join(pending.directory, `${pending.moduleName}.tla`);
   writeModule(path, pending, pending.metadata);
   return path;
@@ -343,7 +341,9 @@ const pendingTests = [
     .flatMap((path) => portModelTest(path) ?? []),
 ];
 
-const corrections = new Map(findTests([importDirectory]).map((test) => [test.path, test]));
+const corrections = new Map(
+  findTests([relative(dirname(SUITE_DIRECTORY), importDirectory)]).map((test) => [test.path, test]),
+);
 rmSync(importDirectory, { recursive: true, force: true });
 
 const host = getHost("tlc");
@@ -376,5 +376,5 @@ await runPool(pendingTests, WORKERS, async (pending) => {
   if (keptCount % 100 === 0) console.log(`${keptCount}/${pendingTests.length}`);
 });
 
-skipped.sort().forEach((line) => console.log(`SKIPPED ${line}`));
+for (const line of skipped.sort()) console.log(`SKIPPED ${line}`);
 console.log(`Ported ${keptCount} tests and skipped ${skipped.length}`);

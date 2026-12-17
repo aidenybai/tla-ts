@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04070 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((DOMAIN [b6406 \in {2, 1, 3} |-> b6406] \ ((Nat \ {x \in 1..3 : x > 1}) \cap SelectSeq(<<1, 2>>, LAMBDA e : e > 0))) \cap ((({1} \cup {1}) \ {2 : b6407 \in 2..1}) \cap UNION {(1 .. -1), UNION {{1}, {x \in 1..3 : x > 1}}})))
+Test == PrintT((((DOMAIN [b6406 \in {2, 1, 3} |-> b6406]) \ ((Nat \ {x \in 1..3 : x > 1}) \cap SelectSeq(<<1, 2>>, LAMBDA e : e > 0))) \cap ((({1} \cup {1}) \ {2 : b6407 \in 2..1}) \cap (UNION {(1 .. -1), (UNION {{1}, {x \in 1..3 : x > 1}})}))))
 ====
 
 (*--- recorded

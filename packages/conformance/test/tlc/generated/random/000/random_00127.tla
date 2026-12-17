@@ -11,26 +11,15 @@ outcome: any
 ---*)
 ---- MODULE random_00127 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq([SortSeq(<<2, 0>>, LAMBDA p, q : p < q) EXCEPT ![1] = (DOMAIN [x \in 1..2 |-> x] * (CHOOSE b198 \in {1} : FALSE))], ([a |-> ([a |-> 1, b |-> TRUE]).a, b |-> [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 0]]).a, (-Head((<<1>> \o <<3, 1, 2>>)))))
+Test == PrintT(SubSeq([SortSeq(<<2, 0>>, LAMBDA p, q : p < q) EXCEPT ![1] = ((DOMAIN [x \in 1..2 |-> x]) * (CHOOSE b198 \in {1} : FALSE))], ([a |-> ([a |-> 1, b |-> TRUE]).a, b |-> [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 0]]).a, (-Head((<<1>> \o <<3, 1, 2>>)))))
 ====
 
 (*--- recorded
 all:
-  exit: 150
+  exit: 10
   transcript: |-
-    | ***Parse Error***
-    |   Precedence conflict between ops DOMAIN in block line 14, col 78 to line 14, col 83 of module random_00127 and *.
-    | Residual stack trace follows:
-    | ExtendableExpr starting at line 14, column 85.
-    | Expression starting at line 14, column 78.
-    | ExtendableExpr starting at line 14, column 77.
-    | Expression starting at line 14, column 77.
-    | Except Spec starting at line 14, column 70.
-    | Fatal errors while parsing TLA+ spec in file random_00127
-    | In module random_00127
-    | Could not parse module random_00127 from file random_00127.tla
-    | *** Errors: 1
-    | In module random_00127
-    | Could not parse module random_00127 from file random_00127.tla
-    3002:1 Parsing or semantic analysis failed.
+    2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_00127 failed.
+    Attempted to compute the value of an expression of form
+    CHOOSE x \in S: P, but no element of S satisfied P.
+    line 14, col 109 to line 14, col 135 of module random_00127
 ---*)

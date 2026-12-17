@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05764 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Len(<<(CHOOSE b8878 \in UNION {{1, 2}, <<3, 1, 2>>} : (TRUE => TRUE)), (IF TRUE THEN 0 ELSE 2147483647 * (3 + 3))>>))
+Test == PrintT(Len(<<(CHOOSE b8878 \in (UNION {{1, 2}, <<3, 1, 2>>}) : (TRUE => TRUE)), (IF TRUE THEN 0 ELSE 2147483647 * (3 + 3))>>))
 ====
 
 (*--- recorded

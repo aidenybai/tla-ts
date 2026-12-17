@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02330 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 1] = (CHOOSE r \in [a : {1, 2}] : TRUE)) \/ ((-0) = [[a |-> 1, b |-> TRUE] EXCEPT !.a = 0])) \/ ([a |-> (2147483647 \div -1), b |-> (-1 \in SUBSET {1})] = (CHOOSE r \in [a : 1..2] : TRUE))))
+Test == PrintT(((([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 1] = (CHOOSE r \in [a : {1, 2}] : TRUE)) \/ ((-0) = [[a |-> 1, b |-> TRUE] EXCEPT !.a = 0])) \/ ([a |-> (2147483647 \div -1), b |-> (-1 \in (SUBSET {1}))] = (CHOOSE r \in [a : 1..2] : TRUE))))
 ====
 
 (*--- recorded

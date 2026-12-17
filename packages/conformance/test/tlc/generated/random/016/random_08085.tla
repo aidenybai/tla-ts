@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08085 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((({2147483647 : b12493 \in {}} \subseteq UNION {{1}, 1..3}) /\ ((1..3 \cup [a |-> 1, b |-> TRUE]) \subseteq {1 : b12494 \in 1..3})) <=> (([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 7]).a = Cardinality(({} \ 2..1)))))
+Test == PrintT(((({2147483647 : b12493 \in {}} \subseteq (UNION {{1}, 1..3})) /\ ((1..3 \cup [a |-> 1, b |-> TRUE]) \subseteq {1 : b12494 \in 1..3})) <=> (([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 7]).a = Cardinality(({} \ 2..1)))))
 ====
 
 (*--- recorded

@@ -1,7 +1,6 @@
 import type { AstManager } from "./ast";
 import type { Definition, Goal } from "./goal";
 
-// The formula read last stays referenced, as m_dep, until the next read or the end of the tactic.
 export class DependentExprState {
   private held = -1;
   qhead = 0;
@@ -19,7 +18,6 @@ export class DependentExprState {
     return form;
   }
 
-  // Each step counts a step of the resource limit.
   forEachIndex(visit: (index: number) => void) {
     const goal = this.goal;
     const end = goal.forms.size;
@@ -32,7 +30,6 @@ export class DependentExprState {
     }
   }
 
-  // A rewrite of -1 leaves the formula. The last result stays referenced until the next one.
   rewriteEach(rewrite: (form: number) => number) {
     const manager = this.manager;
     const goal = this.goal;
@@ -80,12 +77,13 @@ export const runSimplifier = (
   goal: Goal,
   isSupportingProofs: boolean,
   create: (state: DependentExprState) => Simplifier,
+  definitions: Definition[] = [],
 ) => {
   const state = new DependentExprState(goal.manager, goal);
   const simplifier = create(state);
   try {
     if (!goal.isProofsEnabled || isSupportingProofs) simplifier.reduce();
-    finishSimplifier(goal);
+    finishSimplifier(goal, definitions);
   } finally {
     simplifier.release();
     state.release();

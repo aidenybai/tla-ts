@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08656 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CASE FALSE -> 7 [] OTHER -> 0 % (2147483647 :> 2)) * CASE (TRUE => TRUE) -> Cardinality(Nat) [] OTHER -> (3 * 1)) \in (UNION {({} \ 2..1), (<<3, 1, 2>> \o <<1>>)} \cup (\E b13393 \in ({} \ 2..1) : (FALSE \/ TRUE)))))
+Test == PrintT((((CASE FALSE -> 7 [] OTHER -> 0 % (2147483647 :> 2)) * CASE (TRUE => TRUE) -> Cardinality(Nat) [] OTHER -> (3 * 1)) \in ((UNION {({} \ 2..1), (<<3, 1, 2>> \o <<1>>)}) \cup (\E b13393 \in ({} \ 2..1) : (FALSE \/ TRUE)))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02229 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality({(1 - b3504) : b3504 \in (1..3 \ {})}) - Len(SubSeq(Append(<<>>, -1), (7 \in SUBSET {1}), (2147483647 \div 1)))))
+Test == PrintT((Cardinality({(1 - b3504) : b3504 \in (1..3 \ {})}) - Len(SubSeq(Append(<<>>, -1), (7 \in (SUBSET {1})), (2147483647 \div 1)))))
 ====
 
 (*--- recorded

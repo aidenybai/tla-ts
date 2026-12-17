@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02023 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CASE [a |-> 1] -> 1 [] OTHER -> -1 * [a |-> 2147483647, b |-> FALSE]) .. LET b3210 == (CHOOSE b3211 \in 1..3 : TRUE) IN Head(<<3, 1, 2>>)) \cap DOMAIN ((CHOOSE b3212 \in {} : FALSE) :> (-7))))
+Test == PrintT((((CASE [a |-> 1] -> 1 [] OTHER -> -1 * [a |-> 2147483647, b |-> FALSE]) .. LET b3210 == (CHOOSE b3211 \in 1..3 : TRUE) IN Head(<<3, 1, 2>>)) \cap (DOMAIN ((CHOOSE b3212 \in {} : FALSE) :> (-7)))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09892 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b15382 \in (((2147483647 .. 0) \cup DOMAIN [x \in 1..2 |-> x]) \ {Head(<<>>) : b15383 \in (SUBSET {1} \cup {})}) : (DOMAIN ((1 :> 2) @@ (1 :> 2)) = (CHOOSE r \in [a : {}] : TRUE))))
+Test == PrintT((CHOOSE b15382 \in (((2147483647 .. 0) \cup (DOMAIN [x \in 1..2 |-> x])) \ {Head(<<>>) : b15383 \in ((SUBSET {1}) \cup {})}) : ((DOMAIN ((1 :> 2) @@ (1 :> 2))) = (CHOOSE r \in [a : {}] : TRUE))))
 ====
 
 (*--- recorded

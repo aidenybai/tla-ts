@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE subseteq_union__nat ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \subseteq (Nat))
+Test == PrintT(((UNION {{1}, {2}})) \subseteq (Nat))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| TRUE"
+  transcript: '| TRUE'
 ---*)

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cap_seq_set__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Seq({1})) \cap (UNION {{1}, {2}}))
+Test == PrintT((Seq({1})) \cap ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

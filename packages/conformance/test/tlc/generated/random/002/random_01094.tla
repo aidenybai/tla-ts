@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01094 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((CHOOSE b1743 \in {} : TRUE) .. (<<5, 6>>)[2147483647]) \cup ((2147483647 * [x \in 1..2 |-> x]) .. (1 - 1))) = (Cardinality(DOMAIN [x \in 1..2 |-> x]) .. (CHOOSE b1744 \in UNION {{2, 1, 3}, 1..3} : (\E b1745 \in SUBSET {1} : FALSE)))))
+Test == PrintT(((((CHOOSE b1743 \in {} : TRUE) .. (<<5, 6>>)[2147483647]) \cup ((2147483647 * [x \in 1..2 |-> x]) .. (1 - 1))) = (Cardinality((DOMAIN [x \in 1..2 |-> x])) .. (CHOOSE b1744 \in (UNION {{2, 1, 3}, 1..3}) : (\E b1745 \in (SUBSET {1}) : FALSE)))))
 ====
 
 (*--- recorded

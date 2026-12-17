@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07958 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((7 :> 0) @@ ((1 :> 2) @@ (1 :> 2))) @@ (SubSeq([a |-> 1], 2, 2) @@ (CHOOSE f \in [2..1 -> 2..1] : TRUE))) @@ ([b12284 \in (SUBSET {1} \cap {1}) |-> (-b12284)] @@ (([x \in Nat |-> x + 1] @@ (1 :> 2)) @@ [[x \in 1..2 |-> x] EXCEPT ![2] = 7]))))
+Test == PrintT(((((7 :> 0) @@ ((1 :> 2) @@ (1 :> 2))) @@ (SubSeq([a |-> 1], 2, 2) @@ (CHOOSE f \in [2..1 -> 2..1] : TRUE))) @@ ([b12284 \in ((SUBSET {1}) \cap {1}) |-> (-b12284)] @@ (([x \in Nat |-> x + 1] @@ (1 :> 2)) @@ [[x \in 1..2 |-> x] EXCEPT ![2] = 7]))))
 ====
 
 (*--- recorded

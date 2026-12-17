@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06261 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b9646 \in (DOMAIN (<<5, 6>> @@ <<5, 6>>) \cup {b9647 \in (Nat \ SUBSET {1}) : (b9647 = 2)}) : (Append([<<1, 2>> EXCEPT ![1] = FALSE], IF FALSE THEN 0 ELSE 7) = ((-b9646) :> IF TRUE THEN 2147483647 ELSE 0))))
+Test == PrintT((CHOOSE b9646 \in ((DOMAIN (<<5, 6>> @@ <<5, 6>>)) \cup {b9647 \in (Nat \ (SUBSET {1})) : (b9647 = 2)}) : (Append([<<1, 2>> EXCEPT ![1] = FALSE], IF FALSE THEN 0 ELSE 7) = ((-b9646) :> IF TRUE THEN 2147483647 ELSE 0))))
 ====
 
 (*--- recorded

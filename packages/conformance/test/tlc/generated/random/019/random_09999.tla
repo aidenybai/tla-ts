@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09999 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([(Head(<<1>>) :> ([a |-> 1, b |-> TRUE]).a) EXCEPT ![([[x \in 1..2 |-> x] EXCEPT !.a = 3]).a] = ((-1 \div 2147483647) - (1 :> 7))] @@ [b15548 \in (([a |-> 1]).a .. ([a |-> 1, b |-> TRUE]).a) |-> ((2 :> <<1, 2>>))[UNION {{x \in 1..3 : x > 1}, {}}]]))
+Test == PrintT(([(Head(<<1>>) :> ([a |-> 1, b |-> TRUE]).a) EXCEPT ![([[x \in 1..2 |-> x] EXCEPT !.a = 3]).a] = ((-1 \div 2147483647) - (1 :> 7))] @@ [b15548 \in (([a |-> 1]).a .. ([a |-> 1, b |-> TRUE]).a) |-> ((2 :> <<1, 2>>))[(UNION {{x \in 1..3 : x > 1}, {}})]]))
 ====
 
 (*--- recorded

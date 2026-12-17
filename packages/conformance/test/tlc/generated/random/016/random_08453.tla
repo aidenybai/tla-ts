@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08453 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((3 * -1) \in DOMAIN <<5, 6>>) * (Cardinality([x \in Nat |-> x + 1]) - (3 - 2147483647))) \in UNION {UNION {(<<1, 2>> .. 0), ({x \in 1..3 : x > 1} \cap SUBSET {1})}, (IF TRUE THEN 1 ELSE 7 .. (2147483647 + 3))}))
+Test == PrintT(((((3 * -1) \in (DOMAIN <<5, 6>>)) * (Cardinality([x \in Nat |-> x + 1]) - (3 - 2147483647))) \in (UNION {(UNION {(<<1, 2>> .. 0), ({x \in 1..3 : x > 1} \cap (SUBSET {1}))}), (IF TRUE THEN 1 ELSE 7 .. (2147483647 + 3))})))
 ====
 
 (*--- recorded

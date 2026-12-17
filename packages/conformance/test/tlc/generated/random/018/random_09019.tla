@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09019 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(((7 :> 3) @@ (CHOOSE f \in [{} -> 1..2] : TRUE)) @@ ((CHOOSE f \in [{2, 1, 3} -> {1}] : TRUE) @@ [<<5, 6>> EXCEPT ![1] = 1])) EXCEPT ![[a |-> (-(1 - 2)), b |-> (\E b14009 \in DOMAIN <<5, 6>> : (TRUE => TRUE))]] = (Len(<<2, 1>>) * (Cardinality({}) .. (-1 * 3)))])
+Test == PrintT([(((7 :> 3) @@ (CHOOSE f \in [{} -> 1..2] : TRUE)) @@ ((CHOOSE f \in [{2, 1, 3} -> {1}] : TRUE) @@ [<<5, 6>> EXCEPT ![1] = 1])) EXCEPT ![[a |-> (-(1 - 2)), b |-> (\E b14009 \in (DOMAIN <<5, 6>>) : (TRUE => TRUE))]] = (Len(<<2, 1>>) * (Cardinality({}) .. (-1 * 3)))])
 ====
 
 (*--- recorded

@@ -1,8 +1,3 @@
-// Runs test262 through the compiler that specializes JS.tla, which runs each test with the harness as
-// Node runs it, without checking their types. Tests that Node fails or whose syntax TypeScript's
-// parser rejects are skipped, not blamed on the compiler.
-// Usage: bun scripts/run.ts test262 [--verbose] [test path prefixes]
-
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import {
   existsSync,
@@ -20,8 +15,18 @@ import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../src/errors";
 import { check } from "../src/parallel";
 import type { CheckResult } from "../src/check";
+import { setFirstReadPassed } from "../src/codegen";
 import { compileToJsTla } from "../src/typescript/spec/compile";
-import { prepareRuntime, SCRIPT_STEPS } from "../src/typescript/spec/prepare";
+import { parsePrintedUnits } from "../src/values";
+import {
+  AGENT_CONFIG,
+  getAgentSteps,
+  getSchedulingReason,
+  getScriptSteps,
+  prepareDifferentialRuntime,
+  prepareRuntime,
+  SCRIPT_STEPS,
+} from "../src/typescript/spec/prepare";
 import { CONFORMANCE_DIRECTORY, listTest262Files, TEST262_DIRECTORY } from "./corpora";
 
 type Outcome = "pass" | "wrong" | "untranslatable" | "skipped" | "out-of-memory";
@@ -37,17 +42,8 @@ interface Metadata {
   flags: string[];
   isNegative: boolean;
   isSyntaxError: boolean;
-  // The name of the constructor of the value that a negative test expects its run or its
-  // resolution of modules to throw.
   thrownType: string | undefined;
   isModule: boolean;
-}
-
-// How Node fails a test: the line it reports, and the name of the constructor of the value that it
-// left uncaught, where that value is an object whose constructor has a name.
-interface NodeFailure {
-  reason: string;
-  thrownType: string | undefined;
 }
 
 // tla-ts takes local time to be UTC, so Node's Date must too.
@@ -55,11 +51,8 @@ process.env.TZ = "UTC";
 
 const HARNESS = readFileSync(join(CONFORMANCE_DIRECTORY, "test262-harness.ts"), "utf8");
 
-// A module that imports or exports, which the corpus pairs with fixture files.
 const LINKED_MODULE = /^\s*(?:import|export)\b|\bimport\s*[(.]/m;
-// Includes that the harness already defines, as compareArray.js is now part of assert.js.
 const HARNESS_INCLUDES = new Set(["compareArray.js"]);
-// Includes that tla-ts compiles from a TypeScript port.
 const PORTED_INCLUDES = new Map([
   [
     "propertyHelper.js",
@@ -116,6 +109,10 @@ const PORTED_INCLUDES = new Map([
     readFileSync(join(CONFORMANCE_DIRECTORY, "test262-proxy-traps-helper.ts"), "utf8"),
   ],
   [
+    "atomicsHelper.js",
+    readFileSync(join(CONFORMANCE_DIRECTORY, "test262-atomics-helper.ts"), "utf8"),
+  ],
+  [
     "fnGlobalObject.js",
     readFileSync(join(CONFORMANCE_DIRECTORY, "test262-fn-global-object.ts"), "utf8"),
   ],
@@ -159,27 +156,51 @@ const PORTED_INCLUDES = new Map([
     readFileSync(join(CONFORMANCE_DIRECTORY, "test262-sm-set-shell.ts"), "utf8"),
   ],
   [
+    "sm/non262-Date-shell.js",
+    readFileSync(join(CONFORMANCE_DIRECTORY, "test262-sm-date-shell.ts"), "utf8"),
+  ],
+  [
+    "sm/non262-strict-shell.js",
+    readFileSync(join(CONFORMANCE_DIRECTORY, "test262-sm-strict-shell.ts"), "utf8"),
+  ],
+  [
+    "sm/non262-expressions-shell.js",
+    readFileSync(join(CONFORMANCE_DIRECTORY, "test262-sm-expressions-shell.ts"), "utf8"),
+  ],
+  [
     "sm/non262-TypedArray-shell.js",
     readFileSync(join(CONFORMANCE_DIRECTORY, "test262-sm-typed-array-shell.ts"), "utf8"),
   ],
   ["testIntl.js", readFileSync(join(CONFORMANCE_DIRECTORY, "test262-test-intl.ts"), "utf8")],
+  [
+    "testIntlNumberFormat.js",
+    readFileSync(join(CONFORMANCE_DIRECTORY, "test262-test-intl-number-format.ts"), "utf8"),
+  ],
+  [
+    "wellKnownIntrinsicObjects.js",
+    readFileSync(join(CONFORMANCE_DIRECTORY, "test262-well-known-intrinsic-objects.ts"), "utf8"),
+  ],
 ]);
 
-// An async test's harness defines $DONE, as doneprintHandle.js does.
 const DONE_HARNESS = readFileSync(join(CONFORMANCE_DIRECTORY, "test262-done.ts"), "utf8");
 
-// A test that reads $262, itself or through an include, has the host's members that tla-ts can
-// model.
 const HOST_HARNESS = readFileSync(join(CONFORMANCE_DIRECTORY, "test262-host.ts"), "utf8");
 
-const getHarness = (metadata: Metadata, source: string) =>
+const readHarnessFile = (name: string) =>
+  readFileSync(join(TEST262_DIRECTORY, "../harness", name), "utf8");
+
+const isHarnessTest = (id: string) => id.startsWith("harness/");
+
+const getHarness = (id: string, metadata: Metadata, source: string) =>
   [
-    HARNESS,
+    ...(isHarnessTest(id) ? ["assert.js", "sta.js"].map(readHarnessFile) : [HARNESS]),
     ...(metadata.flags.includes("async") ? [DONE_HARNESS] : []),
     ...(/\$262\b/.test(source) || metadata.includes.includes("detachArrayBuffer.js")
       ? [HOST_HARNESS]
       : []),
-    ...metadata.includes.flatMap((include) => PORTED_INCLUDES.get(include) ?? []),
+    ...(isHarnessTest(id)
+      ? metadata.includes.map(readHarnessFile)
+      : metadata.includes.flatMap((include) => PORTED_INCLUDES.get(include) ?? [])),
   ].join("\n");
 
 const getMetadata = (source: string): Metadata => {
@@ -210,61 +231,26 @@ const getMetadata = (source: string): Metadata => {
   };
 };
 
-// A call of regExpUtils.js's buildString, which makes a string of each code point in ranges that
-// may reach past a million, more than tla-ts can run a loop over.
 const BUILT_STRING = /\bbuildString\(/;
 
-// Tests that end Node itself, such as with a segmentation fault, which would end this script.
-const NODE_CRASHES = new Set([
-  "language/statements/await-using/syntax/await-using-invalid-assignment-next-expression-for.js",
-]);
+const AGENT_USE = /\$262\.agent\b/;
 
-const getSkipReason = (metadata: Metadata) => {
+const getSkipReason = (id: string, metadata: Metadata) => {
   if (metadata.isNegative && !metadata.isSyntaxError && metadata.thrownType === undefined) {
     return "negative test";
   }
   const includes = metadata.includes.filter(
-    (include) => !HARNESS_INCLUDES.has(include) && !PORTED_INCLUDES.has(include),
+    (include) =>
+      !isHarnessTest(id) && !HARNESS_INCLUDES.has(include) && !PORTED_INCLUDES.has(include),
   );
   return includes.length > 0 ? `includes ${includes.join(", ")}` : undefined;
 };
 
-// A promise that a test leaves rejected with no handler ends the test, as Node's default ends a
-// program, though not this script, which runs the tests in turn.
 const rejections: unknown[] = [];
 process.on("unhandledRejection", (reason) => {
   rejections.push(reason);
 });
 
-// Runs a test in Node, with its jobs and then its timers, as an async test checks $DONE in one. The
-// global object is an ordinary one, as a script's is. vm's default global intercepts each access, so
-// that a global var named __proto__, or a global getter that deletes itself, behaves otherwise.
-const getNodeError = (source: string, isSloppy: boolean) =>
-  getNodeScriptsError([
-    ts.transpileModule(source, {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ESNext,
-        // A script, as tla-ts compiles it, where await may name a binding.
-        moduleDetection: ts.ModuleDetectionKind.Legacy,
-        alwaysStrict: !isSloppy,
-      },
-    }).outputText,
-  ]);
-
-const isObject = (value: unknown): value is object =>
-  (typeof value === "object" && value !== null) || typeof value === "function";
-
-// The name of the constructor of a thrown value, as JS.tla's ThrownName reads it.
-const getThrownType = (value: unknown) => {
-  const constructor: unknown = isObject(value) ? Reflect.get(value, "constructor") : undefined;
-  const name: unknown = isObject(constructor) ? Reflect.get(constructor, "name") : undefined;
-  return typeof name === "string" ? name : undefined;
-};
-
-// test262's $262 on a global, as tla-ts's DefineContextHost262 gives it: an object whose method
-// createRealm gives the global of a new context, which newGlobal makes. This is the reference
-// harness of the runner, which node:vm runs for Node, not tla-ts's realm.
 const HOST_262 = `(newGlobal) => Object.defineProperty(globalThis, "$262", {
   value: Object.defineProperty({}, "createRealm", {
     value: { createRealm() { return newGlobal(); } }.createRealm,
@@ -277,14 +263,24 @@ const HOST_262 = `(newGlobal) => Object.defineProperty(globalThis, "$262", {
   configurable: true,
 })`;
 
-// Runs scripts in turn in one global object, as a page runs its scripts.
+const ASYNC_COMPLETE = "Test262:AsyncTestComplete";
+const ASYNC_FAILURE = "Test262:AsyncTestFailure";
+
+const getAsyncFailure = (printed: readonly string[]) =>
+  printed.includes(ASYNC_COMPLETE) && !printed.includes(ASYNC_FAILURE) ? undefined : ASYNC_FAILURE;
+
 const getNodeScriptsError = async (
   scripts: readonly string[],
-): Promise<NodeFailure | undefined> => {
+  isAsync: boolean,
+): Promise<string | undefined> => {
   const timers: (() => void)[] = [];
+  const printed: string[] = [];
   try {
     const global = Object.assign(createContext(constants.DONT_CONTEXTIFY), {
       exports: {},
+      print: (text: unknown) => {
+        printed.push(String(text));
+      },
       setTimeout: (callback: () => void) => {
         timers.push(callback);
       },
@@ -293,27 +289,28 @@ const getNodeScriptsError = async (
       HOST_262,
       global,
     )(() => runInContext("globalThis", createContext(constants.DONT_CONTEXTIFY)));
-    scripts.forEach((script) => runInContext(script, global));
+    for (const script of scripts) runInContext(script, global);
     await new Promise((resolve) => {
       setImmediate(resolve);
     });
-    if (rejections.length === 0) timers.forEach((timer) => timer());
-    await new Promise((resolve) => {
-      setImmediate(resolve);
-    });
+    do {
+      if (rejections.length === 0) for (const timer of timers.splice(0)) timer();
+      await new Promise((resolve) => {
+        setImmediate(resolve);
+      });
+    } while (rejections.length === 0 && timers.length > 0);
     return rejections.length > 0
-      ? { reason: `Unhandled rejection: ${String(rejections[0])}`, thrownType: undefined }
-      : undefined;
+      ? `Unhandled rejection: ${String(rejections[0])}`
+      : isAsync
+        ? getAsyncFailure(printed)
+        : undefined;
   } catch (error) {
-    return { reason: String(error), thrownType: getThrownType(error) };
+    return String(error);
   } finally {
     rejections.length = 0;
   }
 };
 
-// Runs a module test in a Node of its own, as a module's body can await. Node reports a rejected
-// body as it reports an uncaught error, and a body that never settles with its own exit. A module
-// keeps each import as it's written, as one whose bindings it never reads still links and runs.
 const transpileModule = (source: string) =>
   ts.transpileModule(source, {
     compilerOptions: {
@@ -323,25 +320,20 @@ const transpileModule = (source: string) =>
     },
   }).outputText;
 
-// How a Node of its own failed, from the line of the error it reports and the line that HOST_PATH
-// writes.
-const getProcessFailure = (run: SpawnSyncReturns<string>): NodeFailure | undefined => {
-  if (run.status === 0) return undefined;
-  const lines = run.stderr.split("\n");
-  return {
-    reason: lines.find((line) => /^\w*Error\b/.test(line)) ?? `exit ${run.status}`,
-    thrownType: lines.find((line) => line.startsWith(THROWN_LINE))?.slice(THROWN_LINE.length),
-  };
-};
+const getProcessFailure = (run: SpawnSyncReturns<string>, isAsync: boolean) =>
+  run.status === 0
+    ? isAsync
+      ? getAsyncFailure(run.stdout.split("\n"))
+      : undefined
+    : (run.stderr.split("\n").find((line) => /^\w*Error\b/.test(line)) ?? `exit ${run.status}`);
 
 // Runs a module in Node, from the path of a test that imports fixtures, which Node runs from files.
-const getModuleError = (source: string, path?: string) => {
-  const output = transpileModule(source);
-  if (path !== undefined) writeFileSync(path, output);
+const getModuleError = (source: string, isAsync: boolean, path?: string) => {
+  if (path !== undefined) writeFileSync(path, source);
   return getProcessFailure(
     path === undefined
       ? spawnSync(process.execPath, ["--require", HOST_PATH, "--input-type=module", "-"], {
-          input: output,
+          input: source,
           encoding: "utf8",
         })
       : spawnSync(
@@ -354,6 +346,7 @@ const getModuleError = (source: string, path?: string) => {
           ],
           { encoding: "utf8" },
         ),
+    isAsync,
   );
 };
 
@@ -363,7 +356,6 @@ const PROGRAM_PATH = "/test262.ts";
 
 const UNREPRESENTABLE = [
   "Overflow when computing",
-  // tla-ts runs a loop as a recursive operator, so thousands of iterations run out of stack.
   "This was a Java StackOverflowError",
   "TLC can't handle a number this big",
   "TLA+ sequences can't have holes",
@@ -376,11 +368,10 @@ const getFailedRun = (id: string, reason: string): TestRun => ({
   reason: reason.replaceAll("\n", " "),
 });
 
-// TypeScript's syntax and grammar errors, and its semantic errors that ECMAScript makes early
-// errors, such as a redeclared let, of which a compile reports the syntax errors.
 const EARLY_ERRORS = new Set([
   2300, 2335, 2337, 2357, 2364, 2392, 2406, 2451, 2462, 2480, 2481, 2487, 2523, 2524, 2660, 2777,
-  2779, 2804, 2815, 5076, 6188, 6189, 18006, 18011, 18012, 18013, 18016, 18026, 18037, 18041, 18061,
+  2779, 2804, 2809, 2815, 5076, 6188, 6189, 18006, 18011, 18012, 18013, 18016, 18026, 18037, 18041,
+  18061,
 ]);
 
 const isEarlyError = (code: number) =>
@@ -388,29 +379,6 @@ const isEarlyError = (code: number) =>
 
 const isModuleSyntaxError = (source: string) =>
   spawnSync(process.execPath, ["--input-type=module", "--check"], { input: source }).status !== 0;
-
-// The first error of TypeScript's parser in a program, parsed as the compiler parses it: by its
-// path's extension, and as a module or a script as its module detection decides. TypeScript reports
-// some syntax that Node runs, as a private name after ?.
-const getParseError = (text: string, path: string, moduleDetection: ts.ModuleDetectionKind) => {
-  const program = ts.createProgram({
-    rootNames: [path],
-    options: {
-      target: ts.ScriptTarget.ESNext,
-      module: ts.ModuleKind.ESNext,
-      moduleDetection,
-      allowJs: true,
-      noLib: true,
-      noResolve: true,
-      types: [],
-    },
-    host: {
-      ...ts.createCompilerHost({}),
-      getSourceFile: (fileName, options) => ts.createSourceFile(fileName, text, options),
-    },
-  });
-  return program.getSyntacticDiagnostics().at(0);
-};
 
 const isNodeSyntaxError = (source: string) => {
   try {
@@ -421,8 +389,6 @@ const isNodeSyntaxError = (source: string) => {
   }
 };
 
-// The run of a test that expects a SyntaxError, from what its compile threw, which passes where
-// tla-ts rejects the program with one.
 const getSyntaxRun = (id: string, error: unknown): TestRun => {
   if (!(error instanceof TlaTypeScriptError)) return getFailedRun(id, String(error));
   const codes = [...error.message.matchAll(/(?:error|message) TS(\d+):/g)].map((match) =>
@@ -434,34 +400,25 @@ const getSyntaxRun = (id: string, error: unknown): TestRun => {
     : { id, outcome: "untranslatable", reason };
 };
 
-// A test that expects a SyntaxError passes when tla-ts rejects the program with one.
 const runSyntaxTest = (id: string, source: string, metadata: Metadata): TestRun => {
-  // A raw test runs as it's written, where a hashbang or a directive must come first.
   const strict =
     !metadata.flags.includes("raw") && (metadata.flags.includes("onlyStrict") || metadata.isModule)
       ? '"use strict";\n'
       : "";
-  const isRejected = metadata.isModule
-    ? isModuleSyntaxError(source)
-    : isNodeSyntaxError(`${strict}${source}`);
-  if (!isRejected) {
-    return { id, outcome: "skipped", reason: "Node accepts it" };
-  }
-  // The program as written, as JavaScript, as TypeScript's emit and its type stripping drop some
-  // of what V8 rejects, such as a trailing comma after a rest parameter and a getter's parameter,
-  // and without the harness, as it compiles and runs nothing.
   const program = `${strict}${source}`;
   try {
     getEmitted(program, metadata.isModule);
-    compileToJsTla(program, "test262.js", RUNTIME, metadata.isModule);
+    compileToJsTla(program, "test262.js", RUNTIME, { isModule: metadata.isModule });
   } catch (error) {
     return getSyntaxRun(id, error);
   }
+  const isRejected = metadata.isModule ? isModuleSyntaxError(source) : isNodeSyntaxError(program);
   // JS.tla's compile accepts a program that Node rejects.
-  return { id, outcome: "untranslatable", reason: "tla-ts can't tell this SyntaxError" };
+  return isRejected
+    ? { id, outcome: "untranslatable", reason: "tla-ts can't tell this SyntaxError" }
+    : { id, outcome: "wrong", reason: "tla-ts accepts a program that the spec rejects" };
 };
 
-// The numbers of an array literal of numeric literals, or undefined for another expression.
 const getNumbers = (node: ts.Expression | undefined) =>
   node !== undefined &&
   ts.isArrayLiteralExpression(node) &&
@@ -469,8 +426,6 @@ const getNumbers = (node: ts.Expression | undefined) =>
     ? node.elements.map((element) => Number(element.getText()))
     : undefined;
 
-// The string that a buildString call makes, written as a literal that escapes each code point
-// outside printable ASCII, or undefined where the call passes other than literal arrays.
 const getBuiltLiteral = (call: ts.CallExpression) => {
   const [argument] = call.arguments;
   const properties =
@@ -503,7 +458,7 @@ const getBuiltLiteral = (call: ts.CallExpression) => {
         ? []
         : Array.from(
             { length: Math.max(span[1] - span[0] + 1, 0) },
-            (_, offset) => span[0] + offset,
+            (_value, offset) => span[0] + offset,
           ),
     ),
   ];
@@ -518,9 +473,6 @@ const getBuiltLiteral = (call: ts.CallExpression) => {
   return `"${escaped.join("")}"`;
 };
 
-// A test's source with each call of buildString written as the literal of the string it makes,
-// which tla-ts reads without running the call's loop, or undefined where a call passes other than
-// literal arrays.
 const writeBuiltStrings = (source: string) => {
   const sourceFile = ts.createSourceFile(PROGRAM_PATH, source, ts.ScriptTarget.Latest, true);
   const calls: ts.CallExpression[] = [];
@@ -545,7 +497,6 @@ const writeBuiltStrings = (source: string) => {
     : undefined;
 };
 
-// A call of import(), import.source(), or import.defer(), which loads a module.
 const isImportCallee = (node: ts.Node) =>
   node.kind === ts.SyntaxKind.ImportKeyword ||
   (ts.isMetaProperty(node) &&
@@ -559,15 +510,10 @@ const hasImportCall = (source: string) => {
   return visit(ts.createSourceFile(PROGRAM_PATH, source, ts.ScriptTarget.Latest));
 };
 
-// The directory of the tests that import fixtures, where each file of the corpus is TypeScript
-// that tla-ts reads and JavaScript that Node runs.
 const MODULE_DIRECTORY = mkdtempSync(join(tmpdir(), "test262-"));
 writeFileSync(join(MODULE_DIRECTORY, "package.json"), '{ "type": "module" }');
 process.on("exit", () => rmSync(MODULE_DIRECTORY, { recursive: true, force: true }));
 
-// Node loads a module that import() names in later turns of its event loop, after an async test's
-// timer, which tla-ts runs once the jobs run out. Node runs the timers once the loop has nothing
-// else to do instead.
 const TIMERS_PATH = join(MODULE_DIRECTORY, "timers.cjs");
 writeFileSync(
   TIMERS_PATH,
@@ -577,26 +523,71 @@ process.on("beforeExit", () => { timers.splice(0).forEach((callback) => callback
 `,
 );
 
-// The host of a Node of its own: test262's $262 on its global (HOST_262), and a line of the name of
-// the constructor of a value that it leaves uncaught, as getThrownType reads it, which Node then
-// reports as it does without it.
+const AGENT_SCRIPT = `const { workerData, parentPort } = require("node:worker_threads");
+let receiver;
+const sleeper = new Int32Array(new SharedArrayBuffer(4));
+globalThis.$262 = {
+  agent: {
+    receiveBroadcast(callback) { receiver = callback; },
+    report(value) { workerData.reports.postMessage(String(value)); },
+    leaving() {},
+    sleep(milliseconds) { Atomics.wait(sleeper, 0, 0, milliseconds); },
+    monotonicNow: () => performance.now(),
+  },
+};
+parentPort.on("message", (message) => {
+  Atomics.add(workerData.received, 0, 1);
+  Atomics.notify(workerData.received, 0);
+  receiver(message.buffer, message.id);
+});
+require("node:vm").runInThisContext(workerData.source);`;
+
+const AGENT_HOST = `{
+  const { MessageChannel, receiveMessageOnPort, Worker } = require("node:worker_threads");
+  const agents = [];
+  const received = new Int32Array(new SharedArrayBuffer(4));
+  const sleeper = new Int32Array(new SharedArrayBuffer(4));
+  globalThis.$262.agent = {
+    start(source) {
+      const channel = new MessageChannel();
+      const worker = new Worker(${JSON.stringify(AGENT_SCRIPT)}, {
+        eval: true,
+        workerData: { source, reports: channel.port2, received },
+        transferList: [channel.port2],
+      });
+      worker.unref();
+      channel.port1.unref();
+      agents.push({ worker, reports: channel.port1 });
+    },
+    broadcast(buffer, id) {
+      Atomics.store(received, 0, 0);
+      for (const agent of agents) agent.worker.postMessage({ buffer, id });
+      for (let count = 0; count < agents.length; count = Atomics.load(received, 0)) Atomics.wait(received, 0, count);
+    },
+    getReport() {
+      for (const agent of agents) {
+        const message = receiveMessageOnPort(agent.reports);
+        if (message !== undefined) return message.message;
+      }
+      return null;
+    },
+    sleep(milliseconds) { Atomics.wait(sleeper, 0, 0, milliseconds); },
+    monotonicNow: () => performance.now(),
+  };
+}`;
+
 const HOST_PATH = join(MODULE_DIRECTORY, "host.cjs");
-const THROWN_LINE = "test262 thrown: ";
 writeFileSync(
   HOST_PATH,
   `const vm = require("node:vm");
 (${HOST_262})(() => vm.runInContext("globalThis", vm.createContext(vm.constants.DONT_CONTEXTIFY)));
-const isObject = (value) => (typeof value === "object" && value !== null) || typeof value === "function";
-process.on("uncaughtExceptionMonitor", (error) => {
-  const constructor = isObject(error) ? error.constructor : undefined;
-  const name = isObject(constructor) ? constructor.name : undefined;
-  if (typeof name === "string") process.stderr.write(${JSON.stringify(THROWN_LINE)} + name + "\\n");
-});
+globalThis.print = (text) => { console.log(String(text)); };
+${AGENT_HOST}
 `,
 );
 
-// Runs a script that imports in Node, from its path, where import() finds the fixtures, with the
-// global object of the modules it loads.
+const AGENTS_PATH = join(MODULE_DIRECTORY, "agents.js");
+
 const SCRIPT_RUNNER = `const vm = require("node:vm");
 const path = process.argv[1];
 vm.runInThisContext(require("node:fs").readFileSync(path, "utf8"), {
@@ -604,15 +595,10 @@ vm.runInThisContext(require("node:fs").readFileSync(path, "utf8"), {
   importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
 });`;
 
-// The directory of the files of the test that runs, which holds no other test's, so that what a
-// test's Node finds is the same whatever ran before it.
 const TEST_DIRECTORY = join(MODULE_DIRECTORY, "test");
 
 const getModulePath = (path: string) => join(TEST_DIRECTORY, relative(TEST262_DIRECTORY, path));
 
-// The fixtures that a test imports, by path, each a JavaScript or JSON file that a static import
-// of a relative path or an import() of one names, with or without attributes, which Node and
-// tla-ts check, or undefined where a file imports statically another way.
 const getFixtures = (path: string, candidates: readonly string[]) => {
   const fixtures = new Map<string, string>();
   const link = (imported: string) => {
@@ -665,10 +651,6 @@ const getFixtures = (path: string, candidates: readonly string[]) => {
     : undefined;
 };
 
-// The fixtures that an import() of a computed string in a test may load: every JavaScript fixture
-// in the test's directory. INTERPRETING.md says only that "they are intended to be referenced by
-// test files"; that a test's are in its own directory is the corpus's layout, where each fixture
-// that a test names is "./" and its name, and a host that runs a test in place has them all."
 const getCandidates = (path: string, source: string) => {
   const visit = (node: ts.Node): boolean =>
     (ts.isCallExpression(node) &&
@@ -682,19 +664,9 @@ const getCandidates = (path: string, source: string) => {
     : [];
 };
 
-// Runs a script that imports in Node, which reports an uncaught error or rejection as it ends.
-const getScriptError = (source: string, path: string, isSloppy: boolean) => {
-  writeFileSync(
-    path,
-    ts.transpileModule(source, {
-      compilerOptions: {
-        module: ts.ModuleKind.ESNext,
-        target: ts.ScriptTarget.ESNext,
-        moduleDetection: ts.ModuleDetectionKind.Legacy,
-        alwaysStrict: !isSloppy,
-      },
-    }).outputText,
-  );
+// Runs a script that imports or starts agents in Node, which reports uncaught errors as it ends.
+const getScriptError = (source: string, path: string, isAsync: boolean) => {
+  writeFileSync(path, source);
   return getProcessFailure(
     spawnSync(
       process.execPath,
@@ -702,23 +674,23 @@ const getScriptError = (source: string, path: string, isSloppy: boolean) => {
         "--no-warnings",
         "--require",
         HOST_PATH,
-        "--require",
-        TIMERS_PATH,
+        ...(AGENT_USE.test(source) ? [] : ["--require", TIMERS_PATH]),
         "--eval",
         SCRIPT_RUNNER,
         path,
       ],
       { encoding: "utf8" },
     ),
+    isAsync,
   );
 };
 
-// JS.tla's runtime, which the runner prepares once for every test it compiles. TLA_TS_STATS=1
-// prints each check's compile and check time and its module's size.
 const RUNTIME = prepareRuntime(join(import.meta.dirname, "../ecmascript"));
+const LIVE_RUNTIME =
+  process.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined
+    ? undefined
+    : prepareDifferentialRuntime(join(import.meta.dirname, "../ecmascript"));
 
-// The JavaScript that TypeScript emits for a program, where a syntax error throws with each of
-// TypeScript's codes for it.
 const getEmitted = (program: string, isModule: boolean) => {
   const transpiled = ts.transpileModule(program, {
     compilerOptions: {
@@ -747,34 +719,54 @@ const getEmitted = (program: string, isModule: boolean) => {
   return transpiled.outputText;
 };
 
-// Compiles a test's program by specializing JS.tla. The harness merges namespaces into its
-// functions, which Node's type stripping rejects, so the program runs as the JavaScript that
-// TypeScript emits for it, as Node runs it here, which a linked test's own file holds too, for an
-// import of it.
+const getUnitsTuple = (text: string) =>
+  `<<${Array.from(text, (character) => character.charCodeAt(0)).join(", ")}>>`;
+
+const ASYNC_PASSED = `(\\E i \\in DOMAIN r.s.out : r.s.out[i] = ${getUnitsTuple(ASYNC_COMPLETE)}) /\\ (\\A i \\in DOMAIN r.s.out : r.s.out[i] # ${getUnitsTuple(ASYNC_FAILURE)})`;
+
+const ASYNC_ENDED = `IF ${ASYNC_PASSED} THEN TRUE ELSE Assert(FALSE, "${ASYNC_FAILURE}")`;
+
+interface TestSteps {
+  steps: string;
+  agentSteps: string;
+  passed: string;
+}
+
+const SCRIPT_TEST_STEPS: TestSteps = {
+  steps: SCRIPT_STEPS,
+  agentSteps: getAgentSteps({ kind: "check", ended: "TRUE" }),
+  passed: `r.c.type = "normal"`,
+};
+
+const ASYNC_TEST_STEPS: TestSteps = {
+  steps: getScriptSteps(ASYNC_ENDED),
+  agentSteps: getAgentSteps({ kind: "check", ended: ASYNC_ENDED }),
+  passed: `r.c.type = "normal" /\\ ${ASYNC_PASSED}`,
+};
+
 const compileProgram = (
   program: string,
   path: string,
   isModule: boolean,
+  steps: TestSteps,
   candidates: readonly string[],
+  runtime = RUNTIME,
 ) => {
-  const emitted = getEmitted(program, isModule);
-  if (existsSync(path)) writeFileSync(path, emitted);
-  // test262's host loads every file of code as an ES module.
-  return compileToJsTla(emitted, path, RUNTIME, isModule, {
-    steps: SCRIPT_STEPS,
-    entries: [],
-    isTest262Host: true,
-    candidates,
+  if (existsSync(path)) writeFileSync(path, program);
+  return compileToJsTla(program, path, runtime, {
+    isModule,
+    model: {
+      steps: steps.steps,
+      agentSteps: steps.agentSteps,
+      entries: [],
+      isTest262Host: true,
+      candidates,
+    },
   });
 };
 
-// The assertion that fails where a test's script or module throws, after it prints DescribeResult,
-// whose name is the code units of the name of the thrown value's constructor, as ThrownName reads
-// it, or none.
 const THREW = "the script threw an exception";
 
-// The run of a negative test, which passes where the program throws a value whose constructor has
-// the name that the test expects.
 const getThrownRun = (
   id: string,
   thrownType: string,
@@ -785,8 +777,7 @@ const getThrownRun = (
   if (isEnded) return { id, outcome: "wrong", reason: `tla-ts throws nothing, not ${thrownType}` };
   const message = result.failure?.message ?? result.status;
   if (!message.includes(THREW)) return getFailedRun(id, message);
-  const units = /^\[\s*name \|->\s*<<([^>]*)>>/.exec(prints.at(-1) ?? "")?.[1] ?? "";
-  const name = String.fromCharCode(...(units.match(/\d+/g) ?? []).map(Number));
+  const name = parsePrintedUnits(/^\[\s*name \|->\s*<<([^>]*)>>/.exec(prints.at(-1) ?? "")?.[1]);
   return name === thrownType
     ? { id, outcome: "pass", reason: "" }
     : name === ""
@@ -794,18 +785,18 @@ const getThrownRun = (
       : { id, outcome: "wrong", reason: `tla-ts throws ${name}, not ${thrownType}` };
 };
 
-// Compiles a program and checks it.
 const checkProgram = async (
   id: string,
   program: string,
   path: string,
   isModule: boolean,
+  steps: TestSteps,
   thrownType?: string,
   candidates: readonly string[] = [],
 ): Promise<TestRun> => {
   try {
     const start = performance.now();
-    const spec = compileProgram(program, path, isModule, candidates);
+    const spec = compileProgram(program, path, isModule, steps, candidates);
     const compiled = performance.now();
     const prints: string[] = [];
     const result = await check({
@@ -814,26 +805,99 @@ const checkProgram = async (
         prints.push(text);
       },
     });
+    const getOutcome = (run: CheckResult, runPrints: string[]) =>
+      JSON.stringify([
+        run.status,
+        run.failure?.message,
+        run.generatedStates,
+        run.distinctStates,
+        runPrints,
+      ]);
+    if (process.env.TLA_TS_DIFFERENTIAL !== undefined) {
+      const lazyPrints: string[] = [];
+      setFirstReadPassed(false);
+      const lazy = await check({ ...spec, onPrint: (text) => lazyPrints.push(text) }).finally(() =>
+        setFirstReadPassed(true),
+      );
+      if (getOutcome(result, prints) !== getOutcome(lazy, lazyPrints)) {
+        return getFailedRun(id, "the check with first reads differs from the one with thunks");
+      }
+    }
+    if (LIVE_RUNTIME !== undefined) {
+      const live = compileProgram(program, path, isModule, steps, candidates, LIVE_RUNTIME);
+      const getTexts = (checked: typeof spec) =>
+        JSON.stringify([
+          checked.source,
+          checked.config,
+          checked.loadModule("ProgramCode"),
+          checked.preparedModules.map((prepared) => [prepared.name, prepared.text]),
+        ]);
+      const livePrints: string[] = [];
+      const liveResult = await check({ ...live, onPrint: (text) => livePrints.push(text) });
+      if (
+        getTexts(spec) !== getTexts(live) ||
+        getOutcome(result, prints) !== getOutcome(liveResult, livePrints)
+      ) {
+        return getFailedRun(
+          id,
+          "the check with the build's runtime differs from the one with the runtime prepared at run time",
+        );
+      }
+    }
     if (process.env.TLA_TS_STATS !== undefined) {
-      // The spec is its root module and the program's code.
       const size = spec.source.length + (spec.loadModule("ProgramCode")?.length ?? 0);
       console.log(
         `STATS ${id} compile=${Math.round(compiled - start)} check=${Math.round(performance.now() - compiled)} size=${size}`,
       );
     }
     const isEnded = result.status === "success" || result.status === "deadlock";
-    if (thrownType !== undefined) return getThrownRun(id, thrownType, isEnded, result, prints);
-    if (isEnded) return { id, outcome: "pass", reason: "" };
-    return getFailedRun(id, result.failure?.message ?? result.status);
+    const run: TestRun =
+      thrownType !== undefined
+        ? getThrownRun(id, thrownType, isEnded, result, prints)
+        : isEnded
+          ? { id, outcome: "pass", reason: "" }
+          : getFailedRun(id, result.failure?.message ?? result.status);
+    if (
+      !spec.config.startsWith(AGENT_CONFIG) ||
+      isEnded ||
+      (run.outcome !== "pass" && run.outcome !== "wrong")
+    ) {
+      return run;
+    }
+    const passed =
+      thrownType === undefined
+        ? steps.passed
+        : `r.c.type = "throw" /\\ ApplyTo(DescribeResult, r).name = ${getUnitsTuple(thrownType)}`;
+    const searched = await check(
+      compileProgram(
+        program,
+        path,
+        isModule,
+        {
+          ...steps,
+          agentSteps: getAgentSteps({
+            kind: "search",
+            sought: run.outcome === "pass" ? `~(${passed})` : passed,
+          }),
+        },
+        candidates,
+      ),
+    );
+    if (searched.status === "success") return run;
+    if (searched.status !== "invariant-violation") {
+      return getFailedRun(id, searched.failure?.message ?? searched.status);
+    }
+    return {
+      id,
+      outcome: "untranslatable",
+      reason: getSchedulingReason(result.status, result.failure?.message, prints),
+    };
   } catch (error) {
     if (!(error instanceof TlaTypeScriptError)) return getFailedRun(id, String(error));
     return { id, outcome: "untranslatable", reason: getFirstLine(error.message) };
   }
 };
 
-// A test whose source, its built strings written out, runs to a million characters, as the
-// property escapes' do, runs in a process of its own with the heap that Node gives this one, where
-// running out of it is a failure of the test of its own kind rather than the run's.
 const LARGE_SOURCE = 1_000_000;
 const OUTCOMES: Outcome[] = ["pass", "wrong", "untranslatable", "skipped", "out-of-memory"];
 const IS_OWN_PROCESS = process.env.TLA_TS_OWN_PROCESS !== undefined;
@@ -865,7 +929,7 @@ const runTest = async (path: string): Promise<TestRun> => {
   const id = relative(TEST262_DIRECTORY, path);
   const read = readFileSync(path, "utf8");
   const metadata = getMetadata(read);
-  const skipReason = NODE_CRASHES.has(id) ? "Node crashes" : getSkipReason(metadata);
+  const skipReason = getSkipReason(id, metadata);
   if (skipReason !== undefined) return { id, outcome: "skipped", reason: skipReason };
   if (metadata.isSyntaxError) return runSyntaxTest(id, read, metadata);
   const source = BUILT_STRING.test(read) ? writeBuiltStrings(read) : read;
@@ -881,65 +945,36 @@ const runTest = async (path: string): Promise<TestRun> => {
   if (fixtures === undefined) {
     return { id, outcome: "skipped", reason: "a test that imports other than from a fixture" };
   }
-  // A fixture is a module, so its code is strict, and it is the JavaScript that Node loads, which
-  // TypeScript reads too.
   if (isLinked) rmSync(TEST_DIRECTORY, { recursive: true, force: true });
-  fixtures.forEach((text, fixture) => {
+  for (const [fixture, text] of fixtures) {
     const modulePath = getModulePath(fixture);
     mkdirSync(dirname(modulePath), { recursive: true });
     writeFileSync(modulePath, fixture.endsWith(".json") ? text : transpileModule(text));
-  });
+  }
   const programPath = isLinked ? getModulePath(path) : PROGRAM_PATH;
   if (isLinked) mkdirSync(dirname(programPath), { recursive: true });
-  // A raw test runs as it's written, without the harness, outside strict mode, where a hashbang
-  // or a directive must come first.
   const isRaw = metadata.flags.includes("raw");
-  const body = isRaw ? source : `${getHarness(metadata, source)}\n${source}`;
+  const isAsync = metadata.flags.includes("async");
+  const body = isRaw ? source : `${getEmitted(getHarness(id, metadata, source), false)}\n${source}`;
   const isSloppy = isRaw || metadata.flags.includes("noStrict");
-  // A noStrict test runs outside strict mode, as a script, and any other runs in strict mode, as
-  // Node runs it as a module.
   const program = isSloppy ? body : `"use strict"; ${body}`;
-  // A program that TypeScript's parser rejects is one that TypeScript's emitter may fail to print
-  // for Node, and that tla-ts doesn't compile. The harness is TypeScript, so it parses as such. A
-  // script parses as one, as tla-ts compiles it.
-  const parseError = getParseError(
-    program,
-    isLinked ? programPath.replace(/\.js$/, ".ts") : "test262.ts",
-    metadata.isModule || isLinked ? ts.ModuleDetectionKind.Force : ts.ModuleDetectionKind.Legacy,
-  );
-  if (parseError !== undefined) {
-    return {
-      id,
-      outcome: "skipped",
-      reason: `TypeScript rejects its syntax: ${ts.flattenDiagnosticMessageText(parseError.messageText, " ")}`,
-    };
-  }
   const nodeError = metadata.isModule
-    ? getModuleError(body, isLinked ? programPath : undefined)
+    ? getModuleError(program, isAsync, isLinked ? programPath : undefined)
     : isImporting
-      ? getScriptError(body, programPath, isSloppy)
-      : await getNodeError(body, isSloppy);
-  // A negative test passes where Node throws what it expects, and so does tla-ts.
-  if (metadata.thrownType !== undefined && nodeError?.thrownType !== metadata.thrownType) {
-    return {
-      id,
-      outcome: "skipped",
-      reason:
-        nodeError === undefined
-          ? `Node throws nothing, not ${metadata.thrownType}`
-          : `Node throws ${nodeError.thrownType ?? "a value of no constructor name"}, not ${metadata.thrownType}`,
-    };
-  }
+      ? getScriptError(program, programPath, isAsync)
+      : AGENT_USE.test(source)
+        ? getScriptError(program, AGENTS_PATH, isAsync)
+        : await getNodeScriptsError([program], isAsync);
+  // Deviation from Node: a negative test passes where tla-ts throws what it expects, whatever Node does.
   if (nodeError !== undefined && metadata.thrownType === undefined) {
-    return { id, outcome: "skipped", reason: `Node fails: ${getFirstLine(nodeError.reason)}` };
+    return { id, outcome: "skipped", reason: `Node fails: ${getFirstLine(nodeError)}` };
   }
-  // A test runs as the JavaScript that TypeScript emits, which a linked test's own file holds, as
-  // Node loads it, and which type stripping never reads.
   return checkProgram(
     id,
     program,
     isLinked ? programPath : "test262.js",
     metadata.isModule,
+    isAsync ? ASYNC_TEST_STEPS : SCRIPT_TEST_STEPS,
     metadata.thrownType,
     candidates.map(getModulePath),
   );
@@ -981,10 +1016,12 @@ console.log(
 );
 for (const outcome of ["untranslatable", "skipped"]) {
   console.log(`Most common reasons a test is ${outcome}:`);
-  countBy(runs.filter((run) => run.outcome === outcome).map((run) => getReasonKind(run.reason)))
+  for (const entry of countBy(
+    runs.filter((run) => run.outcome === outcome).map((run) => getReasonKind(run.reason)),
+  )
     .sort((left, right) => right.count - left.count)
-    .slice(0, 10)
-    .forEach((entry) => console.log(`  ${entry.count} ${entry.key}`));
+    .slice(0, 10))
+    console.log(`  ${entry.count} ${entry.key}`);
 }
 process.exit(
   runs.some((run) => run.outcome === "wrong" || run.outcome === "out-of-memory") ? 1 : 0,

@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE subset_of_set_of_records ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SUBSET [a : {1, 2}])
+Test == PrintT(SUBSET ([a : {1, 2}]))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {{}, {[a |-> 1]}, {[a |-> 2]}, {[a |-> 1], [a |-> 2]}}"
+  transcript: '| {{}, {[a |-> 1]}, {[a |-> 2]}, {[a |-> 1], [a |-> 2]}}'
 ---*)

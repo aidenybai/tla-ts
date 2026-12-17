@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01795 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality((((2..1 \cup SUBSET {1}) \cup (SUBSET {1} \ {1, 2})) \ {(2 + -1) : b2847 \in ({x \in 1..3 : x > 1} \cup {})})))
+Test == PrintT(Cardinality((((2..1 \cup (SUBSET {1})) \cup ((SUBSET {1}) \ {1, 2})) \ {(2 + -1) : b2847 \in ({x \in 1..3 : x > 1} \cup {})})))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08317 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality(((DOMAIN <<5, 6>> \cap UNION {{1}, {1, 2}}) \cup (CHOOSE r \in [a : {2, 1, 3}] : TRUE))))
+Test == PrintT(Cardinality((((DOMAIN <<5, 6>>) \cap (UNION {{1}, {1, 2}})) \cup (CHOOSE r \in [a : {2, 1, 3}] : TRUE))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00431 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CASE TRUE -> 2147483647 [] OTHER -> 2147483647 = (<<5, 6>>)[<<3, 1, 2>>]) <=> (Tail(<<3, 1, 2>>) = (CHOOSE f \in [1..2 -> {0} \cup {1}] : TRUE))) \cup UNION {[b704 \in {b705 : b705 \in Nat} |-> LET b706 == b704 IN 2147483647], (({x \in 1..3 : x > 1} \cap {2, 1, 3}) \cup ({2, 1, 3} \cap {2, 1, 3}))}))
+Test == PrintT((((CASE TRUE -> 2147483647 [] OTHER -> 2147483647 = (<<5, 6>>)[<<3, 1, 2>>]) <=> (Tail(<<3, 1, 2>>) = (CHOOSE f \in [1..2 -> {0} \cup {1}] : TRUE))) \cup (UNION {[b704 \in {b705 : b705 \in Nat} |-> LET b706 == b704 IN 2147483647], (({x \in 1..3 : x > 1} \cap {2, 1, 3}) \cup ({2, 1, 3} \cap {2, 1, 3}))})))
 ====
 
 (*--- recorded

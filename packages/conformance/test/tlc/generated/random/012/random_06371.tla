@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06371 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> Cardinality({b9794 \in {1, 2} : FALSE}), b |-> ((0 \in Nat) => [TRUE EXCEPT !.a = 7])] EXCEPT !.a = [b9795 \in (UNION {SUBSET {1}, {2, 1, 3}} \ (2..1 \cup {1})) |-> (CHOOSE b9796 \in DOMAIN [x \in 1..2 |-> x] : (\E b9797 \in 1..3 : TRUE))]])
+Test == PrintT([[a |-> Cardinality({b9794 \in {1, 2} : FALSE}), b |-> ((0 \in Nat) => [TRUE EXCEPT !.a = 7])] EXCEPT !.a = [b9795 \in ((UNION {(SUBSET {1}), {2, 1, 3}}) \ (2..1 \cup {1})) |-> (CHOOSE b9796 \in (DOMAIN [x \in 1..2 |-> x]) : (\E b9797 \in 1..3 : TRUE))]])
 ====
 
 (*--- recorded

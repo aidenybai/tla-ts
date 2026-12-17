@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE record_set_function_empty__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([f : ([x \in {} |-> x]), g : (UNION {{1}, {2}})])
+Test == PrintT([f : ([x \in {} |-> x]), g : ((UNION {{1}, {2}}))])
 ====
 
 (*--- recorded

@@ -1,6 +1,9 @@
+import { getBuiltBody } from "./lazy-body";
 import {
+  getArgumentName,
   getChildren,
-  getDefinitionExpressions,
+  getOpDefBody,
+  getRecursiveDeclarations,
   type AssumeProve,
   type Assumption,
   type Declaration,
@@ -16,7 +19,9 @@ import {
 } from "./ast";
 import type { ModuleOperator } from "./check";
 import type { ModelConfig } from "./config";
-import { applyConfig, type CopySource } from "./environment-config";
+import { getEntryCode, generateOperator } from "./codegen";
+import { applyConfig, createScopedOverrides, type CopySource } from "./environment-config";
+import type { Natives } from "./js-tla-native";
 import type { FileSystem } from "./json";
 import {
   createSanyError,
@@ -24,8 +29,9 @@ import {
   formatRange,
   formatSanyWarnings,
   TlaEvaluationError,
-  TlaSharedBaseError,
+  TlaHeapBudgetError,
   TlaSyntaxError,
+  TlaTypeScriptError,
   type SanyError,
 } from "./errors";
 import {
@@ -36,32 +42,33 @@ import {
   evaluate,
   getDefinitionClosure,
   type Builtin,
-  type BuiltinArgument,
   type Context,
   type Environment,
   type Scope,
-  type StartupDefinition,
   type StartupModule,
   type StartupSubstitute,
 } from "./evaluate";
+import { getIsCodeGenerationAllowed } from "./codegen";
 import {
+  createInstanceArguments,
   createInstantiation,
   createLocalAlias,
   createLocalArguments,
   createLocalIdentifier,
   frameSubstitutions,
   getEnabledVariableName,
+  getInstanceOperator,
   getLetInstanceExpansion,
   getOperatorDefinition,
   mentionsName,
   renameLocals,
   substitutedExpressions,
+  withBoundFrames,
   withInstanceParams,
-  withSubstitutionFrames,
   type BoundSubstitutions,
   type Substitution,
 } from "./instances";
-import { overrideDefinitions, type JavaOverride } from "./java-overrides";
+import { getModuleOverrides, type JavaOverride } from "./java-overrides";
 import { extractModule } from "./parser";
 import {
   collectSemanticErrors,
@@ -77,6 +84,7 @@ import {
   getRecursiveDefinitions,
   getTheoremGoal,
   isBefore,
+  isSameRange,
   isSameSanyError,
   isTheoremDefinition,
   isUnresolved,
@@ -85,6 +93,8 @@ import {
   MODULE_START,
   resolveModule,
   resolveSubstitutions,
+  SUBSTITUTE_RESOLUTION,
+  untracedExpressions,
   type ModuleReport,
   type ModuleSymbol,
   type ModuleUnit,
@@ -94,19 +104,27 @@ import {
   type SymbolKind,
   type Symbols,
 } from "./resolve";
-import { createRuntime } from "./runtime";
+import { getSanyName } from "./root-key";
+import { createRuntime, type ExportChecks } from "./runtime";
+import { ExportTables } from "./export-tables";
 import { getSanyStandardModules } from "./sany/modules";
 import {
   CORE_OPERATORS,
   getJavaOverrides,
   getStandardOperators,
-  getTraceSpecArithmetic,
+  getIntegersArithmetic,
   STANDARD_DEPENDENCIES,
   STANDARD_EXTENDS,
 } from "./standard-modules";
+import { compileEnabled, holdsComposition } from "./successors";
 import { getStandardModule, getStandardRange, STANDARD_LEVELS } from "./standard-definitions";
-import { createModuleSubexpressions, resolveInstanceSubexpressions } from "./subexpressions";
 import {
+  createModuleSubexpressions,
+  type Lookup,
+  resolveInstanceSubexpressions,
+} from "./subexpressions";
+import {
+  addRecursiveSections,
   checkModuleLevels,
   createLevelAnalyzer,
   getSignatureLevels,
@@ -118,15 +136,23 @@ import {
   type OperatorLevels,
   type SectionMember,
 } from "./levels";
-import { checkPlainModule, type PlainContext } from "./plain-module";
+import {
+  checkPlainModule,
+  type PlainContext,
+  type PlainRecord,
+  recordPlainModule,
+  replayPlainModule,
+  resolveAcceptedModule,
+} from "./plain-module";
 import { createInstanceChecker, type KeyedDeclaration } from "./substitution-levels";
 import { formatPrompt } from "./tlc/messages";
 import {
   createDefinitionFacts,
-  isReevaluationShown,
-  isWideDefinition,
-  type BaseFacts,
-  type PreparedFacts,
+  getPackedPreparedFacts,
+  type LetOwners,
+  type LocalFacts,
+  type PackedPreparedFacts,
+  type PreparedFactsTable,
 } from "./dependencies";
 import { resolveSynonym } from "./tlc/jar-data";
 import { createTlcOrder, type PreparedModule, type TlcOrder } from "./tlc/order";
@@ -137,73 +163,40 @@ interface EnvironmentOptions {
   source: string | Module;
   loadModule: ((name: string) => string | undefined) | undefined;
   preparedModules?: readonly PreparedModule[];
+  /** The JavaScript operators of a spec compiled from TypeScript, which a TLA+ spec never loads. */
+  natives?: Natives;
   // Receives the levels SANY's checks found for the definitions of each module they checked.
   onModuleLevels?: (module: Module, levels: (OperatorLevels | undefined)[]) => void;
+  /** Receives each module whose definitions the plain check accepted, with what records the check. */
+  onPlainModule?: (module: Module, record: () => PlainRecord) => void;
+  /** The local facts of a check's definitions, which its successor workers read instead of finding them again. */
+  localFacts?: LocalFacts;
+  onLocalFacts?: (local: LocalFacts) => void;
   order?: TlcOrder;
   loadClass?: (name: string) => Uint8Array | undefined;
+  // The modules whose operators TLC overrides in Java, as the class path's override classes name them.
+  overriddenModules?: ReadonlySet<string>;
   print: (text: string) => void;
   files: FileSystem;
   seed?: bigint;
+  workers?: number;
   isTool?: boolean;
   hasUserFile?: boolean;
   traceFile?: string;
   isSanyReported?: boolean;
+  // Whether SANY's checks accepted the spec, whose levels a check then doesn't check again.
+  isSanyAccepted?: boolean;
+  onFrontEnd?: (hasWarnings: boolean) => void;
   isWarningEnabled?: boolean;
   version?: TlcVersion;
   moduleOperators?: ModuleOperator[];
   readLine?: () => string | undefined;
   printPrompt?: (text: string, code?: number) => void;
+  exportChecks?: ExportChecks;
+  maxHeapObjects?: number;
+  systemProperties?: ReadonlyMap<string, string>;
+  environmentVariables?: ReadonlyMap<string, string>;
   runtimeInvariants?: RuntimeInvariant[];
-  isCovered?: boolean;
-  // The link of a group's shared modules that this link starts from, which it copies and never
-  // changes.
-  base?: EnvironmentBase;
-  // The module that every file of a group has its own of: a link that names it links the root's
-  // other extended modules first and records their link as the group's base.
-  ownModule?: string;
-}
-
-// The state that linking the modules a group's files share leaves, which each file's link copies,
-// so that it links only its own modules.
-export interface LinkedBase {
-  definitions: ReadonlyMap<string, Definition>;
-  preparedLevels: ReadonlyMap<string, OperatorLevels>;
-  preparedTexts: readonly string[];
-  narrowDefinitions: ReadonlySet<Definition>;
-  theorems: ReadonlyMap<string, SourceRange>;
-  parameterized: ReadonlyMap<string, boolean>;
-  unresolvedBodyKeys: ReadonlySet<string>;
-  builtins: ReadonlyMap<string, Builtin>;
-  standardExports: ReadonlyMap<string, Symbols>;
-  standardSources: ReadonlyMap<string, LinkedModule>;
-  replacedDefinitions: ReadonlyMap<string, Definition>;
-  linkedModules: ReadonlyMap<string, LinkedModule>;
-  checkedModules: ReadonlyMap<string, LinkedModule>;
-  linkOrder: readonly LinkedModule[];
-  dependencies: ReadonlyMap<string, Set<string>>;
-  usedModules: ReadonlySet<string>;
-  copyCount: number;
-  javaOverrides: ReadonlyMap<string, JavaOverride[]>;
-  acceptedModules: ReadonlySet<Module>;
-}
-
-// A group's base: its link, the facts of its definitions, which hold ids 0 to B - 1 in every
-// file's facts, and what they evaluated to as the group started.
-export interface EnvironmentBase {
-  link: LinkedBase;
-  facts: BaseFacts;
-  startupValues: readonly (Value | undefined)[];
-  startup: BaseStartup;
-}
-
-// The definitions of the base's modules that a check evaluates as it starts, in TLC's order, and the
-// module that each definition comes from. starts holds, by module name, the root's under "", the
-// definitions of the entries that the contexts of the root and the own module take from their
-// group's start, which a check evaluates as it starts.
-export interface BaseStartup {
-  modules: readonly StartupModule[];
-  origins: ReadonlyMap<string, LinkedModule>;
-  starts: ReadonlyMap<string, readonly StartupDefinition[]>;
 }
 
 export interface RuntimeInvariant {
@@ -211,8 +204,12 @@ export interface RuntimeInvariant {
   module: string | undefined;
 }
 
-// The operators that the analysis of a whole spec's levels takes as variables, which no plain module
-// reads.
+// V8 keeps the variables that any closure in a function captures alive with each closure, so the deferred record closes over only its arguments.
+const deferPlainRecord =
+  (...args: Parameters<typeof recordPlainModule>) =>
+  () =>
+    recordPlainModule(...args);
+
 const RUNTIME_VARIABLES = ["TLCGet", "Trace", "CounterExample"];
 export interface ResolvedModuleOperator extends ModuleOperator {
   key: string | undefined;
@@ -227,14 +224,7 @@ export interface Specification {
   moduleOperators: ResolvedModuleOperator[];
   runtimeInvariants: RuntimeInvariant[];
   rootName: string;
-  linkedBase: LinkedBase | undefined;
-  baseStartup: Omit<BaseStartup, "starts"> | undefined;
-  // The startup definitions of the module, the root where undefined, for the names of its context,
-  // or undefined where no module of the name links.
-  getStartupDefinitions: (
-    module: string | undefined,
-    names: readonly string[],
-  ) => StartupDefinition[] | undefined;
+  linkTraceOperator: (() => ResolvedModuleOperator) | undefined;
 }
 
 export interface InstanceAction {
@@ -297,7 +287,7 @@ interface ModuleScope {
   levelChecks: ReturnType<typeof checkModuleLevels>[];
 }
 
-// Generator#processFunction looks a function's name up among its own bound names, so x[x \in S] defines nothing unless RECURSIVE x took the name first.
+// SANY looks up a function's name among its bound names, so x[x \in S] defines nothing.
 const isDefining = (definition: Definition) =>
   definition.kind !== "Function" ||
   definition.isRecursive ||
@@ -328,12 +318,7 @@ const createLocalFunction = (definition: FunctionDefinition, key: string) => ({
 });
 
 const getInstanceRange = (instance: Instance): SourceRange =>
-  instance.definitionRange
-    ? {
-        ...instance.definitionRange,
-        start: { line: instance.location.line, column: instance.location.column },
-      }
-    : instance.instanceRange;
+  instance.location.range ?? instance.instanceRange;
 
 const getSubstitutionFrame = (instance: Instance): Expression => {
   const range = getInstanceRange(instance);
@@ -344,16 +329,14 @@ const getSubstitutionFrame = (instance: Instance): Expression => {
   };
 };
 
+const getVariableRanges = (linked: LinkedModule) =>
+  new Map(linked.variables.map((name, index) => [name, linked.variableLocations[index].range]));
+
 const getVariableIndex = (variables: string[], declared: string[]) => {
   const index = new Map(variables.map((name, position) => [name, position]));
-  new Set(declared).forEach((name) => index.set(getEnabledVariableName(name), index.size));
+  for (const name of new Set(declared)) index.set(getEnabledVariableName(name), index.size);
   return index;
 };
-
-const getSubstitutions = (instances: Instance[]) =>
-  instances.flatMap((instance) =>
-    instance.substitutions.map((substitution) => substitution.expression),
-  );
 
 const getProofInstances = (proof: Proof | undefined): Instance[] =>
   proof?.kind === "Steps"
@@ -368,17 +351,52 @@ const getProofInstances = (proof: Proof | undefined): Instance[] =>
       ])
     : [];
 
-const rejectLiterals = (expressions: Expression[]): void => {
-  for (let index = 0; index < expressions.length; index++) {
-    const expression = expressions[index];
-    if (expression.kind === "Decimal") throw createRealNumberError(expression);
-    if (expression.kind === "Number" && !isTlcInteger(expression.value)) {
-      throw createBigNumberError(expression);
-    }
-    rejectLiterals(getChildren(expression));
-    if (expression.kind === "Let") rejectLiterals(getSubstitutions(expression.instances ?? []));
+const isCodeTreesChecked = globalThis.process?.env.TLA_TS_CODE_TREES !== undefined;
+
+// SANY keeps a bounded operator's body in its OpApplNode's args, which SpecProcessor#processConstants walks before the bounds.
+const getConstantChildren = (expression: Expression): readonly Expression[] => {
+  switch (expression.kind) {
+    case "Forall":
+    case "Exists":
+    case "FunctionConstruction":
+      return [expression.body, ...expression.bounds.map((bound) => bound.set)];
+    case "Choose":
+      return expression.set ? [expression.body, expression.set] : [expression.body];
+    case "SetFilter":
+      return [expression.predicate, expression.bound.set];
+    default:
+      return getChildren(expression);
   }
 };
+
+const getConstantOrder = (
+  definitions: Definition[],
+  instances: Instance[],
+  recursive: Declaration[],
+) =>
+  [
+    ...definitions.map((definition): [SourceLocation, Definition | Instance] => [
+      recursive.find((declaration) => declaration.name === definition.name)?.location ??
+        definition.location,
+      definition,
+    ]),
+    ...instances.map((instance): [SourceLocation, Definition | Instance] => [
+      instance.location,
+      instance,
+    ]),
+  ]
+    .toSorted((left, right) => compareLocations(left[0], right[0]))
+    .map((entry) => entry[1]);
+
+const getModuleConstantOrder = (module: Module) =>
+  getConstantOrder(
+    module.units.flatMap((unit) => (unit.kind === "Definition" ? [unit.definition] : [])),
+    module.instances,
+    getRecursiveDeclarations(module),
+  );
+
+const getModuleScope = (module: Module, enclosing: ReadonlyMap<string, Module>) =>
+  new Map([...enclosing, ...module.modules.map((inner): [string, Module] => [inner.name, inner])]);
 
 export const createEnvironment = (
   config: ModelConfig,
@@ -390,25 +408,43 @@ export const createEnvironment = (
     typeof options.source === "string"
       ? order.getModule(undefined, options.source)
       : options.source;
-  const base = options.base?.link;
-  const definitions = new Map<string, Definition>(base?.definitions);
+  const definitions = new Map<string, Definition>();
   // The levels of the definitions of the prepared modules that SANY's checks accepted, by key.
-  const preparedLevels = new Map<string, OperatorLevels>(base?.preparedLevels);
-  // The texts of the prepared modules whose levels a check links.
-  const preparedTexts = [...(base?.preparedTexts ?? [])];
+  const preparedLevels = new Map<string, OperatorLevels>();
+  const lazyPreparedLevels = new Map<
+    string,
+    [levels: readonly (OperatorLevels | undefined)[], position: number]
+  >();
+  const getOwnPreparedLevels = (key: string): OperatorLevels | undefined => {
+    const cached = preparedLevels.get(key);
+    if (cached !== undefined) return cached;
+    const lazy = lazyPreparedLevels.get(key);
+    if (lazy === undefined) return undefined;
+    lazyPreparedLevels.delete(key);
+    const levels = lazy[0][lazy[1]];
+    if (levels !== undefined) preparedLevels.set(key, levels);
+    return levels;
+  };
+  const preparedTextModules: PreparedModule[] = [];
   const preparedValues: ReadonlyMap<Definition, Value>[] = [];
-  const preparedFacts = new Map<Definition, PreparedFacts>();
-  // The definitions that hold no wide string nor read a deserializer, as their modules tell.
-  const narrowDefinitions = new Set<Definition>(base?.narrowDefinitions);
-  const theorems = new Map<string, SourceRange>(base?.theorems);
-  const unlinkedTheorems = new Map<string, () => void>();
+  const preparedFactPacks: PackedPreparedFacts[] = [];
+  const preparedFactEntries = new Map<Definition, number>();
+  const preparedFacts: PreparedFactsTable = {
+    packs: preparedFactPacks,
+    entries: preparedFactEntries,
+  };
+  const letOwners = new Set<LetOwners>();
+  const narrowDefinitions = new Set<Definition>();
+  const theorems = new Map<string, SourceRange>();
+  const unlinkedDefinitions = new Map<string, () => void>();
   const getLinkedDefinition = (key: string) => {
-    unlinkedTheorems.get(key)?.();
+    unlinkedDefinitions.get(key)?.();
     return definitions.get(key);
   };
-  const parameterized = new Map<string, boolean>(base?.parameterized);
-  const unresolvedBodyKeys = new Set<string>(base?.unresolvedBodyKeys);
+  const parameterized = new Map<string, boolean>();
+  const unresolvedBodyKeys = new Set<string>();
   const copySources = new Map<string, CopySource>();
+  const exportedCopies = new Set<string>();
   const substitutedDefinitions = new Set<Definition>();
   const enabledSubstitutions = new WeakSet<Expression>();
   const boundSubstitutions: BoundSubstitutions = {
@@ -421,6 +457,9 @@ export const createEnvironment = (
   const subexpressionRecords: SubexpressionRecords = {
     selectedDefinitions: new WeakMap(),
     instanceReferences: new WeakMap(),
+    instanceArguments: new WeakSet(),
+    instanceOperators: new WeakSet(),
+    declaredArities: new WeakMap(),
   };
   const instanceParams = new Set<OperatorParam>();
   const substitutedNames = new Set(
@@ -429,45 +468,73 @@ export const createEnvironment = (
     ),
   );
   const builtins = new Map<string, Builtin>(
-    base?.builtins ?? CORE_OPERATORS.map((operator) => [operator.name, operator]),
+    CORE_OPERATORS.map((operator) => [operator.name, operator]),
   );
-  const standardExports = new Map<string, Symbols>(base?.standardExports);
-  const standardSources = new Map<string, LinkedModule>(base?.standardSources);
-  const replacedDefinitions = new Map<string, Definition>(base?.replacedDefinitions);
-  // SANY levels an operator by its TLA+, which a builtin that replaced it keeps, where no signature
-  // levels the builtin.
+  const standardExports = new Map<string, Symbols>();
+  const standardSources = new Map<string, LinkedModule>();
+  const replacedDefinitions = new Map<string, Definition>();
   const getReplacedLevelDefinition = (key: string, name: string) =>
     getSignatureLevels(name) === undefined ? replacedDefinitions.get(key) : undefined;
-  // The definition that an INSTANCE copies under a key: one that a builtin replaced is copied as its
-  // TLA+ where its module has CONSTANTS or VARIABLES, which the INSTANCE may substitute, as the
-  // builtin can't read the substitutes.
+  // SANY levels the source definition of an operator that a Java override replaces.
+  const getParsedDefinition = (key: string, name: string) =>
+    getLinkedDefinition(key) ?? getReplacedLevelDefinition(key, name);
   const getInstanceDefinition = (key: string) =>
     getLinkedDefinition(key) ??
     (parameterized.get(key) === true ? replacedDefinitions.get(key) : undefined);
   const builtinAliases = new Map<string, string>();
+  const standardAliasBodies = new Set<Expression>();
   const runtime = createRuntime(config.checkDeadlock, options.seed);
+  runtime.workers = options.workers ?? 1;
   runtime.isWarningEnabled = options.isWarningEnabled ?? true;
   runtime.isTool = options.isTool ?? false;
   runtime.hasUserFile = options.hasUserFile ?? false;
   runtime.version = options.version ?? "master";
   runtime.readLine = options.readLine;
+  runtime.maxHeapObjects = options.maxHeapObjects;
+  const exportChecks = options.exportChecks;
+  if (exportChecks !== undefined) {
+    const evaluateAtStartup = runtime.evaluateAtStartup;
+    let checked = -1;
+    runtime.evaluateAtStartup = (runStartup, name) => {
+      const index = exportChecks.tables.get(name);
+      if (index === undefined) return evaluateAtStartup(runStartup, name);
+      const outer = checked;
+      checked = index;
+      exportChecks.mark(index);
+      try {
+        return evaluateAtStartup(runStartup, name);
+      } catch (error) {
+        if (error instanceof TlaHeapBudgetError) error.exportIndex ??= index;
+        throw error;
+      } finally {
+        checked = outer;
+        exportChecks.mark(outer);
+      }
+    };
+  }
+  const print = (text: string) => {
+    runtime.printed++;
+    options.print(text);
+  };
   runtime.printPrompt =
     options.printPrompt ??
     ((text, code) => options.print(formatPrompt(runtime.isTool, text, code)));
-  const linkedModules = new Map<string, LinkedModule>(base?.linkedModules);
-  const checkedModules = new Map<string, LinkedModule>(base?.checkedModules);
-  const linkOrder = [...(base?.linkOrder ?? [])];
-  const dependencies = new Map<string, Set<string>>(base?.dependencies);
+  runtime.properties = new Map(options.systemProperties);
+  const linkedModules = new Map<string, LinkedModule>();
+  const checkedModules = new Map<string, LinkedModule>();
+  const linkOrder: LinkedModule[] = [];
+  const dependencies = new Map<string, Set<string>>();
   const loading: Set<string>[] = [];
   const linking: string[] = [];
-  const usedModules = new Set<string>(base?.usedModules);
+  const usedModules = new Set<string>();
 
-  const useModule = (name: string, used: Iterable<string>) =>
-    [usedModules, ...loading].forEach((closure) => {
+  const useModule = (name: string, used: Iterable<string>) => {
+    for (const closure of [usedModules, ...loading]) {
       closure.add(name);
-      [...used].forEach((dependency) => closure.add(dependency));
-    });
-  let copyCount = base?.copyCount ?? 0;
+      for (const dependency of Array.from(used)) closure.add(dependency);
+    }
+  };
+  let copyCount = 0;
   const createName = (name: string) => `${name}#${copyCount++}`;
   const originalNames = new Map<string, string>();
   const instanceChecks: InstanceLevelCheck[] = [];
@@ -480,7 +547,6 @@ export const createEnvironment = (
   const checkedNodes = new WeakMap<Expression, boolean>();
   const statementLevels = new Map<Expression | AssumeProve, LevelData>();
   const resolvedSubstitutions = new WeakMap<Instance, Map<string, Expression>>();
-  // Each place that resolves an instance's selections, such as a theorem and its ASSUME/PROVE clause, copies the instance.
   const getInstanceKey = (instance: Instance) =>
     subexpressionRecords.instanceReferences.get(instance) ?? instance;
   const getInstanceSubstitute = (instance: Instance, name: string): Expression =>
@@ -536,9 +602,10 @@ export const createEnvironment = (
           ...new Set(
             [...linked.visible].flatMap((entry) =>
               entry[1].kind === "Theorem" ||
-              (linked.enclosing.has(entry[0]) && !linked.exported.has(entry[0]))
+              (linked.enclosing.has(entry[0]) && !linked.exported.has(entry[0])) ||
+              (builtinAliases.has(entry[1].key) && unlinkedDefinitions.has(entry[1].key))
                 ? []
-                : (getLinkedDefinition(entry[1].key) ?? []),
+                : (getParsedDefinition(entry[1].key, entry[0]) ?? []),
             ),
           ),
         ],
@@ -547,7 +614,8 @@ export const createEnvironment = (
         instances: linked.module.instances,
         uses: linked.module.uses,
         extended: linked.extended.map((extended) => extended.module.name),
-        getDefinition: (symbol) => getLinkedDefinition(linked.visible.get(symbol)?.key ?? symbol),
+        getDefinition: (symbol) =>
+          getParsedDefinition(linked.visible.get(symbol)?.key ?? symbol, symbol),
         getQualifiedName: (symbol) => qualifiedNames.get(linked.visible.get(symbol)?.key ?? symbol),
       };
     },
@@ -604,34 +672,34 @@ export const createEnvironment = (
   const addStandardModule = (name: string): Symbols | undefined => {
     const cached = standardExports.get(name);
     if (cached) return cached;
-    const operators = getStandardOperators(name, options.print, runtime, options.files);
+    const operators = getStandardOperators(name, print, runtime, options.files);
     if (!operators) return undefined;
-    STANDARD_DEPENDENCIES.get(name)?.forEach(addStandardModule);
+    for (const dependency of STANDARD_DEPENDENCIES.get(name) ?? []) addStandardModule(dependency);
     const exported: Symbols = new Map();
-    STANDARD_EXTENDS.get(name)?.forEach((extended) =>
-      addStandardModule(extended)?.forEach((symbol, symbolName) =>
-        exported.set(symbolName, symbol),
-      ),
-    );
-    operators.forEach((operator) => {
+    for (const extended of STANDARD_EXTENDS.get(name) ?? [])
+      for (const [symbolName, symbol] of addStandardModule(extended) ?? [])
+        exported.set(symbolName, symbol);
+    for (const operator of operators) {
       builtins.set(operator.name, operator);
       exported.set(operator.name, {
         key: operator.name,
         arity: operator.arity,
         params: STANDARD_LEVELS.get(operator.name)?.formals.map((formal) => formal.arity),
         kind: "Definition",
-        range: getStandardRange(name, operator.name) ?? exported.get(operator.name)?.range,
+        range:
+          getStandardRange(name, operator.name, runtime.version) ??
+          exported.get(operator.name)?.range,
       });
-    });
+    }
     standardExports.set(name, exported);
     return exported;
   };
 
   const getStandardSymbols = (name: string) => {
-    const dependencies = STANDARD_DEPENDENCIES.get(name) ?? [];
+    const innerDependencies = STANDARD_DEPENDENCIES.get(name) ?? [];
     if (
       SOURCE_STANDARD_MODULES.has(name) ||
-      [name, ...dependencies].some(
+      [name, ...innerDependencies].some(
         (module) =>
           order.getPreparedModule(module) !== undefined ||
           order.getLoadedSource(module) !== undefined,
@@ -639,28 +707,93 @@ export const createEnvironment = (
     )
       return undefined;
     const symbols = addStandardModule(name);
-    if (symbols) useModule(name, dependencies);
-    if (symbols && dependencies.includes("Integers")) addStandardModule("Integers");
+    if (symbols) useModule(name, innerDependencies);
+    if (symbols && innerDependencies.includes("Integers")) addStandardModule("Integers");
     return symbols;
   };
 
-  const rejectModuleLiterals = (module: Module): Module => {
-    rejectLiterals([
-      ...module.definitions.flatMap(getDefinitionExpressions),
-      ...module.assumptions.map((assumption) => assumption.expression),
-      ...module.theorems.flatMap((theorem) =>
-        theorem.statement.kind === "AssumeProve" ? [] : [theorem.statement],
-      ),
-      ...getSubstitutions(module.instances),
-    ]);
-    module.modules.forEach(rejectModuleLiterals);
-    return module;
+  const rejectLiterals = (
+    expressions: readonly Expression[],
+    scope: ReadonlyMap<string, Module>,
+  ): void => {
+    for (const expression of expressions) {
+      if (expression.kind === "Decimal") throw createRealNumberError(expression);
+      if (expression.kind === "Number" && !isTlcInteger(expression.value)) {
+        throw createBigNumberError(expression);
+      }
+      if (expression.kind !== "Let") {
+        rejectLiterals(getConstantChildren(expression), scope);
+        continue;
+      }
+      rejectDefinitionLiterals(
+        getConstantOrder(
+          expression.definitions,
+          expression.instances ?? [],
+          expression.recursive ?? [],
+        ),
+        scope,
+        false,
+      );
+      rejectLiterals([expression.body], scope);
+    }
   };
-  rejectModuleLiterals(root);
+  const rejectDefinitionLiterals = (
+    units: (Definition | Instance)[],
+    scope: ReadonlyMap<string, Module>,
+    isInstanced: boolean,
+  ): void => {
+    for (const unit of units) {
+      if (isInstanced && unit.isLocal) continue;
+      if (unit.kind !== "Instance") {
+        rejectLiterals([getOpDefBody(unit)], scope);
+        continue;
+      }
+      if (!order.hasInstancedDefinition(unit.module)) continue;
+      rejectLiterals(
+        unit.substitutions.map((substitution) => substitution.expression),
+        scope,
+      );
+      const instanced = scope.get(unit.module);
+      if (instanced) rejectInstancedLiterals(instanced, scope);
+    }
+  };
+  const rejectInstancedLiterals = (
+    module: Module,
+    enclosing: ReadonlyMap<string, Module>,
+  ): void => {
+    const scope = getModuleScope(module, enclosing);
+    for (const name of module.extends) {
+      const extended = enclosing.get(name);
+      if (extended) rejectInstancedLiterals(extended, enclosing);
+    }
+    rejectDefinitionLiterals(getModuleConstantOrder(module), scope, true);
+  };
+  // The definitions of each prepared module whose literals a compile found TLC's integers in.
+  const checkedLiterals = new Map<Module, ReadonlySet<Definition>>();
+  const rejectModuleLiterals = (module: Module, enclosing: ReadonlyMap<string, Module>): void => {
+    const scope = getModuleScope(module, enclosing);
+    const checked = checkedLiterals.get(module);
+    rejectDefinitionLiterals(
+      getModuleConstantOrder(module).filter(
+        (unit) => unit.kind === "Instance" || checked?.has(unit) !== true,
+      ),
+      scope,
+      false,
+    );
+    for (const inner of module.modules) rejectModuleLiterals(inner, scope);
+    rejectLiterals(
+      [
+        ...module.assumptions.map((assumption) => assumption.expression),
+        ...module.theorems.flatMap((theorem) =>
+          theorem.statement.kind === "AssumeProve" ? [] : [theorem.statement],
+        ),
+      ],
+      scope,
+    );
+  };
+  const uncheckedModules: Module[] = [];
 
-  // The modules read from prepared modules that SANY's checks already accepted, whose names and
-  // levels a check doesn't resolve or check again.
-  const acceptedModules = new Set<Module>(base?.acceptedModules);
+  const acceptedModules = new Set<Module>();
   const loadModule = (name: string, importer: string) => {
     const prepared = order.getPreparedModule(name);
     if (prepared?.levels && runtime.version === "master") {
@@ -668,7 +801,12 @@ export const createEnvironment = (
       return prepared.module;
     }
     // A prepared module that SANY's checks didn't accept links as a module read from its text does.
-    if (prepared !== undefined) return rejectModuleLiterals(prepared.module);
+    if (prepared !== undefined) {
+      if (!isCodeTreesChecked && prepared.checkedLiterals !== undefined) {
+        checkedLiterals.set(prepared.module, prepared.checkedLiterals);
+      }
+      return prepared.module;
+    }
     const source =
       order.getLoadedSource(name) ??
       getSanyStandardModules(runtime.version).get(name) ??
@@ -683,10 +821,10 @@ export const createEnvironment = (
             message: `File name '${name}' does not match the name '${module.name}' of the top level module it contains.`,
           },
         ],
-        true,
+        { isFatal: true },
       );
     }
-    return rejectModuleLiterals(module);
+    return module;
   };
 
   const linkTopLevel = (parsed: Module, isHidden = false) => {
@@ -717,17 +855,18 @@ export const createEnvironment = (
     });
     loading.pop();
     linking.pop();
+    if (!acceptedModules.has(parsed)) uncheckedModules.push(parsed);
     const duplicate = nested.find((module) => closure.has(module.name));
     const loaded =
       duplicate &&
       (linkedModules.get(duplicate.name)?.module ?? loadModule(duplicate.name, parsed.name));
     const redefinition = loaded && getModuleRedefinition(duplicate, loaded);
     if (duplicate && !redefinition) throw createModuleRedefinedError(duplicate);
-    [...errors, ...(redefinition ? [redefinition] : [])].forEach((error) => {
+    for (const error of [...errors, ...(redefinition ? [redefinition] : [])]) {
       if (!semanticErrors.some((other) => isSameSanyError(other, error))) {
         semanticErrors.push(error);
       }
-    });
+    }
     // SANY's Errors#addMessage drops a message it already has, such as an instantiated body's.
     if (!isHidden && semanticErrors.length === 0) {
       semanticErrors.push(
@@ -745,11 +884,14 @@ export const createEnvironment = (
           .map((error) => ({ location: error.location, message: error.message })),
       );
       if (semanticErrors.length === 0) {
-        levelChecks.forEach((check) => options.onModuleLevels?.(check.module, check.levels));
+        for (const check of levelChecks) options.onModuleLevels?.(check.module, check.levels);
       }
     }
     if (linking.length === 0 && semanticErrors.length > 0) {
-      throw createSanyError(semanticErrors, false, undefined, warnings);
+      throw createSanyError(semanticErrors, { warnings });
+    }
+    if (linking.length === 0) {
+      for (const module of uncheckedModules.splice(0)) rejectModuleLiterals(module, new Map());
     }
     return { linked, closure };
   };
@@ -767,39 +909,31 @@ export const createEnvironment = (
     return top.linked;
   };
 
-  // Replaces the definitions of a linked module that Java overrides with builtins of this check's
-  // print, runtime and files.
   const overrideWithJava = (name: string, linked: LinkedModule) => {
-    const evaluateReplaced = (
-      operator: string,
-      args: BuiltinArgument[],
-      context: Context | undefined,
-    ) => {
+    const evaluateReplaced = (operator: string, args: Value[], context: Context | undefined) => {
       const definition = replacedDefinitions.get(linked.visible.get(operator)?.key ?? operator);
-      const expressions = args.flatMap((arg) =>
-        typeof arg === "object" && arg.kind === "Operator" && arg.expression
-          ? [arg.expression]
+      const expressions = args.flatMap((argument) =>
+        typeof argument === "object" && argument.kind === "Operator" && argument.expression
+          ? [argument.expression]
           : [],
       );
       if (definition?.kind !== "Operator" || !context || args.length !== definition.params.length) {
         throw new TlaEvaluationError(`No definition of ${operator} to fall back to`);
       }
-      // A lazy builtin falls back with the expressions of its arguments, and any other with the
-      // values and operators it took.
       return evaluate(definition.body, {
         environment: context.environment,
         scope:
           expressions.length === args.length
             ? bindOperatorArguments(getDefinitionClosure(definition), expressions, context)
             : definition.params.reduce<Scope | undefined>((scope, param, index) => {
-                const arg = args[index];
-                return typeof arg === "object" && arg.kind === "Operator"
+                const argument = args[index];
+                return typeof argument === "object" && argument.kind === "Operator"
                   ? {
                       name: param.name,
-                      binding: { kind: "Operator", operator: arg },
+                      binding: { kind: "Operator", operator: argument },
                       parent: scope,
                     }
-                  : bindValue(scope, param.name, arg);
+                  : bindValue(scope, param.name, argument);
               }, undefined),
         state: context.state,
         next: context.next,
@@ -807,17 +941,28 @@ export const createEnvironment = (
         isPrimed: context.isPrimed,
       });
     };
-    getJavaOverrides(name, options.print, runtime, options.files, evaluateReplaced, () =>
-      order.getDeclarationOrder("variable"),
-    )?.forEach((operator) => {
+    const isAnnotated =
+      ANNOTATED_OVERRIDE_MODULES.has(name) || options.overriddenModules?.has(name) === true;
+    for (const operator of getJavaOverrides(
+      name,
+      print,
+      runtime,
+      options.files,
+      evaluateReplaced,
+      () => order.getDeclarationOrder("variable"),
+      options.overriddenModules,
+      options.environmentVariables ?? new Map(),
+      linked.module.definitions.map((definition) => definition.name),
+      options.natives,
+    ) ?? []) {
       const symbol = linked.visible.get(operator.name);
-      if (symbol?.kind !== "Definition") return;
-      if (symbol.arity !== operator.arity && ANNOTATED_OVERRIDE_MODULES.has(name)) return;
+      if (symbol?.kind !== "Definition") continue;
+      if (symbol.arity !== operator.arity && isAnnotated) continue;
       const definition = definitions.get(symbol.key);
       if (definition) replacedDefinitions.set(symbol.key, definition);
       builtins.set(symbol.key, operator);
       definitions.delete(symbol.key);
-    });
+    }
   };
 
   const linkSource = (name: string, importer: string, isHidden: boolean) => {
@@ -848,10 +993,14 @@ export const createEnvironment = (
     key: string,
     params: OperatorParam[],
     forwarded: OperatorParam[],
-    location: SourceLocation,
+    instance: Instance,
   ) => {
     // Deviation from TLC: Tool#evalImplLetInKind binds a 0-arity LET definition to a LazyValue of its body, so a LET instance's copy of a 0-arity override runs SANY's placeholder body, such as Nat == {}, where the alias forwards to the Java override.
-    const alias = createLocalAlias(name, key, params, forwarded, location);
+    const alias = {
+      ...createLocalAlias(name, key, params, forwarded, instance.location),
+      head: instance.head,
+    };
+    standardAliasBodies.add(alias.body);
     const standardDefinition = builtins.has(key) ? getStandardDefinition(key) : undefined;
     return standardDefinition ? { ...alias, standardDefinition } : alias;
   };
@@ -867,9 +1016,9 @@ export const createEnvironment = (
   // SANY adds an instanced module's definitions, then its theorems, in its symbol table's hash order.
   const getSymbolTableSymbols = (instance: Instance, symbols: Symbols) => {
     const indexes = new Map<string, number>();
-    order.getInstanceDefinitions(instance.module).forEach((name, index) => {
+    for (const [index, name] of order.getInstanceDefinitions(instance.module).entries()) {
       if (!indexes.has(name)) indexes.set(name, index);
-    });
+    }
     const prefixLength = instance.name === undefined ? 0 : instance.name.length + 1;
     const getIndex = (name: string) => indexes.get(resolveSynonym(name.slice(prefixLength))) ?? -1;
     return new Map([...symbols].toSorted((left, right) => getIndex(left[0]) - getIndex(right[0])));
@@ -888,9 +1037,8 @@ export const createEnvironment = (
         { frame, replacement: entry[1] },
       ]),
     );
-    byName.forEach((substitution) =>
-      substitutedExpressions.set(substitution.replacement, substitution),
-    );
+    for (const substitution of byName.values())
+      substitutedExpressions.set(substitution.replacement, substitution);
     frameSubstitutions.set(frame, () => {
       const inferred = order
         .getInstanceDeclarations(module)
@@ -940,10 +1088,9 @@ export const createEnvironment = (
   ): Symbols => {
     const standardSymbols = nested ? undefined : getStandardSymbols(instance.module);
     if (standardSymbols) {
+      resolveSubstitutions(instance, [], resolved, module.name, unit);
       return getStandardInstanceSymbols(instance, standardSymbols, (symbol, name) =>
-        instance.params.length > 0
-          ? addOwnArgumentsAlias(symbol, name, instance.params, module.name, instance.location)
-          : symbol.key,
+        addOwnArgumentsAlias(symbol, name, instance.params, module.name, instance),
       );
     }
     const linked = nested ?? getLinkedModule(instance.module, module.name);
@@ -951,7 +1098,13 @@ export const createEnvironment = (
     const suffix = `#${copyCount++}`;
     const renamed = new Map(instance.params.map((param) => [param.name, `${param.name}${suffix}`]));
     const substitutions = resolveSubstitutions(
-      resolveInstanceSubexpressions(instance, module, subexpressionRecords),
+      resolveInstanceSubexpressions(
+        instance,
+        (name) =>
+          module.definitions.find((definition) => definition.name === name) ??
+          getLinkedDefinition(resolved.get(name)?.key ?? name),
+        subexpressionRecords,
+      ),
       getSymbolTableOrdered(instance.module, declarations),
       resolved,
       module.name,
@@ -964,7 +1117,7 @@ export const createEnvironment = (
       warnings: [],
     });
     const params = instance.params.map((param) => ({ ...param, name: `${param.name}${suffix}` }));
-    params.forEach((param) => instanceParams.add(param));
+    for (const param of params) instanceParams.add(param);
     const replacements = new Map(
       [...substitutions].map((entry) => [entry[0], renameLocals(entry[1], renamed)]),
     );
@@ -1007,6 +1160,14 @@ export const createEnvironment = (
     const instantiation = createInstantiation({
       params,
       substitutions: substitutes.substitutions,
+      identitySubstitutions: new Set(
+        linked.constants.flatMap((constant) => {
+          const replacement = substitutes.substitutions.get(constant.key);
+          return replacement?.kind === "Identifier" && replacement.name === constant.key
+            ? [constant.key]
+            : [];
+        }),
+      ),
       substitutedVariables: new Set(
         linked.variables.filter((name) => {
           const replacement = substitutions.get(name);
@@ -1017,8 +1178,11 @@ export const createEnvironment = (
           );
         }),
       ),
+      variableRanges: getVariableRanges(linked),
       enabledSubstitutions,
       boundSubstitutions,
+      instanceArguments: subexpressionRecords.instanceArguments,
+      instanceOperators: subexpressionRecords.instanceOperators,
       getDefinition: getInstanceDefinition,
       getOuterDefinition: (key) =>
         module.definitions.find((definition) => unit.getKey(definition) === key),
@@ -1033,9 +1197,13 @@ export const createEnvironment = (
         );
       },
       isParameterized: (key) => parameterized.get(key) === true,
-      addDefinition: (source, name, create, reservedKey) => {
+      addDefinition: (source, name, isExported, getCopy, create, reservedKey) => {
         const key = reservedKey ?? createName(`${name}@${module.name}`);
-        const definition = create(key);
+        const created = create(key);
+        const definition =
+          instance.name !== undefined && declarations.length === 0 && created.kind === "Operator"
+            ? { ...created, head: instance.head }
+            : created;
         definitions.set(key, definition);
         if (theorems.has(source)) theorems.set(key, getInstanceRange(instance));
         const copy = createInstanceCopy(source, instance.module, substitutes);
@@ -1045,7 +1213,13 @@ export const createEnvironment = (
           instanceNames.set(key, `${instance.name}!${instanceNames.get(source) ?? name}`);
         }
         parameterized.set(key, !isParameterFree);
-        copySources.set(key, { source, prefix: instance.params.length });
+        copySources.set(key, {
+          source,
+          prefix: instance.params.length,
+          getCopy,
+          letCopies: undefined,
+        });
+        if (isExported) exportedCopies.add(key);
         return key;
       },
       createName,
@@ -1057,11 +1231,20 @@ export const createEnvironment = (
         instanceActions.set(copy, {
           name,
           location: instance.location,
-          head: instance.head ?? instance.location.range,
+          head: instance.head ?? instance.instanceRange,
           body: frame?.location.range,
         });
       }
       if (instance.name !== undefined) qualifiedNames.set(copy, name);
+    };
+    const addAliasCopy = (key: string) => {
+      const copy = createName(`${key}@${module.name}`);
+      parameterized.set(copy, !isParameterFree);
+      unlinkedDefinitions.set(copy, () => {
+        unlinkedDefinitions.delete(copy);
+        instantiation.getQualifiedKey(key, copy);
+      });
+      return copy;
     };
     return getInstanceSymbols(instance, linked.exported, declarations, (symbol, name) => {
       const key = symbol.key;
@@ -1071,8 +1254,8 @@ export const createEnvironment = (
       ) {
         const theoremKey = createName(key);
         parameterized.set(theoremKey, !isParameterFree);
-        unlinkedTheorems.set(theoremKey, () => {
-          unlinkedTheorems.delete(theoremKey);
+        unlinkedDefinitions.set(theoremKey, () => {
+          unlinkedDefinitions.delete(theoremKey);
           if (instance.name === undefined) instantiation.getKey(key, theoremKey);
           else instantiation.getQualifiedKey(key, theoremKey);
           setInstanceNames(theoremKey, name);
@@ -1081,11 +1264,18 @@ export const createEnvironment = (
       }
       const copy =
         instance.name === undefined
-          ? instantiation.getKey(key)
-          : params.length > 0 && builtins.has(key) && !definitions.has(key)
-            ? addOwnArgumentsAlias(symbol, name, params, module.name, instance.location)
-            : instantiation.getQualifiedKey(key);
-      setInstanceNames(copy, name);
+          ? instance.isLocal && symbol.arity === 0 && definitions.has(key)
+            ? instantiation.getLocalKey(key)
+            : instantiation.getKey(key)
+          : builtins.has(key) && !definitions.has(key)
+            ? addOwnArgumentsAlias(symbol, name, params, module.name, instance, {
+                ...substitutes,
+                module: instance.module,
+              })
+            : builtinAliases.has(key)
+              ? addAliasCopy(key)
+              : instantiation.getQualifiedKey(key);
+      if (copy !== key) setInstanceNames(copy, name);
       if (
         unresolvedBodyKeys.has(key) &&
         !isSubstituted(instance, linked, substitutions.size, key)
@@ -1126,7 +1316,7 @@ export const createEnvironment = (
                   parameterized.get(entry[1].key) === true))),
         )
         .map((entry): [string, ModuleSymbol] => {
-          const isSubstituted =
+          const isInnerSubstituted =
             entry[1].isSubstituted === true ||
             (entry[1].kind === "Theorem" &&
               declarations.length > 0 &&
@@ -1147,7 +1337,7 @@ export const createEnvironment = (
                   instance.isLocal || parameterized.get(entry[1].key) === true
                     ? instance.location.range
                     : entry[1].range,
-                // SANY copies what a LOCAL INSTANCE imports to the instance, but a copy from a module without parameters stays the same definition.
+                // SANY copies what a LOCAL INSTANCE imports to the instance, but a copy from a module without parameters keeps the original's location.
                 sourceRange:
                   entry[1].sourceRange ??
                   (instance.isLocal && parameterized.get(entry[1].key) !== true
@@ -1156,7 +1346,7 @@ export const createEnvironment = (
                 functionArity:
                   parameterized.get(entry[1].key) === true ? undefined : entry[1].functionArity,
                 goal: entry[1].goal,
-                isSubstituted,
+                isSubstituted: isInnerSubstituted,
                 isCopiedTheorem:
                   entry[1].kind === "Theorem" &&
                   (instance.isLocal || parameterized.get(entry[1].key) === true),
@@ -1180,7 +1370,7 @@ export const createEnvironment = (
                 (parameterized.get(entry[1].key) === true ? undefined : entry[1].range),
               functionArity: declarations.length > 0 ? undefined : entry[1].functionArity,
               goal: entry[1].goal,
-              isSubstituted,
+              isSubstituted: isInnerSubstituted,
               isCopiedTheorem: entry[1].kind === "Theorem",
             },
           ];
@@ -1190,7 +1380,7 @@ export const createEnvironment = (
 
   const createArgumentParams = (arity: number, params: number[] | undefined) =>
     Array.from({ length: arity }, (_value, index) => ({
-      name: `argument${index}`,
+      name: getArgumentName(index),
       arity: params?.[index] ?? 0,
     }));
 
@@ -1200,16 +1390,29 @@ export const createEnvironment = (
     name: string,
     params: OperatorParam[],
     instancer: string,
-    location: SourceLocation,
+    instance: Instance,
+    copy?: Omit<InstanceCopy, "source">,
   ) => {
+    const location = instance.location;
     const key = createName(`${symbol.key}${KEY_SEPARATOR}${instancer}`);
-    const ownParams = createArgumentParams(symbol.arity, symbol.params);
-    definitions.set(
-      key,
-      createLocalAlias(key, symbol.key, [...params, ...ownParams], ownParams, location),
-    );
     builtinAliases.set(key, symbol.key);
     instanceNames.set(key, name);
+    unlinkedDefinitions.set(key, () => {
+      unlinkedDefinitions.delete(key);
+      const ownParams = createArgumentParams(symbol.arity, symbol.params);
+      const alias = {
+        ...createLocalAlias(key, symbol.key, [...params, ...ownParams], ownParams, location),
+        head: instance.head,
+      };
+      standardAliasBodies.add(alias.body);
+      definitions.set(key, alias);
+      if (copy) {
+        instanceCopies.set(alias, {
+          ...copy,
+          source: createLocalAlias(key, symbol.key, ownParams, ownParams, location),
+        });
+      }
+    });
     return key;
   };
 
@@ -1232,18 +1435,23 @@ export const createEnvironment = (
         : replacement.kind === "OperatorReference"
           ? replacement.operator
           : declaration.name;
-    return {
-      params,
-      body: { kind: "Apply", operator, args: createLocalArguments(params, location), location },
+    const body: Expression = {
+      kind: "Apply",
+      operator,
+      args: createLocalArguments(params, location),
+      location,
     };
+    untracedExpressions.add(body);
+    return { params, body };
   };
 
   const instantiateLocally = (
     instance: Instance,
     lets: Definition[],
+    lookup: Lookup,
     instancer: string,
     nested: LinkedModule | undefined,
-    isResolved: (name: string) => boolean,
+    getResolvedKey: (name: string) => string | undefined,
   ): Definition[] => {
     const location = instance.location;
     const standardSymbols = nested ? undefined : getStandardSymbols(instance.module);
@@ -1256,16 +1464,36 @@ export const createEnvironment = (
           entry[1].key,
           [...instance.params, ...forwarded],
           forwarded,
-          location,
+          instance,
         );
       });
     }
     const linked = nested ?? getLinkedModule(instance.module, instancer);
-    const suffix = `#${copyCount++}`;
-    const explicitSubstitutions = new Map(
-      instance.substitutions.map((item) => [item.name, item.expression]),
+    const getOverride = createScopedOverrides(
+      config,
+      (module) => linkedModules.get(module)?.visible,
+      copySources,
     );
+    const suffix = `#${copyCount++}`;
     const declarations = linked.declarations;
+    const operatorSubstitutions = resolveInstanceSubexpressions(
+      {
+        ...instance,
+        substitutions: instance.substitutions.filter((item) =>
+          declarations.some(
+            (declaration) => declaration.name === item.name && declaration.arity > 0,
+          ),
+        ),
+      },
+      (name) => lets.find((definition) => definition.name === name) ?? lookup(name),
+      subexpressionRecords,
+    ).substitutions;
+    const explicitSubstitutions = new Map(
+      [...instance.substitutions, ...operatorSubstitutions].map((item) => [
+        item.name,
+        item.expression,
+      ]),
+    );
     const getReplacement = (declaration: OperatorParam): Expression =>
       explicitSubstitutions.get(declaration.name) ?? {
         kind: "Identifier",
@@ -1276,10 +1504,11 @@ export const createEnvironment = (
     const isParameterDependent = (declaration: OperatorParam) =>
       mentionsName(getReplacement(declaration), instanceParamNames);
     const frame = declarations.length > 0 ? getSubstitutionFrame(instance) : undefined;
-    const substitutionBodies = new Map<string, Expression>();
+    const replacements = new Map(explicitSubstitutions);
     const substitutionDefinitions = declarations.map((declaration): Definition => {
-      const substitution = getSubstitutionBody(getReplacement(declaration), declaration, location);
-      if (declaration.arity === 0) substitutionBodies.set(declaration.name, substitution.body);
+      const replacement = getReplacement(declaration);
+      const substitution = getSubstitutionBody(replacement, declaration, location);
+      replacements.set(declaration.name, replacement);
       return {
         kind: "Operator",
         name: `${declaration.name}${suffix}`,
@@ -1296,16 +1525,44 @@ export const createEnvironment = (
     });
     const copies: Definition[] = [];
     const localCopies = new Map<string, InstanceCopy>();
-    const createLocalSubstitution = (declaration: KeyedDeclaration): Expression =>
-      !isParameterDependent(declaration)
-        ? createLocalIdentifier(`${declaration.name}${suffix}`, location)
-        : {
+    const createLocalSubstitution = (declaration: KeyedDeclaration): Expression => {
+      const replacement = getReplacement(declaration);
+      if (
+        declaration.arity > 0 &&
+        replacement.kind === "Identifier" &&
+        replacement.resolution === undefined &&
+        builtins.has(replacement.name) &&
+        !definitions.has(replacement.name)
+      ) {
+        return replacement;
+      }
+      const isDependent = isParameterDependent(declaration);
+      if (isDependent && declaration.arity > 0) {
+        return getInstanceOperator(
+          `${declaration.name}${suffix}`,
+          instance.params,
+          declaration.arity,
+          location,
+          LOCAL_RESOLUTION,
+          subexpressionRecords,
+        );
+      }
+      const substitution: Expression = isDependent
+        ? {
             kind: "Apply",
             operator: `${declaration.name}${suffix}`,
-            args: createLocalArguments(instance.params, location),
+            args: createInstanceArguments(
+              instance.params,
+              location,
+              subexpressionRecords.instanceArguments,
+            ),
             location,
-            resolution: LOCAL_RESOLUTION,
-          };
+            resolution: SUBSTITUTE_RESOLUTION,
+          }
+        : createLocalIdentifier(`${declaration.name}${suffix}`, location);
+      untracedExpressions.add(substitution);
+      return substitution;
+    };
     const substitutes = {
       params: instance.params,
       substitutions: new Map(
@@ -1325,22 +1582,51 @@ export const createEnvironment = (
           createLocalSubstitution(declaration),
         ]),
       ),
+      identitySubstitutions: new Set(
+        linked.constants.flatMap((constant) => {
+          const replacement = getReplacement(constant);
+          return replacement.kind === "Identifier" &&
+            getResolvedKey(replacement.name) === constant.key
+            ? [constant.key]
+            : [];
+        }),
+      ),
       substitutedVariables: new Set(linked.variables),
+      variableRanges: getVariableRanges(linked),
       enabledSubstitutions,
       boundSubstitutions,
+      instanceArguments: subexpressionRecords.instanceArguments,
+      instanceOperators: subexpressionRecords.instanceOperators,
       getDefinition: getInstanceDefinition,
-      getOuterDefinition: () => undefined,
+      getOuterDefinition: (key) =>
+        substitutionDefinitions.find((definition) => definition.name === key),
       isSubstitutedConstant: () => false,
       isParameterized: (key) => parameterized.get(key) === true,
-      addDefinition: (source, name, create) => {
+      addDefinition: (source, name, isExported, getCopy, create) => {
         const key = `${name}${KEY_SEPARATOR}${instance.module}${suffix}.${copies.length}`;
         const definition = create(key);
-        const copy =
-          definition.kind === "Operator"
+        const override = getOverride(source, instance.params.length);
+        const params = definition.kind === "Operator" ? definition.params : [];
+        const copy = override
+          ? createLocalAlias(
+              key,
+              override.source,
+              params,
+              params.slice(override.prefix),
+              definition.location,
+            )
+          : definition.kind === "Operator"
             ? { ...definition, name: key }
             : createLocalFunction(definition, key);
         const isTheorem = theorems.has(source);
         copies.push(isTheorem ? { ...copy, theoremRange: getInstanceRange(instance) } : copy);
+        copySources.set(key, {
+          source,
+          prefix: instance.params.length,
+          getCopy,
+          letCopies: copies,
+        });
+        if (isExported) exportedCopies.add(key);
         if (isTheorem) theorems.set(key, getInstanceRange(instance));
         const instanceCopy = createInstanceCopy(source, instance.module, substitutes);
         if (instanceCopy) localCopies.set(key, instanceCopy);
@@ -1354,11 +1640,11 @@ export const createEnvironment = (
       setFrameSubstitutions(
         frame,
         instance.module,
-        substitutionBodies,
+        replacements,
         (name) =>
           !explicitSubstitutions.has(name) ||
           instanceParamNames.has(name) ||
-          isResolved(name) ||
+          getResolvedKey(name) !== undefined ||
           lets.some((definition) => definition.name === name),
       );
     }
@@ -1374,22 +1660,41 @@ export const createEnvironment = (
         if (definition) {
           const operator =
             definition.kind === "Operator" ? definition : createLocalFunction(definition, name);
-          const instanceCopy = localCopies.get(key);
-          if (copy && instanceCopy) localCopies.set(name, instanceCopy);
+          const instanceCopy = copy
+            ? localCopies.get(key)
+            : createInstanceCopy(key, instance.module, substitutes);
+          if (instanceCopy) localCopies.set(name, instanceCopy);
+          const override = getOverride(entry[1].key, instance.params.length);
           return {
             ...operator,
             name,
-            body: withSubstitutionFrames(operator.body, frame ? [frame] : []),
+            head: instance.head,
+            body: override
+              ? createLocalAlias(
+                  name,
+                  override.source,
+                  operator.params,
+                  operator.params.slice(override.prefix),
+                  location,
+                ).body
+              : withBoundFrames(operator.body, frame ? [frame] : [], boundSubstitutions),
             theoremRange: theorems.has(key) ? getInstanceRange(instance) : undefined,
           };
         }
         const ownParams = createArgumentParams(entry[1].arity, entry[1].params);
+        if (builtins.has(key)) {
+          localCopies.set(name, {
+            ...substitutes,
+            module: instance.module,
+            source: createLocalAlias(name, key, ownParams, ownParams, location),
+          });
+        }
         return createStandardAlias(
           name,
           key,
           [...instance.params, ...ownParams],
           ownParams,
-          location,
+          instance,
         );
       });
     if (instance.location.range) {
@@ -1400,7 +1705,6 @@ export const createEnvironment = (
           declarations.map((declaration) => [declaration.key, getReplacement(declaration)]),
         ),
         getArgParams: () => instanceLevels.getArgParams(instance.module),
-        // Names resolve after the expansion, and with them the order of the substitutions.
         getSubstitutionNames: () =>
           getSubstitutedDeclarations(instance, declarations).map(
             (declaration) => `${declaration.name}${suffix}`,
@@ -1411,15 +1715,7 @@ export const createEnvironment = (
     return [...substitutionDefinitions, ...copies, ...exported];
   };
 
-  const javaOverrides = new Map<string, JavaOverride[]>(base?.javaOverrides);
-  const linkModule = (unlinked: Module, scope: ModuleScope): LinkedModule => {
-    const overridden = overrideDefinitions(
-      unlinked,
-      options.loadClass?.(unlinked.name),
-      unlinked === root,
-    );
-    javaOverrides.set(unlinked.name, overridden.overrides);
-    const parsed = overridden.module;
+  const linkModule = (parsed: Module, scope: ModuleScope): LinkedModule => {
     const firstCheck = instanceChecks.length;
     const visible: Symbols = new Map([
       ...CORE_OPERATORS.map((operator): [string, ModuleSymbol] => [
@@ -1430,22 +1726,31 @@ export const createEnvironment = (
     ]);
     const extendsReport: ModuleReport = { location: MODULE_START, errors: [], warnings: [] };
     const reports = [extendsReport];
-    const mergeExtended = (symbols: Symbols) =>
-      symbols.forEach((symbol, name) => {
+    const mergeExtended = (symbols: Symbols) => {
+      if (exported.size === 0) {
+        for (const [name, symbol] of symbols) {
+          visible.set(name, symbol);
+          exported.set(name, symbol);
+        }
+        return;
+      }
+      for (const [name, symbol] of symbols) {
         const current = exported.get(name);
         if (!current) {
           visible.set(name, symbol);
           exported.set(name, symbol);
-          return;
+          continue;
         }
+        if (current === symbol || !current.range || !symbol.range) {
+          continue;
+        }
+        const currentRange = current.sourceRange ?? current.range;
+        const symbolRange = symbol.sourceRange ?? symbol.range;
         if (
-          current === symbol ||
-          !current.range ||
-          !symbol.range ||
-          formatRange(current.sourceRange ?? current.range) ===
-            formatRange(symbol.sourceRange ?? symbol.range)
+          isSameRange(currentRange, symbolRange) ||
+          formatRange(currentRange) === formatRange(symbolRange)
         ) {
-          return;
+          continue;
         }
         const location = formatRange(symbol.range);
         const existing = formatRange(current.range);
@@ -1454,13 +1759,14 @@ export const createEnvironment = (
             location,
             message: `Warning: the ${getNodeWord(current.kind)} of '${name}' conflicts with \nits ${getNodeWord(current.kind)} at ${existing}.`,
           });
-          return;
+          continue;
         }
         extendsReport.errors.push({
           location,
           message: `The ${getNodeWord(symbol.kind)} of '${name}' conflicts with \nits ${getNodeWord(current.kind)} at ${existing}.`,
         });
-      });
+      }
+    };
     const exported: Symbols = new Map();
     const modules = new Map<string, LinkedModule>();
     const extended: LinkedModule[] = [];
@@ -1474,12 +1780,12 @@ export const createEnvironment = (
     );
     const variables = declaredVariables.map((variable) => variable.name);
     const variableLocations = declaredVariables.map((variable) => variable.location);
-    parsed.extends.forEach((name) => {
+    for (const name of parsed.extends) {
       const nested = scope.modules.get(name);
       const standardSymbols = nested ? undefined : getStandardSymbols(name);
       if (standardSymbols) {
         mergeExtended(standardSymbols);
-        return;
+        continue;
       }
       const linked = nested ?? getLinkedModule(name, parsed.name);
       extendedConstants.push(
@@ -1489,19 +1795,26 @@ export const createEnvironment = (
             !variables.includes(constant.name),
         ),
       );
-      linked.variables.forEach((variable, index) => {
+      for (const [index, variable] of linked.variables.entries()) {
         const isDeclared =
           variables.includes(variable) ||
           parsed.constants.some((constant) => constant.name === variable) ||
           extendedConstants.some((constant) => constant.name === variable);
-        if (isDeclared) return;
+        const position = variables.indexOf(variable);
+        if (
+          position !== -1 &&
+          variableLocations[position] === declaredVariables[position]?.location
+        ) {
+          variableLocations[position] = linked.variableLocations[index];
+        }
+        if (isDeclared) continue;
         variables.push(variable);
         variableLocations.push(linked.variableLocations[index]);
-      });
+      }
       mergeExtended(linked.exported);
-      linked.modules.forEach((module, moduleName) => modules.set(moduleName, module));
+      for (const [moduleName, module] of linked.modules) modules.set(moduleName, module);
       extended.push(linked);
-    });
+    }
     const constants = [
       ...parsed.constants
         .filter(
@@ -1524,21 +1837,19 @@ export const createEnvironment = (
       range: declaration.location.range,
     });
     const firstDeclarations = new Map<string, (typeof declarations)[number]>();
-    declarations.forEach((declaration) => {
+    for (const declaration of declarations) {
       const first = firstDeclarations.get(declaration.name);
       if (first === undefined || isBefore(declaration.location, first.location)) {
         firstDeclarations.set(declaration.name, declaration);
       }
-    });
-    declarations
-      .filter(
-        (declaration) =>
-          !bound.has(declaration.name) && firstDeclarations.get(declaration.name) === declaration,
-      )
-      .forEach((declaration) => exported.set(declaration.name, getDeclarationSymbol(declaration)));
-    const recursiveDeclarations = parsed.units.flatMap((item) =>
-      item.kind === "Recursive" ? item.declarations : [],
-    );
+    }
+    for (const declaration of declarations.filter(
+      (innerDeclaration) =>
+        !bound.has(innerDeclaration.name) &&
+        firstDeclarations.get(innerDeclaration.name) === innerDeclaration,
+    ))
+      exported.set(declaration.name, getDeclarationSymbol(declaration));
+    const recursiveDeclarations = getRecursiveDeclarations(parsed);
     const outerRecursive = scope.recursiveCount.declarations
       .filter((declared) => !declared.isTaken)
       .map((declared) => declared.declaration);
@@ -1590,7 +1901,7 @@ export const createEnvironment = (
     };
     const getUnit = (module: Module): ModuleUnit => ({
       imported: visible,
-      linkTheorem: getLinkedDefinition,
+      linkSymbol: getLinkedDefinition,
       getInstance: (instance) => {
         locallyInstantiated.add(instance.module);
         const nested = getLetModule(instance);
@@ -1666,25 +1977,36 @@ export const createEnvironment = (
       const boundLocation = boundLocations.get(name);
       return bound.has(name) || (boundLocation !== undefined && isBefore(boundLocation, location));
     };
-    // A prepared module that the build found no LET instance in needs no walk of its bodies.
     const isPreparedWithoutLetInstances =
-      parsed === unlinked &&
-      acceptedModules.has(unlinked) &&
+      order.getPreparedModule(parsed.name)?.module === parsed &&
       order.getPreparedModule(parsed.name)?.hasLetInstances === false;
+    if (
+      isPreparedWithoutLetInstances &&
+      isCodeTreesChecked &&
+      getLetInstanceExpansion(parsed, () => []) !== undefined
+    ) {
+      throw new TlaTypeScriptError(`tla-ts's compile found no LET instance in ${parsed.name}`);
+    }
     const subexpressions = createModuleSubexpressions(
       parsed,
       isPreparedWithoutLetInstances
         ? undefined
-        : getLetInstanceExpansion(parsed, (instance, lets) =>
-            instantiateLocally(instance, lets, parsed.name, getLetModule(instance), (name) =>
-              isBoundBefore(name, instance.location),
+        : getLetInstanceExpansion(parsed, (instance, lets, lookup) =>
+            instantiateLocally(
+              instance,
+              lets,
+              lookup,
+              parsed.name,
+              getLetModule(instance),
+              (name) =>
+                isBoundBefore(name, instance.location) ? symbolsBefore.get(name)?.key : undefined,
             ),
           ),
       (name) => {
         const symbol = visible.get(name);
         const definition =
           symbol && !builtinAliases.has(symbol.key) ? getLinkedDefinition(symbol.key) : undefined;
-        if (!definition) return scope.getDefinition(name);
+        if (!definition) return scope.getDefinition(name) ?? getLinkedDefinition(name);
         const named = { ...definition, name };
         const copy = instanceCopies.get(definition);
         if (copy) instanceCopies.set(named, copy);
@@ -1757,16 +2079,16 @@ export const createEnvironment = (
       if (redefinition) report.errors.push(redefinition);
       if (!existing) modules.set(nested.name, linked);
       nestedRecursion.set(nested, linked.recursion);
-      linked.recursion.definitions.forEach((definition) => {
+      for (const definition of linked.recursion.definitions) {
         recursiveDefinitions.set(definition.name, [
           ...(recursiveDefinitions.get(definition.name) ?? []),
           definition,
         ]);
         bindDefinitionBefore(definition, nested.location);
-      });
+      }
     };
     const instancingUnit = getUnit(parsed);
-    [
+    for (const unit of [
       ...declarations.map((declaration) => ({
         location: declaration.location,
         link: () =>
@@ -1813,11 +2135,11 @@ export const createEnvironment = (
             new Map(symbolsBefore),
           );
           instanced.set(instance, getSymbolTableSymbols(instance, symbols));
-          symbols.forEach((symbol, name) => {
-            if (symbolsBefore.has(name)) return;
+          for (const [name, symbol] of symbols) {
+            if (symbolsBefore.has(name)) continue;
             visible.set(name, symbol);
             if (!instance.isLocal) exported.set(name, symbol);
-          });
+          }
           if (
             instance.name !== undefined &&
             !instance.isLocal &&
@@ -1834,22 +2156,16 @@ export const createEnvironment = (
               instance.location,
             );
           }
-          symbols.forEach((symbol, name) => bindBefore(name, symbol, instance.location));
+          for (const [name, symbol] of symbols) bindBefore(name, symbol, instance.location);
         },
       })),
       ...parsed.modules.map((nested) => ({
         location: nested.location,
         link: () => linkNested(nested),
       })),
-    ]
-      .sort((left, right) => compareLocations(left.location, right.location))
-      .forEach((unit) => unit.link());
-    // SANY's checks found nothing in a module they accepted to instantiate or resolve, nor in a view
-    // of it.
-    const isAccepted =
-      acceptedModules.has(unlinked) && parsed === unlinked && parsed.modules.length === 0;
-    // A plain module, whose names and levels SANY's checks find in one pass, links as it is, where
-    // what it extends conflicts nowhere, which only the full checks report.
+    ].sort((left, right) => compareLocations(left.location, right.location)))
+      unit.link();
+    const isAccepted = acceptedModules.has(parsed) && parsed.modules.length === 0;
     const isPlainChecked = !(
       isAccepted ||
       runtime.version !== "master" ||
@@ -1863,32 +2179,53 @@ export const createEnvironment = (
         if (RUNTIME_VARIABLES.includes(name)) return undefined;
         const key = visible.get(name)?.key ?? name;
         if (definitions.has(key) || getReplacedLevelDefinition(key, name)) {
-          return preparedLevels.get(key);
+          return getOwnPreparedLevels(key);
         }
         return getSignatureLevels(name) ?? "declared";
       },
     };
-    const plain = isPlainChecked ? checkPlainModule(parsed, plainContext) : undefined;
+    const prepared = order.getPreparedModule(parsed.name);
+    const ownPrepared = prepared?.module === parsed ? prepared : undefined;
+    const recorded = ownPrepared?.plain;
+    const checkPlain = (checked: Module, isPrefix: boolean) => {
+      if (recorded?.isPrefix === isPrefix) return replayPlainModule(checked, recorded);
+      const result = checkPlainModule(checked, plainContext, isPrefix);
+      if (result) {
+        options.onPlainModule?.(parsed, deferPlainRecord(checked, result, isPrefix));
+      }
+      return result;
+    };
+    const fastResolved =
+      isPlainChecked &&
+      options.isSanyAccepted === true &&
+      options.onPlainModule === undefined &&
+      options.onModuleLevels === undefined
+        ? resolveAcceptedModule(parsed, visible, (name) => getKey({ name }))
+        : undefined;
+    if (fastResolved !== undefined && !fastResolved.isWide) {
+      for (const item of parsed.definitions) narrowDefinitions.add(item);
+    }
+    const plain =
+      fastResolved === undefined && isPlainChecked ? checkPlain(parsed, false) : undefined;
     const plainLevels = plain?.levels;
-    if (plain && !plain.isWide) parsed.definitions.forEach((item) => narrowDefinitions.add(item));
-    // The definitions before the first unit of another kind of a prepared module that isn't plain,
-    // such as a program's code before its model's steps, which the same pass resolves and levels up
-    // to the first that isn't plain, such as a step that passes an operator, so that the full checks
-    // bind them without walking them. The pass finds none of the errors that the full checks
-    // report, which a prepared module's definitions have none of.
-    const leadingUnits = parsed.units.slice(
-      0,
-      parsed.units.findIndex((item) => item.kind !== "Definition"),
-    );
+    if (plain && !plain.isWide) for (const item of parsed.definitions) narrowDefinitions.add(item);
+    const leadingUnits =
+      fastResolved === undefined
+        ? parsed.units.slice(
+            0,
+            parsed.units.findIndex((item) => item.kind !== "Definition"),
+          )
+        : [];
     const leading = leadingUnits.flatMap((item) =>
       item.kind === "Definition" ? [item.definition] : [],
     );
     const leadingPlain =
+      fastResolved === undefined &&
       isPlainChecked &&
       plain === undefined &&
       leading.length > 0 &&
-      order.getPreparedModule(parsed.name)?.module === unlinked
-        ? checkPlainModule(
+      prepared?.module === parsed
+        ? checkPlain(
             {
               ...parsed,
               constants: [],
@@ -1901,26 +2238,24 @@ export const createEnvironment = (
               units: leadingUnits,
               modules: [],
             },
-            plainContext,
             true,
           )
         : undefined;
     const plainLeading = leading.slice(0, leadingPlain?.levels.length ?? 0);
     const resolvedLeading = new Set(plainLeading);
     if (leadingPlain && !leadingPlain.isWide)
-      plainLeading.forEach((item) => narrowDefinitions.add(item));
-    const isLinkedAsIs = isAccepted || plainLevels !== undefined;
-    const module = isLinkedAsIs ? parsed : subexpressions.resolve();
-    parsed.theorems
+      for (const item of plainLeading) narrowDefinitions.add(item);
+    const isLinkedAsIs = isAccepted || fastResolved !== undefined || plainLevels !== undefined;
+    const module = isLinkedAsIs
+      ? parsed
+      : subexpressions.resolve(
+          leadingPlain?.hasQualifiedKey === false ? resolvedLeading : new Set(),
+        );
+    for (const instance of parsed.theorems
       .flatMap((theorem) => getProofInstances(theorem.proof))
-      .filter((instance) => !getVisibleModules().has(instance.module))
-      .forEach(
-        (instance) =>
-          getStandardSymbols(instance.module) ?? getLinkedModule(instance.module, parsed.name),
-      );
+      .filter((innerInstance) => !getVisibleModules().has(innerInstance.module)))
+      if (!getStandardSymbols(instance.module)) getLinkedModule(instance.module, parsed.name);
     const unit = getUnit(module);
-    // A module that SANY's checks accepted, or a plain one, binds each of its definitions, and
-    // leaves no RECURSIVE declaration open.
     const resolved = isLinkedAsIs
       ? {
           errors: [],
@@ -1938,53 +2273,71 @@ export const createEnvironment = (
     scope.errors.push(...resolved.errors);
     const accepted = isAccepted ? order.getPreparedModule(parsed.name) : undefined;
     const acceptedLevels = accepted?.levels ?? plainLevels;
-    if (accepted) preparedTexts.push(accepted.text);
+    if (accepted) preparedTextModules.push(accepted);
     if (accepted?.values) preparedValues.push(accepted.values);
-    const acceptedFacts = accepted?.facts;
-    if (acceptedFacts) {
-      module.definitions.forEach((definition) => {
-        const facts = acceptedFacts.get(definition.name);
-        if (facts) preparedFacts.set(definition, facts);
-        if (facts && !facts.isWide) narrowDefinitions.add(definition);
-      });
+    if (ownPrepared?.letOwners) letOwners.add(ownPrepared.letOwners);
+    const acceptedFacts = getPackedPreparedFacts(accepted?.facts);
+    if (acceptedFacts !== undefined) {
+      let packIndex = preparedFactPacks.indexOf(acceptedFacts);
+      if (packIndex === -1) {
+        packIndex = preparedFactPacks.length;
+        preparedFactPacks.push(acceptedFacts);
+      }
+      const packBits = packIndex << 20;
+      const slots = acceptedFacts.definitionSlots;
+      const isWide = acceptedFacts.isWide;
+      const moduleDefinitions = module.definitions;
+      for (let index = 0; index < moduleDefinitions.length; index++) {
+        const definition = moduleDefinitions[index];
+        const slot = slots.get(definition.name);
+        if (slot !== undefined) {
+          preparedFactEntries.set(definition, packBits | slot);
+          if (isWide[slot] === 0) narrowDefinitions.add(definition);
+        }
+      }
     }
-    const definitionLevels = acceptedLevels
-      ? new Map(
-          module.definitions.map((definition, position) => [definition, acceptedLevels[position]]),
-        )
-      : leadingPlain &&
-        new Map(
-          plainLeading.map((definition, position) => [definition, leadingPlain.levels[position]]),
-        );
-    unit.definitions.forEach((definition) => {
+    if (acceptedLevels !== undefined) {
+      for (let position = 0; position < module.definitions.length; position++) {
+        const definition = module.definitions[position];
+        if (unit.definitions.get(definition.name) === definition) {
+          lazyPreparedLevels.set(getKey(definition), [acceptedLevels, position]);
+        }
+      }
+    }
+    const definitionLevels =
+      acceptedLevels === undefined && leadingPlain !== undefined
+        ? new Map(
+            plainLeading.map((definition, position) => [definition, leadingPlain.levels[position]]),
+          )
+        : undefined;
+    for (const definition of unit.definitions.values()) {
       const key = getKey(definition);
       definitions.set(key, definition);
-      const levels = acceptedLevels && definitionLevels?.get(definition);
-      if (levels) preparedLevels.set(key, levels);
       parameterized.set(key, !isParameterFree);
       // SANY's checks resolved every body of a module they accepted.
       if (
         definition.kind === "Operator" &&
         accepted === undefined &&
+        getBuiltBody(definition) !== undefined &&
         isUnresolved(definition.body)
       ) {
         unresolvedBodyKeys.add(key);
       }
-    });
-    resolved.boundDefinitions.forEach((definition) => {
+    }
+    for (const definition of resolved.boundDefinitions) {
       const symbol = getDefinitionSymbol(definition);
       visible.set(definition.name, symbol);
       if (!definition.isLocal) exported.set(definition.name, symbol);
       if (symbol.kind === "Theorem" && symbol.range) theorems.set(symbol.key, symbol.range);
-    });
-    resolved.boundRecursive.forEach((declaration) => {
+    }
+    for (const declaration of resolved.boundRecursive) {
       const symbol = getRecursiveSymbol(declaration);
       parameterized.set(symbol.key, !isParameterFree);
       unresolvedBodyKeys.add(symbol.key);
       visible.set(declaration.name, symbol);
       exported.set(declaration.name, symbol);
-    });
-    resolved.boundTheorems.forEach((theorem) => {
+    }
+    for (const theorem of resolved.boundTheorems) {
       const key = getKey(theorem);
       parameterized.set(key, !isParameterFree);
       const body = subexpressions.getAssumeProve(theorem.name);
@@ -2004,6 +2357,7 @@ export const createEnvironment = (
       const symbol: ModuleSymbol = {
         key,
         arity: 0,
+        params: [],
         kind: "Theorem",
         range: theorem.location.range,
         goal: theorem.goal,
@@ -2011,7 +2365,7 @@ export const createEnvironment = (
       if (symbol.range) theorems.set(key, symbol.range);
       visible.set(theorem.name, symbol);
       exported.set(theorem.name, symbol);
-    });
+    }
     const linked = {
       module,
       constants,
@@ -2050,147 +2404,127 @@ export const createEnvironment = (
     };
     if (!checkedModules.has(parsed.name)) checkedModules.set(parsed.name, linked);
     if (isLinkedAsIs && instanceChecks.length === firstCheck) {
+      if (fastResolved !== undefined) {
+        addRecursiveSections(module, recursiveSections, () => []);
+      }
       if (plainLevels) options.onModuleLevels?.(module, plainLevels);
       if (!scope.isHidden) linkOrder.push(linked);
       return linked;
     }
-    scope.levelChecks.push(
-      checkModuleLevels(
-        module,
-        {
-          module: module.name,
-          constants: linked.levelConstants,
-          variables: linked.levelVariables,
-          getDefinition: (symbol) => {
-            const key = visible.get(symbol)?.key ?? symbol;
-            return getLinkedDefinition(key) ?? getReplacedLevelDefinition(key, symbol);
+    const sections = addRecursiveSections(module, recursiveSections, (instance) => {
+      const instancee = checkedModules.get(instance.module);
+      // Deviation from SANY: Generator#generateInstance shares a parameter-free module's OpDefNode (newOdn = odn), so an INSTANCE in a recursive section raises its level everywhere.
+      return [...(instanced.get(instance) ?? [])].flatMap((entry) =>
+        entry[1].kind === "Definition" &&
+        (instance.isLocal || entry[1].key !== instancee?.exported.get(entry[0])?.key)
+          ? (getParsedDefinition(entry[1].key, entry[0]) ?? [])
+          : [],
+      );
+    });
+    if (!options.isSanyAccepted) {
+      scope.levelChecks.push(
+        checkModuleLevels(
+          module,
+          sections,
+          {
+            module: module.name,
+            constants: linked.levelConstants,
+            variables: linked.levelVariables,
+            getDefinition: (symbol) =>
+              getParsedDefinition(visible.get(symbol)?.key ?? symbol, symbol),
+            getQualifiedName: (symbol) => qualifiedNames.get(visible.get(symbol)?.key ?? symbol),
+            getPreparedLevels: (symbol) => getOwnPreparedLevels(visible.get(symbol)?.key ?? symbol),
+            instances: instanceLevels.instances,
+            recursiveSections,
+            checkedNodes,
+            goalSelections,
+            statementLevels,
           },
-          getQualifiedName: (symbol) => qualifiedNames.get(visible.get(symbol)?.key ?? symbol),
-          getPreparedLevels: (symbol) => preparedLevels.get(visible.get(symbol)?.key ?? symbol),
-          instances: instanceLevels.instances,
-          recursiveSections,
-          checkedNodes,
-          goalSelections,
-          statementLevels,
-        },
-        instanceChecks.splice(firstCheck),
-        warnings,
-        leadingPlain && definitionLevels,
-      ),
-    );
+          instanceChecks.splice(firstCheck),
+          warnings,
+          leadingPlain && definitionLevels,
+        ),
+      );
+    }
     if (!scope.isHidden) linkOrder.push(linked);
     return linked;
   };
 
-  // The link of the root's extended modules but the group's own module, which leaves no state but
-  // what a file's link copies where SANY's checks accepted each of them as it is.
-  const linkBase = (ownModule: string): LinkedBase => {
-    root.extends
-      .filter((name) => name !== ownModule)
-      .forEach((name) => getStandardSymbols(name) ?? getLinkedModule(name, root.name));
-    const isAccepted =
-      [...linkedModules.values()].every(
-        (linked) => acceptedModules.has(linked.module) && linked.module.instances.length === 0,
-      ) &&
-      instanceChecks.length + semanticErrors.length + warnings.length === 0 &&
-      [
-        unlinkedTheorems,
-        copySources,
-        substitutedDefinitions,
-        instanceParams,
-        originalNames,
-        letInstances,
-        locallyInstantiated,
-        statementLevels,
-        instanceActions,
-        instanceNames,
-        qualifiedNames,
-        builtinAliases,
-      ].every((collection) => collection.size === 0);
-    if (!isAccepted) {
-      throw new TlaSharedBaseError(
-        "base-unaccepted",
-        "a module they share links other than as SANY's checks accepted it",
-      );
-    }
-    return {
-      definitions: new Map(definitions),
-      preparedLevels: new Map(preparedLevels),
-      preparedTexts: [...preparedTexts],
-      // A check reads whether a definition holds a wide string where its module doesn't tell, which
-      // the base's definitions tell once.
-      narrowDefinitions: new Set([
-        ...narrowDefinitions,
-        ...[...definitions.values()].filter(
-          (definition) =>
-            !narrowDefinitions.has(definition) && !isWideDefinition(definition, new Set()),
-        ),
-      ]),
-      theorems: new Map(theorems),
-      parameterized: new Map(parameterized),
-      unresolvedBodyKeys: new Set(unresolvedBodyKeys),
-      builtins: new Map(builtins),
-      standardExports: new Map(standardExports),
-      standardSources: new Map(standardSources),
-      replacedDefinitions: new Map(replacedDefinitions),
-      linkedModules: new Map(linkedModules),
-      checkedModules: new Map(checkedModules),
-      linkOrder: [...linkOrder],
-      dependencies: new Map(dependencies),
-      usedModules: new Set(usedModules),
-      copyCount,
-      javaOverrides: new Map(javaOverrides),
-      acceptedModules: new Set(acceptedModules),
-    };
-  };
-  // A check that starts from its group's base prints, reads its runtime and reads files with
-  // builtins of its own, as a check of its file alone does, rather than with the base's.
-  if (base !== undefined) {
-    standardExports.forEach((_symbols, name) =>
-      getStandardOperators(name, options.print, runtime, options.files)?.forEach((operator) =>
-        builtins.set(operator.name, operator),
-      ),
-    );
-    [...linkedModules, ...standardSources].forEach((entry) => overrideWithJava(entry[0], entry[1]));
-  }
-  const linkedBase = options.ownModule === undefined ? undefined : linkBase(options.ownModule);
   const linkedRoot = linkTopLevel(root).linked;
   const traceFile = options.traceFile;
-  const traceOperators: ModuleOperator[] =
+  const traceOperator: ModuleOperator | undefined =
     traceFile === undefined
-      ? []
-      : [
-          {
-            kind: "postcondition",
-            module: "_TLCTrace",
-            operator: "_TLCTraceSilent",
-            constants: { _TLCTraceFile: traceFile },
-          },
-        ];
-  const moduleOperators = [...(options.moduleOperators ?? []), ...traceOperators].map(
-    (operator): ResolvedModuleOperator => {
-      const symbol = getLinkedModule(operator.module, root.name).visible.get(operator.operator);
-      return { ...operator, key: symbol?.kind === "Definition" ? symbol.key : undefined };
-    },
-  );
+      ? undefined
+      : {
+          kind: "postcondition",
+          module: "_TLCTrace",
+          operator: "_TLCTraceSilent",
+          constants: { _TLCTraceFile: traceFile },
+        };
+  const standardModules = getSanyStandardModules(runtime.version);
+  const isLateLinkable = (name: string, visited: Set<string>): boolean => {
+    if (visited.has(name) || linkedModules.has(name)) return true;
+    visited.add(name);
+    const standardText = standardModules.get(name);
+    const text = order.getLoadedSource(name) ?? standardText;
+    if (text === undefined || options.loadClass?.(name) !== undefined) return false;
+    const module = order.parseFile(text, name);
+    const isInert =
+      text === standardText ||
+      (module.modules.length === 0 &&
+        module.definitions.every(
+          (definition) => definition.kind === "Operator" && definition.params.length > 0,
+        ));
+    return (
+      isInert &&
+      [...module.extends, ...module.instances.map((instance) => instance.module)].every(
+        (dependency) => isLateLinkable(dependency, visited),
+      )
+    );
+  };
+  const isTraceLinkedLate =
+    traceOperator !== undefined &&
+    options.isSanyReported === true &&
+    (options.moduleOperators ?? []).length === 0 &&
+    (options.runtimeInvariants ?? []).length === 0 &&
+    [...config.constants, ...config.substitutions].every((item) => item.module === undefined) &&
+    isLateLinkable(traceOperator.module, new Set());
+  const resolveModuleOperator = (operator: ModuleOperator): ResolvedModuleOperator => {
+    const symbol = getLinkedModule(operator.module, root.name).visible.get(operator.operator);
+    return { ...operator, key: symbol?.kind === "Definition" ? symbol.key : undefined };
+  };
+  const moduleOperators = [
+    ...(options.moduleOperators ?? []),
+    ...(traceOperator === undefined || isTraceLinkedLate ? [] : [traceOperator]),
+  ].map(resolveModuleOperator);
   linkOrder.push(...linkOrder.splice(linkOrder.indexOf(linkedRoot), 1));
   if (warnings.length > 0 && !options.isSanyReported) options.print(formatSanyWarnings(warnings));
+  options.onFrontEnd?.(warnings.length > 0);
   const runtimeInvariants = options.runtimeInvariants ?? [];
   const rootKeys = new Map<string, string>();
-  runtimeInvariants.forEach((invariant) => {
-    if (invariant.module === undefined) return;
+  for (const invariant of runtimeInvariants) {
+    if (invariant.module === undefined) continue;
     linkedModules.set(root.name, linkedRoot);
     const linked = getLinkedModule(invariant.module, root.name);
     linkOrder.splice(linkOrder.indexOf(linked), 1);
     const key = linked.visible.get(invariant.name)?.key;
     if (key !== undefined && getLinkedDefinition(key)) rootKeys.set(invariant.name, key);
-  });
+  }
   // TLC's defns holds no theorem, so a name a root theorem shares with a Java override reaches the override.
-  linkedRoot.visible.forEach((symbol, name) => {
-    if (symbol.kind !== "Theorem") rootKeys.set(name, symbol.key);
-  });
-  linkedRoot.constants.forEach((constant) => rootKeys.set(constant.name, constant.key));
-  moduleOperators.forEach((operator) => {
+  for (const [name, symbol] of linkedRoot.visible) {
+    if (symbol.kind !== "Theorem" && !(symbol.kind === "Builtin" && symbol.arity > 0)) {
+      rootKeys.set(getSanyName(name), symbol.key);
+    }
+  }
+  for (const constant of linkedRoot.constants) rootKeys.set(constant.name, constant.key);
+  // TLC's defns holds only the root's names and the Java overrides of every loaded module.
+  for (const key of builtins.keys()) {
+    const name = getKeyName(key);
+    if (linkedRoot.visible.get(name)?.kind !== "Builtin" && !rootKeys.has(getSanyName(name))) {
+      rootKeys.set(getSanyName(name), name);
+    }
+  }
+  for (const operator of moduleOperators) {
     if (
       operator.kind !== "postcondition" &&
       operator.key !== undefined &&
@@ -2198,17 +2532,56 @@ export const createEnvironment = (
     ) {
       rootKeys.set(operator.operator, operator.key);
     }
-  });
+  }
 
   const assumptions: Assumption[] = [];
   const addAssumptions = (linked: LinkedModule, visited: Set<LinkedModule>) => {
     if (visited.has(linked)) return;
     visited.add(linked);
-    linked.extended.forEach((extended) => addAssumptions(extended, visited));
+    for (const extended of linked.extended) addAssumptions(extended, visited);
     assumptions.push(...linked.module.assumptions);
   };
   addAssumptions(linkedRoot, new Set());
   const variables = linkedRoot.variables;
+
+  const getSourceKey = (key: string) => {
+    let source = key;
+    for (let copy = copySources.get(source); copy; copy = copySources.get(source)) {
+      source = copy.source;
+    }
+    return source;
+  };
+  const javaValues = new Map<Expression, Value>();
+  const javaOverrides = linkOrder.flatMap((linked) => {
+    const bytes = options.loadClass?.(linked.module.name);
+    if (!bytes) return [];
+    // TLC matches a method only to a definition the root module sees as originally defined in the class's module.
+    const isVisibleInRoot = (name: string) => {
+      const rootSymbol = linkedRoot.visible.get(name);
+      const symbol = linked.visible.get(name);
+      return (
+        rootSymbol?.kind === "Definition" &&
+        isSameRange(
+          rootSymbol.sourceRange ?? rootSymbol.range,
+          symbol?.sourceRange ?? symbol?.range,
+        )
+      );
+    };
+    const overridden = getModuleOverrides(linked.module, bytes, isVisibleInRoot);
+    for (const [name, value] of overridden.values) {
+      const key = linked.visible.get(name)?.key;
+      for (const [definitionKey, definition] of definitions) {
+        if (definition.kind !== "Operator" || getSourceKey(definitionKey) !== key) continue;
+        let body = definition.body;
+        javaValues.set(body, value);
+        while (body.kind === "Let" && boundSubstitutions.lets.has(body)) {
+          body = body.body;
+          javaValues.set(body, value);
+        }
+      }
+    }
+    return overridden.overrides;
+  });
 
   const applied = applyConfig(config, {
     root: linkedRoot,
@@ -2219,8 +2592,11 @@ export const createEnvironment = (
     ]),
     rootKeys,
     definitions,
+    assumptions,
     builtins,
     copySources,
+    exportedCopies,
+    standardAliasBodies,
     operatorConstants: new Map(
       moduleOperators.flatMap((operator) =>
         getLinkedModule(operator.module, root.name).constants.flatMap(
@@ -2231,18 +2607,21 @@ export const createEnvironment = (
         ),
       ),
     ),
+    javaValues,
     order,
   });
   const constants = applied.constants;
   const bodyValues = applied.bodyValues;
   const substitutions = applied.substitutions;
 
-  if (traceFile !== undefined) {
-    builtins.forEach((builtin, name) => {
-      const replacement = getTraceSpecArithmetic(builtin);
+  const replaceIntegersArithmetic = () => {
+    for (const [name, builtin] of builtins) {
+      const replacement = getIntegersArithmetic(builtin);
       if (replacement) builtins.set(name, replacement);
-    });
-  }
+    }
+  };
+  // TLC's _TLCTrace and _Possible modules instance TLCExt, so Integers' Java methods override Naturals' arithmetic.
+  if (traceFile !== undefined || config.possible.length > 0) replaceIntegersArithmetic();
 
   const variableIndex = getVariableIndex(
     variables,
@@ -2255,24 +2634,29 @@ export const createEnvironment = (
       substitutions,
       constants,
       bodyValues,
+      boundSubstitutions,
       variableIndex,
+      originalNames,
       builtins,
       variables,
+      replacedDefinitions,
     },
     assumptions.map((assumption) => assumption.expression),
     preparedFacts,
-    options.base?.facts,
-    linkedBase && [...new Set(linkedBase.definitions.values())],
+    [...letOwners],
+    options.localFacts,
+    options.onLocalFacts,
   );
   const runtimeVariables = RUNTIME_VARIABLES.filter((name) => builtins.has(name));
-  // A prepared module's levels hold here where its text names none of the operators that this
-  // analysis takes as variables. The parsed texts of JS.tla's runtime are the strings it ranked,
-  // which name TLC's operators wherever they come.
   const runtimeVariableName = new RegExp(`\\b(?:${runtimeVariables.join("|")})\\b`);
   const isPreparedLevelsLinked =
-    runtimeVariables.length === 0 || preparedTexts.every((text) => !runtimeVariableName.test(text));
+    runtimeVariables.length === 0 ||
+    preparedTextModules.every(
+      (prepared) =>
+        prepared.hasRuntimeVariables === false || !runtimeVariableName.test(prepared.text),
+    );
   const getPreparedLevels = (name: string) =>
-    isPreparedLevelsLinked ? preparedLevels.get(name) : undefined;
+    isPreparedLevelsLinked ? getOwnPreparedLevels(name) : undefined;
   const analyzer = createLevelAnalyzer({
     // TLC's getLevelBound counts a theorem's arguments but not its body.
     constants: new Map([...constants.keys(), ...theorems.keys()].map((key) => [key, 0])),
@@ -2287,24 +2671,41 @@ export const createEnvironment = (
   });
   const environment: Environment = {
     runtime,
+    compiler: {
+      getEntryCode,
+      generateOperator,
+      compileEnabled,
+      holdsComposition,
+      ...(options.natives?.createNativeCompiler() ?? {
+        getNativeOperatorCode: () => undefined,
+        getNativeOperatorCount: () => 0,
+      }),
+    },
     definitions,
     theorems,
     rootKeys,
     builtins,
+    replacedDefinitions,
     constants,
     bodyValues,
     substitutions,
+    overriddenOperatorConstants: applied.overriddenOperatorConstants,
     reevaluatedSubstitutes: new Map(),
     instanceNames,
+    standardAliasBodies,
     variables,
     variableIndex,
+    originalNames,
     variableLocations: linkedRoot.variableLocations,
     facts,
     narrowDefinitions,
-    startupValues: Array.from(
+    startupValues: Array.from({ length: facts.ids.size }, (): Value | undefined => undefined),
+    preparedStartup: Array.from(
       { length: facts.ids.size },
-      (_value, id): Value | undefined => options.base?.startupValues[id],
+      (): ReadonlyMap<Definition, Value> | undefined => undefined,
     ),
+    deferredStartup: new Map(),
+    startupErrors: [],
     tlcEvalValues: new WeakMap(),
     substitutedDefinitions,
     enabledSubstitutions,
@@ -2330,13 +2731,24 @@ export const createEnvironment = (
     instances: instanceLevels.instances,
     recursiveSections,
     runtimeModules: new Set(options.preparedModules?.map((prepared) => prepared.name)),
+    getLetOrder: order.getLetOrder,
+    definitionThunks: new WeakSet(),
+    recursiveLetBodies: new WeakSet(),
+    keptLazyExpressions: new WeakSet(),
+    unchangedWrappers: new WeakMap(),
+    enabledUnchangedWrappers: new WeakMap(),
+    isCodeGenerationAllowed: getIsCodeGenerationAllowed(),
   };
-  preparedValues.forEach((values) =>
-    values.forEach((value, definition) => {
+  if (exportChecks?.tables instanceof ExportTables) {
+    environment.releaseExportInput = exportChecks.tables.createRelease(environment);
+  }
+  for (const values of preparedValues) {
+    for (const definition of values.keys()) {
       const id = facts.ids.get(definition);
-      if (id !== undefined) environment.startupValues[id] = value;
-    }),
-  );
+      if (id === undefined) continue;
+      environment.preparedStartup[id] = values;
+    }
+  }
   const getSubstitute = (key: string) => {
     const target = substitutions.get(key);
     const definition = target === undefined ? undefined : definitions.get(target);
@@ -2354,13 +2766,13 @@ export const createEnvironment = (
         : [];
     }),
   );
-  // HACK: a copy has no startup value, so each reference evaluates the substitute's body.
-  substitutions.forEach((_target, key) => {
+  // TLC's Tool#lookup evaluates the body of a substituted name's OpDefNode on each reference, so each substitute here is a copy without a startup value.
+  for (const [key, target] of substitutions) {
     const definition = getSubstitute(key);
-    if (definition && (options.isCovered || isReevaluationShown(definition, environment))) {
+    if (definition && !environment.constants.has(target)) {
       environment.reevaluatedSubstitutes.set(key, { ...definition });
     }
-  });
+  }
   if (runtime.version !== "1.7.4") runtime.isStarted = true;
   const instantiated = new Set([
     ...linkOrder.flatMap((linked) => linked.module.instances.map((instance) => instance.module)),
@@ -2380,9 +2792,6 @@ export const createEnvironment = (
   const nestedModules = new Set(linkOrder.flatMap((linked) => [...linked.modules.values()]));
   const getDefinitionKey = (linked: LinkedModule, name: string) =>
     linked.visible.get(name)?.key ?? name;
-  // The modules linked after the base's, whose startup a check finds, after the base's.
-  const baseStartup = options.base?.startup;
-  const ownModules = linkOrder.slice(base?.linkOrder.length ?? 0);
   const getOwnDefinitionOrder = order.createDefinitionOrder();
   const getStartupDefinitions = (linked: LinkedModule, names: readonly string[]) =>
     names.flatMap((name) => {
@@ -2393,20 +2802,6 @@ export const createEnvironment = (
         ? [{ definition, isOverride }]
         : [];
     });
-  // A module of a group's file whose context starts from its group's start takes the definitions
-  // of the start's entries from the base, where its file's own modules instance none, so that each
-  // module processes at startup as in the base.
-  const isStartShared =
-    ownModules.every((linked) => linked.module.instances.length === 0) &&
-    locallyInstantiated.size === 0;
-  const getModuleDefinitions = (linked: LinkedModule) => {
-    const name = getModuleName(linked);
-    const started = baseStartup?.starts.get(name ?? "");
-    const after = order.getDefinitionsAfterStart(name);
-    return isStartShared && started !== undefined && after !== undefined
-      ? [...started, ...getStartupDefinitions(linked, after)]
-      : getStartupDefinitions(linked, order.getDefinitionOrder(name));
-  };
   const getOrigins = (modules: readonly LinkedModule[]) =>
     modules.flatMap((linked) =>
       getOwnDefinitionOrder(getModuleName(linked)).map((name): [string, LinkedModule] => [
@@ -2414,7 +2809,7 @@ export const createEnvironment = (
         linked,
       ]),
     );
-  const origins = new Map([...(baseStartup?.origins ?? []), ...getOrigins(ownModules)]);
+  const origins = new Map(getOrigins(linkOrder));
   // TLC's SpecProcessor#processConstantDefns walks a module's whole context, inherited constants and definitions too, and skips each definition by the module it comes from.
   const getStartupModuleList = (modules: readonly LinkedModule[]) =>
     modules
@@ -2434,26 +2829,32 @@ export const createEnvironment = (
               : order
                   .getDeclarationOrder("constant", getModuleName(linked))
                   .flatMap((name) => moduleSubstitutes.get(name) ?? []),
-          definitions: getModuleDefinitions(linked),
+          definitions: getStartupDefinitions(
+            linked,
+            order.getDefinitionOrder(getModuleName(linked)),
+          ),
         };
       });
   return {
     environment,
     assumptions,
     instanceActions,
-    startupModules: [...(baseStartup?.modules ?? []), ...getStartupModuleList(ownModules)],
-    javaOverrides: linkOrder.flatMap((linked) => javaOverrides.get(linked.module.name) ?? []),
+    startupModules: getStartupModuleList(linkOrder),
+    javaOverrides,
     moduleOperators,
     runtimeInvariants,
     rootName: root.name,
-    linkedBase,
-    baseStartup: linkedBase && {
-      modules: getStartupModuleList(linkedBase.linkOrder),
-      origins: new Map(getOrigins(linkedBase.linkOrder)),
-    },
-    getStartupDefinitions: (module, names) => {
-      const linked = module === undefined ? linkedRoot : linkedModules.get(module);
-      return linked && getStartupDefinitions(linked, names);
-    },
+    linkTraceOperator:
+      traceOperator === undefined || !isTraceLinkedLate
+        ? undefined
+        : () => {
+            const operator = resolveModuleOperator(traceOperator);
+            for (const constant of getLinkedModule(operator.module, root.name).constants) {
+              const value = operator.constants?.[constant.name];
+              if (value !== undefined) constants.set(constant.key, value);
+            }
+            replaceIntegersArithmetic();
+            return operator;
+          },
   };
 };

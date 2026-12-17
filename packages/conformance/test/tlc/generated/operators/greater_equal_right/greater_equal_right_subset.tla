@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE greater_equal_right_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(2 >= SUBSET {1, 2})
+Test == PrintT(2 >= (SUBSET {1, 2}))
 ====
 
 (*--- recorded

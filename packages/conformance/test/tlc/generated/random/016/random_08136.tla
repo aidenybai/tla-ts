@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08136 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((([[a |-> 1] EXCEPT !.a = 2] = (CHOOSE b12569 \in SUBSET {1} : TRUE)) /\ ((-1 % 2147483647) \in {2147483647, 0})) /\ (~((\A b12570 \in {1, 2} : TRUE) => ([a |-> 1] = [a |-> 1, b |-> TRUE])))))
+Test == PrintT(((([[a |-> 1] EXCEPT !.a = 2] = (CHOOSE b12569 \in (SUBSET {1}) : TRUE)) /\ ((-1 % 2147483647) \in {2147483647, 0})) /\ (~((\A b12570 \in {1, 2} : TRUE) => ([a |-> 1] = [a |-> 1, b |-> TRUE])))))
 ====
 
 (*--- recorded

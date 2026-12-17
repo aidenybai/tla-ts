@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05127 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality({b7973 \in (UNION {Nat, {2, 1, 3}} \cup {b7974 \in {x \in 1..3 : x > 1} : TRUE}) : ((<<1>> \o 0) = ([x \in 1..2 |-> x] @@ (1 :> 2)))}))
+Test == PrintT(Cardinality({b7973 \in ((UNION {Nat, {2, 1, 3}}) \cup {b7974 \in {x \in 1..3 : x > 1} : TRUE}) : ((<<1>> \o 0) = ([x \in 1..2 |-> x] @@ (1 :> 2)))}))
 ====
 
 (*--- recorded

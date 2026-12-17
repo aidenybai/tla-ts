@@ -1,51 +1,35 @@
-import type { Definition, Expression, Module, ModuleUnit, SourceLocation } from "./ast";
+import {
+  getModuleUnitLocation,
+  type Definition,
+  type Expression,
+  type Module,
+  type ModuleUnit,
+  type SourceLocation,
+} from "./ast";
 import type { Token } from "./lexer";
+import type { OperatorLevels } from "./levels";
 import { parseModule } from "./parser";
-import { getParsedTexts, type ModuleTexts, type PreparedModule } from "./tlc/order";
+import { getUnitTexts, type ModuleTexts, type PreparedModule } from "./tlc/order";
+import type { Value } from "./values";
 
-// The body of a definition that a view stands in for one whose value the prepared module carries,
-// which a check never evaluates, and which fails if it did: CHOOSE from the empty set.
 const STAND_IN_BODY = parseModule(
   "---- MODULE StandIn ----\nStandIn == CHOOSE value \\in {} : TRUE\n====",
 ).definitions[0].body;
 
-// A copy of a definition with another body, which reads no other property's value, so a body that
-// a prepared graph decodes as it's first read stays unread.
 const withBody = (definition: Definition, body: Expression): Definition =>
-  Object.defineProperties(
-    { body },
-    Object.fromEntries(
+  Object.create(Object.prototype, {
+    body: { value: body, writable: true, enumerable: true, configurable: true },
+    ...Object.fromEntries(
       Object.entries(Object.getOwnPropertyDescriptors(definition)).filter(
         (entry) => entry[0] !== "body",
       ),
     ),
-  ) as Definition;
+  });
 
 // Characters and operators whose presence in a definition changes how TLC fingerprints strings.
 const WIDE_TOKEN = /[\u0100-\uffff]|^(?:nd)?JsonDeserialize$/;
 
-// The names that a text reads, of the definitions of a prepared module, which name each with a
-// capital.
-const getReadNames = (text: string) => [...(text.match(/\b[A-Z]\w*\b/g) ?? [])];
-
-const getUnitLocation = (unit: ModuleUnit): SourceLocation => {
-  switch (unit.kind) {
-    case "Definition":
-      return unit.definition.location;
-    case "Instance":
-      return unit.instance.location;
-    case "Assumption":
-      return unit.assumption.location;
-    case "Theorem":
-      return unit.theorem.location;
-    case "Use":
-      return unit.use.location;
-    case "Module":
-      return unit.module.location;
-    default:
-      return unit.location;
-  }
-};
+const getReadNames = (text: string) => text.match(/\b[A-Z]\w*\b/g) ?? [];
 
 const getUnitNames = (unit: ModuleUnit) =>
   unit.kind === "Definition"
@@ -54,8 +38,6 @@ const getUnitNames = (unit: ModuleUnit) =>
       ? unit.declarations.map((declaration) => declaration.name)
       : [];
 
-// The module that the units kept leave, which is what reading the module's text with every other
-// line blank gives.
 const getModuleView = (module: Module, isKept: (location: SourceLocation) => boolean): Module => ({
   ...module,
   modules: module.modules.filter((nested) => isKept(nested.location)),
@@ -66,37 +48,100 @@ const getModuleView = (module: Module, isKept: (location: SourceLocation) => boo
   assumptions: module.assumptions.filter((assumption) => isKept(assumption.location)),
   theorems: module.theorems.filter((theorem) => isKept(theorem.location)),
   uses: module.uses.filter((use) => isKept(use.location)),
-  units: module.units.filter((unit) => isKept(getUnitLocation(unit))),
+  units: module.units.filter((unit) => isKept(getModuleUnitLocation(unit))),
 });
 
-const getNameIds = (nameIds: ReadonlyMap<string, number>, names: string[]) =>
-  Int32Array.from(new Set(names.flatMap((name) => nameIds.get(name) ?? [])));
+const packIntArrays = (lists: readonly number[][]) => {
+  const offsets = new Int32Array(lists.length + 1);
+  let total = 0;
+  for (let index = 0; index < lists.length; index++) {
+    offsets[index] = total;
+    total += lists[index].length;
+  }
+  offsets[lists.length] = total;
+  const data = new Int32Array(total);
+  for (let index = 0; index < lists.length; index++) {
+    data.set(lists[index], offsets[index]);
+  }
+  return { offsets, data };
+};
 
-// The tables of a prepared module's views that its text, its units and its values give, which a
-// build records in the prepared module, so that a process reads them rather than computes them.
 export interface ViewTables {
   nameIds: Map<string, number>;
-  nameUnits: number[][];
-  unitNameIds: Int32Array[];
-  unitReadIds: Int32Array[];
+  nameUnitOffsets: Int32Array;
+  nameUnitData: Int32Array;
+  unitNameOffsets: Int32Array;
+  unitNameData: Int32Array;
+  unitReadOffsets: Int32Array;
+  unitReadData: Int32Array;
   rootReadIds: Int32Array;
   lineUnits: Int32Array;
-  // The line each unit starts at, after which the next one starts.
   unitStarts: Int32Array;
-  unitTextsInOrder: ModuleTexts[];
+  unitTextsInOrder?: ModuleTexts[];
   unitTokenStarts: Int32Array;
-  // Whether each unit defines only operators without parameters whose values the module carries,
-  // which a view stands in.
   isStoodIn: Uint8Array;
 }
 
+class ViewValues extends Map<Definition, Value> {
+  readonly #originals: ReadonlyMap<Definition, Definition>;
+  readonly #source: ReadonlyMap<Definition, Value>;
+
+  constructor(
+    originals: ReadonlyMap<Definition, Definition>,
+    source: ReadonlyMap<Definition, Value>,
+  ) {
+    super();
+    this.#originals = originals;
+    this.#source = source;
+  }
+
+  override get size() {
+    return this.#originals.size;
+  }
+
+  override has(definition: Definition) {
+    return this.#originals.has(definition);
+  }
+
+  override get(definition: Definition) {
+    const original = this.#originals.get(definition);
+    return original === undefined ? undefined : this.#source.get(original);
+  }
+
+  #getAll() {
+    const all = new Map<Definition, Value>();
+    for (const [definition, original] of this.#originals) {
+      const value = this.#source.get(original);
+      if (value !== undefined) all.set(definition, value);
+    }
+    return all;
+  }
+
+  override forEach(
+    callback: (value: Value, definition: Definition, map: Map<Definition, Value>) => void,
+  ) {
+    for (const [definition, value] of this.#getAll()) callback(value, definition, this);
+  }
+
+  override entries() {
+    return this.#getAll().entries();
+  }
+
+  override keys() {
+    return this.#originals.keys();
+  }
+
+  override values() {
+    return this.#getAll().values();
+  }
+
+  override [Symbol.iterator]() {
+    return this.entries();
+  }
+}
+
 export const getViewTables = (prepared: PreparedModule): ViewTables => {
-  // The lines of the module in units: the header, each top-level unit as the parser read it, and
-  // the line that closes the module. A unit holds every line up to the next one, so its lines stay
-  // together whatever their layout.
   const moduleLines = prepared.text.split("\n");
-  // The column of each line's first token, before which a line that starts a unit holds only
-  // blanks, not the end of a comment that a unit before it opened.
   const firstColumns = new Int32Array(moduleLines.length).fill(-1);
   for (let index = prepared.tokens.length - 1; index >= 0; index--) {
     firstColumns[prepared.tokens[index].line - 1] = prepared.tokens[index].column;
@@ -104,72 +149,86 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
   const isCleanStart = (line: number) =>
     moduleLines[line].slice(0, firstColumns[line] - 1).trim() === "";
   const unitStartNames = new Map<number, string[]>([[0, []]]);
+  let lastStart = 0;
   const addUnitStart = (line: number, names: string[]) => {
-    const start = isCleanStart(line) ? line : Math.max(...unitStartNames.keys());
-    unitStartNames.set(start, [...(unitStartNames.get(start) ?? []), ...names]);
+    const start = isCleanStart(line) ? line : lastStart;
+    lastStart = Math.max(lastStart, start);
+    const existing = unitStartNames.get(start);
+    if (existing === undefined) {
+      unitStartNames.set(start, names);
+      return;
+    }
+    for (const name of names) existing.push(name);
   };
-  prepared.module.units.forEach((unit) =>
-    addUnitStart(getUnitLocation(unit).line - 1, getUnitNames(unit)),
-  );
+  for (const unit of prepared.module.units)
+    addUnitStart(getModuleUnitLocation(unit).line - 1, getUnitNames(unit));
   addUnitStart(prepared.tokens[prepared.tokens.length - 1].line - 1, []);
-  const unitStarts = [...unitStartNames.keys()].sort((left, right) => left - right);
-  const moduleUnits = unitStarts.map((start, position) => {
-    const lines = moduleLines.slice(start, unitStarts[position + 1]);
-    return {
-      lines,
-      names: unitStartNames.get(start) ?? [],
-      // A RECURSIVE declaration reads nothing; the definition it declares reads what it reads.
-      reads: lines[0].startsWith("RECURSIVE ") ? [] : getReadNames(lines.join("\n")),
-    };
-  });
-  // An id for each name a unit declares, and the units that declare each.
+  const units = [...unitStartNames].sort((left, right) => left[0] - right[0]);
+  const unitStarts = Int32Array.from(units, (entry) => entry[0]);
+  const unitNames = units.map((entry) => entry[1]);
   const nameIds = new Map<string, number>();
-  moduleUnits.forEach((unit) =>
-    unit.names.forEach((name) => nameIds.set(name, nameIds.get(name) ?? nameIds.size)),
-  );
-  const nameUnits = Array.from({ length: nameIds.size }, (): number[] => []);
-  moduleUnits.forEach((unit, position) =>
-    unit.names.forEach((name) => nameUnits[nameIds.get(name) ?? 0].push(position)),
-  );
-  const unitNameIds = moduleUnits.map((unit) => getNameIds(nameIds, unit.names));
-  const unitReadIds = moduleUnits.map((unit) => getNameIds(nameIds, unit.reads));
-  // A unit that defines nothing, such as the header or an ASSUME, stays with what it reads.
-  const rootReadIds = getNameIds(
-    nameIds,
-    moduleUnits.filter((unit) => unit.names.length === 0).flatMap((unit) => unit.reads),
-  );
-  // The unit of each line.
-  const lineUnits = new Int32Array(moduleLines.length);
-  unitStarts.forEach((start, position) =>
-    lineUnits.fill(position, start, start + moduleUnits[position].lines.length),
-  );
-  // Where each unit's tokens start in the module's tokens, which follow one another by line, and
-  // where the last one ends.
-  const unitTokenStarts = new Int32Array(moduleUnits.length + 1);
-  for (let index = 0, unit = 0; index <= prepared.tokens.length; index++) {
-    const line =
-      index < prepared.tokens.length ? prepared.tokens[index].line - 1 : moduleLines.length;
-    while (unit < moduleUnits.length && line >= unitStarts[unit] + moduleUnits[unit].lines.length) {
-      unitTokenStarts[++unit] = index;
+  const nameUnits: number[][] = [];
+  for (let position = 0; position < unitNames.length; position++) {
+    for (const name of unitNames[position]) {
+      const id = nameIds.get(name);
+      if (id === undefined) {
+        nameIds.set(name, nameUnits.length);
+        nameUnits.push([position]);
+      } else nameUnits[id].push(position);
     }
   }
-  // The texts each unit adds to TLC's order of strings, each once in the order it first comes.
-  const unitTextsInOrder = moduleUnits.map((_unit, unit) => {
-    const tokens = prepared.tokens.slice(unitTokenStarts[unit], unitTokenStarts[unit + 1]);
-    return {
-      parsed: [...new Set(getParsedTexts(tokens))],
-      strings: [
-        ...new Set(tokens.flatMap((token) => (token.kind === "String" ? [token.text] : []))),
-      ],
-    };
-  });
+  const seen = new Uint8Array(nameIds.size);
+  const getNameIds = (names: string[]) => {
+    const ids: number[] = [];
+    for (const name of names) {
+      const id = nameIds.get(name);
+      if (id === undefined || seen[id] === 1) continue;
+      seen[id] = 1;
+      ids.push(id);
+    }
+    for (const id of ids) seen[id] = 0;
+    return ids;
+  };
+  const unitNameIds = unitNames.map(getNameIds);
+  const unitReadIds: number[][] = [];
+  unitReadIds.length = unitStarts.length;
+  const rootReadIds: number[] = [];
+  const isRootRead = new Uint8Array(nameIds.size);
+  const lineUnits = new Int32Array(moduleLines.length);
+  const unitTokenStarts = new Int32Array(unitStarts.length + 1);
+  let tokenIndex = 0;
+  for (let position = 0; position < unitStarts.length; position++) {
+    const start = unitStarts[position];
+    const end = unitStarts[position + 1] ?? moduleLines.length;
+    lineUnits.fill(position, start, end);
+    const reads = moduleLines[start].startsWith("RECURSIVE ")
+      ? []
+      : getNameIds(getReadNames(moduleLines.slice(start, end).join("\n")));
+    unitReadIds[position] = reads;
+    if (unitNames[position].length === 0) {
+      for (const id of reads) {
+        if (isRootRead[id] === 1) continue;
+        isRootRead[id] = 1;
+        rootReadIds.push(id);
+      }
+    }
+    while (tokenIndex < prepared.tokens.length && prepared.tokens[tokenIndex].line <= end)
+      tokenIndex++;
+    unitTokenStarts[position + 1] = tokenIndex;
+  }
   const values = prepared.values ?? new Map();
+  const unitTextsInOrder =
+    values.size > 0 && prepared.texts !== undefined
+      ? undefined
+      : unitNames.map((_names, unit) =>
+          getUnitTexts(prepared.tokens.slice(unitTokenStarts[unit], unitTokenStarts[unit + 1])),
+        );
   const definitions = new Map(
     prepared.module.definitions.map((definition) => [definition.name, definition]),
   );
-  const isStoodIn = Uint8Array.from(moduleUnits, (unit, position) =>
-    unit.names.length > 0 &&
-    unit.names.every((name) => {
+  const isStoodIn = Uint8Array.from(unitNames, (names, position) =>
+    names.length > 0 &&
+    names.every((name) => {
       const definition = definitions.get(name);
       return (
         definition?.kind === "Operator" && definition.params.length === 0 && values.has(definition)
@@ -181,27 +240,107 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
       ? 1
       : 0,
   );
-  // A definition that a view stands in reads nothing in it.
-  isStoodIn.forEach((isUnitStoodIn, unit) => {
-    if (isUnitStoodIn === 1) unitReadIds[unit] = new Int32Array(0);
-  });
+  for (let unit = 0; unit < isStoodIn.length; unit++) {
+    if (isStoodIn[unit] === 1) unitReadIds[unit] = [];
+  }
+  const packedNameUnits = packIntArrays(nameUnits);
+  const packedUnitNames = packIntArrays(unitNameIds);
+  const packedUnitReads = packIntArrays(unitReadIds);
   return {
     nameIds,
-    nameUnits,
-    unitNameIds,
-    unitReadIds,
-    rootReadIds,
+    nameUnitOffsets: packedNameUnits.offsets,
+    nameUnitData: packedNameUnits.data,
+    unitNameOffsets: packedUnitNames.offsets,
+    unitNameData: packedUnitNames.data,
+    unitReadOffsets: packedUnitReads.offsets,
+    unitReadData: packedUnitReads.data,
+    rootReadIds: Int32Array.from(rootReadIds),
     lineUnits,
-    unitStarts: Int32Array.from(unitStarts),
-    unitTextsInOrder,
+    unitStarts,
+    ...(unitTextsInOrder === undefined ? {} : { unitTextsInOrder }),
     unitTokenStarts,
     isStoodIn,
   };
 };
 
-// The tables that a module's views are made of, which hold none of the prepared module but what
-// its views keep of it.
-const readModule = (prepared: PreparedModule) => {
+const getKeptUnits = (tables: ViewTables, names: readonly string[], leaves: readonly string[]) => {
+  const isLeaf = new Uint8Array(tables.nameIds.size);
+  for (let index = 0; index < leaves.length; index++) {
+    const id = tables.nameIds.get(leaves[index]);
+    if (id !== undefined) isLeaf[id] = 1;
+  }
+  const keptNames = new Uint8Array(tables.nameIds.size);
+  const pending: number[] = [];
+  const keepName = (id: number) => {
+    if (keptNames[id] === 1) return;
+    keptNames[id] = 1;
+    if (isLeaf[id] === 0) pending.push(id);
+  };
+  for (let index = 0; index < names.length; index++) {
+    const id = tables.nameIds.get(names[index]);
+    if (id !== undefined) keepName(id);
+  }
+  for (let index = 0; index < tables.rootReadIds.length; index++) {
+    keepName(tables.rootReadIds[index]);
+  }
+  const keptUnits = new Uint8Array(tables.unitNameOffsets.length - 1);
+  for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
+    const end = tables.nameUnitOffsets[name + 1];
+    for (let position = tables.nameUnitOffsets[name]; position < end; position++) {
+      const unit = tables.nameUnitData[position];
+      if (keptUnits[unit] === 1) continue;
+      keptUnits[unit] = 1;
+      const readEnd = tables.unitReadOffsets[unit + 1];
+      for (let read = tables.unitReadOffsets[unit]; read < readEnd; read++) {
+        keepName(tables.unitReadData[read]);
+      }
+    }
+  }
+  for (let unit = 0; unit < keptUnits.length; unit++) {
+    if (keptUnits[unit] === 1) continue;
+    const start = tables.unitNameOffsets[unit];
+    const end = tables.unitNameOffsets[unit + 1];
+    if (start === end) {
+      keptUnits[unit] = 1;
+      continue;
+    }
+    for (let position = start; position < end; position++) {
+      if (keptNames[tables.unitNameData[position]] === 1) {
+        keptUnits[unit] = 1;
+        break;
+      }
+    }
+  }
+  return keptUnits;
+};
+
+export const LAZY_LEVELS = Symbol("lazyLevels");
+
+const createLazyViewLevels = (
+  source: readonly (OperatorLevels | undefined)[],
+  positions: Int32Array,
+): (OperatorLevels | undefined)[] => {
+  const cache: (OperatorLevels | undefined)[] = Array.from({ length: positions.length });
+  const isDecoded = new Uint8Array(positions.length);
+  return new Proxy(cache, {
+    get(target, property, receiver) {
+      if (property === LAZY_LEVELS) return true;
+      if (typeof property === "string") {
+        const index = Number(property);
+        if (Number.isInteger(index) && index >= 0 && index < target.length) {
+          if (isDecoded[index] === 0) {
+            isDecoded[index] = 1;
+            target[index] = source[positions[index]];
+          }
+          return target[index];
+        }
+      }
+      return Reflect.get(target, property, receiver);
+    },
+  });
+};
+
+export const createModuleView = (prepared: PreparedModule) => {
   const tables = prepared.viewTables ?? getViewTables(prepared);
   const isStoodIn = tables.isStoodIn;
   const lineUnits = tables.lineUnits;
@@ -221,104 +360,113 @@ const readModule = (prepared: PreparedModule) => {
     ),
   };
   const unitTextsInOrder = tables.unitTextsInOrder;
-  // A view of a module that carries values adds all of the module's texts to TLC's order of
-  // strings, which its values' strings keep the order of.
   const allTexts = prepared.texts ?? {
-    parsed: unitTextsInOrder.flatMap((texts) => texts.parsed),
-    strings: unitTextsInOrder.flatMap((texts) => texts.strings),
+    parsed: (unitTextsInOrder ?? []).flatMap((texts) => texts.parsed),
+    strings: (unitTextsInOrder ?? []).flatMap((texts) => texts.strings),
   };
-  const values = prepared.values ?? new Map();
-  const viewValues = new Map([...values].map((entry) => [getStandIn(entry[0]), entry[1]]));
-  // The tokens of each unit, which a view keeps, but for those of a definition it stands in. A
-  // module that a graph recorded without its tokens gives views without tokens, whose orders TLC
-  // reads from their syntax trees.
+  const values = prepared.values ?? new Map<Definition, Value>();
   const unitTokenStarts = tables.unitTokenStarts;
-  const getUnitTokens = (unit: number) =>
-    isStoodIn[unit] === 1
-      ? []
-      : prepared.tokens.slice(unitTokenStarts[unit], unitTokenStarts[unit + 1]);
-  const moduleLines = prepared.text.split("\n");
-  const unitLines = Array.from(tables.unitStarts, (start, unit) =>
-    moduleLines.slice(start, tables.unitStarts[unit + 1]),
-  );
-  return {
-    nameIds: tables.nameIds,
-    nameUnits: tables.nameUnits,
-    unitNameIds: tables.unitNameIds,
-    unitReadIds: tables.unitReadIds,
-    rootReadIds: tables.rootReadIds,
-    lineUnits,
-    unitTexts: unitLines.map((lines) => lines.join("\n")),
-    unitBlanks: unitLines.map((lines) => "\n".repeat(lines.length - 1)),
-    unitTextsInOrder,
-    getUnitTokens,
-    module,
-    values: viewValues,
-    facts: prepared.facts,
-    allTexts,
-    hasValues: values.size > 0,
-    name: prepared.name,
-    levels: prepared.levels,
-    hasLetInstances: prepared.hasLetInstances,
-  };
-};
-
-// Views of a prepared module, each with only the definitions that a text reads, directly or
-// through other definitions, so that a check reads and analyzes only those. A view keeps a leaf
-// that it reaches without what the leaf reads, for a spec that overrides the leaf. A definition
-// whose value the prepared module carries reads nothing in a view, which keeps its line and stands
-// it in for one without its body or tokens. Every other line of a view is blank, so each definition
-// keeps its line. Its tokens, syntax tree, levels, and values are those of the prepared module on
-// the lines kept, and so are its facts.
-export const createModuleView = (prepared: PreparedModule) => {
-  const tables = readModule(prepared);
-  return (names: readonly string[], leaves: readonly string[] = []): PreparedModule => {
-    const isLeaf = new Uint8Array(tables.nameIds.size);
-    getNameIds(tables.nameIds, [...leaves]).forEach((name) => {
-      isLeaf[name] = 1;
-    });
-    const keptNames = new Uint8Array(tables.nameIds.size);
-    const pending = [...getNameIds(tables.nameIds, [...names]), ...tables.rootReadIds];
-    while (pending.length > 0) {
-      const name = pending.pop() ?? 0;
-      if (keptNames[name] === 1) continue;
-      keptNames[name] = 1;
-      if (isLeaf[name] === 1) continue;
-      for (const unit of tables.nameUnits[name]) pending.push(...tables.unitReadIds[unit]);
+  let splitUnits: { texts: string[]; blanks: string[] } | undefined;
+  const buildText = (keptUnits: Uint8Array) => {
+    if (splitUnits === undefined) {
+      const lines = prepared.text.split("\n");
+      const texts: string[] = [];
+      const blanks: string[] = [];
+      for (let unit = 0; unit < tables.unitStarts.length; unit++) {
+        const start = tables.unitStarts[unit];
+        const end = tables.unitStarts[unit + 1] ?? lines.length;
+        texts.push(lines.slice(start, end).join("\n"));
+        blanks.push("\n".repeat(end - start - 1));
+      }
+      splitUnits = { texts, blanks };
     }
-    const keptUnits = Uint8Array.from(tables.unitNameIds, (names) =>
-      names.length === 0 || names.some((name) => keptNames[name] === 1) ? 1 : 0,
-    );
-    const isKept = (location: SourceLocation) =>
-      keptUnits[tables.lineUnits[location.line - 1]] === 1;
+    const parts: string[] = [];
+    parts.length = keptUnits.length;
+    for (let unit = 0; unit < keptUnits.length; unit++) {
+      parts[unit] = keptUnits[unit] === 1 ? splitUnits.texts[unit] : splitUnits.blanks[unit];
+    }
+    return parts.join("\n");
+  };
+  const valueDefinitions: Definition[] = [];
+  for (const definition of prepared.module.definitions) {
+    if (values.has(definition)) valueDefinitions.push(definition);
+  }
+  const getValues = (isKept: (location: SourceLocation) => boolean) => {
+    const originals = new Map<Definition, Definition>();
+    for (let index = 0; index < valueDefinitions.length; index++) {
+      const definition = valueDefinitions[index];
+      if (isKept(definition.location)) originals.set(getStandIn(definition), definition);
+    }
+    return new ViewValues(originals, values);
+  };
+  const facts = prepared.facts;
+  const letOwners = prepared.letOwners;
+  const hasValues = values.size > 0;
+  const hasTokens = prepared.tokens.length > 0;
+  const name = prepared.name;
+  const sourceLevels = prepared.levels;
+  const isLazyLevels =
+    sourceLevels !== undefined && Reflect.get(sourceLevels, LAZY_LEVELS) === true;
+  const hasLetInstances = prepared.hasLetInstances;
+  const hasRuntimeVariables = prepared.hasRuntimeVariables;
+  return (names: readonly string[], leaves: readonly string[] = []): PreparedModule => {
+    const keptUnits = getKeptUnits(tables, names, leaves);
+    const isKept = (location: SourceLocation) => keptUnits[lineUnits[location.line - 1]] === 1;
     const tokens: Token[] = [];
-    keptUnits.forEach((isUnitKept, unit) => {
-      if (isUnitKept === 0) return;
-      for (const token of tables.getUnitTokens(unit)) tokens.push(token);
-    });
-    return {
-      name: tables.name,
-      text: tables.unitTexts
-        .map((unitText, unit) => (keptUnits[unit] === 1 ? unitText : tables.unitBlanks[unit]))
-        .join("\n"),
+    if (hasTokens) {
+      for (let unit = 0; unit < keptUnits.length; unit++) {
+        if (keptUnits[unit] === 0 || isStoodIn[unit] === 1) continue;
+        const sourceTokens = prepared.tokens;
+        const end = unitTokenStarts[unit + 1];
+        for (let index = unitTokenStarts[unit]; index < end; index++) {
+          tokens.push(sourceTokens[index]);
+        }
+      }
+    }
+    let levels: (OperatorLevels | undefined)[] | undefined;
+    if (sourceLevels !== undefined) {
+      const definitions = module.definitions;
+      if (isLazyLevels) {
+        const keptPositions: number[] = [];
+        for (let position = 0; position < definitions.length; position++) {
+          if (isKept(definitions[position].location)) keptPositions.push(position);
+        }
+        levels = createLazyViewLevels(sourceLevels, Int32Array.from(keptPositions));
+      } else {
+        levels = [];
+        for (let position = 0; position < definitions.length; position++) {
+          if (isKept(definitions[position].location)) levels.push(sourceLevels[position]);
+        }
+      }
+    }
+    const result: PreparedModule = {
+      name,
+      text: "",
       tokens,
-      module: getModuleView(tables.module, isKept),
-      texts: tables.hasValues
-        ? tables.allTexts
+      module: getModuleView(module, isKept),
+      texts: hasValues
+        ? allTexts
         : {
-            parsed: tables.unitTextsInOrder.flatMap((texts, unit) =>
+            parsed: (unitTextsInOrder ?? []).flatMap((texts, unit) =>
               keptUnits[unit] === 1 ? texts.parsed : [],
             ),
-            strings: tables.unitTextsInOrder.flatMap((texts, unit) =>
+            strings: (unitTextsInOrder ?? []).flatMap((texts, unit) =>
               keptUnits[unit] === 1 ? texts.strings : [],
             ),
           },
-      levels: tables.levels?.filter((_levels, position) =>
-        isKept(tables.module.definitions[position].location),
-      ),
-      values: tables.values,
-      facts: tables.facts,
-      hasLetInstances: tables.hasLetInstances,
+      levels,
+      values: getValues(isKept),
+      facts,
+      letOwners,
+      hasLetInstances,
+      hasRuntimeVariables,
     };
+    let builtText: string | undefined;
+    Object.defineProperty(result, "text", {
+      enumerable: true,
+      configurable: true,
+      get: () => (builtText ??= buildText(keptUnits)),
+    });
+    return result;
   };
 };

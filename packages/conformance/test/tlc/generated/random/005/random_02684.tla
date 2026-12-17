@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02684 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN ((2147483647 \in Nat) @@ [b4246 \in 2..1 |-> 2147483647]) \cap UNION {((2 .. 1) \cap ({1, 2} \cap Nat)), DOMAIN (0 :> 0)}))
+Test == PrintT(((DOMAIN ((2147483647 \in Nat) @@ [b4246 \in 2..1 |-> 2147483647])) \cap (UNION {((2 .. 1) \cap ({1, 2} \cap Nat)), (DOMAIN (0 :> 0))})))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02945 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([((1 + 7) :> ([a |-> 1]).a) EXCEPT ![(-Head(<<1, 2>>))] = ((CHOOSE b4666 \in 1..3 : FALSE) + ([a |-> 1]).a)])[Cardinality((UNION {{x \in 1..3 : x > 1}, {1}} \cup DOMAIN <<5, 6>>))])
+Test == PrintT(([((1 + 7) :> ([a |-> 1]).a) EXCEPT ![(-Head(<<1, 2>>))] = ((CHOOSE b4666 \in 1..3 : FALSE) + ([a |-> 1]).a)])[Cardinality(((UNION {{x \in 1..3 : x > 1}, {1}}) \cup (DOMAIN <<5, 6>>)))])
 ====
 
 (*--- recorded

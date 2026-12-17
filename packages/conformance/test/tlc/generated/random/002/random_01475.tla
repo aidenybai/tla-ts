@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01475 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [(UNION {Nat, Nat} \cap ({1} \ {1})) EXCEPT ![(-Cardinality({2, 1, 3}))] = CASE (<<3, 1, 2>> = <<5, 6>>) -> (<<5, 6>>)[2] [] OTHER -> LET b2359 == 1 IN {x \in 1..3 : x > 1}])
+Test == PrintT((DOMAIN [((UNION {Nat, Nat}) \cap ({1} \ {1})) EXCEPT ![(-Cardinality({2, 1, 3}))] = CASE (<<3, 1, 2>> = <<5, 6>>) -> (<<5, 6>>)[2] [] OTHER -> LET b2359 == 1 IN {x \in 1..3 : x > 1}]))
 ====
 
 (*--- recorded

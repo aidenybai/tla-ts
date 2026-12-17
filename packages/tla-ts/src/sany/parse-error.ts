@@ -3,37 +3,41 @@ import { SANY_OPERATOR_SYNONYMS } from "../tlc/jar-data";
 
 type Predicate = (state: ParserState) => boolean;
 
-interface TokensUnit {
+interface AnalyzedUnit {
+  analysis?: Analysis;
+}
+
+interface TokensUnit extends AnalyzedUnit {
   type: "tokens";
   kinds: Set<number>;
 }
 
-interface CallUnit {
+interface CallUnit extends AnalyzedUnit {
   type: "call";
   name: string;
 }
 
-interface SequenceUnit {
+interface SequenceUnit extends AnalyzedUnit {
   type: "sequence";
   units: Unit[];
 }
 
-interface ChoiceUnit {
+interface ChoiceUnit extends AnalyzedUnit {
   type: "choice";
   alternatives: SequenceUnit[];
 }
 
-interface RepeatUnit {
+interface RepeatUnit extends AnalyzedUnit {
   type: "zeroOrMore" | "oneOrMore" | "optional";
   body: SequenceUnit;
 }
 
-interface ActionUnit {
+interface ActionUnit extends AnalyzedUnit {
   type: "action";
   run: (state: ParserState) => string | undefined;
 }
 
-interface LookaheadUnit {
+interface LookaheadUnit extends AnalyzedUnit {
   type: "lookahead";
   amount: number;
   expansion: SequenceUnit | undefined;
@@ -176,7 +180,8 @@ const CANONICAL_OPERATORS = new Map([
   ...createOperators("postfix", 160, 160, true, "["),
   ...createOperators("postfix", 150, 150, false, "'", "^+", "^*", "^#"),
   ...createOperators("prefix", 120, 120, false, "-."),
-  ...createOperators("prefix", 100, 130, false, "SUBSET", "UNION", "DOMAIN"),
+  ...createOperators("prefix", 80, 80, false, "SUBSET", "UNION"),
+  ...createOperators("prefix", 90, 90, false, "DOMAIN"),
   ...createOperators("prefix", 40, 150, false, "[]", "<>", "ENABLED", "UNCHANGED"),
   ...createOperators("prefix", 40, 40, true, "\\lnot"),
   ...createOperators("nfix", 100, 130, true, "\\times"),
@@ -491,22 +496,38 @@ const SET_LAST_OPERATOR = action((state) => {
   state.lastOperator = OPERATORS.get(state.token.image);
 });
 
-const getArguments = (heirs: SyntaxNode[]) => {
-  const last = heirs[heirs.length - 1];
-  const node = last.kind === "BangExt" ? last.heirs[last.heirs.length - 1] : last;
-  return node.kind === "OpArgs" ? node : undefined;
+const isUnprefixedId = (node: SyntaxNode) =>
+  node.kind === "GeneralId" && node.heirs[0].kind !== "IdPrefix";
+
+// Deviation from SANY: TLAplusParser#isLabel takes A!B!lbl(x) for a label, its bug tlaplus/tlaplus#885.
+const isLabel = (node: SyntaxNode) =>
+  isUnprefixedId(node) ||
+  (node.kind === "OpApplication" &&
+    isUnprefixedId(node.heirs[0]) &&
+    node.heirs[1].heirs.every((argument, index) => index % 2 === 0 || isUnprefixedId(argument)));
+
+const rejectAtLabel = (state: ParserState, node: SyntaxNode) => {
+  const isApplication = node.kind === "OpApplication";
+  const parameter = isApplication
+    ? node.heirs[1].heirs
+        .filter((argument, index) => index % 2 === 1 && argument.kind === "GeneralId")
+        .map((argument) => argument.heirs[argument.heirs.length - 1])
+        .find((argumentId) => argumentId.first.image === "@")
+    : undefined;
+  if (parameter !== undefined) {
+    return `The @ symbol has special syntactic meaning and cannot be used as a label parameter at ${formatLocation(state, parameter.first, parameter.last)}.`;
+  }
+  const generalId = isApplication ? node.heirs[0] : node;
+  const name = generalId.heirs[generalId.heirs.length - 1];
+  return name.first.image === "@"
+    ? `The @ symbol has special syntactic meaning and cannot be used as a label name at ${formatLocation(state, name.first, name.last)}.`
+    : undefined;
 };
 
-// SANY also takes A!B!lbl(x) for a label, its bug tlaplus/tlaplus#885.
-const isLabel = (node: SyntaxNode) => {
-  if (node.kind === "GeneralId") return true;
-  const opArgs =
-    node.kind === "OpApplication" && node.heirs.length === 2 ? getArguments(node.heirs) : undefined;
-  return (
-    opArgs !== undefined &&
-    opArgs.heirs.every((argument, index) => index % 2 === 0 || argument.kind === "GeneralId")
-  );
-};
+const rejectAtField = (state: ParserState) =>
+  state.token.image === "@"
+    ? `The @ symbol has special syntactic meaning and cannot be used as a record field selector at ${formatLocation(state, state.token)}.`
+    : undefined;
 
 const getMisindentedNode = (state: ParserState, node: SyntaxNode): SyntaxNode | undefined => {
   for (const child of node.heirs) {
@@ -582,25 +603,29 @@ const matchFcnConst = (state: ParserState) => {
   let token = getToken(state, 1);
   if (token.kind === getKind("LAB")) {
     let depth = 1;
+    let hasAt = false;
     while (depth !== 0) {
       token = getNext(state, token);
       if (token.kind === getKind("LAB")) depth++;
       if (token.kind === getKind("RAB")) depth--;
+      if (token.kind === IDENTIFIER && token.image === "@") hasAt = true;
       if (token.kind === EOF) return false;
     }
+    if (hasAt) return false;
     return getNext(state, token).kind === getKind("IN");
   }
-  if (token.kind !== IDENTIFIER) return false;
+  if (token.kind !== IDENTIFIER || token.image === "@") return false;
   token = getNext(state, token);
   while (token.kind === getKind("COMMA")) {
     token = getNext(state, token);
-    if (token.kind !== IDENTIFIER) return false;
+    if (token.kind !== IDENTIFIER || token.image === "@") return false;
     token = getNext(state, token);
   }
   return token.kind === getKind("IN");
 };
 
 const getStepLevel = (token: SanyToken) => {
+  // Deviation from SANY: TLAplusParser#getLevel reads the level with Integer.parseInt, so a step level past 2147483647 throws NumberFormatException; tla-ts checks the level.
   if (token.image[1] === "*") return -1;
   return token.image[1] === "+" ? -2 : Number.parseInt(token.image.slice(1));
 };
@@ -671,7 +696,7 @@ const STEP_START = tokens(
   ].map(getKind),
 );
 
-// Each use is a separate lookahead site, as in the generated parser.
+// SANY's generated parser has a separate lookahead site at each use.
 const getPrefixOperators = () =>
   zeroOrMore(
     lookahead({ expansion: [choice(PREFIX_OPERATOR, "<op_77>")], semantic: isAboveCurrent }),
@@ -980,7 +1005,15 @@ const PRODUCTIONS: Record<string, Production> = {
   NonExpPrefixOp: production(undefined, [NONEXP_PREFIX_OPERATOR, SET_LAST_OPERATOR]),
   InfixOp: production("Infix Op", [INFIX_OPERATOR, SET_LAST_OPERATOR]),
   PostfixOp: production(undefined, [POSTFIX_OPERATOR, SET_LAST_OPERATOR]),
-  Identifier: production(undefined, ["<IDENTIFIER>"]),
+  Identifier: production(undefined, [
+    "<IDENTIFIER>",
+    action((state) =>
+      state.token.image === "@"
+        ? `The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line ${state.token.beginLine}, column ${state.token.beginColumn}.`
+        : undefined,
+    ),
+  ]),
+  ExprIdentifier: production(undefined, ["<IDENTIFIER>"]),
   Assumption: production("Assumption", [
     expect("ASSUM..."),
     choice("<ASSUMPTION>", "<ASSUME>"),
@@ -1456,14 +1489,7 @@ const PRODUCTIONS: Record<string, Production> = {
   ]),
   ExceptComponent: production("Except Component", [
     choice(
-      sequence(
-        "<DOT>",
-        action(setFieldName),
-        "Identifier",
-        action((state) => {
-          if (state.token.image === "@") state.pushedErrors.push("@ used in !.@");
-        }),
-      ),
+      sequence("<DOT>", action(setFieldName), "ExprIdentifier", action(rejectAtField)),
       sequence("<LSB>", "Expression", zeroOrMore("<COMMA>", "Expression"), "<RSB>"),
     ),
   ]),
@@ -1473,7 +1499,7 @@ const PRODUCTIONS: Record<string, Production> = {
     choice("<RAB>", sequence("<ARAB>", "ReducedExpression")),
   ]),
   NoOpExtension: production(undefined, [
-    "Identifier",
+    "ExprIdentifier",
     optional(lookahead({ amount: 2 }), "OpArgs"),
     choice(
       sequence("<BANG>", "NoOpExtension"),
@@ -1628,7 +1654,8 @@ const PRODUCTIONS: Record<string, Production> = {
           "<DOT>",
           action(setFieldName),
           lookahead({ semantic: isAboveCurrent }),
-          "Identifier",
+          "ExprIdentifier",
+          action(rejectAtField),
           action((state) => {
             const stack = getOperatorStack(state);
             if (stack[stack.length - 1].operator !== undefined) reducePostfix(stack, stack.length);
@@ -1664,11 +1691,12 @@ const PRODUCTIONS: Record<string, Production> = {
           "<COLONCOLON>",
           action((state) => {
             const stack = getOperatorStack(state);
-            if (!isLabel(stack[stack.length - 1].node)) {
+            const label = stack[stack.length - 1].node;
+            if (!isLabel(label)) {
               return `\`::' at ${formatLocation(state, state.token)} does not follow a label.`;
             }
             stack.pop();
-            return undefined;
+            return rejectAtLabel(state, label);
           }),
           "Expression",
           action((state) => {
@@ -1705,7 +1733,7 @@ const PRODUCTIONS: Record<string, Production> = {
         ),
         sequence(
           choice(
-            "Identifier",
+            "ExprIdentifier",
             sequence(
               choice("<ProofStepLexeme>", "<ProofImplicitStepLexeme>"),
               action((state) => {
@@ -1726,15 +1754,38 @@ const PRODUCTIONS: Record<string, Production> = {
       ),
     ],
     (frame) => {
-      const head = frame.heirs[0];
+      const heirs = frame.heirs;
+      const head = heirs[0];
+      if (head.kind === "String" || head.kind === "Number") {
+        frame.node = head;
+        return;
+      }
+      const opArgs = heirs[1]?.kind === "OpArgs" ? heirs[1] : undefined;
+      const bangs = heirs.slice(opArgs === undefined ? 1 : 2);
+      if (bangs.length === 0) {
+        const generalId = createNode("GeneralId", [head]);
+        frame.node =
+          opArgs === undefined ? generalId : createNode("OpApplication", [generalId, opArgs]);
+        return;
+      }
+      const elements = [
+        createNode(
+          "IdPrefixElement",
+          opArgs === undefined ? [head, bangs[0].heirs[0]] : [head, opArgs, bangs[0].heirs[0]],
+        ),
+      ];
+      for (let index = 0; index < bangs.length - 1; index++) {
+        elements.push(
+          createNode("IdPrefixElement", [
+            ...bangs[index].heirs.slice(1),
+            bangs[index + 1].heirs[0],
+          ]),
+        );
+      }
+      const last = bangs[bangs.length - 1].heirs;
+      const generalId = createNode("GeneralId", [createNode("IdPrefix", elements), last[1]]);
       frame.node =
-        head.kind === "String" || head.kind === "Number"
-          ? head
-          : getArguments(frame.heirs) !== undefined
-            ? createNode("OpApplication", frame.heirs)
-            : frame.heirs.length === 1
-              ? createNode("GeneralId", frame.heirs)
-              : undefined;
+        last.length === 2 ? generalId : createNode("OpApplication", [generalId, last[2]]);
     },
   ),
   BangExt: production("Bang Extension", [
@@ -1795,11 +1846,8 @@ const PRODUCTIONS: Record<string, Production> = {
   ]),
 };
 
-const analyses = new Map<Unit, Analysis>();
-
 const analyze = (unit: Unit): Analysis => {
-  const cached = analyses.get(unit);
-  if (cached) return cached;
+  if (unit.analysis) return unit.analysis;
   const analysis = { first: new Set<number>(), isNullable: true, hasSemanticStart: false };
   const add = (inner: Unit) => {
     const innerAnalysis = analyze(inner);
@@ -1825,7 +1873,7 @@ const analyze = (unit: Unit): Analysis => {
   } else if (unit.type !== "action") {
     analysis.isNullable = add(unit.body) || unit.type !== "oneOrMore";
   }
-  analyses.set(unit, analysis);
+  unit.analysis = analysis;
   return analysis;
 };
 
@@ -2000,20 +2048,20 @@ const consume = (state: ParserState, kinds: Set<number>) => {
 };
 
 const parseProduction = (state: ParserState, name: string) => {
-  const production = PRODUCTIONS[name];
-  if (production.message !== undefined) {
-    state.messages.push({ name: production.message, token: getToken(state, 1) });
+  const innerProduction = PRODUCTIONS[name];
+  if (innerProduction.message !== undefined) {
+    state.messages.push({ name: innerProduction.message, token: getToken(state, 1) });
     state.expecting = "";
   }
   const frame: Frame = { heirs: [], node: undefined };
   state.frames.push(frame);
-  if (!parse(state, production.body)) return false;
+  if (!parse(state, innerProduction.body)) return false;
   state.frames.pop();
-  if (production.message !== undefined) {
+  if (innerProduction.message !== undefined) {
     state.messages.pop();
     state.expecting = "";
   }
-  const message = production.exit?.(frame, state);
+  const message = innerProduction.exit?.(frame, state);
   if (typeof message === "string") return recordParseException(state, message);
   const node = frame.node ?? (frame.heirs.length === 0 ? undefined : createNode(name, frame.heirs));
   if (node !== undefined) state.frames.at(-1)?.heirs.push(node);

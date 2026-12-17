@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02081 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((7 * {}) * (<<1, 2>> \o <<1, 2>>)) :> Head([<<3, 1, 2>> EXCEPT ![1] = 7])))[(CHOOSE b3312 \in DOMAIN (3 :> 0) : ((<<5, 6>>)[-1] :> (0 * b3312)))])
+Test == PrintT(((((7 * {}) * (<<1, 2>> \o <<1, 2>>)) :> Head([<<3, 1, 2>> EXCEPT ![1] = 7])))[(CHOOSE b3312 \in (DOMAIN (3 :> 0)) : ((<<5, 6>>)[-1] :> (0 * b3312)))])
 ====
 
 (*--- recorded

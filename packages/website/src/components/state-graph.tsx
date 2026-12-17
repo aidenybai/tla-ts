@@ -1,3 +1,4 @@
+import { IconX } from "@pierre/icons";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "cn";
@@ -23,12 +24,10 @@ interface StateRowProps {
   indent: number;
   gutter: number;
   isDimmed: boolean;
-  isButton: boolean;
+  isSelected: boolean;
 }
 
-// Memoized so hovering a state re-renders only the rows that dim or brighten.
 const StateRow = memo((props: StateRowProps) => {
-  const Box = props.isButton ? "button" : "span";
   return (
     <li
       style={{
@@ -81,40 +80,35 @@ const StateRow = memo((props: StateRowProps) => {
           <span className="self-center whitespace-nowrap">{props.row.state.call}</span>
         )}
       </span>
-      <Box
-        type={props.isButton ? "button" : undefined}
+      <button
+        type="button"
         data-state-id={props.row.state.id}
-        title={props.row.state.text}
+        aria-pressed={props.isSelected}
         className={cn(
-          "relative max-w-full truncate rounded-md border px-2 py-0.5 font-mono outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          props.isButton && "cursor-pointer",
-          props.row.state.isFailing
-            ? "border-transparent bg-destructive/15 text-destructive"
-            : "bg-card text-foreground",
+          "relative flex max-w-full cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-faint focus-visible:outline-solid aria-pressed:border-faint",
+          props.row.state.isFailing ? "border-transparent bg-destructive/15" : "bg-card",
           props.isDimmed && "opacity-50",
         )}
       >
-        {props.row.state.change}
-      </Box>
+        {props.row.state.isFailing && <IconX className="size-3 shrink-0 text-destructive" />}
+        <span className="min-w-0 truncate">{props.row.state.change}</span>
+      </button>
     </li>
   );
 });
 
 interface StateGraphProps {
   search: Search;
-  limit?: number;
   path: SearchState[];
+  selectedId: string | undefined;
   onHover: (stateId: string | undefined) => void;
-  onSelect?: (state: SearchState) => void;
+  onSelect: (state: SearchState) => void;
   className?: string;
 }
 
 const StateGraphRoot = (props: StateGraphProps) => {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const graph = useMemo(
-    () => getGraphRows(props.search, props.limit ?? Infinity),
-    [props.search, props.limit],
-  );
+  const graph = useMemo(() => getGraphRows(props.search), [props.search]);
   const virtualizer = useVirtualizer({
     count: graph.rows.length,
     getScrollElement: () => scrollRef.current,
@@ -124,8 +118,6 @@ const StateGraphRoot = (props: StateGraphProps) => {
   });
   const [fadeAbove, setFadeAbove] = useState(0);
   const [fadeBelow, setFadeBelow] = useState(0);
-  // The list fades toward an edge that hides more states, growing in over the first pixels
-  // scrolled, so the top stays crisp until the list moves.
   const updateFade = () => {
     const scroller = scrollRef.current;
     if (scroller === null) return;
@@ -145,7 +137,6 @@ const StateGraphRoot = (props: StateGraphProps) => {
   const items = virtualizer.getVirtualItems();
   const gutter = graph.isLoop ? LOOP_WIDTH_PX : 0;
   const maxDepth = Math.max(0, ...items.map((item) => graph.rows[item.index].depth));
-  // As in React DevTools, the indent shrinks so the deepest row on screen still has room.
   const indent =
     maxDepth === 0
       ? INDENT_PX
@@ -157,7 +148,6 @@ const StateGraphRoot = (props: StateGraphProps) => {
           ),
         );
   const pathIds = new Set(props.path.map((state) => state.id));
-  const hiddenCount = props.search.listedStates.length - graph.rows.length;
   const getStateId = (target: EventTarget) =>
     target instanceof Element
       ? target.closest<HTMLElement>("[data-state-id]")?.dataset.stateId
@@ -171,8 +161,6 @@ const StateGraphRoot = (props: StateGraphProps) => {
       }}
       className={cn("overflow-auto overscroll-none text-xs text-faint", props.className)}
     >
-      {/* One listener each on the list keeps the rows free of handlers, and so memoized. The
-          hover clears only on leaving the list, so crossing between two states dims nothing. */}
       <ol
         onPointerOver={(event) => {
           const stateId = getStateId(event.target);
@@ -184,7 +172,7 @@ const StateGraphRoot = (props: StateGraphProps) => {
         onClick={(event) => {
           const stateId = getStateId(event.target);
           const row = graph.rows.find((found) => found.state.id === stateId);
-          if (row) props.onSelect?.(row.state);
+          if (row) props.onSelect(row.state);
         }}
         style={{
           height: virtualizer.getTotalSize() - LINK_HEIGHT_PX,
@@ -209,11 +197,10 @@ const StateGraphRoot = (props: StateGraphProps) => {
             indent={indent}
             gutter={gutter}
             isDimmed={pathIds.size > 0 && !pathIds.has(graph.rows[item.index].state.id)}
-            isButton={props.onSelect !== undefined}
+            isSelected={graph.rows[item.index].state.id === props.selectedId}
           />
         ))}
       </ol>
-      {hiddenCount > 0 && <p className="mt-3">and {hiddenCount.toLocaleString()} more</p>}
     </div>
   );
 };
@@ -225,7 +212,6 @@ const SKELETON_ROWS = [
   { box: "w-24", call: "w-14" },
 ];
 
-// A chain of states with bars for its text, drawn with the sizes of the real rows.
 const StateGraphSkeleton = () => (
   <ol aria-hidden className="flex flex-col items-start">
     {SKELETON_ROWS.map((row, index) => (

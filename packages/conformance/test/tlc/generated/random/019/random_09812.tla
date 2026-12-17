@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09812 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((IF ((2..1 \subseteq [a |-> 1, b |-> TRUE]) /\ ([a |-> 1] = [a |-> 1])) THEN (CHOOSE b15231 \in (0 .. -1) : (<<3, 1, 2>> = <<5, 6>>)) ELSE Cardinality({b15232 : b15232 \in {x \in 1..3 : x > 1}}) = DOMAIN [[<<5, 6>> EXCEPT ![1] = -1] EXCEPT ![Cardinality(2..1)] = (2147483647 % 2)]))
+Test == PrintT((IF ((2..1 \subseteq [a |-> 1, b |-> TRUE]) /\ ([a |-> 1] = [a |-> 1])) THEN (CHOOSE b15231 \in (0 .. -1) : (<<3, 1, 2>> = <<5, 6>>)) ELSE Cardinality({b15232 : b15232 \in {x \in 1..3 : x > 1}}) = (DOMAIN [[<<5, 6>> EXCEPT ![1] = -1] EXCEPT ![Cardinality(2..1)] = (2147483647 % 2)])))
 ====
 
 (*--- recorded

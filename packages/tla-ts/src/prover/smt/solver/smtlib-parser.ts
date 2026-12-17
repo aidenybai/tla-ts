@@ -83,6 +83,7 @@ import {
 import { getArraySignature, getMapSignature, mkAsArray } from "./array-decl-plugin";
 import { BV_OP_NAMES, getBvSignature, getMismatchedArgument } from "./bv-decl-plugin";
 import {
+  type AccessorDef,
   type ConstructorDef,
   type DatatypeDef,
   getConstructorAccessors,
@@ -123,18 +124,22 @@ import {
   logicHasArith,
   logicHasArray,
   logicHasBv,
+  logicHasDatatype,
+  logicHasFiniteSets,
   logicHasFpa,
+  logicHasPb,
   logicHasRealsOnly,
   logicHasSeq,
   isSupportedLogic,
 } from "./smt-logics";
 import { setRecFunDefinition } from "./recfun-decl-plugin";
-import { DEFAULT_PRINT_OPTIONS, printExpr } from "./smt2-printer";
+import { DEFAULT_PRINT_ENVIRONMENT, printExpr, type SortInfo } from "./smt2-printer";
 import { InvVarShifter } from "./rewriter-tpl";
 import { replaceFreeVars, VarSubst } from "./var-subst";
 import { UpolynomialManager } from "./nlsat/upolynomial";
+import { getPresent } from "../../../get-present";
 
-export interface ParserOptions {
+interface ParserOptions {
   isIgnoringBadPatterns: boolean;
   isGlobalDecls: boolean;
 }
@@ -161,16 +166,12 @@ export interface SmtList {
   lastId: string;
   // Z3 reports an error in making an application at its closing parenthesis.
   end: SmtToken;
-  // The token after a root-obj or an indexed or qualified identifier, where Z3 reports an error in
-  // making it.
   follower?: SmtToken;
-  // The command that a list a command reader read is part of.
   root?: SmtList;
 }
 
 export type SExpr = SmtToken | SmtList;
 
-// smt2parser's local: a term, and the number of binders around it where it was bound.
 interface Local {
   expr: number;
   level: number;
@@ -186,11 +187,6 @@ interface Macro {
   domain: number[];
   range: number;
   body: number;
-}
-
-interface ConstantSortDecl {
-  kind: "sort";
-  sort: number;
 }
 
 interface UserSortDecl {
@@ -209,8 +205,8 @@ interface DatatypeSortDecl {
 
 interface DefinedSortDecl {
   kind: "definition";
-  parameters: string[];
-  body: SExpr;
+  arity: number;
+  body: Psort;
 }
 
 // Z3's List datatype, which exists when no logic is set, declared here at its first use.
@@ -218,7 +214,35 @@ interface ListSortDecl {
   kind: "list";
 }
 
-type SortDecl = ConstantSortDecl | UserSortDecl | DatatypeSortDecl | DefinedSortDecl | ListSortDecl;
+interface BuiltinSortDecl {
+  kind: "builtin";
+  name: string;
+}
+
+type SortDecl = UserSortDecl | DatatypeSortDecl | DefinedSortDecl | ListSortDecl | BuiltinSortDecl;
+
+interface ConstantPsort {
+  kind: "sort";
+  sort: number;
+}
+
+interface VariablePsort {
+  kind: "variable";
+  index: number;
+}
+
+interface AppPsort {
+  kind: "app";
+  decl: SortDecl;
+  parameters: Psort[];
+}
+
+type Psort = ConstantPsort | VariablePsort | AppPsort;
+
+interface DatatypeRefs {
+  missing: string[];
+  psorts: Map<AccessorDef, Psort>;
+}
 
 const NO_BINDINGS: ReadonlyMap<string, number> = new Map();
 
@@ -242,7 +266,6 @@ interface ApplicationFrame extends QualifiedHead {
   next: number;
 }
 
-// An application whose head is a term, which selects from the array it stands for.
 interface SelectionFrame {
   kind: "selection";
   list: SmtList;
@@ -312,7 +335,6 @@ interface MatchFrame {
   next: number;
 }
 
-// smt2parser.cpp's expr_frame.
 type TermFrame =
   | ApplicationFrame
   | SelectionFrame
@@ -331,7 +353,6 @@ const QUANTIFIER_KINDS = new Map([
 
 const LET_MESSAGE = "invalid let declaration, symbol expected";
 
-// The attributes that consume_attributes takes only in the body of a quantifier.
 const QUANTIFIER_ATTRIBUTES = new Set([":weight", ":skolemid", ":qid", ":pattern", ":no-pattern"]);
 
 const IS_PARAMETER_MESSAGE =
@@ -407,26 +428,6 @@ const TRANSCENDENTALS = new Set([
 const hasTranscendentals = (logic: string | undefined) =>
   logic === undefined || logic === "ALL" || logic === "QF_NTA";
 
-const THEORY_SORTS = new Set([
-  "BitVec",
-  "Array",
-  "Set",
-  "Seq",
-  "String",
-  "StringSequence",
-  "RegEx",
-  "RegLan",
-  "Unicode",
-  "FloatingPoint",
-  "RoundingMode",
-  "Float16",
-  "Float32",
-  "Float64",
-  "Float128",
-  "FiniteSet",
-  "FiniteField",
-  "Complex",
-]);
 const PB_OP_NAMES = new Map([
   ["at-most", OP_AT_MOST_K],
   ["at-least", OP_AT_LEAST_K],
@@ -434,82 +435,94 @@ const PB_OP_NAMES = new Map([
   ["pbge", OP_PB_GE],
   ["pbeq", OP_PB_EQ],
 ]);
-const THEORY_OPERATOR = /^(bv|fp\.|str\.|seq\.|re\.|char\.|ff\.)/;
-const THEORY_OPERATORS = new Set([
-  "bit0",
-  "bit1",
-  "concat",
-  "sign_extend",
-  "zero_extend",
-  "extract",
-  "repeat",
-  "rotate_left",
-  "rotate_right",
-  "ext_rotate_left",
-  "ext_rotate_right",
-  "bit2bool",
-  "ubv_to_int",
-  "sbv_to_int",
-  "int_to_bv",
-  "int2bv",
-  "mkbv",
-  "store",
-  "select",
-  "const",
-  "map",
-  "default",
-  "union",
-  "intersection",
-  "setminus",
-  "complement",
-  "subset",
-  "as-array",
-  "choice",
-  "array-ext",
-  "set-has-size",
-  "card",
-  "is",
-  "update-field",
-  "int.to.str",
-  "char",
-  "fp",
-  "to_fp",
-  "to_fp_unsigned",
-  "to_ieee_bv",
-  "+oo",
-  "-oo",
-  "+zero",
-  "-zero",
-  "NaN",
-  "roundNearestTiesToEven",
-  "roundNearestTiesToAway",
-  "roundTowardPositive",
-  "roundTowardNegative",
-  "roundTowardZero",
-  "RNE",
-  "RNA",
-  "RTP",
-  "RTN",
-  "RTZ",
-  "at-most",
-  "at-least",
-  "pble",
-  "pbge",
-  "pbeq",
-  "linear-order",
-  "partial-order",
-  "piecewise-linear-order",
-  "tree-order",
-  "transitive-closure",
+type OperatorPlugin =
+  | "bv"
+  | "bv-extension"
+  | "array"
+  | "array-extension"
+  | "datatype"
+  | "datatype-extension"
+  | "seq"
+  | "fpa"
+  | "pb"
+  | "specrels"
+  | "ff";
+
+const THEORY_OPERATOR_PREFIXES: [string, OperatorPlugin][] = [
+  ["bv", "bv"],
+  ["fp.", "fpa"],
+  ["str.", "seq"],
+  ["seq.", "seq"],
+  ["re.", "seq"],
+  ["char.", "seq"],
+  ["ff.", "ff"],
+];
+const THEORY_OPERATORS = new Map<string, OperatorPlugin>([
+  ["bit0", "bv"],
+  ["bit1", "bv"],
+  ["concat", "bv"],
+  ["sign_extend", "bv"],
+  ["zero_extend", "bv"],
+  ["extract", "bv"],
+  ["repeat", "bv"],
+  ["rotate_left", "bv"],
+  ["rotate_right", "bv"],
+  ["bit2bool", "bv"],
+  ["ubv_to_int", "bv"],
+  ["sbv_to_int", "bv"],
+  ["int_to_bv", "bv"],
+  ["store", "array"],
+  ["select", "array"],
+  ["const", "array"],
+  ["map", "array-extension"],
+  ["default", "array-extension"],
+  ["union", "array-extension"],
+  ["intersection", "array-extension"],
+  ["setminus", "array-extension"],
+  ["complement", "array-extension"],
+  ["subset", "array-extension"],
+  ["as-array", "array-extension"],
+  ["choice", "array-extension"],
+  ["array-ext", "array-extension"],
+  ["is", "datatype"],
+  ["update-field", "datatype-extension"],
+  ["int.to.str", "seq"],
+  ["char", "seq"],
+  ["fp", "fpa"],
+  ["to_fp", "fpa"],
+  ["to_fp_unsigned", "fpa"],
+  ["to_ieee_bv", "fpa"],
+  ["+oo", "fpa"],
+  ["-oo", "fpa"],
+  ["+zero", "fpa"],
+  ["-zero", "fpa"],
+  ["NaN", "fpa"],
+  ["roundNearestTiesToEven", "fpa"],
+  ["roundNearestTiesToAway", "fpa"],
+  ["roundTowardPositive", "fpa"],
+  ["roundTowardNegative", "fpa"],
+  ["roundTowardZero", "fpa"],
+  ["RNE", "fpa"],
+  ["RNA", "fpa"],
+  ["RTP", "fpa"],
+  ["RTN", "fpa"],
+  ["RTZ", "fpa"],
+  ["at-most", "pb"],
+  ["at-least", "pb"],
+  ["pble", "pb"],
+  ["pbge", "pb"],
+  ["pbeq", "pb"],
+  ["linear-order", "specrels"],
+  ["partial-order", "specrels"],
+  ["piecewise-linear-order", "specrels"],
+  ["tree-order", "specrels"],
+  ["transitive-closure", "specrels"],
 ]);
 
-// func_decl_info of the builtin declarations: associative to both sides, flat, and associative to
-// the left only. => alone is associative to the right only.
 const ASSOCIATIVE_OPS = new Set([OP_AND, OP_OR, OP_XOR, OP_ADD, OP_MUL]);
 const FLAT_OPS = new Set([OP_AND, OP_OR, OP_ADD, OP_MUL]);
 const LEFT_ASSOCIATIVE_OPS = new Set([OP_SUB, OP_DIV, OP_IDIV]);
 
-// arith_decl_plugin's use_coercion.
 const COERCING_OPS = new Set([
   OP_ADD,
   OP_SUB,
@@ -540,7 +553,6 @@ const REAL_FUNCTION_OPS = new Set([
   OP_LOG,
 ]);
 
-// The arity of each builtin declaration but distinct, which takes the arguments it is given.
 const ARITIES = new Map<number, number>([
   [OP_TRUE, 0],
   [OP_FALSE, 0],
@@ -606,8 +618,6 @@ const BV_EXTENSION_LOGICS = new Set(["ALL", "QF_FD", "HORN"]);
 
 const ARRAY_SORT_NAMES = new Set(["Array", "=>", "->"]);
 
-// array_decl_plugin::get_op_names: select and store in every logic with arrays, the others only
-// without a logic or in HORN and ALL.
 const ARRAY_OPS = new Map([
   ["select", OP_SELECT],
   ["store", OP_STORE],
@@ -634,7 +644,7 @@ const REAL_RANGE_OPS = new Set([OP_DIV, OP_TO_REAL]);
 const INT_RANGE_OPS = new Set([OP_IDIV, OP_MOD, OP_REM, OP_TO_INT]);
 const DOMAIN_RANGE_OPS = new Set([OP_ADD, OP_SUB, OP_MUL, OP_ABS]);
 
-// mk_func_decl of a builtin ignores the range of the reference and gives its own.
+// Z3's mk_func_decl of a builtin ignores the range of the reference and gives its own.
 const getBuiltinRange = (op: number, domain: number[]) =>
   op === OP_ITE
     ? domain[1]
@@ -653,7 +663,6 @@ interface MappedDecl {
 }
 const ARRAY_EXTENSION_LOGICS = new Set(["HORN", "ALL"]);
 
-// arith_decl_plugin::get_sort_names gives these logics no Int.
 const INT_FREE_LOGICS = new Set(["NRA", "QF_NRA", "QF_NTA", "QF_UFNRA"]);
 
 const BUILTIN_NAMES = new Set([
@@ -665,150 +674,316 @@ const BUILTIN_NAMES = new Set([
   ...BUILTIN_OPS.keys(),
   ...LOGIC_FREE_ALIASES.keys(),
   ...TRANSCENDENTALS,
-  ...THEORY_OPERATORS,
+  ...THEORY_OPERATORS.keys(),
   ...SEQ_OP_NAMES.keys(),
   ...CHAR_OP_NAMES.keys(),
 ]);
+
+const getOperatorPlugin = (name: string): OperatorPlugin | undefined =>
+  THEORY_OPERATORS.get(name) ??
+  (BV_EXTENSION_NAMES.has(name)
+    ? "bv-extension"
+    : BV_OP_NAMES.has(name)
+      ? "bv"
+      : SEQ_OP_NAMES.has(name) || CHAR_OP_NAMES.has(name)
+        ? "seq"
+        : FPA_OP_NAMES.has(name)
+          ? "fpa"
+          : THEORY_OPERATOR_PREFIXES.find((prefix) => name.startsWith(prefix[0]))?.[1]);
 
 const FOLLOWED_HEADS = new Set(["root-obj", "_", "as"]);
 
 const FF_LITERAL = /^#f-?[0-9]+m[0-9]+$/;
 const FF_LOGICS = new Set(["QF_FF", "QF_FFA", "ALL", "HO_ALL"]);
 
-// rational::is_unsigned of a numeral token.
+const getBuiltinSortNames = (logic: string | undefined, isEveryPlugin: boolean) => {
+  const hasPlugin = (hasTheory: (logic: string) => boolean) =>
+    isEveryPlugin || logic === undefined || hasTheory(logic);
+  const isAll = logic === undefined || logic === "ALL";
+  const names = new Set(logic === undefined ? ["bool", "Proof", "Bool"] : ["Bool"]);
+  if (hasPlugin(logicHasArith)) {
+    if (isAll) names.add("Complex");
+    if (logic === undefined || !INT_FREE_LOGICS.has(logic)) names.add("Int");
+    names.add("Real");
+  }
+  if (hasPlugin(logicHasBv)) {
+    if (isAll) names.add("bv");
+    names.add("BitVec");
+  }
+  if (hasPlugin(logicHasArray)) {
+    for (const name of ARRAY_SORT_NAMES) names.add(name);
+    if (logic === undefined || ARRAY_EXTENSION_LOGICS.has(logic)) names.add("Set");
+  }
+  if (hasPlugin(logicHasSeq)) {
+    names.add("Unicode");
+    for (const name of SEQ_SORT_NAMES) names.add(name);
+  }
+  if (hasPlugin(logicHasFpa)) for (const name of FPA_SORT_NAMES.keys()) names.add(name);
+  if (hasPlugin(logicHasFiniteSets)) names.add("FiniteSet");
+  // Z3 leaves out FiniteField with no logic and in ALL, where its parser still reads it.
+  if (logic !== undefined && logic !== "ALL" && FF_LOGICS.has(logic)) names.add("FiniteField");
+  return names;
+};
+
 export const isUnsigned = (numeral: string) =>
   BigInt(numeral) >= 0n && BigInt(numeral) <= 0xffffffffn;
 
-const SYMBOL_CHARACTER = /[A-Za-z0-9~!@$%^&*_\-+=<>.?/,]/;
+const SYMBOL_CHAR_CODES = new Uint8Array(128);
+for (const char of "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789~!@$%^&*_-+=<>.?/,") {
+  SYMBOL_CHAR_CODES[char.charCodeAt(0)] = 1;
+}
+
+const isSymbolCode = (code: number) => code < 128 && SYMBOL_CHAR_CODES[code] === 1;
+const isDigitCode = (code: number) => code >= 48 && code <= 57;
+const isHexCode = (code: number) =>
+  (code >= 48 && code <= 57) || (code >= 65 && code <= 70) || (code >= 97 && code <= 102);
 
 const createScanner = (text: string) => {
   // Z3 prints the null symbol its scanner starts with as null.
-  const state = { index: 0, line: 1, lineStart: -1, lastId: "null", tokenColumn: 0 };
-  const getColumn = () => state.index - state.lineStart - (state.line === 1 ? 0 : 1);
-  const advance = () => {
-    if (text[state.index] === "\n") {
-      state.line++;
-      state.lineStart = state.index;
-    }
-    state.index++;
-  };
-  const readWhile = (pattern: RegExp) => {
-    while (state.index < text.length && pattern.test(text[state.index])) advance();
-  };
+  const length = text.length;
+  let index = 0;
+  let line = 1;
+  let lineStart = -1;
+  let lastId = "null";
+  let tokenColumn = 0;
+  const getColumn = () => index - lineStart - (line === 1 ? 0 : 1);
   const next = (): SmtToken | undefined => {
     for (;;) {
-      state.tokenColumn = getColumn();
-      const character = text[state.index];
-      if (character === undefined) return undefined;
-      if (character === ";") {
-        while (state.index < text.length && text[state.index] !== "\n") advance();
-        continue;
+      while (index < length) {
+        const code = text.charCodeAt(index);
+        if (code === 32 || code === 9 || code === 13) {
+          index++;
+          continue;
+        }
+        if (code === 10) {
+          line++;
+          lineStart = index;
+          index++;
+          continue;
+        }
+        if (code === 59) {
+          index++;
+          while (index < length && text.charCodeAt(index) !== 10) index++;
+          continue;
+        }
+        break;
       }
-      if (character === " " || character === "\t" || character === "\r" || character === "\n") {
-        advance();
-        continue;
-      }
-      const start = state.index;
-      const position = { line: state.line, column: state.tokenColumn };
-      const getToken = (kind: SmtToken["kind"], tokenText = text.slice(start, state.index)) => {
-        if (kind === "symbol" || kind === "keyword") state.lastId = tokenText;
+      tokenColumn = getColumn();
+      if (index >= length) return undefined;
+      const start = index;
+      const startLine = line;
+      const startColumn = tokenColumn;
+      const code = text.charCodeAt(index);
+      if (code === 40) {
+        index++;
         return {
-          kind,
-          text: tokenText,
-          ...position,
+          kind: "(",
+          text: "(",
+          line: startLine,
+          column: startColumn,
           offset: start,
-          endOffset: state.index,
-          lastId: state.lastId,
+          endOffset: index,
+          lastId,
         };
-      };
-      if (character === "(" || character === ")") {
-        advance();
-        return getToken(character);
       }
-      if (character === "|" || character === '"') {
-        advance();
+      if (code === 41) {
+        index++;
+        return {
+          kind: ")",
+          text: ")",
+          line: startLine,
+          column: startColumn,
+          offset: start,
+          endOffset: index,
+          lastId,
+        };
+      }
+      if (code === 124 || code === 34) {
+        const isQuotedSymbol = code === 124;
+        index++;
         for (;;) {
-          if (state.index >= text.length)
+          if (index >= length)
             throw new SmtParseError(
-              character === "|" ? "unexpected end of quoted symbol" : "unexpected end of string",
-              { line: state.line, column: getColumn() },
+              isQuotedSymbol ? "unexpected end of quoted symbol" : "unexpected end of string",
+              { line, column: getColumn() },
             );
-          const current = text[state.index];
-          if (character === "|" && current === "\\")
+          const current = text.charCodeAt(index);
+          if (isQuotedSymbol && current === 92)
             throw new SmtParseError("invalid character '\\' in quoted symbol", {
-              line: state.line,
+              line,
               column: getColumn(),
             });
-          advance();
-          // Z3's scanner starts the line before it reads past a newline in a quoted symbol or a
-          // string, so the columns of the rest of the line count one more.
-          if (current === "\n") state.lineStart--;
-          if (current !== character) continue;
+          if (current === 10) {
+            line++;
+            // Z3 counts one more column after a newline in a quoted symbol or a string.
+            lineStart = index - 1;
+          }
+          index++;
+          if (current !== code) continue;
           // Z3's scanner rereads the last character at the end of the file, as if the quote were doubled.
-          if (character === '"' && state.index === text.length)
-            throw new SmtParseError("unexpected end of file", position);
-          if (character !== '"' || text[state.index] !== '"') break;
-          advance();
+          if (!isQuotedSymbol && index === length)
+            throw new SmtParseError("unexpected end of file", {
+              line: startLine,
+              column: startColumn,
+            });
+          if (isQuotedSymbol || text.charCodeAt(index) !== 34) break;
+          index++;
         }
-        const inner = text.slice(start + 1, state.index - 1);
-        return character === "|"
-          ? getToken("symbol", inner)
-          : getToken("string", inner.replaceAll('""', '"'));
+        const inner = text.slice(start + 1, index - 1);
+        if (isQuotedSymbol) {
+          lastId = inner;
+          return {
+            kind: "symbol",
+            text: inner,
+            line: startLine,
+            column: startColumn,
+            offset: start,
+            endOffset: index,
+            lastId,
+          };
+        }
+        return {
+          kind: "string",
+          text: inner.includes('""') ? inner.replaceAll('""', '"') : inner,
+          line: startLine,
+          column: startColumn,
+          offset: start,
+          endOffset: index,
+          lastId,
+        };
       }
-      if (/[0-9]/.test(character) || (character === "-" && /[0-9]/.test(text[start + 1] ?? ""))) {
-        advance();
-        readWhile(/[0-9]/);
-        if (text[state.index] !== ".") return getToken("numeral");
-        advance();
-        readWhile(/[0-9]/);
-        return getToken("decimal");
+      if (
+        isDigitCode(code) ||
+        (code === 45 && start + 1 < length && isDigitCode(text.charCodeAt(start + 1)))
+      ) {
+        index++;
+        while (index < length && isDigitCode(text.charCodeAt(index))) index++;
+        if (index >= length || text.charCodeAt(index) !== 46) {
+          return {
+            kind: "numeral",
+            text: text.slice(start, index),
+            line: startLine,
+            column: startColumn,
+            offset: start,
+            endOffset: index,
+            lastId,
+          };
+        }
+        index++;
+        while (index < length && isDigitCode(text.charCodeAt(index))) index++;
+        return {
+          kind: "decimal",
+          text: text.slice(start, index),
+          line: startLine,
+          column: startColumn,
+          offset: start,
+          endOffset: index,
+          lastId,
+        };
       }
-      if (character === "#") {
-        advance();
-        const radix = text[state.index];
-        if (radix === "|") {
-          advance();
-          while (state.index < text.length) {
-            const current = text[state.index];
-            advance();
-            if (current !== "|" || text[state.index] !== "#") continue;
-            advance();
+      if (code === 35) {
+        index++;
+        const radix = index < length ? text.charCodeAt(index) : -1;
+        if (radix === 124) {
+          index++;
+          while (index < length) {
+            const current = text.charCodeAt(index);
+            if (current === 10) {
+              line++;
+              lineStart = index;
+            }
+            index++;
+            if (current !== 124 || index >= length || text.charCodeAt(index) !== 35) continue;
+            index++;
             break;
           }
           continue;
         }
-        if (radix !== "f" && radix !== "x" && radix !== "b")
+        if (radix !== 102 && radix !== 120 && radix !== 98)
           throw new SmtParseError("invalid bit-vector literal, expecting 'x' or 'b'", {
-            line: state.line,
+            line,
             column: getColumn(),
           });
-        advance();
-        const digitsStart = state.index;
-        readWhile(radix === "f" ? /[0-9m-]/ : radix === "x" ? /[0-9a-fA-F]/ : /[01]/);
-        if (state.index === digitsStart && radix !== "f")
+        index++;
+        const digitsStart = index;
+        if (radix === 102) {
+          while (index < length) {
+            const ch = text.charCodeAt(index);
+            if (!isDigitCode(ch) && ch !== 109 && ch !== 45) break;
+            index++;
+          }
+        } else if (radix === 120) {
+          while (index < length && isHexCode(text.charCodeAt(index))) index++;
+        } else {
+          while (index < length) {
+            const ch = text.charCodeAt(index);
+            if (ch !== 48 && ch !== 49) break;
+            index++;
+          }
+        }
+        if (index === digitsStart && radix !== 102)
           throw new SmtParseError("invalid empty bit-vector literal", {
-            line: state.line,
+            line,
             column: getColumn(),
           });
         // Z3's scanner rereads the last digit at the end of the file.
-        if (state.index === text.length && state.index !== digitsStart)
-          throw new SmtParseError("unexpected end of file", position);
-        return getToken(radix === "f" ? "symbol" : "bitvector");
+        if (index === length && index !== digitsStart)
+          throw new SmtParseError("unexpected end of file", {
+            line: startLine,
+            column: startColumn,
+          });
+        const tokenText = text.slice(start, index);
+        if (radix === 102) {
+          lastId = tokenText;
+          return {
+            kind: "symbol",
+            text: tokenText,
+            line: startLine,
+            column: startColumn,
+            offset: start,
+            endOffset: index,
+            lastId,
+          };
+        }
+        return {
+          kind: "bitvector",
+          text: tokenText,
+          line: startLine,
+          column: startColumn,
+          offset: start,
+          endOffset: index,
+          lastId,
+        };
       }
-      if (character === ":" || SYMBOL_CHARACTER.test(character)) {
-        advance();
-        readWhile(SYMBOL_CHARACTER);
-        return getToken(character === ":" ? "keyword" : "symbol");
+      if (code === 58 || isSymbolCode(code)) {
+        const isKeyword = code === 58;
+        index++;
+        while (index < length && isSymbolCode(text.charCodeAt(index))) index++;
+        const tokenText = text.slice(start, index);
+        lastId = tokenText;
+        return {
+          kind: isKeyword ? "keyword" : "symbol",
+          text: tokenText,
+          line: startLine,
+          column: startColumn,
+          offset: start,
+          endOffset: index,
+          lastId,
+        };
       }
-      advance();
-      throw new SmtParseError("unexpected character", position);
+      if (code === 10) {
+        line++;
+        lineStart = index;
+      }
+      index++;
+      throw new SmtParseError("unexpected character", { line: startLine, column: startColumn });
     }
   };
   return {
     next,
-    getPosition: () => ({ line: state.line, column: getColumn() }),
-    getTokenPosition: () => ({ line: state.line, column: state.tokenColumn }),
-    getLastId: () => state.lastId,
+    getPosition: () => ({ line, column: getColumn() }),
+    getTokenPosition: () => ({ line, column: tokenColumn }),
+    getLastId: () => lastId,
   };
 };
 
@@ -911,7 +1086,6 @@ export const createCommandReader = (text: string) => {
     state.lookahead = take();
     return sexpr;
   };
-  // parse_cmd checks the head of a command before it reads the rest.
   const readCommand = () => {
     const open = readOpen();
     if (open === undefined) return undefined;
@@ -952,11 +1126,17 @@ export const expectClosed = (sexpr: SExpr) => {
 export const isSymbol = (sexpr: SExpr | undefined, text?: string): sexpr is SmtToken =>
   sexpr !== undefined && sexpr.kind === "symbol" && (text === undefined || sexpr.text === text);
 
-const isSimpleIndex = (index: SExpr) =>
+const isSimpleIndex = (index: SExpr): index is SmtToken =>
   index.kind === "numeral" ||
   index.kind === "bitvector" ||
   index.kind === "decimal" ||
   index.kind === "keyword";
+
+const isNumberedIndex = (index: SExpr): index is SmtToken =>
+  index.kind === "numeral" || index.kind === "bitvector";
+
+const getIndexDigits = (index: SmtToken) =>
+  index.kind === "bitvector" ? BigInt(`0${index.text.slice(1)}`).toString() : index.text;
 
 const expectList = (sexpr: SExpr | undefined, message: string, at: SExpr): SmtList => {
   if (sexpr?.kind !== "list") throw new SmtParseError(message, sexpr ?? at);
@@ -981,21 +1161,27 @@ export const createSmtlibReader = (
   manager: AstManager,
   logic?: string,
   options: ParserOptions = DEFAULT_PARSER_OPTIONS,
+  // Z3 makes the manager, and with it the solver, where the parser first needs it.
+  useManager: (at: SExpr) => void = () => {},
 ) => {
   const hasArith = logic === undefined || logicHasArith(logic);
   const hasBv = logic === undefined || logicHasBv(logic);
-  const logicChecker = createLogicChecker(manager, logic);
-  const sortDecls = new Map<string, SortDecl>([
-    ["Bool", { kind: "sort", sort: SORT_BOOL }],
-    ...(hasArith && !(logic !== undefined && INT_FREE_LOGICS.has(logic))
-      ? [["Int", { kind: "sort", sort: SORT_INT }] as const]
-      : []),
-    ...(hasArith ? [["Real", { kind: "sort", sort: SORT_REAL }] as const] : []),
-    ...(logic === undefined ? [["List", { kind: "list" }] as const] : []),
-  ]);
+  const hasBvExtensions = hasBv && (logic === undefined || BV_EXTENSION_LOGICS.has(logic));
+  let logicChecker = createLogicChecker(manager, undefined);
+  let isManagerMade = false;
+  const sortDecls = new Map<string, SortDecl>(
+    Array.from(getBuiltinSortNames(logic, false), (name) => [name, { kind: "builtin", name }]),
+  );
+  if (logic === undefined) sortDecls.set("List", { kind: "list" });
+  const sortInfos = new Map<number, SortInfo>();
+  const saveAppInfo = (sort: number, name: string, args: readonly number[]) => {
+    if (!sortInfos.has(sort)) sortInfos.set(sort, { kind: "app", name, args });
+  };
+  const saveIndexedInfo = (sort: number, name: string, indices: readonly number[]) => {
+    if (!sortInfos.has(sort)) sortInfos.set(sort, { kind: "indexed", name, indices });
+  };
   const funcs = new Map<string, readonly number[]>();
   const macros = new Map<string, Macro>();
-  // A pop empties the macros of a name but keeps the name in the dictionary.
   const macroNames: string[] = [];
   const dictionaryNames = new Set<string>();
   const macroDictionary = new ObjMap<string>((index) => getSymbolHash(macroNames[index]));
@@ -1003,21 +1189,14 @@ export const createSmtlibReader = (
   const notifiedSorts = new Set<number>();
   const undo: (() => void)[] = [];
   const scopeStarts: number[] = [];
-  // smt2parser's m_env, a scoped symbol table: one map, and the trail of what each scope shadowed.
   const locals = new Map<string, Local>();
   const shadowedNames: string[] = [];
   const shadowedLocals: (Local | undefined)[] = [];
   const localScopes: number[] = [];
   const binders = { depth: 0 };
-  // smt2parser's expr_stack, pattern_stack and nopattern_stack, which hold a reference to each term.
-  // -1 on the first stands for a pattern that Z3 ignores.
   const exprStack: number[] = [];
   const patternStack: number[] = [];
   const noPatternStack: number[] = [];
-  // The term that parseTerm returns leaves the stack before its caller takes a reference. One that
-  // only the stack held keeps a reference in pending until a term of another command is parsed, and
-  // one that nothing held, in floating or, where its command is not known, in unrooted, gets one
-  // there when another term is parsed while its caller may still read it.
   const parsed: ParsedTerm = { expr: -1, isOwned: false, root: undefined };
   const floating: number[] = [];
   const unrooted: number[] = [];
@@ -1033,7 +1212,6 @@ export const createSmtlibReader = (
   const scopedFuncStarts: number[] = [];
   const scopedMacros: number[] = [];
   const scopedMacroStarts: number[] = [];
-  // cmd_context's std_subst and rev_subst, whose caches live until their next substitution.
   const stdSubst = new VarSubst(manager, true);
   const revSubst = new VarSubst(manager, false);
   let macroAppExpr = -1;
@@ -1076,13 +1254,11 @@ export const createSmtlibReader = (
   const hasSeq = logic === undefined || logicHasSeq(logic);
   const restricted = {
     isNumeralAsReal: logic !== undefined && logicHasRealsOnly(logic),
-    hasSetSort: hasArrayExtensions,
     hasFf: logic === undefined || FF_LOGICS.has(logic),
   };
 
   const getFirstFunc = (name: string) => funcs.get(name)?.[0];
 
-  // func_decls::signatures_collide: the domain, and the range unless it is -1.
   const hasSignature = (decl: number, domain: readonly number[], range: number) =>
     (range === -1 || manager.funcDecls[decl].range === range) &&
     manager.funcDecls[decl].domain.length === domain.length &&
@@ -1134,6 +1310,7 @@ export const createSmtlibReader = (
     const key = parameters.join(",");
     const sort = decl.instances.get(key) ?? mkDatatypeSort(manager, decl.name, parameters);
     decl.instances.set(key, sort);
+    saveAppInfo(sort, decl.name, parameters);
     notifyDatatype(sort, at);
     return sort;
   };
@@ -1156,16 +1333,12 @@ export const createSmtlibReader = (
     return sort;
   };
 
-  const getSortDeclArity = (decl: SortDecl) =>
-    decl.kind === "sort"
-      ? 0
-      : decl.kind === "list"
-        ? 1
-        : decl.kind === "definition"
-          ? decl.parameters.length
-          : decl.arity;
+  const hasSortArity = (decl: SortDecl, arity: number) =>
+    decl.kind === "builtin" || (decl.kind === "list" ? 1 : decl.arity) === arity;
 
   const registerList = () => {
+    const existing = sortDecls.get("List");
+    if (existing?.kind === "datatype") return existing;
     const element = manager.mkTypeParameter(0);
     mkDatatypes(manager, [
       mkDatatypeDef(
@@ -1197,139 +1370,146 @@ export const createSmtlibReader = (
   };
 
   const instantiateSort = (decl: SortDecl, parameters: number[], at: SExpr): number => {
-    if (decl.kind === "sort") return decl.sort;
+    if (decl.kind === "builtin") {
+      const sort = mkBuiltinSort(decl.name, parameters, false, at);
+      saveAppInfo(sort, decl.name, parameters);
+      return sort;
+    }
     if (decl.kind === "list") return instantiateSort(registerList(), parameters, at);
-    if (decl.kind === "user") return manager.mkUninterpretedSort(decl.name, parameters);
+    if (decl.kind === "user") {
+      const sort = manager.mkUninterpretedSort(decl.name, parameters);
+      saveAppInfo(sort, decl.name, parameters);
+      return sort;
+    }
     if (decl.kind === "datatype") return instantiateDatatype(decl, parameters, at);
-    return parseSort(
-      decl.body,
-      "",
-      new Map(decl.parameters.map((name, index) => [name, parameters[index]])),
+    return instantiatePsort(decl.body, parameters, at);
+  };
+
+  const instantiatePsort = (psort: Psort, parameters: readonly number[], at: SExpr): number => {
+    if (psort.kind === "sort") return psort.sort;
+    if (psort.kind === "variable") {
+      if (psort.index >= parameters.length)
+        throw new SmtParseError("type parameter was not declared", at);
+      return parameters[psort.index];
+    }
+    return instantiateSort(
+      psort.decl,
+      psort.parameters.map((parameter) => instantiatePsort(parameter, parameters, at)),
+      at,
     );
   };
 
-  const parseParametricSort = (
-    sexpr: SmtList,
-    context: string,
-    bindings: ReadonlyMap<string, number>,
-  ): number => {
+  const parseParametricSort = (sexpr: SmtList, context: string): number => {
     const head = sexpr.items[0];
     if (!isSymbol(head))
       throw new SmtParseError(
         `${context === "" ? "" : `${context} `}invalid sort, symbol or '_' expected`,
         head ?? sexpr.end,
       );
-    const isArray =
-      ARRAY_SORT_NAMES.has(head.text) || (head.text === "Set" && restricted.hasSetSort);
-    if (isArray && hasArrays) {
-      const parameters = sexpr.items.slice(1).map((item) => parseSort(item, context, bindings));
-      if (head.text === "Set" ? parameters.length !== 1 : parameters.length < 2)
-        throw new SmtParseError(
-          "invalid array sort definition, invalid number of parameters",
-          sexpr.end,
-        );
-      return manager.mkArraySort(head.text === "Set" ? [parameters[0], SORT_BOOL] : parameters);
-    }
     const decl = sortDecls.get(head.text);
-    if (decl === undefined && hasSeq && (head.text === "Seq" || head.text === "RegEx")) {
-      const parameters = sexpr.items.slice(1).map((item) => parseSort(item, context, bindings));
-      if (parameters.length !== 1)
-        throw new SmtParseError(
-          head.text === "Seq"
-            ? "Invalid sequence sort, expecting one parameter"
-            : "Invalid regex sort, expecting one parameter",
-          sexpr.end,
-        );
-      return head.text === "Seq"
-        ? manager.mkSeqSort(parameters[0])
-        : manager.mkReSort(parameters[0]);
-    }
-    if (decl === undefined && hasFpa && FPA_SORT_NAMES.has(head.text)) {
-      const parameters = sexpr.items.slice(1).map((item) => parseSort(item, context, bindings));
-      if (head.text === "FloatingPoint") return mkFloatSort([], sexpr);
-      if (parameters.length > 0)
-        throw new SmtUnsupportedError("parameters on a floating-point sort");
-      return parseSort(head, context, bindings);
-    }
-    if (decl === undefined) {
-      if (THEORY_SORTS.has(head.text) && !isLackingSort(head.text))
-        throw new SmtUnsupportedError(`the sort ${head.text}`);
-      throw new SmtParseError(`unknown sort '${head.text}'`, head);
-    }
-    const parameters = sexpr.items.slice(1).map((item) => parseSort(item, context, bindings));
-    if (parameters.length !== getSortDeclArity(decl))
+    if (decl === undefined) throw new SmtParseError(`unknown sort '${head.text}'`, head);
+    const parameters = sexpr.items.slice(1).map((item) => parseSort(item, context));
+    if (!hasSortArity(decl, parameters.length))
       throw new SmtParseError("invalid number of parameters to sort constructor", sexpr.end);
-    return instantiateSort(decl, parameters, sexpr);
+    return instantiateSort(decl, parameters, sexpr.end);
   };
 
-  // parse_psort: Z3 makes the leaves and the indexed sorts of a sort definition, and an application
-  // of a builtin sort, which takes any number of parameters, only when the definition is used.
-  const checkPsort = (sexpr: SExpr, bindings: ReadonlyMap<string, number>) => {
-    const head = sexpr.kind === "list" ? sexpr.items[0] : undefined;
-    if (
-      head === undefined ||
-      !isSymbol(head) ||
-      head.text === "_" ||
-      sortDecls.has(head.text) ||
-      !isBuiltinParametricSort(head.text)
-    ) {
-      parseSort(sexpr, "", bindings);
-      return;
+  // Z3 makes the leaves of a psort at the next token, and its applications only when it is used.
+  const parsePsort = (sexpr: SExpr, bindings: ReadonlyMap<string, number>, next: SExpr): Psort => {
+    if (sexpr.kind === "symbol") {
+      const decl = sortDecls.get(sexpr.text);
+      if (decl !== undefined) {
+        if (!hasSortArity(decl, 0))
+          throw new SmtParseError("sort constructor expects parameters", sexpr);
+        return { kind: "sort", sort: instantiateSort(decl, [], next) };
+      }
+      const index = bindings.get(sexpr.text);
+      if (index === undefined) throw new SmtParseError(`unknown sort '${sexpr.text}'`, sexpr);
+      return { kind: "variable", index };
     }
-    for (const item of (sexpr as SmtList).items.slice(1)) checkPsort(item, bindings);
+    if (sexpr.kind === ")") throw new SmtParseError("invalid sort, unexpected ')'", sexpr);
+    if (sexpr.kind !== "list") return { kind: "sort", sort: parseSort(sexpr, "") };
+    const head = sexpr.items[0];
+    if (!isSymbol(head))
+      throw new SmtParseError("invalid sort, symbol or '_' expected", head ?? sexpr.end);
+    if (head.text === "_") return { kind: "sort", sort: parseSort(sexpr, "") };
+    const decl = sortDecls.get(head.text);
+    if (decl === undefined) throw new SmtParseError(`unknown sort '${head.text}'`, head);
+    const parameters = sexpr.items
+      .slice(1)
+      .map((item, index) => parsePsort(item, bindings, sexpr.items[index + 2] ?? sexpr.end));
+    if (!hasSortArity(decl, parameters.length))
+      throw new SmtParseError("invalid number of parameters to sort constructor", sexpr.end);
+    return { kind: "app", decl, parameters };
   };
 
-  // Z3 does not know the sorts of a theory that the logic lacks.
-  const isLackingSort = (name: string) =>
-    name === "Set"
-      ? !hasArrays || !restricted.hasSetSort
-      : ARRAY_SORT_NAMES.has(name)
-        ? !hasArrays
-        : name === "BitVec"
-          ? !hasBv
-          : SEQ_SORT_NAMES.has(name) || name === "Unicode"
-            ? !hasSeq
-            : FPA_SORT_NAMES.has(name) && !hasFpa;
-
-  const isBuiltinParametricSort = (name: string) =>
-    (hasArrays && (ARRAY_SORT_NAMES.has(name) || (name === "Set" && restricted.hasSetSort))) ||
-    (hasSeq && (name === "Seq" || name === "RegEx")) ||
-    (hasFpa && FPA_SORT_NAMES.has(name));
-
-  const mkFloatSort = (indices: SExpr[], at: SExpr) => {
-    const ebitsIndex = indices[0];
-    const sbitsIndex = indices[1];
-    if (indices.length !== 2 || ebitsIndex.kind !== "numeral" || sbitsIndex.kind !== "numeral")
-      throw new SmtParseError(
-        "expecting two integer parameters to floating point sort (ebits, sbits)",
-        at.kind === "list" ? at.end : at,
-      );
-    const ebits = Number(ebitsIndex.text);
-    const sbits = Number(sbitsIndex.text);
-    const error = getFloatSortError(ebits, sbits);
-    if (error !== undefined) throw new SmtParseError(error, at.kind === "list" ? at.end : at);
-    return manager.mkFpSort(ebits, sbits);
-  };
-
-  const parseSort = (
-    sexpr: SExpr,
-    context: string,
-    bindings: ReadonlyMap<string, number> = NO_BINDINGS,
+  const mkBuiltinSort = (
+    name: string,
+    parameters: number[],
+    isIndexed: boolean,
+    at: SExpr,
   ): number => {
+    if (name === "Bool" || name === "bool") return SORT_BOOL;
+    if (name === "Int") return SORT_INT;
+    if (name === "Real") return SORT_REAL;
+    if (name === "BitVec" || name === "bv") {
+      if (!isIndexed || parameters.length !== 1)
+        throw new SmtParseError("expecting one integer parameter to bit-vector sort", at);
+      if (parameters[0] === 0)
+        throw new SmtParseError("bit-vector size must be greater than zero", at);
+      return manager.mkBvSort(parameters[0]);
+    }
+    if (name === "Set" || ARRAY_SORT_NAMES.has(name)) {
+      if (name === "Set" ? parameters.length !== 1 : parameters.length < 2)
+        throw new SmtParseError("invalid array sort definition, invalid number of parameters", at);
+      if (isIndexed)
+        throw new SmtParseError("invalid array sort definition, parameter is not a sort", at);
+      return manager.mkArraySort(name === "Set" ? [parameters[0], SORT_BOOL] : parameters);
+    }
+    if (name === "Seq" || name === "RegEx") {
+      const kind = name === "Seq" ? "sequence" : "regex";
+      if (parameters.length !== 1)
+        throw new SmtParseError(`Invalid ${kind} sort, expecting one parameter`, at);
+      if (isIndexed) throw new SmtParseError(`invalid ${kind} sort, parameter is not a sort`, at);
+      return name === "Seq" ? manager.mkSeqSort(parameters[0]) : manager.mkReSort(parameters[0]);
+    }
+    if (name === "String" || name === "StringSequence") return manager.mkStringSort();
+    if (name === "RegLan") return manager.mkReSort(manager.mkStringSort());
+    if (name === "Unicode") return manager.mkCharSort();
+    if (name === "RoundingMode") return manager.mkRmSort();
+    if (name === "FloatingPoint") {
+      if (!isIndexed || parameters.length !== 2)
+        throw new SmtParseError(
+          "expecting two integer parameters to floating point sort (ebits, sbits)",
+          at,
+        );
+      const error = getFloatSortError(parameters[0], parameters[1]);
+      if (error !== undefined) throw new SmtParseError(error, at);
+      return manager.mkFpSort(parameters[0], parameters[1]);
+    }
+    const bits = FPA_SORT_NAMES.get(name);
+    if (bits !== undefined) return manager.mkFpSort(bits[0], bits[1]);
+    throw new SmtUnsupportedError(`the sort ${name}`);
+  };
+
+  const parseSort = (sexpr: SExpr, context: string): number => {
     if (sexpr.kind === ")")
       throw new SmtParseError(`${context} invalid sort, unexpected ')'`, sexpr);
     if (sexpr.kind === "list") {
-      if (!isSymbol(sexpr.items[0], "_")) return parseParametricSort(sexpr, context, bindings);
-      // parse_indexed_sort.
+      if (!isSymbol(sexpr.items[0], "_")) return parseParametricSort(sexpr, context);
       const name = sexpr.items[1];
       if (!isSymbol(name))
         throw new SmtParseError("invalid indexed sort, symbol expected", name ?? sexpr.end);
-      if (hasFpa && name.text === "FloatingPoint") return mkFloatSort(sexpr.items.slice(2), sexpr);
       const indices = sexpr.items.slice(2);
-      if (isLackingSort(name.text) || !(THEORY_SORTS.has(name.text) || sortDecls.has(name.text)))
+      if (name.text === "FiniteField") {
+        if (!restricted.hasFf)
+          throw new SmtParseError("logic does not support finite fields", indices[0] ?? sexpr.end);
+        throw new SmtUnsupportedError("the sort FiniteField");
+      }
+      const decl = sortDecls.get(name.text);
+      if (decl === undefined)
         throw new SmtParseError(`unknown sort '${name.text}'`, indices[0] ?? sexpr.end);
-      if (name.text !== "BitVec") throw new SmtUnsupportedError("indexed sorts");
-      for (const index of indices) {
+      const parameters = indices.map((index) => {
         if (index.kind !== "numeral")
           throw new SmtParseError("invalid indexed sort, integer or ')' expected", index);
         if (!isUnsigned(index.text))
@@ -1337,13 +1517,12 @@ export const createSmtlibReader = (
             "invalid indexed identifier, index is too big to fit in an unsigned machine integer",
             index,
           );
-      }
-      const width = indices[0];
-      if (indices.length !== 1 || width.kind !== "numeral")
-        throw new SmtParseError("expecting one integer parameter to bit-vector sort", sexpr.end);
-      if (BigInt(width.text) === 0n)
-        throw new SmtParseError("bit-vector size must be greater than zero", sexpr.end);
-      return manager.mkBvSort(Number(width.text));
+        return Number(index.text);
+      });
+      if (decl.kind !== "builtin") throw new SmtParseError("invalid sort application", sexpr.end);
+      const sort = mkBuiltinSort(name.text, parameters, true, sexpr.end);
+      saveIndexedInfo(sort, name.text, parameters);
+      return sort;
     }
     if (sexpr.kind !== "symbol")
       throw new SmtParseError(
@@ -1351,35 +1530,14 @@ export const createSmtlibReader = (
         sexpr,
       );
     const decl = sortDecls.get(sexpr.text);
-    if (decl !== undefined) {
-      if (getSortDeclArity(decl) !== 0)
-        throw new SmtParseError("sort constructor expects parameters", sexpr);
-      return instantiateSort(decl, [], sexpr);
-    }
-    const bound = bindings.get(sexpr.text);
-    if (bound !== undefined) return bound;
-    if (hasSeq && (SEQ_SORT_NAMES.has(sexpr.text) || sexpr.text === "Unicode")) {
-      if (sexpr.text === "String" || sexpr.text === "StringSequence") return manager.mkStringSort();
-      if (sexpr.text === "RegLan") return manager.mkReSort(manager.mkStringSort());
-      if (sexpr.text === "Unicode") return manager.mkCharSort();
+    if (decl === undefined)
       throw new SmtParseError(
-        sexpr.text === "Seq"
-          ? "Invalid sequence sort, expecting one parameter"
-          : "Invalid regex sort, expecting one parameter",
+        `${context === "" ? "" : `${context}: `}unknown sort '${sexpr.text}'`,
         sexpr,
       );
-    }
-    if (hasFpa && FPA_SORT_NAMES.has(sexpr.text)) {
-      if (sexpr.text === "RoundingMode") return manager.mkRmSort();
-      const bits = FPA_SORT_NAMES.get(sexpr.text);
-      return bits === undefined ? mkFloatSort([], sexpr) : manager.mkFpSort(bits[0], bits[1]);
-    }
-    if (THEORY_SORTS.has(sexpr.text) && !isLackingSort(sexpr.text))
-      throw new SmtUnsupportedError(`the sort ${sexpr.text}`);
-    throw new SmtParseError(
-      `${context === "" ? "" : `${context}: `}unknown sort '${sexpr.text}'`,
-      sexpr,
-    );
+    if (!hasSortArity(decl, 0))
+      throw new SmtParseError("sort constructor expects parameters", sexpr);
+    return instantiateSort(decl, [], sexpr);
   };
 
   const beginScope = () => localScopes.push(shadowedNames.length);
@@ -1406,7 +1564,6 @@ export const createSmtlibReader = (
     stack.push(expr);
   };
 
-  // ref_vector::shrink, which releases from the new end on.
   const shrinkRefs = (stack: number[], size: number) => {
     for (let index = size; index < stack.length; index++)
       if (stack[index] !== -1) manager.decRef(stack[index]);
@@ -1424,7 +1581,6 @@ export const createSmtlibReader = (
     shrink(exprs, 0);
   };
 
-  // The parser's var_shifter, whose cache holds the terms it makes, which replaceFreeVars rebuilds.
   const shiftFreeVars = (expr: number, amount: number) =>
     manager.kinds[expr] === KIND_VAR
       ? manager.mkVar(manager.values[expr] + amount, manager.sorts[expr])
@@ -1437,7 +1593,6 @@ export const createSmtlibReader = (
       ? local.expr
       : shiftFreeVars(local.expr, binders.depth - local.level);
 
-  // basic_decl_plugin::join.
   const getJoin = (left: number, right: number, at: SExpr) => {
     if (left === right) return left;
     if (isArithSort(left) && isArithSort(right)) return left === SORT_REAL ? left : right;
@@ -1452,8 +1607,6 @@ export const createSmtlibReader = (
   const getJoinOfArgs = (args: number[], at: SExpr) =>
     args.reduce((join, arg) => getJoin(join, manager.sorts[arg], at), manager.sorts[args[0]]);
 
-  // basic_decl_plugin::mk_func_decl and arith_decl_plugin::mk_func_decl: the sort of the arguments
-  // that the declaration takes, the condition of ite aside, or -1 where the plugin makes none.
   const getDomainSort = (op: number, args: number[], at: SExpr) => {
     if (op === OP_ITE)
       return args.length === 3 ? getJoin(manager.sorts[args[1]], manager.sorts[args[2]], at) : -1;
@@ -1467,7 +1620,6 @@ export const createSmtlibReader = (
     return manager.sorts[args[0]] === SORT_REAL ? SORT_REAL : SORT_INT;
   };
 
-  // ast_manager::coerce_to.
   const coerce = (arg: number, sort: number) => {
     const argSort = manager.sorts[arg];
     if (argSort === sort || !isArithSort(sort)) return arg;
@@ -1480,7 +1632,6 @@ export const createSmtlibReader = (
     return manager.mkApp(OP_ITE, [arg, one, manager.mkNumeralOfSort(Rational.of(0n), sort)], sort);
   };
 
-  // A declaration of the script has its own domain, and a builtin one takes domainSort.
   const getArity = (decl: number, numArgs: number, domainSort: number) =>
     domainSort === -1
       ? manager.funcDecls[decl].domain.length
@@ -1504,7 +1655,6 @@ export const createSmtlibReader = (
     return `(declare-fun ${String(manager.funcDecls[decl].name)} (${domain.join(" ")}) ${manager.getSortName(range)})`;
   };
 
-  // ast_manager::mk_app_core: coercion_needed, coerce_to and check_args.
   const mkAppCore = (decl: number, args: number[], at: SExpr, domainSort: number) => {
     const isAssociative = domainSort !== -1 && ASSOCIATIVE_OPS.has(decl);
     const isCoercing =
@@ -1524,8 +1674,6 @@ export const createSmtlibReader = (
           at,
         );
     }
-    // Z3 keeps xor, / and div of fewer than two arguments until its rewriters make false or the
-    // argument of them, which those of this port do not.
     if (
       coerced.length < 2 &&
       domainSort !== -1 &&
@@ -1539,7 +1687,6 @@ export const createSmtlibReader = (
     );
   };
 
-  // ast_manager::mk_app.
   const mkApp = (decl: number, args: number[], at: SExpr, domainSort = -1): number => {
     const isBuiltin = domainSort !== -1;
     const isAssociative = isBuiltin && ASSOCIATIVE_OPS.has(decl);
@@ -1551,11 +1698,10 @@ export const createSmtlibReader = (
       ((!isLeftAssociative && !isRightAssociative && !isChainable) ||
         (args.length < 2 && manager.funcDecls[decl].family === FAMILY_BASIC && !isAssociative))
     ) {
-      const environment = { options: DEFAULT_PRINT_OPTIONS, isUsed, isClashing };
       // Z3 prints an error without the newlines that end it.
       throw new SmtParseError(
         `Wrong number of arguments (${args.length}) passed to function ${formatDecl(decl, args.length, domainSort)} ${args
-          .map((arg) => `\narg: ${printExpr(manager, environment, arg)}\n`)
+          .map((arg) => `\narg: ${printExpr(manager, DEFAULT_PRINT_ENVIRONMENT, arg)}\n`)
           .join("")}`.replace(/\n+$/, ""),
         at,
       );
@@ -1584,7 +1730,6 @@ export const createSmtlibReader = (
     return mkApp(OP_AND, pairs, at, SORT_BOOL);
   };
 
-  // ast_manager::mk_pattern.
   const mkPattern = (terms: number[], at: SExpr) => {
     if (terms.some((term) => manager.kinds[term] !== KIND_APP))
       throw new SmtParseError("patterns cannot be variables or quantifiers", at);
@@ -1613,8 +1758,6 @@ export const createSmtlibReader = (
     return manager.everyArg(pattern, isValid) && found.size === numDecls;
   };
 
-  // parse_sorted_vars: the variables are created the first declared with the largest index, and
-  // the stack holds them.
   const bindSortedVars = (sexpr: SExpr | undefined, at: SExpr) => {
     if (sexpr?.kind !== "list")
       throw new SmtParseError(
@@ -1656,7 +1799,6 @@ export const createSmtlibReader = (
     binders.depth -= count;
   };
 
-  // pop_quant_frame, up to the quantifier.
   const mkParsedQuantifier = (frame: QuantifierFrame) => {
     const list = frame.list;
     const numDecls = frame.varSorts.length;
@@ -1697,9 +1839,7 @@ export const createSmtlibReader = (
   };
 
   const isBvOpName = (name: string) =>
-    hasBv &&
-    BV_OP_NAMES.has(name) &&
-    (!BV_EXTENSION_NAMES.has(name) || logic === undefined || BV_EXTENSION_LOGICS.has(logic));
+    BV_OP_NAMES.has(name) && (BV_EXTENSION_NAMES.has(name) ? hasBvExtensions : hasBv);
 
   const mkBvApp = (name: string, args: number[], indices: number[], at: SExpr) => {
     const op = BV_OP_NAMES.get(name) ?? -1;
@@ -1709,34 +1849,46 @@ export const createSmtlibReader = (
     const signature = getBvSignature(manager, op, argSorts, indices);
     if (typeof signature === "string") throw new SmtParseError(signature, at);
     const mismatched = getMismatchedArgument(signature, argSorts);
-    if (mismatched !== -1)
+    if (mismatched !== -1) {
+      manager.reserveBvDeclTable(op, manager.getBvSize(argSorts[0]));
       throw new SmtParseError(
-        `Argument ${printExpr(manager, { options: DEFAULT_PRINT_OPTIONS, isUsed, isClashing }, args[mismatched])} at position ${mismatched} has sort ${manager.getSortName(argSorts[mismatched])} it does not match declaration (declare-fun ${signature.name} (${signature.domain.map((sort) => manager.getSortName(sort)).join(" ")}) ${manager.getSortName(signature.range)})`,
+        `Argument ${printExpr(manager, DEFAULT_PRINT_ENVIRONMENT, args[mismatched])} at position ${mismatched} has sort ${manager.getSortName(argSorts[mismatched])} it does not match declaration (declare-fun ${signature.name} (${signature.domain.map((sort) => manager.getSortName(sort)).join(" ")}) ${manager.getSortName(signature.range)})`,
         at,
       );
+    }
     const decl = manager.mkBvDecl(op, signature.name, indices, signature.domain, signature.range);
     return manager.mkApp(decl, args, signature.range);
   };
 
   const isFpaOpName = (name: string) => hasFpa && FPA_OP_NAMES.has(name);
 
-  // pb_decl_plugin::get_op_names and mk_func_decl.
   const isPbOpName = (name: string) =>
     PB_OP_NAMES.has(name) &&
     (logic === undefined || logic === "QF_FD" || logic === "ALL" || logic === "HORN");
 
-  const mkPbTerm = (name: string, args: number[], parameters: Rational[], at: SExpr) => {
+  const mkPbTerm = (name: string, args: number[], indices: SmtToken[], at: SExpr) => {
     const op = PB_OP_NAMES.get(name) ?? -1;
     if (args.some((arg) => manager.sorts[arg] !== SORT_BOOL))
       throw new SmtParseError("invalid non-Boolean sort applied to Pseudo-Boolean relation", at);
     const isCardinality = op === OP_AT_MOST_K || op === OP_AT_LEAST_K;
-    if (isCardinality && parameters.length !== 1)
+    const bound = indices[0];
+    // Deviation from Z3: its parser makes an index from 2^31 to 2^32 a negative int, which fails here and flips the sign of a pble, pbge or pbeq parameter.
+    if (
+      isCardinality &&
+      (indices.length !== 1 || !isNumberedIndex(bound) || !isUnsigned(getIndexDigits(bound)))
+    )
       throw new SmtParseError("function expects one non-negative integer parameter", at);
-    if (!isCardinality && parameters.length !== 1 + args.length)
+    if (!isCardinality && indices.length !== 1 + args.length)
       throw new SmtParseError("function expects arity+1 rational parameters", at);
+    if (indices.some((index) => index.kind === "keyword"))
+      throw new SmtParseError("functions 'pble/pbge/pbeq' expect arity+1 integer parameters", at);
     const decl = manager.mkPbDecl(
       op,
-      parameters,
+      indices.map((index) =>
+        index.kind === "decimal"
+          ? Rational.fromDecimal(index.text)
+          : Rational.of(BigInt(getIndexDigits(index))),
+      ),
       args.map(() => SORT_BOOL),
     );
     return manager.mkApp(decl, args, SORT_BOOL);
@@ -1868,8 +2020,9 @@ export const createSmtlibReader = (
         `invalid root-obj, ')' expected got ${list.items[3].lastId}`,
         list.items[3],
       );
-    const coeffs = parseUpolynomial(polynomial);
     const follower = list.follower ?? list.end;
+    useManager(follower);
+    const coeffs = parseUpolynomial(polynomial);
     if (coeffs.length === 0)
       throw new SmtParseError(
         "invalid root object, polynomial must not be the zero polynomial",
@@ -1885,9 +2038,32 @@ export const createSmtlibReader = (
     return manager.mkAlgebraicNumeral(root);
   };
 
-  const isKnownOperator = (name: string) => BUILTIN_NAMES.has(name) || THEORY_OPERATOR.test(name);
+  const isPluginLoaded = (plugin: OperatorPlugin) =>
+    plugin === "bv"
+      ? hasBv
+      : plugin === "bv-extension"
+        ? hasBvExtensions
+        : plugin === "array"
+          ? hasArrays
+          : plugin === "array-extension"
+            ? hasArrayExtensions
+            : plugin === "datatype"
+              ? logic === undefined || logicHasDatatype(logic)
+              : plugin === "datatype-extension" || plugin === "specrels"
+                ? logic === undefined || logic === "ALL"
+                : plugin === "seq"
+                  ? hasSeq
+                  : plugin === "fpa"
+                    ? hasFpa
+                    : plugin === "pb"
+                      ? logic === undefined || logicHasPb(logic)
+                      : restricted.hasFf;
 
-  // parse_indexed_identifier_core.
+  const isKnownOperator = (name: string) => {
+    const plugin = getOperatorPlugin(name);
+    return plugin === undefined ? BUILTIN_NAMES.has(name) : isPluginLoaded(plugin);
+  };
+
   const getIndexedName = (list: SmtList) => {
     const name = list.items[1];
     if (!isSymbol(name))
@@ -1898,7 +2074,6 @@ export const createSmtlibReader = (
           "invalid indexed identifier, integer, identifier or '(' expected",
           index,
         );
-      // parse_func_decl_ref of an index that is a symbol.
       if (
         index.kind === "symbol" &&
         name.text !== "is" &&
@@ -1913,7 +2088,6 @@ export const createSmtlibReader = (
     return name;
   };
 
-  // parse_qualified_identifier_core on (as <identifier> <sort>), up to the sort.
   const parseQualifierSort = (list: SmtList) => {
     const target = list.items[1];
     if (target === undefined || (target.kind !== "symbol" && target.kind !== "list"))
@@ -1929,6 +2103,7 @@ export const createSmtlibReader = (
         );
       getIndexedName(target);
     }
+    useManager(list.items[2] ?? list.end);
     const sort = parseSort(list.items[2] ?? list.end, "Invalid qualified identifier");
     const extra = list.items[3];
     if (extra !== undefined)
@@ -1939,10 +2114,9 @@ export const createSmtlibReader = (
     return sort;
   };
 
-  // parse_qualified_name on (_ <symbol> <index>*). Z3 makes the term once it has read past the
-  // closing parenthesis, where at is.
   const parseIndexedTerm = (list: SmtList, at: SExpr, range?: number) => {
     const name = getIndexedName(list);
+    useManager(at);
     const indices = list.items.slice(2);
     const local = locals.get(name.text);
     if (local !== undefined) {
@@ -1953,33 +2127,33 @@ export const createSmtlibReader = (
     const value = /^bv([0-9]+)$/.exec(name.text);
     if (value !== null) {
       const width = indices[0];
-      const digits =
-        indices.length !== 1
-          ? "-1"
-          : width.kind === "bitvector"
-            ? `0${width.text.slice(1)}`
-            : width.kind === "numeral"
-              ? width.text
-              : "-1";
+      const digits = indices.length !== 1 || !isNumberedIndex(width) ? "-1" : getIndexDigits(width);
       if (!isUnsigned(digits))
         throw new SmtParseError("invalid bit-vector constant, index expected", at);
       if (BigInt(digits) === 0n)
         throw new SmtParseError("bit-vector size must be greater than zero", at);
       return manager.mkBvNumeral(BigInt(value[1]), Number(BigInt(digits)));
     }
-    const isNumbered = indices.every((index) => index.kind === "numeral");
+    const isNumbered = indices.every(isNumberedIndex);
+    if (isNumbered && isBvOpName(name.text))
+      return mkBvApp(
+        name.text,
+        [],
+        indices.map((index) => Number(getIndexDigits(index))),
+        at,
+      );
     if (isNumbered && isSeqOpName(name.text))
       return mkSeqTerm(
         name.text,
         [],
-        indices.map((index) => (index.kind === "list" ? 0 : Number(index.text))),
+        indices.map((index) => Number(getIndexDigits(index))),
         at,
       );
     if (isNumbered && isFpaOpName(name.text)) {
       const signature = getFpaSignature(
         manager,
         FPA_OP_NAMES.get(name.text) ?? -1,
-        indices.map((index) => (index.kind === "list" ? 0 : Number(index.text))),
+        indices.map((index) => Number(getIndexDigits(index))),
         [],
       );
       if (typeof signature === "string") throw new SmtParseError(signature, at);
@@ -1990,7 +2164,6 @@ export const createSmtlibReader = (
     return parseApp(name, [], at, [], range);
   };
 
-  // parse_qualified_name.
   const parseQualifiedName = (list: SmtList) => {
     const at = list.follower ?? list.end;
     if (isSymbol(list.items[0], "_")) return parseIndexedTerm(list, at);
@@ -1999,7 +2172,6 @@ export const createSmtlibReader = (
     const local = isSymbol(target) ? locals.get(target.text) : undefined;
     if (isSymbol(target) && local === undefined && hasArrays && target.text === "const")
       return mkArrayTerm(OP_CONST_ARRAY, [], [sort], at);
-    // A macro takes no range, so check_qualifier catches the sort of the term it stands for.
     const term =
       local !== undefined
         ? getLocalTerm(local)
@@ -2047,14 +2219,12 @@ export const createSmtlibReader = (
     return decls?.[0];
   };
 
-  const throwAmbiguousConstant = (name: string, at: SExpr) => {
-    throw new SmtParseError(
+  const createAmbiguousConstantError = (name: string, at: SExpr) =>
+    new SmtParseError(
       `ambiguous constant reference, more than one constant with the same sort, use a qualified expression (as <symbol> <sort>) to disambiguate ${name}`,
       at,
     );
-  };
 
-  // An exact signature wins, else the last one that matches once Int and Real coerce.
   const mkDeclaredApp = (
     name: string,
     decls: readonly number[],
@@ -2063,7 +2233,7 @@ export const createSmtlibReader = (
     at: SExpr,
   ) => {
     if (args.length === 0 && range === undefined) {
-      if (decls.length > 1) throwAmbiguousConstant(name, at);
+      if (decls.length > 1) throw createAmbiguousConstantError(name, at);
       return manager.funcDecls[decls[0]].domain.length > 0
         ? mkAsArray(manager, decls[0])
         : mkApp(decls[0], args, at);
@@ -2081,7 +2251,7 @@ export const createSmtlibReader = (
     const found = candidates.find((decl) => hasSignature(decl, argSorts, -1)) ?? candidates.at(-1);
     if (found !== undefined) return mkApp(found, args, at);
     if (args.length === 0 || range !== undefined) return undefined;
-    if (decls.length > 1) throwAmbiguousConstant(name, at);
+    if (decls.length > 1) throw createAmbiguousConstantError(name, at);
     const array = manager.funcDecls[decls[0]];
     if (array.domain.length > 0 || !manager.isArraySort(array.range)) return undefined;
     const parameters = manager.getSortParameters(array.range);
@@ -2129,7 +2299,6 @@ export const createSmtlibReader = (
 
   const mkIsApp = (constructorName: SmtToken, args: number[], at: SExpr) => {
     const declared = findFuncDecl(constructorName);
-    // datatype::decl::plugin::mk_is.
     if (declared !== undefined) {
       if (args.length !== 1) throw new SmtParseError(IS_PARAMETER_MESSAGE, at);
       if (!manager.isDatatypeSort(manager.sorts[args[0]]))
@@ -2172,7 +2341,6 @@ export const createSmtlibReader = (
         `invalid function declaration reference, unknown function ${accessorName.text}`,
         accessorName,
       );
-    // datatype::decl::plugin::mk_update_field.
     if (args.length !== 2)
       throw new SmtParseError("invalid number of arguments for datatype field update", at);
     const funcDecl = manager.funcDecls[accessor];
@@ -2259,7 +2427,6 @@ export const createSmtlibReader = (
     range?: number,
   ) => {
     const name = head.text;
-    // A bound variable applied to arguments selects from the array it stands for, one at a time.
     const local = locals.get(name);
     if (args.length > 0 && local !== undefined)
       return args.reduce(
@@ -2273,8 +2440,6 @@ export const createSmtlibReader = (
           ? mkSeqTerm(name, args, indices, at)
           : mkBvApp(name, args, indices, at);
     const macro = macros.get(name);
-    // macros_find: a macro takes its own sorts, and Int for Real or Real for Int. Any other
-    // application leaves the name to a declaration.
     if (
       macro !== undefined &&
       macro.domain.length === args.length &&
@@ -2285,7 +2450,6 @@ export const createSmtlibReader = (
       )
     ) {
       if (args.length === 0) return macro.body;
-      // try_mk_macro_app holds the term until pop_app_frame pushes it.
       macroAppExpr = revSubst.apply(
         macro.body,
         args.map((arg, index) => coerce(arg, macro.domain[index])),
@@ -2295,7 +2459,6 @@ export const createSmtlibReader = (
     const decls = funcs.get(name);
     const declared = decls === undefined ? undefined : mkDeclaredApp(name, decls, args, range, at);
     if (declared !== undefined) return declared;
-    // cmd_context::mk_app: a constant that starts with #f is a finite-field literal.
     if (args.length === 0 && name.startsWith("#f")) {
       if (!FF_LITERAL.test(name))
         throw new SmtParseError("invalid finite-field literal, expected #f<integer>m<prime>", at);
@@ -2324,7 +2487,6 @@ export const createSmtlibReader = (
           : builtin === "false"
             ? OP_FALSE
             : (CHAINABLE_OPS.get(builtin) ?? BUILTIN_OPS.get(builtin) ?? transcendentalOp);
-    // load_plugin registers the operators of arithmetic only for a logic that has it.
     const named =
       builtinOp !== undefined && manager.funcDecls[builtinOp].family === FAMILY_ARITH && !hasArith
         ? undefined
@@ -2335,20 +2497,14 @@ export const createSmtlibReader = (
       manager.funcDecls[named].family === FAMILY_ARITH
     )
       throw new SmtParseError("no arguments supplied to arithmetical operator", head);
-    // arith_decl_plugin::fix_kind.
     const op = named === OP_SUB && args.length === 1 ? OP_UMINUS : named;
     const domainSort = op === undefined ? -1 : getDomainSort(op, args, at);
     if (op !== undefined && domainSort !== -1) return mkApp(op, args, at, domainSort);
     if (
       op === undefined &&
       !isPortedTheoryOperator(name) &&
-      ((THEORY_OPERATOR.test(name) &&
-        (name.startsWith("bv")
-          ? hasBv
-          : name.startsWith("fp.")
-            ? hasFpa
-            : name.startsWith("ff.") || hasSeq)) ||
-        THEORY_OPERATORS.has(name))
+      getOperatorPlugin(name) !== undefined &&
+      isKnownOperator(name)
     )
       throw new SmtUnsupportedError(`the operator ${name}`);
     const instance = mkDatatypeInstanceApp(name, args, at);
@@ -2357,6 +2513,7 @@ export const createSmtlibReader = (
   };
 
   const parseLeaf = (sexpr: SmtToken): number => {
+    if (sexpr.kind !== "keyword" && sexpr.kind !== "eof" && sexpr.kind !== ")") useManager(sexpr);
     if (sexpr.kind === "numeral")
       return restricted.isNumeralAsReal
         ? manager.mkRealNumeral(Rational.of(BigInt(sexpr.text), 1n))
@@ -2388,8 +2545,6 @@ export const createSmtlibReader = (
     );
   };
 
-  // name_expr and cmd_context::insert of a named term. Z3 reports an error at the token after the
-  // name.
   const nameExpr = (expr: number, name: string, at: SExpr) => {
     if (manager.freeVarBounds[expr] > 0)
       throw new SmtParseError("invalid named expression, expression contains free variables", at);
@@ -2405,8 +2560,6 @@ export const createSmtlibReader = (
     defineMacroFunc(name, [], expr);
   };
 
-  // push_app_frame's parse_qualified_identifier_core, on a head that is (_ <symbol> <index>*) or
-  // (as <identifier> <sort>).
   const parseQualifiedHead = (list: SmtList, head: SmtList): QualifiedHead => {
     if (isSymbol(head.items[0], "as")) {
       const range = parseQualifierSort(head);
@@ -2439,24 +2592,18 @@ export const createSmtlibReader = (
             : mkUpdateFieldApp(indexed, args, list.end),
       };
     }
-    const isNumbered = indices.every((index) => index.kind === "numeral");
-    if (isNumbered && isPbOpName(name.text)) {
-      const parameters = indices.map((index) =>
-        Rational.of(BigInt(index.kind === "list" ? 0 : index.text)),
-      );
+    const isNumbered = indices.every(isNumberedIndex);
+    if (isPbOpName(name.text) && indices.every(isSimpleIndex))
       return {
         head: name,
         indices: [],
-        build: (args) => mkPbTerm(name.text, args, parameters, list.end),
+        build: (args) => mkPbTerm(name.text, args, indices, list.end),
       };
-    }
     if (isNumbered && (isBvOpName(name.text) || isFpaOpName(name.text) || isSeqOpName(name.text)))
       return {
         head: name,
-        indices: indices.map((index) => (index.kind === "list" ? 0 : Number(index.text))),
+        indices: indices.map((index) => Number(getIndexDigits(index))),
       };
-    // cmd_context::mk_app finds a name that no theory knows among the declarations, whatever its
-    // indices are.
     if (isKnownOperator(name.text) || !indices.every(isSimpleIndex))
       throw new SmtUnsupportedError("indexed and qualified identifiers");
     return { head: name, indices: [] };
@@ -2562,9 +2709,6 @@ export const createSmtlibReader = (
     return result;
   };
 
-  // parse_expr. Z3 leaves the term on its stack until the command ends. A tail term is one whose
-  // value is the value of the whole: it stays off the stack, in parsed, so that the caller of
-  // parseTerm can have a term that nothing else holds without a reference of the parser's.
   const runTerm = (sexpr: SExpr, isRootTail: boolean) => {
     const root = sexpr.kind === "list" ? sexpr.root : undefined;
     if (root === undefined || root === parsed.root) protect(floating);
@@ -2575,8 +2719,6 @@ export const createSmtlibReader = (
     }
     protect(unrooted);
     const frames: TermFrame[] = [];
-    // The value of a frame replaces what the frame left on the stack. Z3 holds it in an expr_ref
-    // meanwhile.
     const deliver = (expr: number, isTail: boolean, start: number) => {
       const isOwned = !isTail || manager.getRefCount(expr) > 0;
       if (isOwned) manager.incRef(expr);
@@ -2588,7 +2730,6 @@ export const createSmtlibReader = (
       parsed.expr = expr;
       parsed.isOwned = isOwned;
     };
-    // push_pattern_frame.
     const enterPattern = (value: SExpr, frame: AttributeFrame) => {
       if (value.kind !== "list") {
         if (!options.isIgnoringBadPatterns)
@@ -2639,6 +2780,7 @@ export const createSmtlibReader = (
       if (head === undefined || (head.kind !== "symbol" && head.kind !== "list"))
         throw new SmtParseError("invalid expression, '(' or symbol expected", head ?? current.end);
       if (head.kind === "list") {
+        useManager(head);
         // push_app_frame: Z3 reads a head that is neither indexed nor qualified as a term.
         if (isSymbol(head.items[0], "lambda"))
           throw new SmtUnsupportedError("indexed and qualified identifiers");
@@ -2685,6 +2827,7 @@ export const createSmtlibReader = (
             `invalid let declaration, '(' expected got ${(bindings ?? current.end).lastId}`,
             bindings ?? current.end,
           );
+        useManager(bindings.items[0] ?? bindings.end);
         frames.push({
           kind: "let",
           list: current,
@@ -2698,6 +2841,7 @@ export const createSmtlibReader = (
         return;
       }
       if (head.text === "!") {
+        useManager(current.items[1] ?? current.end);
         const parent = frames[frames.length - 1];
         frames.push({
           kind: "attribute",
@@ -2710,8 +2854,10 @@ export const createSmtlibReader = (
         });
         return;
       }
+      if (head.text === "choice") throw new SmtUnsupportedError("choice binders");
       const quantifierKind = QUANTIFIER_KINDS.get(head.text);
       if (quantifierKind === undefined) {
+        useManager(head);
         frames.push({
           kind: "application",
           list: current,
@@ -2723,7 +2869,7 @@ export const createSmtlibReader = (
         });
         return;
       }
-      // push_quant_frame.
+      useManager(current.items[1] ?? current.end);
       const start = exprStack.length;
       const bound = bindSortedVars(current.items[1], current.end);
       if (bound.varSorts.length === 0)
@@ -2754,7 +2900,6 @@ export const createSmtlibReader = (
         if (frame.isInDecls) {
           const declaration = frame.bindings.items[frame.next];
           if (declaration !== undefined) {
-            // push_let_decl_frame.
             if (declaration.kind !== "list")
               throw new SmtParseError(
                 `invalid let declaration, '(' expected got ${declaration.lastId}`,
@@ -2767,7 +2912,6 @@ export const createSmtlibReader = (
             frames.push({ kind: "let-decl", list: declaration, next: 1 });
             continue;
           }
-          // pop_let_frame at the end of the declarations.
           if (frame.names.length !== exprStack.length - frame.start)
             throw new SmtParseError("malformed let expression", frame.bindings.end);
           beginScope();
@@ -2801,7 +2945,6 @@ export const createSmtlibReader = (
               `pattern bindings should be enclosed in a parenthesis got ${bindings.lastId}`,
               bindings,
             );
-          // curr_id_is_case reads the last identifier, which a '(' leaves as it was.
           frame.isCaseForm = (bindings.items[0] ?? bindings.end).lastId === "case";
           frame.cases = frame.isCaseForm ? items.slice(2) : bindings.items;
           frame.next = 0;
@@ -2845,21 +2988,18 @@ export const createSmtlibReader = (
         const patterns = cases.filter((_expr, index) => index % 2 === 0);
         const bodies = cases.filter((_expr, index) => index % 2 === 1);
         const result = compileMatch(term, patterns, bodies, frame.list.end);
-        // push_match_frame releases the bodies, then the patterns, then the term.
         exprStack.splice(frame.start, cases.length + 1, ...bodies, ...patterns, term);
         deliver(result, frame.isTail, frame.start);
         manager.decRef(result);
         continue;
       }
       if (frame.kind === "attribute") {
-        // consume_attributes.
         if (exprStack.length === frame.start) {
           if (frame.next >= items.length)
             throw new SmtParseError("invalid expression", frame.list.end);
           enter(items[frame.next++], false);
           continue;
         }
-        // process_last_symbol.
         const last = exprStack[exprStack.length - 1];
         if (frame.lastKeyword === ":pattern") {
           const at = items[frame.next] ?? frame.list.end;
@@ -2918,7 +3058,6 @@ export const createSmtlibReader = (
           } else if (quantifier === undefined)
             throw new SmtParseError("invalid attribute, not in the scope of a quantifier", keyword);
           else if (keyword.text === ":weight") {
-            // check_int, and curr_unsigned.
             if (value.kind !== "numeral")
               throw new SmtParseError("invalid weight attribute, integer expected", value);
             if (!isUnsigned(value.text))
@@ -2956,14 +3095,12 @@ export const createSmtlibReader = (
         continue;
       }
       if (frame.kind === "quantifier") {
-        // pop_quant_frame.
         deliver(mkParsedQuantifier(frame), frame.isTail, frame.start);
         shrinkRefs(patternStack, frame.patternStart);
         shrinkRefs(noPatternStack, frame.noPatternStart);
         unbindSortedVars(frame.varSorts.length);
         continue;
       }
-      // pop_app_frame.
       const args = exprStack.slice(frame.start);
       if (args.length < (frame.kind === "selection" ? 2 : 1))
         throw new SmtParseError("invalid function application, arguments missing", frame.list.end);
@@ -3001,40 +3138,40 @@ export const createSmtlibReader = (
     return expectListNext(sexpr, context).items.map((item) => parseSort(item, context));
   };
 
+  // Z3 counts a repeated sort parameter once, and binds its name to its last position.
+  const bindSortParameters = (names: string[]) =>
+    new Map(names.map((name, index) => [name, index]));
+
   const parseSortParameters = (sexpr: SExpr, message: string) =>
-    expectListNext(sexpr, "invalid sort declaration, parameters missing").items.map(
-      (item) => expectSymbol(item, message, item).text,
+    bindSortParameters(
+      expectListNext(sexpr, "invalid sort declaration, parameters missing").items.map(
+        (item) => expectSymbol(item, message, item).text,
+      ),
     );
 
-  const bindTypeParameters = (names: string[]) =>
-    new Map(names.map((name, index) => [name, manager.mkTypeParameter(index)]));
-
-  const parseAccessorSort = (
+  const parseAccessor = (
+    name: string,
     sexpr: SExpr,
     bindings: ReadonlyMap<string, number>,
     datatypeIndexes: ReadonlyMap<string, number>,
-    missing: string[],
-  ) => {
-    if (sexpr.kind === "list") return parseSort(sexpr, "", bindings);
-    if (sexpr.kind === ")") throw new SmtParseError("invalid sort, unexpected ')'", sexpr);
-    if (sexpr.kind !== "symbol")
-      throw new SmtParseError(
-        `invalid sort, symbol, '_' or '(' expected got ${sexpr.lastId}`,
-        sexpr,
-      );
-    if (sortDecls.has(sexpr.text) || bindings.has(sexpr.text))
-      return parseSort(sexpr, "", bindings);
-    const index = datatypeIndexes.get(sexpr.text);
-    if (index !== undefined) return -1 - index;
-    missing.push(sexpr.text);
-    return SORT_BOOL;
+    refs: DatatypeRefs,
+    next: SExpr,
+  ): AccessorDef => {
+    if (isSymbol(sexpr) && !sortDecls.has(sexpr.text) && !bindings.has(sexpr.text)) {
+      const index = datatypeIndexes.get(sexpr.text);
+      if (index === undefined) refs.missing.push(sexpr.text);
+      return { name, range: index === undefined ? SORT_BOOL : -1 - index };
+    }
+    const accessor = { name, range: SORT_BOOL };
+    refs.psorts.set(accessor, parsePsort(sexpr, bindings, next));
+    return accessor;
   };
 
   const parseConstructors = (
     items: SExpr[],
     bindings: ReadonlyMap<string, number>,
     datatypeIndexes: ReadonlyMap<string, number>,
-    missing: string[],
+    refs: DatatypeRefs,
     at: SExpr,
   ): ConstructorDef[] => {
     if (items.length === 0)
@@ -3060,18 +3197,20 @@ export const createSmtlibReader = (
           "invalid accessor declaration, symbol (accessor name) expected",
           accessor,
         ).text;
-        const range = parseAccessorSort(
+        const accessorDef = parseAccessor(
+          accessorName,
           accessor.items[1] ?? accessor.end,
           bindings,
           datatypeIndexes,
-          missing,
+          refs,
+          accessor.items[2] ?? accessor.end,
         );
         if (accessor.items.length > 2)
           throw new SmtParseError(
             `invalid accessor declaration, ')' expected got ${accessor.items[2].lastId}`,
             accessor.items[2],
           );
-        return { name: accessorName, range };
+        return accessorDef;
       });
       return { name, recognizer: `is-${name}`, accessors };
     });
@@ -3080,15 +3219,16 @@ export const createSmtlibReader = (
   const parseDatatypeBody = (
     sexpr: SExpr,
     datatypeIndexes: ReadonlyMap<string, number>,
-    missing: string[],
+    refs: DatatypeRefs,
     name?: string,
   ) => {
     const body = expectListNext(sexpr, "invalid datatype declaration, '(' expected");
     if (!isSymbol(body.items[0], "par")) {
       if (name !== undefined) declareDatatypeSort(name, 0, body.items[0] ?? body.end);
+      // Deviation from Z3: in declare-datatypes it keeps the parameters of an earlier par here, and fails to commit a sort application.
       return {
         parameters: [],
-        constructors: parseConstructors(body.items, NO_BINDINGS, datatypeIndexes, missing, body),
+        constructors: parseConstructors(body.items, NO_BINDINGS, datatypeIndexes, refs, body),
       };
     }
     const parameters = parseSortParameters(
@@ -3099,23 +3239,28 @@ export const createSmtlibReader = (
       body.items[2] ?? body.end,
       "invalid constructor declaration after par, '(' expected",
     );
-    if (name !== undefined && parameters.length > 0)
-      declareDatatypeSort(name, parameters.length, constructors.items[0] ?? constructors.end);
+    if (name !== undefined && parameters.size > 0)
+      declareDatatypeSort(name, parameters.size, constructors.items[0] ?? constructors.end);
     return {
-      parameters: parameters.map((_name, index) => manager.mkTypeParameter(index)),
+      parameters: Array.from({ length: parameters.size }, (_unused, index) =>
+        manager.mkTypeParameter(index),
+      ),
       constructors: parseConstructors(
         constructors.items,
-        bindTypeParameters(parameters),
+        parameters,
         datatypeIndexes,
-        missing,
+        refs,
         constructors,
       ),
     };
   };
 
-  const checkMissingSorts = (missing: string[], at: SExpr) => {
-    if (missing.length > 0)
-      throw new SmtParseError(`invalid datatype declaration, unknown sort '${missing[0]}'`, at);
+  const checkMissingSorts = (refs: DatatypeRefs, at: SExpr) => {
+    if (refs.missing.length > 0)
+      throw new SmtParseError(
+        `invalid datatype declaration, unknown sort '${refs.missing[0]}'`,
+        at,
+      );
   };
 
   const checkDuplicateAccessors = (def: DatatypeDef, at: SExpr) => {
@@ -3130,14 +3275,25 @@ export const createSmtlibReader = (
       );
   };
 
-  const commitDatatypes = (defs: DatatypeDef[], end: SExpr) => {
+  const commitDatatypes = (defs: DatatypeDef[], refs: DatatypeRefs, end: SExpr) => {
+    for (const def of defs)
+      for (const constructor of def.constructors)
+        for (const accessor of constructor.accessors) {
+          const psort = refs.psorts.get(accessor);
+          if (psort !== undefined) accessor.range = instantiatePsort(psort, def.parameters, end);
+        }
     const sorts = mkDatatypes(manager, defs);
     if (typeof sorts === "string") throw new SmtParseError(sorts, end);
     for (const def of defs) pushUndo(() => removeDatatype(manager, def.name));
-    defs.forEach((def, index) => {
+    for (let index = 0; index < defs.length; index++) {
+      const def = defs[index];
+
       if (def.parameters.length === 0) insertDatatypeDecls(sorts[index], end);
-    });
+    }
   };
+
+  // Z3 registers the builtin sorts and List only when it makes the manager.
+  const hasSortName = (name: string) => isManagerMade && sortDecls.has(name);
 
   const declareSortDecl = (name: string, decl: SortDecl, at: SExpr) => {
     if (sortDecls.has(name)) throw new SmtParseError(`sort already defined ${name}`, at);
@@ -3161,12 +3317,13 @@ export const createSmtlibReader = (
     const names: string[] = [];
     const arities: number[] = [];
     const parameterNames: string[] = [];
-    declaration.items.forEach((item, index) => {
+    for (let index = 0; index < declaration.items.length; index++) {
+      const item = declaration.items[index];
       if (!isSmt26) {
         parameterNames.push(
           expectSymbol(item, "invalid sort parameter, symbol or ')' expected", item).text,
         );
-        return;
+        continue;
       }
       const sortDeclaration = expectListNext(item, "invalid sort declaration, '(' expected");
       const name = expectSymbol(
@@ -3183,6 +3340,7 @@ export const createSmtlibReader = (
       datatypeIndexes.set(name, index);
       names.push(name);
       arities.push(Number(arity.text));
+      useManager(sortDeclaration.items[2] ?? sortDeclaration.end);
       declareDatatypeSort(
         name,
         Number(arity.text),
@@ -3190,14 +3348,15 @@ export const createSmtlibReader = (
       );
       if (sortDeclaration.items.length > 2)
         throw new SmtParseError("invalid sort declaration, ')' expected", sortDeclaration.items[2]);
-    });
+    }
+    useManager(list.items[2] ?? list.end);
     const bodies = expectListNext(
       list.items[2] ?? list.end,
       "invalid datatype declaration, '(' expected",
     );
-    // A datatype of the older syntax may refer to any datatype of its declaration.
     if (!isSmt26)
-      bodies.items.forEach((item, index) => {
+      for (let index = 0; index < bodies.items.length; index++) {
+        const item = bodies.items[index];
         const datatype = expectListNext(item, "invalid datatype declaration, '(' or ')' expected");
         const name = expectSymbol(
           datatype.items[0],
@@ -3206,10 +3365,12 @@ export const createSmtlibReader = (
         ).text;
         datatypeIndexes.set(name, index);
         names.push(name);
-      });
-    const missing: string[] = [];
-    const typeParameters = parameterNames.map((_name, index) => manager.mkTypeParameter(index));
-    const bindings = bindTypeParameters(parameterNames);
+      }
+    const refs: DatatypeRefs = { missing: [], psorts: new Map() };
+    const bindings = bindSortParameters(parameterNames);
+    const typeParameters = Array.from({ length: bindings.size }, (_unused, index) =>
+      manager.mkTypeParameter(index),
+    );
     const defs = bodies.items.map((item, index) => {
       if (isSmt26) {
         if (index >= names.length)
@@ -3223,7 +3384,7 @@ export const createSmtlibReader = (
           Array.from({ length: arities[index] }, (_unused, parameter) =>
             manager.mkTypeParameter(parameter),
           ),
-          parseDatatypeBody(item, datatypeIndexes, missing).constructors,
+          parseDatatypeBody(item, datatypeIndexes, refs).constructors,
         );
       }
       const datatype = expectListNext(item, "invalid datatype declaration, '(' or ')' expected");
@@ -3231,7 +3392,7 @@ export const createSmtlibReader = (
         manager,
         names[index],
         typeParameters,
-        parseConstructors(datatype.items.slice(1), bindings, datatypeIndexes, missing, datatype),
+        parseConstructors(datatype.items.slice(1), bindings, datatypeIndexes, refs, datatype),
       );
     });
     if (defs.length < arities.length)
@@ -3242,8 +3403,8 @@ export const createSmtlibReader = (
     if (list.items.length > 3)
       throw new SmtParseError("invalid datatype declaration", list.items[3]);
     if (defs.length === 0) return;
-    checkMissingSorts(missing, declaration);
-    commitDatatypes(defs, list.end);
+    checkMissingSorts(refs, declaration);
+    commitDatatypes(defs, refs, list.end);
     for (const def of defs) {
       checkDuplicateAccessors(def, declaration);
       if (!isSmt26)
@@ -3263,22 +3424,21 @@ export const createSmtlibReader = (
 
   const declareDatatype = (list: SmtList) => {
     const name = expectSymbol(list.items[1], "unexpected token used as datatype name", list.end);
-    const missing: string[] = [];
+    useManager(list.items[2] ?? list.end);
+    const refs: DatatypeRefs = { missing: [], psorts: new Map() };
     const body = parseDatatypeBody(
       list.items[2] ?? list.end,
       new Map([[name.text, 0]]),
-      missing,
+      refs,
       name.text,
     );
     const def = mkDatatypeDef(manager, name.text, body.parameters, body.constructors);
-    checkMissingSorts(missing, name);
+    checkMissingSorts(refs, name);
     checkDuplicateAccessors(def, name);
-    commitDatatypes([def], list.items[3] ?? list.end);
+    commitDatatypes([def], refs, list.items[3] ?? list.end);
     expectEnd(list.items[3], "invalid end of datatype declaration, ')' expected");
   };
 
-  // parse_rec_fun_decl: the variables are bound only while the range is parsed, and Z3 holds them
-  // until the command ends, as the stack does here.
   const declareRecFun = (items: SExpr[], at: SExpr) => {
     const symbol = expectSymbol(
       items[0],
@@ -3307,7 +3467,7 @@ export const createSmtlibReader = (
     const vars = bound.varSorts.map((sort, index) =>
       manager.mkVar(bound.varSorts.length - 1 - index, sort),
     );
-    setRecFunDefinition(manager, manager.recFunDefs.get(decl)!, false, vars, parsedBody);
+    setRecFunDefinition(manager, getPresent(manager.recFunDefs.get(decl)), false, vars, parsedBody);
     shrinkRefs(exprStack, start);
   };
 
@@ -3338,7 +3498,7 @@ export const createSmtlibReader = (
     }
     const decl = manager.mkRecFuncDecl(name, domain, manager.sorts[body]);
     const definition = stdSubst.apply(macroBody, reversedVars);
-    setRecFunDefinition(manager, manager.recFunDefs.get(decl)!, true, vars, definition);
+    setRecFunDefinition(manager, getPresent(manager.recFunDefs.get(decl)), true, vars, definition);
     declareFunc(name, funcs.get(name) ?? [], decl);
     manager.decRef(definition);
     for (const variable of [...reversedVars, ...vars]) manager.decRef(variable);
@@ -3347,6 +3507,8 @@ export const createSmtlibReader = (
   const declareCommand = (list: SmtList) => {
     releasePending();
     const name = list.items[0].kind === "list" ? "" : list.items[0].text;
+    if (name === "define-fun-rec" || name === "define-funs-rec")
+      useManager(list.items[1] ?? list.end);
     if (name === "define-fun-rec") {
       const decl = declareRecFun(list.items.slice(1), list.end);
       insertFunc(decl, list.items[4] ?? list.end);
@@ -3366,7 +3528,9 @@ export const createSmtlibReader = (
       });
       for (const signature of signatures) insertFunc(signature.decl, list.items[2] ?? list.end);
       const bodies = expectList(list.items[2], message, list.end);
-      signatures.forEach((signature, index) => {
+      for (let index = 0; index < signatures.length; index++) {
+        const signature = signatures[index];
+
         const body = bodies.items[index];
         if (body === undefined)
           throw new SmtParseError(
@@ -3379,7 +3543,7 @@ export const createSmtlibReader = (
           body,
           bodies.items[index + 1] ?? bodies.end,
         );
-      });
+      }
       expectEnd(
         bodies.items[signatures.length],
         "invalid recursive function definition, ')' expected",
@@ -3397,7 +3561,7 @@ export const createSmtlibReader = (
       return;
     }
     const symbol = list.items[1];
-    // check_nonreserved_identifier rejects _ and as, which define-const's check_identifier takes.
+    // Z3 rejects _ and as here, though define-const's check_identifier takes them.
     if (
       !isSymbol(symbol) ||
       (name !== "define-const" && (symbol.text === "_" || symbol.text === "as"))
@@ -3417,7 +3581,7 @@ export const createSmtlibReader = (
         symbol ?? list.end,
       );
     if (name === "declare-sort") {
-      if (sortDecls.has(symbol.text))
+      if (hasSortName(symbol.text))
         throw new SmtParseError("invalid sort declaration, sort already declared/defined", symbol);
       const arity = list.items[2];
       if (arity !== undefined && arity.kind !== "numeral")
@@ -3425,27 +3589,37 @@ export const createSmtlibReader = (
           "invalid sort declaration, arity (<numeral>) or ')' expected",
           arity,
         );
-      declare(sortDecls, symbol.text, {
-        kind: "user",
-        name: symbol.text,
-        arity: arity === undefined ? 0 : Number(arity.text),
-      });
+      useManager(arity ?? list.end);
+      declareSortDecl(
+        symbol.text,
+        { kind: "user", name: symbol.text, arity: arity === undefined ? 0 : Number(arity.text) },
+        arity ?? list.end,
+      );
       expectEnd(list.items[3], "invalid sort declaration, ')' expected");
       return;
     }
     if (name === "define-sort") {
-      if (sortDecls.has(symbol.text))
+      if (hasSortName(symbol.text))
         throw new SmtParseError("invalid sort definition, sort already declared/defined", symbol);
       const parameters = parseSortParameters(
         list.items[2] ?? list.end,
         "invalid sort parameter, symbol or ')' expected",
       );
       const body = list.items[3] ?? list.end;
-      checkPsort(body, bindTypeParameters(parameters));
-      declare(sortDecls, symbol.text, { kind: "definition", parameters, body });
+      useManager(body);
+      declareSortDecl(
+        symbol.text,
+        {
+          kind: "definition",
+          arity: parameters.size,
+          body: parsePsort(body, parameters, list.items[4] ?? list.end),
+        },
+        list.items[4] ?? list.end,
+      );
       expectEnd(list.items[4], "invalid sort definition, ')' expected");
       return;
     }
+    useManager(list.items[2] ?? list.end);
     if (name === "define-fun" || name === "define-const") {
       const isConst = name === "define-const";
       const bound = isConst ? { names: [], varSorts: [] } : bindSortedVars(list.items[2], list.end);
@@ -3524,7 +3698,6 @@ export const createSmtlibReader = (
     return assertion;
   };
 
-  // An assertion is named when the last name of its term is its own.
   const parseAssertion = (sexpr: SExpr, follower: SmtPosition) => {
     releasePending();
     lastNamed.expr = -1;
@@ -3554,12 +3727,9 @@ export const createSmtlibReader = (
     for (const macroBody of scopedMacros.splice(macroStart)) manager.decRef(macroBody);
     const start = scopeStarts.splice(scopeStarts.length - count)[0];
     for (const restore of undo.splice(start).reverse()) restore();
-    // cmd_context::pop resets the plugin through its datatype handler.
     resetDatatypePlugin(manager);
   };
 
-  // parser::reset, after an error: Z3 frees its stacks, and with them the terms that only the
-  // command that failed held.
   const reset = () => {
     protect(floating);
     protect(unrooted);
@@ -3579,14 +3749,12 @@ export const createSmtlibReader = (
     binders.depth = 0;
   };
 
-  // cmd_context::set_logic on a manager that is in use: restrict_builtin_sorts takes the sorts the
-  // logic lacks, and the declarations and the operators stay.
   const restrictSorts = (name: string) => {
     releasePending();
-    if (logicHasRealsOnly(name)) restricted.isNumeralAsReal = true;
-    if (!ARRAY_EXTENSION_LOGICS.has(name)) restricted.hasSetSort = false;
-    if (INT_FREE_LOGICS.has(name)) sortDecls.delete("Int");
     restricted.hasFf = FF_LOGICS.has(name);
+    const allowed = getBuiltinSortNames(name, true);
+    for (const [sortName, decl] of sortDecls)
+      if (decl.kind === "builtin" && !allowed.has(sortName)) sortDecls.delete(sortName);
   };
 
   const isUsed = (name: string) => funcs.has(name) || BUILTIN_NAMES.has(name);
@@ -3600,7 +3768,6 @@ export const createSmtlibReader = (
     );
   };
 
-  // The first declaration of each name, in the slot order of cmd_context's dictionary.
   const getDeclaredFuncs = () =>
     [...funcDictionary.keys()]
       .map((index) => getFirstFunc(funcNames[index]))
@@ -3625,7 +3792,10 @@ export const createSmtlibReader = (
     parseSort: (sexpr: SExpr, context: string) => parseSort(sexpr, context),
     parseFormula,
     parseAssertion,
-    getLogicError: logicChecker.checkExpr,
+    getLogicError: (expr: number) => logicChecker.checkExpr(expr),
+    setCheckedLogic: (name: string | undefined) => {
+      logicChecker = createLogicChecker(manager, name);
+    },
     push,
     pop,
     reset,
@@ -3635,8 +3805,12 @@ export const createSmtlibReader = (
       restricted.isNumeralAsReal = isNumeralAsReal;
     },
     registerList,
+    markManagerMade: () => {
+      isManagerMade = true;
+    },
     isUsed,
     isClashing,
+    sortInfos,
     getDeclaredFuncs,
     getConstantMacros: () =>
       [...macroDictionary.values()].flatMap((name) => {
@@ -3666,10 +3840,14 @@ export const parseSmtlib = (
   text: string,
   manager: AstManager,
   assertExpr: (assertion: number) => void,
-  report: (error: SmtParseError) => void,
+  report: ((error: SmtParseError) => void) | undefined,
 ): SmtProblem => {
   const commands = createCommandReader(text);
-  const state = { reader: createSmtlibReader(manager), logic: "", rlimit: 0, isInUse: false };
+  const createReader = (logic?: string) =>
+    createSmtlibReader(manager, logic, DEFAULT_PARSER_OPTIONS, () =>
+      state.reader.markManagerMade(),
+    );
+  const state = { reader: createReader(), logic: "", rlimit: 0, isInUse: false };
   const assertions: number[] = [];
   const runCommand = (list: SmtList) => {
     const name = expectSymbol(list.items[0], "invalid command, symbol expected", list).text;
@@ -3694,8 +3872,13 @@ export const parseSmtlib = (
         throw new SmtParseError("logic must be set before initialization", option);
       if (!isSupportedLogic(option.text)) return;
       state.logic = option.text;
-      if (state.isInUse) state.reader.restrictSorts(option.text);
-      else state.reader = createSmtlibReader(manager, option.text);
+      if (state.isInUse) {
+        state.reader.restrictSorts(option.text);
+        if (logicHasRealsOnly(option.text)) state.reader.setNumeralAsReal(true);
+      } else {
+        state.reader = createReader(option.text);
+        state.reader.setCheckedLogic(option.text);
+      }
     } else if (DECLARATIONS.has(name)) {
       state.isInUse = true;
       if (name.startsWith("define-"))
@@ -3725,7 +3908,7 @@ export const parseSmtlib = (
         return { assertions, hasCheckSat: true, rlimit: state.rlimit };
       runCommand(list);
     } catch (error) {
-      if (!(error instanceof SmtParseError)) throw error;
+      if (!(error instanceof SmtParseError) || report === undefined) throw error;
       report(error);
       state.reader.reset();
       commands.skip(report);

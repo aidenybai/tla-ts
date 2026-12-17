@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cup_union__set_mixed ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \cup ({1, "a"}))
+Test == PrintT(((UNION {{1}, {2}})) \cup ({1, "a"}))
 ====
 
 (*--- recorded

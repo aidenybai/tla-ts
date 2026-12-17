@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05663 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Len((SelectSeq(TRUE, LAMBDA e : e > 0) \o Tail(<<1, 2>>))) :> (~({b8740 \in SUBSET {1} : FALSE} = {0, 7}))))
+Test == PrintT((Len((SelectSeq(TRUE, LAMBDA e : e > 0) \o Tail(<<1, 2>>))) :> (~({b8740 \in (SUBSET {1}) : FALSE} = {0, 7}))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07808 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b12047 \in (Head((<<3, 1, 2>> \o <<1, 2>>)) :> IF (TRUE \/ FALSE) THEN (CHOOSE b12048 \in {1, 2} : FALSE) ELSE IF FALSE THEN 7 ELSE 2) |-> CASE ((3 = b12047) /\ (TRUE /\ TRUE)) -> Cardinality(DOMAIN <<>>) [] OTHER -> LET b12049 == (b12047 \in {}) IN Head(<<>>)])
+Test == PrintT([b12047 \in (Head((<<3, 1, 2>> \o <<1, 2>>)) :> IF (TRUE \/ FALSE) THEN (CHOOSE b12048 \in {1, 2} : FALSE) ELSE IF FALSE THEN 7 ELSE 2) |-> CASE ((3 = b12047) /\ (TRUE /\ TRUE)) -> Cardinality((DOMAIN <<>>)) [] OTHER -> LET b12049 == (b12047 \in {}) IN Head(<<>>)])
 ====
 
 (*--- recorded

@@ -18,7 +18,7 @@ correct:
 ---*)
 ---- MODULE random_06258 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({Head(<<3, 1, 2>>), Len(<<1, 2>>)} \cap UNION {(Nat \cap 2..1), (2..1 \ <<1, 2>>)}) \ (((2147483647 - 0) .. LET b9644 == 2 IN 2147483647) \cap {Len(<<1, 2>>) : b9645 \in (3 .. 2147483647)})))
+Test == PrintT((({Head(<<3, 1, 2>>), Len(<<1, 2>>)} \cap (UNION {(Nat \cap 2..1), (2..1 \ <<1, 2>>)})) \ (((2147483647 - 0) .. LET b9644 == 2 IN 2147483647) \cap {Len(<<1, 2>>) : b9645 \in (3 .. 2147483647)})))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08157 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(SelectSeq(SortSeq((<<1>> \o <<>>), LAMBDA p, q : p < q), LAMBDA e : e > 0), (LET b12620 == DOMAIN [x \in 1..2 |-> x] IN ((1 :> 2))[b12620] % ((CHOOSE f \in [2..1 -> {1, 2} \ {1}] : TRUE))[(-1 \div 3)])))
+Test == PrintT(Append(SelectSeq(SortSeq((<<1>> \o <<>>), LAMBDA p, q : p < q), LAMBDA e : e > 0), (LET b12620 == (DOMAIN [x \in 1..2 |-> x]) IN ((1 :> 2))[b12620] % ((CHOOSE f \in [2..1 -> {1, 2} \ {1}] : TRUE))[(-1 \div 3)])))
 ====
 
 (*--- recorded

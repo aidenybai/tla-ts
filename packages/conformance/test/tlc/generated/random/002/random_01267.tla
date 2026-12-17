@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01267 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([SelectSeq(SelectSeq(Tail(<<1>>), LAMBDA e : e > 0), LAMBDA e : e > 0) EXCEPT ![1] = (([[a |-> 1, b |-> TRUE] EXCEPT !.a = 1]).a + (CHOOSE b2022 \in (2147483647 .. [a |-> 1, b |-> TRUE]) : (\E b2023 \in SUBSET {1} : TRUE)))])
+Test == PrintT([SelectSeq(SelectSeq(Tail(<<1>>), LAMBDA e : e > 0), LAMBDA e : e > 0) EXCEPT ![1] = (([[a |-> 1, b |-> TRUE] EXCEPT !.a = 1]).a + (CHOOSE b2022 \in (2147483647 .. [a |-> 1, b |-> TRUE]) : (\E b2023 \in (SUBSET {1}) : TRUE)))])
 ====
 
 (*--- recorded

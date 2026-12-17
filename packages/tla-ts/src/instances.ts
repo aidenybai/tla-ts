@@ -1,21 +1,24 @@
 import {
+  getArgumentName,
   getChildren,
   getFunctionConstruction,
   getReferencedName,
+  hasSameSetAsPrevious,
   isLocallyResolved,
   type Bound,
   type BoundPattern,
   type Definition,
   type Expression,
   type FunctionDefinition,
+  type IdentifierExpression,
   type Instance,
   type Module,
   type OperatorDefinition,
   type OperatorParam,
   type SourceLocation,
+  type SourceRange,
   type Theorem,
 } from "./ast";
-import { TlaSyntaxError } from "./errors";
 import {
   copyResolution,
   getArity,
@@ -25,8 +28,13 @@ import {
   hasNoOperands,
   isBefore,
   isInstantiated,
+  isSameRange,
+  KEY_SEPARATOR,
   LOCAL_RESOLUTION,
+  untracedExpressions,
+  variableDeclarations,
 } from "./resolve";
+import type { Lookup } from "./subexpressions";
 
 export const contextualApplications = new WeakSet<Expression>();
 
@@ -44,13 +52,21 @@ export const substitutedExpressions = new WeakMap<Expression, Substitution>();
 export const isSubstitutionDefinition = (definition: Definition) =>
   substitutedExpressions.has(definition.body) && !substitutionFrames.has(definition.body);
 
+export const isCalledCopy = (definition: Definition) => definition.name.includes(KEY_SEPARATOR);
+
+export const getInstanceFrame = (expression: Expression) =>
+  substitutionFrames.get(expression)?.find((frame) => frameSubstitutions.has(frame));
+
 // TLC's Action#pred for an instance's action is the SubstInNode, which SANY locates at the instance's definition.
 export const getActionPredicate = (expression: Expression) =>
-  substitutionFrames.get(expression)?.find((frame) => frameSubstitutions.has(frame)) ?? expression;
+  getInstanceFrame(expression) ?? expression;
 
 const addFrames = (expression: Expression, frames: Expression[]) => {
   const copy = { ...expression };
   if (contextualApplications.has(expression)) contextualApplications.add(copy);
+  if (untracedExpressions.has(expression)) untracedExpressions.add(copy);
+  const declaration = variableDeclarations.get(expression);
+  if (declaration) variableDeclarations.set(copy, declaration);
   substitutionFrames.set(copy, [...frames, ...(substitutionFrames.get(expression) ?? [])]);
   return copy;
 };
@@ -60,6 +76,17 @@ export const withSubstitutionFrames = (expression: Expression, frames: Expressio
   const copy = addFrames(expression, frames);
   copyResolution(expression, copy);
   return copy;
+};
+
+export const withBoundFrames = (
+  expression: Expression,
+  frames: Expression[],
+  boundSubstitutions: BoundSubstitutions,
+) => {
+  const framed = withSubstitutionFrames(expression, frames);
+  const owner = boundSubstitutions.lets.get(expression);
+  if (owner) boundSubstitutions.lets.set(framed, owner);
+  return framed;
 };
 
 // SANY selects into the instanced body, so a substitute's copy keeps the marks of the parameter it replaces, not its own.
@@ -106,19 +133,15 @@ const mapBounds = (bounds: Bound[], map: (child: Expression) => Expression) =>
   bounds.reduce<Bound[]>((mapped, bound, index) => {
     mapped.push({
       pattern: bound.pattern,
-      set:
-        index > 0 && bounds[index - 1].set === bound.set ? mapped[index - 1].set : map(bound.set),
+      set: hasSameSetAsPrevious(bounds, index) ? mapped[index - 1].set : map(bound.set),
     });
     return mapped;
   }, []);
 
-const sourceNames = new WeakMap<Definition, string>();
-
-export const getSourceName = (definition: Definition) =>
-  sourceNames.get(definition) ?? definition.name;
+export const getSourceName = (definition: Definition) => definition.sourceName ?? definition.name;
 
 const withSource = (definition: Definition, source: Definition) => {
-  if (getSourceName(source) !== definition.name) sourceNames.set(definition, getSourceName(source));
+  if (getSourceName(source) !== definition.name) definition.sourceName = getSourceName(source);
   return definition;
 };
 
@@ -188,6 +211,7 @@ export const mapChildren = (
         arms: expression.arms.map((arm) => ({
           condition: mapUnbound(arm.condition),
           body: mapUnbound(arm.body),
+          range: arm.range,
         })),
         other: expression.other ? mapUnbound(expression.other) : undefined,
       };
@@ -348,14 +372,14 @@ export const forEachChild = (
       return;
     case "Let": {
       const names = expression.definitions.map((definition) => definition.name);
-      expression.definitions.forEach((definition) => {
+      for (const definition of expression.definitions) {
         if (definition.kind === "Function") {
           visitBoundSets(definition.bounds, (child) => visit(child, names));
           visit(definition.body, [...names, ...getBoundNames(definition.bounds)]);
         } else {
           visit(definition.body, [...names, ...definition.params.map((param) => param.name)]);
         }
-      });
+      }
       return visit(expression.body, names);
     }
     case "Forall":
@@ -415,9 +439,9 @@ export const forEachChild = (
     case "Label":
       return visit(expression.body, NO_NAMES);
     case "Subexpression":
-      expression.selectors.forEach((selector) => {
+      for (const selector of expression.selectors) {
         if ("args" in selector) visitAll(selector.args, visit);
-      });
+      }
   }
 };
 
@@ -430,9 +454,13 @@ export interface BoundSubstitutions {
 interface Instantiation {
   params: OperatorParam[];
   substitutions: Map<string, Expression>;
+  identitySubstitutions: Set<string>;
   substitutedVariables: Set<string>;
+  variableRanges: Map<string, SourceRange | undefined>;
   enabledSubstitutions: WeakSet<Expression>;
   boundSubstitutions: BoundSubstitutions;
+  instanceArguments: WeakSet<Expression>;
+  instanceOperators: WeakSet<Expression>;
   getDefinition: (key: string) => Definition | undefined;
   getOuterDefinition: (key: string) => Definition | undefined;
   isSubstitutedConstant: (key: string) => boolean;
@@ -440,6 +468,8 @@ interface Instantiation {
   addDefinition: (
     source: string,
     name: string,
+    isExported: boolean,
+    getCopy: (key: string) => string | undefined,
     create: (key: string) => Definition,
     reservedKey?: string,
   ) => string;
@@ -460,6 +490,7 @@ interface Rewrite {
   mode: RewriteMode;
   modes: Map<RewriteMode, Rewrite>;
   getReachedSubstitutions: (key: string) => [string, Expression][];
+  isUnchanged: (key: string) => boolean;
   binding?: CopyBinding;
   selections: Map<Expression, Expression>;
 }
@@ -493,11 +524,35 @@ export const getSubstitutedName = (expression: Expression) => {
     : undefined;
 };
 
+export const hasSubstitutedName = (expression: Expression, names: ReadonlyMap<string, number>) => {
+  if (
+    expression.kind === "Identifier" &&
+    isLocallyResolved(expression) &&
+    expression.name.endsWith(SUBSTITUTION_SUFFIX) &&
+    names.has(getKeyName(expression.name.slice(0, -SUBSTITUTION_SUFFIX.length)))
+  ) {
+    return true;
+  }
+  const frames = substitutionFrames.get(expression);
+  if (frames === undefined) return false;
+  for (let index = 0; index < frames.length; index++) {
+    const frame = frames[index];
+    if (
+      frame.kind === "Identifier" &&
+      !frameSubstitutions.has(frame) &&
+      names.has(getKeyName(frame.name))
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
 const isVariableAlias = (expression: Expression): boolean =>
   expression.kind === "Identifier" ||
   (expression.kind === "Tuple" && expression.elements.every(isVariableAlias));
 
-const isBoundOnce = (replacement: Expression, instantiation: Instantiation) => {
+const isBoundOnce = (replacement: Expression, instantiation: Instantiation): boolean => {
   if (replacement.kind !== "Identifier") {
     return (
       !isVariableAlias(replacement) &&
@@ -507,9 +562,15 @@ const isBoundOnce = (replacement: Expression, instantiation: Instantiation) => {
       replacement.kind !== "String"
     );
   }
-  if (isLocallyResolved(replacement)) return false;
   const definition = instantiation.getOuterDefinition(replacement.name);
-  // Spec#lookup gives a constant the configuration substitutes its substitute's OpDefNode, which Tool#evalImplSubstInKind binds as a cachable LazyValue.
+  if (isLocallyResolved(replacement)) {
+    return (
+      definition !== undefined &&
+      "isLetSubstitute" in definition &&
+      definition.params.length === 0 &&
+      isBoundOnce(definition.body, instantiation)
+    );
+  }
   return (
     instantiation.isSubstitutedConstant(replacement.name) ||
     (definition?.kind === "Operator" &&
@@ -621,11 +682,21 @@ export const getEnabledVariableName = (name: string) => `${name}@ENABLED`;
 
 const getMode = (rewrite: Rewrite, mode: RewriteMode) => rewrite.modes.get(mode) ?? rewrite;
 
+const isForeignVariable = (expression: IdentifierExpression, instantiation: Instantiation) => {
+  const declaration = variableDeclarations.get(expression);
+  return (
+    declaration !== undefined &&
+    !isSameRange(declaration, instantiation.variableRanges.get(expression.name))
+  );
+};
+
+// Deviation from TLC: Tool#enabled binds a primed variable by name through TLCStateMut#bind, so a variable another module declares under the same name shares the substituted one's slot.
 const isVariable = (expression: Expression, rewrite: Rewrite, bound: Map<string, string>) =>
   expression.kind === "Identifier" &&
   !bound.has(expression.name) &&
   !isLocallyResolved(expression) &&
-  rewrite.instantiation.substitutedVariables.has(expression.name);
+  rewrite.instantiation.substitutedVariables.has(expression.name) &&
+  !isForeignVariable(expression, rewrite.instantiation);
 
 const substituteInEnabled = (
   expression: Expression,
@@ -666,7 +737,21 @@ const createSyntheticIdentifier = (name: string, location: SourceLocation) => {
 };
 
 export const createLocalArguments = (params: OperatorParam[], location: SourceLocation) =>
-  params.map((param) => createSyntheticIdentifier(param.name, location));
+  params.map((param) => {
+    const argument = createSyntheticIdentifier(param.name, location);
+    untracedExpressions.add(argument);
+    return argument;
+  });
+
+export const createInstanceArguments = (
+  params: OperatorParam[],
+  location: SourceLocation,
+  instanceArguments: WeakSet<Expression>,
+) =>
+  createLocalArguments(params, location).map((argument) => {
+    instanceArguments.add(argument);
+    return argument;
+  });
 
 export const createLocalAlias = (
   name: string,
@@ -674,47 +759,46 @@ export const createLocalAlias = (
   params: OperatorParam[],
   forwarded: OperatorParam[],
   location: SourceLocation,
-): OperatorDefinition => ({
-  kind: "Operator",
-  name,
-  params,
-  body:
+  resolution?: typeof LOCAL_RESOLUTION,
+): OperatorDefinition => {
+  const body: Expression =
     forwarded.length === 0
-      ? { kind: "Identifier", name: key, location }
+      ? { kind: "Identifier", name: key, location, resolution }
       : {
           kind: "Apply",
           operator: key,
           args: createLocalArguments(forwarded, location),
           location,
-        },
-  isLocal: true,
-  isRecursive: false,
-  location,
-});
+          resolution,
+        };
+  untracedExpressions.add(body);
+  return { kind: "Operator", name, params, body, isLocal: true, isRecursive: false, location };
+};
 
-const getInstanceOperator = (
+export const getInstanceOperator = (
   key: string,
   params: OperatorParam[],
   arity: number,
   location: SourceLocation,
   resolution: typeof LOCAL_RESOLUTION | undefined,
+  marks: Pick<Instantiation, "instanceArguments" | "instanceOperators">,
 ): Expression & { kind: "Lambda" } => {
-  const names = Array.from({ length: arity }, (_value, index) => `argument${index}`);
-  return {
+  const names = Array.from({ length: arity }, (_value, index) => getArgumentName(index));
+  const args = [
+    ...createInstanceArguments(params, location, marks.instanceArguments),
+    ...names.map((name) => createSyntheticIdentifier(name, location)),
+  ];
+  const body: Expression = { kind: "Apply", operator: key, args, location, resolution };
+  untracedExpressions.add(body);
+  for (const argument of args) untracedExpressions.add(argument);
+  const operator: Expression & { kind: "Lambda" } = {
     kind: "Lambda",
     params: names,
-    body: {
-      kind: "Apply",
-      operator: key,
-      args: [
-        ...createLocalArguments(params, location),
-        ...names.map((name) => createLocalIdentifier(name, location)),
-      ],
-      location,
-      resolution,
-    },
+    body,
     location,
   };
+  marks.instanceOperators.add(operator);
+  return operator;
 };
 
 const getCopy = (rewrite: Rewrite, key: string) =>
@@ -743,6 +827,11 @@ const substitute = (
   const substituted = substituteExpression(expression, rewrite, bound);
   if (rewrite.mode === "Enabled") rewrite.instantiation.enabledSubstitutions.add(substituted);
   if (syntheticIdentifiers.has(expression)) syntheticIdentifiers.add(substituted);
+  if (untracedExpressions.has(expression)) untracedExpressions.add(substituted);
+  const instanceArguments = rewrite.instantiation.instanceArguments;
+  if (instanceArguments.has(expression)) instanceArguments.add(substituted);
+  const instanceOperators = rewrite.instantiation.instanceOperators;
+  if (instanceOperators.has(expression)) instanceOperators.add(substituted);
   copyResolution(expression, substituted);
   const substitution = substitutedExpressions.get(expression);
   if (!substitution || substituted === expression || substitutedExpressions.has(substituted)) {
@@ -790,7 +879,7 @@ const substituteExpression = (
           kind: "AngleAction",
           action: expression.action,
           subscript: expression.subscript,
-          location: expression.location,
+          location: expression.action.location,
         },
         getMode(rewrite, "Enabled"),
         bound,
@@ -800,7 +889,9 @@ const substituteExpression = (
   const enabled = substituteInEnabled(expression, rewrite, bound);
   if (enabled) return enabled;
   if (expression.kind === "Identifier" && isFree(expression.name)) {
-    const replacement = instantiation.substitutions.get(expression.name);
+    const replacement = isForeignVariable(expression, instantiation)
+      ? undefined
+      : instantiation.substitutions.get(expression.name);
     const binding = rewrite.binding;
     if (replacement && (!binding || !isBoundOnce(replacement, instantiation))) {
       const copy = withReplacedFrames(replacement, expression);
@@ -826,6 +917,10 @@ const substituteExpression = (
     }
     const copy = getCopy(rewrite, expression.name);
     if (copy === undefined) return expression;
+    const definition = instantiation.getDefinition(expression.name);
+    const arity = definition ? getArity(definition) : 0;
+    // TLC's SpecProcessor#processConstantDefns caches a value on the OpDefNode an instance's body still names.
+    if (arity === 0 && rewrite.isUnchanged(expression.name)) return expression;
     if (params.length === 0) {
       return markCall(rewrite, expression, {
         ...expression,
@@ -834,14 +929,14 @@ const substituteExpression = (
         writtenKey: expression.writtenKey ?? expression.name,
       });
     }
-    const definition = instantiation.getDefinition(expression.name);
-    if (definition && getArity(definition) > 0) {
+    if (arity > 0) {
       const operator = getInstanceOperator(
         copy,
         params,
-        getArity(definition),
+        arity,
         expression.location,
         resolution,
+        instantiation,
       );
       markCall(rewrite, expression, operator.body);
       return operator;
@@ -849,7 +944,7 @@ const substituteExpression = (
     return markCall(rewrite, expression, {
       kind: "Apply",
       operator: copy,
-      args: createLocalArguments(params, expression.location),
+      args: createInstanceArguments(params, expression.location, instantiation.instanceArguments),
       location: expression.location,
       resolution,
       writtenKey: expression.writtenKey ?? expression.name,
@@ -873,14 +968,20 @@ const substituteExpression = (
         operator,
         args,
         resolution: replacement.kind === "Identifier" ? replacement.resolution : undefined,
+        hasSubstitutedOperator: true,
       });
     }
-    if (replacement?.kind === "Apply") {
+    if (
+      replacement?.kind === "Lambda" &&
+      instantiation.instanceOperators.has(replacement) &&
+      replacement.body.kind === "Apply"
+    ) {
       return markContextual({
         ...expression,
-        operator: replacement.operator,
-        args: [...replacement.args, ...args],
-        resolution: replacement.resolution,
+        operator: replacement.body.operator,
+        args: [...replacement.body.args.slice(0, -replacement.params.length), ...args],
+        resolution: replacement.body.resolution,
+        hasSubstitutedOperator: true,
       });
     }
     if (replacement?.kind === "Lambda") {
@@ -902,14 +1003,10 @@ const substituteExpression = (
           operator: LAMBDA_NAME,
           args,
           resolution: LOCAL_RESOLUTION,
+          hasSubstitutedOperator: true,
         },
         location: { line: expression.location.line, column: expression.location.column },
       };
-    }
-    if (replacement) {
-      throw new TlaSyntaxError(
-        `The operator ${getKeyName(expression.operator)} can only be substituted by an operator at line ${expression.location.line}, column ${expression.location.column}`,
-      );
     }
     const copy = getCopy(rewrite, expression.operator);
     if (copy === undefined) {
@@ -922,7 +1019,10 @@ const substituteExpression = (
     return markCall(rewrite, expression, {
       ...expression,
       operator: copy,
-      args: [...createLocalArguments(params, expression.location), ...args],
+      args: [
+        ...createInstanceArguments(params, expression.location, instantiation.instanceArguments),
+        ...args,
+      ],
       resolution,
       writtenKey: expression.writtenKey ?? expression.operator,
     });
@@ -946,6 +1046,7 @@ const substituteExpression = (
         getArity(definition),
         expression.location,
         resolution,
+        instantiation,
       );
       markCall(rewrite, expression, operator.body);
       return operator;
@@ -996,7 +1097,8 @@ const copyDefinition = (rewrite: Rewrite, key: string): string => {
   const instantiation = rewrite.instantiation;
   const definition = instantiation.getDefinition(key);
   if (!definition) return key;
-  return instantiation.addDefinition(key, definition.name, (copyKey) => {
+  const getRewriteCopy = (target: string) => getCopy(rewrite, target);
+  return instantiation.addDefinition(key, definition.name, false, getRewriteCopy, (copyKey) => {
     rewrite.copies.set(key, copyKey);
     const rename = createRenamer(rewrite);
     const unboundRewrite = getMode(rewrite, rewrite.mode);
@@ -1055,6 +1157,23 @@ const getDefinitionFreeNames = (definition: Definition) =>
       ]
     : getFreeNames(definition.body, new Set(definition.params.map((param) => param.name)));
 
+export const sortByDependencies = (definitions: Definition[]) => {
+  const named = new Map(definitions.map((definition) => [definition.name, definition]));
+  const sorted: Definition[] = [];
+  const visited = new Set<Definition>();
+  const visit = (definition: Definition) => {
+    if (visited.has(definition)) return;
+    visited.add(definition);
+    for (const name of getDefinitionFreeNames(definition)) {
+      const dependency = named.get(name);
+      if (dependency) visit(dependency);
+    }
+    sorted.push(definition);
+  };
+  for (const item of definitions) visit(item);
+  return sorted;
+};
+
 export const createInstantiation = (instantiation: Instantiation) => {
   const modes = new Map<RewriteMode, Rewrite>();
   const substitutedNames = new Set(
@@ -1062,11 +1181,7 @@ export const createInstantiation = (instantiation: Instantiation) => {
   );
   let bound: [string, Expression][] | undefined;
   const freeNames = new Map<string, string[]>();
-  const getReachedSubstitutions = (key: string) => {
-    bound ??= [...instantiation.substitutions].filter((entry) =>
-      isBoundOnce(entry[1], instantiation),
-    );
-    if (bound.length === 0) return bound;
+  const getReachedNames = (key: string) => {
     const reached = new Set<string>();
     const visited = new Set([key]);
     const pending = [key];
@@ -1074,16 +1189,26 @@ export const createInstantiation = (instantiation: Instantiation) => {
       const definition = instantiation.getDefinition(next);
       const names = freeNames.get(next) ?? (definition ? getDefinitionFreeNames(definition) : []);
       freeNames.set(next, names);
-      names.forEach((name) => {
+      for (const name of names) {
         if (instantiation.substitutions.has(name)) reached.add(name);
         else if (!visited.has(name) && instantiation.isParameterized(name)) {
           visited.add(name);
           pending.push(name);
         }
-      });
+      }
     }
+    return reached;
+  };
+  const getReachedSubstitutions = (key: string) => {
+    bound ??= [...instantiation.substitutions].filter((entry) =>
+      isBoundOnce(entry[1], instantiation),
+    );
+    if (bound.length === 0) return bound;
+    const reached = getReachedNames(key);
     return bound.filter((entry) => reached.has(entry[0]));
   };
+  const isUnchanged = (key: string) =>
+    [...getReachedNames(key)].every((name) => instantiation.identitySubstitutions.has(name));
   const createRewrite = (mode: RewriteMode): Rewrite => {
     const created = {
       instantiation,
@@ -1092,6 +1217,7 @@ export const createInstantiation = (instantiation: Instantiation) => {
       mode,
       modes,
       getReachedSubstitutions,
+      isUnchanged,
       selections: new Map<Expression, Expression>(),
     };
     modes.set(mode, created);
@@ -1100,6 +1226,7 @@ export const createInstantiation = (instantiation: Instantiation) => {
   const rewrite = createRewrite("Normal");
   createRewrite("Enabled");
   createRewrite("Primed");
+  const getNormalCopy = (target: string) => getCopy(rewrite, target);
   const getEntry = (key: string, copy: string, reservedKey: string | undefined) => {
     const frame = instantiation.frame;
     const definition = instantiation.getDefinition(copy);
@@ -1107,13 +1234,14 @@ export const createInstantiation = (instantiation: Instantiation) => {
     return instantiation.addDefinition(
       key,
       definition.name,
+      true,
+      getNormalCopy,
       () => {
         const operator = getOperatorDefinition(definition);
-        const body = withSubstitutionFrames(operator.body, [frame]);
-        const lets = instantiation.boundSubstitutions.lets;
-        const owner = lets.get(operator.body);
-        if (owner) lets.set(body, owner);
-        return { ...operator, body };
+        return {
+          ...operator,
+          body: withBoundFrames(operator.body, [frame], instantiation.boundSubstitutions),
+        };
       },
       reservedKey,
     );
@@ -1123,6 +1251,15 @@ export const createInstantiation = (instantiation: Instantiation) => {
       const copy = getCopy(rewrite, key);
       return copy === undefined ? key : getEntry(key, copy, reservedKey);
     },
+    getLocalKey: (key: string) => {
+      const copy = getCopy(rewrite, key);
+      if (copy !== undefined) return getEntry(key, copy, undefined);
+      const definition = instantiation.getDefinition(key);
+      if (!definition) return key;
+      return instantiation.addDefinition(key, definition.name, false, getNormalCopy, () => ({
+        ...definition,
+      }));
+    },
     getQualifiedKey: (key: string, reservedKey?: string) => {
       const copy = getCopy(rewrite, key);
       if (copy !== undefined) return getEntry(key, copy, reservedKey);
@@ -1131,6 +1268,8 @@ export const createInstantiation = (instantiation: Instantiation) => {
       return instantiation.addDefinition(
         key,
         definition.name,
+        true,
+        getNormalCopy,
         () => withInstanceParams(definition, instantiation.params),
         reservedKey,
       );
@@ -1187,7 +1326,7 @@ const getUnnamedStatement = (theorem: Theorem) =>
 
 export const getLetInstanceExpansion = (
   module: Module,
-  instantiate: (instance: Instance, lets: Definition[]) => Definition[],
+  instantiate: (instance: Instance, lets: Definition[], lookup: Lookup) => Definition[],
 ) => {
   const hasLetInstances =
     module.definitions.some((definition) => hasLetInstance(definition.body)) ||
@@ -1197,6 +1336,12 @@ export const getLetInstanceExpansion = (
       return statement !== undefined && hasLetInstance(statement);
     });
   return hasLetInstances
-    ? (expression: Expression) => expandLetInstances(expression, instantiate, [], [])
+    ? (expression: Expression, lookup: Lookup) =>
+        expandLetInstances(
+          expression,
+          (instance, lets) => instantiate(instance, lets, lookup),
+          [],
+          [],
+        )
     : undefined;
 };

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00676 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((\A b1132 \in ({1, 2147483647} \ {b1133 \in {} : TRUE}) : ((2..1 \cup {2, 1, 3}) => ([x \in 1..2 |-> x] @@ <<5, 6>>))) => (((FALSE \ Nat) \subseteq DOMAIN 2) => (SortSeq(<<>>, LAMBDA p, q : p < q) => (3 = -1)))))
+Test == PrintT(((\A b1132 \in ({1, 2147483647} \ {b1133 \in {} : TRUE}) : ((2..1 \cup {2, 1, 3}) => ([x \in 1..2 |-> x] @@ <<5, 6>>))) => (((FALSE \ Nat) \subseteq (DOMAIN 2)) => (SortSeq(<<>>, LAMBDA p, q : p < q) => (3 = -1)))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01606 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Cardinality(Len(<<1>>)) % (((1 :> 2) @@ <<5, 6>>))[(2147483647 \div 2147483647)]) - Cardinality({b2563 \in (SUBSET {1} \cup {1}) : ({x \in 1..3 : x > 1} \subseteq 2..1)})))
+Test == PrintT(((Cardinality(Len(<<1>>)) % (((1 :> 2) @@ <<5, 6>>))[(2147483647 \div 2147483647)]) - Cardinality({b2563 \in ((SUBSET {1}) \cup {1}) : ({x \in 1..3 : x > 1} \subseteq 2..1)})))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01595 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[a |-> (CHOOSE b2548 \in 2..1 : 2147483647), b |-> (2..1 \subseteq {x \in 1..3 : x > 1})] EXCEPT !.a = @ + (CASE TRUE -> 7 [] OTHER -> 2147483647 * (7 \div 0))] EXCEPT !.a = (CHOOSE b2549 \in (({x \in 1..3 : x > 1} \ <<5, 6>>) \cap DOMAIN (1 :> 2)) : SortSeq(SubSeq(<<1>>, b2549, b2549), LAMBDA p, q : p < q))])
+Test == PrintT([[[a |-> (CHOOSE b2548 \in 2..1 : 2147483647), b |-> (2..1 \subseteq {x \in 1..3 : x > 1})] EXCEPT !.a = @ + (CASE TRUE -> 7 [] OTHER -> 2147483647 * (7 \div 0))] EXCEPT !.a = (CHOOSE b2549 \in (({x \in 1..3 : x > 1} \ <<5, 6>>) \cap (DOMAIN (1 :> 2))) : SortSeq(SubSeq(<<1>>, b2549, b2549), LAMBDA p, q : p < q))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02887 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((([a |-> 1]).a * (<<5, 6>>)[7]) % ((0 :> 0))[IF <<>> THEN -1 ELSE 0]) \in DOMAIN (~([a |-> 1, b |-> TRUE] = [a |-> 1]))))
+Test == PrintT((((([a |-> 1]).a * (<<5, 6>>)[7]) % ((0 :> 0))[IF <<>> THEN -1 ELSE 0]) \in (DOMAIN (~([a |-> 1, b |-> TRUE] = [a |-> 1])))))
 ====
 
 (*--- recorded

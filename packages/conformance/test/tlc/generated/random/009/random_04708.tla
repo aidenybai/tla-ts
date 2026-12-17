@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04708 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(CHOOSE b7367 \in {(2147483647 \div 1), (-7)} : (({x \in 1..3 : x > 1} \cup <<3, 1, 2>>) \subseteq {3, 3})), [(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = (<<SUBSET {1}, 0>> = (1 :> 2147483647))]})
+Test == PrintT({(CHOOSE b7367 \in {(2147483647 \div 1), (-7)} : (({x \in 1..3 : x > 1} \cup <<3, 1, 2>>) \subseteq {3, 3})), [(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = (<<(SUBSET {1}), 0>> = (1 :> 2147483647))]})
 ====
 
 (*--- recorded

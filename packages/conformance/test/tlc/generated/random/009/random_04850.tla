@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04850 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([b7564 \in {b7565 \in (2147483647 = 1) : [a |-> 2, b |-> TRUE]} |-> Cardinality(({1, 2} \cap SUBSET {1}))])[(CASE (2147483647 < 2147483647) -> IF FALSE THEN 7 ELSE 2..1 [] OTHER -> (-FALSE) * Cardinality((Nat \cap SUBSET {1})))])
+Test == PrintT(([b7564 \in {b7565 \in (2147483647 = 1) : [a |-> 2, b |-> TRUE]} |-> Cardinality(({1, 2} \cap (SUBSET {1})))])[(CASE (2147483647 < 2147483647) -> IF FALSE THEN 7 ELSE 2..1 [] OTHER -> (-FALSE) * Cardinality((Nat \cap (SUBSET {1}))))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subset_of_string_escapes ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SUBSET "a\"b\\c\n")
+Test == PrintT(SUBSET ("a\"b\\c\n"))
 ====
 
 (*--- recorded

@@ -16,7 +16,7 @@ correct:
 ---*)
 ---- MODULE random_02309 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b3652 \in DOMAIN [b3653 \in (1 .. 2147483647) |-> (b3653 \div 2147483647)] : (DOMAIN (<<5, 6>> @@ <<5, 6>>) \subseteq {(b3652 \div b3652), ([x \in 1..2 |-> x])[b3652]})))
+Test == PrintT((\E b3652 \in (DOMAIN [b3653 \in (1 .. 2147483647) |-> (b3653 \div 2147483647)]) : ((DOMAIN (<<5, 6>> @@ <<5, 6>>)) \subseteq {(b3652 \div b3652), ([x \in 1..2 |-> x])[b3652]})))
 ====
 
 (*--- recorded

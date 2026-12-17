@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00595 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((0 .. 1) \ ({1, 2} \cup {})) \cap {LET b997 == 7 IN b996 : b996 \in {b998 \in 1..3 : TRUE}}) \ ({(<<1, 2>> - 3), IF FALSE THEN 2 ELSE 7} \cap ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 1] \cup UNION {TRUE, Nat}))))
+Test == PrintT(((((0 .. 1) \ ({1, 2} \cup {})) \cap {LET b997 == 7 IN b996 : b996 \in {b998 \in 1..3 : TRUE}}) \ ({(<<1, 2>> - 3), IF FALSE THEN 2 ELSE 7} \cap ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 1] \cup (UNION {TRUE, Nat})))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02627 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b4139 \in ({b4140 \in ({1} \cup SUBSET {1}) : (FALSE /\ FALSE)} \cap (DOMAIN <<5, 6>> \cap {b4141 : b4141 \in {1, 2}})) : ([(CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) EXCEPT !.a = IF FALSE THEN 3 ELSE 1] = (CHOOSE r \in [a : {2, 1, 3}] : TRUE))))
+Test == PrintT((\E b4139 \in ({b4140 \in ({1} \cup (SUBSET {1})) : (FALSE /\ FALSE)} \cap ((DOMAIN <<5, 6>>) \cap {b4141 : b4141 \in {1, 2}})) : ([(CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) EXCEPT !.a = IF FALSE THEN 3 ELSE 1] = (CHOOSE r \in [a : {2, 1, 3}] : TRUE))))
 ====
 
 (*--- recorded

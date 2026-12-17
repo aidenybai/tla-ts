@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08864 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> {([x \in 1..2 |-> x])[-1] : b13730 \in DOMAIN (1 :> 2)}, b |-> (([a |-> 1, b |-> TRUE] = <<3, 1, 2>>) <=> (TRUE <=> TRUE))]).a)
+Test == PrintT(([a |-> {([x \in 1..2 |-> x])[-1] : b13730 \in (DOMAIN (1 :> 2))}, b |-> (([a |-> 1, b |-> TRUE] = <<3, 1, 2>>) <=> (TRUE <=> TRUE))]).a)
 ====
 
 (*--- recorded

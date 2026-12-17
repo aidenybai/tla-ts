@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08363 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((-Cardinality((SUBSET {1} \ {x \in 1..3 : x > 1}))) \in ((([a |-> 1, b |-> TRUE]).a \div (-2147483647)) .. (([a |-> 1]).a % (7).a))))
+Test == PrintT(((-Cardinality(((SUBSET {1}) \ {x \in 1..3 : x > 1}))) \in ((([a |-> 1, b |-> TRUE]).a \div (-2147483647)) .. (([a |-> 1]).a % (7).a))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00964 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b1559 \in DOMAIN (CHOOSE f \in [{0} \cup {1} -> {0} \cup {1}] : TRUE) |-> ([[[a |-> 1, b |-> TRUE] EXCEPT !.a = 2147483647] EXCEPT !.a = @ + Head(<<1>>)]).a])
+Test == PrintT([b1559 \in (DOMAIN (CHOOSE f \in [{0} \cup {1} -> {0} \cup {1}] : TRUE)) |-> ([[[a |-> 1, b |-> TRUE] EXCEPT !.a = 2147483647] EXCEPT !.a = @ + Head(<<1>>)]).a])
 ====
 
 (*--- recorded

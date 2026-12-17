@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08172 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality(UNION {{(-2147483647) : b12639 \in UNION {{2, 1, 3}, {x \in 1..3 : x > 1}}}, ((SUBSET {1} \cap -1) \ {b12640 \in {2, 1, 3} : TRUE})}))
+Test == PrintT(Cardinality((UNION {{(-2147483647) : b12639 \in (UNION {{2, 1, 3}, {x \in 1..3 : x > 1}})}, (((SUBSET {1}) \cap -1) \ {b12640 \in {2, 1, 3} : TRUE})})))
 ====
 
 (*--- recorded

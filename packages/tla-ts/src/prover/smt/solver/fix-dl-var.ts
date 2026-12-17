@@ -10,7 +10,8 @@ import {
 import type { Goal } from "./goal";
 import { ObjMap } from "./hashtable";
 import { Rational } from "./rational";
-import { Rewriter, type RewriterOptions } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import type { RewriterOptions } from "./rewriter-options";
 
 class TargetFinder {
   private visited = new Set<number>();
@@ -88,7 +89,7 @@ class TargetFinder {
     return manager.kinds[expr] === KIND_APP && manager.getFamily(expr) === FAMILY_ARITH;
   }
 
-  // Constants visited at the top stay on the work list until a later formula drains it.
+  // In Z3, constants visited at the top stay on the work list until a later formula drains it.
   process(form: number) {
     const manager = this.manager;
     if (this.visited.has(form)) return true;

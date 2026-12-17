@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01819 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(((CHOOSE f \in [{1, 2} \ {1} -> {0} \cup {1}] : TRUE) @@ [(1 :> 2) EXCEPT ![7] = -1]))[(([a |-> 1]).a * (0 % 1))], (CHOOSE b2883 \in {b2884 \in {-1 : b2885 \in {}} : (\E b2886 \in {x \in 1..3 : x > 1} : FALSE)} : ((b2883 \ SUBSET {1}) \subseteq {b2883 : b2887 \in SUBSET {1}}))})
+Test == PrintT({(((CHOOSE f \in [{1, 2} \ {1} -> {0} \cup {1}] : TRUE) @@ [(1 :> 2) EXCEPT ![7] = -1]))[(([a |-> 1]).a * (0 % 1))], (CHOOSE b2883 \in {b2884 \in {-1 : b2885 \in {}} : (\E b2886 \in {x \in 1..3 : x > 1} : FALSE)} : ((b2883 \ (SUBSET {1})) \subseteq {b2883 : b2887 \in (SUBSET {1})}))})
 ====
 
 (*--- recorded

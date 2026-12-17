@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07622 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[a |-> LET b11727 == 2 IN 3, b |-> (7 < 3)] EXCEPT !.a = @ + (([a |-> 1, b |-> TRUE] * 2147483647) - Head(<<3, 1, 2>>))] EXCEPT !.a = (Head(Append(<<1, 2>>, TRUE)) % (CHOOSE b11728 \in UNION {{}, {x \in 1..3 : x > 1}} : ({1} = {})))])
+Test == PrintT([[[a |-> LET b11727 == 2 IN 3, b |-> (7 < 3)] EXCEPT !.a = @ + (([a |-> 1, b |-> TRUE] * 2147483647) - Head(<<3, 1, 2>>))] EXCEPT !.a = (Head(Append(<<1, 2>>, TRUE)) % (CHOOSE b11728 \in (UNION {{}, {x \in 1..3 : x > 1}}) : ({1} = {})))])
 ====
 
 (*--- recorded

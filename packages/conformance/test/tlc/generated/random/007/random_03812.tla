@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03812 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b6010 \in DOMAIN ((1 :> 2) @@ [x \in Nat |-> x + 1]) : (([a |-> 1, b |-> TRUE]).a = (2 + 2..1))) :> (((CHOOSE r \in [a : {}] : TRUE)).a + (Head(<<3, 1, 2>>) % (CHOOSE b6011 \in SUBSET {1} : TRUE)))))
+Test == PrintT(((CHOOSE b6010 \in (DOMAIN ((1 :> 2) @@ [x \in Nat |-> x + 1])) : (([a |-> 1, b |-> TRUE]).a = (2 + 2..1))) :> (((CHOOSE r \in [a : {}] : TRUE)).a + (Head(<<3, 1, 2>>) % (CHOOSE b6011 \in (SUBSET {1}) : TRUE)))))
 ====
 
 (*--- recorded

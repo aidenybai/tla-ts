@@ -46,6 +46,16 @@ describe("parseModule records ranges like SANY", () => {
     );
   });
 
+  it("counts tab stops inside and after a multiline comment", () => {
+    const module = parseModule(
+      "---- MODULE TabStops ----\n\tStart\t==\tTRUE\n(*\t\n\t*)\tEnd\t== FALSE\n====",
+    );
+    expect(module.definitions.map((definition) => describeRange(definition.location))).toEqual([
+      "line 2, col 9 to line 2, col 28 of module TabStops",
+      "line 4, col 17 to line 4, col 32 of module TabStops",
+    ]);
+  });
+
   it("covers a definition from its name to the end of its body", () => {
     expect(describeRange(definitions.get("AndError")?.location ?? { line: 0, column: 0 })).toBe(
       "line 9, col 1 to line 10, col 16 of module Ranges",
@@ -64,6 +74,16 @@ describe("parseModule records ranges like SANY", () => {
 });
 
 describe("parseModule reads operators like SANY", () => {
+  it.each([
+    '"ASSUME" TRUE',
+    '"USE" TRUE',
+    '"VARIABLE" x',
+    'x "^+" == TRUE',
+    'F == TRUE\nTHEOREM F!":" OBVIOUS',
+  ])("rejects a string in place of syntax in %j", (body) => {
+    expect(() => parseModule(`---- MODULE M ----\n${body}\n====`)).toThrow(TlaSyntaxError);
+  });
+
   it.each(["-.(1)", "+(1, 2)", "+ (1, 2)"])(
     "reads %s as an argument that applies the operator",
     (argument) => {
@@ -84,6 +104,23 @@ describe("parseModule reads operators like SANY", () => {
     ).toEqual(["\\", "\\in", "\\cap"]);
   });
 
+  it("reads \\intersectT as intersection with T, even though \\in is also an operator", () => {
+    const module = parseModule("---- MODULE M ----\nF(S, T) == S \\intersectT\n====");
+    expect(module.definitions[0].body).toMatchObject({
+      kind: "Apply",
+      operator: "\\cap",
+      args: [{ name: "S" }, { name: "T" }],
+    });
+  });
+
+  it("keeps the digits and underscores before the first letter in an identifier", () => {
+    const module = parseModule("---- MODULE M ----\nF(1_A, _1x_0) == <<1_A, _1x_0>>\n====");
+    expect(module.definitions[0].body).toMatchObject({
+      kind: "Tuple",
+      elements: [{ name: "1_A" }, { name: "_1x_0" }],
+    });
+  });
+
   const INNER = "---- MODULE Inner ----\nVARIABLE x\nFoo == x\n====\nM(x) == INSTANCE Inner";
 
   it.each(["7 * -2", "7 \\div -2", "2 ^ -1", "<<1>> \\o -1"])(
@@ -95,6 +132,39 @@ describe("parseModule reads operators like SANY", () => {
     },
   );
 
+  it.each([
+    "p[i \\in 1]",
+    "p[i, j \\in 1]",
+    "p[TRUE \\in 1]",
+    "p[<<1, 2>> \\in 1]",
+    "[<<i + 1>> \\in {} -> 3]",
+    "p[i \\in 1 |-> 2]",
+    "p[i, j \\in 1 |-> 2]",
+    "p'[<<i, j>> \\in 1 |-> 2]",
+  ])(
+    "rejects %s, whose bound SANY's SBracketCases takes for a function constructor's",
+    (expression) => {
+      expect(() =>
+        parseModule(`---- MODULE M ----\nCONSTANTS p, i, j\nA == ${expression}\n====`),
+      ).toThrow(TlaSyntaxError);
+    },
+  );
+
+  it.each([
+    "p[(i \\in 1)]",
+    "p[1, i \\in 1]",
+    "p[i + 1 \\in 1]",
+    "p[<<i, @>> \\in 1]",
+    "[<<>> \\in {} |-> 3]",
+  ])(
+    "reads %s, which SANY's SBracketCases doesn't take for a function constructor",
+    (expression) => {
+      expect(() =>
+        parseModule(`---- MODULE M ----\nCONSTANTS p, i, j\nA == ${expression}\n====`),
+      ).not.toThrow();
+    },
+  );
+
   it.each(["7 + -2", "7 - -2", "7 % -2", "1 .. -2", "-7 \\div 2"])(
     "reads a negation after an operator that binds looser in %s",
     (expression) => {
@@ -102,7 +172,7 @@ describe("parseModule reads operators like SANY", () => {
     },
   );
 
-  it.each(["SUBSET a + b", "DOMAIN a \\o b", "- a \\X b", "[]a = b", "<>a \\cdot b", "[]a'"])(
+  it.each(["UNION a \\cup b", "DOMAIN a .. b", "- a \\X b", "[]a = b", "<>a \\cdot b", "[]a'"])(
     "rejects an operator after the operand of a prefix operator it overlaps in %s",
     (expression) => {
       expect(() =>
@@ -112,8 +182,9 @@ describe("parseModule reads operators like SANY", () => {
   );
 
   it.each([
-    ["SUBSET 0..2", ".."],
-    ["UNION a \\cup b", "\\cup"],
+    ["SUBSET 0..2", "SUBSET"],
+    ["SUBSET a + b", "SUBSET"],
+    ["DOMAIN a \\o b", "DOMAIN"],
     ["SUBSET a ^ b", "SUBSET"],
     ["~a = b", "~"],
   ])("groups %s under %s as SANY does", (expression, operator) => {
@@ -170,6 +241,48 @@ describe("parseModule reads operators like SANY", () => {
     expect(result.status).toBe("success");
   });
 
+  it("reads {e \\in S : x \\in T} as a set of all when e binds no name, which SANY rejects", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nf == <<1>>\nASSUME {1 \\in {1} : y \\in {2}} = {TRUE}\nASSUME [f EXCEPT ![1] = {@ \\in {1} : y \\in {2}}] = <<{TRUE}>>\n====",
+      config: "",
+    });
+    expect(result.status).toBe("success");
+  });
+
+  it("evaluates the uses of @ that SANY keeps legal as TLC does", async () => {
+    const result = await check({
+      source: `---- MODULE M ----
+EXTENDS Naturals
+f == <<1>>
+r == [foo |-> 1]
+KeywordField == [THEN |-> 1]
+StringKey == [x \\in {"@"} |-> 1]
+Apply(P(_)) == P(1)
+Quantified == \\A x \\in {1} : x = 1
+Labeled == \\A x \\in {1} : lab(x) :: x = 1
+ASSUME [f EXCEPT ![1] = @] = <<1>>
+ASSUME [f EXCEPT ![1] = @ + 1] = <<2>>
+ASSUME [f EXCEPT ![1] = {@ \\in {1}}] = <<{TRUE}>>
+ASSUME [f EXCEPT ![1] = {@ \\in {1}, FALSE}] = <<{TRUE, FALSE}>>
+ASSUME [f EXCEPT ![1] = {<<@>> \\in {<<1>>}}] = <<{TRUE}>>
+ASSUME [f EXCEPT ![1] = {FALSE, @ \\in {1}}] = <<{FALSE, TRUE}>>
+ASSUME [f EXCEPT ![1] = {<<0, @>> \\in {<<0, 1>>}}] = <<{TRUE}>>
+ASSUME [f EXCEPT ![1] = {<<0, <<@>>>> \\in {<<0, <<1>>>>}}] = <<{TRUE}>>
+ASSUME r.foo = 1
+ASSUME [r EXCEPT !.foo = @ + 1] = [foo |-> 2]
+ASSUME KeywordField.THEN = 1
+ASSUME [KeywordField EXCEPT !.THEN = @] = KeywordField
+ASSUME StringKey["@"] = 1
+ASSUME [StringKey EXCEPT !["@"] = @] = StringKey
+ASSUME Apply(Quantified!@)
+ASSUME Apply(Labeled!lab)
+====`,
+      config: "",
+    });
+    expect(result.status).toBe("success");
+  });
+
   it("reads a function definition with a LET in its bounds, which SANY rejects", async () => {
     const result = await check({
       source:
@@ -186,6 +299,15 @@ describe("parseModule reads operators like SANY", () => {
     },
   );
 
+  it.each([
+    ["<<>>_x", "fails on with an ArrayIndexOutOfBoundsException"],
+    ["<<x' = 1, 2>>_x", "reads as <<x' = 1>>_2"],
+  ])("rejects %s, which SANY %s", (action) => {
+    const parse = () => parseModule(`---- MODULE M ----\nVARIABLE x\nA == ${action}\n====`);
+    expect(parse).toThrow(TlaSyntaxError);
+    expect(parse).toThrow("Expected a single action inside <<A>>_v at line 3, column 6");
+  });
+
   it.each(["TRUE ⟹ FALSE", "x′"])(
     "rejects %j, which SANY's lexer has no token for",
     (expression) => {
@@ -198,7 +320,7 @@ describe("parseModule reads operators like SANY", () => {
   it.each([
     ["the root module", "---- MODULE M ----\nA == 1\n"],
     ["a nested module", `---- MODULE M ----\n---- MODULE Inner ----\nA == 1\n`],
-  ])("rejects %s without ====", (_, source) => {
+  ])("rejects %s without ====", (_value, source) => {
     expect(() => parseModule(source)).toThrow(TlaSyntaxError);
   });
 
@@ -237,6 +359,15 @@ describe("parseModule reads operators like SANY", () => {
         kind: "Record",
         fields: [{ name }, { name: "b" }],
       });
+    },
+  );
+
+  it.each(["! = 1", "!.a = 0, ! = 1", "!.[1] = 0"])(
+    "requires a field or index after every EXCEPT bang in %s",
+    (update) => {
+      expect(() =>
+        parseModule(`---- MODULE M ----\nA == [[a |-> 1] EXCEPT ${update}]\n====`),
+      ).toThrow(TlaSyntaxError);
     },
   );
 
@@ -377,15 +508,11 @@ describe("parseModule reads proofs like SANY", () => {
     ["a step number outside a proof", "THEOREM <1>1"],
     ["a proof without a QED step", "THEOREM TRUE\n<1>1. TRUE"],
     ["a bounded NEW operator", "THEOREM ASSUME NEW P(_) \\in {} PROVE TRUE"],
-  ])("rejects %s", (_, proof) => {
+  ])("rejects %s", (_value, proof) => {
     expect(() => parseProof(proof)).toThrow(TlaSyntaxError);
   });
 });
 
-// A location that a check derives from a node's, with another end, as an error that names part of
-// a conjunction does, reads the node's line and column, and the node's range starts where SANY's
-// does. SANY's XML export of Numbered places Sum's IF at line 5, columns 11 to 45, and its ELSE
-// operand n + Sum(n - 1) at columns 32 to 45, with its own location at the + at column 34.
 describe("parseModule reads a location derived from a node's as SANY places the node", () => {
   const source = readFileSync(
     join(import.meta.dirname, "../fixtures/xml-export/Numbered.tla"),

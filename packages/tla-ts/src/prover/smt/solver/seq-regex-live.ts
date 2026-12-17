@@ -11,7 +11,7 @@ const LIVE_FAILURE_RESOURCE = 2;
 const NULLABLE_UNKNOWN = 2;
 const NULLABLE_UNDEF = 3;
 
-export interface LiveSearch {
+interface LiveSearch {
   toExplore: number[];
   exploreHead: number;
   seen: Set<number>;
@@ -138,7 +138,6 @@ export class LiveStates {
     return index < search.liveFrontier.length;
   }
 
-  // The root is yielded first: liveness reaches it last, but callers search in this order.
   private getLive(search: LiveSearch, index: number) {
     const root = search.rootId;
     const states = this.states.items;

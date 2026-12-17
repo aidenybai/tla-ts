@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06078 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({CASE (1 < 7) -> (FALSE /\ TRUE) [] OTHER -> IF FALSE THEN 3 ELSE 0, (Head(<<1>>) % IF Nat THEN 2147483647 ELSE 0)} = ((DOMAIN (1 :> 2) \ ({} \ Nat)) \cap [(CHOOSE f \in [{1, 2} \ {1} -> {2, 1, 3}] : TRUE) EXCEPT ![Cardinality({2, 1, 3})] = (CHOOSE r \in [a : {1}] : TRUE)])))
+Test == PrintT(({CASE (1 < 7) -> (FALSE /\ TRUE) [] OTHER -> IF FALSE THEN 3 ELSE 0, (Head(<<1>>) % IF Nat THEN 2147483647 ELSE 0)} = (((DOMAIN (1 :> 2)) \ ({} \ Nat)) \cap [(CHOOSE f \in [{1, 2} \ {1} -> {2, 1, 3}] : TRUE) EXCEPT ![Cardinality({2, 1, 3})] = (CHOOSE r \in [a : {1}] : TRUE)])))
 ====
 
 (*--- recorded

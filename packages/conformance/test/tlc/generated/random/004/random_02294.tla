@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02294 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality({Cardinality(UNION {Nat, SUBSET {1}}), (-IF <<1>> THEN 1 ELSE 2147483647)}))
+Test == PrintT(Cardinality({Cardinality((UNION {Nat, (SUBSET {1})})), (-IF <<1>> THEN 1 ELSE 2147483647)}))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05132 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((7 \div -1) :> ([a |-> 1]).a))[((CHOOSE f \in [{2, 1, 3} -> {}] : TRUE))[(-3)]] = LET b7977 == Len((<<3, 1, 2>> \o <<1>>)) IN Cardinality(DOMAIN <<5, 6>>)))
+Test == PrintT(((((7 \div -1) :> ([a |-> 1]).a))[((CHOOSE f \in [{2, 1, 3} -> {}] : TRUE))[(-3)]] = LET b7977 == Len((<<3, 1, 2>> \o <<1>>)) IN Cardinality((DOMAIN <<5, 6>>))))
 ====
 
 (*--- recorded

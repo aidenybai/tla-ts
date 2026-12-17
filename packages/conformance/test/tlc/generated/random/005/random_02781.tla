@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02781 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (Head(SubSeq(<<>>, 3, -1)) - CASE (\A b4392 \in 1..3 : Nat) -> Head(<<3, 1, 2>>) [] OTHER -> (<<5, 6>> - -1)), b |-> ((~(\A b4393 \in Nat : FALSE)) <=> ((\E b4394 \in SUBSET {1} : TRUE) <=> (1 = 2)))])
+Test == PrintT([a |-> (Head(SubSeq(<<>>, 3, -1)) - CASE (\A b4392 \in 1..3 : Nat) -> Head(<<3, 1, 2>>) [] OTHER -> (<<5, 6>> - -1)), b |-> ((~(\A b4393 \in Nat : FALSE)) <=> ((\E b4394 \in (SUBSET {1}) : TRUE) <=> (1 = 2)))])
 ====
 
 (*--- recorded

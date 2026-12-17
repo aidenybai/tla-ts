@@ -11,16 +11,11 @@ outcome: any
 ---*)
 ---- MODULE subset_of_set_cap ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SUBSET {1, 2} \cap {2, 3})
+Test == PrintT(SUBSET ({1, 2} \cap {2, 3}))
 ====
 
 (*--- recorded
 all:
-  exit: 10
-  transcript: |-
-    2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module subset_of_set_cap failed.
-    Attempted to check if the non-enumerable value
-    2
-    is element of
-    {{}, {1}, {2}, {1, 2}}
+  exit: 0
+  transcript: '| {{}, {2}}'
 ---*)

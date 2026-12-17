@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00968 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(SortSeq([SelectSeq(<<1, 2>>, LAMBDA e : e > 0) EXCEPT ![1] = Cardinality({1, 2})], LAMBDA p, q : p < q), ((Len(<<1>>) * (CHOOSE b1561 \in SUBSET {1} : TRUE)) % (Tail(<<3, 1, 2>>) % LET b1562 == 2147483647 IN b1562))))
+Test == PrintT(Append(SortSeq([SelectSeq(<<1, 2>>, LAMBDA e : e > 0) EXCEPT ![1] = Cardinality({1, 2})], LAMBDA p, q : p < q), ((Len(<<1>>) * (CHOOSE b1561 \in (SUBSET {1}) : TRUE)) % (Tail(<<3, 1, 2>>) % LET b1562 == 2147483647 IN b1562))))
 ====
 
 (*--- recorded

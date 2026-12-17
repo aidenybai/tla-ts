@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01976 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b3130 \in DOMAIN (CHOOSE f \in [1..2 -> {2, 1, 3}] : TRUE) |-> LET b3131 == ((~<<5, 6>>) - Head(<<3, 1, 2>>)) IN (LET b3132 == b3130 IN b3130 \div ({1} = {}))])
+Test == PrintT([b3130 \in (DOMAIN (CHOOSE f \in [1..2 -> {2, 1, 3}] : TRUE)) |-> LET b3131 == ((~<<5, 6>>) - Head(<<3, 1, 2>>)) IN (LET b3132 == b3130 IN b3130 \div ({1} = {}))])
 ====
 
 (*--- recorded

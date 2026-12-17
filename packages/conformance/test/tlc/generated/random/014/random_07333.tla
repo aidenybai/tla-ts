@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07333 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((DOMAIN [b11283 \in {2, 1, 3} |-> b11283] \ (UNION {Nat, {2, 1, 3}} \cap ({} \ Nat))) \cup {b11284 \in {IF FALSE THEN 0 ELSE 7 : b11285 \in {1 : b11286 \in {x \in 1..3 : x > 1}}} : ((TRUE + 3) < (b11284 - -1))}))
+Test == PrintT((((DOMAIN [b11283 \in {2, 1, 3} |-> b11283]) \ ((UNION {Nat, {2, 1, 3}}) \cap ({} \ Nat))) \cup {b11284 \in {IF FALSE THEN 0 ELSE 7 : b11285 \in {1 : b11286 \in {x \in 1..3 : x > 1}}} : ((TRUE + 3) < (b11284 - -1))}))
 ====
 
 (*--- recorded

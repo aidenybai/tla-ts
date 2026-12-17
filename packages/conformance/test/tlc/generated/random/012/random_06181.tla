@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06181 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Len(Append((<<1>> \o <<1, 2>>), (-1))) .. LET b9511 == (CHOOSE b9512 \in ({1} \cap (1 :> 2)) : (SUBSET {1} \subseteq SUBSET {1})) IN ((b9511 % 1) - (b9511 + b9511))))
+Test == PrintT((Len(Append((<<1>> \o <<1, 2>>), (-1))) .. LET b9511 == (CHOOSE b9512 \in ({1} \cap (1 :> 2)) : ((SUBSET {1}) \subseteq (SUBSET {1}))) IN ((b9511 % 1) - (b9511 + b9511))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE less_int_negative__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((-3) < (SUBSET {1, 2}))
+Test == PrintT((-3) < ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

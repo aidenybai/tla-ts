@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02466 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((DOMAIN (<<1>> @@ [x \in Nat |-> x + 1]) \cup (DOMAIN <<5, 6>> \ {2, -1})) \subseteq {b3885 \in (CASE TRUE -> 3 [] OTHER -> 3 .. ([a |-> 1, b |-> TRUE]).a) : (SubSeq(<<1, 2>>, 1, b3885) = (1 :> 0))}))
+Test == PrintT((((DOMAIN (<<1>> @@ [x \in Nat |-> x + 1])) \cup ((DOMAIN <<5, 6>>) \ {2, -1})) \subseteq {b3885 \in (CASE TRUE -> 3 [] OTHER -> 3 .. ([a |-> 1, b |-> TRUE]).a) : (SubSeq(<<1, 2>>, 1, b3885) = (1 :> 0))}))
 ====
 
 (*--- recorded

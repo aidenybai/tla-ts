@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05297 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(([<<-1, -1>> EXCEPT ![1] = (2 * 2147483647)] \o ((1..3 \cap {}) \ {b8202 : b8202 \in {2, 1, 3}})), (Cardinality((SUBSET {1} \cup 2..1)) - Head(SelectSeq(<<1>>, LAMBDA e : e > 0)))))
+Test == PrintT(Append(([<<-1, -1>> EXCEPT ![1] = (2 * 2147483647)] \o ((1..3 \cap {}) \ {b8202 : b8202 \in {2, 1, 3}})), (Cardinality(((SUBSET {1}) \cup 2..1)) - Head(SelectSeq(<<1>>, LAMBDA e : e > 0)))))
 ====
 
 (*--- recorded

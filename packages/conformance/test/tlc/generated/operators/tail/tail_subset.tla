@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE tail_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Tail(SUBSET {1, 2}))
+Test == PrintT(Tail((SUBSET {1, 2})))
 ====
 
 (*--- recorded

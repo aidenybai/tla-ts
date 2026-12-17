@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06896 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {UNION {(({1, 2} \cap 3) \ ({1} \ Nat)), {(0 \div 7) : b10559 \in {-1, 7}}}, {b10560 \in {Len(<<1>>) : b10561 \in {2147483647, 2}} : (DOMAIN [x \in 1..2 |-> x] \subseteq {b10560, b10560})}})
+Test == PrintT((UNION {(UNION {(({1, 2} \cap 3) \ ({1} \ Nat)), {(0 \div 7) : b10559 \in {-1, 7}}}), {b10560 \in {Len(<<1>>) : b10561 \in {2147483647, 2}} : ((DOMAIN [x \in 1..2 |-> x]) \subseteq {b10560, b10560})}}))
 ====
 
 (*--- recorded

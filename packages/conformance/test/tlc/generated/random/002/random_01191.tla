@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01191 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF (\E b1907 \in (({1} \ {x \in 1..3 : x > 1}) \cap {Nat : b1908 \in 3}) : (\A b1909 \in DOMAIN <<3, 1, 2>> : (<<3, 1, 2>> = <<5, 6>>))) THEN ((-Head(<<1, 2>>)) * (SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0) % (1 * 3))) ELSE LET b1910 == Len(SelectSeq(<<1, 2>>, LAMBDA e : e > 0)) IN ((7 + 0) + IF FALSE THEN b1910 ELSE 2147483647))
+Test == PrintT(IF (\E b1907 \in (({1} \ {x \in 1..3 : x > 1}) \cap {Nat : b1908 \in 3}) : (\A b1909 \in (DOMAIN <<3, 1, 2>>) : (<<3, 1, 2>> = <<5, 6>>))) THEN ((-Head(<<1, 2>>)) * (SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0) % (1 * 3))) ELSE LET b1910 == Len(SelectSeq(<<1, 2>>, LAMBDA e : e > 0)) IN ((7 + 0) + IF FALSE THEN b1910 ELSE 2147483647))
 ====
 
 (*--- recorded

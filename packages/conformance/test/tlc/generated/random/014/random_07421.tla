@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07421 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((LET b11431 == (1).a IN ([x \in Nat |-> x + 1])[b11431] .. (-Len(<<1>>))) \cup {b11432 \in ((SUBSET {1} \ 2..1) \ DOMAIN <<5, 6>>) : (({2, 1, 3} \subseteq {1, 2}) /\ (1..3 \subseteq 2..1))}))
+Test == PrintT(((LET b11431 == (1).a IN ([x \in Nat |-> x + 1])[b11431] .. (-Len(<<1>>))) \cup {b11432 \in (((SUBSET {1}) \ 2..1) \ (DOMAIN <<5, 6>>)) : (({2, 1, 3} \subseteq {1, 2}) /\ (1..3 \subseteq 2..1))}))
 ====
 
 (*--- recorded

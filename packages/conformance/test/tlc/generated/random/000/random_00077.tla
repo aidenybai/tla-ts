@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00077 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[((CHOOSE b115 \in {} : FALSE) :> (0 - 3)) EXCEPT ![LET b116 == (1 \in {2, 1, 3}) IN CASE TRUE -> b116 [] OTHER -> 3] = ({b117 \in {2, 1, 3} : FALSE} \cup (Nat \cup 1..3))] EXCEPT ![(CHOOSE b118 \in UNION {({2, 1, 3} \cup SUBSET {1}), (Nat \subseteq {})} : ((2 - b118) <=> (\E b119 \in SUBSET {1} : TRUE)))] = Cardinality(UNION {({} \cup {1, 2}), {(1 :> 2), -1}})])
+Test == PrintT([[((CHOOSE b115 \in {} : FALSE) :> (0 - 3)) EXCEPT ![LET b116 == (1 \in {2, 1, 3}) IN CASE TRUE -> b116 [] OTHER -> 3] = ({b117 \in {2, 1, 3} : FALSE} \cup (Nat \cup 1..3))] EXCEPT ![(CHOOSE b118 \in (UNION {({2, 1, 3} \cup (SUBSET {1})), (Nat \subseteq {})}) : ((2 - b118) <=> (\E b119 \in (SUBSET {1}) : TRUE)))] = Cardinality((UNION {({} \cup {1, 2}), {(1 :> 2), -1}}))])
 ====
 
 (*--- recorded

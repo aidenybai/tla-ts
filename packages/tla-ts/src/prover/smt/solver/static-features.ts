@@ -60,15 +60,16 @@ export interface StaticFeatures {
   numTheories: number;
 }
 
-interface ToProcess {
-  expr: number;
-  isIteContext: boolean;
-}
-
 const MINUS_ONE = Rational.of(-1n);
-const GATE_OPS = new Set([OP_ITE, OP_AND, OP_OR, OP_XOR, OP_IMPLIES, OP_EQ]);
-const DIV_OPS = new Set([OP_DIV, OP_IDIV, OP_REM, OP_MOD]);
-const BUILTIN_FAMILIES = new Set([FAMILY_BASIC, FAMILY_USER, FAMILY_MODEL_VALUE, FAMILY_LABEL]);
+const GATE_OP_MASK =
+  (1 << OP_ITE) | (1 << OP_AND) | (1 << OP_OR) | (1 << OP_XOR) | (1 << OP_IMPLIES) | (1 << OP_EQ);
+const BUILTIN_FAMILY_MASK =
+  (1 << FAMILY_BASIC) | (1 << FAMILY_USER) | (1 << FAMILY_MODEL_VALUE) | (1 << FAMILY_LABEL);
+
+const NODE_PRE_PROCESSED = 1;
+const NODE_POST_PROCESSED = 2;
+
+const isDivOp = (op: number) => op === OP_DIV || op === OP_IDIV || op === OP_REM || op === OP_MOD;
 
 export const isDense = (features: StaticFeatures) =>
   features.numUninterpretedConstants < 1000 &&
@@ -106,26 +107,31 @@ export const collectStaticFeatures = (
     numDiffIneqs: 0,
     numNonLinear: 0,
   };
-  const theories = new Set<number>();
+  let theoryMask = 0;
+  let numTheories = 0;
   const markTheory = (family: number) => {
-    if (!BUILTIN_FAMILIES.has(family)) theories.add(family);
+    const bit = 1 << family;
+    if ((BUILTIN_FAMILY_MASK & bit) === 0 && (theoryMask & bit) === 0) {
+      theoryMask |= bit;
+      numTheories++;
+    }
   };
   const isArithExpr = (expr: number) =>
     manager.isApp(expr) && manager.getFamily(expr) === FAMILY_ARITH;
   const isIte = (expr: number) => manager.getOp(expr) === OP_ITE;
   const isBinary = (expr: number, op: number) =>
     manager.getOp(expr) === op && manager.getNumArgs(expr) === 2;
-  const isGate = (expr: number) =>
-    manager.isApp(expr) &&
-    manager.getFamily(expr) === FAMILY_BASIC &&
-    GATE_OPS.has(manager.getOp(expr));
+  const isGate = (expr: number) => {
+    if (!manager.isApp(expr) || manager.getFamily(expr) !== FAMILY_BASIC) return false;
+    const op = manager.getOp(expr);
+    return op >= 0 && op < 32 && (GATE_OP_MASK & (1 << op)) !== 0;
+  };
   const accNum = (value: Rational) => {
     features.arithKSum = features.arithKSum.add(value.abs());
   };
   const accNumeral = (expr: number) => {
     if (manager.isNumeral(expr)) accNum(manager.getRationalValue(expr));
   };
-  // is_diff_term: a term x or (+ k x), with the k it adds.
   const getDiffTermConstant = (expr: number) => {
     if (!isArithExpr(expr)) return Rational.zero;
     if (manager.isNumeral(expr)) return manager.getRationalValue(expr);
@@ -147,7 +153,6 @@ export const collectStaticFeatures = (
       !isIte(factor)
     );
   };
-  // An atom x <= k, x = k or x - y <= k, with the subtraction written as (+ x (* -1 y)).
   const isDiffAtom = (expr: number) => {
     const lhs = manager.getArg(expr, 0);
     const rhs = manager.getArg(expr, 1);
@@ -175,29 +180,35 @@ export const collectStaticFeatures = (
     features.hasFpa ||= family === FAMILY_FPA;
     if (family !== FAMILY_ARRAY) return;
     features.hasArrays = true;
-    for (const parameter of manager.getSortParameters(sort)) updateSort(parameter);
+    const params = manager.getSortParameters(sort);
+    for (let index = 0; index < params.length; index++) updateSort(params[index]);
   };
-  const uninterpretedDecls = new Set<number>();
+  const sorts = manager.sorts;
+  const seenDecls = new Uint8Array(manager.funcDecls.length);
   const update = (expr: number) => {
-    const sort = manager.sorts[expr];
+    const sort = sorts[expr];
     updateSort(sort);
+    const isApp = manager.isApp(expr);
     const op = manager.getOp(expr);
     const family = manager.getFamily(expr);
     const isBool = manager.isBool(expr);
-    const isExprGate = isGate(expr);
+    const isExprGate =
+      isApp && family === FAMILY_BASIC && op >= 0 && op < 32 && (GATE_OP_MASK & (1 << op)) !== 0;
     if (isExprGate) features.isCnf = false;
     if (op === OP_ITE && !isBool) {
       features.numIteTerms++;
-      for (const arg of [manager.getArg(expr, 1), manager.getArg(expr, 2)]) {
-        accNumeral(arg);
-        if (manager.getSortFamily(manager.sorts[arg]) === FAMILY_ARITH) countArithTerm(arg);
-      }
+      const thenArg = manager.getArg(expr, 1);
+      accNumeral(thenArg);
+      if (manager.getSortFamily(sorts[thenArg]) === FAMILY_ARITH) countArithTerm(thenArg);
+      const elseArg = manager.getArg(expr, 2);
+      accNumeral(elseArg);
+      if (manager.getSortFamily(sorts[elseArg]) === FAMILY_ARITH) countArithTerm(elseArg);
     }
-    if (isBool && manager.isApp(expr) && manager.getNumArgs(expr) === 0)
-      features.numBoolConstants++;
+    const numArgs = isApp ? manager.getNumArgs(expr) : 0;
+    if (isBool && isApp && numArgs === 0) features.numBoolConstants++;
     features.hasExtArrays ||=
       manager.getSortFamily(sort) === FAMILY_ARRAY && op !== OP_SELECT && op !== OP_STORE;
-    if (!manager.isApp(expr)) {
+    if (!isApp) {
       features.numQuantifiers++;
       if (manager.getQuantifier(expr).patterns.length > 0) features.numQuantifiersWithPatterns++;
       return;
@@ -218,87 +229,99 @@ export const collectStaticFeatures = (
     if (
       family === FAMILY_ARITH &&
       op === OP_MUL &&
-      (!manager.isNumeral(manager.getArg(expr, 0)) || manager.getNumArgs(expr) > 2)
+      (!manager.isNumeral(manager.getArg(expr, 0)) || numArgs > 2)
     )
       features.numNonLinear++;
-    if (family === FAMILY_ARITH && DIV_OPS.has(op)) {
+    if (family === FAMILY_ARITH && isDivOp(op)) {
       const divisor = manager.getArg(expr, 1);
       if (!manager.isNumeral(divisor) || manager.getRationalValue(divisor).isZero()) {
         features.numUninterpretedFunctions++;
         features.numNonLinear++;
       }
     }
-    if (family === FAMILY_USER && manager.getNumArgs(expr) === 0)
-      features.numUninterpretedConstants++;
-    if (family === FAMILY_USER && manager.getNumArgs(expr) > 0) {
-      const decl = manager.getDeclId(expr);
-      if (!uninterpretedDecls.has(decl)) features.numUninterpretedFunctions++;
-      uninterpretedDecls.add(decl);
+    if (family === FAMILY_USER && numArgs === 0) features.numUninterpretedConstants++;
+    if (family === FAMILY_USER && numArgs > 0) {
+      const decl = manager.decls[expr];
+      if (seenDecls[decl] === 0) {
+        seenDecls[decl] = 1;
+        features.numUninterpretedFunctions++;
+      }
     }
-    // An argument of another theory is an alien term.
     if (isExprGate || family === FAMILY_ARITH) return;
-    for (const arg of manager.getArgs(expr))
-      if (manager.getSortFamily(manager.sorts[arg]) === FAMILY_ARITH) countArithTerm(arg);
+    for (let index = 0; index < numArgs; index++) {
+      const arg = manager.getArg(expr, index);
+      if (manager.getSortFamily(sorts[arg]) === FAMILY_ARITH) countArithTerm(arg);
+    }
   };
   const stripNot = (expr: number) =>
     manager.getOp(expr) === OP_NOT ? manager.getArg(expr, 0) : expr;
-  const preProcessed = new Set<number>();
-  const postProcessed = new Set<number>();
-  const iteDepths = new Map<number, number>();
-  const todo: ToProcess[] = [];
-  // pre_process: whether every child is done, so that the expression can be post-processed.
+  const nodeStates = new Uint8Array(sorts.length);
+  let iteDepths: Int32Array | undefined;
+  const todo: number[] = [];
   const preProcess = (expr: number) => {
-    if (postProcessed.has(expr) || preProcessed.has(expr)) return true;
-    preProcessed.add(expr);
+    const state = nodeStates[expr];
+    if (state !== 0) return true;
+    nodeStates[expr] = NODE_PRE_PROCESSED;
     if (manager.isVar(expr)) {
-      postProcessed.add(expr);
+      nodeStates[expr] = NODE_PRE_PROCESSED | NODE_POST_PROCESSED;
       return true;
     }
     update(expr);
     if (!manager.isApp(expr)) {
       const body = manager.getQuantifier(expr).body;
-      if (postProcessed.has(body)) return true;
-      todo.push({ expr: body, isIteContext: false });
+      if ((nodeStates[body] & NODE_POST_PROCESSED) !== 0) return true;
+      todo.push(body * 2);
       return false;
     }
-    const isIteContext = isIte(expr);
+    const iteBit = isIte(expr) ? 1 : 0;
     let isAllProcessed = true;
-    for (const arg of manager.getArgs(expr)) {
-      const child = stripNot(arg);
-      if (postProcessed.has(child)) continue;
-      todo.push({ expr: child, isIteContext });
+    const numArgs = manager.getNumArgs(expr);
+    for (let index = 0; index < numArgs; index++) {
+      const child = stripNot(manager.getArg(expr, index));
+      if ((nodeStates[child] & NODE_POST_PROCESSED) !== 0) continue;
+      todo.push(child * 2 + iteBit);
       isAllProcessed = false;
     }
     return isAllProcessed;
   };
   const postProcess = (expr: number, isIteContext: boolean) => {
-    if (postProcessed.has(expr)) return;
-    postProcessed.add(expr);
+    if ((nodeStates[expr] & NODE_POST_PROCESSED) !== 0) return;
+    nodeStates[expr] |= NODE_POST_PROCESSED;
     if (!manager.isApp(expr) || !isIte(expr)) return;
-    const depth =
-      Math.max(0, ...manager.getArgs(expr).map((arg) => iteDepths.get(stripNot(arg)) ?? 0)) + 1;
-    if (!isIteContext) features.maxIteTreeDepth = Math.max(features.maxIteTreeDepth, depth);
-    iteDepths.set(expr, depth);
+    iteDepths ??= new Int32Array(sorts.length);
+    let maxChild = 0;
+    const numArgs = manager.getNumArgs(expr);
+    for (let index = 0; index < numArgs; index++) {
+      const childDepth = iteDepths[stripNot(manager.getArg(expr, index))];
+      if (childDepth > maxChild) maxChild = childDepth;
+    }
+    const depth = maxChild + 1;
+    if (!isIteContext && depth > features.maxIteTreeDepth) features.maxIteTreeDepth = depth;
+    iteDepths[expr] = depth;
   };
   const processAll = () => {
-    for (let top = todo.at(-1); top !== undefined; top = todo.at(-1)) {
-      if (postProcessed.has(top.expr)) {
+    while (todo.length > 0) {
+      const packed = todo[todo.length - 1];
+      const expr = Math.floor(packed / 2);
+      if ((nodeStates[expr] & NODE_POST_PROCESSED) !== 0) {
         todo.pop();
         continue;
       }
-      if (!preProcess(top.expr)) continue;
-      postProcess(top.expr, top.isIteContext);
+      if (!preProcess(expr)) continue;
+      postProcess(expr, (packed & 1) !== 0);
       todo.pop();
     }
   };
-  for (const root of formulas) {
-    if (postProcessed.has(root)) continue;
+  for (let rootIndex = 0; rootIndex < formulas.length; rootIndex++) {
+    const root = formulas[rootIndex];
+    if ((nodeStates[root] & NODE_POST_PROCESSED) !== 0) continue;
     if (manager.getOp(root) === OP_OR) {
-      postProcessed.add(root);
+      nodeStates[root] |= NODE_POST_PROCESSED;
       features.numClauses++;
-      if (manager.getNumArgs(root) === 2) features.numBinClauses++;
-      for (const arg of manager.getArgs(root)) {
-        todo.push({ expr: stripNot(arg), isIteContext: false });
+      const numArgs = manager.getNumArgs(root);
+      if (numArgs === 2) features.numBinClauses++;
+      for (let index = 0; index < numArgs; index++) {
+        todo.push(stripNot(manager.getArg(root, index)) * 2);
         processAll();
       }
       continue;
@@ -307,8 +330,8 @@ export const collectStaticFeatures = (
       features.numUnits++;
       features.numClauses++;
     }
-    todo.push({ expr: root, isIteContext: false });
+    todo.push(root * 2);
     processAll();
   }
-  return { ...features, numTheories: theories.size };
+  return { ...features, numTheories };
 };

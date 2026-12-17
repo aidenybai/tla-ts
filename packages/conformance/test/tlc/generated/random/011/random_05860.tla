@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05860 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([SubSeq((2 + 0), (-1), (2 * 0)) EXCEPT ![1] = Head(Tail(<<>>))] = (((SUBSET {1} \cup {2, 1, 3}) \cap ({x \in 1..3 : x > 1} \cup 1..3)) \cap ((2147483647 - 0) .. (<<5, 6>>)[0]))))
+Test == PrintT(([SubSeq((2 + 0), (-1), (2 * 0)) EXCEPT ![1] = Head(Tail(<<>>))] = ((((SUBSET {1}) \cup {2, 1, 3}) \cap ({x \in 1..3 : x > 1} \cup 1..3)) \cap ((2147483647 - 0) .. (<<5, 6>>)[0]))))
 ====
 
 (*--- recorded

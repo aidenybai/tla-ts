@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE record_set_string_escapes__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([f : ("a\"b\\c\n"), g : (SUBSET {1, 2})])
+Test == PrintT([f : ("a\"b\\c\n"), g : ((SUBSET {1, 2}))])
 ====
 
 (*--- recorded

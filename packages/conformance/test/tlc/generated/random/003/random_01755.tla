@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01755 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({(7 * 1), Head(<<1>>)} \subseteq {CASE TRUE -> 2147483647 [] OTHER -> 7, IF TRUE THEN 3 ELSE 2147483647}) \/ (UNION {{b2792 \in 2..1 : TRUE}, (7 \cap {x \in 1..3 : x > 1})} = UNION {([a |-> 1] \ {2, 1, 3}), (2..1 \ 2147483647)})))
+Test == PrintT((({(7 * 1), Head(<<1>>)} \subseteq {CASE TRUE -> 2147483647 [] OTHER -> 7, IF TRUE THEN 3 ELSE 2147483647}) \/ ((UNION {{b2792 \in 2..1 : TRUE}, (7 \cap {x \in 1..3 : x > 1})}) = (UNION {([a |-> 1] \ {2, 1, 3}), (2..1 \ 2147483647)}))))
 ====
 
 (*--- recorded

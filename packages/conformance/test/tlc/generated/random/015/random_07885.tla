@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07885 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({Cardinality(DOMAIN ([x \in Nat |-> x + 1] @@ [x \in 1..2 |-> x])), (Cardinality({1, 7}) \div [(CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) EXCEPT !.a = @ + (-0)])})
+Test == PrintT({Cardinality((DOMAIN ([x \in Nat |-> x + 1] @@ [x \in 1..2 |-> x]))), (Cardinality({1, 7}) \div [(CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) EXCEPT !.a = @ + (-0)])})
 ====
 
 (*--- recorded

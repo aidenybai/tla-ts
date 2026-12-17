@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE apply_string_escapes__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(("a\"b\\c\n")[UNION {{1}, {2}}])
+Test == PrintT(("a\"b\\c\n")[(UNION {{1}, {2}})])
 ====
 
 (*--- recorded
@@ -20,5 +20,5 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module apply_string_escapes__union failed.
     A non-function (a string) was applied as a function.
-    line 14, col 16 to line 14, col 46 of module apply_string_escapes__union
+    line 14, col 16 to line 14, col 48 of module apply_string_escapes__union
 ---*)

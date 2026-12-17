@@ -6,13 +6,22 @@
     "conformance": "bun scripts/run.ts conformance",
     "fetch-tlapm": "bun scripts/fetch-tlapm.ts",
     "fetch-tlc": "bun scripts/fetch-tlc.ts",
+    "fetch-npm": "bun scripts/run.ts fetch-npm",
+    "conformance:npm": "bun scripts/run.ts npm-conformance",
+    "check:npm-studies": "bun scripts/run.ts check-npm-studies",
+    "check:performance": "bun scripts/run.ts check-measurements performance",
+    "check:correctness": "bun scripts/run.ts check-measurements correctness",
     "record": "bun scripts/run.ts record",
     "test": "vp test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "security": "bun security/audit.ts",
+    "security:proofs": "bun security/prepare.ts && node security/check.ts",
+    "security:issues": "bun security/replay-findings.ts"
   },
   "devDependencies": {
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^22",
+    "@typescript/typescript6": "6.0.2",
     "js-yaml": "^4.1.0",
     "typescript": "^7.0.2"
   }

@@ -190,7 +190,12 @@ LoopIteration(s, ctx, loop, v) ==
 LoopRun(s, ctx, loop, v, k) ==
   IF k = 0 THEN LoopIteration(s, ctx, loop, v) ELSE LoopRunThen(loop, k, LoopRun(s, ctx, loop, v, k - 1))
 LoopRunThen(loop, k, r) == IF r.c.type = "iterate" THEN LoopRun(r.s, r.ctx, loop, Val(r), k - 1) ELSE r
-LoopFrom(s, ctx, loop, v, k) == LoopFromThen(loop, k, LoopRun(s, ctx, loop, v, k))
+\* Deviation from Node: a loop whose 2^k iterations, from the 2^10th on, end in the state they began in stops, where Node runs it forever.
+LoopFrom(s, ctx, loop, v, k) ==
+  LET r == LoopRun(s, ctx, loop, v, k) IN
+  IF k >= 10 /\ r.c.type = "iterate" /\ r.s = s /\ r.ctx = ctx /\ Val(r) = v THEN Assert(FALSE, LoopRepeatText)
+  ELSE LoopFromThen(loop, k, r)
+LoopRepeatText == "A loop never ends: its iterations repeat a state"
 LoopFromThen(loop, k, r) == IF r.c.type = "iterate" THEN LoopFrom(r.s, r.ctx, loop, Val(r), k + 1) ELSE r
 
 \* The do-while statement (§14.7.2.2).
@@ -386,10 +391,10 @@ CaseClauseThen(ctx, rest, v, r) ==
 
 \* The try statement (§14.15).
 TryBlockThen(ctx, n, r) ==
-  IF Has(n.Catch) /\ r.c.type = "throw" THEN TryCatchThen(ctx, n, CatchClauseEvaluation(r.s, ctx, n.Catch, r.c.value))
+  IF Has(n.Catch) /\ r.c.type = "throw" /\ ~IsExiting(r.s) THEN TryCatchThen(ctx, n, CatchClauseEvaluation(r.s, ctx, n.Catch, r.c.value))
   ELSE TryCatchThen(ctx, n, r)
 TryCatchThen(ctx, n, r) ==
-  IF ~Has(n.Finally) THEN UpdateEmptyThen(Undefined, r)
+  IF ~Has(n.Finally) \/ IsExiting(r.s) THEN UpdateEmptyThen(Undefined, r)
   ELSE TryFinallyThen(r.c, EvaluateBlock(r.s, ctx, n.Finally.StatementList))
 TryFinallyThen(c, r) == IF IsAbrupt(r) THEN UpdateEmptyThen(Undefined, r) ELSE Abrupt(r.s, UpdateEmpty(c, Undefined))
 

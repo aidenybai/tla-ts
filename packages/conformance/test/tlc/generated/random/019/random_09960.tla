@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09960 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {((-(1 * <<1>>)) .. (CASE FALSE -> 1 [] OTHER -> <<3, 1, 2>> * (3 \div [a |-> 1, b |-> TRUE]))), {((<<5, 6>>)[b15486] * (7 + 2147483647)) : b15486 \in ((3 - -1) .. ((1 :> 2))[2])}})
+Test == PrintT((UNION {((-(1 * <<1>>)) .. (CASE FALSE -> 1 [] OTHER -> <<3, 1, 2>> * (3 \div [a |-> 1, b |-> TRUE]))), {((<<5, 6>>)[b15486] * (7 + 2147483647)) : b15486 \in ((3 - -1) .. ((1 :> 2))[2])}}))
 ====
 
 (*--- recorded

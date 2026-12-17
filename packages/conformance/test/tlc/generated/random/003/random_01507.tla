@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01507 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[b2401 \in ({b2402 \in 2..1 : b2402} \cup DOMAIN (1 :> 2)) |-> ([b2403 \in 2..1 |-> -1])[(1 - b2401)]] EXCEPT ![(Head(SubSeq(<<5, 6>>, 0, 2147483647)) \div Head(Append(<<1, 2>>, 2)))] = Len(SelectSeq(SubSeq(<<>>, 2147483647, -1), LAMBDA e : e > 0))])
+Test == PrintT([[b2401 \in ({b2402 \in 2..1 : b2402} \cup (DOMAIN (1 :> 2))) |-> ([b2403 \in 2..1 |-> -1])[(1 - b2401)]] EXCEPT ![(Head(SubSeq(<<5, 6>>, 0, 2147483647)) \div Head(Append(<<1, 2>>, 2)))] = Len(SelectSeq(SubSeq(<<>>, 2147483647, -1), LAMBDA e : e > 0))])
 ====
 
 (*--- recorded

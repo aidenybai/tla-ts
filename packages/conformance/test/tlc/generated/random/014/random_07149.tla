@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07149 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b10984 \in ((CHOOSE f \in [{1, 2} \ {1} -> 1..2] : TRUE) \ DOMAIN (7 :> 3)) : ([b10985 \in (2147483647 .. -1) |-> IF TRUE THEN b10984 ELSE 2] = Cardinality(DOMAIN FALSE))))
+Test == PrintT((CHOOSE b10984 \in ((CHOOSE f \in [{1, 2} \ {1} -> 1..2] : TRUE) \ (DOMAIN (7 :> 3))) : ([b10985 \in (2147483647 .. -1) |-> IF TRUE THEN b10984 ELSE 2] = Cardinality((DOMAIN FALSE)))))
 ====
 
 (*--- recorded

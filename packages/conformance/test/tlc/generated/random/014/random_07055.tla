@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07055 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b10830 \in {b10831 \in {(CHOOSE b10833 \in {2, 1, 3} : FALSE) : b10832 \in UNION {1..3, [a |-> 1, b |-> TRUE]}} : (Head(<<>>) = (b10831 + b10831))} : (((CHOOSE b10834 \in 2..1 : TRUE) - DOMAIN [x \in Nat |-> x + 1]) = Head((<<3, 1, 2>> \o <<3, 1, 2>>)))))
+Test == PrintT((\E b10830 \in {b10831 \in {(CHOOSE b10833 \in {2, 1, 3} : FALSE) : b10832 \in (UNION {1..3, [a |-> 1, b |-> TRUE]})} : (Head(<<>>) = (b10831 + b10831))} : (((CHOOSE b10834 \in 2..1 : TRUE) - (DOMAIN [x \in Nat |-> x + 1])) = Head((<<3, 1, 2>> \o <<3, 1, 2>>)))))
 ====
 
 (*--- recorded

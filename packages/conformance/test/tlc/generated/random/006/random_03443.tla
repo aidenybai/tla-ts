@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03443 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b5457 \in ({b5458 : b5458 \in <<1>>} \cup DOMAIN (1 :> 2)) : ({b5459 \in Nat : [a |-> 1]} = ({} \cap {1, 2}))) < Len([(<<3, 1, 2>> \o <<3, 1, 2>>) EXCEPT ![1] = (<<5, 6>>)[1]])))
+Test == PrintT(((CHOOSE b5457 \in ({b5458 : b5458 \in <<1>>} \cup (DOMAIN (1 :> 2))) : ({b5459 \in Nat : [a |-> 1]} = ({} \cap {1, 2}))) < Len([(<<3, 1, 2>> \o <<3, 1, 2>>) EXCEPT ![1] = (<<5, 6>>)[1]])))
 ====
 
 (*--- recorded

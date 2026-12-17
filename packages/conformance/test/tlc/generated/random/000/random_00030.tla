@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00030 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((LET b48 == CASE ({} = SUBSET {1}) -> Cardinality({}) [] OTHER -> (-0) IN Head(SelectSeq(<<>>, LAMBDA e : e > 0)) :> (CASE ({} \subseteq 2..1) -> ([a |-> 1, b |-> TRUE]).a [] OTHER -> Head(<<>>) * (-Cardinality({1})))))
+Test == PrintT((LET b48 == CASE ({} = (SUBSET {1})) -> Cardinality({}) [] OTHER -> (-0) IN Head(SelectSeq(<<>>, LAMBDA e : e > 0)) :> (CASE ({} \subseteq 2..1) -> ([a |-> 1, b |-> TRUE]).a [] OTHER -> Head(<<>>) * (-Cardinality({1})))))
 ====
 
 (*--- recorded

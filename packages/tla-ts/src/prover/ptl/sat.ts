@@ -77,7 +77,7 @@ export const createSolver = (variableCount: number, isExpired: () => boolean) =>
       if (--pendingCount === 0) break;
     }
     learned[0] = -resolved;
-    learned.forEach((literal) => (seen[Math.abs(literal)] = 0));
+    for (let index = 0; index < learned.length; index++) seen[Math.abs(learned[index])] = 0;
     bump *= 1.05;
     return learned;
   };

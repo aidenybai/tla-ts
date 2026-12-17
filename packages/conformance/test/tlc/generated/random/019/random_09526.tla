@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09526 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE b14795 \in {2147483647 : b14796 \in {1}} : (FALSE /\ TRUE)) * [Tail(<<>>) EXCEPT ![1] = (CHOOSE b14797 \in {} : TRUE)]) :> ((CHOOSE b14798 \in (SUBSET {1} \cap {1, 2}) : (TRUE => FALSE)) % IF (\A b14799 \in Nat : TRUE) THEN IF FALSE THEN 1 ELSE 2147483647 ELSE CASE TRUE -> 2 [] OTHER -> 7)))
+Test == PrintT((((CHOOSE b14795 \in {2147483647 : b14796 \in {1}} : (FALSE /\ TRUE)) * [Tail(<<>>) EXCEPT ![1] = (CHOOSE b14797 \in {} : TRUE)]) :> ((CHOOSE b14798 \in ((SUBSET {1}) \cap {1, 2}) : (TRUE => FALSE)) % IF (\A b14799 \in Nat : TRUE) THEN IF FALSE THEN 1 ELSE 2147483647 ELSE CASE TRUE -> 2 [] OTHER -> 7)))
 ====
 
 (*--- recorded

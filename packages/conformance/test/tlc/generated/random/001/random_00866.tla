@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00866 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({(({2, 1, 3} \div b1400) \div ([x \in Nat |-> x + 1])[1]) : b1400 \in {(<<1, 2>> \o [x \in Nat |-> x + 1]), (2 - 3)}} \cup {b1401 \in {CASE FALSE -> 1 [] OTHER -> 0 : b1402 \in (1..3 \cup Nat)} : [b1403 \in ({1, 2} \cap SUBSET {1}) |-> Len(<<3, 1, 2>>)]}))
+Test == PrintT(({(({2, 1, 3} \div b1400) \div ([x \in Nat |-> x + 1])[1]) : b1400 \in {(<<1, 2>> \o [x \in Nat |-> x + 1]), (2 - 3)}} \cup {b1401 \in {CASE FALSE -> 1 [] OTHER -> 0 : b1402 \in (1..3 \cup Nat)} : [b1403 \in ({1, 2} \cap (SUBSET {1})) |-> Len(<<3, 1, 2>>)]}))
 ====
 
 (*--- recorded

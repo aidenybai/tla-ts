@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09697 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality({IF {x \in 1..3 : x > 1} THEN 1 ELSE 2147483647, ([a |-> 1]).a}) .. ([b15044 \in [[x \in Nat |-> x + 1] EXCEPT ![0] = 0] |-> (CHOOSE b15045 \in {x \in 1..3 : x > 1} : FALSE)])[(Cardinality(Nat) % Cardinality(SUBSET {1}))]))
+Test == PrintT((Cardinality({IF {x \in 1..3 : x > 1} THEN 1 ELSE 2147483647, ([a |-> 1]).a}) .. ([b15044 \in [[x \in Nat |-> x + 1] EXCEPT ![0] = 0] |-> (CHOOSE b15045 \in {x \in 1..3 : x > 1} : FALSE)])[(Cardinality(Nat) % Cardinality((SUBSET {1})))]))
 ====
 
 (*--- recorded

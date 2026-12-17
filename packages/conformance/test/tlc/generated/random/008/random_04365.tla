@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04365 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([a |-> (<<3, 1, 2>> % 2147483647), b |-> (2 \in 1..3)] = [a |-> IF TRUE THEN 1 ELSE 2147483647, b |-> (FALSE /\ FALSE)]) \/ [a |-> Cardinality(UNION {{1}, {1, 2}}), b |-> (~([a |-> 1] \subseteq Nat))]))
+Test == PrintT((([a |-> (<<3, 1, 2>> % 2147483647), b |-> (2 \in 1..3)] = [a |-> IF TRUE THEN 1 ELSE 2147483647, b |-> (FALSE /\ FALSE)]) \/ [a |-> Cardinality((UNION {{1}, {1, 2}})), b |-> (~([a |-> 1] \subseteq Nat))]))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02780 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Tail(SelectSeq((<<1, 2>> \o <<1>>), LAMBDA e : e > 0)) = (([b4391 \in SUBSET {1} |-> 2] @@ [(1 :> 2) EXCEPT ![1] = 2]) @@ (CHOOSE f \in [{} -> {2, 1, 3}] : TRUE))))
+Test == PrintT((Tail(SelectSeq((<<1, 2>> \o <<1>>), LAMBDA e : e > 0)) = (([b4391 \in (SUBSET {1}) |-> 2] @@ [(1 :> 2) EXCEPT ![1] = 2]) @@ (CHOOSE f \in [{} -> {2, 1, 3}] : TRUE))))
 ====
 
 (*--- recorded

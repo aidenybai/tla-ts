@@ -1,5 +1,6 @@
-import { TlaJavaException, TlaUnsupportedError } from "../errors";
+import { TlaInvariantError, TlaJavaException, TlaUnsupportedError } from "../errors";
 import { setExitCode } from "../exit-codes";
+import { getHashMapBucket, getHashMapCapacity } from "../java-hash";
 import { trimJava } from "../java-string";
 import type { TlcVersion } from "../tlc/version";
 import type { SanySpecification } from "./generator";
@@ -312,11 +313,6 @@ const getDefinitionFrames = (kind: ContextNode["kind"], location: string): JavaF
   ];
 };
 
-const getHashMapCapacity = (size: number, capacity = 16): number =>
-  size > capacity * 0.75 ? getHashMapCapacity(size, capacity * 2) : capacity;
-
-const getHashMapBucket = (key: number, capacity: number) => (key ^ (key >>> 16)) & (capacity - 1);
-
 const splitLines = (text: string) => {
   const lines = text.split(/\r?\n/);
   while (lines.at(-1) === "") lines.pop();
@@ -511,7 +507,7 @@ const exportSpecification = (
         const module = node.module;
         if (body === undefined && isTlc174) throw getNullPointerException(JAVA_CALLS.body);
         if (body === undefined || module === undefined) {
-          throw new Error(`The definition of ${node.name} has no body`);
+          throw new TlaInvariantError(`The definition of ${node.name} has no body`);
         }
         return withLevel(
           createElement("UserDefinedOpKind", [
@@ -764,7 +760,7 @@ const exportSpecification = (
         const object = node.except.operands[0];
         const components = node.component.operands[0];
         if (object === undefined || components === undefined) {
-          throw new Error("An @ refers to an incomplete EXCEPT");
+          throw new TlaInvariantError("An @ refers to an incomplete EXCEPT");
         }
         return withLevel(
           createElement("AtNode", [
@@ -891,8 +887,8 @@ const exportSpecification = (
   const capacity = getHashMapCapacity(entries.size);
   const context = createElement(
     "context",
-    [...entries.entries()]
-      .toSorted(
+    [...entries]
+      .sort(
         (left, right) => getHashMapBucket(left[0], capacity) - getHashMapBucket(right[0], capacity),
       )
       .map((pair) => createElement("entry", [createText("UID", pair[0]), pair[1]])),

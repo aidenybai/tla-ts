@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02652 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([b4187 \in ({b4188 : b4188 \in {}} \ {b4189 \in {2, 1, 3} : FALSE}) |-> (CHOOSE b4190 \in UNION {2..1, Nat} : (1 = 2))] @@ [b4191 \in {(0 % 1), (-(1 :> 2))} |-> ((-7) - ((1 :> 2) \div 2147483647))]))
+Test == PrintT(([b4187 \in ({b4188 : b4188 \in {}} \ {b4189 \in {2, 1, 3} : FALSE}) |-> (CHOOSE b4190 \in (UNION {2..1, Nat}) : (1 = 2))] @@ [b4191 \in {(0 % 1), (-(1 :> 2))} |-> ((-7) - ((1 :> 2) \div 2147483647))]))
 ====
 
 (*--- recorded

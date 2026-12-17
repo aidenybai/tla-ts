@@ -82,7 +82,7 @@ export class ElimBoundsRw extends RewriterTpl {
       manager.incRef(manager.falseExpr);
       return manager.falseExpr;
     }
-    return manager.withTemporaries(() =>
+    return manager.withTemporary(() =>
       elimUnusedVars(manager, manager.mkQuantifier({ ...data, body: manager.mkOr(kept) })),
     );
   }

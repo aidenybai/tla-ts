@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07509 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b11566 \in ((({2, 1, 3} \subseteq {2, 1, 3}) .. (2147483647 - (1 :> 2))) \cap DOMAIN (CHOOSE f \in [{1, 2} -> 1..2] : TRUE)) : ([[a |-> 7, b |-> TRUE] EXCEPT !.a = (b11566 \div 2)] = [a |-> ([a |-> 1, b |-> TRUE]).a, b |-> (b11566 < b11566)])))
+Test == PrintT((CHOOSE b11566 \in ((({2, 1, 3} \subseteq {2, 1, 3}) .. (2147483647 - (1 :> 2))) \cap (DOMAIN (CHOOSE f \in [{1, 2} -> 1..2] : TRUE))) : ([[a |-> 7, b |-> TRUE] EXCEPT !.a = (b11566 \div 2)] = [a |-> ([a |-> 1, b |-> TRUE]).a, b |-> (b11566 < b11566)])))
 ====
 
 (*--- recorded

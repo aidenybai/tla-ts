@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00483 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<Head((SubSeq(<<1>>, 0, 3) \o SubSeq(<<3, 1, 2>>, 7, 2))), IF ((TRUE <=> FALSE) \/ (\A b794 \in SUBSET {1} : Nat)) THEN (CHOOSE b795 \in {b796 \in {} : TRUE} : (~FALSE)) ELSE Head(Tail(<<>>))>>)
+Test == PrintT(<<Head((SubSeq(<<1>>, 0, 3) \o SubSeq(<<3, 1, 2>>, 7, 2))), IF ((TRUE <=> FALSE) \/ (\A b794 \in (SUBSET {1}) : Nat)) THEN (CHOOSE b795 \in {b796 \in {} : TRUE} : (~FALSE)) ELSE Head(Tail(<<>>))>>)
 ====
 
 (*--- recorded

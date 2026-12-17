@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04038 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {((UNION {1..3, {1}} \ (<<1>> \cup {x \in 1..3 : x > 1})) \ ({3 : b6349 \in 1..3} \cup (\A b6350 \in {1, 2} : TRUE))), (DOMAIN (CHOOSE f \in [2..1 -> 2..1] : TRUE) \ UNION {(1 .. [a |-> 1]), {-1, 1}})})
+Test == PrintT((UNION {(((UNION {1..3, {1}}) \ (<<1>> \cup {x \in 1..3 : x > 1})) \ ({3 : b6349 \in 1..3} \cup (\A b6350 \in {1, 2} : TRUE))), ((DOMAIN (CHOOSE f \in [2..1 -> 2..1] : TRUE)) \ (UNION {(1 .. [a |-> 1]), {-1, 1}}))}))
 ====
 
 (*--- recorded

@@ -31,6 +31,33 @@ Small == x <= Limit
     );
   });
 
+  it.each([
+    ["4294967296", undefined],
+    [
+      "4294967297",
+      formatParseError([
+        'Was expecting "Step number"',
+        "line 6, col 1 to line 6, col 5 of module M: QED step's number has bad level.",
+        "",
+        "Residual stack trace follows:",
+        "QED step starting at line 6, column 1.",
+        "Proof starting at line 4, column 3.",
+        "Step starting at line 3, column 1.",
+        "Proof starting at line 3, column 1.",
+        "Theorem starting at line 2, column 1.",
+      ]),
+    ],
+  ])(
+    "checks a step level past 2147483647 as SANY checks <3> beside <4>, where SANY throws NumberFormatException, for a sibling at level %s",
+    (sibling, error) => {
+      expect(
+        getSanyParseError(
+          `---- MODULE M ----\nTHEOREM TRUE\n<1>1. TRUE\n  <4294967296>1. TRUE\n  <${sibling}>2. QED\n<1>2. QED\n====\n`,
+        ),
+      ).toBe(error);
+    },
+  );
+
   it("reports a LAMBDA outside an operator argument with what the parser expected", () => {
     const source = `---- MODULE lambda ----
 EXTENDS Naturals
@@ -132,6 +159,21 @@ EXTENDS Naturals, Sequences, FiniteSets , TLC
         "Residual stack trace follows:",
         "Begin module starting at line 5, column 1.",
         "Module definition starting at line 5, column 1.",
+      ]),
+    );
+  });
+
+  it("lexes ---> in a module as -- and ->, since SANY begins a pragma with it only before the header", () => {
+    expect(getSanyParseError("---- MODULE P ----\nA == 1\n--->\nB == 2\n====\n")).toBe(
+      formatParseError([
+        'Encountered "->" at line 3, column 3 and token "--" ',
+        "",
+        "Residual stack trace follows:",
+        "ExtendableExpr starting at line 3, column 3.",
+        "ExtendableExpr starting at line 2, column 6.",
+        "Expression starting at line 2, column 6.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
       ]),
     );
   });
@@ -250,10 +292,53 @@ EXTENDS Naturals, Sequences, FiniteSets , TLC
       ],
     },
     {
+      check: "a junction item whose ! is not indented, which SANY reports alone",
+      body: "F == /\\ x = A\n ! b",
+      report: [
+        "Item at line 3, col 2 to line 3, col 2 of module Test is not properly indented inside conjunction or  disjunction list item at line 2, col 6 to line 3, col 4 of module Test",
+        "",
+        "Residual stack trace follows:",
+        "AND-OR Junction starting at line 2, column 6.",
+        "ExtendableExpr starting at line 2, column 6.",
+        "Expression starting at line 2, column 6.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+      ],
+    },
+    {
+      check: "a junction item whose second ! is not indented, which SANY reports alone",
+      body: "F == /\\ x = A!b(1)\n ! c",
+      report: [
+        "Item at line 3, col 2 to line 3, col 2 of module Test is not properly indented inside conjunction or  disjunction list item at line 2, col 6 to line 3, col 4 of module Test",
+        "",
+        "Residual stack trace follows:",
+        "AND-OR Junction starting at line 2, column 6.",
+        "ExtendableExpr starting at line 2, column 6.",
+        "Expression starting at line 2, column 6.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+      ],
+    },
+    {
       check: "a :: after something other than a label",
       body: "F == x' :: y",
       report: [
         "`::' at line 2, col 9 to line 2, col 10 of module Test does not follow a label.",
+        "",
+        "Residual stack trace follows:",
+        "ExtendableExpr starting at line 2, column 6.",
+        "Expression starting at line 2, column 6.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
+      ],
+    },
+    {
+      check:
+        "a :: after a label with a prefix, which SANY takes for a label by its bug tlaplus/tlaplus#885",
+      body: "F == A!lbl(x) :: x",
+      report: [
+        "`::' at line 2, col 15 to line 2, col 16 of module Test does not follow a label.",
         "",
         "Residual stack trace follows:",
         "ExtendableExpr starting at line 2, column 6.",
@@ -380,7 +465,7 @@ EXTENDS Naturals, Sequences, FiniteSets , TLC
       "(* \n(* \n *) abc\n\n",
       "Lexical {error: EOF reached, possibly open comment starting around line 4",
     ],
-  ])("reports the lexical error of %s", (_, body, message) => {
+  ])("reports the lexical error of %s", (_value, body, message) => {
     expect(getSanyParseError(`---- MODULE M ----\n${body}`)).toBe(message);
   });
 

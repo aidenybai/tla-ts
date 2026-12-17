@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01446 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([b2315 \in {b2316 \in {2, 3} : ([a |-> 1, b |-> TRUE] = [a |-> 1])} |-> (IF TRUE THEN b2315 ELSE 0 \div (3 * {}))])[Cardinality(((Nat \cup SUBSET {1}) \ UNION {{}, {2, 1, 3}}))])
+Test == PrintT(([b2315 \in {b2316 \in {2, 3} : ([a |-> 1, b |-> TRUE] = [a |-> 1])} |-> (IF TRUE THEN b2315 ELSE 0 \div (3 * {}))])[Cardinality(((Nat \cup (SUBSET {1})) \ (UNION {{}, {2, 1, 3}})))])
 ====
 
 (*--- recorded

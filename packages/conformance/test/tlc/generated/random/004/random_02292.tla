@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02292 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b3618 \in {CASE (2147483647 < 3) -> (2 \div -1) [] OTHER -> (-1 % 2), Head((SUBSET {1} \ {1}))} : (\E b3619 \in (({1, 2} \cup {1, 2}) \cup (-1 \in <<3, 1, 2>>)) : ((FALSE <=> FALSE) <=> (TRUE => FALSE)))))
+Test == PrintT((\A b3618 \in {CASE (2147483647 < 3) -> (2 \div -1) [] OTHER -> (-1 % 2), Head(((SUBSET {1}) \ {1}))} : (\E b3619 \in (({1, 2} \cup {1, 2}) \cup (-1 \in <<3, 1, 2>>)) : ((FALSE <=> FALSE) <=> (TRUE => FALSE)))))
 ====
 
 (*--- recorded

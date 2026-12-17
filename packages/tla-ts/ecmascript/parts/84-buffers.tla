@@ -1,9 +1,9 @@
 \* ArrayBuffer (§25.1) and SharedArrayBuffer (§25.2) objects, and the byte encoding of numbers. A
 \* buffer has class "arrayBuffer" and slots:
-\*   data      its Data Block (see BlockOf), empty when detached
+\*   data      its Data Block (see ZeroBlock), empty when detached
 \*   detached  whether its [[ArrayBufferData]] is null
 \*   immutable whether it has [[ArrayBufferIsImmutable]] (proposal-immutable-arraybuffer)
-\*   max       its [[ArrayBufferMaxByteLength]], or Empty when it is fixed-length
+\*   max       its [[ArrayBufferMaxByteLength]] as a Number, or Empty when it is fixed-length
 \*   shared    whether it is a SharedArrayBuffer
 \* Its byte length is the length of its block. No host gives a buffer a detach key, so
 \* [[ArrayBufferDetachKey]] is always empty and isn't kept. With a single agent no other buffer can
@@ -13,10 +13,13 @@
 \* The agent's [[LittleEndian]].
 LittleEndian == TRUE
 
-\* The largest Data Block this implementation creates. CreateByteDataBlock throws a RangeError
-\* for a larger one.
+\* The largest Data Block that tla-ts builds.
 MaxByteLength == 67108864
 FitsDataBlock(n) == ~NumLess(NumFromInt(MaxByteLength), n)
+BlockLimitText == "tla-ts can't build an ArrayBuffer of more than 67108864 bytes"
+
+\* Node reserves memory for a buffer up to a limit that depends on the machine. tla-ts throws a RangeError from 7 PiB, as test262 expects.
+IsReservable(n) == NumLess(n, MkNum("fin", FALSE, 0, <<7>>, 50))
 
 IntegerMin(x, y) == IF x < y THEN x ELSE y
 
@@ -74,6 +77,10 @@ BigNatBytes(bits, n) == [i \in 1..n |-> BNToInt(BNLowBits(BNShiftRight(bits, 8 *
 BytesBigNat(bytes) ==
   IF bytes = <<>> THEN <<>> ELSE BNAdd(BNFromInt(Head(bytes)), BNShiftLeft(BytesBigNat(Tail(bytes)), 8))
 
+\* The little-endian bytes of the Number x in format f, and the Number that such bytes encode.
+FloatBytes(x, f) == BigNatBytes(FloatBits(x, f), (f.precision + f.exponentBits) \div 8)
+FloatFromBytes(bytes, f) == FloatFromBits(BytesBigNat(bytes), f)
+
 \* A BigInt modulo 2^64, as the BigNat of its two's complement bits, and the BigInt that 64
 \* two's complement bits encode.
 BigInt64Bits(b) ==
@@ -85,7 +92,7 @@ BigIntFromBits64(bits) ==
 NumericToRawBytes(type, v, isLittleEndian) ==
   LET bytes ==
         CASE type \in {"float16", "float32", "float64"} ->
-               BigNatBytes(FloatBits(v.value, FloatFormat(type)), ElementSize(type))
+               FloatBytes(v.value, FloatFormat(type))
           [] type = "uint8clamped" -> <<NumToUint8Clamp(v.value)>>
           [] type \in {"int8", "uint8"} -> <<NumToUint8(v.value)>>
           [] type \in {"int16", "uint16"} -> LET low == NumToUint16(v.value) IN <<low % 256, low \div 256>>
@@ -99,7 +106,7 @@ NumericToRawBytes(type, v, isLittleEndian) ==
 RawBytesToNumeric(type, raw, isLittleEndian) ==
   LET bytes == IF isLittleEndian THEN raw ELSE Reverse(raw)
       halves == IF Len(bytes) = 4 THEN <<bytes[3] + 256 * bytes[4], bytes[1] + 256 * bytes[2]>> ELSE <<>>
-  IN CASE type \in {"float16", "float32", "float64"} -> Num(FloatFromBits(BytesBigNat(bytes), FloatFormat(type)))
+  IN CASE type \in {"float16", "float32", "float64"} -> Num(FloatFromBytes(bytes, FloatFormat(type)))
        [] type \in {"uint8", "uint8clamped"} -> IntV(bytes[1])
        [] type = "int8" -> IntV(IF bytes[1] >= 128 THEN bytes[1] - 256 ELSE bytes[1])
        [] type = "uint16" -> IntV(bytes[1] + 256 * bytes[2])
@@ -119,35 +126,60 @@ IsImmutableBuffer(s, b) == O(s, b).slots.immutable
 \* A Data Block of byte values, in pages of BlockPageSize bytes, so that storing a few bytes copies
 \* their page and the list of pages rather than the whole block.
 BlockPageSize == 256
-BlockOf(bytes) ==
-  [size |-> Len(bytes),
-   pages |-> [k \in 1..((Len(bytes) + BlockPageSize - 1) \div BlockPageSize) |->
-                SubSeq(bytes, (k - 1) * BlockPageSize + 1, IntegerMin(k * BlockPageSize, Len(bytes)))]]
-BlockByte(block, byteIndex) == block.pages[byteIndex \div BlockPageSize + 1][(byteIndex % BlockPageSize) + 1]
+ZeroBlock(size) ==
+  LET count == size \div BlockPageSize
+      rest == size % BlockPageSize
+      pages == IF count = 0 THEN <<>> ELSE Repeat(Repeat(0, BlockPageSize), count)
+  IN [size |-> size, pages |-> IF rest = 0 THEN pages ELSE Append(pages, Repeat(0, rest))]
 \* The count bytes of a block from byteIndex.
-BlockBytes(block, byteIndex, count) == [i \in 1..count |-> BlockByte(block, byteIndex + i - 1)]
-\* A block with bytes stored from byteIndex, which replaces each page the bytes reach once: through
-\* EXCEPT on its one page when they reach one, so that the list of pages is copied once a store.
+BlockBytes(block, byteIndex, count) ==
+  IF count <= 0 THEN <<>>
+  ELSE LET first == byteIndex \div BlockPageSize + 1
+           last == (byteIndex + count - 1) \div BlockPageSize + 1
+           start == byteIndex % BlockPageSize
+       IN IF first = last THEN SubSeq(block.pages[first], start + 1, start + count)
+          ELSE SubSeq(block.pages[first], start + 1, BlockPageSize)
+               \o FoldLeftSeq(SubSeq(block.pages, first + 1, last - 1))
+               \o SubSeq(block.pages[last], 1, byteIndex + count - (last - 1) * BlockPageSize)
+\* Write a snapshot of the source range. Read(offset, n) supplies the n bytes starting at offset.
+BlockWrite(block, byteIndex, count, Read(_, _)) ==
+  IF count <= 0 THEN block
+  ELSE LET first == byteIndex \div BlockPageSize + 1
+           last == (byteIndex + count - 1) \div BlockPageSize + 1
+           page(p) ==
+             LET start == (p - 1) * BlockPageSize
+                 low == IntegerMax(start, byteIndex)
+                 high == IntegerMin(start + BlockPageSize, byteIndex + count)
+                 bytes == Read(low - byteIndex, high - low)
+             IN IF high - low = BlockPageSize THEN bytes
+                ELSE SubSeq(block.pages[p], 1, low - start) \o bytes
+                     \o SubSeq(block.pages[p], high - start + 1, Len(block.pages[p]))
+       IN IF first = last THEN [block EXCEPT !.pages[first] = page(first)]
+          ELSE LET pages == [k \in 1..(last - first + 1) |-> page(first + k - 1)]
+               IN [block EXCEPT !.pages = SubSeq(@, 1, first - 1) \o pages \o SubSeq(@, last + 1, Len(@))]
 BlockStore(block, byteIndex, bytes) ==
-  LET first == byteIndex \div BlockPageSize + 1
-      last == (byteIndex + Len(bytes) - 1) \div BlockPageSize + 1
-  IN IF bytes = <<>> THEN block
-     ELSE IF first = last THEN [block EXCEPT !.pages[first] = PageStore(@, byteIndex - (first - 1) * BlockPageSize, bytes)]
-     ELSE [block EXCEPT !.pages = [p \in DOMAIN block.pages |->
-             IF p < first \/ p > last THEN block.pages[p]
-             ELSE PageStore(block.pages[p], byteIndex - (p - 1) * BlockPageSize, bytes)]]
-\* A page with bytes stored from its offset start, which is negative where they start before it.
-PageStore(page, start, bytes) ==
-  LET from == IntegerMax(start, 0)
-      to == IntegerMin(start + Len(bytes), Len(page))
-  IN SubSeq(page, 1, from) \o SubSeq(bytes, from - start + 1, to - start) \o SubSeq(page, to + 1, Len(page))
+  BlockWrite(block, byteIndex, Len(bytes), LAMBDA offset, n : SubSeq(bytes, offset + 1, offset + n))
+BlockCopy(target, toIndex, source, fromIndex, count) ==
+  IF count <= 0 THEN target
+  ELSE IF count = target.size /\ count = source.size THEN source
+  ELSE IF toIndex % BlockPageSize = 0 /\ fromIndex % BlockPageSize = 0 /\ count % BlockPageSize = 0
+  THEN LET before == toIndex \div BlockPageSize
+           skip == fromIndex \div BlockPageSize
+           pages == count \div BlockPageSize
+       IN [target EXCEPT !.pages = SubSeq(@, 1, before) \o SubSeq(source.pages, skip + 1, skip + pages)
+                                   \o SubSeq(@, before + pages + 1, Len(@))]
+  ELSE BlockWrite(target, toIndex, count, LAMBDA offset, n : BlockBytes(source, fromIndex + offset, n))
 
-ArrayBufferByteLength(s, b) == O(s, b).slots.data.size
-SetBufferData(s, b, bytes) == SetO(s, b, [O(s, b) EXCEPT !.slots.data = BlockOf(bytes)])
-\* The count bytes of b's block from byteIndex.
-BufferBytes(s, b, byteIndex, count) == BlockBytes(O(s, b).slots.data, byteIndex, count)
-\* Stores bytes into b's block from byteIndex.
-SetBufferBytes(s, b, byteIndex, bytes) == SetO(s, b, [O(s, b) EXCEPT !.slots.data = BlockStore(@, byteIndex, bytes)])
+BufferBlock(s, b) == O(s, b).slots.data
+SetBufferBlock(s, b, block) == SetO(s, b, [O(s, b) EXCEPT !.slots.data = block])
+ArrayBufferByteLength(s, b) == BufferBlock(s, b).size
+CopyBufferBytes(s, to, toIndex, from, fromIndex, count) ==
+  SetBufferBlock(s, to, BlockCopy(BufferBlock(s, to), toIndex, BufferBlock(s, from), fromIndex, count))
+ResizeBuffer(s, b, size) ==
+  LET block == BufferBlock(s, b)
+  IN SetBufferBlock(s, b, BlockCopy(ZeroBlock(size), 0, block, 0, IntegerMin(block.size, size)))
+BufferBytes(s, b, byteIndex, count) == BlockBytes(BufferBlock(s, b), byteIndex, count)
+SetBufferBytes(s, b, byteIndex, bytes) == SetBufferBlock(s, b, BlockStore(BufferBlock(s, b), byteIndex, bytes))
 
 \* GetValueFromBuffer (§25.1.3.16) and SetValueInBuffer (§25.1.3.18). One agent sees every write
 \* to a shared block at once, so a shared block reads and writes as any other.
@@ -162,11 +194,12 @@ AllocateBuffer(s, ctor, byteLength, maxByteLength, shared) ==
   IF maxByteLength # Empty /\ NumLess(maxByteLength, byteLength) THEN ThrowError(s, "RangeError")
   ELSE LET p == GetPrototypeFromConstructor(s, ctor, IF shared THEN "SharedArrayBufferPrototype" ELSE "ArrayBufferPrototype") IN
   IF IsAbrupt(p) THEN p
-  ELSE IF ~FitsDataBlock(byteLength) \/ (maxByteLength # Empty /\ ~FitsDataBlock(maxByteLength))
+  ELSE IF ~IsReservable(byteLength) \/ (maxByteLength # Empty /\ ~IsReservable(maxByteLength))
   THEN ThrowError(p.s, "RangeError")
+  ELSE IF ~FitsDataBlock(byteLength) THEN Assert(FALSE, BlockLimitText)
   ELSE LET a == Alloc(p.s, MakeObject(Val(p), "arrayBuffer",
-                        [data |-> BlockOf(Repeat(0, NumToSmallInt(byteLength))), detached |-> FALSE, immutable |-> FALSE, shared |-> shared,
-                         max |-> IF maxByteLength = Empty THEN Empty ELSE NumToSmallInt(maxByteLength)]))
+                        [data |-> ZeroBlock(NumToSmallInt(byteLength)), detached |-> FALSE, immutable |-> FALSE, shared |-> shared,
+                         max |-> maxByteLength]))
        IN Ok(a.s, a.v)
 
 \* AllocateImmutableArrayBuffer, for a Number byteLength and the bytes to copy into its start.
@@ -179,10 +212,10 @@ AllocateImmutableArrayBuffer(s, byteLength, bytes) ==
 CloneArrayBuffer(s, b, byteOffset, length) ==
   LET a == AllocateBuffer(s, Intrinsic(s, "ArrayBuffer"), NumFromInt(length), Empty, FALSE) IN
   IF IsAbrupt(a) THEN a
-  ELSE Ok(SetBufferData(a.s, Val(a), BufferBytes(a.s, b, byteOffset, length)), Val(a))
+  ELSE Ok(CopyBufferBytes(a.s, Val(a), 0, b, byteOffset, length), Val(a))
 
 \* DetachArrayBuffer (§25.1.3.5) without a key.
-DetachArrayBuffer(s, b) == SetO(s, b, [O(s, b) EXCEPT !.slots.data = BlockOf(<<>>), !.slots.detached = TRUE])
+DetachArrayBuffer(s, b) == SetO(s, b, [O(s, b) EXCEPT !.slots.data = ZeroBlock(0), !.slots.detached = TRUE])
 
 \* GetArrayBufferMaxByteLengthOption (§25.1.3.7): a Number or Empty.
 GetArrayBufferMaxByteLengthOption(s, options) ==
@@ -206,12 +239,11 @@ ArrayBufferCopyAndDetach(s, b, newLength, preserveResizability) ==
   IF IsAbrupt(n) THEN n
   ELSE IF IsDetachedBuffer(n.s, b) \/ IsImmutableBuffer(n.s, b) THEN ThrowTypeError(n.s)
   ELSE LET max == IF preserveResizability = "preserve-resizability" /\ ~IsFixedLengthArrayBuffer(n.s, b)
-                  THEN NumFromInt(O(n.s, b).slots.max) ELSE Empty
+                  THEN O(n.s, b).slots.max ELSE Empty
            new == AllocateBuffer(n.s, Intrinsic(n.s, "ArrayBuffer"), Val(n).value, max, FALSE)
        IN IF IsAbrupt(new) THEN new
-          ELSE LET copied == BufferBytes(new.s, b, 0, IntegerMin(ArrayBufferByteLength(new.s, Val(new)),
-                                                                  ArrayBufferByteLength(new.s, b)))
-                   filled == SetBufferBytes(new.s, Val(new), 0, copied)
+          ELSE LET count == IntegerMin(ArrayBufferByteLength(new.s, Val(new)), ArrayBufferByteLength(new.s, b))
+                   filled == CopyBufferBytes(new.s, Val(new), 0, b, 0, count)
                IN Ok(DetachArrayBuffer(IF preserveResizability = "immutable"
                                        THEN SetO(filled, Val(new), [O(filled, Val(new)) EXCEPT !.slots.immutable = TRUE])
                                        ELSE filled, b),
@@ -238,7 +270,7 @@ BufferSlice(s, b, start, end, shared) ==
                      THEN ThrowTypeError(t)
                      ELSE LET count == IntegerMin(newLength, ArrayBufferByteLength(t, b) - Val(first))
                           IN Ok(IF count > 0
-                                THEN SetBufferBytes(t, nb, 0, BufferBytes(t, b, Val(first), count))
+                                THEN CopyBufferBytes(t, nb, 0, b, Val(first), count)
                                 ELSE t, nb)
 
 ArrayBufferIntrinsics ==
@@ -277,20 +309,17 @@ ArrayBufferBuiltin(s, f, m, this, args, nt) ==
     [] m = "detached" -> Ok(s, Bool(IsDetachedBuffer(s, this)))
     [] m = "immutable" -> Ok(s, Bool(IsImmutableBuffer(s, this)))
     [] m = "maxByteLength" ->
-         Ok(s, IntV(IF IsDetachedBuffer(s, this) THEN 0
-                    ELSE IF IsFixedLengthArrayBuffer(s, this) THEN ArrayBufferByteLength(s, this)
-                    ELSE O(s, this).slots.max))
+         Ok(s, IF IsDetachedBuffer(s, this) THEN IntV(0)
+               ELSE IF IsFixedLengthArrayBuffer(s, this) THEN IntV(ArrayBufferByteLength(s, this))
+               ELSE Num(O(s, this).slots.max))
     [] m = "resizable" -> Ok(s, Bool(~IsFixedLengthArrayBuffer(s, this)))
     \* ArrayBuffer.prototype.resize (§25.1.6.6).
     [] m = "resize" ->
          LET n == ToIndex(s, a1) IN IF IsAbrupt(n) THEN n
          ELSE IF IsDetachedBuffer(n.s, this) THEN ThrowTypeError(n.s)
-         ELSE IF NumLess(NumFromInt(O(n.s, this).slots.max), Val(n).value) THEN ThrowError(n.s, "RangeError")
-         ELSE LET newLength == NumToSmallInt(Val(n).value)
-                  current == ArrayBufferByteLength(n.s, this)
-              IN Ok(SetBufferData(n.s, this, IF newLength <= current THEN BufferBytes(n.s, this, 0, newLength)
-                                            ELSE BufferBytes(n.s, this, 0, current) \o Repeat(0, newLength - current)),
-                    Undefined)
+         ELSE IF NumLess(O(n.s, this).slots.max, Val(n).value) THEN ThrowError(n.s, "RangeError")
+         ELSE IF ~FitsDataBlock(Val(n).value) THEN Assert(FALSE, BlockLimitText)
+         ELSE Ok(ResizeBuffer(n.s, this, NumToSmallInt(Val(n).value)), Undefined)
     [] m = "slice" -> BufferSlice(s, this, a1, Arg(args, 2), FALSE)
     \* ArrayBuffer.prototype.sliceToImmutable (proposal-immutable-arraybuffer).
     [] m = "sliceToImmutable" ->
@@ -334,13 +363,14 @@ SharedArrayBufferBuiltin(s, f, m, this, args, nt) ==
     [] m = "byteLength" -> Ok(s, IntV(ArrayBufferByteLength(s, this)))
     [] m = "growable" -> Ok(s, Bool(~IsFixedLengthArrayBuffer(s, this)))
     [] m = "maxByteLength" ->
-         Ok(s, IntV(IF IsFixedLengthArrayBuffer(s, this) THEN ArrayBufferByteLength(s, this) ELSE O(s, this).slots.max))
+         Ok(s, IF IsFixedLengthArrayBuffer(s, this) THEN IntV(ArrayBufferByteLength(s, this)) ELSE Num(O(s, this).slots.max))
     \* SharedArrayBuffer.prototype.grow (§25.2.5.3).
     [] m = "grow" ->
          LET n == ToIndex(s, Arg(args, 1)) IN IF IsAbrupt(n) THEN n ELSE
          LET current == ArrayBufferByteLength(n.s, this) IN
          IF NumSameValueZero(Val(n).value, NumFromInt(current)) THEN Ok(n.s, Undefined)
-         ELSE IF NumLess(Val(n).value, NumFromInt(current)) \/ NumLess(NumFromInt(O(n.s, this).slots.max), Val(n).value)
+         ELSE IF NumLess(Val(n).value, NumFromInt(current)) \/ NumLess(O(n.s, this).slots.max, Val(n).value)
          THEN ThrowError(n.s, "RangeError")
-         ELSE Ok(SetBufferData(n.s, this, BufferBytes(n.s, this, 0, current) \o Repeat(0, NumToSmallInt(Val(n).value) - current)), Undefined)
+         ELSE IF ~FitsDataBlock(Val(n).value) THEN Assert(FALSE, BlockLimitText)
+         ELSE Ok(ResizeBuffer(n.s, this, NumToSmallInt(Val(n).value)), Undefined)
     [] m = "slice" -> BufferSlice(s, this, Arg(args, 1), Arg(args, 2), TRUE)

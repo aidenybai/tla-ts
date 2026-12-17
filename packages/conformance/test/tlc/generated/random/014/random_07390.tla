@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07390 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[b11374 \in UNION {DOMAIN (1 :> 2), UNION {{1, 2}, 2..1}} |-> (([x \in 1..2 |-> x])[b11374] % (2147483647 * 3))] EXCEPT ![IF ((<<1, 2>> = 2) \/ (TRUE <=> TRUE)) THEN LET b11375 == (-2147483647) IN (FALSE <=> FALSE) ELSE ((<<1, 2>>)[-1] - (CHOOSE b11376 \in {1, 2} : TRUE))] = Cardinality((UNION {{}, {1}} \cap ({2, 1, 3} \cap 2..1)))])
+Test == PrintT([[b11374 \in (UNION {(DOMAIN (1 :> 2)), (UNION {{1, 2}, 2..1})}) |-> (([x \in 1..2 |-> x])[b11374] % (2147483647 * 3))] EXCEPT ![IF ((<<1, 2>> = 2) \/ (TRUE <=> TRUE)) THEN LET b11375 == (-2147483647) IN (FALSE <=> FALSE) ELSE ((<<1, 2>>)[-1] - (CHOOSE b11376 \in {1, 2} : TRUE))] = Cardinality(((UNION {{}, {1}}) \cap ({2, 1, 3} \cap 2..1)))])
 ====
 
 (*--- recorded

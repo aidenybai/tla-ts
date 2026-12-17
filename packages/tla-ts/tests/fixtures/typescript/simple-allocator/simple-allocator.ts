@@ -2,9 +2,7 @@
 // TLC's ExamplesSimpleAllocatorTest, Clients = {c1, c2, c3} and Resources = {r1, r2}, and the
 // spec's Symmetry over both, which that test leaves out as it checks liveness.
 
-/** @symmetric */
 type Client = "c1" | "c2" | "c3";
-/** @symmetric */
 type Resource = "r1" | "r2";
 
 // taken is the union of alloc's sets: the resources that available leaves out.

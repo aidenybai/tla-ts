@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01415 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([Append(SelectSeq(SelectSeq(<<>>, LAMBDA e : e > 0), LAMBDA e : e > 0), CASE (\A b2251 \in {} : TRUE) -> [b2252 \in {1} |-> b2252] [] OTHER -> (2 \div 3)) EXCEPT ![1] = ((CHOOSE b2253 \in (1 :> 2) : (\E b2254 \in {1, 2} : FALSE)) % Cardinality(DOMAIN (1 :> 2)))])
+Test == PrintT([Append(SelectSeq(SelectSeq(<<>>, LAMBDA e : e > 0), LAMBDA e : e > 0), CASE (\A b2251 \in {} : TRUE) -> [b2252 \in {1} |-> b2252] [] OTHER -> (2 \div 3)) EXCEPT ![1] = ((CHOOSE b2253 \in (1 :> 2) : (\E b2254 \in {1, 2} : FALSE)) % Cardinality((DOMAIN (1 :> 2))))])
 ====
 
 (*--- recorded

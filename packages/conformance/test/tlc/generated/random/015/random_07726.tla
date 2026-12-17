@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07726 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Head(<<(CHOOSE r \in [a : {2, 1, 3}] : TRUE), Cardinality(SUBSET {1})>>) = (((-1 \div 0) % Len(<<1>>)) % Cardinality((2..1 \cap Nat)))))
+Test == PrintT((Head(<<(CHOOSE r \in [a : {2, 1, 3}] : TRUE), Cardinality((SUBSET {1}))>>) = (((-1 \div 0) % Len(<<1>>)) % Cardinality((2..1 \cap Nat)))))
 ====
 
 (*--- recorded

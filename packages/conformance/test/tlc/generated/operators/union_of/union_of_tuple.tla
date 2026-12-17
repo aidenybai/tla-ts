@@ -22,7 +22,7 @@ correct:
 ---*)
 ---- MODULE union_of_tuple ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION <<1, 2>>)
+Test == PrintT(UNION (<<1, 2>>))
 ====
 
 (*--- recorded

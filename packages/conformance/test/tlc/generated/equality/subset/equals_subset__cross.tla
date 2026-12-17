@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE equals_subset__cross ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) = ({1, 2} \X {3}))
+Test == PrintT(((SUBSET {1, 2})) = ({1, 2} \X {3}))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| FALSE"
+  transcript: '| FALSE'
 ---*)

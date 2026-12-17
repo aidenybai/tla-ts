@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE cup_interval_empty__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((3..1) \cup (UNION {{1}, {2}}))
+Test == PrintT((3..1) \cup ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {1, 2}"
+  transcript: '| {1, 2}'
 ---*)

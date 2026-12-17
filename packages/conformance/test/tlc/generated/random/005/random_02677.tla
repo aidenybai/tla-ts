@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02677 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b4230 \in (UNION {(SUBSET {1} \ 2..1), (3 .. 1)} \cup (({1} \cup {x \in 1..3 : x > 1}) \cup ({2, 1, 3} \cap {}))) : (\E b4231 \in LET b4232 == (-b4230) IN ((1 :> 2))[b4232] : (({1, 2} \ Nat) \subseteq (b4231 .. 2147483647)))))
+Test == PrintT((\A b4230 \in ((UNION {((SUBSET {1}) \ 2..1), (3 .. 1)}) \cup (({1} \cup {x \in 1..3 : x > 1}) \cup ({2, 1, 3} \cap {}))) : (\E b4231 \in LET b4232 == (-b4230) IN ((1 :> 2))[b4232] : (({1, 2} \ Nat) \subseteq (b4231 .. 2147483647)))))
 ====
 
 (*--- recorded

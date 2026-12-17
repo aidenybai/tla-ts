@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08767 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> Tail(Append(<<3, 1, 2>>, 7)), b |-> SelectSeq(Tail(<<>>), LAMBDA e : e > 0)] EXCEPT !.a = @ + Cardinality(({b13576 : b13576 \in 2..1} \cup DOMAIN <<5, 6>>))])
+Test == PrintT([[a |-> Tail(Append(<<3, 1, 2>>, 7)), b |-> SelectSeq(Tail(<<>>), LAMBDA e : e > 0)] EXCEPT !.a = @ + Cardinality(({b13576 : b13576 \in 2..1} \cup (DOMAIN <<5, 6>>)))])
 ====
 
 (*--- recorded

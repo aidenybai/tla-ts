@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04629 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b7246 \in ({LET b7248 == 7 IN b7247 : b7247 \in {0, 3}} \cap {LET b7250 == b7249 IN 3 : b7249 \in DOMAIN <<5, 6>>}) |-> (CHOOSE b7251 \in {b7252 \in (SUBSET {1} \ {1}) : (7 < b7246)} : ((\A b7253 \in {1, 2} : TRUE) <=> (~FALSE)))])
+Test == PrintT([b7246 \in ({LET b7248 == 7 IN b7247 : b7247 \in {0, 3}} \cap {LET b7250 == b7249 IN 3 : b7249 \in (DOMAIN <<5, 6>>)}) |-> (CHOOSE b7251 \in {b7252 \in ((SUBSET {1}) \ {1}) : (7 < b7246)} : ((\A b7253 \in {1, 2} : TRUE) <=> (~FALSE)))])
 ====
 
 (*--- recorded

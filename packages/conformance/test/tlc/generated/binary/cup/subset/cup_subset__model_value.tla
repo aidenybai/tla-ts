@@ -14,7 +14,7 @@ config: |
 ---- MODULE cup_subset__model_value ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
 CONSTANT mv
-Test == PrintT((SUBSET {1, 2}) \cup (mv))
+Test == PrintT(((SUBSET {1, 2})) \cup (mv))
 ====
 
 (*--- recorded

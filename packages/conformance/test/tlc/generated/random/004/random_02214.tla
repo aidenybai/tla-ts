@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02214 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> Cardinality(DOMAIN (2 :> 2147483647)), b |-> (DOMAIN ([x \in Nat |-> x + 1] @@ [x \in 1..2 |-> x]) = ([b3489 \in 2..1 |-> b3489] \ DOMAIN <<5, 6>>))])
+Test == PrintT([a |-> Cardinality((DOMAIN (2 :> 2147483647))), b |-> ((DOMAIN ([x \in Nat |-> x + 1] @@ [x \in 1..2 |-> x])) = ([b3489 \in 2..1 |-> b3489] \ (DOMAIN <<5, 6>>)))])
 ====
 
 (*--- recorded

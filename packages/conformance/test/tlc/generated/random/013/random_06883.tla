@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06883 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Len(Append((<<5, 6>>)[3], Len(<<1>>))) < (((7 \div 7) - CASE TRUE -> 3 [] OTHER -> 0) \div Cardinality(UNION {SUBSET {1}, {}}))))
+Test == PrintT((Len(Append((<<5, 6>>)[3], Len(<<1>>))) < (((7 \div 7) - CASE TRUE -> 3 [] OTHER -> 0) \div Cardinality((UNION {(SUBSET {1}), {}})))))
 ====
 
 (*--- recorded

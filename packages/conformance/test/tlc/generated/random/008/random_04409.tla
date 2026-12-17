@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04409 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b6938 \in {(([x \in Nat |-> x + 1] @@ <<5, 6>>))[(<<5, 6>>)[-1]], ((CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)).a} : ((~(b6938 = {})) /\ ((b6938 % 2147483647) \in (SUBSET {1} \cup Nat)))))
+Test == PrintT((CHOOSE b6938 \in {(([x \in Nat |-> x + 1] @@ <<5, 6>>))[(<<5, 6>>)[-1]], ((CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)).a} : ((~(b6938 = {})) /\ ((b6938 % 2147483647) \in ((SUBSET {1}) \cup Nat)))))
 ====
 
 (*--- recorded

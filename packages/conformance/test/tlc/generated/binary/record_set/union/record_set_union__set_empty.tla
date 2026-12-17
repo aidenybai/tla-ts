@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE record_set_union__set_empty ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([f : (UNION {{1}, {2}}), g : ({})])
+Test == PrintT([f : ((UNION {{1}, {2}})), g : ({})])
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {}"
+  transcript: '| {}'
 ---*)

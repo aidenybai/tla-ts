@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE subset_of_set_map ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SUBSET {x + 1 : x \in 1..2})
+Test == PrintT(SUBSET ({x + 1 : x \in 1..2}))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {{}, {2}, {3}, {2, 3}}"
+  transcript: '| {{}, {2}, {3}, {2, 3}}'
 ---*)

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02228 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b3502 \in (UNION {({1, 2} .. 7), {0 : b3503 \in 1..3}} \cap ((CHOOSE f \in [{1, 2} \cap {2} -> 2..1] : TRUE) \ ({} \cap 1..3))) |-> Head(SelectSeq(Tail(<<1, 2>>), LAMBDA e : e > 0))])
+Test == PrintT([b3502 \in ((UNION {({1, 2} .. 7), {0 : b3503 \in 1..3}}) \cap ((CHOOSE f \in [{1, 2} \cap {2} -> 2..1] : TRUE) \ ({} \cap 1..3))) |-> Head(SelectSeq(Tail(<<1, 2>>), LAMBDA e : e > 0))])
 ====
 
 (*--- recorded

@@ -1,13 +1,14 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../errors";
-import { createJavaScriptFile, isJavaScriptFile, resolveModule } from "./common-js";
-import { getHostSystem, type ProgramSystem } from "./system";
+import { createJavaScriptFile, resolveModule } from "./common-js";
+import { isJavaScriptFile } from "./context";
+import { hasNonErasableSyntax } from "./spec/strip-types";
+import { createSingleFileReadDirectory, getHostSystem, type ProgramSystem } from "./system";
 
 const COMPILER_OPTIONS: ts.CompilerOptions = {
   strict: true,
   noEmit: true,
   allowJs: true,
-  // TypeScript checks JavaScript's types only where tla-ts asks for a file's errors.
   checkJs: true,
   target: ts.ScriptTarget.ESNext,
   module: ts.ModuleKind.ESNext,
@@ -20,22 +21,23 @@ const COMPILER_OPTIONS: ts.CompilerOptions = {
   types: [],
 };
 
-// The extensions of the files that TypeScript compiles itself, rather than declares.
-const CODE_EXTENSIONS = new Set<string>([
-  ts.Extension.Ts,
-  ts.Extension.Tsx,
-  ts.Extension.Mts,
-  ts.Extension.Cts,
-  ts.Extension.Json,
+const JAVASCRIPT_EXTENSIONS = new Set<string>([
+  ts.Extension.Js,
+  ts.Extension.Jsx,
+  ts.Extension.Mjs,
+  ts.Extension.Cjs,
 ]);
 
-// TypeScript reads this of any host, though only its WatchCompilerHost declares it.
+const DECLARATION_EXTENSIONS = new Set<string>([
+  ts.Extension.Dts,
+  ts.Extension.Dmts,
+  ts.Extension.Dcts,
+]);
+
 interface SourceRedirectingHost {
   useSourceOfProjectReferenceRedirect: () => boolean;
 }
 
-// A specifier that only types read, which a package's declarations give where it has them, as
-// import("fs") in a type, or an import or an export of only types.
 const isTypeImport = (literal: ts.StringLiteralLike) => {
   const parent = literal.parent;
   const clause = ts.isImportDeclaration(parent) ? parent.importClause : undefined;
@@ -53,11 +55,578 @@ const isTypeImport = (literal: ts.StringLiteralLike) => {
   );
 };
 
-// The declaration of JSON's modules, which TypeScript reads where it finds no other: a JSON file's
-// value, which tla-ts reads as any, as JSON.parse gives it.
 const JSON_DECLARATIONS = {
   path: "/tla-ts/json.d.ts",
   text: 'declare module "*.json" { const value: any; export = value; }',
+};
+
+const CORE_PRELUDE = {
+  path: "/tla-ts/core.d.ts",
+  text: `interface Object {}
+interface ObjectConstructor {
+  keys(o: object): string[];
+  values<T>(o: { [s: string]: T } | ArrayLike<T>): T[];
+  entries<T>(o: { [s: string]: T } | ArrayLike<T>): [string, T][];
+  fromEntries<T = any>(entries: Iterable<readonly [PropertyKey, T]>): { [k: string]: T };
+  assign<T extends {}, U>(target: T, source: U): T & U;
+  assign(target: object, ...sources: any[]): any;
+  is(value1: any, value2: any): boolean;
+  freeze<T>(o: T): Readonly<T>;
+  hasOwn(o: object, v: PropertyKey): boolean;
+}
+declare var Object: ObjectConstructor;
+interface Function {}
+interface Boolean {}
+interface BooleanConstructor { (value?: any): boolean; }
+declare var Boolean: BooleanConstructor;
+interface Number { toString(radix?: number): string; toFixed(fractionDigits?: number): string; }
+interface NumberConstructor {
+  (value?: any): number;
+  isFinite(number: unknown): boolean;
+  isInteger(number: unknown): boolean;
+  isNaN(number: unknown): boolean;
+  readonly MAX_SAFE_INTEGER: number;
+  readonly MIN_SAFE_INTEGER: number;
+  readonly MAX_VALUE: number;
+  readonly MIN_VALUE: number;
+  readonly POSITIVE_INFINITY: number;
+  readonly NEGATIVE_INFINITY: number;
+  readonly NaN: number;
+}
+declare var Number: NumberConstructor;
+interface String {
+  readonly length: number;
+  [index: number]: string;
+  charAt(pos: number): string;
+  charCodeAt(index: number): number;
+  slice(start?: number, end?: number): string;
+  substring(start: number, end?: number): string;
+  indexOf(searchString: string, position?: number): number;
+  lastIndexOf(searchString: string, position?: number): number;
+  includes(searchString: string, position?: number): boolean;
+  startsWith(searchString: string, position?: number): boolean;
+  endsWith(searchString: string, endPosition?: number): boolean;
+  split(splitter: string | RegExp, limit?: number): string[];
+  trim(): string;
+  toLowerCase(): string;
+  toUpperCase(): string;
+  replace(searchValue: string | RegExp, replaceValue: string): string;
+  replaceAll(searchValue: string | RegExp, replaceValue: string): string;
+  repeat(count: number): string;
+  padStart(maxLength: number, fillString?: string): string;
+  padEnd(maxLength: number, fillString?: string): string;
+}
+interface StringConstructor { (value?: any): string; fromCharCode(...codes: number[]): string; }
+declare var String: StringConstructor;
+interface RegExp { test(string: string): boolean; exec(string: string): RegExpExecArray | null; }
+interface RegExpExecArray extends Array<string> { index: number; input: string; }
+interface Symbol { readonly description: string | undefined; }
+interface SymbolConstructor { (description?: string | number): symbol; readonly iterator: unique symbol; }
+declare var Symbol: SymbolConstructor;
+interface BigInt {}
+interface IArguments { [index: number]: any; length: number; }
+interface ArrayLike<T> { readonly length: number; readonly [n: number]: T; }
+interface IteratorYieldResult<TYield> { done?: false; value: TYield; }
+interface IteratorReturnResult<TReturn> { done: true; value: TReturn; }
+type IteratorResult<T, TReturn = any> = IteratorYieldResult<T> | IteratorReturnResult<TReturn>;
+interface Iterator<T, TReturn = any, TNext = any> { next(...[value]: [] | [TNext]): IteratorResult<T, TReturn>; }
+interface Iterable<T> { [Symbol.iterator](): Iterator<T>; }
+interface IterableIterator<T> extends Iterator<T> { [Symbol.iterator](): IterableIterator<T>; }
+interface Array<T> extends Iterable<T> {
+  length: number;
+  [n: number]: T;
+  push(...items: T[]): number;
+  pop(): T | undefined;
+  shift(): T | undefined;
+  unshift(...items: T[]): number;
+  slice(start?: number, end?: number): T[];
+  splice(start: number, deleteCount?: number, ...items: T[]): T[];
+  concat(...items: (T | ReadonlyArray<T>)[]): T[];
+  join(separator?: string): string;
+  reverse(): T[];
+  sort(compareFn?: (a: T, b: T) => number): this;
+  indexOf(searchElement: T, fromIndex?: number): number;
+  lastIndexOf(searchElement: T, fromIndex?: number): number;
+  includes(searchElement: T, fromIndex?: number): boolean;
+  every<S extends T>(predicate: (value: T, index: number, array: T[]) => value is S): this is S[];
+  every(predicate: (value: T, index: number, array: T[]) => unknown): boolean;
+  some(predicate: (value: T, index: number, array: T[]) => unknown): boolean;
+  forEach(callbackfn: (value: T, index: number, array: T[]) => void): void;
+  map<U>(callbackfn: (value: T, index: number, array: T[]) => U): U[];
+  filter<S extends T>(predicate: (value: T, index: number, array: T[]) => value is S): S[];
+  filter(predicate: (value: T, index: number, array: T[]) => unknown): T[];
+  reduce(callbackfn: (previousValue: T, currentValue: T, currentIndex: number, array: T[]) => T): T;
+  reduce(callbackfn: (previousValue: T, currentValue: T, currentIndex: number, array: T[]) => T, initialValue: T): T;
+  reduce<U>(callbackfn: (previousValue: U, currentValue: T, currentIndex: number, array: T[]) => U, initialValue: U): U;
+  find<S extends T>(predicate: (value: T, index: number, obj: T[]) => value is S): S | undefined;
+  find(predicate: (value: T, index: number, obj: T[]) => unknown): T | undefined;
+  findIndex(predicate: (value: T, index: number, obj: T[]) => unknown): number;
+  flatMap<U>(callback: (value: T, index: number, array: T[]) => U | readonly U[]): U[];
+  fill(value: T, start?: number, end?: number): this;
+  at(index: number): T | undefined;
+  entries(): IterableIterator<[number, T]>;
+  keys(): IterableIterator<number>;
+  values(): IterableIterator<T>;
+}
+interface ReadonlyArray<T> extends Iterable<T> {
+  readonly length: number;
+  readonly [n: number]: T;
+  slice(start?: number, end?: number): T[];
+  concat(...items: (T | ReadonlyArray<T>)[]): T[];
+  join(separator?: string): string;
+  indexOf(searchElement: T, fromIndex?: number): number;
+  includes(searchElement: T, fromIndex?: number): boolean;
+  every(predicate: (value: T, index: number, array: readonly T[]) => unknown): boolean;
+  some(predicate: (value: T, index: number, array: readonly T[]) => unknown): boolean;
+  forEach(callbackfn: (value: T, index: number, array: readonly T[]) => void): void;
+  map<U>(callbackfn: (value: T, index: number, array: readonly T[]) => U): U[];
+  filter<S extends T>(predicate: (value: T, index: number, array: readonly T[]) => value is S): S[];
+  filter(predicate: (value: T, index: number, array: readonly T[]) => unknown): T[];
+  reduce<U>(callbackfn: (previousValue: U, currentValue: T, currentIndex: number, array: readonly T[]) => U, initialValue: U): U;
+  find(predicate: (value: T, index: number, obj: readonly T[]) => unknown): T | undefined;
+  findIndex(predicate: (value: T, index: number, obj: readonly T[]) => unknown): number;
+  at(index: number): T | undefined;
+}
+interface ArrayConstructor {
+  new <T = any>(arrayLength?: number): T[];
+  new <T>(...items: T[]): T[];
+  isArray(arg: any): arg is any[];
+  from<T>(iterable: Iterable<T> | ArrayLike<T>): T[];
+  from<T, U>(iterable: Iterable<T> | ArrayLike<T>, mapfn: (v: T, k: number) => U): U[];
+}
+declare var Array: ArrayConstructor;
+interface Map<K, V> extends Iterable<[K, V]> {
+  readonly size: number;
+  clear(): void;
+  delete(key: K): boolean;
+  forEach(callbackfn: (value: V, key: K, map: Map<K, V>) => void): void;
+  get(key: K): V | undefined;
+  has(key: K): boolean;
+  set(key: K, value: V): this;
+  entries(): IterableIterator<[K, V]>;
+  keys(): IterableIterator<K>;
+  values(): IterableIterator<V>;
+}
+interface ReadonlyMap<K, V> extends Iterable<[K, V]> {
+  readonly size: number;
+  get(key: K): V | undefined;
+  has(key: K): boolean;
+  entries(): IterableIterator<[K, V]>;
+  keys(): IterableIterator<K>;
+  values(): IterableIterator<V>;
+}
+interface MapConstructor {
+  new <K = any, V = any>(entries?: readonly (readonly [K, V])[] | null): Map<K, V>;
+  new <K = any, V = any>(iterable?: Iterable<readonly [K, V]> | null): Map<K, V>;
+}
+declare var Map: MapConstructor;
+interface Set<T> extends Iterable<T> {
+  readonly size: number;
+  add(value: T): this;
+  clear(): void;
+  delete(value: T): boolean;
+  forEach(callbackfn: (value: T, value2: T, set: Set<T>) => void): void;
+  has(value: T): boolean;
+  entries(): IterableIterator<[T, T]>;
+  keys(): IterableIterator<T>;
+  values(): IterableIterator<T>;
+}
+interface ReadonlySet<T> extends Iterable<T> {
+  readonly size: number;
+  has(value: T): boolean;
+  entries(): IterableIterator<[T, T]>;
+  keys(): IterableIterator<T>;
+  values(): IterableIterator<T>;
+}
+interface SetConstructor {
+  new <T = any>(values?: readonly T[] | null): Set<T>;
+  new <T = any>(iterable?: Iterable<T> | null): Set<T>;
+}
+declare var Set: SetConstructor;
+interface Promise<T> { then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null): Promise<TResult1 | TResult2>; }
+interface PromiseLike<T> { then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null): PromiseLike<TResult1 | TResult2>; }
+interface Error { name: string; message: string; stack?: string; }
+interface ErrorConstructor { new (message?: string): Error; (message?: string): Error; }
+declare var Error: ErrorConstructor;
+interface Math {
+  abs(x: number): number;
+  ceil(x: number): number;
+  clz32(x: number): number;
+  floor(x: number): number;
+  imul(x: number, y: number): number;
+  max(...values: number[]): number;
+  min(...values: number[]): number;
+  pow(x: number, y: number): number;
+  round(x: number): number;
+  sign(x: number): number;
+  sqrt(x: number): number;
+  trunc(x: number): number;
+}
+declare var Math: Math;
+interface JSON { parse(text: string): any; stringify(value: any): string; }
+declare var JSON: JSON;
+interface Console { log(...data: any[]): void; error(...data: any[]): void; warn(...data: any[]): void; }
+declare var console: Console;
+declare var undefined: undefined;
+declare var NaN: number;
+declare var Infinity: number;
+declare function isNaN(number: number): boolean;
+declare function isFinite(number: number): boolean;
+declare function parseInt(string: string, radix?: number): number;
+declare function parseFloat(string: string): number;
+type PropertyKey = string | number | symbol;
+type Partial<T> = { [P in keyof T]?: T[P] };
+type Required<T> = { [P in keyof T]-?: T[P] };
+type Readonly<T> = { readonly [P in keyof T]: T[P] };
+type Pick<T, K extends keyof T> = { [P in K]: T[P] };
+type Record<K extends keyof any, T> = { [P in K]: T };
+type Exclude<T, U> = T extends U ? never : T;
+type Extract<T, U> = T extends U ? T : never;
+type Omit<T, K extends keyof any> = Pick<T, Exclude<keyof T, K>>;
+type NonNullable<T> = T & {};
+type Parameters<T extends (...args: any) => any> = T extends (...args: infer P) => any ? P : never;
+type ReturnType<T extends (...args: any) => any> = T extends (...args: any) => infer R ? R : any;
+type Awaited<T> = T extends null | undefined ? T : T extends object & { then(onfulfilled: infer F, ...args: infer _): any } ? F extends (value: infer V, ...args: infer _) => any ? Awaited<V> : never : T;
+`,
+};
+
+const FAST_PRELUDE_DISQUALIFIER =
+  /\/\/\/\s*<reference\b|\bimport\b|\bexport\b[^;\n]*\bfrom\b|\bdeclare\s+(?:global|module)\b/;
+
+const CORE_PRELUDE_GLOBALS = new Set([
+  "Object",
+  "Boolean",
+  "Number",
+  "String",
+  "Symbol",
+  "Array",
+  "Map",
+  "Set",
+  "Error",
+  "Math",
+  "JSON",
+  "console",
+  "undefined",
+  "NaN",
+  "Infinity",
+  "isNaN",
+  "isFinite",
+  "parseInt",
+  "parseFloat",
+  "arguments",
+  "Promise",
+]);
+
+const CORE_PRELUDE_TYPES = new Set([
+  "Object",
+  "ObjectConstructor",
+  "Function",
+  "Boolean",
+  "BooleanConstructor",
+  "Number",
+  "NumberConstructor",
+  "String",
+  "StringConstructor",
+  "RegExp",
+  "RegExpExecArray",
+  "Symbol",
+  "SymbolConstructor",
+  "BigInt",
+  "IArguments",
+  "ArrayLike",
+  "IteratorYieldResult",
+  "IteratorReturnResult",
+  "IteratorResult",
+  "Iterator",
+  "Iterable",
+  "IterableIterator",
+  "Array",
+  "ReadonlyArray",
+  "ArrayConstructor",
+  "Map",
+  "ReadonlyMap",
+  "MapConstructor",
+  "Set",
+  "ReadonlySet",
+  "SetConstructor",
+  "Promise",
+  "PromiseLike",
+  "Error",
+  "ErrorConstructor",
+  "Math",
+  "JSON",
+  "Console",
+  "PropertyKey",
+  "Partial",
+  "Required",
+  "Readonly",
+  "Pick",
+  "Record",
+  "Exclude",
+  "Extract",
+  "Omit",
+  "NonNullable",
+  "Parameters",
+  "ReturnType",
+  "Awaited",
+]);
+
+const CORE_PRELUDE_MEMBERS = new Set([
+  "keys",
+  "values",
+  "entries",
+  "fromEntries",
+  "assign",
+  "is",
+  "freeze",
+  "hasOwn",
+  "toString",
+  "toFixed",
+  "isFinite",
+  "isInteger",
+  "isNaN",
+  "MAX_SAFE_INTEGER",
+  "MIN_SAFE_INTEGER",
+  "MAX_VALUE",
+  "MIN_VALUE",
+  "POSITIVE_INFINITY",
+  "NEGATIVE_INFINITY",
+  "NaN",
+  "length",
+  "charAt",
+  "charCodeAt",
+  "slice",
+  "substring",
+  "indexOf",
+  "lastIndexOf",
+  "includes",
+  "startsWith",
+  "endsWith",
+  "split",
+  "trim",
+  "toLowerCase",
+  "toUpperCase",
+  "replace",
+  "replaceAll",
+  "repeat",
+  "padStart",
+  "padEnd",
+  "fromCharCode",
+  "test",
+  "exec",
+  "index",
+  "input",
+  "description",
+  "iterator",
+  "done",
+  "value",
+  "next",
+  "push",
+  "pop",
+  "shift",
+  "unshift",
+  "splice",
+  "concat",
+  "join",
+  "reverse",
+  "sort",
+  "every",
+  "some",
+  "forEach",
+  "map",
+  "filter",
+  "reduce",
+  "find",
+  "findIndex",
+  "flatMap",
+  "fill",
+  "at",
+  "isArray",
+  "from",
+  "size",
+  "clear",
+  "delete",
+  "get",
+  "has",
+  "set",
+  "add",
+  "then",
+  "name",
+  "message",
+  "stack",
+  "abs",
+  "ceil",
+  "clz32",
+  "floor",
+  "imul",
+  "max",
+  "min",
+  "pow",
+  "round",
+  "sign",
+  "sqrt",
+  "trunc",
+  "parse",
+  "stringify",
+  "log",
+  "error",
+  "warn",
+]);
+
+const isCoveredByCorePrelude = (sourceFile: ts.SourceFile): boolean => {
+  const localDecls = new Set<string>();
+  let isSupported = true;
+  const collectDecls = (node: ts.Node): void => {
+    if (!isSupported) return;
+    if (ts.isFunctionLike(node) && "asteriskToken" in node && node.asteriskToken !== undefined) {
+      isSupported = false;
+      return;
+    }
+    if (ts.isForOfStatement(node) && node.awaitModifier !== undefined) {
+      isSupported = false;
+      return;
+    }
+    if (ts.isVariableDeclarationList(node) && (node.flags & ts.NodeFlags.Using) !== 0) {
+      isSupported = false;
+      return;
+    }
+    if (ts.isDecorator(node) || ts.isMetaProperty(node)) {
+      isSupported = false;
+      return;
+    }
+    if (
+      ts.isVariableDeclaration(node) ||
+      ts.isParameter(node) ||
+      ts.isBindingElement(node) ||
+      ts.isFunctionDeclaration(node) ||
+      ts.isFunctionExpression(node) ||
+      ts.isClassDeclaration(node) ||
+      ts.isClassExpression(node) ||
+      ts.isInterfaceDeclaration(node) ||
+      ts.isTypeAliasDeclaration(node) ||
+      ts.isTypeParameterDeclaration(node) ||
+      ts.isEnumDeclaration(node) ||
+      ts.isEnumMember(node) ||
+      ts.isPropertyDeclaration(node) ||
+      ts.isPropertySignature(node) ||
+      ts.isPropertyAssignment(node) ||
+      ts.isShorthandPropertyAssignment(node) ||
+      ts.isMethodDeclaration(node) ||
+      ts.isMethodSignature(node) ||
+      ts.isGetAccessorDeclaration(node) ||
+      ts.isSetAccessorDeclaration(node)
+    ) {
+      const name = node.name;
+      if (name !== undefined && ts.isIdentifier(name)) localDecls.add(name.text);
+    } else if (ts.isLabeledStatement(node)) {
+      localDecls.add(node.label.text);
+    }
+    ts.forEachChild(node, collectDecls);
+  };
+  collectDecls(sourceFile);
+  if (!isSupported) return false;
+  let isCovered = true;
+  const checkRefs = (node: ts.Node): void => {
+    if (!isCovered) return;
+    if (ts.isTypeReferenceNode(node)) {
+      const typeName = node.typeName;
+      if (ts.isQualifiedName(typeName)) {
+        isCovered = false;
+        return;
+      }
+      if (!localDecls.has(typeName.text) && !CORE_PRELUDE_TYPES.has(typeName.text)) {
+        isCovered = false;
+        return;
+      }
+    } else if (ts.isPropertyAccessExpression(node)) {
+      const propName = node.name.text;
+      if (!localDecls.has(propName) && !CORE_PRELUDE_MEMBERS.has(propName)) {
+        isCovered = false;
+        return;
+      }
+      checkRefs(node.expression);
+      return;
+    } else if (ts.isIdentifier(node)) {
+      const parent = node.parent;
+      const isDeclOrLabel =
+        (ts.isPropertyAssignment(parent) && parent.name === node) ||
+        (ts.isPropertySignature(parent) && parent.name === node) ||
+        (ts.isPropertyDeclaration(parent) && parent.name === node) ||
+        (ts.isMethodDeclaration(parent) && parent.name === node) ||
+        (ts.isMethodSignature(parent) && parent.name === node) ||
+        (ts.isGetAccessorDeclaration(parent) && parent.name === node) ||
+        (ts.isSetAccessorDeclaration(parent) && parent.name === node) ||
+        (ts.isLabeledStatement(parent) && parent.label === node) ||
+        (ts.isBreakOrContinueStatement(parent) && parent.label === node) ||
+        (ts.isTypeReferenceNode(parent) && parent.typeName === node);
+      if (!isDeclOrLabel && !localDecls.has(node.text) && !CORE_PRELUDE_GLOBALS.has(node.text)) {
+        isCovered = false;
+        return;
+      }
+    }
+    ts.forEachChild(node, checkRefs);
+  };
+  checkRefs(sourceFile);
+  return isCovered;
+};
+
+const tryCreateFastProgram = (
+  root: string,
+  rootText: string,
+  options: ts.CompilerOptions,
+  system: ProgramSystem,
+): ts.Program | undefined => {
+  if (
+    options.noLib === true ||
+    /\.[jt]sx$/.test(root) ||
+    FAST_PRELUDE_DISQUALIFIER.test(rootText)
+  ) {
+    return undefined;
+  }
+  const rootFile = createFile(
+    root,
+    rootText,
+    { languageVersion: ts.ScriptTarget.ESNext, jsDocParsingMode: ts.JSDocParsingMode.ParseAll },
+    system,
+  );
+  const preludeFile = ts.createSourceFile(
+    CORE_PRELUDE.path,
+    CORE_PRELUDE.text,
+    LIBRARY_PARSE_OPTIONS,
+    true,
+  );
+  const fastOptions: ts.CompilerOptions = {
+    ...options,
+    noLib: true,
+    lib: undefined,
+    types: [],
+    jsx: ts.JsxEmit.Preserve,
+    jsxImportSource: undefined,
+  };
+  const fastHost: ts.CompilerHost = {
+    getSourceFile: (fileName) => {
+      if (fileName === root) return rootFile;
+      if (fileName === CORE_PRELUDE.path) return preludeFile;
+      return undefined;
+    },
+    getDefaultLibFileName: () => CORE_PRELUDE.path,
+    getDefaultLibLocation: () => "",
+    writeFile: () => undefined,
+    getCurrentDirectory: () => "",
+    getCanonicalFileName: (fileName) => fileName,
+    useCaseSensitiveFileNames: () => true,
+    getNewLine: () => "\n",
+    fileExists: (fileName) => fileName === root || fileName === CORE_PRELUDE.path,
+    readFile: (fileName) =>
+      fileName === root ? rootText : fileName === CORE_PRELUDE.path ? CORE_PRELUDE.text : undefined,
+  };
+  const program = ts.createProgram({
+    rootNames: [root, CORE_PRELUDE.path],
+    options: fastOptions,
+    host: fastHost,
+  });
+  if (isCoveredByCorePrelude(rootFile)) return program;
+  return program.getSemanticDiagnostics(rootFile).length === 0 ? program : undefined;
 };
 
 // The extension of a file that Node loads as JavaScript or JSON.
@@ -88,8 +657,6 @@ const createLibraryHost = (libraries: ReadonlyMap<string, string>): ts.CompilerH
   readFile: (fileName) => libraries.get(fileName),
 });
 
-// The declaration files that options name, as their lib does or as their target's default library
-// does, and those that they reference.
 const getNamedLibraries = (
   options: ts.CompilerOptions,
   libraries: ReadonlyMap<string, string>,
@@ -102,13 +669,11 @@ const getNamedLibraries = (
       add(`lib.${match[1]}.d.ts`);
     }
   };
-  if (options.noLib !== true) (options.lib ?? [ts.getDefaultLibFileName(options)]).forEach(add);
+  if (options.noLib !== true)
+    for (const item of options.lib ?? [ts.getDefaultLibFileName(options)]) add(item);
   return [...named];
 };
 
-// A host that gives the texts of TypeScript's declaration files gives those that the program's
-// options name, without which TypeScript's checker would find none of the globals they declare,
-// as a project's target's default library declares Set.
 const checkLibraries = (options: ts.CompilerOptions, libraries: ReadonlyMap<string, string>) => {
   const missing = getNamedLibraries(options, libraries).find((name) => !libraries.has(name));
   if (missing !== undefined) {
@@ -118,56 +683,44 @@ const checkLibraries = (options: ts.CompilerOptions, libraries: ReadonlyMap<stri
   }
 };
 
-// TypeScript's declaration files of its default library, by name, which every program shares, and,
-// for a host without a file system, the texts that its files read from.
 export interface Library {
-  files: ReadonlyMap<string, ts.SourceFile>;
+  files: Map<string, ts.SourceFile>;
   texts: ReadonlyMap<string, string> | undefined;
 }
 
-// A program of no code that reads the default library through a host, whose files it parses.
-const LIBRARY_ROOT = "/library.ts";
-
-const parseLibrary = (
-  host: ts.CompilerHost,
-  texts: ReadonlyMap<string, string> | undefined,
-): Library => {
-  const program = ts.createProgram({
-    rootNames: [LIBRARY_ROOT],
-    options: COMPILER_OPTIONS,
-    host: {
-      ...host,
-      getSourceFile: (fileName, languageVersion) =>
-        fileName === LIBRARY_ROOT
-          ? ts.createSourceFile(fileName, "", languageVersion)
-          : host.getSourceFile(fileName, languageVersion),
-      fileExists: (fileName) => fileName === LIBRARY_ROOT || host.fileExists(fileName),
-    },
-  });
-  return {
-    files: new Map(
-      program
-        .getSourceFiles()
-        .filter((file) => file.fileName !== LIBRARY_ROOT)
-        .map((file) => [file.fileName, file]),
-    ),
-    texts,
-  };
+const LIBRARY_PARSE_OPTIONS: ts.CreateSourceFileOptions = {
+  languageVersion: ts.ScriptTarget.ESNext,
+  jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
 };
 
-// A browser has no file system, so it passes the texts of TypeScript's declaration files, which
-// it parses once into its library.
-export const createLibrary = (texts: ReadonlyMap<string, string>) =>
-  parseLibrary(createLibraryHost(texts), texts);
+export const createLibrary = (texts: ReadonlyMap<string, string>): Library => ({
+  files: new Map(),
+  texts,
+});
 
-// Where there is a file system, the compiler parses the default library from it as it loads.
-const DEFAULT_LIBRARY: Library =
-  ts.sys === undefined
-    ? { files: new Map(), texts: undefined }
-    : parseLibrary(ts.createCompilerHost(COMPILER_OPTIONS), undefined);
+let defaultLibrary: Library | undefined;
+const getDefaultLibrary = () => (defaultLibrary ??= { files: new Map(), texts: undefined });
 
-// A file of the program, which TypeScript parses as JavaScript where its extension is one, with the
-// format that Node loads it in among the system's files.
+export const getDomDeclarations = (library: Library = getDefaultLibrary()) => {
+  const host =
+    library.texts !== undefined
+      ? createLibraryHost(library.texts)
+      : ts.sys === undefined
+        ? undefined
+        : ts.createCompilerHost(COMPILER_OPTIONS);
+  const location = host?.getDefaultLibLocation?.() ?? "";
+  const file = host?.getSourceFile(
+    location === "" ? "lib.dom.d.ts" : `${location}/lib.dom.d.ts`,
+    ts.ScriptTarget.ESNext,
+  );
+  if (file === undefined) {
+    throw new TlaTypeScriptError(
+      "tla-ts can't read the declaration file lib.dom.d.ts, which lists what its DOM model leaves out, as the host gives no text of it",
+    );
+  }
+  return file;
+};
+
 const createFile = (
   fileName: string,
   text: string,
@@ -178,78 +731,91 @@ const createFile = (
     ? createJavaScriptFile(fileName, text, languageVersion, system)
     : ts.createSourceFile(fileName, text, languageVersion, true);
 
-// The module that a file's literal names, for a file whose imports load as Node loads them where
-// isValue: TypeScript's resolution, where TypeScript compiles the module's code itself or only
-// types read it, and else the file that Node loads, as a package or JavaScript, though a package
-// may give its types, which isDeclared tells. containingFile is the file's path as TypeScript
-// resolves from it, which a model's own file, named as the CLI is given it, may not be.
 const resolveLiteral = (
   literal: ts.StringLiteralLike,
   containingFile: string,
   containingSourceFile: ts.SourceFile,
-  isValue: boolean,
   options: ts.CompilerOptions,
-  host: ts.CompilerHost,
+  host: ts.ModuleResolutionHost,
   redirectedReference: ts.ResolvedProjectReference | undefined,
   system: ProgramSystem,
-): { module: ts.ResolvedModuleWithFailedLookupLocations; isDeclared: boolean } => {
-  const resolved =
-    isJavaScriptFile(containingFile) && isValue
-      ? undefined
-      : ts.resolveModuleName(
-          literal.text,
-          containingFile,
-          options,
-          host,
-          undefined,
-          redirectedReference,
-        );
-  // tla-ts reads JSON's value as any, which the declaration of JSON's modules gives.
-  if (resolved?.resolvedModule?.extension === ts.Extension.Json) {
-    return { module: { resolvedModule: undefined }, isDeclared: false };
-  }
+): ts.ResolvedModuleWithFailedLookupLocations => {
+  const resolved = isJavaScriptFile(containingFile)
+    ? undefined
+    : ts.resolveModuleName(
+        literal.text,
+        containingFile,
+        options,
+        host,
+        undefined,
+        redirectedReference,
+      );
+  const resolvedExtension = resolved?.resolvedModule?.extension;
+  if (resolvedExtension === ts.Extension.Json) return { resolvedModule: undefined };
   if (
     resolved !== undefined &&
-    (!isValue ||
-      CODE_EXTENSIONS.has(resolved.resolvedModule?.extension ?? "") ||
+    ((resolvedExtension !== undefined && !JAVASCRIPT_EXTENSIONS.has(resolvedExtension)) ||
       containingSourceFile.isDeclarationFile ||
       isTypeImport(literal))
   ) {
-    return { module: resolved, isDeclared: false };
+    return resolved;
   }
   const found = resolveModule(literal, containingFile, system);
   const extension = found === undefined ? undefined : getExtension(found);
   if (found === undefined || extension === undefined || extension === ts.Extension.Json) {
-    return { module: resolved ?? { resolvedModule: undefined }, isDeclared: false };
+    return resolved ?? { resolvedModule: undefined };
   }
-  return {
-    module: {
-      resolvedModule: { resolvedFileName: found, extension, isExternalLibraryImport: false },
-    },
-    isDeclared: resolved?.resolvedModule !== undefined,
-  };
+  return { resolvedModule: { resolvedFileName: found, extension, isExternalLibraryImport: false } };
 };
 
-// The project of the nearest tsconfig.json among the system's files, where it holds the file, as an
-// editor finds it.
-const getProject = (path: string, system: ProgramSystem) => {
+const parseProject = (configPath: string, targetFile: string, system: ProgramSystem) => {
+  const project = ts.getParsedCommandLineOfConfigFile(
+    configPath,
+    {},
+    {
+      ...system,
+      readDirectory: system.isHost
+        ? createSingleFileReadDirectory(targetFile, system)
+        : system.readDirectory,
+      onUnRecoverableConfigFileDiagnostic: (error) => {
+        throw new TlaTypeScriptError(
+          ts.flattenDiagnosticMessageText(error.messageText, "\n"),
+          error.file,
+          error.start,
+        );
+      },
+    },
+  );
+  if (project === undefined) return undefined;
+  const parsed = { project, fileNames: new Set(project.fileNames) };
+  system.projects.set(system.isHost ? `${configPath}\0${targetFile}` : configPath, parsed);
+  return parsed;
+};
+
+export const getProject = (path: string, system: ProgramSystem) => {
   if (!system.fileExists(path)) return undefined;
   const file = system.resolvePath(path).replaceAll("\\", "/");
   const configPath = ts.findConfigFile(file.slice(0, file.lastIndexOf("/")), system.fileExists);
-  const project =
-    configPath === undefined
+  const key =
+    configPath === undefined ? undefined : system.isHost ? `${configPath}\0${file}` : configPath;
+  const parsed =
+    configPath === undefined || key === undefined
       ? undefined
-      : ts.getParsedCommandLineOfConfigFile(
-          configPath,
-          {},
-          { ...system, onUnRecoverableConfigFileDiagnostic: () => {} },
-        );
-  return project?.fileNames.includes(file) ? project : undefined;
+      : (system.projects.get(key) ?? parseProject(configPath, file, system));
+  if (parsed === undefined || !parsed.fileNames.has(file)) return undefined;
+  const project = parsed.project;
+  const error = ts.getConfigFileParsingDiagnostics(project)[0];
+  if (error !== undefined) {
+    throw new TlaTypeScriptError(
+      ts.flattenDiagnosticMessageText(error.messageText, "\n"),
+      error.file,
+      error.start,
+    );
+  }
+  return project;
 };
 
-// A project's options, with those that tla-ts needs: strict types, which it reads values by, every
-// file a module, and no output, which a program of one root file can't build.
-const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => ({
+export const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => ({
   ...options,
   strict: true,
   strictNullChecks: true,
@@ -268,29 +834,53 @@ const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => (
   ignoreDeprecations: "6.0",
 });
 
-// The options of the project of the nearest tsconfig.json that holds the file at path, with those
-// that tla-ts needs, or undefined where no project holds it.
-export const getProjectCompilerOptions = (path: string, system: ProgramSystem) => {
-  const project = getProject(path, system);
-  return project === undefined ? undefined : getProjectOptions(project.options);
+export const getTypedFile = (
+  literal: ts.StringLiteralLike,
+  entry: string,
+  system: ProgramSystem,
+): string | undefined => {
+  if (isTypeImport(literal)) return undefined;
+  const project = getProject(entry, system);
+  const module = resolveLiteral(
+    literal,
+    literal.getSourceFile().fileName,
+    literal.getSourceFile(),
+    project === undefined ? COMPILER_OPTIONS : getProjectOptions(project.options),
+    system,
+    undefined,
+    system,
+  ).resolvedModule;
+  return module === undefined || DECLARATION_EXTENSIONS.has(module.extension)
+    ? undefined
+    : module.resolvedFileName;
 };
 
-// The text of a file as tla-ts runs it: a file of JSX's as TypeScript emits it, by the options of
-// its project, or by TypeScript's defaults with React's automatic runtime where no project holds
-// it, as Node runs the JavaScript that TypeScript writes, and any other file's as it is. A project
-// that leaves JSX for another tool to compile has no JavaScript for Node to run.
-export const getJsxText = (path: string, text: string, system = getHostSystem()) => {
-  if (!/\.[jt]sx$/.test(path)) return text;
-  const project = getProject(path, system);
-  const options = project?.options ?? { jsx: ts.JsxEmit.ReactJSX };
-  if (options.jsx === ts.JsxEmit.Preserve || options.jsx === ts.JsxEmit.ReactNative) {
-    throw new TlaTypeScriptError(
-      `tla-ts can't run ${path}, whose tsconfig.json leaves its JSX for another tool to compile`,
-    );
-  }
+const emit = (path: string, text: string, options: ts.CompilerOptions, system: ProgramSystem) => {
+  const isNodeModule =
+    options.module !== undefined &&
+    options.module >= ts.ModuleKind.Node16 &&
+    options.module <= ts.ModuleKind.NodeNext;
+  // HACK: transpileModule reads no package.json, so it writes a Node16 ES module as CommonJS.
+  const isModule =
+    isNodeModule &&
+    ts.getImpliedNodeFormatForFile(system.resolvePath(path), undefined, system, options) ===
+      ts.ModuleKind.ESNext;
   const emitted = ts.transpileModule(text, {
     fileName: path,
-    compilerOptions: { ...options, noEmit: false },
+    compilerOptions: {
+      ...options,
+      noEmit: false,
+      outDir: undefined,
+      rootDir: undefined,
+      outFile: undefined,
+      declaration: false,
+      emitDeclarationOnly: false,
+      isolatedDeclarations: false,
+      ignoreDeprecations: "6.0",
+      ...(isModule
+        ? { module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler }
+        : {}),
+    },
     reportDiagnostics: true,
   });
   const error = emitted.diagnostics?.at(0);
@@ -304,89 +894,217 @@ export const getJsxText = (path: string, text: string, system = getHostSystem())
   return emitted.outputText;
 };
 
-// The files that a run's programs parse, by the options they parse with and their path, which each
-// program after the first reads rather than parsing and binding again, as an editor's projects
-// share theirs. A run is the CLI's check of the files it's given; outside one, each program parses
-// its own.
+const NON_ERASABLE_WORDS =
+  /\b(?:enum|namespace|module|public|private|protected|readonly|override)\b/;
+
+const hasClassField = (node: ts.Node): boolean =>
+  ts.isPropertyDeclaration(node) || (ts.forEachChild(node, hasClassField) ?? false);
+
+const getModuleNodes = (statement: ts.Statement): ts.Node[] => {
+  const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
+  const bindings = clause?.namedBindings;
+  const exported = ts.isExportDeclaration(statement) ? statement.exportClause : undefined;
+  return [
+    statement,
+    ...(clause?.name === undefined ? [] : [clause.name]),
+    ...(bindings === undefined
+      ? []
+      : ts.isNamespaceImport(bindings)
+        ? [bindings]
+        : bindings.elements),
+    ...(exported !== undefined && ts.isNamedExports(exported) ? exported.elements : []),
+  ];
+};
+
+const isStrippedModuleStatement = (statement: ts.Statement) =>
+  (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
+  (ts.isExportDeclaration(statement) && !statement.isTypeOnly) ||
+  ts.isExportAssignment(statement);
+
+const isTypeOnlySpecifier = (node: ts.Node) =>
+  (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) && node.isTypeOnly;
+
+const hasCrossFileExport = (sourceFile: ts.SourceFile) => {
+  const statements = sourceFile.statements.filter(isStrippedModuleStatement);
+  if (statements.length === 0) return false;
+  const imported = new Set(
+    statements
+      .filter(ts.isImportDeclaration)
+      .flatMap(getModuleNodes)
+      .flatMap((node) =>
+        ts.isIdentifier(node)
+          ? [node.text]
+          : ts.isNamespaceImport(node) || (ts.isImportSpecifier(node) && !node.isTypeOnly)
+            ? [node.name.text]
+            : [],
+      ),
+  );
+  return statements.some((statement) => {
+    const isReexport = ts.isExportDeclaration(statement) && statement.moduleSpecifier !== undefined;
+    const clause = ts.isExportDeclaration(statement) ? statement.exportClause : undefined;
+    return (
+      (isReexport && (clause === undefined || ts.isNamespaceExport(clause))) ||
+      (ts.isExportAssignment(statement) &&
+        ts.isIdentifier(statement.expression) &&
+        imported.has(statement.expression.text)) ||
+      getModuleNodes(statement).some(
+        (node) =>
+          ts.isExportSpecifier(node) &&
+          !node.isTypeOnly &&
+          (isReexport || imported.has((node.propertyName ?? node.name).text)),
+      )
+    );
+  });
+};
+
+const emitInProject = (path: string, options: ts.CompilerOptions, system: ProgramSystem) => {
+  if (!system.isHost) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't tell which exports of ${path} tsc keeps without the host's files, as its project sets neither isolatedModules nor verbatimModuleSyntax`,
+    );
+  }
+  const program = ts.createProgram({
+    rootNames: [path],
+    options: {
+      ...options,
+      noEmit: false,
+      noEmitOnError: false,
+      outDir: undefined,
+      outFile: undefined,
+      rootDir: undefined,
+      declaration: false,
+      declarationMap: false,
+      emitDeclarationOnly: false,
+      sourceMap: false,
+      inlineSourceMap: false,
+      composite: false,
+      incremental: false,
+    },
+  });
+  const written: string[] = [];
+  program.emit(program.getSourceFile(path), (name, text) => {
+    if (/\.[cm]?js$/.test(name)) written.push(text);
+  });
+  const output = written.at(0);
+  if (output === undefined)
+    throw new TlaTypeScriptError(`tla-ts can't run ${path}, of which tsc emits nothing`);
+  return output;
+};
+
+const getKey = (node: ts.Node) => `${node.kind}@${node.pos}`;
+
+const isElided = (sourceFile: ts.SourceFile, path: string, text: string) => {
+  const candidates = sourceFile.statements.filter(
+    (statement) =>
+      isStrippedModuleStatement(statement) &&
+      !(
+        ts.isExportDeclaration(statement) &&
+        statement.moduleSpecifier === undefined &&
+        statement.exportClause !== undefined &&
+        ts.isNamedExports(statement.exportClause) &&
+        statement.exportClause.elements.length === 0
+      ),
+  );
+  if (candidates.length === 0) return false;
+  const kept = new Set<string>();
+  ts.transpileModule(text, {
+    fileName: path,
+    compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.Preserve },
+    transformers: {
+      after: [
+        () => (file) => {
+          for (const node of file.statements.flatMap(getModuleNodes)) {
+            kept.add(getKey(ts.getOriginalNode(node)));
+          }
+          return file;
+        },
+      ],
+    },
+  });
+  return candidates
+    .flatMap(getModuleNodes)
+    .some((node) => !isTypeOnlySpecifier(node) && !kept.has(getKey(node)));
+};
+
+const compileTypeScript = (path: string, text: string, system: ProgramSystem) => {
+  const options = getProject(path, system)?.options;
+  if (options === undefined) return text;
+  const isElidable =
+    options.verbatimModuleSyntax !== true &&
+    /\b(?:import|export)\b/.test(text) &&
+    ts.getImpliedNodeFormatForFile(system.resolvePath(path), undefined, system, {
+      module: ts.ModuleKind.NodeNext,
+    }) !== ts.ModuleKind.CommonJS;
+  let parsed: ts.SourceFile | undefined;
+  const getParsed = () => (parsed ??= parseFile(path, text));
+  const isDefiningFields =
+    options.useDefineForClassFields ??
+    (options.target ?? ts.ScriptTarget.LatestStandard) >= ts.ScriptTarget.ES2022;
+  const hasAssignedField =
+    !isDefiningFields && /\bclass\b/.test(text) && hasClassField(getParsed());
+  if (!isElidable && !hasAssignedField && options.erasableSyntaxOnly === true) return text;
+  const isStrippable = !NON_ERASABLE_WORDS.test(text) || !hasNonErasableSyntax(getParsed());
+  // tsc rejects such syntax in a project that allows only erasable syntax, and Node's stripping rejects it too.
+  if (!isStrippable && options.erasableSyntaxOnly === true) return text;
+  if (isStrippable && !isElidable && !hasAssignedField) return text;
+  if (
+    options.isolatedModules !== true &&
+    options.verbatimModuleSyntax !== true &&
+    hasCrossFileExport(getParsed())
+  ) {
+    return emitInProject(path, options, system);
+  }
+  return isStrippable && !hasAssignedField && !isElided(getParsed(), path, text)
+    ? text
+    : emit(
+        path,
+        text,
+        {
+          target: ts.ScriptTarget.ESNext,
+          module: ts.ModuleKind.Preserve,
+          verbatimModuleSyntax: options.verbatimModuleSyntax,
+          useDefineForClassFields: isDefiningFields,
+          experimentalDecorators: options.experimentalDecorators,
+        },
+        system,
+      );
+};
+
+export const getCompiledText = (path: string, text: string, system = getHostSystem()) => {
+  if (/\.[jt]sx$/.test(path)) {
+    const options = getProject(path, system)?.options ?? { jsx: ts.JsxEmit.ReactJSX };
+    if (options.jsx === ts.JsxEmit.Preserve || options.jsx === ts.JsxEmit.ReactNative) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't run ${path}, whose tsconfig.json leaves its JSX for another tool to compile`,
+      );
+    }
+    return emit(path, text, options, system);
+  }
+  return /\.[cm]?ts$/.test(path) && !/\.d\.(?:[^/]*\.)?[cm]?ts$/.test(path)
+    ? compileTypeScript(path, text, system)
+    : text;
+};
+
 let runFiles: Map<string, ts.SourceFile> | undefined;
 
-// The paths of a run's files, and the project of each, which the run reads as a file first needs
-// its program.
-let runPaths: readonly string[] | undefined;
 let runProjects: Map<string, RunProject> | undefined;
 
-// A project of a run's files: its options, where a tsconfig.json holds the files, the files, and
-// their program, which the run makes as a file of the project first needs it, with the files whose
-// types another of the files could change.
 interface RunProject {
-  project: ts.ParsedCommandLine | undefined;
-  roots: string[];
-  program?: { program: ts.Program; augmented: ReadonlySet<string> };
+  program: ts.Program;
 }
 
-// Runs the programs of a run of the files at paths, each of whose models reads the one program of
-// the run's files that its project holds.
-export const shareParsedFiles = async <T>(paths: readonly string[], run: () => Promise<T>) => {
+export const shareParsedFiles = async <Result>(run: () => Promise<Result>) => {
+  if (runFiles !== undefined) return run();
   runFiles = new Map();
-  runPaths = [...new Set(paths.map((path) => path.replaceAll("\\", "/")))];
+  runProjects = new Map();
   try {
     return await run();
   } finally {
     runFiles = undefined;
-    runPaths = undefined;
     runProjects = undefined;
   }
 };
 
-// Whether a file declares what a file that doesn't import it reads: a global, as a declaration file
-// that isn't a module, a global augmentation, or a namespace that a module exports as a global
-// does, a module, as an ambient module or a module augmentation does, or the files that its
-// references include.
-const isAugmenting = (file: ts.SourceFile) =>
-  (file.isDeclarationFile && !ts.isExternalModule(file)) ||
-  file.referencedFiles.length > 0 ||
-  file.typeReferenceDirectives.length > 0 ||
-  file.libReferenceDirectives.length > 0 ||
-  file.statements.some(
-    (statement) =>
-      ts.isNamespaceExportDeclaration(statement) ||
-      (ts.isModuleDeclaration(statement) &&
-        (ts.isStringLiteral(statement.name) ||
-          (statement.flags & ts.NodeFlags.GlobalAugmentation) !== 0)),
-  );
-
-// The roots of a program whose types another root's files could change: those that a file of
-// another root's imports augments, which no import of their own reaches. A program of a root alone
-// reads the files of its imports and those that every program reads, such as the default library
-// and the project's types, which no root's imports reach.
-const getAugmentedRoots = (
-  program: ts.Program,
-  roots: readonly string[],
-  imports: ReadonlyMap<ts.SourceFile, readonly string[]>,
-) => {
-  const getImported = (root: string) => {
-    const reached = new Set<ts.SourceFile>();
-    const visit = (file: ts.SourceFile | undefined) => {
-      if (file === undefined || reached.has(file)) return;
-      reached.add(file);
-      imports.get(file)?.forEach((name) => visit(program.getSourceFile(name)));
-    };
-    visit(program.getSourceFile(root));
-    return reached;
-  };
-  const imported = roots.map(getImported);
-  const augmenting = new Set(imported.flatMap((files) => [...files].filter(isAugmenting)));
-  return new Set(
-    roots.filter((_root, index) => [...augmenting].some((file) => !imported[index].has(file))),
-  );
-};
-
-// TypeScript's program of root files and the files they import, by the options of their project,
-// whose checker gives the types of their code, and the names of the files that each file imports.
-// A root's file is named as its path names it, though another file imports it, and source, where
-// given, holds the text of a root's file in place of the file system's. The program reads the
-// system's files, and TypeScript's declaration files from the host's file system or from the texts
-// that a host without one passes.
 const createRootsProgram = (
   roots: readonly string[],
   project: ts.ParsedCommandLine | undefined,
@@ -396,6 +1114,19 @@ const createRootsProgram = (
 ) => {
   const libraries = library.texts;
   const options = project === undefined ? COMPILER_OPTIONS : getProjectOptions(project.options);
+  if (
+    libraries === undefined &&
+    project !== undefined &&
+    roots.length === 1 &&
+    project.projectReferences === undefined
+  ) {
+    const root = roots[0];
+    const rootText = root === source?.path ? source.text : system.readFile(root);
+    if (rootText !== undefined) {
+      const fast = tryCreateFastProgram(root, rootText, options, system);
+      if (fast !== undefined) return fast;
+    }
+  }
   if (libraries === undefined && ts.sys === undefined) {
     throw new TlaTypeScriptError(
       "tla-ts can't read TypeScript's declaration files without a file system, so a host without one passes their texts",
@@ -404,7 +1135,6 @@ const createRootsProgram = (
   if (libraries !== undefined) checkLibraries(options, libraries);
   const libraryHost =
     libraries === undefined ? ts.createCompilerHost(options) : createLibraryHost(libraries);
-  // A file of TypeScript's declaration files, which the library's host reads.
   const isLibraryFile = (fileName: string) =>
     libraries === undefined
       ? fileName.startsWith(`${libraryHost.getDefaultLibLocation?.()}/`)
@@ -440,20 +1170,30 @@ const createRootsProgram = (
     if (fileName === source?.path)
       return createFile(fileName, source.text, languageVersion, system);
     const declared = library.files.get(fileName);
-    if (declared !== undefined || /\.d\.(?:[^/]*\.)?[cm]?ts$/.test(fileName)) {
-      return declared ?? host.getSourceFile(fileName, languageVersion);
+    if (declared !== undefined) return declared;
+    if (isLibraryFile(fileName)) {
+      const file = libraryHost.getSourceFile(fileName, LIBRARY_PARSE_OPTIONS);
+      if (file !== undefined) library.files.set(fileName, file);
+      return file;
+    }
+    if (/\.d\.(?:[^/]*\.)?[cm]?ts$/.test(fileName)) {
+      return host.getSourceFile(fileName, LIBRARY_PARSE_OPTIONS);
     }
     const text = host.readFile(fileName);
     return text === undefined ? undefined : createFile(fileName, text, languageVersion, system);
   };
   const optionsKey = JSON.stringify(options);
-  const imports = new Map<ts.SourceFile, string[]>();
   const programHost: ts.CompilerHost & SourceRedirectingHost = {
     ...host,
-    // A project that references others compiles their code, as an editor does, rather than the
-    // declarations that building them would write.
+    jsDocParsingMode: ts.JSDocParsingMode.ParseForTypeInfo,
     useSourceOfProjectReferenceRedirect: () => true,
-    getSourceFile: (fileName, languageVersion) => {
+    getSourceFile: (fileName, given) => {
+      const languageVersion = roots.includes(fileName)
+        ? {
+            ...(typeof given === "object" ? given : { languageVersion: given }),
+            jsDocParsingMode: ts.JSDocParsingMode.ParseAll,
+          }
+        : given;
       const key = `${optionsKey}\n${JSON.stringify(languageVersion)}\n${fileName}`;
       const shared = runFiles?.get(key);
       if (shared !== undefined && (fileName !== source?.path || shared.text === source.text)) {
@@ -474,17 +1214,16 @@ const createRootsProgram = (
             resolutionOptions,
             containingSourceFile,
           ) => {
-            const resolved = literals.map((literal) => {
+            return literals.map((literal) => {
               const found = resolveLiteral(
                 literal,
                 containingFile,
                 containingSourceFile,
-                true,
                 resolutionOptions,
                 host,
                 redirectedReference,
                 system,
-              ).module;
+              );
               const module = found.resolvedModule;
               const root =
                 module === undefined
@@ -494,110 +1233,82 @@ const createRootsProgram = (
                 ? found
                 : { ...found, resolvedModule: { ...module, resolvedFileName: root } };
             });
-            imports.set(
-              containingSourceFile,
-              resolved.flatMap((found) => found.resolvedModule?.resolvedFileName ?? []),
-            );
-            return resolved;
           }
         : undefined,
   };
-  const program = ts.createProgram({
+  return ts.createProgram({
     rootNames: [...roots, JSON_DECLARATIONS.path],
-    // TypeScript parses JSX as it is, which only its types read.
     options: { ...options, jsx: ts.JsxEmit.Preserve, jsxImportSource: undefined },
     projectReferences: project?.projectReferences,
     host: programHost,
   });
-  return { program, imports };
 };
 
-// The projects of a run's files, by path.
-const getRunProjects = (paths: readonly string[]) => {
+export const getRunProgram = (fileName: string) => {
+  if (runProjects === undefined) return undefined;
+  const path = fileName.replaceAll("\\", "/");
+  const run = runProjects.get(path);
+  if (run !== undefined) return run.program;
   const system = getHostSystem();
-  const projects = paths.map((path) => getProject(path, system));
-  const groups = Map.groupBy(paths.keys(), (index) =>
-    String(projects[index]?.options.configFilePath ?? ""),
-  );
-  return new Map(
-    [...groups.values()].flatMap((indices) => {
-      const project = {
-        project: projects[indices[0]],
-        roots: indices.map((index) => paths[index]),
-      };
-      return indices.map((index) => [paths[index], project] as const);
-    }),
-  );
+  const program = createRootsProgram([path], getProject(path, system), getDefaultLibrary(), system);
+  runProjects.clear();
+  runProjects.set(path, { program });
+  return program;
 };
 
-// The run's program of the project of a file of the run, which the run makes once.
-const getRunProgram = (path: string) => {
-  if (runPaths === undefined || !runPaths.includes(path)) return undefined;
-  runProjects ??= getRunProjects(runPaths);
-  const project: RunProject | undefined = runProjects.get(path);
-  if (project === undefined) return undefined;
-  if (project.program === undefined) {
-    const made = createRootsProgram(
-      project.roots,
-      project.project,
-      DEFAULT_LIBRARY,
-      getHostSystem(),
-    );
-    project.program = {
-      program: made.program,
-      augmented: getAugmentedRoots(made.program, project.roots, made.imports),
-    };
-  }
-  return project.program;
-};
-
-// The source file at path of a program that the run has made, of text, which a run's program
-// parses as a module, with its syntax errors, or undefined where none holds it.
 export const getRunSourceFile = (path: string, text: string) =>
-  [...new Set(runProjects?.values())]
+  [...(runProjects?.values() ?? [])]
     .flatMap((project) => {
-      const program = project.program?.program;
-      const file = program?.getSourceFile(path);
-      return program !== undefined && file?.fileName === path && file.text === text
-        ? [{ file, errors: program.getSyntacticDiagnostics(file) }]
+      const file = project.program.getSourceFile(path);
+      return file?.fileName === path && file.text === text
+        ? [{ file, errors: project.program.getSyntacticDiagnostics(file) }]
         : [];
     })
     .at(0);
 
-// The source file of a file's text, as a run's program parses it, or as a file of its own.
 export const parseFile = (path: string, text: string) =>
   getRunSourceFile(path, text)?.file ??
   ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
 
-// TypeScript's program of a model's file and the files it imports, whose checker gives the types
-// of their code, which is the run's program of the file's project in a run, unless another of the
-// run's files could change its types, which isAugmented tells. A file with type errors still runs,
-// as Node runs it, so nothing here rejects one.
 export const createProgram = (
   source: string,
   path: string,
-  library: Library = DEFAULT_LIBRARY,
+  library: Library = getDefaultLibrary(),
   system = getHostSystem(),
 ) => {
-  const run = library === DEFAULT_LIBRARY && system.isHost ? getRunProgram(path) : undefined;
-  const runFile = run?.program.getSourceFile(path);
-  const isAugmented = run?.augmented.has(path) === true;
+  const run = library === defaultLibrary && system.isHost ? getRunProgram(path) : undefined;
+  const runFile = run?.getSourceFile(path);
   const program =
-    run !== undefined && !isAugmented && runFile?.fileName === path && runFile.text === source
-      ? run.program
+    run !== undefined && runFile?.fileName === path && runFile.text === source
+      ? run
       : createRootsProgram(
           [path],
           library.texts === undefined || !system.isHost ? getProject(path, system) : undefined,
           library,
           system,
           { path, text: source },
-        ).program;
+        );
+  const checker = program.getTypeChecker();
   const sourceFile = program.getSourceFile(path);
   if (sourceFile === undefined) throw new TlaTypeScriptError(`Can't read ${path}`);
   return {
     sourceFile,
-    checker: program.getTypeChecker(),
+    checker,
     options: program.getCompilerOptions(),
-    isAugmented,
   };
 };
+
+export const createCallerProgram = (
+  source: string,
+  path: string,
+  callers: readonly string[],
+  library: Library = getDefaultLibrary(),
+  system = getHostSystem(),
+) =>
+  createRootsProgram(
+    [path, ...callers],
+    library.texts === undefined || !system.isHost ? getProject(path, system) : undefined,
+    library,
+    system,
+    { path, text: source },
+  );

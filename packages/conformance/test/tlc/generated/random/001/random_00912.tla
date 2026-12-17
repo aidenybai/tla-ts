@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00912 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((~(\E b1470 \in DOMAIN <<5, 6>> : (<<3, 1, 2>> = [x \in Nat |-> x + 1]))) /\ (\E b1471 \in {IF TRUE THEN 2147483647 ELSE 2147483647, IF FALSE THEN 7 ELSE 2147483647} : ((TRUE /\ FALSE) /\ (~FALSE)))))
+Test == PrintT(((~(\E b1470 \in (DOMAIN <<5, 6>>) : (<<3, 1, 2>> = [x \in Nat |-> x + 1]))) /\ (\E b1471 \in {IF TRUE THEN 2147483647 ELSE 2147483647, IF FALSE THEN 7 ELSE 2147483647} : ((TRUE /\ FALSE) /\ (~FALSE)))))
 ====
 
 (*--- recorded

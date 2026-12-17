@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE equals_subset__function_strings ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) = ([x \in {"a", "b"} |-> x]))
+Test == PrintT(((SUBSET {1, 2})) = ([x \in {"a", "b"} |-> x]))
 ====
 
 (*--- recorded

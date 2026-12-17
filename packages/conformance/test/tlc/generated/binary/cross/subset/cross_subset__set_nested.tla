@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cross_subset__set_nested ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \X ({{1}, {}}))
+Test == PrintT(((SUBSET {1, 2})) \X ({{1}, {}}))
 ====
 
 (*--- recorded

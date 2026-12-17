@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01584 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([b2526 \in (DOMAIN [x \in Nat |-> x + 1] \cap (FALSE \/ TRUE)) |-> (Cardinality(SUBSET {1}) - (CHOOSE b2527 \in [a |-> 1] : FALSE))] @@ ((Len(<<1>>) :> Len(<<>>)) @@ ((<<5, 6>> @@ [x \in 1..2 |-> x]) @@ ([x \in 1..2 |-> x] @@ [x \in Nat |-> x + 1])))))
+Test == PrintT(([b2526 \in ((DOMAIN [x \in Nat |-> x + 1]) \cap (FALSE \/ TRUE)) |-> (Cardinality((SUBSET {1})) - (CHOOSE b2527 \in [a |-> 1] : FALSE))] @@ ((Len(<<1>>) :> Len(<<>>)) @@ ((<<5, 6>> @@ [x \in 1..2 |-> x]) @@ ([x \in 1..2 |-> x] @@ [x \in Nat |-> x + 1])))))
 ====
 
 (*--- recorded

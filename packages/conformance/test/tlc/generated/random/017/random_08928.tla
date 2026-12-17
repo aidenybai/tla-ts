@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08928 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Len(Append(SortSeq(<<>>, LAMBDA p, q : p < q), Cardinality(Nat))) \div DOMAIN (IF TRUE THEN 3 ELSE 1 @@ [<<5, 6>> EXCEPT ![[a |-> 1, b |-> TRUE]] = -1])))
+Test == PrintT((Len(Append(SortSeq(<<>>, LAMBDA p, q : p < q), Cardinality(Nat))) \div (DOMAIN (IF TRUE THEN 3 ELSE 1 @@ [<<5, 6>> EXCEPT ![[a |-> 1, b |-> TRUE]] = -1]))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07878 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([b12164 \in UNION {-1, Nat} |-> (3 % b12164)] @@ {(3 + 3), (-2)}) @@ (CHOOSE f \in [{1, 2} \cap {2} -> {1}] : TRUE)))
+Test == PrintT((([b12164 \in (UNION {-1, Nat}) |-> (3 % b12164)] @@ {(3 + 3), (-2)}) @@ (CHOOSE f \in [{1, 2} \cap {2} -> {1}] : TRUE)))
 ====
 
 (*--- recorded

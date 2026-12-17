@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08303 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b12849 \in {CASE (\E b12850 \in {x \in 1..3 : x > 1} : TRUE) -> (3 \div FALSE) [] OTHER -> (CHOOSE b12851 \in SUBSET {1} : TRUE), CASE (1..3 = 2..1) -> (7 - 2147483647) [] OTHER -> Cardinality({x \in 1..3 : x > 1})} |-> (-Head(Tail(<<3, 1, 2>>)))])
+Test == PrintT([b12849 \in {CASE (\E b12850 \in {x \in 1..3 : x > 1} : TRUE) -> (3 \div FALSE) [] OTHER -> (CHOOSE b12851 \in (SUBSET {1}) : TRUE), CASE (1..3 = 2..1) -> (7 - 2147483647) [] OTHER -> Cardinality({x \in 1..3 : x > 1})} |-> (-Head(Tail(<<3, 1, 2>>)))])
 ====
 
 (*--- recorded

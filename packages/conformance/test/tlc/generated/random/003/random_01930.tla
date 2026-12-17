@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01930 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b3034 \in ({IF FALSE THEN 3 ELSE 3, (<<1, 2>> % 2)} \cup ((SUBSET {1} \ {1}) \cup {1, 2147483647})) : (Head([<<>> EXCEPT ![1] = 2]) \in ({1 : b3035 \in 2..1} \cup ({x \in 1..3 : x > 1} \cup {1})))))
+Test == PrintT((CHOOSE b3034 \in ({IF FALSE THEN 3 ELSE 3, (<<1, 2>> % 2)} \cup (((SUBSET {1}) \ {1}) \cup {1, 2147483647})) : (Head([<<>> EXCEPT ![1] = 2]) \in ({1 : b3035 \in 2..1} \cup ({x \in 1..3 : x > 1} \cup {1})))))
 ====
 
 (*--- recorded

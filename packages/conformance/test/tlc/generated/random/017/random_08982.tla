@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08982 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({(Cardinality({x \in 1..3 : x > 1}) % (2 % 7)), (-Head(<<1, 2>>))} \subseteq UNION {(([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]) \ ({x \in 1..3 : x > 1} .. 2147483647)), ([<<5, 6>> EXCEPT ![7] = 2] \ ({1, 2} \ {2, 1, 3}))}))
+Test == PrintT(({(Cardinality({x \in 1..3 : x > 1}) % (2 % 7)), (-Head(<<1, 2>>))} \subseteq (UNION {(([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]) \ ({x \in 1..3 : x > 1} .. 2147483647)), ([<<5, 6>> EXCEPT ![7] = 2] \ ({1, 2} \ {2, 1, 3}))})))
 ====
 
 (*--- recorded

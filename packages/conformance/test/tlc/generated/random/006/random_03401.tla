@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03401 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((-1 * -1) = LET b5399 == 3 IN [a |-> 1]) \/ ((-1 = 3) => ({x \in 1..3 : x > 1} = {}))) /\ ((UNION {{x \in 1..3 : x > 1}, {1}} \ DOMAIN (1 :> 2)) \cup (UNION {2..1, 2..1} \cap {b5400 \in Nat : TRUE}))))
+Test == PrintT(((((-1 * -1) = LET b5399 == 3 IN [a |-> 1]) \/ ((-1 = 3) => ({x \in 1..3 : x > 1} = {}))) /\ (((UNION {{x \in 1..3 : x > 1}, {1}}) \ (DOMAIN (1 :> 2))) \cup ((UNION {2..1, 2..1}) \cap {b5400 \in Nat : TRUE}))))
 ====
 
 (*--- recorded

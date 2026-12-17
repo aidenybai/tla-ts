@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07556 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (CHOOSE b11636 \in ((3 % 2147483647) .. (7 % (1 :> 2))) : ((b11636 .. -1) = DOMAIN [x \in 1..2 |-> x])), b |-> (~((-2..1) = Len(<<1>>)))])
+Test == PrintT([a |-> (CHOOSE b11636 \in ((3 % 2147483647) .. (7 % (1 :> 2))) : ((b11636 .. -1) = (DOMAIN [x \in 1..2 |-> x]))), b |-> (~((-2..1) = Len(<<1>>)))])
 ====
 
 (*--- recorded

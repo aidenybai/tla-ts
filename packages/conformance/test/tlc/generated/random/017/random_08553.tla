@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08553 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((([a |-> 1]).a < Head(<<1>>)) => (Append(<<1, 2>>, 7) = (CHOOSE f \in [{0} \cup {1} -> {2, 1, 3}] : TRUE))) <=> ((({x \in 1..3 : x > 1} \ 2..1) = (SUBSET {1} \cap Nat)) => (CHOOSE b13256 \in (<<>> \cap {}) : (TRUE \/ TRUE)))))
+Test == PrintT((((([a |-> 1]).a < Head(<<1>>)) => (Append(<<1, 2>>, 7) = (CHOOSE f \in [{0} \cup {1} -> {2, 1, 3}] : TRUE))) <=> ((({x \in 1..3 : x > 1} \ 2..1) = ((SUBSET {1}) \cap Nat)) => (CHOOSE b13256 \in (<<>> \cap {}) : (TRUE \/ TRUE)))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09649 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {DOMAIN ([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]), (Len(<<1>>) .. IF TRUE THEN 3 ELSE 7)} \cup Len(Append(<<2147483647, -1>>, LET b14986 == -1 IN <<1>>))))
+Test == PrintT(((UNION {(DOMAIN ([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x])), (Len(<<1>>) .. IF TRUE THEN 3 ELSE 7)}) \cup Len(Append(<<2147483647, -1>>, LET b14986 == -1 IN <<1>>))))
 ====
 
 (*--- recorded

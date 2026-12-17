@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07359 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Head(Tail((2 :> 2147483647))) \in DOMAIN (CHOOSE f \in [{} -> {2, 1, 3}] : TRUE)))
+Test == PrintT((Head(Tail((2 :> 2147483647))) \in (DOMAIN (CHOOSE f \in [{} -> {2, 1, 3}] : TRUE))))
 ====
 
 (*--- recorded

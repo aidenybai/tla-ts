@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06230 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[(CHOOSE r \in [a : {0} \cup {1}] : TRUE) EXCEPT !.a = @ + Cardinality(DOMAIN [x \in Nat |-> x + 1])] EXCEPT !.a = IF ((2147483647 - 7) :> (<<1>>)[3]) THEN (CHOOSE b9589 \in (7 .. 7) : (FALSE => TRUE)) ELSE Head(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q))])
+Test == PrintT([[(CHOOSE r \in [a : {0} \cup {1}] : TRUE) EXCEPT !.a = @ + Cardinality((DOMAIN [x \in Nat |-> x + 1]))] EXCEPT !.a = IF ((2147483647 - 7) :> (<<1>>)[3]) THEN (CHOOSE b9589 \in (7 .. 7) : (FALSE => TRUE)) ELSE Head(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q))])
 ====
 
 (*--- recorded

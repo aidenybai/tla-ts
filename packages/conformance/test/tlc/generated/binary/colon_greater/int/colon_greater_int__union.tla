@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE colon_greater_int__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Int) :> (UNION {{1}, {2}}))
+Test == PrintT((Int) :> ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| (Int :> {1, 2})"
+  transcript: '| (Int :> {1, 2})'
 ---*)

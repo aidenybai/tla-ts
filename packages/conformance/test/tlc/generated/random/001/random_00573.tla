@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00573 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({Head((2..1 \o <<1>>)) : b971 \in ((CHOOSE f \in [{0} \cup {1} -> {}] : TRUE))[(CHOOSE b972 \in {1} : TRUE)]} \cap DOMAIN (CHOOSE f \in [{1, 2} \ {1} -> 2..1] : TRUE)))
+Test == PrintT(({Head((2..1 \o <<1>>)) : b971 \in ((CHOOSE f \in [{0} \cup {1} -> {}] : TRUE))[(CHOOSE b972 \in {1} : TRUE)]} \cap (DOMAIN (CHOOSE f \in [{1, 2} \ {1} -> 2..1] : TRUE))))
 ====
 
 (*--- recorded

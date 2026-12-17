@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE except_field_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([SUBSET {1, 2} EXCEPT !.a = 9])
+Test == PrintT([(SUBSET {1, 2}) EXCEPT !.a = 9])
 ====
 
 (*--- recorded

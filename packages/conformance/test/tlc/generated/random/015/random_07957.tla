@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07957 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([b12283 \in {7, 7} |-> ([a |-> 1, b |-> TRUE] * 2147483647)])[(-IF TRUE THEN 1 ELSE 2147483647)] < IF ((FALSE /\ {1}) => {7, TRUE}) THEN (((1 :> 2) @@ [x \in Nat |-> x + 1]))[Cardinality(SUBSET {1})] ELSE Len(Append(<<1>>, 7))))
+Test == PrintT((([b12283 \in {7, 7} |-> ([a |-> 1, b |-> TRUE] * 2147483647)])[(-IF TRUE THEN 1 ELSE 2147483647)] < IF ((FALSE /\ {1}) => {7, TRUE}) THEN (((1 :> 2) @@ [x \in Nat |-> x + 1]))[Cardinality((SUBSET {1}))] ELSE Len(Append(<<1>>, 7))))
 ====
 
 (*--- recorded

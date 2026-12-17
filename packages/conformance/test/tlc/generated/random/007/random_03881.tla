@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03881 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ([(2 :> 0) EXCEPT ![<<-1, 3>>] = IF FALSE THEN 0 ELSE 1])[Len(SortSeq(<<>>, LAMBDA p, q : p < q))], b |-> (((-1 - FALSE) .. DOMAIN [x \in 1..2 |-> x]) \subseteq (({2, 1, 3} \cap {}) \cap DOMAIN <<5, 6>>))])
+Test == PrintT([a |-> ([(2 :> 0) EXCEPT ![<<-1, 3>>] = IF FALSE THEN 0 ELSE 1])[Len(SortSeq(<<>>, LAMBDA p, q : p < q))], b |-> (((-1 - FALSE) .. (DOMAIN [x \in 1..2 |-> x])) \subseteq (({2, 1, 3} \cap {}) \cap (DOMAIN <<5, 6>>)))])
 ====
 
 (*--- recorded

@@ -9,7 +9,6 @@ import {
 } from "../builtins";
 import {
   formatRange,
-  getUnexpectedException,
   TlaEndOfInputError,
   TlaEvaluationError,
   TlaModuleError,
@@ -19,19 +18,22 @@ import { getTlcFingerprint } from "./fingerprint";
 import { prettyPrint, prettyPrintT } from "../pretty-print";
 import { formatNestedMessage, MESSAGE_CODE } from "./messages";
 import {
-  describeRange,
   evaluate,
   getDefinition,
-  getRootKey,
+  getUnassignedVariables,
   type Builtin,
   type Environment,
+  isComplete,
 } from "../evaluate";
+import { getRootKey } from "../root-key";
+import { describeRange } from "../describe-expression";
 import { getChildren, isLocallyResolved, type Definition, type Expression } from "../ast";
 import { ACTION_LEVEL, CONSTANT_LEVEL, VARIABLE_LEVEL } from "../levels";
 import {
   EMPTY_STATE,
   getNamedRegisters,
   getPossibleCounts,
+  getPossibleTotals,
   NAMED_REGISTER_PREFIX,
   type CheckerRuntime,
 } from "../runtime";
@@ -54,11 +56,11 @@ import {
 } from "../values";
 
 export const createActionRecord = (action: string | undefined) =>
-  createRecord([
+  createTlcRecord([
     ["name", action ?? "UnnamedAction"],
     [
       "location",
-      createRecord([
+      createTlcRecord([
         ["beginLine", 0],
         ["beginColumn", 0],
         ["endLine", 0],
@@ -68,20 +70,23 @@ export const createActionRecord = (action: string | undefined) =>
     ],
   ]);
 
-const counterExamples = new WeakSet<Value & object>();
-
 export const createTlcRecord = (fields: [string, Value][]) =>
   setFunctionClass(createWrittenFunction(fields), "record");
 
-const createCounterExampleRecord = (action: Value[], states: Value[], isConsole = true) => {
+const createCounterExampleRecord = (
+  runtime: CheckerRuntime,
+  action: Value[],
+  states: Value[],
+  isConsole = true,
+) => {
   // TLC's CounterExample interns its field names as the class loads, which orders them as strings.
-  ["state", "action", "console"].forEach(rankString);
+  for (const item of ["state", "action", "console"]) rankString(item);
   const fields: [string, Value][] = [
     ["action", createSet(action)],
     ["state", createSet(states)],
   ];
   const counterExample = createTlcRecord(isConsole ? fields : [...fields, ["console", false]]);
-  counterExamples.add(counterExample);
+  runtime.counterExamples.add(counterExample);
   return counterExample;
 };
 
@@ -91,6 +96,7 @@ export interface CounterExampleLoop {
 }
 
 export const createCounterExample = (
+  runtime: CheckerRuntime,
   stateRecords: Record<string, Value>[],
   actions: Value[],
   loop: CounterExampleLoop | undefined,
@@ -105,7 +111,7 @@ export const createCounterExample = (
   const closing = loop
     ? [createTuple([states[states.length - 1], loop.action, states[loop.start]])]
     : [];
-  return createCounterExampleRecord([...steps, ...closing], states, isConsole);
+  return createCounterExampleRecord(runtime, [...steps, ...closing], states, isConsole);
 };
 
 const getRegister = (runtime: CheckerRuntime, key: Value) => {
@@ -116,32 +122,44 @@ const getRegister = (runtime: CheckerRuntime, key: Value) => {
   return undefined;
 };
 
+const createBeforeCheckerError = (key: Value) =>
+  new TlaModuleError(
+    `TLCSet can't set ${prettyPrint(formatValue(key))} before model checking starts.`,
+  );
+
 export const setTlcValue = (
   runtime: CheckerRuntime,
   key: Value,
   value: Value,
   state: (Value | undefined)[] | undefined,
 ) => {
-  // TLC splits Next and evaluates constant definitions before its checker exists, so TLCSet there throws on a numbered register and drops the other writes.
-  const isSplit = state === EMPTY_STATE;
+  // TLC splits Next, evaluates constant definitions and builds the liveness tableau before its checker exists.
+  const isBeforeChecker = state === EMPTY_STATE;
   if (typeof key === "number" && key >= 0) {
-    if (isSplit)
-      throw new TlaEvaluationError(getUnexpectedException("java.lang.NullPointerException"));
-    runtime.registers.set(key, value);
+    // Deviation from TLC: TLCGetSet#TLCSet throws a NullPointerException on a numbered register before any checker exists.
+    if (isBeforeChecker) throw createBeforeCheckerError(key);
+    if (runtime.setEveryWorkerRegister) runtime.setEveryWorkerRegister(key, value);
+    else runtime.registers.set(key, value);
     return;
   }
+  // Deviation from TLC: TLCGetSet#TLCSet drops the exit, the pause and a named register's write before any checker exists, so each fails here as a numbered register's does.
   if (key === "exit") {
-    if (value === true && !isSplit) runtime.isStopped = true;
+    if (value !== true) return;
+    if (isBeforeChecker) throw createBeforeCheckerError(key);
+    runtime.isStopped = true;
     return;
   }
   if (key === "pause") {
-    if (value !== true || !runtime.pause || isSplit) return;
+    if (value !== true || !runtime.pause) return;
+    if (isBeforeChecker) throw createBeforeCheckerError(key);
     runtime.printPrompt("Press enter to resume model checking.");
     runtime.pause();
     return;
   }
   if (typeof key === "string" && key.startsWith(NAMED_REGISTER_PREFIX)) {
-    if (!isSplit) runtime.namedRegisters.set(key, value);
+    if (isBeforeChecker) throw createBeforeCheckerError(key);
+    if (runtime.setEveryWorkerRegister) runtime.setEveryWorkerRegister(key, value);
+    else runtime.namedRegisters.set(key, value);
     return;
   }
   if (typeof key === "string" && key.startsWith("-D")) {
@@ -159,9 +177,6 @@ const describeNode = (expression: Expression) =>
     : expression.kind === "Decimal"
       ? expression.text
       : describeRange(expression);
-
-const isCompleteState = (state: (Value | undefined)[]): state is Value[] =>
-  state.every((value) => value !== undefined);
 
 const getMentionedLevel = (
   expression: Expression,
@@ -229,8 +244,8 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
     defineStateOperator("Trace", 0, (_args, context) => {
       const variables = context?.environment.variables ?? [];
       const state = context?.state ?? variables.map(() => undefined);
-      if (!context || state.length < variables.length || !isCompleteState(state)) {
-        const unassigned = variables.filter((_name, index) => state[index] === undefined);
+      if (!context || state.length < variables.length || !isComplete(state)) {
+        const unassigned = getUnassignedVariables(state, variables);
         throw new TlaEvaluationError(
           `In evaluating TLCExt!Trace, the state is not completely specified yet (variable${unassigned.length > 1 ? "s" : ""} ${unassigned.join(", ")} undefined).`,
         );
@@ -247,11 +262,11 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
     defineStateOperator(
       "CounterExample",
       0,
-      () => runtime.counterExample ?? createCounterExampleRecord([], []),
+      () => runtime.counterExample ?? createCounterExampleRecord(runtime, [], []),
     ),
     defineOperator("ToTrace", 1, (args) => {
       const counterExample = getValue(args, 0, "ToTrace");
-      if (typeof counterExample !== "object" || !counterExamples.has(counterExample)) {
+      if (typeof counterExample !== "object" || !runtime.counterExamples.has(counterExample)) {
         throw new TlaModuleError(
           `The argument of ToTrace should be a CounterExample, but instead it is:\n${prettyPrint(formatValue(counterExample))}`,
         );
@@ -291,7 +306,7 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
         // A simulation remembers no states, so TLC evaluates the guard before it looks at the successor.
         if (runtime.getSimulationValue === undefined) {
           // Deviation from TLC: TLCExt#pickSuccessor fingerprints a partial successor and fails, where TLCExt.tla promises TRUE.
-          if (!isCompleteState(next)) return true;
+          if (!isComplete(next)) return true;
           if (context?.next && runtime.isSeen(next)) return true;
         }
         const guard = getOperator(args, 0, "PickSuccessor");
@@ -304,9 +319,9 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
         if (
           isPicked ||
           !context?.next ||
-          !isCompleteState(next) ||
+          !isComplete(next) ||
           !context.state ||
-          !isCompleteState(context.state)
+          !isComplete(context.state)
         ) {
           return true;
         }
@@ -347,13 +362,20 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
       isActionLevel: true,
     },
     {
+      // Deviation from TLC: TLCExt#tlcEval2 casts the tool object of its first argument to a HashMap, but TLC keeps the value of a numeral or string there, so TLCCache("a", c) fails with a ClassCastException.
       ...defineLazyOperator("TLCCache", 2, (args, context) => {
         const expression = getOperator(args, 0, "TLCCache");
-        const closure = getValueKey(getThunk(args, 1, "TLCCache")());
         const source = expression.expression;
-        if (!source || !context) return expression.call([]);
-        const level = getMentionedLevel(source, context.environment, new Set());
+        const level =
+          source && context ? getMentionedLevel(source, context.environment, new Set()) : undefined;
+        // TLC's tlcEval2 leaves an action-level expression to the TLA+ definition, which never evaluates the closure.
         if (level === ACTION_LEVEL) return expression.call([]);
+        const closureValue = getThunk(args, 1, "TLCCache")();
+        // TLC's tlcEval2 hashes the closure, and Value#hashCode fingerprints it, which sorts every set it holds in place.
+        const error = getFingerprintError(closureValue);
+        if (error) throw error;
+        const closure = getValueKey(closureValue);
+        if (!source || !context) return expression.call([]);
         const isStateLevel = level === VARIABLE_LEVEL;
         // TLC's model checker keeps no cache in a state, so its TLA+ definition evaluates it again.
         if (isStateLevel && context.state && runtime.getSimulationValue === undefined) {
@@ -414,7 +436,7 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
 
 export const createTraceStateOperator = (runtime: CheckerRuntime) =>
   defineLazyOperator("_TLCState", 1, (_args, context) =>
-    context?.state && isCompleteState(context.state)
+    context?.state && isComplete(context.state)
       ? createTlcRecord(Object.entries(runtime.toRecord(context.state)))
       : createRecord([]),
   );
@@ -432,7 +454,7 @@ export const createPossibleOperators = (
   defineStateOperator("_Counts", 0, () => getPossibleCounts(runtime)),
   defineStateOperator("_CheckName", 1, (args) => {
     const name = String(getValue(args, 0, "_CheckName"));
-    if (runtime.possibleCounts.get(name)) return true;
+    if (getPossibleTotals(runtime).get(name)) return true;
     print(prettyPrintT(formatValue(getPossibleCounts(runtime), true), runtime.hasUserFile));
     return false;
   }),

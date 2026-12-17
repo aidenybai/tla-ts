@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03131 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b5002 \in {Len(SelectSeq(SUBSET {1}, LAMBDA e : e > 0)) : b5003 \in UNION {DOMAIN <<5, 6>>, ({1, 2} \cap {2, 1, 3})}} |-> (-([a |-> 3, b |-> FALSE])[Head(<<1>>)])])
+Test == PrintT([b5002 \in {Len(SelectSeq((SUBSET {1}), LAMBDA e : e > 0)) : b5003 \in (UNION {(DOMAIN <<5, 6>>), ({1, 2} \cap {2, 1, 3})})} |-> (-([a |-> 3, b |-> FALSE])[Head(<<1>>)])])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09771 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<(CASE (~FALSE) -> (-2) [] OTHER -> (CHOOSE b15166 \in {x \in 1..3 : x > 1} : TRUE) \div ((-3) - (0 - 1))), (CHOOSE b15167 \in ({-1 : b15168 \in TRUE} \ DOMAIN <<5, 6>>) : ((TRUE /\ TRUE) \/ (~FALSE)))>>)
+Test == PrintT(<<(CASE (~FALSE) -> (-2) [] OTHER -> (CHOOSE b15166 \in {x \in 1..3 : x > 1} : TRUE) \div ((-3) - (0 - 1))), (CHOOSE b15167 \in ({-1 : b15168 \in TRUE} \ (DOMAIN <<5, 6>>)) : ((TRUE /\ TRUE) \/ (~FALSE)))>>)
 ====
 
 (*--- recorded

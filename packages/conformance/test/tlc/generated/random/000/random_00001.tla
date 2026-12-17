@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00001 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> ((-7) + (CHOOSE f \in [{0} \cup {1} -> {0} \cup {1}] : TRUE)), b |-> ((3 - 1) \in {2 : b2 \in [a |-> 1, b |-> TRUE]})] EXCEPT !.a = (Cardinality((SUBSET {1} \cap {1})) + (-(1 % TRUE)))])
+Test == PrintT([[a |-> ((-7) + (CHOOSE f \in [{0} \cup {1} -> {0} \cup {1}] : TRUE)), b |-> ((3 - 1) \in {2 : b2 \in [a |-> 1, b |-> TRUE]})] EXCEPT !.a = (Cardinality(((SUBSET {1}) \cap {1})) + (-(1 % TRUE)))])
 ====
 
 (*--- recorded

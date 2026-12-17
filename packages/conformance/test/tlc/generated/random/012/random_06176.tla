@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06176 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((([-1 EXCEPT !.a = 3]).a < Len((<<1, 2>> \o <<3, 1, 2>>))) => (\E b9502 \in UNION {({} \ {2, 1, 3}), (<<5, 6>> \cup {x \in 1..3 : x > 1})} : ([a |-> 2, b |-> FALSE] = (CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE)))))
+Test == PrintT(((([-1 EXCEPT !.a = 3]).a < Len((<<1, 2>> \o <<3, 1, 2>>))) => (\E b9502 \in (UNION {({} \ {2, 1, 3}), (<<5, 6>> \cup {x \in 1..3 : x > 1})}) : ([a |-> 2, b |-> FALSE] = (CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE)))))
 ====
 
 (*--- recorded

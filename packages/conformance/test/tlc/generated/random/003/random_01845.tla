@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01845 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((IF ({1, 3} = ({1, 2} \ {1})) THEN (Head(<<1>>) \in DOMAIN <<3, 1, 2>>) ELSE (Cardinality(SUBSET {1}) + (0 \div 3)) % ([(<<5, 6>> @@ (1 :> 2)) EXCEPT ![(2147483647 + 2)] = (<<5, 6>>)[2]])[((<<5, 6>>)[7] - (1 % 0))]))
+Test == PrintT((IF ({1, 3} = ({1, 2} \ {1})) THEN (Head(<<1>>) \in (DOMAIN <<3, 1, 2>>)) ELSE (Cardinality((SUBSET {1})) + (0 \div 3)) % ([(<<5, 6>> @@ (1 :> 2)) EXCEPT ![(2147483647 + 2)] = (<<5, 6>>)[2]])[((<<5, 6>>)[7] - (1 % 0))]))
 ====
 
 (*--- recorded

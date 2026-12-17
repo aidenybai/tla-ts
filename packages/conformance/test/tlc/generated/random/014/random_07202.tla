@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07202 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((-Cardinality(({2147483647 : b11067 \in SUBSET {1}} \ {b11068 \in 2147483647 : FALSE}))))
+Test == PrintT((-Cardinality(({2147483647 : b11067 \in (SUBSET {1})} \ {b11068 \in 2147483647 : FALSE}))))
 ====
 
 (*--- recorded

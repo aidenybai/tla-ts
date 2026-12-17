@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE union_of_set_empty ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {})
+Test == PrintT(UNION ({}))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {}"
+  transcript: '| {}'
 ---*)

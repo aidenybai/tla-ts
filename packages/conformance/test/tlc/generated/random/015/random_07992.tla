@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07992 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {Append(SortSeq(Append(<<1, 2>>, 7), LAMBDA p, q : p < q), Len(Append(<<1, 2>>, 2))), {(Len(<<3, 1, 2>>) * ([a |-> 1]).a), LET b12341 == ((1 :> 2))[3] IN IF TRUE THEN b12341 ELSE -1}})
+Test == PrintT((UNION {Append(SortSeq(Append(<<1, 2>>, 7), LAMBDA p, q : p < q), Len(Append(<<1, 2>>, 2))), {(Len(<<3, 1, 2>>) * ([a |-> 1]).a), LET b12341 == ((1 :> 2))[3] IN IF TRUE THEN b12341 ELSE -1}}))
 ====
 
 (*--- recorded

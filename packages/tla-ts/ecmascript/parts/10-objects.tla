@@ -338,12 +338,13 @@ ArrayDeleteDown(o, indices, i) ==
 StringGetOwnProperty(o, k) ==
   LET own == OrdinaryGetOwnProperty(o, k) IN
   IF own # Absent THEN own ELSE StringGetOwnIndex(o, k)
-StringGetOwnIndex(o, k) ==
+StringGetOwnIndex(o, k) == StringUnitsIndex(o.slots.data, k)
+StringUnitsIndex(units, k) ==
   IF ~IsString(k) \/ ~IsCanonicalIntegerUnits(k.value) THEN Absent
   ELSE LET index == StrToNum(k.value) IN
-       IF NumLess(index, NumFromInt(Len(o.slots.data))) /\ ~NumLess(index, NumFromInt(0)) /\
+       IF NumLess(index, NumFromInt(Len(units))) /\ ~NumLess(index, NumFromInt(0)) /\
           index # NegZero
-       THEN DataDesc(Str(<<o.slots.data[NumToSmallInt(index) + 1]>>), FALSE, TRUE, FALSE)
+       THEN DataDesc(Str(<<units[NumToSmallInt(index) + 1]>>), FALSE, TRUE, FALSE)
        ELSE Absent
 \* CanonicalNumericIndexString for the integers a string index can be.
 IsCanonicalIntegerUnits(units) ==

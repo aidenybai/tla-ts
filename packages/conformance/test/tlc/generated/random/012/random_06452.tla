@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06452 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SelectSeq([Append(<<1>>, 2) EXCEPT ![1] = Cardinality({1, 2})], LAMBDA e : e > 0) \cap DOMAIN ((~TRUE) @@ ([x \in 1..2 |-> x] @@ <<5, 6>>))))
+Test == PrintT((SelectSeq([Append(<<1>>, 2) EXCEPT ![1] = Cardinality({1, 2})], LAMBDA e : e > 0) \cap (DOMAIN ((~TRUE) @@ ([x \in 1..2 |-> x] @@ <<5, 6>>)))))
 ====
 
 (*--- recorded

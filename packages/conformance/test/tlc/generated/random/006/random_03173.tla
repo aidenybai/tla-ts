@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03173 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((((1 :> 2) @@ (1 :> 2)))[Len(<<3, 1, 2>>)] .. Head((<<1, 2>> \o <<1, 2>>))) \cup (UNION {(CHOOSE b5053 \in {2, 1, 3} : TRUE), {1 : b5054 \in {x \in 1..3 : x > 1}}} \cap {Head(<<>>) : b5055 \in (2..1 \cap 1..3)})))
+Test == PrintT((((((1 :> 2) @@ (1 :> 2)))[Len(<<3, 1, 2>>)] .. Head((<<1, 2>> \o <<1, 2>>))) \cup ((UNION {(CHOOSE b5053 \in {2, 1, 3} : TRUE), {1 : b5054 \in {x \in 1..3 : x > 1}}}) \cap {Head(<<>>) : b5055 \in (2..1 \cap 1..3)})))
 ====
 
 (*--- recorded

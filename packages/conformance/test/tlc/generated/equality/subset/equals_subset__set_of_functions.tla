@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE equals_subset__set_of_functions ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) = ([{1} -> {2, 3}]))
+Test == PrintT(((SUBSET {1, 2})) = ([{1} -> {2, 3}]))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| FALSE"
+  transcript: '| FALSE'
 ---*)

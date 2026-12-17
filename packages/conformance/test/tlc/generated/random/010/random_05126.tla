@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05126 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b7970 \in DOMAIN [b7971 \in (SUBSET {1} \ {x \in 1..3 : x > 1}) |-> (b7971 + b7971)] : ({b7972 \in {1, b7970} : (FALSE \/ TRUE)} \subseteq ({b7970, 1} \ ([a |-> 1, b |-> TRUE] \cap {2, 1, 3})))))
+Test == PrintT((\A b7970 \in (DOMAIN [b7971 \in ((SUBSET {1}) \ {x \in 1..3 : x > 1}) |-> (b7971 + b7971)]) : ({b7972 \in {1, b7970} : (FALSE \/ TRUE)} \subseteq ({b7970, 1} \ ([a |-> 1, b |-> TRUE] \cap {2, 1, 3})))))
 ====
 
 (*--- recorded

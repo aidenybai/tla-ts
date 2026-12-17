@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02233 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Tail([SubSeq(SelectSeq(<<1, 2>>, LAMBDA e : e > 0), Cardinality({}), (<<5, 6>>)[2]) EXCEPT ![1] = (CHOOSE b3510 \in UNION {{}, {1}} : (-3))]))
+Test == PrintT(Tail([SubSeq(SelectSeq(<<1, 2>>, LAMBDA e : e > 0), Cardinality({}), (<<5, 6>>)[2]) EXCEPT ![1] = (CHOOSE b3510 \in (UNION {{}, {1}}) : (-3))]))
 ====
 
 (*--- recorded

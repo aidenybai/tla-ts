@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07002 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(((0 \div b10730) % [b10731 \in SUBSET {1} |-> 3]) \div ((CHOOSE b10732 \in Nat : FALSE) \div ([a |-> 1, b |-> TRUE]).a)) : b10730 \in {Head(Append(<<1>>, 1)), (Head(<<3, 1, 2>>) - Append(<<>>, 1))}})
+Test == PrintT({(((0 \div b10730) % [b10731 \in (SUBSET {1}) |-> 3]) \div ((CHOOSE b10732 \in Nat : FALSE) \div ([a |-> 1, b |-> TRUE]).a)) : b10730 \in {Head(Append(<<1>>, 1)), (Head(<<3, 1, 2>>) - Append(<<>>, 1))}})
 ====
 
 (*--- recorded

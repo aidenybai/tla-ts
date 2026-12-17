@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01901 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Append(Tail([<<1>> EXCEPT ![1] = 3]), ((-1 :> 3))[(7 + 7)]) = [[b2982 \in UNION {1..3, {1, 2}} |-> (b2982 % 2147483647)] EXCEPT ![Len(Tail(<<1, 2>>))] = Len((<<1>> \o <<1, 2>>))]))
+Test == PrintT((Append(Tail([<<1>> EXCEPT ![1] = 3]), ((-1 :> 3))[(7 + 7)]) = [[b2982 \in (UNION {1..3, {1, 2}}) |-> (b2982 % 2147483647)] EXCEPT ![Len(Tail(<<1, 2>>))] = Len((<<1>> \o <<1, 2>>))]))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00239 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b395 \in Head(Tail(<<1>>)) : ((2147483647 \subseteq {1, 2}) <=> ({x \in 1..3 : x > 1} \subseteq {1}))} = ({(CHOOSE b397 \in SUBSET {1} : FALSE) : b396 \in DOMAIN (1 :> 2)} \ (UNION {2..1, {1, 2}} \cup {7 : b398 \in {}}))))
+Test == PrintT(({b395 \in Head(Tail(<<1>>)) : ((2147483647 \subseteq {1, 2}) <=> ({x \in 1..3 : x > 1} \subseteq {1}))} = ({(CHOOSE b397 \in (SUBSET {1}) : FALSE) : b396 \in (DOMAIN (1 :> 2))} \ ((UNION {2..1, {1, 2}}) \cup {7 : b398 \in {}}))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02713 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN (CASE ({1} \subseteq SUBSET {1}) -> Len(<<3, 1, 2>>) [] OTHER -> ([a |-> 1]).a :> ((7 * 2147483647) * (-1 % [a |-> 1]))))
+Test == PrintT((DOMAIN (CASE ({1} \subseteq (SUBSET {1})) -> Len(<<3, 1, 2>>) [] OTHER -> ([a |-> 1]).a :> ((7 * 2147483647) * (-1 % [a |-> 1])))))
 ====
 
 (*--- recorded

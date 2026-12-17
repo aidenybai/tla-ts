@@ -11,26 +11,16 @@ outcome: any
 ---*)
 ---- MODULE plus_left_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SUBSET {1, 2} + 1)
+Test == PrintT((SUBSET {1, 2}) + 1)
 ====
 
 (*--- recorded
 all:
-  exit: 150
+  exit: 10
   transcript: |-
-    | ***Parse Error***
-    |   Precedence conflict between ops SUBSET in block line 14, col 16 to line 14, col 21 of module plus_left_subset and +.
-    | Residual stack trace follows:
-    | ExtendableExpr starting at line 14, column 23.
-    | Expression starting at line 14, column 16.
-    | Optional Arguments starting at line 14, column 15.
-    | Primitive expression starting at line 14, column 9.
-    | ExtendableExpr starting at line 14, column 9.
-    | Fatal errors while parsing TLA+ spec in file plus_left_subset
-    | In module plus_left_subset
-    | Could not parse module plus_left_subset from file plus_left_subset.tla
-    | *** Errors: 1
-    | In module plus_left_subset
-    | Could not parse module plus_left_subset from file plus_left_subset.tla
-    3002:1 Parsing or semantic analysis failed.
+    2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module plus_left_subset failed.
+    2154:0 Attempted to apply the operator overridden by the Java method
+    public static tlc2.value.impl.IntValue tlc2.module.Integers.Plus(tlc2.value.impl.IntValue,tlc2.value.impl.IntValue),
+    but it produced the following error:
+    Cannot cast tlc2.value.impl.SubsetValue to tlc2.value.impl.IntValue
 ---*)

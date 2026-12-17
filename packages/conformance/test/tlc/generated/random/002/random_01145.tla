@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01145 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [[b1834 \in {b1835 : b1835 \in {2, 1, 3}} |-> (b1834 + <<5, 6>>)] EXCEPT ![LET b1836 == ([a |-> 1]).a IN Len(<<1, 2>>)] = Head((<<1>> \o <<1>>))])
+Test == PrintT((DOMAIN [[b1834 \in {b1835 : b1835 \in {2, 1, 3}} |-> (b1834 + <<5, 6>>)] EXCEPT ![LET b1836 == ([a |-> 1]).a IN Len(<<1, 2>>)] = Head((<<1>> \o <<1>>))]))
 ====
 
 (*--- recorded

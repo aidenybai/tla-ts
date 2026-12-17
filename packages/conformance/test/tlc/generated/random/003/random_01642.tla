@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01642 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE b2628 \in (2..1 \cup {1}) : (<<1, 2>> = (1 :> 2))) \div ((1 * 0) + (2 * 2))) .. CASE (\E b2629 \in UNION {1..3, {2, 1, 3}} : ([a |-> 1] = [a |-> 1])) -> (Len(<<>>) \div Len(<<1>>)) [] OTHER -> ((<<3, 1, 2>> \div <<3, 1, 2>>) - CASE FALSE -> 3 [] OTHER -> 2147483647)))
+Test == PrintT((((CHOOSE b2628 \in (2..1 \cup {1}) : (<<1, 2>> = (1 :> 2))) \div ((1 * 0) + (2 * 2))) .. CASE (\E b2629 \in (UNION {1..3, {2, 1, 3}}) : ([a |-> 1] = [a |-> 1])) -> (Len(<<>>) \div Len(<<1>>)) [] OTHER -> ((<<3, 1, 2>> \div <<3, 1, 2>>) - CASE FALSE -> 3 [] OTHER -> 2147483647)))
 ====
 
 (*--- recorded

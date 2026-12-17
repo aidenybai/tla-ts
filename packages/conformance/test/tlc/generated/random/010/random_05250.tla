@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05250 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(((2147483647 .. 2147483647) \ UNION {SUBSET {1}, {1}}) :> IF [b8127 \in Nat |-> 3] THEN ((1 :> 2) + 2) ELSE (3 - 0)) EXCEPT ![([a |-> Len(<<1, 2>>), b |-> (FALSE => TRUE)]).a] = (-([[a |-> 1] EXCEPT !.a = @ + 0]).a)])
+Test == PrintT([(((2147483647 .. 2147483647) \ (UNION {(SUBSET {1}), {1}})) :> IF [b8127 \in Nat |-> 3] THEN ((1 :> 2) + 2) ELSE (3 - 0)) EXCEPT ![([a |-> Len(<<1, 2>>), b |-> (FALSE => TRUE)]).a] = (-([[a |-> 1] EXCEPT !.a = @ + 0]).a)])
 ====
 
 (*--- recorded

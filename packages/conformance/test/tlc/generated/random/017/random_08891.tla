@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08891 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (([[a |-> 1, b |-> TRUE] EXCEPT !.a = -1]).a * ((1 - 1) % CASE TRUE -> 0 [] OTHER -> FALSE)), b |-> [b13773 \in ((SUBSET {1} \ {x \in 1..3 : x > 1}) \cup ({2, 1, 3} \ {1})) |-> Len([<<1, 2>> EXCEPT ![1] = b13773])]])
+Test == PrintT([a |-> (([[a |-> 1, b |-> TRUE] EXCEPT !.a = -1]).a * ((1 - 1) % CASE TRUE -> 0 [] OTHER -> FALSE)), b |-> [b13773 \in (((SUBSET {1}) \ {x \in 1..3 : x > 1}) \cup ({2, 1, 3} \ {1})) |-> Len([<<1, 2>> EXCEPT ![1] = b13773])]])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03224 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b5121 \in {([a |-> 1, b |-> FALSE]).a, IF (7 < 2147483647) THEN (7 % 2) ELSE Len(<<1>>)} : (((CHOOSE b5122 \in Nat : FALSE) * (<<>>).a) < (CHOOSE b5123 \in UNION {{x \in 1..3 : x > 1}, {2, 1, 3}} : [[a |-> 1] EXCEPT !.a = 1]))})
+Test == PrintT({b5121 \in {([a |-> 1, b |-> FALSE]).a, IF (7 < 2147483647) THEN (7 % 2) ELSE Len(<<1>>)} : (((CHOOSE b5122 \in Nat : FALSE) * (<<>>).a) < (CHOOSE b5123 \in (UNION {{x \in 1..3 : x > 1}, {2, 1, 3}}) : [[a |-> 1] EXCEPT !.a = 1]))})
 ====
 
 (*--- recorded

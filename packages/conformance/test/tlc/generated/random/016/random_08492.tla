@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08492 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([Append(<<(CHOOSE b13146 \in Nat : TRUE), Len(<<3, 1, 2>>)>>, Head(SubSeq(<<1, 2>>, 3, 1))) EXCEPT ![1] = (CHOOSE b13147 \in UNION {UNION {{1}, {2, 1, 3}}, (1..3 \cap {})} : ({b13148 \in {2, 1, 3} : TRUE} \subseteq (SUBSET {1} \cap {1, 2})))])
+Test == PrintT([Append(<<(CHOOSE b13146 \in Nat : TRUE), Len(<<3, 1, 2>>)>>, Head(SubSeq(<<1, 2>>, 3, 1))) EXCEPT ![1] = (CHOOSE b13147 \in (UNION {(UNION {{1}, {2, 1, 3}}), (1..3 \cap {})}) : ({b13148 \in {2, 1, 3} : TRUE} \subseteq ((SUBSET {1}) \cap {1, 2})))])
 ====
 
 (*--- recorded

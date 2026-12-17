@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08766 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[[a |-> 2, b |-> TRUE] EXCEPT !.a = (0 + -1)] EXCEPT !.a = (CHOOSE b13574 \in UNION {{x \in 1..3 : x > 1}, 2..1} : (FALSE \/ TRUE))] EXCEPT !.a = CASE (~(FALSE /\ FALSE)) -> {(-1 - FALSE), Cardinality({1, 2})} [] OTHER -> LET b13575 == Cardinality(SUBSET {1}) IN (b13575 * b13575)])
+Test == PrintT([[[[a |-> 2, b |-> TRUE] EXCEPT !.a = (0 + -1)] EXCEPT !.a = (CHOOSE b13574 \in (UNION {{x \in 1..3 : x > 1}, 2..1}) : (FALSE \/ TRUE))] EXCEPT !.a = CASE (~(FALSE /\ FALSE)) -> {(-1 - FALSE), Cardinality({1, 2})} [] OTHER -> LET b13575 == Cardinality((SUBSET {1})) IN (b13575 * b13575)])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04753 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b7420 \in DOMAIN ([b7421 \in SUBSET {1} |-> b7421] @@ ((1 :> 2) @@ (1 :> 2))) |-> ((\E b7422 \in UNION {{1, 2}, {}} : (0 < b7422)) * ([[a |-> 1] EXCEPT ![<<1, 2>>] = 3])[([a |-> 1]).a])])
+Test == PrintT([b7420 \in (DOMAIN ([b7421 \in (SUBSET {1}) |-> b7421] @@ ((1 :> 2) @@ (1 :> 2)))) |-> ((\E b7422 \in (UNION {{1, 2}, {}}) : (0 < b7422)) * ([[a |-> 1] EXCEPT ![<<1, 2>>] = 3])[([a |-> 1]).a])])
 ====
 
 (*--- recorded

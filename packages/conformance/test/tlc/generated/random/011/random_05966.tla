@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05966 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN [b9199 \in (2..1 \cup 2..1) |-> ([a |-> 1]).a] \ {LET b9200 == (2147483647 + -1) IN CASE TRUE -> b9200 [] OTHER -> b9200, (Cardinality(Nat) - [[a |-> 1, b |-> TRUE] EXCEPT !.a = <<3, 1, 2>>])}))
+Test == PrintT(((DOMAIN [b9199 \in (2..1 \cup 2..1) |-> ([a |-> 1]).a]) \ {LET b9200 == (2147483647 + -1) IN CASE TRUE -> b9200 [] OTHER -> b9200, (Cardinality(Nat) - [[a |-> 1, b |-> TRUE] EXCEPT !.a = <<3, 1, 2>>])}))
 ====
 
 (*--- recorded

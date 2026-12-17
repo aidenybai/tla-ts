@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE apply_boolean_set__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((BOOLEAN)[UNION {{1}, {2}}])
+Test == PrintT((BOOLEAN)[(UNION {{1}, {2}})])
 ====
 
 (*--- recorded
@@ -20,5 +20,5 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module apply_boolean_set__union failed.
     A non-function (a set of the form {e1, ... ,eN}) was applied as a function.
-    line 14, col 16 to line 14, col 42 of module apply_boolean_set__union
+    line 14, col 16 to line 14, col 44 of module apply_boolean_set__union
 ---*)

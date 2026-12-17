@@ -1,5 +1,5 @@
 import { getIdentityHash, ObjMap } from "../hashtable";
-import { Rational } from "../rational";
+import type { Rational } from "../rational";
 import { type Dependency, linearize } from "./dependency";
 
 export class Explanation {

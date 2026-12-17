@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02517 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({(-Head(<<1>>)) : b3970 \in (DOMAIN <<5, 6>> \cap (CHOOSE r \in [a : {0} \cup {1}] : TRUE))} \ DOMAIN [b3971 \in UNION {{}, {}} |-> CASE TRUE -> 1 [] OTHER -> 7]))
+Test == PrintT(({(-Head(<<1>>)) : b3970 \in ((DOMAIN <<5, 6>>) \cap (CHOOSE r \in [a : {0} \cup {1}] : TRUE))} \ (DOMAIN [b3971 \in (UNION {{}, {}}) |-> CASE TRUE -> 1 [] OTHER -> 7])))
 ====
 
 (*--- recorded

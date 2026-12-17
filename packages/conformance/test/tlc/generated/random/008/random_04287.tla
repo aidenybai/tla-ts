@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04287 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((([<<3, 1, 2>> EXCEPT ![1] = -1] = ([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x])) => ((\E b6749 \in 2..1 : FALSE) /\ (CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE))) /\ ((-Head(<<1, 2>>)) < Cardinality(UNION {SUBSET {1}, Nat}))))
+Test == PrintT(((([<<3, 1, 2>> EXCEPT ![1] = -1] = ([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x])) => ((\E b6749 \in 2..1 : FALSE) /\ (CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE))) /\ ((-Head(<<1, 2>>)) < Cardinality((UNION {(SUBSET {1}), Nat})))))
 ====
 
 (*--- recorded

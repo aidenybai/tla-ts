@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02323 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN ([b3680 \in (-1 .. 2147483647) |-> (<<5, 6>>)[-1]] @@ [b3681 \in {3, 0} |-> (b3681 - b3681)]))
+Test == PrintT((DOMAIN ([b3680 \in (-1 .. 2147483647) |-> (<<5, 6>>)[-1]] @@ [b3681 \in {3, 0} |-> (b3681 - b3681)])))
 ====
 
 (*--- recorded

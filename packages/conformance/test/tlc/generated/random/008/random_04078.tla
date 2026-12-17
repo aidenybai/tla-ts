@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04078 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {DOMAIN [b6411 \in (SUBSET {1} \cup Nat) |-> ([x \in Nat |-> x + 1])[2147483647]], (Head(SubSeq(<<>>, 3, 2147483647)) \ {b6412 \in {b6413 \in {1} : TRUE} : (2147483647 \in {})})})
+Test == PrintT((UNION {(DOMAIN [b6411 \in ((SUBSET {1}) \cup Nat) |-> ([x \in Nat |-> x + 1])[2147483647]]), (Head(SubSeq(<<>>, 3, 2147483647)) \ {b6412 \in {b6413 \in {1} : TRUE} : (2147483647 \in {})})}))
 ====
 
 (*--- recorded

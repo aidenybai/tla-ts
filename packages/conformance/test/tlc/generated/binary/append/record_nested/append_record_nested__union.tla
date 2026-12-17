@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_record_nested__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append([a |-> [b |-> <<1>>]], UNION {{1}, {2}}))
+Test == PrintT(Append([a |-> [b |-> <<1>>]], (UNION {{1}, {2}})))
 ====
 
 (*--- recorded

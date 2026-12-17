@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_subset__function_strings ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(SUBSET {1, 2}, [x \in {"a", "b"} |-> x]))
+Test == PrintT(Append((SUBSET {1, 2}), [x \in {"a", "b"} |-> x]))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03976 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((Cardinality({}) * (3 % 7)) .. (LET b6251 == -1 IN 3 - (-1 * 2147483647))) \ UNION {{(-1 \div 0), IF FALSE THEN 0 ELSE 3}, UNION {([x \in Nat |-> x + 1])[7], {2, 1}}}))
+Test == PrintT((((Cardinality({}) * (3 % 7)) .. (LET b6251 == -1 IN 3 - (-1 * 2147483647))) \ (UNION {{(-1 \div 0), IF FALSE THEN 0 ELSE 3}, (UNION {([x \in Nat |-> x + 1])[7], {2, 1}})})))
 ====
 
 (*--- recorded

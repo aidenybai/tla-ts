@@ -3,10 +3,10 @@ import { expandActionOperators, lambdify } from "../../obligations/action";
 import { createAnonymizer } from "../../obligations/anonymize";
 import { isEqualExpr } from "../../obligations/equality";
 import {
-  applyBuiltin,
-  at,
+  placeAt,
   createContextMap,
   getChildren,
+  getHypExpression,
   mapChildren,
   mapExceptSpecs,
   mapHyp,
@@ -27,10 +27,10 @@ import {
   substituteHyp,
   type Substitution,
 } from "../../obligations/substitution";
-import type { OldMethod } from "../../obligations/pragma";
 import { implicationToEnabled } from "./enabled-axioms";
 import { checkLevelChange } from "./level-comparison";
 import { findMethods } from "./methods";
+import type { MethodObligation } from "./methods";
 
 const createDefinitionExpander = (isPragmaExpanded: boolean) =>
   createContextMap(shift(0), (current, hyp) => {
@@ -59,20 +59,10 @@ type ExceptSpec = Extract<Expr, { kind: "Except" }>["specs"][number];
 
 const TEMPORAL_BUILTINS = new Set(["BoxTrue", "BoxFalse", "Diamond", "Actplus", "Leadsto", "Cdot"]);
 
-const getVisitedExprs = (hyp: Hyp): Expr[] => {
-  switch (hyp.kind) {
-    case "Fresh":
-      return hyp.domain ? [hyp.domain] : [];
-    case "Flex":
-      return [];
-    case "Defn":
-      return hyp.visibility === "Hidden" ||
-        (hyp.definition.kind !== "Operator" && hyp.definition.kind !== "Bpragma")
-        ? []
-        : [hyp.definition.body];
-    case "Fact":
-      return hyp.visibility === "Hidden" ? [] : [hyp.expression];
-  }
+const isNonTemporalHyp = (hyp: Hyp) => {
+  if ((hyp.kind === "Fact" || hyp.kind === "Defn") && hyp.visibility === "Hidden") return true;
+  const expression = getHypExpression(hyp);
+  return expression === undefined || isNonTemporal(expression);
 };
 
 const isNonTemporal = (expression: Expr): boolean => {
@@ -85,7 +75,7 @@ const isNonTemporal = (expression: Expr): boolean => {
     return false;
   if (expression.kind === "Sequent") {
     const sequent = expression.sequent;
-    return [...sequent.context.flatMap(getVisitedExprs), sequent.active].every(isNonTemporal);
+    return sequent.context.every(isNonTemporalHyp) && isNonTemporal(sequent.active);
   }
   return getChildren(expression).every(isNonTemporal);
 };
@@ -108,8 +98,8 @@ const normalizeLet = (expression: Expr): Expr => {
 
 const getAccess = (base: Expr, point: ExceptPoint): Expr =>
   point.kind === "Dot"
-    ? at({ kind: "Dot", expression: base, field: point.field }, base)
-    : at({ kind: "FcnApp", function: base, args: [point.expression] }, base);
+    ? placeAt({ kind: "Dot", expression: base, field: point.field }, base)
+    : placeAt({ kind: "FcnApp", function: base, args: [point.expression] }, base);
 
 const isSameHead = (left: ExceptPoint, right: ExceptPoint) =>
   left.kind === "Dot"
@@ -136,11 +126,14 @@ const normalizeExcept = (expression: Expr): Expr => {
   const update = (base: Expr, point: ExceptPoint, value: Expr): Expr => {
     const field = getRecordField(base, point);
     if (base.kind !== "Record" || !field)
-      return at({ kind: "Except", function: base, specs: [{ trail: [point], value }] }, except);
+      return placeAt(
+        { kind: "Except", function: base, specs: [{ trail: [point], value }] },
+        except,
+      );
     const fields = base.fields.map((entry) =>
       entry.name === field.name ? { name: entry.name, value } : entry,
     );
-    return at({ kind: "Record", fields }, base);
+    return placeAt({ kind: "Record", fields }, base);
   };
   const apply = (base: Expr, specs: ExceptSpec[]): Expr => {
     const first = specs[0];
@@ -160,7 +153,7 @@ const normalizeExcept = (expression: Expr): Expr => {
 };
 
 const normalizeLetContext = createContextMap(true, (isContextNonTemporal, hyp) => [
-  isContextNonTemporal && getVisitedExprs(hyp).every(isNonTemporal),
+  isContextNonTemporal && isNonTemporalHyp(hyp),
   mapHyp(hyp, normalizeLet, "all"),
 ]);
 
@@ -201,7 +194,6 @@ const expandEnabledCdot = (
       throw new TlaProverError("ENABLEDaxioms depends on assumptions of level > 1 \n\n");
     return implicationToEnabled(sequent, locus, onWarning);
   }
-  // An obligation has no proof step to label and no instance to expand.
   const anonymizer = createAnonymizer(
     () => {
       throw new TlapmBugError();
@@ -228,35 +220,58 @@ const expandEnabledCdot = (
   return result.sequent;
 };
 
+interface ExpandedObligation extends MethodObligation {
+  locus?: Locus;
+}
+
 export const normalizeExpand = (
-  obligation: {
-    sequent: Sequent;
-    method?: OldMethod;
-    locus?: Locus;
-    isEnabledAxiomsSound?: boolean;
-  },
+  obligation: ExpandedObligation,
   methods = findMethods(obligation),
   onWarning: Warn = () => {},
 ) =>
   expandEnabledCdot(
     normalizeSequent(expandDefs(obligation.sequent)),
     obligation.locus,
-    obligation.isEnabledAxiomsSound,
+    methods.isEnabledAxiomsSound,
     methods.frontends,
     onWarning,
   );
 
-export const isTrivial = (sequent: Sequent) =>
-  (sequent.active.kind === "Internal" && sequent.active.builtin === "TRUE") ||
-  sequent.context.some((hyp, index) => {
-    if (hyp.kind === "Fact")
-      return isEqualExpr(hyp.expression, shiftExpr(index - sequent.context.length, sequent.active));
-    if (hyp.kind !== "Fresh" || !hyp.domain) return false;
-    return isEqualExpr(
-      applyBuiltin("Mem", [{ kind: "Ix", index: 1 }, shiftExpr(1, hyp.domain)], {}),
-      shiftExpr(index + 1 - sequent.context.length, sequent.active),
-    );
-  });
+export const isTrivial = (sequent: Sequent) => {
+  const active = sequent.active;
+  if (active.kind === "Internal" && active.builtin === "TRUE") return true;
+  const context = sequent.context;
+  const count = context.length;
+  const isMemActive =
+    active.kind === "Apply" &&
+    active.operator.kind === "Internal" &&
+    active.operator.builtin === "Mem" &&
+    active.args.length === 2 &&
+    active.args[0].kind === "Ix";
+  const memIx = isMemActive && active.args[0].kind === "Ix" ? active.args[0].index : -1;
+  for (let index = 0; index < count; index++) {
+    const hyp = context[index];
+    if (hyp.kind === "Fact") {
+      if (
+        hyp.expression.kind === active.kind &&
+        isEqualExpr(hyp.expression, shiftExpr(index - count, active))
+      ) {
+        return true;
+      }
+      continue;
+    }
+    if (
+      isMemActive &&
+      hyp.kind === "Fresh" &&
+      hyp.domain !== undefined &&
+      memIx === count - index &&
+      isEqualExpr(shiftExpr(1, hyp.domain), shiftExpr(index + 1 - count, active.args[1]))
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
 
 const isUnbounded = (bound: Bound) => bound.domain.kind === "NoDomain";
 
@@ -287,7 +302,10 @@ const extractEqualities = (expression: Expr): [Expr[], Expr | undefined] => {
   ) {
     const extracted = extractEqualities(expression.body);
     const quantify = (inner: Expr, from: Expr) =>
-      at({ kind: "Quant", quantifier: "Forall", bounds: expression.bounds, body: inner }, from);
+      placeAt(
+        { kind: "Quant", quantifier: "Forall", bounds: expression.bounds, body: inner },
+        from,
+      );
     return [
       extracted[0].map((equality) => quantify(equality, equality)),
       extracted[1] && quantify(extracted[1], expression),
@@ -298,17 +316,30 @@ const extractEqualities = (expression: Expr): [Expr[], Expr | undefined] => {
 
 export const flatten = (sequent: Sequent): Sequent => {
   const context: Hyp[] = [];
-  const substitution = sequent.context.reduce<Substitution>((current, hyp) => {
+  let current: Substitution = shift(0);
+  const hyps = sequent.context;
+  for (let hypIndex = 0; hypIndex < hyps.length; hypIndex++) {
+    const hyp = hyps[hypIndex];
     if (hyp.kind !== "Fact" || hyp.visibility !== "Visible") {
       context.push(substituteHyp(current, hyp));
-      return bumpBy(1, current);
+      current = bumpBy(1, current);
+      continue;
     }
     const extracted = extractEqualities(hyp.expression);
     const facts = [...(extracted[1] ? [extracted[1]] : []), ...extracted[0]];
-    facts.forEach((fact, index) =>
-      context.push({ ...hyp, expression: shiftExpr(index, substituteExpr(current, fact)) }),
-    );
-    return { kind: "Compose", outer: shift(facts.length - 1), inner: bumpBy(1, current) };
-  }, shift(0));
-  return { context, active: substituteExpr(substitution, sequent.active) };
+    for (let index = 0; index < facts.length; index++) {
+      const fact = facts[index];
+      context.push({ ...hyp, expression: shiftExpr(index, substituteExpr(current, fact)) });
+    }
+    const delta = facts.length - 1;
+    const bumped = bumpBy(1, current);
+    if (delta === 0) {
+      current = bumped;
+    } else if (bumped.kind === "Shift") {
+      current = shift(bumped.amount + delta);
+    } else {
+      current = { kind: "Compose", outer: shift(delta), inner: bumped };
+    }
+  }
+  return { context, active: substituteExpr(current, sequent.active) };
 };

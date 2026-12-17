@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04510 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((-7) - (1 \div 7)) .. ([<<5, 6>> EXCEPT ![7] = 7])[(2147483647 % 3)]) \ UNION {((2 .. 7) \cup ({} \cap [a |-> 1])), ((2..1 \ 2..1) \cup {<<>>, 2147483647})}))
+Test == PrintT(((((-7) - (1 \div 7)) .. ([<<5, 6>> EXCEPT ![7] = 7])[(2147483647 % 3)]) \ (UNION {((2 .. 7) \cup ({} \cap [a |-> 1])), ((2..1 \ 2..1) \cup {<<>>, 2147483647})})))
 ====
 
 (*--- recorded

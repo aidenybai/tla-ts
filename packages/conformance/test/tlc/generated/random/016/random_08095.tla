@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08095 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = Cardinality(UNION {(7 .. 7), {2, 3}})])
+Test == PrintT([(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = Cardinality((UNION {(7 .. 7), {2, 3}}))])
 ====
 
 (*--- recorded

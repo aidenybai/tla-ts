@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03843 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SortSeq(Append(SortSeq((1..3 = SUBSET {1}), LAMBDA p, q : p < q), IF (1 = Nat) THEN Cardinality({1}) ELSE Cardinality(1)), LAMBDA p, q : p < q))
+Test == PrintT(SortSeq(Append(SortSeq((1..3 = (SUBSET {1})), LAMBDA p, q : p < q), IF (1 = Nat) THEN Cardinality({1}) ELSE Cardinality(1)), LAMBDA p, q : p < q))
 ====
 
 (*--- recorded

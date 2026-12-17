@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05395 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(<<(Head(<<>>) \div (-1 - 0)), ((2 \div 1) \div IF TRUE THEN 2 ELSE SUBSET {1})>>, CASE ((CHOOSE r \in [a : {1}] : TRUE) = (CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)) -> CASE (\A b8348 \in <<5, 6>> : FALSE) -> Cardinality({}) [] OTHER -> (3 \div 2) [] OTHER -> ((<<3, 1, 2>> + [x \in 1..2 |-> x]) + ((1 :> 2))[2])))
+Test == PrintT(Append(<<(Head(<<>>) \div (-1 - 0)), ((2 \div 1) \div IF TRUE THEN 2 ELSE (SUBSET {1}))>>, CASE ((CHOOSE r \in [a : {1}] : TRUE) = (CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)) -> CASE (\A b8348 \in <<5, 6>> : FALSE) -> Cardinality({}) [] OTHER -> (3 \div 2) [] OTHER -> ((<<3, 1, 2>> + [x \in 1..2 |-> x]) + ((1 :> 2))[2])))
 ====
 
 (*--- recorded

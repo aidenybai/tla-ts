@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03946 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((SelectSeq(<<>>, LAMBDA e : e > 0) - Cardinality({x \in 1..3 : x > 1})) < LET b6207 == LET b6208 == 0 IN Nat IN CASE FALSE -> 0 [] OTHER -> 2147483647) <=> (Cardinality(UNION {1..3, <<1>>}) < LET b6209 == Cardinality({x \in 1..3 : x > 1}) IN (2 \in {1}))))
+Test == PrintT((((SelectSeq(<<>>, LAMBDA e : e > 0) - Cardinality({x \in 1..3 : x > 1})) < LET b6207 == LET b6208 == 0 IN Nat IN CASE FALSE -> 0 [] OTHER -> 2147483647) <=> (Cardinality((UNION {1..3, <<1>>})) < LET b6209 == Cardinality({x \in 1..3 : x > 1}) IN (2 \in {1}))))
 ====
 
 (*--- recorded

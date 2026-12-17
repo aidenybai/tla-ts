@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05209 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE f \in [{1} -> 2..1] : TRUE))[CASE (TRUE \/ FALSE) -> Cardinality({}) [] OTHER -> (2 - FALSE)] \in ((({1, 2} \ SUBSET {1}) \cup (2147483647 - 0)) \cap DOMAIN ([x \in 1..2 |-> x] @@ <<5, 6>>))))
+Test == PrintT((((CHOOSE f \in [{1} -> 2..1] : TRUE))[CASE (TRUE \/ FALSE) -> Cardinality({}) [] OTHER -> (2 - FALSE)] \in ((({1, 2} \ (SUBSET {1})) \cup (2147483647 - 0)) \cap (DOMAIN ([x \in 1..2 |-> x] @@ <<5, 6>>)))))
 ====
 
 (*--- recorded

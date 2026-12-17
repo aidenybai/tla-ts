@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE concat_subset__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \o (UNION {{1}, {2}}))
+Test == PrintT(((SUBSET {1, 2})) \o ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

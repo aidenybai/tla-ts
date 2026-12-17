@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09994 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[[[a |-> 1, b |-> TRUE] EXCEPT !.a = 7] EXCEPT !.a = @ + LET b15536 == 7 IN b15536] EXCEPT !.a = (CHOOSE b15537 \in {1, 7} : (b15537 \in SUBSET {1}))] EXCEPT !.a = (CASE (FALSE \/ FALSE) -> (2 % 3) [] OTHER -> ([a |-> 1] @@ [x \in Nat |-> x + 1]) + ((CHOOSE b15538 \in 1..3 : TRUE) % IF FALSE THEN 0 ELSE 0))])
+Test == PrintT([[[[[a |-> 1, b |-> TRUE] EXCEPT !.a = 7] EXCEPT !.a = @ + LET b15536 == 7 IN b15536] EXCEPT !.a = (CHOOSE b15537 \in {1, 7} : (b15537 \in (SUBSET {1})))] EXCEPT !.a = (CASE (FALSE \/ FALSE) -> (2 % 3) [] OTHER -> ([a |-> 1] @@ [x \in Nat |-> x + 1]) + ((CHOOSE b15538 \in 1..3 : TRUE) % IF FALSE THEN 0 ELSE 0))])
 ====
 
 (*--- recorded

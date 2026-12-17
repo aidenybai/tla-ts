@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06773 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> [b10384 \in UNION {2..1, {}} |-> ([a |-> 1, b |-> TRUE]).a], b |-> ((2 * 2) = IF TRUE THEN 1 ELSE 3)] EXCEPT !.a = (((2 :> 2))[((1 :> 2))[2]] \div (CHOOSE b10385 \in (2147483647 .. 1) : ({} = SUBSET {1})))])
+Test == PrintT([[a |-> [b10384 \in (UNION {2..1, {}}) |-> ([a |-> 1, b |-> TRUE]).a], b |-> ((2 * 2) = IF TRUE THEN 1 ELSE 3)] EXCEPT !.a = (((2 :> 2))[((1 :> 2))[2]] \div (CHOOSE b10385 \in (2147483647 .. 1) : ({} = (SUBSET {1}))))])
 ====
 
 (*--- recorded

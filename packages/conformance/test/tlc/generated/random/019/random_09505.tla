@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09505 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([(CHOOSE f \in [{1, 2} -> {1, 2} \ {1}] : TRUE) EXCEPT ![(-(2 \div 1))] = Cardinality(DOMAIN -1)] @@ [b14761 \in (IF TRUE THEN 1 ELSE 2 .. ([a |-> 1]).a) |-> (-Cardinality(2..1))]))
+Test == PrintT(([(CHOOSE f \in [{1, 2} -> {1, 2} \ {1}] : TRUE) EXCEPT ![(-(2 \div 1))] = Cardinality((DOMAIN -1))] @@ [b14761 \in (IF TRUE THEN 1 ELSE 2 .. ([a |-> 1]).a) |-> (-Cardinality(2..1))]))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03847 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({IF (\A b6060 \in (0 :> 1) : (SUBSET {1} \subseteq 1..3)) THEN Cardinality({7, 1}) ELSE Cardinality(UNION {Nat, 2..1}), Cardinality(((2 - -1) .. IF FALSE THEN 2 ELSE 0))})
+Test == PrintT({IF (\A b6060 \in (0 :> 1) : ((SUBSET {1}) \subseteq 1..3)) THEN Cardinality({7, 1}) ELSE Cardinality((UNION {Nat, 2..1})), Cardinality(((2 - -1) .. IF FALSE THEN 2 ELSE 0))})
 ====
 
 (*--- recorded

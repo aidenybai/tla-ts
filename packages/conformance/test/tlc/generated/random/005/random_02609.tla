@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02609 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality(((Nat \ {}) \cap {1, 7})) * ((({1, 2} \ SUBSET {1}) \ {b4108 : b4108 \in {x \in 1..3 : x > 1}}) + Cardinality(UNION {SUBSET {1}, Nat}))))
+Test == PrintT((Cardinality(((Nat \ {}) \cap {1, 7})) * ((({1, 2} \ (SUBSET {1})) \ {b4108 : b4108 \in {x \in 1..3 : x > 1}}) + Cardinality((UNION {(SUBSET {1}), Nat})))))
 ====
 
 (*--- recorded

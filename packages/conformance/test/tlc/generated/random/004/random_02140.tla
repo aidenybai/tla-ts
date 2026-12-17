@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02140 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([b3384 \in {b3385 \in UNION {{1}, SUBSET {1}} : (\E b3386 \in {1, 2} : TRUE)} |-> Len(Append(<<1>>, b3384))] @@ ((CHOOSE f \in [{1, 2} \ {1} -> {1, 2} \cap {2}] : TRUE) @@ (CASE TRUE -> 2147483647 [] OTHER -> 2 :> (<<5, 6>>)[1]))))
+Test == PrintT(([b3384 \in {b3385 \in (UNION {{1}, (SUBSET {1})}) : (\E b3386 \in {1, 2} : TRUE)} |-> Len(Append(<<1>>, b3384))] @@ ((CHOOSE f \in [{1, 2} \ {1} -> {1, 2} \cap {2}] : TRUE) @@ (CASE TRUE -> 2147483647 [] OTHER -> 2 :> (<<5, 6>>)[1]))))
 ====
 
 (*--- recorded

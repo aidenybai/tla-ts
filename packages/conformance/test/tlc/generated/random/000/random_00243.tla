@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00243 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN ((CASE FALSE -> 3 [] OTHER -> 2147483647 :> (-0)) @@ (CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE)))
+Test == PrintT((DOMAIN ((CASE FALSE -> 3 [] OTHER -> 2147483647 :> (-0)) @@ (CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE))))
 ====
 
 (*--- recorded

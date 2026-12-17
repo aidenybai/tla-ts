@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05398 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality(UNION {UNION {{b8351 \in SUBSET {1} : FALSE}, [[a |-> 1] EXCEPT !.a = -1]}, ({b8352 \in Nat : TRUE} \ UNION {{1, 2}, 2..1})}))
+Test == PrintT(Cardinality((UNION {(UNION {{b8351 \in (SUBSET {1}) : FALSE}, [[a |-> 1] EXCEPT !.a = -1]}), ({b8352 \in Nat : TRUE} \ (UNION {{1, 2}, 2..1}))})))
 ====
 
 (*--- recorded

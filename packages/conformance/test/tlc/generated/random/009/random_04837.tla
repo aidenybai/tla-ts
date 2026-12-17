@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04837 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((IF ((TRUE \/ FALSE) /\ (2147483647 \in {1, 2})) THEN Cardinality(DOMAIN [x \in Nat |-> x + 1]) ELSE (-Head(<<>>)) :> (-([[a |-> 1] EXCEPT !.a = 3]).a)))
+Test == PrintT((IF ((TRUE \/ FALSE) /\ (2147483647 \in {1, 2})) THEN Cardinality((DOMAIN [x \in Nat |-> x + 1])) ELSE (-Head(<<>>)) :> (-([[a |-> 1] EXCEPT !.a = 3]).a)))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00111 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((DOMAIN (1 :> 2) \ (1 .. <<1, 2>>)) \subseteq ((2..1 \cap TRUE) \cap {1, TRUE})) \/ (~((FALSE <=> FALSE) <=> (TRUE \/ FALSE)))))
+Test == PrintT(((((DOMAIN (1 :> 2)) \ (1 .. <<1, 2>>)) \subseteq ((2..1 \cap TRUE) \cap {1, TRUE})) \/ (~((FALSE <=> FALSE) <=> (TRUE \/ FALSE)))))
 ====
 
 (*--- recorded

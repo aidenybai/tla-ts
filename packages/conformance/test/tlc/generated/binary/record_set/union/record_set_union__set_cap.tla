@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE record_set_union__set_cap ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([f : (UNION {{1}, {2}}), g : ({1, 2} \cap {2, 3})])
+Test == PrintT([f : ((UNION {{1}, {2}})), g : ({1, 2} \cap {2, 3})])
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {[f |-> 1, g |-> 2], [f |-> 2, g |-> 2]}"
+  transcript: '| {[f |-> 1, g |-> 2], [f |-> 2, g |-> 2]}'
 ---*)

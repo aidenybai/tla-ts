@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06178 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((IF FALSE THEN -1 ELSE 2 .. (3 * 3)) \cap DOMAIN [(1 :> 2) EXCEPT ![{1}] = 0]) \subseteq ({b9505 \in {b9506 \in {x \in 1..3 : x > 1} : TRUE} : (FALSE => FALSE)} \cup DOMAIN (-1 :> 1))))
+Test == PrintT((((IF FALSE THEN -1 ELSE 2 .. (3 * 3)) \cap (DOMAIN [(1 :> 2) EXCEPT ![{1}] = 0])) \subseteq ({b9505 \in {b9506 \in {x \in 1..3 : x > 1} : TRUE} : (FALSE => FALSE)} \cup (DOMAIN (-1 :> 1)))))
 ====
 
 (*--- recorded

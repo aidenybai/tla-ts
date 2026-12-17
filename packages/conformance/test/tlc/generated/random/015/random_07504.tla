@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07504 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({CASE ((1 .. b11562) \subseteq [a |-> -1, b |-> TRUE]) -> Cardinality((SUBSET {1} \cup {1, 2})) [] OTHER -> (([a |-> 1, b |-> TRUE]).a + IF FALSE THEN b11562 ELSE 2) : b11562 \in {((2 * 3) * Cardinality({})), ([b11563 \in {} |-> 2])[(1 % 0)]}})
+Test == PrintT({CASE ((1 .. b11562) \subseteq [a |-> -1, b |-> TRUE]) -> Cardinality(((SUBSET {1}) \cup {1, 2})) [] OTHER -> (([a |-> 1, b |-> TRUE]).a + IF FALSE THEN b11562 ELSE 2) : b11562 \in {((2 * 3) * Cardinality({})), ([b11563 \in {} |-> 2])[(1 % 0)]}})
 ====
 
 (*--- recorded

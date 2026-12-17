@@ -17,5 +17,5 @@ Test == PrintT([b4652 \in {b4653 \in ({b4654 \in [x \in 1..2 |-> x] : TRUE} \ {b
 (*--- recorded
 all:
   exit: 0
-  transcript: "| [b4652 \\in {b4653 \\in {b4654 \\in <<1, 2>> : <expression line 14, col 71 to line 14, col 74 of module random_02938> } \\ {} : <expression line 14, col 108 to line 14, col 169 of module random_02938> } |-> <expression line 14, col 177 to line 14, col 245 of module random_02938>]"
+  transcript: '| [b4652 \in {b4653 \in ({b4654 \in <<1, 2>> : <expression line 14, col 71 to line 14, col 74 of module random_02938> }) \ ({}) : <expression line 14, col 108 to line 14, col 169 of module random_02938> } |-> <expression line 14, col 177 to line 14, col 245 of module random_02938>]'
 ---*)

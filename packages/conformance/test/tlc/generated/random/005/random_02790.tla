@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02790 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality({(-b4414) : b4414 \in UNION {{1}, 2..1}}) :> CASE (Append(FALSE, 2) = (CHOOSE f \in [{} -> 2..1] : TRUE)) -> IF ([a |-> 1] = [a |-> 1, b |-> TRUE]) THEN (-1) ELSE (7 * 3) [] OTHER -> (\A b4415 \in {b4416 \in {2, 1, 3} : [x \in 1..2 |-> x]} : (b4415 = b4415))))
+Test == PrintT((Cardinality({(-b4414) : b4414 \in (UNION {{1}, 2..1})}) :> CASE (Append(FALSE, 2) = (CHOOSE f \in [{} -> 2..1] : TRUE)) -> IF ([a |-> 1] = [a |-> 1, b |-> TRUE]) THEN (-1) ELSE (7 * 3) [] OTHER -> (\A b4415 \in {b4416 \in {2, 1, 3} : [x \in 1..2 |-> x]} : (b4415 = b4415))))
 ====
 
 (*--- recorded

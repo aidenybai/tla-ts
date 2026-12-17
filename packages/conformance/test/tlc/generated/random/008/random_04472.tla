@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04472 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE b7038 \in {0, 3} : (FALSE \/ TRUE)) % (LET b7039 == 2 IN b7039 - (CHOOSE b7040 \in {2, 1, 3} : TRUE))) \in ((UNION {{x \in 1..3 : x > 1}, 1..3} \ ({} \ {x \in 1..3 : x > 1})) \ (([a |-> 1]).a < Len(TRUE)))))
+Test == PrintT((((CHOOSE b7038 \in {0, 3} : (FALSE \/ TRUE)) % (LET b7039 == 2 IN b7039 - (CHOOSE b7040 \in {2, 1, 3} : TRUE))) \in (((UNION {{x \in 1..3 : x > 1}, 1..3}) \ ({} \ {x \in 1..3 : x > 1})) \ (([a |-> 1]).a < Len(TRUE)))))
 ====
 
 (*--- recorded

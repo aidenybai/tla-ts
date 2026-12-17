@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02034 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b3230 \in DOMAIN ((<<3, 1, 2>> - 1) :> IF FALSE THEN 7 ELSE 7) |-> Cardinality(({b3231 \in {} : TRUE} \cup (b3230 .. FALSE)))])
+Test == PrintT([b3230 \in (DOMAIN ((<<3, 1, 2>> - 1) :> IF FALSE THEN 7 ELSE 7)) |-> Cardinality(({b3231 \in {} : TRUE} \cup (b3230 .. FALSE)))])
 ====
 
 (*--- recorded

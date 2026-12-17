@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03110 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((UNION {{7, 3}, (2147483647 .. 2147483647)} \cup {UNION {SUBSET {1}, 2..1}, (2147483647 % 7)}) \ DOMAIN ((3 :> -1) @@ (CHOOSE f \in [{1, 2} -> {2, 1, 3}] : TRUE))))
+Test == PrintT((((UNION {{7, 3}, (2147483647 .. 2147483647)}) \cup {(UNION {(SUBSET {1}), 2..1}), (2147483647 % 7)}) \ (DOMAIN ((3 :> -1) @@ (CHOOSE f \in [{1, 2} -> {2, 1, 3}] : TRUE)))))
 ====
 
 (*--- recorded

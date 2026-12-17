@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09838 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((DOMAIN (0 :> 7) \subseteq (\E b15276 \in (2 .. 7) : ({x \in 1..3 : x > 1} = {x \in 1..3 : x > 1}))) => ((-(2147483647 * 0)) \in {([a |-> 1, b |-> TRUE]).a, Head(<<3, 1, 2>>)})))
+Test == PrintT((((DOMAIN (0 :> 7)) \subseteq (\E b15276 \in (2 .. 7) : ({x \in 1..3 : x > 1} = {x \in 1..3 : x > 1}))) => ((-(2147483647 * 0)) \in {([a |-> 1, b |-> TRUE]).a, Head(<<3, 1, 2>>)})))
 ====
 
 (*--- recorded

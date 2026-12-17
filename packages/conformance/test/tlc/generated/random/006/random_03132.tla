@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03132 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Cardinality((1..3 \ SUBSET {1})) :> (Head(<<3, 1, 2>>) % (1 * 2147483647))) @@ [b5004 \in (Cardinality({1}) .. IF TRUE THEN 0 ELSE 2147483647) |-> Cardinality({b5005 \in Nat : FALSE})]))
+Test == PrintT(((Cardinality((1..3 \ (SUBSET {1}))) :> (Head(<<3, 1, 2>>) % (1 * 2147483647))) @@ [b5004 \in (Cardinality({1}) .. IF TRUE THEN 0 ELSE 2147483647) |-> Cardinality({b5005 \in Nat : FALSE})]))
 ====
 
 (*--- recorded

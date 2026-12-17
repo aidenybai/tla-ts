@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00149 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b228 \in {([[x \in 1..2 |-> x] EXCEPT ![2147483647] = b229])[(-b229)] : b229 \in (UNION {1..3, 2..1} \cup SubSeq(<<3, 1, 2>>, 1, 3))} : ({Head(<<3, 1, 2>>) : b230 \in (3 .. 1)} \subseteq ((FALSE => TRUE) => (FALSE <=> FALSE)))))
+Test == PrintT((CHOOSE b228 \in {([[x \in 1..2 |-> x] EXCEPT ![2147483647] = b229])[(-b229)] : b229 \in ((UNION {1..3, 2..1}) \cup SubSeq(<<3, 1, 2>>, 1, 3))} : ({Head(<<3, 1, 2>>) : b230 \in (3 .. 1)} \subseteq ((FALSE => TRUE) => (FALSE <=> FALSE)))))
 ====
 
 (*--- recorded

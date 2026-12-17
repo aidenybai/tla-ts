@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04924 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((<<5, 6>>)[0] = LET b7660 == -1 IN 2147483647) => ((TRUE \/ TRUE) /\ (Nat = {1, 2}))) \/ ((UNION {{2, 1, 3}, {1}} \cup (1 .. 1)) = {Len(<<1, 2>>), Len(<<3, 1, 2>>)})))
+Test == PrintT(((((<<5, 6>>)[0] = LET b7660 == -1 IN 2147483647) => ((TRUE \/ TRUE) /\ (Nat = {1, 2}))) \/ (((UNION {{2, 1, 3}, {1}}) \cup (1 .. 1)) = {Len(<<1, 2>>), Len(<<3, 1, 2>>)})))
 ====
 
 (*--- recorded

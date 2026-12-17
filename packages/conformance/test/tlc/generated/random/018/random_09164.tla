@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09164 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((IF ((-1 .. 2147483647) = (1..3 \cap {x \in 1..3 : x > 1})) THEN Cardinality(({1} \ {1, 2})) ELSE Cardinality((1 .. -1)) \div (-CASE (FALSE /\ FALSE) -> (CHOOSE b14232 \in SUBSET {1} : FALSE) [] OTHER -> (0 < 0))))
+Test == PrintT((IF ((-1 .. 2147483647) = (1..3 \cap {x \in 1..3 : x > 1})) THEN Cardinality(({1} \ {1, 2})) ELSE Cardinality((1 .. -1)) \div (-CASE (FALSE /\ FALSE) -> (CHOOSE b14232 \in (SUBSET {1}) : FALSE) [] OTHER -> (0 < 0))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08351 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b12920 \in ({b12921 \in {x \in 1..3 : x > 1} : TRUE} \cap (Nat \cup {})) : ({-1, -1} = ({1} \cap SUBSET {1}))} \cup ({b12922 \in (3 .. 7) : (\A b12923 \in {1} : TRUE)} \cap ({7 : b12924 \in {1, 2}} \cup {b12925 : b12925 \in 1..3}))))
+Test == PrintT(({b12920 \in ({b12921 \in {x \in 1..3 : x > 1} : TRUE} \cap (Nat \cup {})) : ({-1, -1} = ({1} \cap (SUBSET {1})))} \cup ({b12922 \in (3 .. 7) : (\A b12923 \in {1} : TRUE)} \cap ({7 : b12924 \in {1, 2}} \cup {b12925 : b12925 \in 1..3}))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09339 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([((Len(<<3, 1, 2>>) :> Len(<<1, 2>>)) @@ (([a |-> 1, b |-> TRUE]).a :> (1 \div 7))) EXCEPT ![Cardinality({(0 + b14490) : b14490 \in DOMAIN <<5, 6>>})] = IF (Tail([a |-> 1]) = ([x \in Nat |-> x + 1] @@ [x \in Nat |-> x + 1])) THEN ((CHOOSE r \in [a : {0} \cup {1}] : TRUE)).a ELSE LET b14491 == Cardinality({}) IN (-b14491)])
+Test == PrintT([((Len(<<3, 1, 2>>) :> Len(<<1, 2>>)) @@ (([a |-> 1, b |-> TRUE]).a :> (1 \div 7))) EXCEPT ![Cardinality({(0 + b14490) : b14490 \in (DOMAIN <<5, 6>>)})] = IF (Tail([a |-> 1]) = ([x \in Nat |-> x + 1] @@ [x \in Nat |-> x + 1])) THEN ((CHOOSE r \in [a : {0} \cup {1}] : TRUE)).a ELSE LET b14491 == Cardinality({}) IN (-b14491)])
 ====
 
 (*--- recorded

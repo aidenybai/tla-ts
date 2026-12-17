@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02126 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b3371 \in UNION {DOMAIN (CHOOSE f \in [{1, 2} \cap {2} -> {1, 2}] : TRUE), ((1..3 \ {2, 1, 3}) \cup {2147483647, 2147483647})} : (((7 - b3371) < Cardinality(<<>>)) /\ ((b3371 + 1) < (3 \div 2147483647)))))
+Test == PrintT((\A b3371 \in (UNION {(DOMAIN (CHOOSE f \in [{1, 2} \cap {2} -> {1, 2}] : TRUE)), ((1..3 \ {2, 1, 3}) \cup {2147483647, 2147483647})}) : (((7 - b3371) < Cardinality(<<>>)) /\ ((b3371 + 1) < (3 \div 2147483647)))))
 ====
 
 (*--- recorded

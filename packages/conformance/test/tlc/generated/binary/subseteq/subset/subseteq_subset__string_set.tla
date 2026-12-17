@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subseteq_subset__string_set ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \subseteq (STRING))
+Test == PrintT(((SUBSET {1, 2})) \subseteq (STRING))
 ====
 
 (*--- recorded

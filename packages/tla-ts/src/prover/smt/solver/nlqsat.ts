@@ -1,5 +1,3 @@
-// Z3 registers only the satisfiability mode as a tactic, so the elimination mode of mk_nlqe_tactic
-// is not ported.
 import { SmtTacticError } from "../../../errors";
 import {
   type AstManager,
@@ -38,7 +36,8 @@ import { QuantifierHoister } from "./quant-hoist";
 import { Rational } from "./rational";
 import { RefVector } from "./ref-vector";
 import { RewriterTpl } from "./rewriter-tpl";
-import type { Tactic } from "./tactic";
+import type { Tactic } from "./tacticals";
+import { getPresent } from "../../../get-present";
 
 interface Div {
   num: number;
@@ -64,7 +63,8 @@ class DivRewriter extends RewriterTpl {
   reduceApp(decl: number, args: number[]) {
     const manager = this.manager;
     if (decl !== OP_DIV || args.length !== 2) return -1;
-    const [num, den] = args;
+    const num = args[0];
+    const den = args[1];
     if (
       manager.isNumeral(num) &&
       manager.isNumeral(den) &&
@@ -165,7 +165,7 @@ class Nlqsat {
     this.asms.push(...this.cachedAsms);
     for (let index = level + 1; index < this.preds.length; index += 2)
       for (const literal of this.preds[index].literals) {
-        const predLevel = this.bvar2level.get(literal >> 1) as MaxLevel;
+        const predLevel = getPresent(this.bvar2level.get(literal >> 1));
         const isUsed =
           (predLevel.fa === index && (predLevel.ex === NO_LEVEL || predLevel.ex < level)) ||
           (predLevel.ex === index && (predLevel.fa === NO_LEVEL || predLevel.fa < level));
@@ -257,7 +257,6 @@ class Nlqsat {
     clause.push(isExists(this.level) ? this.isTrue ^ 1 : this.isTrue);
     this.solver.mkExternalClause(clause.literals, null);
     clause.reset();
-    // Past the last case, the projection has auxiliary variables from root objects.
     this.pop(
       clauseLevel === NO_LEVEL
         ? 2 * Math.floor(this.level / 2)
@@ -422,7 +421,7 @@ class Nlqsat {
       vars.reset();
     }
     for (const [term, boolVar] of this.a2b) this.b2a.set(boolVar, term);
-    this.isTrue = 2 * (this.a2b.get(isTrue) as number);
+    this.isTrue = 2 * getPresent(this.a2b.get(isTrue));
     for (const [boolVar, atom] of this.solver.atoms.atoms.entries())
       if (atom !== null) this.getLevel(2 * boolVar);
   }

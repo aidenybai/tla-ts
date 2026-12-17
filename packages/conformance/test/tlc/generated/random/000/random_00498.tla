@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00498 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((LET b824 == ([[a |-> 1] EXCEPT !.a = 0]).a IN (LET b825 == b824 IN b825 \div (b824 - b824)) * CASE (\A b826 \in ({1, 2} \ SUBSET {1}) : ([a |-> 1] = [a |-> 1, b |-> TRUE])) -> Cardinality((1..3 \cup {1})) [] OTHER -> CASE (SUBSET {1} \subseteq {x \in 1..3 : x > 1}) -> ({x \in 1..3 : x > 1}).a [] OTHER -> ([x \in 1..2 |-> x])[1]))
+Test == PrintT((LET b824 == ([[a |-> 1] EXCEPT !.a = 0]).a IN (LET b825 == b824 IN b825 \div (b824 - b824)) * CASE (\A b826 \in ({1, 2} \ (SUBSET {1})) : ([a |-> 1] = [a |-> 1, b |-> TRUE])) -> Cardinality((1..3 \cup {1})) [] OTHER -> CASE ((SUBSET {1}) \subseteq {x \in 1..3 : x > 1}) -> ({x \in 1..3 : x > 1}).a [] OTHER -> ([x \in 1..2 |-> x])[1]))
 ====
 
 (*--- recorded

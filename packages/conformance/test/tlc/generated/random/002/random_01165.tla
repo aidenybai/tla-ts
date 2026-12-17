@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01165 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[[a |-> 2, b |-> TRUE] EXCEPT !.a = @ + (2147483647 % 2147483647)] EXCEPT !.a = @ + ([[a |-> 1] EXCEPT !.a = 0]).a] EXCEPT !.a = (CHOOSE b1864 \in ({2147483647, 2} \cup (1 \cup SUBSET {1})) : (\E b1865 \in (CHOOSE f \in [2..1 -> {1, 2} \ {1}] : TRUE) : ({1, 2} = 2..1)))])
+Test == PrintT([[[[a |-> 2, b |-> TRUE] EXCEPT !.a = @ + (2147483647 % 2147483647)] EXCEPT !.a = @ + ([[a |-> 1] EXCEPT !.a = 0]).a] EXCEPT !.a = (CHOOSE b1864 \in ({2147483647, 2} \cup (1 \cup (SUBSET {1}))) : (\E b1865 \in (CHOOSE f \in [2..1 -> {1, 2} \ {1}] : TRUE) : ({1, 2} = 2..1)))])
 ====
 
 (*--- recorded

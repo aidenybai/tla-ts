@@ -6,7 +6,7 @@ outcome: success
 ---*)
 ---- MODULE cup_lazy_of_finite ----
 EXTENDS Integers
-Test == (SUBSET {1} \cup SUBSET {1, 2}) = SUBSET {1, 2}
+Test == ((SUBSET {1}) \cup (SUBSET {1, 2})) = SUBSET {1, 2}
 ====
 
 (*--- recorded

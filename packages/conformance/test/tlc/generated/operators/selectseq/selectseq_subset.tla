@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE selectseq_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SelectSeq(SUBSET {1, 2}, LAMBDA e : TRUE))
+Test == PrintT(SelectSeq((SUBSET {1, 2}), LAMBDA e : TRUE))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04380 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((({7, -1} \subseteq (7 .. 3)) \cup (DOMAIN <<5, 6>> \cup {-1, 7})) \subseteq ((LET b6896 == 2147483647 IN b6896 % Cardinality(Nat)) .. ((2147483647 * 0) \div CASE TRUE -> 7 [] OTHER -> -1))))
+Test == PrintT(((({7, -1} \subseteq (7 .. 3)) \cup ((DOMAIN <<5, 6>>) \cup {-1, 7})) \subseteq ((LET b6896 == 2147483647 IN b6896 % Cardinality(Nat)) .. ((2147483647 * 0) \div CASE TRUE -> 7 [] OTHER -> -1))))
 ====
 
 (*--- recorded

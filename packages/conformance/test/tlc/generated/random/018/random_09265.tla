@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09265 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((IF ([a |-> 7, b |-> TRUE] = ([a |-> 1, b |-> TRUE] @@ <<>>)) THEN (CHOOSE b14380 \in {3, 2} : (0 < b14380)) ELSE Cardinality({SUBSET {1}, 3}) = (CHOOSE b14381 \in {([x \in Nat |-> x + 1])[1], (2 - -1)} : (Head(<<>>) = (<<5, 6>>)[3]))))
+Test == PrintT((IF ([a |-> 7, b |-> TRUE] = ([a |-> 1, b |-> TRUE] @@ <<>>)) THEN (CHOOSE b14380 \in {3, 2} : (0 < b14380)) ELSE Cardinality({(SUBSET {1}), 3}) = (CHOOSE b14381 \in {([x \in Nat |-> x + 1])[1], (2 - -1)} : (Head(<<>>) = (<<5, 6>>)[3]))))
 ====
 
 (*--- recorded

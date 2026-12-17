@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE colon_greater_subset__int_minimum ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) :> ((-2147483647 - 1)))
+Test == PrintT(((SUBSET {1, 2})) :> ((-2147483647 - 1)))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| ({{}, {1}, {2}, {1, 2}} :> -2147483648)"
+  transcript: '| ({{}, {1}, {2}, {1, 2}} :> -2147483648)'
 ---*)

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08546 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({((([a |-> 1, b |-> TRUE]).a % (CHOOSE b13246 \in {1, 2} : TRUE)) * (-CASE 2 -> b13245 [] OTHER -> b13245)) : b13245 \in (((Nat \cup {}) \cup UNION {{}, 2..1}) \ ((-0) .. Len(<<3, 1, 2>>)))})
+Test == PrintT({((([a |-> 1, b |-> TRUE]).a % (CHOOSE b13246 \in {1, 2} : TRUE)) * (-CASE 2 -> b13245 [] OTHER -> b13245)) : b13245 \in (((Nat \cup {}) \cup (UNION {{}, 2..1})) \ ((-0) .. Len(<<3, 1, 2>>)))})
 ====
 
 (*--- recorded

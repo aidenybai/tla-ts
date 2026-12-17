@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02954 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> ([a |-> 1, b |-> TRUE]).a, b |-> ((0 - 3) \in {1, 3})] EXCEPT !.a = ([b4679 \in (Nat \ SUBSET {1}) |-> (3 + b4679)])[(Cardinality(Nat) * (-1 \div 2))]])
+Test == PrintT([[a |-> ([a |-> 1, b |-> TRUE]).a, b |-> ((0 - 3) \in {1, 3})] EXCEPT !.a = ([b4679 \in (Nat \ (SUBSET {1})) |-> (3 + b4679)])[(Cardinality(Nat) * (-1 \div 2))]])
 ====
 
 (*--- recorded

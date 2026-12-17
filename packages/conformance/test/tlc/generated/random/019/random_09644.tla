@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09644 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq([SelectSeq(<<3, 3>>, LAMBDA e : e > 0) EXCEPT ![1] = LET b14973 == (-1 + 7) IN Len(<<1>>)], Cardinality(DOMAIN ((1 :> 2) @@ [x \in Nat |-> x + 1])), ([[[a |-> 1] EXCEPT !.a = 0] EXCEPT !.a = @ + Cardinality(2..1)] \div (CHOOSE b14974 \in {b14975 \in 2..1 : FALSE} : (\A b14976 \in {1} : FALSE)))))
+Test == PrintT(SubSeq([SelectSeq(<<3, 3>>, LAMBDA e : e > 0) EXCEPT ![1] = LET b14973 == (-1 + 7) IN Len(<<1>>)], Cardinality((DOMAIN ((1 :> 2) @@ [x \in Nat |-> x + 1]))), ([[[a |-> 1] EXCEPT !.a = 0] EXCEPT !.a = @ + Cardinality(2..1)] \div (CHOOSE b14974 \in {b14975 \in 2..1 : FALSE} : (\A b14976 \in {1} : FALSE)))))
 ====
 
 (*--- recorded

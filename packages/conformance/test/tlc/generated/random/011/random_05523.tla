@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05523 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Tail((DOMAIN <<5, 6>> \cup (1 .. 2147483647))) = [[a |-> LET b8539 == -1 IN 3, b |-> (~FALSE)] EXCEPT !.a = @ + ((CHOOSE b8540 \in {1} : FALSE) + (1 - 2))]))
+Test == PrintT((Tail(((DOMAIN <<5, 6>>) \cup (1 .. 2147483647))) = [[a |-> LET b8539 == -1 IN 3, b |-> (~FALSE)] EXCEPT !.a = @ + ((CHOOSE b8540 \in {1} : FALSE) + (1 - 2))]))
 ====
 
 (*--- recorded

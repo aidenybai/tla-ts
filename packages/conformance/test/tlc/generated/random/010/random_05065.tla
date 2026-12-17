@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05065 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((({b7881 \in {1, 2} : FALSE} \cup (2 .. 1)) \ {(b7882 * -1) : b7882 \in {2, 1}}) \subseteq UNION {({7 : b7883 \in {1}} \ (3 .. 7)), ({2, 3} \ (3 .. 7))}))
+Test == PrintT(((({b7881 \in {1, 2} : FALSE} \cup (2 .. 1)) \ {(b7882 * -1) : b7882 \in {2, 1}}) \subseteq (UNION {({7 : b7883 \in {1}} \ (3 .. 7)), ({2, 3} \ (3 .. 7))})))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01284 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b2042 \in ((([a |-> 1]).a .. (<<5, 6>>)[2147483647]) \cap ((1..3 \cup {1}) \cup DOMAIN <<5, 6>>)) |-> (([b2043 \in <<>> |-> b2043] @@ (b2042 :> 7)))[(-(CHOOSE b2044 \in {1} : TRUE))]])
+Test == PrintT([b2042 \in ((([a |-> 1]).a .. (<<5, 6>>)[2147483647]) \cap ((1..3 \cup {1}) \cup (DOMAIN <<5, 6>>))) |-> (([b2043 \in <<>> |-> b2043] @@ (b2042 :> 7)))[(-(CHOOSE b2044 \in {1} : TRUE))]])
 ====
 
 (*--- recorded

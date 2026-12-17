@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03126 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Cardinality((2147483647 .. -1)) + ((CHOOSE b4995 \in {x \in 1..3 : x > 1} : TRUE) % DOMAIN <<5, 6>>)) :> (CHOOSE b4996 \in (DOMAIN (1 :> 2) \cap SubSeq(<<3, 1, 2>>, 0, 0)) : ((2 .. 2) = UNION {{2, 1, 3}, {}}))))
+Test == PrintT(((Cardinality((2147483647 .. -1)) + ((CHOOSE b4995 \in {x \in 1..3 : x > 1} : TRUE) % (DOMAIN <<5, 6>>))) :> (CHOOSE b4996 \in ((DOMAIN (1 :> 2)) \cap SubSeq(<<3, 1, 2>>, 0, 0)) : ((2 .. 2) = (UNION {{2, 1, 3}, {}})))))
 ====
 
 (*--- recorded

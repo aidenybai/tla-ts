@@ -1,0 +1,144 @@
+import { IconDownload, IconStar } from "@pierre/icons";
+import { cn } from "cn";
+import { featuredBugs, npmBugCount } from "virtual:site-data";
+import { ContentBlocks } from "@/components/content";
+import { BugsLink } from "@/components/project-links";
+import { type BugListing, getDiffSummary } from "@/lib/site-data";
+import { BUGS_ROUTE, getBugPatchRoute } from "@/router";
+
+interface LogoProps {
+  bug: BugListing;
+  className: string;
+}
+
+const NPM_LOGO = {
+  viewBox: "0 0 24 24",
+  path: "M1.763 0C.786 0 0 .786 0 1.763v20.474C0 23.214.786 24 1.763 24h20.474c.977 0 1.763-.786 1.763-1.763V1.763C24 .786 23.214 0 22.237 0zM5.13 5.323l13.837.019-.009 13.836h-3.464l.01-10.382h-3.456L12.04 19.17H5.113z",
+};
+
+export const ProjectLogo = (props: LogoProps) => {
+  const logo = props.bug.logo ?? NPM_LOGO;
+  return (
+    <svg
+      aria-hidden
+      viewBox={logo.viewBox}
+      className={cn("shrink-0 fill-current", props.className)}
+    >
+      <path d={logo.path} />
+    </svg>
+  );
+};
+
+interface BugProps {
+  bug: BugListing;
+}
+
+export const FixLink = (props: BugProps) => (
+  <a
+    href={getBugPatchRoute(props.bug.slug)}
+    aria-label={`${props.bug.project} proposed patch, ${getDiffSummary(props.bug.additions, props.bug.deletions)}. ${props.bug.title}`}
+    className="relative z-10 rounded-xs font-mono text-xs/5 whitespace-nowrap tabular-nums underline-offset-4 pointer-coarse:-my-4 pointer-coarse:py-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint"
+  >
+    <span className="text-success">+{props.bug.additions}</span>{" "}
+    <span className="text-destructive">−{props.bug.deletions}</span>
+  </a>
+);
+
+const COUNT_FORMAT = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+interface ProjectStatsProps {
+  bug: BugListing;
+  className?: string;
+}
+
+export const ProjectStats = (props: ProjectStatsProps) => (
+  <span
+    className={cn(
+      "flex shrink-0 items-center gap-2.5 text-xs text-faint tabular-nums",
+      props.className,
+    )}
+  >
+    {props.bug.stars > 0 && (
+      <span className="flex items-center gap-1" title="GitHub stars">
+        <IconStar className="size-3" />
+        {COUNT_FORMAT.format(props.bug.stars)}
+      </span>
+    )}
+    {props.bug.downloads > 0 && (
+      <span className="flex items-center gap-1" title="npm downloads per week">
+        <IconDownload className="size-3" />
+        {COUNT_FORMAT.format(props.bug.downloads)}
+      </span>
+    )}
+  </span>
+);
+
+export const BugSource = (props: BugProps) => (
+  <p className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+    <span className="flex items-center gap-2 text-foreground">
+      <ProjectLogo bug={props.bug} className="h-4 w-6" />
+      {props.bug.project}
+    </span>
+    <ProjectStats bug={props.bug} />
+    <FixLink bug={props.bug} />
+  </p>
+);
+
+export const BugName = (props: BugProps) => (
+  <span className="flex min-w-0 items-center gap-2 text-foreground">
+    <ProjectLogo bug={props.bug} className="h-3.5 w-5" />
+    <a
+      href={`${BUGS_ROUTE}/${props.bug.slug}`}
+      aria-label={`${props.bug.project} case study. ${props.bug.title}`}
+      className="truncate font-medium outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-faint"
+    >
+      {props.bug.project}
+    </a>
+  </span>
+);
+
+interface BugCardsProps {
+  bugs: BugListing[];
+}
+
+export const BugCards = (props: BugCardsProps) => (
+  <ul className="overflow-hidden rounded-[0.875rem] border font-sans text-sm">
+    {props.bugs.map((bug) => (
+      <li
+        key={bug.slug}
+        className="relative flex flex-col gap-1 border-b px-4 py-3 wrap-anywhere last:border-b-0 hover:bg-muted/50"
+      >
+        <div className="flex items-center justify-between gap-4">
+          <BugName bug={bug} />
+          <FixLink bug={bug} />
+        </div>
+        <div className="[&_code]:box-decoration-clone [&_code]:wrap-anywhere [&_code]:whitespace-normal">
+          <ContentBlocks blocks={[{ kind: "paragraph", text: bug.summary }]} />
+        </div>
+      </li>
+    ))}
+  </ul>
+);
+
+const blogBugs = featuredBugs.slice(0, 5);
+const TOP_BUG_SLUGS = ["nextjs-image-cache", "vite-css-import-fs-bypass", "typescript"];
+export const topBugs = TOP_BUG_SLUGS.flatMap((slug) =>
+  featuredBugs.filter((bug) => bug.slug === slug),
+);
+
+export const FoundBugs = () => (
+  <>
+    <BugCards bugs={blogBugs} />
+    <BugsLink count={featuredBugs.length + npmBugCount - blogBugs.length} />
+  </>
+);
+
+export const TopBugs = () => (
+  <>
+    <BugCards bugs={topBugs} />
+    <BugsLink count={featuredBugs.length + npmBugCount - topBugs.length} />
+  </>
+);

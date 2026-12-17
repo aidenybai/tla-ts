@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04563 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([((FALSE \/ [a |-> 1]) :> (CHOOSE r \in [a : {1, 2}] : TRUE)) EXCEPT ![(({2, 1, 3} \subseteq SUBSET {1}) = [b7158 \in 1..3 |-> 2])] = CASE (~FALSE) -> Head(<<1>>) [] OTHER -> Len(<<>>)] @@ (CHOOSE f \in [{1, 2} \ {1} -> {0} \cup {1}] : TRUE)))
+Test == PrintT(([((FALSE \/ [a |-> 1]) :> (CHOOSE r \in [a : {1, 2}] : TRUE)) EXCEPT ![(({2, 1, 3} \subseteq (SUBSET {1})) = [b7158 \in 1..3 |-> 2])] = CASE (~FALSE) -> Head(<<1>>) [] OTHER -> Len(<<>>)] @@ (CHOOSE f \in [{1, 2} \ {1} -> {0} \cup {1}] : TRUE)))
 ====
 
 (*--- recorded

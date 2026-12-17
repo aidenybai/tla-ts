@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03518 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> IF ((CHOOSE r \in [a : {1}] : TRUE)).a THEN (CHOOSE b5556 \in (1..3 \ {2, 1, 3}) : (\A b5557 \in {} : [x \in Nat |-> x + 1])) ELSE ((-1) \div LET b5558 == 2147483647 IN b5558), b |-> ((DOMAIN 2147483647 \ ({2, 1, 3} \cap {})) => ((0 * 7) < (1 % 7)))])
+Test == PrintT([a |-> IF ((CHOOSE r \in [a : {1}] : TRUE)).a THEN (CHOOSE b5556 \in (1..3 \ {2, 1, 3}) : (\A b5557 \in {} : [x \in Nat |-> x + 1])) ELSE ((-1) \div LET b5558 == 2147483647 IN b5558), b |-> (((DOMAIN 2147483647) \ ({2, 1, 3} \cap {})) => ((0 * 7) < (1 % 7)))])
 ====
 
 (*--- recorded

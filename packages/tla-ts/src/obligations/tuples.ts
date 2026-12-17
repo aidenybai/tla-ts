@@ -53,10 +53,10 @@ export const expandQuant = (
   body: Expr,
 ): Expr => {
   const groups: TuplyBound[][] = [];
-  bounds.forEach((bound) => {
+  for (const bound of bounds) {
     if (bound.kind === "Name" && bound.domain.kind === "Ditto") groups.at(-1)?.push(bound);
     else groups.push([bound]);
-  });
+  }
   return groups.reduceRight((inner: Expr, group): Expr => {
     const quantify = (quantified: Bound[], quantifiedBody = inner): Expr => ({
       kind: "Quant",
@@ -86,11 +86,9 @@ export const expandQuant = (
   }, body);
 };
 
-export const expandChoose = (
-  binder: { kind: "Choose"; domain: Expr | undefined } | { kind: "SetSt"; domain: Expr },
-  names: string[],
-  body: Expr,
-): Expr => {
+type ChooseBinder = { kind: "Choose"; domain: Expr | undefined } | { kind: "SetSt"; domain: Expr };
+
+export const expandChoose = (binder: ChooseBinder, names: string[], body: Expr): Expr => {
   const name = `${binder.kind.toLowerCase()}#${names[0]}`;
   return {
     ...binder,

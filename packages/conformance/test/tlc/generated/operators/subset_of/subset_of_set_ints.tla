@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE subset_of_set_ints ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SUBSET {2, 1})
+Test == PrintT(SUBSET ({2, 1}))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {{}, {1}, {2}, {1, 2}}"
+  transcript: '| {{}, {1}, {2}, {1, 2}}'
 ---*)

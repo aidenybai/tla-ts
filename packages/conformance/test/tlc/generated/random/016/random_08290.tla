@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08290 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b12837 \in DOMAIN (CHOOSE f \in [{1} -> {1, 2} \cap {2}] : TRUE) : ([(CHOOSE r \in [a : {0} \cup {1}] : TRUE) EXCEPT !.a = @ + Cardinality(Nat)] <=> ((<<1, 2>> = [x \in Nat |-> x + 1]) /\ (2147483647 < b12837)))})
+Test == PrintT({b12837 \in (DOMAIN (CHOOSE f \in [{1} -> {1, 2} \cap {2}] : TRUE)) : ([(CHOOSE r \in [a : {0} \cup {1}] : TRUE) EXCEPT !.a = @ + Cardinality(Nat)] <=> ((<<1, 2>> = [x \in Nat |-> x + 1]) /\ (2147483647 < b12837)))})
 ====
 
 (*--- recorded

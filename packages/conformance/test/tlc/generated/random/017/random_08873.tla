@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08873 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b13742 \in DOMAIN [(CHOOSE f \in [{1} -> 1..2] : TRUE) EXCEPT ![[[a |-> 1, b |-> TRUE] EXCEPT !.a = 1]] = (CHOOSE b13743 \in 2..1 : FALSE)] : (Tail(SubSeq(<<1, 2>>, b13742, b13742)) \subseteq (DOMAIN <<5, 6>> \ {b13742, b13742}))))
+Test == PrintT((\A b13742 \in (DOMAIN [(CHOOSE f \in [{1} -> 1..2] : TRUE) EXCEPT ![[[a |-> 1, b |-> TRUE] EXCEPT !.a = 1]] = (CHOOSE b13743 \in 2..1 : FALSE)]) : (Tail(SubSeq(<<1, 2>>, b13742, b13742)) \subseteq ((DOMAIN <<5, 6>>) \ {b13742, b13742}))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05967 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE f \in [{2, 1, 3} -> {1, 2} \ {1}] : TRUE) @@ (CHOOSE f \in [1..2 -> {1}] : TRUE)) @@ ([b9201 \in UNION {Nat, <<3, 1, 2>>} |-> (b9201 * <<>>)] @@ [b9202 \in ({2, 1, 3} \cup {2, 1, 3}) |-> Cardinality({1})])))
+Test == PrintT((((CHOOSE f \in [{2, 1, 3} -> {1, 2} \ {1}] : TRUE) @@ (CHOOSE f \in [1..2 -> {1}] : TRUE)) @@ ([b9201 \in (UNION {Nat, <<3, 1, 2>>}) |-> (b9201 * <<>>)] @@ [b9202 \in ({2, 1, 3} \cup {2, 1, 3}) |-> Cardinality({1})])))
 ====
 
 (*--- recorded

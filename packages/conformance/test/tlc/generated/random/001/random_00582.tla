@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00582 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((-(([a |-> 2, b |-> TRUE]).a \div CASE (<<5, 6>> \in SUBSET {1}) -> (2 \div 3) [] OTHER -> (-0))))
+Test == PrintT((-(([a |-> 2, b |-> TRUE]).a \div CASE (<<5, 6>> \in (SUBSET {1})) -> (2 \div 3) [] OTHER -> (-0))))
 ====
 
 (*--- recorded

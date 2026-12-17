@@ -11,26 +11,16 @@ outcome: any
 ---*)
 ---- MODULE random_01520 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append([<<LET b2420 == [x \in 1..2 |-> x] IN 2, IF FALSE THEN 3 ELSE 2>> EXCEPT ![1] = (UNION {SUBSET {1}, {2, 1, 3}} - Len(<<1>>))], ((CHOOSE f \in [{1, 2} \cap {2} -> {1, 2} \ {1}] : TRUE))[((7 % 2147483647) \div {-1, {}})]))
+Test == PrintT(Append([<<LET b2420 == [x \in 1..2 |-> x] IN 2, IF FALSE THEN 3 ELSE 2>> EXCEPT ![1] = ((UNION {(SUBSET {1}), {2, 1, 3}}) - Len(<<1>>))], ((CHOOSE f \in [{1, 2} \cap {2} -> {1, 2} \ {1}] : TRUE))[((7 % 2147483647) \div {-1, {}})]))
 ====
 
 (*--- recorded
 all:
-  exit: 150
+  exit: 10
   transcript: |-
-    | ***Parse Error***
-    |   Precedence conflict between ops UNION in block line 14, col 104 to line 14, col 108 of module random_01520 and -.
-    | Residual stack trace follows:
-    | ExtendableExpr starting at line 14, column 110.
-    | Expression starting at line 14, column 104.
-    | ExtendableExpr starting at line 14, column 103.
-    | Expression starting at line 14, column 103.
-    | Except Spec starting at line 14, column 96.
-    | Fatal errors while parsing TLA+ spec in file random_01520
-    | In module random_01520
-    | Could not parse module random_01520 from file random_01520.tla
-    | *** Errors: 1
-    | In module random_01520
-    | Could not parse module random_01520 from file random_01520.tla
-    3002:1 Parsing or semantic analysis failed.
+    2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_01520 failed.
+    2154:0 Attempted to apply the operator overridden by the Java method
+    public static tlc2.value.impl.IntValue tlc2.module.Integers.Minus(tlc2.value.impl.IntValue,tlc2.value.impl.IntValue),
+    but it produced the following error:
+    Cannot cast tlc2.value.impl.UnionValue to tlc2.value.impl.IntValue
 ---*)

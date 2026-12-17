@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00801 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([a |-> (--1), b |-> (\E b1315 \in Nat : TRUE)]).a \in {b1316 \in ((SUBSET {1} \cap 2..1) \cap ({} \ {x \in 1..3 : x > 1})) : (SubSeq(<<1, 2>>, <<1>>, 2147483647) = (<<5, 6>> @@ (1 :> 2)))}))
+Test == PrintT((([a |-> (--1), b |-> (\E b1315 \in Nat : TRUE)]).a \in {b1316 \in (((SUBSET {1}) \cap 2..1) \cap ({} \ {x \in 1..3 : x > 1})) : (SubSeq(<<1, 2>>, <<1>>, 2147483647) = (<<5, 6>> @@ (1 :> 2)))}))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06976 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b10676 \in (({b10677 : b10677 \in {1}} \cap UNION {Nat, {x \in 1..3 : x > 1}}) \ {b10678 \in (1..3 \ {}) : (<<1, 2>> = (1 :> 2))}) |-> ([[[a |-> 1] EXCEPT !.a = 1] EXCEPT !.a = (2147483647 % 2147483647)]).a])
+Test == PrintT([b10676 \in (({b10677 : b10677 \in {1}} \cap (UNION {Nat, {x \in 1..3 : x > 1}})) \ {b10678 \in (1..3 \ {}) : (<<1, 2>> = (1 :> 2))}) |-> ([[[a |-> 1] EXCEPT !.a = 1] EXCEPT !.a = (2147483647 % 2147483647)]).a])
 ====
 
 (*--- recorded

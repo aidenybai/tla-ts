@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07217 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality(({LET b11089 == 2 IN 2147483647, ([a |-> 1] = [a |-> 1])} \cap {CASE TRUE -> b11090 [] OTHER -> 1 : b11090 \in UNION {{x \in 1..3 : x > 1}, {1}}})))
+Test == PrintT(Cardinality(({LET b11089 == 2 IN 2147483647, ([a |-> 1] = [a |-> 1])} \cap {CASE TRUE -> b11090 [] OTHER -> 1 : b11090 \in (UNION {{x \in 1..3 : x > 1}, {1}})})))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09968 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((LET b15492 == ([a |-> 1, b |-> TRUE]).a IN LET b15493 == 7 IN b15493 * (CHOOSE b15494 \in UNION {SUBSET {1}, {1}} : (3 = b15494))) = (CHOOSE b15495 \in UNION {([a |-> 1, b |-> TRUE] \cap {1, 2}), (1 .. -1)} : ((2 * b15495) \in {b15496 \in 1..3 : FALSE}))))
+Test == PrintT(((LET b15492 == ([a |-> 1, b |-> TRUE]).a IN LET b15493 == 7 IN b15493 * (CHOOSE b15494 \in (UNION {(SUBSET {1}), {1}}) : (3 = b15494))) = (CHOOSE b15495 \in (UNION {([a |-> 1, b |-> TRUE] \cap {1, 2}), (1 .. -1)}) : ((2 * b15495) \in {b15496 \in 1..3 : FALSE}))))
 ====
 
 (*--- recorded

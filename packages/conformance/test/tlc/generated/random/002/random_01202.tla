@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01202 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> (-(2147483647 % -1)), b |-> (DOMAIN (1 :> 2) = UNION {Nat, {1}})] /\ (SubSeq((<<3, 1, 2>> \o <<3, 1, 2>>), (CHOOSE b1931 \in Nat : TRUE), (\E b1932 \in {2, 1, 3} : TRUE)) = (((1 :> 2) @@ <<5, 6>>) @@ (1 :> 2)))))
+Test == PrintT(([a |-> (-(2147483647 % -1)), b |-> ((DOMAIN (1 :> 2)) = (UNION {Nat, {1}}))] /\ (SubSeq((<<3, 1, 2>> \o <<3, 1, 2>>), (CHOOSE b1931 \in Nat : TRUE), (\E b1932 \in {2, 1, 3} : TRUE)) = (((1 :> 2) @@ <<5, 6>>) @@ (1 :> 2)))))
 ====
 
 (*--- recorded

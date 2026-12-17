@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01428 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality({([b2283 \in SUBSET {1} |-> 3])[Len(<<1>>)], Cardinality(UNION {SUBSET {1}, 2..1})}))
+Test == PrintT(Cardinality({([b2283 \in (SUBSET {1}) |-> 3])[Len(<<1>>)], Cardinality((UNION {(SUBSET {1}), 2..1}))}))
 ====
 
 (*--- recorded

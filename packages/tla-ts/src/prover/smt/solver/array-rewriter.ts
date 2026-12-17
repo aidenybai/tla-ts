@@ -258,7 +258,6 @@ export class ArrayRewriter {
     }
   }
 
-  // select(lambda(X) M, N) -> M[N/X], anywhere rather than to weak head normal form.
   private betaReduce(lambda: number, indices: number[]) {
     const manager = this.manager;
     const count = indices.length;
@@ -277,8 +276,6 @@ export class ArrayRewriter {
     return result;
   }
 
-  // Array eta-reduction: (lambda (x_0 ... x_{k-1}) (select a x_0 ... x_{k-1})) -> a, when a does not
-  // depend on the bound variables.
   mkLambdaCore(lambda: number, body: number) {
     const manager = this.manager;
     const count = manager.getQuantifier(lambda).sorts.length;

@@ -1,4 +1,4 @@
-import { Play } from "@phosphor-icons/react";
+import { IconTriangleFill } from "@pierre/icons";
 import { cn } from "cn";
 import { cubicBezier } from "motion";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -517,7 +517,7 @@ export const Explainer = () => {
     const root = document.documentElement;
     const wasDark = root.classList.contains("dark");
     root.classList.add("dark");
-    const scene = createMazeScene(canvas, LAYOUT_LIST[0].map);
+    const scene = createMazeScene(canvas, false);
     if (!scene) return;
     const names = LAYOUT_LIST.map((layout) => scene.addLayout(layout.map, layout.tried));
     // ?at=4000 holds the loop at one moment, for a still.
@@ -883,7 +883,7 @@ export const Explainer = () => {
           ref={playRef}
           className="absolute flex size-40 -translate-1/2 items-center justify-center rounded-full border-2 border-[oklch(40%_0.1_152)] bg-linear-to-b from-[oklch(58%_0.13_152)] to-[oklch(49%_0.12_152)] text-white shadow-[inset_0_2px_0_rgb(255_255_255/0.3),0_0_70px_oklch(60%_0.16_152/0.55)]"
         >
-          <Play weight="fill" className="ml-2 size-20" />
+          <IconTriangleFill className="ml-2 size-16 rotate-90" />
         </div>
         <svg
           ref={pointerRef}

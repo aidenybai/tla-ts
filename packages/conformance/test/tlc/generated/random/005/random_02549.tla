@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02549 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((CHOOSE r \in [a : {1}] : TRUE)).a .. Len(SubSeq(<<1>>, -1, 0))) \subseteq (DOMAIN [b4022 \in {2, 1, 3} |-> b4022] \cap {b4023 \in DOMAIN [x \in Nat |-> x + 1] : (TRUE /\ TRUE)})))
+Test == PrintT(((((CHOOSE r \in [a : {1}] : TRUE)).a .. Len(SubSeq(<<1>>, -1, 0))) \subseteq ((DOMAIN [b4022 \in {2, 1, 3} |-> b4022]) \cap {b4023 \in (DOMAIN [x \in Nat |-> x + 1]) : (TRUE /\ TRUE)})))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04504 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Head((<<1>> \o <<1>>)) \in ((<<3, 1, 2>> = <<>>) \cup {b7076 \in SUBSET {1} : TRUE})) \/ (\E b7077 \in {(2147483647 - 2147483647) : b7078 \in {2147483647, 2147483647}} : (([a |-> 1] + 1) \in {b7079 \in SUBSET {1} : FALSE}))))
+Test == PrintT(((Head((<<1>> \o <<1>>)) \in ((<<3, 1, 2>> = <<>>) \cup {b7076 \in (SUBSET {1}) : TRUE})) \/ (\E b7077 \in {(2147483647 - 2147483647) : b7078 \in {2147483647, 2147483647}} : (([a |-> 1] + 1) \in {b7079 \in (SUBSET {1}) : FALSE}))))
 ====
 
 (*--- recorded

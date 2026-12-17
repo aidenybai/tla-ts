@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE colon_greater_subset__string_escapes ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) :> ("a\"b\\c\n"))
+Test == PrintT(((SUBSET {1, 2})) :> ("a\"b\\c\n"))
 ====
 
 (*--- recorded

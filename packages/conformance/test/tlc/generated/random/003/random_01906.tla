@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01906 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CASE (Len(<<>>) < (\E b2992 \in {1, 2} : TRUE)) -> (LET b2993 == 2147483647 IN 3 * (2 - -1)) [] OTHER -> ((-1 % TRUE) :> Cardinality(SUBSET {1})) .. ((CASE TRUE -> 2147483647 [] OTHER -> 1 * IF TRUE THEN 7 ELSE 2) * (((1 :> 2) @@ [x \in 1..2 |-> x]))[LET b2994 == 7 IN 2147483647])))
+Test == PrintT((CASE (Len(<<>>) < (\E b2992 \in {1, 2} : TRUE)) -> (LET b2993 == 2147483647 IN 3 * (2 - -1)) [] OTHER -> ((-1 % TRUE) :> Cardinality((SUBSET {1}))) .. ((CASE TRUE -> 2147483647 [] OTHER -> 1 * IF TRUE THEN 7 ELSE 2) * (((1 :> 2) @@ [x \in 1..2 |-> x]))[LET b2994 == 7 IN 2147483647])))
 ====
 
 (*--- recorded

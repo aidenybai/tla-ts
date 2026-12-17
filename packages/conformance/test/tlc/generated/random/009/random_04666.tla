@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04666 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(SortSeq(<<(-1), (3 % 0)>>, LAMBDA p, q : p < q), LET b7291 == ((2147483647 * -1) \div [<<1>> EXCEPT ![1] = 1]) IN Head(Tail(<<1, 2>>)), ((([a |-> 1, b |-> TRUE]).a * Cardinality(SUBSET {1})) \div CASE (2 = 2) -> Cardinality({}) [] OTHER -> Len(<<3, 1, 2>>))))
+Test == PrintT(SubSeq(SortSeq(<<(-1), (3 % 0)>>, LAMBDA p, q : p < q), LET b7291 == ((2147483647 * -1) \div [<<1>> EXCEPT ![1] = 1]) IN Head(Tail(<<1, 2>>)), ((([a |-> 1, b |-> TRUE]).a * Cardinality((SUBSET {1}))) \div CASE (2 = 2) -> Cardinality({}) [] OTHER -> Len(<<3, 1, 2>>))))
 ====
 
 (*--- recorded

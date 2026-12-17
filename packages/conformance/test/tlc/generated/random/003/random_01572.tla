@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01572 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Len(Append((<<>> \o <<3, 1, 2>>), (7 - 0))) \in ((UNION {{x \in 1..3 : x > 1}, 2..1} \cap (1..3 \cap {1, 2})) \cap (Head(<<1, 2>>) .. [a |-> 1, b |-> TRUE]))))
+Test == PrintT((Len(Append((<<>> \o <<3, 1, 2>>), (7 - 0))) \in (((UNION {{x \in 1..3 : x > 1}, 2..1}) \cap (1..3 \cap {1, 2})) \cap (Head(<<1, 2>>) .. [a |-> 1, b |-> TRUE]))))
 ====
 
 (*--- recorded

@@ -37,7 +37,6 @@ import type { DatalogContext } from "./dl-context";
 import { mkPp, type Rule } from "./dl-rule";
 import type { RuleSet } from "./dl-rule-set";
 
-// quantifier::get_child: the body, then the patterns, then the no-patterns.
 const getQuantifierChildren = (manager: AstManager, expr: number) => {
   const quantifier = manager.getQuantifier(expr);
   return [quantifier.body, ...quantifier.patterns, ...quantifier.noPatterns];
@@ -85,7 +84,6 @@ export class RuleProperties {
     }
   }
 
-  // for_each_expr_core, which marks every expression and visits the patterns of a quantifier.
   private visit(rule: Rule, root: number, visited: Set<number>) {
     const manager = this.manager;
     if (visited.has(root)) return;
@@ -138,7 +136,6 @@ export class RuleProperties {
     this.checkSort(rule, manager.sorts[expr]);
   }
 
-  // Whether a recognizer of the accessor's constructor guards each use of it in the tail.
   private checkAccessor(rule: Rule, accessor: number) {
     const manager = this.manager;
     const subject = manager.getArg(accessor, 0);
@@ -167,7 +164,6 @@ export class RuleProperties {
       if (isRecognizer(rule.tail[index])) return true;
       addNotRecognizer(rule.tail[index]);
     }
-    // The parents of every subterm of the tail, where -1 marks a tail formula itself.
     const useList = new Map<number, number[]>();
     const addUse = (term: number, parent: number) => {
       const parents = useList.get(term);
@@ -244,7 +240,6 @@ export class RuleProperties {
     return true;
   }
 
-  // evaluates_to_numeral, with the zero test of its caller.
   private evaluatesToNonZeroNumeral(expr: number) {
     const manager = this.manager;
     if (manager.isNumeral(expr)) return !manager.getRationalValue(expr).isZero();

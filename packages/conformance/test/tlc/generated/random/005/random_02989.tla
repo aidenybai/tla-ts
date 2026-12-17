@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02989 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((IF (~(FALSE \subseteq 1..3)) THEN (CHOOSE b4746 \in UNION {{x \in 1..3 : x > 1}, 1..3} : (\A b4747 \in {1, 2} : FALSE)) ELSE LET b4748 == IF TRUE THEN 2 ELSE 0 IN ([a |-> 1]).a .. Head(SortSeq(<<2147483647, 0>>, LAMBDA p, q : p < q))))
+Test == PrintT((IF (~(FALSE \subseteq 1..3)) THEN (CHOOSE b4746 \in (UNION {{x \in 1..3 : x > 1}, 1..3}) : (\A b4747 \in {1, 2} : FALSE)) ELSE LET b4748 == IF TRUE THEN 2 ELSE 0 IN ([a |-> 1]).a .. Head(SortSeq(<<2147483647, 0>>, LAMBDA p, q : p < q))))
 ====
 
 (*--- recorded

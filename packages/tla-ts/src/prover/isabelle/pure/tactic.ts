@@ -1,21 +1,30 @@
-import { makeElim } from "./drule";
+import { forallIntrVars, compIncr, makeElim, revcutRl } from "./drule";
 import { checkInterrupt, type Limits } from "./interrupt";
-import { stripAssumsConcl, stripAssumsHyp } from "./logic";
+import { stripAssums } from "./logic";
 import { insertTermNet, unifyTermNet, type Net } from "./net";
 import {
   assumption,
   bicompose,
   biresolution,
   conclOf,
-  eqAssumption,
   flexflexRule,
   majorPremOf,
   nprems,
   rotateRule,
+  tryEqAssumption,
   type BiresRule,
   type Thm,
 } from "./thm";
-import { allTac, primitive, primSeq, subgoal, type GoalTactic, type Tactic } from "./tactical";
+import { emptySeq, singleSeq } from "./seq";
+import {
+  allTac,
+  every,
+  primitive,
+  primSeq,
+  subgoal,
+  type GoalTactic,
+  type Tactic,
+} from "./tactical";
 
 export const assumeTac =
   (limits: Limits): GoalTactic =>
@@ -25,7 +34,10 @@ export const assumeTac =
       return assumption(limits, index, state);
     });
 
-export const eqAssumeTac: GoalTactic = (index) => primitive((state) => eqAssumption(index, state));
+export const eqAssumeTac: GoalTactic = (index) => (state) => {
+  const result = tryEqAssumption(index, state);
+  return result === undefined ? emptySeq : singleSeq(result);
+};
 
 export const composeTac =
   (limits: Limits, isElim: boolean, rule: Thm, subgoals: number): GoalTactic =>
@@ -41,11 +53,11 @@ export const composeTac =
     );
 
 const biresolveTac =
-  (limits: Limits, match: boolean, rules: readonly BiresRule[]): GoalTactic =>
+  (limits: Limits, isMatch: boolean, rules: readonly BiresRule[]): GoalTactic =>
   (index) =>
     primSeq((state) => {
       checkInterrupt(limits);
-      return biresolution(limits, match, rules, index, state);
+      return biresolution(limits, isMatch, rules, index, state);
     });
 
 export const resolveTac = (limits: Limits, rules: readonly Thm[]) =>
@@ -101,45 +113,54 @@ export const insertTaggedBrl = <Tagged extends BiresRule>(
     ? { intro: netpair.intro, elim: insertTermNet(majorPremOf(tagged.rule), tagged, netpair.elim) }
     : { intro: insertTermNet(conclOf(tagged.rule), tagged, netpair.intro), elim: netpair.elim };
 
-export const orderList = <Item>(items: readonly { tag: number; item: Item }[]): Item[] => {
-  const sorted = [...items];
-  for (let index = 1; index < sorted.length; index += 1) {
-    const entry = sorted[index];
-    let position = index;
-    for (; position > 0 && sorted[position - 1].tag > entry.tag; position -= 1)
-      sorted[position] = sorted[position - 1];
-    sorted[position] = entry;
+const compareTag = (left: { tag: number }, right: { tag: number }) => left.tag - right.tag;
+
+export const orderTagged = (rules: readonly TaggedRule[]): TaggedRule[] => {
+  const count = rules.length;
+  if (count <= 1) return count === 0 ? [] : [rules[0]];
+  const sorted = rules.slice();
+  if (count <= 16) {
+    for (let index = 1; index < count; index += 1) {
+      const entry = sorted[index];
+      let position = index;
+      for (; position > 0 && sorted[position - 1].tag > entry.tag; position -= 1)
+        sorted[position] = sorted[position - 1];
+      sorted[position] = entry;
+    }
+  } else {
+    sorted.sort(compareTag);
   }
-  const result: Item[] = [];
-  for (let index = 0; index < sorted.length; index += 1)
-    if (index + 1 === sorted.length || sorted[index + 1].tag !== sorted[index].tag)
-      result.push(sorted[index].item);
+  const result: TaggedRule[] = [];
+  for (let index = 0; index < count; index += 1)
+    if (index + 1 === count || sorted[index + 1].tag !== sorted[index].tag)
+      result.push(sorted[index]);
   return result;
 };
 
 export const biresolutionFromNetsTac = <Tagged extends BiresRule>(
   limits: Limits,
   order: (rules: Tagged[]) => BiresRule[],
-  match: boolean,
+  isMatch: boolean,
   netpair: NetPair<Tagged>,
 ): GoalTactic =>
   subgoal((goal, index) => {
-    const hyps = stripAssumsHyp(goal);
-    const concl = stripAssumsConcl(goal);
-    const rules = [
-      ...unifyTermNet(netpair.intro, concl),
-      ...hyps.flatMap((hyp) => unifyTermNet(netpair.elim, hyp)),
-    ];
+    const [hyps, concl] = stripAssums(goal);
+    const rules: Tagged[] = [];
+    const introMatches = unifyTermNet(netpair.intro, concl);
+    for (let position = 0; position < introMatches.length; position++) {
+      rules.push(introMatches[position]);
+    }
+    for (let hypIndex = 0; hypIndex < hyps.length; hypIndex++) {
+      const elimMatches = unifyTermNet(netpair.elim, hyps[hypIndex]);
+      for (let position = 0; position < elimMatches.length; position++) {
+        rules.push(elimMatches[position]);
+      }
+    }
     return primSeq((state) => {
       checkInterrupt(limits);
-      return biresolution(limits, match, order(rules), index, state);
+      return biresolution(limits, isMatch, order(rules), index, state);
     });
   });
-
-export const orderTagged = (rules: readonly TaggedRule[]): BiresRule[] =>
-  orderList(
-    rules.map((rule) => ({ tag: rule.tag, item: { isElim: rule.isElim, rule: rule.rule } })),
-  );
 
 export const biresolveFromNetsTac = (limits: Limits, netpair: NetPair<TaggedRule>) =>
   biresolutionFromNetsTac(limits, orderTagged, false, netpair);
@@ -154,3 +175,6 @@ export const rotateTac =
   (count: number): GoalTactic =>
   (index) =>
     count === 0 ? allTac : primitive((state) => rotateRule(count, index, state));
+
+export const insertTac = (limits: Limits, facts: readonly Thm[], index: number): Tactic =>
+  every(facts.map((fact) => resolveTac(limits, [compIncr(forallIntrVars(fact), revcutRl)])(index)));

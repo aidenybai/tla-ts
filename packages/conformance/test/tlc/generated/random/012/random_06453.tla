@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06453 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality(UNION {(-1 * {1, 2}), Len(<<1, 2>>)}) % ([a |-> [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2147483647], b |-> (TRUE <=> FALSE)]).a))
+Test == PrintT((Cardinality((UNION {(-1 * {1, 2}), Len(<<1, 2>>)})) % ([a |-> [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2147483647], b |-> (TRUE <=> FALSE)]).a))
 ====
 
 (*--- recorded

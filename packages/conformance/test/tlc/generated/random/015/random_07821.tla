@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07821 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([a |-> Cardinality(SUBSET {1}), b |-> (-1 = 0)] = [[<<1>> EXCEPT !.a = @ + 2] EXCEPT !.a = @ + ([a |-> 1, b |-> TRUE]).a]) => (\E b12073 \in {Head(<<1>>) : b12074 \in {2147483647, 2147483647}} : ([a |-> b12073, b |-> FALSE] = (CHOOSE r \in [a : {1, 2}] : TRUE)))))
+Test == PrintT((([a |-> Cardinality((SUBSET {1})), b |-> (-1 = 0)] = [[<<1>> EXCEPT !.a = @ + 2] EXCEPT !.a = @ + ([a |-> 1, b |-> TRUE]).a]) => (\E b12073 \in {Head(<<1>>) : b12074 \in {2147483647, 2147483647}} : ([a |-> b12073, b |-> FALSE] = (CHOOSE r \in [a : {1, 2}] : TRUE)))))
 ====
 
 (*--- recorded

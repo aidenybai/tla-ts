@@ -18,7 +18,7 @@ correct:
 ---*)
 ---- MODULE tuple_pattern_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({a : <<a, b>> \in SUBSET {1, 2}})
+Test == PrintT({a : <<a, b>> \in (SUBSET {1, 2})})
 ====
 
 (*--- recorded

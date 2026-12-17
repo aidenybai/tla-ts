@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04931 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((DOMAIN [x \in 1..2 |-> x] \cup {b7666 \in SUBSET {1} : TRUE}) \ {(-7), (-1 + 2)}) \cup UNION {{b7667 \in (3 .. 0) : (TRUE /\ FALSE)}, {(CHOOSE b7669 \in {1, 2} : TRUE) : b7668 \in DOMAIN (1 :> 2)}}))
+Test == PrintT(((((DOMAIN [x \in 1..2 |-> x]) \cup {b7666 \in (SUBSET {1}) : TRUE}) \ {(-7), (-1 + 2)}) \cup (UNION {{b7667 \in (3 .. 0) : (TRUE /\ FALSE)}, {(CHOOSE b7669 \in {1, 2} : TRUE) : b7668 \in (DOMAIN (1 :> 2))}})))
 ====
 
 (*--- recorded

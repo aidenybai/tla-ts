@@ -19,7 +19,6 @@ if (!threw) throw new Error("formatToParts read a Date");
 const runNode = (source: string) =>
   spawnSync(process.execPath, ["--input-type=commonjs", "-e", source], { encoding: "utf8" }).status;
 
-// The clock moves on, so a compile that read it gives another spec.
 const waitForClock = () => {
   const start = Date.now();
   while (Date.now() === start);
@@ -32,7 +31,7 @@ describe("compiles a Date of no arguments without reading the host's clock", () 
 
   beforeAll(() => {
     runtime = prepareRuntime(join(import.meta.dirname, "../../ecmascript"));
-  }, 600_000);
+  });
 
   it("gives the same spec each time it compiles a program that makes one", () => {
     const source = getProgram("new Date()");
@@ -40,12 +39,12 @@ describe("compiles a Date of no arguments without reading the host's clock", () 
     const first = compile(source);
     waitForClock();
     expect(compile(source)).toBe(first);
-  }, 600_000);
+  });
 
   it("records the time of a Date of literal arguments", () => {
     const source = getProgram("new Date(1234567)");
     expect(runNode(source)).toBe(0);
     expect(compile(source)).toContain('StringUnits("1234567")');
     expect(compile(getProgram("new Date()"))).not.toContain('StringUnits("1234567")');
-  }, 600_000);
+  });
 });

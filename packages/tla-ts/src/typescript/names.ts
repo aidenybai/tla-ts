@@ -1,5 +1,3 @@
-// TLA+ keywords, the operators of the modules every spec extends, and the names tla-ts
-// generates. A TypeScript name that collides with one of these gets a suffix.
 const RESERVED = new Set([
   "ACTION",
   "ASSUME",
@@ -106,30 +104,44 @@ const RESERVED = new Set([
 
 export interface Names {
   getFresh: (base: string) => string;
+  getFreshIndex: (base: string) => number;
 }
 
+const getNameBase = (base: string) => {
+  const sanitized = base.replace(/[^A-Za-z0-9_]/g, "_");
+  return /^[A-Za-z_]/.test(sanitized) && /[A-Za-z]/.test(sanitized) ? sanitized : `v${sanitized}`;
+};
+
+const getNumberedName = (name: string, index: number) => (index === 0 ? name : `${name}_${index}`);
+
+export const getFreshName = (base: string, index: number) =>
+  getNumberedName(getNameBase(base), index);
+
 export const createNames = (reserved: ReadonlySet<string>): Names => {
-  const used = new Set<string>();
-  // The next index to try for each name, so that many names that sanitize alike stay quick.
   const nextIndices = new Map<string, number>();
+  const isUsed = (candidate: string) => {
+    const numbered = /^(.+)_([1-9]\d*)$/.exec(candidate);
+    return (
+      nextIndices.has(candidate) ||
+      (numbered !== null && (nextIndices.get(numbered[1]) ?? 0) > Number(numbered[2]))
+    );
+  };
+  const getIndex = (name: string, index: number): number => {
+    const candidate = getNumberedName(name, index);
+    return isUsed(candidate) || RESERVED.has(candidate) || reserved.has(candidate)
+      ? getIndex(name, index + 1)
+      : index;
+  };
+  const takeIndex = (name: string) => {
+    const index = getIndex(name, nextIndices.get(name) ?? 0);
+    nextIndices.set(name, index + 1);
+    return index;
+  };
   return {
     getFresh: (base) => {
-      const sanitized = base.replace(/[^A-Za-z0-9_]/g, "_");
-      // The prelude's TypeOf takes a model value whose name starts with a digit, as a numeric
-      // method's would, for a number or an object.
-      const name =
-        /^[A-Za-z_]/.test(sanitized) && /[A-Za-z]/.test(sanitized) ? sanitized : `v${sanitized}`;
-      const getIndex = (index: number): number => {
-        const candidate = index === 0 ? name : `${name}_${index}`;
-        return used.has(candidate) || RESERVED.has(candidate) || reserved.has(candidate)
-          ? getIndex(index + 1)
-          : index;
-      };
-      const index = getIndex(nextIndices.get(name) ?? 0);
-      const fresh = index === 0 ? name : `${name}_${index}`;
-      nextIndices.set(name, index + 1);
-      used.add(fresh);
-      return fresh;
+      const name = getNameBase(base);
+      return getNumberedName(name, takeIndex(name));
     },
+    getFreshIndex: (base) => takeIndex(getNameBase(base)),
   };
 };

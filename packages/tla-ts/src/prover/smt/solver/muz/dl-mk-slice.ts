@@ -2,7 +2,8 @@ import { getSymbolName, KIND_VAR, OP_EQ, OP_ITE, SORT_BOOL } from "../ast";
 import { flattenAndVector } from "../ast-util";
 import { assign, release } from "../expr-ref";
 import { ObjMap } from "../hashtable";
-import { FuncInterp, ProtoModel } from "../proto-model";
+import { ProtoModel } from "../proto-model";
+import { FuncInterp } from "../func-interp";
 import { RefVector } from "../ref-vector";
 import { getFreeVarSorts, VarSubst } from "../var-subst";
 import type { DatalogContext } from "./dl-context";
@@ -18,7 +19,6 @@ export class MkSlice implements RuleTransformerPlugin {
   private isVarSliceable: boolean[] = [];
   private solvedVars: number[] = [];
   readonly predicates = new Map<number, number>();
-  // slice_model_converter::m_slice2old
   private slice2old: ObjMap<number>;
 
   constructor(private context: DatalogContext) {
@@ -49,18 +49,18 @@ export class MkSlice implements RuleTransformerPlugin {
   private initVarsOf(atom: number, isOutput: boolean, isNegTail: boolean) {
     const manager = this.context.manager;
     const slice = this.getPredicateSlice(manager.decls[atom]);
-    manager.getArgs(atom).forEach((arg, index) => {
+    for (const [index, arg] of manager.getArgs(atom).entries()) {
       if (isNegTail) slice[index] = false;
       if (manager.kinds[arg] !== KIND_VAR) {
         slice[index] = false;
-        return;
+        continue;
       }
       const varIndex = manager.values[arg];
       this.addVar(varIndex);
       if (isOutput) this.output[varIndex] = true;
       else this.input[varIndex] = true;
       this.isVarSliceable[varIndex] = this.isVarSliceable[varIndex] && slice[index];
-    });
+    }
   }
 
   private initVars(rule: Rule) {
@@ -102,7 +102,7 @@ export class MkSlice implements RuleTransformerPlugin {
     }
     if (manager.kinds[expr] === KIND_VAR)
       return { index: manager.values[expr], value: manager.trueExpr };
-    // is_not rebinds the expression to its argument, so the equation under a negation is solved.
+    // Z3's is_not rebinds the expression, so the equation under a negation is solved.
     const atom = manager.isNot(expr) ? manager.getArg(expr, 0) : expr;
     if (atom !== expr && manager.kinds[atom] === KIND_VAR)
       return { index: manager.values[atom], value: manager.falseExpr };
@@ -116,9 +116,13 @@ export class MkSlice implements RuleTransformerPlugin {
 
   private addFreeVars(result: Set<number>, expr: number) {
     const manager = this.context.manager;
-    getFreeVarSorts(manager, expr, manager.freeVarBounds[expr]).forEach((sort, index) => {
+    for (const [index, sort] of getFreeVarSorts(
+      manager,
+      expr,
+      manager.freeVarBounds[expr],
+    ).entries()) {
       if (sort !== undefined) result.add(index);
-    });
+    }
   }
 
   private filterUniqueVars(rule: Rule) {
@@ -160,16 +164,16 @@ export class MkSlice implements RuleTransformerPlugin {
     const manager = this.context.manager;
     let isChanged = false;
     const slice = this.getPredicateSlice(manager.decls[atom]);
-    manager.getArgs(atom).forEach((arg, index) => {
+    for (const [index, arg] of manager.getArgs(atom).entries()) {
       if (
         manager.kinds[arg] !== KIND_VAR ||
         this.isVarSliceable[manager.values[arg]] ||
         !slice[index]
       )
-        return;
+        continue;
       slice[index] = false;
       isChanged = true;
-    });
+    }
     return isChanged;
   }
 
@@ -180,11 +184,11 @@ export class MkSlice implements RuleTransformerPlugin {
     for (let index = 0; index < rule.uninterpretedSize; index++) {
       const atom = rule.tail[index];
       const slice = this.getPredicateSlice(manager.decls[atom]);
-      manager.getArgs(atom).forEach((arg, argIndex) => {
-        if (manager.kinds[arg] === KIND_VAR || !slice[argIndex]) return;
+      for (const [argIndex, arg] of manager.getArgs(atom).entries()) {
+        if (manager.kinds[arg] === KIND_VAR || !slice[argIndex]) continue;
         slice[argIndex] = false;
         isChanged = true;
-      });
+      }
     }
     this.filterUniqueVars(rule);
     const used = new Set<number>();
@@ -293,8 +297,6 @@ export class MkSlice implements RuleTransformerPlugin {
     return result;
   }
 
-  // slice_model_converter::operator(): the interpretation of a sliced predicate over the
-  // arguments of the predicate it was sliced from.
   private convertModel(
     model: ProtoModel,
     slice2old: ObjMap<number>,
@@ -327,9 +329,11 @@ export class MkSlice implements RuleTransformerPlugin {
         const result = varSubst.apply(entry.result, subst);
         oldInterp.insertEntry(args, result);
         manager.decRef(result);
-        args.forEach((arg, index) => {
+        for (let index = 0; index < args.length; index++) {
+          const arg = args[index];
+
           if (!slice[index]) manager.decRef(arg);
-        });
+        }
       }
       oldModel.registerFunc(predicate, oldInterp);
     }

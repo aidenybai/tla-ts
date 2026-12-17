@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00720 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([IF (\E b1186 \in SUBSET {1} : TRUE) THEN IF TRUE THEN 1 ELSE 2147483647 ELSE Len(<<1>>) EXCEPT !.a = @ + Head(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0))]).a)
+Test == PrintT(([IF (\E b1186 \in (SUBSET {1}) : TRUE) THEN IF TRUE THEN 1 ELSE 2147483647 ELSE Len(<<1>>) EXCEPT !.a = @ + Head(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0))]).a)
 ====
 
 (*--- recorded

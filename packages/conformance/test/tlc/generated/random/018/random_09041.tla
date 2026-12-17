@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09041 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(SortSeq(DOMAIN ([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]), LAMBDA p, q : p < q), (-(-(-2147483647))), (CHOOSE b14044 \in {Len(<<1>>) : b14045 \in {b14046 \in SUBSET {1} : TRUE}} : ((7 < SUBSET {1}) => (TRUE = <<1>>)))))
+Test == PrintT(SubSeq(SortSeq((DOMAIN ([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x])), LAMBDA p, q : p < q), (-(-(-2147483647))), (CHOOSE b14044 \in {Len(<<1>>) : b14045 \in {b14046 \in (SUBSET {1}) : TRUE}} : ((7 < (SUBSET {1})) => (TRUE = <<1>>)))))
 ====
 
 (*--- recorded

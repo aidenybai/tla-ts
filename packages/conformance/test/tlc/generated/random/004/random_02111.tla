@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02111 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((((1 :> 2))[7] < (2147483647 - -1)) \/ (Append(<<>>, -1) = (-1 :> 0))) \/ (((1..3 \cap 1..3) \ {2147483647, 7}) = DOMAIN (CHOOSE f \in [{2, 1, 3} -> {1}] : TRUE))))
+Test == PrintT((((((1 :> 2))[7] < (2147483647 - -1)) \/ (Append(<<>>, -1) = (-1 :> 0))) \/ (((1..3 \cap 1..3) \ {2147483647, 7}) = (DOMAIN (CHOOSE f \in [{2, 1, 3} -> {1}] : TRUE)))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03665 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((([a |-> 1, b |-> TRUE]).a - Cardinality({x \in 1..3 : x > 1})) * (Cardinality({}) - UNION {Nat, {x \in 1..3 : x > 1}})) :> ((-IF FALSE THEN 7 ELSE -1) * LET b5791 == CASE FALSE -> 0 [] OTHER -> 1 IN (b5791 * <<1, 2>>))))
+Test == PrintT((((([a |-> 1, b |-> TRUE]).a - Cardinality({x \in 1..3 : x > 1})) * (Cardinality({}) - (UNION {Nat, {x \in 1..3 : x > 1}}))) :> ((-IF FALSE THEN 7 ELSE -1) * LET b5791 == CASE FALSE -> 0 [] OTHER -> 1 IN (b5791 * <<1, 2>>))))
 ====
 
 (*--- recorded

@@ -1,87 +1,79 @@
 import { useEffect, useMemo, useState } from "react";
-import { getPath, getTriedStates, type Search } from "@/lib/search";
-import { Button } from "@/components/ui/button";
+import { getPath, getStatesById, type Search } from "@/lib/search";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { MazeBoard } from "./maze-board";
-import { getStateSquare, MAZE_HEART } from "./maze-scene";
-import { SearchTree } from "./search-tree";
+import { getStateSquare, type MazeView } from "./maze-scene";
 
-// How long the robot spends on each move of the search it plays back.
-const TRY_MS = 230;
+const TRY_MS = 115;
 
-interface MazeReplayProps {
-  search: Search;
-  // Puts the board back in the reader's hands.
-  onClose: () => void;
+interface MazeReplay {
+  view: MazeView;
+  status: string | undefined;
+  isBugShown: boolean;
 }
 
-// A small board that plays a search back: the robot makes every move the search made, each from
-// the square that move began on, while the search's tree grows under it.
-export const MazeReplay = (props: MazeReplayProps) => {
+interface ReplayControls {
+  isPaused: boolean;
+  isBugHeld: boolean;
+}
+
+export const useMazeReplay = (
+  search: Search | undefined,
+  controls: ReplayControls,
+): MazeReplay | undefined => {
   const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const [played, setPlayed] = useState(props.search);
-  // The move of the search the robot is making.
+  const [played, setPlayed] = useState(search);
   const [attempt, setAttempt] = useState(0);
-  const [hoveredId, setHoveredId] = useState<string>();
-  if (played !== props.search) {
-    setPlayed(props.search);
+  if (played !== search) {
+    setPlayed(search);
     setAttempt(0);
   }
-  const states = useMemo(() => getTriedStates(props.search), [props.search]);
-  const statesById = useMemo(() => new Map(states.map((state) => [state.id, state])), [states]);
-  const isDone = isReduced || attempt >= states.length;
+  const replay = useMemo(() => {
+    const checked = search?.checkedStates ?? [];
+    const statesById = getStatesById(checked);
+    const states = [
+      ...checked.filter((state) => !state.isFailing),
+      ...checked.filter((state) => state.isFailing),
+    ];
+    return {
+      states,
+      statesById,
+      paths: states.map((state) => getPath(statesById, state.id).map(getStateSquare).toReversed()),
+    };
+  }, [search]);
+  const states = replay.states;
+  const count = controls.isBugHeld
+    ? states.filter((state) => !state.isFailing).length
+    : states.length;
+  const isDone = isReduced || attempt >= count;
   useEffect(() => {
-    if (isDone) return;
+    if (isDone || controls.isPaused) return;
     const moves = setInterval(() => setAttempt((current) => current + 1), TRY_MS);
     return () => clearInterval(moves);
-  }, [isDone]);
-  const triedCount = isDone ? states.length : attempt + 1;
-  // A state pointed at in the tree shows on the board, once the search has played out.
-  const tried =
-    (isDone ? states.find((state) => state.id === hoveredId) : undefined) ??
-    states.at(triedCount - 1);
-  const parent = states.find((state) => state.id === tried?.parentId);
-
-  const square = getStateSquare(tried);
-  const cameFrom = parent && getStateSquare(parent);
-  return (
-    <div className="flex flex-col gap-2">
-      <MazeBoard
-        label="The maze, with the robot making each move TLA-ts tried."
-        view={{
-          player: square,
-          cameFrom,
-          yaw: cameFrom ? Math.atan2(square.x - cameFrom.x, square.y - cameFrom.y) : 0,
-          trail: [],
-          reached: states
-            .slice(0, triedCount)
-            .map((state) => ({ ...getStateSquare(state), isFailing: state.isFailing })),
-          route: getPath(statesById, tried?.id).map(getStateSquare),
-          isHeartTaken: square.x === MAZE_HEART.x && square.y === MAZE_HEART.y,
-          isStill: isReduced,
-        }}
-      />
-      <SearchTree
-        states={states}
-        triedCount={triedCount}
-        activeId={tried?.id}
-        onHover={setHoveredId}
-      />
-      <p aria-live="polite" className="px-1 text-xs text-pretty text-muted-foreground tabular-nums">
-        {isDone
-          ? `Tried ${states.length} squares. Reached the heart in ${props.search.states.length - 1} moves.`
-          : `Trying move ${triedCount} of ${states.length}.`}
-      </p>
-      {isDone && (
-        <Button
-          variant="link"
-          size="inline"
-          onClick={props.onClose}
-          className="self-start px-1 pb-0.5 text-xs"
-        >
-          Play it yourself
-        </Button>
-      )}
-    </div>
-  );
+  }, [isDone, controls.isPaused]);
+  const triedCount = isDone ? count : attempt + 1;
+  const tried = states.at(triedCount - 1);
+  if (tried === undefined) return undefined;
+  const isBugShown = isDone && tried.isFailing;
+  const trail = replay.paths[triedCount - 1];
+  const player = isBugShown ? getStateSquare(tried) : trail[0];
+  const cameFrom = isBugShown
+    ? getStateSquare(replay.statesById.get(tried.parentId ?? "") ?? tried)
+    : player;
+  return {
+    view: {
+      player,
+      cameFrom,
+      yaw: Math.atan2(player.x - cameFrom.x, player.y - cameFrom.y),
+      trail: tried.isFailing ? [] : trail,
+      echoes: replay.paths.slice(0, triedCount - 1).map((path) => path.slice(-2)),
+      reached: states
+        .slice(0, triedCount)
+        .map((state) => ({ ...getStateSquare(state), isFailing: state.isFailing })),
+      route: tried.isFailing ? trail : undefined,
+      isHeartTaken: tried.isFailing,
+      isStill: isReduced,
+    },
+    status: isDone ? undefined : `Trying move ${triedCount} of ${states.length}.`,
+    isBugShown,
+  };
 };

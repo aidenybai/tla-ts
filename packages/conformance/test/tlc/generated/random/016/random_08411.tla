@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08411 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((({} \cap {1}) \cup {b13019 \in SUBSET {1} : FALSE}) \cup {(-7), (2147483647 - 2147483647)}) \cup ((({} \cap 2..1) \cup UNION {Nat, {2, 1, 3}}) \cap (CASE TRUE -> -1 [] OTHER -> -1 < IF TRUE THEN 3 ELSE 0))))
+Test == PrintT((((({} \cap {1}) \cup {b13019 \in (SUBSET {1}) : FALSE}) \cup {(-7), (2147483647 - 2147483647)}) \cup ((({} \cap 2..1) \cup (UNION {Nat, {2, 1, 3}})) \cap (CASE TRUE -> -1 [] OTHER -> -1 < IF TRUE THEN 3 ELSE 0))))
 ====
 
 (*--- recorded

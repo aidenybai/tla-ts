@@ -22,7 +22,7 @@ correct:
 ---*)
 ---- MODULE union_of_nat ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION Nat)
+Test == PrintT(UNION (Nat))
 ====
 
 (*--- recorded

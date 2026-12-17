@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07253 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b11155 \in ({b11156 \in {b11157 \in Nat : TRUE} : (\A b11158 \in Nat : FALSE)} \ UNION {(3 .. 3), {3, 3}}) : (\A b11159 \in ({b11160 \in Nat : FALSE} \ (7 .. b11155)) : (<<[a |-> 1, b |-> TRUE], b11159>> = (CHOOSE f \in [{2, 1, 3} -> 2..1] : TRUE)))))
+Test == PrintT((\E b11155 \in ({b11156 \in {b11157 \in Nat : TRUE} : (\A b11158 \in Nat : FALSE)} \ (UNION {(3 .. 3), {3, 3}})) : (\A b11159 \in ({b11160 \in Nat : FALSE} \ (7 .. b11155)) : (<<[a |-> 1, b |-> TRUE], b11159>> = (CHOOSE f \in [{2, 1, 3} -> 2..1] : TRUE)))))
 ====
 
 (*--- recorded

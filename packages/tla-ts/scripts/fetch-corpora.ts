@@ -8,7 +8,7 @@ const git = (directory: string, args: string[]) =>
 
 mkdirSync(CORPORA_DIRECTORY, { recursive: true });
 
-getCorpora().forEach((corpus) => {
+for (const corpus of getCorpora()) {
   const directory = join(CORPORA_DIRECTORY, corpus.name);
   if (!existsSync(directory)) {
     mkdirSync(directory);
@@ -32,4 +32,4 @@ getCorpora().forEach((corpus) => {
   ]);
   git(directory, ["checkout", "--quiet", "--force", corpus.commit]);
   console.log(`${corpus.name} at ${corpus.commit.slice(0, 12)}`);
-});
+}

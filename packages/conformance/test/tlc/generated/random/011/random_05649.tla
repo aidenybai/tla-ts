@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05649 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((SUBSET {1} .. 7) \cup (SUBSET {1} \ {2, 1, 3})) \subseteq (\E b8725 \in {b8726 \in 2..1 : FALSE} : (FALSE <=> FALSE))) /\ ({LET b8727 == 2 IN 2, Len(<<1, 2>>)} \subseteq UNION {DOMAIN (1 :> 2), {3 : b8728 \in 1..3}})))
+Test == PrintT((((((SUBSET {1}) .. 7) \cup ((SUBSET {1}) \ {2, 1, 3})) \subseteq (\E b8725 \in {b8726 \in 2..1 : FALSE} : (FALSE <=> FALSE))) /\ ({LET b8727 == 2 IN 2, Len(<<1, 2>>)} \subseteq (UNION {(DOMAIN (1 :> 2)), {3 : b8728 \in 1..3}}))))
 ====
 
 (*--- recorded

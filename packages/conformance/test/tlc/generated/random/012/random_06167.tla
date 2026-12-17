@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06167 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Cardinality(UNION {{2, 1, 3}, 2..1}) * Len(Append(-1, 2))) \in DOMAIN (CHOOSE f \in [{2, 1, 3} -> {2, 1, 3}] : TRUE)))
+Test == PrintT(((Cardinality((UNION {{2, 1, 3}, 2..1})) * Len(Append(-1, 2))) \in (DOMAIN (CHOOSE f \in [{2, 1, 3} -> {2, 1, 3}] : TRUE))))
 ====
 
 (*--- recorded

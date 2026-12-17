@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00826 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (((3 - -1) % (7 \div 0)) \div LET b1348 == Head(<<>>) IN Len(<<1>>)), b |-> ((\A b1349 \in UNION {SUBSET {1}, {1}} : (b1349 = b1349)) => ({b1350 : b1350 \in {1}} = ([a |-> 1] .. 2)))])
+Test == PrintT([a |-> (((3 - -1) % (7 \div 0)) \div LET b1348 == Head(<<>>) IN Len(<<1>>)), b |-> ((\A b1349 \in (UNION {(SUBSET {1}), {1}}) : (b1349 = b1349)) => ({b1350 : b1350 \in {1}} = ([a |-> 1] .. 2)))])
 ====
 
 (*--- recorded

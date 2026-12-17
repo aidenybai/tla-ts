@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00571 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((-(-0)) .. SortSeq(Append(<<>>, 7), LAMBDA p, q : p < q)) = {b967 \in ((CHOOSE b968 \in Nat : FALSE) .. ({1, 2} + 2)) : [b969 \in UNION {{2, 1, 3}, {}} |-> (b967 - TRUE)]}))
+Test == PrintT((((-(-0)) .. SortSeq(Append(<<>>, 7), LAMBDA p, q : p < q)) = {b967 \in ((CHOOSE b968 \in Nat : FALSE) .. ({1, 2} + 2)) : [b969 \in (UNION {{2, 1, 3}, {}}) |-> (b967 - TRUE)]}))
 ====
 
 (*--- recorded

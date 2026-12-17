@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07887 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b12176 \in (((0 * 2) \ (2 .. FALSE)) \cap ({2, 7} \cap [[a |-> 1] EXCEPT !.a = -1])) : ((Tail(<<3, 1, 2>>) = (CHOOSE b12177 \in SUBSET {1} : FALSE)) \/ ((2147483647 - b12176) \in (Nat \cap 2..1)))))
+Test == PrintT((\E b12176 \in (((0 * 2) \ (2 .. FALSE)) \cap ({2, 7} \cap [[a |-> 1] EXCEPT !.a = -1])) : ((Tail(<<3, 1, 2>>) = (CHOOSE b12177 \in (SUBSET {1}) : FALSE)) \/ ((2147483647 - b12176) \in (Nat \cap 2..1)))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05060 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({CASE (~({x \in 1..3 : x > 1} = {})) -> Head(Append(<<1>>, 3)) [] OTHER -> ((<<5, 6>>)[-1] - LET b7870 == 7 IN SUBSET {1}), (Head((<<3, 1, 2>> \o <<1, 2>>)) * IF (\A b7871 \in 1..3 : TRUE) THEN Head([a |-> 1]) ELSE IF <<5, 6>> THEN 2147483647 ELSE 2147483647)})
+Test == PrintT({CASE (~({x \in 1..3 : x > 1} = {})) -> Head(Append(<<1>>, 3)) [] OTHER -> ((<<5, 6>>)[-1] - LET b7870 == 7 IN (SUBSET {1})), (Head((<<3, 1, 2>> \o <<1, 2>>)) * IF (\A b7871 \in 1..3 : TRUE) THEN Head([a |-> 1]) ELSE IF <<5, 6>> THEN 2147483647 ELSE 2147483647)})
 ====
 
 (*--- recorded

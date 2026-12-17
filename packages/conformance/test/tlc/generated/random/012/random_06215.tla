@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06215 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality(UNION {DOMAIN (2147483647 :> 2147483647), (((1 :> 2))[3] \cup UNION {3, {1, 2}})}))
+Test == PrintT(Cardinality((UNION {(DOMAIN (2147483647 :> 2147483647)), (((1 :> 2))[3] \cup (UNION {3, {1, 2}}))})))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05842 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(Len((1 \o <<1>>)) .. ((0 % 2) - Head(<<1>>))), ({b9008 \in (1 * 0) : (2 < b9008)} .. {b9009 \in ({2, 1, 3} \cup {1}) : (<<3, 1, 2>> = {1})})})
+Test == PrintT((UNION {(Len((1 \o <<1>>)) .. ((0 % 2) - Head(<<1>>))), ({b9008 \in (1 * 0) : (2 < b9008)} .. {b9009 \in ({2, 1, 3} \cup {1}) : (<<3, 1, 2>> = {1})})}))
 ====
 
 (*--- recorded

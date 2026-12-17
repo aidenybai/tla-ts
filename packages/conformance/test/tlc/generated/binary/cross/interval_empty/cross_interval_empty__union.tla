@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE cross_interval_empty__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((3..1) \X (UNION {{1}, {2}}))
+Test == PrintT((3..1) \X ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {}"
+  transcript: '| {}'
 ---*)

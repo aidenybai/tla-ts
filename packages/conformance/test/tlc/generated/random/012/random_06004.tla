@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06004 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF ([[a |-> [x \in Nat |-> x + 1], b |-> TRUE] EXCEPT !.a = (--1)] = [a |-> Len(<<1>>), b |-> (~FALSE)]) THEN (-((-7) * (CHOOSE b9251 \in SUBSET {1} : TRUE))) ELSE (Cardinality({b9252 \in {1} : TRUE}) - (Cardinality(2..1) % Head(<<1>>))))
+Test == PrintT(IF ([[a |-> [x \in Nat |-> x + 1], b |-> TRUE] EXCEPT !.a = (--1)] = [a |-> Len(<<1>>), b |-> (~FALSE)]) THEN (-((-7) * (CHOOSE b9251 \in (SUBSET {1}) : TRUE))) ELSE (Cardinality({b9252 \in {1} : TRUE}) - (Cardinality(2..1) % Head(<<1>>))))
 ====
 
 (*--- recorded

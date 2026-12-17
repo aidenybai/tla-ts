@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06942 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Head(SelectSeq(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q), LAMBDA e : e > 0)) + Head(((7 - 1) \in (SUBSET {1} \cap {1, 2})))))
+Test == PrintT((Head(SelectSeq(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q), LAMBDA e : e > 0)) + Head(((7 - 1) \in ((SUBSET {1}) \cap {1, 2})))))
 ====
 
 (*--- recorded

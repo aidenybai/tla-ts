@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04994 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((~(((CHOOSE f \in [{1, 2} -> {1, 2} \ {1}] : TRUE))[(2147483647 - 7)] \in (DOMAIN 2147483647 \ (0 .. 7)))))
+Test == PrintT((~(((CHOOSE f \in [{1, 2} -> {1, 2} \ {1}] : TRUE))[(2147483647 - 7)] \in ((DOMAIN 2147483647) \ (0 .. 7)))))
 ====
 
 (*--- recorded

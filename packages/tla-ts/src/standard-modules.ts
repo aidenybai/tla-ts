@@ -1,12 +1,6 @@
-import { JS_TLA_CANONICAL_OPERATORS } from "./js-tla-canonical";
-import {
-  createJsTlaNativeOperators,
-  createJsTlaProgramOperators,
-  createEsBigNatOperators,
-  createEsNumberOperators,
-  createEsRuntimeOperators,
-} from "./js-tla-native";
-import { TlaEvaluationError, TlaModuleError, TlaSetBoundError } from "./errors";
+import type { Natives } from "./js-tla-native";
+import { TlaEvaluationError, TlaModuleError } from "./errors";
+import { combineSets } from "./set-operations";
 import {
   checkJavaArity,
   createModuleArgumentError,
@@ -26,7 +20,7 @@ import {
   isOutOfRange,
   overrideWithJava,
 } from "./builtins";
-import type { Builtin, BuiltinArgument, Context } from "./evaluate";
+import type { Builtin, Context } from "./evaluate";
 import { prettyPrint } from "./pretty-print";
 import type { CheckerRuntime } from "./runtime";
 import { BAGS_OPERATORS } from "./bags";
@@ -45,58 +39,52 @@ import {
   addBoundedElement,
   ANY_SET,
   createUnsortedCopy,
-  forEachElement,
   isCanonicalPage,
+  stringToUnits,
+  TextUnits,
   truncatePage,
-  isBeyondSetBound,
   createSet,
-  createSortedSet,
-  compareValues,
+  copySequence,
   createTuple,
-  getSortedDifference,
   formatValue,
   getCardinality,
-  getDomain,
+  getChargedSet,
+  getDomainLikeTlc,
   getFunctionClass,
-  getSortedIntersection,
-  hasTypedModelValues,
   someStreamedElement,
   isElementOf,
+  isIntervalSubset,
   getSequenceElements,
-  isEmptySet,
   isEnumerable,
-  setNormalized,
   isFiniteSet,
   isFunctionValue,
   isOverriddenSet,
   computeLikeTlcOnFailure,
-  isReducibleSet,
   markNormalized,
   markStreamedSet,
   isSetValue,
+  setCostModel,
   toFiniteSet,
   getSortedUnion,
+  getTupleCostModel,
   getValueKey,
   getWrittenElements,
-  isNormalizedSet,
   isEqualLikeTlc,
   createEnumeratedSet,
-  createNormalizedSet,
-  createSetOperation,
   createUnion,
   EMPTY_SET,
+  hasTypedModelValues,
   isEnumeratedSet,
-  type IntervalValue,
+  isMixedSet,
   type MixedSetValue,
   type SetOperationValue,
   type SetValue,
   type Value,
   rankString,
-  getMaximumSetSize,
-  getSetBoundMessage,
 } from "./values";
 import type { TlcVersion } from "./tlc/version";
 import { getSanyStandardModules } from "./sany/modules";
+import { getCommunityOverrides } from "./community-modules";
 
 const BOOLEAN_SET = createSet([false, true]);
 markNormalized(BOOLEAN_SET);
@@ -109,82 +97,11 @@ const getBalancedUnion = (sets: SetValue[], start: number, end: number): SetValu
 
 const SET_OPERATORS: SetOperationValue["operator"][] = ["\\cup", "\\cap", "\\"];
 
-type ReducibleSet = SetValue | MixedSetValue | IntervalValue;
-
-const isMixedSet = (value: Value) => typeof value === "object" && value.kind === "MixedSet";
-
-const isNormalizedReducible = (set: ReducibleSet) =>
-  set.kind === "Interval" || isNormalizedSet(set);
-
-const combineReducible = (
-  operator: SetOperationValue["operator"],
-  set: ReducibleSet,
-  other: Value,
-): Value => {
-  if (set.kind === "Interval") getCardinality(set);
-  const elements = set.kind === "Interval" ? set : getWrittenElements(set);
-  if (operator !== "\\cup") {
-    const isKept = operator === "\\cap";
-    const kept: Value[] = [];
-    forEachElement(elements, (element) => {
-      if (isElementOf(element, other) === isKept) addBoundedElement(kept, element);
-    });
-    return isNormalizedReducible(set) ? createNormalizedSet(kept) : createEnumeratedSet(kept);
-  }
-  if (isEmptySet(set)) return other;
-  if (!isReducibleSet(other)) {
-    return markStreamedSet(createSetOperation(operator, set, other, undefined));
-  }
-  const union: Value[] = [];
-  forEachElement(elements, (element) => addBoundedElement(union, element));
-  forEachElement(other.kind === "Interval" ? other : toFiniteSet(other).elements, (element) => {
-    if (!isElementOf(element, set)) addBoundedElement(union, element);
-  });
-  return createEnumeratedSet(union);
-};
-
-const isIntervalInSortedSet = (interval: IntervalValue, set: SetValue) => {
-  const elements = set.elements;
-  let low = 0;
-  let high = elements.length;
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    const probe = elements[middle];
-    if (typeof probe !== "number") return undefined;
-    if (probe < interval.low) low = middle + 1;
-    else high = middle;
-  }
-  for (let element = interval.low; element <= interval.high; element++, low++) {
-    if (low === elements.length) return false;
-    const probe = elements[low];
-    if (probe !== element) return typeof probe === "number" ? false : undefined;
-  }
-  return true;
-};
-
-const isIntervalSubset = (left: IntervalValue, right: Value) => {
-  const isWithin =
-    typeof right === "object" &&
-    right.kind === "Interval" &&
-    right.low <= left.low &&
-    right.high >= left.high;
-  if (isWithin) return true;
-  const isContained =
-    typeof right === "object" && right.kind === "Set"
-      ? isIntervalInSortedSet(left, right)
-      : undefined;
-  if (isContained !== undefined) return isContained;
-  for (let element = left.low; element <= left.high; element++) {
-    if (!isElementOf(element, right)) return false;
-  }
-  return true;
-};
-
 const defineShortCircuit = (
   name: string,
   compute: (left: boolean, right: () => boolean) => boolean,
 ): Builtin => {
-  const getArgument = (args: BuiltinArgument[], index: number) =>
+  const getArgument = (args: Value[], index: number) =>
     getBoolean([getThunk(args, index, name)()], 0, name);
   return {
     ...defineOperator(name, 2, (args) => compute(getArgument(args, 0), () => getArgument(args, 1))),
@@ -217,7 +134,9 @@ export const CORE_OPERATORS: Builtin[] = [
     (args) => !isElementOf(getValue(args, 0, "\\notin"), getValue(args, 1, "\\notin")),
   ),
   defineBinary("\\subseteq", (left, right) => {
-    if (typeof left === "object" && left.kind === "Interval") return isIntervalSubset(left, right);
+    if (typeof left === "object" && left.kind === "Interval") {
+      return isIntervalSubset(left, right, isElementOf);
+    }
     if (!isSetValue(left)) {
       throw new TlaEvaluationError(`\\subseteq expects a set but received ${formatValue(left)}`);
     }
@@ -232,71 +151,9 @@ export const CORE_OPERATORS: Builtin[] = [
     return !someStreamedElement(streamed, (element) => !isElementOf(element, superset));
   }),
   ...SET_OPERATORS.map((operator) =>
-    defineOperator(operator, 2, (args) => {
-      const left = getValue(args, 0, operator);
-      const right = getValue(args, 1, operator);
-      const isFilteredByInterval =
-        operator !== "\\cup" &&
-        typeof right === "object" &&
-        right.kind === "Interval" &&
-        typeof left === "object" &&
-        left.kind !== "Interval";
-      if (
-        isReducibleSet(left) &&
-        isReducibleSet(right) &&
-        !isMixedSet(left) &&
-        !isMixedSet(right) &&
-        !isFilteredByInterval &&
-        (operator === "\\cup" || !hasTypedModelValues()) &&
-        !isBeyondSetBound(left) &&
-        !isBeyondSetBound(right)
-      ) {
-        if (operator === "\\cup" && isEmptySet(left)) return right;
-        const merge =
-          operator === "\\cup"
-            ? getSortedUnion
-            : operator === "\\cap"
-              ? getSortedIntersection
-              : getSortedDifference;
-        return computeLikeTlcOnFailure(
-          (finiteLeft, finiteRight) => {
-            const leftSet = toFiniteSet(finiteLeft);
-            const rightSet = toFiniteSet(finiteRight);
-            const merged = merge(leftSet, rightSet);
-            if (operator === "\\cup") {
-              const written = getWrittenElements(leftSet);
-              const added = getSortedDifference(rightSet, leftSet).elements;
-              const isSorted =
-                written === leftSet.elements &&
-                (added.length === 0 || compareValues(written[written.length - 1], added[0]) < 0);
-              if (written.length + added.length > getMaximumSetSize()) {
-                throw new TlaSetBoundError(getSetBoundMessage());
-              }
-              if (isSorted && !isNormalizedSet(leftSet)) return merged;
-              const union = merged === leftSet ? createSortedSet(merged.elements) : merged;
-              if (!isSorted) union.writtenElements = [...written, ...added];
-              return union;
-            }
-            if (merged === finiteLeft) return merged;
-            setNormalized(merged, isNormalizedReducible(finiteLeft));
-            if (leftSet.writtenElements && !isNormalizedSet(leftSet)) {
-              merged.writtenElements = leftSet.writtenElements.filter((element) =>
-                isElementOf(element, merged),
-              );
-            }
-            return merged;
-          },
-          (reducibleLeft, reducibleRight) =>
-            combineReducible(operator, reducibleLeft, reducibleRight),
-          left,
-          right,
-        );
-      }
-      if (isReducibleSet(left)) return combineReducible(operator, left, right);
-      if (operator !== "\\" && isReducibleSet(right))
-        return combineReducible(operator, right, left);
-      return markStreamedSet(createSetOperation(operator, left, right, undefined));
-    }),
+    defineOperator(operator, 2, (args) =>
+      combineSets(operator, getValue(args, 0, operator), getValue(args, 1, operator), undefined),
+    ),
   ),
   defineOperator("SUBSET", 1, (args) => ({
     kind: "Subset",
@@ -310,21 +167,30 @@ export const CORE_OPERATORS: Builtin[] = [
     if (!isEnumeratedSet(outer) || sets.length !== written.length) {
       return markStreamedSet(createUnion(outer, undefined));
     }
-    const added = sets.flatMap(getWrittenElements);
+    const added: Value[] = [];
+    for (let setIndex = 0; setIndex < sets.length; setIndex++) {
+      const elements = getWrittenElements(sets[setIndex]);
+      for (let index = 0; index < elements.length; index++) added.push(elements[index]);
+    }
     const getUnionLikeTlc = () => {
       const union: MixedSetValue = { kind: "MixedSet", elements: [] };
-      added.forEach((member) => {
+      for (const member of added) {
         if (!isElementOf(member, union)) addBoundedElement(union.elements, member);
-      });
+      }
       return createEnumeratedSet(union.elements);
     };
-    if (isMixedSet(outer) || sets.some(isMixedSet)) return getUnionLikeTlc();
+    if (isMixedSet(outer) || sets.some(isMixedSet) || hasTypedModelValues())
+      return getUnionLikeTlc();
     if (sets.length === 0) return EMPTY_SET;
+    // eslint-disable-next-line unicorn/no-new-array
+    const convertedSets = new Array<SetValue>(sets.length);
+    for (let index = 0; index < sets.length; index++)
+      convertedSets[index] = toFiniteSet(sets[index]);
     return computeLikeTlcOnFailure(
       (finiteSets: SetValue[]) =>
         createUnsortedCopy(getBalancedUnion(finiteSets, 0, finiteSets.length), added),
       getUnionLikeTlc,
-      sets.map(toFiniteSet),
+      convertedSets,
       undefined,
     );
   }),
@@ -333,7 +199,7 @@ export const CORE_OPERATORS: Builtin[] = [
     if (!isFunctionValue(value)) {
       throw new TlaEvaluationError(`DOMAIN expects a function but received ${formatValue(value)}`);
     }
-    return getDomain(value);
+    return getDomainLikeTlc(value);
   }),
 ];
 
@@ -383,12 +249,12 @@ const NATURALS_ARITHMETIC = createArithmeticOperators("Naturals");
 
 const INTEGERS_ARITHMETIC = createArithmeticOperators("Integers");
 
-export const getTraceSpecArithmetic = (builtin: Builtin) => {
+export const getIntegersArithmetic = (builtin: Builtin) => {
   const index = NATURALS_ARITHMETIC.indexOf(builtin);
   return index === -1 ? undefined : INTEGERS_ARITHMETIC[index];
 };
 
-// Naturals#GEQ names itself > in its errors, and Integers#GT returns a BoolValue.
+// TLC's Naturals#GEQ names itself > in its errors.
 const createComparisonOperators = (module: string) => {
   const getSignature = (method: string, result = "tlc2.value.IBoolValue") =>
     `public static ${result} tlc2.module.${module}.${method}(tlc2.value.impl.Value,tlc2.value.impl.Value)`;
@@ -439,19 +305,29 @@ const INTEGERS_OPERATORS = [
   ),
 ];
 
-const getSequenceArgument = (args: BuiltinArgument[], index: number, message: string) => {
+const getSequenceArgument = (args: Value[], index: number, message: string) => {
   const value = getValue(args, index, message);
   const elements = getSequenceElements(value);
   if (!elements) throw new TlaModuleError(`${message}\n${prettyPrint(formatValue(value))}`);
   return elements;
 };
 
-const getSequenceOrString = (args: BuiltinArgument[], index: number, message: string) => {
+const getSequenceOrString = (args: Value[], index: number, message: string) => {
   const value = getValue(args, index, message);
   return typeof value === "string" ? value : getSequenceArgument(args, index, message);
 };
 
-const getSubSeqIndex = (args: BuiltinArgument[], index: number, position: string) => {
+const getSequenceView = (args: Value[], operator: "Len" | "Tail" | "SubSeq") => {
+  const value = args[0];
+  if (value instanceof TextUnits || typeof value === "string") return value;
+  if (typeof value === "object" && value.kind === "Function" && value.functionClass === "tuple") {
+    return value.range;
+  }
+  const position = operator === "SubSeq" ? "first " : "";
+  return getSequenceArgument(args, 0, getSequenceMessage(position, operator));
+};
+
+const getSubSeqIndex = (args: Value[], index: number, position: string) => {
   const value = getValue(args, index, "SubSeq");
   if (typeof value !== "number") {
     throw createModuleArgumentError(position, "SubSeq", "natural number", value);
@@ -459,10 +335,12 @@ const getSubSeqIndex = (args: BuiltinArgument[], index: number, position: string
   return value;
 };
 
-const sliceSequence = (sequence: string | Value[], start: number, end?: number) =>
-  typeof sequence === "string"
+const sliceSequence = (sequence: string | Value[] | TextUnits, start: number, end?: number) => {
+  if (sequence instanceof TextUnits) return stringToUnits(sequence.text.slice(start, end));
+  return typeof sequence === "string"
     ? rankString(sequence.slice(start, end))
     : createTuple(sequence.slice(start, end));
+};
 
 const getSequenceMessage = (position: string, name: string) =>
   `The ${position}argument of ${name} should be a sequence, but instead it is:`;
@@ -482,11 +360,7 @@ const withJavaMethods = (module: string, operators: Builtin[]) => {
 const createSequencesOperators = (version: TlcVersion) =>
   withJavaMethods("Sequences", [
     defineOperator("Seq", 1, (args) => ({ kind: "SequenceSet", base: getValue(args, 0, "Seq") })),
-    defineOperator(
-      "Len",
-      1,
-      (args) => getSequenceOrString(args, 0, getSequenceMessage("", "Len")).length,
-    ),
+    defineOperator("Len", 1, (args) => getSequenceView(args, "Len").length),
     defineOperator("\\o", 2, (args) => {
       const left = getSequenceOrString(args, 0, getEvaluatingMessage("s \\o t", "sequence"));
       if (typeof left !== "string") {
@@ -498,7 +372,7 @@ const createSequencesOperators = (version: TlcVersion) =>
               ? getValue(args, 0, "\\o")
               : undefined;
         if (kept !== undefined && getFunctionClass(kept) === "tuple") return kept;
-        return createTuple(left.concat(right));
+        return setCostModel(createTuple(left.concat(right)), getTupleCostModel(kept));
       }
       const right = getValue(args, 1, "\\o");
       if (typeof right !== "string") {
@@ -508,8 +382,6 @@ const createSequencesOperators = (version: TlcVersion) =>
       }
       return rankString(left + right);
     }),
-    // A copy by concat, which builds the long sequences of a loop that appends to one several times
-    // faster than a spread.
     defineOperator("Append", 2, (args) => {
       const message = getEvaluatingMessage(
         version === "1.7.4" ? "Append(v, s)" : "Append(s, v)",
@@ -527,19 +399,19 @@ const createSequencesOperators = (version: TlcVersion) =>
       return elements[0];
     }),
     defineOperator("Tail", 1, (args) => {
-      const sequence = getSequenceOrString(args, 0, getSequenceMessage("", "Tail"));
+      const sequence = getSequenceView(args, "Tail");
       if (sequence.length === 0)
         throw new TlaModuleError("Attempted to apply Tail to the empty sequence.");
       return sliceSequence(sequence, 1);
     }),
     defineOperator("SubSeq", 3, (args) => {
-      const first = getValue(args, 0, getSequenceMessage("first ", "SubSeq"));
+      const first = args[0];
       if (isCanonicalPage(first)) {
         const start = getSubSeqIndex(args, 1, "second");
         const end = getSubSeqIndex(args, 2, "third");
         if (start === 1 && end >= 1 && end <= first.records.length) return truncatePage(first, end);
       }
-      const sequence = getSequenceOrString(args, 0, getSequenceMessage("first ", "SubSeq"));
+      const sequence = getSequenceView(args, "SubSeq");
       const start = getSubSeqIndex(args, 1, "second");
       const end = getSubSeqIndex(args, 2, "third");
       if (start > end) return sliceSequence(sequence, 0, 0);
@@ -553,6 +425,14 @@ const createSequencesOperators = (version: TlcVersion) =>
         throw new TlaModuleError(
           `The ${outOfDomain.position} argument of SubSeq must be in the domain of its first argument:\n${prettyPrint(formatValue(getValue(args, 0, "SubSeq")))}\n, but instead it is\n${outOfDomain.value}`,
         );
+      }
+      if (
+        start === 1 &&
+        end === sequence.length &&
+        typeof first === "object" &&
+        first.kind === "Function"
+      ) {
+        return copySequence(first);
       }
       return sliceSequence(sequence, start - 1, end);
     }),
@@ -587,7 +467,7 @@ const createFiniteSetsOperators = (version: TlcVersion) =>
           `Attempted to compute cardinality of the value\n${prettyPrint(formatValue(set))}`,
         );
       }
-      return getCardinality(set, version);
+      return getCardinality(set, version, getChargedSet(set)?.cost?.charges);
     }),
   ]);
 
@@ -623,21 +503,21 @@ const TRANSITIVE_CLOSURE_OPERATORS = [
         return [getNodeIndex(ends[0]), getNodeIndex(ends[1])];
       });
       const matrix = nodes.map(() => nodes.map(() => false));
-      edges.forEach((edge) => {
+      for (const edge of edges) {
         matrix[edge[0]][edge[1]] = true;
-      });
+      }
       for (let middle = 0; middle < nodes.length; middle++) {
         for (let from = 0; from < nodes.length; from++) {
           if (!matrix[from][middle]) continue;
-          for (let to = 0; to < nodes.length; to++) {
-            if (matrix[middle][to]) matrix[from][to] = true;
+          for (let target = 0; target < nodes.length; target++) {
+            if (matrix[middle][target]) matrix[from][target] = true;
           }
         }
       }
       return createEnumeratedSet(
         nodes.flatMap((from, fromIndex) =>
-          nodes.flatMap((to, toIndex) =>
-            matrix[fromIndex][toIndex] ? [createTuple([from, to])] : [],
+          nodes.flatMap((target, toIndex) =>
+            matrix[fromIndex][toIndex] ? [createTuple([from, target])] : [],
           ),
         ),
       );
@@ -651,16 +531,23 @@ export const getJavaOverrides = (
   print: (text: string) => void,
   runtime: CheckerRuntime,
   files: FileSystem,
-  evaluateReplaced: (name: string, args: BuiltinArgument[], context: Context | undefined) => Value,
+  evaluateReplaced: (name: string, args: Value[], context: Context | undefined) => Value,
   getVariableNames: () => string[],
+  overriddenModules: ReadonlySet<string> | undefined,
+  environmentVariables: ReadonlyMap<string, string>,
+  definitionNames: readonly string[],
+  natives: Natives | undefined,
 ) => {
+  const community = overriddenModules?.has(name)
+    ? getCommunityOverrides(name, files, environmentVariables)
+    : undefined;
+  if (name === "IOUtils") {
+    return [...createIoUtilsOperators(files, evaluateReplaced), ...(community ?? [])];
+  }
+  if (community) return community;
   if (name === "TransitiveClosure") return TRANSITIVE_CLOSURE_OPERATORS;
-  if (name === "ESCanonical") return JS_TLA_CANONICAL_OPERATORS;
-  if (name === "ESNative") return createJsTlaNativeOperators(evaluateReplaced);
-  if (name === "ESBigNat") return createEsBigNatOperators(evaluateReplaced);
-  if (name === "ESNumber") return createEsNumberOperators(evaluateReplaced);
-  if (name === "ESRuntime") return createEsRuntimeOperators(evaluateReplaced);
-  if (name === "ProgramCode") return createJsTlaProgramOperators(evaluateReplaced);
+  const nativeOverrides = natives?.getOverrides(name, evaluateReplaced, definitionNames);
+  if (nativeOverrides) return nativeOverrides;
   if (name === "AnySet") {
     return [
       overrideWithJava(
@@ -669,7 +556,6 @@ export const getJavaOverrides = (
       ),
     ];
   }
-  if (name === "IOUtils") return createIoUtilsOperators(files, evaluateReplaced);
   if (name === "_TLCTrace") {
     return [...createTlcTraceOperators(files, getVariableNames), createTraceStateOperator(runtime)];
   }

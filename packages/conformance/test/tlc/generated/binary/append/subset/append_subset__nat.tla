@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_subset__nat ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(SUBSET {1, 2}, Nat))
+Test == PrintT(Append((SUBSET {1, 2}), Nat))
 ====
 
 (*--- recorded

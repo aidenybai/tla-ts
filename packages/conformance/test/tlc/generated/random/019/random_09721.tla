@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09721 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((({b15083 : b15083 \in Nat} \ UNION {{2, 1, 3}, 2..1}) = (SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0) \ {2147483647, 2})) /\ ((\A b15084 \in {7 : b15085 \in 1..3} : (SUBSET {1} \subseteq 2..1)) \/ [a |-> IF TRUE THEN -1 ELSE 7, b |-> (FALSE <=> TRUE)])))
+Test == PrintT(((({b15083 : b15083 \in Nat} \ (UNION {{2, 1, 3}, 2..1})) = (SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0) \ {2147483647, 2})) /\ ((\A b15084 \in {7 : b15085 \in 1..3} : ((SUBSET {1}) \subseteq 2..1)) \/ [a |-> IF TRUE THEN -1 ELSE 7, b |-> (FALSE <=> TRUE)])))
 ====
 
 (*--- recorded

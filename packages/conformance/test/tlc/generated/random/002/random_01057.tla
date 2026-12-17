@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01057 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CASE (\E b1690 \in {b1691 \in {1, 2} : TRUE} : (<<>> = -1)) -> (IF TRUE THEN -1 ELSE 2 * Cardinality({1})) [] OTHER -> ((-1) * IF FALSE THEN 2 ELSE 0) = (DOMAIN (CHOOSE f \in [{1, 2} \cap {2} -> {1}] : TRUE) \ {(CHOOSE b1693 \in SUBSET {1} : TRUE) : b1692 \in UNION {{x \in 1..3 : x > 1}, {x \in 1..3 : x > 1}}})))
+Test == PrintT((CASE (\E b1690 \in {b1691 \in {1, 2} : TRUE} : (<<>> = -1)) -> (IF TRUE THEN -1 ELSE 2 * Cardinality({1})) [] OTHER -> ((-1) * IF FALSE THEN 2 ELSE 0) = ((DOMAIN (CHOOSE f \in [{1, 2} \cap {2} -> {1}] : TRUE)) \ {(CHOOSE b1693 \in (SUBSET {1}) : TRUE) : b1692 \in (UNION {{x \in 1..3 : x > 1}, {x \in 1..3 : x > 1}})})))
 ====
 
 (*--- recorded

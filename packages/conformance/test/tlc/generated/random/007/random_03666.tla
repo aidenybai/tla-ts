@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03666 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([[[[a |-> 1] EXCEPT !.a = @ + -1] EXCEPT !.a = @ + UNION {{x \in 1..3 : x > 1}, {}}] EXCEPT !.a = @ + (-([x \in Nat |-> x + 1] % 1))] \in (({b5792 \in Nat : FALSE} \cap UNION {{}, SUBSET {1}}) \cap UNION {({1} \cup <<1, 2>>), Head(<<1>>)})))
+Test == PrintT(([[[[a |-> 1] EXCEPT !.a = @ + -1] EXCEPT !.a = @ + (UNION {{x \in 1..3 : x > 1}, {}})] EXCEPT !.a = @ + (-([x \in Nat |-> x + 1] % 1))] \in (({b5792 \in Nat : FALSE} \cap (UNION {{}, (SUBSET {1})})) \cap (UNION {({1} \cup <<1, 2>>), Head(<<1>>)}))))
 ====
 
 (*--- recorded

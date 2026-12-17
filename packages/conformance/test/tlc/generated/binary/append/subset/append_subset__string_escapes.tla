@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_subset__string_escapes ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(SUBSET {1, 2}, "a\"b\\c\n"))
+Test == PrintT(Append((SUBSET {1, 2}), "a\"b\\c\n"))
 ====
 
 (*--- recorded

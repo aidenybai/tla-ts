@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06095 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<(((TRUE <=> TRUE) /\ (TRUE => [a |-> 1])) + Head((<<>> \o <<1, 2>>))), (CHOOSE b9380 \in {b9381 \in (2..1 \ SUBSET {1}) : (b9381 \in Nat)} : (\E b9382 \in {0, b9380} : (FALSE /\ FALSE)))>>)
+Test == PrintT(<<(((TRUE <=> TRUE) /\ (TRUE => [a |-> 1])) + Head((<<>> \o <<1, 2>>))), (CHOOSE b9380 \in {b9381 \in (2..1 \ (SUBSET {1})) : (b9381 \in Nat)} : (\E b9382 \in {0, b9380} : (FALSE /\ FALSE)))>>)
 ====
 
 (*--- recorded

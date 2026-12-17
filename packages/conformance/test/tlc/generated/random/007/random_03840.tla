@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03840 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE b6053 \in (SUBSET {1} \ 2..1) : (-1 \in SUBSET {1})) \div ((2 % 0) * ([a |-> 1, b |-> TRUE]).a)) = (LET b6054 == Cardinality([x \in 1..2 |-> x]) IN IF FALSE THEN b6054 ELSE b6054 + ([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2]).a)))
+Test == PrintT((((CHOOSE b6053 \in ((SUBSET {1}) \ 2..1) : (-1 \in (SUBSET {1}))) \div ((2 % 0) * ([a |-> 1, b |-> TRUE]).a)) = (LET b6054 == Cardinality([x \in 1..2 |-> x]) IN IF FALSE THEN b6054 ELSE b6054 + ([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2]).a)))
 ====
 
 (*--- recorded

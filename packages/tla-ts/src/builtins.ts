@@ -3,8 +3,9 @@ import {
   TlaEndOfInputError,
   TlaEvaluationError,
   TlaModuleError,
+  TlaOutOfMemoryError,
 } from "./errors";
-import type { Builtin, BuiltinArgument, Context, OperatorValue } from "./evaluate";
+import type { Builtin, Context } from "./evaluate";
 import { prettyPrint } from "./pretty-print";
 import {
   formatValue,
@@ -12,10 +13,12 @@ import {
   isFingerprintedSince,
   isOverriddenSet,
   isSetValue,
+  markSortedSet,
   MAXIMUM_INTEGER,
   MINIMUM_INTEGER,
   setTrace,
-  toFiniteSet,
+  toSetEnumLikeTlc,
+  type OperatorValue,
   type Value,
 } from "./values";
 
@@ -60,27 +63,37 @@ export const createModuleArgumentError = (
     `The ${position} argument of ${name} should be a ${expected}, but instead it is:\n${prettyPrint(formatValue(value))}`,
   );
 
-export const toEnumeratedSet = (value: Value, name: string, reported = value) => {
+export const createWrongValueError = (name: string, expected: string, value: Value) =>
+  new TlaModuleError(
+    `Applying ${name} to the following value,\nwhich is not ${expected}:\n${prettyPrint(formatValue(value))}`,
+  );
+
+export const getSetArgumentElements = (
+  value: Value,
+  name: string,
+  expected: string,
+  reported = value,
+) => {
   if (!isSetValue(value) || isOverriddenSet(value)) {
-    throw new TlaModuleError(
-      `Applying ${name} to the following value,\nwhich is not a finite set:\n${prettyPrint(formatValue(reported))}`,
-    );
+    throw createWrongValueError(name, expected, reported);
   }
-  return toFiniteSet(value);
+  const set = toSetEnumLikeTlc(value);
+  markSortedSet(set);
+  return set.elements;
 };
 
-const isOperatorValue = (argument: BuiltinArgument): argument is OperatorValue =>
+const isOperatorValue = (argument: Value): argument is OperatorValue =>
   typeof argument === "object" && argument.kind === "Operator";
 
-export const getValue = (args: BuiltinArgument[], index: number, name: string): Value => {
+export const getValue = (args: Value[], index: number, name: string): Value => {
   const argument = args[index];
-  if (argument === undefined || isOperatorValue(argument)) {
+  if (argument === undefined) {
     throw createArgumentError(name, `${name} expects a value as argument ${index + 1}`);
   }
   return argument;
 };
 
-export const getBoolean = (args: BuiltinArgument[], index: number, name: string) => {
+export const getBoolean = (args: Value[], index: number, name: string) => {
   const value = getValue(args, index, name);
   if (typeof value !== "boolean") {
     throw createArgumentError(name, `${name} expects a boolean but received ${formatValue(value)}`);
@@ -88,7 +101,7 @@ export const getBoolean = (args: BuiltinArgument[], index: number, name: string)
   return value;
 };
 
-export const getOperator = (args: BuiltinArgument[], index: number, name: string) => {
+export const getOperator = (args: Value[], index: number, name: string) => {
   const argument = args[index];
   if (argument === undefined || !isOperatorValue(argument)) {
     throw createArgumentError(name, `${name} expects an operator as argument ${index + 1}`);
@@ -108,7 +121,7 @@ export const defineConstant = (name: string, value: Value): Builtin => ({
 export const defineOperator = (
   name: string,
   arity: number,
-  evaluate: (args: BuiltinArgument[]) => Value,
+  evaluate: (args: Value[], context?: Context) => Value,
 ): Builtin => ({
   kind: "Builtin",
   name,
@@ -121,7 +134,7 @@ export const defineOperator = (
 export const defineHigherOrderOperator = (
   name: string,
   arity: number,
-  evaluate: (args: BuiltinArgument[]) => Value,
+  evaluate: (args: Value[]) => Value,
 ): Builtin => ({
   kind: "Builtin",
   name,
@@ -134,7 +147,7 @@ export const defineHigherOrderOperator = (
 export const defineStateOperator = (
   name: string,
   arity: number,
-  evaluate: (args: BuiltinArgument[], context: Context | undefined) => Value,
+  evaluate: (args: Value[], context: Context | undefined) => Value,
 ): Builtin => ({
   kind: "Builtin",
   name,
@@ -194,6 +207,8 @@ const KIND_STRINGS: Record<string, string> = {
   TupleValue: "a tuple",
   FcnLambdaValue: "a function of the form  [x \\in S |-> expr]",
   FcnRcdValue: "a function  of the form (d1 :> e1 @@ ... @@ dN :> eN)",
+  OpLambdaValue: "an operator",
+  MethodValue: "a java method",
   SetOfFcnsValue: "a set of the form [S -> T]",
   SetOfRcdsValue: "a set of the form [d1 : S1, ... , dN : SN]",
   SetOfTuplesValue: "a cartesian product",
@@ -218,6 +233,7 @@ export const getJavaClassName = (value: Value) => {
   if (typeof value === "string") return "StringValue";
   if (typeof value === "boolean") return "BoolValue";
   if (value.kind === "SetOperation") return SET_OPERATION_CLASSES[value.operator];
+  if (value.kind === "Operator") return value.javaClass;
   if (value.kind !== "Function") return JAVA_CLASSES[value.kind];
   const functionClass = getFunctionClass(value);
   return functionClass === undefined ? "FcnRcdValue" : FUNCTION_CLASSES[functionClass];
@@ -256,37 +272,64 @@ export const checkJavaArity = (builtin: Builtin, signature: string): Builtin => 
   },
 });
 
+export const getJavaFailure = (
+  builtin: Builtin,
+  signature: string,
+  error: unknown,
+  depth: number,
+) => {
+  if (
+    !(error instanceof TlaEvaluationError || error instanceof TlaOutOfMemoryError) ||
+    error instanceof TlaEndOfInputError ||
+    error instanceof TlaCorruptTraceError
+  ) {
+    return error;
+  }
+  const isFingerprinted = isFingerprintedSince(depth);
+  if (setTrace.sets) setTrace.sets.length = depth;
+  const isWrapped =
+    builtin.isLazy === true || !(error instanceof TlaModuleError) || isFingerprinted;
+  if (!isWrapped) return error;
+  // TLC's MethodValue#eval rethrows a FingerprintException from the method as a TLCRuntimeException.
+  if (setTrace.callStack) setTrace.callStack.fingerprint = undefined;
+  return createJavaOverrideError(signature, error.message);
+};
+
 export const overrideWithJava = (builtin: Builtin, signature: string): Builtin => {
-  const reportAsJavaFailure =
-    <Arguments extends unknown[]>(compute: (...args: Arguments) => Value) =>
-    (...args: Arguments) => {
-      const depth = setTrace.sets?.length ?? 0;
-      try {
-        return compute(...args);
-      } catch (error) {
-        if (
-          !(error instanceof TlaEvaluationError) ||
-          error instanceof TlaEndOfInputError ||
-          error instanceof TlaCorruptTraceError
-        ) {
-          throw error;
-        }
-        const isFingerprinted = isFingerprintedSince(depth);
-        if (setTrace.sets) setTrace.sets.length = depth;
-        const isWrapped =
-          builtin.isLazy === true || !(error instanceof TlaModuleError) || isFingerprinted;
-        if (!isWrapped) throw error;
-        // TLC's MethodValue#eval rethrows a FingerprintException from the method as a TLCRuntimeException.
-        if (setTrace.callStack) setTrace.callStack.fingerprint = undefined;
-        throw createJavaOverrideError(signature, error.message);
-      }
-    };
+  const evaluate = builtin.evaluate;
+  const evaluateUnary = builtin.evaluateUnary;
+  const evaluateBinary = builtin.evaluateBinary;
   return checkJavaArity(
     {
       ...builtin,
-      evaluate: reportAsJavaFailure(builtin.evaluate),
-      evaluateUnary: builtin.evaluateUnary && reportAsJavaFailure(builtin.evaluateUnary),
-      evaluateBinary: builtin.evaluateBinary && reportAsJavaFailure(builtin.evaluateBinary),
+      evaluate: (args, context) => {
+        const depth = setTrace.sets?.length ?? 0;
+        try {
+          return evaluate(args, context);
+        } catch (error) {
+          throw getJavaFailure(builtin, signature, error, depth);
+        }
+      },
+      evaluateUnary:
+        evaluateUnary &&
+        ((value) => {
+          const depth = setTrace.sets?.length ?? 0;
+          try {
+            return evaluateUnary(value);
+          } catch (error) {
+            throw getJavaFailure(builtin, signature, error, depth);
+          }
+        }),
+      evaluateBinary:
+        evaluateBinary &&
+        ((left, right) => {
+          const depth = setTrace.sets?.length ?? 0;
+          try {
+            return evaluateBinary(left, right);
+          } catch (error) {
+            throw getJavaFailure(builtin, signature, error, depth);
+          }
+        }),
     },
     signature,
   );
@@ -349,10 +392,10 @@ export const defineComparison = (
 export const defineLazyOperator = (
   name: string,
   arity: number,
-  evaluate: (args: BuiltinArgument[], context: Context | undefined) => Value,
+  evaluate: (args: Value[], context: Context | undefined) => Value,
 ): Builtin => ({ ...defineStateOperator(name, arity, evaluate), isLazy: true });
 
-export const getThunk = (args: BuiltinArgument[], index: number, name: string) => {
+export const getThunk = (args: Value[], index: number, name: string) => {
   const argument = getOperator(args, index, name);
   return () => argument.call([]);
 };

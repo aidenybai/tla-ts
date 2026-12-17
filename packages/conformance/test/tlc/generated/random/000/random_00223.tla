@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00223 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(CASE (\E b361 \in ({b362 : b362 \in Nat} \cup {b363 \in {1, 2} : TRUE}) : ((1 .. 1) = UNION {{1}, {1}})) -> ((-((1 :> 2))[2]) % (([x \in Nat |-> x + 1] @@ (1 :> 2)))[(0 - 1)]) [] OTHER -> Len(SubSeq(Append(0, 3), CASE <<1>> -> -1 [] OTHER -> 0, LET b364 == <<5, 6>> IN -1)))
+Test == PrintT(CASE (\E b361 \in ({b362 : b362 \in Nat} \cup {b363 \in {1, 2} : TRUE}) : ((1 .. 1) = (UNION {{1}, {1}}))) -> ((-((1 :> 2))[2]) % (([x \in Nat |-> x + 1] @@ (1 :> 2)))[(0 - 1)]) [] OTHER -> Len(SubSeq(Append(0, 3), CASE <<1>> -> -1 [] OTHER -> 0, LET b364 == <<5, 6>> IN -1)))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00479 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> Cardinality({IF TRUE THEN 0 ELSE 1, Head(<<1, 2>>)}), b |-> (((SUBSET {1} \subseteq (1 :> 2)) \/ ([a |-> 1, b |-> TRUE] = [a |-> 1])) = IF (\A b792 \in {1, 2} : TRUE) THEN (-1 \div <<5, 6>>) ELSE (1 - -1))])
+Test == PrintT([a |-> Cardinality({IF TRUE THEN 0 ELSE 1, Head(<<1, 2>>)}), b |-> ((((SUBSET {1}) \subseteq (1 :> 2)) \/ ([a |-> 1, b |-> TRUE] = [a |-> 1])) = IF (\A b792 \in {1, 2} : TRUE) THEN (-1 \div <<5, 6>>) ELSE (1 - -1))])
 ====
 
 (*--- recorded

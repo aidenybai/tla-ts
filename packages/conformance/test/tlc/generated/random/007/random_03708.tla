@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03708 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((DOMAIN <<5, 6>> \cup (1 .. <<1>>)) \cup (({1, 2} \ 2..1) \cup (2..1 \cup 1..3))) \cap ({(b5858 + b5858) : b5858 \in {b5859 \in Nat : {}}} \cup ({b5860 \in 2..1 : TRUE} \cap (1..3 \cap {})))))
+Test == PrintT(((((DOMAIN <<5, 6>>) \cup (1 .. <<1>>)) \cup (({1, 2} \ 2..1) \cup (2..1 \cup 1..3))) \cap ({(b5858 + b5858) : b5858 \in {b5859 \in Nat : {}}} \cup ({b5860 \in 2..1 : TRUE} \cap (1..3 \cap {})))))
 ====
 
 (*--- recorded

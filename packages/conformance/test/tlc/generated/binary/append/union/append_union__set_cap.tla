@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_union__set_cap ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(UNION {{1}, {2}}, {1, 2} \cap {2, 3}))
+Test == PrintT(Append((UNION {{1}, {2}}), {1, 2} \cap {2, 3}))
 ====
 
 (*--- recorded

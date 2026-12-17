@@ -1,12 +1,18 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { fileSystem } from "../file-system";
+import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { availableParallelism } from "node:os";
 import { TlaProofError, TlaProverError } from "../errors";
 import { EXIT_STATUS } from "../exit-codes";
 import type { LineRange } from "../obligations/generate";
-import { getAtPrefix, getLocusText, type ObligationWarning } from "../obligations/expression";
 import {
+  getAtPrefix,
+  getErrorSetting,
+  getLocusText,
+  type ObligationWarning,
+} from "../obligations/expression";
+import {
+  formatLocus,
   formatSummary,
   getObligations,
   WHOLE_MODULE,
@@ -28,7 +34,6 @@ import {
 } from "../prover/prove";
 import { TLAPM_LIBRARY } from "../prover/tlapm-library";
 import type { Decision } from "../prover/verdict";
-import { getTlapmPaths } from "../prover/tlapm/tlapm";
 import {
   getKnownResults,
   loadFingerprints,
@@ -47,7 +52,6 @@ interface TlapmArgument {
 
 const BLANK_ARGUMENT: TlapmArgument = { name: "", values: [], doc: " " };
 
-// The option list of tlapm_args.ml's init.
 const TLAPM_ARGUMENTS: TlapmArgument[] = [
   BLANK_ARGUMENT,
   { name: "(basic options)", values: [], doc: " " },
@@ -169,14 +173,13 @@ const TLAPM_ARGUMENTS: TlapmArgument[] = [
 
 const getMetavariableLength = (doc: string) => /^[^ ]* */.exec(doc)?.[0].length ?? 0;
 
-// OCaml's Arg.align and Arg.usage_string.
 const getArgumentUsage = () => {
   const width = Math.max(
     ...TLAPM_ARGUMENTS.map(
       (argument) => argument.name.length + getMetavariableLength(argument.doc),
     ),
   );
-  return `Usage: tla-ts tlapm <options> FILE ...\noptions are:\n${TLAPM_ARGUMENTS.filter(
+  return `Usage: tla tlapm <options> FILE ...\noptions are:\n${TLAPM_ARGUMENTS.filter(
     (argument) => argument.doc !== "",
   )
     .map((argument) => {
@@ -186,7 +189,6 @@ const getArgumentUsage = () => {
     .join("")}`;
 };
 
-// OCaml's Arg.parse_argv: the first argument it rejects, with the Arg.Bad of tlapm_args.ml's setters.
 const getArgumentError = (args: string[]) => {
   for (let index = 0; index < args.length; index++) {
     const name = args[index];
@@ -220,14 +222,53 @@ const getArgumentError = (args: string[]) => {
   return undefined;
 };
 
-const getLibraryDirectories = (parsed: ParsedArgs) => [
-  ".",
-  ...getTlapmPaths()
-    .map((path) => join(dirname(dirname(realpathSync(path))), "lib/tlapm/stdlib"))
-    .filter(existsSync)
-    .slice(0, 1),
-  ...parsed.options.flatMap((option) => (option.name === "-I" ? option.values : [])).toReversed(),
-];
+const getTlapmPaths = (environment: NodeJS.ProcessEnv) =>
+  (environment.PATH ?? "")
+    .split(delimiter)
+    .map((directory) => join(directory, "tlapm"))
+    .filter((tlapm) => fileSystem.existsSync(tlapm));
+
+const isImplicit = (path: string) =>
+  !isAbsolute(path) && !path.startsWith("./") && !path.startsWith("../");
+
+const getDirectoryPrefix = (directory: string) =>
+  directory === "" || directory.endsWith("/") ? directory : `${directory}/`;
+
+const readSource = (path: string, file = path) =>
+  fileSystem.existsSync(path)
+    ? { file, path, source: fileSystem.readFileSync(path, "utf8") }
+    : undefined;
+
+const createModuleReader = (files: string[], parsed: ParsedArgs) => {
+  const prefixes = [
+    ".",
+    ...parsed.options.flatMap((option) => (option.name === "-I" ? option.values : [])),
+    ...getTlapmPaths(process.env)
+      .map((path) => join(dirname(dirname(fileSystem.realpathSync(path))), "lib/tlapm/stdlib"))
+      .filter(fileSystem.existsSync)
+      .slice(0, 1),
+  ].map(getDirectoryPrefix);
+  const parents = [...new Set(files.map((file) => dirname(file)))]
+    .reverse()
+    .map(getDirectoryPrefix);
+  return (input: string) => {
+    const path = input.endsWith(".tla") ? input : `${input}.tla`;
+    // Deviation from tlapm: A missing ./Test.tla must not silently prove a different file on the search path.
+    if (!isImplicit(path)) return readSource(path);
+    for (const prefix of prefixes) {
+      const file = prefix + path;
+      const found = readSource(isImplicit(file) ? `./${file}` : file);
+      if (found) return found;
+    }
+    const library = TLAPM_LIBRARY.get(path.slice(0, -4));
+    if (library !== undefined) return { file: path, path: undefined, source: library };
+    for (const prefix of parents) {
+      const found = readSource(prefix + path, path);
+      if (found) return found;
+    }
+    return undefined;
+  };
+};
 
 const printToolboxMessage = (fields: string[]) =>
   console.error(`@!!BEGIN\n${fields.map((field) => `@!!${field}\n`).join("")}@!!END\n`);
@@ -236,21 +277,21 @@ const printObligationMessage = (obligation: PrintedObligation, status: string, f
   printToolboxMessage([
     "type:obligation",
     `id:${obligation.id}`,
-    `loc:${obligation.location}`,
+    `loc:${formatLocus(obligation.locus)}`,
     `status:${status}`,
     ...fields,
   ]);
 
-const quoteShellArgument = (arg: string) =>
-  /^[+,\-./0-9:=@A-Z_a-z]+$/.test(arg) ? arg : `'${arg.replaceAll("'", "'\\''")}'`;
+const quoteShellArgument = (argument: string) =>
+  /^[+,\-./0-9:=@A-Z_a-z]+$/.test(argument) ? argument : `'${argument.replaceAll("'", "'\\''")}'`;
 
 const STRICT_EXIT_STATUS = { failed: 10, incomplete: 11, emptyTarget: 12 };
 
 const checkStrictly = (module: ModuleObligations, isTargeted: boolean, isSummary: boolean) => {
   const summary = module.summary;
   if (!isSummary) {
-    summary.absent.forEach((locus) => console.error(`Missing proof at ${getLocusText(locus)}`));
-    summary.omitted.forEach((locus) => console.error(`Omitted proof at ${getLocusText(locus)}`));
+    for (const locus of summary.absent) console.error(`Missing proof at ${getLocusText(locus)}`);
+    for (const locus of summary.omitted) console.error(`Omitted proof at ${getLocusText(locus)}`);
   }
   const isIncomplete = summary.absent.length + summary.omitted.length > 0;
   if (isIncomplete) {
@@ -405,7 +446,7 @@ const solveWith = (
   isKeepingFiles: boolean,
 ): Decision => {
   const outputPath = `${path}.out`;
-  writeFileSync(path, text);
+  fileSystem.writeFileSync(path, text);
   const start = performance.now();
   spawnSync(
     "sh",
@@ -416,8 +457,11 @@ const solveWith = (
     },
   );
   const timeUsedMs = performance.now() - start;
-  const output = existsSync(outputPath) ? readFileSync(outputPath, "utf8") : "";
-  if (!isKeepingFiles) [path, outputPath].forEach((file) => rmSync(file, { force: true }));
+  const output = fileSystem.existsSync(outputPath)
+    ? fileSystem.readFileSync(outputPath, "utf8")
+    : "";
+  if (!isKeepingFiles)
+    for (const file of [path, outputPath]) fileSystem.rmSync(file, { force: true });
   const isProved = SMT_PROOF_MARKERS.some((marker) => marker.test(output));
   return {
     verdict: isProved ? "unsat" : output.startsWith("sat") ? "sat" : "unknown",
@@ -441,30 +485,31 @@ const proveModule = async (
     isFingerprinted: settings.isFingerprinted,
     isProving: settings.isProving,
     ...(settings.isKeepingFiles && {
-      onInput: (file: string, text: string) => writeFileSync(`${directory}/${file}`, text),
+      onInput: (file: string, text: string) =>
+        fileSystem.writeFileSync(`${directory}/${file}`, text),
     }),
     ...(solver !== undefined && {
       solveSmt: async (file: string, text: string, timeLimitMs: number) =>
         solveWith(solver, `${directory}/${file}`, text, timeLimitMs, settings.isKeepingFiles),
     }),
     onReport: (report, obligation) => {
-      report.attempts.forEach((attempt) => {
+      for (const attempt of report.attempts) {
         if (attempt.kind === "decided" && attempt.errorOutput !== undefined)
           process.stdout.write(attempt.errorOutput);
         if (attempt.kind === "unavailable") process.stderr.write(`${attempt.warning}\n`);
-      });
-      report.warnings.forEach((warning) => printWarning(warning, settings.isToolbox));
+      }
+      for (const warning of report.warnings) printWarning(warning, settings.isToolbox);
       if (!settings.isToolbox) return;
       if (obligation.kind.kind === "Error") return printFailedObligation(obligation, "user error");
-      report.attempts.forEach((attempt) => printAttempt(obligation, attempt, settings.printing));
+      for (const attempt of report.attempts) printAttempt(obligation, attempt, settings.printing);
       if (report.obligation.status === "trivial")
         printObligationMessage(obligation, "trivial", ["prover:tlapm", "already:false"]);
     },
   });
   const theoryPath = `${directory}/${module.name}.thy`;
-  writeFileSync(
+  fileSystem.writeFileSync(
     theoryPath,
-    encodeProofTheory(module.name, reports, module.obligations, settings.backends.isFlattened),
+    encodeProofTheory(module.name, reports, module.obligations, settings.backends),
   );
   console.log(`(* created new ${JSON.stringify(theoryPath)} *)`);
   knownResults.save(fingerprintsPath);
@@ -474,18 +519,15 @@ const proveModule = async (
     "reason" in report.obligation ? [{ report, obligation: module.obligations[index] }] : [],
   );
   if (settings.isToolbox) {
-    unproved
-      .filter(
-        (entry) => entry.report.attempts.length === 0 && entry.obligation.kind.kind !== "Error",
-      )
-      .forEach((entry) => printFailedObligation(entry.obligation, "unexpected error"));
+    for (const entry of unproved.filter(
+      (innerEntry) =>
+        innerEntry.report.attempts.length === 0 && innerEntry.obligation.kind.kind !== "Error",
+    ))
+      printFailedObligation(entry.obligation, "unexpected error");
   }
-  unproved
-    .toReversed()
-    .forEach((entry) =>
-      console.error(
-        `${getAtPrefix(entry.obligation.locus)}${renderDoc(format("[ERROR]: @[<v2>Could not prove or check:@,%a@]", printSequent(entry.obligation.sequent, settings.printing)), 35)}`,
-      ),
+  for (const entry of unproved.toReversed())
+    console.error(
+      `${getAtPrefix(entry.obligation.locus)}${renderDoc(format("[ERROR]: @[<v2>Could not prove or check:@,%a@]", printSequent(entry.obligation.sequent, settings.printing)), 35)}`,
     );
   const total = `${module.obligations.length} obligation${module.obligations.length > 1 ? "s" : ""}`;
   console.error(
@@ -513,17 +555,13 @@ const DEBUG_FLAGS = new Set([
 export const runTlapm = async (args: string[]) => {
   const parsed = TLAPM_COMMAND.parse(args);
   const isProcessing = !parsed.has("-N") && !parsed.has("--summary");
-  const debugFlags = parsed.options
-    .flatMap((option) =>
-      option.name === "--debug" ? option.values.flatMap((value) => value.split(",")) : [],
-    )
-    .reduce(
-      (flags, flag) =>
-        flag.startsWith("-")
-          ? new Set([...flags].filter((innerFlag) => innerFlag !== flag.slice(1)))
-          : new Set([...flags, flag]),
-      new Set<string>(),
-    );
+  const debugFlags = new Set<string>();
+  for (const flag of parsed.options.flatMap((option) =>
+    option.name === "--debug" ? option.values.flatMap((value) => value.split(",")) : [],
+  )) {
+    if (flag.startsWith("-")) debugFlags.delete(flag.slice(1));
+    else debugFlags.add(flag);
+  }
   const printing = {
     isShowingHidden: debugFlags.has("hidden"),
     isShowingAllDefinitions: debugFlags.has("alldefs"),
@@ -537,7 +575,7 @@ export const runTlapm = async (args: string[]) => {
       : [...debugFlags].find((flag) => !DEBUG_FLAGS.has(flag));
   const argumentError = getArgumentError(args);
   if (argumentError !== undefined) {
-    console.error(`tla-ts tlapm: ${argumentError}.\n${getArgumentUsage()}`);
+    console.error(`tla tlapm: ${argumentError}.\n${getArgumentUsage()}`);
     return TLAPM_USAGE_STATUS;
   }
   if (parsed.has("--version")) {
@@ -549,19 +587,20 @@ export const runTlapm = async (args: string[]) => {
     (isProcessing && parsed.has("--printallobs") ? "--printallobs" : undefined) ??
     (unsupportedFlag === undefined ? undefined : `--debug ${unsupportedFlag}`);
   if (unsupported !== undefined) {
-    console.error(`Error: tla-ts tlapm does not support the tlapm option ${unsupported}.`);
+    console.error(`Error: tla tlapm does not support the tlapm option ${unsupported}.`);
     return 1;
   }
-  const files = getInputPaths(parsed.positionals).map((input) => input.path);
-  const modulePaths = files.map((path) => (path.endsWith(".tla") ? path : `${path}.tla`));
-  if (modulePaths.length === 0) {
+  const files = getInputPaths(parsed.positionals)
+    .map((input) => input.path)
+    .reverse();
+  if (files.length === 0) {
     console.error(USAGE);
     return 1;
   }
   const isToolbox = parsed.has("--toolbox") || parsed.has("--line");
   if (isToolbox) {
     console.log(
-      `\n\\* TLAPM version ${TLAPM_VERSION}\n\\* launched at ${formatTlcDate(new Date())} with command line:\n\\* ${["tla-ts", "tlapm", ...args].map(quoteShellArgument).join(" ")}\n`,
+      `\n\\* TLAPM version ${TLAPM_VERSION}\n\\* launched at ${formatTlcDate(new Date())} with command line:\n\\* ${["tla", "tlapm", ...args].map(quoteShellArgument).join(" ")}\n`,
     );
   }
   const lines = parsed.options.reduce<LineRange>((range, option) => {
@@ -570,27 +609,30 @@ export const runTlapm = async (args: string[]) => {
     if (option.name === "--line") return start === 0 ? WHOLE_MODULE : { start, end: start };
     return range;
   }, WHOLE_MODULE);
-  const directories = modulePaths.reduce(
-    (found, path) => (found.includes(dirname(path)) ? found : [dirname(path), ...found]),
-    getLibraryDirectories(parsed),
-  );
-  const moduleNames = new Set<string>();
+  const readModule = createModuleReader(files, parsed);
+  const inputPaths = new Map<string, string>();
+  const sourceFiles = new Set<string>();
   const errorSettings: ObligationWarning[] = [];
-  const generation = generateObligations(() => {
-    const missingIndex = modulePaths.findIndex((path) => !existsSync(path));
-    if (missingIndex !== -1) {
-      const missing = files[missingIndex];
-      console.error(`File "<unknown>":\nError: File ${JSON.stringify(missing)} not found`);
-      throw new TlaProofError(`File ${missing} not found`, { failure: "Module.Parser.parse_file" });
+  const readInputs = function* () {
+    for (const file of files) {
+      const input = readModule(file);
+      if (!input) {
+        console.error(`File "<unknown>":\nError: File ${JSON.stringify(file)} not found`);
+        const message = `File ${file} not found`;
+        errorSettings.push(getErrorSetting(undefined, `File "<unknown>"\n\n${message}`));
+        throw new TlaProofError(message, { failure: "Module.Parser.parse_file" });
+      }
+      if (input.path !== undefined) inputPaths.set(input.file, input.path);
+      yield input;
     }
-    return getObligations(
-      modulePaths.map((path) => ({ file: `./${path}`, source: readFileSync(path, "utf8") })),
+  };
+  const generation = generateObligations(() =>
+    getObligations(
+      readInputs(),
       (name) => {
-        moduleNames.add(name);
-        const file = directories.map((directory) => `${directory}/${name}.tla`).find(existsSync);
-        if (file !== undefined) return { file, source: readFileSync(file, "utf8") };
-        const source = TLAPM_LIBRARY.get(name);
-        return source === undefined ? undefined : { file: `${name}.tla`, source };
+        const dependency = readModule(name);
+        if (dependency?.path !== undefined) sourceFiles.add(dependency.path);
+        return dependency;
       },
       {
         lines,
@@ -600,11 +642,10 @@ export const runTlapm = async (args: string[]) => {
           else printWarning(warning, isToolbox);
         },
       },
-    );
-  });
+    ),
+  );
   if (generation.kind === "aborted") {
     const lastLocus = errorSettings.at(-1)?.locus;
-    // Errors.set keeps the last location and puts each message before the earlier ones.
     reportAbnormalEnding(
       generation.error,
       {
@@ -659,16 +700,20 @@ export const runTlapm = async (args: string[]) => {
     solver: parsed.get("--solver")?.[0] ?? process.env.TLAPM_SMT_SOLVER,
   };
   const statuses: number[] = [];
-  for (const [index, module] of modules.entries()) {
+  for (const module of modules) {
     const directory = `${cacheDirectory}/${module.name}.tlaps`;
     const fingerprintsPath = `${directory}/fingerprints`;
     const loadedPath = parsed.get("--usefp")?.[0] ?? fingerprintsPath;
-    mkdirSync(directory, { recursive: true });
-    if (parsed.has("--cleanfp") && existsSync(fingerprintsPath)) {
-      rmSync(fingerprintsPath);
+    fileSystem.mkdirSync(directory, { recursive: true });
+    if (parsed.has("--cleanfp") && fileSystem.existsSync(fingerprintsPath)) {
+      fileSystem.rmSync(fingerprintsPath);
       console.log(`(* fingerprints file ${JSON.stringify(fingerprintsPath)} removed *)`);
     }
-    if (!parsed.has("--cleanfp") && existsSync(loadedPath) && module.summary.total !== 0) {
+    if (
+      !parsed.has("--cleanfp") &&
+      fileSystem.existsSync(loadedPath) &&
+      module.summary.total !== 0
+    ) {
       console.log(
         parsed.has("--nofp")
           ? `(* will not use fingerprints (because of option \`--nofp\`), but will now load fingerprints from the file \`${loadedPath}\`, in order to overwrite with the new fingerprints, and then save the results at the end. *)`
@@ -678,13 +723,12 @@ export const runTlapm = async (args: string[]) => {
     }
     if (parsed.has("--summary")) console.log(formatSummary(module));
     if (isToolbox) {
-      module.obligations.forEach((obligation) =>
+      for (const obligation of module.obligations)
         printObligationMessage(
           obligation,
           "to be proved",
           parsed.has("--printallobs") ? [`obl:${obligation.text}`] : [],
-        ),
-      );
+        );
       printToolboxMessage(["type:obligationsnumber", `count:${module.obligations.length}`]);
     }
     if (parsed.has("--strict"))
@@ -692,12 +736,10 @@ export const runTlapm = async (args: string[]) => {
         ...checkStrictly(module, lines.start > 0 || lines.end < Infinity, parsed.has("--summary")),
       );
     if (!isProcessing) continue;
-    saveHistory(
-      fingerprintsPath,
-      [...moduleNames, ...modules.slice(0, index + 1).map((innerModule) => innerModule.name)].map(
-        (name) => `${name}.tla`,
-      ),
-    );
+    // Deviation from tlapm: Its history can copy an unrelated file with the same name from the working directory.
+    const inputPath = module.location && inputPaths.get(module.location.file);
+    if (inputPath !== undefined) sourceFiles.add(inputPath);
+    saveHistory(fingerprintsPath, sourceFiles);
     const proving = await proveModule(module, directory, fingerprintsPath, settings).then(
       (isFailed): Outcome<boolean> => ({ kind: "done", value: isFailed }),
       getAbortedOutcome,

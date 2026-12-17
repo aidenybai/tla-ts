@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09252 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(LET b14362 == (CHOOSE b14363 \in (UNION {{1}, 1..3} \cup UNION {Nat, {2, 1, 3}}) : ((TRUE <=> FALSE) <=> (TRUE => TRUE))) IN (((7 % 3) - (b14362 + b14362)) * ([[a |-> 1] EXCEPT !.a = @ + 7]).a))
+Test == PrintT(LET b14362 == (CHOOSE b14363 \in ((UNION {{1}, 1..3}) \cup (UNION {Nat, {2, 1, 3}})) : ((TRUE <=> FALSE) <=> (TRUE => TRUE))) IN (((7 % 3) - (b14362 + b14362)) * ([[a |-> 1] EXCEPT !.a = @ + 7]).a))
 ====
 
 (*--- recorded

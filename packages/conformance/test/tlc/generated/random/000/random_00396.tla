@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00396 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((\E b653 \in DOMAIN ([x \in Nat |-> x + 1] @@ 1..3) : ((-1 + b653) \in DOMAIN b653)) \/ (({b654 \in {1} : TRUE} = {-1 : b655 \in {1, 2}}) <=> ((<<3, 1, 2>> = <<5, 6>>) <=> (TRUE => FALSE)))))
+Test == PrintT(((\E b653 \in (DOMAIN ([x \in Nat |-> x + 1] @@ 1..3)) : ((-1 + b653) \in (DOMAIN b653))) \/ (({b654 \in {1} : TRUE} = {-1 : b655 \in {1, 2}}) <=> ((<<3, 1, 2>> = <<5, 6>>) <=> (TRUE => FALSE)))))
 ====
 
 (*--- recorded

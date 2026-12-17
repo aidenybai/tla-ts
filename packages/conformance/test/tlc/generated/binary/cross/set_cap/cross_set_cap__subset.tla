@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE cross_set_cap__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({1, 2} \cap {2, 3}) \X (SUBSET {1, 2}))
+Test == PrintT(({1, 2} \cap {2, 3}) \X ((SUBSET {1, 2})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {<<2, {}>>, <<2, {1}>>, <<2, {2}>>, <<2, {1, 2}>>}"
+  transcript: '| {<<2, {}>>, <<2, {1}>>, <<2, {2}>>, <<2, {1, 2}>>}'
 ---*)

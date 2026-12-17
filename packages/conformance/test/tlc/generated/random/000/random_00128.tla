@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00128 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SelectSeq(UNION {DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![0] = 0], (UNION {<<3, 1, 2>>, {2, 1, 3}} \cup UNION {<<1, 2>>, SUBSET {1}})}, LAMBDA e : e > 0))
+Test == PrintT(SelectSeq((UNION {(DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![0] = 0]), ((UNION {<<3, 1, 2>>, {2, 1, 3}}) \cup (UNION {<<1, 2>>, (SUBSET {1})}))}), LAMBDA e : e > 0))
 ====
 
 (*--- recorded

@@ -1,4 +1,4 @@
-import { OP_DIV, OP_DIV0, OP_IDIV, OP_IDIV0, OP_MOD, OP_MOD0, OP_POWER0, OP_REM } from "./ast";
+import { OP_DIV0, OP_IDIV0, OP_MOD0, OP_POWER0 } from "./ast";
 import type { Enode } from "./enode";
 import type { ProtoModel } from "./proto-model";
 import { Rational } from "./rational";
@@ -35,7 +35,7 @@ export abstract class TheoryLraModel extends TheoryLraPropagate {
     for (let thVar = 0; thVar < this.getNumVars(); thVar++) {
       if (!this.isRelevantAndShared(this.getEnode(thVar))) continue;
       const column = this.registerVar(thVar);
-      const key = `${this.isIntVar(thVar)}:${solver.getValue(column)}`;
+      const key = `${this.isIntVar(thVar)}:${solver.getValue(column).getKey()}`;
       const other = byValue.get(key);
       if (other === undefined) {
         byValue.set(key, thVar);
@@ -69,7 +69,7 @@ export abstract class TheoryLraModel extends TheoryLraPropagate {
       const thVar = (index + start) % numVars;
       if (!this.isRelevantAndShared(this.getEnode(thVar))) continue;
       const column = this.registerVar(thVar);
-      const key = `${this.isIntVar(thVar)}:${solver.getValue(column)}`;
+      const key = `${this.isIntVar(thVar)}:${solver.getValue(column).getKey()}`;
       const other = this.nla?.isUsingNraModel
         ? representatives.find(
             (representative) =>
@@ -207,18 +207,5 @@ export abstract class TheoryLraModel extends TheoryLraPropagate {
   override includeFuncInterp(decl: number) {
     const op = this.manager.funcDecls[decl].op;
     return op === OP_DIV0 || op === OP_IDIV0 || op === OP_POWER0 || op === OP_MOD0;
-  }
-
-  private isUnderspecified(expr: number) {
-    const op = this.manager.getOp(expr);
-    return (
-      op === OP_DIV ||
-      op === OP_IDIV ||
-      op === OP_REM ||
-      op === OP_MOD ||
-      op === OP_DIV0 ||
-      op === OP_IDIV0 ||
-      op === OP_MOD0
-    );
   }
 }

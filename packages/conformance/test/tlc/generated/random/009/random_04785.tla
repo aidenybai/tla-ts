@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04785 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(((CHOOSE b7470 \in Nat : TRUE) :> (CHOOSE b7471 \in {x \in 1..3 : x > 1} : FALSE)))[Cardinality(UNION {SUBSET {1}, 1..3})], Append(SelectSeq(SubSeq(<<1, 2>>, 3, 1), LAMBDA e : e > 0), ((CHOOSE r \in [a : {0} \cup {1}] : TRUE) % Head(<<3, 1, 2>>)))})
+Test == PrintT({(((CHOOSE b7470 \in Nat : TRUE) :> (CHOOSE b7471 \in {x \in 1..3 : x > 1} : FALSE)))[Cardinality((UNION {(SUBSET {1}), 1..3}))], Append(SelectSeq(SubSeq(<<1, 2>>, 3, 1), LAMBDA e : e > 0), ((CHOOSE r \in [a : {0} \cup {1}] : TRUE) % Head(<<3, 1, 2>>)))})
 ====
 
 (*--- recorded

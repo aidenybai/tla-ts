@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04498 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({b7067 \in UNION {{x \in 1..3 : x > 1}, {1, 2}} : (<<5, 6>> @@ [x \in Nat |-> x + 1])} \ (Head(<<1>>) .. CASE TRUE -> 0 [] OTHER -> 0)) \ (Len(SubSeq(<<>>, 0, -1)) .. LET b7068 == ([a |-> 1, b |-> TRUE]).a IN Head(<<1>>))))
+Test == PrintT((({b7067 \in (UNION {{x \in 1..3 : x > 1}, {1, 2}}) : (<<5, 6>> @@ [x \in Nat |-> x + 1])} \ (Head(<<1>>) .. CASE TRUE -> 0 [] OTHER -> 0)) \ (Len(SubSeq(<<>>, 0, -1)) .. LET b7068 == ([a |-> 1, b |-> TRUE]).a IN Head(<<1>>))))
 ====
 
 (*--- recorded

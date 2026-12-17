@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09923 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![<<5, 6>>] = 2147483647] \ {b15437 \in UNION {{1}, {}} : (3 < b15437)}), {Head(<<2, 2>>) : b15438 \in (Head(<<>>) \ (-1 .. -1))}})
+Test == PrintT((UNION {((DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![<<5, 6>>] = 2147483647]) \ {b15437 \in (UNION {{1}, {}}) : (3 < b15437)}), {Head(<<2, 2>>) : b15438 \in (Head(<<>>) \ (-1 .. -1))}}))
 ====
 
 (*--- recorded

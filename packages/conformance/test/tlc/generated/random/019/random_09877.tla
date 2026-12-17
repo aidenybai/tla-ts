@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09877 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<(UNION {{FALSE, 1}, DOMAIN (1 :> 2)} \ UNION {{b15348 \in SUBSET {1} : FALSE}, {b15349 \in Nat : FALSE}}), LET b15350 == ((-1 * 1) + (CHOOSE b15351 \in {2, 1, 3} : TRUE)) IN ((b15350 - 0) \div Head(<<3, 1, 2>>))>>)
+Test == PrintT(<<((UNION {{FALSE, 1}, (DOMAIN (1 :> 2))}) \ (UNION {{b15348 \in (SUBSET {1}) : FALSE}, {b15349 \in Nat : FALSE}})), LET b15350 == ((-1 * 1) + (CHOOSE b15351 \in {2, 1, 3} : TRUE)) IN ((b15350 - 0) \div Head(<<3, 1, 2>>))>>)
 ====
 
 (*--- recorded

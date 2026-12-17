@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07315 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([[b11264 \in (2147483647 .. 0) |-> Head(<<1>>)] EXCEPT ![(-CASE TRUE -> -1 [] OTHER -> 2)] = Head((<<>> \o <<1>>))])[Cardinality(UNION {{b11265 : b11265 \in {x \in 1..3 : x > 1}}, (2..1 \ {2, 1, 3})})])
+Test == PrintT(([[b11264 \in (2147483647 .. 0) |-> Head(<<1>>)] EXCEPT ![(-CASE TRUE -> -1 [] OTHER -> 2)] = Head((<<>> \o <<1>>))])[Cardinality((UNION {{b11265 : b11265 \in {x \in 1..3 : x > 1}}, (2..1 \ {2, 1, 3})}))])
 ====
 
 (*--- recorded

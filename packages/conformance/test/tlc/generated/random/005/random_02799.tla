@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02799 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b4437 \in (((0 + 1) - Len(<<1, 2>>)) .. Head([<<>> EXCEPT ![1] = 1])) : (\A b4438 \in UNION {DOMAIN [x \in Nat |-> x + 1], {b4439 : b4439 \in SUBSET {1}}} : ((0 + <<5, 6>>) < ([a |-> 1]).a))))
+Test == PrintT((CHOOSE b4437 \in (((0 + 1) - Len(<<1, 2>>)) .. Head([<<>> EXCEPT ![1] = 1])) : (\A b4438 \in (UNION {(DOMAIN [x \in Nat |-> x + 1]), {b4439 : b4439 \in (SUBSET {1})}}) : ((0 + <<5, 6>>) < ([a |-> 1]).a))))
 ====
 
 (*--- recorded

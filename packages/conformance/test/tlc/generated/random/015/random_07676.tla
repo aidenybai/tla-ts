@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07676 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF (((7 - 2) = [b11818 \in {1} |-> b11818]) \/ ((<<1, 2>> \o <<1, 2>>) = [[x \in 1..2 |-> x] EXCEPT ![0] = 2147483647])) THEN Head((Append(<<1>>, 2) \o Tail(<<>>))) ELSE (CHOOSE b11819 \in ({2, -1} \ ((1 :> 2))[2147483647]) : (\E b11820 \in DOMAIN [x \in Nat |-> x + 1] : (\A b11821 \in b11820 : TRUE))))
+Test == PrintT(IF (((7 - 2) = [b11818 \in {1} |-> b11818]) \/ ((<<1, 2>> \o <<1, 2>>) = [[x \in 1..2 |-> x] EXCEPT ![0] = 2147483647])) THEN Head((Append(<<1>>, 2) \o Tail(<<>>))) ELSE (CHOOSE b11819 \in ({2, -1} \ ((1 :> 2))[2147483647]) : (\E b11820 \in (DOMAIN [x \in Nat |-> x + 1]) : (\A b11821 \in b11820 : TRUE))))
 ====
 
 (*--- recorded

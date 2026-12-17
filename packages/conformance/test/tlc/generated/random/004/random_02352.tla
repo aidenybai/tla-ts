@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02352 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b3726 \in DOMAIN ((CHOOSE b3727 \in SUBSET {1} : TRUE) :> LET b3728 == -1 IN 0) |-> (Cardinality(({2, 1, 3} \cup <<>>)) * Cardinality(DOMAIN (1 :> 2)))])
+Test == PrintT([b3726 \in (DOMAIN ((CHOOSE b3727 \in (SUBSET {1}) : TRUE) :> LET b3728 == -1 IN 0)) |-> (Cardinality(({2, 1, 3} \cup <<>>)) * Cardinality((DOMAIN (1 :> 2))))])
 ====
 
 (*--- recorded

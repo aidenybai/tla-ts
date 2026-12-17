@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE equals_double_at__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((1 :> 2) @@ (2 :> 3)) = (SUBSET {1, 2}))
+Test == PrintT(((1 :> 2) @@ (2 :> 3)) = ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

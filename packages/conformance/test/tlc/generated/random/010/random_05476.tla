@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05476 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((-LET b8472 == 3 IN 3) * (IF FALSE THEN -1 ELSE 2147483647 - Cardinality(SUBSET {1}))) .. ((Cardinality({2, 1, 3}) :> {b8473 \in {} : TRUE}))[(-Cardinality({x \in 1..3 : x > 1}))]))
+Test == PrintT((((-LET b8472 == 3 IN 3) * (IF FALSE THEN -1 ELSE 2147483647 - Cardinality((SUBSET {1})))) .. ((Cardinality({2, 1, 3}) :> {b8473 \in {} : TRUE}))[(-Cardinality({x \in 1..3 : x > 1}))]))
 ====
 
 (*--- recorded

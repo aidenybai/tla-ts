@@ -12,9 +12,10 @@ const args = process.argv.slice(2);
 const isMissingOnly = args.includes("--missing");
 const shardIndex = args.indexOf("--shard");
 const shard = shardIndex === -1 ? undefined : args.splice(shardIndex, 2)[1];
-const tests = getShard(findTests(args.filter((arg) => arg !== "--missing")), shard).filter(
-  (test) => !isMissingOnly || !test.recordings,
-);
+const tests = getShard(
+  findTests(args.filter((argument) => argument !== "--missing")),
+  shard,
+).filter((test) => !isMissingOnly || !test.recordings);
 const refused: string[] = [];
 let doneCount = 0;
 let recordedCount = 0;
@@ -48,6 +49,6 @@ await runPool(tests, WORKERS, async (test) => {
   if (doneCount % 200 === 0) console.log(`${doneCount}/${tests.length}`);
 });
 
-refused.sort().forEach((line) => console.error(`REFUSED ${line}\n`));
+for (const line of refused.sort()) console.error(`REFUSED ${line}\n`);
 console.log(`Recorded ${recordedCount} of ${tests.length} tests`);
 process.exit(refused.length === 0 ? 0 : 1);

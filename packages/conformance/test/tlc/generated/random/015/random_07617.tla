@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07617 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Tail((((<<>> + 2147483647) + (2147483647 + 7)) :> Cardinality((2..1 \cap SUBSET {1})))))
+Test == PrintT(Tail((((<<>> + 2147483647) + (2147483647 + 7)) :> Cardinality((2..1 \cap (SUBSET {1}))))))
 ====
 
 (*--- recorded

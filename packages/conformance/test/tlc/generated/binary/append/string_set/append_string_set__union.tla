@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_string_set__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(STRING, UNION {{1}, {2}}))
+Test == PrintT(Append(STRING, (UNION {{1}, {2}})))
 ====
 
 (*--- recorded

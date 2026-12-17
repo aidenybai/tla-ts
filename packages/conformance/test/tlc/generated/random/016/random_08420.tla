@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08420 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({IF (~(\A b13033 \in {2, 1, 3} : TRUE)) THEN (CHOOSE b13034 \in {0, 3} : (\E b13035 \in 1..3 : TRUE)) ELSE Cardinality({2, -1}), Cardinality(UNION {(CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE), DOMAIN [x \in 1..2 |-> x]})})
+Test == PrintT({IF (~(\A b13033 \in {2, 1, 3} : TRUE)) THEN (CHOOSE b13034 \in {0, 3} : (\E b13035 \in 1..3 : TRUE)) ELSE Cardinality({2, -1}), Cardinality((UNION {(CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE), (DOMAIN [x \in 1..2 |-> x])}))})
 ====
 
 (*--- recorded

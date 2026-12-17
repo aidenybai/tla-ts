@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05159 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(Append(Tail(({1, 2} = SUBSET {1})), (CASE TRUE -> 0 [] OTHER -> 0 % Head(<<>>))), [[(CHOOSE r \in [a : {}] : TRUE) EXCEPT !.a = (2147483647 % 3)] EXCEPT !.a = Cardinality({0 : b8008 \in SUBSET {1}})], ([((1 :> 2) @@ <<5, 6>>) EXCEPT ![(CHOOSE b8009 \in TRUE : FALSE)] = IF FALSE THEN -1 ELSE <<>>])[Cardinality((2..1 \ {1, 2}))]))
+Test == PrintT(SubSeq(Append(Tail(({1, 2} = (SUBSET {1}))), (CASE TRUE -> 0 [] OTHER -> 0 % Head(<<>>))), [[(CHOOSE r \in [a : {}] : TRUE) EXCEPT !.a = (2147483647 % 3)] EXCEPT !.a = Cardinality({0 : b8008 \in (SUBSET {1})})], ([((1 :> 2) @@ <<5, 6>>) EXCEPT ![(CHOOSE b8009 \in TRUE : FALSE)] = IF FALSE THEN -1 ELSE <<>>])[Cardinality((2..1 \ {1, 2}))]))
 ====
 
 (*--- recorded

@@ -6,7 +6,7 @@ import {
 } from "../../../../errors";
 import { type AstManager, OP_AND, OP_EQ, OP_IMPLIES, OP_NOT, OP_OR, SORT_BOOL } from "../ast";
 import { mkNot } from "../ast-util";
-import { BitBlasterRewriter } from "../bit-blast-tactic";
+import { BitBlasterRewriter, runBitBlast } from "../bit-blast-tactic";
 import { decConverterRefs, Goal, incConverterRefs, mkDependencyLeaf } from "../goal";
 import { L_FALSE, L_TRUE, L_UNDEF } from "../lbool";
 import { ModelEvaluator } from "../model-evaluator";
@@ -14,6 +14,7 @@ import { ProtoModel } from "../proto-model";
 import { PropagateValuesTactic } from "../propagate-values";
 import { RefVector } from "../ref-vector";
 import {
+  DEFAULT_PRINT_ENVIRONMENT,
   DEFAULT_PRINT_OPTIONS,
   formatSort,
   getQuotedName,
@@ -22,19 +23,21 @@ import {
   mkText,
   renderFormat,
 } from "../smt2-printer";
-import type { ThSolverFactory } from "../euf/euf-solver";
-import {
-  applyDefinitions,
-  convertModel,
-  mkIncSatEufPreprocess,
-  mkIncSatPreprocess,
-} from "../tactic";
+import { mkThSolver } from "../euf/th-solvers";
+import { applyDefinitions, convertModel } from "../goal-converters";
+import { getSatParams, type TacticParam, type TacticParams } from "../tactic-params";
+import { card2bv, getCardinalityOptions, type CardinalityOptions } from "../card2bv";
 import type { SatParams } from "./config";
 import { Goal2Sat } from "./goal2sat";
 import { getConsequences } from "./consequences";
 import { getLitValue } from "./model-converter";
 import { isLiteral, Sat2GoalConverter, sat2goal } from "./sat2goal";
 import { Solver } from "./solver";
+import { runMaxBvSharing } from "../max-bv-sharing-tactic";
+import { simplifyGoal } from "../quant-tactics";
+import { getRewriterOptions } from "../rewriter-options";
+import { runAndThen, inPlace } from "../tacticals";
+import { getPresent } from "../../../../get-present";
 
 const BIT_BLAST_PARAMS = {
   isBlastingMul: true,
@@ -43,6 +46,12 @@ const BIT_BLAST_PARAMS = {
   isBlastingFull: false,
 };
 
+const getCardinalityParams = (params: SatParams) =>
+  new Map<string, TacticParam>([
+    ["keep_cardinality_constraints", params.get("cardinality.solver") !== false],
+    ["pb.solver", params.get("pb.solver") ?? "solver"],
+  ]);
+
 interface Scope {
   readonly converters: Goal["converters"];
   readonly fmlsSize: number;
@@ -50,6 +59,52 @@ interface Scope {
   readonly namesSize: number;
   readonly hasUninterpreted: boolean;
 }
+
+const mkIncSatEufPreprocess = (manager: AstManager, propagator: PropagateValuesTactic) =>
+  runAndThen(
+    inPlace((goal) => simplifyGoal(manager, goal, getRewriterOptions(manager, new Map()))),
+    inPlace((goal) => propagator.run(goal)),
+  );
+
+const mkIncSatPreprocess = (
+  manager: AstManager,
+  bitBlaster: BitBlasterRewriter,
+  propagator: PropagateValuesTactic,
+  cardinality: CardinalityOptions,
+) =>
+  [
+    inPlace((goal) => simplifyGoal(manager, goal, getRewriterOptions(manager, new Map()))),
+    inPlace((goal) => propagator.run(goal)),
+    inPlace((goal) => card2bv(manager, goal, getRewriterOptions(manager, new Map()), cardinality)),
+    inPlace((goal) =>
+      simplifyGoal(
+        manager,
+        goal,
+        getRewriterOptions(
+          manager,
+          new Map<string, TacticParam>([
+            ["som", true],
+            ["pull_cheap_ite", true],
+            ["push_ite_bv", false],
+            ["local_ctx", true],
+            ["local_ctx_limit", 10000000],
+            ["flat", true],
+            ["hoist_mul", false],
+            ["elim_and", true],
+            ["blast_distinct", true],
+          ]),
+        ),
+      ),
+    ),
+    runMaxBvSharing(manager),
+    runBitBlast(manager, BIT_BLAST_PARAMS, bitBlaster),
+    inPlace((goal) =>
+      simplifyGoal(manager, goal, getRewriterOptions(manager, new Map([["flat", false]]))),
+    ),
+  ].reduceRight((second, first) => runAndThen(first, second));
+
+export const mkSatThSolver = (manager: AstManager, parameters: ReadonlyMap<string, string>) =>
+  mkThSolver(parameters, (params) => new IncSatSolver(manager, params, parameters, true));
 
 export class IncSatSolver {
   private readonly solver: Solver;
@@ -62,7 +117,6 @@ export class IncSatSolver {
   private dep2asm = new Map<number, number>();
   private asms: number[] = [];
   private bitBlaster: BitBlasterRewriter | undefined;
-  // m_mcs.back(), the model converters of the preprocessed goals.
   private readonly converters: Goal;
   private readonly satConverter: Sat2GoalConverter;
   private isInternalizedConverted = false;
@@ -74,14 +128,13 @@ export class IncSatSolver {
   private scopes: Scope[] = [];
   reasonUnknown = "no reason given";
   wasUnknown = false;
+  private cardinalityParams: TacticParams;
 
-  // A theory factory runs the solver in sat.euf mode, with the euf solver as its extension.
   constructor(
     private readonly manager: AstManager,
     params: SatParams,
     private readonly parameters: ReadonlyMap<string, string>,
     isIncremental = true,
-    mkThSolver: ThSolverFactory | null = null,
   ) {
     this.solver = new Solver(params, manager.limit, isIncremental);
     this.goal2sat = new Goal2Sat(
@@ -89,9 +142,8 @@ export class IncSatSolver {
       this.solver,
       params.get("ite_extra") !== false,
       parameters.get("smt.arith.ignore_int") === "true",
-      mkThSolver,
     );
-    if (mkThSolver !== null) this.goal2sat.ensureEuf();
+    if (params.get("euf") === true) this.ensureEuf();
     this.fmls = new RefVector(manager);
     this.names = new RefVector(manager);
     this.core = new RefVector(manager);
@@ -99,6 +151,19 @@ export class IncSatSolver {
     this.satConverter = new Sat2GoalConverter(manager);
     this.internalized = new RefVector(manager);
     this.propagator = new PropagateValuesTactic(manager);
+    this.cardinalityParams = getCardinalityParams(params);
+  }
+
+  updateParams(params: SatParams) {
+    this.cardinalityParams = getCardinalityParams(params);
+    this.solver.updateParams(params);
+    if (params.get("euf") === true && this.goal2sat.euf === null) this.ensureEuf();
+  }
+
+  private ensureEuf() {
+    const factory = mkSatThSolver(this.manager, this.parameters);
+    if (!this.goal2sat.isInitialized) this.goal2sat.initEuf(factory);
+    this.goal2sat.ensureEuf(factory);
   }
 
   private isClause(expr: number): boolean {
@@ -163,7 +228,7 @@ export class IncSatSolver {
     this.goal2sat.pop(count);
     this.solver.userPop(count);
     for (let index = 0; index < count; index++) {
-      const scope = this.scopes.pop() as Scope;
+      const scope = getPresent(this.scopes.pop());
       this.converters.releaseConverters();
       this.converters.converters = scope.converters;
       this.fmlsHead = scope.fmlsHead;
@@ -188,8 +253,8 @@ export class IncSatSolver {
       const declaration = mkSeq1(
         [
           mkText(getQuotedName(manager.funcDecls[fun.decl].name)),
-          mkSeq5(fun.domain.map((sort) => formatSort(manager, sort))),
-          formatSort(manager, fun.range),
+          mkSeq5(fun.domain.map((sort) => formatSort(manager, DEFAULT_PRINT_ENVIRONMENT, sort))),
+          formatSort(manager, DEFAULT_PRINT_ENVIRONMENT, fun.range),
         ],
         "declare-fun",
       );
@@ -216,10 +281,16 @@ export class IncSatSolver {
     const subgoals = (() => {
       if (this.isCnf) return [goal];
       try {
+        const satParams = getSatParams(this.parameters);
         const goals = (
-          this.goal2sat.euf === null
-            ? mkIncSatPreprocess(this.manager, bitBlaster, this.propagator)
-            : mkIncSatEufPreprocess(this.manager, this.propagator)
+          satParams.get("euf") === true
+            ? mkIncSatEufPreprocess(this.manager, this.propagator)
+            : mkIncSatPreprocess(
+                this.manager,
+                bitBlaster,
+                this.propagator,
+                getCardinalityOptions(this.cardinalityParams, satParams),
+              )
         )(goal);
         this.isCnf = true;
         return goals;
@@ -227,7 +298,6 @@ export class IncSatSolver {
         this.propagator.cleanup();
         this.releaseBitBlaster();
         if (!(error instanceof SmtTacticError || error instanceof SmtCanceledError)) throw error;
-        // The tactics of the preprocessing report a limit that stops their rewriters as a tactic_exception.
         this.reasonUnknown =
           error instanceof SmtCanceledError ? this.manager.limit.getCancelMessage() : error.message;
         return undefined;
@@ -309,13 +379,16 @@ export class IncSatSolver {
     if (internalizedAssumptions !== L_TRUE) return internalizedAssumptions;
     this.reasonUnknown = "no reason given";
     this.isInternalizedConverted = false;
+    let isReasonSet = false;
     const result = (() => {
       try {
         return this.solver.check(this.asms);
       } catch (error) {
-        if (!(error instanceof SmtCanceledError)) throw error;
-        // check_sat_core counts a step to see whether the limit stopped the search.
-        manager.limit.inc();
+        if (!(error instanceof SmtCanceledError || error instanceof SmtDefaultError)) throw error;
+        if (manager.limit.inc()) {
+          isReasonSet = true;
+          this.reasonUnknown = `(sat.giveup ${error.message})`;
+        }
         return L_UNDEF;
       }
     })();
@@ -326,7 +399,7 @@ export class IncSatSolver {
     // Deviation from Z3: it checks the assumptions only under check-sat-assuming, so recfun's research answers sat on a model that falsifies a named assertion.
     if (result === L_TRUE && this.asms.length > 0) this.checkAssumptions();
     if (result === L_FALSE && this.asms.length > 0) this.extractCore(asm2fml);
-    if (result === L_UNDEF) this.reasonUnknown = this.solver.reasonUnknown;
+    if (result === L_UNDEF && !isReasonSet) this.reasonUnknown = this.solver.reasonUnknown;
     if (result !== L_FALSE) this.core.reset();
     return result;
   }
@@ -337,7 +410,6 @@ export class IncSatSolver {
       if (getLitValue(lit, model) !== L_TRUE) throw new SmtDefaultError("bad state");
   }
 
-  // internalize_var: the variables of a constant's bits, undefined for a bit the solver lacks.
   private internalizeVar(expr: number) {
     const manager = this.manager;
     if (!manager.isUninterpretedConst(expr)) return [undefined];
@@ -381,11 +453,11 @@ export class IncSatSolver {
     const asm2dep = new Map<number, number>();
     for (const [dep, lit] of this.dep2asm) asm2dep.set(lit, dep);
     for (const expr of vars) {
-      const boolVars = this.internalizeVar(expr);
-      const fixed = boolVars
+      const innerBoolVars = this.internalizeVar(expr);
+      const fixed = innerBoolVars
         .map((boolVar) => (boolVar === undefined ? undefined : boolVar2conseq.get(boolVar)))
         .filter((consequence) => consequence !== undefined);
-      if (fixed.length < boolVars.length) continue;
+      if (fixed.length < innerBoolVars.length) continue;
       const value: number[] = [];
       const premises = new Set<number>();
       for (const consequence of fixed) {
@@ -393,7 +465,7 @@ export class IncSatSolver {
         for (const lit of consequence.slice(1)) premises.add(lit);
       }
       // Z3 pops the premises, the last inserted first.
-      const conjuncts = [...premises].reverse().map((lit) => asm2dep.get(lit) as number);
+      const conjuncts = [...premises].reverse().map((lit) => getPresent(asm2dep.get(lit)));
       consequences.push(
         manager.mkApp(
           OP_IMPLIES,
@@ -409,7 +481,7 @@ export class IncSatSolver {
     const asm2dep = new Map<number, number>();
     for (const [dep, lit] of this.dep2asm) asm2dep.set(lit, dep);
     const core = this.solver.core.map((lit) => {
-      const dep = asm2dep.get(lit) as number;
+      const dep = getPresent(asm2dep.get(lit));
       return asm2fml.get(dep) ?? dep;
     });
     this.core.reset();
@@ -479,11 +551,9 @@ export class IncSatSolver {
     }
     return this.solver
       .findMutexes(lits)
-      .map((mutex) => mutex.map((lit) => lit2expr.get(lit) as number));
+      .map((mutex) => mutex.map((lit) => getPresent(lit2expr.get(lit))));
   }
 
-  // convert_internalized: the formulas the SAT solver holds, or the asserted ones while they are
-  // not internalized.
   getAssertions() {
     this.solver.popToBaseLevel();
     if (this.fmlsHead !== this.fmls.size && this.fmlsHead > 0) this.internalizeFormulas();
@@ -498,8 +568,6 @@ export class IncSatSolver {
     return this.internalized.items;
   }
 
-  // get_model_converter: the converters of the preprocessed goals and sat2goal's, once the
-  // asserted formulas are internalized.
   getConverters(): Goal["converters"] {
     this.getAssertions();
     if (!this.isInternalizedConverted) return [];

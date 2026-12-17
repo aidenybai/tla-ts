@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05493 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((2 + 0) \div (CHOOSE b8493 \in 2..1 : FALSE)) \div Len(Tail(<<1>>))) % CASE (([a |-> 1]).a < Len(<<1, 2>>)) -> ([[a |-> 1] EXCEPT !.a = 2147483647])[LET b8494 == 7 IN b8494] [] OTHER -> (CHOOSE b8495 \in UNION {1, {x \in 1..3 : x > 1}} : ([a |-> 1] = 3))))
+Test == PrintT(((((2 + 0) \div (CHOOSE b8493 \in 2..1 : FALSE)) \div Len(Tail(<<1>>))) % CASE (([a |-> 1]).a < Len(<<1, 2>>)) -> ([[a |-> 1] EXCEPT !.a = 2147483647])[LET b8494 == 7 IN b8494] [] OTHER -> (CHOOSE b8495 \in (UNION {1, {x \in 1..3 : x > 1}}) : ([a |-> 1] = 3))))
 ====
 
 (*--- recorded

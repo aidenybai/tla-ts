@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04776 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SortSeq((((0 .. 3) \cap DOMAIN [x \in Nat |-> x + 1]) \cap DOMAIN (CHOOSE f \in [{0} \cup {1} -> {2, 1, 3}] : TRUE)), LAMBDA p, q : p < q))
+Test == PrintT(SortSeq((((0 .. 3) \cap (DOMAIN [x \in Nat |-> x + 1])) \cap (DOMAIN (CHOOSE f \in [{0} \cup {1} -> {2, 1, 3}] : TRUE))), LAMBDA p, q : p < q))
 ====
 
 (*--- recorded

@@ -2,7 +2,9 @@ import {
   getErrorExitCode,
   STACK_OVERFLOW_MESSAGE,
   TlaEvaluationError,
+  TlaHeadedError,
   TlaModuleError,
+  TlaOutOfMemoryError,
   TlaSetBoundError,
   TlaStackOverflowError,
   TlaUncodedError,
@@ -17,6 +19,8 @@ import type { TlcVersion } from "./version";
 
 export const MESSAGE_CODE = {
   general: 1000,
+  outOfMemory: 1001,
+  outOfMemoryTooManyInit: 1002,
   stackOverflow: 1005,
   commandLineError: 1102,
   initialState: 2102,
@@ -45,6 +49,7 @@ export const MESSAGE_CODE = {
   subscriptMissingVariable: 2140,
   constantLevelInvariant: 2149,
   javaOverrideLoaded: 2168,
+  parsingFailedWithDetail: 2171,
   starting: 2185,
   modelChecking: 2187,
   simulating: 2188,
@@ -168,11 +173,17 @@ export const createMessagePrinter = (options: MessagePrinterOptions): MessagePri
   };
 };
 
+export const OUT_OF_MEMORY_MESSAGE =
+  "Java ran out of memory.  Running Java with a larger memory allocation\npool (heap) may fix this.  But it won't help if some state has an enormous\nnumber of successor states, or if TLC must compute the value of a huge set.";
+
+export const TOO_MANY_INIT_MESSAGE = "Out Of Memory. There are probably too many initial states.";
+
 export const MISSING_INIT_174 =
   "The configuration file did not specify the initial state predicate.\nCan also be caused by trying to run TLC on a specification from\na module imported with a parameterized INSTANCE statement.";
 
 const CODED_MESSAGES: [code: number, template: string, isEvalException: boolean][] = [
   [1005, STACK_OVERFLOW_MESSAGE, false],
+  [1001, OUT_OF_MEMORY_MESSAGE, false],
   [
     1000,
     "In evaluating TLCExt!Trace, the state is not completely specified yet (variable%1% %2% undefined).",
@@ -206,6 +217,7 @@ const CODED_MESSAGES: [code: number, template: string, isEvalException: boolean]
   [2156, "tla-ts can't recover a model check from the checkpoint in %1%.", false],
   [2165, "Choose can only deal with numbers up to %1%", false],
   [2169, "The %1% argument of %2% should be a %3%, but instead it is:\n%4%", true],
+  // Deviation from TLC: MP's template for 2170 ends in %1 rather than %1%, so TLC prints "%1" where it means the location of the pattern.
   [2170, "Argument mismatch in operator application.%1%", false],
   [2171, "Parsing or semantic analysis failed.%1%", false],
   [2172, TOO_MANY_STATES_MESSAGE, false],
@@ -333,7 +345,6 @@ const CODED_MESSAGES: [code: number, template: string, isEvalException: boolean]
     false,
   ],
   [5007, "TLC found an error in the configuration file:\n%1%", false],
-  // The general message is a prefix of the others above.
   [5002, "TLC found an error in the configuration file at line %1%\n", false],
   [2250, "A state predicate was evaluated to a non-boolean value.", false],
   [2252, "Encountered an action predicate that's not a boolean.", false],
@@ -420,29 +431,12 @@ export const formatTlcDuration = (milliseconds: number) => {
 export const formatTlcDate = (date: Date) =>
   `${date.getFullYear()}-${zeroPad(date.getMonth() + 1)}-${zeroPad(date.getDate())} ${zeroPad(date.getHours())}:${zeroPad(date.getMinutes())}:${zeroPad(date.getSeconds())}`;
 
-interface HeadedError {
-  code: number;
-  headline: string;
-  inner: TlaEvaluationError;
-}
-
-const headedErrors = new WeakMap<Error, HeadedError>();
-
 export const withHeadline = (error: unknown, code: number, headline: string) => {
   if (!(error instanceof TlaEvaluationError)) return error;
-  const headed = setExitCode(
-    new TlaEvaluationError(`${headline}\n${error.message}`, error),
-    getErrorExitCode(error),
-  );
-  headedErrors.set(headed, { code, headline, inner: error });
-  return headed;
+  return setExitCode(new TlaHeadedError(code, headline, error), getErrorExitCode(error));
 };
 
-export const isHeadedError = (error: Error) => headedErrors.has(error);
-
-// The exception TLC names for an error it didn't expect: its ValueVec throws a
-// WrongInvocationException where a set grows past the bound.
-export const getUnexpectedPrefix = (error: TlaEvaluationError) =>
+const getUnexpectedPrefix = (error: TlaEvaluationError) =>
   error instanceof TlaSetBoundError ? WRONG_INVOCATION_EXCEPTION : UNEXPECTED_EXCEPTION;
 
 const UNEXPECTED_HEADLINE = UNEXPECTED_EXCEPTION.slice(0, UNEXPECTED_EXCEPTION.indexOf("\n"));
@@ -482,13 +476,14 @@ const UNEXPECTED_EXCEPTION_PREFIXES = [
   UNEXPECTED_EVAL_EXCEPTION,
 ];
 
-const formatErrorMessage = (error: TlaEvaluationError, isTool: boolean): string => {
-  const headed = headedErrors.get(error);
-  if (headed) return `${headed.headline}\n${formatErrorMessage(headed.inner, isTool)}`;
+export const formatErrorMessage = (error: TlaEvaluationError): string => {
+  if (error instanceof TlaHeadedError) {
+    return `${error.headline}\n${formatErrorMessage(error.inner)}`;
+  }
   const message = error.message;
   if (error instanceof TlaUncodedError) return message;
   const prefix = UNEXPECTED_EXCEPTION_PREFIXES.find((start) => message.startsWith(start)) ?? "";
-  return `${prefix}${formatNestedMessage(message.slice(prefix.length), isTool)}`;
+  return `${prefix}${formatNestedMessage(message.slice(prefix.length), true)}`;
 };
 
 export interface FailureMessage {
@@ -501,13 +496,12 @@ export const getFailureMessage = (
   error: TlaEvaluationError,
   isNextState: boolean,
 ): FailureMessage => {
-  const headed = headedErrors.get(error);
   const message = error.message;
-  if (headed) {
+  if (error instanceof TlaHeadedError) {
     return {
-      code: headed.code,
+      code: error.messageCode,
       message,
-      toolMessage: formatErrorMessage(error, true),
+      toolMessage: formatErrorMessage(error),
     };
   }
   if (error instanceof TlaStackOverflowError) {
@@ -515,6 +509,13 @@ export const getFailureMessage = (
       code: isNextState ? MESSAGE_CODE.stackOverflow : MESSAGE_CODE.general,
       message,
       toolMessage: message,
+    };
+  }
+  if (isNextState && error.cause instanceof TlaOutOfMemoryError) {
+    return {
+      code: MESSAGE_CODE.outOfMemory,
+      message: OUT_OF_MEMORY_MESSAGE,
+      toolMessage: OUT_OF_MEMORY_MESSAGE,
     };
   }
   if (isNextState && isEvalException(error)) {
@@ -530,6 +531,6 @@ export const getFailureMessage = (
   return {
     code: MESSAGE_CODE.general,
     message: `${prefix}${message}`,
-    toolMessage: `${prefix}${formatErrorMessage(error, true)}`,
+    toolMessage: `${prefix}${formatErrorMessage(error)}`,
   };
 };

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01190 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality((({1, Nat} \cap UNION {1..3, {2, 1, 3}}) \ {b1906 \in (1 .. 2147483647) : (TRUE => TRUE)})))
+Test == PrintT(Cardinality((({1, Nat} \cap (UNION {1..3, {2, 1, 3}})) \ {b1906 \in (1 .. 2147483647) : (TRUE => TRUE)})))
 ====
 
 (*--- recorded

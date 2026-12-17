@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08212 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> CASE (~(~FALSE)) -> ((CHOOSE b12710 \in 2..1 : TRUE) \div (-1 \div -1)) [] OTHER -> Head(Append(<<1>>, -1)), b |-> (((7 \div 2) = LET b12711 == -1 IN 7) \/ (DOMAIN <<5, 6>> <=> (\E b12712 \in 2..1 : TRUE)))])
+Test == PrintT([a |-> CASE (~(~FALSE)) -> ((CHOOSE b12710 \in 2..1 : TRUE) \div (-1 \div -1)) [] OTHER -> Head(Append(<<1>>, -1)), b |-> (((7 \div 2) = LET b12711 == -1 IN 7) \/ ((DOMAIN <<5, 6>>) <=> (\E b12712 \in 2..1 : TRUE)))])
 ====
 
 (*--- recorded

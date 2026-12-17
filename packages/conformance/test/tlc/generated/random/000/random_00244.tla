@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00244 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((IF (~TRUE) THEN IF TRUE THEN 7 ELSE 0 ELSE ([a |-> 1, b |-> TRUE]).a - (CHOOSE f \in [{0} \cup {1} -> {1, 2} \cap {2}] : TRUE)) % ([b401 \in UNION {SUBSET {1}, {}} |-> Len(<<1>>)])[((<<>> \o <<1>>) - (-1))]))
+Test == PrintT(((IF (~TRUE) THEN IF TRUE THEN 7 ELSE 0 ELSE ([a |-> 1, b |-> TRUE]).a - (CHOOSE f \in [{0} \cup {1} -> {1, 2} \cap {2}] : TRUE)) % ([b401 \in (UNION {(SUBSET {1}), {}}) |-> Len(<<1>>)])[((<<>> \o <<1>>) - (-1))]))
 ====
 
 (*--- recorded

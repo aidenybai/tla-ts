@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE record_set_union__set_diff ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([f : (UNION {{1}, {2}}), g : ({1, 2} \ {2})])
+Test == PrintT([f : ((UNION {{1}, {2}})), g : ({1, 2} \ {2})])
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {[f |-> 1, g |-> 1], [f |-> 2, g |-> 1]}"
+  transcript: '| {[f |-> 1, g |-> 1], [f |-> 2, g |-> 1]}'
 ---*)

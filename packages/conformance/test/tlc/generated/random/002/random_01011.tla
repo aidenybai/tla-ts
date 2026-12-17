@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01011 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[(Len(<<1>>) :> (2147483647 + 3)) EXCEPT !.a = Cardinality(DOMAIN (1 :> 2))] EXCEPT !.a = Len(((<<1, 2>> \o <<>>) \o SubSeq(<<3, 1, 2>>, 2, 0)))])
+Test == PrintT([[(Len(<<1>>) :> (2147483647 + 3)) EXCEPT !.a = Cardinality((DOMAIN (1 :> 2)))] EXCEPT !.a = Len(((<<1, 2>> \o <<>>) \o SubSeq(<<3, 1, 2>>, 2, 0)))])
 ====
 
 (*--- recorded

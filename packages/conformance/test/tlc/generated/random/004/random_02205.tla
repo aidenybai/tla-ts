@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02205 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b3466 \in ((DOMAIN <<5, 6>> \ (<<>> .. 0)) \cup DOMAIN (3 :> 2)) |-> (-((CHOOSE f \in [{1, 2} -> {0} \cup {1}] : TRUE))[(b3466 % 0)])])
+Test == PrintT([b3466 \in (((DOMAIN <<5, 6>>) \ (<<>> .. 0)) \cup (DOMAIN (3 :> 2))) |-> (-((CHOOSE f \in [{1, 2} -> {0} \cup {1}] : TRUE))[(b3466 % 0)])])
 ====
 
 (*--- recorded

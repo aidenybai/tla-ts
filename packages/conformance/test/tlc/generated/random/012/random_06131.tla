@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06131 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b9429 \in ((CASE FALSE -> -1 [] OTHER -> 0 .. ([a |-> 1]).a) \cap {b9430 \in UNION {{1, 2}, {1, 2}} : (~FALSE)}) |-> Len(SelectSeq(SortSeq([a |-> 1], LAMBDA p, q : p < q), LAMBDA e : e > 0))])
+Test == PrintT([b9429 \in ((CASE FALSE -> -1 [] OTHER -> 0 .. ([a |-> 1]).a) \cap {b9430 \in (UNION {{1, 2}, {1, 2}}) : (~FALSE)}) |-> Len(SelectSeq(SortSeq([a |-> 1], LAMBDA p, q : p < q), LAMBDA e : e > 0))])
 ====
 
 (*--- recorded

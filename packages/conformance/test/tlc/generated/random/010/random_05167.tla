@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05167 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b8015 \in (({0 : b8016 \in {1}} \cup UNION {{2, 1, 3}, FALSE}) \cap (DOMAIN <<5, 6>> \cup UNION {2..1, {1, 2}})) |-> Len(SortSeq(Tail(<<3, 1, 2>>), LAMBDA p, q : p < q))])
+Test == PrintT([b8015 \in (({0 : b8016 \in {1}} \cup (UNION {{2, 1, 3}, FALSE})) \cap ((DOMAIN <<5, 6>>) \cup (UNION {2..1, {1, 2}}))) |-> Len(SortSeq(Tail(<<3, 1, 2>>), LAMBDA p, q : p < q))])
 ====
 
 (*--- recorded

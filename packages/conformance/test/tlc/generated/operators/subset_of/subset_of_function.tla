@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subset_of_function ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SUBSET [x \in {1, 2} |-> x * 2])
+Test == PrintT(SUBSET ([x \in {1, 2} |-> x * 2]))
 ====
 
 (*--- recorded

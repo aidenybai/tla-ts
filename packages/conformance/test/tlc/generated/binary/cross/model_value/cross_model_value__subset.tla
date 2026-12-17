@@ -14,7 +14,7 @@ config: |
 ---- MODULE cross_model_value__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
 CONSTANT mv
-Test == PrintT((mv) \X (SUBSET {1, 2}))
+Test == PrintT((mv) \X ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

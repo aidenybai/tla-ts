@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00840 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((\A b1367 \in {b1368 \in DOMAIN <<5, 6>> : (2..1 \subseteq {1})} : (([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]) \subseteq ({2, 1, 3} \cap SUBSET {1}))) <=> (((1 .. 0) \ DOMAIN [x \in Nat |-> x + 1]) = ({b1369 \in Nat : TRUE} \ (2..1 \cup SUBSET {1})))))
+Test == PrintT(((\A b1367 \in {b1368 \in (DOMAIN <<5, 6>>) : (2..1 \subseteq {1})} : (([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]) \subseteq ({2, 1, 3} \cap (SUBSET {1})))) <=> (((1 .. 0) \ (DOMAIN [x \in Nat |-> x + 1])) = ({b1369 \in Nat : TRUE} \ (2..1 \cup (SUBSET {1}))))))
 ====
 
 (*--- recorded

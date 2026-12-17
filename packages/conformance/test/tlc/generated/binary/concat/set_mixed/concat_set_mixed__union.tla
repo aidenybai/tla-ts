@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE concat_set_mixed__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({1, "a"}) \o (UNION {{1}, {2}}))
+Test == PrintT(({1, "a"}) \o ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

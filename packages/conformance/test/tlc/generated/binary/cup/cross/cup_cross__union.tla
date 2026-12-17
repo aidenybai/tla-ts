@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cup_cross__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({1, 2} \X {3}) \cup (UNION {{1}, {2}}))
+Test == PrintT(({1, 2} \X {3}) \cup ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

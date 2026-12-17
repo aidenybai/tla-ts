@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE negate_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(-(SUBSET {1, 2}))
+Test == PrintT(-((SUBSET {1, 2})))
 ====
 
 (*--- recorded

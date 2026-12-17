@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08909 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Len(Tail((CHOOSE r \in [a : {0} \cup {1}] : TRUE))) * Cardinality((UNION {{1}, {}} \ {-1, 0}))))
+Test == PrintT((Len(Tail((CHOOSE r \in [a : {0} \cup {1}] : TRUE))) * Cardinality(((UNION {{1}, {}}) \ {-1, 0}))))
 ====
 
 (*--- recorded

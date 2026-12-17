@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00957 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({((CHOOSE b1543 \in {b1544 \in {x \in 1..3 : x > 1} : TRUE} : (FALSE /\ TRUE)) * Head(SortSeq(<<1>>, LAMBDA p, q : p < q))) : b1542 \in {((--1) % (CHOOSE b1546 \in SUBSET {1} : FALSE)) : b1545 \in {b1547 \in UNION {FALSE, {x \in 1..3 : x > 1}} : (TRUE <=> TRUE)}}})
+Test == PrintT({((CHOOSE b1543 \in {b1544 \in {x \in 1..3 : x > 1} : TRUE} : (FALSE /\ TRUE)) * Head(SortSeq(<<1>>, LAMBDA p, q : p < q))) : b1542 \in {((--1) % (CHOOSE b1546 \in (SUBSET {1}) : FALSE)) : b1545 \in {b1547 \in (UNION {FALSE, {x \in 1..3 : x > 1}}) : (TRUE <=> TRUE)}}})
 ====
 
 (*--- recorded

@@ -14,7 +14,7 @@ config: |
 ---- MODULE cap_model_value__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
 CONSTANT mv
-Test == PrintT((mv) \cap (SUBSET {1, 2}))
+Test == PrintT((mv) \cap ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

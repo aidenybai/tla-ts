@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08852 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b13713 \in {((7 + [a |-> 1]) + ([x \in Nat |-> x + 1])[-1]) : b13714 \in UNION {DOMAIN [x \in Nat |-> x + 1], DOMAIN <<5, 6>>}} |-> ((CHOOSE b13715 \in ({1, 2} \ Nat) : (Nat \subseteq 1..3)) + (-Len(<<1>>)))])
+Test == PrintT([b13713 \in {((7 + [a |-> 1]) + ([x \in Nat |-> x + 1])[-1]) : b13714 \in (UNION {(DOMAIN [x \in Nat |-> x + 1]), (DOMAIN <<5, 6>>)})} |-> ((CHOOSE b13715 \in ({1, 2} \ Nat) : (Nat \subseteq 1..3)) + (-Len(<<1>>)))])
 ====
 
 (*--- recorded

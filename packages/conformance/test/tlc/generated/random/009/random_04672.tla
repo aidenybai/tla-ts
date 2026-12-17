@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04672 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SortSeq(SubSeq(Tail(<<0, 7>>), (DOMAIN <<1, 2>> = ([x \in Nat |-> x + 1] @@ <<5, 6>>)), (CHOOSE b7307 \in ({1} \ 1..3) : (TRUE \/ FALSE))), LAMBDA p, q : p < q))
+Test == PrintT(SortSeq(SubSeq(Tail(<<0, 7>>), ((DOMAIN <<1, 2>>) = ([x \in Nat |-> x + 1] @@ <<5, 6>>)), (CHOOSE b7307 \in ({1} \ 1..3) : (TRUE \/ FALSE))), LAMBDA p, q : p < q))
 ====
 
 (*--- recorded

@@ -14,7 +14,7 @@ config: |
 ---- MODULE subset_of_model_value ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
 CONSTANT mv
-Test == PrintT(SUBSET mv)
+Test == PrintT(SUBSET (mv))
 ====
 
 (*--- recorded

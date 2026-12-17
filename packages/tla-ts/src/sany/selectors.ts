@@ -104,6 +104,7 @@ export const getSelectorItems = (expression: Expression): SelectorItem[] | undef
               args: selector.args.length > 0 ? selector.args : undefined,
             };
           case "Operand":
+            // Deviation from SANY: Generator#selectorToNode reads the number with Integer.parseInt, so a selector past 2147483647 throws NumberFormatException; tla-ts reports a nonexistent operand.
             return { op: selector.operand, name: String(selector.operand), args: undefined };
           case "Bound":
             return { op: "Null", name: "!(...)", args: selector.args };
@@ -233,7 +234,7 @@ export const createSelectorResolver =
                 walk.name = newName;
                 walk.nameLocation = extendLocation(walk.nameLocation, getItemLocation());
               }
-              getArgs(current).forEach((arg) => collectedArgs.push(arg));
+              for (const argument of getArgs(current)) collectedArgs.push(argument);
               walk.index++;
             }
           }
@@ -267,14 +268,15 @@ export const createSelectorResolver =
           }
           const nodeArity = getSymbolArity(symbol);
           if (expectedArity === 0) {
-            getArgs(items[walk.index]).forEach((arg) => collectedArgs.push(arg));
+            for (const argument of getArgs(items[walk.index])) collectedArgs.push(argument);
             if (walk.definitionArityFound + collectedArgs.length !== nodeArity) {
               return generator.addError(
                 items[walk.index].argsLocation ?? location,
                 `The operator ${walk.name} requires ${nodeArity - walk.definitionArityFound} arguments.`,
               );
             }
-            collectedArgs.forEach((argument, argumentIndex) =>
+            for (let argumentIndex = 0; argumentIndex < collectedArgs.length; argumentIndex++) {
+              const argument = collectedArgs[argumentIndex];
               walk.definitionArgs.push(
                 generator.generateArgument(
                   symbol,
@@ -282,8 +284,8 @@ export const createSelectorResolver =
                   argument,
                   getItemLocation(),
                 ),
-              ),
-            );
+              );
+            }
           }
           walk.definitionArityFound = nodeArity;
           if (symbol.kind === "OpDef" && symbol.defKind === "ModuleInstance") {
@@ -316,7 +318,7 @@ export const createSelectorResolver =
               walk.nameLocation = undefined;
               walk.mode =
                 items[walk.index + 1].op === "Name" ? "FollowingLabels" : "FindingSubExpr";
-              walk.definitionArgs.forEach((arg) => allArgs.push(arg));
+              for (const argument of walk.definitionArgs) allArgs.push(argument);
               walk.definitionArityFound = 0;
               walk.definitionArgs = [];
               // Deviation from SANY: Generator#selectorToNode throws NullPointerException on an instance's substitutions around a definition whose body failed; tla-ts fails the selection as SANY does without the instance.
@@ -357,9 +359,8 @@ export const createSelectorResolver =
                 `Label \`${item.name}' used with wrong number of arguments.`,
               );
             }
-            getArgs(item)
-              .map(generator.generateExpression)
-              .forEach((arg) => allArgs.push(arg));
+            for (const argument of getArgs(item).map(generator.generateExpression))
+              allArgs.push(argument);
           }
           params.push(...label.params);
           if (walk.index < items.length - 1 && items[walk.index + 1].op !== "Name")
@@ -473,9 +474,8 @@ export const createSelectorResolver =
                       `Selector with ${getArgs(item).length} argument(s) used for quantifier with ${symbols.length} bound identifier(s).`,
                     );
                   }
-                  getArgs(item)
-                    .map(generator.generateExpression)
-                    .forEach((arg) => allArgs.push(arg));
+                  for (const argument of getArgs(item).map(generator.generateExpression))
+                    allArgs.push(argument);
                 }
                 walk.node = operands[0];
               } else {
@@ -540,9 +540,8 @@ export const createSelectorResolver =
                   `Selector with ${getArgs(item).length} arguments used for LAMBDA expression taking ${lambda.arity} arguments.`,
                 );
               }
-              getArgs(item)
-                .map(generator.generateExpression)
-                .forEach((arg) => allArgs.push(arg));
+              for (const argument of getArgs(item).map(generator.generateExpression))
+                allArgs.push(argument);
             }
             params.push(...(lambda.params ?? []));
             walk.node = lambda.body;
@@ -647,7 +646,7 @@ export const createSelectorResolver =
           "Internal Error: Found unexpected node kind after FindingOpName",
         );
       }
-      walk.definitionArgs.forEach((arg) => allArgs.push(arg));
+      for (const argument of walk.definitionArgs) allArgs.push(argument);
       const operands = (current.params ?? []).map((param) => {
         const copy = generator.createFormalParam(param.name, param.arity, param.location);
         params.push(copy);
@@ -662,12 +661,16 @@ export const createSelectorResolver =
         return generator.addError(location, "Selected operator argument when expression expected.");
       if (params.length + substInPrefix.length > 0) {
         const operator = current.op;
-        params.push(
-          ...Array.from({ length: getSymbolArity(operator) }, (_element, paramIndex) =>
-            generator.createFormalParam(`NewParam${paramIndex}`, 0, undefined),
-          ),
+        const newParams = Array.from({ length: getSymbolArity(operator) }, (_element, paramIndex) =>
+          generator.createFormalParam(`NewParam${paramIndex}`, 0, undefined),
         );
-        current = generator.createOpAppl(operator, walk.definitionArgs, location);
+        params.push(...newParams);
+        // Deviation from SANY: Generator#selectorToNode applies the operator to opDefArgArray, empty here, instead of its new parameters, so it rejects every operator argument selected behind an instance or a definition's parameters.
+        current = generator.createOpAppl(
+          operator,
+          newParams.map((param) => generator.createOpAppl(param, [], location)),
+          location,
+        );
       }
     }
     if (!isFact) {

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05750 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality(({b8850 \in UNION {{2, 1, 3}, {x \in 1..3 : x > 1}} : (0 = b8850)} \cap ((<<1, 2>> + 0) .. (CHOOSE b8851 \in {1, 2} : FALSE)))))
+Test == PrintT(Cardinality(({b8850 \in (UNION {{2, 1, 3}, {x \in 1..3 : x > 1}}) : (0 = b8850)} \cap ((<<1, 2>> + 0) .. (CHOOSE b8851 \in {1, 2} : FALSE)))))
 ====
 
 (*--- recorded

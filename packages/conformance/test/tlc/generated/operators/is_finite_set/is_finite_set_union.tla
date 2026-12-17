@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE is_finite_set_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IsFiniteSet(UNION {{1}, {2}}))
+Test == PrintT(IsFiniteSet((UNION {{1}, {2}})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| TRUE"
+  transcript: '| TRUE'
 ---*)

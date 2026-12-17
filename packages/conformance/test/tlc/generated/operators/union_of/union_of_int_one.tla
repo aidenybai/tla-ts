@@ -22,7 +22,7 @@ correct:
 ---*)
 ---- MODULE union_of_int_one ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION 1)
+Test == PrintT(UNION (1))
 ====
 
 (*--- recorded

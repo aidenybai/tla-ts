@@ -51,6 +51,7 @@ import { mkSeqApp } from "./seq-decl-plugin";
 import type { SeqFactory } from "./seq-factory";
 import { type DependentValue, FC_CONTINUE, FC_DONE, FC_GIVEUP } from "./theory";
 import { TheorySeqRegex } from "./theory-seq-regex";
+import { getPresent } from "../../../get-present";
 
 const MAX_UNFOLDING = 0x3fffffff;
 const MAX_PAD = 1 << 16;
@@ -158,7 +159,7 @@ export class TheorySeq extends TheorySeqRegex {
 
   internalizeEqEh(eq: number) {
     const context = this.context;
-    for (const arg of this.manager.getArgs(eq)) this.mkVar(context.getEnode(arg)!);
+    for (const arg of this.manager.getArgs(eq)) this.mkVar(getPresent(context.getEnode(arg)));
   }
 
   applySortCnstr(node: Enode) {
@@ -288,7 +289,11 @@ export class TheorySeq extends TheorySeqRegex {
       const outer = orient(this.lts.items[index]);
       for (let other = index + 1; other < size; other++) {
         const inner = orient(this.lts.items[other]);
-        if (context.getEnode(outer.second)!.root !== context.getEnode(inner.first)!.root) continue;
+        if (
+          getPresent(context.getEnode(outer.second)).root !==
+          getPresent(context.getEnode(inner.first)).root
+        )
+          continue;
         const eq =
           outer.second === inner.first
             ? TRUE_LITERAL
@@ -349,7 +354,7 @@ export class TheorySeq extends TheorySeqRegex {
     const context = this.context;
     if (context.isInconsistent()) return true;
     if (!this.isOp(expr, OP_STRING_ITOS) || !context.isEInternalized(expr)) return false;
-    if (this.isString(context.getEnode(expr)!.root.owner)) return false;
+    if (this.isString(getPresent(context.getEnode(expr)).root.owner)) return false;
     const number = manager.getArg(expr, 0);
     const value = this.getNumValue(number);
     if (value === undefined || value.isNegative()) return false;
@@ -506,7 +511,7 @@ export class TheorySeq extends TheorySeqRegex {
     };
     const own = isTrue && manager.getOp(expr) === OP_STRING_LT ? getBound(expr) : undefined;
     if (own === undefined || !context.isEInternalized(own.variable)) return;
-    const root = context.getEnode(own.variable)!.root;
+    const root = getPresent(context.getEnode(own.variable)).root;
     for (const predicate of this.lts.items) {
       if (predicate === expr || manager.getOp(predicate) !== OP_STRING_LT) continue;
       const predicateLiteral = context.getLiteral(predicate);
@@ -515,7 +520,7 @@ export class TheorySeq extends TheorySeqRegex {
       const other = getBound(predicate);
       if (other === undefined || other.isLower === own.isLower) continue;
       if (!context.isEInternalized(other.variable)) continue;
-      if (context.getEnode(other.variable)!.root !== root) continue;
+      if (getPresent(context.getEnode(other.variable)).root !== root) continue;
       const lower = own.isLower ? own.bound : other.bound;
       const upper = own.isLower ? other.bound : own.bound;
       if (compareCodes(lower, upper) >= 0) {
@@ -717,7 +722,7 @@ export class TheorySeq extends TheorySeqRegex {
 
   private addElimStringAxiom(expr: number) {
     const manager = this.manager;
-    const chars = manager.getString(expr)!;
+    const chars = getPresent(manager.getString(expr));
     if (chars.length === 0) return;
     const mkUnit = (code: number) => mkSeqApp(manager, OP_SEQ_UNIT, [manager.mkChar(code)]);
     let result = mkUnit(chars[chars.length - 1]);
@@ -730,7 +735,7 @@ export class TheorySeq extends TheorySeqRegex {
 
   private propagateLengthLimit(expr: number) {
     const manager = this.manager;
-    const limit = this.sk.getLengthLimit(expr)!;
+    const limit = getPresent(this.sk.getLengthLimit(expr));
     const op = manager.getOp(limit.seq);
     if (op === OP_STRING_STOI) this.ax.stoiAxiomOf(limit.seq, limit.limit);
     if (op === OP_STRING_ITOS) this.ax.itosAxiomOf(limit.seq, limit.limit);
@@ -842,7 +847,9 @@ export class TheorySeq extends TheorySeqRegex {
       const state = { dep: null, isChanged: false };
       const canonical = this.canonize(expr, state) ?? expr;
       if (this.isVar(canonical)) {
-        const fresh = this.keep(this.factory!.getFreshValue(this.manager.sorts[canonical]));
+        const fresh = this.keep(
+          getPresent(this.factory).getFreshValue(this.manager.sorts[canonical]),
+        );
         this.rep.update(this.keep(canonical), fresh, state.dep);
       }
     }
@@ -872,7 +879,7 @@ export class TheorySeq extends TheorySeqRegex {
       const arg = manager.getNumArgs(concat) > 0 ? manager.getArg(concat, 0) : -1;
       if (this.isUnit(concat)) {
         if (context.isEInternalized(arg)) {
-          dependencies.push(context.getEnode(arg)!);
+          dependencies.push(getPresent(context.getEnode(arg)));
           sources.push(SOURCE_UNIT);
         } else if (manager.isValue(arg)) {
           strings.push(concat);
@@ -880,7 +887,7 @@ export class TheorySeq extends TheorySeqRegex {
         }
       } else if (this.isOp(concat, OP_STRING_ITOS)) {
         if (context.isEInternalized(arg)) {
-          dependencies.push(context.getEnode(arg)!);
+          dependencies.push(getPresent(context.getEnode(arg)));
           sources.push(SOURCE_INT);
         }
       } else if (this.isString(concat)) {
@@ -916,8 +923,9 @@ export class TheorySeq extends TheorySeqRegex {
           const chars = manager.getString(this.strRewriter.rewrite(canonical));
           if (chars !== undefined) codes.push(...chars);
         } else {
-          const value = manager.getNumeral(values[valueIndex++])!;
-          if (value >= 0n) for (const digit of value.toString()) codes.push(digit.charCodeAt(0));
+          const value = manager.getNumeral(values[valueIndex++]);
+          if (value !== undefined && value >= 0n)
+            for (const digit of value.toString()) codes.push(digit.charCodeAt(0));
         }
       }
       return this.keep(manager.mkString(codes));
@@ -932,7 +940,7 @@ export class TheorySeq extends TheorySeqRegex {
 
   private mkValueOf(input: number) {
     const manager = this.manager;
-    const factory = this.factory!;
+    const factory = getPresent(this.factory);
     const expr = this.getIteValue(input);
     let result = this.rep.find(expr);
     if (this.isVar(result)) result = factory.getFreshValue(manager.sorts[result]);

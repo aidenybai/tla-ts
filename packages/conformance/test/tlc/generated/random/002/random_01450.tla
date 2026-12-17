@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01450 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((1 \div 0) .. CASE TRUE -> 3 [] OTHER -> 2147483647) \cap SortSeq(SubSeq(<<>>, -1, 3), LAMBDA p, q : p < q)) \cup DOMAIN [(7 :> {1, 2}) EXCEPT ![DOMAIN <<1, 2>>] = (3 + 7)]))
+Test == PrintT(((((1 \div 0) .. CASE TRUE -> 3 [] OTHER -> 2147483647) \cap SortSeq(SubSeq(<<>>, -1, 3), LAMBDA p, q : p < q)) \cup (DOMAIN [(7 :> {1, 2}) EXCEPT ![(DOMAIN <<1, 2>>)] = (3 + 7)])))
 ====
 
 (*--- recorded

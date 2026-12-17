@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08704 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b13479 \in ({(-1), (1 % 0)} \cap ({0 : b13480 \in {}} \ (1..3 \ SUBSET {1}))) : ((({2, 1, 3} \ 1..3) = ({2, 1, 3} \cap SUBSET {1})) /\ ({b13481 \in {1, 2} : TRUE} \subseteq DOMAIN [x \in 1..2 |-> x]))))
+Test == PrintT((\A b13479 \in ({(-1), (1 % 0)} \cap ({0 : b13480 \in {}} \ (1..3 \ (SUBSET {1})))) : ((({2, 1, 3} \ 1..3) = ({2, 1, 3} \cap (SUBSET {1}))) /\ ({b13481 \in {1, 2} : TRUE} \subseteq (DOMAIN [x \in 1..2 |-> x])))))
 ====
 
 (*--- recorded

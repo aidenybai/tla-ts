@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06699 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({([b10269 \in {b10270 : b10270 \in 2..1} |-> (-b10269)])[Len(SortSeq(<<>>, LAMBDA p, q : p < q))], ((CHOOSE b10271 \in (SUBSET {1} \cap {}) : ({} = Nat)) \div Head(SortSeq(<<1>>, LAMBDA p, q : p < q)))})
+Test == PrintT({([b10269 \in {b10270 : b10270 \in 2..1} |-> (-b10269)])[Len(SortSeq(<<>>, LAMBDA p, q : p < q))], ((CHOOSE b10271 \in ((SUBSET {1}) \cap {}) : ({} = Nat)) \div Head(SortSeq(<<1>>, LAMBDA p, q : p < q)))})
 ====
 
 (*--- recorded

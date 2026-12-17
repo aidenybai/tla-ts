@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00520 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ((CHOOSE b875 \in {7 : b876 \in 2..1} : (<<1>> \o <<>>)) * (LET b877 == 2 IN 3 \div (-1))), b |-> (\E b878 \in ({3 : b879 \in {x \in 1..3 : x > 1}} \cap {0 : b880 \in {1}}) : (((1 :> 2))[3] \in (2..1 \ SUBSET {1})))])
+Test == PrintT([a |-> ((CHOOSE b875 \in {7 : b876 \in 2..1} : (<<1>> \o <<>>)) * (LET b877 == 2 IN 3 \div (-1))), b |-> (\E b878 \in ({3 : b879 \in {x \in 1..3 : x > 1}} \cap {0 : b880 \in {1}}) : (((1 :> 2))[3] \in (2..1 \ (SUBSET {1}))))])
 ====
 
 (*--- recorded

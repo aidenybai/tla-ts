@@ -6,6 +6,8 @@ import { stripTypeScriptTypes } from "node:module";
 import { constants, createContext, runInContext, runInNewContext, Script } from "node:vm";
 import { Worker } from "node:worker_threads";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import type { LearnedSource } from "../../src/typescript/spec/eval-code";
+import { getSchedulingReason } from "../../src/typescript/spec/prepare";
 
 interface ScriptResult {
   status: string;
@@ -13,10 +15,7 @@ interface ScriptResult {
   prints: string[];
 }
 
-// JS.tla's evaluation nests deeper than a test's stack, so checks run on one worker with the
-// stack that test262-engine262 gives JS.tla, which prepares JS.tla's runtime once for them all.
-const worker = new Worker(
-  `const { register } = require("node:module");
+const WORKER = `const { register } = require("node:module");
   const { parentPort, workerData } = require("node:worker_threads");
   // HACK: Node strips the types of tla-ts's sources, whose imports leave out the extension.
   register("data:text/javascript," + encodeURIComponent(\`export const resolve = (specifier, context, next) =>
@@ -30,21 +29,28 @@ const worker = new Worker(
     compileToJsTla: compile.compileToJsTla,
     runtime: prepare.prepareRuntime(workerData.directory),
     steps: prepare.SCRIPT_STEPS,
+    agentSteps: prepare.getAgentSteps({ kind: "check", ended: "TRUE" }),
+    getAgentSteps: prepare.getAgentSteps,
   }));
   loading.then(() => parentPort.postMessage({ id: -1 }));
   parentPort.on("message", async (spec) => {
     const loaded = await loading;
     try {
-      const model = spec.isTest262Host ? { steps: loaded.steps, entries: [], isTest262Host: true } : undefined;
-      const compiled = loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, spec.isModule, model);
-      const code = compiled.loadModule("ProgramCode").replace("\\n====", "\\n" + spec.appended + "\\n====");
+      const model = spec.isTest262Host ? { steps: loaded.steps, agentSteps: spec.sought === undefined ? loaded.agentSteps : loaded.getAgentSteps({ kind: "search", sought: spec.sought }), entries: [], isTest262Host: true } : undefined;
+      const compiled = loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, { isModule: spec.isModule, model, learned: spec.learned });
+      const appended = compiled.loadModule("ProgramCode").replace("\\n====", "\\n" + spec.appended + "\\n====");
+      const code = spec.edit === undefined ? appended : appended.replace(new RegExp(spec.edit[0]), spec.edit[1]);
+      if (spec.edit !== undefined && code === appended) throw new Error("the edit leaves the code as it is");
       const prints = [];
-      // The code's text where the definitions appended change it, in place of its tree.
+      const isChanged = spec.appended !== "" || spec.edit !== undefined;
+      // The code's text where the definitions appended or the edit change it, in place of its tree, which a recompile would drop.
       const result = await loaded.check({
         ...compiled,
-        preparedModules: spec.appended === ""
-          ? compiled.preparedModules
-          : compiled.preparedModules.filter((prepared) => prepared.name !== "ProgramCode"),
+        preparedModules: isChanged
+          ? compiled.preparedModules.filter((prepared) => prepared.name !== "ProgramCode")
+          : compiled.preparedModules,
+        learnKeys: isChanged ? undefined : compiled.learnKeys,
+        answerHost: isChanged ? undefined : spec.answer === undefined ? compiled.answerHost : () => spec.answer,
         loadModule: (name) => (name === "ProgramCode" ? code : undefined),
         workers: 1,
         onPrint: (text) => prints.push(text),
@@ -53,30 +59,93 @@ const worker = new Worker(
     } catch (error) {
       parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, prints: [] });
     }
-  });`,
-  {
-    eval: true,
-    workerData: {
-      source: pathToFileURL(join(import.meta.dirname, "../../src")).href,
-      directory: join(import.meta.dirname, "../../ecmascript"),
-    },
-    resourceLimits: { stackSizeMb: 256 },
-  },
+  });`;
+
+const workers = Array.from(
+  { length: Number(process.env.JS_TLA_WORKERS ?? 1) },
+  () =>
+    new Worker(WORKER, {
+      eval: true,
+      workerData: {
+        source: pathToFileURL(join(import.meta.dirname, "../../src")).href,
+        directory: join(import.meta.dirname, "../../ecmascript"),
+      },
+      resourceLimits: { stackSizeMb: 256 },
+    }),
 );
-worker.unref();
-afterAll(() => worker.terminate());
+for (const worker of workers) worker.unref();
+afterAll(() => Promise.all(workers.map((worker) => worker.terminate())));
 
 const pending: ((result: ScriptResult) => void)[] = [];
-const ready = new Promise((resolve) => {
-  worker.on("message", (result: ScriptResult & { id: number }) =>
-    result.id === -1 ? resolve(undefined) : pending[result.id](result),
-  );
-});
-// The worker prepares the runtime before the first check, which takes longer than a check.
-beforeAll(() => ready, 60_000);
+const idle: Worker[] = [];
+const queued: ((worker: Worker) => void)[] = [];
+const ready = Promise.all(
+  workers.map(
+    (worker) =>
+      new Promise((resolve) => {
+        worker.on("message", (result: ScriptResult & { id: number }) => {
+          (result.id === -1 ? resolve : pending[result.id])(result);
+          const post = queued.shift();
+          return post === undefined ? idle.push(worker) : post(worker);
+        });
+      }),
+  ),
+);
+beforeAll(() => ready);
 
-// Checks a script, with the definitions in appended added to the module of its code, on Node's
-// host or on test262's.
+interface Spec {
+  source: string;
+  fileName: string;
+  isModule: boolean;
+  appended: string;
+  isTest262Host?: boolean;
+  sought?: string;
+  edit?: [string, string];
+  learned?: LearnedSource[];
+  answer?: string;
+}
+
+const checkSpec = (spec: Spec) =>
+  new Promise<ScriptResult>((resolve) => {
+    const id = pending.length;
+    pending.push(resolve);
+    const post = (worker: Worker) => worker.postMessage({ ...spec, id });
+    const worker = idle.pop();
+    return worker === undefined ? queued.push(post) : post(worker);
+  });
+
+const compileOnTest262Stack = async (program: string) => {
+  const compiler = new Worker(
+    `const { register } = require("node:module");
+    const { parentPort, workerData } = require("node:worker_threads");
+    register("data:text/javascript," + encodeURIComponent(\`export const resolve = (specifier, context, next) =>
+      next(specifier, context).catch((error) => (specifier.startsWith(".") ? next(specifier + ".ts", context) : Promise.reject(error)));\`));
+    Promise.all([
+      import(workerData.source + "/typescript/spec/compile.ts"),
+      import(workerData.source + "/typescript/spec/prepare.ts"),
+    ]).then(([compile, prepare]) => {
+      try {
+        compile.compileToJsTla(workerData.program, "spec.ts", prepare.prepareRuntime(workerData.directory));
+        parentPort.postMessage("compiled");
+      } catch (error) {
+        parentPort.postMessage(error.message);
+      }
+    });`,
+    {
+      eval: true,
+      workerData: {
+        source: pathToFileURL(join(import.meta.dirname, "../../src")).href,
+        directory: join(import.meta.dirname, "../../ecmascript"),
+        program,
+      },
+      resourceLimits: { stackSizeMb: 4 },
+    },
+  );
+  const message = await new Promise((resolve) => compiler.once("message", resolve));
+  await compiler.terminate();
+  return message;
+};
+
 const checkScript = (
   source: string,
   isStrict = true,
@@ -84,36 +153,21 @@ const checkScript = (
   fileName = "spec.ts",
   isTest262Host = false,
 ) =>
-  new Promise<ScriptResult>((resolve) => {
-    worker.postMessage({
-      id: pending.length,
-      source: `${isStrict ? '"use strict";' : ""}\n${source}`,
-      fileName,
-      isModule: false,
-      appended,
-      isTest262Host,
-    });
-    pending.push(resolve);
+  checkSpec({
+    source: `${isStrict ? '"use strict";' : ""}\n${source}`,
+    fileName,
+    isModule: false,
+    appended,
+    isTest262Host,
   });
 
 // Checks an ES module at fileName, the entry Node runs, as node /tla-ts/stack.ts would.
 const checkModule = (source: string, fileName = "/tla-ts/stack.ts") =>
-  new Promise<ScriptResult>((resolve) => {
-    worker.postMessage({
-      id: pending.length,
-      source,
-      fileName,
-      isModule: true,
-      appended: "",
-    });
-    pending.push(resolve);
-  });
+  checkSpec({ source, fileName, isModule: true, appended: "" });
 
 const THREW = "the script threw an exception";
 
-describe("compiles scripts by specializing JS.tla", () => {
-  // Each operation on two finite nonzero doubles runs natively in ESNumber, and each with a zero, an
-  // infinity, or a zero result runs its TLA+.
+describe.concurrent("compiles scripts by specializing JS.tla", () => {
   describe("computes doubles, their powers and floors, and signed zeros", () => {
     const getSource = (expected: string) => `
       const values = [0.1, -2.5, 3, 2 ** 53 + 2, 1e-310];
@@ -141,8 +195,177 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // Each lookup reads an object's own property with OrdinaryGetOwnProperty, which tla-ts runs
-  // natively, and a missing one goes on to the prototype.
+  describe("reads the code units of strings and keys", () => {
+    const getSource = (expected: string) => `
+      const words = ["", "a", "\u00e9", "\\ud800", "\\u{1F600}", "h\u00e9\\u{1F600}\\udc00", "constructor"];
+      const object = { "\u00e9": 1, "\\ud800x": 2, constructor: 3 };
+      let text = words
+        .map((word) => \`\${word.length}:\${[...word].length}:\${word.split("").map((unit) => unit.charCodeAt(0)).join(".")}\`)
+        .join(";");
+      text += \`;\${Object.keys(object).map((key) => key.length).join(",")};\${[1, 2, 70000].join(",")}\`;
+      if (text !== "${expected}") throw new Error(text);
+    `;
+    const expected =
+      "0:0:;1:1:97;1:1:233;1:1:55296;2:1:55357.56832;5:4:104.233.55357.56832.56320;11:11:99.111.110.115.116.114.117.99.116.111.114;1,2,11;1,2,70000";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("1:1:233", "1:1:234");
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
+  describe("resolves the locale tags that the program writes as the host does", () => {
+    const getSource = (expected: string) => `
+      const tags = ["en-us", "EN", "x", "en-\u00df", "fr-FR"].map((tag) => {
+        try {
+          return new Intl.Collator(tag).resolvedOptions().locale;
+        } catch (error) {
+          return error.name;
+        }
+      });
+      const text = \`\${tags.join(",")};\${Intl.Collator.supportedLocalesOf(["en-US", "fr", "zz"]).join("|")}\`;
+      if (text !== "${expected}") throw new Error(text);
+    `;
+    const expected = "en-US,en,RangeError,RangeError,fr;en-US|fr";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("en-US,en,", "en-US,EN,");
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
+  describe("resolves the time zones that the program writes as the host does", () => {
+    const getSource = (expected: string) => `
+      const zones = ["America/New_York", "asia/tokyo", "Mars/Base", "UTC"].map((zone) => {
+        try {
+          return new Intl.DateTimeFormat("en-US", { timeZone: zone }).resolvedOptions().timeZone;
+        } catch (error) {
+          return error.name;
+        }
+      });
+      if (zones.join(",") !== "${expected}") throw new Error(zones.join(","));
+    `;
+    const expected = "America/New_York,Asia/Tokyo,RangeError,UTC";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("Asia/Tokyo", "asia/tokyo");
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
+  describe("learns the host's Intl answers for the locales that the program builds as it runs", () => {
+    const getSource = (expected: string) => `
+      const tags = ["de", "fr"].map((language) => language + "-CH");
+      const text = tags.map((tag) => new Intl.NumberFormat(tag, { maximumFractionDigits: 1 }).format(1234.56)).join("|");
+      if (text !== "${expected}") throw new Error(text);
+    `;
+    const expected = "1'234.6|1'234,6";
+    const BOGUS = '[found |-> "error", error |-> "RangeError"]';
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("1'234,6", "1'234.6");
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+
+    it("keeps a wrong answer that a run learns from out of the output", async () => {
+      const check = async (source: string, answer?: string) => {
+        const result = await checkSpec({
+          source: `"use strict";\n${source}`,
+          fileName: "spec.ts",
+          isModule: false,
+          appended: "",
+          answer,
+        });
+        return [result.status, result.message, result.prints];
+      };
+      expect(await check(getSource(expected), BOGUS)).toEqual(["success", undefined, []]);
+      const wrong = await check(getSource("1'234.6|1'234.6"), BOGUS);
+      expect(wrong[1]).toContain(THREW);
+      expect(wrong).toEqual(await check(getSource("1'234.6|1'234.6")));
+    });
+
+    const computed = [
+      [
+        'new Date("abcd".length * 1000).toLocaleString("de-DE")',
+        "1.1.1970, 00:00:04",
+        "1.1.1970, 00:00:05",
+      ],
+      [
+        'new Date("abcd".length * 1000).toLocaleString("en-US")',
+        "1/1/1970, 12:00:04 AM",
+        "1/1/1970, 12:00:05 AM",
+      ],
+      [
+        '[new Date("abcd".length * 1000)].toLocaleString("de-DE")',
+        "1.1.1970, 00:00:04",
+        "1.1.1970, 00:00:05",
+      ],
+      [
+        'new Intl.DateTimeFormat("de", { timeZone: "UTC" }).format(Date.UTC([2024].length))',
+        "1.1.1901",
+        "1.1.1900",
+      ],
+      ['new Intl.NumberFormat("en-US").format(Math.PI)', "3.142", "3.14159"],
+      ['new Intl.NumberFormat("en").format("abc".length ** 10)', "59,049", "59049"],
+      ['new Intl.NumberFormat(["d", "e"].join("")).format(1234.5)', "1.234,5", "1,234.5"],
+      [
+        'new Intl.DurationFormat("en", { numberingSystem: ["ar", "ab"].join("") }).format({ hours: 12 })',
+        "\u0661\u0662 hr",
+        "12 hr",
+      ],
+      ['Intl.getCanonicalLocales(["de", "AT"].join("-")).join()', "de-AT", "de-at"],
+      ['"I".toLocaleLowerCase(["t", "r"].join(""))', "\u0131", "i"],
+      ['String.fromCharCode(105).toLocaleUpperCase("tr")', "\u0130", "I"],
+    ];
+    const getComputed = (expression: string, answer: string) =>
+      `const value = ${expression};\nif (value !== ${JSON.stringify(answer)}) throw new Error(value);`;
+
+    it.each(computed)("agrees with Node on %s", async (expression, answer) => {
+      expect(runInNewContext(expression)).toBe(answer);
+      expect((await checkScript(getComputed(expression, answer))).message).toBeUndefined();
+    });
+
+    it.each(computed)("rejects another result of %s", async (expression, _answer, wrong) => {
+      expect(runInNewContext(expression)).not.toBe(wrong);
+      expect((await checkScript(getComputed(expression, wrong))).message).toContain(THREW);
+    });
+
+    it("stops as before at a key whose host call it can't rebuild", async () => {
+      const source = `
+        const words = ["a", "b"].map((word) => word + "c");
+        if (new Intl.Collator("de").compare(words[0], words[1]) !== -1) throw new Error("order");
+      `;
+      expect(new Intl.Collator("de").compare("ac", "bc")).toBe(-1);
+      expect((await checkScript(source)).message).toContain(
+        "tla-ts can't model a value the host's Intl table leaves out",
+      );
+    });
+  });
+
   describe("reads own and inherited properties", () => {
     const getSource = (expected: string) => `
       const base: Record<string, number> = { a: 1 };
@@ -179,8 +402,34 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // CanonicalNumericIndexString, which tla-ts runs natively, tells the keys that a typed array
-  // keeps as its own properties from those it reads as indices.
+  describe("finds keys and names among many of an object's and a scope's", () => {
+    const getSource = (expected: string) => `
+      const object: Record<string, number> = {};
+      for (let index = 0; index < 40; index++) object["k" + index] = index;
+      for (let index = 0; index < 300; index += 7) object[index] = index * 2;
+      const read = (key: string | number) => (key in object ? object[key] : "-");
+      const scope = () => {
+        const v0 = 0, v1 = 1, v2 = 2, v3 = 3, v4 = 4, v5 = 5, v6 = 6, v7 = 7, v8 = 8, v9 = 9, v10 = 10, v11 = 11;
+        return () => [v11, v0, v7, typeof v12].join(":");
+      };
+      const v12 = 12;
+      const text = [read("k0"), read("k39"), read("k40"), read("k17"), read(7), read(294), read(150), read(299), scope()()].join(",");
+      if (text !== "${expected}") throw new Error(text);
+    `;
+    const expected = "0,39,-,17,14,588,-,-,11:0:7:number";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("17,14", "17,-");
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
   describe("keeps a typed array's keys that aren't canonical numeric strings", () => {
     const getSource = (expected: string) => `
       const array = new Uint8Array(3);
@@ -210,8 +459,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // Each key goes in the bucket that PropBucket gives it, and each object in the page of the heap
-  // that HeapGet reads, which tla-ts runs natively.
   describe("orders an object's keys and reads objects past a page of the heap", () => {
     const getSource = (expected: string) => `
       const object: Record<string, number> = {};
@@ -240,8 +487,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // Each key of the typed array is a string that CanonicalNumericIndexString reads with StrToNum,
-  // which tla-ts runs natively for a string of decimal digits.
   describe("reads the keys of a typed array that are canonical numeric strings", () => {
     const getSource = (expected: string) => `
       const array = new Uint8Array(4);
@@ -272,8 +517,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // Each set puts a key into a WeakMap's table with @@, which finds an object's key without
-  // comparing it with each key the table holds.
   describe("sets and gets the keys of a WeakMap that grows a key at a time", () => {
     const getSource = (expected: string) => `
       const map = new WeakMap<object, object>();
@@ -428,6 +671,186 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("counts the arguments of a function that reads only arguments.length", () => {
+    const getSource = (expected: string) => `
+      function pair(a: number, b?: number) { if (arguments.length >= 2) return a + (b as number); return (c: number) => a + c; }
+      function count() { switch (arguments.length) { case 0: return "none"; case 1: return "one"; default: return "many"; } }
+      function tested(x?: number) { return arguments.length > 1 ? "extra" : x === undefined ? "missing" : "given"; }
+      function nested(a: number) { const inner = function () { return arguments.length; }; return arguments.length === 1 ? inner(a, a, a) : -1; }
+      function viaArrow(a: number) { const counted = () => arguments.length; return counted() + a; }
+      function indexed(a: number) { return arguments.length > 0 ? arguments[0] : a; }
+      function captured(a: number) { const isMore = () => arguments.length > 1; return isMore() ? "more" : a; }
+      const call = (f: Function, ...values: unknown[]) => f(...values);
+      const result = [pair(1, 2), (pair(1) as (c: number) => number)(5), call(pair, 1, 2, 3), call(count), call(count, 1), call(count, 1, 2), tested(), tested(1), call(tested, 1, 2), nested(4), viaArrow(2), indexed(7), captured(1), call(captured, 1, 2)].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(
+        (await checkScript(getSource("3,6,3,none,one,many,missing,given,extra,3,3,7,1,more")))
+          .message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (await checkScript(getSource("3,6,3,none,one,many,missing,given,extra,3,3,7,1,less")))
+          .message,
+      ).toContain(THREW);
+    });
+  });
+
+  describe("makes the arguments object of a function whose nested computed key reads it", () => {
+    const getSource = (shape: string, call: string, expected: string) =>
+      `${shape}\nconst result = ${call};\nif (result !== ${expected}) throw new Error(String(result));\n`;
+
+    it.each([
+      [
+        "a method",
+        "function f() { return Object.keys({ [arguments[0]]() {} })[0]; }",
+        'f("m")',
+        '"m"',
+        '"x"',
+      ],
+      [
+        "a getter",
+        "function f() { return Object.keys({ get [arguments[0]]() { return 1; } })[0]; }",
+        'f("g")',
+        '"g"',
+        '"x"',
+      ],
+      [
+        "a setter",
+        "function f() { return Object.keys({ set [arguments[0]](value) {} })[0]; }",
+        'f("s")',
+        '"s"',
+        '"x"',
+      ],
+      [
+        "a class's method",
+        "function f() { return Object.getOwnPropertyNames((class { [arguments[0]]() {} }).prototype)[1]; }",
+        'f("i")',
+        '"i"',
+        '"x"',
+      ],
+      [
+        "a class's static field",
+        "function f() { return Object.keys(class { static [arguments[0]] = 1; })[0]; }",
+        'f("t")',
+        '"t"',
+        '"x"',
+      ],
+      [
+        "a class's field",
+        "function f() { return Object.keys(new (class { [arguments[0]] = 1; })())[0]; }",
+        'f("d")',
+        '"d"',
+        '"x"',
+      ],
+      [
+        "a shorthand property",
+        "function f() { return Object.keys({ [Object.keys({ arguments })[0]]() {} })[0]; }",
+        "f()",
+        '"arguments"',
+        '"x"',
+      ],
+      [
+        "an arrow function",
+        "function f() { return Object.keys({ [(() => arguments[0])()]() {} })[0]; }",
+        'f("a")',
+        '"a"',
+        '"x"',
+      ],
+      [
+        "a class's extends clause",
+        "function f() { return new (class extends arguments[0] {})() instanceof arguments[0]; }",
+        "f(Object)",
+        "true",
+        "false",
+      ],
+      [
+        "a mapped parameter",
+        'function f(a) { ({ [(arguments[0] = 5, "k")]() {} }); return a; }',
+        "f(1)",
+        "5",
+        "1",
+      ],
+      [
+        "a count of the arguments",
+        "function f() { return Object.keys({ [arguments[0]]() {} })[0] + arguments.length; }",
+        'f("c", 2)',
+        '"c2"',
+        '"c1"',
+      ],
+    ])("reads them in %s", async (_name, shape, call, expected, wrong) => {
+      expect(() => runInNewContext(getSource(shape, call, expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource(shape, call, expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+      expect(() => runInNewContext(getSource(shape, call, wrong))).toThrow();
+      expect(
+        (await checkScript(getSource(shape, call, wrong), false, "", "spec.js")).message,
+      ).toContain(THREW);
+    });
+  });
+
+  describe("assigns each enumerable own property of a source as Object.assign does", () => {
+    const getSource = (expected: string) => `
+      const symbol = Symbol("s");
+      const keysOf = (o: object) => Reflect.ownKeys(o).map(String).join("|");
+      const made: any = Object.assign({}, { a: 1, 2: "x", [symbol]: 3, 10: "y", 150: "z" });
+      const merged = Object.assign({ a: 0, b: 1 }, { b: 2, c: 3 }, null, { d: 4 });
+      const hidden = Object.defineProperty({ shown: 1 }, "hidden", { value: 2, enumerable: false });
+      const copied = Object.assign({}, hidden, { get counted() { return 5; } });
+      const log: number[] = [];
+      const withSetter = Object.assign(Object.create({ set s(value: number) { log.push(value); } }), { s: 7, t: 8 });
+      const frozen = Object.create(Object.freeze({ r: 1 }));
+      let readOnly = "none";
+      try { Object.assign(frozen, { q: 1, r: 2 }); } catch (error) { readOnly = error instanceof TypeError ? "TypeError" : "other"; }
+      const closed = Object.preventExtensions({ p: 1 });
+      let notExtensible = "none";
+      try { Object.assign(closed, { p: 2, n: 3 }); } catch (error) { notExtensible = error instanceof TypeError ? "TypeError" : "other"; }
+      const bare = Object.assign(Object.create(null), { a: 1 });
+      class Node { kind = "node"; encoding: string | undefined = undefined; describe() { return this.kind + ":" + this.encoding; } }
+      const node = new Node();
+      const copy = Object.assign(Object.create(Object.getPrototypeOf(node)), node, { encoding: "utf8" });
+      const result = [
+        keysOf(made), made[2] + made[10] + made[150] + made[symbol],
+        keysOf(merged), Object.values(merged).join(""),
+        keysOf(copied), copied.counted,
+        keysOf(withSetter), log.join(""),
+        readOnly, keysOf(frozen), notExtensible, closed.p,
+        keysOf(bare), Object.getPrototypeOf(bare) === null,
+        keysOf(copy), copy.describe(), copy instanceof Node, node.encoding,
+      ].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(
+        (
+          await checkScript(
+            getSource(
+              "2|10|150|a|Symbol(s),xyz3,a|b|c|d,0234,shown|counted,5,t,7,TypeError,q,TypeError,2,a,true,kind|encoding,node:utf8,true,",
+            ),
+          )
+        ).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (
+          await checkScript(
+            getSource(
+              "2|10|150|a|Symbol(s),xyz3,a|b|c|d,0234,shown|counted,5,t,7,TypeError,,TypeError,2,a,true,kind|encoding,node:utf8,true,",
+            ),
+          )
+        ).message,
+      ).toContain(THREW);
+    });
+  });
+
   describe("reads and writes an ordinary object's own data properties as [[Get]] and [[Set]] do", () => {
     const getSource = (expected: string) => `
       const o: any = { a: 1, b: "x" };
@@ -481,6 +904,35 @@ describe("compiles scripts by specializing JS.tla", () => {
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource("106,14,104"))).message).toContain(THREW);
+    });
+  });
+
+  describe("calls a function that an object's keys reach, which the script names nowhere else", () => {
+    const getSource = (expected: string) => `
+      const replacer = {
+        "a-b": function () {
+          return "first";
+        },
+        "c-d": () => "second",
+      };
+      const result = Object.entries(replacer)
+        .map((entry) => entry[0] + entry[1]())
+        .join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() =>
+        runInNewContext(stripTypeScriptTypes(getSource("a-bfirst,c-dsecond"))),
+      ).not.toThrow();
+      expect((await checkScript(getSource("a-bfirst,c-dsecond"))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource("a-bsecond,c-dfirst")))).toThrow(
+        "a-bfirst,c-dsecond",
+      );
+      expect((await checkScript(getSource("a-bsecond,c-dfirst"))).message).toContain(THREW);
     });
   });
 
@@ -570,10 +1022,42 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("starts a Unicode RegExp at the character containing lastIndex", () => {
+    const getSource = (first: number) => String.raw`
+      const text = "x😀𐐀z";
+      function checkMatch(pattern, offset, start, end) {
+        pattern.lastIndex = offset;
+        const match = pattern.exec(text);
+        if (match === null || match.index !== start || match[0] !== text.slice(start, end) ||
+            match.indices[0][0] !== start || match.indices[0][1] !== end ||
+            pattern.lastIndex !== end) throw new Error("wrong match");
+      }
+      checkMatch(/./duy, 2, ${first}, 3);
+      checkMatch(/\p{Letter}+/dgv, 4, 3, 6);
+      checkMatch(/(?:)/dgu, 4, 3, 3);
+      checkMatch(/z/dgu, 2, 5, 6);
+      checkMatch(/./dy, 2, 2, 3);
+      checkMatch(/$/duy, text.length, 6, 6);
+      const sticky = /z/duy;
+      sticky.lastIndex = 2;
+      if (sticky.exec(text) !== null || sticky.lastIndex !== 0) throw new Error("wrong reset");
+    `;
+
+    it("agrees with Node on the match, its indices and the next offset", async () => {
+      expect(() => runInNewContext(getSource(1))).not.toThrow();
+      expect((await checkScript(getSource(1))).message).toBeUndefined();
+    });
+
+    it("rejects a match starting on the trailing surrogate", async () => {
+      expect(() => runInNewContext(getSource(2))).toThrow("wrong match");
+      expect((await checkScript(getSource(2))).message).toContain(THREW);
+    });
+  });
+
   describe("holds a long string of runs of consecutive code points as the runs", () => {
     const literal = `${[
-      ...Array.from({ length: 5000 }, (_, index) => 0x4e00 + index),
-      ...Array.from({ length: 3000 }, (_, index) => 0x1f000 + index),
+      ...Array.from({ length: 5000 }, (_value, index) => 0x4e00 + index),
+      ...Array.from({ length: 3000 }, (_value, index) => 0x1f000 + index),
     ]
       .map((codePoint) => `\\u{${codePoint.toString(16)}}`)
       .join("")}\\uD800\\uDBFF`;
@@ -598,13 +1082,13 @@ describe("compiles scripts by specializing JS.tla", () => {
       expect(
         (await checkScript(getSource("11002,24967,55356,56320,129975,56319,true,5000"))).message,
       ).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect(
         (await checkScript(getSource("11002,24967,55356,56320,129975,56320,true,5000"))).message,
       ).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("repeats a character class and searches a long string as RepeatMatcher does", () => {
@@ -636,7 +1120,7 @@ describe("compiles scripts by specializing JS.tla", () => {
           )
         ).message,
       ).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect(
@@ -646,7 +1130,202 @@ describe("compiles scripts by specializing JS.tla", () => {
           )
         ).message,
       ).toContain(THREW);
-    }, 600_000);
+    });
+  });
+
+  describe("searches after a leading unbounded character set", () => {
+    const getSource = (expected: string) => `
+      const text = "a".repeat(512) + "!aaaab";
+      const pattern = /a+?(b)/dg;
+      pattern.lastIndex = 2;
+      const match = pattern.exec(text);
+      const result = [
+        match?.index,
+        match?.indices?.[1].join("-"),
+        pattern.lastIndex,
+        /a{1,3}b/.exec(text)?.index,
+        /a{5,}b/.test(text),
+        /a*b/.exec("aa!b")?.index,
+        /a+b|a!/.exec("aa!")?.index,
+        /a+?b/y.test(text),
+        /[^!]+b/u.exec("😀!𐐀b")?.index,
+        "x  y  ".replace(/\\s+$/g, ""),
+      ].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("keeps the earliest match, captures, and the next lastIndex", async () => {
+      const source = getSource("513,517-518,518,514,false,3,1,false,3,x  y");
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+
+    it("rejects a match that starts inside the successful run", async () => {
+      const source = getSource("514,517-518,518,514,false,3,1,false,3,x  y");
+      expect(() => runInNewContext(source)).toThrow("513,517-518");
+      expect((await checkScript(source)).message).toContain(THREW);
+    });
+  });
+
+  it("keeps multiline alternatives when skipping a failed run", async () => {
+    const source = `
+      const result = [
+        "   a  b   ".replace(/^\\s+|\\s+$/g, ""),
+        "  x  \\n y ".replace(/^\\s+|\\s+$/gm, ""),
+        /^ok|\\s+$/m.exec("ab\\nok ")?.[0],
+        /^a|b+c|a+!/.exec("xaa!")?.[0],
+        /a*b/.exec("x".repeat(256) + "b")?.index,
+        /a*b/.exec("x".repeat(256) + "aab")?.index,
+      ].join();
+      if (result !== "a  b,x\\ny,ok,aa!,256,256") throw new Error(result);
+    `;
+    expect(() => runInNewContext(source)).not.toThrow();
+    expect((await checkScript(source)).message).toBeUndefined();
+  });
+
+  describe("finishes a greedy repetition at the end of a pattern", () => {
+    const getSource = (expected: string) => `
+      const text = "ab".repeat(4096) + "!";
+      const match = /^((?:(a)|(b))+)/d.exec(text);
+      const result = [
+        match?.[1].length,
+        match?.[2],
+        match?.[3],
+        match?.indices?.[3].join("-"),
+      ].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("resets the captures on the last of 8192 iterations", async () => {
+      const source = getSource("8192,,b,8191-8192");
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+
+    it("rejects a capture left over from the previous iteration", async () => {
+      const source = getSource("8192,a,b,8191-8192");
+      expect(() => runInNewContext(source)).toThrow("8192,,b,8191-8192");
+      expect((await checkScript(source)).message).toContain(THREW);
+    });
+
+    it("skips an empty branch before a long run of different widths", async () => {
+      const source = `
+      const text = "ab".repeat(2048) + "a!";
+      const match = /^((?:|ab|(a))*)/d.exec(text);
+      if (match?.[1].length !== 4097 || match.indices?.[2].join("-") !== "4096-4097") {
+        throw new Error("wrong last iteration");
+      }
+      `;
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+
+    it("matches backwards and keeps the first nonempty alternative", async () => {
+      const source = `
+        const text = "ab".repeat(2048) + "!";
+        const match = /(?<=((?:(a)|(b))+))!/d.exec(text);
+        const result = [
+          match?.indices?.[1].join("-"),
+          match?.[2],
+          match?.[3],
+          /(?<!a)b/i.exec("abB")?.index,
+          /(?=([ab]))[AB]/i.exec("xyb")?.[1],
+          /(?<=a(?=b))b/.exec("ab")?.index,
+          /^(?:|a)*/.exec("aa!")?.[0],
+          /^(?:ab|a)+b/.exec("abab")?.[0],
+          /^(?:ab|a){0,2}/.exec("ababa")?.[0],
+          /^(?:ab|a|b){2,}/.exec("ab")?.[0],
+          /^(?:a|aa)+?/.exec("aaaa")?.[0],
+        ].join();
+        if (result !== "0-4096,a,,2,b,1,aa,abab,abab,ab,a") throw new Error(result);
+      `;
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+  });
+
+  it("backtracks before an end anchor when alternatives have different lengths", async () => {
+    const source = `
+      const text = "ab".repeat(2048);
+      const match = /^((a)|(b))+$/d.exec(text);
+      const result = [
+        match?.indices?.[1].join("-"),
+        match?.[2],
+        match?.[3],
+        /^(?:a|ab)+$/.exec("ab")?.[0],
+        /^(?:ab|a)+b$/.exec("abab")?.[0],
+        /^(?:a|b)+$/m.exec("abb\\ncc")?.[0],
+        /(?<=^((a)|(b))+)!/d.exec("ab!x")?.indices?.[2].join("-"),
+      ].join();
+      if (result !== "4095-4096,,b,ab,abab,abb,0-1") throw new Error(result);
+    `;
+    expect(() => runInNewContext(source)).not.toThrow();
+    expect((await checkScript(source)).message).toBeUndefined();
+  });
+
+  describe("replays the last character of a repetition with captures", () => {
+    it("skips failed runs only when the last capture is independent of the start", async () => {
+      const source = String.raw`
+      const text = "a".repeat(2048) + "!aaab";
+      const match = /(a)+\1b/d.exec(text);
+      const result = [
+        match?.index,
+        match?.indices?.[1].join("-"),
+        /(a)*\1b/.exec("ab")?.index,
+        /(?:(?i:(a))|(b))+!/.exec("AbA!")?.[1],
+        /(?:(?i:(a))|(b))+!/.exec("AbB!")?.index,
+        /(?:(a)|[^b])+b/.exec("xacb")?.[1],
+      ].join();
+      if (result !== "2049,2050-2051,1,A,,") throw new Error(result);
+      `;
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+
+    it("keeps the last iteration in the direction of matching", async () => {
+      const source = `
+        const text = "a😀".repeat(4096);
+        const forward = /^((a)|(😀)){8192}$/du.exec(text);
+        const backward = /(?<=^((a)|(😀)){8192})!/du.exec(text + "!");
+        if (forward?.indices?.[3].join("-") !== "12286-12288" || forward[2] !== undefined) {
+          throw new Error("wrong last capture");
+        }
+        if (backward?.indices?.[2].join("-") !== "0-1" || backward[3] !== undefined) {
+          throw new Error("wrong first capture");
+        }
+        if (/^((a)|(😀)){8193,}/u.test(text)) throw new Error("too few iterations");
+      `;
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+
+    const getSource = (expected: string) => String.raw`
+      const text = "ab".repeat(4096);
+      const same = /^((a)|(b))+\1$/d.exec(text + "b");
+      const lazy = /^((a)|(b))+?b$/d.exec(text);
+      const overlap = /^((a)|(a))+\2!$/d.exec("aaaa!");
+      const result = [
+        same?.indices?.[3].join("-"),
+        lazy?.indices?.[2].join("-"),
+        overlap?.[2],
+        overlap?.[3],
+        /(a)*\1b/.exec("ab")?.index,
+        /([a-z]|[^!])+b/i.exec("a1B!")?.[1],
+      ].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("backtracks over counts and alternatives when a backreference fails", async () => {
+      const source = getSource("8191-8192,8190-8191,,a,1,1");
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+
+    it("rejects a capture from the first alternative after backtracking", async () => {
+      const source = getSource("8191-8192,8190-8191,a,,1,1");
+      expect(() => runInNewContext(source)).toThrow("8191-8192,8190-8191,,a,1,1");
+      expect((await checkScript(source)).message).toContain(THREW);
+    });
   });
 
   describe("repeats a class of strings over a long string as RepeatMatcher does", () => {
@@ -676,7 +1355,7 @@ describe("compiles scripts by specializing JS.tla", () => {
           )
         ).message,
       ).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect(
@@ -686,10 +1365,8 @@ describe("compiles scripts by specializing JS.tla", () => {
           )
         ).message,
       ).toContain(THREW);
-    }, 600_000);
+    });
 
-    // The script's run reaches JS.tla's Asserts, so the check's LET of it evaluates at each
-    // reference, as TLC's does, rather than run the script again at each reference to what it kept.
     it("rejects another result over a shorter string in a check's time", async () => {
       expect(
         (
@@ -698,6 +1375,36 @@ describe("compiles scripts by specializing JS.tla", () => {
           )
         ).message,
       ).toContain(THREW);
+    });
+  });
+
+  describe("keeps absolute indices when a Unicode match starts late in a string", () => {
+    const getSource = (capture: string) => String.raw`
+      const text = "😀".repeat(1024) + "ab\n🚲xz";
+      const check = (pattern, start, expected) => {
+        pattern.lastIndex = start;
+        const match = pattern.exec(text);
+        const actual = match
+          ? [match.index, match.indices[1].join("-"), pattern.lastIndex, match[1]].join(":")
+          : String(pattern.lastIndex);
+        if (actual !== expected) throw new Error(String(pattern) + " gave " + actual);
+      };
+      check(/(🚲x)/dgu, 2048, "2051:${capture}:2054:🚲x");
+      check(/^(🚲)/dmyu, 2051, "2051:2051-2053:2053:🚲");
+      check(/^(x)/dyu, 2053, "0");
+      check(/\b(x)/dyu, 2053, "2053:2053-2054:2054:x");
+      check(/(?<=(a)b\n🚲)x/dyu, 2053, "2053:2048-2049:2054:a");
+      check(/(?<!ab\n🚲)(x)/dyu, 2053, "0");
+      check(new RegExp("(?=(?<=ab\\n🚲))(x)", "dyu"), 2053, "2053:2053-2054:2054:x");
+      check(/(z?)/dyu, 2055, "2055:2055-2055:2055:");
+    `;
+
+    it("keeps the preceding character for anchors and the whole prefix for lookbehind", async () => {
+      expect((await checkScript(getSource("2051-2054"))).message).toBeUndefined();
+    });
+
+    it("rejects a capture index relative to the suffix", async () => {
+      expect((await checkScript(getSource("5-8"))).message).toContain(THREW);
     });
   });
 
@@ -726,6 +1433,43 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("skips only positions that a RegExp anchor rules out", () => {
+    const getSource = (later: number) => String.raw`
+      if (/^a|^b/.test("ca") || /^a|b/.exec("cb").index !== ${later}) {
+        throw new Error("alternative");
+      }
+      if (/(^a)?b/.exec("cb").index !== 1 || /(?!^a)a/.exec("aa").index !== 1 || /(?=^a)a/.test("ba")) {
+        throw new Error("optional or negated anchor");
+      }
+      if (/^a/m.exec("b\na").index !== 2 || /(?m:^a)/.exec("b\na").index !== 2 ||
+          /a+?$/m.exec("aa\na")[0] !== "aa") {
+        throw new Error("multiline");
+      }
+      if (/^a{1,2}$/.test("aaa") || /^(a+)(?:$|b)/.exec("aab")[1] !== "aa") {
+        throw new Error("end anchor");
+      }
+      if (/(?<=^(a+))b/.exec("aaab")[1] !== "aaa" || /(?<=^a+)b/.test("caab")) {
+        throw new Error("lookbehind");
+      }
+      const pattern = /^(a+?)$/dg;
+      const match = pattern.exec("aaa");
+      if (match[1] !== "aaa" || match.indices[1].join("-") !== "0-3" || pattern.lastIndex !== 3 ||
+          pattern.exec("aaa") !== null || pattern.lastIndex !== 0) {
+        throw new Error("lazy capture");
+      }
+    `;
+
+    it("agrees with Node on alternatives, assertions, captures and lastIndex", async () => {
+      expect(() => runInNewContext(getSource(1))).not.toThrow();
+      expect((await checkScript(getSource(1))).message).toBeUndefined();
+    });
+
+    it("rejects an alternative at the wrong index", async () => {
+      expect(() => runInNewContext(getSource(0))).toThrow("alternative");
+      expect((await checkScript(getSource(0))).message).toContain(THREW);
+    });
+  });
+
   describe("substitutes a replacement's captures, and stops at one longer than tla-ts holds", () => {
     const getSource = (expected: string) => `
       const x = "ab".repeat(1 << 15);
@@ -735,17 +1479,49 @@ describe("compiles scripts by specializing JS.tla", () => {
 
     it("agrees with Node", async () => {
       expect((await checkScript(getSource("196610,a[bbac]c"))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource("196610,a[bbac]"))).message).toContain(THREW);
-    }, 600_000);
+    });
 
     it("stops at a replacement of millions of code units", async () => {
       expect(
         (await checkScript('"ab".repeat(1 << 15).replace(/(.+)/, "$1".repeat(65));')).message,
       ).toContain("tla-ts can't");
-    }, 600_000);
+    });
+  });
+
+  describe("matches runs of Unicode properties in either direction", () => {
+    const getSource = (expected: string) => String.raw`
+      const input = "\udc00😀A𐐀b9\ud800";
+      const letters = /\p{Letter}+/gu;
+      const match = letters.exec(input);
+      const result = [
+        match?.index,
+        match?.[0],
+        letters.lastIndex,
+        /\P{Letter}+/u.exec(input)?.[0].length,
+        /\p{Letter}{1,2}/u.exec(input)?.[0],
+        /(?<=\p{Letter}+)9/u.test(input),
+        /\p{Letter}+b/u.exec(input)?.[0],
+        /\p{ASCII}+/iuy.test("K"),
+        /\p{Letter}+/v.test("😀"),
+      ].join("|");
+      if (result !== "${expected}") throw new Error(result);
+    `;
+    const expected = "3|A𐐀b|7|3|A𐐀|true|A𐐀b|true|false";
+
+    it("agrees with Node on offsets, bounds, backtracking and complements", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects a lastIndex counted in code points", async () => {
+      const wrong = getSource(expected.replace("|7|", "|5|"));
+      expect(() => runInNewContext(wrong)).toThrow(expected);
+      expect((await checkScript(wrong)).message).toContain(THREW);
+    });
   });
 
   describe("reads RegExp's legacy static properties after a match, and stops where V8 differs", () => {
@@ -819,7 +1595,7 @@ describe("compiles scripts by specializing JS.tla", () => {
       );
     });
 
-    const getMerged = (expected: string) => `
+    const getMerged = (innerExpected: string) => `
       let calls = 0;
       let hash = 0;
       const sorted = Array.from({ length: 150 }, (_, index) => (index * 37) % 101).sort((a, b) => {
@@ -828,20 +1604,18 @@ describe("compiles scripts by specializing JS.tla", () => {
         return a - b;
       });
       const result = calls + ":" + hash + ":" + sorted.slice(0, 5).join(",");
-      if (result !== "${expected}") throw new Error(result);
+      if (result !== "${innerExpected}") throw new Error(result);
     `;
 
     it("agrees with Node where TimSort merges runs", async () => {
       expect((await checkScript(getMerged("889:821657304:0,0,1,2,2"))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result where TimSort merges runs", async () => {
       expect((await checkScript(getMerged("888:821657304:0,0,1,2,2"))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // MergeElements merges by index into chunks of 64 values, so the sizes around a chunk and a
-  // comparator that throws partway pin the order and the arguments of its calls.
   describe("calls a typed array's sort comparator on the pairs that V8's merge sort compares, in its order", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -875,18 +1649,15 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("129:769:469886", "129:769:469887");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // JSON.parse reads a string's units, an array's items and an object's members into chunks, and
-  // evaluates the items by index, so the sizes around a chunk and a reviver that logs its calls pin
-  // what it reads and the order in which it evaluates and revives them.
   describe("parses JSON arrays, strings and objects across chunks, reviving in order", () => {
     const getSource = (expected: string) => `
       const quote = String.fromCharCode(34);
@@ -921,17 +1692,15 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("281:4386", "281:4387");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // Array.prototype.join collects each element's units, and each separator, as parts in chunks,
-  // so the sizes around a chunk and elements that log their toString pin the text and the order.
   describe("joins arrays across chunks of parts, converting the elements in order", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -955,17 +1724,15 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("300:1190:686128", "300:1190:686129");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // ReadThrough reads an array's elements into chunks and SetElements writes them by index, so the
-  // sizes around a chunk pin what toReversed, toSpliced, with, sort and push read and write.
   describe("reads and writes an array's elements across chunks", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -991,17 +1758,15 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("129:129:130:130:134:539989", "129:129:130:130:134:539988");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // SplitFrom collects the substrings in chunks, so sizes and limits around a chunk pin where split
-  // stops, and the calls pin that it converts the limit before the separator.
   describe("splits a string into substrings across chunks", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1030,7 +1795,7 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace(
@@ -1039,11 +1804,9 @@ describe("compiles scripts by specializing JS.tla", () => {
       );
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // ListFromArrayLike reads an array-like into chunks, so sizes around a chunk and a proxy that logs
-  // its gets pin what apply, Reflect.apply, Reflect.construct and a proxy's ownKeys read, in order.
   describe("reads an array-like's elements into a list across chunks", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1083,17 +1846,15 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("129:390:367503", "129:390:367504");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // A TypedArray's join builds its parts in halves and its toLocaleString in chunks, so sizes around
-  // a chunk, a logging separator and a toLocaleString that throws partway pin their calls and order.
   describe("joins a typed array's elements across chunks", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1133,17 +1894,15 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("129:692:512630", "129:692:512631");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // String.fromCharCode and String.fromCodePoint read their arguments by index into chunks, so sizes
-  // around a chunk and a RangeError partway pin which arguments they convert, in order.
   describe("makes a string from thousands of code units and code points across chunks", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1182,18 +1941,15 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("RangeError:71", "RangeError:72");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // JSONEvaluateMembers evaluates an object's members by index into chunks and maps each key to its
-  // last member's record in halves, so sizes around a chunk and repeated keys pin the reviver's
-  // calls, their order, and the source each one sees.
   describe("parses a JSON object's members across chunks, reviving each key's last member", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1221,18 +1977,15 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("129:50:816072:67:412439", "129:50:816072:67:412438");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // AddIndexProps makes the buckets of 100 index properties that a new array or arguments object
-  // reaches at once, so sizes around a bucket, a store into a later bucket and a push pin the
-  // properties, their order and their attributes.
   describe("gives a new array and an arguments object their elements across buckets", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1271,17 +2024,15 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("250:489248:420040", "250:489248:420041");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // JSON.parse makes the parse records that a reviver reads only where the reviver is callable, so
-  // revivers that are missing, plain objects, functions and proxies pin the result and the calls.
   describe("parses JSON with and without a callable reviver", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1309,18 +2060,55 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("267604:143:567419", "267604:143:567418");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // A store replaces each byte page it reaches once, and fill, reverse, sort, slice, toSorted and
-  // toReversed store their elements' bytes at once, so stores across pages, unaligned DataView
-  // stores, and a buffer that shrinks before the stores pin the bytes.
+  describe("copies buffer pages independently across slice, copyWithin and transfer", () => {
+    const source = `
+      const buffer = new ArrayBuffer(769, { maxByteLength: 1024 });
+      const source = new Uint8Array(buffer);
+      source[255] = 1;
+      source[256] = 2;
+      source[511] = 3;
+      source[768] = 4;
+      const full = new Uint8Array(buffer.slice());
+      const middle = new Uint8Array(buffer.slice(256, 768));
+      const tail = new Uint8Array(buffer.slice(255));
+      source[256] = 5;
+      full[511] = 6;
+      middle[0] = 7;
+      tail[1] = 8;
+      if (full[256] !== 2 || source[256] !== 5 || source[511] !== 3) throw new Error("shared write");
+      if (middle[255] !== 3 || tail[0] !== 1 || tail[513] !== 4) throw new Error("offset");
+      source.copyWithin(256, 0, 512);
+      if (source[511] !== 1 || source[512] !== 5) throw new Error("overlap");
+      buffer.resize(512);
+      buffer.resize(769);
+      const moved = new Uint8Array(buffer.transfer(1024));
+      if (source.length !== 0 || moved[511] !== 1 || moved[512] !== 0 || moved[768] !== 0) {
+        throw new Error("resize");
+      }
+      if (full[768] !== 4 || middle[0] !== 7 || tail[1] !== 8) throw new Error("detached copy");
+    `;
+
+    it("preserves the original bytes and clears the truncated range", async () => {
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+
+    it("rejects an overlapping copy that reads the bytes it just wrote", async () => {
+      const wrong = source.replace("source[512] !== 5", "source[512] !== 0");
+      expect(() => runInNewContext(wrong)).toThrow("overlap");
+      expect((await checkScript(wrong)).message).toContain(THREW);
+    });
+  });
+
   describe("stores a typed array's elements across byte pages", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1362,13 +2150,72 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("150:655352", "150:655353");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
+  });
+
+  describe("reserves a growable buffer's maxByteLength without building its bytes", () => {
+    const getSource = (expected: string) => `
+      const results: string[] = [];
+      const attempt = (run: () => unknown) => {
+        try {
+          results.push(String(run()));
+        } catch (error) {
+          results.push(error instanceof Error ? error.name : String(error));
+        }
+      };
+      attempt(() => new SharedArrayBuffer(0, { maxByteLength: 2 ** 28 }).maxByteLength);
+      attempt(() => new ArrayBuffer(8, { maxByteLength: 2 ** 40 }).maxByteLength);
+      attempt(() => new ArrayBuffer(0, { maxByteLength: 7 * 1125899906842624 }).maxByteLength);
+      attempt(() => new ArrayBuffer(0, { maxByteLength: 2 ** 53 - 1 }).maxByteLength);
+      attempt(() => {
+        const buffer = new ArrayBuffer(0, { maxByteLength: 2 ** 40 });
+        buffer.resize(16);
+        return buffer.byteLength;
+      });
+      attempt(() => new ArrayBuffer(4, { maxByteLength: 2 ** 30 }).transfer().maxByteLength);
+      attempt(() => {
+        const buffer = new SharedArrayBuffer(2, { maxByteLength: 2 ** 33 });
+        buffer.grow(10);
+        return buffer.byteLength + "/" + buffer.maxByteLength;
+      });
+      attempt(() => new ArrayBuffer(7 * 1125899906842624).byteLength);
+      const text = results.join(";");
+      if (text !== "${expected}") throw new Error(text);
+    `;
+    const expected =
+      "268435456;1099511627776;RangeError;RangeError;16;1073741824;10/8589934592;RangeError";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("268435456", "RangeError");
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+
+    it("stops at a buffer of more bytes than tla-ts builds, which Node allocates", async () => {
+      const source = `
+        const buffer = new ArrayBuffer(0, { maxByteLength: 2 ** 30 });
+        try {
+          buffer.resize(2 ** 27);
+        } catch {
+          throw new Error("unreachable");
+        }
+      `;
+      expect(() => runInNewContext(stripTypeScriptTypes(source))).not.toThrow();
+      expect((await checkScript(source)).message).toContain(
+        "tla-ts can't build an ArrayBuffer of more than 67108864 bytes",
+      );
+    });
   });
 
   describe("compares values of different types as unequal", () => {
@@ -1562,14 +2409,34 @@ describe("compiles scripts by specializing JS.tla", () => {
       );
     });
 
-    it("stops at a locale-sensitive method and at a computed date string outside ECMA-262's formats", async () => {
-      expect(
-        (await checkScript('new Date("abcd".length * 1000).toLocaleString("de-DE");')).message,
-      ).toContain("tla-ts can't");
+    it("stops at a computed date string outside ECMA-262's formats", async () => {
       expect((await checkScript('Date.parse("Thu Jan 01 " + 1970);')).message).toContain(
         "tla-ts can't",
       );
-      expect((await checkScript('"I".toLocaleLowerCase("tr");')).message).toContain("tla-ts can't");
+    });
+  });
+
+  describe("maps case in a locale that tailors it as Node does", () => {
+    const getSource = (expected: string) => `
+      const result = [
+        "\u0130".toLocaleLowerCase("tr"),
+        "I".toLocaleLowerCase("az"),
+        "i\u0307".toLocaleUpperCase("lt"),
+        "\u0130".toLocaleLowerCase("und").length,
+      ].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+    const expected = "i,\u0131,I,2";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = "i,i,I,2";
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
     });
   });
 
@@ -1644,12 +2511,6 @@ describe("compiles scripts by specializing JS.tla", () => {
         (await checkScript('if ([1234.5].toLocaleString() !== "1234.5") throw new Error("other");'))
           .message,
       ).toContain(THREW);
-    });
-
-    it("stops at an element whose toLocaleString formats a value the program computes", async () => {
-      expect(
-        (await checkScript('[new Date("abcd".length * 1000)].toLocaleString("de-DE");')).message,
-      ).toContain("tla-ts can't");
     });
   });
 
@@ -2067,7 +2928,27 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // The realm has Temporal only where the host that compiles the script has it.
+  describe("runs a program whose object has a property named setTimeout", () => {
+    const getSource = (expected: string) => `
+      declare function setTimeout(callback: () => void): void;
+      const log: string[] = [];
+      const host = { setTimeout: (name: string) => log.push(name) };
+      host.setTimeout("own");
+      setTimeout(() => {
+        log.push("timer");
+        if (log.join() !== "${expected}") throw new Error(log.join());
+      });
+    `;
+
+    it("agrees with Node", async () => {
+      expect((await checkScript(getSource("own,timer"))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect((await checkScript(getSource("timer,own"))).message).toContain(THREW);
+    });
+  });
+
   describe.runIf(Reflect.has(globalThis, "Temporal"))(
     "runs a named time zone from the host's recorded table",
     () => {
@@ -2343,6 +3224,70 @@ describe("compiles scripts by specializing JS.tla", () => {
   );
 
   describe.runIf(Reflect.has(globalThis, "Temporal"))(
+    "formats the Temporal objects that a program converts another to, whose kind it doesn't name",
+    () => {
+      const getSource = (expected: string) => `
+      const date = new Temporal.PlainDate(2000, 1, 1, "gregory");
+      let error = "none";
+      try {
+        new Temporal.PlainDate(2000, 1, 1).toPlainMonthDay().toLocaleString();
+      } catch (caught) {
+        error = (caught as Error).name;
+      }
+      const result = [
+        date.toPlainYearMonth().toLocaleString(),
+        date.toPlainMonthDay().toLocaleString(),
+        error,
+      ].join("|");
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+      it("agrees with Node", async () => {
+        const expected = "1/2000|1/1|RangeError";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+        expect((await checkScript(getSource(expected))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        const wrong = "1/2000|1/1|TypeError";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+        expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+      });
+    },
+  );
+
+  describe.runIf(Reflect.has(globalThis, "Temporal"))(
+    "rejects a Chinese or Dangi year past Temporal's limits before it computes its months",
+    () => {
+      const getSource = (expected: string) => `
+      let errors = "";
+      for (const year of [999999, -999999]) {
+        try {
+          Temporal.PlainMonthDay.from({ year, monthCode: "M06L", day: 30, calendar: "chinese" });
+        } catch (error) {
+          errors += (error as Error).name + ";";
+        }
+      }
+      const day = Temporal.PlainMonthDay.from({ year: 2000, monthCode: "M05", day: 1, calendar: "dangi" });
+      const result = [errors, day.toString()].join("|");
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+      it("agrees with Node", async () => {
+        const expected = "RangeError;RangeError;|1972-06-11[u-ca=dangi]";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+        expect((await checkScript(getSource(expected))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        const wrong = "RangeError;|1972-06-11[u-ca=dangi]";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+        expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+      });
+    },
+  );
+
+  describe.runIf(Reflect.has(globalThis, "Temporal"))(
     "reads the time zones that Node takes, by their links and names joined of parts",
     () => {
       const getSource = (expected: string) => `
@@ -2425,19 +3370,8 @@ describe("compiles scripts by specializing JS.tla", () => {
       expect((await checkScript(getSource(expected))).message).toContain(THREW);
     });
 
-    it("stops at a constructor whose options the host's table leaves out", async () => {
-      const source = 'new Intl.DurationFormat("en", { numberingSystem: ["ar", "ab"].join("") });';
-      expect((await checkScript(source)).message).toContain("tla-ts can't");
-    });
-
-    it("stops at a locale that the program doesn't write", async () => {
-      const source = 'Intl.getCanonicalLocales(["de", "AT"].join("-"));';
-      expect((await checkScript(source)).message).toContain("tla-ts can't");
-    });
-
-    // Strings the program writes that aren't structurally valid tags, such as the empty one.
     describe("rejects a string that isn't a tag as Node does", () => {
-      const getSource = (expected: string) => `
+      const getInnerSource = (expected: string) => `
         let names = "";
         for (const tag of ["", "en-ß", " en"]) {
           try {
@@ -2451,15 +3385,214 @@ describe("compiles scripts by specializing JS.tla", () => {
 
       it("agrees with Node", async () => {
         const expected = "RangeError;RangeError;RangeError;";
-        expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
-        expect((await checkScript(getSource(expected))).message).toBeUndefined();
+        expect(() => runInNewContext(stripTypeScriptTypes(getInnerSource(expected)))).not.toThrow();
+        expect((await checkScript(getInnerSource(expected))).message).toBeUndefined();
       });
 
       it("rejects another error", async () => {
         const expected = "RangeError;RangeError;TypeError;";
-        expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).toThrow();
-        expect((await checkScript(getSource(expected))).message).toContain(THREW);
+        expect(() => runInNewContext(stripTypeScriptTypes(getInnerSource(expected)))).toThrow();
+        expect((await checkScript(getInnerSource(expected))).message).toContain(THREW);
       });
+    });
+
+    describe("holds a tag whose canonical form Node can't parse, as Node does", () => {
+      const getInnerSource = (expected: string) => `
+        const cls = "min-w-true";
+        const result = [
+          new Intl.Collator(cls).resolvedOptions().locale,
+          Intl.getCanonicalLocales(cls).join(),
+          Intl.Collator.supportedLocalesOf(cls).join(),
+          Intl.Collator.supportedLocalesOf("en-a-true").join(),
+        ].join("|");
+        if (result !== "${expected}") throw new Error(result);
+      `;
+
+      it("agrees with Node", async () => {
+        const expected = "en-US|min-w||en-a";
+        expect(() => runInNewContext(stripTypeScriptTypes(getInnerSource(expected)))).not.toThrow();
+        expect((await checkScript(getInnerSource(expected))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        const expected = "en-US|min-w|min-w|en-a";
+        expect(() => runInNewContext(stripTypeScriptTypes(getInnerSource(expected)))).toThrow();
+        expect((await checkScript(getInnerSource(expected))).message).toContain(THREW);
+      });
+    });
+  });
+
+  describe("formats the BigInts that a program converts its integers to", () => {
+    const getSource = (expected: string) => `
+      const values = [0, 1000, -2];
+      const result = values.map((value) => BigInt(value).toLocaleString()).join("|");
+      if (result !== "${expected}") throw new Error(result);
+    `;
+    const getArraySource = (expected: string) => `
+      const result = new BigInt64Array(2).toLocaleString();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("formats the zeros of a BigInt typed array as Node does", async () => {
+      expect(() => runInNewContext(getArraySource("0,0"))).not.toThrow();
+      expect((await checkScript(getArraySource("0,0"))).message).toBeUndefined();
+      expect(() => runInNewContext(getArraySource("0,1"))).toThrow();
+      expect((await checkScript(getArraySource("0,1"))).message).toContain(THREW);
+    });
+
+    it("agrees with Node", async () => {
+      const expected = "0|1,000|-2";
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = "0|1000|-2";
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
+  describe("constructs an Intl object of a list of locales that the program names by a variable", () => {
+    const getSource = (expected: string) => `
+      const locales = ["tlh", "id", "en"];
+      const rules = new Intl.PluralRules(locales);
+      const result = [rules.select(1), rules.resolvedOptions().locale].join("|");
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      const expected = "other|id";
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = "one|id";
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
+  describe("constructs a DurationFormat whose answers a full table leaves out", () => {
+    const getSource = (expected: string) => `
+      const tags = ["en", "de", "fr", "es", "it", "ja", "ko", "nl", "pt", "ru", "sv", "tr"];
+      const values = [${Array.from({ length: 412 }, (_value, index) => index + 0.5).join(", ")}];
+      new Intl.NumberFormat(tags[0]).format(values[0]);
+      const result = new Intl.DurationFormat("en").resolvedOptions().style;
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource("short")))).not.toThrow();
+      expect((await checkScript(getSource("short"))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource("long")))).toThrow();
+      expect((await checkScript(getSource("long"))).message).toContain(THREW);
+    });
+  });
+
+  describe("formats the duration strings that a program writes, of either case and sign", () => {
+    const getSource = (expected: string) => `
+      const format = new Intl.DurationFormat("en", { style: "long" });
+      const result = ["p1dt2h", "+PT1H30M", "-P2D"].map((text) => format.format(text)).join("|");
+      if (result !== "${expected}") throw new Error(result);
+    `;
+    const expected = "1 day, 2 hours|1 hour, 30 minutes|-2 days";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+  });
+
+  describe("reads the locales that a template or a sum writes of a literal prefix", () => {
+    const getSource = (expected: string) => `
+      const result = [
+        ...["h11", "h23"].map(
+          (cycle) =>
+            new Intl.DateTimeFormat(\`de-u-hc-\${cycle}\`, { hour: "numeric" }).resolvedOptions().hourCycle,
+        ),
+        Intl.getCanonicalLocales("und-u-ks-" + ["primary"][0])[0],
+      ].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      const expected = "h11,h23,und-u-ks-level1";
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = "h11,h23,und-u-ks-primary";
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
+  describe("constructs an Intl object of each value that Intl.supportedValuesOf gives", () => {
+    const getSource = (expected: string) => `
+      const result = Intl.supportedValuesOf("calendar")
+        .map((calendar) => new Intl.Locale("und", { calendar }).calendar)
+        .join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+    const expected = Intl.supportedValuesOf("calendar").join();
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("buddhist", "gregory");
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
+  describe("compares the strings that a program writes by their ranks in the host's order", () => {
+    const words = [
+      "a",
+      "A",
+      "\u00e1",
+      "\u00e4",
+      "ae",
+      "\u00c4pfel",
+      "apfel",
+      "1",
+      "9",
+      "10",
+      "",
+      " ",
+    ];
+    for (const letter of "bcdefghijklmnopqrstuvwxyz")
+      words.push(letter, letter.toUpperCase(), `${letter}\u0301`);
+    const source = `
+      const words = ${JSON.stringify(words.slice(0, 80))};
+      const collator = new Intl.Collator("de", { sensitivity: "base" });
+      const result = [
+        words.slice().sort(collator.compare).join(),
+        words.slice().sort((left, right) => left.localeCompare(right, "sv")).join(),
+        collator.compare(words[0], words[1]),
+      ].join("|");
+    `;
+    const expected = String(runInNewContext(`${source}\nresult`));
+    const getSource = (text: string) =>
+      `${source}\nif (result !== ${JSON.stringify(text)}) throw new Error(result);`;
+
+    it("agrees with Node", async () => {
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(expected.endsWith("|0")).toBe(true);
+      expect((await checkScript(getSource(`${expected.slice(0, -2)}|-1`))).message).toContain(
+        THREW,
+      );
     });
   });
 
@@ -2565,12 +3698,6 @@ describe("compiles scripts by specializing JS.tla", () => {
       const expected = `${read}|true|true|TypeError;RangeError;TypeError;RangeError;TypeError;`;
       expect((await checkScript(getSource(expected))).message).toContain(THREW);
     });
-
-    it("stops at a format of a date that the host's table leaves out", async () => {
-      const source =
-        'new Intl.DateTimeFormat("de", { timeZone: "UTC" }).format(Date.UTC([2024].length));';
-      expect((await checkScript(source)).message).toContain("tla-ts can't");
-    });
   });
 
   describe("answers Intl's methods from the host's Intl for the literals a program writes", () => {
@@ -2624,23 +3751,16 @@ describe("compiles scripts by specializing JS.tla", () => {
       expect((await checkScript(getSource(expected))).message).toContain(THREW);
     });
 
-    it("stops at a value that the program doesn't write", async () => {
-      const source = 'new Intl.NumberFormat("en-US").format(Math.PI);';
-      expect((await checkScript(source)).message).toContain("tla-ts can't");
-    });
-
-    // The host's table holds a Collator's compare of each pair of the strings a program writes,
-    // within its 5,000 entries: 40 strings make 1,600 pairs, and 80 make 6,400.
     const getCompareSource = (count: number) => `
-      const words = [${Array.from({ length: count }, (_, index) => `"w${index}"`).join(", ")}];
+      const words = [${Array.from({ length: count }, (_value, index) => `"w${index}"`).join(", ")}];
       if (new Intl.Collator("en").compare(words[1], words[2]) !== -1) throw new Error("compare");`;
 
-    it("compares the strings of a program whose pairs the table holds", async () => {
-      expect((await checkScript(getCompareSource(40))).message).toBeUndefined();
+    it("compares the strings of a program whose ranks the table holds", async () => {
+      expect((await checkScript(getCompareSource(80))).message).toBeUndefined();
     });
 
-    it("stops at a compare of a program whose pairs the table can't hold", async () => {
-      expect((await checkScript(getCompareSource(80))).message).toContain("tla-ts can't");
+    it("stops at a compare of a program whose ranks the table can't hold", async () => {
+      expect((await checkScript(getCompareSource(5001))).message).toContain("tla-ts can't");
     });
   });
 
@@ -2681,9 +3801,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     },
   );
 
-  // The host's answers for many locales and options, as Effect's DateTime records them, repeat the
-  // same options and the same answers, which the table names once each, and a lookup of any of them
-  // gives Node's answer.
   describe.runIf(Reflect.has(globalThis, "Temporal"))(
     "answers each locale and options of a DateTimeFormat as Node does, from a shared table",
     () => {
@@ -2700,18 +3817,19 @@ describe("compiles scripts by specializing JS.tla", () => {
         .join("|");
       if (result !== "${expected}") throw new Error(result);
     `;
+      const bags: Intl.DateTimeFormatOptions[] = [
+        {},
+        { hour: "numeric" },
+        { timeZone: "UTC" },
+        { hour12: false, timeZone: "UTC" },
+      ];
       const getExpected = () =>
         ["en-US", "en-GB", "de", "fr", "ja"]
           .flatMap((locale) =>
-            [{}, { hour: "numeric" }, { timeZone: "UTC" }, { hour12: false, timeZone: "UTC" }].map(
-              (option) => {
-                const resolved = new Intl.DateTimeFormat(
-                  locale,
-                  option as Intl.DateTimeFormatOptions,
-                ).resolvedOptions();
-                return [resolved.locale, resolved.hourCycle ?? "-", resolved.timeZone].join(" ");
-              },
-            ),
+            bags.map((option) => {
+              const resolved = new Intl.DateTimeFormat(locale, option).resolvedOptions();
+              return [resolved.locale, resolved.hourCycle ?? "-", resolved.timeZone].join(" ");
+            }),
           )
           .join("|");
 
@@ -2749,11 +3867,6 @@ describe("compiles scripts by specializing JS.tla", () => {
       it("rejects another result", async () => {
         expect((await checkScript(getSource("1.234,5,6|7|0|-1|İ|i"))).message).toContain(THREW);
       });
-
-      it("stops at a case mapping of a string that the program doesn't write", async () => {
-        const source = 'String.fromCharCode(105).toLocaleUpperCase("tr");';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
-      });
     },
   );
 
@@ -2783,11 +3896,6 @@ describe("compiles scripts by specializing JS.tla", () => {
         expect((await checkScript(getSource("1.234,5|50%|NaN|en-US|($5.00)"))).message).toContain(
           THREW,
         );
-      });
-
-      it("stops at a locale that the program joins of parts", async () => {
-        const source = 'new Intl.NumberFormat(["d", "e"].join("")).format(1);';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
       });
     },
   );
@@ -2840,11 +3948,6 @@ describe("compiles scripts by specializing JS.tla", () => {
             .message,
         ).toContain(THREW);
       });
-
-      it("stops at a time value that the program doesn't write", async () => {
-        const source = 'new Date("abcd".length * 1000).toLocaleString("en-US");';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
-      });
     },
   );
 
@@ -2868,11 +3971,6 @@ describe("compiles scripts by specializing JS.tla", () => {
       it("rejects another result", async () => {
         const expected = "1,024|4,294,967,295 yrs|9,007,199,254,740,990";
         expect((await checkScript(getSource(expected))).message).toContain(THREW);
-      });
-
-      it("stops at a value that arithmetic of a computed value makes", async () => {
-        const source = 'new Intl.NumberFormat("en").format("abc".length ** 10);';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
       });
     },
   );
@@ -2904,20 +4002,19 @@ describe("compiles scripts by specializing JS.tla", () => {
         expect((await checkScript(getSource("RangeError;RangeError;"))).message).toContain(THREW);
       });
 
-      it("stops at a range of time values that the program doesn't write", async () => {
-        const source = 'new Intl.DateTimeFormat("de").formatRange(0, "abcd".length * 1000);';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
+      it("learns a range of time values that the program doesn't write", async () => {
+        const getRange = (expected: string) =>
+          `const range = new Intl.DateTimeFormat("de").formatRange(0, "abcd".length * 1000);\nif (range !== "${expected}") throw new Error(range);`;
+        expect(() => runInNewContext(getRange("1.1.1970"))).not.toThrow();
+        expect((await checkScript(getRange("1.1.1970"))).message).toBeUndefined();
+        expect((await checkScript(getRange("1.1.1970 – 1.1.1970"))).message).toContain(THREW);
       });
     },
   );
 
-  // HostIntl's table holds at most 5,000 answers, and an object's answers go in only where all of
-  // them fit, so a range of every pair of a program's numbers, for each locale it may take, stops
-  // past 32 of them. Past the bound the compile computes no more of an object's answers, which for
-  // thousands of numbers took more memory than the compile has.
-  describe("records the host's Intl answers to its table's bound, and stops past it", () => {
+  describe("records the host's Intl answers to its table's bound, and learns past it", () => {
     const getSource = (count: number, expected: string) => `
-      const values = [${Array.from({ length: count }, (_, index) => index + 1).join(", ")}];
+      const values = [${Array.from({ length: count }, (_value, index) => index + 1).join(", ")}];
       const range = new Intl.NumberFormat().formatRange(1, values.length > 1 ? 2 : 1);
       if (range !== "${expected}") throw new Error(range);
     `;
@@ -2930,10 +4027,10 @@ describe("compiles scripts by specializing JS.tla", () => {
       expect((await checkScript(getSource(32, "1-2"))).message).toContain(THREW);
     });
 
-    it.each([33, 3000])("stops at a range of %i numbers, past the bound", async (count) => {
-      expect((await checkScript(getSource(count, "1–2"))).message).toContain(
-        "tla-ts can't model a value the host's Intl table leaves out",
-      );
+    it.each([33, 3000])("learns a range of %i numbers, past the bound", async (count) => {
+      expect(() => runInNewContext(getSource(count, "1–2"))).not.toThrow();
+      expect((await checkScript(getSource(count, "1–2"))).message).toBeUndefined();
+      expect((await checkScript(getSource(count, "1-2"))).message).toContain(THREW);
     });
   });
 
@@ -3130,7 +4227,7 @@ describe("compiles scripts by specializing JS.tla", () => {
       it(`rejects another result for ${entry.name}`, async () => {
         const wrong = entry.expected.replace(
           /:(\d+)\b(?!.*:\d+:\d+)/s,
-          (_, column) => `:${Number(column) + 1}`,
+          (_value, column) => `:${Number(column) + 1}`,
         );
         expect((await checkModule(getSource(entry.program, wrong))).message).toContain(THREW);
       });
@@ -3212,8 +4309,6 @@ describe("compiles scripts by specializing JS.tla", () => {
       }
     });
 
-    // The runner reports the name of the constructor of an uncaught value, which test262 matches
-    // against a negative test's type, without reading the message.
     it("names the constructor of such an error left uncaught, as Node does", async () => {
       const getName = (source: string) => {
         try {
@@ -3368,13 +4463,488 @@ describe("compiles scripts by specializing JS.tla", () => {
         (await checkScript(getSource("undefined,undefined,undefined2"), false)).message,
       ).toContain(THREW);
     });
+  });
 
-    it("stops at a block function named arguments where the editions disagree", async () => {
-      const source = `(function () {
-        typeof arguments;
-        { function arguments() {} }
-      })();`;
-      expect((await checkScript(source, false)).message).toContain("tla-ts can't");
+  describe("sets the arguments binding to a block function named arguments, as Annex B and V8 do", () => {
+    const BODY =
+      "const before = typeof arguments; { function arguments() {} } return before + typeof arguments;";
+    const getSource = (expected: string) => `
+      const specialized = (function () { ${BODY} })();
+      const evaluated = eval(["(function () {", ${JSON.stringify(BODY)}, "})"].join(""))();
+      const result = [specialized, evaluated].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource("objectfunction,objectfunction"))).not.toThrow();
+      expect(
+        (await checkScript(getSource("objectfunction,objectfunction"), false)).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(getSource("objectobject,objectobject"))).toThrow(
+        "objectfunction",
+      );
+      expect((await checkScript(getSource("objectobject,objectobject"), false)).message).toContain(
+        THREW,
+      );
+    });
+
+    it("stops where a parameter has an expression, since V8 then sets another binding", async () => {
+      const body = "{ function arguments() {} } return typeof arguments;";
+      const specialized = `(function (read = () => typeof arguments) { ${body} })();`;
+      const evaluated = `eval(["(function (read = () => typeof arguments) {", ${JSON.stringify(body)}, "})"].join(""))();`;
+      for (const source of [specialized, evaluated]) {
+        expect((await checkScript(source, false)).message).toContain(
+          "tla-ts can't tell which arguments binding a block function named arguments sets",
+        );
+      }
+    });
+  });
+
+  describe("hoists a block's plain function, labelled or declared twice, but no generator, as V8 does", () => {
+    const getSource = (expected: string) => `
+      const log = [];
+      { function twice() { return 3; } function twice() { return 4; } }
+      log.push(twice());
+      { label: function labelled() { return 1; } }
+      log.push(labelled());
+      { function nested() { return 1; } { function nested() { return 2; } } }
+      log.push(nested());
+      { function* generator() {} }
+      { async function asynchronous() {} }
+      log.push(typeof generator, typeof asynchronous);
+      log.push((function () { { function inner() { return 1; } function inner() { return 2; } } return inner(); })());
+      switch (1) { case 1: outer: function cased() { return 6; } }
+      log.push(cased());
+      log.push((function () { { let blocking = 1; { function blocking() {} } } return typeof blocking; })());
+      if (log.join() !== "${expected}") throw new Error(log.join());
+    `;
+    const expected = "4,1,2,undefined,undefined,2,6,undefined";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect((await checkScript(getSource(expected), false)).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("4,1,2,undefined", "4,1,1,undefined");
+      expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
+      expect((await checkScript(getSource(wrong), false)).message).toContain(THREW);
+    });
+  });
+
+  describe("runs a direct eval of a string that the program spells out", () => {
+    const getSource = (expected: string) => `
+      function scoped(a) {
+        eval("var x = a + 1; a = 10;");
+        var double = eval("(function () { return x * 2; })");
+        return [x, a, arguments[0], double(), eval("1; if (true) { 2; }"), eval("'use strict'; var y = 1; y"), typeof y, eval("let z = 3; z"), typeof z].join();
+      }
+      var log = [scoped(1)];
+      eval("var made = 5;");
+      log.push(made, Object.getOwnPropertyDescriptor(globalThis, "made").configurable);
+      try { eval("let q = 1; let q = 2;"); } catch (error) { log.push(error.constructor.name); }
+      try { (function () { let w; { eval("var w;"); } })(); } catch (error) { log.push(error.constructor.name); }
+      var o = { m() { return this === o; } };
+      with (o) { log.push(eval("m()"), eval("(function () { return m(); })")()); }
+      var tag = (strings) => strings;
+      var first = eval("tag\`\`"), second = eval("tag\`\`");
+      log.push(first === second, eval("[1, 2].map(function () { return tag\`\`; })").reduce((left, right) => left === right));
+      log.push(eval("eval('var nested = 7'); nested"), typeof eval(42), eval());
+      log.push((function () { "use strict"; return eval("#!\\n1"); })());
+      if (log.join(";") !== "${expected}") throw new Error(log.join(";"));
+    `;
+    const expected =
+      "2,10,10,4,2,1,undefined,3,undefined;5;true;SyntaxError;SyntaxError;true;true;false;true;7;number;;1";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("7;number", "undefined;number");
+      expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
+      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+    });
+  });
+
+  describe("reads JavaScript that TypeScript's parser rejects as V8 reads it", () => {
+    const getSource = (expected: string) => `
+      var counter = 0;
+      <!-- an HTML-like comment
+      counter += 1; /*
+      */ --> a comment after a comment with a line break
+      counter += 1;
+      class C {
+        #f = "private";
+        st\\u0061tic
+        a = 1;
+        ᲊ = 2;
+        static read(o) { return o?.c.#f; }
+      }
+      var let = "";
+      for (let in { k: 1 });
+      var await = 4;
+      var text = [
+        counter, Object.keys(new C()).join("."), Object.keys(C).join("."), C.read({ c: new C() }),
+        C.read(null), let, await instanceof Object, "\\101\\8", 010, 09, String(C).length,
+        eval("1 <!-- 2"), eval("var \\\\u0061wait = 5; await"),
+      ].join(",");
+      if (text !== "${expected}") throw new Error(text);
+    `;
+    const expected = "2,static.a.ᲊ,,private,,k,false,A8,8,9,134,1,5";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("static.a", "a");
+      expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
+      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+    });
+  });
+
+  describe("reads a script's <!-- as a comment where TypeScript reads an expression", () => {
+    const getSource = (expected: string) => `
+      var x = 3;
+      x = -1 <!--x;
+      if (x !== ${expected}) throw new Error(String(x));
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource("-1"))).not.toThrow();
+      expect((await checkScript(getSource("-1"), false, "", "spec.js")).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(getSource("false"))).toThrow("-1");
+      expect((await checkScript(getSource("false"), false, "", "spec.js")).message).toContain(
+        THREW,
+      );
+    });
+  });
+
+  describe("reads the HTML-like comments of a direct eval in its caller's scope as V8 reads them", () => {
+    const getSource = (expected: string) => `
+      var holder = { k: 1, m() { return eval("var y = this.k <!-- }\\n--> })\\ny + 1"); } };
+      class Private { #p = 3; read() { return eval("this.#p <!-- }"); } }
+      var read = function () { return eval("var z = 4; <!-- {\\nz"); };
+      var text = [holder.m(), new Private().read(), read()].join(",");
+      if (text !== "${expected}") throw new Error(text);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource("2,3,4"))).not.toThrow();
+      expect((await checkScript(getSource("2,3,4"), false, "", "spec.js")).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(getSource("2,3,5"))).toThrow("2,3,4");
+      expect((await checkScript(getSource("2,3,5"), false, "", "spec.js")).message).toContain(
+        THREW,
+      );
+    });
+  });
+
+  describe("keeps the HTML-like comments in a function's source text, as V8 does", () => {
+    const getSource = (expected: string) => `
+      var f = function () {
+      <!-- x
+      };
+      class C { m() {}
+      --> y
+      }
+      var text = [String(f), String(C), String(Function("<!--", "\\n-->")), String(eval("(function g() { <!-- z\\n })"))]
+        .join("|");
+      if (text !== ${JSON.stringify(expected)}) throw new Error(text);
+    `;
+    const expected =
+      "function () {\n      <!-- x\n      }|class C { m() {}\n      --> y\n      }|function anonymous(<!--\n) {\n\n-->\n}|function g() { <!-- z\n }";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("<!-- x", "//// x");
+      expect(() => runInNewContext(getSource(wrong))).toThrow("<!-- x");
+      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+    });
+  });
+
+  describe("runs a direct eval in a method, a class field, or a function that shadows arguments", () => {
+    const getSource = (expected: string) => `
+      var log = [];
+      var holder = { k: 1, m() { return eval("this === holder") + "," + eval("(() => this.k)()"); } };
+      log.push(holder.m());
+      class Field { x = eval("1 + 1"); static #hidden = 3; static read() { return eval("Field.name"); } }
+      log.push(new Field().x, Field.read());
+      class Derived extends Object { constructor() { super(); this.v = eval("3"); } }
+      log.push(new Derived().v);
+      try { class Bad { x = eval("() => arguments"); } new Bad(); } catch (error) { log.push(error.constructor.name); }
+      class Good { x = eval("(function () { return arguments.length; })(1)"); }
+      log.push(new Good().x);
+      class Nested { x = eval("eval('1') + ({ arguments() { return 1; } }).arguments() + ({ arguments: 1 }).arguments"); }
+      log.push(new Nested().x);
+      try { class Keyed { x = eval("({ [arguments]() {} })"); } new Keyed(); } catch (error) { log.push(error.constructor.name); }
+      function mapped(a) { eval("arguments[0] = 9"); return a; }
+      function unmapped(a) { "use strict"; eval("arguments[0] = 9"); return a; }
+      function parameter(arguments) { return eval("arguments"); }
+      function arrowed(a) { return eval("(() => arguments[0])()"); }
+      log.push(mapped(1), unmapped(1), parameter(6), arrowed(5));
+      function strictBody() { eval("'use strict'; var inner = 1"); return typeof inner; }
+      log.push(strictBody(), (() => eval("typeof arguments"))());
+      log.push(eval("function declared() { return 3; } declared()") + typeof declared);
+      if (log.join() !== "${expected}") throw new Error(log.join());
+    `;
+    const expected =
+      "true,1,2,Field,3,SyntaxError,1,3,SyntaxError,9,1,6,5,undefined,undefined,3function";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("9,1,6", "1,1,6");
+      expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
+      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+    });
+  });
+
+  describe("stops at a direct eval whose context or string differs from the one it compiled", () => {
+    const getSource = (code: string) =>
+      `class Keyed extends Object { #p = 1; constructor() { super(); this.v = eval(${code}); } }\nif (new Keyed().v !== 2) throw new Error("v");\n`;
+    const pattern = String.raw`\[goal \|-> "eval", source \|-> (Units\d+), strict \|-> TRUE, newTarget \|-> TRUE, superProperty \|-> TRUE, superCall \|-> TRUE, privateNames \|-> \{(Units\d+)\}\]`;
+    const key =
+      '[goal |-> "eval", source |-> $1, strict |-> TRUE, newTarget |-> TRUE, superProperty |-> TRUE, superCall |-> TRUE, privateNames |-> {$2}]';
+    const MISSED = "tla-ts can't run eval of a string that the program doesn't spell out";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource('"1 + 1"'))).not.toThrow();
+      expect(
+        (await checkScript(getSource('"1 + 1"'), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it.each([
+      ["strict |-> TRUE", "strict |-> FALSE"],
+      ["newTarget |-> TRUE", "newTarget |-> FALSE"],
+      ["superProperty |-> TRUE", "superProperty |-> FALSE"],
+      ["superCall |-> TRUE", "superCall |-> FALSE"],
+      ["{$2}", "{}"],
+      ["source |-> $1", "source |-> <<50>>"],
+    ])("stops where the compiled key's %s is %s", async (field, flipped) => {
+      const result = await checkSpec({
+        source: getSource('"1 + 1"'),
+        fileName: "spec.js",
+        isModule: false,
+        appended: "",
+        edit: [pattern, key.replace(field, flipped)],
+      });
+      expect(result.message).toContain(MISSED);
+    });
+  });
+
+  describe("runs an indirect eval of a string that the program spells out", () => {
+    const getSource = (expected: string) => `
+      var log = [(0, eval)("var made = 1; made + 1"), made];
+      var aliased = eval;
+      log.push(aliased("typeof this"), globalThis.eval("typeof made"), eval?.("made * 3"));
+      function local() { var hidden = 1; return (0, eval)("typeof hidden"); }
+      function strict() { "use strict"; return (0, eval)("var loose = 4; this === globalThis"); }
+      log.push(local(), strict(), loose, (0, eval)(5));
+      try { (0, eval)("let twice; let twice;"); } catch (error) { log.push(error.constructor.name); }
+      log.push((0, eval)("'use strict'; var kept = 1; typeof kept"), typeof kept);
+      if (log.join() !== "${expected}") throw new Error(log.join());
+    `;
+    const expected = "2,1,object,number,3,undefined,true,4,5,SyntaxError,number,undefined";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("5,SyntaxError", "undefined,SyntaxError");
+      expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
+      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+    });
+  });
+
+  describe("runs Function of strings that the program spells out", () => {
+    const getSource = (expected: string) => `
+      var shadowed = "global";
+      function make() { var shadowed = "local"; return Function("return shadowed;"); }
+      var add = new Function("a", "b", "return a + b;");
+      var log = [add(1, 2), Function("a, b", "return a * b;")(2, 3), make()(), add.name, add.length];
+      log.push(Function("a", "return a").toString() === "function anonymous(a\\n) {\\nreturn a\\n}", typeof Function()());
+      log.push(Function("return this")() === globalThis, Function("'use strict'; return this")());
+      log.push(Function("return typeof anonymous")(), Function.call(null, "return 7")());
+      var GeneratorFunction = Object.getPrototypeOf(function* () {}).constructor;
+      log.push([...new GeneratorFunction("n", "yield n; yield n + 1;")(5)].join("-"));
+      try { Function("a) { return 1; }, function (b", "return b;"); } catch (error) { log.push(error.constructor.name); }
+      try { Function("}).call(function () {"); } catch (error) { log.push(error.constructor.name); }
+      var tag = (strings) => strings;
+      var first = Function("tag", "return tag\`\`;"), second = Function("tag", "return tag\`\`;");
+      log.push(first(tag) === first(tag), first(tag) === second(tag));
+      if (log.join() !== "${expected}") throw new Error(log.join());
+    `;
+    const expected =
+      "3,6,global,anonymous,2,true,undefined,true,,undefined,7,5-6,SyntaxError,SyntaxError,true,false";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("true,false", "true,true");
+      expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
+      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+    });
+  });
+
+  for (const testCase of [
+    {
+      title: "a function's eval of strings it builds, in its own scope",
+      body: `function local(a) { var code = "a + " + 1; return eval(code); }
+      function target() { return eval("new" + ".target") === undefined; }
+      log.push(local(4), target(), new (function () { this.t = eval("new." + "target") !== undefined; })().t);`,
+      expected: "5,true,true",
+      wrong: "5,true,false",
+    },
+    {
+      title: "a constructor's eval of a string it builds that reads a private name",
+      body: `class Keyed extends Object { #p = 1; constructor() { super(); this.v = eval(["this.#p", "1"].join(" + ")); } }
+      log.push(new Keyed().v);`,
+      expected: "2",
+      wrong: "1",
+    },
+    {
+      title: "an indirect eval and a Function of strings the program builds",
+      body: `(0, eval)(["var", "made", "=", "3"].join(" "));
+      log.push(made, Function("a", ["return", "a * 2"].join(" "))(4));`,
+      expected: "3,8",
+      wrong: "3,9",
+    },
+    {
+      title: "an eval that throws a SyntaxError and a Function's source, both of built strings",
+      body: `try { eval("1 +" + ""); } catch (error) { log.push(error.constructor.name); }
+      log.push(Function("x", "y", "return " + "x - y").toString().split("\\n").join("|"));`,
+      expected: "SyntaxError,function anonymous(x,y|) {|return x - y|}",
+      wrong: "SyntaxError,function anonymous(x,y) {|return x - y|}",
+    },
+    {
+      title: "an eval and a Function that the program calls through values it keeps",
+      body: `var runners = [eval, Function];
+      log.push(runners[0]("1 + " + 1), runners[1]("return " + 3)());`,
+      expected: "2,3",
+      wrong: "2,4",
+    },
+    {
+      title: "an eval of a different built string on each pass of a loop",
+      body: `var sum = 0;
+      for (var i = 1; i <= 2; i++) sum += eval(String(i * i));
+      log.push(sum);`,
+      expected: "5",
+      wrong: "4",
+    },
+  ]) {
+    describe(`runs ${testCase.title}`, () => {
+      const getSource = (expected: string) => `
+      var log = [];
+      ${testCase.body}
+      if (log.join() !== "${expected}") throw new Error(log.join());
+    `;
+
+      it("agrees with Node", async () => {
+        expect(() => runInNewContext(getSource(testCase.expected))).not.toThrow();
+        expect(
+          (await checkScript(getSource(testCase.expected), false, "", "spec.js")).message,
+        ).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        expect(() => runInNewContext(getSource(testCase.wrong))).toThrow(testCase.expected);
+        expect(
+          (await checkScript(getSource(testCase.wrong), false, "", "spec.js")).message,
+        ).toContain(THREW);
+      });
+    });
+  }
+
+  it("stops at a string that the program builds for eval past 65,536 code units", async () => {
+    const source =
+      '\nvar made = (0, eval)("1" + " ".repeat(70000));\nif (made !== 1) throw new Error("made");\n';
+    expect(() => runInNewContext(source)).not.toThrow();
+    expect((await checkScript(source, false, "", "spec.js")).message).toContain(
+      "tla-ts can't run eval or Function of strings that the program builds as it runs, past 65536 code units in all",
+    );
+  });
+
+  it("stops at the 65th string that the program builds for eval, past the 64 it has learned", async () => {
+    const learned = Array.from({ length: 64 }, (_value, index): LearnedSource => ({
+      kind: "eval",
+      key: {
+        source: String(index),
+        isStrict: false,
+        isInFunction: false,
+        hasSuperProperty: false,
+        hasSuperCall: false,
+        privateNames: [],
+      },
+    }));
+    const source = "\nvar sum = 0;\nfor (var i = 0; i < 65; i++) sum += (0, eval)(String(i));\n";
+    expect(() => runInNewContext(source)).not.toThrow();
+    expect(
+      (await checkSpec({ source, fileName: "spec.js", isModule: false, appended: "", learned }))
+        .message,
+    ).toContain(
+      "tla-ts can't run eval or Function of more than 64 strings that the program builds as it runs",
+    );
+  });
+
+  describe("runs a generator function and an async function that the program makes of strings with no Function in its text", () => {
+    const getSource = (expected: string) => `
+      var Generator = Object.getPrototypeOf(function* () {}).constructor;
+      var made = Generator("n", "yie" + "ld n; yield n * 2;");
+      var log = [...made(3)];
+      var Async = Object.getPrototypeOf(async function () {}).constructor;
+      log.push(typeof Async("return 1"));
+      if (log.join() !== "${expected}") throw new Error(log.join());
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource("3,6,function"))).not.toThrow();
+      expect(
+        (await checkScript(getSource("3,6,function"), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(getSource("3,7,function"))).toThrow("3,6,function");
+      expect(
+        (await checkScript(getSource("3,7,function"), false, "", "spec.js")).message,
+      ).toContain(THREW);
     });
   });
 
@@ -3500,8 +5070,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // Node runs a .ts file with its types stripped to whitespace, as its stripTypeScriptTypes gives,
-  // and rejects the syntax that only a transform could remove.
   describe("starts a static method's source text after static, as V8 does", () => {
     const getSource = (expected: string) => `
       class Point {
@@ -3673,6 +5241,84 @@ const result = [
     });
   });
 
+  describe("throws V8's message for each way that JSON.parse finds text that isn't JSON", () => {
+    const TEXTS = [
+      "",
+      "  ",
+      "{",
+      '{"a" 1}',
+      '{"a": 1 "b": 2}',
+      '{"a": 1,}',
+      "{,}",
+      "[1 2]",
+      "[1,]",
+      "[",
+      "1 2",
+      '"abc',
+      '"\\x"',
+      '"\\u12g4"',
+      '"\\u12',
+      '"a\u0001"',
+      '"\\',
+      '"\\Ā"',
+      "-",
+      "-a",
+      "01",
+      "-01",
+      "1.",
+      "1.e5",
+      "1e",
+      "1e+",
+      "1E-x",
+      "tru",
+      "nul",
+      "trux",
+      "t1",
+      'f"',
+      "fals ",
+      "undefined",
+      "NaN",
+      "Infinity",
+      "[object Object]",
+      "[1, 2, 3, 4, 5, 6, x, 8, 9, 10, 11, 12]",
+      "x234567890123456789012345",
+      "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, x]",
+      '{"a":1}x',
+      "[1, Ā]",
+      "'a'",
+      "[\r1,\r\n\r\n 2 3]",
+    ];
+    const EXPECTED =
+      "SyntaxError: Unexpected end of JSON input|SyntaxError: Unexpected end of JSON input|SyntaxError: Expected property name or '}' in JSON at position 1 (line 1 column 2)|SyntaxError: Expected ':' after property name in JSON at position 5 (line 1 column 6)|SyntaxError: Expected ',' or '}' after property value in JSON at position 8 (line 1 column 9)|SyntaxError: Expected double-quoted property name in JSON at position 8 (line 1 column 9)|SyntaxError: Expected property name or '}' in JSON at position 1 (line 1 column 2)|SyntaxError: Expected ',' or ']' after array element in JSON at position 3 (line 1 column 4)|SyntaxError: Unexpected token ']', \"[1,]\" is not valid JSON|SyntaxError: Unexpected end of JSON input|SyntaxError: Unexpected non-whitespace character after JSON at position 2 (line 1 column 3)|SyntaxError: Unterminated string in JSON at position 4 (line 1 column 5)|SyntaxError: Bad escaped character in JSON at position 2 (line 1 column 3)|SyntaxError: Bad Unicode escape in JSON at position 5 (line 1 column 6)|SyntaxError: Bad Unicode escape in JSON at position 5 (line 1 column 6)|SyntaxError: Bad control character in string literal in JSON at position 2 (line 1 column 3)|SyntaxError: Unexpected end of JSON input|SyntaxError: Unexpected token 'Ā', \"\"\\Ā\"\" is not valid JSON|SyntaxError: No number after minus sign in JSON at position 1 (line 1 column 2)|SyntaxError: No number after minus sign in JSON at position 1 (line 1 column 2)|SyntaxError: Unexpected number in JSON at position 1 (line 1 column 2)|SyntaxError: Unexpected number in JSON at position 2 (line 1 column 3)|SyntaxError: Unterminated fractional number in JSON at position 2 (line 1 column 3)|SyntaxError: Unterminated fractional number in JSON at position 2 (line 1 column 3)|SyntaxError: Exponent part is missing a number in JSON at position 2 (line 1 column 3)|SyntaxError: Exponent part is missing a number in JSON at position 3 (line 1 column 4)|SyntaxError: Exponent part is missing a number in JSON at position 3 (line 1 column 4)|SyntaxError: Unexpected end of JSON input|SyntaxError: Unexpected end of JSON input|SyntaxError: Unexpected token 'x', \"trux\" is not valid JSON|SyntaxError: Unexpected number in JSON at position 1 (line 1 column 2)|SyntaxError: Unexpected string in JSON at position 1 (line 1 column 2)|SyntaxError: Unexpected token ' ', \"fals \" is not valid JSON|SyntaxError: \"undefined\" is not valid JSON|SyntaxError: \"NaN\" is not valid JSON|SyntaxError: \"Infinity\" is not valid JSON|SyntaxError: \"[object Object]\" is not valid JSON|SyntaxError: Unexpected token 'x', ...\" 4, 5, 6, x, 8, 9, 1\"... is not valid JSON|SyntaxError: Unexpected token 'x', \"x234567890\"... is not valid JSON|SyntaxError: Unexpected token 'x', ...\", 10, 11, x]\" is not valid JSON|SyntaxError: Unexpected non-whitespace character after JSON at position 7 (line 1 column 8)|SyntaxError: Unexpected token 'Ā', \"[1, Ā]\" is not valid JSON|SyntaxError: Unexpected token ''', \"'a'\" is not valid JSON|SyntaxError: Expected ',' or ']' after array element in JSON at position 11 (line 4 column 4)|SyntaxError: Unexpected token ']', \"{\"a\": [1, 2,]}\" is not valid JSON";
+    const getSource = (expected: string) => `
+const read = (run: () => unknown) => {
+  try {
+    run();
+    return "none";
+  } catch (error) {
+    return \`\${(error as Error).constructor.name}: \${(error as Error).message}\`;
+  }
+};
+const texts: string[] = ${JSON.stringify(TEXTS)};
+const result = [
+  ...texts.map((text) => read(() => JSON.parse(text))),
+  read(() => JSON.parse('{"a": [1, 2,]}', (_key, value) => value)),
+].join("|");
+if (result !== ${JSON.stringify(expected)}) throw new Error(result);
+`;
+
+    it("agrees with Node", async () => {
+      expect((await checkScript(getSource(EXPECTED))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (await checkScript(getSource(EXPECTED.replace("(line 4 column 4)", "(line 2 column 4)"))))
+          .message,
+      ).toContain(THREW);
+    });
+  });
+
   describe("throws V8's message for a refused write, an iteration, and a typed array's bounds", () => {
     const getSource = (expected: string) => `
 const read = (run: () => unknown) => {
@@ -3718,6 +5364,95 @@ const result = [
     });
   });
 
+  describe("throws V8's message for a derived constructor, an instanceof, and a conversion to a primitive", () => {
+    const getSource = (expected: string) => `
+const read = (run: () => unknown) => {
+  try {
+    run();
+    return "none";
+  } catch (error) {
+    return \`\${(error as Error).constructor.name}: \${(error as Error).message}\`;
+  }
+};
+class Base {}
+class Returns extends Base {
+  constructor() {
+    super();
+    return 1 as unknown as Returns;
+  }
+}
+class Skips extends Base {
+  constructor(isCalled: boolean) {
+    if (isCalled) super();
+  }
+}
+class Reads extends Base {
+  constructor() {
+    const getThis = () => this;
+    getThis();
+    super();
+  }
+}
+class Twice extends Base {
+  constructor() {
+    super();
+    super();
+  }
+}
+const getMade = (prototype: unknown) => {
+  const made = function () {};
+  made.prototype = prototype;
+  return made as unknown as typeof Base;
+};
+const result = [
+  read(() => new Returns()),
+  read(() => new Skips(false)),
+  read(() => new Reads()),
+  read(() => new Twice()),
+  read(() => ({}) instanceof (1 as unknown as typeof Base)),
+  read(() => ({}) instanceof ({} as unknown as typeof Base)),
+  read(() => ({}) instanceof getMade(3)),
+  read(() => ({}) instanceof getMade("ab")),
+  read(() => ({}) instanceof getMade(Symbol("p"))),
+  read(() => ({}) instanceof getMade(undefined)),
+  read(() => ({}) instanceof getMade(2n)),
+  read(() => ({}) instanceof (getMade(1) as unknown as () => void).bind(null)),
+  read(() => \`\${{ toString: null, valueOf: null }}\`),
+  read(() => +({ [Symbol.toPrimitive]: () => ({}) } as unknown as number)),
+  read(() => \`\${Object.create(null)}\`),
+].join("|");
+      if (result !== ${JSON.stringify(expected)}) throw new Error(result);
+    `;
+    const expected = [
+      "TypeError: Derived constructors may only return object or undefined",
+      "ReferenceError: Must call super constructor in derived class before accessing 'this' or returning from derived constructor",
+      "ReferenceError: Must call super constructor in derived class before accessing 'this' or returning from derived constructor",
+      "ReferenceError: Super constructor may only be called once",
+      "TypeError: Right-hand side of 'instanceof' is not an object",
+      "TypeError: Right-hand side of 'instanceof' is not callable",
+      "TypeError: Function has non-object prototype '3' in instanceof check",
+      "TypeError: Function has non-object prototype 'ab' in instanceof check",
+      "TypeError: Function has non-object prototype 'Symbol(p)' in instanceof check",
+      "TypeError: Function has non-object prototype 'undefined' in instanceof check",
+      "TypeError: Function has non-object prototype '2' in instanceof check",
+      "TypeError: Function has non-object prototype '1' in instanceof check",
+      "TypeError: Cannot convert object to primitive value",
+      "TypeError: Cannot convert object to primitive value",
+      "TypeError: Cannot convert object to primitive value",
+    ].join("|");
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (await checkScript(getSource(expected.replace("prototype '3'", "prototype 3")))).message,
+      ).toContain(THREW);
+    });
+  });
+
   describe("names a callee that isn't callable by its text, as V8 does", () => {
     const getSource = (expected: string) => `
 const read = (run: () => unknown) => {
@@ -3757,13 +5492,46 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
         "tla-ts can't model Atomics.wait with no agent to notify it",
       );
     });
+
+    describe.each([
+      ["a script", false],
+      ["a test262 script, which Node runs in a vm context", true],
+    ])("runs %s that names the host's console without using it", (_kind, isTest262Host) => {
+      const getSource = (expected: string) => `
+        const log = () => console.log("never");
+        const descriptor = Object.getOwnPropertyDescriptor(globalThis, "console");
+        const result = [typeof log, typeof console, descriptor?.writable, descriptor?.enumerable, descriptor?.configurable].join();
+        if (result !== "${expected}") throw new Error(result);
+      `;
+      const checkHostScript = (source: string) =>
+        checkScript(source, true, "", "spec.ts", isTest262Host);
+
+      it("agrees with Node", async () => {
+        expect(
+          (await checkHostScript(getSource("function,object,true,false,true"))).message,
+        ).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        expect(
+          (await checkHostScript(getSource("function,object,true,true,true"))).message,
+        ).toContain(THREW);
+      });
+
+      it("stops where the script uses the console", async () => {
+        expect((await checkHostScript('console.log("x");')).message).toContain(
+          "tla-ts can't run the host's console, which JS.tla leaves out",
+        );
+      });
+    });
   });
 
   describe("stops where a program reads what the host picks at random or reads from its clock", () => {
-    const RANDOM = "tla-ts can't run Math.random, whose value the host picks at random";
+    const RANDOM =
+      "tla-ts can't read a value made from Math.random, which the host picks at random";
     const CLOCK = "tla-ts can't read the host's clock, whose time each run reads anew";
 
-    it("stops at Math.random, which Node's runs of this script throw at about half of the time", async () => {
+    it("stops at a read of Math.random's draw, which Node's runs of this script throw at about half of the time", async () => {
       const result = await checkScript('if (Math.random() >= 0.5) throw new Error("high");');
       expect(result.message).toContain(RANDOM);
     });
@@ -3772,7 +5540,7 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
       ["Date.now", "Date.now() % 2 === 0"],
       ["the time of a Date that new Date makes", "new Date().getTime() % 2 === 0"],
       ["Date called as a function", 'Date().includes(":00 ")'],
-    ])("stops at %s, which reads the time of the run", async (_, condition) => {
+    ])("stops at %s, which reads the time of the run", async (_value, condition) => {
       const result = await checkScript(`if (${condition}) throw new Error("even");`);
       expect(result.message).toContain(CLOCK);
     });
@@ -3833,15 +5601,36 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
     it.each([
       ["a comparison", "Date.now() > 0"],
       ["arithmetic", "Date.now() + 1 === 0"],
+      ["an equality", "Date.now() === Date.now()"],
+      ["a Date's time value", "new Date(Date.now()).getTime() === 0"],
+    ])("throws in a run where %s of the time Date.now gives holds", async (_value, condition) => {
+      const result = await checkScript(`if (${condition}) throw new Error("read");`);
+      expect(result.message).toContain(THREW);
+    });
+
+    it.each([
+      ["a comparison", "time > time"],
+      ["arithmetic", "time + 1 === time"],
+      ["an equality", "time !== time"],
+      ["a Date's time value", "new Date(time).getTime() !== time"],
+    ])(
+      "runs a program where %s of the time Date.now gives never holds",
+      async (_value, condition) => {
+        const result = await checkScript(
+          `const time = Date.now();\nif (${condition}) throw new Error("read");`,
+        );
+        expect(result.message).toBeUndefined();
+      },
+    );
+
+    it.each([
       ["an increment", "(() => { let time = Date.now(); time++; return time === 0; })()"],
       ["a string", '`${Date.now()}` === ""'],
       ["a branch", "Date.now() ? false : true"],
-      ["an equality", "Date.now() === Date.now()"],
       ["JSON", 'JSON.stringify([Date.now()]) === "[0]"'],
       ["a property key", '({ [Date.now()]: 1 }).hasOwnProperty("0")'],
       ["Number.isInteger", "!Number.isInteger(Date.now())"],
-      ["a Date's time value", "new Date(Date.now()).getTime() === 0"],
-    ])("stops where %s reads the time Date.now gives", async (_, condition) => {
+    ])("stops where %s reads the time Date.now gives", async (_value, condition) => {
       const result = await checkScript(`if (${condition}) throw new Error("read");`);
       expect(result.message).toContain(CLOCK);
     });
@@ -3897,6 +5686,68 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
       );
     });
 
+    describe.each(["() => {}", "function () {}"])(
+      "registers a target where the callback %s does nothing when the host collects it",
+      (callback) => {
+        const getSource = (expected: string) => `
+          const registry = new FinalizationRegistry(${callback});
+          const token = {};
+          const result = [
+            registry.register({}, "held", token),
+            registry.register(token, "token"),
+            registry.unregister(token),
+            registry.unregister(token),
+          ].join();
+          if (result !== "${expected}") throw new Error(result);
+        `;
+
+        it("agrees with Node", async () => {
+          expect((await checkScript(getSource(",,true,false"))).message).toBeUndefined();
+        });
+
+        it("rejects another result", async () => {
+          expect((await checkScript(getSource(",,true,true"))).message).toContain(THREW);
+        });
+      },
+    );
+
+    it.each([
+      "(held: unknown) => {}",
+      "(held = 0) => {}",
+      "({}) => {}",
+      "async () => {}",
+      "function* () {}",
+      "() => { 0; }",
+      "() => 0",
+      "({ method() {} }).method",
+      "(() => {}).bind(null)",
+    ])("stops where a registry whose callback is %s holds a target", async (callback) => {
+      const result = await checkScript(`
+        const registry = new FinalizationRegistry(${callback});
+        registry.register({}, "held");
+      `);
+      expect(result.message).toContain(
+        "tla-ts can't tell when the host collects a registered target, which runs the registry's callback",
+      );
+    });
+
+    it.each(["setTimeout", "queueMicrotask"])(
+      "stops where a %s callback unregisters a target, which the host may have collected",
+      async (schedule) => {
+        const result = await checkModule(`
+          const registry = new FinalizationRegistry(() => {});
+          const token = {};
+          registry.register({}, "held", token);
+          ${schedule}(() => {
+            if (!registry.unregister(token)) throw new Error("collected");
+          });
+        `);
+        expect(result.message).toContain(
+          "tla-ts can't tell whether the host collected a registered target before a later job unregisters it",
+        );
+      },
+    );
+
     describe("throws the TypeError of a registry's register that holds no target", () => {
       const getSource = (expected: string) => `
         const registry = new FinalizationRegistry(() => {});
@@ -3931,19 +5782,52 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
       );
     });
 
-    it("stops where a notify wakes an Atomics.waitAsync, whose promise Node resolves in a task", async () => {
+    describe("resolves the waits that notifies wake in one task, as V8 does", () => {
+      const getSource = (expected: string) => `
+        const shared = new Int32Array(new SharedArrayBuffer(8));
+        const log: string[] = [];
+        const first = Atomics.waitAsync(shared, 0, 0).value;
+        const second = Atomics.waitAsync(shared, 1, 0).value;
+        first.then((value) => {
+          log.push("first " + value);
+          Promise.resolve().then(() => log.push("after first"));
+        });
+        second.then((value) => log.push("second " + value));
+        log.push("woke " + Atomics.notify(shared, 0));
+        Promise.resolve().then(() => log.push("job"));
+        log.push("woke " + Atomics.notify(shared, 1));
+        await Promise.resolve();
+        log.push("tick");
+        await second;
+        await Promise.resolve();
+        const result = log.join();
+        if (result !== "${expected}") throw new Error(result);
+      `;
+
+      it("agrees with Node", async () => {
+        expect(
+          (await checkModule(getSource("woke 1,woke 1,job,tick,first ok,second ok,after first")))
+            .message,
+        ).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        expect(
+          (await checkModule(getSource("woke 1,woke 1,job,tick,first ok,after first,second ok")))
+            .message,
+        ).toContain(THREW);
+      });
+    });
+
+    it("stops where a timer and a notify's task both wait, which Node runs in an order its clock decides", async () => {
       const result = await checkModule(`
         const shared = new Int32Array(new SharedArrayBuffer(4));
-        let seen = "none";
-        Atomics.waitAsync(shared, 0, 0).value.then((value) => {
-          seen = value;
-        });
+        Atomics.waitAsync(shared, 0, 0).value.then(() => {});
+        setTimeout(() => {}, 0);
         Atomics.notify(shared, 0);
-        await Promise.resolve();
-        if (seen !== "none") throw new Error(seen);
       `);
       expect(result.message).toContain(
-        "tla-ts can't tell when the host resolves a wait that a notify wakes, which it does in a task of its own",
+        "tla-ts can't tell when Node runs the task that resolves a woken wait among its timers, immediates and messages",
       );
     });
 
@@ -3970,6 +5854,291 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
     });
   });
 
+  describe("keeps what Math.random gives as values made from its draw", () => {
+    const READ = "tla-ts can't read a value made from Math.random, which the host picks at random";
+    const EQUAL =
+      "tla-ts can't tell whether a value made from Math.random equals another, as the host picks its value at random";
+    const KEY =
+      "tla-ts can't tell which property a key made from Math.random names, as the host picks its value at random";
+    const KEYS =
+      "tla-ts can't list the keys of an object with a key made from Math.random, as the host picks its value at random";
+
+    describe("keys an object's properties with strings made from draws, as React DOM does", () => {
+      const getSource = (expected: string) => `
+        class FakeNode { childNodes: FakeNode[] = []; get firstChild() { return this.childNodes[0] ?? null; } }
+        class FakeElement extends FakeNode { tagName = "DIV"; }
+        const randomKey = Math.random().toString(36).slice(2);
+        const fiberKey = "__reactFiber$" + randomKey;
+        const listeningKey = "_reactListening" + Math.random().toString(36).slice(2);
+        const node: any = new FakeElement();
+        node[fiberKey] = { tag: 5 };
+        const before = node[listeningKey];
+        node[listeningKey] = true;
+        const result = [
+          node[fiberKey].tag, before, node[listeningKey], node.firstChild, node.tagName, fiberKey in node,
+          Object.prototype.hasOwnProperty.call(node, listeningKey), delete node[fiberKey], node[fiberKey],
+          { [fiberKey]: 1 }[fiberKey], typeof randomKey, randomKey.slice === String.prototype.slice, fiberKey === listeningKey,
+          randomKey.toString() === randomKey, randomKey.valueOf() === randomKey,
+          String.prototype.slice.apply(randomKey, [1]) === randomKey.slice(1), String.prototype.slice.bind(randomKey)(1) === randomKey.slice(1),
+          { [Symbol.iterator]: 1, [fiberKey]: 2 }[fiberKey], 0 in { [randomKey + "-" + randomKey]: 1 },
+        ].join();
+        if (result !== "${expected}") throw new Error(result);
+      `;
+
+      it("agrees with Node", async () => {
+        const expected =
+          "5,,true,,DIV,true,true,true,,1,string,true,false,true,true,true,true,2,false";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+        expect((await checkScript(getSource(expected))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        const wrong =
+          "5,,true,,DIV,false,true,true,,1,string,true,false,true,true,true,true,2,false";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+        expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+      });
+    });
+
+    describe("tells strings made from draws apart by the code units they start and end with", () => {
+      const getSource = (expected: string) => `
+        const key = Math.random().toString(36).slice(2);
+        const other = Math.random().toString(36).slice(2);
+        const result = [
+          "a" + key === "b" + key, "ab" + key === "a", key + "x" === key + "y", "a" + key + "b" === "a" + key + "b",
+          ("p" + key) + "q" === "p" + (key + "q"), "a" + key == "b" + key, key == null, "x" + key === "y" + other,
+          key.slice(1, 3) === key.slice(1, 3), "a" === "ab" + key, key === undefined, "" + key === key,
+          "a" + ("b" + key) === "ab" + key, (() => { const draw = Math.random(); return draw.toString() === draw.toString(10); })(),
+        ].join();
+        if (result !== "${expected}") throw new Error(result);
+      `;
+
+      it("agrees with Node", async () => {
+        const expected =
+          "false,false,false,true,true,false,false,false,true,false,false,true,true,true";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+        expect((await checkScript(getSource(expected))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        const wrong =
+          "false,false,false,true,true,false,false,true,true,false,false,true,true,true";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+        expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+      });
+    });
+
+    describe("converts a draw to a string in a radix, and throws a RangeError for another", () => {
+      const getSource = (expected: string) => `
+        function box() { return this; }
+        let isRangeError = false;
+        try { Math.random().toString(37); } catch (error) { isRangeError = error instanceof RangeError; }
+        const result = [typeof Math.random().toString(), typeof Math.random().toString(2), typeof box.call(Math.random()).toString(36), isRangeError].join();
+        if (result !== "${expected}") throw new Error(result);
+      `;
+
+      it("agrees with Node", async () => {
+        expect(() => runInNewContext(getSource("string,string,string,true"))).not.toThrow();
+        expect(
+          (await checkScript(getSource("string,string,string,true"), false)).message,
+        ).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        expect(() => runInNewContext(getSource("string,string,string,false"))).toThrow();
+        expect(
+          (await checkScript(getSource("string,string,string,false"), false)).message,
+        ).toContain(THREW);
+      });
+    });
+
+    describe("sorts an array-like that a string made from a draw keys", () => {
+      const getSource = (expected: string) => `
+        const items: any = { length: 3, 0: "c", 2: "a" };
+        items["k" + Math.random().toString(36).slice(2)] = 1;
+        Array.prototype.sort.call(items);
+        const result = [items[0], items[1], 2 in items].join();
+        if (result !== "${expected}") throw new Error(result);
+      `;
+
+      it("agrees with Node", async () => {
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource("a,c,false")))).not.toThrow();
+        expect((await checkScript(getSource("a,c,false"))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource("a,c,true")))).toThrow();
+        expect((await checkScript(getSource("a,c,true"))).message).toContain(THREW);
+      });
+    });
+
+    it("stops where a string made from a draw may equal another, as its digits may be none", async () => {
+      expect((0).toString(36).slice(2)).toBe("");
+      const result = await checkScript(
+        'const key = Math.random().toString(36).slice(2); if ("x" + key === "x") throw new Error("none");',
+      );
+      expect(result.message).toContain(EQUAL);
+    });
+
+    it.each([
+      ["its length", "key.length > 100", READ],
+      ["a code unit of it", 'key[0] === "z"', READ],
+      ["its truthiness", "!key", READ],
+      ["a template literal of it", '`${key}` === "z"', READ],
+      ["a property it would set", "((key as any).z = 1) === 1", READ],
+      ["a relational comparison", 'key < "m"', READ],
+      ["a loose comparison with a number", "(key as any) == 0", READ],
+      ["a built-in that takes it", "new Date(key).getTime() === 1", READ],
+      [
+        "a built-in that takes it as this",
+        'Object.prototype.toLocaleString.call(key) === "z"',
+        READ,
+      ],
+      [
+        "a built-in's conversion of an object to it",
+        "new Date({ toString: () => key } as any).getTime() === 1",
+        READ,
+      ],
+      [
+        "a built-in's read of an object's property",
+        'Object.prototype.toString.call({ [Symbol.toStringTag]: key }) === "z"',
+        READ,
+      ],
+      [
+        "a value that Object.assign copies",
+        "(Object.assign({}, { a: 1, b: key }) as any).a === 2",
+        READ,
+      ],
+      ["what JSON.stringify's replacer gives", 'JSON.stringify(1, () => key) === "z"', READ],
+      [
+        "a draw that JSON.stringify's replacer gives",
+        'JSON.stringify(1, () => Math.random()) === "z"',
+        READ,
+      ],
+      ["a property of it that a string made from a draw keys", "(key as any)[key] === 1", READ],
+      [
+        "a slice of a string with code units before the draw's",
+        '("x" + key).slice(1) === "z"',
+        READ,
+      ],
+      ["a slice past the integers JS.tla holds", 'key.slice(2 ** 40) === "z"', READ],
+      ["two slices of a draw's digits", "key.slice(1) === key.slice(1, 3)", EQUAL],
+      [
+        "a draw's increment",
+        "(() => { let draw = Math.random(); draw++; return draw > 5; })()",
+        READ,
+      ],
+      [
+        "a function that a string made from a draw names",
+        'typeof { ["k" + key]: function () {} } === "z"',
+        READ,
+      ],
+      ["two draws", "Math.random() === Math.random()", EQUAL],
+      [
+        "a key that the object's own key may equal",
+        '({ __reactFiber$z: 1 } as any)["__reactFiber$" + key] === 1',
+        EQUAL,
+      ],
+      [
+        "an object's key that a key may equal",
+        '(() => { const o: any = {}; o["__reactFiber$" + key] = 1; return o.__reactFiber$z === 1; })()',
+        EQUAL,
+      ],
+      [
+        "a key that may be an array index",
+        "(() => { const o: any = {}; o[key] = 1; return o[0] === 1; })()",
+        KEY,
+      ],
+      [
+        "the keys of an object that it keys",
+        '(() => { const o: any = {}; o["k" + key] = 1; return Object.keys(o).length === 2; })()',
+        KEYS,
+      ],
+      ["a String object's property", 'new String("z")["k" + key] === 1', KEY],
+      ["a typed array's property", 'new Uint8Array(1)["k" + key] === 1', KEY],
+      [
+        "a typed array's property that it sets",
+        '((new Uint8Array(1) as any)["k" + key] = 1) === 2',
+        KEY,
+      ],
+      ["a typed array's property that it tests", '"k" + key in new Uint8Array(1)', KEY],
+      [
+        "a typed array's property that it deletes",
+        'delete (new Uint8Array(1) as any)["k" + key]',
+        KEY,
+      ],
+      [
+        "a typed array's own property",
+        'Object.prototype.hasOwnProperty.call(new Uint8Array(1), "k" + key)',
+        KEY,
+      ],
+      [
+        "a typed array's field",
+        '(() => { class Bytes extends Uint8Array { ["k" + key] = 1; } return new Bytes(1).length === 2; })()',
+        KEY,
+      ],
+    ])("stops at %s", async (_name, condition, message) => {
+      const result = await checkScript(
+        `const key = Math.random().toString(36).slice(2); if (${condition}) throw new Error("observed");`,
+      );
+      expect(result.message).toContain(message);
+    });
+
+    it.each([
+      [
+        "a class's default constructor",
+        "class Named { static name = key; static stack() { return new Error().stack; } }",
+        "Named.stack()",
+      ],
+      [
+        "a class's constructor",
+        "class Named { constructor() {} static name = key; static stack() { return new Error().stack; } }",
+        "Named.stack()",
+      ],
+      [
+        "an object's class",
+        "const tagged = { [Symbol.toStringTag]: key, stack() { return new Error().stack; } };",
+        "tagged.stack()",
+      ],
+      [
+        "a function that a key holds",
+        'const holder: any = {}; holder["k" + key] = function () { return new Error().stack; };',
+        'holder["k" + key]()',
+      ],
+      [
+        "a renamed function without a name of its own that a key holds",
+        'const fns = [function () { return new Error().stack; }]; Object.defineProperty(fns[0], "name", { value: "named" }); const holder: any = {}; holder["k" + key] = fns[0];',
+        'holder["k" + key]()',
+      ],
+      [
+        "a named function that a key holds",
+        'function named() { return new Error().stack; } const holder: any = {}; holder["k" + key] = named;',
+        'holder["k" + key]()',
+      ],
+    ])("stops at the name a stack trace gives %s", async (_name, declarations, call) => {
+      const result = await checkScript(
+        `const key = Math.random().toString(36).slice(2); ${declarations} if (${call} === "z") throw new Error("observed");`,
+      );
+      expect(result.message).toContain(READ);
+    });
+
+    // A module reads Error.stackTraceLimit as V8 does where an error captures its stack.
+    it("stops at a stack trace limit that a draw gives", async () => {
+      const result = await checkModule(
+        '(Error as any).stackTraceLimit = Math.random(); if (new Error().stack === "z") throw new Error("observed");',
+      );
+      expect(result.message).toContain(READ);
+    });
+
+    it("stops at a method of a draw's Number object, which a sloppy function's this boxes", async () => {
+      const result = await checkScript(
+        'function box() { return this; } if (box.call(Math.random()).toFixed(2) === "0.50") throw new Error("half");',
+        false,
+      );
+      expect(result.message).toContain(READ);
+    });
+  });
+
   describe("stops at a call to a function that its script names nowhere else", () => {
     it("runs a script that never calls it", async () => {
       expect(
@@ -3988,6 +6157,16 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
       expect((await checkScript(getSource(",got!"))).message).toContain(THREW);
     });
 
+    it("runs a function of an object that a call takes, which reads it by a name it makes", async () => {
+      const getSource = (expected: string) => `
+        const call = (handlers: Record<string, () => string>, name: string) => handlers["on" + name]();
+        const result = call({ onSubmit: () => "sent" }, "Submit");
+        if (result !== "${expected}") throw new Error(result);
+      `;
+      expect((await checkScript(getSource("sent"))).message).toBeUndefined();
+      expect((await checkScript(getSource("sent!"))).message).toContain(THREW);
+    });
+
     it("stops where the script reaches it by a name it makes", async () => {
       expect(
         (await checkScript('function unused() { return 1; } (globalThis as any)["un" + "used"]();'))
@@ -3996,10 +6175,6 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
     });
   });
 
-  // Node runs no JSX, which a bundler compiles to the calls that TypeScript emits for it, here by
-  // the factories that the file's pragmas name.
-  // TypeScript writes a file of JSX under React's runtime as an ES module, though a pragma names a
-  // factory of its own.
   describe("runs a file of JSX as the ES module that TypeScript emits for it", () => {
     const getSource = (expected: string) => `/** @jsxRuntime classic */
 /** @jsx h */
@@ -4032,7 +6207,6 @@ if (view !== "${expected}") throw new Error(view);
     });
   });
 
-  // A .jsx file is JavaScript with JSX, which compiles as a .tsx file does.
   describe("runs a file of JavaScript's JSX as the ES module that TypeScript emits for it", () => {
     const getSource = (expected: string) => `/** @jsxRuntime classic */
 /** @jsx h */
@@ -4051,7 +6225,7 @@ if (view !== "${expected}") throw new Error(view);
   });
 
   describe("runs an array literal of thousands of elements", () => {
-    const elements = Array.from({ length: 5000 }, (_, index) =>
+    const elements = Array.from({ length: 5000 }, (_value, index) =>
       index === 2500 ? '...["x", "y"]' : index === 100 ? "" : String(index % 10),
     ).join(", ");
     const getSource = (expected: string) => `
@@ -4062,33 +6236,33 @@ if (view !== "${expected}") throw new Error(view);
 
     it("agrees with Node", async () => {
       expect((await checkScript(getSource("5001,9,false,x,y,1,8"))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource("5001,9,false,x,y,2,8"))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("joins an array of thousands of elements", () => {
     const getSource = (expected: string) => `
-      const list = [${Array.from({ length: 5000 }, (_, index) => index % 7).join(", ")}];
+      const list = [${Array.from({ length: 5000 }, (_value, index) => index % 7).join(", ")}];
       const result = [list.join("-").length, list.join().slice(-9)].join();
       if (result !== "${expected}") throw new Error(result);
     `;
 
     it("agrees with Node", async () => {
       expect((await checkScript(getSource("9999,4,5,6,0,1"))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource("9999,4,5,6,0,2"))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("defines a class of thousands of elements", () => {
     const body = Array.from(
       { length: 1000 },
-      (_, index) =>
+      (_value, index) =>
         `f${index} = ${index}; #p${index} = ${index * 2}; m${index}() { return this.#p${index}; } static s${index}() { return ${index * 3}; }`,
     ).join("\n");
     const getSource = (expected: string) => `
@@ -4108,13 +6282,13 @@ if (view !== "${expected}") throw new Error(view);
       expect(
         (await checkScript(getSource("7,0,999,1000,2997,2997,1000,1002"))).message,
       ).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource("7,0,999,1000,2997,2997,1000,1001"))).message).toContain(
         THREW,
       );
-    }, 600_000);
+    });
   });
 
   describe("serializes thousands of keys, elements, and replacer names to JSON", () => {
@@ -4141,14 +6315,14 @@ if (view !== "${expected}") throw new Error(view);
         (await checkScript(getSource('{"4093":17},14263,20264,36781,k2999":2999},[null,1,2,nu')))
           .message,
       ).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect(
         (await checkScript(getSource('{"4093":17},14263,20264,36782,k2999":2999},[null,1,2,nu')))
           .message,
       ).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("fills an array of thousands of elements", () => {
@@ -4161,11 +6335,11 @@ if (view !== "${expected}") throw new Error(view);
 
     it("agrees with Node", async () => {
       expect((await checkScript(getSource("5000,3,1,1,3,5000,3333"))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource("5000,3,1,1,1,5000,3333"))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("visits the present elements of an array of thousands", () => {
@@ -4190,13 +6364,13 @@ if (view !== "${expected}") throw new Error(view);
       expect(
         (await checkScript(getSource("9996,9996,11,3999,4998,10000,true,true"))).message,
       ).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect(
         (await checkScript(getSource("9996,9996,11,4000,4998,10000,true,true"))).message,
       ).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("gives a static method's source text from the token after static", () => {
@@ -4244,22 +6418,20 @@ if (view !== "${expected}") throw new Error(view);
   describe("runs a script of thousands of statements and global vars", () => {
     const getSource = (expected: number) => `
       let count = 0;
-      ${Array.from({ length: 3000 }, (_, index) => `var global${index};\ncount += ${index % 3};`).join("\n")}
+      ${Array.from({ length: 3000 }, (_value, index) => `var global${index};\ncount += ${index % 3};`).join("\n")}
       if (count !== ${expected} || global2999 !== undefined) throw new Error(String(count));
     `;
 
     it("agrees with Node", async () => {
       expect((await checkScript(getSource(3000), false)).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource(2999), false)).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("compiles a program whose strings run to a million characters", () => {
-    // Escapes in a string's source and characters that a TLA+ string can't hold, so that the
-    // program's source text and the code units of a string are each one long definition.
     const getSource = (escapes: number, wides: number, expected: number) => `
       const escaped = "${'ab\\n\\"'.repeat(escapes)}";
       const wide = "${"é".repeat(wides)}";
@@ -4268,43 +6440,17 @@ if (view !== "${expected}") throw new Error(view);
 
     it("agrees with Node", async () => {
       expect((await checkScript(getSource(300_000, 20_000, 1_220_000))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource(300_000, 20_000, 1_220_001))).message).toContain(THREW);
-    }, 600_000);
+    });
 
     it("compiles it on the stack that test262's runner gives Node", async () => {
-      const compiler = new Worker(
-        `const { register } = require("node:module");
-        const { parentPort, workerData } = require("node:worker_threads");
-        register("data:text/javascript," + encodeURIComponent(\`export const resolve = (specifier, context, next) =>
-          next(specifier, context).catch((error) => (specifier.startsWith(".") ? next(specifier + ".ts", context) : Promise.reject(error)));\`));
-        Promise.all([
-          import(workerData.source + "/typescript/spec/compile.ts"),
-          import(workerData.source + "/typescript/spec/prepare.ts"),
-        ]).then(([compile, prepare]) => {
-          try {
-            compile.compileToJsTla(workerData.program, "spec.ts", prepare.prepareRuntime(workerData.directory), false);
-            parentPort.postMessage("compiled");
-          } catch (error) {
-            parentPort.postMessage(error.message);
-          }
-        });`,
-        {
-          eval: true,
-          workerData: {
-            source: pathToFileURL(join(import.meta.dirname, "../../src")).href,
-            directory: join(import.meta.dirname, "../../ecmascript"),
-            program: `"use strict";\n${getSource(300_000, 200_000, 1_400_000)}`,
-          },
-          resourceLimits: { stackSizeMb: 4 },
-        },
-      );
-      const message = await new Promise((resolve) => compiler.once("message", resolve));
-      await compiler.terminate();
-      expect(message).toBe("compiled");
-    }, 600_000);
+      expect(
+        await compileOnTest262Stack(`"use strict";\n${getSource(300_000, 200_000, 1_400_000)}`),
+      ).toBe("compiled");
+    });
   });
 
   describe("checks the names and levels of a program's code", () => {
@@ -4329,7 +6475,6 @@ if (view !== "${expected}") throw new Error(view);
 
   // Node throws a SyntaxError as it parses a program with an early error, and runs nothing of it.
   describe("rejects the early errors of the program's own file, as Node does", () => {
-    // A program whose last statement throws where total holds other than 1.
     const getSource = (statement: string) =>
       `"use strict";\nconst box = { total: 1 };\nlet total = 1;\n${statement};\nif (total !== 1) throw new Error("total");\n`;
 
@@ -4361,8 +6506,43 @@ if (view !== "${expected}") throw new Error(view);
       });
     });
 
-    // Node's verdict on a script's or a module's syntax, as it loads it: whether it strips its
-    // types and parses it.
+    describe.each([
+      [
+        "an export",
+        "export const step = 1",
+        "const step = 1",
+        "SyntaxError: Unexpected token 'export'",
+      ],
+      [
+        "an import",
+        'import "./step.js"',
+        'const step = "./step.js"',
+        "SyntaxError: Cannot use import statement outside a module",
+      ],
+      [
+        "an import.meta",
+        "const url = import.meta.url",
+        'const url = "./step.js"',
+        "SyntaxError: Cannot use 'import.meta' outside a module",
+      ],
+    ])("%s in a script", (_name, statement, accepted, message) => {
+      it("agrees with Node", async () => {
+        expect(() => new Script(getSource(statement))).toThrow(
+          message.slice("SyntaxError: ".length),
+        );
+        expect((await checkScript(getSource(statement), false, "", "spec.js")).message).toContain(
+          message,
+        );
+      });
+
+      it("rejects another result", async () => {
+        expect(() => runInNewContext(getSource(accepted))).not.toThrow();
+        expect(
+          (await checkScript(getSource(accepted), false, "", "spec.js")).message,
+        ).toBeUndefined();
+      });
+    });
+
     const isNodeParsed = (source: string, isModule: boolean) => {
       try {
         const stripped = stripTypeScriptTypes(source);
@@ -4380,8 +6560,6 @@ if (view !== "${expected}") throw new Error(view);
       }
     };
 
-    // The programs that today's compiler's tests rejected as SyntaxErrors, each a script or a
-    // module, which V8's parse rejects as Node loads them.
     const REJECTED: [string, string, boolean][] = [
       ["a malformed regular expression", "const pattern = /[$$]/v;", false],
       [
@@ -4480,9 +6658,7 @@ if (view !== "${expected}") throw new Error(view);
       ["a with statement in strict mode", '"use strict";\nwith ({}) {}', false],
     ];
 
-    // Of a TypeScript file, Node's type stripping rejects a with statement and a function as an
-    // if's branch before V8 parses it, with its own SyntaxError.
-    describe.each(REJECTED)("rejects %s, as V8's parse does", (_, source, isModule) => {
+    describe.each(REJECTED)("rejects %s, as V8's parse does", (_value, source, isModule) => {
       it("agrees with Node", async () => {
         expect(isNodeParsed(source, isModule)).toBe(false);
         const result = isModule ? await checkModule(source) : await checkScript(source, false);
@@ -4492,70 +6668,67 @@ if (view !== "${expected}") throw new Error(view);
 
     // V8 places this SyntaxError on line 0, outside the file.
     describe("rejects a rest element's initializer in a for-await-of, as V8's parse does", () => {
-      const getSource = (pattern: string) =>
+      const getInnerSource = (pattern: string) =>
         `async function walk() {\n  for await (const [...${pattern}] of []) {}\n}\nwalk();\n`;
 
       it("agrees with Node", async () => {
-        expect(isNodeParsed(getSource("[x] = []"), false)).toBe(false);
-        expect((await checkScript(getSource("[x] = []"), false)).message).toContain(
+        expect(isNodeParsed(getInnerSource("[x] = []"), false)).toBe(false);
+        expect((await checkScript(getInnerSource("[x] = []"), false)).message).toContain(
           "SyntaxError: Invalid left-hand side in for-await-of loop: Must have a single binding.",
         );
       });
 
       it("runs the rest element without one", async () => {
-        expect(isNodeParsed(getSource("[x]"), false)).toBe(true);
-        expect((await checkScript(getSource("[x]"), false)).message).toBeUndefined();
+        expect(isNodeParsed(getInnerSource("[x]"), false)).toBe(true);
+        expect((await checkScript(getInnerSource("[x]"), false)).message).toBeUndefined();
       });
     });
 
     describe("runs a module that V8's parse accepts", () => {
-      const getSource = (expected: number) =>
+      const getInnerSource = (expected: number) =>
         `export {};\nvar box = { await: 1 };\nbox.await = box.await + 1;\nif (box.await !== ${expected}) throw new Error("seen " + box.await);\n`;
 
       it("agrees with Node", async () => {
-        expect(isNodeParsed(getSource(2), true)).toBe(true);
-        expect((await checkModule(getSource(2))).message).toBeUndefined();
+        expect(isNodeParsed(getInnerSource(2), true)).toBe(true);
+        expect((await checkModule(getInnerSource(2))).message).toBeUndefined();
       });
 
       it("rejects another result", async () => {
-        expect((await checkModule(getSource(3))).message).toContain(THREW);
+        expect((await checkModule(getInnerSource(3))).message).toContain(THREW);
       });
     });
 
     describe("runs a script that V8's parse accepts", () => {
-      const getSource = (expected: number) =>
+      const getInnerSource = (expected: number) =>
         `function make() {\n  function step() { return 1; }\n  var step = 2;\n  return step;\n}\nif (make() !== ${expected}) throw new Error("make");\n`;
 
       it("agrees with Node", async () => {
-        expect(isNodeParsed(getSource(2), false)).toBe(true);
-        expect(() => runInNewContext(getSource(2))).not.toThrow();
-        expect((await checkScript(getSource(2), false)).message).toBeUndefined();
+        expect(isNodeParsed(getInnerSource(2), false)).toBe(true);
+        expect(() => runInNewContext(getInnerSource(2))).not.toThrow();
+        expect((await checkScript(getInnerSource(2), false)).message).toBeUndefined();
       });
 
       it("rejects another result", async () => {
-        expect(() => runInNewContext(getSource(1))).toThrow("make");
-        expect((await checkScript(getSource(1), false)).message).toContain(THREW);
+        expect(() => runInNewContext(getInnerSource(1))).toThrow("make");
+        expect((await checkScript(getInnerSource(1), false)).message).toContain(THREW);
       });
     });
 
-    // TypeScript reports a var in a catch block that redeclares the catch's parameter, which Annex
-    // B allows and Node runs.
-    // TypeScript's parser reads a let that a line break follows as a declaration, where it's a with
-    // statement's body, which JavaScript reads as the name let.
-    // A .js file, as Node's type stripping rejects a with statement.
     describe("reads a let that a line break follows in a with statement as a name", () => {
-      const getSource = (expected: string) =>
+      const getInnerSource = (expected: string) =>
         `var seen = [];\nvar scope = { get let() { seen.push("read"); return 1; } };\nwith (scope) let // ASI\n{}\nwith (scope) let\nx = 2;\nif (seen.join() + x !== "${expected}") throw new Error(seen.join() + x);\n`;
 
       it("agrees with Node", async () => {
-        expect(() => runInNewContext(getSource("read,read2"))).not.toThrow();
+        expect(() => runInNewContext(getInnerSource("read,read2"))).not.toThrow();
         expect(
-          (await checkScript(getSource("read,read2"), false, "", "spec.js")).message,
+          (await checkScript(getInnerSource("read,read2"), false, "", "spec.js")).message,
         ).toBeUndefined();
       });
 
       it("rejects another result", async () => {
-        expect((await checkScript(getSource("2"), false, "", "spec.js")).message).toContain(THREW);
+        expect((await checkScript(getInnerSource("2"), false, "", "spec.js")).message).toContain(
+          THREW,
+        );
       });
     });
 
@@ -4573,9 +6746,39 @@ if (view !== "${expected}") throw new Error(view);
         expect((await checkScript(getCaught(1), false)).message).toContain(THREW);
       });
     });
+
+    describe.each([
+      ["f() = 1", "Invalid left-hand side in assignment"],
+      ["(f()) += 1", "Invalid left-hand side in assignment"],
+      ["++f()", "Invalid left-hand side expression in prefix operation"],
+      ["f()--", "Invalid left-hand side expression in postfix operation"],
+      ["for (f() in { a: 1 });", "Invalid left-hand side in for-loop"],
+      ["for (f() of [1]);", "Invalid left-hand side in for-loop"],
+    ])("an assignment to a call in %s, which V8 throws at run time", (target, message) => {
+      const getInnerSource = (directive: string) =>
+        `${directive}var seen = [];\nfunction f() { seen.push("called"); return {}; }\ntry { ${target}; } catch (error) { seen.push(error.name); }\nif (seen.join() !== "called,ReferenceError") throw new Error(seen.join());\n`;
+
+      it("rejects strict code, as the spec does", async () => {
+        expect(() => runInNewContext(getInnerSource('"use strict";\n'))).not.toThrow();
+        expect((await checkScript(getInnerSource('"use strict";\n'), false)).message).toContain(
+          `SyntaxError: ${message}`,
+        );
+        expect(
+          (await checkScript(`eval(${JSON.stringify(getInnerSource('"use strict";\n'))});`, false))
+            .message,
+        ).toContain(THREW);
+      });
+
+      it("runs sloppy code, as V8 does", async () => {
+        expect(() => runInNewContext(getInnerSource(""))).not.toThrow();
+        expect((await checkScript(getInnerSource(""), false)).message).toBeUndefined();
+        expect(
+          (await checkScript(`eval(${JSON.stringify(getInnerSource(""))});`, false)).message,
+        ).toBeUndefined();
+      });
+    });
   });
 
-  // The realm's recursions over its intrinsics run as loops, so it starts within a small stack.
   it("starts JS.tla's realm within a 1 MB stack", async () => {
     const shallow = new Worker(
       `const { register } = require("node:module");
@@ -4605,24 +6808,21 @@ if (view !== "${expected}") throw new Error(view);
     );
     await shallow.terminate();
     expect(thrown).toEqual({ name: undefined, message: undefined });
-  }, 300_000);
+  });
+
+  it("compiles an object literal of 6,000 computed names on the stack that test262's runner gives Node", async () => {
+    const names = Array.from({ length: 6000 }, (_value, index) => `["name" + ${index}]: ${index}`);
+    expect(
+      await compileOnTest262Stack(`"use strict";\nconst made = { ${names.join(", ")} };\n`),
+    ).toBe("compiled");
+  });
 });
 
-// test262's includes that tla-ts compiles from a TypeScript port, run on JS.tla and in Node, where
-// the port must behave as the include does. A port that reads its error's stack runs in a module,
-// whose location in a stack Node gives as test262's runner does, and one that passes its global
-// this runs in a script.
-// test262's host gives its global $262, whose createRealm makes a realm as Node's vm makes a new
-// context (DONT_CONTEXTIFY), and gives its global.
-describe("gives test262's host a $262 whose createRealm makes a new context's realm", () => {
-  // The own keys of a global, each with its kind of value and its attributes, which typeof reads
-  // of a value that stops at each use without stopping.
+describe.concurrent("gives test262's host a $262 whose createRealm makes a new context's realm", () => {
   const DESCRIBE = `(global) => Reflect.ownKeys(global).map((key) => {
     const d = Reflect.getOwnPropertyDescriptor(global, key);
     return String(key) + ":" + ("value" in d ? typeof d.value : "accessor") + ":" + (d.writable ? "w" : "") + (d.enumerable ? "e" : "") + (d.configurable ? "c" : "");
   }).join(" ")`;
-  // The globals of a new V8 context that JS.tla lacks, which tla-ts's realm has as values that stop
-  // at each use: the diff of the two realms' own keys, which are otherwise the same.
   const STOPPING = ["console", "WebAssembly"];
   const nodeKeys: string = runInContext(
     `(${DESCRIBE})(globalThis)`,
@@ -4656,7 +6856,13 @@ describe("gives test262's host a $262 whose createRealm makes a new context's re
     }
   });
 
-  // A realm of its own intrinsics, whose objects are other than the first realm's.
+  it("stops where a test reads the clock of test262's agent", async () => {
+    const source = `$262.agent.start("");\n$262.agent.monotonicNow();`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+      "tla-ts can't read the host's clock",
+    );
+  });
+
   const getRealmSource = (expected: string) => `
     const other = Reflect.get(globalThis, "$262").createRealm();
     const result = [other === globalThis, other.Array === Array, Object.getPrototypeOf(other.Array.prototype) === other.Object.prototype, other.Array.isArray(new Array()), new other.Array() instanceof Array].join();
@@ -4684,7 +6890,226 @@ describe("gives test262's host a $262 whose createRealm makes a new context's re
   });
 });
 
-describe("ports test262's harness includes", () => {
+describe.concurrent("suspends test262's agent where it calls $262.agent's methods", () => {
+  const PROGRAM = `
+    const agent = $262.agent;
+    const log = [];
+    function poll(n) { let last = 1; for (let i = 0; i < n; i++) last = agent.getReport(); return last; }
+    log.push(poll(2));
+    function withDefault(x = agent.getReport()) { return x; }
+    log.push(withDefault());
+    const object = { method() { return agent.getReport(); } };
+    log.push(object.method());
+    function thrower() { agent.sleep(1); throw new Error("thrown"); }
+    try { thrower(); } catch (error) { log.push(error.message); } finally { log.push("finally"); }
+    function outer() { let x = 1; function inner() { agent.sleep(1); return x; } x = 2; return inner(); }
+    log.push(outer());
+    function add(a, b) { return a + b; }
+    log.push(add(agent.getReport() === null ? 1 : 2, add(3, (agent.sleep(1), 4))));
+    function depth(n) { if (n === 0) { agent.sleep(1); return 0; } return 1 + depth(n - 1); }
+    log.push(depth(3));
+    const bound = add.bind(null, 10);
+    function viaBound() { agent.sleep(1); return bound(5); }
+    log.push(viaBound());
+    class Counter { count = 7; read() { agent.sleep(1); return this.count; } }
+    log.push(new Counter().read());
+    for (let i = 0; i < 2; i++) { const j = i; log.push((() => { agent.sleep(1); return j; })()); }
+    function locals(a) { let b = a + 1; agent.sleep(1); b += a; return a * 10 + b; }
+    log.push(locals(1));
+    const fromOther = new ($262.createRealm().Function)("agent", "agent.sleep(1); return [] instanceof Array;");
+    log.push(fromOther(agent), [] instanceof Array);
+  `;
+  const getSource = (expected: string) =>
+    `${PROGRAM}\nif (log.join() !== ${JSON.stringify(expected)}) throw new Error(log.join());`;
+  const getNewGlobal = () => runInContext("globalThis", createContext(constants.DONT_CONTEXTIFY));
+  const node: string = runInContext(
+    `${PROGRAM}\nlog.join()`,
+    Object.assign(createContext(constants.DONT_CONTEXTIFY), {
+      $262: { agent: { getReport: () => null, sleep: () => {} }, createRealm: getNewGlobal },
+    }),
+  );
+
+  it("agrees with Node", async () => {
+    expect(node).toBe(",,,thrown,finally,2,8,3,15,7,0,1,13,true,true");
+    expect((await checkScript(getSource(node), true, "", "spec.ts", true)).message).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    const wrong = node.replace("13,true,true", "13,true,false");
+    expect((await checkScript(getSource(wrong), true, "", "spec.ts", true)).message).toContain(
+      THREW,
+    );
+  });
+
+  it("stops where it suspends in a call that the host or a generator makes", async () => {
+    const calls = [
+      "({ get value() { return agent.getReport(); } }).value;",
+      "[1].forEach(() => agent.sleep(1));",
+      "(function* () { agent.sleep(1); })().next();",
+      "(async () => { agent.sleep(1); })();",
+      "new (function () { agent.sleep(1); })();",
+    ];
+    for (const call of calls) {
+      const source = `const agent = $262.agent;\n${call}`;
+      expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+        "tla-ts can't suspend test262's agent other than in calls of its own functions",
+      );
+    }
+  });
+
+  it("stops where it suspends in eval code", async () => {
+    const source = `const agent = $262.agent;\neval("agent.sleep(1)");`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+      "tla-ts can't suspend test262's agent in eval code",
+    );
+  });
+
+  it("reports a main agent that waits forever for a report", async () => {
+    const source = `const agent = $262.agent;
+      while (agent.getReport() === null) agent.sleep(1);`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).status).toBe(
+      "liveness-violation",
+    );
+  });
+});
+
+describe.concurrent("runs test262's agents in every order their synchronization allows", () => {
+  const AGENT = `$262.agent.start(\`
+    $262.agent.receiveBroadcast(function (sab) {
+      const a = new Int32Array(sab);
+      $262.agent.report(Atomics.wait(a, 1, 0, 10) + "," + Atomics.wait(a, 0, 0));
+    });
+  \`);
+  const a = new Int32Array(new SharedArrayBuffer(8));
+  $262.agent.broadcast(a.buffer);
+  function wake() { let count; while ((count = Atomics.notify(a, 0)) === 0) {} return count; }
+  const woken = wake();
+  function getReport() { let report; while ((report = $262.agent.getReport()) === null) {} return report; }
+  const reports = getReport() + "," + woken;`;
+  const RACE = `$262.agent.start(\`
+    $262.agent.receiveBroadcast(function (sab) {
+      Atomics.store(new Int32Array(sab), 0, 1);
+      $262.agent.leaving();
+    });
+  \`);
+  const a = new Int32Array(new SharedArrayBuffer(4));
+  $262.agent.broadcast(a.buffer);
+  if (Atomics.load(a, 0) !== 1) throw new Error("the main agent loads first");`;
+  const getSource = (expected: string) =>
+    `${AGENT}\nif (reports !== ${JSON.stringify(expected)}) throw new Error(reports);`;
+
+  it("reads the bytes another agent copied after growing the shared buffer", async () => {
+    const source = `$262.agent.start(\`
+    $262.agent.receiveBroadcast(function (buffer) {
+      const bytes = new Uint8Array(buffer);
+      const copy = bytes.slice(0, 2);
+      buffer.grow(6);
+      bytes.set(copy, 4);
+      bytes.copyWithin(0, 2, 4);
+      $262.agent.report(bytes[0] + "," + copy[0]);
+    });
+  \`);
+  const buffer = new SharedArrayBuffer(4, { maxByteLength: 6 });
+  const bytes = new Uint8Array(buffer);
+  bytes.set([1, 2, 3, 4]);
+  $262.agent.broadcast(buffer);
+  let report;
+  while ((report = $262.agent.getReport()) === null) {}
+  if (report !== "3,1" || buffer.byteLength !== 6 || bytes[0] !== 3 || bytes[1] !== 4 ||
+      bytes[4] !== 1 || bytes[5] !== 2) throw new Error("shared copy");`;
+    const result = await checkScript(source, true, "", "spec.ts", true);
+    expect(result.message).toBeUndefined();
+    expect(result.status).toBe("success");
+  });
+
+  it("agrees with Node where an agent times out, waits and is woken", async () => {
+    const result = await checkScript(getSource("timed-out,ok,1"), true, "", "spec.ts", true);
+    expect(result.message).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkScript(getSource("timed-out,ok,2"), true, "", "spec.ts", true);
+    expect(result.message).toContain(THREW);
+  });
+
+  it("stops where a test starts a second agent", async () => {
+    const source = `$262.agent.start("");\n$262.agent.start("");`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+      "tla-ts can't yet explore the orders of more than one of test262's agents",
+    );
+  });
+
+  it("stops where an agent throws", async () => {
+    const source = `$262.agent.start("throw 1;");\n$262.agent.getReport();`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+      "tla-ts can't tell what the host does with an exception that one of test262's agents throws",
+    );
+  });
+
+  it("stops where an agent queues a job", async () => {
+    const source = `$262.agent.start("Promise.resolve().then(function () {});");\n$262.agent.getReport();`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+      "tla-ts can't run the jobs, tasks and asynchronous waits of test262's agents",
+    );
+  });
+
+  it("stops where a test waits asynchronously on memory that it shares with an agent", async () => {
+    const source = `$262.agent.start("$262.agent.receiveBroadcast(function () {});");
+const a = new Int32Array(new SharedArrayBuffer(4));
+$262.agent.broadcast(a.buffer);
+Atomics.waitAsync(a, 0, 0);`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+      "tla-ts can't run asynchronous waits on memory that test262's agents share",
+    );
+  });
+
+  it("never passes a race that fails in some orders, and names its assertion", async () => {
+    const failed = await checkScript(RACE, true, "", "spec.ts", true);
+    expect(failed.message).toContain(THREW);
+    const passed = await checkSpec({
+      source: `"use strict";\n${RACE}`,
+      fileName: "spec.ts",
+      isModule: false,
+      appended: "",
+      isTest262Host: true,
+      sought: `r.c.type = "normal"`,
+    });
+    expect(passed.status).toBe("invariant-violation");
+    expect(getSchedulingReason(failed.status, failed.message, failed.prints)).toBe(
+      "tla-ts can't tell whether the test throws Error: the main agent loads first, which the host's scheduling decides",
+    );
+  });
+
+  it("reports the whole exception when a race throws a long message", () => {
+    const message = "A".repeat(200_000);
+    const printed = `[name |-> <<69, 114, 114, 111, 114>>, message |-> <<${Array(message.length).fill(65).join(", ")}>>]`;
+    expect(getSchedulingReason("error", THREW, [printed])).toBe(
+      `tla-ts can't tell whether the test throws ${message}, which the host's scheduling decides`,
+    );
+  });
+
+  const getUnthrown = (source: string) =>
+    checkSpec({
+      source: `"use strict";\n${source}`,
+      fileName: "spec.ts",
+      isModule: false,
+      appended: "",
+      isTest262Host: true,
+      sought: `~(r.c.type = "throw" /\\ ApplyTo(DescribeResult, r).name = <<69, 114, 114, 111, 114>>)`,
+    });
+
+  it("never passes a negative test that throws in only some orders", async () => {
+    expect((await checkScript(RACE, true, "", "spec.ts", true)).message).toContain(THREW);
+    expect((await getUnthrown(RACE)).status).toBe("invariant-violation");
+  });
+
+  it("passes a negative test that throws in every order", async () => {
+    const source = RACE.replace("Atomics.store(new Int32Array(sab), 0, 1);", "");
+    expect((await getUnthrown(source)).status).toBe("success");
+  });
+});
+
+describe.concurrent("ports test262's harness includes", () => {
   const readPort = (name: string) =>
     readFileSync(join(import.meta.dirname, "../conformance", name), "utf8");
   const getNodeError = (source: string) => {
@@ -4696,7 +7121,6 @@ describe("ports test262's harness includes", () => {
     }
   };
 
-  // The part of test262's assert that the shells call.
   const ASSERT = `
     const assert = {
       sameValue(actual: unknown, expected: unknown, message?: string) {
@@ -4767,9 +7191,10 @@ describe("ports test262's harness includes", () => {
 
   describe("testIntl.js", () => {
     const port =
-      "class Test262Error extends Error {}\n" +
-      "function assert(value: unknown, message?: string) { if (value !== true) throw new Test262Error(message); }\n" +
-      readPort("test262-test-intl.ts");
+      `class Test262Error extends Error {}\n` +
+      `function assert(value: unknown, message?: string) { if (value !== true) throw new Test262Error(message); }\n${readPort(
+        "test262-test-intl.ts",
+      )}`;
     const uses = `
       const names: string[] = [];
       testWithIntlConstructors((Constructor: { name: string }) => names.push(Constructor.name));
@@ -4783,14 +7208,115 @@ describe("ports test262's harness includes", () => {
     it("runs a test on each service constructor and tells canonical language tags", async () => {
       expect(getNodeError(port + uses)).toBeUndefined();
       expect((await checkScript(port + uses)).message).toBeUndefined();
-    }, 120_000);
+    });
 
     it("rejects a tag that isn't canonical", async () => {
       const wrong =
         'if (!isCanonicalizedStructurallyValidLanguageTag("de-de")) throw new Error("de-de");';
       expect(getNodeError(port + wrong)).toContain("de-de");
       expect((await checkScript(port + wrong)).message).toContain(THREW);
-    }, 120_000);
+    });
+  });
+
+  describe("propertyHelper.js", () => {
+    const port = `
+      class Test262Error extends Error {}
+      function assert(value: unknown, message?: string) {
+        if (value !== true) throw new Test262Error(message);
+      }
+      assert.sameValue = (actual: unknown, expected: unknown, message?: string) =>
+        assert(Object.is(actual, expected), message);
+      ${readPort("test262-property-helper.ts")}
+    `;
+    const uses = `
+      verifyPrimordialCallableProperty(Math, "max", "max", 2, undefined, { restore: true });
+      verifyPrimordialAccessorProperty(Map.prototype, "size", { get: {} }, { restore: true });
+      verifyCallableProperty(Map.prototype, Symbol.iterator, "entries", 0);
+    `;
+
+    it("verifies a built-in function's name and length and a built-in getter", async () => {
+      expect(getNodeError(port + uses)).toBeUndefined();
+      expect((await checkScript(port + uses)).message).toBeUndefined();
+    });
+
+    it("rejects a built-in function of another length and an accessor with no setter", async () => {
+      const length = 'verifyPrimordialCallableProperty(Math, "max", "max", 1);';
+      expect(getNodeError(port + length)).toContain("max length value should be 1");
+      expect((await checkScript(port + length)).message).toContain(THREW);
+      const setter =
+        'verifyPrimordialAccessorProperty(Map.prototype, "size", { get: {}, set: {} });';
+      expect(getNodeError(port + setter)).toContain("size setter should be a function");
+      expect((await checkScript(port + setter)).message).toContain(THREW);
+    });
+  });
+
+  describe("wellKnownIntrinsicObjects.js", () => {
+    const port = `class Test262Error extends Error {}\n${readPort("test262-well-known-intrinsic-objects.ts")}`;
+    const uses = `
+      if (Object.getPrototypeOf(async () => {}) !== getWellKnownIntrinsicObject("%AsyncFunction%").prototype) throw new Error("AsyncFunction");
+      if (getWellKnownIntrinsicObject("%ArrayIteratorPrototype%") !== Object.getPrototypeOf([].values())) throw new Error("ArrayIteratorPrototype");
+      if (getWellKnownIntrinsicObject("%Function%") !== Function) throw new Error("Function");
+      let isUnobtainable = false;
+      try {
+        getWellKnownIntrinsicObject("%AsyncFromSyncIteratorPrototype%");
+      } catch (error) {
+        isUnobtainable = String(error).includes("could not obtain");
+      }
+      if (!isUnobtainable) throw new Error("AsyncFromSyncIteratorPrototype");
+    `;
+
+    it("gets each intrinsic that code can reach", async () => {
+      expect(getNodeError(port + uses)).toBeUndefined();
+      expect((await checkScript(port + uses)).message).toBeUndefined();
+    });
+
+    it("rejects a name that names no intrinsic and tells intrinsics apart", async () => {
+      const unknown = 'getWellKnownIntrinsicObject("%NotSoWellKnownIntrinsicObject%");';
+      expect(getNodeError(port + unknown)).toContain("unknown well-known intrinsic");
+      expect((await checkScript(port + unknown)).message).toContain(THREW);
+      const other =
+        'if (getWellKnownIntrinsicObject("%GeneratorFunction%") === (async function () {}).constructor) throw new Error("same");';
+      expect(getNodeError(port + other)).toBeUndefined();
+      expect((await checkScript(port + other)).message).toBeUndefined();
+    });
+  });
+
+  describe("testIntlNumberFormat.js", () => {
+    const port = readPort("test262-test-intl-number-format.ts");
+    const uses = `
+      const long = getUnitSeparators("ja-JP", "long");
+      if (long.prefix !== " " || long.suffix !== " ") throw new Error(JSON.stringify(long));
+      const narrow = getUnitSeparators("ja-JP", "narrow");
+      if (narrow.prefix !== "" || narrow.suffix !== "") throw new Error(JSON.stringify(narrow));
+    `;
+
+    it("reads the separators around a unit", async () => {
+      expect(getNodeError(port + uses)).toBeUndefined();
+      expect((await checkScript(port + uses)).message).toBeUndefined();
+    });
+
+    it("rejects a separator that the format leaves out", async () => {
+      const wrong =
+        'if (getUnitSeparators("ja-JP", "short").suffix !== "") throw new Error("short");';
+      expect(getNodeError(port + wrong)).toContain("short");
+      expect((await checkScript(port + wrong)).message).toContain(THREW);
+    });
+  });
+
+  describe("SpiderMonkey's Date shell", () => {
+    const port = ASSERT + readPort("test262-sm-date-shell.ts");
+
+    it("computes each timestamp's offset", async () => {
+      const uses = "runDSTOffsetCachingTestsFraction(1, 40);";
+      expect(getNodeError(port + uses)).toBeUndefined();
+      expect((await checkScript(port + uses)).message).toBeUndefined();
+    });
+
+    it("rejects the offset of a timestamp past the last", async () => {
+      const past = "runDSTOffsetCachingTestsFraction(9, 8);";
+      expect(getNodeError(port + past)).toContain("NaN !== undefined");
+      expect((await checkScript(port + past)).message).toContain(THREW);
+    });
   });
 
   describe("SpiderMonkey's Math shell", () => {

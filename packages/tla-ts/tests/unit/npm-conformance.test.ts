@@ -1,0 +1,96 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vite-plus/test";
+import { checkNpmFile } from "../../../conformance/scripts/npm-corpus";
+import { fileSystem } from "../../src/file-system";
+
+describe("npm source file checking", () => {
+  const directory = fileSystem.mkdtempSync(join(tmpdir(), "tla-ts-npm-check-"));
+  afterAll(() => fileSystem.rmSync(directory, { recursive: true, force: true }));
+  fileSystem.writeFileSync(join(directory, "package.json"), '{"type":"module"}');
+
+  it("passes an explored model", async () => {
+    fileSystem.writeFileSync(
+      join(directory, "passing.ts"),
+      "let count = 0;\nexport const step = () => { if (count < 2) count++; };\nexport const isBounded = () => count <= 2;\nexport const finish = () => { if (count === 2) process.exit(); };\n",
+    );
+    const result = await checkNpmFile(directory, "passing.ts");
+    expect(result.kind).toBe("pass");
+    expect(result.exit).toBe(0);
+    expect(result.stdout).toContain("3 distinct states found");
+  });
+
+  it("reports a counterexample as a failure", async () => {
+    fileSystem.writeFileSync(
+      join(directory, "failing.ts"),
+      "let count = 0;\nexport const step = () => { if (count < 2) count++; };\nexport const isBounded = () => count < 2;\n",
+    );
+    const result = await checkNpmFile(directory, "failing.ts");
+    expect(result.kind).toBe("failure");
+    expect(result.stdout).toContain("isBounded is violated");
+  });
+
+  it("does not pass a file whose exports the checker cannot call", async () => {
+    fileSystem.writeFileSync(join(directory, "uncalled.ts"), "export default class Queue {}\n");
+    const result = await checkNpmFile(directory, "uncalled.ts");
+    expect(result.kind).toBe("incomplete");
+    expect(result.stdout).toContain("can't check any export");
+  });
+
+  it("does not pass when only some exports are checked", async () => {
+    fileSystem.writeFileSync(
+      join(directory, "partial.ts"),
+      "export const getValue = () => 1;\nexport const keepValue = (value: never) => value;\n",
+    );
+    const result = await checkNpmFile(directory, "partial.ts");
+    expect(result.exit).toBe(0);
+    expect(result.kind).toBe("incomplete");
+  });
+
+  it("records missing test dependencies as setup failures", async () => {
+    fileSystem.writeFileSync(
+      join(directory, "missing.ts"),
+      'import "tla-ts-missing-npm-test-dependency";\n',
+    );
+    const result = await checkNpmFile(directory, "missing.ts");
+    expect(result.kind).toBe("setup-failure");
+    expect(result.note).toContain("ERR_MODULE_NOT_FOUND");
+  });
+
+  it.each([
+    ["missing-config-file", "./missing.json", "Cannot read file"],
+    ["missing-config-package", "tla-ts-missing-upstream-tsconfig", "not found"],
+  ])("records %s as a setup failure", async (name, specifier, diagnostic) => {
+    const project = join(directory, name);
+    fileSystem.mkdirSync(project);
+    fileSystem.writeFileSync(
+      join(project, "tsconfig.json"),
+      JSON.stringify({ extends: specifier }),
+    );
+    fileSystem.writeFileSync(join(project, "main.tsx"), "const value = 1;\n");
+    const result = await checkNpmFile(project, "main.tsx");
+    expect(result.kind).toBe("setup-failure");
+    expect(result.note).toContain(diagnostic);
+    expect(result.note).toContain(specifier.replace("./", ""));
+  });
+
+  it("records an unsupported directory import as a setup failure", async () => {
+    const project = join(directory, "directory-import");
+    fileSystem.mkdirSync(project);
+    fileSystem.writeFileSync(join(project, "index.js"), "export const value = 1;\n");
+    fileSystem.writeFileSync(join(project, "main.mjs"), 'import "./";\n');
+    const result = await checkNpmFile(project, "main.mjs");
+    expect(result.kind).toBe("setup-failure");
+    expect(result.stderr).toContain("ERR_UNSUPPORTED_DIR_IMPORT");
+  });
+
+  it("reports an exported call that throws instead of dropping the input", async () => {
+    fileSystem.writeFileSync(
+      join(directory, "throwing.ts"),
+      'export const getValue = (value: 0 | 1) => { if (value === 1) throw new Error("input"); return value; };\n',
+    );
+    const result = await checkNpmFile(directory, "throwing.ts");
+    expect(result.kind).toBe("failure");
+    expect(result.stdout).toContain("getValue throws: input");
+  });
+});

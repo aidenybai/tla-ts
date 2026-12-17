@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { fileSystem } from "../file-system";
 import { basename, resolve } from "node:path";
 import { getErrorExitCode, TlaJavaException, TlaUnsupportedError } from "../errors";
 import { EXIT_STATUS } from "../exit-codes";
@@ -117,7 +117,7 @@ const parseXmlExportArgs = (args: string[], flagNames: Set<string>): XmlExportAr
   return lastFlagIndex === args.length - 2 ? parsed : { ...parsed, error: "several-files" };
 };
 
-export const exportXml = (args: string[]) => {
+export const exportXml = async (args: string[]) => {
   const parsed = parseXmlExportArgs(args, new Set(["-o", "-t", "-r", "-u"]));
   if (parsed.error) return printXmlExportUsageError(ARGUMENT_ERRORS[parsed.error].message);
   const name = args[args.length - 1];
@@ -127,14 +127,16 @@ export const exportXml = (args: string[]) => {
   }
   const fileName = name.endsWith(".tla") ? name : `${name}.tla`;
   const directories = [".", ...parsed.includes];
-  const path = directories.map((directory) => resolve(directory, fileName)).find(existsSync);
+  const path = directories
+    .map((directory) => resolve(directory, fileName))
+    .find(fileSystem.existsSync);
   if (path === undefined && !SANY_STANDARD_MODULES.has(fileName.slice(0, -".tla".length))) {
     printMissingFile(process.cwd(), `./${fileName}`, parsed.includes);
   }
-  const sany = getSanyReport(path ?? fileName, createModuleLoader(directories), {
+  const sany = await getSanyReport(path ?? fileName, createModuleLoader(directories), {
     fileName: name,
     isXmlExport: true,
-  });
+  }).analyze();
   process.stderr.write(sany.text);
   if (sany.isFailed || sany.specification === undefined) {
     console.error("ERROR: Failed to parse module.");
@@ -155,7 +157,7 @@ const printXmlExporterException = (exception: string, line: number) => {
   return XML_EXPORT_EXIT_CODE.uncaughtException;
 };
 
-export const exportXml174 = (args: string[], jar: string | undefined) => {
+export const exportXml174 = async (args: string[], jar: string | undefined) => {
   const parsed = parseXmlExportArgs(args, new Set(["-o"]));
   if (parsed.error) {
     return printXmlExporterException(
@@ -167,26 +169,28 @@ export const exportXml174 = (args: string[], jar: string | undefined) => {
   const fileName = `${name.replace(/\.tla$/i, "")}.tla`;
   const libraries = (parsed.includes.length === 0 ? ["/"] : parsed.includes).map(toLibraryPath);
   const directories = [".", ...libraries];
-  const printMissingFile = (moduleFileName: string) =>
+  const innerPrintMissingFile = (moduleFileName: string) =>
     printMissingFile174(`${libraries[libraries.length - 1]}${moduleFileName}`, libraries, jar);
-  const path = directories.map((directory) => resolve(directory, fileName)).find(existsSync);
+  const path = directories
+    .map((directory) => resolve(directory, fileName))
+    .find(fileSystem.existsSync);
   if (path === undefined && !SANY_174_STANDARD_MODULES.has(basename(fileName, ".tla"))) {
-    printMissingFile(fileName);
+    innerPrintMissingFile(fileName);
     return EXIT_STATUS.success;
   }
-  const sany = getSanyReport(
+  const sany = await getSanyReport(
     path ?? fileName,
-    reportMissingModules174(createModuleLoader(directories), printMissingFile),
+    reportMissingModules174(createModuleLoader(directories), innerPrintMissingFile),
     {
       fileName: name,
       isXmlExport: true,
       version: "1.7.4",
     },
-  );
+  ).analyze();
   process.stderr.write(sany.text);
   if (sany.specification === undefined) {
     return printXmlExporterException(
-      `tla2sany.xml.XMLExportingException: spec ${(path && getSanyModuleName(readFileSync(path, "utf8"), "1.7.4")) ?? "null"} is malformed - does not have a root module`,
+      `tla2sany.xml.XMLExportingException: spec ${(path && getSanyModuleName(fileSystem.readFileSync(path, "utf8"))) ?? "null"} is malformed - does not have a root module`,
       110,
     );
   }

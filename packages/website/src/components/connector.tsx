@@ -1,13 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { cn } from "cn";
 
-// An arrow bends only this close to the other pane, so it stays off the code on other lines.
 const BEND_WIDTH_PX = 96;
 const HEAD_LENGTH_PX = 4;
-// How far past the pane's edge an arrow ends where its line is out of view.
 const OUT_OF_VIEW_PX = 48;
-// Where the panes are stacked, each arrow runs down its own lane in the margin left of the line
-// numbers. The lanes share this width, and sit at most the gap apart.
 const LANE_LEFT_PX = 3;
 const LANES_WIDTH_PX = 6;
 const LANE_GAP_PX = 3;
@@ -33,66 +29,53 @@ interface ConnectorProps {
   names: string[];
   hoveredName: string | undefined;
   colors: Record<string, string>;
-  // The first line of the output that each name is on, which places a name whose line the output
-  // pane does not show.
-  outputLines?: Record<string, number>;
+  outputLines: ReadonlyMap<string, number>;
+  content: unknown;
 }
 
-// A name points at its first row in view, so code that is linked twice still gets an arrow when
-// its first use is scrolled away.
-const getBoxes = (container: Element, paneName: string) => {
+const getPaneBoxes = (container: Element, paneName: string) => {
   const boxes = new Map<string, Box>();
   const pane = container.querySelector(`[data-pane="${paneName}"]`);
   const view = pane?.getBoundingClientRect();
-  if (!pane || !view) return boxes;
-  // The names whose first row has ended, whose other words need no measuring.
+  if (!pane || !view) return undefined;
+  const lines = pane.querySelectorAll<HTMLElement>("[data-line]");
+  let first = 0;
+  let end = lines.length;
+  while (first < end) {
+    const middle = (first + end) >> 1;
+    if (lines[middle].getBoundingClientRect().bottom > view.top) end = middle;
+    else first = middle + 1;
+  }
+  let last = first;
+  end = lines.length;
+  while (last < end) {
+    const middle = (last + end) >> 1;
+    if (lines[middle].getBoundingClientRect().top < view.bottom) last = middle + 1;
+    else end = middle;
+  }
+  if (first === last) return { view, boxes, firstLine: undefined };
+  const left = lines[first].getBoundingClientRect().left;
   const placed = new Set<string>();
-  for (const element of pane.querySelectorAll<HTMLElement>("[data-region]")) {
-    const name = element.dataset.region ?? "";
-    if (placed.has(name)) continue;
-    const box = element.getBoundingClientRect();
-    const middle = box.top + box.height / 2;
-    const first = boxes.get(name);
-    if (first) {
-      if (first.middle === middle) {
-        first.right = box.right;
-        first.isClipped = box.right > view.right;
-      } else placed.add(name);
-    } else if (middle > view.top && box.bottom < view.bottom) {
-      boxes.set(name, {
-        left: element.closest("[data-line]")?.getBoundingClientRect().left ?? box.left,
-        right: box.right,
-        middle,
-        isClipped: box.right > view.right,
-      });
+  for (let index = first; index < last; index++) {
+    for (const element of lines[index].querySelectorAll<HTMLElement>("[data-region]")) {
+      const name = element.dataset.region ?? "";
+      if (placed.has(name)) continue;
+      const box = element.getBoundingClientRect();
+      const middle = box.top + box.height / 2;
+      const found = boxes.get(name);
+      if (found) {
+        if (found.middle === middle) {
+          found.right = box.right;
+          found.isClipped = box.right > view.right;
+        } else placed.add(name);
+      } else if (middle > view.top && box.bottom < view.bottom) {
+        boxes.set(name, { left, right: box.right, middle, isClipped: box.right > view.right });
+      }
     }
   }
-  return boxes;
+  return { view, boxes, firstLine: { number: Number(lines[first].dataset.line), left } };
 };
 
-// Where the arrow of a name ends when the output pane does not show the name's line: past the
-// pane's top or bottom, on the side the line is on.
-const getOutOfViewBox = (container: Element, line: number): Box | undefined => {
-  const pane = container.querySelector('[data-pane="output"]');
-  const view = pane?.getBoundingClientRect();
-  if (!pane || !view) return undefined;
-  const shown = [...pane.querySelectorAll<HTMLElement>("[data-line]")].flatMap((element) => {
-    const box = element.getBoundingClientRect();
-    return box.bottom > view.top && box.top < view.bottom
-      ? [{ number: Number(element.dataset.line), left: box.left }]
-      : [];
-  });
-  if (shown.length === 0) return undefined;
-  return {
-    left: shown[0].left,
-    right: shown[0].left,
-    middle: line < shown[0].number ? view.top - OUT_OF_VIEW_PX : view.bottom + OUT_OF_VIEW_PX,
-    isClipped: false,
-  };
-};
-
-// A steep curve has left its level end tangent well before the head, so the head takes the
-// direction the curve has one head length back.
 const getHeadAngle = (bendX: number, fromY: number, toX: number, toY: number) => {
   const middleX = (bendX + toX) / 2;
   for (let progress = 0.99; progress > 0; progress -= 0.01) {
@@ -117,24 +100,38 @@ export const Connector = (props: ConnectorProps) => {
   const [links, setLinks] = useState<Link[]>([]);
   const namesKey = props.names.join("\n");
   const outputLines = props.outputLines;
+  const content = props.content;
 
   useLayoutEffect(() => {
-    const container = svgRef.current?.parentElement;
+    const svg = svgRef.current;
+    const container = svg?.parentElement;
     const names = namesKey === "" ? [] : namesKey.split("\n");
-    if (!container || names.length === 0) return setLinks([]);
+    if (!svg || !container || names.length === 0) return setLinks([]);
     const update = () => {
-      const origin = container.getBoundingClientRect();
-      const sources = getBoxes(container, "source");
-      const outputs = getBoxes(container, "output");
-      const sourceView = container.querySelector('[data-pane="source"]')?.getBoundingClientRect();
-      const outputView = container.querySelector('[data-pane="output"]')?.getBoundingClientRect();
-      if (!sourceView || !outputView) return setLinks([]);
+      const origin = svg.getBoundingClientRect();
+      const sourcePane = getPaneBoxes(container, "source");
+      const outputPane = getPaneBoxes(container, "output");
+      if (!sourcePane || !outputPane) return setLinks([]);
+      const sourceView = sourcePane.view;
+      const outputView = outputPane.view;
       const isStacked = outputView.top >= sourceView.bottom;
+      const firstLine = outputPane.firstLine;
       const ends = names.flatMap((name) => {
-        const source = sources.get(name);
-        const line = outputLines?.[name];
-        const output =
-          outputs.get(name) ?? (line === undefined ? undefined : getOutOfViewBox(container, line));
+        const source = sourcePane.boxes.get(name);
+        const line = outputLines.get(name);
+        const output: Box | undefined =
+          outputPane.boxes.get(name) ??
+          (line === undefined || firstLine === undefined
+            ? undefined
+            : {
+                left: firstLine.left,
+                right: firstLine.left,
+                middle:
+                  line < firstLine.number
+                    ? outputView.top - OUT_OF_VIEW_PX
+                    : outputView.bottom + OUT_OF_VIEW_PX,
+                isClipped: false,
+              });
         return source && output && (isStacked || !source.isClipped) ? { name, source, output } : [];
       });
       const laneGap = Math.min(LANE_GAP_PX, LANES_WIDTH_PX / Math.max(1, ends.length - 1));
@@ -148,8 +145,6 @@ export const Connector = (props: ConnectorProps) => {
             const headX = left + LANE_HEAD_PX;
             const lane = `M ${headX} ${fromY} H ${laneX + LANE_CORNER_PX} Q ${laneX} ${fromY} ${laneX} ${fromY + LANE_CORNER_PX}`;
             const outputTop = outputView.top - origin.top;
-            // A line above the lines in view is past the top of its pane, which is where the
-            // source pane is, so its arrow ends as it enters the pane.
             return toY < outputTop
               ? {
                   name: end.name,
@@ -180,7 +175,6 @@ export const Connector = (props: ConnectorProps) => {
       );
     };
     update();
-    // A scroll changes a pane's lines many times in a frame, and each measuring lays the page out.
     let frame = 0;
     const schedule = () => {
       frame ||= requestAnimationFrame(() => {
@@ -188,24 +182,21 @@ export const Connector = (props: ConnectorProps) => {
         update();
       });
     };
-    const observer = new ResizeObserver(schedule);
+    let isPastFirstResize = svg.getBoundingClientRect().width === 0;
+    const observer = new ResizeObserver(() => {
+      if (isPastFirstResize) schedule();
+      isPastFirstResize = true;
+    });
+    observer.observe(svg);
     for (const element of container.querySelectorAll("[data-pane], [data-pane] > *"))
       observer.observe(element);
-    // A pane may hold only its lines in view, which change as it scrolls.
-    const lineObserver = new MutationObserver(schedule);
-    for (const element of container.querySelectorAll("[data-pane]"))
-      lineObserver.observe(element, { childList: true, subtree: true });
-    const updateOnScroll = (event: Event) => {
-      if (event.target instanceof Element && event.target.matches("[data-pane]")) schedule();
-    };
-    container.addEventListener("scroll", updateOnScroll, { capture: true, passive: true });
+    addEventListener("scroll", schedule, { capture: true, passive: true });
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
-      lineObserver.disconnect();
-      container.removeEventListener("scroll", updateOnScroll, { capture: true });
+      removeEventListener("scroll", schedule, { capture: true });
     };
-  }, [namesKey, outputLines]);
+  }, [namesKey, outputLines, content]);
 
   return (
     <svg

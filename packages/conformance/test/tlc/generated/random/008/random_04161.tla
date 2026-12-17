@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04161 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[(LET b6550 == 1 IN b6550 :> CASE FALSE -> 2 [] OTHER -> -1) EXCEPT ![Len(SubSeq(<<3, 1, 2>>, 1, 1))] = LET b6551 == Head(<<1>>) IN (b6551 - 2)] EXCEPT ![(((CHOOSE f \in [{1, 2} -> 1..2] : TRUE) @@ (3 :> -1)))[(CHOOSE b6552 \in (SUBSET {1} \cup 1..3) : (Nat \subseteq SUBSET {1}))]] = (([b6553 \in {2, 1, 3} |-> 0])[Head(<<>>)] % Head(Append(<<1, 2>>, [x \in 1..2 |-> x])))])
+Test == PrintT([[(LET b6550 == 1 IN b6550 :> CASE FALSE -> 2 [] OTHER -> -1) EXCEPT ![Len(SubSeq(<<3, 1, 2>>, 1, 1))] = LET b6551 == Head(<<1>>) IN (b6551 - 2)] EXCEPT ![(((CHOOSE f \in [{1, 2} -> 1..2] : TRUE) @@ (3 :> -1)))[(CHOOSE b6552 \in ((SUBSET {1}) \cup 1..3) : (Nat \subseteq (SUBSET {1})))]] = (([b6553 \in {2, 1, 3} |-> 0])[Head(<<>>)] % Head(Append(<<1, 2>>, [x \in 1..2 |-> x])))])
 ====
 
 (*--- recorded

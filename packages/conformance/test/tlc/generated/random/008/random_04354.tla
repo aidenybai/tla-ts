@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04354 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b6862 \in (((1 - 3) .. Len(<<1>>)) \cup ((-1 .. 1) \ (1..3 \ SUBSET {1}))) : (~((1..3 \ {1, 2}) \subseteq ({1, 2} \ 2..1)))))
+Test == PrintT((CHOOSE b6862 \in (((1 - 3) .. Len(<<1>>)) \cup ((-1 .. 1) \ (1..3 \ (SUBSET {1})))) : (~((1..3 \ {1, 2}) \subseteq ({1, 2} \ 2..1)))))
 ====
 
 (*--- recorded

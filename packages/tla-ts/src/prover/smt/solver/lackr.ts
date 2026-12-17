@@ -25,7 +25,9 @@ import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
 import { ModelEvaluator } from "./model-evaluator";
 import { ProtoModel } from "./proto-model";
 import { RefVector } from "./ref-vector";
-import { type RewriterOptions, Rewriter } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import type { RewriterOptions } from "./rewriter-options";
+import { getPresent } from "../../../get-present";
 
 export interface AckrSolver {
   assert: (expr: number) => void;
@@ -113,7 +115,6 @@ class LackrModelConstructor {
     return true;
   }
 
-  // The result comes with a reference.
   private evaluate(app: number) {
     const manager = this.manager;
     const decl = manager.decls[app];
@@ -139,7 +140,7 @@ class LackrModelConstructor {
       ? this.mkUninterpretedValue(app, term)
       : isAckrSelect(manager, app)
         ? undefined
-        : (this.evaluator as ModelEvaluator).rewrite(term);
+        : getPresent(this.evaluator).rewrite(term);
     manager.decRef(term);
     values.reset();
     return result;
@@ -212,7 +213,6 @@ export class Lackr {
     return true;
   }
 
-  // ~lackr: the lemmas, the simplifier, the abstraction info and the abstractions, in that order.
   release(isInfoKept: boolean) {
     this.ackrs.reset();
     this.simp.release();
@@ -306,7 +306,7 @@ export class Lackr {
 
   private eager() {
     const manager = this.manager;
-    const solver = this.solver as AckrSolver;
+    const solver = getPresent(this.solver);
     for (const form of this.abstr.items) solver.assert(form);
     if (solver.check() === L_FALSE) return L_FALSE;
     this.eagerEnc();
@@ -320,7 +320,7 @@ export class Lackr {
   }
 
   private lazy() {
-    const solver = this.solver as AckrSolver;
+    const solver = getPresent(this.solver);
     for (const form of this.abstr.items) solver.assert(form);
     let ackrHead = 0;
     let constructor: LackrModelConstructor | undefined;

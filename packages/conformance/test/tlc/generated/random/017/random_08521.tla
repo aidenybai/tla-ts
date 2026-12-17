@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08521 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b13201 \in UNION {({1, 2} \ FALSE), (1..3 \ {1, 2})} : ((b13201 % b13201) < (1 * b13201))) \div [(CHOOSE f \in [{1, 2} -> {1, 2} \ {1}] : TRUE) EXCEPT ![1] = LET b13202 == (CHOOSE b13203 \in Nat : FALSE) IN (-0)]))
+Test == PrintT(((CHOOSE b13201 \in (UNION {({1, 2} \ FALSE), (1..3 \ {1, 2})}) : ((b13201 % b13201) < (1 * b13201))) \div [(CHOOSE f \in [{1, 2} -> {1, 2} \ {1}] : TRUE) EXCEPT ![1] = LET b13202 == (CHOOSE b13203 \in Nat : FALSE) IN (-0)]))
 ====
 
 (*--- recorded

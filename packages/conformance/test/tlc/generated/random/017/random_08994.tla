@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08994 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(((CHOOSE b13970 \in {1} : FALSE) \div IF TRUE THEN 7 ELSE -1) + LET b13971 == (0 % 3) IN ([a |-> 1]).a), Cardinality(DOMAIN (2 :> 2147483647))})
+Test == PrintT({(((CHOOSE b13970 \in {1} : FALSE) \div IF TRUE THEN 7 ELSE -1) + LET b13971 == (0 % 3) IN ([a |-> 1]).a), Cardinality((DOMAIN (2 :> 2147483647)))})
 ====
 
 (*--- recorded

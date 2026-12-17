@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08801 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[[a |-> -1, b |-> TRUE] EXCEPT !.a = SubSeq(<<1>>, 2147483647, -1)] EXCEPT !.a = (CASE FALSE -> {x \in 1..3 : x > 1} [] OTHER -> 7 - (-1 - 1))] EXCEPT !.a = (LET b13636 == (1 * 1) IN (b13636 \div 7) \div (Head(<<3, 1, 2>>) \div (CHOOSE b13637 \in SUBSET {1} : TRUE)))])
+Test == PrintT([[[[a |-> -1, b |-> TRUE] EXCEPT !.a = SubSeq(<<1>>, 2147483647, -1)] EXCEPT !.a = (CASE FALSE -> {x \in 1..3 : x > 1} [] OTHER -> 7 - (-1 - 1))] EXCEPT !.a = (LET b13636 == (1 * 1) IN (b13636 \div 7) \div (Head(<<3, 1, 2>>) \div (CHOOSE b13637 \in (SUBSET {1}) : TRUE)))])
 ====
 
 (*--- recorded

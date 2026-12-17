@@ -1,5 +1,7 @@
 import { TlaSyntaxError } from "./errors";
-import { getEndOfFile } from "./sany/lexer";
+import { getEndOfFile, getTabStop } from "./sany/lexer";
+import { SANY_STANDARD_MODULES } from "./sany/modules";
+import { STANDARD_TOKENS } from "./sany/standard-tokens";
 
 type TokenKind =
   | "Identifier"
@@ -80,92 +82,80 @@ export const KEYWORDS = new Set([
   "WITNESS",
 ]);
 
-const BACKSLASH_OPERATORS = new Map([
-  ["in", "\\in"],
-  ["notin", "\\notin"],
-  ["subseteq", "\\subseteq"],
-  ["subset", "\\subset"],
-  ["supseteq", "\\supseteq"],
-  ["supset", "\\supset"],
-  ["cup", "\\cup"],
-  ["union", "\\cup"],
-  ["cap", "\\cap"],
-  ["intersect", "\\cap"],
-  ["X", "\\X"],
-  ["times", "\\X"],
-  ["o", "\\o"],
-  ["circ", "\\o"],
-  ["div", "\\div"],
-  ["land", "/\\"],
-  ["lor", "\\/"],
-  ["lnot", "~"],
-  ["neg", "~"],
-  ["equiv", "<=>"],
-  ["leq", "<="],
-  ["geq", ">="],
-  ["A", "\\A"],
-  ["forall", "\\A"],
-  ["E", "\\E"],
-  ["exists", "\\E"],
-  ["AA", "\\AA"],
-  ["EE", "\\EE"],
-  ["cdot", "\\cdot"],
-  ["sqsubseteq", "\\sqsubseteq"],
-  ["sqsupseteq", "\\sqsupseteq"],
-  ["sqsubset", "\\sqsubset"],
-  ["sqsupset", "\\sqsupset"],
-  ["sqcap", "\\sqcap"],
-  ["sqcup", "\\sqcup"],
-  ["oplus", "\\oplus"],
-  ["ominus", "\\ominus"],
-  ["otimes", "\\otimes"],
-  ["oslash", "\\oslash"],
-  ["odot", "\\odot"],
-  ["uplus", "\\uplus"],
-  ["prec", "\\prec"],
-  ["preceq", "\\preceq"],
-  ["succ", "\\succ"],
-  ["succeq", "\\succeq"],
-  ["sim", "\\sim"],
-  ["simeq", "\\simeq"],
-  ["approx", "\\approx"],
-  ["cong", "\\cong"],
-  ["asymp", "\\asymp"],
-  ["doteq", "\\doteq"],
-  ["propto", "\\propto"],
-  ["wr", "\\wr"],
-  ["star", "\\star"],
-  ["bullet", "\\bullet"],
-  ["bigcirc", "\\bigcirc"],
-  ["ll", "\\ll"],
-  ["gg", "\\gg"],
-]);
-
-const SYMBOL_ALIASES = new Map([
-  ["/=", "#"],
-  ["=<", "<="],
-  ["(+)", "\\oplus"],
-  ["(-)", "\\ominus"],
-  ["(.)", "\\odot"],
-  ["(/)", "\\oslash"],
-  ["(\\X)", "\\otimes"],
-]);
-
-const SYMBOL_OPERATORS = [
+const OPERATORS: (string | [spelling: string, text: string])[] = [
+  "\\",
+  "\\in",
+  "\\notin",
+  "\\subseteq",
+  "\\subset",
+  "\\supseteq",
+  "\\supset",
+  "\\cup",
+  ["\\union", "\\cup"],
+  "\\cap",
+  ["\\intersect", "\\cap"],
+  "\\X",
+  ["\\times", "\\X"],
+  "\\o",
+  ["\\circ", "\\o"],
+  "\\div",
+  ["\\land", "/\\"],
+  ["\\lor", "\\/"],
+  ["\\lnot", "~"],
+  ["\\neg", "~"],
+  ["\\equiv", "<=>"],
+  ["\\leq", "<="],
+  ["\\geq", ">="],
+  "\\A",
+  ["\\forall", "\\A"],
+  "\\E",
+  ["\\exists", "\\E"],
+  "\\AA",
+  "\\EE",
+  "\\cdot",
+  "\\sqsubseteq",
+  "\\sqsupseteq",
+  "\\sqsubset",
+  "\\sqsupset",
+  "\\sqcap",
+  "\\sqcup",
+  "\\oplus",
+  "\\ominus",
+  "\\otimes",
+  "\\oslash",
+  "\\odot",
+  "\\uplus",
+  "\\prec",
+  "\\preceq",
+  "\\succ",
+  "\\succeq",
+  "\\sim",
+  "\\simeq",
+  "\\approx",
+  "\\cong",
+  "\\asymp",
+  "\\doteq",
+  "\\propto",
+  "\\wr",
+  "\\star",
+  "\\bullet",
+  "\\bigcirc",
+  "\\ll",
+  "\\gg",
   "-+->",
-  "(\\X)",
+  ["(\\X)", "\\otimes"],
   "<=>",
   "|->",
   "...",
   "::=",
   ">>_",
-  "(+)",
-  "(-)",
-  "(.)",
-  "(/)",
+  ["(+)", "\\oplus"],
+  ["(-)", "\\ominus"],
+  ["(.)", "\\odot"],
+  ["(/)", "\\oslash"],
   "==",
   "=>",
-  "=<",
+  ["=<", "<="],
   "=|",
   "<<",
   "<=",
@@ -175,7 +165,7 @@ const SYMBOL_OPERATORS = [
   ">=",
   "/\\",
   "\\/",
-  "/=",
+  ["/=", "#"],
   "[]",
   "]_",
   "|-",
@@ -232,9 +222,6 @@ const SYMBOL_OPERATORS = [
   "&",
   "$",
   "?",
-];
-
-const UNICODE_OPERATORS = new Map([
   ["∃", "\\E"],
   ["∀", "\\A"],
   ["∷", "::"],
@@ -311,20 +298,15 @@ const UNICODE_OPERATORS = new Map([
   ["⊎", "\\uplus"],
   ["‖", "||"],
   ["≀", "\\wr"],
-]);
+];
 
-const NUMBER_BASES = new Map([
-  ["b", 2],
-  ["o", 8],
-  ["h", 16],
-]);
+const getBasedLiteral = (text: string) =>
+  `0${text[1] === "h" || text[1] === "H" ? "x" : text[1]}${text.slice(2)}`;
 
 export const getNumeralValue = (text: string) =>
-  text.startsWith("\\")
-    ? parseInt(text.slice(2), NUMBER_BASES.get(text[1].toLowerCase()))
-    : Number(text);
+  Number(text.startsWith("\\") ? getBasedLiteral(text) : text);
 
-const MODULE_HEADER = /-{4,} *MODULE/;
+export const MODULE_HEADER = /-{4,} *MODULE/;
 
 const CODE_TAB = 9;
 const CODE_NEWLINE = 10;
@@ -351,18 +333,18 @@ const IDENTIFIER = DIGIT | LETTER | UNDERSCORE;
 const LOWERCASE = "abcdefghijklmnopqrstuvwxyz";
 
 const CHARACTER_CLASSES = new Uint8Array(128);
-new Map([
+for (const [characters, characterClass] of new Map([
   ["0123456789", DIGIT | HEX_DIGIT],
   [LOWERCASE + LOWERCASE.toUpperCase(), LETTER],
   ["_", UNDERSCORE],
   ["01", BINARY_DIGIT],
   ["01234567", OCTAL_DIGIT],
   ["abcdefABCDEF", HEX_DIGIT],
-]).forEach((characterClass, characters) => {
+])) {
   for (const character of characters) {
     CHARACTER_CLASSES[character.charCodeAt(0)] |= characterClass;
   }
-});
+}
 
 const isInClass = (code: number, characterClass: number) =>
   code < 128 && (CHARACTER_CLASSES[code] & characterClass) !== 0;
@@ -373,52 +355,42 @@ const skipClass = (source: string, index: number, characterClass: number) => {
   return end;
 };
 
-interface OperatorMatch {
+interface Operator {
+  spelling: string;
   text: string;
-  length: number;
 }
 
-const SYMBOL_OPERATORS_BY_START = new Map<number, string[]>();
-SYMBOL_OPERATORS.forEach((symbol) => {
-  const start = symbol.charCodeAt(0);
-  const candidates = SYMBOL_OPERATORS_BY_START.get(start) ?? [];
-  candidates.push(symbol);
-  SYMBOL_OPERATORS_BY_START.set(start, candidates);
-});
+const getOperatorPrefix = (source: string, index: number) =>
+  (source.charCodeAt(index) << 16) | source.charCodeAt(index + 1);
 
-const matchSymbolOperator = (source: string, index: number) => {
-  const candidates = SYMBOL_OPERATORS_BY_START.get(source.charCodeAt(index));
-  if (candidates === undefined) return undefined;
-  for (let position = 0; position < candidates.length; position++) {
-    if (source.startsWith(candidates[position], index)) return candidates[position];
+const SINGLE_OPERATORS = new Map<number, Operator>();
+const LONG_OPERATORS = new Map<number, Operator[]>();
+for (const entry of OPERATORS) {
+  const spelling = typeof entry === "string" ? entry : entry[0];
+  const text = typeof entry === "string" ? entry : entry[1];
+  if (spelling.length === 1) {
+    SINGLE_OPERATORS.set(spelling.charCodeAt(0), { spelling, text });
+    continue;
   }
-  return undefined;
-};
+  const start = getOperatorPrefix(spelling, 0);
+  const candidates = LONG_OPERATORS.get(start) ?? [];
+  candidates.push({ spelling, text });
+  LONG_OPERATORS.set(start, candidates);
+}
+for (const candidates of LONG_OPERATORS.values()) {
+  candidates.sort((left, right) => right.spelling.length - left.spelling.length);
+}
 
-const matchUnicodeOperator = (source: string, index: number) => {
-  if (source.charCodeAt(index) < 128) return undefined;
-  const pair = source.slice(index, index + 2);
-  if (UNICODE_OPERATORS.has(pair)) return pair;
-  const single = source[index];
-  return UNICODE_OPERATORS.has(single) ? single : undefined;
-};
-
-const matchOperator = (source: string, index: number): OperatorMatch | undefined => {
-  const code = source.charCodeAt(index);
-  if (code === CODE_BACKSLASH && isInClass(source.charCodeAt(index + 1), LETTER)) {
-    const word = source.slice(index + 1, skipClass(source, index + 1, LETTER));
-    let length = word.length;
-    while (length > 0 && !BACKSLASH_OPERATORS.has(word.slice(0, length))) length--;
-    const operator = BACKSLASH_OPERATORS.get(word.slice(0, length));
-    return { text: operator ?? "\\", length: operator === undefined ? 1 : length + 1 };
+const matchOperator = (source: string, index: number) => {
+  const candidates = LONG_OPERATORS.get(getOperatorPrefix(source, index));
+  if (candidates) {
+    for (let position = 0; position < candidates.length; position++) {
+      const candidate = candidates[position];
+      if (candidate.spelling.length === 2 || source.startsWith(candidate.spelling, index))
+        return candidate;
+    }
   }
-  const unicodeSymbol = matchUnicodeOperator(source, index);
-  if (unicodeSymbol !== undefined) {
-    return { text: UNICODE_OPERATORS.get(unicodeSymbol) ?? "", length: unicodeSymbol.length };
-  }
-  const symbol = matchSymbolOperator(source, index);
-  if (symbol) return { text: SYMBOL_ALIASES.get(symbol) ?? symbol, length: symbol.length };
-  return code === CODE_BACKSLASH ? { text: "\\", length: 1 } : undefined;
+  return SINGLE_OPERATORS.get(source.charCodeAt(index));
 };
 
 const UNICODE_NAMES = new Set(["ℕ", "ℤ", "ℝ"]);
@@ -449,12 +421,7 @@ const matchStep = (source: string, index: number, isTlapm: boolean) => {
 export const readAtAsIdentifier = (token: Token): Token =>
   token.kind === "Operator" && token.text === "@" ? { ...token, kind: "Identifier" } : token;
 
-const TAB_SIZE = 8;
-
 const STRING_ESCAPES: Record<string, string> = { n: "\n", t: "\t", r: "\r", f: "\f" };
-
-const getWidthAfter = (width: number, code: number) =>
-  code === CODE_TAB ? width + TAB_SIZE - (width % TAB_SIZE) : width + 1;
 
 const BASED_NUMBER_DIGITS = new Map([
   ["b", BINARY_DIGIT],
@@ -463,8 +430,7 @@ const BASED_NUMBER_DIGITS = new Map([
 ]);
 
 // tlapm's lexer reads only \b, \o and \h, and SANY's their capitals too.
-const matchBasedNumber = (source: string, index: number, isTlapm = false) => {
-  if (source.charCodeAt(index) !== CODE_BACKSLASH) return 0;
+const matchBasedNumber = (source: string, index: number, isTlapm: boolean) => {
   const base = source.charAt(index + 1);
   const digits = BASED_NUMBER_DIGITS.get(isTlapm ? base : base.toLowerCase());
   if (digits === undefined) return 0;
@@ -472,11 +438,79 @@ const matchBasedNumber = (source: string, index: number, isTlapm = false) => {
   return end === index + 2 ? 0 : end - index;
 };
 
-export const tokenize = (source: string, isTlapm = false): Token[] => {
-  const headerMatch = MODULE_HEADER.exec(source);
+// V8 deoptimizes a call to a per-call closure on the next call, but not a call to a method.
+class Lexer {
+  readonly tokens: Token[] = [];
+  readonly source: string;
+  index: number;
+  line: number;
+  columnBase: number;
+  nextTab: number;
+
+  constructor(source: string, index: number, line: number, lineStart: number) {
+    this.source = source;
+    this.index = index;
+    this.line = line;
+    this.columnBase = lineStart;
+    this.nextTab = source.indexOf("\t", lineStart);
+  }
+
+  getColumn() {
+    while (this.nextTab !== -1 && this.nextTab <= this.index) {
+      const tab = this.nextTab;
+      if (tab >= this.columnBase) this.columnBase = tab + 1 - getTabStop(tab - this.columnBase);
+      this.nextTab = this.source.indexOf("\t", Math.max(tab + 1, this.columnBase));
+    }
+    return this.index - this.columnBase + 1;
+  }
+
+  pushToken(kind: TokenKind, text: string, length: number, spelling?: string) {
+    const column = this.getColumn();
+    this.tokens.push({
+      kind,
+      text,
+      spelling,
+      line: this.line,
+      column,
+      endColumn: column + length - 1,
+    });
+    this.index += length;
+  }
+
+  advanceOver(length: number) {
+    const source = this.source;
+    for (let offset = 0; offset < length; offset++) {
+      const code = source.charCodeAt(this.index);
+      if (
+        code === CODE_NEWLINE ||
+        (code === CODE_RETURN && source.charCodeAt(this.index + 1) !== CODE_NEWLINE)
+      ) {
+        this.line++;
+        this.columnBase = this.index + 1;
+      }
+      this.index++;
+    }
+  }
+
+  createError(message: string) {
+    return new TlaSyntaxError(
+      `${message} at line ${this.line}, column ${this.getColumn()}`,
+      undefined,
+      {
+        reason: message,
+        line: this.line,
+        column: this.getColumn(),
+        isEnd: this.index >= this.source.length,
+      },
+    );
+  }
+}
+
+export const scanTokens = (input: string, isTlapm: boolean): Token[] => {
+  const headerMatch = MODULE_HEADER.exec(input);
   if (!headerMatch) {
     // SANY skips the text before a module header, so it fails at the end of the file.
-    const end = getEndOfFile(source);
+    const end = getEndOfFile(input);
     const reason = "Expected a module header such as ---- MODULE Name ----";
     throw new TlaSyntaxError(`${reason} at line ${end.line}, column ${end.column}`, undefined, {
       reason,
@@ -485,86 +519,74 @@ export const tokenize = (source: string, isTlapm = false): Token[] => {
       isEnd: true,
     });
   }
-  const tokens: Token[] = [];
-  // Each name is one string object, so looking a name up in a scope compares pointers.
+  const tab = isTlapm ? input.indexOf("\t", headerMatch.index) : -1;
+  const source = tab === -1 ? input : input.slice(0, tab);
+  const lineRest = /[^\n\r]*/y;
+  const commentMark = /\(\*|\*\)|\n|\r(?!\n)/g;
   const names = new Map<string, string>();
   const prefixLines = source.slice(0, headerMatch.index).split(/\r\n?|\n/);
-  let index = headerMatch.index;
-  let line = prefixLines.length;
-  let lineStart = headerMatch.index - prefixLines[prefixLines.length - 1].length;
+  const lexer = new Lexer(
+    source,
+    headerMatch.index,
+    prefixLines.length,
+    headerMatch.index - prefixLines[prefixLines.length - 1].length,
+  );
+  const tokens = lexer.tokens;
   let moduleDepth = 0;
 
-  let scanLineStart = -1;
-  let scanPosition = 0;
-  let scanWidth = 0;
-  const getColumn = () => {
-    if (scanLineStart !== lineStart || scanPosition > index) {
-      scanLineStart = lineStart;
-      scanPosition = lineStart;
-      scanWidth = 0;
-    }
-    for (; scanPosition < index; scanPosition++) {
-      scanWidth = getWidthAfter(scanWidth, source.charCodeAt(scanPosition));
-    }
-    return getWidthAfter(scanWidth, source.charCodeAt(index));
-  };
-  const pushToken = (kind: TokenKind, text: string, length: number, spelling?: string) => {
-    const column = getColumn();
-    tokens.push({
-      kind,
-      text,
-      spelling,
-      line,
-      column,
-      endColumn: column + length - 1,
-    });
-    index += length;
-  };
-  const advanceOver = (length: number) => {
-    for (let offset = 0; offset < length; offset++) {
-      const code = source.charCodeAt(index);
-      if (
-        code === CODE_NEWLINE ||
-        (code === CODE_RETURN && source.charCodeAt(index + 1) !== CODE_NEWLINE)
-      ) {
-        line++;
-        lineStart = index + 1;
-      }
-      index++;
-    }
-  };
-  const createError = (message: string) =>
-    new TlaSyntaxError(`${message} at line ${line}, column ${getColumn()}`, undefined, {
-      reason: message,
-      line,
-      column: getColumn(),
-      isEnd: index >= source.length,
-    });
-
-  while (index < source.length) {
+  scan: while (lexer.index < source.length) {
+    const index = lexer.index;
     const code = source.charCodeAt(index);
 
-    if (code === CODE_NEWLINE || code === CODE_SPACE || code === CODE_TAB || code === CODE_RETURN) {
-      advanceOver(1);
+    if (code === CODE_SPACE || code === CODE_TAB) {
+      let end = index + 1;
+      while (source.charCodeAt(end) === CODE_SPACE || source.charCodeAt(end) === CODE_TAB) end++;
+      lexer.index = end;
       continue;
     }
-    if (code === CODE_BACKSLASH && source.charCodeAt(index + 1) === CODE_STAR) {
-      const lineEnd = skipWhile(source, index, (next) => next !== "\n" && next !== "\r");
-      advanceOver(lineEnd - index);
+    if (code === CODE_NEWLINE || code === CODE_RETURN) {
+      lexer.advanceOver(1);
       continue;
+    }
+    if (code === CODE_BACKSLASH) {
+      if (source.charCodeAt(index + 1) === CODE_STAR) {
+        lineRest.lastIndex = index;
+        lineRest.test(source);
+        lexer.index = lineRest.lastIndex;
+        continue;
+      }
+      const basedLength = matchBasedNumber(source, index, isTlapm);
+      if (basedLength > 0) {
+        const numeral = source.slice(index, index + basedLength);
+        // Deviation from tlapm: int_of_string wraps based integers above 2^62 − 1 or fails.
+        lexer.pushToken(
+          "Number",
+          isTlapm ? BigInt(getBasedLiteral(numeral)).toString() : numeral,
+          basedLength,
+        );
+        continue;
+      }
     }
     if (code === CODE_OPEN_PAREN && source.charCodeAt(index + 1) === CODE_STAR) {
+      if (isTlapm && source[index + 2] === "{") {
+        lexer.pushToken("Operator", "(*{", 3);
+        continue;
+      }
       let depth = 0;
       do {
-        if (index >= source.length) throw createError("Unterminated comment");
-        if (source.startsWith("(*", index)) {
-          depth++;
-          advanceOver(2);
-        } else if (source.startsWith("*)", index)) {
-          depth--;
-          advanceOver(2);
-        } else {
-          advanceOver(1);
+        commentMark.lastIndex = lexer.index;
+        const mark = commentMark.exec(source)?.[0];
+        if (mark === undefined) {
+          lexer.index = source.length;
+          if (lexer.index === tab) break scan;
+          throw lexer.createError("Unterminated comment");
+        }
+        lexer.index = commentMark.lastIndex;
+        if (mark === "(*") depth++;
+        else if (mark === "*)") depth--;
+        else {
+          lexer.line++;
+          lexer.columnBase = lexer.index;
         }
       } while (depth > 0);
       continue;
@@ -572,41 +594,53 @@ export const tokenize = (source: string, isTlapm = false): Token[] => {
     if (code === CODE_DASH && source.startsWith("----", index)) {
       const length = skipWhile(source, index, (next) => next === "-") - index;
       const keyword = skipWhile(source, index + length, (next) => next === " ");
-      pushToken("Separator", "----", length);
-      if (!source.startsWith("MODULE", keyword)) continue;
+      const isHeader = source.startsWith("MODULE", keyword);
+      const image = source.slice(index, isHeader ? keyword + 6 : index + length);
+      lexer.pushToken("Separator", "----", length, image === "----" ? undefined : image);
+      if (!isHeader) continue;
       // SANY and tlapm lex a module header through MODULE, so a name may follow it without a space.
       moduleDepth++;
-      advanceOver(keyword - index);
-      pushToken("Keyword", "MODULE", 6);
+      lexer.advanceOver(keyword - lexer.index);
+      lexer.pushToken("Keyword", "MODULE", 6);
       continue;
     }
     if (code === CODE_EQUALS && source.startsWith("====", index)) {
       const length = skipWhile(source, index, (next) => next === "=") - index;
-      pushToken("ModuleEnd", "====", length);
+      lexer.pushToken(
+        "ModuleEnd",
+        "====",
+        length,
+        length === 4 ? undefined : source.slice(index, index + length),
+      );
       moduleDepth--;
       if (moduleDepth <= 0) break;
       continue;
     }
     if (code === CODE_QUOTE) {
-      const startLine = line;
-      const column = getColumn();
-      const characters: string[] = [];
-      advanceOver(1);
-      while (source.charCodeAt(index) !== CODE_QUOTE) {
-        const next = source.charCodeAt(index);
-        if (index >= source.length || next === CODE_NEWLINE || next === CODE_RETURN) {
-          throw createError("Unterminated string");
+      const startLine = lexer.line;
+      const column = lexer.getColumn();
+      const characters: string[] | undefined = isTlapm ? undefined : [];
+      lexer.advanceOver(1);
+      while (source.charCodeAt(lexer.index) !== CODE_QUOTE) {
+        const next = source.charCodeAt(lexer.index);
+        if (lexer.index >= source.length || next === CODE_NEWLINE || next === CODE_RETURN) {
+          if (lexer.index === tab) break scan;
+          throw lexer.createError("Unterminated string");
         }
         if (next === CODE_BACKSLASH) {
-          const escaped = source[index + 1];
+          const escaped = source[lexer.index + 1];
+          if (!characters) {
+            lexer.index += escaped === '"' || escaped === "\\" ? 2 : 1;
+            continue;
+          }
           if (escaped === undefined || !'ntrf\\"'.includes(escaped)) {
-            throw createError("Invalid escape in string");
+            throw lexer.createError("Invalid escape in string");
           }
           characters.push(STRING_ESCAPES[escaped] ?? escaped);
-          advanceOver(2);
+          lexer.advanceOver(2);
           continue;
         }
-        let end = index + 1;
+        let end = lexer.index + 1;
         for (; end < source.length; end++) {
           const inner = source.charCodeAt(end);
           if (
@@ -618,79 +652,122 @@ export const tokenize = (source: string, isTlapm = false): Token[] => {
             break;
           }
         }
-        characters.push(source.slice(index, end));
-        index = end;
+        characters?.push(source.slice(lexer.index, end));
+        lexer.index = end;
       }
-      advanceOver(1);
+      lexer.advanceOver(1);
       tokens.push({
         kind: "String",
-        text: characters.join(""),
+        text: characters?.join("") ?? source.slice(index + 1, lexer.index - 1),
+        spelling: undefined,
         line: startLine,
         column,
-        endColumn: getColumn() - 1,
+        endColumn: lexer.getColumn() - 1,
       });
       continue;
     }
-    const basedLength = matchBasedNumber(source, index, isTlapm);
-    if (basedLength > 0) {
-      pushToken("Number", source.slice(index, index + basedLength), basedLength);
-      continue;
-    }
     if (isInClass(code, IDENTIFIER)) {
-      const wordEnd = skipClass(source, index, IDENTIFIER);
-      const word = source.slice(index, wordEnd);
-      const digitsEnd = skipClass(source, index, DIGIT);
-      if (digitsEnd === wordEnd) {
-        const fractionEnd =
-          source.charCodeAt(wordEnd) === CODE_DOT ? skipClass(source, wordEnd + 1, DIGIT) : wordEnd;
-        const isDecimal = isTlapm && fractionEnd > wordEnd + 1;
-        const number = isDecimal ? source.slice(index, fractionEnd) : word;
-        pushToken(isDecimal ? "Decimal" : "Number", number, number.length);
+      const firstLetter = skipClass(source, index, DIGIT | UNDERSCORE);
+      if (!isInClass(source.charCodeAt(firstLetter), LETTER)) {
+        while (lexer.index < firstLetter) {
+          const start = lexer.index;
+          if (source.charCodeAt(start) === CODE_UNDERSCORE) {
+            lexer.pushToken("Operator", "_", 1);
+            continue;
+          }
+          const end = skipClass(source, start, DIGIT);
+          const fractionEnd =
+            isTlapm && source.charCodeAt(end) === CODE_DOT
+              ? skipClass(source, end + 1, DIGIT)
+              : end;
+          const isDecimal = fractionEnd > end + 1;
+          const number = source.slice(start, isDecimal ? fractionEnd : end);
+          lexer.pushToken(isDecimal ? "Decimal" : "Number", number, number.length);
+        }
         continue;
       }
-      if (!/[A-Za-z]/.test(word)) {
-        const part = code === CODE_UNDERSCORE ? "_" : source.slice(index, digitsEnd);
-        pushToken(part === "_" ? "Operator" : "Number", part, part.length);
+      if (source.startsWith("WF_", index) || source.startsWith("SF_", index)) {
+        lexer.pushToken("Keyword", source.slice(index, index + 3), 3);
         continue;
       }
-      if (word.startsWith("WF_") || word.startsWith("SF_")) {
-        pushToken("Keyword", word.slice(0, 3), 3);
-        continue;
-      }
+      const word = source.slice(index, skipClass(source, firstLetter + 1, IDENTIFIER));
       const known = names.get(word);
       const name = known ?? word;
       if (known === undefined) names.set(word, word);
-      pushToken(KEYWORDS.has(word) ? "Keyword" : "Identifier", name, word.length);
+      lexer.pushToken(KEYWORDS.has(word) ? "Keyword" : "Identifier", name, word.length);
       continue;
     }
     const character = source[index];
+    if (isTlapm && (character === ";" || (character === "}" && source.startsWith("}*)", index)))) {
+      const text = character === ";" ? ";" : "}*)";
+      lexer.pushToken("Operator", text, text.length);
+      continue;
+    }
     if (code >= 128 && UNICODE_NAMES.has(character)) {
-      pushToken("Identifier", names.get(character) ?? character, 1);
+      lexer.pushToken("Identifier", names.get(character) ?? character, 1);
       names.set(character, character);
       continue;
     }
     if (code === CODE_LESS_THAN) {
       const stepLength = matchStep(source, index, isTlapm);
       if (stepLength > 0) {
-        pushToken("Step", source.slice(index, index + stepLength), stepLength);
+        lexer.pushToken("Step", source.slice(index, index + stepLength), stepLength);
         continue;
       }
     }
     const operator = matchOperator(source, index);
     if (operator) {
-      const spelling = source.slice(index, index + operator.length);
-      pushToken(
+      const spelling = operator.spelling;
+      lexer.pushToken(
         "Operator",
         operator.text,
-        operator.length,
+        spelling.length,
         spelling === operator.text ? undefined : spelling,
       );
       continue;
     }
-    throw createError(`Unexpected character ${JSON.stringify(character)}`);
+    throw lexer.createError(`Unexpected character ${JSON.stringify(character)}`);
   }
 
-  const endColumn = getColumn();
-  tokens.push({ kind: "End", text: "", line, column: endColumn, endColumn });
+  const endColumn = lexer.getColumn();
+  tokens.push({
+    kind: "End",
+    text: "",
+    spelling: lexer.index === tab ? "\t" : undefined,
+    line: lexer.line,
+    column: endColumn,
+    endColumn,
+  });
   return tokens;
+};
+
+const STORED_TOKENS = new Map(
+  [...SANY_STANDARD_MODULES].map((entry) => [entry[1], STANDARD_TOKENS[entry[0]]]),
+);
+
+const readStoredTokens = (stored: string): Token[] => {
+  const data: [[TokenKind, string, string?][], number[]] = JSON.parse(stored);
+  const entries = data[0];
+  const numbers = data[1];
+  const tokens: Token[] = [];
+  let line = 0;
+  for (let index = 0; index < numbers.length; index += 4) {
+    const entry = entries[numbers[index]];
+    const column = numbers[index + 2];
+    line += numbers[index + 1];
+    tokens.push({
+      kind: entry[0],
+      text: entry[1],
+      spelling: entry[2],
+      line,
+      column,
+      endColumn: column + numbers[index + 3],
+    });
+  }
+  return tokens;
+};
+
+export const tokenize = (source: string, isTlapm = false): Token[] => {
+  const stored = isTlapm ? undefined : STORED_TOKENS.get(source);
+  return stored === undefined ? scanTokens(source, isTlapm) : readStoredTokens(stored);
 };

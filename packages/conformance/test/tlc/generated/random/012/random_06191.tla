@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06191 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Tail(SortSeq(Tail(<<>>), LAMBDA p, q : p < q)) = [b9531 \in DOMAIN [<<5, 6>> EXCEPT ![0] = 2147483647] |-> LET b9532 == (CHOOSE b9533 \in {1} : FALSE) IN (2 % b9531)]))
+Test == PrintT((Tail(SortSeq(Tail(<<>>), LAMBDA p, q : p < q)) = [b9531 \in (DOMAIN [<<5, 6>> EXCEPT ![0] = 2147483647]) |-> LET b9532 == (CHOOSE b9533 \in {1} : FALSE) IN (2 % b9531)]))
 ====
 
 (*--- recorded

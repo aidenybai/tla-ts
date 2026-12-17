@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05478 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([Tail(SelectSeq(Tail(<<3, 1, 2>>), LAMBDA e : e > 0)) EXCEPT ![1] = (Cardinality(DOMAIN <<5, 6>>) * ([a |-> 2147483647, b |-> FALSE] \div IF TRUE THEN 1 ELSE 3))])
+Test == PrintT([Tail(SelectSeq(Tail(<<3, 1, 2>>), LAMBDA e : e > 0)) EXCEPT ![1] = (Cardinality((DOMAIN <<5, 6>>)) * ([a |-> 2147483647, b |-> FALSE] \div IF TRUE THEN 1 ELSE 3))])
 ====
 
 (*--- recorded

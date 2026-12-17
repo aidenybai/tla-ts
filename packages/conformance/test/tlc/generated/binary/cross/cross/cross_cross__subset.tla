@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cross_cross__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({1, 2} \X {3}) \X (SUBSET {1, 2}))
+Test == PrintT(({1, 2} \X {3}) \X ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

@@ -3,34 +3,32 @@ description: bag_plus applied to union, a UnionValue.
 ref: tlc2/module/Bags.java#BagUnion
 features:
   - value-matrix
+  - tlc-bug
 flags:
   - expression
 contexts:
   - assume
 outcome: any
+correct:
+  all:
+    exit: 10
+    transcript: |-
+      2105:1 Evaluating assumption line 23, col 8 to line 23, col 11 of module bag_plus_union failed.
+      2169:0 The first argument of (+) should be a bag, but instead it is:
+      {1, 2}
 ---*)
 ---- MODULE bag_plus_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{1}, {2}} (+) SetToBag({1}))
+Test == PrintT((UNION {{1}, {2}}) (+) SetToBag({1}))
 ====
 
 (*--- recorded
 all:
-  exit: 150
+  exit: 10
   transcript: |-
-    | ***Parse Error***
-    |   Precedence conflict between ops UNION in block line 14, col 16 to line 14, col 20 of module bag_plus_union and \oplus.
-    | Residual stack trace follows:
-    | ExtendableExpr starting at line 14, column 22.
-    | Expression starting at line 14, column 16.
-    | Optional Arguments starting at line 14, column 15.
-    | Primitive expression starting at line 14, column 9.
-    | ExtendableExpr starting at line 14, column 9.
-    | Fatal errors while parsing TLA+ spec in file bag_plus_union
-    | In module bag_plus_union
-    | Could not parse module bag_plus_union from file bag_plus_union.tla
-    | *** Errors: 1
-    | In module bag_plus_union
-    | Could not parse module bag_plus_union from file bag_plus_union.tla
-    3002:1 Parsing or semantic analysis failed.
+    2105:1 Evaluating assumption line 23, col 8 to line 23, col 11 of module bag_plus_union failed.
+    2154:0 Attempted to apply the operator overridden by the Java method
+    public static tlc2.value.impl.Value tlc2.module.Bags.BagCup(tlc2.value.impl.Value,tlc2.value.impl.Value),
+    but it produced the following error:
+    Cannot invoke "tlc2.value.impl.Value.toFcnRcd()" because "b" is null
 ---*)

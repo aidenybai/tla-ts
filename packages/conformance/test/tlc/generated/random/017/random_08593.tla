@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08593 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({CASE (\E b13314 \in DOMAIN <<1, 2>> : (b13314 < FALSE)) -> (Cardinality(1..3) % Head(<<1, 2>>)) [] OTHER -> CASE (~FALSE) -> (2 % 3) [] OTHER -> Head(<<>>), ([b13315 \in {b13316 \in {2, 1, 3} : TRUE} |-> (b13315 \div b13315)])[([[a |-> 1] EXCEPT !.a = @ + 7]).a]})
+Test == PrintT({CASE (\E b13314 \in (DOMAIN <<1, 2>>) : (b13314 < FALSE)) -> (Cardinality(1..3) % Head(<<1, 2>>)) [] OTHER -> CASE (~FALSE) -> (2 % 3) [] OTHER -> Head(<<>>), ([b13315 \in {b13316 \in {2, 1, 3} : TRUE} |-> (b13315 \div b13315)])[([[a |-> 1] EXCEPT !.a = @ + 7]).a]})
 ====
 
 (*--- recorded

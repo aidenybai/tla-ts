@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09633 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([([x \in 1..2 |-> x] @@ (1 :> 2)) EXCEPT ![(2 * 2147483647)] = Len([a |-> 1])] @@ [b14956 \in (SUBSET {1} \cap Nat) |-> CASE TRUE -> 0 [] OTHER -> <<3, 1, 2>>]) @@ [[a |-> Cardinality(Nat), b |-> (2 <=> TRUE)] EXCEPT !.a = @ + Head((<<3, 1, 2>> \o <<>>))]))
+Test == PrintT((([([x \in 1..2 |-> x] @@ (1 :> 2)) EXCEPT ![(2 * 2147483647)] = Len([a |-> 1])] @@ [b14956 \in ((SUBSET {1}) \cap Nat) |-> CASE TRUE -> 0 [] OTHER -> <<3, 1, 2>>]) @@ [[a |-> Cardinality(Nat), b |-> (2 <=> TRUE)] EXCEPT !.a = @ + Head((<<3, 1, 2>> \o <<>>))]))
 ====
 
 (*--- recorded

@@ -176,6 +176,11 @@ HostCalendarMonthDay(key) == [found |-> "unknown"]
 \* and "none" where the host has no Intl, as engine262 has none.
 HostIntl(key) == [found |-> "none"]
 
+\* HostLearn(<<"intl", key>>) or HostLearn(<<"locale", tag>>): what the host gives for a key of
+\* HostIntl or a tag of HostLocale that their tables leave out, as they give it, which a check
+\* learns as it runs. Else found is "unknown".
+HostLearn(key) == [found |-> "unknown"]
+
 \* A run whose jobs leave a promise rejected that nothing handles fails with the promise's reason, as
 \* Node fails such a script (HostPromiseRejectionTracker, §27.2.1.9).
 TestResult(r) ==

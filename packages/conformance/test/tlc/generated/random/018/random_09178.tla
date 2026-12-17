@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09178 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {({b14251 \in (TRUE \cup SUBSET {1}) : (2 \in Nat)} \cap {Head(<<1>>), (1 * 0)}), (UNION {({1, 2} \cap {x \in 1..3 : x > 1}), (0 .. 0)} \cap ((-1 + 3) .. (<<1, 2>>).a))})
+Test == PrintT((UNION {({b14251 \in (TRUE \cup (SUBSET {1})) : (2 \in Nat)} \cap {Head(<<1>>), (1 * 0)}), ((UNION {({1, 2} \cap {x \in 1..3 : x > 1}), (0 .. 0)}) \cap ((-1 + 3) .. (<<1, 2>>).a))}))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07564 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b11645 \in UNION {{(-3), Cardinality(2..1)}, (UNION {2..1, {x \in 1..3 : x > 1}} \ (TRUE <=> TRUE))} |-> IF (Cardinality({2, 1, 3}) = ([a |-> 1, b |-> TRUE] % b11645)) THEN LET b11646 == IF FALSE THEN 7 ELSE b11645 IN (b11646 % b11645) ELSE ((b11645 + b11645) - CASE TRUE -> b11645 [] OTHER -> b11645)])
+Test == PrintT([b11645 \in (UNION {{(-3), Cardinality(2..1)}, ((UNION {2..1, {x \in 1..3 : x > 1}}) \ (TRUE <=> TRUE))}) |-> IF (Cardinality({2, 1, 3}) = ([a |-> 1, b |-> TRUE] % b11645)) THEN LET b11646 == IF FALSE THEN 7 ELSE b11645 IN (b11646 % b11645) ELSE ((b11645 + b11645) - CASE TRUE -> b11645 [] OTHER -> b11645)])
 ====
 
 (*--- recorded

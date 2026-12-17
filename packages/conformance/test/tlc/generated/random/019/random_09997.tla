@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_09997 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((IF (\E b15542 \in UNION {{1}, 1..3} : (~TRUE)) THEN (([x \in Nat |-> x + 1])[2147483647] % Head(<<>>)) ELSE ((CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)).a % ((CHOOSE r \in [a : {1}] : TRUE)).a))
+Test == PrintT((IF (\E b15542 \in (UNION {{1}, 1..3}) : (~TRUE)) THEN (([x \in Nat |-> x + 1])[2147483647] % Head(<<>>)) ELSE ((CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)).a % ((CHOOSE r \in [a : {1}] : TRUE)).a))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| 0"
+  transcript: '| 0'
 ---*)

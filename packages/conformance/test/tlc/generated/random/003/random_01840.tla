@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01840 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN Tail(<<(7 \div 0), LET b2911 == 2 IN 7>>))
+Test == PrintT((DOMAIN Tail(<<(7 \div 0), LET b2911 == 2 IN 7>>)))
 ====
 
 (*--- recorded

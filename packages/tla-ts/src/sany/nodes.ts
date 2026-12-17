@@ -46,6 +46,15 @@ export interface ArgLevelConstraint {
   level: number;
 }
 
+export interface RequiredLeibnizArg {
+  param: SymbolNode;
+  position: number;
+  module: string;
+  constant: string;
+}
+
+export const NO_REQUIRED_LEIBNIZ_ARGS: ReadonlyMap<string, RequiredLeibnizArg> = new Map();
+
 export interface LevelFields {
   id: number;
   levelChecked: number;
@@ -54,6 +63,7 @@ export interface LevelFields {
   allParams: Set<SymbolNode>;
   nonLeibnizParams: Set<SymbolNode>;
   appliedParams: ReadonlySet<SymbolNode> | undefined;
+  requiredLeibnizArgs: ReadonlyMap<string, RequiredLeibnizArg>;
   argLevelParams: Map<string, ArgLevelParam>;
   levelCorrect: boolean;
   levelConstraints: Map<SymbolNode, number>;
@@ -133,6 +143,10 @@ export interface ModuleNode {
   location: SanyLocation;
   extendees: ModuleNode[];
   context: Context;
+  constantDecls: OpDeclNode[] | undefined;
+  variableDecls: OpDeclNode[] | undefined;
+  opDefs: OpDefNode[] | undefined;
+  thmOrAssDefs: ThmOrAssumpDefNode[] | undefined;
   topLevel: TopLevelNode[];
   definitions: SemanticNode[];
   opDefsInRecursiveSection: OpDefNode[];
@@ -161,19 +175,19 @@ export interface OpApplNode extends LevelFields {
 export const isAbsent = (node: LevelNode | SymbolNode | undefined) =>
   node?.kind === "OpAppl" && node.nullKind === "absent";
 
-export interface NumeralNode extends LevelFields {
+interface NumeralNode extends LevelFields {
   kind: "Numeral";
   value: string;
   location: SanyLocation;
 }
 
-export interface StringNode extends LevelFields {
+interface StringNode extends LevelFields {
   kind: "String";
   value: string;
   location: SanyLocation;
 }
 
-export interface DecimalNode extends LevelFields {
+interface DecimalNode extends LevelFields {
   kind: "Decimal";
   mantissa: string;
   exponent: string;
@@ -207,7 +221,7 @@ export interface OpArgNode extends LevelFields {
   location: SanyLocation;
 }
 
-export interface AtNode extends LevelFields {
+interface AtNode extends LevelFields {
   kind: "At";
   except: OpApplNode;
   component: OpApplNode;
@@ -358,9 +372,8 @@ const rehash = (table: JavaHashtable) => {
   const capacity = table.buckets.length * 2 + 1;
   const buckets: HashtableEntry[][] = Array.from({ length: capacity }, () => []);
   for (let index = table.buckets.length - 1; index >= 0; index--) {
-    table.buckets[index].forEach((entry) =>
-      buckets[getBucketIndex(entry.hash, capacity)].unshift(entry),
-    );
+    for (const entry of table.buckets[index])
+      buckets[getBucketIndex(entry.hash, capacity)].unshift(entry);
   }
   table.buckets = buckets;
   table.threshold = Math.floor(capacity * 0.75);
@@ -409,19 +422,28 @@ export const getContextSymbol = (context: Context, name: string) =>
 export const getContextModule = (context: Context, name: string) =>
   getHashtableValue(context.table, MODULE_KEY_PREFIX + name, name);
 
+// SANY's ModuleNode keeps each of these arrays as its first call finds the module's context.
 export const getOpDefs = (module: ModuleNode) =>
-  module.context.symbols.filter(
+  (module.opDefs ??= module.context.symbols.filter(
     (symbol): symbol is OpDefNode => symbol.kind === "OpDef" && symbol.defKind === "UserDefined",
-  );
+  ));
 
-export const getDeclarations = (module: ModuleNode, declKind: number) =>
-  getHashtableValues(module.context.table)
+const getContextDeclarations = (context: Context, declKind: number) =>
+  getHashtableValues(context.table)
     .filter(
       (symbol): symbol is OpDeclNode => symbol.kind === "OpDecl" && symbol.declKind === declKind,
     )
     .toReversed();
 
+export const getDeclarations = (
+  module: ModuleNode,
+  declKind: typeof CONSTANT_DECL_KIND | typeof VARIABLE_DECL_KIND,
+) =>
+  declKind === CONSTANT_DECL_KIND
+    ? (module.constantDecls ??= getContextDeclarations(module.context, declKind))
+    : (module.variableDecls ??= getContextDeclarations(module.context, declKind));
+
 export const getThmOrAssumpDefs = (module: ModuleNode) =>
-  module.context.symbols.filter(
+  (module.thmOrAssDefs ??= module.context.symbols.filter(
     (symbol): symbol is ThmOrAssumpDefNode => symbol.kind === "ThmOrAssumpDef",
-  );
+  ));

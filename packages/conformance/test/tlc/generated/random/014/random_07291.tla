@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07291 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({((0 :> 2147483647))[IF FALSE THEN 2147483647 ELSE 2147483647], (([x \in 1..2 |-> x])[2147483647] % (<<>> - 2))} \ {b11231 \in ((SUBSET {1} \cup 1..3) \ (TRUE \cap Nat)) : (CHOOSE b11232 \in (2..1 \cup {1}) : (0 < b11232))}))
+Test == PrintT(({((0 :> 2147483647))[IF FALSE THEN 2147483647 ELSE 2147483647], (([x \in 1..2 |-> x])[2147483647] % (<<>> - 2))} \ {b11231 \in (((SUBSET {1}) \cup 1..3) \ (TRUE \cap Nat)) : (CHOOSE b11232 \in (2..1 \cup {1}) : (0 < b11232))}))
 ====
 
 (*--- recorded

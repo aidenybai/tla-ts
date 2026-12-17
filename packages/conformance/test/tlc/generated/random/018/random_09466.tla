@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09466 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b14711 \in (((0 * FALSE) + Cardinality({x \in 1..3 : x > 1})) .. Cardinality(DOMAIN [x \in 1..2 |-> x])) : ([[[a |-> 1] EXCEPT !.a = @ + 0] EXCEPT !.a = @ + Head(<<3, 1, 2>>)] \/ (\E b14712 \in ({1} \ 2..1) : (FALSE <=> FALSE)))))
+Test == PrintT((\E b14711 \in (((0 * FALSE) + Cardinality({x \in 1..3 : x > 1})) .. Cardinality((DOMAIN [x \in 1..2 |-> x]))) : ([[[a |-> 1] EXCEPT !.a = @ + 0] EXCEPT !.a = @ + Head(<<3, 1, 2>>)] \/ (\E b14712 \in ({1} \ 2..1) : (FALSE <=> FALSE)))))
 ====
 
 (*--- recorded

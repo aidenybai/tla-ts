@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05071 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> IF (\A b7889 \in [a |-> 2147483647, b |-> FALSE] : (\E b7890 \in Nat : TRUE)) THEN (IF TRUE THEN 1 ELSE TRUE + (7 \div 3)) ELSE [[a |-> 2147483647, b |-> SUBSET {1}] EXCEPT !.a = ((1 :> 2))[2147483647]], b |-> (([(1 :> 2) EXCEPT ![2147483647] = 3]).a * IF ([a |-> 1] = [a |-> 1, b |-> TRUE]) THEN (1 + 1) ELSE (-0))])
+Test == PrintT([a |-> IF (\A b7889 \in [a |-> 2147483647, b |-> FALSE] : (\E b7890 \in Nat : TRUE)) THEN (IF TRUE THEN 1 ELSE TRUE + (7 \div 3)) ELSE [[a |-> 2147483647, b |-> (SUBSET {1})] EXCEPT !.a = ((1 :> 2))[2147483647]], b |-> (([(1 :> 2) EXCEPT ![2147483647] = 3]).a * IF ([a |-> 1] = [a |-> 1, b |-> TRUE]) THEN (1 + 1) ELSE (-0))])
 ====
 
 (*--- recorded

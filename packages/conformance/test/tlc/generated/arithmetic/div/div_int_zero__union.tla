@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE div_int_zero__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((0) \div (UNION {{1}, {2}}))
+Test == PrintT((0) \div ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04323 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([[SelectSeq(<<1>>, LAMBDA e : e > 0) EXCEPT ![1] = Len(<<1>>)] EXCEPT ![1] = (Append(<<1, 2>>, 7))[LET b6814 == -1 IN b6814]] = (\A b6815 \in UNION {({x \in 1..3 : x > 1} \cup 2..1), DOMAIN [x \in 1..2 |-> x]} : ((\A b6816 \in Nat : FALSE) /\ ({x \in 1..3 : x > 1} = SUBSET {1})))))
+Test == PrintT(([[SelectSeq(<<1>>, LAMBDA e : e > 0) EXCEPT ![1] = Len(<<1>>)] EXCEPT ![1] = (Append(<<1, 2>>, 7))[LET b6814 == -1 IN b6814]] = (\A b6815 \in (UNION {({x \in 1..3 : x > 1} \cup 2..1), (DOMAIN [x \in 1..2 |-> x])}) : ((\A b6816 \in Nat : FALSE) /\ ({x \in 1..3 : x > 1} = (SUBSET {1}))))))
 ====
 
 (*--- recorded

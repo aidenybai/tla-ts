@@ -30,6 +30,7 @@ import {
   SOURCE_EQUALITY,
   SOURCE_INEQUALITY,
 } from "./arith-internalize";
+import { getPresent } from "../../../../get-present";
 
 export abstract class ArithAxioms extends ArithInternalize {
   protected core: number[] = [];
@@ -372,7 +373,7 @@ export abstract class ArithAxioms extends ArithInternalize {
       ? solver.getExternal(this.getZero(isInt))
       : bound.equals(Rational.one)
         ? solver.getExternal(this.getOne(isInt))
-        : this.value2var.get(bound.toString());
+        : this.value2var.get(bound.getKey());
     if (other === undefined) return;
     const otherNode = this.var2enodeOf(other);
     if (manager.sorts[node.owner] !== manager.sorts[otherNode.owner]) return;
@@ -397,7 +398,6 @@ export abstract class ArithAxioms extends ArithInternalize {
     if (constraint === -1) return;
     const source = this.constraintSources[constraint];
     if (source === SOURCE_INEQUALITY) this.core.push(this.inequalities[constraint]);
-    else if (source === SOURCE_EQUALITY)
-      this.eqs.push(this.equalities[constraint] as [Enode, Enode]);
+    else if (source === SOURCE_EQUALITY) this.eqs.push(getPresent(this.equalities[constraint]));
   }
 }

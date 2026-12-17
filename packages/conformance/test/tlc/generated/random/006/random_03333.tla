@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03333 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Len((2 = 2147483647)) .. LET b5296 == IF TRUE THEN 7 ELSE 2147483647 IN ([a |-> 1]).a) \cap (DOMAIN (CHOOSE f \in [2..1 -> {0} \cup {1}] : TRUE) \cap UNION {(SUBSET {1} \cup {}), [b5297 \in {1, 2} |-> b5297]})))
+Test == PrintT(((Len((2 = 2147483647)) .. LET b5296 == IF TRUE THEN 7 ELSE 2147483647 IN ([a |-> 1]).a) \cap ((DOMAIN (CHOOSE f \in [2..1 -> {0} \cup {1}] : TRUE)) \cap (UNION {((SUBSET {1}) \cup {}), [b5297 \in {1, 2} |-> b5297]}))))
 ====
 
 (*--- recorded

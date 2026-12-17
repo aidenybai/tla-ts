@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06280 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b9663 \in {b9664 \in (Cardinality(2..1) .. (-0)) : ((<<>> \in 0) <=> (TRUE => TRUE))} : (SortSeq(<<SUBSET {1}, -1>>, LAMBDA p, q : p < q) = ((b9663 + 1) :> LET b9665 == 0 IN b9665))))
+Test == PrintT((CHOOSE b9663 \in {b9664 \in (Cardinality(2..1) .. (-0)) : ((<<>> \in 0) <=> (TRUE => TRUE))} : (SortSeq(<<(SUBSET {1}), -1>>, LAMBDA p, q : p < q) = ((b9663 + 1) :> LET b9665 == 0 IN b9665))))
 ====
 
 (*--- recorded

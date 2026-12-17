@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07807 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(((b12043 :> 0) @@ [b12044 \in 2..1 |-> 0]))[IF (~TRUE) THEN (1 * b12043) ELSE CASE FALSE -> 2 [] OTHER -> b12043] : b12043 \in UNION {{b12045 \in {b12046 \in Nat : FALSE} : ({x \in 1..3 : x > 1} \subseteq Nat)}, DOMAIN (<<5, 6>> @@ (1 :> 2))}})
+Test == PrintT({(((b12043 :> 0) @@ [b12044 \in 2..1 |-> 0]))[IF (~TRUE) THEN (1 * b12043) ELSE CASE FALSE -> 2 [] OTHER -> b12043] : b12043 \in (UNION {{b12045 \in {b12046 \in Nat : FALSE} : ({x \in 1..3 : x > 1} \subseteq Nat)}, (DOMAIN (<<5, 6>> @@ (1 :> 2)))})})
 ====
 
 (*--- recorded

@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE in_union__int_one ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((1) \in (UNION {{1}, {2}}))
+Test == PrintT((1) \in ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| TRUE"
+  transcript: '| TRUE'
 ---*)

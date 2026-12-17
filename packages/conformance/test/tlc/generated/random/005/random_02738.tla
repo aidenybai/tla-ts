@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02738 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({(-LET b4322 == b4321 IN [a |-> 1, b |-> TRUE]) : b4321 \in {([x \in 1..2 |-> x] - 1) : b4323 \in DOMAIN <<5, 6>>}} \subseteq DOMAIN ([[x \in 1..2 |-> x] EXCEPT ![<<>>] = 1] @@ [b4324 \in SUBSET {1} |-> 1])))
+Test == PrintT(({(-LET b4322 == b4321 IN [a |-> 1, b |-> TRUE]) : b4321 \in {([x \in 1..2 |-> x] - 1) : b4323 \in (DOMAIN <<5, 6>>)}} \subseteq (DOMAIN ([[x \in 1..2 |-> x] EXCEPT ![<<>>] = 1] @@ [b4324 \in (SUBSET {1}) |-> 1]))))
 ====
 
 (*--- recorded

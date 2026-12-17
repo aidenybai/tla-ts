@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03079 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((UNION {({} \cup {1}), (-1 .. -1)} \cap DOMAIN [[x \in 1..2 |-> x] EXCEPT ![2] = 1]) \cup {([[x \in 1..2 |-> x] EXCEPT ![b4894] = b4894])[(1 :> 0)] : b4894 \in UNION {({1, 2} \cup Nat), ({x \in 1..3 : x > 1} \cap {1})}}))
+Test == PrintT((((UNION {({} \cup {1}), (-1 .. -1)}) \cap (DOMAIN [[x \in 1..2 |-> x] EXCEPT ![2] = 1])) \cup {([[x \in 1..2 |-> x] EXCEPT ![b4894] = b4894])[(1 :> 0)] : b4894 \in (UNION {({1, 2} \cup Nat), ({x \in 1..3 : x > 1} \cap {1})})}))
 ====
 
 (*--- recorded

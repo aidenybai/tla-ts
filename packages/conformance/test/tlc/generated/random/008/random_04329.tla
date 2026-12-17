@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04329 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Len(SortSeq([<<-1, 7>> EXCEPT ![1] = DOMAIN <<5, 6>>], LAMBDA p, q : p < q)))
+Test == PrintT(Len(SortSeq([<<-1, 7>> EXCEPT ![1] = (DOMAIN <<5, 6>>)], LAMBDA p, q : p < q)))
 ====
 
 (*--- recorded

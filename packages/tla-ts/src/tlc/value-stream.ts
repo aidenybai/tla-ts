@@ -10,14 +10,15 @@ import { TlaCorruptTraceError, TlaEvaluationError } from "../errors";
 import type { Builtin } from "../evaluate";
 import { getPath, type FileSystem } from "../json";
 import {
-  compareValues,
   createFunction,
   createRecord,
   createSet,
   createTuple,
+  createUnfingerprintableError,
   formatValue,
   getFunctionClass,
   getModelValues,
+  getRepeatedKey,
   isSetValue,
   rankString,
   toFiniteFunction,
@@ -119,6 +120,11 @@ const TAGS = {
   handle: 26,
 };
 
+const ACTION_CONTEXT_PATH = ["counterexample", "action", "element", 1, "context"];
+
+const getInnerDepth = (depth: number, step: string | number) =>
+  depth >= 0 && ACTION_CONTEXT_PATH[depth] === step ? depth + 1 : -1;
+
 const serializeValue = (value: Value, variableNames: string[]) => {
   const bytes: number[] = [];
   const objectHandles = new Map<object, number>();
@@ -138,16 +144,15 @@ const serializeValue = (value: Value, variableNames: string[]) => {
   const writeString = (text: string) => {
     writeByte(TAGS.string);
     writeInt(0);
-    // UniqueString#getVarLoc gives the index of a root module variable's name, and -1 for any other string.
     writeInt(variableNames.indexOf(text));
     writeInt(text.length);
-    text.split("").forEach((unit) => writeByte(unit.charCodeAt(0)));
+    for (let index = 0; index < text.length; index++) writeByte(text.charCodeAt(index));
   };
   const writeHandle = (index: number) => {
     writeByte(TAGS.handle);
     writeNat(index);
   };
-  const write = (inner: Value): void => {
+  const write = (inner: Value, depth = -1): void => {
     if (typeof inner === "boolean") {
       writeByte(TAGS.boolean);
       writeByte(inner ? 1 : 0);
@@ -174,6 +179,10 @@ const serializeValue = (value: Value, variableNames: string[]) => {
       writeInt(inner.high);
       return;
     }
+    if (inner.kind === "InfiniteSet" || inner.kind === "SequenceSet") {
+      throw createUnfingerprintableError(inner);
+    }
+    if (inner.kind === "Operator") throw createUnfingerprintableError(inner);
     const handle = objectHandles.get(inner);
     if (handle !== undefined) {
       writeHandle(handle);
@@ -184,7 +193,7 @@ const serializeValue = (value: Value, variableNames: string[]) => {
       const elements = toFiniteSet(inner).elements;
       writeByte(TAGS.set);
       writeInt(elements.length);
-      elements.forEach(write);
+      for (const element of elements) write(element, getInnerDepth(depth, "element"));
       return;
     }
     const functionValue = toFiniteFunction(inner);
@@ -192,14 +201,21 @@ const serializeValue = (value: Value, variableNames: string[]) => {
     if (functionClass === "tuple") {
       writeByte(TAGS.tuple);
       writeNat(functionValue.range.length);
-      functionValue.range.forEach(write);
+      for (const [index, element] of functionValue.range.entries())
+        write(element, getInnerDepth(depth, index));
       return;
     }
     if (functionClass === "record") {
+      const isContext = depth === ACTION_CONTEXT_PATH.length;
+      // Deviation from TLC: _TLCTrace#ioSerialize can't fingerprint an operator a split action binds in its context, so TLC fails _TLCTraceSilent and leaves the trace file empty.
+      const fields = functionValue.domain.flatMap((_name, index) => {
+        const field = functionValue.range[index];
+        return isContext && typeof field === "object" && field.kind === "Operator" ? [] : [index];
+      });
       writeByte(TAGS.record);
-      writeInt(functionValue.domain.length);
-      functionValue.domain.forEach((name, index) => {
-        const fieldName = String(name);
+      writeInt(fields.length);
+      for (const index of fields) {
+        const fieldName = String(functionValue.domain[index]);
         const nameHandle = nameHandles.get(fieldName);
         if (nameHandle === undefined) {
           nameHandles.set(fieldName, handleCount++);
@@ -207,51 +223,25 @@ const serializeValue = (value: Value, variableNames: string[]) => {
         } else {
           writeHandle(nameHandle);
         }
-        write(functionValue.range[index]);
-      });
+        write(functionValue.range[index], getInnerDepth(depth, fieldName));
+      }
       return;
     }
     writeByte(TAGS.function);
     writeNat(functionValue.domain.length);
     writeByte(1);
-    functionValue.domain.forEach((key, index) => {
+    for (const [index, key] of functionValue.domain.entries()) {
       write(key);
       write(functionValue.range[index]);
-    });
+    }
   };
-  write(value);
+  write(value, 0);
   return process.getBuiltinModule("node:zlib").gzipSync(Uint8Array.from(bytes));
 };
 
 // Deviation from TLC: GZIPInputStream and BufferedDataInputStream throw an EOFException without a message, so TLC prints its stack trace.
 const createCutShortError = (path: string) =>
   new TlaCorruptTraceError(`The trace file ${path} is cut short.`);
-
-// FcnRcdValue#sort and RecordValue#sort insertion-sort the keys and report the one at the position where they find a key twice.
-const getRepeatedKey = (written: Value[]) => {
-  const keys = [...written];
-  for (let index = 1; index < keys.length; index++) {
-    const comparison = compareValues(keys[0], keys[index]);
-    if (comparison === 0) return keys[index];
-    if (comparison > 0) {
-      const first = keys[0];
-      keys[0] = keys[index];
-      keys[index] = first;
-    }
-  }
-  for (let index = 2; index < keys.length; index++) {
-    const key = keys[index];
-    let position = index;
-    let comparison = -1;
-    while (position > 0 && (comparison = compareValues(key, keys[position - 1])) < 0) {
-      keys[position] = keys[position - 1];
-      position--;
-    }
-    if (comparison === 0) return keys[index];
-    keys[position] = key;
-  }
-  return undefined;
-};
 
 const readUShort = (bytes: Uint8Array, position: number) =>
   bytes[position] | (bytes[position + 1] << 8);
@@ -318,7 +308,7 @@ const hasDataError = (bytes: Uint8Array, start: number, end: number) => {
   }
 };
 
-// GZIPInputStream inflates 512 input bytes at a time into reads of at most 8192 bytes, and a read that meets bad data returns none of it.
+// TLC reads through GZIPInputStream, whose read that meets bad data returns none of it.
 const getOutputBeforeDataError = (bytes: Uint8Array, start: number, bufferStart: number) => {
   let low = start;
   let high = bytes.length;
@@ -346,9 +336,11 @@ const inflateMember = (
   bufferStart: number,
 ): CompleteMember | FailedMember => {
   try {
-    const member = process.getBuiltinModule("node:zlib").inflateRawSync(bytes.subarray(start), {
-      info: true,
-    }) as unknown as InflatedMember;
+    const zlib: object = process.getBuiltinModule("node:zlib");
+    const member: InflatedMember = Reflect.apply(Reflect.get(zlib, "inflateRawSync"), zlib, [
+      bytes.subarray(start),
+      { info: true },
+    ]);
     return { kind: "Complete", output: member.buffer, end: start + member.engine.bytesWritten };
   } catch (error) {
     if (isZlibError(error, "Z_BUF_ERROR")) {
@@ -411,7 +403,6 @@ const deserializeValue = (bytes: Uint8Array, path: string) => {
   const stream = gunzipLikeJava(bytes, path);
   const data = stream.data;
   const failure = stream.failure;
-  // ValueInputStream reads through two BufferedDataInputStreams, which fill 8192 bytes at a time and refill as they read the last.
   const failureEnd =
     STREAM_BUFFER_SIZE * Math.max(0, Math.ceil(data.length / STREAM_BUFFER_SIZE) - 1);
   if (failure !== undefined && failureEnd === 0) throw failure;
@@ -621,6 +612,7 @@ export const createTlcTraceOperators = (
   overrideWithJava(
     defineStateOperator("_TLCTraceSerialize", 2, (args) => {
       const path = getPath(getValue(args, 1, "_TLCTraceSerialize"));
+      // Deviation from TLC: _TLCTrace#ioSerialize opens the trace file before it fingerprints the value, so a value it can't fingerprint leaves a 20-byte file.
       files.writeFile?.(
         path,
         serializeValue(getValue(args, 0, "_TLCTraceSerialize"), getVariableNames()),

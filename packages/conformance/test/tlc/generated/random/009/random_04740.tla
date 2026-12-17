@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04740 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((~({2, 1, 3} /\ FALSE)) => (({2, 1, 3} \ 2147483647) \subseteq ({1, 2} \cap {x \in 1..3 : x > 1}))) \/ (((SUBSET {1} \cap {2, 1, 3}) \cap ([a |-> 1, b |-> TRUE] .. 3)) = DOMAIN (CHOOSE f \in [{1, 2} \ {1} -> 1..2] : TRUE))))
+Test == PrintT((((~({2, 1, 3} /\ FALSE)) => (({2, 1, 3} \ 2147483647) \subseteq ({1, 2} \cap {x \in 1..3 : x > 1}))) \/ ((((SUBSET {1}) \cap {2, 1, 3}) \cap ([a |-> 1, b |-> TRUE] .. 3)) = (DOMAIN (CHOOSE f \in [{1, 2} \ {1} -> 1..2] : TRUE)))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08193 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SortSeq(SortSeq(SubSeq(<<1>>, [a |-> 1], TRUE), LAMBDA p, q : p < q), LAMBDA p, q : p < q) % (((CHOOSE f \in [2..1 -> {1, 2} \cap {2}] : TRUE))[LET b12671 == 0 IN 3] - ((0 % -1) \div (CHOOSE b12672 \in SUBSET {1} : FALSE)))))
+Test == PrintT((SortSeq(SortSeq(SubSeq(<<1>>, [a |-> 1], TRUE), LAMBDA p, q : p < q), LAMBDA p, q : p < q) % (((CHOOSE f \in [2..1 -> {1, 2} \cap {2}] : TRUE))[LET b12671 == 0 IN 3] - ((0 % -1) \div (CHOOSE b12672 \in (SUBSET {1}) : FALSE)))))
 ====
 
 (*--- recorded

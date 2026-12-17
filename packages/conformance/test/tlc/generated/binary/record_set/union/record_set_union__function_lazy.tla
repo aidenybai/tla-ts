@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE record_set_union__function_lazy ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([f : (UNION {{1}, {2}}), g : ([x \in Nat |-> x])])
+Test == PrintT([f : ((UNION {{1}, {2}})), g : ([x \in Nat |-> x])])
 ====
 
 (*--- recorded

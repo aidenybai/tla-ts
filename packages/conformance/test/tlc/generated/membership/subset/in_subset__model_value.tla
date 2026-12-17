@@ -14,7 +14,7 @@ config: |
 ---- MODULE in_subset__model_value ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
 CONSTANT mv
-Test == PrintT((mv) \in (SUBSET {1, 2}))
+Test == PrintT((mv) \in ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

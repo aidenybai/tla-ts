@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02349 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(UNION {{b3721 \in SUBSET {1} : FALSE}, (-1 .. 0)} \ ({7, -1} \cup (-1 .. TRUE))), (((<<1, 2>> <=> TRUE) \cap (2..1 \cup 1..3)) \cup {(b3722 + 3) : b3722 \in ({2, 1, 3} \ {2, 1, 3})})})
+Test == PrintT((UNION {((UNION {{b3721 \in (SUBSET {1}) : FALSE}, (-1 .. 0)}) \ ({7, -1} \cup (-1 .. TRUE))), (((<<1, 2>> <=> TRUE) \cap (2..1 \cup 1..3)) \cup {(b3722 + 3) : b3722 \in ({2, 1, 3} \ {2, 1, 3})})}))
 ====
 
 (*--- recorded

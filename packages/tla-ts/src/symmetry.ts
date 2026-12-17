@@ -3,23 +3,26 @@ import type { Substitution } from "./config";
 import { TlaConfigError, TlaEvaluationError, UNEXPECTED_EXCEPTION } from "./errors";
 import { EXIT_STATUS, setExitCode } from "./exit-codes";
 import { MESSAGE_CODE, withProcessException } from "./tlc/messages";
-import {
-  evaluate,
-  getBuiltin,
-  getConfigNameDefinition,
-  getRootKey,
-  type Environment,
-} from "./evaluate";
+import { evaluate, getBuiltin, getConfigNameDefinition, type Environment } from "./evaluate";
 import { parenthesizedRanges } from "./parser";
 import { getKeyName } from "./resolve";
 import {
+  convertAndCacheSet,
   compareValues,
+  createChangedFunction,
+  createEnumeratedSet,
   createFunction,
+  createModelValue,
   createSet,
   createSortedFunction,
   createSortedSet,
+  formatValue,
+  getRepeatedKey,
+  getWrittenElements,
+  hasTypedModelValues,
   isEnumerable,
   isEnumeratedSet,
+  isEqualLikeTlc,
   isFunctionValue,
   isModelValue,
   isSetValue,
@@ -40,11 +43,16 @@ const getPermutationKey = (permutation: Images) =>
 const composePermutations = (first: Images, second: Images) => {
   const composed: Images = new Map();
   const names = new Set([...first.keys(), ...second.keys()]);
-  names.forEach((name) => {
+  for (const name of names) {
     const image = first.get(name);
-    const result = image ? (second.get(image.name) ?? image) : second.get(name);
-    if (result && result.name !== name) composed.set(name, result);
-  });
+    const mapped = image && second.get(image.name);
+    if (mapped) {
+      if (!isEqualLikeTlc(createModelValue(name), mapped)) composed.set(name, mapped);
+      continue;
+    }
+    const result = image ?? second.get(name);
+    if (result) composed.set(name, result);
+  }
   return composed;
 };
 
@@ -54,13 +62,13 @@ const createSymmetryError = (message: string) =>
 const toImages = (value: Value) => {
   const functionValue = toFiniteFunction(value);
   const permutation: Images = new Map();
-  functionValue.domain.forEach((key, index) => {
+  for (const [index, key] of functionValue.domain.entries()) {
     const image = functionValue.range[index];
     if (!isModelValue(key) || !isModelValue(image)) {
-      throw createSymmetryError("Symmetry function must have model values as domain and range.");
+      throw new TlaEvaluationError("Symmetry function must have model values as domain and range.");
     }
-    if (key.name !== image.name) permutation.set(key.name, image);
-  });
+    if (!isEqualLikeTlc(key, image)) permutation.set(key.name, image);
+  }
   return permutation;
 };
 
@@ -114,13 +122,14 @@ export const getSymmetryGroup = (
   environment: Environment,
   substitutions: Substitution[],
 ): Images[] | undefined => {
-  const key = getRootKey(name, environment);
-  // Deviation from TLC: TLC ignores a [Mod] <- of the symmetry, or throws a ClassCastException for a literal body.
-  const definition = getConfigNameDefinition(key, environment);
+  const key = environment.rootKeys.get(name);
+  // Deviation from TLC: TLC throws a ClassCastException for a [Mod] <- of a symmetry whose body is a literal.
+  const definition = key === undefined ? undefined : getConfigNameDefinition(key, environment);
   if (
-    definition === undefined &&
-    !environment.constants.has(key) &&
-    getBuiltin(key, environment) === undefined
+    key === undefined ||
+    (definition === undefined &&
+      !environment.constants.has(key) &&
+      getBuiltin(key, environment) === undefined)
   ) {
     throw new TlaConfigError(
       `The symmetry function ${name} specified in the configuration file\nis not defined in the specification.`,
@@ -135,12 +144,13 @@ export const getSymmetryGroup = (
   if (!isEnumeratedSet(value)) {
     throw createSymmetryError("The symmetry operator must specify a set of functions.");
   }
-  const elements = toFiniteSet(value).elements;
+  const elements = withProcessException(() => toFiniteSet(value).elements);
   // Deviation from TLC: Tool#getSymmetryPerms asks for each value to be a FcnRcdValue, so it rejects a tuple, a record and a function it keeps lazy.
   if (!elements.every(isFunctionValue)) {
     throw createSymmetryError("The symmetry values must be function records.");
   }
   const body = definition.body;
+  // Deviation from TLC: Tool#getSymmetryPerms casts the definition's body to an OpApplNode, so a LET body throws a ClassCastException.
   const permutedSets =
     body.kind === "Apply" ? body.args : body.kind === "SetEnumeration" ? body.elements : [];
   const configNames = new Map(
@@ -168,23 +178,25 @@ export const getSymmetryGroup = (
     return undefined;
   }
   const group = new Map<string, Images>();
-  elements.map(toImages).forEach((permutation) => {
-    if (permutation.size > 0) group.set(getPermutationKey(permutation), permutation);
+  withProcessException(() => {
+    for (const permutation of elements.map(toImages)) {
+      if (permutation.size > 0) group.set(getPermutationKey(permutation), permutation);
+    }
+    const generators = [...group.values()];
+    let frontierStart = 0;
+    while (frontierStart < group.size) {
+      const members = [...group.values()];
+      const end = members.length;
+      for (const generator of generators) {
+        for (const member of members.slice(frontierStart, end)) {
+          const composed = composePermutations(generator, member);
+          const innerKey = getPermutationKey(composed);
+          if (composed.size > 0 && !group.has(innerKey)) group.set(innerKey, composed);
+        }
+      }
+      frontierStart = end;
+    }
   });
-  const generators = [...group.values()];
-  let frontierStart = 0;
-  while (frontierStart < group.size) {
-    const members = [...group.values()];
-    const end = members.length;
-    generators.forEach((generator) =>
-      members.slice(frontierStart, end).forEach((member) => {
-        const composed = composePermutations(generator, member);
-        const key = getPermutationKey(composed);
-        if (composed.size > 0 && !group.has(key)) group.set(key, composed);
-      }),
-    );
-    frontierStart = end;
-  }
   const movedNames = new Set(
     [...group.values()].flatMap((images) => [...images.values()].map((image) => image.name)),
   );
@@ -248,11 +260,27 @@ const permuteSortedElements = (elements: Value[], images: Images) => {
   return merged;
 };
 
+export const isPermutation = (images: Images) => {
+  const targets = new Set([...images.values()].map((image) => image.name));
+  return targets.size === images.size && [...targets].every((name) => images.has(name));
+};
+
+// TLC's FcnRcdValue#permute keeps every key, so a symmetry that maps two keys to one fails where TLC sorts the function.
+const createRepeatedKeyError = (domain: Value[]) =>
+  new TlaEvaluationError(
+    `The value\n${formatValue(getRepeatedKey(domain) ?? domain[0])}\noccurs multiple times in the function domain.`,
+  );
+
 export const permuteValue = (value: Value, images: Images): Value => {
   if (typeof value !== "object") return value;
   const kind = value.kind;
   if (kind === "ModelValue") return images.get(value.name) ?? value;
   if (kind === "Set") {
+    // TLC's SetEnumValue#permute maps the elements in the order it holds them and sorts the result only when it reads it, which can throw for typed model values.
+    if (hasTypedModelValues()) {
+      const written = permuteElements(getWrittenElements(value), images);
+      return written ? createEnumeratedSet(written) : value;
+    }
     const elements = permuteSortedElements(value.elements, images);
     return elements ? createSortedSet(elements) : value;
   }
@@ -264,6 +292,7 @@ export const permuteValue = (value: Value, images: Images): Value => {
       const permuted = createFunction(
         domain.map((key, index): [Value, Value] => [key, range[index]]),
       );
+      if (permuted.domain.length < domain.length) throw createRepeatedKeyError(domain);
       const isSameDomain = permuted.domain.every(
         (key, index) => key === functionValue.domain[index],
       );
@@ -271,10 +300,10 @@ export const permuteValue = (value: Value, images: Images): Value => {
     }
     return range === functionValue.range
       ? functionValue
-      : createSortedFunction(functionValue.domain, range);
+      : createChangedFunction(functionValue, range);
   }
   if (kind === "Interval" || !isSetValue(value) || !isEnumerable(value)) return value;
-  const set = toFiniteSet(value);
+  const set = convertAndCacheSet(value);
   const elements = permuteElements(set.elements, images);
   return elements ? createSet(elements) : set;
 };

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07115 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b10927 \in {({2, 1, 3} * 7), (0 \div 2)} : ([a |-> -1, b |-> TRUE] = [[a |-> 1, b |-> TRUE] EXCEPT !.a = b10927])) :> (CHOOSE b10928 \in UNION {(2..1 \ SUBSET {1}), ({} \cup 2..1)} : ([[a |-> 1, b |-> TRUE] EXCEPT !.a = -1] = [a |-> b10928, b |-> TRUE]))))
+Test == PrintT(((CHOOSE b10927 \in {({2, 1, 3} * 7), (0 \div 2)} : ([a |-> -1, b |-> TRUE] = [[a |-> 1, b |-> TRUE] EXCEPT !.a = b10927])) :> (CHOOSE b10928 \in (UNION {(2..1 \ (SUBSET {1})), ({} \cup 2..1)}) : ([[a |-> 1, b |-> TRUE] EXCEPT !.a = -1] = [a |-> b10928, b |-> TRUE]))))
 ====
 
 (*--- recorded

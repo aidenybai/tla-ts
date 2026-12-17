@@ -1,7 +1,8 @@
 import type { AstManager } from "./ast";
 import type { Enode } from "./enode";
 import { L_UNDEF } from "./lbool";
-import { BoolVar, type Literal, toBoolVar } from "./literal";
+import type { BoolVar } from "./literal";
+import { type Literal, toBoolVar } from "./literal";
 
 export const CS_ACTIVITY = 0;
 export const CS_ACTIVITY_DELAY_NEW = 1;

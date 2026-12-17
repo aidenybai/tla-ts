@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00891 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE r \in [a : {1}] : TRUE) EXCEPT !.a = @ + ((CHOOSE b1437 \in UNION {7, Nat} : (\E b1438 \in {2, 1, 3} : FALSE)) + Len(<<3, 2147483647>>))])
+Test == PrintT([(CHOOSE r \in [a : {1}] : TRUE) EXCEPT !.a = @ + ((CHOOSE b1437 \in (UNION {7, Nat}) : (\E b1438 \in {2, 1, 3} : FALSE)) + Len(<<3, 2147483647>>))])
 ====
 
 (*--- recorded

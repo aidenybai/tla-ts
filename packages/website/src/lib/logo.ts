@@ -26,7 +26,6 @@ const isToe = (x: number, y: number) => y === TOE_ROW && x > STEM_COLUMN;
 
 export const LOGO_PATH = getPath(() => true);
 
-// The same pixels in four pieces, so the arms and the toe can move apart from the body.
 export const LOGO_PARTS = {
   body: getPath((x, y) => !isLeftArm(x, y) && !isRightArm(x, y) && !isToe(x, y)),
   leftArm: getPath(isLeftArm),

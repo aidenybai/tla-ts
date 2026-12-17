@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_subset__string_set ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((STRING) \in (SUBSET {1, 2}))
+Test == PrintT((STRING) \in ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

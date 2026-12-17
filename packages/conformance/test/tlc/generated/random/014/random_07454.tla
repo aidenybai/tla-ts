@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07454 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ((CHOOSE f \in [{} -> 2..1] : TRUE))[(CHOOSE b11494 \in (CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) : (FALSE /\ TRUE))], b |-> ((\A b11495 \in (7 .. 2) : (FALSE /\ {1, 2})) /\ ((2 + 0) \in DOMAIN [x \in 1..2 |-> x]))])
+Test == PrintT([a |-> ((CHOOSE f \in [{} -> 2..1] : TRUE))[(CHOOSE b11494 \in (CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) : (FALSE /\ TRUE))], b |-> ((\A b11495 \in (7 .. 2) : (FALSE /\ {1, 2})) /\ ((2 + 0) \in (DOMAIN [x \in 1..2 |-> x])))])
 ====
 
 (*--- recorded

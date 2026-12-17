@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03699 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((LET b5843 == Cardinality({b5844 \in [a |-> 1] : TRUE}) IN ([b5845 \in {1, 2} |-> b5843] + Cardinality(1..3)) :> IF ((Nat \cup Nat) \subseteq UNION {{2, 1, 3}, {}}) THEN (CHOOSE r \in [a : {}] : TRUE) ELSE (CASE TRUE -> 7 [] OTHER -> TRUE - (2..1 % 2))))
+Test == PrintT((LET b5843 == Cardinality({b5844 \in [a |-> 1] : TRUE}) IN ([b5845 \in {1, 2} |-> b5843] + Cardinality(1..3)) :> IF ((Nat \cup Nat) \subseteq (UNION {{2, 1, 3}, {}})) THEN (CHOOSE r \in [a : {}] : TRUE) ELSE (CASE TRUE -> 7 [] OTHER -> TRUE - (2..1 % 2))))
 ====
 
 (*--- recorded

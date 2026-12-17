@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03320 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF ((Cardinality({1}) % (FALSE)[2147483647]) = (CHOOSE b5277 \in {b5278 \in 2..1 : FALSE} : (TRUE <=> <<1, 2>>))) THEN ((Head(<<1>>) - ([a |-> 1]).a)).a ELSE (CHOOSE b5279 \in {b5280 \in DOMAIN [x \in 1..2 |-> x] : (b5280 \in 1..3)} : (~({1, 2} = {1}))))
+Test == PrintT(IF ((Cardinality({1}) % (FALSE)[2147483647]) = (CHOOSE b5277 \in {b5278 \in 2..1 : FALSE} : (TRUE <=> <<1, 2>>))) THEN ((Head(<<1>>) - ([a |-> 1]).a)).a ELSE (CHOOSE b5279 \in {b5280 \in (DOMAIN [x \in 1..2 |-> x]) : (b5280 \in 1..3)} : (~({1, 2} = {1}))))
 ====
 
 (*--- recorded

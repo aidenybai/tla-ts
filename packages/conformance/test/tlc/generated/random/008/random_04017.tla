@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04017 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({b6308 \in ({1} \cap {x \in 1..3 : x > 1}) : (FALSE \/ TRUE)} = UNION {UNION {2..1, {2, 1, 3}}, DOMAIN [x \in 1..2 |-> x]}) \ UNION {UNION {(Nat \cap 7), {b6309 \in {1} : FALSE}}, {b6310 \in UNION {2..1, {2, 1, 3}} : (\A b6311 \in {x \in 1..3 : x > 1} : TRUE)}}))
+Test == PrintT((({b6308 \in ({1} \cap {x \in 1..3 : x > 1}) : (FALSE \/ TRUE)} = (UNION {(UNION {2..1, {2, 1, 3}}), (DOMAIN [x \in 1..2 |-> x])})) \ (UNION {(UNION {(Nat \cap 7), {b6309 \in {1} : FALSE}}), {b6310 \in (UNION {2..1, {2, 1, 3}}) : (\A b6311 \in {x \in 1..3 : x > 1} : TRUE)}})))
 ====
 
 (*--- recorded

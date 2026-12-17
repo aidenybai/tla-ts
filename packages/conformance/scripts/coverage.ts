@@ -36,6 +36,6 @@ const missingFlags = flags.filter((flag) => !seenFlags.has(flag));
 
 console.log(`${tests.length} tests`);
 console.log(`Message codes: ${codes.length - missingCodes.length}/${codes.length}`);
-missingCodes.forEach((code) => console.log(`  ${code.value} ${code.name}`));
+for (const code of missingCodes) console.log(`  ${code.value} ${code.name}`);
 console.log(`Flags: ${flags.length - missingFlags.length}/${flags.length}`);
 console.log(`  ${missingFlags.join(" ")}`);

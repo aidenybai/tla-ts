@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03589 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((LET b5659 == LET b5660 == Head(<<1>>) IN (7 + b5660) IN LET b5661 == (3 \div {1, 2}) IN (-b5661) \in ((CASE FALSE -> 2147483647 [] OTHER -> 7 .. CASE TRUE -> 0 [] OTHER -> 2147483647) \ DOMAIN (<<5, 6>> @@ (1 :> 2)))))
+Test == PrintT((LET b5659 == LET b5660 == Head(<<1>>) IN (7 + b5660) IN LET b5661 == (3 \div {1, 2}) IN (-b5661) \in ((CASE FALSE -> 2147483647 [] OTHER -> 7 .. CASE TRUE -> 0 [] OTHER -> 2147483647) \ (DOMAIN (<<5, 6>> @@ (1 :> 2))))))
 ====
 
 (*--- recorded

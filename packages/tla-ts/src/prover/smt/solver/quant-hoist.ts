@@ -13,10 +13,10 @@ import {
 } from "./ast";
 import { isAppOf } from "./ast-util";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
-import { ExprSafeReplace } from "./expr-safe-replace";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
+import { ExprSafeReplace, VarSubst } from "./var-subst";
 import { InvVarShifter } from "./rewriter-tpl";
-import { VarSubst } from "./var-subst";
 
 const Q_FORALL_POS = 0x10;
 const Q_EXISTS_POS = 0x20;
@@ -46,7 +46,6 @@ const setQuantifierType = (type: QuantifierType, isForall: boolean) => {
   else if (type.value === Q_NONE_NEG) type.value = isForall ? Q_EXISTS_NEG : Q_FORALL_NEG;
 };
 
-// Brings the quantifiers of one kind into prenex form, with fresh constants for their variables.
 export class QuantifierHoister {
   private rewriter: Rewriter;
   private trail: RefVector;
@@ -61,7 +60,6 @@ export class QuantifierHoister {
     this.trail.reset();
   }
 
-  // The result comes with a reference, which the caller releases.
   pullQuantifier(isForall: boolean, formula: number, vars: RefVector) {
     const result = this.pull(formula, { value: isForall ? Q_FORALL_POS : Q_EXISTS_POS }, vars);
     this.manager.incRef(result);
@@ -69,9 +67,6 @@ export class QuantifierHoister {
     return result;
   }
 
-  // The overload with sorts and names: the variables of the pulled quantifiers stay bound, numbered
-  // after the free ones, and their sorts and names go in front of those of the prefix. The result
-  // comes with a reference, which the caller releases.
   pullQuantifierBound(isForall: boolean, formula: number, sorts: number[], names: string[]) {
     const manager = this.manager;
     let index = manager.freeVarBounds[formula];
@@ -153,7 +148,7 @@ export class QuantifierHoister {
       const pulled = args.map((arg) => this.pull(arg, type, vars));
       const isAnd = isAppOf(manager, formula, OP_AND);
       return this.pinOwned(
-        manager.withTemporaries(() =>
+        manager.withTemporary(() =>
           isAnd ? this.rewriter.mkAnd(pulled) : this.rewriter.mkOr(pulled),
         ),
       );
@@ -170,7 +165,9 @@ export class QuantifierHoister {
       return this.pin(manager.mkApp(OP_IMPLIES, [premise, conclusion], SORT_BOOL));
     }
     if (isAppOf(manager, formula, OP_ITE)) {
-      const [condition, thenExpr, elseExpr] = args;
+      const condition = args[0];
+      const thenExpr = args[1];
+      const elseExpr = args[2];
       const pulledThen = this.pull(thenExpr, type, vars);
       const pulledElse = this.pull(elseExpr, type, vars);
       if (!manager.hasQuantifierFlags[condition])
@@ -190,7 +187,6 @@ export class QuantifierHoister {
       const negated2 = this.pull(mkNot(args[1]), type, vars);
       return this.pin(manager.mkAnd([mkOr(negated1, pulled2), mkOr(negated2, pulled1)]));
     }
-    // The formula has a quantifier, but out of reach.
     return formula;
   }
 }

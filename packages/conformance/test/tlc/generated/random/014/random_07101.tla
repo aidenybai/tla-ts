@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_07101 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([a |-> (-2), b |-> (FALSE => FALSE)]).a :> LET b10901 == ([[a |-> 1] EXCEPT !.a = @ + 0]).a IN Cardinality({b10902 \in SUBSET {1} : TRUE})))
+Test == PrintT((([a |-> (-2), b |-> (FALSE => FALSE)]).a :> LET b10901 == ([[a |-> 1] EXCEPT !.a = @ + 0]).a IN Cardinality({b10902 \in (SUBSET {1}) : TRUE})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| (-2 :> 2)"
+  transcript: '| (-2 :> 2)'
 ---*)

@@ -1,19 +1,45 @@
-// This strategy skips elim-uncnstr's elimination and the simplifier's local_ctx option, as they
-// change almost none of tlapm's obligations.
 import type { AstManager } from "./ast";
 import { ctxSimplify } from "./ctx-simplify";
 import { collectUnconstrained, disableQuantified } from "./elim-uncnstr";
 import { Goal } from "./goal";
 import { propagateValues } from "./propagate-values";
 import { applyQeLite } from "./qe-lite";
-import { Rewriter, type RewriterOptions, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { type RewriterOptions, TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { RefVector } from "./ref-vector";
 import { RewriterTpl } from "./rewriter-tpl";
 
 export const simplifyGoal = (manager: AstManager, goal: Goal, options: RewriterOptions) => {
+  const rewriter = new Rewriter(manager, options);
+  rewriteGoal(manager, goal, rewriter);
+  rewriter.release();
+};
+
+export class SimplifyTactic {
+  private rewriter: Rewriter;
+
+  constructor(
+    private readonly manager: AstManager,
+    private readonly options: RewriterOptions,
+  ) {
+    this.rewriter = new Rewriter(manager, options);
+  }
+
+  run(goal: Goal) {
+    rewriteGoal(this.manager, goal, this.rewriter);
+    // Z3's mk_simplify_tactic wraps the tactic in clean, which rebuilds its rewriter after each run.
+    this.rewriter.release();
+    this.rewriter = new Rewriter(this.manager, this.options);
+  }
+
+  release() {
+    this.rewriter.release();
+  }
+}
+
+const rewriteGoal = (manager: AstManager, goal: Goal, rewriter: Rewriter) => {
   goal.depth++;
   if (goal.isInconsistent) return;
-  const rewriter = new Rewriter(manager, options);
   const size = goal.forms.size;
   let rewritten = -1;
   for (let index = 0; index < size && !goal.isInconsistent; index++) {
@@ -24,7 +50,6 @@ export const simplifyGoal = (manager: AstManager, goal: Goal, options: RewriterO
   }
   if (rewritten !== -1) manager.decRef(rewritten);
   goal.elimRedundancies();
-  rewriter.release();
 };
 
 // Z3's elim_uncnstr rewriter runs twice over the formulas and counts its steps, though the elimination is not ported.

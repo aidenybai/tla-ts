@@ -12,10 +12,12 @@ import { BoundManager } from "./bound-manager";
 import { mkBvApp } from "./bv-decl-plugin";
 import type { Goal } from "./goal";
 import { ObjMap } from "./hashtable";
-import { FuncInterp, ProtoModel } from "./proto-model";
+import { ProtoModel } from "./proto-model";
+import { FuncInterp } from "./func-interp";
 import { Rational } from "./rational";
 import { RefVector } from "./ref-vector";
 import { RewriterTpl } from "./rewriter-tpl";
+import { getPresent } from "../../../get-present";
 
 const UNSIGNED_LIMIT = Rational.of(2n ** 32n);
 
@@ -72,7 +74,7 @@ const convertModel = (manager: AstManager, converter: BvModelConverter, source: 
     for (const value of source.getKnownUniverse(sort)) target.registerValue(value);
   target.copyUsortInterps(source);
   for (const decl of source.getConstDecls()) {
-    const value = source.constInterps.get(decl) as number;
+    const value = getPresent(source.constInterps.get(decl));
     const original = converter.bvToInt.get(decl);
     if (original !== undefined && manager.isBvNumeral(value))
       target.registerConst(original, manager.mkNumeral(manager.getBvNumeralValue(value)));
@@ -105,7 +107,6 @@ export const createEq2BvTactic = (manager: AstManager) => (goal: Goal) => {
     manager.isNumeral(constant) &&
     isUnsigned(manager.getRationalValue(constant)) &&
     !nonFd.has(expr);
-  // is_bound: a lower bound c <= x, then an upper bound x <= c, gives x.
   const getBoundVar = (form: number) => {
     const op = manager.getOp(form);
     if ((op !== OP_LE && op !== OP_GE) || manager.getNumArgs(form) !== 2) return -1;
@@ -201,7 +202,7 @@ export const createEq2BvTactic = (manager: AstManager) => (goal: Goal) => {
   rewriter.release();
   // Deviation from Z3: Z3 5.3.2 frees the bound dependencies above, then reads them and crashes.
   for (const variable of max.keys()) {
-    const bv = fd.get(variable) as number;
+    const bv = getPresent(fd.get(variable));
     const width = manager.getBvSize(manager.sorts[bv]);
     const lower = bounds.lowers.get(variable);
     const upper = bounds.uppers.get(variable);

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05743 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [[[[a |-> 1] EXCEPT !.a = 1] EXCEPT !.a = @ + (-2147483647)] EXCEPT !.a = @ + IF (Nat = {}) THEN (3 * {1}) ELSE Cardinality(Nat)])
+Test == PrintT((DOMAIN [[[[a |-> 1] EXCEPT !.a = 1] EXCEPT !.a = @ + (-2147483647)] EXCEPT !.a = @ + IF (Nat = {}) THEN (3 * {1}) ELSE Cardinality(Nat)]))
 ====
 
 (*--- recorded

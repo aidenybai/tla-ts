@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08645 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Cardinality(DOMAIN [x \in Nat |-> x + 1]) \div ([b13381 \in Nat |-> b13381])[(3 + 2147483647)]) :> ((CHOOSE r \in [a : 1..2] : TRUE)).a))
+Test == PrintT(((Cardinality((DOMAIN [x \in Nat |-> x + 1])) \div ([b13381 \in Nat |-> b13381])[(3 + 2147483647)]) :> ((CHOOSE r \in [a : 1..2] : TRUE)).a))
 ====
 
 (*--- recorded

@@ -1,6 +1,3 @@
-// Records a test262 run for the website's chart, from the runner's --verbose output.
-// Usage: bun scripts/run.ts record-test262 <output files>
-
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CONFORMANCE_DIRECTORY, listTest262Files } from "./corpora";

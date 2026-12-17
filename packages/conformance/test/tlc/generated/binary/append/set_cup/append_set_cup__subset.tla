@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_set_cup__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append({1} \cup {2}, SUBSET {1, 2}))
+Test == PrintT(Append({1} \cup {2}, (SUBSET {1, 2})))
 ====
 
 (*--- recorded

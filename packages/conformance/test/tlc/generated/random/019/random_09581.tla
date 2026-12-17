@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09581 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(\E b14873 \in ((FALSE \cap {x \in 1..3 : x > 1}) \ DOMAIN <<5, 6>>) : ((b14873 = b14873) \subseteq (2..1 \ {x \in 1..3 : x > 1}))), ({IF TRUE THEN b14874 ELSE 1 : b14874 \in {b14875 \in {} : TRUE}} \cup ((-2147483647) .. Head(<<1, 2>>)))})
+Test == PrintT((UNION {(\E b14873 \in ((FALSE \cap {x \in 1..3 : x > 1}) \ (DOMAIN <<5, 6>>)) : ((b14873 = b14873) \subseteq (2..1 \ {x \in 1..3 : x > 1}))), ({IF TRUE THEN b14874 ELSE 1 : b14874 \in {b14875 \in {} : TRUE}} \cup ((-2147483647) .. Head(<<1, 2>>)))}))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_subset__bag ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SetToBag({1})) \in (SUBSET {1, 2}))
+Test == PrintT((SetToBag({1})) \in ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

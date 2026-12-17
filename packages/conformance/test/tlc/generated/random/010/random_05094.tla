@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05094 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b7922 \in (UNION {DOMAIN (1 :> 2), [[a |-> 1] EXCEPT !.a = @ + 1]} \cup ([b7923 \in {1, 2} |-> b7923] \ (2..1 \cap TRUE))) : ([Tail(<<1>>) EXCEPT ![1] = ([x \in 1..2 |-> x])[b7922]] = [b7924 \in {b7922, TRUE} |-> (2 \div b7924)])))
+Test == PrintT((\E b7922 \in ((UNION {(DOMAIN (1 :> 2)), [[a |-> 1] EXCEPT !.a = @ + 1]}) \cup ([b7923 \in {1, 2} |-> b7923] \ (2..1 \cap TRUE))) : ([Tail(<<1>>) EXCEPT ![1] = ([x \in 1..2 |-> x])[b7922]] = [b7924 \in {b7922, TRUE} |-> (2 \div b7924)])))
 ====
 
 (*--- recorded

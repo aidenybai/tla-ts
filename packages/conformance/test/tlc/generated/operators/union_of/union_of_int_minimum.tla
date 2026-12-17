@@ -22,7 +22,7 @@ correct:
 ---*)
 ---- MODULE union_of_int_minimum ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION (-2147483647 - 1))
+Test == PrintT(UNION ((-2147483647 - 1)))
 ====
 
 (*--- recorded

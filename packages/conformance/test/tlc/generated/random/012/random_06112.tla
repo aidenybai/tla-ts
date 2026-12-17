@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06112 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> LET b9405 == Head(<<1>>) IN (2147483647 \div 0), b |-> ({b9406 \in {} : FALSE} \subseteq (2..1 \cap SUBSET {1}))]).a)
+Test == PrintT(([a |-> LET b9405 == Head(<<1>>) IN (2147483647 \div 0), b |-> ({b9406 \in {} : FALSE} \subseteq (2..1 \cap (SUBSET {1})))]).a)
 ====
 
 (*--- recorded

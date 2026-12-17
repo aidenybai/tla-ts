@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05437 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([SelectSeq((SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q) \o SelectSeq(<<1, 2>>, LAMBDA e : e > 0)), LAMBDA e : e > 0) EXCEPT !.a = @ + Head(SortSeq(SubSeq({x \in 1..3 : x > 1}, -1, SUBSET {1}), LAMBDA p, q : p < q))])
+Test == PrintT([SelectSeq((SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q) \o SelectSeq(<<1, 2>>, LAMBDA e : e > 0)), LAMBDA e : e > 0) EXCEPT !.a = @ + Head(SortSeq(SubSeq({x \in 1..3 : x > 1}, -1, (SUBSET {1})), LAMBDA p, q : p < q))])
 ====
 
 (*--- recorded

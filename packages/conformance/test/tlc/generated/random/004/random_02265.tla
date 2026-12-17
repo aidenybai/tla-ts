@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02265 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b3568 \in UNION {(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE), DOMAIN (0 :> [a |-> 1, b |-> TRUE])} |-> {[([x \in 1..2 |-> x] @@ <<5, 6>>) EXCEPT ![(<<5, 6>> + b3568)] = Cardinality({})], (([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]))[[[a |-> 1, b |-> TRUE] EXCEPT !.a = 2147483647]]}])
+Test == PrintT([b3568 \in (UNION {(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE), (DOMAIN (0 :> [a |-> 1, b |-> TRUE]))}) |-> {[([x \in 1..2 |-> x] @@ <<5, 6>>) EXCEPT ![(<<5, 6>> + b3568)] = Cardinality({})], (([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]))[[[a |-> 1, b |-> TRUE] EXCEPT !.a = 2147483647]]}])
 ====
 
 (*--- recorded

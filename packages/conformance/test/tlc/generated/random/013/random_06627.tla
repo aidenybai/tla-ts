@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06627 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((UNION {DOMAIN (1 :> 2), UNION {{1, 2}, {}}} \subseteq [[a |-> 0, b |-> TRUE] EXCEPT !.a = Append(<<>>, 2147483647)]) - (((CHOOSE b10177 \in {2, 1, 3} : 2147483647) - Cardinality(SUBSET {1}))).a))
+Test == PrintT((((UNION {(DOMAIN (1 :> 2)), (UNION {{1, 2}, {}})}) \subseteq [[a |-> 0, b |-> TRUE] EXCEPT !.a = Append(<<>>, 2147483647)]) - (((CHOOSE b10177 \in {2, 1, 3} : 2147483647) - Cardinality((SUBSET {1})))).a))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05343 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SubSeq(SelectSeq([<<3, 1, 2>> EXCEPT ![1] = 2], LAMBDA e : e > 0), ((0 % TRUE) \div Cardinality(2..1)), (-(-0))))[([a |-> LET b8258 == 2 IN b8258, b |-> ({} \subseteq SUBSET {1})]).a])
+Test == PrintT((SubSeq(SelectSeq([<<3, 1, 2>> EXCEPT ![1] = 2], LAMBDA e : e > 0), ((0 % TRUE) \div Cardinality(2..1)), (-(-0))))[([a |-> LET b8258 == 2 IN b8258, b |-> ({} \subseteq (SUBSET {1}))]).a])
 ====
 
 (*--- recorded

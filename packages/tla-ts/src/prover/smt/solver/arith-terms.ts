@@ -14,7 +14,6 @@ import type { LarSolver } from "./lp/lar-solver";
 import type { LarTerm } from "./lp/lar-term";
 import { getGcd, getLcm, Rational } from "./rational";
 
-// term2coeffs: the term over the theory variables of its columns, with nested terms expanded.
 export const getTermCoeffs = (solver: LarSolver, term: LarTerm) => {
   const coeffs = new ObjMap<Rational>(getIdentityHash);
   const visit = (current: LarTerm, coeff: Rational) => {
@@ -33,7 +32,6 @@ export const getTermCoeffs = (solver: LarSolver, term: LarTerm) => {
   return [...coeffs];
 };
 
-// coeffs2app: Int expressions of a Real sum are coerced to Real.
 export const coeffsToApp = (
   manager: AstManager,
   coeffs: [number, Rational][],
@@ -60,19 +58,17 @@ export const coeffsToApp = (
       : manager.mkApp(OP_ADD, summands, sort);
 };
 
-// mk_bound: the atom term >= offset, or term <= offset, with integer coefficients reduced by their
-// gcd when every variable is an integer.
 export const mkBoundAtom = (
   manager: AstManager,
   solver: LarSolver,
   term: LarTerm,
   inputOffset: Rational,
-  inputIsLower: boolean,
+  isInputLower: boolean,
   getExpr: (thVar: number) => number,
 ) => {
   let coeffs = getTermCoeffs(solver, term);
   let offset = inputOffset;
-  let isLower = inputIsLower;
+  let isLower = isInputLower;
   let lcm = offset.den;
   const isInt = coeffs.every((entry) => manager.isInt(getExpr(entry[0])));
   if (isInt) {
@@ -103,7 +99,6 @@ export const mkBoundAtom = (
   );
 };
 
-// The sides of the equality term = offset that mk_eq internalizes.
 export const mkTermEqSides = (
   manager: AstManager,
   solver: LarSolver,

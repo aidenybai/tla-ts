@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09323 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([[a |-> (3 * [a |-> 1, b |-> TRUE]), b |-> (2147483647 = 2147483647)] EXCEPT !.a = [a |-> (1 \div <<1>>), b |-> (-1 < -1)]] .. Cardinality(DOMAIN [b14463 \in {x \in 1..3 : x > 1} |-> b14463])))
+Test == PrintT(([[a |-> (3 * [a |-> 1, b |-> TRUE]), b |-> (2147483647 = 2147483647)] EXCEPT !.a = [a |-> (1 \div <<1>>), b |-> (-1 < -1)]] .. Cardinality((DOMAIN [b14463 \in {x \in 1..3 : x > 1} |-> b14463]))))
 ====
 
 (*--- recorded

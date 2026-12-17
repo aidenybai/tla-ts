@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03399 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Tail(SubSeq(((-0) .. IF TRUE THEN 3 ELSE 0), ((CHOOSE b5397 \in Nat : TRUE) - (2147483647 + 0)), CASE (SUBSET {1} \subseteq {1, 2}) -> IF FALSE THEN -1 ELSE -1 [] OTHER -> ([a |-> 1]).a)))
+Test == PrintT(Tail(SubSeq(((-0) .. IF TRUE THEN 3 ELSE 0), ((CHOOSE b5397 \in Nat : TRUE) - (2147483647 + 0)), CASE ((SUBSET {1}) \subseteq {1, 2}) -> IF FALSE THEN -1 ELSE -1 [] OTHER -> ([a |-> 1]).a)))
 ====
 
 (*--- recorded

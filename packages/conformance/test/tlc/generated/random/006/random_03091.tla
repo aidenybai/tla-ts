@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03091 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {DOMAIN [b4926 \in ([a |-> 1] \cup Nat) |-> (0 \div 3)], {b4927 \in DOMAIN (<<5, 6>> @@ [x \in Nat |-> x + 1]) : (\E b4928 \in (b4927 .. 1) : (b4927 \in {1, 2}))}})
+Test == PrintT((UNION {(DOMAIN [b4926 \in ([a |-> 1] \cup Nat) |-> (0 \div 3)]), {b4927 \in (DOMAIN (<<5, 6>> @@ [x \in Nat |-> x + 1])) : (\E b4928 \in (b4927 .. 1) : (b4927 \in {1, 2}))}}))
 ====
 
 (*--- recorded

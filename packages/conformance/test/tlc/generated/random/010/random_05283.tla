@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05283 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq([a |-> (CASE FALSE -> 1 [] OTHER -> 3 - ([x \in 1..2 |-> x])[0]), b |-> (DOMAIN <<5, 6>> \subseteq UNION {0, Nat})], ((CHOOSE f \in [{1, 2} \ {1} -> {1, 2} \cap {2}] : TRUE))[Cardinality((1..3 \ {1, 2}))], LET b8180 == (-Cardinality({2, 1, 3})) IN CASE (b8180 = b8180) -> LET b8181 == b8180 IN 1 [] OTHER -> ((1 :> 2))[7]))
+Test == PrintT(SubSeq([a |-> (CASE FALSE -> 1 [] OTHER -> 3 - ([x \in 1..2 |-> x])[0]), b |-> ((DOMAIN <<5, 6>>) \subseteq (UNION {0, Nat}))], ((CHOOSE f \in [{1, 2} \ {1} -> {1, 2} \cap {2}] : TRUE))[Cardinality((1..3 \ {1, 2}))], LET b8180 == (-Cardinality({2, 1, 3})) IN CASE (b8180 = b8180) -> LET b8181 == b8180 IN 1 [] OTHER -> ((1 :> 2))[7]))
 ====
 
 (*--- recorded

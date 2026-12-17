@@ -22,7 +22,7 @@ correct:
 ---*)
 ---- MODULE union_of_function_pair_domain ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION [x \in {1}, y \in {2} |-> x + y])
+Test == PrintT(UNION ([x \in {1}, y \in {2} |-> x + y]))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE concat_boolean_set__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((BOOLEAN) \o (UNION {{1}, {2}}))
+Test == PrintT((BOOLEAN) \o ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

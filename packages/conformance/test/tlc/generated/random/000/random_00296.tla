@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00296 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(UNION {UNION {{1, 2}, {1}}, (Nat \cup 1..3)} \cap {([x \in 1..2 |-> x])[7], (CHOOSE b493 \in {2, 1, 3} : TRUE)}), ((({1} \cup {}) \ ({1, 2} \ Nat)) \ (Cardinality(2..1) \div (2 % 7)))})
+Test == PrintT((UNION {((UNION {(UNION {{1, 2}, {1}}), (Nat \cup 1..3)}) \cap {([x \in 1..2 |-> x])[7], (CHOOSE b493 \in {2, 1, 3} : TRUE)}), ((({1} \cup {}) \ ({1, 2} \ Nat)) \ (Cardinality(2..1) \div (2 % 7)))}))
 ====
 
 (*--- recorded

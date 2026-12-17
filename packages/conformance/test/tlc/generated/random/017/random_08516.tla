@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08516 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality({b13197 \in (((1 :> 2))[2] .. (-1)) : (({x \in 1..3 : x > 1} \cap Nat) = (SUBSET {1} \cap {1}))}))
+Test == PrintT(Cardinality({b13197 \in (((1 :> 2))[2] .. (-1)) : (({x \in 1..3 : x > 1} \cap Nat) = ((SUBSET {1}) \cap {1}))}))
 ====
 
 (*--- recorded

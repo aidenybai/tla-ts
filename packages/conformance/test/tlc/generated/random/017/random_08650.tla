@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08650 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[(CHOOSE r \in [a : {1}] : TRUE) EXCEPT !.a = @ + IF (2..1 = [a |-> 1]) THEN Cardinality(SUBSET {1}) ELSE Cardinality(Nat)] EXCEPT !.a = Len(Tail((<<1>> \o <<>>)))])
+Test == PrintT([[(CHOOSE r \in [a : {1}] : TRUE) EXCEPT !.a = @ + IF (2..1 = [a |-> 1]) THEN Cardinality((SUBSET {1})) ELSE Cardinality(Nat)] EXCEPT !.a = Len(Tail((<<1>> \o <<>>)))])
 ====
 
 (*--- recorded

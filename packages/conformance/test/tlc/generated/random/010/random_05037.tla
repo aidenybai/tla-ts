@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05037 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((({-1, 3} = (CHOOSE r \in [a : {2, 1, 3}] : TRUE)) /\ ((2147483647 - 0) < (2 * 7))) <=> (((7 + 2147483647) \in UNION {SUBSET {1}, 1..3}) \/ (~(\E b7831 \in {1, 2} : FALSE)))))
+Test == PrintT(((({-1, 3} = (CHOOSE r \in [a : {2, 1, 3}] : TRUE)) /\ ((2147483647 - 0) < (2 * 7))) <=> (((7 + 2147483647) \in (UNION {(SUBSET {1}), 1..3})) \/ (~(\E b7831 \in {1, 2} : FALSE)))))
 ====
 
 (*--- recorded

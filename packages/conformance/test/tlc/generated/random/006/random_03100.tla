@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03100 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({b4944 \in ({1} \ 1..3) : (\E b4945 \in {1} : TRUE)} = {(7 \div b4946) : b4946 \in UNION {1..3, {}}}) = (-IF ({1, 2} = 2..1) THEN (<<5, 6>> * <<3, 1, 2>>) ELSE (7 % 1))))
+Test == PrintT((({b4944 \in ({1} \ 1..3) : (\E b4945 \in {1} : TRUE)} = {(7 \div b4946) : b4946 \in (UNION {1..3, {}})}) = (-IF ({1, 2} = 2..1) THEN (<<5, 6>> * <<3, 1, 2>>) ELSE (7 % 1))))
 ====
 
 (*--- recorded

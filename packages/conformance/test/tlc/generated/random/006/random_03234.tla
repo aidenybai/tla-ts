@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_03234 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE f \in [{} -> {1, 2} \ {1}] : TRUE) @@ [b5134 \in (DOMAIN <<5, 6>> \cap (2147483647 .. 2147483647)) |-> Len(SelectSeq(<<>>, LAMBDA e : e > 0))]))
+Test == PrintT(((CHOOSE f \in [{} -> {1, 2} \ {1}] : TRUE) @@ [b5134 \in ((DOMAIN <<5, 6>>) \cap (2147483647 .. 2147483647)) |-> Len(SelectSeq(<<>>, LAMBDA e : e > 0))]))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| <<>>"
+  transcript: '| <<>>'
 ---*)

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03594 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(LET b5666 == Cardinality(((Nat \cap Nat) \cup {2 : b5667 \in 2..1})) IN LET b5668 == (Head(<<1, 2>>) * (<<5, 6>>).a) IN (UNION {2..1, Nat} \cup DOMAIN [x \in 1..2 |-> x]))
+Test == PrintT(LET b5666 == Cardinality(((Nat \cap Nat) \cup {2 : b5667 \in 2..1})) IN LET b5668 == (Head(<<1, 2>>) * (<<5, 6>>).a) IN ((UNION {2..1, Nat}) \cup (DOMAIN [x \in 1..2 |-> x])))
 ====
 
 (*--- recorded

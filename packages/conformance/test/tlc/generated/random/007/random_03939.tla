@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03939 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Tail((CHOOSE f \in [{1, 2} \ {1} -> {1, 2} \cap {2}] : TRUE)) = [a |-> CASE FALSE -> 2 [] OTHER -> -1, b |-> (\E b6201 \in SUBSET {1} : 1..3)]) <=> ([(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = (CHOOSE b6202 \in {1} : TRUE)] /\ ((0 < 1) <=> (FALSE /\ FALSE)))))
+Test == PrintT(((Tail((CHOOSE f \in [{1, 2} \ {1} -> {1, 2} \cap {2}] : TRUE)) = [a |-> CASE FALSE -> 2 [] OTHER -> -1, b |-> (\E b6201 \in (SUBSET {1}) : 1..3)]) <=> ([(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = (CHOOSE b6202 \in {1} : TRUE)] /\ ((0 < 1) <=> (FALSE /\ FALSE)))))
 ====
 
 (*--- recorded

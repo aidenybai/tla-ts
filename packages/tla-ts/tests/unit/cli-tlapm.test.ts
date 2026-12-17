@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
@@ -9,7 +17,9 @@ import { runTlapmIn } from "./cli-harness";
 
 const copies: string[] = [];
 
-afterAll(() => copies.forEach((copy) => rmSync(copy, { recursive: true, force: true })));
+afterAll(() => {
+  for (const copy of copies) rmSync(copy, { recursive: true, force: true });
+});
 
 const copyFixtures = (directory: string) => {
   const copy = mkdtempSync(join(tmpdir(), "tla-ts-tlapm-"));
@@ -97,7 +107,7 @@ describe("tlapm -N prints obligations as tlapm does", () => {
     const result = runTlapm("obligations", ["-N", "--line", "3", "Omit.tla"]);
     expect(result.status).toBe(0);
     expect(result.stdout).toMatch(
-      /^\n\\\* TLAPM version b91fb6c\n\\\* launched at \d{4}-\d\d-\d\d \d\d:\d\d:\d\d with command line:\n\\\* tla-ts tlapm -N --line 3 Omit\.tla\n\n$/,
+      /^\n\\\* TLAPM version b91fb6c\n\\\* launched at \d{4}-\d\d-\d\d \d\d:\d\d:\d\d with command line:\n\\\* tla tlapm -N --line 3 Omit\.tla\n\n$/,
     );
   });
 
@@ -129,6 +139,80 @@ describe("tlapm -N prints obligations as tlapm does", () => {
     expect(result.stdout).toBe("");
     expect(result.stderr).toBe(
       readFileSync(join(FIXTURES, "obligation-errors", `${name}.stderr`), "utf8"),
+    );
+  });
+
+  it.each<[string, string, string[]]>([
+    ["current directory", ".", ["-I", "sub"]],
+    ["current directory alone", ".", []],
+    ["only include", "inc", ["-I", "inc"]],
+    ["first include", "inc", ["-I", "inc", "-I", "sub"]],
+  ])("uses the definition from the %s before the input directory", (_place, selected, args) => {
+    const directory = copyFixtures("obligations");
+    mkdirSync(join(directory, "sub"));
+    mkdirSync(join(directory, "inc"));
+    writeFileSync(
+      join(directory, "sub/Test.tla"),
+      "---- MODULE Test ----\nEXTENDS Dep\nTHEOREM Flag BY DEF Flag\n====\n",
+    );
+    writeFileSync(join(directory, "sub/Dep.tla"), "---- MODULE Dep ----\nFlag == TRUE\n====\n");
+    writeFileSync(
+      join(directory, selected, "Dep.tla"),
+      "---- MODULE Dep ----\nFlag == FALSE\n====\n",
+    );
+    const result = runTlapmIn(directory, [
+      "-N",
+      "--toolbox",
+      "0",
+      "0",
+      "--printallobs",
+      ...args,
+      "sub/Test.tla",
+    ]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain("@!!obl:ASSUME Flag == FALSE\nPROVE  Flag\n");
+  });
+
+  it("reports a parse error in the last argument before looking up a missing earlier file", () => {
+    const directory = copyFixtures("obligations");
+    const file = join(directory, "Bad.tla");
+    writeFileSync(file, "---- MODULE Bad ----\nX == [r EXCEPT ! = TRUE]\n====\n");
+    const result = runTlapmIn(directory, ["-N", "Missing", file]);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain(`File "${file}", line 2, character 5\nUnexpected operator =`);
+  });
+
+  it("keeps the first input when two directories contain the same module", () => {
+    const directory = copyFixtures("obligations");
+    mkdirSync(join(directory, "sub"));
+    writeFileSync(
+      join(directory, "sub/Main.tla"),
+      "---- MODULE Main ----\nTHEOREM Unbound OBVIOUS\n====\n",
+    );
+    writeFileSync(
+      join(directory, "Main.tla"),
+      "---- MODULE Main ----\nTHEOREM TRUE OBVIOUS\n====\n",
+    );
+    const result = runTlapmIn(directory, ["-N", "./sub/Main", "Main"]);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain(
+      'File "./sub/Main.tla", line 2, characters 9-15:\nError: Operator "Unbound" not found',
+    );
+  });
+
+  it("searches -I for an implicit input and reports a missing explicit path", () => {
+    const directory = copyFixtures("obligations");
+    mkdirSync(join(directory, "inc"));
+    writeFileSync(
+      join(directory, "inc/Test.tla"),
+      "---- MODULE Test ----\nTHEOREM TRUE OBVIOUS\n====\n",
+    );
+    const args = ["-N", "--toolbox", "0", "0", "-I", "inc"];
+    expect(runTlapmIn(directory, [...args, "Test"]).status).toBe(0);
+    const missing = runTlapmIn(directory, [...args, "./Test"]);
+    expect(missing.status).toBe(3);
+    expect(missing.stderr).toContain(
+      '@!!type:warning\n@!!msg:File "<unknown>"\n\nFile ./Test not found\n',
     );
   });
 
@@ -172,7 +256,7 @@ describe("tlapm proves with tla-ts's provers and prints what tlapm prints", () =
     const result = runTlapm("tlapm-cli", ["--threads", "1", "--toolbox", "0", "0", "Failures.tla"]);
     expect(result.status).toBe(0);
     expect(result.stdout).toMatch(
-      /^\n\\\* TLAPM version b91fb6c\n\\\* launched at [\d-]+ [\d:]+ with command line:\n\\\* tla-ts tlapm --threads 1 --toolbox 0 0 Failures\.tla\n\n(Zenon error: exhausted search space without finding a proof\n){2}\(\* created new "\.tlacache\/Failures\.tlaps\/Failures\.thy" \*\)\n\(\* fingerprints written in "\.tlacache\/Failures\.tlaps\/fingerprints" \*\)\n$/,
+      /^\n\\\* TLAPM version b91fb6c\n\\\* launched at [\d-]+ [\d:]+ with command line:\n\\\* tla tlapm --threads 1 --toolbox 0 0 Failures\.tla\n\n(Zenon error: exhausted search space without finding a proof\n){2}\(\* created new "\.tlacache\/Failures\.tlaps\/Failures\.thy" \*\)\n\(\* fingerprints written in "\.tlacache\/Failures\.tlaps\/fingerprints" \*\)\n$/,
     );
     expect(stripTimeUsed(result.stderr)).toBe(stripTimeUsed(readRecording("Failures.toolbox")));
   });
@@ -186,14 +270,14 @@ describe("tlapm proves with tla-ts's provers and prints what tlapm prints", () =
   it("rejects the tlapm options it doesn't support", () => {
     const result = runTlapm("obligations", ["-C", "Proofs.tla"]);
     expect(result.status).toBe(1);
-    expect(result.stderr).toBe("Error: tla-ts tlapm does not support the tlapm option -C.\n");
+    expect(result.stderr).toBe("Error: tla tlapm does not support the tlapm option -C.\n");
   });
 
   it("reports a --debug without its flags", () => {
     const result = runTlapm("obligations", ["Proofs.tla", "--debug"]);
     expect(result.status).toBe(2);
     expect(result.stderr).toMatch(
-      /^tla-ts tlapm: option '--debug' needs an argument\.\nUsage: tla-ts tlapm <options> FILE \.\.\.\n/,
+      /^tla tlapm: option '--debug' needs an argument\.\nUsage: tla tlapm <options> FILE \.\.\.\n/,
     );
   });
 
@@ -244,6 +328,32 @@ describe("tlapm shares its cache with tlapm", () => {
     );
   };
 
+  it("archives the input and import used for the proof when their directory differs from the working directory", () => {
+    const directory = copyFixtures("tlapm-cli");
+    mkdirSync(join(directory, "sub"));
+    const input = "---- MODULE Test ----\nEXTENDS Dep\nTHEOREM Flag BY DEF Flag\n====\n";
+    const dependency = "---- MODULE Dep ----\nFlag == TRUE\n====\n";
+    writeFileSync(join(directory, "sub/Test.tla"), input);
+    writeFileSync(join(directory, "sub/Dep.tla"), dependency);
+    writeFileSync(
+      join(directory, "Test.tla"),
+      "---- MODULE Test ----\nTHEOREM FALSE OBVIOUS\n====\n",
+    );
+    const result = runTlapmIn(directory, [
+      "--threads",
+      "1",
+      "--nofp",
+      "--method",
+      "zenon",
+      "sub/Test",
+    ]);
+    expect(result.status).toBe(0);
+    const history = join(directory, ".tlacache/Test.tlaps/fingerprints.history");
+    const snapshot = join(history, readdirSync(history)[0]);
+    expect(readFileSync(join(snapshot, "Test.tla"), "utf8")).toBe(input);
+    expect(readFileSync(join(snapshot, "Dep.tla"), "utf8")).toBe(dependency);
+  });
+
   it("writes the theory and the fingerprints tlapm writes", () => {
     const directory = copyFixtures("tlapm-cli");
     runTlapmIn(directory, ["Failures.tla"]);
@@ -253,6 +363,29 @@ describe("tlapm shares its cache with tlapm", () => {
     expect(readFingerprints(join(directory, ".tlacache/Failures.tlaps/fingerprints"))).toBe(
       readFingerprints(join(directory, "Failures.fingerprints")),
     );
+  });
+
+  it("rejects old results that erased a pragma from the claim, assumptions, set or tuple", () => {
+    const directory = copyFixtures("tlapm-cli");
+    const cache = join(directory, ".tlacache/Test.tlaps");
+    mkdirSync(cache, { recursive: true });
+    cpSync(join(directory, "Pragmas.fingerprints"), join(cache, "fingerprints"));
+    writeFileSync(
+      join(directory, "Test.tla"),
+      '---- MODULE Test ----\nM == TRUE (*{ by (prover:"zenon") }*)\nTHEOREM FALSE BY M\nTHEOREM TRUE \\in {} OBVIOUS\nTHEOREM <<TRUE>> = <<>> OBVIOUS\nTHEOREM M OBVIOUS\n====\n',
+    );
+    const args = ["--threads", "1", "--toolbox", "0", "0", "--method", "zenon", "Test.tla"];
+    const result = runTlapmIn(directory, args);
+    expect(result.stderr.match(/^@!!status:(?:proved|failed|trivial)$/gm)).toEqual([
+      "@!!status:failed",
+      "@!!status:trivial",
+      "@!!status:failed",
+      "@!!status:failed",
+      "@!!status:proved",
+    ]);
+    expect(result.stderr).not.toContain("@!!already:true\n");
+    const repeated = runTlapmIn(directory, args);
+    expect(repeated.stderr.match(/^@!!already:true$/gm)).toHaveLength(5);
   });
 
   it("reuses what tlapm concluded", () => {

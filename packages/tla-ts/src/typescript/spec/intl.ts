@@ -1,56 +1,61 @@
 import ts from "@typescript/typescript6";
-import { getUnitsOf } from "./runtime";
-import { joinInHalves } from "./units";
+import { getUnitsOf, joinInHalves } from "./units";
+import {
+  decodeCodeUnits,
+  parsePrintedUnits,
+  formatValue,
+  getSequenceElements,
+  isModelValue,
+  type Value,
+} from "../../values";
 
 type Validator = (value: unknown) => boolean;
 
-// The literals that a program writes, which its Intl objects may take as locales, options, and
-// arguments, as test262's tests and most programs write them.
 interface Literals {
   strings: Set<string>;
-  // The strings that are a call's arguments, an array literal's elements, or a method's receiver.
   arguments: Set<string>;
-  // Each number by its key, which tells -0 from 0.
   numbers: Map<string, number>;
   bigints: Set<string>;
-  // The time values of the dates that Date's constructor and Date.UTC make of literals.
   times: Set<number>;
-  // The Temporal objects that Temporal's constructors and methods make of literals, each with the
-  // key of JS.tla's HostIntl entries for it.
   temporals: Map<string, object>;
-  // The durations that object literals, strings, and Temporal's methods make of literals, by the
-  // key of JS.tla's HostIntl entries for them.
   durations: Map<string, unknown>;
-  // The lists of strings that array literals write.
   lists: string[][];
   objects: ts.ObjectLiteralExpression[];
-  // The locales that each call of a service names, by its service: a literal, a list of them, or
-  // undefined, and whether a call names others.
   locales: Map<string, (string | string[] | undefined)[]>;
   openLocales: Set<string>;
+  tags: Set<string>;
+  values: Set<string>;
 }
 
-// A service of Intl that HostIntl answers for: the options its constructor reads, by the values a
-// literal may give each, the methods whose words make the program record its answers, and its
-// constructor's name in another built-in's call.
 interface Service {
   name: string;
   options: Record<string, Validator>;
-  // The key of an object in HostIntl's entries but for its requested locales, from the options
-  // its constructor read and what its resolvedOptions gives, or undefined where JS.tla keeps none.
   getConfig: (bag: Record<string, unknown>, resolved: Record<string, unknown>) => string;
-  // The entries of an object's methods for the arguments the program's literals make, or
-  // undefined where they're more than most, which HostIntl's table can't hold, so that the rest go
-  // uncomputed.
-  getMethods: (
-    object: never,
+  getMethods(
+    object: object,
     literals: Literals,
     words: ReadonlySet<string>,
     most: number,
-  ) => Map<string, string> | undefined;
+  ): Map<string, string | undefined> | undefined;
   callers: string[];
-  // How JS.tla holds an option it read where that isn't as a string's units or a Boolean.
   encoders?: Record<string, (value: unknown) => string | undefined>;
+}
+
+interface PartsFormat {
+  formatToParts(...values: unknown[]): object[];
+}
+
+interface RangeFormat extends PartsFormat {
+  formatRangeToParts(start: unknown, end: unknown): object[];
+}
+
+interface LocaleInformation {
+  resolvedOptions: () => Record<string, unknown>;
+}
+
+interface LocaleConstructor {
+  new (locales: unknown, options: unknown): LocaleInformation;
+  supportedLocalesOf: (locales: unknown, options: unknown) => string[];
 }
 
 const isOneOf =
@@ -87,21 +92,22 @@ const DIGITS = {
 
 const MOST_BAGS_PER_LITERAL = 256;
 const MOST_ENTRIES = 5000;
+const MOST_COMPARES = 250_000;
 const TABLE_SIZE = 200;
-// A tuple of five or more plain elements in an entry's key, as a service's options, each a constant,
-// a number, or a string's code units, and the shortest answer, that a table shares where its
-// entries repeat them.
 const TUPLE_ELEMENT = String.raw`(?:Empty|TRUE|FALSE|True|False|-?\d+|<<[\d, ]*>>|Str\(<<[\d, ]*>>\))`;
 const REPEATED_TUPLE = new RegExp(String.raw`<<${TUPLE_ELEMENT}(?:, ${TUPLE_ELEMENT}){4,}>>`, "g");
 const SHARED_LENGTH = 40;
 
 const getNumberKey = (value: number) => (Object.is(value, -0) ? "-0" : String(value));
 
-// What a call of the host gives, or undefined where it throws.
-const attempt = <T>(run: () => T) => {
+const isHostRejection = (error: unknown) =>
+  error instanceof RangeError || error instanceof TypeError || error instanceof SyntaxError;
+
+const attempt = <Result>(run: () => Result) => {
   try {
     return run();
-  } catch {
+  } catch (error) {
+    if (!isHostRejection(error)) throw error;
     return undefined;
   }
 };
@@ -125,7 +131,6 @@ const NUMBER_CONSTANTS = new Set([
   "NaN",
 ]);
 
-// A numeric literal's value, whose separators Number doesn't read.
 const getNumber = (text: string) => Number(text.replaceAll("_", ""));
 
 const getLiteralValue = (node: ts.Expression): { value: unknown } | undefined => {
@@ -142,7 +147,6 @@ const getLiteralValue = (node: ts.Expression): { value: unknown } | undefined =>
       : undefined;
   }
   if (ts.isParenthesizedExpression(node)) return getLiteralValue(node.expression);
-  // Arithmetic of numbers and joins of strings that are literals, as the host computes them.
   if (ts.isBinaryExpression(node) && Object.hasOwn(OPERATORS, node.operatorToken.kind)) {
     const left = getLiteralValue(node.left)?.value;
     const right = getLiteralValue(node.right)?.value;
@@ -151,9 +155,8 @@ const getLiteralValue = (node: ts.Expression): { value: unknown } | undefined =>
       node.operatorToken.kind === ts.SyntaxKind.PlusToken &&
       (typeof left === "string" || typeof left === "number") &&
       (typeof right === "string" || typeof right === "number");
-    return isNumbers || isJoin
-      ? { value: OPERATORS[node.operatorToken.kind](left as never, right as never) }
-      : undefined;
+    if (isNumbers) return { value: OPERATORS[node.operatorToken.kind](left, right) };
+    return isJoin ? { value: `${left}${right}` } : undefined;
   }
   if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
     return node.expression.text === "Number" && NUMBER_CONSTANTS.has(node.name.text)
@@ -179,7 +182,7 @@ const getStringList = (node: ts.Expression) => {
   const values = node.elements.map((element) =>
     ts.isExpression(element) ? getLiteralValue(element)?.value : undefined,
   );
-  return values.every((value) => typeof value === "string") ? (values as string[]) : undefined;
+  return values.every((value) => typeof value === "string") ? values : undefined;
 };
 
 const getCalleeName = (node: ts.NewExpression | ts.CallExpression) =>
@@ -189,8 +192,6 @@ const getCalleeName = (node: ts.NewExpression | ts.CallExpression) =>
       ? node.expression.text
       : "";
 
-// The value of an expression of literals and Temporal's constructors and methods, which runs no code
-// of the program's, as the host's Temporal gives it, or undefined where it isn't one or throws.
 const getTemporal = (node: ts.Expression): { value: unknown } | undefined => {
   const temporal: unknown = Reflect.get(globalThis, "Temporal");
   if (typeof temporal !== "object" || temporal === null) return undefined;
@@ -222,8 +223,8 @@ const getTemporal = (node: ts.Expression): { value: unknown } | undefined => {
     }
     if (ts.isNewExpression(inner) || ts.isCallExpression(inner)) {
       const args = (inner.arguments ?? []).map(evaluate);
-      if (args.some((arg) => arg === undefined)) return undefined;
-      const values = args.map((arg) => arg?.value);
+      if (args.some((argument) => argument === undefined)) return undefined;
+      const values = args.map((argument) => argument?.value);
       if (ts.isNewExpression(inner)) {
         const callee = evaluate(inner.expression);
         return typeof callee?.value === "function"
@@ -234,11 +235,12 @@ const getTemporal = (node: ts.Expression): { value: unknown } | undefined => {
       const target = evaluate(inner.expression.expression);
       if (
         target === undefined ||
+        target.value === null ||
         (typeof target.value !== "object" && typeof target.value !== "function")
       ) {
         return undefined;
       }
-      const method: unknown = Reflect.get(target.value as object, inner.expression.name.text);
+      const method: unknown = Reflect.get(target.value, inner.expression.name.text);
       return typeof method === "function"
         ? { value: Reflect.apply(method, target.value, values) }
         : undefined;
@@ -247,13 +249,12 @@ const getTemporal = (node: ts.Expression): { value: unknown } | undefined => {
   };
   try {
     return evaluate(node);
-  } catch {
+  } catch (error) {
+    if (!isHostRejection(error)) throw error;
     return undefined;
   }
 };
 
-// The key of JS.tla's HostIntl entries for a Temporal object (TemporalFormatKey): its kind, its
-// ISO fields or its epoch nanoseconds, its time zone's identifier, and its calendar.
 const getTemporalKey = (value: unknown) => {
   if (typeof value !== "object" || value === null) return undefined;
   const kind = /^\[object Temporal\.(\w+)\]$/.exec(Object.prototype.toString.call(value))?.[1];
@@ -270,7 +271,7 @@ const getTemporalKey = (value: unknown) => {
     return `<<"${kind}", ${getIso().join(", ")}, ${calendar()}>>`;
   }
   if (kind === "PlainDateTime") {
-    const iso = Reflect.apply(get("withCalendar"), value, ["iso8601"]) as object;
+    const iso: object = Reflect.apply(get("withCalendar"), value, ["iso8601"]);
     return `<<"${kind}", ${["year", "month", "day", ...time].map((key) => String(Reflect.get(iso, key))).join(", ")}, ${calendar()}>>`;
   }
   if (kind === "PlainTime")
@@ -282,8 +283,6 @@ const getTemporalKey = (value: unknown) => {
   return undefined;
 };
 
-// The key of JS.tla's HostIntl entries for the duration that Temporal reads of a value, the units
-// of its fields from years to nanoseconds, or undefined where Temporal reads none.
 const DURATION_FIELDS = [
   "years",
   "months",
@@ -296,15 +295,15 @@ const DURATION_FIELDS = [
   "microseconds",
   "nanoseconds",
 ];
+const DURATION_START = /^[+-]?[Pp]/;
+
 const getDurationKey = (value: unknown) => {
   const temporal: unknown = Reflect.get(globalThis, "Temporal");
   if (typeof temporal !== "object" || temporal === null) return undefined;
   if (typeof value !== "string" && (typeof value !== "object" || value === null)) return undefined;
-  const duration = attempt(
-    () =>
-      Reflect.apply(Reflect.get(Reflect.get(temporal, "Duration"), "from"), undefined, [
-        value,
-      ]) as object,
+  if (typeof value === "string" && !DURATION_START.test(value)) return undefined;
+  const duration = attempt((): object =>
+    Reflect.apply(Reflect.get(Reflect.get(temporal, "Duration"), "from"), undefined, [value]),
   );
   return duration === undefined
     ? undefined
@@ -326,8 +325,11 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
     objects: [],
     locales: new Map(),
     openLocales: new Set(),
+    tags: new Set(),
+    values: new Set(),
   };
   const subclasses = new Map<string, string>();
+  const prefixes: string[] = [];
   const visit = (node: ts.Node) => {
     if ((ts.isClassDeclaration(node) || ts.isClassExpression(node)) && node.name !== undefined) {
       const base = node.heritageClauses?.[0]?.types[0]?.expression;
@@ -372,7 +374,6 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
       const list = getStringList(node);
       if (list !== undefined) literals.lists.push(list);
     }
-    // A string is a list of its code points, as an iterable.
     if (
       (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
       node.text.length <= 8
@@ -383,19 +384,19 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
       const name = getCalleeName(node);
       const values = (node.arguments ?? []).map((argument) => getLiteralValue(argument));
       const isDate = ts.isNewExpression(node) ? name === "Date" : name === "UTC";
-      // A Date of no arguments reads the host's clock, so its time isn't a literal's.
       if (
         isDate &&
         values.length > 0 &&
         values.every((value) => value !== undefined && value.value !== undefined)
       ) {
-        const args = values.map((value) => value?.value) as [number];
-        const time = attempt(() =>
-          ts.isNewExpression(node) ? new Date(...args).getTime() : Date.UTC(...args),
+        const args = values.map((value) => value?.value);
+        const time = attempt((): number =>
+          ts.isNewExpression(node)
+            ? Reflect.construct(Date, args).getTime()
+            : Reflect.apply(Date.UTC, Date, args),
         );
         if (time !== undefined) literals.times.add(time);
       }
-      // localeCompare's locales follow the string it compares.
       const locales = node.arguments?.[name === "localeCompare" ? 1 : 0];
       const named = literals.locales.get(name) ?? [undefined];
       literals.locales.set(name, named);
@@ -403,22 +404,66 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
       const duration = temporal === undefined ? undefined : getDurationKey(temporal.value);
       if (duration !== undefined) literals.durations.set(duration, temporal?.value);
       const key = temporal === undefined ? undefined : getTemporalKey(temporal.value);
-      if (key !== undefined && temporal !== undefined)
-        literals.temporals.set(key, temporal.value as object);
+      if (key !== undefined && typeof temporal?.value === "object" && temporal.value !== null)
+        literals.temporals.set(key, temporal.value);
       const literal = locales === undefined ? { value: undefined } : getLiteralValue(locales);
       const list = locales === undefined ? undefined : getStringList(locales);
       if (
         literal !== undefined &&
         (literal.value === undefined || typeof literal.value === "string")
       ) {
-        named.push(literal.value as string | undefined);
+        named.push(literal.value);
       } else if (list !== undefined) named.push(list);
       else literals.openLocales.add(name);
+    }
+    const prefix =
+      ts.isTemplateExpression(node) &&
+      node.templateSpans.length === 1 &&
+      node.templateSpans[0].literal.text === ""
+        ? node.head.text
+        : ts.isBinaryExpression(node) &&
+            node.operatorToken.kind === ts.SyntaxKind.PlusToken &&
+            (ts.isStringLiteral(node.left) || ts.isNoSubstitutionTemplateLiteral(node.left)) &&
+            getLiteralValue(node.right) === undefined
+          ? node.left.text
+          : undefined;
+    if (prefix !== undefined && /^[A-Za-z0-9]{1,8}(?:-[A-Za-z0-9]{1,8})*-$/.test(prefix)) {
+      prefixes.push(prefix);
     }
     ts.forEachChild(node, visit);
   };
   for (const sourceFile of sourceFiles) visit(sourceFile);
-  // A subclass's calls name the locales of the service it extends.
+  const subtags = [...literals.strings].filter((text) =>
+    /^[A-Za-z0-9]{1,8}(?:-[A-Za-z0-9]{1,8})*$/.test(text),
+  );
+  for (const prefix of prefixes) {
+    for (const subtag of subtags) literals.tags.add(prefix + subtag);
+  }
+  if (
+    sourceFiles.some((sourceFile) => /\bBig(?:Int\(|Int64Array|Uint64Array)/.test(sourceFile.text))
+  ) {
+    for (const value of literals.numbers.values()) {
+      if (Number.isSafeInteger(value)) literals.bigints.add(BigInt(value).toString());
+    }
+  }
+  if (sourceFiles.some((sourceFile) => /\bsupportedValuesOf\b/.test(sourceFile.text))) {
+    for (const key of [
+      "calendar",
+      "collation",
+      "currency",
+      "numberingSystem",
+      "timeZone",
+      "unit",
+    ]) {
+      if (!literals.strings.has(key)) continue;
+      const supported: string[] = Reflect.apply(Reflect.get(Intl, "supportedValuesOf"), Intl, [
+        key,
+      ]);
+      for (const value of supported) {
+        literals.values.add(value);
+      }
+    }
+  }
   for (const [name, service] of subclasses) {
     literals.locales.set(service, [
       ...(literals.locales.get(service) ?? [undefined]),
@@ -429,16 +474,17 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
   return literals;
 };
 
-// The option bags that a service's constructor may read: none, and each that an object literal
-// gives, with each property that isn't a literal taking each literal that its option takes.
-const getBags = (service: Service, literals: Literals) => {
-  const candidates = [...literals.strings, ...literals.numbers.values(), true, false];
-  // The literals that each option may take, which every bag of it reads.
+const getBags = (service: Pick<Service, "name" | "options" | "callers">, literals: Literals) => {
+  const candidates = [
+    ...literals.strings,
+    ...literals.values,
+    ...literals.numbers.values(),
+    true,
+    false,
+  ];
   const optionCandidates = new Map(
-    Object.entries(service.options).map(([name, isValid]) => [name, candidates.filter(isValid)]),
+    Object.entries(service.options).map((entry) => [entry[0], candidates.filter(entry[1])]),
   );
-  // The options that a property may name: its name, or for a name a program computes, each option
-  // that a string of it names.
   const getNames = (name: ts.PropertyName | undefined) =>
     name !== undefined && (ts.isIdentifier(name) || ts.isStringLiteral(name))
       ? [name.text]
@@ -472,11 +518,15 @@ const getBags = (service: Service, literals: Literals) => {
   return [...new Map(bags.map((bag) => [JSON.stringify(bag), bag])).values()];
 };
 
-const getLocaleCandidates = (service: Service, literals: Literals) => {
+const getLocaleCandidates = (service: Pick<Service, "name" | "callers">, literals: Literals) => {
   const names = [service.name, ...service.callers];
   const named = names.flatMap((name) => literals.locales.get(name) ?? []);
+  const isTag = (text: string) => /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/.test(text);
   const open = names.some((name) => literals.openLocales.has(name))
-    ? [...literals.strings].filter((text) => /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/.test(text))
+    ? [
+        ...[...literals.strings, ...literals.tags].filter(isTag),
+        ...literals.lists.filter((list) => list.length > 1 && list.every(isTag)),
+      ]
     : [];
   return [undefined, ...named, ...open];
 };
@@ -484,12 +534,12 @@ const getLocaleCandidates = (service: Service, literals: Literals) => {
 const getCanonical = (locales: string | string[] | undefined) => {
   try {
     return locales === undefined ? [] : Intl.getCanonicalLocales(locales);
-  } catch {
+  } catch (error) {
+    if (!isHostRejection(error)) throw error;
     return undefined;
   }
 };
 
-// A value as JS.tla's key holds it: units, a TLA+ Boolean, an integer, or Empty.
 const getTlaValue = (value: unknown): string =>
   value === undefined
     ? "Empty"
@@ -501,8 +551,6 @@ const getTlaValue = (value: unknown): string =>
           : "FALSE"
         : String(value);
 
-// A value as JS.tla holds it, or a record of the elements of an array of them, or undefined where
-// it's neither.
 const getJsTlaValue = (value: unknown): string | undefined =>
   value === undefined
     ? "Undefined"
@@ -525,7 +573,6 @@ const getElements = (values: readonly unknown[]) => {
     : `[elements |-> <<${elements.join(", ")}>>]`;
 };
 
-// An answer of an array of values.
 const getArray = (values: readonly unknown[]) => {
   const elements = getElements(values);
   return elements === undefined ? undefined : `[found |-> "array", ${elements.slice(1)}`;
@@ -539,7 +586,7 @@ const getParts = (parts: readonly object[]) =>
     .map(
       (part) =>
         `<<${Object.entries(part)
-          .map(([key, value]) => `<<${getUnitsOf(key)}, ${getUnitsOf(String(value))}>>`)
+          .map((entry) => `<<${getUnitsOf(entry[0])}, ${getUnitsOf(String(entry[1]))}>>`)
           .join(", ")}>>`,
     )
     .join(", ")}>>]`;
@@ -549,7 +596,6 @@ const getValue = (value: unknown) => {
   return jsTla === undefined ? undefined : `[found |-> "value", value |-> ${jsTla}]`;
 };
 
-// What the host answers to a call: its answer, or the error it throws.
 const getAnswer = (answer: () => string | undefined) => {
   try {
     return answer();
@@ -560,18 +606,12 @@ const getAnswer = (answer: () => string | undefined) => {
 
 const getNumbers = (literals: Literals) => [...literals.numbers.values()];
 
-// The entries of a method's answers for count values, each of a key of its own, where it answers
-// for each value and for each pair of values. A getMethods whose entries are more than its most
-// gives none, as getHostIntl drops them, before it computes any.
 const getEntryCount = (count: number, isEach: boolean, isPairs: boolean) =>
   (isEach ? count : 0) + (isPairs ? count ** 2 : 0);
 
-// TimeClip, whose -0 is +0, as a DateTimeFormat reads a time value.
 const getTimeClip = (time: number) =>
   !Number.isFinite(time) || Math.abs(time) > 8.64e15 ? Number.NaN : Math.trunc(time) + 0;
 
-// The resolved options of a NumberFormat but for its locale and its numbering system, in the order
-// that resolvedOptions gives them, and of a PluralRules but for its locale and its categories.
 const NUMBER_FORMAT_SLOTS = [
   "style",
   "currency",
@@ -608,25 +648,27 @@ const PLURAL_RULES_SLOTS = [
   "trailingZeroDisplay",
 ];
 
-// A useGrouping of false is units in JS.tla's key, which no string useGrouping is.
 const getSlots = (slots: string[], resolved: Record<string, unknown>) =>
   `<<${slots.map((key) => getTlaValue(resolved[key] === false ? "false" : resolved[key])).join(", ")}>>`;
 
-// The options of a service that IntlConstruct reads, each as JS.tla holds what it read: a
-// string's units, a Boolean, or Empty, or as the service encodes it, or undefined where JS.tla
-// can't hold it.
 const getRead = (service: Service, bag: Record<string, unknown>) => {
-  const values = Object.entries(service.options).map(([key, isAllowed]) => {
-    const encode = service.encoders?.[key];
-    return bag[key] === undefined
+  const values = Object.entries(service.options).map((entry) => {
+    const encode = service.encoders?.[entry[0]];
+    return bag[entry[0]] === undefined
       ? "Empty"
       : encode !== undefined
-        ? encode(bag[key])
-        : isAllowed === isBoolean
-          ? getTlaValue(Boolean(bag[key]))
-          : getTlaValue(String(bag[key]));
+        ? encode(bag[entry[0]])
+        : entry[1] === isBoolean
+          ? getTlaValue(Boolean(bag[entry[0]]))
+          : getTlaValue(String(bag[entry[0]]));
   });
   return values.some((value) => value === undefined) ? undefined : `<<${values.join(", ")}>>`;
+};
+
+const getSegments = (segmenter: Intl.Segmenter, text: string) => {
+  const segments = [...segmenter.segment(text)];
+  const isWord = segmenter.resolvedOptions().granularity === "word";
+  return `[found |-> "segments", starts |-> <<${segments.map((segment) => segment.index).join(", ")}>>, words |-> <<${isWord ? segments.map((segment) => (segment.isWordLike === true ? "TRUE" : "FALSE")).join(", ") : ""}>>]`;
 };
 
 const SERVICES: Service[] = [
@@ -653,12 +695,12 @@ const SERVICES: Service[] = [
         NUMBER_FORMAT_SLOTS,
         {
           ...resolved,
-          // resolvedOptions gives "standard" where signDisplay is "never", but the slot keeps it.
+          // Node's resolvedOptions gives "standard" where signDisplay is "never", but the slot keeps it.
           currencySign:
             resolved.style === "currency" ? String(bag.currencySign ?? "standard") : undefined,
         },
       )}`,
-    getMethods: (format: Intl.NumberFormat, literals, words, most) => {
+    getMethods: (format: RangeFormat, literals, words, most) => {
       const strings = [...literals.strings].filter(
         (text) => text.length <= 40 && /\d|Infinity/.test(text),
       );
@@ -681,7 +723,7 @@ const SERVICES: Service[] = [
         for (const value of values) {
           methods.set(
             `"formatToParts", <<${value.key}>>`,
-            getParts(format.formatToParts(value.value as number)),
+            getParts(format.formatToParts(value.value)),
           );
         }
       }
@@ -690,14 +732,12 @@ const SERVICES: Service[] = [
           for (const end of values) {
             methods.set(
               `"formatRangeToParts", <<${start.key}, ${end.key}>>`,
-              getAnswer(() =>
-                getParts(format.formatRangeToParts(start.value as number, end.value as number)),
-              ),
+              getAnswer(() => getParts(format.formatRangeToParts(start.value, end.value))),
             );
           }
         }
       }
-      return methods as Map<string, string>;
+      return methods;
     },
     callers: ["toLocaleString"],
   },
@@ -735,7 +775,7 @@ const SERVICES: Service[] = [
           }
         }
       }
-      return methods as Map<string, string>;
+      return methods;
     },
     callers: [],
   },
@@ -752,21 +792,33 @@ const SERVICES: Service[] = [
     },
     getConfig: () => "",
     getMethods: (collator: Intl.Collator, literals, words, most) => {
-      const methods = new Map<string, string | undefined>();
-      if (words.has("compare") || words.has("localeCompare")) {
-        const strings = [...literals.arguments].filter((text) => text.length <= 40);
-        if (getEntryCount(strings.length, false, true) > most) return undefined;
-        const values = strings.map((value) => ({ value, key: getUnitsOf(value) }));
-        for (const left of values) {
-          for (const right of values) {
-            methods.set(
-              `"compare", <<${left.key}, ${right.key}>>`,
-              getValue(collator.compare(left.value, right.value)),
-            );
-          }
+      const methods = new Map<string, string>();
+      if (!words.has("compare") && !words.has("localeCompare")) return methods;
+      const strings = [...literals.arguments].filter((text) => text.length <= 40);
+      if (strings.length > most || strings.length ** 2 > MOST_COMPARES) return undefined;
+      const count = strings.length;
+      const signs = new Int8Array(count * count);
+      const ranks = strings.map((left, leftIndex) => {
+        let rank = 0;
+        for (let rightIndex = 0; rightIndex < count; rightIndex++) {
+          const sign = Math.sign(collator.compare(left, strings[rightIndex]));
+          signs[leftIndex * count + rightIndex] = sign;
+          if (sign > 0) rank += 1;
         }
+        return rank;
+      });
+      const isConsistent = signs.every(
+        (sign, index) =>
+          sign === Math.sign(ranks[Math.floor(index / count)] - ranks[index % count]),
+      );
+      if (!isConsistent) return undefined;
+      for (const [index, text] of strings.entries()) {
+        methods.set(
+          `"rank", <<${getUnitsOf(text)}>>`,
+          `[found |-> "rank", rank |-> ${ranks[index]}]`,
+        );
       }
-      return methods as Map<string, string>;
+      return methods;
     },
     callers: ["localeCompare"],
   },
@@ -785,7 +837,6 @@ const SERVICES: Service[] = [
           value,
           key: `<<${value.map(getUnitsOf).join(", ")}>>`,
         }));
-        // Two lists of the same strings are one entry.
         if (new Set(values.map((value) => value.key)).size > most) return undefined;
         for (const list of values) {
           methods.set(
@@ -794,7 +845,7 @@ const SERVICES: Service[] = [
           );
         }
       }
-      return methods as Map<string, string>;
+      return methods;
     },
     callers: [],
   },
@@ -807,25 +858,22 @@ const SERVICES: Service[] = [
       numeric: isOneOf("always", "auto"),
     },
     getConfig: () => "",
-    getMethods: (format: Intl.RelativeTimeFormat, literals, words, most) => {
+    getMethods: (format: PartsFormat, literals, words, most) => {
       const methods = new Map<string, string | undefined>();
       if (words.has("format") || words.has("formatToParts")) {
         const units = [...literals.strings].filter((text) => /^[a-z]{3,12}$/.test(text));
         const numbers = getNumbers(literals);
-        // Each pair of a number and a unit is an entry of its own.
         if (numbers.length * units.length > most) return undefined;
         for (const value of numbers) {
           for (const unit of units) {
             methods.set(
               `"formatToParts", <<${getNumberArgument(value)}, ${getUnitsOf(unit)}>>`,
-              getAnswer(() =>
-                getParts(format.formatToParts(value, unit as Intl.RelativeTimeFormatUnit)),
-              ),
+              getAnswer(() => getParts(format.formatToParts(value, unit))),
             );
           }
         }
       }
-      return methods as Map<string, string>;
+      return methods;
     },
     callers: [],
   },
@@ -851,7 +899,7 @@ const SERVICES: Service[] = [
           );
         }
       }
-      return methods as Map<string, string>;
+      return methods;
     },
     callers: [],
   },
@@ -889,7 +937,6 @@ const SERVICES: Service[] = [
       timeStyle: isOneOf("full", "long", "medium", "short"),
     },
     encoders: {
-      // A time zone's identifier as Temporal gives it, which JS.tla's time zones hold.
       timeZone: (value) => {
         if (String(value).toUpperCase() === "UTC") return getUnitsOf("UTC");
         const temporal: unknown = Reflect.get(globalThis, "Temporal");
@@ -900,30 +947,30 @@ const SERVICES: Service[] = [
             String(value),
           ]);
           return getUnitsOf(String(Reflect.get(zoned, "timeZoneId")));
-        } catch {
+        } catch (error) {
+          if (!isHostRejection(error)) throw error;
           return undefined;
         }
       },
       fractionalSecondDigits: (value) => String(Math.floor(Number(value))),
     },
     getConfig: () => "",
-    getMethods: (format: Intl.DateTimeFormat, literals, words, most) => {
+    getMethods: (format: RangeFormat, literals, words, most) => {
       const methods = new Map<string, string | undefined>();
-      // NaN, which a range with a Temporal object meets after its TypeError.
       const times = [...new Set([...getNumbers(literals), ...literals.times].map(getTimeClip))];
       const isFormat = words.has("format") || words.has("formatToParts");
       const isRange = words.has("formatRange") || words.has("formatRangeToParts");
       const count = times.length + literals.temporals.size;
       if (getEntryCount(count, isFormat, isRange) > most) return undefined;
       const values = [
-        ...times.map((time) => ({ key: getNumberArgument(time), value: time as unknown })),
-        ...[...literals.temporals].map(([key, value]) => ({ key, value: value as unknown })),
+        ...times.map((time) => ({ key: getNumberArgument(time), value: time })),
+        ...[...literals.temporals].map((entry) => ({ key: entry[0], value: entry[1] })),
       ];
       if (isFormat) {
         for (const value of values) {
           methods.set(
             `"formatToParts", <<${value.key}>>`,
-            getAnswer(() => getParts(format.formatToParts(value.value as number))),
+            getAnswer(() => getParts(format.formatToParts(value.value))),
           );
         }
       }
@@ -932,14 +979,12 @@ const SERVICES: Service[] = [
           for (const end of values) {
             methods.set(
               `"formatRangeToParts", <<${start.key}, ${end.key}>>`,
-              getAnswer(() =>
-                getParts(format.formatRangeToParts(start.value as number, end.value as number)),
-              ),
+              getAnswer(() => getParts(format.formatRangeToParts(start.value, end.value))),
             );
           }
         }
       }
-      return methods as Map<string, string>;
+      return methods;
     },
     callers: [],
   },
@@ -966,25 +1011,18 @@ const SERVICES: Service[] = [
       ).join(
         ", ",
       )}>>, ${bag.fractionalDigits === undefined ? "Empty" : String(Math.floor(Number(bag.fractionalDigits)))}`,
-    getMethods: (format: object, literals, words, most) => {
-      const methods = new Map<string, string | undefined>([
-        [`"construct", <<>>`, `[found |-> "value", value |-> True]`],
-      ]);
+    getMethods: (format: PartsFormat, literals, words, most) => {
+      const methods = new Map<string, string | undefined>();
       if (["format", "formatToParts", "toLocaleString"].some((word) => words.has(word))) {
-        // Each duration is an entry of its own, after construct's.
-        if (methods.size + literals.durations.size > most) return undefined;
+        if (literals.durations.size > most) return undefined;
         for (const [key, value] of literals.durations) {
           methods.set(
             `"formatToParts", <<${key}>>`,
-            getAnswer(() =>
-              getParts(
-                Reflect.apply(Reflect.get(format, "formatToParts"), format, [value]) as object[],
-              ),
-            ),
+            getAnswer(() => getParts(format.formatToParts(value))),
           );
         }
       }
-      return methods as Map<string, string>;
+      return methods;
     },
     callers: ["toLocaleString"],
   },
@@ -998,12 +1036,7 @@ const SERVICES: Service[] = [
       const texts = [...literals.strings].filter((string) => string.length <= 200);
       if (texts.length > most) return undefined;
       for (const text of texts) {
-        const segments = [...segmenter.segment(text)];
-        const isWord = segmenter.resolvedOptions().granularity === "word";
-        methods.set(
-          `"segment", <<${getUnitsOf(text)}>>`,
-          `[found |-> "segments", starts |-> <<${segments.map((segment) => segment.index).join(", ")}>>, words |-> <<${isWord ? segments.map((segment) => (segment.isWordLike === true ? "TRUE" : "FALSE")).join(", ") : ""}>>]`,
-        );
+        methods.set(`"segment", <<${getUnitsOf(text)}>>`, getSegments(segmenter, text));
       }
       return methods;
     },
@@ -1011,10 +1044,7 @@ const SERVICES: Service[] = [
   },
 ];
 
-// The options of Intl.Locale, any of whose strings the host may reject.
 const isStringLike: Validator = (value) => typeof value === "string" || isInteger(value);
-// The options of a Temporal object's toLocaleString after its locale matcher, its calendar and
-// numbering system, its hour cycle, and its time zone, in the order it reads them.
 const TEMPORAL_FORMAT_OPTIONS = [
   "weekday",
   "era",
@@ -1032,8 +1062,6 @@ const TEMPORAL_FORMAT_OPTIONS = [
   "timeStyle",
 ];
 
-// The entries of the toLocaleString of the Temporal objects that the program's literals make, for
-// each of its locales and option bags, keyed as JS.tla's TemporalToLocaleString keys them.
 const getTemporalEntries = (literals: Literals) => {
   const entries = new Map<string, string>();
   const service = SERVICES.find((candidate) => candidate.name === "DateTimeFormat");
@@ -1063,7 +1091,6 @@ const getTemporalEntries = (literals: Literals) => {
                 : getTlaValue(String(bag[option])),
           ),
         ];
-        // The table holds no more answers, so none goes computed.
         if (entries.size > MOST_ENTRIES) break;
         const answer = getAnswer(() =>
           getValue(Reflect.apply(Reflect.get(value, "toLocaleString"), value, [locale, bag])),
@@ -1080,9 +1107,6 @@ const getTemporalEntries = (literals: Literals) => {
   return entries;
 };
 
-// The entries of Date's toLocaleString, toLocaleDateString, and toLocaleTimeString of the time
-// values that the program's literals make, for each of its locales and option bags, keyed as
-// JS.tla's DateToLocaleString keys them, where the host's time zone is JS.tla's, UTC.
 const DATE_METHODS = ["toLocaleString", "toLocaleDateString", "toLocaleTimeString"];
 const getDateEntries = (literals: Literals, words: ReadonlySet<string>) => {
   const entries = new Map<string, string>();
@@ -1111,7 +1135,6 @@ const getDateEntries = (literals: Literals, words: ReadonlySet<string>) => {
         const read = getRead(service, bag);
         if (read === undefined) continue;
         for (const time of times) {
-          // The table holds no more answers, so none goes computed.
           if (entries.size > MOST_ENTRIES) break;
           const answer = getAnswer(() =>
             getValue(
@@ -1165,64 +1188,69 @@ const LOCALE_INFO = [
   "getTimeZones",
   "getWeekInfo",
 ];
-// The tags of the locales that maximize and minimize make, as far as this many steps.
 const LOCALE_STEPS = 3;
 
-// The entries of the Intl.Locale objects that the program's literals make, keyed by the tag and
-// the options that JS.tla's LocaleConstruct reads, and of the locales that their maximize and
-// minimize make: each one's tag or the error that its constructor throws, and what each accessor
-// and method gives.
+const getLocaleConfig = (tag: string, bag: Record<string, unknown>) =>
+  `<<${getUnitsOf(tag)}, <<${Object.keys(LOCALE_OPTIONS)
+    .map((key) =>
+      bag[key] === undefined
+        ? "Empty"
+        : key === "numeric"
+          ? getTlaValue(Boolean(bag[key]))
+          : getTlaValue(String(bag[key])),
+    )
+    .join(", ")}>>>>`;
+
+type LocaleConstruct = { kind: "locale"; locale: Intl.Locale } | { kind: "error"; error: string };
+
+const getLocaleConstruct = (tag: string, bag: Record<string, unknown>): LocaleConstruct => {
+  try {
+    return { kind: "locale", locale: new Intl.Locale(tag, bag) };
+  } catch (error) {
+    return {
+      kind: "error",
+      error: `[found |-> "error", error |-> "${error instanceof Error ? error.name : "Error"}"]`,
+    };
+  }
+};
+
+const getLocaleAnswer = (locale: Intl.Locale, method: string) => {
+  if (method === "construct")
+    return `[found |-> "value", value |-> Str(${getUnitsOf(locale.toString())})]`;
+  if (LOCALE_GETTERS.includes(method)) return getValue(Reflect.get(locale, method));
+  if (LOCALE_INFO.includes(method)) {
+    return getAnswer(() => {
+      const value: unknown = Reflect.apply(Reflect.get(locale, method), locale, []);
+      if (Array.isArray(value)) return getArray(value);
+      if (typeof value === "object" && value !== null) {
+        const pairs = Object.entries(value).map((entry) => [entry[0], getJsTlaValue(entry[1])]);
+        return pairs.some((pair) => pair[1] === undefined)
+          ? undefined
+          : `[found |-> "options", pairs |-> <<${pairs.map((entry) => `<<${getUnitsOf(String(entry[0]))}, ${entry[1]}>>`).join(", ")}>>]`;
+      }
+      return getValue(value);
+    });
+  }
+  return `[found |-> "value", value |-> Str(${getUnitsOf(String(Reflect.apply(Reflect.get(locale, method), locale, [])))})]`;
+};
+
 const getLocaleEntries = (literals: Literals) => {
   const entries = new Map<string, string>();
-  const service = { name: "Locale", options: LOCALE_OPTIONS, callers: [] } as unknown as Service;
+  const service = { name: "Locale", options: LOCALE_OPTIONS, callers: [] };
   const bags = getBags(service, literals);
-  const getConfig = (tag: string, bag: Record<string, unknown>) =>
-    `<<${getUnitsOf(tag)}, <<${Object.keys(LOCALE_OPTIONS)
-      .map((key) =>
-        bag[key] === undefined
-          ? "Empty"
-          : key === "numeric"
-            ? getTlaValue(Boolean(bag[key]))
-            : getTlaValue(String(bag[key])),
-      )
-      .join(", ")}>>>>`;
   const record = (tag: string, bag: Record<string, unknown>) => {
-    const config = getConfig(tag, bag);
+    const config = getLocaleConfig(tag, bag);
     if (entries.has(`<<"Locale", ${config}, "construct", <<>>>>`) || entries.size > MOST_ENTRIES) {
       return [];
     }
-    const locale = (() => {
-      try {
-        return new Intl.Locale(tag, bag);
-      } catch (error) {
-        entries.set(
-          `<<"Locale", ${config}, "construct", <<>>>>`,
-          `[found |-> "error", error |-> "${error instanceof Error ? error.name : "Error"}"]`,
-        );
-        return undefined;
-      }
-    })();
-    if (locale === undefined) return [];
-    entries.set(
-      `<<"Locale", ${config}, "construct", <<>>>>`,
-      `[found |-> "value", value |-> Str(${getUnitsOf(locale.toString())})]`,
-    );
-    for (const getter of LOCALE_GETTERS) {
-      const answer = getValue(Reflect.get(locale, getter));
-      if (answer !== undefined) entries.set(`<<"Locale", ${config}, "${getter}", <<>>>>`, answer);
+    const constructed = getLocaleConstruct(tag, bag);
+    if (constructed.kind === "error") {
+      entries.set(`<<"Locale", ${config}, "construct", <<>>>>`, constructed.error);
+      return [];
     }
-    for (const method of LOCALE_INFO) {
-      const answer = getAnswer(() => {
-        const value: unknown = Reflect.apply(Reflect.get(locale, method), locale, []);
-        if (Array.isArray(value)) return getArray(value);
-        if (typeof value === "object" && value !== null) {
-          const pairs = Object.entries(value).map(([key, inner]) => [key, getJsTlaValue(inner)]);
-          return pairs.some((pair) => pair[1] === undefined)
-            ? undefined
-            : `[found |-> "options", pairs |-> <<${pairs.map(([key, inner]) => `<<${getUnitsOf(String(key))}, ${inner}>>`).join(", ")}>>]`;
-        }
-        return getValue(value);
-      });
+    const locale = constructed.locale;
+    for (const method of ["construct", ...LOCALE_GETTERS, ...LOCALE_INFO]) {
+      const answer = getLocaleAnswer(locale, method);
       if (answer !== undefined) entries.set(`<<"Locale", ${config}, "${method}", <<>>>>`, answer);
     }
     return ["maximize", "minimize"].map((method) => {
@@ -1245,14 +1273,404 @@ const getLocaleEntries = (literals: Literals) => {
   return entries;
 };
 
-// The services whose constructor JS.tla's NumberFormatConstruct or PluralRulesConstruct runs, which
-// key an object by its resolved options; IntlConstruct's key it by the options it read.
 const RESOLVING = new Set(["NumberFormat", "PluralRules", "DurationFormat"]);
 
-// The program's HostIntl, and the strings of its answers: what the host's Intl gives for the currencies and the Intl objects that
-// the program's literals make, keyed as JS.tla keys them, and for each argument its literals may be
-// of the methods it names. Any other key stops, which the host may hold data of.
-export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: ReadonlySet<string>) => {
+const EMPTY = Symbol("Empty");
+type Decoded = string | number | boolean | typeof EMPTY | readonly Decoded[];
+
+const decode = (value: Value): Decoded | undefined => {
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return value;
+  }
+  if (isModelValue(value)) return value.name === "Empty" ? EMPTY : undefined;
+  const elements = getSequenceElements(value);
+  if (elements === undefined) return undefined;
+  const decoded: Decoded[] = [];
+  for (const element of elements) {
+    const inner = decode(element);
+    if (inner === undefined) return undefined;
+    decoded.push(inner);
+  }
+  return decoded;
+};
+
+const getList = (decoded: Decoded | undefined): readonly Decoded[] =>
+  Array.isArray(decoded) ? decoded : [];
+
+const getText = (decoded: Decoded | undefined) =>
+  Array.isArray(decoded) && decoded.every((unit) => typeof unit === "number")
+    ? decodeCodeUnits(decoded)
+    : undefined;
+
+const getOption = (decoded: Decoded | undefined) =>
+  typeof decoded === "boolean" || typeof decoded === "number" ? decoded : getText(decoded);
+
+const getDecodedNumber = (decoded: Decoded | undefined) => {
+  const parts = getList(decoded);
+  const text = getText(parts[1]);
+  if (parts[0] !== "number" || text === undefined) return undefined;
+  const value = parts[2] === true ? -0 : Number(text);
+  return getNumberArgument(value) ===
+    `<<"number", ${getUnitsOf(text)}, ${parts[2] === true ? "TRUE" : "FALSE"}>>`
+    ? { value, key: getNumberArgument(value) }
+    : undefined;
+};
+
+const getDecodedMathematical = (decoded: Decoded | undefined) => {
+  const parts = getList(decoded);
+  const text = getText(parts[1]);
+  if (text === undefined) return undefined;
+  if (parts[0] === "bigint" && /^-?\d+$/.test(text)) {
+    return { value: BigInt(text), key: `<<"bigint", ${getUnitsOf(text)}>>` };
+  }
+  if (parts[0] === "string") return { value: text, key: `<<"string", ${getUnitsOf(text)}>>` };
+  return getDecodedNumber(decoded);
+};
+
+const getDurationArgument = (decoded: Decoded | undefined) => {
+  const parts = getList(decoded);
+  const fields = getList(parts[1]).map(getText);
+  if (parts[0] !== "duration" || fields.length !== DURATION_FIELDS.length) return undefined;
+  const values = fields.map((field) =>
+    field !== undefined && /^-?\d+$/.test(field) && Number.isSafeInteger(Number(field))
+      ? Number(field)
+      : undefined,
+  );
+  if (values.some((value) => value === undefined)) return undefined;
+  const value = Object.fromEntries(DURATION_FIELDS.map((field, index) => [field, values[index]]));
+  const key = getDurationKey(value);
+  return key === undefined ? undefined : { value, key };
+};
+
+const getBag = (keys: readonly string[], values: readonly Decoded[]) =>
+  Object.fromEntries(
+    keys.flatMap((key, index) => {
+      const value = getOption(values[index]);
+      return value === undefined
+        ? []
+        : [[key, value === "false" && key === "useGrouping" ? false : value]];
+    }),
+  );
+
+const DIGIT_OPTIONS = [
+  "minimumFractionDigits",
+  "maximumFractionDigits",
+  "minimumSignificantDigits",
+  "maximumSignificantDigits",
+];
+
+const getWithout = (bag: Record<string, unknown>, keys: readonly string[]) =>
+  Object.fromEntries(Object.entries(bag).filter((entry) => !keys.includes(entry[0])));
+
+const getResolvingBags = (bag: Record<string, unknown>) => [
+  getWithout(bag, [...DIGIT_OPTIONS, "roundingPriority"]),
+  getWithout(bag, ["minimumSignificantDigits", "maximumSignificantDigits"]),
+  getWithout(bag, ["minimumFractionDigits", "maximumFractionDigits"]),
+  bag,
+];
+
+const getConfigBags = (name: string, config: readonly Decoded[]) => {
+  const matcher = getText(config[1]);
+  if (name === "NumberFormat") {
+    return getResolvingBags({
+      localeMatcher: matcher,
+      ...getBag(["numberingSystem"], [config[2]]),
+      ...getBag(NUMBER_FORMAT_SLOTS, getList(config[3])),
+    });
+  }
+  if (name === "PluralRules") {
+    return getResolvingBags({
+      localeMatcher: matcher,
+      ...getBag(PLURAL_RULES_SLOTS, getList(config[2])),
+    });
+  }
+  if (name === "DurationFormat") {
+    return [
+      {
+        ...getBag(["localeMatcher", "numberingSystem", "style"], config.slice(1, 4)),
+        ...getBag(
+          DURATION_FIELDS.flatMap((field) => [field, `${field}Display`]),
+          getList(config[4]),
+        ),
+        ...getBag(["fractionalDigits"], [config[5]]),
+      },
+    ];
+  }
+  const service = SERVICES.find((candidate) => candidate.name === name);
+  return service === undefined ? [] : [getBag(Object.keys(service.options), getList(config[1]))];
+};
+
+type Constructed = { kind: "object"; object: LocaleInformation } | { kind: "error"; error: string };
+
+const getConstructed = (
+  name: string,
+  requested: string[],
+  bag: Record<string, unknown>,
+): Constructed => {
+  const Constructor: LocaleConstructor = Reflect.get(Intl, name);
+  try {
+    return { kind: "object", object: new Constructor(requested, bag) };
+  } catch (error) {
+    return {
+      kind: "error",
+      error: `[found |-> "error", error |-> "${error instanceof Error ? error.name : "Error"}"]`,
+    };
+  }
+};
+
+const getOptionsAnswer = (object: LocaleInformation) => {
+  const pairs = Object.entries({ ...object.resolvedOptions() }).map((entry) => [
+    entry[0],
+    getJsTlaValue(entry[1]),
+  ]);
+  return pairs.some((pair) => pair[1] === undefined)
+    ? undefined
+    : `[found |-> "options", pairs |-> <<${pairs.map((entry) => `<<${getUnitsOf(String(entry[0]))}, ${entry[1]}>>`).join(", ")}>>]`;
+};
+
+const getPartsAnswer = (object: object, method: string, args: unknown[]) =>
+  getAnswer(() => {
+    const parts: unknown = Reflect.apply(Reflect.get(object, method), object, args);
+    return Array.isArray(parts) ? getParts(parts) : undefined;
+  });
+
+const getServiceMethod = (
+  name: string,
+  object: LocaleInformation,
+  method: string,
+  args: readonly Decoded[],
+  timeZone: string,
+): { args: string; answer: string | undefined } | undefined => {
+  if (method === "resolvedOptions" && args.length === 0) {
+    return { args: "<<>>", answer: getOptionsAnswer(object) };
+  }
+  if (name === "DurationFormat" && method === "construct" && args.length === 0) {
+    return { args: "<<>>", answer: `[found |-> "value", value |-> True]` };
+  }
+  if (name === "NumberFormat" && method === "formatToParts" && args.length === 1) {
+    const value = getDecodedMathematical(args[0]);
+    return value === undefined
+      ? undefined
+      : { args: `<<${value.key}>>`, answer: getPartsAnswer(object, method, [value.value]) };
+  }
+  if (
+    (name === "NumberFormat" || (name === "DateTimeFormat" && timeZone === "UTC")) &&
+    method === "formatRangeToParts" &&
+    args.length === 2
+  ) {
+    const getKey = name === "NumberFormat" ? getDecodedMathematical : getDecodedNumber;
+    const start = getKey(args[0]);
+    const end = getKey(args[1]);
+    return start === undefined || end === undefined
+      ? undefined
+      : {
+          args: `<<${start.key}, ${end.key}>>`,
+          answer: getPartsAnswer(object, method, [start.value, end.value]),
+        };
+  }
+  if (
+    name === "DateTimeFormat" &&
+    method === "formatToParts" &&
+    args.length === 1 &&
+    timeZone === "UTC"
+  ) {
+    const time = getDecodedNumber(args[0]);
+    return time === undefined
+      ? undefined
+      : { args: `<<${time.key}>>`, answer: getPartsAnswer(object, method, [time.value]) };
+  }
+  if (name === "PluralRules" && (method === "select" || method === "selectRange")) {
+    const values = args.map(getDecodedNumber);
+    if (values.length !== (method === "select" ? 1 : 2)) return undefined;
+    const keys = values.flatMap((value) => (value === undefined ? [] : [value]));
+    return keys.length === values.length
+      ? {
+          args: `<<${keys.map((value) => value.key).join(", ")}>>`,
+          answer: getAnswer(() =>
+            getValue(
+              Reflect.apply(
+                Reflect.get(object, method),
+                object,
+                keys.map((value) => value.value),
+              ),
+            ),
+          ),
+        }
+      : undefined;
+  }
+  if (name === "ListFormat" && method === "formatToParts" && args.length === 1) {
+    const list = getList(args[0]).map(getText);
+    const texts = list.flatMap((item) => (item === undefined ? [] : [item]));
+    return texts.length === list.length
+      ? {
+          args: `<<<<${texts.map(getUnitsOf).join(", ")}>>>>`,
+          answer: getPartsAnswer(object, method, [texts]),
+        }
+      : undefined;
+  }
+  if (name === "RelativeTimeFormat" && method === "formatToParts" && args.length === 2) {
+    const value = getDecodedNumber(args[0]);
+    const unit = getText(args[1]);
+    return value !== undefined && unit !== undefined
+      ? {
+          args: `<<${value.key}, ${getUnitsOf(unit)}>>`,
+          answer: getPartsAnswer(object, method, [value.value, unit]),
+        }
+      : undefined;
+  }
+  if (object instanceof Intl.DisplayNames && method === "of" && args.length === 1) {
+    const code = getText(args[0]);
+    return code === undefined
+      ? undefined
+      : { args: `<<${getUnitsOf(code)}>>`, answer: getAnswer(() => getValue(object.of(code))) };
+  }
+  if (name === "DurationFormat" && method === "formatToParts" && args.length === 1) {
+    const duration = getDurationArgument(args[0]);
+    return duration === undefined
+      ? undefined
+      : { args: `<<${duration.key}>>`, answer: getPartsAnswer(object, method, [duration.value]) };
+  }
+  if (object instanceof Intl.Segmenter && method === "segment" && args.length === 1) {
+    const text = getText(args[0]);
+    if (text === undefined) return undefined;
+    return { args: `<<${getUnitsOf(text)}>>`, answer: getSegments(object, text) };
+  }
+  return undefined;
+};
+
+const getServiceAnswer = (
+  name: string,
+  config: readonly Decoded[],
+  method: string,
+  args: readonly Decoded[],
+  isKey: (text: string) => boolean,
+  timeZone: string,
+) => {
+  const requested = getList(config[0]).map(getText);
+  if (requested.some((tag) => tag === undefined)) return undefined;
+  const tags = requested.flatMap((tag) => (tag === undefined ? [] : [tag]));
+  const units = tags.map(getUnitsOf).join(", ");
+  const service = SERVICES.find((candidate) => candidate.name === name);
+  if (service === undefined) return undefined;
+  for (const bag of getConfigBags(name, config)) {
+    const constructed = getConstructed(name, tags, bag);
+    const read =
+      constructed.kind === "object"
+        ? RESOLVING.has(name)
+          ? service.getConfig(bag, { ...constructed.object.resolvedOptions() })
+          : getRead(service, bag)
+        : name === "DurationFormat"
+          ? service.getConfig(bag, {})
+          : undefined;
+    if (read === undefined) continue;
+    const key = (methodArgs: string) =>
+      `<<"${name}", <<<<${units}>>, ${read}>>, "${method}", ${methodArgs}>>`;
+    if (constructed.kind === "error" && isKey(key("<<>>"))) {
+      return { key: key("<<>>"), answer: method === "construct" ? constructed.error : undefined };
+    }
+    const found =
+      constructed.kind === "object"
+        ? getServiceMethod(name, constructed.object, method, args, timeZone)
+        : undefined;
+    if (found !== undefined && isKey(key(found.args)))
+      return { key: key(found.args), answer: found.answer };
+  }
+  return undefined;
+};
+
+const getLocaleKeyAnswer = (config: readonly Decoded[], method: string) => {
+  const tag = getText(config[0]);
+  if (tag === undefined) return undefined;
+  const bag = getBag(Object.keys(LOCALE_OPTIONS), getList(config[1]));
+  const constructed = getLocaleConstruct(tag, bag);
+  const answer =
+    constructed.kind === "locale"
+      ? getLocaleAnswer(constructed.locale, method)
+      : method === "construct"
+        ? constructed.error
+        : undefined;
+  return { key: `<<"Locale", ${getLocaleConfig(tag, bag)}, "${method}", <<>>>>`, answer };
+};
+
+const getDecodedAnswer = (
+  key: readonly Decoded[],
+  isKey: (text: string) => boolean,
+  timeZone: string,
+): { key: string; answer: string | undefined } | undefined => {
+  const name = key[0];
+  if (name === "currencyDigits") {
+    const code = getText(key[1]);
+    return code === undefined || !/^[A-Z]{3}$/.test(code)
+      ? undefined
+      : {
+          key: `<<"currencyDigits", ${getUnitsOf(code)}>>`,
+          answer: `[found |-> "digits", digits |-> ${new Intl.NumberFormat("en", { style: "currency", currency: code }).resolvedOptions().maximumFractionDigits}]`,
+        };
+  }
+  const config = getList(key[1]);
+  const method = key[2];
+  const args = getList(key[3]);
+  if (key.length !== 4 || typeof name !== "string" || typeof method !== "string") return undefined;
+  if (name === "Locale") return getLocaleKeyAnswer(config, method);
+  if (name === "String" && (method === "toLocaleLowerCase" || method === "toLocaleUpperCase")) {
+    const tags = getList(config[0]).map(getText);
+    const text = getText(args[0]);
+    if (text === undefined || tags.length === 0 || tags.some((tag) => tag === undefined))
+      return undefined;
+    return {
+      key: `<<"String", <<<<${tags.map((tag) => getUnitsOf(tag ?? "")).join(", ")}>>>>, "${method}", <<${getUnitsOf(text)}>>>>`,
+      answer: getValue(Reflect.apply(Reflect.get(String.prototype, method), text, [tags])),
+    };
+  }
+  if (name === "Date" && DATE_METHODS.includes(method) && timeZone === "UTC") {
+    const service = SERVICES.find((candidate) => candidate.name === "DateTimeFormat");
+    const tags = getList(config[0]).map(getText);
+    const time = getDecodedNumber(args[0]);
+    if (service === undefined || time === undefined || tags.some((tag) => tag === undefined))
+      return undefined;
+    const bag = getBag(Object.keys(service.options), getList(config[1]));
+    const read = getRead(service, bag);
+    return read === undefined
+      ? undefined
+      : {
+          key: `<<"Date", <<<<${tags.map((tag) => getUnitsOf(tag ?? "")).join(", ")}>>, ${read}>>, "${method}", <<${time.key}>>>>`,
+          answer: getAnswer(() =>
+            getValue(
+              Reflect.apply(Reflect.get(Date.prototype, method), new Date(time.value), [tags, bag]),
+            ),
+          ),
+        };
+  }
+  if (name === "Intl" && method === "supportedValuesOf") {
+    const asked = getText(args[0]);
+    return asked === undefined
+      ? undefined
+      : {
+          key: `<<"Intl", <<>>, "supportedValuesOf", <<${getUnitsOf(asked)}>>>>`,
+          answer: getAnswer(() =>
+            getArray(Reflect.apply(Reflect.get(Intl, "supportedValuesOf"), Intl, [asked])),
+          ),
+        };
+  }
+  return getServiceAnswer(name, config, method, args, isKey, timeZone);
+};
+
+const getSpacelessText = (text: string) => text.replaceAll(/\s/g, "");
+
+export const getIntlAnswer = (key: Value, timeZone: string) => {
+  const decoded = decode(key);
+  const text = getSpacelessText(formatValue(key));
+  const isKey = (made: string) => getSpacelessText(made) === text;
+  const found = Array.isArray(decoded) ? getDecodedAnswer(decoded, isKey, timeZone) : undefined;
+  return found !== undefined && isKey(found.key) ? found.answer : undefined;
+};
+
+export const getHostIntl = (
+  sourceFiles: readonly ts.SourceFile[],
+  words: ReadonlySet<string>,
+  learned: readonly Value[],
+  timeZone: string,
+) => {
   const entries = new Map<string, string>();
   const services = SERVICES.filter((service) =>
     [service.name, ...service.callers].some((word) => words.has(word)),
@@ -1264,7 +1682,6 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
     "toLocaleDateString",
     "toLocaleTimeString",
   ].some((word) => words.has(word));
-  // HostLocale reads the literals too, where the program names Intl or a method that reads it.
   const isLocaleRead = ["Intl", "toLocaleString", "localeCompare"].some((word) => words.has(word));
   const literals = getLiterals(
     services.length === 0 && !isNamed && !isLocaleRead ? [] : sourceFiles,
@@ -1285,10 +1702,7 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
       }
     }
     const configs = new Map<string, object>();
-    const Constructor = Reflect.get(Intl, service.name) as {
-      new (locales: unknown, options: unknown): { resolvedOptions: () => Record<string, unknown> };
-      supportedLocalesOf: (locales: unknown, options: unknown) => string[];
-    };
+    const Constructor: LocaleConstructor = Reflect.get(Intl, service.name);
     const bags = getBags(service, literals);
     const isResolving = RESOLVING.has(service.name);
     const reads = bags.map((bag) => (isResolving ? undefined : getRead(service, bag)));
@@ -1321,7 +1735,6 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
           try {
             return new Constructor(locales, bag);
           } catch (error) {
-            // A DurationFormat whose options JS.tla accepts constructs as HostIntl answers.
             if (service.name === "DurationFormat") {
               entries.set(
                 `<<"${service.name}", <<<<${units}>>, ${service.getConfig(bag, {})}>>, "construct", <<>>>>`,
@@ -1333,33 +1746,31 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
         })();
         if (object === undefined) continue;
         const resolved = { ...object.resolvedOptions() };
-        const pairs = Object.entries(resolved).map(([key, value]) => [key, getJsTlaValue(value)]);
+        const pairs = Object.entries(resolved).map((entry) => [entry[0], getJsTlaValue(entry[1])]);
         if (pairs.some((pair) => pair[1] === undefined)) continue;
         const read = isResolving ? service.getConfig(bag, resolved) : reads[position];
         if (read === undefined) continue;
         const config = `<<<<${units}>>, ${read}>>`;
         if (configs.has(config)) continue;
         configs.set(config, object);
+        if (service.name === "DurationFormat") {
+          entries.set(
+            `<<"${service.name}", ${config}, "construct", <<>>>>`,
+            `[found |-> "value", value |-> True]`,
+          );
+        }
         entries.set(
           `<<"${service.name}", ${config}, "resolvedOptions", <<>>>>`,
-          `[found |-> "options", pairs |-> <<${pairs.map(([key, value]) => `<<${getUnitsOf(String(key))}, ${value}>>`).join(", ")}>>]`,
+          `[found |-> "options", pairs |-> <<${pairs.map((entry) => `<<${getUnitsOf(String(entry[0]))}, ${entry[1]}>>`).join(", ")}>>]`,
         );
       }
     }
-    // The answers of each object, in the order of its literals, while the table holds them, which
-    // a full table holds none of. A DateTimeFormat answers none where the host's time zone isn't
-    // JS.tla's local one, UTC, as a format without one reads it.
     const isAnswering =
       service.name !== "DateTimeFormat" ||
       new Intl.DateTimeFormat().resolvedOptions().timeZone === "UTC";
     for (const [config, object] of isAnswering ? configs : []) {
       if (entries.size >= MOST_ENTRIES) break;
-      const answers = service.getMethods(
-        object as never,
-        literals,
-        words,
-        MOST_ENTRIES - entries.size,
-      );
+      const answers = service.getMethods(object, literals, words, MOST_ENTRIES - entries.size);
       if (answers === undefined || entries.size + answers.size > MOST_ENTRIES) continue;
       for (const [key, answer] of answers) {
         if (answer !== undefined) entries.set(`<<"${service.name}", ${config}, ${key}>>`, answer);
@@ -1371,15 +1782,11 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
   }
   for (const method of ["toLocaleLowerCase", "toLocaleUpperCase"]) {
     if (!words.has(method)) continue;
-    const named = getLocaleCandidates(
-      { name: method, callers: [] } as unknown as Service,
-      literals,
-    );
+    const named = getLocaleCandidates({ name: method, callers: [] }, literals);
     for (const locales of named) {
       const requested = getCanonical(locales);
       if (requested === undefined || requested.length === 0) continue;
       for (const text of [...literals.strings].filter((string) => string.length <= 200)) {
-        // The table holds no more answers, so none goes computed.
         if (entries.size > MOST_ENTRIES) break;
         const answer = getValue(
           Reflect.apply(Reflect.get(String.prototype, method), text, [locales]),
@@ -1403,7 +1810,7 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
       "timeZone",
       "unit",
     ]) {
-      const answer = getArray(Reflect.apply(Intl.supportedValuesOf, Intl, [key]) as unknown[]);
+      const answer = getArray(Reflect.apply(Reflect.get(Intl, "supportedValuesOf"), Intl, [key]));
       if (answer !== undefined) {
         entries.set(`<<"Intl", <<>>, "supportedValuesOf", <<${getUnitsOf(key)}>>>>`, answer);
       }
@@ -1412,12 +1819,15 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
   if (words.has("toLocaleString") && literals.temporals.size > 0) {
     for (const [key, answer] of getTemporalEntries(literals)) entries.set(key, answer);
   }
-  // The parts that the entries repeat, an answer or a long tuple of a key, each a definition of its
-  // own that the entries name, which a check evaluates to the same value, so that the code holds
-  // each part once.
+  const learnedEntries = new Map(
+    learned.map((key) => [
+      formatValue(key),
+      getIntlAnswer(key, timeZone) ?? `[found |-> "unknown"]`,
+    ]),
+  );
   const counts = new Map<string, number>();
   const count = (part: string) => counts.set(part, (counts.get(part) ?? 0) + 1);
-  for (const [key, answer] of entries) {
+  for (const [key, answer] of [...entries, ...learnedEntries]) {
     for (const tuple of key.match(REPEATED_TUPLE) ?? []) count(tuple);
     if (answer.length >= SHARED_LENGTH) count(answer);
   }
@@ -1426,34 +1836,40 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
       .filter((entry) => entry[1] > 1)
       .map((entry, index) => [entry[0], `IntlShared${index + 1}`] as const),
   );
-  const shared = [...entries].map(
-    ([key, answer]) =>
-      [
-        key.replace(REPEATED_TUPLE, (tuple) => parts.get(tuple) ?? tuple),
-        parts.get(answer) ?? answer,
-      ] as const,
-  );
-  // Tables of a few entries each, as a check evaluates an expression of fewer parts.
-  const tables = Array.from({ length: Math.ceil(shared.length / TABLE_SIZE) }, (_, index) => ({
-    name: `IntlTable${index + 1}`,
-    entries: shared.slice(index * TABLE_SIZE, (index + 1) * TABLE_SIZE),
-  }));
-  // The strings of the host's answers, which a program may pass back as locales.
+  const getShared = (made: ReadonlyMap<string, string>) =>
+    [...made].map(
+      (entry) =>
+        [
+          entry[0].replace(REPEATED_TUPLE, (tuple) => parts.get(tuple) ?? tuple),
+          parts.get(entry[1]) ?? entry[1],
+        ] as const,
+    );
+  const getTables = (made: ReadonlyMap<string, string>, name: string) => {
+    const shared = getShared(made);
+    return Array.from({ length: Math.ceil(shared.length / TABLE_SIZE) }, (_value, index) => ({
+      name: `${name}${index + 1}`,
+      entries: shared.slice(index * TABLE_SIZE, (index + 1) * TABLE_SIZE),
+    }));
+  };
+  const tables = getTables(entries, "IntlTable");
+  const learnedTables = getTables(learnedEntries, "IntlLearned");
   const strings = new Set(
     [...entries.values()].flatMap((answer) =>
-      [...answer.matchAll(/Str\(<<([\d, ]*)>>\)/g)].map((match) =>
-        String.fromCharCode(...(match[1].match(/\d+/g) ?? []).map(Number)),
-      ),
+      [...answer.matchAll(/Str\(<<([\d, ]*)>>\)/g)].map((match) => parsePrintedUnits(match[1])),
     ),
   );
   const tableKey = defaultLocales.size === 0 ? "key" : "read";
   const definitions = [
-    ...[...parts].map(([part, name]) => ({ name, arity: 0, text: `${name} == ${part}` })),
-    ...tables.map((table) => ({
+    ...[...parts].map((entry) => ({
+      name: entry[1],
+      arity: 0,
+      text: `${entry[1]} == ${entry[0]}`,
+    })),
+    ...[...tables, ...learnedTables].map((table) => ({
       name: table.name,
       arity: 0,
       text: `${table.name} ==\n  ${joinInHalves(
-        table.entries.map(([key, value]) => `(${key} :> ${value})`),
+        table.entries.map((entry) => `(${entry[0]} :> ${entry[1]})`),
         (left, right) => `(${left}\n  @@ ${right})`,
       )}`,
     })),
@@ -1463,17 +1879,17 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
           {
             name: "IntlDefaultLocales",
             arity: 0,
-            text: `IntlDefaultLocales ==\n  [${[...defaultLocales].map(([name, lists]) => `${name} |-> {${[...lists].join(", ")}}`).join(",\n   ")}]`,
+            text: `IntlDefaultLocales ==\n  [${[...defaultLocales].map((entry) => `${entry[0]} |-> {${[...entry[1]].join(", ")}}`).join(",\n   ")}]`,
           },
         ]),
     {
       name: "HostIntl",
       arity: 1,
       text:
-        tables.length === 0
+        tables.length + learnedTables.length === 0
           ? `HostIntl(key) == [found |-> "unknown"]`
-          : `HostIntl(key) ==\n  ${defaultLocales.size === 0 ? "" : "LET read == IF Len(key) = 4 /\\ key[1] \\in DOMAIN IntlDefaultLocales /\\ key[2][1] \\in IntlDefaultLocales[key[1]]\n              THEN [key EXCEPT ![2][1] = <<>>]\n              ELSE key\n  IN "}CASE ${[...tables.map((table) => `${tableKey} \\in DOMAIN ${table.name} -> ${table.name}[${tableKey}]`), `OTHER -> [found |-> "unknown"]`].join("\n    [] ")}`,
+          : `HostIntl(key) ==\n  ${defaultLocales.size === 0 ? "" : "LET read == IF Len(key) = 4 /\\ key[1] \\in DOMAIN IntlDefaultLocales /\\ key[2][1] \\in IntlDefaultLocales[key[1]]\n              THEN [key EXCEPT ![2][1] = <<>>]\n              ELSE key\n  IN "}CASE ${[...tables.map((table) => `${tableKey} \\in DOMAIN ${table.name} -> ${table.name}[${tableKey}]`), ...learnedTables.map((table) => `key \\in DOMAIN ${table.name} -> ${table.name}[key]`), `OTHER -> [found |-> "unknown"]`].join("\n    [] ")}`,
     },
   ];
-  return { definitions, strings, literals: literals.strings };
+  return { definitions, strings, literals: new Set([...literals.strings, ...literals.tags]) };
 };

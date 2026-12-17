@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01192 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(LET b1911 == ((-CASE FALSE -> 0 [] OTHER -> 2) + (IF TRUE THEN 3 ELSE 3 - (-1 + 7))) IN ((Cardinality(2..1) * (-1 + 7)) % (CHOOSE b1912 \in UNION {1..3, <<>>} : (7 \in {}))))
+Test == PrintT(LET b1911 == ((-CASE FALSE -> 0 [] OTHER -> 2) + (IF TRUE THEN 3 ELSE 3 - (-1 + 7))) IN ((Cardinality(2..1) * (-1 + 7)) % (CHOOSE b1912 \in (UNION {1..3, <<>>}) : (7 \in {}))))
 ====
 
 (*--- recorded

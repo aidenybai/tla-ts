@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09049 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(SubSeq(<<2147483647, <<>>>>, IF TRUE THEN 0 ELSE -1, ((1 :> 2))[2]) \cap {b14054 \in {{2, 1, 3} : b14055 \in Nat} : (~FALSE)}), {b14056 \in {(CHOOSE b14057 \in {} : TRUE), CASE FALSE -> 0 [] OTHER -> 7} : ({{} : b14058 \in {1}} = {b14059 \in 2..1 : FALSE})}})
+Test == PrintT((UNION {(SubSeq(<<2147483647, <<>>>>, IF TRUE THEN 0 ELSE -1, ((1 :> 2))[2]) \cap {b14054 \in {{2, 1, 3} : b14055 \in Nat} : (~FALSE)}), {b14056 \in {(CHOOSE b14057 \in {} : TRUE), CASE FALSE -> 0 [] OTHER -> 7} : ({{} : b14058 \in {1}} = {b14059 \in 2..1 : FALSE})}}))
 ====
 
 (*--- recorded

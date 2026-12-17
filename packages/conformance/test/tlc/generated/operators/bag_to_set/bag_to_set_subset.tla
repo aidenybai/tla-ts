@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE bag_to_set_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(BagToSet(SUBSET {1, 2}))
+Test == PrintT(BagToSet((SUBSET {1, 2})))
 ====
 
 (*--- recorded

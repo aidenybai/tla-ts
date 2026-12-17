@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07177 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CASE ((TRUE \cup 2..1) \subseteq (3 .. -1)) -> Head(SubSeq(<<>>, -1, 1)) [] OTHER -> ((0 \div 0) * (SUBSET {1} \ {})) \div ([[[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 0] EXCEPT !.a = (1 + 2)]).a))
+Test == PrintT((CASE ((TRUE \cup 2..1) \subseteq (3 .. -1)) -> Head(SubSeq(<<>>, -1, 1)) [] OTHER -> ((0 \div 0) * ((SUBSET {1}) \ {})) \div ([[[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 0] EXCEPT !.a = (1 + 2)]).a))
 ====
 
 (*--- recorded

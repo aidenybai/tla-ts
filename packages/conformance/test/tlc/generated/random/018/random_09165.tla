@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09165 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [b14233 \in {SelectSeq(<<>>, LAMBDA e : e > 0), (0 - 3)} |-> (Len(<<3, 1, 2>>) % Head(<<1, 2>>))])
+Test == PrintT((DOMAIN [b14233 \in {SelectSeq(<<>>, LAMBDA e : e > 0), (0 - 3)} |-> (Len(<<3, 1, 2>>) % Head(<<1, 2>>))]))
 ====
 
 (*--- recorded

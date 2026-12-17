@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_set_filter__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \in ({x \in 1..3 : x > 1}))
+Test == PrintT(((SUBSET {1, 2})) \in ({x \in 1..3 : x > 1}))
 ====
 
 (*--- recorded

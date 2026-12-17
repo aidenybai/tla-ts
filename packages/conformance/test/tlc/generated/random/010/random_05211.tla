@@ -18,7 +18,7 @@ correct:
 ---*)
 ---- MODULE random_05211 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((UNION {2..1, SUBSET {1}} \ ([a |-> 1]).a) = {(CHOOSE r \in [a : {0} \cup {1}] : TRUE) : b8085 \in (7 .. 2147483647)}) <=> (((-1 \div 7) + LET b8086 == 1 IN FALSE) = ([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2147483647]).a)))
+Test == PrintT(((((UNION {2..1, (SUBSET {1})}) \ ([a |-> 1]).a) = {(CHOOSE r \in [a : {0} \cup {1}] : TRUE) : b8085 \in (7 .. 2147483647)}) <=> (((-1 \div 7) + LET b8086 == 1 IN FALSE) = ([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2147483647]).a)))
 ====
 
 (*--- recorded

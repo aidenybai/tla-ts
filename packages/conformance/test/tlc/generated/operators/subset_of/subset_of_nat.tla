@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subset_of_nat ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SUBSET Nat)
+Test == PrintT(SUBSET (Nat))
 ====
 
 (*--- recorded

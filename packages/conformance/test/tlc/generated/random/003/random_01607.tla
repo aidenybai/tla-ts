@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01607 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality(({((1 :> 2))[b2564] : b2564 \in ({1} \cup SUBSET {1})} \cap {b2565 \in UNION {SUBSET {1}, {2, 1, 3}} : (7 = 0)})))
+Test == PrintT(Cardinality(({((1 :> 2))[b2564] : b2564 \in ({1} \cup (SUBSET {1}))} \cap {b2565 \in (UNION {(SUBSET {1}), {2, 1, 3}}) : (7 = 0)})))
 ====
 
 (*--- recorded

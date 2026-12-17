@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00566 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b958 \in ({b959 \in ({1, 2} \cup {1, 2}) : (b959 = b959)} \cup DOMAIN (<<5, 6>> @@ [x \in 1..2 |-> x])) : (((<<1>> = [x \in Nat |-> x + 1]) <=> (FALSE <=> TRUE)) <=> (\A b960 \in ({} \cap Nat) : (TRUE \/ TRUE)))))
+Test == PrintT((\E b958 \in ({b959 \in ({1, 2} \cup {1, 2}) : (b959 = b959)} \cup (DOMAIN (<<5, 6>> @@ [x \in 1..2 |-> x]))) : (((<<1>> = [x \in Nat |-> x + 1]) <=> (FALSE <=> TRUE)) <=> (\A b960 \in ({} \cap Nat) : (TRUE \/ TRUE)))))
 ====
 
 (*--- recorded

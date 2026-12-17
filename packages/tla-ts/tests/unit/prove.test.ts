@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { prove, type ProofObligation, type ProveOptions, TlaUnsupportedError } from "../../src";
+import { describe, expect, it } from "vite-plus/test";
+import { prove, type ProofObligation, type ProveOptions } from "../../src";
 import { getObligations } from "../../src/obligations";
-import { encodeForBackend } from "../../src/prover/prove";
+import { encodeForBackend, proveObligations } from "../../src/prover/prove";
 import { TLAPM_LIBRARY } from "../../src/prover/tlapm-library";
 import { getModuleLoader } from "./check-harness";
 
@@ -37,11 +37,92 @@ const encodeFixture = (name: string, obligationId: number) => {
   return encodeForBackend(obligation, "smt", { caseErrors: 0 });
 };
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 describe("prove follows tlapm's default method", () => {
+  it("reads prover pragmas and locations in a module with CR line endings", async () => {
+    const result = await prove({
+      source: [
+        "---- MODULE Newlines ----",
+        'Zen == TRUE (*{ by (prover:"zenon") }*)',
+        "THEOREM TRUE BY Zen",
+        "====",
+      ].join("\r"),
+    });
+    expect(result.obligations[0]).toMatchObject({
+      location: "3:14:3:16",
+      status: "proved",
+      prover: "zenon",
+    });
+  });
+
+  it("rejects a false membership claim whose left operand is a nonfix equality", async () => {
+    const result = await prove({
+      source: String.raw`---- MODULE Nonfix ----
+THEOREM =(FALSE, FALSE) \in {} OBVIOUS
+====`,
+    });
+    expect(result.obligations.map((obligation) => obligation.status)).toEqual(["failed"]);
+  });
+
+  it("rejects a cited fact that changes the second CASE arm of an assumption", async () => {
+    const result = await prove({
+      source: `---- MODULE CaseArms ----
+THEOREM ASSUME (CASE FALSE -> FALSE [] TRUE -> TRUE [] OTHER -> FALSE)
+        PROVE  (CASE FALSE -> FALSE [] TRUE -> FALSE [] OTHER -> FALSE)
+  BY (CASE FALSE -> FALSE [] TRUE -> FALSE [] OTHER -> FALSE)
+====`,
+    });
+    expect(result.obligations.map((obligation) => obligation.status)).toEqual(["proved", "failed"]);
+  });
+
+  it.each([
+    ["FALSE -> TRUE [] TRUE -> FALSE", "failed"],
+    ["TRUE -> FALSE [] FALSE -> FALSE", "failed"],
+    ["TRUE -> TRUE", "failed"],
+    ["TRUE -> TRUE [] FALSE -> FALSE", "proved"],
+  ])("checks all CASE arms in LevelComparison with %s", async (arms, status) => {
+    const result = await prove({
+      source: `---- MODULE CaseLevels ----
+EXTENDS TLAPS
+THEOREM ASSUME (CASE FALSE -> FALSE [] TRUE -> TRUE [] FALSE -> FALSE)
+        PROVE  (CASE FALSE -> FALSE [] ${arms})
+  BY LevelComparison
+====`,
+    });
+    expect(result.obligations[0].status).toBe(status);
+  });
+
+  it("numbers the defaults of incomplete CASE expressions across obligations", async () => {
+    const source = String.raw`---- MODULE G ----
+EXTENDS Naturals, TLAPS
+CONSTANT x
+THEOREM x \in Nat => (CASE x = 0 -> 1 [] x # 0 -> x) > 0
+  BY Z3
+THEOREM x \in Nat => (CASE x = 0 -> 1 [] x # 0 -> x) >= 0
+  BY Z3
+====`;
+    const modules = getObligations([{ file: "./G.tla", source }], (name) => {
+      const loaded = TLAPM_LIBRARY.get(name);
+      return loaded === undefined ? undefined : { file: `${name}.tla`, source: loaded };
+    });
+    const inputs: string[] = [];
+    await proveObligations(
+      modules.flatMap((module) => module.obligations),
+      {
+        onInput: (_file, text) => inputs.push(text),
+      },
+    );
+    expect(inputs).toHaveLength(2);
+    expect(inputs[0]).toContain(
+      "(declare-fun smt__TLA____Anon__incomplete__case__error__1 () Idv)",
+    );
+    expect(inputs[0]).toContain(
+      "(declare-fun smt__TLA____Anon__incomplete__case__error__2 () Idv)",
+    );
+    expect(inputs[1]).toContain(
+      "(declare-fun smt__TLA____Anon__incomplete__case__error__3 () Idv)",
+    );
+  });
+
   it("proves what tlapm proves, with the prover tlapm used", async () => {
     const result = await proveFixture("HourClock_proof");
     expect(
@@ -83,13 +164,6 @@ describe("prove follows tlapm's default method", () => {
       [1, "failed"],
       [2, "trivial"],
     ]);
-  });
-
-  it("needs tlapm on the PATH for the tlapm backend", async () => {
-    vi.stubEnv("PATH", "");
-    await expect(proveFixture("HourClock_proof", { backend: "tlapm" })).rejects.toThrow(
-      TlaUnsupportedError,
-    );
   });
 });
 

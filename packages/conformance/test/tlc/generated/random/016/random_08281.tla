@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08281 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((IF FALSE THEN 7 ELSE 0 :> (2147483647 - 2)) @@ {b12823 \in UNION {{2, 1, 3}, TRUE} : (FALSE <=> FALSE)}) \subseteq ((CASE FALSE -> 2 [] OTHER -> 2147483647 .. CASE TRUE -> 2 [] OTHER -> 1) \subseteq (({2, 1, 3} \cap {1}) \cap (2..1 \ 1..3)))))
+Test == PrintT((((IF FALSE THEN 7 ELSE 0 :> (2147483647 - 2)) @@ {b12823 \in (UNION {{2, 1, 3}, TRUE}) : (FALSE <=> FALSE)}) \subseteq ((CASE FALSE -> 2 [] OTHER -> 2147483647 .. CASE TRUE -> 2 [] OTHER -> 1) \subseteq (({2, 1, 3} \cap {1}) \cap (2..1 \ 1..3)))))
 ====
 
 (*--- recorded

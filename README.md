@@ -6,8 +6,8 @@
   TLA-ts
 </h1>
 
-[![version](https://img.shields.io/npm/v/tla-ts?style=flat&colorA=000000&colorB=000000)](https://npmjs.com/package/tla-ts)
-[![downloads](https://img.shields.io/npm/dt/tla-ts.svg?style=flat&colorA=000000&colorB=000000)](https://npmjs.com/package/tla-ts)
+[![version](https://img.shields.io/npm/v/tla?style=flat&colorA=000000&colorB=000000)](https://npmjs.com/package/tla)
+[![downloads](https://img.shields.io/npm/dt/tla-ts.svg?style=flat&colorA=000000&colorB=000000)](https://npmjs.com/package/tla)
 
 Formally verify TypeScript code with [TLA+](https://github.com/tlaplus/tlaplus).
 
@@ -17,7 +17,7 @@ Under the hood, TLA-ts is a transpiler that turns TypeScript/JavaScript into TLA
 
 ## How it works
 
-1. Run `npx tla-ts [file].ts`.
+1. Run `npx tla [file].ts`.
 2. TLA-ts transpiles TypeScript into TLA+.
 3. TLA-ts model checks TypeScript code and finds violations.
 
@@ -61,10 +61,10 @@ Read https://tla-ts.com/llms.txt, then use TLA-ts to formally verify the TypeScr
 Or install it yourself:
 
 ```shell
-npm install tla-ts
+npm install tla
 ```
 
-You can also skip the install and run `npx tla-ts [file].ts`.
+You can also skip the install and run `npx tla [file].ts`.
 
 ## CLI
 
@@ -72,95 +72,31 @@ Pass a TypeScript file, a TLA+ spec, or a TLA+ module with proofs:
 
 ```shell
 # transpile TypeScript to TLA+ and check it
-npx tla-ts counter.ts
+npx tla counter.ts
 
 # check a TLA+ spec
-npx tla-ts Counter.tla
+npx tla Counter.tla
 
 # prove a TLA+ module with TLAPM
-npx tla-ts tlapm Module.tla
+npx tla tlapm Module.tla
 ```
 
 For a TLA+ spec, TLA-ts reads `Counter.cfg` from the same folder and takes TLC's options.
 
-## API
+Name a TypeScript model that's separate from your code `[name].tla.ts`, such as `counter.tla.ts`.
 
-### `compile`
+## Docs
 
-```ts
-const spec = await compile({ source, fileName: "counter.ts" });
-const result = await check(spec);
-```
+The [docs](https://tla-ts.com/docs) cover everything TLA-ts does:
 
-| Option      | Description                                                                   |
-| ----------- | ----------------------------------------------------------------------------- |
-| `source`    | The text of the TypeScript file                                               |
-| `fileName`  | The path of the file. Imports resolve from it                                 |
-| `libraries` | TypeScript's built-in `lib.*.d.ts` files by name. Pass them only in a browser |
-
-`compile` runs in Node only. In a browser it throws a `TlaTypeScriptError`.
-
-### `check`
-
-```ts
-const result = await check({ source, config });
-result.status; // "success", "deadlock", "invariant-violation", ...
-result.violation?.trace;
-```
-
-| Option       | Description                                 |
-| ------------ | ------------------------------------------- |
-| `source`     | The TLA+ module                             |
-| `config`     | A TLC configuration                         |
-| `loadModule` | Returns the source of an imported module    |
-| `workers`    | The number of worker threads. Defaults to 1 |
-
-### `prove`
-
-```ts
-const result = await prove({ source });
-result.obligations[0].status; // "proved", "trivial", "failed", or "unsupported"
-```
-
-| Option         | Description                                      |
-| -------------- | ------------------------------------------------ |
-| `source`       | The TLA+ module                                  |
-| `loadModule`   | Returns the source of an imported module         |
-| `onObligation` | Receives each obligation as soon as it's decided |
-| `workers`      | The number of worker threads. Defaults to 1      |
-
-### `parseModule`
-
-```ts
-const module = parseModule(source);
-module.name; // "Spec"
-module.definitions;
-```
-
-### `parseConfig`
-
-```ts
-const config = parseConfig(configSource);
-config.invariants.push("TypeOK");
-await check({ source, config });
-```
-
-### `formatValue`
-
-```ts
-const step = result.violation.trace[0];
-formatValue(step.state.queue); // "<<1, 2>>"
-```
-
-### Errors
-
-| Error                 | Thrown when                                     |
-| --------------------- | ----------------------------------------------- |
-| `TlaError`            | Any of the errors below                         |
-| `TlaSyntaxError`      | The module doesn't parse                        |
-| `TlaConfigError`      | The configuration is invalid                    |
-| `TlaEvaluationError`  | Evaluating the spec fails                       |
-| `TlaUnsupportedError` | The spec or call uses something TLA-ts can't do |
+- [Check your first file](https://tla-ts.com/docs/quickstart) walks through one run and its failure
+- [State and actions](https://tla-ts.com/docs/state-and-actions) covers `let` and `export`
+- [Invariants and checks](https://tla-ts.com/docs/invariants) covers the checks you export
+- [Types and bounds](https://tla-ts.com/docs/types-and-bounds) lists the values each type takes
+- [Temporal properties](https://tla-ts.com/docs/temporal-properties) covers tags such as `@always` and `@fair`
+- [CLI reference](https://tla-ts.com/docs/cli) lists every option and exit status
+- [API reference](https://tla-ts.com/docs/api) covers `compile`, `check` and `prove`
+- [Errors](https://tla-ts.com/docs/errors) lists the classes TLA-ts throws
 
 ## Benchmarks
 
@@ -197,8 +133,8 @@ pnpm dev
 Run the conformance suite against TLC's recorded results:
 
 ```shell
-pnpm --filter tla-ts conformance:fetch
-pnpm --filter tla-ts conformance
+pnpm --filter tla conformance:fetch
+pnpm --filter tla conformance
 ```
 
 Run the TLC and tlapm conformance suites in `packages/conformance` against the built CLI:
@@ -210,13 +146,31 @@ pnpm --filter @tla-ts/conformance fetch-tlapm
 pnpm --filter @tla-ts/conformance conformance
 ```
 
+Run every tracked JavaScript and TypeScript source/test file from the 100 selected npm packages at pinned upstream revisions:
+
+```shell
+pnpm --filter @tla-ts/conformance fetch-npm
+pnpm --filter @tla-ts/conformance conformance:npm
+```
+
+Both commands accept `--package <name>`. Install each upstream project's dependencies before checking it. Results in `packages/conformance/.results/npm` include failure notes and incomplete export coverage. Known gaps are in `packages/conformance/npm-notes.json`. Checks use finite input domains and report thrown exceptions.
+
+Check tla-ts's own source with tla-ts. Name files to check only those:
+
+```shell
+pnpm --filter tla self-check
+pnpm --filter tla self-check src/tlc/summary.ts
+```
+
 Rerun the benchmarks with `TLA2TOOLS_JAR` set to the path of `tla2tools.jar`:
 
 ```shell
-pnpm --filter tla-ts bench
-pnpm --filter tla-ts bench:corpus
+pnpm --filter tla bench
+pnpm --filter tla bench:corpus
 ```
 
 ## License
 
 MIT
+
+Thanks to [Tierney Cyren](https://bnb.im/) for donating the `tla` package name.

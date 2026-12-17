@@ -1,13 +1,12 @@
-import { CaretRight, X } from "@phosphor-icons/react";
+import { IconChevronSm, IconX } from "@pierre/icons";
 import { memo, useMemo, type ReactNode } from "react";
 import { cn } from "cn";
+import { MOST_START } from "@/hooks/use-start-scrub";
 import type { Mark, Token } from "@/lib/site-data";
 import type { LineNote } from "@/lib/run-worker";
 
 const NO_STYLE = {};
 const WORDS = /\s+|[A-Za-z_]\w*|\d+|[^\sA-Za-z_\d]+/g;
-// Each word is its own box, and a line may break between two boxes. Words with no space between
-// them stay together up to this length, so that a wrapped line breaks at its spaces.
 const MAX_JOINED_LENGTH = 32;
 
 interface Word {
@@ -29,10 +28,17 @@ const getWords = (tokens: Token[]) =>
 
 interface LineNumberProps {
   number: number;
+  isOnTint?: boolean;
 }
 
 export const LineNumber = memo((props: LineNumberProps) => (
-  <span aria-hidden className="block min-w-[3ch] shrink-0 text-right text-faint select-none">
+  <span
+    aria-hidden
+    className={cn(
+      "block min-w-[3ch] shrink-0 text-right select-none",
+      props.isOnTint ? "text-foreground" : "text-faint",
+    )}
+  >
     {props.number}
   </span>
 ));
@@ -43,6 +49,7 @@ interface CodeWordsProps {
   hoveredName?: string;
   isHighlighted?: boolean;
   isJoined?: boolean;
+  isScrubbable?: boolean;
   colors?: Record<string, string>;
 }
 
@@ -54,8 +61,6 @@ const CodeWords = memo((props: CodeWordsProps) => {
     const isHovered = marks.some((mark) => mark.name === props.hoveredName);
     const name = isHovered ? props.hoveredName : props.isHighlighted && marks.at(0)?.name;
     const color = !/^\s/.test(word.text) && name && props.colors?.[name];
-    // A hovered name sets its own strength. Other names take theirs from a rule that their
-    // pane switches, so hovering a name re-renders only the lines that hold it.
     const strength = marks.at(0)?.name === props.hoveredName ? 28 : 12;
     const tint: Record<string, string> = isHovered
       ? { "--tint-fill": `color-mix(in srgb, ${color} ${strength}%, transparent)` }
@@ -64,15 +69,22 @@ const CodeWords = memo((props: CodeWordsProps) => {
   });
   const spans = words.map((word, index) => {
     if (/^\s/.test(word.text)) return word.text;
-    // A tint spills 2px past the word, except toward a tinted neighbor, where two would overlap.
     const edges = [
       words[index + 1]?.tint === undefined && "2px 0 0 var(--tint-fill)",
       words[index - 1]?.tint === undefined && "-2px 0 0 var(--tint-fill)",
     ].filter(Boolean);
+    const isScrub = props.isScrubbable && /^\d+$/.test(word.text);
     return (
       <span
-        key={`${word.column}:${word.text}`}
+        key={isScrub ? word.column : `${word.column}:${word.text}`}
         data-token
+        data-scrub={isScrub ? word.column : undefined}
+        role={isScrub ? "spinbutton" : undefined}
+        tabIndex={isScrub ? 0 : undefined}
+        aria-label={isScrub ? word.region : undefined}
+        aria-valuenow={isScrub ? Number(word.text) : undefined}
+        aria-valuemin={isScrub ? 0 : undefined}
+        aria-valuemax={isScrub ? MOST_START : undefined}
         data-region={word.region}
         data-tint={word.tint && ""}
         style={{
@@ -80,7 +92,12 @@ const CodeWords = memo((props: CodeWordsProps) => {
           ...word.tint,
           boxShadow: word.tint && edges.length > 0 ? edges.join(", ") : undefined,
         }}
-        className="inline-block rounded-xs leading-[1.35] text-(--token-light) dark:text-(--token-dark)"
+        className={cn(
+          "inline-block rounded-xs leading-[1.35] text-(--token-light) dark:text-(--token-dark)",
+          props.isJoined && "max-w-full wrap-anywhere",
+          isScrub &&
+            "cursor-ew-resize touch-none underline decoration-faint decoration-dotted underline-offset-[3px] outline-none select-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-faint focus-visible:outline-solid",
+        )}
       >
         {word.text}
       </span>
@@ -97,7 +114,7 @@ const CodeWords = memo((props: CodeWordsProps) => {
     .map((run) => {
       const length = run.reduce((sum, index) => sum + words[index].text.length, 0);
       return run.length > 1 && length <= MAX_JOINED_LENGTH ? (
-        <span key={words[run[0]].column} className="whitespace-nowrap">
+        <span key={words[run[0]].column} className="inline-block max-w-full">
           {run.map((index) => spans[index])}
         </span>
       ) : (
@@ -109,7 +126,6 @@ const CodeWords = memo((props: CodeWordsProps) => {
 interface CodeLineProps {
   tokens: Token[];
   number?: number;
-  // A line that hides its number still carries it, for the code around it to find the line by.
   isNumberHidden?: boolean;
   note?: LineNote;
   aside?: ReactNode;
@@ -119,55 +135,94 @@ interface CodeLineProps {
   marks?: Mark[];
   hoveredName?: string;
   isHighlighted?: boolean;
+  isScrubbable?: boolean;
   colors?: Record<string, string>;
   className?: string;
 }
 
-// Memoized so hovering a state or a name re-renders only the lines whose look changes.
-export const CodeLine = memo((props: CodeLineProps) => (
-  <span
-    data-line={props.number}
-    className={cn(
-      "flex min-h-[1.7em] gap-x-4 max-sm:flex-wrap",
-      props.isActive && "bg-muted shadow-[inset_2px_0_0_var(--foreground)]",
-      props.note?.tone === "danger" &&
-        "bg-destructive/10 shadow-[inset_2px_0_0_var(--destructive)]",
-      props.className,
-    )}
-  >
-    {props.number !== undefined && !props.isNumberHidden && <LineNumber number={props.number} />}
+const isSameLine = (previous: CodeLineProps, next: CodeLineProps) =>
+  previous.number === next.number &&
+  previous.isNumberHidden === next.isNumberHidden &&
+  previous.note === next.note &&
+  previous.aside === next.aside &&
+  previous.isActive === next.isActive &&
+  previous.isDimmed === next.isDimmed &&
+  previous.isWrapped === next.isWrapped &&
+  previous.hoveredName === next.hoveredName &&
+  previous.isHighlighted === next.isHighlighted &&
+  previous.isScrubbable === next.isScrubbable &&
+  previous.colors === next.colors &&
+  previous.className === next.className &&
+  previous.tokens.length === next.tokens.length &&
+  previous.tokens.every((token, index) => {
+    const other = next.tokens[index];
+    const names = Object.keys(token.style);
+    return (
+      token.content === other.content &&
+      names.length === Object.keys(other.style).length &&
+      names.every((name) => token.style[name] === other.style[name])
+    );
+  }) &&
+  previous.marks?.length === next.marks?.length &&
+  (previous.marks ?? []).every((mark, index) => {
+    const other = next.marks?.[index];
+    return mark.name === other?.name && mark.start === other.start && mark.end === other.end;
+  });
+
+export const CodeLine = memo(
+  (props: CodeLineProps) => (
     <span
+      data-line={props.number}
       className={cn(
-        "min-w-0 flex-1",
-        props.isDimmed && "opacity-40",
-        props.isWrapped === false
-          ? "whitespace-pre"
-          : "pl-[2ch] -indent-[2ch] break-words whitespace-pre-wrap *:indent-0",
+        "flex min-h-[1.7em] gap-x-4 max-sm:flex-wrap",
+        props.isActive && "bg-muted shadow-[inset_2px_0_0_var(--foreground)]",
+        props.note?.tone === "danger" &&
+          "bg-destructive/10 shadow-[inset_2px_0_0_var(--destructive)] forced-colors:outline-1 forced-colors:-outline-offset-1 forced-colors:outline-solid",
+        props.className,
       )}
     >
-      <CodeWords
-        tokens={props.tokens}
-        marks={props.marks}
-        hoveredName={props.hoveredName}
-        isHighlighted={props.isHighlighted}
-        isJoined={props.isWrapped !== false}
-        colors={props.colors}
-      />
-    </span>
-    {props.aside}
-    {props.note && (
+      {props.number !== undefined && !props.isNumberHidden && (
+        <LineNumber
+          number={props.number}
+          isOnTint={props.isActive || props.note?.tone === "danger"}
+        />
+      )}
       <span
         className={cn(
-          "flex max-w-1/2 shrink-0 items-center gap-1 self-start transition-opacity duration-200 ease-out starting:opacity-0",
-          props.note.tone === "danger" ? "text-destructive" : "text-faint",
+          "min-w-0 flex-1",
+          props.note && "max-sm:basis-full",
+          props.isDimmed && "opacity-40",
+          props.isWrapped === false
+            ? "whitespace-pre"
+            : "pl-[2ch] -indent-[2ch] break-words whitespace-pre-wrap *:indent-0",
         )}
       >
-        {props.note.tone === "danger" && <X weight="bold" className="shrink-0" />}
-        <span className="truncate">{props.note.text}</span>
+        <CodeWords
+          tokens={props.tokens}
+          marks={props.marks}
+          hoveredName={props.hoveredName}
+          isHighlighted={props.isHighlighted}
+          isJoined={props.isWrapped !== false}
+          isScrubbable={props.isScrubbable}
+          colors={props.colors}
+        />
       </span>
-    )}
-  </span>
-));
+      {props.aside}
+      {props.note && (
+        <span
+          className={cn(
+            "flex max-w-1/2 shrink-0 items-center gap-1 self-start max-sm:ml-auto max-sm:max-w-full transition-opacity duration-200 ease-out starting:opacity-0",
+            props.note.tone === "danger" ? "text-foreground" : "text-faint",
+          )}
+        >
+          {props.note.tone === "danger" && <IconX className="shrink-0 text-destructive" />}
+          <span className="truncate">{props.note.text}</span>
+        </span>
+      )}
+    </span>
+  ),
+  isSameLine,
+);
 
 interface CodeCommentProps {
   text: string;
@@ -212,18 +267,17 @@ export const CodeFold = (props: CodeFoldProps) => (
       data-token={props.isDisabled ? undefined : ""}
       className={cn("flex shrink-0 justify-end", props.hasGutter && "min-w-[3ch]")}
     >
-      <CaretRight
-        weight="bold"
+      <IconChevronSm
         className={cn(
           "size-3 transition-transform duration-150 ease-out",
-          props.isOpen && "rotate-90",
+          !props.isOpen && "-rotate-90",
           props.isDisabled && "invisible",
         )}
       />
     </span>
     <span data-token>
       {props.isOpen ? "Hide" : "Show"} {props.lineCount.toLocaleString("en-US")}{" "}
-      {props.lineCount === 1 ? "line" : "lines"} of JS.tla
+      {props.lineCount === 1 ? "line" : "lines"} of runtime code
     </span>
   </button>
 );

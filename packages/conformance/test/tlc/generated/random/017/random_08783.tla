@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08783 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((DOMAIN <<5, 6>> \cup (2..1 \cup 1..3)) \ (UNION {2..1, {2, 1, 3}} \cap {7, 2147483647})) \subseteq {b13605 \in {b13606 \in UNION {2147483647, 2..1} : (\E b13607 \in Nat : FALSE)} : (~(\A b13608 \in {} : FALSE))}))
+Test == PrintT(((((DOMAIN <<5, 6>>) \cup (2..1 \cup 1..3)) \ ((UNION {2..1, {2, 1, 3}}) \cap {7, 2147483647})) \subseteq {b13605 \in {b13606 \in (UNION {2147483647, 2..1}) : (\E b13607 \in Nat : FALSE)} : (~(\A b13608 \in {} : FALSE))}))
 ====
 
 (*--- recorded

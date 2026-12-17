@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08677 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> ([b13429 \in Nat |-> -1])[Len(<<>>)], b |-> (~(~FALSE))] EXCEPT !.a = (CHOOSE b13430 \in UNION {(SUBSET {1} \cup 2..1), {b13431 \in 1..3 : TRUE}} : ((-1 \div 1) \in ({1} \cap SUBSET {1})))])
+Test == PrintT([[a |-> ([b13429 \in Nat |-> -1])[Len(<<>>)], b |-> (~(~FALSE))] EXCEPT !.a = (CHOOSE b13430 \in (UNION {((SUBSET {1}) \cup 2..1), {b13431 \in 1..3 : TRUE}}) : ((-1 \div 1) \in ({1} \cap (SUBSET {1}))))])
 ====
 
 (*--- recorded

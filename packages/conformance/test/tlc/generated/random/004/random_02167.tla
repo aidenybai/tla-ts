@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02167 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Tail(<<(0 - 2), (-1 \div <<5, 6>>)>>) \o SelectSeq(Append(SelectSeq(<<>>, LAMBDA e : e > 0), DOMAIN [x \in 1..2 |-> x]), LAMBDA e : e > 0)))
+Test == PrintT((Tail(<<(0 - 2), (-1 \div <<5, 6>>)>>) \o SelectSeq(Append(SelectSeq(<<>>, LAMBDA e : e > 0), (DOMAIN [x \in 1..2 |-> x])), LAMBDA e : e > 0)))
 ====
 
 (*--- recorded

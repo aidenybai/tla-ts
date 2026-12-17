@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03096 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(((-1 * b4939) \div Cardinality(1..3)) * (CHOOSE b4940 \in ({1} \cup {}) : (TRUE <=> TRUE))) : b4939 \in DOMAIN [([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]) EXCEPT ![(CHOOSE b4941 \in SUBSET {1} : TRUE)] = (-1 + -1)]})
+Test == PrintT({(((-1 * b4939) \div Cardinality(1..3)) * (CHOOSE b4940 \in ({1} \cup {}) : (TRUE <=> TRUE))) : b4939 \in (DOMAIN [([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]) EXCEPT ![(CHOOSE b4941 \in (SUBSET {1}) : TRUE)] = (-1 + -1)])})
 ====
 
 (*--- recorded

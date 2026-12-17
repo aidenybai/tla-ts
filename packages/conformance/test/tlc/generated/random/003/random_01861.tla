@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01861 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[(CHOOSE r \in [a : {0} \cup {1}] : TRUE) EXCEPT !.a = (3 * 7)] EXCEPT !.a = (CHOOSE b2935 \in {b2936 \in 2..1 : FALSE} : (TRUE \/ FALSE))] EXCEPT !.a = Cardinality({b2937 \in DOMAIN [x \in 1..2 |-> x] : (~TRUE)})])
+Test == PrintT([[[(CHOOSE r \in [a : {0} \cup {1}] : TRUE) EXCEPT !.a = (3 * 7)] EXCEPT !.a = (CHOOSE b2935 \in {b2936 \in 2..1 : FALSE} : (TRUE \/ FALSE))] EXCEPT !.a = Cardinality({b2937 \in (DOMAIN [x \in 1..2 |-> x]) : (~TRUE)})])
 ====
 
 (*--- recorded

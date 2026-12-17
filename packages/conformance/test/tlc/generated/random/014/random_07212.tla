@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07212 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SortSeq(DOMAIN [[b11084 \in 1..3 |-> b11084] EXCEPT ![(\E b11085 \in 1 : TRUE)] = Len(<<1>>)], LAMBDA p, q : p < q))
+Test == PrintT(SortSeq((DOMAIN [[b11084 \in 1..3 |-> b11084] EXCEPT ![(\E b11085 \in 1 : TRUE)] = Len(<<1>>)]), LAMBDA p, q : p < q))
 ====
 
 (*--- recorded

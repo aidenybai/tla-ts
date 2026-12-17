@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09433 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({((({2, 1, 3} \cup 2..1) - Len(<<>>)) \div (CHOOSE b14640 \in {b14639, 7} : (<<>> = <<5, 6>>))) : b14639 \in {Len(<<b14641, 3>>) : b14641 \in DOMAIN [b14642 \in {x \in 1..3 : x > 1} |-> b14642]}})
+Test == PrintT({((({2, 1, 3} \cup 2..1) - Len(<<>>)) \div (CHOOSE b14640 \in {b14639, 7} : (<<>> = <<5, 6>>))) : b14639 \in {Len(<<b14641, 3>>) : b14641 \in (DOMAIN [b14642 \in {x \in 1..3 : x > 1} |-> b14642])}})
 ====
 
 (*--- recorded

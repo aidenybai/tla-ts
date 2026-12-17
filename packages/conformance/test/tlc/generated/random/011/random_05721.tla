@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05721 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE f \in [{1, 2} \cap {2} -> {1, 2} \ {1}] : TRUE) @@ (Cardinality(({x \in 1..3 : x > 1} \cap SUBSET {1})) :> Len(SubSeq({x \in 1..3 : x > 1}, 2, -1)))))
+Test == PrintT(((CHOOSE f \in [{1, 2} \cap {2} -> {1, 2} \ {1}] : TRUE) @@ (Cardinality(({x \in 1..3 : x > 1} \cap (SUBSET {1}))) :> Len(SubSeq({x \in 1..3 : x > 1}, 2, -1)))))
 ====
 
 (*--- recorded

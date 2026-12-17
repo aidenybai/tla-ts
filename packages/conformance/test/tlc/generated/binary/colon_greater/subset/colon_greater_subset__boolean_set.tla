@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE colon_greater_subset__boolean_set ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) :> (BOOLEAN))
+Test == PrintT(((SUBSET {1, 2})) :> (BOOLEAN))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| ({{}, {1}, {2}, {1, 2}} :> {FALSE, TRUE})"
+  transcript: '| ({{}, {1}, {2}, {1, 2}} :> {FALSE, TRUE})'
 ---*)

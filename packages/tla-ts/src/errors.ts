@@ -5,8 +5,13 @@ import { EXIT_STATUS, getExitCode, setExitCode } from "./exit-codes";
 import type { PcalNode } from "./pcal/ast";
 import type { Value } from "./values";
 
+const getUnexpectedThrowable = (throwableClass: string) =>
+  `TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a ${throwableClass}\n`;
+
 export const getUnexpectedException = (exceptionClass: string) =>
-  `TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a ${exceptionClass}\n: `;
+  `${getUnexpectedThrowable(exceptionClass)}: `;
+
+export const UNEXPECTED_STACK_OVERFLOW = `${getUnexpectedThrowable("java.lang.StackOverflowError")}java.lang.StackOverflowError`;
 
 export const UNEXPECTED_EXCEPTION = getUnexpectedException("java.lang.RuntimeException");
 
@@ -16,11 +21,13 @@ export const WRONG_INVOCATION_EXCEPTION = getUnexpectedException("util.WrongInvo
 
 export const FILE_NOT_FOUND_EXCEPTION = getUnexpectedException("java.io.FileNotFoundException");
 
-// V8 words an overflow of the stack without the period that JavaScriptCore, which Bun runs on,
-// ends it with.
+// V8 words a stack overflow without the period that Bun's JavaScriptCore ends it with.
 export const isStackOverflow = (error: unknown) =>
   (error instanceof RangeError && /^Maximum call stack size exceeded\.?$/.test(error.message)) ||
   (error instanceof SyntaxError && error.message.endsWith(": Stack overflow"));
+
+export const getErrorCode = (error: unknown) =>
+  error instanceof Error && "code" in error ? String(error.code) : undefined;
 
 export class TlaError extends Error {
   constructor(message: string, cause?: unknown) {
@@ -78,25 +85,28 @@ export class TlaSanyFatalError extends TlaSyntaxError {
 }
 
 export class TlaMissingModuleError extends TlaSanyFatalError {
-  constructor(name: string, importer: string | undefined, isLocated = true) {
-    super(
-      `Cannot find source file for module ${name} imported in module ${importer}.`,
-      isLocated ? importer : undefined,
-    );
+  constructor(name: string, importer: string | undefined, location: string | undefined) {
+    super(`Cannot find source file for module ${name} imported in module ${importer}.`, location);
   }
 }
 
-export const createSanyError = (
-  errors: SanyError[],
-  isFatal = false,
-  parseError?: string,
-  warnings: SanyError[] = [],
-) =>
+interface SanyErrorOptions {
+  isFatal?: boolean;
+  parseError?: string;
+  warnings?: SanyError[];
+}
+
+export const createSanyError = (errors: SanyError[], options: SanyErrorOptions = {}) =>
   new TlaSyntaxError(
     errors.map((error) => `${error.location}\n\n${error.message}`).join("\n\n"),
     undefined,
     undefined,
-    { errors, warnings, isFatal, parseError },
+    {
+      errors,
+      warnings: options.warnings ?? [],
+      isFatal: options.isFatal ?? false,
+      parseError: options.parseError,
+    },
   );
 
 export const createMissingModuleError = (name: string, importer: string | undefined) =>
@@ -107,7 +117,7 @@ export const createMissingModuleError = (name: string, importer: string | undefi
         message: `Cannot find source file for module ${name} imported in module ${importer}.`,
       },
     ],
-    true,
+    { isFatal: true },
   );
 
 export const formatSanyWarnings = (warnings: SanyError[]) =>
@@ -127,11 +137,44 @@ export class TlaConfigError extends TlaError {
 }
 
 export class TlaEvaluationError extends TlaError {
-  constructor(message: string, cause?: unknown) {
-    super(message, cause);
+  constructor(message: string | (() => string), cause?: unknown) {
+    super(typeof message === "string" ? message : "", cause);
     this.name = "TlaEvaluationError";
+    if (typeof message === "string") return;
+    Object.defineProperty(this, "message", {
+      configurable: true,
+      get: () => {
+        const text = message();
+        Object.defineProperty(this, "message", { value: text, writable: true, configurable: true });
+        return text;
+      },
+    });
+  }
+
+  formatMessage() {
+    void this.message;
   }
 }
+
+export class TlaStoppedAttemptError extends TlaError {
+  constructor() {
+    super("");
+    this.name = "TlaStoppedAttemptError";
+  }
+}
+
+export class TlaOutOfMemoryError extends TlaError {
+  // OutOfMemoryError#getMessage, which TLC prints for a failed initial predicate and as a FingerprintException's reason.
+  constructor(
+    message: "Java heap space" | "Requested array size exceeds VM limit" = "Java heap space",
+  ) {
+    super(message);
+    this.name = "TlaOutOfMemoryError";
+  }
+}
+
+export const isVirtualMachineError = (error: unknown) =>
+  isStackOverflow(error) || error instanceof TlaOutOfMemoryError;
 
 export const STACK_OVERFLOW_MESSAGE =
   "This was a Java StackOverflowError. It was probably the result\nof an incorrect recursive function definition that caused TLC to enter\nan infinite loop when trying to compute the function or its application\nto an element in its putative domain.";
@@ -145,10 +188,6 @@ export class TlaStackOverflowError extends TlaEvaluationError {
 export const createStackOverflowError = () =>
   setExitCode(new TlaStackOverflowError(), EXIT_STATUS.error);
 
-// A TypeScript program whose check needs more stack than tla-ts gives it, though Node may run it,
-// with the depth of the state graph where the check overflowed, when it got that far. The stack is
-// the CLI's, by its size in MB, or one whose size its host doesn't tell, such as a browser worker's,
-// by its name.
 export class TlaStackLimitError extends TlaError {
   constructor(stack: number | string, depth?: number) {
     super(
@@ -158,8 +197,16 @@ export class TlaStackLimitError extends TlaError {
   }
 }
 
-// A program whose check needs more heap than Node gives a process by default, though Node may run
-// it, as the check's thread ran out of its heap.
+export class TlaEvalSourceError extends TlaError {
+  key: Value | undefined;
+
+  constructor(message: string, key: Value | undefined) {
+    super(message);
+    this.name = "TlaEvalSourceError";
+    this.key = key;
+  }
+}
+
 export class TlaHeapLimitError extends TlaError {
   constructor(heapMb: number) {
     super(`tla-ts can't check this program within Node's default heap of ${heapMb} MB`);
@@ -167,7 +214,52 @@ export class TlaHeapLimitError extends TlaError {
   }
 }
 
+export class TlaHeapBudgetError extends TlaError {
+  exportIndex: number | undefined = undefined;
+
+  constructor(budget: number) {
+    super(`tla-ts can't check this program within ${budget} heap objects and environments`);
+    this.name = "TlaHeapBudgetError";
+  }
+}
+
+export class TlaStoreLimitError extends TlaError {
+  constructor(limit: number, states: number) {
+    super(
+      `tla-ts can't check this program within ${limit} stored values: its search passed them at ${states} distinct states`,
+    );
+    this.name = "TlaStoreLimitError";
+  }
+}
+
+export class TlaDumpLimitError extends TlaError {
+  states: number;
+
+  constructor(limit: number, states: number) {
+    super(
+      `tla-ts can't dump a state graph within ${limit} characters: its dump passed them at ${states} states`,
+    );
+    this.name = "TlaDumpLimitError";
+    this.states = states;
+  }
+}
+
 export class TlaUncodedError extends TlaEvaluationError {}
+
+export class TlaHeadedError extends TlaEvaluationError {
+  messageCode: number;
+  headline: string;
+  inner: TlaEvaluationError;
+
+  constructor(messageCode: number, headline: string, inner: TlaEvaluationError) {
+    super(`${headline}\n${inner.message}`, inner);
+    this.messageCode = messageCode;
+    this.headline = headline;
+    this.inner = inner;
+  }
+}
+
+export class TlaBoundValueError extends TlaEvaluationError {}
 
 export class TlaIncompleteSuccessorError extends TlaEvaluationError {
   state: (Value | undefined)[];
@@ -199,9 +291,51 @@ export class TlaUnassignedError extends TlaEvaluationError {
 export class TlaModuleError extends TlaEvaluationError {
   exitCode: number;
 
-  constructor(message: string, exitCode: number = EXIT_STATUS.error) {
+  constructor(message: string | (() => string), exitCode: number = EXIT_STATUS.error) {
     super(message);
     this.exitCode = exitCode;
+  }
+}
+
+export class TlaAssertionError extends TlaModuleError {
+  isStringMessage: boolean;
+
+  constructor(message: string, isStringMessage: boolean) {
+    super(message, EXIT_STATUS.assertViolation);
+    this.isStringMessage = isStringMessage;
+  }
+}
+
+export class TlaNativeDifferenceError extends TlaError {
+  constructor(message: string) {
+    super(message);
+    this.name = "TlaNativeDifferenceError";
+  }
+}
+
+export class TlaStepEngineFallback extends TlaError {
+  constructor(message: string) {
+    super(message);
+    this.name = "TlaStepEngineFallback";
+  }
+}
+
+export class TlaStepEngineDifferenceError extends TlaError {
+  constructor(message: string) {
+    super(message);
+    this.name = "TlaStepEngineDifferenceError";
+  }
+}
+
+export class TlaWithheldValueError extends TlaError {
+  definition: string;
+
+  constructor(definition: string) {
+    super(
+      `tla-ts didn't send the startup value of ${definition} to the workers, and a worker read it`,
+    );
+    this.name = "TlaWithheldValueError";
+    this.definition = definition;
   }
 }
 
@@ -230,6 +364,13 @@ export class TlaMissingCheckpointError extends TlaEvaluationError {
 }
 
 export class TlaAliasFormatError extends TlaEvaluationError {}
+
+export const getTracePrintFailure = (error: unknown) => {
+  // Deviation from TLC: it reports an overflow while it prints a trace as "TLC threw an unexpected exception" with a Java stack trace.
+  if (isStackOverflow(error)) return STACK_OVERFLOW_MESSAGE;
+  if (!(error instanceof TlaAliasFormatError)) throw error;
+  return error.message;
+};
 
 export class TlaSetBoundError extends TlaEvaluationError {}
 
@@ -368,6 +509,18 @@ export class SmtMemoryOutError extends TlaError {
   }
 }
 
+// V8's limits of 2^30 BigInt bits, 2^29 - 24 chars and 2^27 elements, where Z3 under 1 GB runs out of memory.
+const V8_SIZE_LIMIT_MESSAGES = new Set([
+  "Maximum BigInt size exceeded",
+  "Invalid string length",
+  "Invalid array length",
+]);
+
+export const toSmtMemoryOutError = (error: unknown) =>
+  error instanceof RangeError && V8_SIZE_LIMIT_MESSAGES.has(error.message)
+    ? new SmtMemoryOutError()
+    : error;
+
 export class SmtRewriterCanceledError extends SmtCanceledError {
   constructor() {
     super();
@@ -480,8 +633,6 @@ export class PcalBugError extends TlaError {
   }
 }
 
-// A stop of a TypeScript or JavaScript file's compile, at a node of its code, or at start, a
-// position in the node's file, as a syntax error's.
 export class TlaTypeScriptError extends TlaError {
   constructor(message: string, node?: ts.Node, start = node?.getStart() ?? 0) {
     const sourceFile = node?.getSourceFile();
@@ -495,8 +646,6 @@ export class TlaTypeScriptError extends TlaError {
   }
 }
 
-// Syntax that Node's type stripping rejects, as Node's SyntaxError gives it: its code, its
-// message, and the span of the file's text that it points at.
 export class TlaStrippingError extends TlaTypeScriptError {
   code: string;
   reason: string;
@@ -514,26 +663,39 @@ export class TlaStrippingError extends TlaTypeScriptError {
   }
 }
 
-// An ES module graph that Node fails to link, where an import's resolution throws an error that
-// the files alone decide, so that Node runs none of the program, which a compile stops at: what
-// Node writes to stderr, but its stack's frames, which the CLI gives as Node's exit.
+export interface TypelessModule {
+  path: string;
+  manifest: string;
+}
+
 export class TlaLinkError extends TlaTypeScriptError {
   stderr: string;
-  constructor(message: string, stderr: string) {
+  typelessModules: readonly TypelessModule[];
+  constructor(message: string, stderr: string, typelessModules: readonly TypelessModule[]) {
     super(message);
     this.name = "TlaLinkError";
     this.stderr = stderr;
+    this.typelessModules = typelessModules;
   }
 }
 
-// A group of files that can't share one check of their common modules, or a file that can't start
-// from its group's: the code names the reason, which the output of -shared shows.
-export class TlaSharedBaseError extends TlaError {
-  readonly code: string;
-
-  constructor(code: string, message: string) {
+export class TlaCommonJsLoadError extends TlaTypeScriptError {
+  constructor(message: string) {
     super(message);
-    this.name = "TlaSharedBaseError";
-    this.code = code;
+    this.name = "TlaCommonJsLoadError";
+  }
+}
+
+export class TlaGraphError extends TlaError {
+  constructor(message: string) {
+    super(message);
+    this.name = "TlaGraphError";
+  }
+}
+
+export class TlaInvariantError extends TlaError {
+  constructor(message: string) {
+    super(message);
+    this.name = "TlaInvariantError";
   }
 }

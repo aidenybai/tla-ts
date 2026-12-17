@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_union__interval ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((1..3) \in (UNION {{1}, {2}}))
+Test == PrintT((1..3) \in ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

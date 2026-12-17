@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01784 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b2823 \in ({b2824 \in SelectSeq(<<>>, LAMBDA e : e > 0) : (b2824 = (1 :> 2))} \ (UNION {2..1, 1..3} \cap (SUBSET {1} \ {1, 2}))) : ([a |-> CASE TRUE -> 7 [] OTHER -> b2823, b |-> (FALSE /\ FALSE)] = [a |-> (-7), b |-> (TRUE \/ TRUE)])})
+Test == PrintT({b2823 \in ({b2824 \in SelectSeq(<<>>, LAMBDA e : e > 0) : (b2824 = (1 :> 2))} \ ((UNION {2..1, 1..3}) \cap ((SUBSET {1}) \ {1, 2}))) : ([a |-> CASE TRUE -> 7 [] OTHER -> b2823, b |-> (FALSE /\ FALSE)] = [a |-> (-7), b |-> (TRUE \/ TRUE)])})
 ====
 
 (*--- recorded

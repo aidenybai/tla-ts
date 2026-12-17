@@ -10,10 +10,10 @@ import {
   SORT_BOOL,
   QUANTIFIER_FORALL,
 } from "../ast";
-import { flattenAndVector, mkNot } from "../ast-util";
+import { flattenAndVector, mkNot, mkForall } from "../ast-util";
 import { QuantifierHoister } from "../quant-hoist";
 import { RefVector } from "../ref-vector";
-import { mkForall, getUsedVars } from "./dl-rule";
+import { getUsedVars } from "../var-subst";
 
 export class Hnf {
   private name = "P";
@@ -171,9 +171,11 @@ export class Hnf {
     const manager = this.manager;
     const used = getUsedVars(manager, [expr]);
     const args: number[] = [];
-    used.forEach((sort, index) => {
+    for (let index = 0; index < used.length; index++) {
+      const sort = used[index];
+
       if (sort !== undefined) args.push(manager.mkVar(index, sort));
-    });
+    }
     // Z3 passes an empty suffix that is not the null symbol, so the name has two separators.
     const decl = manager.mkFreshFuncDecl(
       `${this.name}!`,

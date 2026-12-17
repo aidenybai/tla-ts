@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07616 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> (CHOOSE b11714 \in {-1, 7} : ({1} => FALSE)), b |-> (\A b11715 \in UNION {1..3, 1..3} : (b11715 \in 1..3))] = [[a |-> IF FALSE THEN -1 ELSE 2147483647, b |-> (TRUE => FALSE)] EXCEPT !.a = @ + ((2147483647 \div 0) - (-1 * 0))]))
+Test == PrintT(([a |-> (CHOOSE b11714 \in {-1, 7} : ({1} => FALSE)), b |-> (\A b11715 \in (UNION {1..3, 1..3}) : (b11715 \in 1..3))] = [[a |-> IF FALSE THEN -1 ELSE 2147483647, b |-> (TRUE => FALSE)] EXCEPT !.a = @ + ((2147483647 \div 0) - (-1 * 0))]))
 ====
 
 (*--- recorded

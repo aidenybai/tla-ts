@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02575 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality(UNION {(2..1 \ {1}), {TRUE, -1}}) :> Cardinality(((2..1 \cup {2, 1, 3}) \ {-1, 2}))))
+Test == PrintT((Cardinality((UNION {(2..1 \ {1}), {TRUE, -1}})) :> Cardinality(((2..1 \cup {2, 1, 3}) \ {-1, 2}))))
 ====
 
 (*--- recorded

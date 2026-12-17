@@ -160,7 +160,7 @@ export const validateModel = (
   model: ProtoModel,
   assertions: readonly number[],
 ) => {
-  // cmd_context sets sort_store with set_uint, which get_bool ignores.
+  // Z3's cmd_context sets sort_store with set_uint, which get_bool ignores.
   const evaluator = new ModelEvaluator(manager, model, UINT_MAX);
   evaluator.setModelCompletion(true);
   evaluator.setExpandArrayEqualities(false);

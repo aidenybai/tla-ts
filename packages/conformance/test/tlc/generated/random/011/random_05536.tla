@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05536 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b8562 \in (IF FALSE THEN 2147483647 ELSE 7 :> (1 \div 0)) : (\E b8563 \in {0 : b8564 \in {x \in 1..3 : x > 1}} : (\A b8565 \in {} : TRUE))} \cap UNION {(([a |-> 1]).a .. Head(<<1>>)), (({1} \ {}) \cup DOMAIN [x \in 1..2 |-> x])}))
+Test == PrintT(({b8562 \in (IF FALSE THEN 2147483647 ELSE 7 :> (1 \div 0)) : (\E b8563 \in {0 : b8564 \in {x \in 1..3 : x > 1}} : (\A b8565 \in {} : TRUE))} \cap (UNION {(([a |-> 1]).a .. Head(<<1>>)), (({1} \ {}) \cup (DOMAIN [x \in 1..2 |-> x]))})))
 ====
 
 (*--- recorded

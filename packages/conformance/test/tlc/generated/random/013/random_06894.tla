@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06894 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (CHOOSE b10557 \in DOMAIN [<<5, 6>> EXCEPT ![[a |-> 1, b |-> TRUE]] = 0] : (~(FALSE /\ FALSE))), b |-> (DOMAIN (<<5, 6>> @@ <<5, 6>>) = UNION {([x \in 1..2 |-> x] \cap 7), ({} \ 1..3)})])
+Test == PrintT([a |-> (CHOOSE b10557 \in (DOMAIN [<<5, 6>> EXCEPT ![[a |-> 1, b |-> TRUE]] = 0]) : (~(FALSE /\ FALSE))), b |-> ((DOMAIN (<<5, 6>> @@ <<5, 6>>)) = (UNION {([x \in 1..2 |-> x] \cap 7), ({} \ 1..3)}))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE record_set_subset__tuple_mixed ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([f : (SUBSET {1, 2}), g : (<<1, "a", {TRUE}>>)])
+Test == PrintT([f : ((SUBSET {1, 2})), g : (<<1, "a", {TRUE}>>)])
 ====
 
 (*--- recorded

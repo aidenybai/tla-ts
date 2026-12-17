@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_subset__tuple_empty ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((<<>>) \in (SUBSET {1, 2}))
+Test == PrintT((<<>>) \in ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

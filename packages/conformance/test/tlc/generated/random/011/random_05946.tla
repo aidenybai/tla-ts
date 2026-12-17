@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05946 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({CASE FALSE -> 2 [] OTHER -> 0, (-1 - -1)} \cup DOMAIN [b9163 \in 1..3 |-> 2147483647]) = {((CHOOSE f \in [{1} -> {1, 2}] : TRUE))[IF TRUE THEN 0 ELSE 0], CASE (\E b9164 \in Nat : b9164) -> CASE TRUE -> 7 [] OTHER -> 7 [] OTHER -> Cardinality(Nat)}))
+Test == PrintT((({CASE FALSE -> 2 [] OTHER -> 0, (-1 - -1)} \cup (DOMAIN [b9163 \in 1..3 |-> 2147483647])) = {((CHOOSE f \in [{1} -> {1, 2}] : TRUE))[IF TRUE THEN 0 ELSE 0], CASE (\E b9164 \in Nat : b9164) -> CASE TRUE -> 7 [] OTHER -> 7 [] OTHER -> Cardinality(Nat)}))
 ====
 
 (*--- recorded

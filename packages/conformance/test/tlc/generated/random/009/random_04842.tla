@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04842 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([b7558 \in (2147483647 .. 0) |-> CASE FALSE -> b7558 [] OTHER -> b7558] => ((Nat = 2..1) => (Nat \subseteq {}))) <=> (((TRUE => 3) => SortSeq(<<1, 2>>, LAMBDA p, q : p < q)) /\ ({3, 0} \subseteq ({2, 1, 3} \ SUBSET {1})))))
+Test == PrintT((([b7558 \in (2147483647 .. 0) |-> CASE FALSE -> b7558 [] OTHER -> b7558] => ((Nat = 2..1) => (Nat \subseteq {}))) <=> (((TRUE => 3) => SortSeq(<<1, 2>>, LAMBDA p, q : p < q)) /\ ({3, 0} \subseteq ({2, 1, 3} \ (SUBSET {1}))))))
 ====
 
 (*--- recorded

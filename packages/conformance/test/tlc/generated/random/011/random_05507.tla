@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05507 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({Head(SelectSeq(Tail(<<1>>), LAMBDA e : e > 0)) : b8509 \in {b8510 \in {(CHOOSE b8512 \in {x \in 1..3 : x > 1} : 2..1) : b8511 \in UNION {{1, 2}, {1, 2}}} : ([FALSE EXCEPT !.a = b8510] = (CHOOSE r \in [a : {0} \cup {1}] : TRUE))}})
+Test == PrintT({Head(SelectSeq(Tail(<<1>>), LAMBDA e : e > 0)) : b8509 \in {b8510 \in {(CHOOSE b8512 \in {x \in 1..3 : x > 1} : 2..1) : b8511 \in (UNION {{1, 2}, {1, 2}})} : ([FALSE EXCEPT !.a = b8510] = (CHOOSE r \in [a : {0} \cup {1}] : TRUE))}})
 ====
 
 (*--- recorded

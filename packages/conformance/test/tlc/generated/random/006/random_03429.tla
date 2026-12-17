@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03429 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{(CHOOSE b5434 \in (SUBSET {1} \cup [a |-> 1]) : (7 \in Nat)), ([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 3]).a}, {b5435 \in {b5436 \in {b5437 \in 1..3 : FALSE} : (b5436 \in SUBSET {1})} : ((Nat \subseteq {2, 1, 3}) /\ (~FALSE))}})
+Test == PrintT((UNION {{(CHOOSE b5434 \in ((SUBSET {1}) \cup [a |-> 1]) : (7 \in Nat)), ([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 3]).a}, {b5435 \in {b5436 \in {b5437 \in 1..3 : FALSE} : (b5436 \in (SUBSET {1}))} : ((Nat \subseteq {2, 1, 3}) /\ (~FALSE))}}))
 ====
 
 (*--- recorded

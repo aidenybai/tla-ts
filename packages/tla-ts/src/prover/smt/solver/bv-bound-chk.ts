@@ -215,7 +215,6 @@ class BvBounds {
     return CONVERTED;
   }
 
-  // Matches bv_rewriter's (and (= ((_ extract n k) a) #b0..) (bvule ((_ extract k-1 0) a) c)).
   private getUleq(expr: number): Constant | undefined {
     const manager = this.manager;
     if (!this.isOp(expr, OP_AND, 2)) return undefined;
@@ -269,12 +268,10 @@ class BvBounds {
       const rhsAdd = this.isOp(rhs, OP_BADD, 2)
         ? { value: this.getNumeral(manager.getArg(rhs, 0)), variable: manager.getArg(rhs, 1) }
         : undefined;
-      // val + v <= v
       if (lhsAdd?.value !== undefined && this.isBound(lhsAdd.variable) && lhsAdd.variable === rhs) {
         if (lhsAdd.value === 0n) return isNegated ? UNSAT : CONVERTED;
         return this.record(rhs, mod - lhsAdd.value, mod - 1n, isNegated, intervals);
       }
-      // val1 <= val + v
       if (rhsAdd?.value !== undefined && this.isBound(rhsAdd.variable) && lhsValue !== undefined) {
         if (lhsValue === 0n) return isNegated ? UNSAT : CONVERTED;
         if (lhsValue < rhsAdd.value) {
@@ -294,7 +291,6 @@ class BvBounds {
             ? CONVERTED
             : UNSAT;
       }
-      // val + v <= val1
       if (lhsAdd?.value !== undefined && this.isBound(lhsAdd.variable) && rhsValue !== undefined) {
         if (lhsAdd.value <= 0n || rhsValue <= 0n) return UNDEF;
         if (lhsAdd.value <= rhsValue) {
@@ -309,7 +305,6 @@ class BvBounds {
         const lo = mod - lhsAdd.value;
         return this.record(lhsAdd.variable, lo, lo + rhsValue, isNegated, intervals);
       }
-      // v + c1 <= v + c2
       const first = this.getConstantAdd(lhs);
       const second = this.getConstantAdd(rhs);
       if (first !== undefined && second !== undefined && first.variable === second.variable) {
@@ -402,8 +397,7 @@ class BvBounds {
   private isSat() {
     if (!this.isOkay) return false;
     const seen = new Set<number>();
-    // Z3 iterates the bound maps while is_sat(v) inserts into them, which can free the table it
-    // iterates. Each map's keys are taken when its loop starts instead.
+    // Deviation from Z3: it iterates the bound maps while is_sat(v) inserts into them.
     for (const bounds of [this.unsignedLowers, this.unsignedUppers, this.negativeIntervals])
       for (const variable of Array.from(bounds.keys())) {
         if (seen.has(variable)) continue;

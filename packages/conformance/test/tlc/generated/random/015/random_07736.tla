@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07736 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((\E b11933 \in ((2..1 \cap SUBSET {1}) \ {2 : b11934 \in {2, 1, 3}}) : (LET b11935 == 2147483647 IN 7 < [[a |-> 1, b |-> TRUE] EXCEPT !.a = b11933])) \o Tail([(CHOOSE r \in [a : {0} \cup {1}] : TRUE) EXCEPT ![1] = LET b11936 == 7 IN 1])))
+Test == PrintT(((\E b11933 \in ((2..1 \cap (SUBSET {1})) \ {2 : b11934 \in {2, 1, 3}}) : (LET b11935 == 2147483647 IN 7 < [[a |-> 1, b |-> TRUE] EXCEPT !.a = b11933])) \o Tail([(CHOOSE r \in [a : {0} \cup {1}] : TRUE) EXCEPT ![1] = LET b11936 == 7 IN 1])))
 ====
 
 (*--- recorded

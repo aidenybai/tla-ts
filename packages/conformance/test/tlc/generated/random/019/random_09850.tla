@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09850 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((2 * 2) + (Nat \cap {x \in 1..3 : x > 1})) .. (IF {} THEN 2 ELSE 2147483647 - (2147483647 + 3))) \cup DOMAIN ([b15294 \in {1} |-> b15294] @@ (2 :> 1))))
+Test == PrintT(((((2 * 2) + (Nat \cap {x \in 1..3 : x > 1})) .. (IF {} THEN 2 ELSE 2147483647 - (2147483647 + 3))) \cup (DOMAIN ([b15294 \in {1} |-> b15294] @@ (2 :> 1)))))
 ====
 
 (*--- recorded

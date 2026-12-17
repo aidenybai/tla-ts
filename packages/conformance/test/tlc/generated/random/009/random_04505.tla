@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04505 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(((Append(<<1, 2>>, -1) \o SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q)) \o ([<<1>> EXCEPT ![1] = -1] \o Append(<<1, 2>>, 2))), Len(SelectSeq([<<>> EXCEPT ![1] = 3], LAMBDA e : e > 0)), (\A b7080 \in DOMAIN (<<5, 6>> @@ <<5, 6>>) : (({1, 2} \subseteq SUBSET {1}) \/ (<<1, 2>> = [x \in Nat |-> x + 1])))))
+Test == PrintT(SubSeq(((Append(<<1, 2>>, -1) \o SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q)) \o ([<<1>> EXCEPT ![1] = -1] \o Append(<<1, 2>>, 2))), Len(SelectSeq([<<>> EXCEPT ![1] = 3], LAMBDA e : e > 0)), (\A b7080 \in (DOMAIN (<<5, 6>> @@ <<5, 6>>)) : (({1, 2} \subseteq (SUBSET {1})) \/ (<<1, 2>> = [x \in Nat |-> x + 1])))))
 ====
 
 (*--- recorded

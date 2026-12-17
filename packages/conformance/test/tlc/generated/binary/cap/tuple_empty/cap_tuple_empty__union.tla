@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cap_tuple_empty__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((<<>>) \cap (UNION {{1}, {2}}))
+Test == PrintT((<<>>) \cap ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

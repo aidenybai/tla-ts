@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06739 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([[<<5, 6>> EXCEPT ![2] = 2147483647] EXCEPT ![([a |-> 1]).a] = Len(<<1, 2>>)] \o SortSeq(Tail(<<1, 2>>), LAMBDA p, q : p < q)) = [((2 \div 2) :> CASE TRUE -> 0 [] OTHER -> 1) EXCEPT ![LET b10325 == ({2, 1, 3} \cap SUBSET {1}) IN Cardinality(TRUE)] = Cardinality((Nat = FALSE))]))
+Test == PrintT((([[<<5, 6>> EXCEPT ![2] = 2147483647] EXCEPT ![([a |-> 1]).a] = Len(<<1, 2>>)] \o SortSeq(Tail(<<1, 2>>), LAMBDA p, q : p < q)) = [((2 \div 2) :> CASE TRUE -> 0 [] OTHER -> 1) EXCEPT ![LET b10325 == ({2, 1, 3} \cap (SUBSET {1})) IN Cardinality(TRUE)] = Cardinality((Nat = FALSE))]))
 ====
 
 (*--- recorded

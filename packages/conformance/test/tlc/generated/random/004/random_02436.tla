@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02436 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Tail(SelectSeq(Append(<<SUBSET {1}, [a |-> 1, b |-> TRUE]>>, (0 - -1)), LAMBDA e : e > 0)))
+Test == PrintT(Tail(SelectSeq(Append(<<(SUBSET {1}), [a |-> 1, b |-> TRUE]>>, (0 - -1)), LAMBDA e : e > 0)))
 ====
 
 (*--- recorded

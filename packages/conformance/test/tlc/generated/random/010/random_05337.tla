@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05337 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((IF FALSE THEN 1 ELSE 3 - (1 - 0)) :> IF (FALSE \/ 0) THEN ([x \in 1..2 |-> x])[1] ELSE ([x \in Nat |-> x + 1])[1]))[((Cardinality(SUBSET {1}) + IF [a |-> 1, b |-> TRUE] THEN 2147483647 ELSE 3) + (-(FALSE \/ TRUE)))])
+Test == PrintT((((IF FALSE THEN 1 ELSE 3 - (1 - 0)) :> IF (FALSE \/ 0) THEN ([x \in 1..2 |-> x])[1] ELSE ([x \in Nat |-> x + 1])[1]))[((Cardinality((SUBSET {1})) + IF [a |-> 1, b |-> TRUE] THEN 2147483647 ELSE 3) + (-(FALSE \/ TRUE)))])
 ====
 
 (*--- recorded

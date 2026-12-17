@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08189 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b12660 \in ((DOMAIN [x \in 1..2 |-> x] \cup (2147483647 .. 2)) \cup {[[a |-> 1] EXCEPT !.a = @ + 1], Tail(<<3, 1, 2>>)}) |-> (CASE (b12660 < 1) -> ([a |-> 1])[3] [] OTHER -> CASE TRUE -> b12660 [] OTHER -> FALSE % (CASE FALSE -> 7 [] OTHER -> 1 % Head(b12660)))])
+Test == PrintT([b12660 \in (((DOMAIN [x \in 1..2 |-> x]) \cup (2147483647 .. 2)) \cup {[[a |-> 1] EXCEPT !.a = @ + 1], Tail(<<3, 1, 2>>)}) |-> (CASE (b12660 < 1) -> ([a |-> 1])[3] [] OTHER -> CASE TRUE -> b12660 [] OTHER -> FALSE % (CASE FALSE -> 7 [] OTHER -> 1 % Head(b12660)))])
 ====
 
 (*--- recorded

@@ -27,7 +27,8 @@ import {
 } from "./lp/dep-intervals";
 import { Rational } from "./rational";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { RewriterTpl } from "./rewriter-tpl";
 import { DependentExprState, finishSimplifier } from "./dependent-expr-state";
 
@@ -36,8 +37,7 @@ interface Bound {
   isStrict: boolean;
 }
 
-// bound_simplifier never adds a linear equation to its bound_propagator, so the propagator only
-// keeps the asserted bounds and its propagate has nothing to do.
+// Z3 never adds a linear equation to this propagator, so propagate has nothing to do.
 class BoundPropagator {
   private isInts: boolean[] = [];
   readonly lowers: (Bound | undefined)[] = [];
@@ -296,7 +296,6 @@ class BoundSimplifier {
     return this.manager.mkNumeralOfSort(value, SORT_INT);
   }
 
-  // The result comes with a reference, and -1 is BR_FAILED.
   reduceApp(decl: number, args: number[], sort: number): number {
     const manager = this.manager;
     const op = manager.funcDecls[decl].op;
@@ -351,7 +350,6 @@ class BoundSimplifier {
     return arg;
   }
 
-  // x <= n when isUpper, and x >= n otherwise.
   private reduceBound(expr: number, value: Rational, isUpper: boolean) {
     const manager = this.manager;
     if (isUpper) {
@@ -456,7 +454,8 @@ class BoundSimplifier {
     const manager = this.manager;
     const le = this.getBinary(form, OP_LE);
     if (le !== undefined) {
-      const [variable, modExpr] = le;
+      const variable = le[0];
+      const modExpr = le[1];
       const modArgs = this.getBinary(modExpr, OP_MOD);
       const modulus = modArgs === undefined ? undefined : this.getNumeral(modArgs[1]);
       if (modArgs !== undefined && modulus !== undefined) {
@@ -479,7 +478,8 @@ class BoundSimplifier {
             !variableLower.value.isNegative() &&
             sum !== undefined
           ) {
-            const [first, second] = sum;
+            const first = sum[0];
+            const second = sum[1];
             const firstUpper = first === variable ? this.getUpper(second) : undefined;
             if (firstUpper !== undefined && firstUpper.value.compare(modulus) < 0)
               this.assertUpper(modArgs[0], modulus, true);

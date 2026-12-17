@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06085 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([[a |-> 2147483647, b |-> TRUE] EXCEPT !.a = @ + (0 + 3)]).a :> Head(<<Cardinality(SUBSET {1}), (CHOOSE b9371 \in {2, 1, 3} : FALSE)>>)))
+Test == PrintT((([[a |-> 2147483647, b |-> TRUE] EXCEPT !.a = @ + (0 + 3)]).a :> Head(<<Cardinality((SUBSET {1})), (CHOOSE b9371 \in {2, 1, 3} : FALSE)>>)))
 ====
 
 (*--- recorded

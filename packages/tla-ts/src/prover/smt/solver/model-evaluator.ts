@@ -35,14 +35,17 @@ import type { AstManager } from "./ast";
 import { TACTIC_ARITH_OPTIONS } from "./arith-rewriter";
 import { DEFAULT_BV_OPTIONS } from "./bv-rewriter";
 import { isConsideredUninterpreted } from "./fpa-decl-plugin";
-import { FuncInterp, getManagerSomeValue } from "./proto-model";
+import { getManagerSomeValue } from "./some-value";
+import { FuncInterp } from "./func-interp";
 import type { ProtoModel } from "./proto-model";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { RewriterTpl } from "./rewriter-tpl";
 import type { Rewrite } from "./rewriter-tpl";
 import { Rational } from "./rational";
 import { mkRecFunApp } from "./recfun-rewriter";
 import { VarSubst } from "./var-subst";
+import { getPresent } from "../../../get-present";
 
 const BY_ZERO_OPS = new Map([
   [OP_DIV, OP_DIV0],
@@ -179,7 +182,7 @@ export class ModelEvaluator extends RewriterTpl {
       const interp = model.funcInterps.get(decl);
       if (interp === undefined) return -1;
       if (interp.isPartial()) interp.setElse(model.getSomeValue(sort));
-      const result = this.substitute(interp.getInterp() as number, args);
+      const result = this.substitute(getPresent(interp.getInterp()), args);
       return manager.isGroundApp(result) ? { expr: result, depth: Infinity } : result;
     }
     const rewritten = this.rewriter.reduceAppCore(decl, args);
@@ -253,7 +256,7 @@ export class ModelEvaluator extends RewriterTpl {
     if (op === OP_DT_CONSTRUCTOR) return manager.mkApp(decl, args, sort);
     if (interp === undefined) return -1;
     if (interp.isPartial()) interp.setElse(getManagerSomeValue(manager, sort));
-    return { expr: this.substitute(interp.getInterp() as number, args), depth: Infinity };
+    return { expr: this.substitute(getPresent(interp.getInterp()), args), depth: Infinity };
   }
 
   // Like Z3, only the indices of the stores of a store chain decide whether they are unique.
@@ -261,21 +264,21 @@ export class ModelEvaluator extends RewriterTpl {
     const manager = this.manager;
     const stores: number[][] = [];
     let array = inputArray;
-    let areUnique = true;
+    let isUnique = true;
     while (manager.getFamily(array) === FAMILY_ARRAY && manager.getOp(array) === OP_STORE) {
       const store = manager.getArgs(array).slice(1);
-      areUnique &&= hasUniqueIndices(manager, store);
+      isUnique &&= hasUniqueIndices(manager, store);
       stores.push(store);
       array = manager.getArg(array, 0);
     }
     if (manager.getFamily(array) === FAMILY_ARRAY && manager.getOp(array) === OP_CONST_ARRAY)
-      return { stores, elseExpr: manager.getArg(array, 0), areUnique };
+      return { stores, elseExpr: manager.getArg(array, 0), areUnique: isUnique };
     if (manager.isLambda(array)) {
       const elseExpr = hasIndexSet(manager, array, stores, this.model);
       if (elseExpr === undefined) return undefined;
       for (let store = 0; store < stores.length; store++)
-        areUnique &&= hasUniqueIndices(manager, stores[store]);
-      return { stores, elseExpr, areUnique };
+        isUnique &&= hasUniqueIndices(manager, stores[store]);
+      return { stores, elseExpr, areUnique: isUnique };
     }
     if (manager.getFamily(array) !== FAMILY_ARRAY || manager.getOp(array) !== OP_AS_ARRAY)
       return undefined;
@@ -291,7 +294,7 @@ export class ModelEvaluator extends RewriterTpl {
       isGround &&= store.every((arg) => manager.isGroundApp(arg));
       stores.push(store);
     }
-    return isGround ? { stores, elseExpr, areUnique } : undefined;
+    return isGround ? { stores, elseExpr, areUnique: isUnique } : undefined;
   }
 
   private mkArrayEq(first: number, second: number): number | Rewrite | undefined {
@@ -354,10 +357,8 @@ export class ModelEvaluator extends RewriterTpl {
     const arity = firstStores[0].length - 1;
     const getKey = (store: number[]) => store.slice(0, arity).join(",");
     const firstTable = new Map<string, number[]>();
-    // A store of a smaller index takes precedence.
     for (const store of [...firstStores].reverse()) firstTable.set(getKey(store), store);
     const secondKeys = new Set<string>();
-    // A pair that is neither equal nor distinct is left as an equality.
     const isDistinct = (left: number, right: number) => {
       if (left === right) return false;
       if (manager.areDistinct(left, right)) return true;
@@ -445,7 +446,7 @@ export class ModelEvaluator extends RewriterTpl {
         if (!this.isModelCompletion) return -1;
         interp.setElse(model.getSomeValue(info.range));
       }
-      return interp.getInterp() as number;
+      return getPresent(interp.getInterp());
     }
     if (!this.isModelCompletion || info.family !== FAMILY_USER) return -1;
     const some = model.getSomeValue(info.range);

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02082 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((IF (LET b3313 == 1 IN -1 = (7 .. 3)) THEN (Head(<<1, 2>>) % (-1 + 1)) ELSE Cardinality(({x \in 1..3 : x > 1} \ [a |-> 1])) .. (((3 :> 7))[(2 * 7)] \div CASE (\E b3314 \in {1} : SUBSET {1}) -> Len(<<>>) [] OTHER -> Cardinality({2, 1, 3}))))
+Test == PrintT((IF (LET b3313 == 1 IN -1 = (7 .. 3)) THEN (Head(<<1, 2>>) % (-1 + 1)) ELSE Cardinality(({x \in 1..3 : x > 1} \ [a |-> 1])) .. (((3 :> 7))[(2 * 7)] \div CASE (\E b3314 \in {1} : (SUBSET {1})) -> Len(<<>>) [] OTHER -> Cardinality({2, 1, 3}))))
 ====
 
 (*--- recorded

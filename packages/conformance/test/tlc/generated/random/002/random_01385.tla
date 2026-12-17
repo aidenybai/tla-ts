@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01385 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({(-2147483647), (2147483647 % 2147483647)} \cup (DOMAIN <<5, 6>> \ UNION {{x \in 1..3 : x > 1}, (1 :> 2)})) \ (CASE ([x \in Nat |-> x + 1] /\ FALSE) -> (7 \div 0) [] OTHER -> IF FALSE THEN 1 ELSE 3 + ((7 - 2147483647) % LET b2211 == 2 IN b2211))))
+Test == PrintT((({(-2147483647), (2147483647 % 2147483647)} \cup ((DOMAIN <<5, 6>>) \ (UNION {{x \in 1..3 : x > 1}, (1 :> 2)}))) \ (CASE ([x \in Nat |-> x + 1] /\ FALSE) -> (7 \div 0) [] OTHER -> IF FALSE THEN 1 ELSE 3 + ((7 - 2147483647) % LET b2211 == 2 IN b2211))))
 ====
 
 (*--- recorded

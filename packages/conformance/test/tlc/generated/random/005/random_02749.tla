@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02749 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b4340 \in UNION {UNION {(FALSE \cap {1, 2}), (2147483647 .. 0)}, DOMAIN (7 :> 7)} |-> (((CHOOSE r \in [a : 1..2] : TRUE)).a * (((1 :> 2) @@ <<5, 6>>))[Cardinality(Nat)])])
+Test == PrintT([b4340 \in (UNION {(UNION {(FALSE \cap {1, 2}), (2147483647 .. 0)}), (DOMAIN (7 :> 7))}) |-> (((CHOOSE r \in [a : 1..2] : TRUE)).a * (((1 :> 2) @@ <<5, 6>>))[Cardinality(Nat)])])
 ====
 
 (*--- recorded

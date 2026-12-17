@@ -36,7 +36,8 @@ const createTable = () => {
     normals.push(normal);
     return normals.length - 1;
   };
-  const getConstant = (value: boolean) => intern(String(value), { kind: "Constant", value });
+  const getConstant = (isTrue: boolean) =>
+    intern(String(isTrue), { kind: "Constant", value: isTrue });
   const getJunction = (kind: "And" | "Or", operands: number[]): number => {
     const isAbsorbing = kind === "Or";
     const children = new Set<number>();
@@ -46,7 +47,7 @@ const createTable = () => {
         if (normal.value === isAbsorbing) return operand;
         continue;
       }
-      if (normal.kind === kind) normal.children.forEach((child) => children.add(child));
+      if (normal.kind === kind) for (const child of normal.children) children.add(child);
       else children.add(operand);
     }
     const sorted = [...children].sort((left, right) => left - right);
@@ -110,7 +111,6 @@ const createTable = () => {
           ]);
         case "Until":
         case "Unless": {
-          // translate/fofunctions.ml#negate: ~(f until g) is ~g unless (~f & ~g), and dually.
           const kind = (formula.kind === "Until") === isNegated ? "Unless" : "Until";
           const right = normalize(formula.right, isNegated);
           return isNegated
@@ -163,7 +163,7 @@ const getSteps = (
           return getVariable(nexts, normal.body);
         case "And": {
           const variable = createVariable();
-          normal.children.forEach((child) => clauses.push([-variable, encode(child)]));
+          for (const child of normal.children) clauses.push([-variable, encode(child)]);
           return variable;
         }
         case "Or": {
@@ -197,10 +197,10 @@ const getSteps = (
     literals.set(formula, literal);
     return literal;
   };
-  formulas.forEach((formula) => clauses.push([encode(formula)]));
+  for (const formula of formulas) clauses.push([encode(formula)]);
   const choices = [...nexts.values(), ...pendings.values()];
   const solver = createSolver(variableCount, isExpired);
-  clauses.forEach(solver.addClause);
+  for (let index = 0; index < clauses.length; index++) solver.addClause(clauses[index]);
   const steps: Step[] = [];
   for (;;) {
     const model = solver.solve([]);

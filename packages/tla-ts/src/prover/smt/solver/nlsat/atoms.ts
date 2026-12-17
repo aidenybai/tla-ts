@@ -14,6 +14,7 @@ import {
   type RootKind,
   isIneqAtom,
 } from "./types";
+import { getPresent } from "../../../../get-present";
 
 export const TRUE_BOOL_VAR = 0;
 export const TRUE_LITERAL = 0;
@@ -115,7 +116,7 @@ export class AtomTable {
     if (--this.refCounts[boolVar] > 0) return;
     if (isIneqAtom(atom)) this.ineqAtoms.delete(this.getIneqKey(atom));
     else {
-      this.rootAtoms.delete(this.rootKeys.get(boolVar)!);
+      this.rootAtoms.delete(getPresent(this.rootKeys.get(boolVar)));
       this.rootKeys.delete(boolVar);
     }
     this.atoms[boolVar] = null;

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07886 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((([[a |-> 1, b |-> TRUE] EXCEPT !.a = {1, 2}] @@ (2 :> 2)) @@ [(CHOOSE f \in [{1, 2} \cap {2} -> {1, 2} \ {1}] : TRUE) EXCEPT ![(FALSE)[-1]] = DOMAIN <<5, 6>>]) @@ [b12174 \in {b12175 \in ({1} \cap {}) : (TRUE <=> FALSE)} |-> ([[x \in 1..2 |-> x] EXCEPT ![7] = 3])[(2147483647 % 3)]]))
+Test == PrintT(((([[a |-> 1, b |-> TRUE] EXCEPT !.a = {1, 2}] @@ (2 :> 2)) @@ [(CHOOSE f \in [{1, 2} \cap {2} -> {1, 2} \ {1}] : TRUE) EXCEPT ![(FALSE)[-1]] = (DOMAIN <<5, 6>>)]) @@ [b12174 \in {b12175 \in ({1} \cap {}) : (TRUE <=> FALSE)} |-> ([[x \in 1..2 |-> x] EXCEPT ![7] = 3])[(2147483647 % 3)]]))
 ====
 
 (*--- recorded

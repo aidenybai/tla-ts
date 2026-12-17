@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09279 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SelectSeq(SubSeq(SortSeq(SelectSeq(<<>>, LAMBDA e : e > 0), LAMBDA p, q : p < q), ((3 :> 1))[Head(<<>>)], (CHOOSE b14405 \in UNION {Nat, {1}} : (\A b14406 \in {1} : TRUE))), LAMBDA e : e > 0))
+Test == PrintT(SelectSeq(SubSeq(SortSeq(SelectSeq(<<>>, LAMBDA e : e > 0), LAMBDA p, q : p < q), ((3 :> 1))[Head(<<>>)], (CHOOSE b14405 \in (UNION {Nat, {1}}) : (\A b14406 \in {1} : TRUE))), LAMBDA e : e > 0))
 ====
 
 (*--- recorded

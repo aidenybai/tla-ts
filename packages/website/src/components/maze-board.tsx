@@ -1,6 +1,6 @@
-import { useInView } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
+import { useInView } from "@/hooks/use-in-view";
 import { createMazeScene, MAZE_MAP, type MazeView, type Square } from "./maze-scene";
 
 const SKELETON_WALLS = MAZE_MAP.flatMap((row, y) =>
@@ -27,7 +27,7 @@ export const MazeBoard = (props: MazeBoardProps) => {
   });
   useEffect(() => {
     if (!isInView || !canvasRef.current) return;
-    sceneRef.current ??= createMazeScene(canvasRef.current, MAZE_MAP);
+    sceneRef.current ??= createMazeScene(canvasRef.current, true);
     const scene = sceneRef.current;
     if (!scene) return;
     let frame = requestAnimationFrame(function paint(now) {
@@ -61,7 +61,7 @@ export const MazeBoard = (props: MazeBoardProps) => {
             if (square) onPick(square);
           })
         }
-        className={cn("relative block aspect-[20/19] w-full", onPick && "cursor-pointer")}
+        className={cn("visible relative block aspect-[20/19] w-full", onPick && "cursor-pointer")}
       />
       {!isDrawn && (
         <svg

@@ -79,8 +79,6 @@ const simpThm = (mode: RewriteMode, context: SimpContext, thm: Thm): Thm => {
 export const simplify = (context: SimpContext, thm: Thm) =>
   simpThm({ simprem: false, useprem: false, mutsimp: false }, context, thm);
 
-// Drule.sort_constraint_eq, the other rule of hhf_ss, never applies: tlapm's terms carry no sort
-// constraints.
 const genNormHhf = (isProtecting: boolean, limits: Limits, thm: Thm): Thm => {
   if (isNormHhf(isProtecting, thm.prop)) return genAll(thm);
   const hhfContext = makeSimpContext(limits, [normHhfEq]);
@@ -113,5 +111,4 @@ const genNormHhf = (isProtecting: boolean, limits: Limits, thm: Thm): Thm => {
 
 export const normHhf = (limits: Limits, thm: Thm) => genNormHhf(false, limits, thm);
 
-// Raw_Simplifier.norm_hhf_protect leaves protected propositions alone.
 export const normHhfProtect = (limits: Limits, thm: Thm) => genNormHhf(true, limits, thm);

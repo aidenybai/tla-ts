@@ -1,4 +1,4 @@
-import type { Bound, Declaration, Definition, Expression, Instance } from "../ast";
+import { hasSameSetAsPrevious, type Bound, type Expression } from "../ast";
 import { TlaSyntaxError } from "../errors";
 import { createLevelFields } from "./builtins";
 import {
@@ -8,10 +8,8 @@ import {
   type FormalParamNode,
   formatSanyLocation,
   getSymbolArity,
-  type InstanceNode,
   isAbsent,
   type LabelNode,
-  type LetInNode,
   type LevelNode,
   type OpApplNode,
   type OpArgNode,
@@ -19,7 +17,6 @@ import {
   type OpDefNode,
   type SanyLocation,
   type SymbolNode,
-  type ThmOrAssumpDefNode,
 } from "./nodes";
 import { getSelectorItems, isGeneralId, type SelectorItem } from "./selectors";
 import {
@@ -56,14 +53,6 @@ import {
 } from "./generation";
 import { resolveSynonym } from "../tlc/jar-data";
 import { getOperandSpan } from "./generator-def-entries";
-import {
-  checkForUndefinedRecursiveOps,
-  getDefinitionSpan,
-  processFunction,
-  processModuleDefinition,
-  processOperator,
-  processRecursive,
-} from "./generator-definitions";
 
 const isIdentifier = (name: string) => /^[A-Za-z0-9_]+$/.test(name);
 
@@ -74,11 +63,6 @@ interface BoundSymbols {
   tupleOrs: boolean[];
   ranges: ExprNode[];
 }
-
-type LetUnit =
-  | { kind: "Recursive"; declarations: Declaration[] }
-  | { kind: "Instance"; instance: Instance }
-  | { kind: "Definition"; definition: Definition };
 
 const getNumeralDigits = (text: string) =>
   BigInt(text.startsWith("\\") ? `0${text.slice(1).replace(/^h/i, "x")}` : text).toString();
@@ -151,11 +135,10 @@ const checkRecursion = (generation: ModuleGeneration, node: ExprNode) => {
 };
 
 const getBoundGroups = (bounds: Bound[]) =>
-  bounds.reduce<Bound[][]>((groups, bound) => {
+  bounds.reduce<Bound[][]>((groups, bound, index) => {
     const last = groups[groups.length - 1];
     const isSameGroup =
-      last !== undefined &&
-      last[0].set === bound.set &&
+      hasSameSetAsPrevious(bounds, index) &&
       bound.pattern.kind === "Name" &&
       last[0].pattern.kind === "Name";
     if (isSameGroup) last.push(bound);
@@ -282,7 +265,7 @@ export const generateArgument = (
   generation: ModuleGeneration,
   operator: SymbolNode,
   index: number,
-  argument: Expression,
+  written: Expression,
   operatorLocation: SanyLocation,
 ): ExprOrOpArgNode => {
   const params =
@@ -292,7 +275,11 @@ export const generateArgument = (
       : undefined;
   if (params !== undefined && params.length <= index) return createNullNode(generation);
   const expectedArity = params?.[index]?.arity ?? 0;
-  if (expectedArity === 0) return generateExpression(generation, argument);
+  if (expectedArity === 0) return generateExpression(generation, written);
+  const argument: Expression =
+    written.kind === "ExceptAt"
+      ? { kind: "Identifier", name: "@", location: written.location }
+      : written;
   const span = getExpressionSpan(generation.file, argument);
   const location = getSpanLocation(generation.file, span);
   const position = `${index + 1} (counting from 1)`;
@@ -426,7 +413,7 @@ const generateExcept = (
   const exceptNode = applyBuiltin(generation, "$Except", operands, location);
   const functionSpan = getExpressionSpan(generation.file, expression.function);
   let cursor = findToken(generation.file, functionSpan.end + 1, span.end, "EXCEPT") + 1;
-  expression.updates.forEach((update) => {
+  for (const update of expression.updates) {
     const bang = findToken(generation.file, cursor, span.end, "!");
     const valueSpan = getOperandSpan(generation.file, update.value);
     const specLocation = getSpanLocation(generation.file, { start: bang, end: valueSpan.end });
@@ -456,7 +443,7 @@ const generateExcept = (
     generation.exceptStack.pop();
     operands.push(pair);
     cursor = valueSpan.end + 1;
-  });
+  }
   return exceptNode;
 };
 
@@ -497,73 +484,6 @@ const generateRecordFields = (
   const record = applyBuiltin(generation, operator, pairs, getSpanLocation(generation.file, span));
   generation.currentModule.records.push(record);
   return record;
-};
-
-const getLetUnits = (file: SourceFile, expression: Expression & { kind: "Let" }) => {
-  const units = [
-    ...expression.definitions.map((definition) => ({
-      unit: { kind: "Definition", definition } satisfies LetUnit,
-      span: getDefinitionSpan(file, definition),
-    })),
-    ...(expression.instances ?? []).map((instance) => ({
-      unit: { kind: "Instance", instance } satisfies LetUnit,
-      span: getDefinitionSpan(file, instance),
-    })),
-  ];
-  const letStart = getExpressionSpan(file, expression).start;
-  const bodyStart = getOperandSpan(file, expression.body).start;
-  const recursiveIndexes: number[] = [];
-  for (let index = letStart + 1; index < bodyStart; index++) {
-    const isInUnit = units.some((entry) => entry.span.start <= index && index <= entry.span.end);
-    if (isToken(file, index, "RECURSIVE") && !isInUnit) recursiveIndexes.push(index);
-  }
-  const recursives = recursiveIndexes.map((start, position) => {
-    const end = recursiveIndexes[position + 1] ?? bodyStart;
-    const declarations = (expression.recursive ?? []).filter((declaration) => {
-      const index = getTokenIndex(file, declaration.location);
-      return start < index && index < end;
-    });
-    return {
-      unit: { kind: "Recursive", declarations } satisfies LetUnit,
-      span: { start, end: start },
-    };
-  });
-  return [...units, ...recursives]
-    .toSorted((first, second) => first.span.start - second.span.start)
-    .map((entry) => entry.unit);
-};
-
-const generateLet = (
-  generation: ModuleGeneration,
-  expression: Expression & { kind: "Let" },
-): LetInNode => {
-  const context = createContext();
-  return withContext(generation, context, () => {
-    generation.curLevel++;
-    generation.recursion.unresolvedCount[generation.curLevel] = 0;
-    const opDefs: (OpDefNode | ThmOrAssumpDefNode)[] = [];
-    const instances: InstanceNode[] = [];
-    getLetUnits(generation.file, expression).forEach((unit) => {
-      if (unit.kind === "Recursive") processRecursive(generation, unit.declarations);
-      else if (unit.kind === "Instance") {
-        processModuleDefinition(generation, unit.instance, opDefs, instances);
-      } else if (unit.definition.kind === "Function") {
-        processFunction(generation, unit.definition, opDefs);
-      } else processOperator(generation, unit.definition, opDefs);
-    });
-    checkForUndefinedRecursiveOps(generation);
-    generation.curLevel = Math.max(generation.curLevel - 1, 0);
-    const body = generateExpression(generation, expression.body);
-    return {
-      ...createLevelFields(generation.getId()),
-      kind: "LetIn",
-      opDefs,
-      instances,
-      body,
-      context,
-      location: getLocation(generation.file, expression),
-    };
-  });
 };
 
 const generateChoose = (
@@ -769,7 +689,7 @@ export const generateExpression = (
     case "Case":
       return generateCase(generation, expression);
     case "Let":
-      return generateLet(generation, expression);
+      return generation.generateLet(expression);
     case "Forall":
     case "Exists":
       return generateBoundApplication(
@@ -1082,7 +1002,7 @@ export const generateLabel = (
     location,
   };
   const named = new Set<FormalParamNode>();
-  params.forEach((param) => {
+  for (const param of params) {
     if (named.has(param)) {
       generation.addError(
         location,
@@ -1090,15 +1010,15 @@ export const generateLabel = (
       );
     }
     named.add(param);
-  });
-  scope.params.flat().forEach((param) => {
+  }
+  for (const param of scope.params.flat()) {
     if (!named.delete(param)) {
       generation.addError(
         location,
         `Label ${label.name} must contain formal parameter \`${param.name}'.`,
       );
     }
-  });
+  }
   if (named.size > 0) {
     const extras = [...named].map((param) => `${param.name}  `).join("");
     generation.addError(location, `Label ${label.name} declares extra parameter(s)  ${extras}`);

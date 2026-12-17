@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05951 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b9175 \in ((CHOOSE b9176 \in SelectSeq(<<>>, LAMBDA e : e > 0) : (\A b9177 \in 1..3 : FALSE)) .. (LET b9178 == 1 IN b9178 % [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 0])) : (~(\A b9179 \in DOMAIN [x \in 1..2 |-> x] : (~TRUE)))})
+Test == PrintT({b9175 \in ((CHOOSE b9176 \in SelectSeq(<<>>, LAMBDA e : e > 0) : (\A b9177 \in 1..3 : FALSE)) .. (LET b9178 == 1 IN b9178 % [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 0])) : (~(\A b9179 \in (DOMAIN [x \in 1..2 |-> x]) : (~TRUE)))})
 ====
 
 (*--- recorded

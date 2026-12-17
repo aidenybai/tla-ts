@@ -1,22 +1,21 @@
-import { check, formatValue, parseModule, TlaError, type CheckResult, type Value } from "tla-ts";
+import { check, formatValue, TlaError, type CheckResult, type Value } from "tla";
 import {
   isStackOverflow,
   STACK_OVERFLOW_MESSAGE,
+  TlaDumpLimitError,
+  TlaHeapBudgetError,
   TlaStackLimitError,
   TlaStackOverflowError,
 } from "../../../tla-ts/src/errors";
+import type { ExportChecks } from "../../../tla-ts/src/runtime";
 import type { JsTlaHost } from "../../../tla-ts/src/typescript/spec/prepare";
+import { checkCodeLength } from "./code-length";
 import type { CompileRequest, CompileResponse, JsTlaRequest, JsTlaResponse } from "./js-tla-worker";
-import { getErrorResult } from "./run-error";
-import { getSearch, type Search } from "./search";
+import { getErrorResult, UNFINISHED_TITLE } from "./run-error";
+import { getCallName, getSearch, getTraceSearch, type Search } from "./search";
 
 export interface RunRequest {
-  source: string;
-  config: string;
-  modules?: Record<string, string>;
-  isSearchShown?: boolean;
-  // The TypeScript file that the spec was compiled from, which the worker checks instead.
-  typescript?: CompileRequest;
+  typescript: CompileRequest;
 }
 
 export interface LineNote {
@@ -26,52 +25,59 @@ export interface LineNote {
 }
 
 export interface RunResult {
-  isPassed: boolean;
+  status: "passed" | "failed" | "unchecked";
   title: string;
+  detail?: string;
   activeLine: number | undefined;
   notes: LineNote[];
   search?: Search;
-  // The most states of a search that the run kept no graph of, as it passed them.
-  graphOmittedPast?: number;
+  graphNote?: string;
+  heldLines?: string[];
 }
 
-// The most states whose graph a run keeps. The graph holds the text of every state it reaches, which
-// for a model of a large heap runs to megabytes a state: Solid's solid.js reached 600 states and
-// 2.8 GB in six minutes, and filled the worker's memory in nine. The page lists far fewer.
-const MOST_GRAPH_STATES = 100;
+export type RunProgress = { kind: "compiling" } | { kind: "checking"; states: number | undefined };
 
-// What stops a check whose graph passed the most states that a run keeps.
+const MOST_GRAPH_STATES = 500;
+
+const MOST_GRAPH_LENGTH = 10_000_000;
+
+const MOST_STORED_VALUES = 50_000_000;
+
+const MOST_HEAP_OBJECTS = 3_000_000;
+
+const HELD_REASON = `its check ran out of the website's budget of ${MOST_HEAP_OBJECTS.toLocaleString("en-US")} heap objects and environments`;
+
+const THROWN =
+  /^The first argument of Assert evaluated to FALSE; the second argument was:\n?\s*"(.*)"$/s;
+
+const NO_INVARIANT_DETAIL =
+  "Every order of calls to the exported functions ran without an error. The program exports no invariant, which is a function that takes no parameters and returns a boolean, so no rule about its state was checked.";
+
+const NO_EXPORT_DETAIL =
+  "The program exports no functions. The checker calls a program's exported functions in every order, and this program only ran once from top to bottom, without an error.";
+
+const MANY_STATES_NOTE = `The statechart is left out because the check found more than ${MOST_GRAPH_STATES} states.`;
+
+const CHECKED_SECTION = /^(?:INVARIANTS?|PROPERTY|PROPERTIES|POSTCONDITIONS?)\b/m;
+
 class GraphOmittedError extends Error {}
 
-// The most characters of a program's TLA+ code that the page shows and checks. Chromium's renderer,
-// which the page shares with its worker, ran out of memory to show the code of a script of 35,000
-// numbers, 8.5 million characters, of which 80% is 6.8 million. The worker alone checks up to the
-// CLI's bound.
-const MOST_CODE_CHARACTERS = 6_500_000;
-
-// Stops at a program whose code passes the most characters that the page shows.
-const checkCodeLength = (code: string) => {
-  if (code.length > MOST_CODE_CHARACTERS) {
-    throw new TlaError(
-      `tla-ts can't check a program whose TLA+ spec has more than ${MOST_CODE_CHARACTERS} characters on the website: this program's has ${code.length}, which the page would run out of memory to show`,
-    );
-  }
-};
+class LoadError extends Error {}
 
 const getTitle = (result: CheckResult) => {
   const name = result.violation?.name;
   return {
     success: "No error found",
     error: result.failure?.message ?? "Error",
-    // An assumption whose evaluation failed, as TLC says, with the failure's message.
     "assumption-violation":
       result.violation?.message === undefined
         ? `Assumption ${name} is false`
         : `Evaluating assumption ${name} failed.\n${result.violation.message}`,
-    "invariant-violation": `Invariant ${name} violated`,
-    "property-violation": `Property ${name} violated`,
-    "liveness-violation": `Property ${name} violated`,
+    "invariant-violation": `Invariant ${name} is violated`,
+    "property-violation": `Property ${name} is violated`,
+    "liveness-violation": `Property ${name} is violated`,
     "postcondition-violation": `Postcondition ${name} is false`,
+    "periodic-violation": "Periodic is false",
     deadlock: "Deadlock reached",
   }[result.status];
 };
@@ -82,19 +88,31 @@ const getNote = (line: number, text: string, tone: LineNote["tone"]): LineNote =
   tone,
 });
 
-const getStateText = (state: Record<string, Value>) =>
-  Object.entries(state)
-    .map(([name, value]) => `${name} = ${formatValue(value)}`)
-    .join(", ");
+const getStateVariables = (state: Record<string, Value>) =>
+  Object.entries(state).map((entry) => `${entry[0]} = ${formatValue(entry[1])}`);
 
-// The worker compiles as well as checks: it prepares JS.tla's runtime from the host that
-// the build recorded, the realm of the Node that built the site, which it fetches as it starts,
-// while it loads the compiler, and parses TypeScript's declaration files, for every compile and
-// run. A run compiles its TypeScript file again, which costs less than keeping the specs it
-// compiled.
+const getStateText = (state: Record<string, Value>) => getStateVariables(state).join(", ");
+
+const getUncheckedResult = (detail: string): RunResult => ({
+  status: "unchecked",
+  title: "Nothing to check",
+  detail,
+  activeLine: undefined,
+  notes: [],
+});
+
+// HACK: @pierre/diffs resolves a language in a worker only when this flag says it isn't in one.
+Object.assign(self, { __DIFFS_WORKER__: false });
+
 const host: Promise<JsTlaHost> = fetch(
   new URL(`${import.meta.env.BASE_URL}js-tla-host.json`, import.meta.url),
-).then((response) => response.json());
+)
+  .then((response) => response.json())
+  .catch(() => {
+    throw new LoadError(
+      "The checker’s JavaScript runtime didn’t load. Check your connection, then try again.",
+    );
+  });
 const jsTla = Promise.all([
   import("./js-tla"),
   import("virtual:typescript-libraries"),
@@ -102,81 +120,129 @@ const jsTla = Promise.all([
   import("../../../tla-ts/src/typescript/program"),
   import("../../../tla-ts/src/typescript/spec/api"),
   import("../../../tla-ts/src/typescript/spec/prepare"),
-]).then(async ([loaded, libraries, packageFiles, program, api, prepare]) => ({
-  library: program.createLibrary(libraries.default),
-  files: packageFiles.default,
-  runtime: prepare.prepareHostRuntime(await host),
-  compile: api.compileJsTla,
-  getCompilation: loaded.getJsTlaCompilation,
-}));
+  import("../../../tla-ts/src/typescript/spec/frame"),
+  import("./highlighter"),
+])
+  .catch(() => {
+    throw new LoadError("The checker’s code didn’t load. Check your connection, then try again.");
+  })
+  .then(async (entry) => ({
+    library: entry[3].createLibrary(entry[1].default),
+    files: entry[2].default,
+    runtime: entry[5].prepareHostRuntime(await host),
+    compile: entry[4].compileJsTla,
+    getCompilation: entry[0].getJsTlaCompilation,
+    getExportLines: entry[6].getExportLines,
+    highlight: await entry[7].createHighlighter(),
+  }));
 
-// The spec that a run checks, and the text of the module that the page shows of it, whose lines a
-// result marks: on JS.tla, the module of the program's code.
-const getRun = async (request: RunRequest) => {
+const postProgress = (progress: RunProgress) =>
+  self.postMessage({ progress } satisfies JsTlaResponse);
+
+const getRun = async (request: RunRequest, heldExports: ReadonlyMap<number, string>) => {
   const loaded = await jsTla;
-  if (request.typescript === undefined) {
-    return {
-      spec: {
-        source: request.source,
-        config: request.config,
-        loadModule: (name: string) => request.modules?.[name],
-      },
-      shown: request.source,
-    };
-  }
-  const files = request.typescript.files ?? loaded.files;
-  const spec = loaded.compile({ ...request.typescript, files }, loaded.runtime, loaded.library);
-  const shown = spec.loadModule("ProgramCode") ?? "";
-  checkCodeLength(shown);
-  return { spec, shown };
+  postProgress({ kind: "compiling" });
+  const spec = loaded.compile(
+    { ...request.typescript, files: loaded.files },
+    loaded.runtime,
+    { library: loaded.library },
+    heldExports,
+  );
+  checkCodeLength(spec.codeLength);
+  const fileName = request.typescript.fileName;
+  return {
+    spec,
+    shown: spec.preparedModules.find((prepared) => prepared.name === "ProgramCode")?.module,
+    uncalledLine:
+      spec.exportCounts === undefined
+        ? undefined
+        : loaded.getExportLines(spec.exportCounts, fileName.slice(fileName.lastIndexOf("/") + 1))
+            .uncalled,
+    exportTables: spec.exportTables,
+    heldLines: spec.notes.filter((note) => note.endsWith(`: ${HELD_REASON}`)),
+  };
 };
 
-// A check of the spec, with the graph of its search where it's shown, which the check stops keeping
-// past the most states, as its progress, once a minute, tells.
+interface CheckRunOptions {
+  isSearchShown: boolean;
+  exportChecks: ExportChecks | undefined;
+}
+
 const checkRun = async (
   spec: Awaited<ReturnType<typeof getRun>>["spec"],
-  isSearchShown: boolean,
+  options: CheckRunOptions,
 ) => {
   const graphs: string[] = [];
+  postProgress({ kind: "checking", states: undefined });
   const result = await check({
     ...spec,
-    dump: isSearchShown ? { path: "search.dot", dot: true, actionLabels: true } : undefined,
+    maxStoredValues: MOST_STORED_VALUES,
+    maxHeapObjects: MOST_HEAP_OBJECTS,
+    exportChecks: options.exportChecks,
+    dump: options.isSearchShown
+      ? { path: "search.dot", dot: true, actionLabels: true, maxLength: MOST_GRAPH_LENGTH }
+      : undefined,
     writeFile: (_path, content) =>
       graphs.push(typeof content === "string" ? content : new TextDecoder().decode(content)),
     onProgress: (progress) => {
-      if (
-        isSearchShown &&
-        progress.kind === "progress" &&
-        progress.statistics.distinctStates > MOST_GRAPH_STATES
-      ) {
+      if (progress.kind !== "progress") return;
+      if (options.isSearchShown && progress.statistics.distinctStates > MOST_GRAPH_STATES) {
         throw new GraphOmittedError();
       }
+      postProgress({ kind: "checking", states: progress.statistics.distinctStates });
     },
   });
-  const isGraphOmitted = isSearchShown && result.distinctStates > MOST_GRAPH_STATES;
-  return { result, graphs: isGraphOmitted ? [] : graphs, isGraphOmitted };
+  const isGraphOmitted = options.isSearchShown && result.distinctStates > MOST_GRAPH_STATES;
+  return {
+    result,
+    graphs: isGraphOmitted ? [] : graphs,
+    graphNote: isGraphOmitted ? MANY_STATES_NOTE : undefined,
+  };
 };
 
-const getCheckResult = async (request: RunRequest): Promise<RunResult> => {
-  const run = await getRun(request);
+const getCheckResult = async (
+  request: RunRequest,
+  heldExports: ReadonlyMap<number, string>,
+): Promise<RunResult | number> => {
+  if (request.typescript.source.trim() === "") {
+    return getUncheckedResult("The program is empty.");
+  }
+  const run = await getRun(request, heldExports);
   const config = run.spec.config;
-  // A search that passes the most states checks again without its graph.
-  const checked = await checkRun(run.spec, request.isSearchShown === true).catch(
-    (error: unknown) => {
-      if (!(error instanceof GraphOmittedError)) throw error;
-      return checkRun(run.spec, false).then((rerun) => ({ ...rerun, isGraphOmitted: true }));
-    },
-  );
+  const exportChecks = run.exportTables && { tables: run.exportTables, mark: () => {} };
+  const checked = await checkRun(run.spec, { isSearchShown: true, exportChecks })
+    .catch((error: unknown) => {
+      if (!(error instanceof GraphOmittedError) && !(error instanceof TlaDumpLimitError)) {
+        throw error;
+      }
+      return checkRun(run.spec, { isSearchShown: false, exportChecks }).then((rerun) => ({
+        ...rerun,
+        graphNote:
+          error instanceof TlaDumpLimitError
+            ? `The statechart is left out because its states are too long to draw: the first ${error.states.toLocaleString("en-US")} filled the website's budget of ${MOST_GRAPH_LENGTH.toLocaleString("en-US")} characters.`
+            : MANY_STATES_NOTE,
+      }));
+    })
+    .catch((error: unknown) => {
+      if (!(error instanceof TlaHeapBudgetError) || error.exportIndex === undefined) throw error;
+      return error.exportIndex;
+    });
+  if (typeof checked === "number") return checked;
   const result = checked.result;
-  if (request.typescript !== undefined && result.failure?.message === STACK_OVERFLOW_MESSAGE) {
+  if (result.failure?.message === STACK_OVERFLOW_MESSAGE) {
     throw new TlaStackLimitError(WORKER_STACK, result.depth);
   }
+  if (result.status === "success" && run.uncalledLine !== undefined) {
+    return { ...getUncheckedResult(run.uncalledLine), heldLines: run.heldLines };
+  }
+  if (result.status === "success" && run.spec.exportCounts === undefined)
+    return getUncheckedResult(NO_EXPORT_DETAIL);
   const graphs = checked.graphs;
-  const lastStep = result.violation?.trace.at(-1);
-  const module = parseModule(run.shown);
+  const trace = result.violation?.trace ?? [];
+  const lastStep = trace.at(-1);
   const getDefinitionLine = (name: string | undefined) =>
-    module.definitions.find((definition) => definition.name === name)?.location.line;
-  const variableLine = module.variables.at(0)?.location.line;
+    run.shown?.definitions.find((definition) => definition.name === name)?.location.line;
+  const variableLine = run.shown?.variables.at(0)?.location.line;
   const violatedLine = getDefinitionLine(
     result.status === "deadlock"
       ? (/\bNEXT\s+(\w+)/.exec(config)?.[1] ?? "Next")
@@ -184,22 +250,43 @@ const getCheckResult = async (request: RunRequest): Promise<RunResult> => {
   );
   const actionLine = / line (\d+), col/.exec(lastStep?.label ?? "")?.[1];
   const initLine = getDefinitionLine(/\bINIT\s+(\w+)/.exec(config)?.[1] ?? "Init");
+  const getLine = (call: string | undefined) =>
+    call === undefined ? initLine : getDefinitionLine(getCallName(call));
+  const thrown = THROWN.exec(result.failure?.message ?? "")?.[1];
   return {
-    isPassed: result.status === "success",
-    title: getTitle(result),
+    status: result.status === "success" ? "passed" : "failed",
+    title:
+      thrown !== undefined
+        ? "The program threw an error"
+        : result.status === "error"
+          ? UNFINISHED_TITLE
+          : getTitle(result),
+    detail:
+      thrown !== undefined
+        ? thrown.replaceAll(/\\(["\\])/g, "$1")
+        : result.status === "error"
+          ? result.failure?.message
+          : result.status === "success" && !CHECKED_SECTION.test(config)
+            ? NO_INVARIANT_DETAIL
+            : undefined,
     activeLine:
       lastStep?.label === undefined ? initLine : actionLine ? Number(actionLine) : undefined,
     search:
       graphs.length > 0
-        ? getSearch(graphs[0], lastStep && getStateText(lastStep.state), (call) =>
-            call === undefined ? initLine : getDefinitionLine(call.replace(/\(.*$/, "")),
-          )
-        : undefined,
-    graphOmittedPast: checked.isGraphOmitted ? MOST_GRAPH_STATES : undefined,
+        ? getSearch(graphs[0], lastStep && getStateText(lastStep.state), getLine)
+        : trace.length > 0
+          ? getTraceSearch(
+              trace.map((step) => ({
+                call: step.action,
+                variables: getStateVariables(step.state),
+              })),
+              getLine,
+            )
+          : undefined,
+    graphNote: checked.graphNote,
+    heldLines: run.heldLines,
     notes: [
-      ...(lastStep === undefined ||
-      variableLine === undefined ||
-      (request.isSearchShown && !checked.isGraphOmitted)
+      ...(lastStep === undefined || variableLine === undefined || checked.graphNote === undefined
         ? []
         : [getNote(variableLine, getStateText(lastStep.state), "neutral")]),
       ...(lastStep === undefined || violatedLine === undefined
@@ -211,21 +298,24 @@ const getCheckResult = async (request: RunRequest): Promise<RunResult> => {
   };
 };
 
+const getHeldResult = async (request: RunRequest) => {
+  let heldExports = new Map<number, string>();
+  for (;;) {
+    const result = await getCheckResult(request, heldExports);
+    if (typeof result !== "number") return result;
+    heldExports = new Map([...heldExports, [result, HELD_REASON]]);
+  }
+};
+
 // The stack that a browser gives its worker, about half of Node's, whose size it doesn't tell.
 const WORKER_STACK = "the browser worker's stack";
 
-// The message that the page shows of an error: an overflow of the worker's stack, which for a
-// TypeScript program tla-ts can't check, as the CLI says, and is TLC's verdict only on a spec of
-// TLA+; a stop's, as tla-ts gives it; or another error's, which a bug throws, by its name, so that
-// the page reports it rather than wait for an answer.
-const getErrorMessage = (error: unknown, isTypeScript: boolean) =>
+const getErrorMessage = (error: unknown) =>
   isStackOverflow(error) || error instanceof TlaStackOverflowError
-    ? isTypeScript
-      ? new TlaStackLimitError(WORKER_STACK).message
-      : STACK_OVERFLOW_MESSAGE
+    ? new TlaStackLimitError(WORKER_STACK).message
     : error instanceof TlaError
       ? error.message
-      : `tla-ts failed: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`;
+      : `The checker failed: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`;
 
 const getCompiled = async (request: CompileRequest): Promise<CompileResponse> => {
   const response = { source: request.source, fileName: request.fileName };
@@ -235,32 +325,41 @@ const getCompiled = async (request: CompileRequest): Promise<CompileResponse> =>
       request.source,
       request.fileName,
       loaded.runtime,
-      request.files ?? loaded.files,
+      loaded.files,
       loaded.library,
     );
-    checkCodeLength(compilation.tla);
-    return { ...response, compilation };
+    checkCodeLength(compilation.tla.length);
+    return {
+      ...response,
+      kind: "compiled",
+      compilation,
+      tla: loaded.highlight(compilation.tla, "tlaplus"),
+    };
   } catch (error) {
-    return { ...response, error: getErrorMessage(error, true) };
+    if (error instanceof LoadError) throw error;
+    return { ...response, kind: "failed", error: getErrorMessage(error) };
   }
 };
 
 self.onmessage = async (event: MessageEvent<JsTlaRequest>) => {
   const request = event.data;
-  if ("compile" in request) {
-    self.postMessage({
-      compiled: await getCompiled(request.compile),
-    });
-    return;
-  }
-  try {
-    self.postMessage(await getCheckResult(request));
-  } catch (error) {
-    self.postMessage(getErrorResult(getErrorMessage(error, request.typescript !== undefined)));
-  }
+  self.postMessage(
+    await (
+      "compile" in request
+        ? getCompiled(request.compile).then((compiled): JsTlaResponse => ({ compiled }))
+        : getHeldResult(request)
+    ).catch((error: unknown): JsTlaResponse =>
+      error instanceof LoadError
+        ? { unloaded: error.message }
+        : getErrorResult(UNFINISHED_TITLE, getErrorMessage(error)),
+    ),
+  );
 };
 
-// A promise that rejects with no handler answers nothing, so it fails what the page waits for.
 self.addEventListener("unhandledrejection", (event) => {
-  self.postMessage({ failed: getErrorMessage(event.reason, true) } satisfies JsTlaResponse);
+  self.postMessage(
+    (event.reason instanceof LoadError
+      ? { unloaded: event.reason.message }
+      : { failed: getErrorMessage(event.reason) }) satisfies JsTlaResponse,
+  );
 });

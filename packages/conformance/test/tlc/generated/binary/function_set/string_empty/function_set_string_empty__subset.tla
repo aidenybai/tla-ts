@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE function_set_string_empty__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([("") -> (SUBSET {1, 2})])
+Test == PrintT([("") -> ((SUBSET {1, 2}))])
 ====
 
 (*--- recorded

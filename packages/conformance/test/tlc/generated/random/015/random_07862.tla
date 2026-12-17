@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07862 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> (CHOOSE b12144 \in UNION {1..3, {}} : (SUBSET {1} \subseteq {1})), b |-> (\E b12145 \in (1..3 \cap SUBSET {1}) : ({} \subseteq Nat))] EXCEPT !.a = Len([SubSeq(<<1, 2>>, 1, 0) EXCEPT ![1] = Cardinality(SUBSET {1})])])
+Test == PrintT([[a |-> (CHOOSE b12144 \in (UNION {1..3, {}}) : ((SUBSET {1}) \subseteq {1})), b |-> (\E b12145 \in (1..3 \cap (SUBSET {1})) : ({} \subseteq Nat))] EXCEPT !.a = Len([SubSeq(<<1, 2>>, 1, 0) EXCEPT ![1] = Cardinality((SUBSET {1}))])])
 ====
 
 (*--- recorded

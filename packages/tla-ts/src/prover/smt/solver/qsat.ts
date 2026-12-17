@@ -25,6 +25,7 @@ import { hasSubterm } from "./recfun-decl-plugin";
 import { RefVector } from "./ref-vector";
 import { getGlobalSmtParams, SmtKernel } from "./smt-kernel";
 import type { TacticEnvironment } from "./tactic";
+import { getPresent } from "../../../get-present";
 
 export const NO_LEVEL = -1;
 
@@ -64,7 +65,6 @@ const hasQuantifiedUninterpreted = (manager: AstManager, expr: number) => {
   return false;
 };
 
-// pred_abs::get_free_vars: the uninterpreted constants of a formula.
 export const getFreeVars = (manager: AstManager, formula: number, vars: RefVector) => {
   const marked = new Set<number>();
   const todo = [formula];
@@ -80,7 +80,6 @@ export const getFreeVars = (manager: AstManager, formula: number, vars: RefVecto
   }
 };
 
-// The propositional abstraction: atoms become fresh predicates, each with a level.
 class PredAbs {
   private preds: number[][] = [];
   readonly asms: RefVector;
@@ -89,7 +88,6 @@ class PredAbs {
   private lit2Pred = new Map<number, number>();
   readonly elevel = new Map<number, MaxLevel>();
   private trail: RefVector;
-  // The declarations that the model converter hides.
   readonly hidden: number[] = [];
 
   constructor(private manager: AstManager) {
@@ -137,7 +135,7 @@ class PredAbs {
         todo.pop();
       }
     }
-    return this.elevel.get(expr) as MaxLevel;
+    return getPresent(this.elevel.get(expr));
   }
 
   addPred(pred: number, lit: number) {
@@ -191,7 +189,7 @@ class PredAbs {
       for (let index = level + 1; index < this.preds.length; index += 2)
         for (const pred of this.preds[index]) {
           if (!manager.limit.inc()) return;
-          const predLevel = this.elevel.get(pred) as MaxLevel;
+          const predLevel = getPresent(this.elevel.get(pred));
           const isUsed =
             (predLevel.fa === index && (predLevel.ex === NO_LEVEL || predLevel.ex < level)) ||
             (predLevel.ex === index && (predLevel.fa === NO_LEVEL || predLevel.fa < level));
@@ -214,8 +212,6 @@ class PredAbs {
     this.elevel.set(expr, level);
   }
 
-  // Replaces the atoms of a quantifier-free formula by fresh predicates, with their definitions
-  // in defs.
   abstractAtoms(formula: number, level: MaxLevel, defs: RefVector) {
     const manager = this.manager;
     const marked = new Set<number>();
@@ -226,11 +222,11 @@ class PredAbs {
       marked.add(current);
       const pred = this.lit2Pred.get(current);
       if (pred !== undefined) {
-        mergeLevel(level, this.elevel.get(pred) as MaxLevel);
+        mergeLevel(level, getPresent(this.elevel.get(pred)));
         continue;
       }
       if (manager.isUninterpretedConst(current) && manager.sorts[current] === SORT_BOOL) {
-        const constLevel = this.elevel.get(current) as MaxLevel;
+        const constLevel = getPresent(this.elevel.get(current));
         mergeLevel(level, constLevel);
         if (!this.pred2Lit.has(current)) {
           this.addPred(current, current);
@@ -265,7 +261,6 @@ class PredAbs {
     return result;
   }
 
-  // Replaces the atoms by their predicates, so that the SMT core works on the abstraction only.
   mkAbstract(formula: number) {
     return this.mkConcrete([formula], this.lit2Pred)[0];
   }
@@ -306,12 +301,15 @@ class PredAbs {
       );
       todo.pop();
     }
-    return fmls.map((formula) => cache.get(formula) as number);
+    return fmls.map((formula) => getPresent(cache.get(formula)));
   }
 
   pred2LitVector(fmls: RefVector) {
     const concrete = this.mkConcrete(fmls.items, this.pred2Lit);
-    concrete.forEach((formula, index) => fmls.set(index, formula));
+    for (let index = 0; index < concrete.length; index++) {
+      const formula = concrete[index];
+      fmls.set(index, formula);
+    }
   }
 }
 
@@ -340,7 +338,7 @@ class Kernel {
   }
 
   get solver() {
-    return this.kernel as SmtKernel;
+    return getPresent(this.kernel);
   }
 
   assertExpr(expr: number) {
@@ -381,7 +379,6 @@ class Qsat {
   private predAbs: PredAbs;
   private answer: RefVector;
   private asms: RefVector;
-  // The variables of the alternating prefixes, existential at even levels.
   private vars: RefVector[] = [];
   private level = 0;
   private model: ProtoModel | undefined;
@@ -428,7 +425,6 @@ class Qsat {
     this.modelSave = model;
   }
 
-  // Checks alternating satisfiability, with existential even levels and universal odd ones.
   private checkSat() {
     const manager = this.manager;
     for (;;) {
@@ -511,7 +507,6 @@ class Qsat {
     this.mbp.release();
   }
 
-  // Brings the formula into a quantifier prefix form.
   private hoist(formula: number) {
     const manager = this.manager;
     if (hasQuantifiedUninterpreted(manager, formula))
@@ -593,7 +588,7 @@ class Qsat {
   }
 
   private projectQe(core: RefVector) {
-    const model = this.model as ProtoModel;
+    const model = getPresent(this.model);
     this.getCore(core, this.level);
     this.getVars(this.level);
     this.mbp.apply(this.mode !== QSAT_QE_REC, this.avars, model, core);
@@ -606,7 +601,7 @@ class Qsat {
 
   private project(core: RefVector) {
     const manager = this.manager;
-    const model = this.model as ProtoModel;
+    const model = getPresent(this.model);
     this.getCore(core, this.level);
     this.getVars(this.level - 1);
     this.mbp.apply(this.mode !== QSAT_QE_REC, this.avars, model, core);
@@ -623,7 +618,6 @@ class Qsat {
     const max = getMaxLevel(level);
     let numScopes = 0;
     if (max === NO_LEVEL) numScopes = 2 * Math.floor(this.level / 2);
-    // This can happen.
     else if (max + 2 > this.level) return false;
     else {
       numScopes = this.level - max;
@@ -698,10 +692,9 @@ class Qsat {
           : eliminated,
       );
     }
-    return visited.get(formula) as number;
+    return getPresent(visited.get(formula));
   }
 
-  // Solves exists vars . formula.
   private elim(vars: RefVector, formula: number) {
     const manager = this.manager;
     if (manager.hasQuantifierFlags[formula]) return -1;
@@ -739,13 +732,13 @@ class Qsat {
     return result;
   }
 
-  // expr_abstract: (:var i) for the i-th constant from the end.
   private abstractVars(vars: RefVector, formula: number) {
     const manager = this.manager;
     const subst = new Map<number, number>();
-    vars.items.forEach((innerVar, index) =>
-      subst.set(innerVar, this.pin(manager.mkVar(vars.size - 1 - index, manager.sorts[innerVar]))),
-    );
+    for (let index = 0; index < vars.items.length; index++) {
+      const innerVar = vars.items[index];
+      subst.set(innerVar, this.pin(manager.mkVar(vars.size - 1 - index, manager.sorts[innerVar])));
+    }
     const cache = new Map<number, number>();
     const visit = (expr: number): number => {
       const cached = cache.get(expr);
@@ -787,7 +780,6 @@ class Qsat {
     const manager = this.manager;
     let formula = this.pin(manager.mkAnd(goal.forms.items));
     const mode = this.mode;
-    // qe and qe2 over a quantifier-free formula decide its satisfiability.
     if ((mode === QSAT_QE || mode === QSAT_QE_REC) && !manager.hasQuantifierFlags[formula])
       this.mode = QSAT_SAT;
     try {
@@ -814,7 +806,7 @@ class Qsat {
       if (result === L_TRUE) {
         goal.reset();
         goal.depth++;
-        const model = this.modelSave as ProtoModel;
+        const model = getPresent(this.modelSave);
         model.incRef();
         goal.model = model;
         for (const decl of this.predAbs.hidden) goal.addConverter(decl);

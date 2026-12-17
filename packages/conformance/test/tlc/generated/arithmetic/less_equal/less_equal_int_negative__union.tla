@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE less_equal_int_negative__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((-3) <= (UNION {{1}, {2}}))
+Test == PrintT((-3) <= ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

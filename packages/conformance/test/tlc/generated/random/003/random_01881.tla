@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01881 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<((Append(<<1>>, 2) :> SortSeq(<<>>, LAMBDA p, q : p < q)))[([<<5, 6>> EXCEPT ![-1] = 2])[Len(<<1>>)]], (CHOOSE b2958 \in ((Nat \cap Nat) \ {2147483647, -1}) : (UNION {b2958, Nat} \subseteq (b2958 .. 0)))>>)
+Test == PrintT(<<((Append(<<1>>, 2) :> SortSeq(<<>>, LAMBDA p, q : p < q)))[([<<5, 6>> EXCEPT ![-1] = 2])[Len(<<1>>)]], (CHOOSE b2958 \in ((Nat \cap Nat) \ {2147483647, -1}) : ((UNION {b2958, Nat}) \subseteq (b2958 .. 0)))>>)
 ====
 
 (*--- recorded

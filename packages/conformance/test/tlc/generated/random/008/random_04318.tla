@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04318 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b6808 \in {(([x \in 1..2 |-> x])[-1] + LET b6809 == 2147483647 IN 2), CASE (TRUE \/ TRUE) -> Len(<<3, 1, 2>>) [] OTHER -> Head(<<3, 1, 2>>)} |-> LET b6810 == Cardinality(DOMAIN [x \in Nat |-> x + 1]) IN (Cardinality(2..1) % (b6810)[2147483647])])
+Test == PrintT([b6808 \in {(([x \in 1..2 |-> x])[-1] + LET b6809 == 2147483647 IN 2), CASE (TRUE \/ TRUE) -> Len(<<3, 1, 2>>) [] OTHER -> Head(<<3, 1, 2>>)} |-> LET b6810 == Cardinality((DOMAIN [x \in Nat |-> x + 1])) IN (Cardinality(2..1) % (b6810)[2147483647])])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01013 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [b1628 \in (([x \in 1..2 |-> x] .. FALSE) \cup DOMAIN <<5, 6>>) |-> IF (TRUE /\ FALSE) THEN (CHOOSE b1629 \in SUBSET {1} : TRUE) ELSE (b1628 + 2147483647)])
+Test == PrintT((DOMAIN [b1628 \in (([x \in 1..2 |-> x] .. FALSE) \cup (DOMAIN <<5, 6>>)) |-> IF (TRUE /\ FALSE) THEN (CHOOSE b1629 \in (SUBSET {1}) : TRUE) ELSE (b1628 + 2147483647)]))
 ====
 
 (*--- recorded

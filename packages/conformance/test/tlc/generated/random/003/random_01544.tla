@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01544 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality((([<<1, 2>> EXCEPT ![1] = 2147483647] \o [<<1, 2>> EXCEPT ![1] = 7]) \ (DOMAIN [x \in Nat |-> x + 1] \ DOMAIN [x \in 1..2 |-> x]))))
+Test == PrintT(Cardinality((([<<1, 2>> EXCEPT ![1] = 2147483647] \o [<<1, 2>> EXCEPT ![1] = 7]) \ ((DOMAIN [x \in Nat |-> x + 1]) \ (DOMAIN [x \in 1..2 |-> x])))))
 ====
 
 (*--- recorded

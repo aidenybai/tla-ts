@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_09287 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN ((([a |-> 1, b |-> TRUE]).a - IF FALSE THEN -1 ELSE -1) :> ([a |-> -1, b |-> TRUE]).a))
+Test == PrintT((DOMAIN ((([a |-> 1, b |-> TRUE]).a - IF FALSE THEN -1 ELSE -1) :> ([a |-> -1, b |-> TRUE]).a)))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {2}"
+  transcript: '| {2}'
 ---*)

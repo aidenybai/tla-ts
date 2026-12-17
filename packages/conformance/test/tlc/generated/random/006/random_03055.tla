@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03055 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE r \in [a : {1, 2}] : TRUE) EXCEPT !.a = @ + (CHOOSE b4855 \in {b4856 \in UNION {{1, 2}, {x \in 1..3 : x > 1}} : (<<1, 2>> = [x \in Nat |-> x + 1])} : (Tail(<<1>>) = (b4855 :> [a |-> 1])))])
+Test == PrintT([(CHOOSE r \in [a : {1, 2}] : TRUE) EXCEPT !.a = @ + (CHOOSE b4855 \in {b4856 \in (UNION {{1, 2}, {x \in 1..3 : x > 1}}) : (<<1, 2>> = [x \in Nat |-> x + 1])} : (Tail(<<1>>) = (b4855 :> [a |-> 1])))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05601 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b8673 \in ({b8674 \in (Nat \cup <<5, 6>>) : (\A b8675 \in SUBSET {1} : FALSE)} \ ((<<1>> \ {1, 2}) \cap (SUBSET {1} \cup 1..3))) : (Len(SubSeq(<<1, 2>>, b8673, b8673)) < ((-b8673) % (b8673 .. -1)))})
+Test == PrintT({b8673 \in ({b8674 \in (Nat \cup <<5, 6>>) : (\A b8675 \in (SUBSET {1}) : FALSE)} \ ((<<1>> \ {1, 2}) \cap ((SUBSET {1}) \cup 1..3))) : (Len(SubSeq(<<1, 2>>, b8673, b8673)) < ((-b8673) % (b8673 .. -1)))})
 ====
 
 (*--- recorded

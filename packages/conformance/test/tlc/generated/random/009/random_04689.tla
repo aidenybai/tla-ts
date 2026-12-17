@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04689 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b7329 \in (({<<1>>, 2147483647} \cup UNION {{}, {1}}) \cap (CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)) |-> ((([x \in 1..2 |-> x])[b7329] \div Len(<<1>>)) + Cardinality({2147483647 : b7330 \in 2..1}))])
+Test == PrintT([b7329 \in (({<<1>>, 2147483647} \cup (UNION {{}, {1}})) \cap (CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)) |-> ((([x \in 1..2 |-> x])[b7329] \div Len(<<1>>)) + Cardinality({2147483647 : b7330 \in 2..1}))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01944 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> IF (TRUE => TRUE) THEN LET b3060 == 7 IN b3060 ELSE (0 \div 2), b |-> (~(FALSE => TRUE))] EXCEPT !.a = LET b3061 == (CHOOSE b3062 \in (SUBSET {1} \cup 1..3) : ({2, 1, 3} \subseteq {1, 2})) IN (CHOOSE b3063 \in UNION {2..1, SUBSET {1}} : ([a |-> 1] = TRUE))])
+Test == PrintT([[a |-> IF (TRUE => TRUE) THEN LET b3060 == 7 IN b3060 ELSE (0 \div 2), b |-> (~(FALSE => TRUE))] EXCEPT !.a = LET b3061 == (CHOOSE b3062 \in ((SUBSET {1}) \cup 1..3) : ({2, 1, 3} \subseteq {1, 2})) IN (CHOOSE b3063 \in (UNION {2..1, (SUBSET {1})}) : ([a |-> 1] = TRUE))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02752 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([[[a |-> 1] EXCEPT !.a = 0] EXCEPT ![1] = (1 - 2)] = [b4345 \in {1, 2} |-> (-0)]) \/ (DOMAIN (1 :> 0) = DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![1] = 2])))
+Test == PrintT((([[[a |-> 1] EXCEPT !.a = 0] EXCEPT ![1] = (1 - 2)] = [b4345 \in {1, 2} |-> (-0)]) \/ ((DOMAIN (1 :> 0)) = (DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![1] = 2]))))
 ====
 
 (*--- recorded

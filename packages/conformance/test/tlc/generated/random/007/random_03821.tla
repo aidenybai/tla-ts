@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03821 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> LET b6019 == (2147483647 * 2147483647) IN (0 \div <<3, 1, 2>>), b |-> ([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 7] = (CHOOSE r \in [a : {}] : TRUE))] EXCEPT !.a = ((Head(<<>>) \in (1 .. 2)) <=> (\A b6020 \in DOMAIN <<5, 6>> : (TRUE \/ TRUE)))])
+Test == PrintT([[a |-> LET b6019 == (2147483647 * 2147483647) IN (0 \div <<3, 1, 2>>), b |-> ([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 7] = (CHOOSE r \in [a : {}] : TRUE))] EXCEPT !.a = ((Head(<<>>) \in (1 .. 2)) <=> (\A b6020 \in (DOMAIN <<5, 6>>) : (TRUE \/ TRUE)))])
 ====
 
 (*--- recorded

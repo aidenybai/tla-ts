@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06564 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> (CASE TRUE -> 7 [] OTHER -> 2147483647 - (2147483647 * -1)), b |-> ((2147483647 \div 3) \in ({2, 1, 3} \ SUBSET {1}))]).a)
+Test == PrintT(([a |-> (CASE TRUE -> 7 [] OTHER -> 2147483647 - (2147483647 * -1)), b |-> ((2147483647 \div 3) \in ({2, 1, 3} \ (SUBSET {1})))]).a)
 ====
 
 (*--- recorded

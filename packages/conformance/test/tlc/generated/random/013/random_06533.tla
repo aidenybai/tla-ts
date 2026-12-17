@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06533 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(CASE ({Len(<<1>>), (-3)} = {b10039 \in {b10040 : b10040 \in {x \in 1..3 : x > 1}} : ({2, 1, 3} \subseteq {2, 1, 3})}) -> LET b10041 == ((1 - -1) - (CHOOSE b10042 \in SUBSET {1} : TRUE)) IN (LET b10043 == 7 IN b10041 + (2147483647 \div b10041)) [] OTHER -> Cardinality({Tail(<<1, 2>>), Len(<<3, 1, 2>>)}))
+Test == PrintT(CASE ({Len(<<1>>), (-3)} = {b10039 \in {b10040 : b10040 \in {x \in 1..3 : x > 1}} : ({2, 1, 3} \subseteq {2, 1, 3})}) -> LET b10041 == ((1 - -1) - (CHOOSE b10042 \in (SUBSET {1}) : TRUE)) IN (LET b10043 == 7 IN b10041 + (2147483647 \div b10041)) [] OTHER -> Cardinality({Tail(<<1, 2>>), Len(<<3, 1, 2>>)}))
 ====
 
 (*--- recorded

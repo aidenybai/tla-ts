@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05405 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({(([a |-> 1]).a \div Cardinality({})), ((7 + 2) \div (--1))} \cap (({-1 : b8373 \in 2..1} \ {b8374 \in Nat : FALSE}) \cup ((Nat \cup {}) \ UNION {{x \in 1..3 : x > 1}, {}}))))
+Test == PrintT(({(([a |-> 1]).a \div Cardinality({})), ((7 + 2) \div (--1))} \cap (({-1 : b8373 \in 2..1} \ {b8374 \in Nat : FALSE}) \cup ((Nat \cup {}) \ (UNION {{x \in 1..3 : x > 1}, {}})))))
 ====
 
 (*--- recorded

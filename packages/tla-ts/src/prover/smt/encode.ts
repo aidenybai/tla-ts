@@ -1,12 +1,14 @@
 import {
   applyBuiltin,
-  at,
+  createContextMap,
+  placeAt,
   mapChildren,
+  mapHyp,
   type Expr,
   type Hyp,
   type Sequent,
 } from "../../obligations/expression";
-import { compareStrings } from "../ocaml";
+import { compareNames } from "../../obligations/module";
 import { createPrinter } from "./context";
 import { simplifySets } from "./simplify";
 import { layOutCommand } from "./layout";
@@ -68,7 +70,7 @@ const simplifyRecordEqualities = (expression: Expr): Expr => {
     inner.args[1].kind !== "Record"
   )
     return inner;
-  return at(decompose(inner.args[0], inner.args[1], inner), inner);
+  return placeAt(decompose(inner.args[0], inner.args[1], inner), inner);
 };
 
 // tlapm doesn't visit the field values, so a record inside a record keeps its written order.
@@ -76,7 +78,7 @@ const sortRecordFields = (expression: Expr): Expr =>
   expression.kind === "Record" || expression.kind === "Rect"
     ? {
         ...expression,
-        fields: expression.fields.toSorted((left, right) => compareStrings(left.name, right.name)),
+        fields: expression.fields.toSorted((left, right) => compareNames(left.name, right.name)),
       }
     : mapChildren(expression, sortRecordFields);
 
@@ -97,42 +99,80 @@ const collectSymbols = (entries: Entry[], encoder: Encoder) => {
   const symbols = new Map<string, SymbolSpec>();
   const axioms = new Map<string, Axiom>();
   const add = (name: string) => {
+    if (symbols.has(name)) return;
     const work = new Set([name]);
     while (work.size > 0) {
-      const next = [...work].toSorted(compareStrings)[0];
+      let next: string | undefined;
+      for (const candidate of work) {
+        if (next === undefined || compareNames(candidate, next) < 0) next = candidate;
+      }
+      if (next === undefined) break;
       work.delete(next);
       if (symbols.has(next)) continue;
       const spec = getSymbolSpec(next, state);
       symbols.set(next, spec);
-      spec.deps.forEach((dep) => work.add(dep));
-      spec.axioms.forEach((entry) => axioms.set(getAxiomKey(entry), entry));
+      for (let index = 0; index < spec.deps.length; index++) {
+        const dep = spec.deps[index];
+        if (!symbols.has(dep)) work.add(dep);
+      }
+      for (let index = 0; index < spec.axioms.length; index++) {
+        const entry = spec.axioms[index];
+        axioms.set(getAxiomKey(entry), entry);
+      }
     }
   };
+  const flattened = encoder.flattener.flattened;
   const visit = (text: string) => {
-    const tokens = text.match(/[()]|[^\s()]+/g) ?? [];
     const pending: { depth: number; text: string }[] = [];
-    tokens.reduce((depth, token, index) => {
-      if (token === "(") return depth + 1;
-      if (token === ")") {
-        if (pending.at(-1)?.depth === depth) visit(pending.pop()?.text ?? "");
-        return depth - 1;
+    const length = text.length;
+    let depth = 0;
+    let prevWasOpen = false;
+    let index = 0;
+    while (index < length) {
+      const code = text.charCodeAt(index);
+      if (code <= 32) {
+        index++;
+        continue;
       }
-      const flat = encoder.flattener.flattened.get(token);
-      if (!flat) {
+      if (code === 40) {
+        depth++;
+        prevWasOpen = true;
+        index++;
+        continue;
+      }
+      if (code === 41) {
+        if (pending.length > 0 && pending[pending.length - 1].depth === depth) {
+          visit(pending.pop()?.text ?? "");
+        }
+        depth--;
+        prevWasOpen = false;
+        index++;
+        continue;
+      }
+      const start = index;
+      index++;
+      while (index < length) {
+        const nextCode = text.charCodeAt(index);
+        if (nextCode <= 32 || nextCode === 40 || nextCode === 41) break;
+        index++;
+      }
+      const token = text.slice(start, index);
+      const flat = flattened.get(token);
+      if (flat === undefined) {
         const builtin = getTlaName(token);
         if (builtin !== undefined) add(builtin);
-        return depth;
+      } else {
+        if (flat.kind !== "") add(flat.kind);
+        if (prevWasOpen) pending.push({ depth, text: flat.visit });
+        else visit(flat.visit);
       }
-      if (flat.kind !== "") add(flat.kind);
-      if (tokens[index - 1] === "(") pending.push({ depth, text: flat.visit });
-      else visit(flat.visit);
-      return depth;
-    }, 0);
+      prevWasOpen = false;
+    }
   };
-  entries.forEach((entry) => {
+  for (const entry of entries) {
     if (typeof entry === "string") visit(entry);
     else if ("omitted" in entry) visit(entry.omitted);
-  });
+  }
   return { symbols, axioms };
 };
 
@@ -151,121 +191,154 @@ interface EncodedContext {
   entries: Entry[];
 }
 
-const encodeContext = (sequent: Sequent, encoder: Encoder) =>
-  sequent.context.reduce<EncodedContext>(
-    (state, hyp, index) => {
-      const extend = (binding: Binding, entries: Entry[] = []) => ({
-        env: push(state.env, binding),
-        entries: [...state.entries, ...entries],
-      });
-      const rest: Expr = {
-        kind: "Sequent",
-        sequent: { context: sequent.context.slice(index + 1), active: sequent.active },
-      };
-      switch (hyp.kind) {
-        case "Fresh": {
-          const symbol = getUniqueName(encoder, hyp.name);
-          if (hyp.shape > 0)
-            return extend({ kind: "operator", symbol, arity: hyp.shape }, [
-              declare(symbol, hyp.shape),
-            ]);
-          const declared = declareConstant(
-            encoder,
-            hyp,
-            hyp.domainVisibility === "Visible" ? hyp.domain : undefined,
-            rest.sequent,
-            state.env,
-            HYPOTHESIS,
-          );
-          const binding: Binding = { kind: "constant", symbol, type: declared.type };
-          const declaration = declare(symbol, 0, getSort(declared.type));
-          const guard = declared.getGuard(symbol);
-          if (guard === undefined) return extend(binding, [declaration]);
-          return extend(binding, [declaration, ...getEntries(encoder, `(assert ${guard})`)]);
+const simplifyAndSortRecords = (expression: Expr): Expr => {
+  const simplified = simplifyRecordEqualities(expression);
+  return sortRecordFields(simplified);
+};
+
+const prepareSmtContext = createContextMap(undefined, (_state, hyp) => [
+  undefined,
+  mapHyp(hyp, simplifyAndSortRecords, "all"),
+]);
+
+const encodeContext = (sequent: Sequent, encoder: Encoder): EncodedContext => {
+  const context = sequent.context;
+  let env: Env | undefined;
+  const entries: Entry[] = [];
+  const pushEntries = (items: Entry[]) => {
+    for (let i = 0; i < items.length; i++) entries.push(items[i]);
+  };
+  for (let index = 0; index < context.length; index++) {
+    const hyp = context[index];
+    switch (hyp.kind) {
+      case "Fresh": {
+        const symbol = getUniqueName(encoder, hyp.name);
+        if (hyp.shape > 0) {
+          env = push(env, { kind: "operator", symbol, arity: hyp.shape });
+          entries.push(declare(symbol, hyp.shape));
+          break;
         }
-        // Rewrite.elim_flex declares a variable and then its primed copy, so the hypotheses after
-        // it type both.
-        case "Flex": {
-          const symbol = getUniqueName(encoder, hyp.name);
-          const primed = getUniqueName(encoder, `${hyp.name}_prime`);
-          const type = searchDeclarationType(encoder, rest, true, state.env, HYPOTHESIS);
-          const variable: Binding = { kind: "variable", name: hyp.name, symbol, primed, type };
-          const primedType = searchDeclarationType(
-            encoder,
-            rest,
-            true,
-            push(state.env, variable),
-            HYPOTHESIS,
-            `${hyp.name}#prime`,
-          );
-          return extend({ ...variable, primedType }, [
-            declare(symbol, 0, getSort(type)),
-            declare(primed, 0, getSort(primedType)),
-          ]);
-        }
-        case "Defn": {
-          const definition = hyp.definition;
-          if (isExpanded(hyp))
-            return extend({ kind: "unsupported", reason: "an expanded definition" });
-          if (definition.kind === "Instance")
-            return extend({ kind: "unsupported", reason: "an instance" }, [
-              `; omitted declaration of '${definition.name}' (missing type)`,
-            ]);
-          if (definition.kind === "Recursive") {
-            const symbol = getUniqueName(encoder, `CONSTANT_${definition.name}_`);
-            return extend({ kind: "operator", symbol, arity: definition.shape }, [
-              declare(symbol, definition.shape),
-            ]);
-          }
-          if (definition.kind !== "Operator")
-            return extend({ kind: "unsupported", reason: "a definition" });
-          const body = definition.body;
-          const params = body.kind === "Lambda" ? body.params : [];
-          if (params.some((param) => param.shape > 0))
-            return extend(
-              {
-                kind: "secondOrder",
-                name: definition.name,
-                shapes: params.map((param) => param.shape),
-              },
-              [`; omitted declaration of '${definition.name}' (second-order)`],
-            );
-          const symbol = getUniqueName(encoder, definition.name);
-          // Type.Synthesize types a hidden constant definition as it types a NEW constant.
-          const type =
-            hyp.visibility === "Hidden" && body.kind !== "Lambda"
-              ? searchDeclarationType(encoder, rest, true, state.env, HYPOTHESIS)
-              : undefined;
-          if (type !== undefined)
-            return extend({ kind: "constant", symbol, type }, [declare(symbol, 0, getSort(type))]);
-          return extend({ kind: "operator", symbol, arity: params.length }, [
-            declare(symbol, params.length),
-          ]);
-        }
-        case "Fact": {
-          const binding: Binding = { kind: "unsupported", reason: "a reference to a fact" };
-          if (hyp.visibility === "Hidden") return extend(binding, ["; hidden fact"]);
-          const isOmitted = isSecondOrder(hyp.expression);
-          const entries = getEntries(
-            encoder,
-            `(assert ${encodeBool(encoder, hyp.expression, state.env, { ...HYPOTHESIS, isOmitted })})`,
-          );
-          return extend(
-            binding,
-            isOmitted
-              ? [
-                  ...entries.map((entry) =>
-                    typeof entry === "string" ? { omitted: entry } : entry,
-                  ),
-                  "; omitted fact (second-order)",
-                ]
-              : entries,
-          );
-        }
+        const restSequent: Sequent = { context: context.slice(index + 1), active: sequent.active };
+        const declared = declareConstant(
+          encoder,
+          hyp,
+          hyp.domainVisibility === "Visible" ? hyp.domain : undefined,
+          restSequent,
+          env,
+          HYPOTHESIS,
+        );
+        const binding: Binding = { kind: "constant", symbol, type: declared.type };
+        const declaration = declare(symbol, 0, getSort(declared.type));
+        const guard = declared.getGuard(symbol);
+        env = push(env, binding);
+        entries.push(declaration);
+        if (guard !== undefined) pushEntries(getEntries(encoder, `(assert ${guard})`));
+        break;
       }
-    },
-    { env: undefined, entries: [] },
-  );
+      case "Flex": {
+        const rest: Expr = {
+          kind: "Sequent",
+          sequent: { context: context.slice(index + 1), active: sequent.active },
+        };
+        const symbol = getUniqueName(encoder, hyp.name);
+        const primed = getUniqueName(encoder, `${hyp.name}_prime`);
+        const type = searchDeclarationType(encoder, rest, true, env, HYPOTHESIS);
+        const variable: Binding = { kind: "variable", name: hyp.name, symbol, primed, type };
+        const primedType = searchDeclarationType(
+          encoder,
+          rest,
+          true,
+          push(env, variable),
+          HYPOTHESIS,
+          `${hyp.name}#prime`,
+        );
+        env = push(env, { ...variable, primedType });
+        entries.push(declare(symbol, 0, getSort(type)), declare(primed, 0, getSort(primedType)));
+        break;
+      }
+      case "Defn": {
+        const definition = hyp.definition;
+        if (isExpanded(hyp)) {
+          env = push(env, { kind: "unsupported", reason: "an expanded definition" });
+          break;
+        }
+        if (definition.kind === "Instance") {
+          env = push(env, { kind: "unsupported", reason: "an instance" });
+          entries.push(`; omitted declaration of '${definition.name}' (missing type)`);
+          break;
+        }
+        if (definition.kind === "Recursive") {
+          const symbol = getUniqueName(encoder, `CONSTANT_${definition.name}_`);
+          env = push(env, { kind: "operator", symbol, arity: definition.shape });
+          entries.push(declare(symbol, definition.shape));
+          break;
+        }
+        if (definition.kind !== "Operator") {
+          env = push(env, { kind: "unsupported", reason: "a definition" });
+          break;
+        }
+        const body = definition.body;
+        const params = body.kind === "Lambda" ? body.params : [];
+        if (params.some((param) => param.shape > 0)) {
+          env = push(env, {
+            kind: "secondOrder",
+            name: definition.name,
+            shapes: params.map((param) => param.shape),
+          });
+          entries.push(`; omitted declaration of '${definition.name}' (second-order)`);
+          break;
+        }
+        const symbol = getUniqueName(encoder, definition.name);
+        const type =
+          hyp.visibility === "Hidden" && body.kind !== "Lambda"
+            ? searchDeclarationType(
+                encoder,
+                {
+                  kind: "Sequent",
+                  sequent: { context: context.slice(index + 1), active: sequent.active },
+                },
+                true,
+                env,
+                HYPOTHESIS,
+              )
+            : undefined;
+        if (type !== undefined) {
+          env = push(env, { kind: "constant", symbol, type });
+          entries.push(declare(symbol, 0, getSort(type)));
+        } else {
+          env = push(env, { kind: "operator", symbol, arity: params.length });
+          entries.push(declare(symbol, params.length));
+        }
+        break;
+      }
+      case "Fact": {
+        const binding: Binding = { kind: "unsupported", reason: "a reference to a fact" };
+        const currentEnv = env;
+        env = push(env, binding);
+        if (hyp.visibility === "Hidden") {
+          entries.push("; hidden fact");
+          break;
+        }
+        const isOmitted = isSecondOrder(hyp.expression);
+        const factEntries = getEntries(
+          encoder,
+          `(assert ${encodeBool(encoder, hyp.expression, currentEnv, { ...HYPOTHESIS, isOmitted })})`,
+        );
+        if (isOmitted) {
+          for (let i = 0; i < factEntries.length; i++) {
+            const entry = factEntries[i];
+            entries.push(typeof entry === "string" ? { omitted: entry } : entry);
+          }
+          entries.push("; omitted fact (second-order)");
+        } else {
+          pushEntries(factEntries);
+        }
+        break;
+      }
+    }
+  }
+  return { env, entries };
+};
 
 interface SmtHeader {
   version: string;
@@ -279,14 +352,13 @@ export const encodeSmt = (
   session: EncodingSession,
   header: SmtHeader,
   encoding: SmtEncoding,
+  isCompact = false,
 ) => {
-  const simplified = sortRecordFields(
-    simplifyRecordEqualities({ kind: "Sequent", sequent: prepared }),
-  );
-  const sequent = simplifySets(
-    simplified.kind === "Sequent" ? simplified.sequent : prepared,
-    encoding.rewriteLevel,
-  );
+  const preparedSequent: Sequent = {
+    context: prepareSmtContext(prepared.context).context,
+    active: simplifyAndSortRecords(prepared.active),
+  };
+  const sequent = simplifySets(preparedSequent, encoding.rewriteLevel);
   const encoder = createEncoder(session, encoding);
   const context = encodeContext(sequent, encoder);
   const goal = isSecondOrder(sequent.active)
@@ -298,7 +370,7 @@ export const encodeSmt = (
   const resolve = createPrinter(encoder.declared);
   const collected = collectSymbols([...context.entries, ...goal], encoder);
   const declarations = [...collected.symbols]
-    .toSorted((left, right) => compareStrings(left[0], right[0]))
+    .toSorted((left, right) => compareNames(left[0], right[0]))
     .flatMap((symbol) => (symbol[1].declaration === undefined ? [] : [symbol[1].declaration]));
   const axioms = [...collected.axioms.values()]
     .toSorted(compareAxioms)
@@ -323,6 +395,16 @@ export const encodeSmt = (
         (hyp.definition.kind === "Operator" || hyp.definition.kind === "Recursive") &&
         !isExpanded(hyp),
     );
+  if (isCompact) {
+    const parts: string[] = [`(set-logic ${header.logic})\n`];
+    if (isIdvUsed) parts.push("(declare-sort Idv 0)\n");
+    for (let index = 0; index < lines.length; index++) {
+      const line = lines[index];
+      if (!line.startsWith(";")) parts.push(`${replaceTokens(resolve(line), NATIVE_OPERATORS)}\n`);
+    }
+    parts.push("(check-sat)\n(exit)\n");
+    return parts.join("");
+  }
   const printCommand = (line: string) => {
     if (line.startsWith(";")) return line;
     const command = layOutCommand(replaceTokens(resolve(line), NATIVE_OPERATORS));

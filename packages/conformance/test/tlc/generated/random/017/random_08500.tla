@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08500 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Tail([Tail(Tail(<<>>)) EXCEPT ![1] = IF (\A b13164 \in SUBSET {1} : TRUE) THEN (2147483647 - 7) ELSE (-7)]))
+Test == PrintT(Tail([Tail(Tail(<<>>)) EXCEPT ![1] = IF (\A b13164 \in (SUBSET {1}) : TRUE) THEN (2147483647 - 7) ELSE (-7)]))
 ====
 
 (*--- recorded

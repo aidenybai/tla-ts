@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cap_union__true ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \cap (TRUE))
+Test == PrintT(((UNION {{1}, {2}})) \cap (TRUE))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04530 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Tail((<<3, 2147483647>> \o DOMAIN (1 :> 2)))).a)
+Test == PrintT((Tail((<<3, 2147483647>> \o (DOMAIN (1 :> 2))))).a)
 ====
 
 (*--- recorded

@@ -1,7 +1,7 @@
 import { formatName, getClosing } from "./format";
 import type { Axiom } from "./table";
 
-export interface Flattened {
+interface Flattened {
   symbol: string;
   kind: string;
   visit: string;
@@ -61,7 +61,7 @@ export const createFlattener = () => {
       return symbol;
     }
     const key = getFlatKey(`${name} ${visit}`, site.depth);
-    // Flatten.new_bp_id counts every application, even one that reuses an earlier symbol.
+    // tlapm's Flatten.new_bp_id counts every application, even one that reuses a symbol.
     blueprintCount++;
     const known = key === undefined ? undefined : flatKeys.get(key);
     if (known) return known.symbol;

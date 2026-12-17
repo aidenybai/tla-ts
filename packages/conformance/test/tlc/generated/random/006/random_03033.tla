@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03033 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{b4821 \in (Nat \ {2, 1, 3}) : (1 < <<3, 1, 2>>)}, DOMAIN [b4822 \in 1..3 |-> 0]} \cap UNION {((2 % 3) .. (0 % 1)), (DOMAIN <<5, 6>> \ DOMAIN [a |-> 1])}))
+Test == PrintT(((UNION {{b4821 \in (Nat \ {2, 1, 3}) : (1 < <<3, 1, 2>>)}, (DOMAIN [b4822 \in 1..3 |-> 0])}) \cap (UNION {((2 % 3) .. (0 % 1)), ((DOMAIN <<5, 6>>) \ (DOMAIN [a |-> 1]))})))
 ====
 
 (*--- recorded

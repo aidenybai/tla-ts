@@ -21,7 +21,7 @@ correct:
 ---*)
 ---- MODULE random_04041 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> Cardinality(UNION {{x \in 1..3 : x > 1}, {x \in 1..3 : x > 1}}), b |-> (\A b6355 \in (7 .. 2147483647) : ({1} = {1, 2}))] \o SortSeq((SortSeq(<<>>, LAMBDA p, q : p < q) \o SubSeq(<<3, 1, 2>>, 2147483647, 2147483647)), LAMBDA p, q : p < q)))
+Test == PrintT(([a |-> Cardinality((UNION {{x \in 1..3 : x > 1}, {x \in 1..3 : x > 1}})), b |-> (\A b6355 \in (7 .. 2147483647) : ({1} = {1, 2}))] \o SortSeq((SortSeq(<<>>, LAMBDA p, q : p < q) \o SubSeq(<<3, 1, 2>>, 2147483647, 2147483647)), LAMBDA p, q : p < q)))
 ====
 
 (*--- recorded

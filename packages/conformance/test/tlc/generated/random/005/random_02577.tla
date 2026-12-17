@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02577 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((-((CHOOSE r \in [a : {2, 1, 3}] : TRUE)).a) \div IF (Head(<<1, 2>>) < (-2147483647)) THEN ((1 + 0) - (2147483647 % 0)) ELSE (CHOOSE b4056 \in UNION {1..3, Nat} : (\E b4057 \in 2..1 : FALSE))))
+Test == PrintT(((-((CHOOSE r \in [a : {2, 1, 3}] : TRUE)).a) \div IF (Head(<<1, 2>>) < (-2147483647)) THEN ((1 + 0) - (2147483647 % 0)) ELSE (CHOOSE b4056 \in (UNION {1..3, Nat}) : (\E b4057 \in 2..1 : FALSE))))
 ====
 
 (*--- recorded

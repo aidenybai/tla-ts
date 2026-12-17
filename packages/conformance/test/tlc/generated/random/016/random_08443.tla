@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08443 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE r \in [a : {1}] : TRUE) EXCEPT !.a = @ + ((Cardinality(Nat) + (3 % -1)) + (CHOOSE b13068 \in {b13069 \in SUBSET {1} : FALSE} : (2147483647 = 3)))])
+Test == PrintT([(CHOOSE r \in [a : {1}] : TRUE) EXCEPT !.a = @ + ((Cardinality(Nat) + (3 % -1)) + (CHOOSE b13068 \in {b13069 \in (SUBSET {1}) : FALSE} : (2147483647 = 3)))])
 ====
 
 (*--- recorded

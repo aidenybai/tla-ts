@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03545 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SortSeq(<<IF (TRUE => TRUE) THEN ([x \in Nat |-> x + 1])[0] ELSE UNION {{}, SUBSET {1}}, Head(SelectSeq({2, 1, 3}, LAMBDA e : e > 0))>>, LAMBDA p, q : p < q))
+Test == PrintT(SortSeq(<<IF (TRUE => TRUE) THEN ([x \in Nat |-> x + 1])[0] ELSE (UNION {{}, (SUBSET {1})}), Head(SelectSeq({2, 1, 3}, LAMBDA e : e > 0))>>, LAMBDA p, q : p < q))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09596 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([SelectSeq(SubSeq((<<1, 2>> \o <<3, 1, 2>>), CASE (1 :> 2) -> 2 [] OTHER -> 1, (-1 - {1, 2})), LAMBDA e : e > 0) EXCEPT ![1] = (CHOOSE b14900 \in DOMAIN (CHOOSE f \in [{} -> 2..1] : TRUE) : ({b14901 \in 1..3 : TRUE} \subseteq DOMAIN [x \in Nat |-> x + 1]))])
+Test == PrintT([SelectSeq(SubSeq((<<1, 2>> \o <<3, 1, 2>>), CASE (1 :> 2) -> 2 [] OTHER -> 1, (-1 - {1, 2})), LAMBDA e : e > 0) EXCEPT ![1] = (CHOOSE b14900 \in (DOMAIN (CHOOSE f \in [{} -> 2..1] : TRUE)) : ({b14901 \in 1..3 : TRUE} \subseteq (DOMAIN [x \in Nat |-> x + 1])))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06734 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> Cardinality(DOMAIN (<<5, 6>> @@ (1 :> 2))), b |-> ([[1 EXCEPT !.a = @ + 2] EXCEPT !.a = @ + (2147483647 - 2)] => ((CHOOSE r \in [a : {0} \cup {1}] : TRUE) = [[a |-> 1, b |-> TRUE] EXCEPT !.a = 7]))])
+Test == PrintT([a |-> Cardinality((DOMAIN (<<5, 6>> @@ (1 :> 2)))), b |-> ([[1 EXCEPT !.a = @ + 2] EXCEPT !.a = @ + (2147483647 - 2)] => ((CHOOSE r \in [a : {0} \cup {1}] : TRUE) = [[a |-> 1, b |-> TRUE] EXCEPT !.a = 7]))])
 ====
 
 (*--- recorded

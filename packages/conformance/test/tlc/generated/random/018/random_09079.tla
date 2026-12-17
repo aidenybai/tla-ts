@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09079 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b14105 \in ((CHOOSE b14106 \in {b14107 : b14107 \in 1..3} : (<<>> = [x \in Nat |-> x + 1])) .. (CHOOSE b14108 \in {b14109 \in SUBSET {1} : FALSE} : (SUBSET {1} \subseteq {1}))) : (\A b14110 \in ({b14111 \in 1..3 : TRUE} \cup {b14112 : b14112 \in {2, 1, 3}}) : (([a |-> 1] = <<5, 6>>) \/ ({1, 2} \subseteq SUBSET {1})))))
+Test == PrintT((\E b14105 \in ((CHOOSE b14106 \in {b14107 : b14107 \in 1..3} : (<<>> = [x \in Nat |-> x + 1])) .. (CHOOSE b14108 \in {b14109 \in (SUBSET {1}) : FALSE} : ((SUBSET {1}) \subseteq {1}))) : (\A b14110 \in ({b14111 \in 1..3 : TRUE} \cup {b14112 : b14112 \in {2, 1, 3}}) : (([a |-> 1] = <<5, 6>>) \/ ({1, 2} \subseteq (SUBSET {1}))))))
 ====
 
 (*--- recorded

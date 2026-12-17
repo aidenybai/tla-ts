@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use TLA-ts, please cite the paper below."
+title: TLA-ts
+type: software
+authors:
+  - family-names: Bai
+    given-names: Aiden
+    affiliation: Million Software, Inc.
+repository-code: "https://github.com/aidenybai/tla-ts"
+url: "https://tla-ts.com"
+license: MIT
+preferred-citation:
+  type: unpublished
+  title: "TLA-ts: Model Checking TypeScript Programs under a TLA+ Semantics of ECMAScript"
+  authors:
+    - family-names: Bai
+      given-names: Aiden
+      affiliation: Million Software, Inc.
+  year: 2026
+  url: "https://tla-ts.com/paper.pdf"

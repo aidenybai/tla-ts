@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06567 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((-(-(DOMAIN <<5, 6>> = (Nat \ [a |-> 1])))))
+Test == PrintT((-(-((DOMAIN <<5, 6>>) = (Nat \ [a |-> 1])))))
 ====
 
 (*--- recorded

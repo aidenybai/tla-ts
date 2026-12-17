@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00160 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([Tail((Tail(<<1, 2>>) \o <<7, 1>>)) EXCEPT ![1] = (CHOOSE b247 \in (({x \in 1..3 : x > 1} \cap {1, 2}) \ ({1, 2} \ SUBSET {1})) : (Tail(<<3, 1, 2>>) \o [<<1, 2>> EXCEPT ![1] = 2147483647]))])
+Test == PrintT([Tail((Tail(<<1, 2>>) \o <<7, 1>>)) EXCEPT ![1] = (CHOOSE b247 \in (({x \in 1..3 : x > 1} \cap {1, 2}) \ ({1, 2} \ (SUBSET {1}))) : (Tail(<<3, 1, 2>>) \o [<<1, 2>> EXCEPT ![1] = 2147483647]))])
 ====
 
 (*--- recorded

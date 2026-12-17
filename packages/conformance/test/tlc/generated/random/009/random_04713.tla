@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04713 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF ((CHOOSE r \in [a : {2, 1, 3}] : TRUE) = (((1 :> 2) @@ [x \in 1..2 |-> x]) @@ (CHOOSE f \in [{2, 1, 3} -> 2..1] : TRUE))) THEN (Cardinality(({1, 2} \cap {1, 2})) % ((-3) + IF TRUE THEN 7 ELSE 1)) ELSE (([[x \in 1..2 |-> x] EXCEPT ![2147483647] = 1])[(7 \div 2147483647)] \div Cardinality(UNION {Nat, 1..3})))
+Test == PrintT(IF ((CHOOSE r \in [a : {2, 1, 3}] : TRUE) = (((1 :> 2) @@ [x \in 1..2 |-> x]) @@ (CHOOSE f \in [{2, 1, 3} -> 2..1] : TRUE))) THEN (Cardinality(({1, 2} \cap {1, 2})) % ((-3) + IF TRUE THEN 7 ELSE 1)) ELSE (([[x \in 1..2 |-> x] EXCEPT ![2147483647] = 1])[(7 \div 2147483647)] \div Cardinality((UNION {Nat, 1..3}))))
 ====
 
 (*--- recorded

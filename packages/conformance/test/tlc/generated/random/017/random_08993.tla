@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08993 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b13966 \in (((2147483647 :> 3) .. (0 - 3)) \ {LET b13968 == 3 IN b13967 : b13967 \in UNION {{1, 2}, 1..3}}) : (((b13966 \in SUBSET {1}) = (CHOOSE b13969 \in Nat : FALSE)) /\ (CHOOSE r \in [a : {2, 1, 3}] : TRUE))))
+Test == PrintT((\A b13966 \in (((2147483647 :> 3) .. (0 - 3)) \ {LET b13968 == 3 IN b13967 : b13967 \in (UNION {{1, 2}, 1..3})}) : (((b13966 \in (SUBSET {1})) = (CHOOSE b13969 \in Nat : FALSE)) /\ (CHOOSE r \in [a : {2, 1, 3}] : TRUE))))
 ====
 
 (*--- recorded

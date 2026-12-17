@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE diff_union__int_maximum ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \ (2147483647))
+Test == PrintT(((UNION {{1}, {2}})) \ (2147483647))
 ====
 
 (*--- recorded

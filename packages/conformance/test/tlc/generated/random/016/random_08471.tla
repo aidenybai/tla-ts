@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08471 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> (IF TRUE THEN -1 ELSE {x \in 1..3 : x > 1} \div LET b13106 == -1 IN b13106), b |-> (SelectSeq(<<1, 2>>, LAMBDA e : e > 0) = [<<5, 6>> EXCEPT ![7] = 1..3])] EXCEPT !.a = @ + Cardinality(UNION {DOMAIN <<5, 6>>, ({2, 1, 3} \cup {2, 1, 3})})])
+Test == PrintT([[a |-> (IF TRUE THEN -1 ELSE {x \in 1..3 : x > 1} \div LET b13106 == -1 IN b13106), b |-> (SelectSeq(<<1, 2>>, LAMBDA e : e > 0) = [<<5, 6>> EXCEPT ![7] = 1..3])] EXCEPT !.a = @ + Cardinality((UNION {(DOMAIN <<5, 6>>), ({2, 1, 3} \cup {2, 1, 3})}))])
 ====
 
 (*--- recorded

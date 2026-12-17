@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09752 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN (((2147483647 \div FALSE) :> LET b15135 == 3 IN -1) @@ ([[x \in 1..2 |-> x] EXCEPT ![-1] = -1] @@ ([a |-> 1] :> 7))))
+Test == PrintT((DOMAIN (((2147483647 \div FALSE) :> LET b15135 == 3 IN -1) @@ ([[x \in 1..2 |-> x] EXCEPT ![-1] = -1] @@ ([a |-> 1] :> 7)))))
 ====
 
 (*--- recorded

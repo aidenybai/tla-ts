@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07913 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((LET b12205 == CASE (3 = 1) -> LET b12206 == TRUE IN 7 [] OTHER -> Cardinality(Nat) IN (-CASE TRUE -> b12205 [] OTHER -> 1) % (((3 - 3) :> LET b12207 == 7 IN 2))[Cardinality((SUBSET {1} \ {1}))]))
+Test == PrintT((LET b12205 == CASE (3 = 1) -> LET b12206 == TRUE IN 7 [] OTHER -> Cardinality(Nat) IN (-CASE TRUE -> b12205 [] OTHER -> 1) % (((3 - 3) :> LET b12207 == 7 IN 2))[Cardinality(((SUBSET {1}) \ {1}))]))
 ====
 
 (*--- recorded

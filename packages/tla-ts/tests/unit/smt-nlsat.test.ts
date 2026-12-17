@@ -268,10 +268,12 @@ const runAnumProgram = (program: string) => {
           roots = signed.roots;
           output = ` roots${roots.map((anum) => showAnum(algebraicManager, anum)).join("")} signs${signed.signs.map((sign) => ` ${sign}`).join("")}`;
         }
-        roots.forEach((root, index) => {
+        for (let index = 0; index < roots.length; index++) {
+          const root = roots[index];
+
           getRegister(8 + index);
           registers[8 + index] = algebraicManager.copy(root);
-        });
+        }
         output += " after";
         for (const binding of bindings) {
           registers[binding[1]] = algebraicManager.copy(values[binding[0]]);
@@ -351,7 +353,7 @@ const runEvaluatorProgram = (program: string, expected: string) => {
     return ` {${set.isFull ? "full" : "part"}${intervals.join("")} }`;
   };
   const showAssignment = () =>
-    ` after${Array.from({ length: variableCount }, (_, variable) => {
+    ` after${Array.from({ length: variableCount }, (_value, variable) => {
       const value = assignment[variable];
       return value === undefined ? " _" : showAnum(algebraicManager, value);
     }).join("")}`;
@@ -486,7 +488,7 @@ const runLevelwiseProgram = (program: string) => {
         );
         const cell = levelwise.singleCell();
         const intervals = showCell(cell);
-        const values = Array.from({ length: variableCount }, (_, variable) =>
+        const values = Array.from({ length: variableCount }, (_value, variable) =>
           sample[variable] === undefined ? " _" : showAnum(algebraicManager, sample[variable]),
         );
         releaseIntervals(cell);
@@ -578,7 +580,7 @@ const runExplainProgram = (program: string) => {
       case "explain": {
         const literals = Array.from(
           { length: (numbers.length - 1) / 2 },
-          (_, index) => 2 * atoms[numbers[1 + 2 * index]] + numbers[2 + 2 * index],
+          (_value, index) => 2 * atoms[numbers[1 + 2 * index]] + numbers[2 + 2 * index],
         );
         const result = new ScopedLiterals(table);
         if (numbers[0] === 1) explain.computeLinearExplanation(literals, result);

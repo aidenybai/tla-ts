@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09415 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((Nat \cap {}) .. (1 + [a |-> 1, b |-> TRUE])) = ([<<1>> EXCEPT ![1] = 0] \cup (SUBSET {1} \cap Nat))) => (\E b14604 \in {Cardinality({1}) : b14605 \in DOMAIN <<5, 6>>} : ((2..1 \cup 2..1) \subseteq UNION {2..1, {}}))))
+Test == PrintT(((((Nat \cap {}) .. (1 + [a |-> 1, b |-> TRUE])) = ([<<1>> EXCEPT ![1] = 0] \cup ((SUBSET {1}) \cap Nat))) => (\E b14604 \in {Cardinality({1}) : b14605 \in (DOMAIN <<5, 6>>)} : ((2..1 \cup 2..1) \subseteq (UNION {2..1, {}})))))
 ====
 
 (*--- recorded

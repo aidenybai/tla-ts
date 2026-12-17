@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01738 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality((UNION {({1, 2} \cap [a |-> 1]), UNION {{1, 2}, {2, 1, 3}}} \ [[[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 3] EXCEPT !.a = @ + Head(<<3, 1, 2>>)])))
+Test == PrintT(Cardinality(((UNION {({1, 2} \cap [a |-> 1]), (UNION {{1, 2}, {2, 1, 3}})}) \ [[[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 3] EXCEPT !.a = @ + Head(<<3, 1, 2>>)])))
 ====
 
 (*--- recorded

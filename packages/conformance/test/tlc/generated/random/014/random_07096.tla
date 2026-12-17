@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07096 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((DOMAIN [b10898 \in 1..3 |-> 0] \cup (Cardinality(1..3) .. (FALSE - 1))) \subseteq (((-3) \div ([a |-> 1]).a) .. ((CHOOSE b10899 \in Nat : FALSE) % (<<5, 6>>)[3]))))
+Test == PrintT((((DOMAIN [b10898 \in 1..3 |-> 0]) \cup (Cardinality(1..3) .. (FALSE - 1))) \subseteq (((-3) \div ([a |-> 1]).a) .. ((CHOOSE b10899 \in Nat : FALSE) % (<<5, 6>>)[3]))))
 ====
 
 (*--- recorded

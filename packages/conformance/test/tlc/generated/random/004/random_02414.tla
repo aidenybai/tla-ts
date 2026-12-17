@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02414 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> ((7 * 2147483647) % (--1)), b |-> ((TRUE \/ TRUE) /\ (<<1, 2>> = [x \in 1..2 |-> x]))] EXCEPT !.a = (Cardinality((-1 .. 0)) + CASE (SUBSET {1} = {2, 1, 3}) -> (7 * 7) [] OTHER -> (3 - 3))])
+Test == PrintT([[a |-> ((7 * 2147483647) % (--1)), b |-> ((TRUE \/ TRUE) /\ (<<1, 2>> = [x \in 1..2 |-> x]))] EXCEPT !.a = (Cardinality((-1 .. 0)) + CASE ((SUBSET {1}) = {2, 1, 3}) -> (7 * 7) [] OTHER -> (3 - 3))])
 ====
 
 (*--- recorded

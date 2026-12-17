@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cap_string_set__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((STRING) \cap (SUBSET {1, 2}))
+Test == PrintT((STRING) \cap ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

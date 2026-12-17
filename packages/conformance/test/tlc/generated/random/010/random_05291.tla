@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05291 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([Tail((\A b8193 \in (7 \cup {1}) : SelectSeq(<<>>, LAMBDA e : e > 0))) EXCEPT ![1] = (CHOOSE b8194 \in (DOMAIN (1 :> 2) \ {3 : b8195 \in SUBSET {1}}) : (({1} \cap {1}) = {b8196 \in {1} : TRUE}))])
+Test == PrintT([Tail((\A b8193 \in (7 \cup {1}) : SelectSeq(<<>>, LAMBDA e : e > 0))) EXCEPT ![1] = (CHOOSE b8194 \in ((DOMAIN (1 :> 2)) \ {3 : b8195 \in (SUBSET {1})}) : (({1} \cap {1}) = {b8196 \in {1} : TRUE}))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07265 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({CASE ((TRUE /\ TRUE) /\ (0 \in {2, 1, 3})) -> LET b11181 == (CHOOSE b11182 \in SUBSET {1} : [a |-> 1, b |-> TRUE]) IN (b11181 % b11181) [] OTHER -> Cardinality(({1, 2} \ SUBSET {1})), (CHOOSE b11183 \in UNION {(2..1 \ {2, 1, 3}), UNION {1..3, Nat}} : ([<<1, 2>> EXCEPT ![1] = 2] = ((1 :> 2) @@ [x \in Nat |-> x + 1])))})
+Test == PrintT({CASE ((TRUE /\ TRUE) /\ (0 \in {2, 1, 3})) -> LET b11181 == (CHOOSE b11182 \in (SUBSET {1}) : [a |-> 1, b |-> TRUE]) IN (b11181 % b11181) [] OTHER -> Cardinality(({1, 2} \ (SUBSET {1}))), (CHOOSE b11183 \in (UNION {(2..1 \ {2, 1, 3}), (UNION {1..3, Nat})}) : ([<<1, 2>> EXCEPT ![1] = 2] = ((1 :> 2) @@ [x \in Nat |-> x + 1])))})
 ====
 
 (*--- recorded

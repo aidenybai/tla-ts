@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04095 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([[[[a |-> 1] EXCEPT !.a = 0] EXCEPT !.a = (1 \div -1)] EXCEPT !.a = @ + Head(SortSeq(<<1>>, LAMBDA p, q : p < q))] = [[[[a |-> 1] EXCEPT !.a = 1] EXCEPT !.a = Cardinality({2, 1, 3})] EXCEPT !.a = @ + (CHOOSE b6439 \in DOMAIN [x \in Nat |-> x + 1] : (FALSE => FALSE))]))
+Test == PrintT(([[[[a |-> 1] EXCEPT !.a = 0] EXCEPT !.a = (1 \div -1)] EXCEPT !.a = @ + Head(SortSeq(<<1>>, LAMBDA p, q : p < q))] = [[[[a |-> 1] EXCEPT !.a = 1] EXCEPT !.a = Cardinality({2, 1, 3})] EXCEPT !.a = @ + (CHOOSE b6439 \in (DOMAIN [x \in Nat |-> x + 1]) : (FALSE => FALSE))]))
 ====
 
 (*--- recorded

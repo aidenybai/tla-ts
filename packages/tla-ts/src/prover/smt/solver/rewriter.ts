@@ -1,11 +1,16 @@
+import {
+  SmtMemoryOutError,
+  SmtUnsupportedError,
+  TlaError,
+  toSmtMemoryOutError,
+} from "../../../errors";
 import { mkArrayApp } from "./array-decl-plugin";
 import { ArrayRewriter } from "./array-rewriter";
 import { mkRecFunApp } from "./recfun-rewriter";
 import { mkDatatypeAppCore, mkDatatypeEqCore } from "./datatype-rewriter";
-import { ArithRewriter, KERNEL_ARITH_OPTIONS, TACTIC_ARITH_OPTIONS } from "./arith-rewriter";
-import { type BvRewriterOptions, BvRewriter, DEFAULT_BV_OPTIONS } from "./bv-rewriter";
+import { ArithRewriter } from "./arith-rewriter";
+import { BvRewriter, DEFAULT_BV_OPTIONS } from "./bv-rewriter";
 import { isAssociativeBvOp } from "./bv-decl-plugin";
-import type { ArithRewriterOptions } from "./poly-rewriter";
 import { isAstLess } from "./ast-lt";
 import { Der } from "./der";
 import { type Dependency, joinDependencies } from "./goal";
@@ -79,36 +84,7 @@ import { getRewriteDepth, type Rewrite, RewriterTpl } from "./rewriter-tpl";
 import { sortByKey } from "./sort";
 import { RefVector } from "./ref-vector";
 import { UnusedVarsEliminator } from "./var-subst";
-
-export interface RewriterOptions {
-  readonly isEliminatingAnd: boolean;
-  readonly arith: ArithRewriterOptions;
-  readonly isRewritingPatterns: boolean;
-  readonly isPullingCheapIte?: boolean;
-  readonly isPushingIteBv?: boolean;
-  readonly isBlastingDistinct?: boolean;
-  readonly blastDistinctThreshold?: number;
-  readonly bv?: BvRewriterOptions;
-  readonly isFlatAndOr?: boolean;
-  readonly isEliminatingIte?: boolean;
-  readonly localCtxLimit?: number;
-  readonly isCoalescingChars?: boolean;
-  readonly isSortingStore?: boolean;
-  readonly isExpandingSelectStores?: boolean;
-  readonly isExpandingSelectItes?: boolean;
-}
-
-export const KERNEL_REWRITER_OPTIONS: RewriterOptions = {
-  isEliminatingAnd: false,
-  arith: KERNEL_ARITH_OPTIONS,
-  isRewritingPatterns: true,
-};
-
-export const TACTIC_REWRITER_OPTIONS: RewriterOptions = {
-  isEliminatingAnd: false,
-  arith: TACTIC_ARITH_OPTIONS,
-  isRewritingPatterns: false,
-};
+import { type RewriterOptions, TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 
 interface ReduceFrame {
   expr: number;
@@ -134,6 +110,7 @@ export class Rewriter extends RewriterTpl {
   private der: Der;
   releaseResult = () => this.setLastResult(-1);
   private localCtxCost = 0;
+  private defaultBool: Rewriter | undefined;
 
   constructor(
     manager: AstManager,
@@ -144,9 +121,9 @@ export class Rewriter extends RewriterTpl {
     this.arith = new ArithRewriter(manager, options.arith);
     const bvOptions = options.bv ?? { ...DEFAULT_BV_OPTIONS, isHiDiv0: manager.isHiDiv0 };
     this.bv = new BvRewriter(manager, options.arith, bvOptions, {
-      mkEq: (left, right) => this.mkEq(left, right),
+      mkEq: (left, right) => this.getDefaultBool().mkEq(left, right),
       mkIte: (condition, thenExpr, elseExpr) => {
-        const result = this.mkIte(condition, thenExpr, elseExpr);
+        const result = this.getDefaultBool().mkIte(condition, thenExpr, elseExpr);
         return typeof result === "number" ? result : result.expr;
       },
     });
@@ -156,7 +133,12 @@ export class Rewriter extends RewriterTpl {
       options.isExpandingSelectStores,
       options.isExpandingSelectItes,
     );
-    this.seq = new SeqRewriter(manager, options.isCoalescingChars ?? true, this);
+    this.seq = new SeqRewriter(
+      manager,
+      (seqOptions) => new Rewriter(manager, seqOptions),
+      options.isCoalescingChars ?? true,
+      this,
+    );
     this.unusedVarsEliminator = new UnusedVarsEliminator(manager);
     this.der = new Der(manager);
   }
@@ -165,15 +147,28 @@ export class Rewriter extends RewriterTpl {
     this.unusedVarsEliminator.release();
     this.der.release();
     this.seq.release();
+    this.defaultBool?.release();
     super.release();
   }
 
-  // A rewrite that the spent resource limit stops answers its input instead of failing.
+  private getDefaultBool() {
+    this.defaultBool ??= new Rewriter(this.manager, TACTIC_REWRITER_OPTIONS);
+    return this.defaultBool;
+  }
+
   rewrite(expr: number) {
     try {
       return super.rewrite(expr);
-    } catch (error) {
-      if (this.manager.limit.inc()) throw error;
+    } catch (innerError) {
+      const error = toSmtMemoryOutError(innerError);
+      // The Z3 shell exits where it runs out of memory, so th_rewriter's catch never sees it.
+      if (
+        !(error instanceof TlaError) ||
+        error instanceof SmtMemoryOutError ||
+        error instanceof SmtUnsupportedError ||
+        this.manager.limit.inc()
+      )
+        throw error;
       this.manager.incRef(expr);
       return expr;
     }
@@ -214,7 +209,6 @@ export class Rewriter extends RewriterTpl {
     this.arith.isEq2Ineq = isEq2Ineq;
   }
 
-  // The caller may extend the substitution between rewrites without a reset.
   setSubstitution(
     substitution: Substitution,
     dependencies = new Map<number, Dependency | undefined>(),
@@ -273,7 +267,7 @@ export class Rewriter extends RewriterTpl {
   }
 
   reduceQuantifier(expr: number, body: number, patterns: number[]) {
-    return this.manager.withTemporaries(() => this.reduceQuantifierCore(expr, body, patterns));
+    return this.manager.withTemporary(() => this.reduceQuantifierCore(expr, body, patterns));
   }
 
   private reduceQuantifierCore(expr: number, body: number, newPatterns: number[]) {
@@ -306,24 +300,59 @@ export class Rewriter extends RewriterTpl {
       const reduced = this.array.mkLambdaCore(expr, body);
       if (reduced !== -1) return reduced;
     }
-    const patterns = newPatterns.filter((pattern, index) => newPatterns.indexOf(pattern) === index);
-    const merged = isMerging
-      ? manager.mkQuantifier({
-          ...data,
-          sorts: [...data.sorts, ...nested.sorts],
-          names: [...data.names, ...nested.names],
-          body: nested.body,
-          patterns: [],
-          weight: Math.min(data.weight, nested.weight),
-        })
-      : manager.mkQuantifier({
-          ...data,
-          body,
-          patterns: this.substitutePatterns(patterns),
-          noPatterns: data.noPatterns.filter(
-            (noPattern, index) => data.noPatterns.indexOf(noPattern) === index,
-          ),
-        });
+    const patterns =
+      newPatterns.length <= 1
+        ? newPatterns
+        : newPatterns.filter((pattern, index) => newPatterns.indexOf(pattern) === index);
+    let merged: number;
+    if (isMerging) {
+      merged = manager.mkQuantifier({
+        ...data,
+        sorts: [...data.sorts, ...nested.sorts],
+        names: [...data.names, ...nested.names],
+        body: nested.body,
+        patterns: [],
+        weight: Math.min(data.weight, nested.weight),
+      });
+    } else {
+      const nextPatterns = this.substitutePatterns(patterns);
+      const nextNoPatterns =
+        data.noPatterns.length <= 1
+          ? data.noPatterns
+          : data.noPatterns.filter(
+              (noPattern, index) => data.noPatterns.indexOf(noPattern) === index,
+            );
+      let same =
+        body === data.body &&
+        nextPatterns.length === data.patterns.length &&
+        (nextPatterns.length > 0
+          ? data.noPatterns.length === 0
+          : nextNoPatterns.length === data.noPatterns.length);
+      if (same) {
+        for (let i = 0; i < nextPatterns.length; i++) {
+          if (nextPatterns[i] !== data.patterns[i]) {
+            same = false;
+            break;
+          }
+        }
+      }
+      if (same && nextPatterns.length === 0) {
+        for (let i = 0; i < nextNoPatterns.length; i++) {
+          if (nextNoPatterns[i] !== data.noPatterns[i]) {
+            same = false;
+            break;
+          }
+        }
+      }
+      merged = same
+        ? expr
+        : manager.mkQuantifier({
+            ...data,
+            body,
+            patterns: nextPatterns,
+            noPatterns: nextNoPatterns,
+          });
+    }
     const reduced = this.unusedVarsEliminator.apply(merged);
     manager.releaseLater(reduced);
     if (
@@ -371,7 +400,6 @@ export class Rewriter extends RewriterTpl {
         : reduced.expr;
   }
 
-  // bool_rewriter::mk_app, for a Boolean operator: an equality is not passed to the theories.
   mkBoolApp(decl: number, args: number[], sort: number) {
     const op = this.manager.funcDecls[decl].op;
     const reduced =
@@ -727,7 +755,7 @@ export class Rewriter extends RewriterTpl {
     const result = literals.list;
     const limit = this.options.localCtxLimit;
     if (result.length > 1 && limit !== undefined && this.localCtxCost <= limit) {
-      const simplified = manager.withTemporaries(() => this.simplifyLocalCtx([...result]));
+      const simplified = manager.withTemporary(() => this.simplifyLocalCtx([...result]));
       if (simplified !== -1) {
         manager.releaseLater(simplified);
         return simplified;
@@ -776,7 +804,7 @@ export class Rewriter extends RewriterTpl {
     if (!isSimplified) return false;
     newArg.setOwned(
       0,
-      manager.withTemporaries(() =>
+      manager.withTemporary(() =>
         kept.length === 0
           ? manager.trueExpr
           : kept.length === 1
@@ -838,7 +866,7 @@ export class Rewriter extends RewriterTpl {
     if (simplified.every((arg, index) => arg === args[index])) return false;
     newArg.setOwned(
       0,
-      manager.withTemporaries(() =>
+      manager.withTemporary(() =>
         op === OP_EQ
           ? this.mkEq(simplified[0], simplified[1])
           : this.mkNestedIte(simplified[0], simplified[1], simplified[2]),
@@ -848,7 +876,7 @@ export class Rewriter extends RewriterTpl {
     if (isNegated)
       newArg.setOwned(
         0,
-        manager.withTemporaries(() => this.mkNot(newArg.items[0])),
+        manager.withTemporary(() => this.mkNot(newArg.items[0])),
       );
     return true;
   }
@@ -959,8 +987,8 @@ export class Rewriter extends RewriterTpl {
 
   private mkAndAsOr(args: number[]) {
     const manager = this.manager;
-    const negations = args.map((arg) => manager.withTemporaries(() => this.mkNot(arg)));
-    const result = manager.withTemporaries(() => this.mkNot(this.mkOr(negations)));
+    const negations = args.map((arg) => manager.withTemporary(() => this.mkNot(arg)));
+    const result = manager.withTemporary(() => this.mkNot(this.mkOr(negations)));
     for (const negation of negations) manager.decRef(negation);
     manager.releaseLater(result);
     return result;

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03049 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {DOMAIN (<<2, 3>> :> (0 < 7)), UNION {((<<1>> \cup {1}) \ UNION {<<1, 2>>, {1}}), UNION {(3 .. 7), ({} \ 1..3)}}})
+Test == PrintT((UNION {(DOMAIN (<<2, 3>> :> (0 < 7))), (UNION {((<<1>> \cup {1}) \ (UNION {<<1, 2>>, {1}})), (UNION {(3 .. 7), ({} \ 1..3)})})}))
 ====
 
 (*--- recorded

@@ -1,5 +1,3 @@
-// A node is 2 * id for a variable and 2 * (id - FIRST_NODE_ID) + 1 for an and, and a literal is 2 *
-// node, plus 1 when inverted.
 import { SmtTacticError } from "../../../errors";
 import {
   type AstManager,
@@ -290,7 +288,6 @@ export class AigManager {
     return this.mkAnd(first ^ 1, second ^ 1) ^ 1;
   }
 
-  // Sorts the literals from start on in place, since the caller releases them in that order.
   mkJunction(lits: number[], start: number, isOr: boolean) {
     const count = lits.length - start;
     if (count === 0) return isOr ? FALSE_LIT : TRUE_LIT;
@@ -393,7 +390,6 @@ export class AigManager {
     return new MaxSharing(this).apply(lit);
   }
 
-  // The result comes with a reference.
   toFormula(lit: number) {
     const converter = new Aig2Expr(this);
     const result = converter.convert(lit);

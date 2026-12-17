@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE merge_union__function_empty ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) @@ ([x \in {} |-> x]))
+Test == PrintT(((UNION {{1}, {2}})) @@ ([x \in {} |-> x]))
 ====
 
 (*--- recorded

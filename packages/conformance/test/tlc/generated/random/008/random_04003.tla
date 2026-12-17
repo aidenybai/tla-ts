@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04003 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Tail([<<7, 1>> EXCEPT ![1] = UNION {1..3, SUBSET {1}}]) \o UNION {{CASE TRUE -> 2147483647 [] OTHER -> -1, [[a |-> 1] EXCEPT !.a = @ + 3]}, (DOMAIN [x \in Nat |-> x + 1] \ (SUBSET {1} \cup {1, 2}))}))
+Test == PrintT((Tail([<<7, 1>> EXCEPT ![1] = (UNION {1..3, (SUBSET {1})})]) \o (UNION {{CASE TRUE -> 2147483647 [] OTHER -> -1, [[a |-> 1] EXCEPT !.a = @ + 3]}, ((DOMAIN [x \in Nat |-> x + 1]) \ ((SUBSET {1}) \cup {1, 2}))})))
 ====
 
 (*--- recorded

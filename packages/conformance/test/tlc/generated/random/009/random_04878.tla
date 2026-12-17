@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04878 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> [[[a |-> 1, b |-> TRUE] EXCEPT !.a = 2] EXCEPT !.a = (2147483647 - 3)], b |-> ((2147483647 % 3) \in DOMAIN <<5, 6>>)] EXCEPT !.a = CASE ((\E b7597 \in 1..3 : FALSE) /\ (TRUE <=> FALSE)) -> Len(SubSeq(<<1>>, 0, 0)) [] OTHER -> ((7 % 7) % (FALSE \cap {x \in 1..3 : x > 1}))])
+Test == PrintT([[a |-> [[[a |-> 1, b |-> TRUE] EXCEPT !.a = 2] EXCEPT !.a = (2147483647 - 3)], b |-> ((2147483647 % 3) \in (DOMAIN <<5, 6>>))] EXCEPT !.a = CASE ((\E b7597 \in 1..3 : FALSE) /\ (TRUE <=> FALSE)) -> Len(SubSeq(<<1>>, 0, 0)) [] OTHER -> ((7 % 7) % (FALSE \cap {x \in 1..3 : x > 1}))])
 ====
 
 (*--- recorded

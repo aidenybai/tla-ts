@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07663 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({((1 :> 2))[3], (FALSE % -1)} \ UNION {{1, 1}, {b11795 \in {1, 2} : FALSE}}) \ (DOMAIN (3 :> 3) \cup {LET b11796 == 7 IN <<>>, (7 * 2)})))
+Test == PrintT((({((1 :> 2))[3], (FALSE % -1)} \ (UNION {{1, 1}, {b11795 \in {1, 2} : FALSE}})) \ ((DOMAIN (3 :> 3)) \cup {LET b11796 == 7 IN <<>>, (7 * 2)})))
 ====
 
 (*--- recorded

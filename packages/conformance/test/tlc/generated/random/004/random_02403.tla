@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02403 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((<<IF ({1} \subseteq SUBSET {1}) THEN (CHOOSE b3803 \in {2, 1, 3} : FALSE) ELSE (2 * 3), (LET b3804 == 2 IN 1 \div ([a |-> 1, b |-> TRUE]).a)>> = (CHOOSE f \in [{0} \cup {1} -> {1}] : TRUE)))
+Test == PrintT((<<IF ({1} \subseteq (SUBSET {1})) THEN (CHOOSE b3803 \in {2, 1, 3} : FALSE) ELSE (2 * 3), (LET b3804 == 2 IN 1 \div ([a |-> 1, b |-> TRUE]).a)>> = (CHOOSE f \in [{0} \cup {1} -> {1}] : TRUE)))
 ====
 
 (*--- recorded

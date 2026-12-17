@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05379 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({([[(1 :> 2) EXCEPT ![7] = b8315] EXCEPT ![(-b8315)] = (CHOOSE b8316 \in {1} : FALSE)])[((7 \div b8315) + (<<1, 2>> = [x \in Nat |-> x + 1]))] : b8315 \in (((2 .. 3) \ ({} \cap {})) \ (({1, 2} \cap SUBSET {1}) \cup DOMAIN (1 :> 2)))})
+Test == PrintT({([[(1 :> 2) EXCEPT ![7] = b8315] EXCEPT ![(-b8315)] = (CHOOSE b8316 \in {1} : FALSE)])[((7 \div b8315) + (<<1, 2>> = [x \in Nat |-> x + 1]))] : b8315 \in (((2 .. 3) \ ({} \cap {})) \ (({1, 2} \cap (SUBSET {1})) \cup (DOMAIN (1 :> 2))))})
 ====
 
 (*--- recorded

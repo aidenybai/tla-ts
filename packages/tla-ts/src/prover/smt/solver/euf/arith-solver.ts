@@ -48,6 +48,7 @@ import type { ArithBound } from "./arith-internalize";
 import { ArithAxioms } from "./arith-axioms";
 import { type Enode, NULL_THEORY_VAR } from "./egraph";
 import { addDependency, type Dependencies } from "./th-solver";
+import { getPresent } from "../../../../get-present";
 
 const SMALL_LEMMA_SIZE = 16;
 
@@ -56,7 +57,6 @@ interface TermBound {
   readonly value: Rational;
 }
 
-// lp_api::bound::get_value: the value the bound asserts when its atom has the polarity isTrue.
 const getBoundValue = (bound: ArithBound, isTrue: boolean) => {
   if (isTrue !== ((bound.lit & 1) === 1)) return new Impq(bound.value);
   if (bound.isInt)
@@ -218,7 +218,7 @@ export class ArithSolver extends ArithAxioms {
       ? this.oneVar
       : value.isZero()
         ? this.zeroVar
-        : this.value2var.get(value.toString());
+        : this.value2var.get(value.getKey());
     if (thVar === undefined) return;
     if (this.solver.getExternal(column) < 0) return;
     this.addEq(this.registerVar(thVar), column, explanation, true);
@@ -272,7 +272,7 @@ export class ArithSolver extends ArithAxioms {
     const constraint = isTrue ? bound.constraintTrue : bound.constraintFalse;
     if (solver.constraintIsRedundant(constraint)) return;
     solver.activate(constraint);
-    if (solver.status === LP_INFEASIBLE) return;
+    if (solver.status === LP_INFEASIBLE || !solver.settings.isPropagatingEqs) return;
     const kind = this.boundToConstraintKind(bound.isInt, bound.isLower, isTrue);
     const value = getBoundValue(bound, isTrue);
     if (value.y.isZero()) this.propagateEqs(bound.column, constraint, kind, bound, value.x);
@@ -313,7 +313,6 @@ export class ArithSolver extends ArithAxioms {
     return true;
   }
 
-  // has_bound: the dependency of a bound of the column at the value, or undefined if it has none.
   private hasBound(column: number, value: Rational, isLower: boolean): Dependency | undefined {
     const solver = this.solver;
     if (solver.hasTerm(column)) {
@@ -335,7 +334,7 @@ export class ArithSolver extends ArithAxioms {
   protected flushBoundAxioms() {
     const newBounds = this.newBounds;
     while (newBounds.length > 0) {
-      const atoms = [newBounds.pop() as ArithBound];
+      const atoms = [getPresent(newBounds.pop())];
       const thVar = atoms[0].thVar;
       for (let index = 0; index < newBounds.length; index++) {
         if (newBounds[index].thVar !== thVar) continue;
@@ -441,7 +440,7 @@ export class ArithSolver extends ArithAxioms {
               manager.mapArgs(expr, (arg) =>
                 manager.isValue(arg)
                   ? arg
-                  : (values[(this.expr2enode(arg) as Enode).root.owner] as number),
+                  : getPresent(values[getPresent(this.expr2enode(arg)).root.owner]),
               ),
               manager.sorts[expr],
             ),
@@ -493,7 +492,7 @@ export class ArithSolver extends ArithAxioms {
   private delBounds(oldSize: number) {
     for (let index = this.boundsTrail.length; index-- > oldSize;) {
       const thVar = this.boundsTrail[index];
-      const bound = this.bounds[thVar].pop() as ArithBound;
+      const bound = getPresent(this.bounds[thVar].pop());
       this.boolVar2bound.delete(bound.lit >> 1);
     }
     this.boundsTrail.length = oldSize;
@@ -552,7 +551,6 @@ export class ArithSolver extends ArithAxioms {
       : Rational.zero;
   }
 
-  // m_model_eqs: the first variable inserted whose value equals that of thVar, after inserting it.
   private mkModelEqs() {
     const byValue = new Map<string, number>();
     const inserted: number[] = [];
@@ -566,7 +564,7 @@ export class ArithSolver extends ArithAxioms {
         inserted.push(thVar);
         return thVar;
       }
-      const key = `${this.isIntVar(thVar)}:${this.getIvalue(thVar)}`;
+      const key = `${this.isIntVar(thVar)}:${this.getIvalue(thVar).getKey()}`;
       const other = byValue.get(key);
       if (other !== undefined) return other;
       byValue.set(key, thVar);
@@ -680,10 +678,7 @@ export class ArithSolver extends ArithAxioms {
   private isEq(first: number, second: number) {
     if (this.useNraModel())
       return (
-        (this.nla as NonNullable<typeof this.nla>).nra.am.compare(
-          this.getNlValue(first),
-          this.getNlValue(second),
-        ) === 0
+        getPresent(this.nla).nra.am.compare(this.getNlValue(first), this.getNlValue(second)) === 0
       );
     return this.getIvalue(first).equals(this.getIvalue(second));
   }
@@ -711,11 +706,12 @@ export class ArithSolver extends ArithAxioms {
     else result = CR_GIVEUP;
     if (this.assumeEqs()) return CR_CONTINUE;
     if (!this.checkDelayedEqs()) return CR_CONTINUE;
+    if (this.ctx.isArithIgnoringInt && liaStatus === L_UNDEF) return CR_GIVEUP;
     return this.notHandled !== null ? CR_GIVEUP : result;
   }
 
   private getNlValue(thVar: number) {
-    const nla = this.nla as NonNullable<typeof this.nla>;
+    const nla = getPresent(this.nla);
     const solver = this.solver;
     const am = nla.nra.am;
     const column = solver.externalToLocalColumn(thVar);
@@ -760,6 +756,7 @@ export class ArithSolver extends ArithAxioms {
     const move = lia.check();
     this.explanation.clear();
     this.explanation.addExplanation(lia.explanation);
+    if (move.kind !== "sat" && this.ctx.isArithIgnoringInt) return L_UNDEF;
     switch (move.kind) {
       case "sat":
         return L_TRUE;
@@ -862,7 +859,7 @@ export class ArithSolver extends ArithAxioms {
   }
 
   private addLemmas() {
-    const nla = this.nla as NonNullable<typeof this.nla>;
+    const nla = getPresent(this.nla);
     if (nla.isCheckFeasible && this.makeFeasible() === L_FALSE) {
       this.setInfeasibilityConflict();
       return;
@@ -873,6 +870,7 @@ export class ArithSolver extends ArithAxioms {
       this.s.setPhaseLiteral(lit);
     }
     for (const lemma of nla.lemmas) this.falseCaseOfCheckNla(lemma);
+    if (!this.solver.settings.isPropagatingEqs) return;
     for (const equality of nla.fixedEqualities)
       this.addEquality(equality.lpVar, equality.value, equality.explanation);
     for (const equality of nla.equalities)

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01963 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(Append(Tail((<<1, 2>> \o <<1>>)), (-LET b3103 == 2147483647 IN b3103)), (CHOOSE b3104 \in DOMAIN [b3105 \in {1, 2} |-> 3] : ([b3104 EXCEPT ![1] = b3104] = DOMAIN <<5, 6>>)), Cardinality(((1..3 \ {x \in 1..3 : x > 1}) \cup (7 \ {})))))
+Test == PrintT(SubSeq(Append(Tail((<<1, 2>> \o <<1>>)), (-LET b3103 == 2147483647 IN b3103)), (CHOOSE b3104 \in (DOMAIN [b3105 \in {1, 2} |-> 3]) : ([b3104 EXCEPT ![1] = b3104] = (DOMAIN <<5, 6>>))), Cardinality(((1..3 \ {x \in 1..3 : x > 1}) \cup (7 \ {})))))
 ====
 
 (*--- recorded

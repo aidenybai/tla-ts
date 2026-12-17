@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02843 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b4509 \in ((1 \div -1) :> (7 \div 3)) : ((7 .. 3) = UNION {{x \in 1..3 : x > 1}, SUBSET {1}})) % (Head(Tail(<<>>)) - Head([<<>> EXCEPT ![1] = 2147483647]))))
+Test == PrintT(((CHOOSE b4509 \in ((1 \div -1) :> (7 \div 3)) : ((7 .. 3) = (UNION {{x \in 1..3 : x > 1}, (SUBSET {1})}))) % (Head(Tail(<<>>)) - Head([<<>> EXCEPT ![1] = 2147483647]))))
 ====
 
 (*--- recorded

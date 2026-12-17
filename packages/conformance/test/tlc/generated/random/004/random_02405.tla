@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02405 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> ((CHOOSE r \in [a : {1, 2}] : TRUE)).a, b |-> ({b3807 \in {1} : TRUE} = UNION {{1}, {}})] EXCEPT !.a = Cardinality({b3808 \in (Nat \ {1, 2}) : (b3808 \in Nat)})])
+Test == PrintT([[a |-> ((CHOOSE r \in [a : {1, 2}] : TRUE)).a, b |-> ({b3807 \in {1} : TRUE} = (UNION {{1}, {}}))] EXCEPT !.a = Cardinality({b3808 \in (Nat \ {1, 2}) : (b3808 \in Nat)})])
 ====
 
 (*--- recorded

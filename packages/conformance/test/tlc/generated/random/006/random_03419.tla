@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03419 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({(([x \in 1..2 |-> x] @@ b5428))[(CHOOSE f \in [{} -> {1, 2} \cap {2}] : TRUE)] : b5428 \in {IF TRUE THEN 7 ELSE b5429 : b5429 \in UNION {2..1, Nat}}} \cup {Head(SelectSeq(<<1, 2>>, LAMBDA e : e > 0)), Len(SubSeq(<<1, 2>>, 1, 2147483647))}))
+Test == PrintT(({(([x \in 1..2 |-> x] @@ b5428))[(CHOOSE f \in [{} -> {1, 2} \cap {2}] : TRUE)] : b5428 \in {IF TRUE THEN 7 ELSE b5429 : b5429 \in (UNION {2..1, Nat})}} \cup {Head(SelectSeq(<<1, 2>>, LAMBDA e : e > 0)), Len(SubSeq(<<1, 2>>, 1, 2147483647))}))
 ====
 
 (*--- recorded

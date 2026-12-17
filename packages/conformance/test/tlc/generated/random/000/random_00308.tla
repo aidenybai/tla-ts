@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00308 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Len(Tail(<<1>>)) + (-(1 * 2))) \in {(LET b517 == b516 IN 0 - (3 + b516)) : b516 \in (DOMAIN [x \in Nat |-> x + 1] \cup ({1} \ {}))}))
+Test == PrintT(((Len(Tail(<<1>>)) + (-(1 * 2))) \in {(LET b517 == b516 IN 0 - (3 + b516)) : b516 \in ((DOMAIN [x \in Nat |-> x + 1]) \cup ({1} \ {}))}))
 ====
 
 (*--- recorded

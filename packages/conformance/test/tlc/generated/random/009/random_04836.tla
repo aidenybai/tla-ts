@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04836 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b7551 \in DOMAIN (CHOOSE f \in [{2, 1, 3} -> {0} \cup {1}] : TRUE) |-> ((Head(<<3, 1, 2>>) - Head(<<3, 1, 2>>)) .. (LET b7552 == [x \in 1..2 |-> x] IN 1 \div Head(<<>>)))])
+Test == PrintT([b7551 \in (DOMAIN (CHOOSE f \in [{2, 1, 3} -> {0} \cup {1}] : TRUE)) |-> ((Head(<<3, 1, 2>>) - Head(<<3, 1, 2>>)) .. (LET b7552 == [x \in 1..2 |-> x] IN 1 \div Head(<<>>)))])
 ====
 
 (*--- recorded

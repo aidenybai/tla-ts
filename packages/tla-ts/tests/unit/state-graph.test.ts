@@ -1,10 +1,13 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { check, type CheckOptions } from "../../src";
+import { TlaDumpLimitError } from "../../src/errors";
 import { checkFixture, FIXTURES, getModuleLoader } from "./check-harness";
-import { runCliWith } from "./cli-harness";
+import { createCliHarness } from "./cli-harness";
+
+const cli = createCliHarness();
 
 const readTlcDump = (name: string) => readFileSync(join(FIXTURES, "state-graph", name), "utf8");
 
@@ -34,6 +37,32 @@ describe("check dumps the state graph like TLC's -dump", () => {
     });
     expect(dump.result.status).toBe("deadlock");
     expect(dump.written.get("Counter.dot")).toBe(readTlcDump("Counter.dot"));
+  });
+
+  it("writes a dump within its most characters as TLC does", async () => {
+    const tlcDump = readTlcDump("Counter.dot");
+    const dump = await dumpFixture("counter", "Counter", {
+      path: "Counter.dot",
+      dot: true,
+      actionLabels: true,
+      maxLength: tlcDump.length,
+    });
+    expect(dump.written.get("Counter.dot")).toBe(tlcDump);
+  });
+
+  it("stops at a dump past its most characters and writes none of it", async () => {
+    const written = new Map<string, string>();
+    const checked = checkFixture("counter", "Counter", "Counter", {
+      loadModule: getModuleLoader("counter"),
+      onPrint: () => {},
+      writeFile: (path, content) => written.set(path, String(content)),
+      dump: { path: "Counter.dot", dot: true, actionLabels: true, maxLength: 100 },
+    });
+    await expect(checked).rejects.toThrow(TlaDumpLimitError);
+    await expect(checked).rejects.toThrow(
+      "tla-ts can't dump a state graph within 100 characters: its dump passed them at 1 states",
+    );
+    expect(written.size).toBe(0);
   });
 
   it("fingerprints the states with the polynomial that -fp picks", async () => {
@@ -178,6 +207,23 @@ describe("check dumps the state graph like TLC's -dump", () => {
     expect(dump.written.get("Excluded.dot")).toBe(readTlcDump("Excluded.dot"));
   });
 
+  it("rechecks a whole constraint once when writing an excluded successor", async () => {
+    const written = new Map<string, string>();
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = 1\nLimit == x = 0 /\\ x # 1 /\\ 1 \\div (1 - x) = 1\n====",
+      config: "INIT Init\nNEXT Next\nCONSTRAINT Limit",
+      coverage: 1,
+      dump: { path: "M.dot", dot: true, actionLabels: true, constrained: true },
+      writeFile: (path, content) => written.set(path, String(content)),
+    });
+    expect(result.status).toBe("success");
+    expect(written.get("M.dot")?.match(/line .* of module M/g)).toEqual([
+      "line 6, col 10 to line 6, col 45 of module M",
+    ]);
+    expect(result.coverage?.relations.at(-1)).toMatchObject({ distinct: 1, generated: 3 });
+  });
+
   it("writes an edge once with strict", async () => {
     const dump = await dumpFixture("state-graph", "Doubled", {
       path: "Doubled.dot",
@@ -226,6 +272,44 @@ describe("check dumps the state graph like TLC's -dump", () => {
     ]);
   });
 
+  it.each([
+    {
+      failure: "the next-state relation fails on it",
+      next: "x < 2 /\\ x' = x + 1 /\\ (x = 1 => Head(<<>>) = 0)",
+      invariant: "x < 3",
+      plain: "State 1:\nx = 0\n\nState 2:\nx = 1\n\nState 3:\nx = 0\n\nState 4:\nx = 1\n\n",
+      dot: 'strict digraph DiskGraph {\nnode [shape=box,style=rounded]\nnodesep=0.35;\nsubgraph cluster_graph {\ncolor="white";\n-3406341414084290173 [label="x = 0",style = filled]\n-3406341414084290173 -> -686636423115914061 [label="",color="black",fontcolor="black"];\n-686636423115914061 [label="x = 1",tooltip="x = 1"];\n-3406341414084290173 -> -3406341414084290173 [style="dashed",color="lightgray"];\n-686636423115914061 -> -686636423115914061 [style="dashed",color="lightgray"];\n{rank = same; -3406341414084290173;}\n{rank = same; -686636423115914061;}\n}\n}',
+    },
+    {
+      failure: "an invariant fails to evaluate on its successor",
+      next: "x < 3 /\\ x' = x + 1",
+      invariant: "IF x = 2 THEN x + {} = 0 ELSE TRUE",
+      plain:
+        "State 1:\nx = 0\n\nState 2:\nx = 1\n\nState 3:\nx = 0\n\nState 4:\nx = 2\n\nState 5:\nx = 1\n\n",
+      dot: 'strict digraph DiskGraph {\nnode [shape=box,style=rounded]\nnodesep=0.35;\nsubgraph cluster_graph {\ncolor="white";\n-3406341414084290173 [label="x = 0",style = filled]\n-3406341414084290173 -> -686636423115914061 [label="",color="black",fontcolor="black"];\n-686636423115914061 [label="x = 1",tooltip="x = 1"];\n-3406341414084290173 -> -3406341414084290173 [style="dashed",color="lightgray"];\n-686636423115914061 -> -7115858903467826205 [label="",color="black",fontcolor="black"];\n-7115858903467826205 [label="x = 2",tooltip="x = 2"];\n-686636423115914061 -> -686636423115914061 [style="dashed",color="lightgray"];\n-686636423115914061 -> -7115858903467826205 [label="",color="black",fontcolor="black"];\n{rank = same; -3406341414084290173;}\n{rank = same; -686636423115914061;}\n}\n}',
+    },
+  ])(
+    "writes a state's stuttering step when $failure, as TLC's Worker goes on to liveness",
+    async (fixture) => {
+      const source = `---- MODULE M ----\nEXTENDS Integers, Sequences\nVARIABLE x\nInit == x = 0\nNext == ${fixture.next}\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\nLive == <>(x = 5)\nInv == ${fixture.invariant}\n====`;
+      const getDump = async (dump: NonNullable<CheckOptions["dump"]>) => {
+        const written = new Map<string, string>();
+        await check({
+          source,
+          config: "SPECIFICATION Spec\nINVARIANT Inv\nPROPERTY Live",
+          dump,
+          onPrint: () => {},
+          writeFile: (path, content) => written.set(path, String(content)),
+        });
+        return written.get(dump.path);
+      };
+      expect([
+        await getDump({ path: "M.dump" }),
+        await getDump({ path: "M.dot", dot: true, stuttering: true }),
+      ]).toEqual([fixture.plain, fixture.dot]);
+    },
+  );
+
   it("leaves a snapshot that matches the finished graph", async () => {
     const dump = await dumpFixture("water-jugs", "WaterJugs", {
       path: "WaterJugs.dot",
@@ -238,13 +322,13 @@ describe("check dumps the state graph like TLC's -dump", () => {
   });
 });
 
-const runCli = (args: string[]) => runCliWith("counter", ["Counter.tla", "-fp", "0", ...args]);
+const runCli = (args: string[]) => cli.runCliWith("counter", ["Counter.tla", "-fp", "0", ...args]);
 
 const directories: string[] = [];
 
-afterAll(() =>
-  directories.forEach((directory) => rmSync(directory, { recursive: true, force: true })),
-);
+afterAll(() => {
+  for (const directory of directories) rmSync(directory, { recursive: true, force: true });
+});
 
 const createDirectory = () => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-dump-"));
@@ -259,6 +343,19 @@ describe("the CLI takes TLC's -dump flag", () => {
     runCli(["-dump", join(directory, "Counter")]);
     expect(readFileSync(join(directory, "Counter.dot"), "utf8")).toBe(readTlcDump("Counter.dot"));
     expect(readFileSync(join(directory, "Counter.dump"), "utf8")).toBe(readTlcDump("Counter.dump"));
+  });
+
+  it("keeps the dot options of an earlier -dump when a later one gives only a file, as TLC does", () => {
+    const directory = createDirectory();
+    runCli([
+      "-dump",
+      "dot,actionlabels",
+      join(directory, "First"),
+      "-dump",
+      join(directory, "Counter"),
+    ]);
+    expect(readdirSync(directory)).toEqual(["Counter.dump"]);
+    expect(readFileSync(join(directory, "Counter.dump"), "utf8")).toBe(readTlcDump("Counter.dot"));
   });
 
   it("asks for a file name", () => {
@@ -295,7 +392,7 @@ describe("the CLI takes TLC's -dump flag", () => {
 
   it("labels the successors in the dot file by what changes with -difftrace", () => {
     const directory = createDirectory();
-    runCliWith("state-graph", [
+    cli.runCliWith("state-graph", [
       "Changes.tla",
       "-fp",
       "0",
@@ -309,7 +406,7 @@ describe("the CLI takes TLC's -dump flag", () => {
 
   it("names the liveness graph after the dot file", () => {
     const directory = createDirectory();
-    runCliWith("state-graph", [
+    cli.runCliWith("state-graph", [
       "LeadsTo.tla",
       "-fp",
       "0",

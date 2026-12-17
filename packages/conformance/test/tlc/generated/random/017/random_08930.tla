@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08930 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF ((LET b13847 == 0 IN b13847 = (CHOOSE b13848 \in SUBSET {1} : TRUE)) => (\A b13849 \in (7 .. 7) : (TRUE /\ TRUE))) THEN Head([(<<3, 1, 2>> \o <<1, 2>>) EXCEPT ![1] = Len(<<3, 1, 2>>)]) ELSE (LET b13850 == ([x \in Nat |-> x + 1])[3] IN Head(<<3, 1, 2>>) \div (Head(<<1, 2>>) % (7 % 3))))
+Test == PrintT(IF ((LET b13847 == 0 IN b13847 = (CHOOSE b13848 \in (SUBSET {1}) : TRUE)) => (\A b13849 \in (7 .. 7) : (TRUE /\ TRUE))) THEN Head([(<<3, 1, 2>> \o <<1, 2>>) EXCEPT ![1] = Len(<<3, 1, 2>>)]) ELSE (LET b13850 == ([x \in Nat |-> x + 1])[3] IN Head(<<3, 1, 2>>) \div (Head(<<1, 2>>) % (7 % 3))))
 ====
 
 (*--- recorded

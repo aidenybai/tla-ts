@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06695 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {({(2 - 0), CASE TRUE -> 1 [] OTHER -> 2147483647} \ {Len(<<1>>), ([x \in 1..2 |-> x] \div 3)}), ((UNION {{}, {1, 2}} \cup ({} \ {1, 2})) \cap ([[a |-> 1] EXCEPT !.a = @ + 2147483647] \cap [[a |-> 1] EXCEPT !.a = 1]))})
+Test == PrintT((UNION {({(2 - 0), CASE TRUE -> 1 [] OTHER -> 2147483647} \ {Len(<<1>>), ([x \in 1..2 |-> x] \div 3)}), (((UNION {{}, {1, 2}}) \cup ({} \ {1, 2})) \cap ([[a |-> 1] EXCEPT !.a = @ + 2147483647] \cap [[a |-> 1] EXCEPT !.a = 1]))}))
 ====
 
 (*--- recorded

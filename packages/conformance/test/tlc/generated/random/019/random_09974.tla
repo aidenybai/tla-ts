@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09974 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = (Head(<<1, 2>>) - LET b15512 == -1 IN b15512)] EXCEPT !.a = @ + Cardinality(UNION {(7 .. -1), ({} \cup 1)})])
+Test == PrintT([[(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = (Head(<<1, 2>>) - LET b15512 == -1 IN b15512)] EXCEPT !.a = @ + Cardinality((UNION {(7 .. -1), ({} \cup 1)}))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08408 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Tail(<<((1 :> 2))[2147483647], (-1 * 0)>>) = (((7 \div -1) :> (0 + 2)) @@ [b13016 \in DOMAIN SUBSET {1} |-> CASE TRUE -> 2 [] OTHER -> b13016])))
+Test == PrintT((Tail(<<((1 :> 2))[2147483647], (-1 * 0)>>) = (((7 \div -1) :> (0 + 2)) @@ [b13016 \in (DOMAIN (SUBSET {1})) |-> CASE TRUE -> 2 [] OTHER -> b13016])))
 ====
 
 (*--- recorded

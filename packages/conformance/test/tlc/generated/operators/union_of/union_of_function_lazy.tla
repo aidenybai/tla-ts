@@ -18,11 +18,11 @@ correct:
       public static tlc2.value.impl.Value tlc2.module.TLC.PrintT(tlc2.value.impl.Value),
       but it produced the following error:
       Attempted to enumerate the nonenumerable set:
-      UNION([x \in Nat |-> <expression line 25, col 37 to line 25, col 37 of module union_of_function_lazy>])
+      UNION([x \in Nat |-> <expression line 25, col 38 to line 25, col 38 of module union_of_function_lazy>])
 ---*)
 ---- MODULE union_of_function_lazy ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION [x \in Nat |-> x])
+Test == PrintT(UNION ([x \in Nat |-> x]))
 ====
 
 (*--- recorded

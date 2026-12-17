@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00924 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{(-b1489) : b1489 \in {2147483647, 2147483647}}, UNION {UNION {{1}, 1..3}, {b1490 : b1490 \in {}}}} = {CASE (-1 < 2147483647) -> ([x \in Nat |-> x + 1])[3] [] OTHER -> IF FALSE THEN 2 ELSE 0, IF (TRUE \/ TRUE) THEN SelectSeq(<<>>, LAMBDA e : e > 0) ELSE (2147483647 * 0)}))
+Test == PrintT(((UNION {{(-b1489) : b1489 \in {2147483647, 2147483647}}, (UNION {(UNION {{1}, 1..3}), {b1490 : b1490 \in {}}})}) = {CASE (-1 < 2147483647) -> ([x \in Nat |-> x + 1])[3] [] OTHER -> IF FALSE THEN 2 ELSE 0, IF (TRUE \/ TRUE) THEN SelectSeq(<<>>, LAMBDA e : e > 0) ELSE (2147483647 * 0)}))
 ====
 
 (*--- recorded

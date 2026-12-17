@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09780 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((SortSeq(SelectSeq(<<1>>, LAMBDA e : e > 0), LAMBDA p, q : p < q) = (CASE [x \in Nat |-> x + 1] -> -1 [] OTHER -> 7 :> DOMAIN [x \in 1..2 |-> x])) /\ (UNION {(-1 .. 0), {b15185 \in SUBSET {1} : TRUE}} = (CHOOSE r \in [a : {1}] : TRUE))))
+Test == PrintT(((SortSeq(SelectSeq(<<1>>, LAMBDA e : e > 0), LAMBDA p, q : p < q) = (CASE [x \in Nat |-> x + 1] -> -1 [] OTHER -> 7 :> (DOMAIN [x \in 1..2 |-> x]))) /\ ((UNION {(-1 .. 0), {b15185 \in (SUBSET {1}) : TRUE}}) = (CHOOSE r \in [a : {1}] : TRUE))))
 ====
 
 (*--- recorded

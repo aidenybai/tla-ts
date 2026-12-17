@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05782 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE b8910 \in {-1, 1} : (FALSE \/ TRUE)) * ((2147483647 * 3) * Cardinality(SUBSET {1}))) * [[a |-> LET b8911 == 7 IN b8911, b |-> (\A b8912 \in {x \in 1..3 : x > 1} : FALSE)] EXCEPT !.a = (([a |-> 1]).a * Cardinality(1..3))]))
+Test == PrintT((((CHOOSE b8910 \in {-1, 1} : (FALSE \/ TRUE)) * ((2147483647 * 3) * Cardinality((SUBSET {1})))) * [[a |-> LET b8911 == 7 IN b8911, b |-> (\A b8912 \in {x \in 1..3 : x > 1} : FALSE)] EXCEPT !.a = (([a |-> 1]).a * Cardinality(1..3))]))
 ====
 
 (*--- recorded

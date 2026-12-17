@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05046 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b7842 \in ({2 : b7843 \in {1}} \subseteq {b7844 \in {x \in 1..3 : x > 1} : FALSE}) : ((\E b7845 \in 2..1 : FALSE) => (CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE))} \cup {b7846 \in ((~TRUE) => ({2, 1, 3} = 1..3)) : (DOMAIN [x \in 1..2 |-> x] \subseteq {b7847 : b7847 \in {1, 2}})}))
+Test == PrintT(({b7842 \in ({2 : b7843 \in {1}} \subseteq {b7844 \in {x \in 1..3 : x > 1} : FALSE}) : ((\E b7845 \in 2..1 : FALSE) => (CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE))} \cup {b7846 \in ((~TRUE) => ({2, 1, 3} = 1..3)) : ((DOMAIN [x \in 1..2 |-> x]) \subseteq {b7847 : b7847 \in {1, 2}})}))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01015 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b1632 \in (((2..1 \ {2, 1, 3}) \cup DOMAIN [x \in Nat |-> x + 1]) \ UNION {DOMAIN <<5, 6>>, (3 \ 1..3)}) |-> CASE ([a |-> 0, b |-> TRUE] = [a |-> 2147483647, b |-> TRUE]) -> ((b1632 \div 7) \div [[a |-> 1, b |-> TRUE] EXCEPT !.a = 7]) [] OTHER -> ([a |-> b1632, b |-> TRUE]).a])
+Test == PrintT([b1632 \in (((2..1 \ {2, 1, 3}) \cup (DOMAIN [x \in Nat |-> x + 1])) \ (UNION {(DOMAIN <<5, 6>>), (3 \ 1..3)})) |-> CASE ([a |-> 0, b |-> TRUE] = [a |-> 2147483647, b |-> TRUE]) -> ((b1632 \div 7) \div [[a |-> 1, b |-> TRUE] EXCEPT !.a = 7]) [] OTHER -> ([a |-> b1632, b |-> TRUE]).a])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01155 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([[[a |-> 1, b |-> TRUE] EXCEPT !.a = 2] EXCEPT !.a = (7 - 2147483647)] = [SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0) EXCEPT ![1] = CASE TRUE -> {2, 1, 3} [] OTHER -> -1]) => (<<Cardinality(SUBSET {1}), (-1)>> = (CHOOSE f \in [{1, 2} \ {1} -> {1, 2}] : TRUE))))
+Test == PrintT((([[[a |-> 1, b |-> TRUE] EXCEPT !.a = 2] EXCEPT !.a = (7 - 2147483647)] = [SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0) EXCEPT ![1] = CASE TRUE -> {2, 1, 3} [] OTHER -> -1]) => (<<Cardinality((SUBSET {1})), (-1)>> = (CHOOSE f \in [{1, 2} \ {1} -> {1, 2}] : TRUE))))
 ====
 
 (*--- recorded

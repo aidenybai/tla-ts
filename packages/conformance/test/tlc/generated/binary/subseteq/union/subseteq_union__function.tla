@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subseteq_union__function ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \subseteq ([x \in {1, 2} |-> x * 2]))
+Test == PrintT(((UNION {{1}, {2}})) \subseteq ([x \in {1, 2} |-> x * 2]))
 ====
 
 (*--- recorded

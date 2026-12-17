@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04168 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{((-{}) \div (0 * 7)), Cardinality(({1} \cap 1..3))}, {((CHOOSE r \in [a : {0} \cup {1}] : TRUE)).a : b6555 \in ({3, -1} \cap {3 : b6556 \in SUBSET {1}})}})
+Test == PrintT((UNION {{((-{}) \div (0 * 7)), Cardinality(({1} \cap 1..3))}, {((CHOOSE r \in [a : {0} \cup {1}] : TRUE)).a : b6555 \in ({3, -1} \cap {3 : b6556 \in (SUBSET {1})})}}))
 ====
 
 (*--- recorded

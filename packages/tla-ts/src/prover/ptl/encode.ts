@@ -9,7 +9,7 @@ import {
 import {
   adjoin,
   applyBuiltin,
-  at,
+  placeAt,
   mapAccumulate,
   mapScoped,
   type Builtin,
@@ -114,7 +114,7 @@ const prepareHyps = (scope: Scope | undefined, expression: Expr): Expr => {
       kind: "Fact",
       expression: applyBuiltin(
         "Mem",
-        [at({ kind: "Ix", index: 1 }, domain), shiftExpr(1, domain)],
+        [placeAt({ kind: "Ix", index: 1 }, domain), shiftExpr(1, domain)],
         domain,
       ),
       visibility: hyp.domainVisibility,

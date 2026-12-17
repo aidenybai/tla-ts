@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_00044 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(SelectSeq(SortSeq(<<0, 2>>, LAMBDA p, q : p < q), LAMBDA e : e > 0), Cardinality(DOMAIN (7 :> -1))))
+Test == PrintT(Append(SelectSeq(SortSeq(<<0, 2>>, LAMBDA p, q : p < q), LAMBDA e : e > 0), Cardinality((DOMAIN (7 :> -1)))))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| <<2, 1>>"
+  transcript: '| <<2, 1>>'
 ---*)

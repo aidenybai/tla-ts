@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04990 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> CASE (Tail(<<1, 2>>) = (CHOOSE f \in [{0} \cup {1} -> {2, 1, 3}] : TRUE)) -> (IF FALSE THEN 3 ELSE 7 + LET b7769 == -1 IN b7769) [] OTHER -> IF (Nat \subseteq {1, 2}) THEN ([a |-> 1, b |-> TRUE]).a ELSE Head(<<1>>), b |-> (\A b7770 \in ((<<1>> \cap SUBSET {1}) \ {2147483647 : b7771 \in {x \in 1..3 : x > 1}}) : ((2..1 \cup 2..1) = (-1 .. -1)))])
+Test == PrintT([a |-> CASE (Tail(<<1, 2>>) = (CHOOSE f \in [{0} \cup {1} -> {2, 1, 3}] : TRUE)) -> (IF FALSE THEN 3 ELSE 7 + LET b7769 == -1 IN b7769) [] OTHER -> IF (Nat \subseteq {1, 2}) THEN ([a |-> 1, b |-> TRUE]).a ELSE Head(<<1>>), b |-> (\A b7770 \in ((<<1>> \cap (SUBSET {1})) \ {2147483647 : b7771 \in {x \in 1..3 : x > 1}}) : ((2..1 \cup 2..1) = (-1 .. -1)))])
 ====
 
 (*--- recorded

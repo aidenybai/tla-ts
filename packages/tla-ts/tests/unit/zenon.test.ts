@@ -179,7 +179,7 @@ const FALSE_GOALS = {
 };
 
 describe("Zenon finds no proof of a false goal", () => {
-  it.each(Object.entries(FALSE_GOALS))("%s", (_, text) => {
+  it.each(Object.entries(FALSE_GOALS))("%s", (_value, text) => {
     expect(decideZenon(text, { timeLimitMs: 1000 }).verdict).toBe("unknown");
   });
 
@@ -197,7 +197,7 @@ describe("Zenon's input", () => {
     ["an unclosed parenthesis", "$goal (= a b"],
     ["an unknown phrase", "$sig a"],
     ["a bad string escape", '$goal (= "\\q" a)'],
-  ])("rejects %s", (_, text) => {
+  ])("rejects %s", (_value, text) => {
     expect(() => decideZenon(text, { timeLimitMs: TIME_LIMIT_MS })).toThrow(TlaZenonError);
   });
 
@@ -239,7 +239,7 @@ describe("the proof checker", () => {
 
   it("stops at the deadline or once the signal aborts", () => {
     const context = getContext([first, exprs.enot(first)]);
-    const passed = { deadline: Date.now() - 1, signal: undefined };
+    const passed = { deadline: -Infinity, signal: undefined };
     const aborted = { deadline: Infinity, signal: AbortSignal.abort() };
     expect(checkProof(getClosure(first), context, passed)).toBe(false);
     expect(checkProof(getClosure(first), context, aborted)).toBe(false);

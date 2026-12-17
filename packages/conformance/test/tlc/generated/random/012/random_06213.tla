@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06213 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([[a |-> (CHOOSE b9568 \in 2..1 : TRUE), b |-> (1 \in 1..3)] EXCEPT !.a = ((0 + 7) * (2 + 1))] \cap (((<<3, 1, 2>> \o <<1>>) \ DOMAIN [a |-> 1]) \cap (SubSeq(<<1, 2>>, 0, 7) = [<<5, 6>> EXCEPT ![SUBSET {1}] = 7]))))
+Test == PrintT(([[a |-> (CHOOSE b9568 \in 2..1 : TRUE), b |-> (1 \in 1..3)] EXCEPT !.a = ((0 + 7) * (2 + 1))] \cap (((<<3, 1, 2>> \o <<1>>) \ (DOMAIN [a |-> 1])) \cap (SubSeq(<<1, 2>>, 0, 7) = [<<5, 6>> EXCEPT ![(SUBSET {1})] = 7]))))
 ====
 
 (*--- recorded

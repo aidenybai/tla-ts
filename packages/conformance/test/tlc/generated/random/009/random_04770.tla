@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04770 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SortSeq(UNION {(DOMAIN (1 :> 2) \cup DOMAIN [x \in 1..2 |-> x]), UNION {{7, 2147483647}, DOMAIN [x \in Nat |-> x + 1]}}, LAMBDA p, q : p < q))
+Test == PrintT(SortSeq((UNION {((DOMAIN (1 :> 2)) \cup (DOMAIN [x \in 1..2 |-> x])), (UNION {{7, 2147483647}, (DOMAIN [x \in Nat |-> x + 1])})}), LAMBDA p, q : p < q))
 ====
 
 (*--- recorded

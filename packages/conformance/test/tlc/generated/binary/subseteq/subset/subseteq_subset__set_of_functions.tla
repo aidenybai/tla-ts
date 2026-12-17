@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subseteq_subset__set_of_functions ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \subseteq ([{1} -> {2, 3}]))
+Test == PrintT(((SUBSET {1, 2})) \subseteq ([{1} -> {2, 3}]))
 ====
 
 (*--- recorded

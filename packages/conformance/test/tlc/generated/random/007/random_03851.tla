@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03851 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {((1 .. 3) \cap {b6063 \in {} : FALSE}), {b6064 \in {b6065 \in {1} : FALSE} : (b6064 /\ TRUE)}} \cap (UNION {({} \cap SUBSET {1}), ([a |-> 1] \cup {2, 1, 3})} \cap {IF TRUE THEN <<1, 2>> ELSE 2, Len(<<1>>)})))
+Test == PrintT(((UNION {((1 .. 3) \cap {b6063 \in {} : FALSE}), {b6064 \in {b6065 \in {1} : FALSE} : (b6064 /\ TRUE)}}) \cap ((UNION {({} \cap (SUBSET {1})), ([a |-> 1] \cup {2, 1, 3})}) \cap {IF TRUE THEN <<1, 2>> ELSE 2, Len(<<1>>)})))
 ====
 
 (*--- recorded

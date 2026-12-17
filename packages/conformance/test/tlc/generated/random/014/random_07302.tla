@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07302 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((-IF ([a |-> 1] = [a |-> 1]) THEN IF TRUE THEN 3 ELSE -1 ELSE ({1, 2} = SUBSET {1})) :> Head((SortSeq(FALSE, LAMBDA p, q : p < q) \o [<<3, 1, 2>> EXCEPT ![1] = 7]))))
+Test == PrintT(((-IF ([a |-> 1] = [a |-> 1]) THEN IF TRUE THEN 3 ELSE -1 ELSE ({1, 2} = (SUBSET {1}))) :> Head((SortSeq(FALSE, LAMBDA p, q : p < q) \o [<<3, 1, 2>> EXCEPT ![1] = 7]))))
 ====
 
 (*--- recorded

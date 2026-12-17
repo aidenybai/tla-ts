@@ -23,6 +23,8 @@ import {
   OP_TO_REAL,
   OP_UMINUS,
   OP_XOR,
+  QUANTIFIER_FORALL,
+  QUANTIFIER_EXISTS,
   type AstManager,
 } from "./ast";
 import { isAssociativeBvOp } from "./bv-decl-plugin";
@@ -119,8 +121,6 @@ const ASSOCIATIVE_OPS = new Set([OP_AND, OP_OR, OP_XOR, OP_ADD, OP_MUL, OP_SEQ_C
 
 export const isAssociativeOp = (op: number) => ASSOCIATIVE_OPS.has(op) || isAssociativeBvOp(op);
 
-// Like Z3, marks only the expressions with several references, and counts an associative
-// application of n arguments as n - 1 binary ones.
 export const getNumExprs = (manager: AstManager, root: number) => {
   const marked = new Set<number>();
   const isUnvisited = (expr: number) => {
@@ -259,7 +259,6 @@ export const getExtendedNumeral = (manager: AstManager, expr: number) => {
 const isZeroNumeral = (manager: AstManager, expr: number) =>
   manager.isNumeral(expr) && manager.getRationalValue(expr).isZero();
 
-// m.is_considered_uninterpreted and arith_util's.
 const isConsideredUninterpreted = (manager: AstManager, expr: number) => {
   const op = manager.getOp(expr);
   const args = manager.getArgs(expr);
@@ -291,3 +290,27 @@ export const hasUninterpreted = (manager: AstManager, expr: number) => {
   }
   return false;
 };
+
+export const mkForall = (manager: AstManager, sorts: number[], names: string[], body: number) =>
+  manager.mkQuantifier({
+    kind: QUANTIFIER_FORALL,
+    sorts,
+    names,
+    body,
+    patterns: [],
+    noPatterns: [],
+    weight: 0,
+    qid: "",
+  });
+
+export const mkExists = (manager: AstManager, sorts: number[], names: string[], body: number) =>
+  manager.mkQuantifier({
+    kind: QUANTIFIER_EXISTS,
+    sorts,
+    names,
+    body,
+    patterns: [],
+    noPatterns: [],
+    weight: 0,
+    qid: "",
+  });

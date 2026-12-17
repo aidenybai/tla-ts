@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02031 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({b3223 \in {b3224 \in {1, 2} : TRUE} : (TRUE /\ TRUE)} \ DOMAIN ([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x])) \cap (({b3225 \in {1} : FALSE} \cup {1..3, -1}) \cap {Head(<<>>), Len(<<1>>)})))
+Test == PrintT((({b3223 \in {b3224 \in {1, 2} : TRUE} : (TRUE /\ TRUE)} \ (DOMAIN ([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]))) \cap (({b3225 \in {1} : FALSE} \cup {1..3, -1}) \cap {Head(<<>>), Len(<<1>>)})))
 ====
 
 (*--- recorded

@@ -68,7 +68,6 @@ export class DefinedNames {
     const manager = this.manager;
     const existing = this.names.get(expr);
     if (existing !== undefined) return { name: existing, definition: -1 };
-    // A variable that does not occur still takes a position, filled with true.
     const freeVarSorts = getFreeVarSorts(manager, expr, manager.freeVarBounds[expr]);
     const varSorts = freeVarSorts.map((sort) => sort ?? SORT_BOOL);
     const sort = manager.sorts[expr];
@@ -82,7 +81,7 @@ export class DefinedNames {
     this.names.set(expr, name);
     this.exprs.push(expr);
     this.nameRefs.push(name);
-    const definition = manager.withTemporaries(() => {
+    const definition = manager.withTemporary(() => {
       const boundVars = (conjunct: number) =>
         varSorts.length === 0
           ? conjunct
@@ -116,7 +115,6 @@ export class DefinedNames {
   }
 }
 
-// The nested formula namer also names each application of a Boolean operator below the root.
 class ExprNamer extends RewriterTpl {
   private definitions: RefVector | null = null;
   private root = -1;
@@ -180,11 +178,13 @@ class Skolemizer {
     ).slice(count);
     const args = new RefVector(manager);
     const argSorts: number[] = [];
-    freeVarSorts.forEach((sort, index) => {
-      if (sort === undefined) return;
+    for (let index = 0; index < freeVarSorts.length; index++) {
+      const sort = freeVarSorts[index];
+
+      if (sort === undefined) continue;
       args.push(manager.mkVar(index, sort));
       argSorts.push(sort);
-    });
+    }
     const substitution = new RefVector(manager);
     for (let index = count - 1; index >= 0; index--) {
       const sort = data.sorts[index];
@@ -196,9 +196,10 @@ class Skolemizer {
         ),
       );
     }
-    freeVarSorts.forEach((sort, index) =>
-      substitution.push(sort === undefined ? -1 : manager.mkVar(index, sort)),
-    );
+    for (let index = 0; index < freeVarSorts.length; index++) {
+      const sort = freeVarSorts[index];
+      substitution.push(sort === undefined ? -1 : manager.mkVar(index, sort));
+    }
     substitution.items.reverse();
     const result = this.subst.apply(data.body, substitution.items);
     substitution.reset();

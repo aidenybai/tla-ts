@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09127 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Tail(<<Cardinality((CHOOSE r \in [a : 2..1] : TRUE)), ((SUBSET {1} \cup FALSE) + (1 - -1))>>))
+Test == PrintT(Tail(<<Cardinality((CHOOSE r \in [a : 2..1] : TRUE)), (((SUBSET {1}) \cup FALSE) + (1 - -1))>>))
 ====
 
 (*--- recorded

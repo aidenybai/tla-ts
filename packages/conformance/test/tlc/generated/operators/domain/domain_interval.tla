@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE domain_interval ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN 1..3)
+Test == PrintT(DOMAIN (1..3))
 ====
 
 (*--- recorded
@@ -20,6 +20,6 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module domain_interval failed.
     Attempted to apply the operator DOMAIN to a non-function
-    (an integer)
-    line 14, col 16 to line 14, col 23 of module domain_interval
+    (a set of the form i..j)
+    line 14, col 16 to line 14, col 28 of module domain_interval
 ---*)

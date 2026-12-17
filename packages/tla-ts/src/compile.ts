@@ -1,45 +1,52 @@
 import type { PreparedModule } from "./tlc/order";
-import type { Module } from "./ast";
+import type { Value } from "./values";
 import { TlaTypeScriptError } from "./errors";
-import type { JsTlaRuntime } from "./typescript/spec/prepare";
+import type { JsTlaRuntime } from "./typescript/spec/prepare-fast";
 
 export interface CompileOptions {
   source: string;
   fileName?: string;
-  // TypeScript's built-in declaration files, such as lib.es5.d.ts, by file name. A browser has no
-  // disk to read them from, so it passes them here.
   libraries?: ReadonlyMap<string, string>;
-  // The files that the program runs on in place of the host's, by absolute path, as Node runs it
-  // from / in an environment of NODE_ENV=production alone, as a bundler builds a program for a
-  // browser. A browser has no disk, so it passes the packages a program imports here.
   files?: ReadonlyMap<string, string>;
 }
 
 export interface CompiledSpec {
   name: string;
-  source: Module;
+  source: string;
   config: string;
   loadModule: (name: string) => string | undefined;
   preparedModules: PreparedModule[];
+  /** Recompiles the spec with the eval and Function strings and the host's Intl answers that its check learned. */
+  learnKeys?: (keys: readonly (Value | undefined)[]) => CompiledSpec;
+  /** The host's answer, as TLA+, to a key of HostLearn that the spec's tables leave out. */
+  answerHost?: (key: Value) => string | undefined;
 }
 
-// JS.tla's runtime, which a process prepares once for every program it compiles.
 let jsTlaRuntime: JsTlaRuntime | undefined;
 
-// JS.tla's runtime, prepared from JS.tla's directory beside the package's sources. JS.tla's host
-// runs on Node's vm, which a browser lacks.
 export const getJsTlaRuntime = async () => {
+  if (jsTlaRuntime !== undefined) return jsTlaRuntime;
   const path = globalThis.process?.getBuiltinModule?.("node:path");
   if (path === undefined) {
     throw new TlaTypeScriptError("tla-ts can't compile TypeScript outside Node yet");
   }
+  const directory = path.join(import.meta.dirname, "../ecmascript");
+  if (globalThis.process.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined) {
+    const fast = await import("./typescript/spec/prepare-fast");
+    const prepared = fast.tryPrepareFastRuntime(directory);
+    if (prepared !== undefined) {
+      jsTlaRuntime = prepared;
+      return jsTlaRuntime;
+    }
+  }
   const prepare = await import("./typescript/spec/prepare");
-  jsTlaRuntime ??= prepare.prepareRuntime(path.join(import.meta.dirname, "../ecmascript"));
+  jsTlaRuntime =
+    globalThis.process.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined
+      ? prepare.prepareRuntime(directory)
+      : prepare.prepareDifferentialRuntime(directory);
   return jsTlaRuntime;
 };
 
-// Compiles a TypeScript or JavaScript file into a spec by specializing JS.tla. The TypeScript
-// compiler takes a while to load, so only compiling loads it.
 export const compile = async (options: CompileOptions): Promise<CompiledSpec> => {
   const runtime = await getJsTlaRuntime();
   const api = await import("./typescript/spec/api");

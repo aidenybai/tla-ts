@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01058 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> ((7 :> 2))[(1 % 7)], b |-> (\A b1694 \in UNION {Nat, SUBSET {1}} : ({} = {}))] EXCEPT !.a = (((2147483647 * 7) - Head(<<1, 2>>)) + UNION {{[a |-> 1] : b1695 \in {x \in 1..3 : x > 1}}, (1..3 \cup {x \in 1..3 : x > 1})})])
+Test == PrintT([[a |-> ((7 :> 2))[(1 % 7)], b |-> (\A b1694 \in (UNION {Nat, (SUBSET {1})}) : ({} = {}))] EXCEPT !.a = (((2147483647 * 7) - Head(<<1, 2>>)) + (UNION {{[a |-> 1] : b1695 \in {x \in 1..3 : x > 1}}, (1..3 \cup {x \in 1..3 : x > 1})}))])
 ====
 
 (*--- recorded

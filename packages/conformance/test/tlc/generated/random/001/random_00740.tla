@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00740 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({Cardinality(SUBSET {1}), (7 + 0)} \subseteq (Cardinality(<<3, 1, 2>>) .. IF FALSE THEN 2 ELSE -1)) <=> (CHOOSE r \in [a : {1, 2}] : TRUE)))
+Test == PrintT((({Cardinality((SUBSET {1})), (7 + 0)} \subseteq (Cardinality(<<3, 1, 2>>) .. IF FALSE THEN 2 ELSE -1)) <=> (CHOOSE r \in [a : {1, 2}] : TRUE)))
 ====
 
 (*--- recorded

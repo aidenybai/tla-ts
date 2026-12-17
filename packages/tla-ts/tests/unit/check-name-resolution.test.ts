@@ -18,7 +18,7 @@ describe("name resolution matches SANY", () => {
             message: "Cannot find source file for module Strings imported in module M.",
           },
         ],
-        true,
+        { isFatal: true },
       ),
     );
     await expect(checkNames("N == INSTANCE Nowhere")).rejects.toThrow(
@@ -29,7 +29,7 @@ describe("name resolution matches SANY", () => {
             message: "Cannot find source file for module Nowhere imported in module M.",
           },
         ],
-        true,
+        { isFatal: true },
       ),
     );
   });
@@ -54,19 +54,21 @@ describe("name resolution matches SANY", () => {
             message: "Could not parse module Broken from file Broken.tla",
           },
         ],
-        true,
-        [
-          "***Parse Error***",
-          'Encountered "|->" at line 2, column 13 and token "b" ',
-          "",
-          "Residual stack trace follows:",
-          "Some [] Form starting at line 2, column 8.",
-          "ExtendableExpr starting at line 2, column 8.",
-          "Expression starting at line 2, column 8.",
-          "Definition starting at line 2, column 1.",
-          "Module body starting at line 2, column 1.",
-          "",
-        ].join("\n"),
+        {
+          isFatal: true,
+          parseError: [
+            "***Parse Error***",
+            'Encountered "|->" at line 2, column 13 and token "b" ',
+            "",
+            "Residual stack trace follows:",
+            "Some [] Form starting at line 2, column 8.",
+            "ExtendableExpr starting at line 2, column 8.",
+            "Expression starting at line 2, column 8.",
+            "Definition starting at line 2, column 1.",
+            "Module body starting at line 2, column 1.",
+            "",
+          ].join("\n"),
+        },
       ),
     );
   });
@@ -463,6 +465,24 @@ describe("name resolution matches SANY", () => {
     });
   });
 
+  it.each(["2147483647", "4294967296"])(
+    "reports the nonexistent operand of the argument selector %s, where SANY's Integer.parseInt throws past 2147483647",
+    async (number) => {
+      await expect(
+        check({ source: `---- MODULE M ----\nOp == {1, 2}\nX == Op!${number}\n====`, config: "" }),
+      ).rejects.toMatchObject({
+        sany: {
+          errors: [
+            {
+              location: `line 3, col 9 to line 3, col ${8 + number.length} of module M`,
+              message: `Nonexistent operand specified by \`argument selector ${number}'.`,
+            },
+          ],
+        },
+      });
+    },
+  );
+
   const theorem = (steps: string[]) => `THEOREM T == TRUE\n${steps.join("\n")}\n<1> QED`;
 
   it.each([
@@ -671,6 +691,19 @@ describe("name resolution matches SANY", () => {
     expect(result.status).toBe("success");
   });
 
+  it("reports an operator named as its own parameter in a module without declarations like SANY", async () => {
+    await expect(
+      check({ source: "---- MODULE M ----\nA(A) == A\n====", config: "" }),
+    ).rejects.toThrow(
+      createSanyError([
+        {
+          location: "line 2, col 1 to line 2, col 9 of module M",
+          message: "Operator A already defined or declared.",
+        },
+      ]),
+    );
+  });
+
   it("rejects RandomSubsetSet, which TLC's Randomization module does not define", async () => {
     await expect(
       checkNames('EXTENDS Randomization\nASSUME RandomSubsetSet(2, "0.5", {1, 2}) = {}'),
@@ -687,6 +720,19 @@ describe("name resolution matches SANY", () => {
       [
         ["line 3, col 8 to line 3, col 8", "@ used where its meaning is not defined."],
         ["line 3, col 27 to line 3, col 27", "@ used where its meaning is not defined."],
+      ],
+    ],
+    [
+      "op == WF_@(TRUE)",
+      [["line 2, col 10 to line 2, col 10", "@ used where its meaning is not defined."]],
+    ],
+    [
+      "f == <<1>>\nop == [f EXCEPT ![1] = WF_@(TRUE)]",
+      [
+        [
+          "line 3, col 7 to line 3, col 34",
+          "Level error in applying operator $Except:\nThe level of argument 2 exceeds the maximum level allowed by the operator.",
+        ],
       ],
     ],
     [
@@ -1191,6 +1237,17 @@ describe("name resolution matches SANY", () => {
         ],
       ],
     ],
+    ...["[]", "<>", "ENABLED", "UNCHANGED"].map((name): [string, string[][]] => {
+      const location = `line 2, col 1 to line 2, col ${name.length + 7}`;
+      return [
+        `${name} a == a`,
+        [
+          [location, `Operator ${name} already defined or declared.`],
+          [location, `Symbol ${name} is a built-in operator, and cannot be redefined.`],
+        ],
+      ];
+    }),
+    ["A(A) == A", [["line 2, col 1 to line 2, col 9", "Operator A already defined or declared."]]],
     [
       "f == =(1, 2, 3)",
       [["line 2, col 7 to line 2, col 15", "The operator = requires 2 arguments."]],
@@ -1845,7 +1902,7 @@ describe("name resolution matches SANY", () => {
   ])("reports %j at the range SANY reports", async (source, errors) => {
     await expect(checkNames(source)).rejects.toThrow(
       createSanyError(
-        errors.map(([location, message]) => ({ location: `${location} of module M`, message })),
+        errors.map((entry) => ({ location: `${entry[0]} of module M`, message: entry[1] })),
       ),
     );
   });
@@ -1894,7 +1951,7 @@ describe("name resolution matches SANY", () => {
             "line 4, col 37 to line 4, col 56",
             "Argument number 2 to operator 'S!SelectSeq' \nshould be a 1-parameter operator.",
           ],
-        ].map(([location, message]) => ({ location: `${location} of module M`, message })),
+        ].map((entry) => ({ location: `${entry[0]} of module M`, message: entry[1] })),
       ),
     );
   });
@@ -1962,6 +2019,804 @@ describe("name resolution matches SANY", () => {
             message: error[1],
           })),
         ),
+      );
+    },
+  );
+
+  it("reports @ as an unknown operator where an operator argument is required, as SANY's selectorToNode does", async () => {
+    await expect(
+      checkNames(
+        "G(a, b) == a\nOp0(P0(_, _), a1) == P0(a1, a1)\nf == [[i \\in {1} |-> i] EXCEPT ![1] = Op0(@, 1)]",
+      ),
+    ).rejects.toThrow(
+      createSanyError([
+        {
+          location: "line 4, col 43 to line 4, col 43 of module M",
+          message: "Unknown operator: `@'.",
+        },
+        {
+          location: "line 4, col 39 to line 4, col 47 of module M",
+          message: "Argument number 1 to operator 'Op0' \nshould be a 2-parameter operator.",
+        },
+      ]),
+    );
+  });
+
+  const INSTANCED_THEOREMS = [
+    "EXTENDS Naturals",
+    "F(a) == {a}",
+    "F2(a, b) == {a, b}",
+    "---- MODULE Inner ----",
+    "CONSTANT d, Op2(_)",
+    "THEOREM T3 == Op2(d) = Op2(d)",
+    "====",
+    "---- MODULE Pure ----",
+    "CONSTANT c, Op(_)",
+    "I(H(_)) == INSTANCE Inner WITH d <- c, Op2 <- H",
+    "THEOREM T == Op(c) = Op(c)",
+    "THEOREM TAP == ASSUME c = c PROVE Op(c) = Op(c)",
+    "ASSUME A == Op(c) = Op(c)",
+    "====",
+    "P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G",
+  ].join("\n");
+
+  it("passes operators to the parameters of an instance whose theorems a spec selects like SANY", async () => {
+    const result = await checkNames(
+      [
+        INSTANCED_THEOREMS,
+        "D1 == P(F)!T",
+        "D2 == P(F)!A",
+        "D3 == P(LAMBDA a : {a})!T",
+        "D4 == P(F)!I(F)!T3",
+        "D5 == P(F)!TAP",
+        "D6 == LET L(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G IN L(F)!T",
+        "H(Z(_)) == 1",
+        "D7 == H(P!T)",
+        "THEOREM X == TRUE BY P(F)!T",
+        "USE P(F)!T",
+      ].join("\n"),
+    );
+    expect(result.status).toBe("success");
+  });
+
+  it.each([
+    [
+      "D == P(1)!T",
+      "line 17, col 8 to line 17, col 8",
+      "An expression appears as argument number 1 (counting from 1) to operator 'P', in a position an operator is required.",
+    ],
+    [
+      "D == P(1)!A",
+      "line 17, col 8 to line 17, col 8",
+      "An expression appears as argument number 1 (counting from 1) to operator 'P', in a position an operator is required.",
+    ],
+    [
+      "D == P(F2)!T",
+      "line 17, col 8 to line 17, col 9",
+      "Expected arity 1 but found operator of arity 2.",
+    ],
+    [
+      "D == P(LAMBDA a, b : {a})!T",
+      "line 17, col 6 to line 17, col 6",
+      "Lambda expression with arity 2 used as argument 1 of operator `P', \nbut an operator of arity 1 is required.",
+    ],
+    [
+      "D == P(\\cup)!T",
+      "line 17, col 6 to line 17, col 6",
+      "Operator with incorrect arity passed as argument. \nOperator '\\union' of arity 2 is argument number 1 (counting from 1) to operator `line 16, col 1 to line 16, col 45 of module M', \nbut an operator of arity 1 was expected.",
+    ],
+    [
+      "D == P(F)!I(1)!T3",
+      "line 17, col 13 to line 17, col 13",
+      "An expression appears as argument number 2 (counting from 1) to operator 'P!I', in a position an operator is required.",
+    ],
+    [
+      "D == P(F)!I(LAMBDA a, b : {a})!T3",
+      "line 17, col 11 to line 17, col 11",
+      "Lambda expression with arity 2 used as argument 2 of operator `P!I', \nbut an operator of arity 1 is required.",
+    ],
+    [
+      "D == P(F)!I(\\cup)!T3",
+      "line 17, col 11 to line 17, col 11",
+      "Operator with incorrect arity passed as argument. \nOperator '\\union' of arity 2 is argument number 2 (counting from 1) to operator `line 16, col 1 to line 16, col 45 of module M', \nbut an operator of arity 1 was expected.",
+    ],
+    [
+      "D == LET L(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G IN L(1)!T",
+      "line 17, col 61 to line 17, col 61",
+      "An expression appears as argument number 1 (counting from 1) to operator 'L', in a position an operator is required.",
+    ],
+    [
+      "D == LET L(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G IN L(\\cup)!T",
+      "line 17, col 59 to line 17, col 59",
+      "Operator with incorrect arity passed as argument. \nOperator '\\union' of arity 2 is argument number 1 (counting from 1) to operator `line 17, col 10 to line 17, col 54 of module M', \nbut an operator of arity 1 was expected.",
+    ],
+    [
+      "THEOREM X == TRUE BY P(1)!T",
+      "line 17, col 24 to line 17, col 24",
+      "An expression appears as argument number 1 (counting from 1) to operator 'P', in a position an operator is required.",
+    ],
+    [
+      "THEOREM X == TRUE BY P(F2)!T",
+      "line 17, col 24 to line 17, col 25",
+      "Expected arity 1 but found operator of arity 2.",
+    ],
+    [
+      "USE P(1)!T",
+      "line 17, col 7 to line 17, col 7",
+      "An expression appears as argument number 1 (counting from 1) to operator 'P', in a position an operator is required.",
+    ],
+  ])(
+    "checks %j against the parameters of the instance it selects a theorem from like SANY",
+    async (uses, location, message) => {
+      await expect(checkNames(`${INSTANCED_THEOREMS}\n${uses}`)).rejects.toThrow(
+        createSanyError([{ location: `${location} of module M`, message }]),
+      );
+    },
+  );
+
+  const INSTANCE_PREFIXES = [
+    "EXTENDS Naturals",
+    "F(a) == {a}",
+    "F2(a, b) == {a, b}",
+    "---- MODULE Inner ----",
+    "CONSTANT d, Op2(_)",
+    "THEOREM T3 == Op2(d) = Op2(d)",
+    "E3 == Op2(d)",
+    "====",
+    "---- MODULE Pure ----",
+    "CONSTANT c, Op(_)",
+    "I(H(_)) == INSTANCE Inner WITH d <- c, Op2 <- H",
+    "J == INSTANCE Inner WITH d <- c, Op2 <- Op",
+    "THEOREM T == Op(c) = Op(c)",
+    "E == Op(c)",
+    "E2(z) == Op(z)",
+    "====",
+    "P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G",
+  ].join("\n");
+
+  it("passes operators to the parameters of an instance whose definitions and subexpressions a spec selects like SANY", async () => {
+    const result = await checkNames(
+      [
+        INSTANCE_PREFIXES,
+        "D1 == P(F)!E",
+        "D2 == P(F)!E2(1)",
+        "D3 == P(F)!I(F)!E3",
+        "D4 == P(F)!T!1",
+        "D5 == P(F)!E!1",
+        "D6 == P(F)!J!T3",
+        "D7 == P(F)!I(F)!E3!1",
+        "THEOREM X == TRUE BY P(F)!T",
+      ].join("\n"),
+    );
+    expect(result.status).toBe("success");
+  });
+
+  it.each([
+    [
+      "D == P(1)!Use",
+      [
+        [
+          "line 19, col 8 to line 19, col 8",
+          "An expression appears as argument number 1 (counting from 1) to operator 'P', in a position an operator is required.",
+        ],
+        ["line 19, col 6 to line 19, col 13", "Unknown operator: `P!Use'."],
+      ],
+    ],
+    [
+      "D == P(F2)!Use",
+      [
+        ["line 19, col 8 to line 19, col 9", "Expected arity 1 but found operator of arity 2."],
+        ["line 19, col 6 to line 19, col 14", "Unknown operator: `P!Use'."],
+      ],
+    ],
+    [
+      "D == P(\\cup)!Use",
+      [
+        [
+          "line 19, col 6 to line 19, col 6",
+          "Operator with incorrect arity passed as argument. \nOperator '\\union' of arity 2 is argument number 1 (counting from 1) to operator `line 18, col 1 to line 18, col 45 of module M', \nbut an operator of arity 1 was expected.",
+        ],
+        ["line 19, col 6 to line 19, col 16", "Unknown operator: `P!Use'."],
+      ],
+    ],
+    [
+      "D == P(F)!I(1)!Nope",
+      [
+        [
+          "line 19, col 13 to line 19, col 13",
+          "An expression appears as argument number 2 (counting from 1) to operator 'P!I', in a position an operator is required.",
+        ],
+        ["line 19, col 6 to line 19, col 19", "Unknown operator: `P!I!Nope'."],
+      ],
+    ],
+    [
+      "THEOREM X == TRUE BY P(1)!Use",
+      [
+        [
+          "line 19, col 24 to line 19, col 24",
+          "An expression appears as argument number 1 (counting from 1) to operator 'P', in a position an operator is required.",
+        ],
+        ["line 19, col 22 to line 19, col 29", "Unknown operator: `P!Use'."],
+      ],
+    ],
+    [
+      "USE P(\\cup)!Use",
+      [
+        [
+          "line 19, col 5 to line 19, col 5",
+          "Operator with incorrect arity passed as argument. \nOperator '\\union' of arity 2 is argument number 1 (counting from 1) to operator `line 18, col 1 to line 18, col 45 of module M', \nbut an operator of arity 1 was expected.",
+        ],
+        ["line 19, col 5 to line 19, col 15", "Unknown operator: `P!Use'."],
+      ],
+    ],
+    [
+      "D == LET L(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G IN L(1)!Use",
+      [
+        [
+          "line 19, col 61 to line 19, col 61",
+          "An expression appears as argument number 1 (counting from 1) to operator 'L', in a position an operator is required.",
+        ],
+        ["line 19, col 59 to line 19, col 66", "Unknown operator: `L!Use'."],
+      ],
+    ],
+    [
+      "D == P(\\cup)!I",
+      [
+        [
+          "line 19, col 6 to line 19, col 6",
+          "Operator with incorrect arity passed as argument. \nOperator '\\union' of arity 2 is argument number 1 (counting from 1) to operator `line 18, col 1 to line 18, col 45 of module M', \nbut an operator of arity 1 was expected.",
+        ],
+        ["line 19, col 6 to line 19, col 14", "The operator P!I requires 1 arguments."],
+      ],
+    ],
+    [
+      "D == P(F)!I",
+      [["line 19, col 6 to line 19, col 11", "The operator P!I requires 1 arguments."]],
+    ],
+    [
+      "D == P(\\cup)!I(F, F)",
+      [
+        [
+          "line 19, col 6 to line 19, col 6",
+          "Operator with incorrect arity passed as argument. \nOperator '\\union' of arity 2 is argument number 1 (counting from 1) to operator `line 18, col 1 to line 18, col 45 of module M', \nbut an operator of arity 1 was expected.",
+        ],
+        ["line 19, col 15 to line 19, col 20", "The operator P!I requires 1 arguments."],
+      ],
+    ],
+    [
+      "USE P(1)!I",
+      [
+        [
+          "line 19, col 7 to line 19, col 7",
+          "An expression appears as argument number 1 (counting from 1) to operator 'P', in a position an operator is required.",
+        ],
+        ["line 19, col 5 to line 19, col 10", "The operator P!I requires 1 arguments."],
+      ],
+    ],
+    [
+      "D == P(\\cup)!I(F)",
+      [
+        [
+          "line 19, col 6 to line 19, col 6",
+          "Operator with incorrect arity passed as argument. \nOperator '\\union' of arity 2 is argument number 1 (counting from 1) to operator `line 18, col 1 to line 18, col 45 of module M', \nbut an operator of arity 1 was expected.",
+        ],
+        ["line 19, col 14 to line 19, col 14", "Operator name P!I is incomplete."],
+      ],
+    ],
+    [
+      "D == P(F)!I(\\cup)",
+      [
+        [
+          "line 19, col 11 to line 19, col 11",
+          "Operator with incorrect arity passed as argument. \nOperator '\\union' of arity 2 is argument number 2 (counting from 1) to operator `line 18, col 1 to line 18, col 45 of module M', \nbut an operator of arity 1 was expected.",
+        ],
+        ["line 19, col 11 to line 19, col 11", "Operator name P!I is incomplete."],
+      ],
+    ],
+    [
+      "D == P(\\cup)!J",
+      [
+        [
+          "line 19, col 6 to line 19, col 6",
+          "Operator with incorrect arity passed as argument. \nOperator '\\union' of arity 2 is argument number 1 (counting from 1) to operator `line 18, col 1 to line 18, col 45 of module M', \nbut an operator of arity 1 was expected.",
+        ],
+        ["line 19, col 14 to line 19, col 14", "Operator name P!J is incomplete."],
+      ],
+    ],
+    [
+      "D == P(\\cup)!I!T3",
+      [
+        [
+          "line 19, col 6 to line 19, col 6",
+          "Operator with incorrect arity passed as argument. \nOperator '\\union' of arity 2 is argument number 1 (counting from 1) to operator `line 18, col 1 to line 18, col 45 of module M', \nbut an operator of arity 1 was expected.",
+        ],
+        ["line 19, col 6 to line 19, col 17", "The operator P!I requires 1 arguments."],
+      ],
+    ],
+    [
+      "D == P(\\cup)!E(1)",
+      [
+        [
+          "line 19, col 6 to line 19, col 6",
+          "Operator with incorrect arity passed as argument. \nOperator '\\union' of arity 2 is argument number 1 (counting from 1) to operator `line 18, col 1 to line 18, col 45 of module M', \nbut an operator of arity 1 was expected.",
+        ],
+        ["line 19, col 15 to line 19, col 17", "The operator P!E requires 0 arguments."],
+      ],
+    ],
+    [
+      "D == P(1)!E2",
+      [
+        [
+          "line 19, col 8 to line 19, col 8",
+          "An expression appears as argument number 1 (counting from 1) to operator 'P', in a position an operator is required.",
+        ],
+        ["line 19, col 6 to line 19, col 12", "The operator P!E2 requires 1 arguments."],
+      ],
+    ],
+    [
+      "THEOREM X == TRUE BY P(\\cup)!T(1)",
+      [
+        [
+          "line 19, col 22 to line 19, col 22",
+          "Operator with incorrect arity passed as argument. \nOperator '\\union' of arity 2 is argument number 1 (counting from 1) to operator `line 18, col 1 to line 18, col 45 of module M', \nbut an operator of arity 1 was expected.",
+        ],
+        ["line 19, col 31 to line 19, col 33", "The operator P!T requires 0 arguments."],
+      ],
+    ],
+    [
+      "D == P(1)!E",
+      [
+        [
+          "line 19, col 8 to line 19, col 8",
+          "An expression appears as argument number 1 (counting from 1) to operator 'P', in a position an operator is required.",
+        ],
+        [
+          "line 19, col 6 to line 19, col 11",
+          "Argument number 1 to operator 'P!E' \nshould be a 1-parameter operator.",
+        ],
+      ],
+    ],
+    [
+      "D == P(\\cup)!E",
+      [
+        [
+          "line 19, col 6 to line 19, col 6",
+          "Operator with incorrect arity passed as argument. \nOperator '\\union' of arity 2 is argument number 1 (counting from 1) to operator `line 18, col 1 to line 18, col 45 of module M', \nbut an operator of arity 1 was expected.",
+        ],
+        [
+          "line 19, col 6 to line 19, col 14",
+          "Argument number 1 to operator 'P!E' \nshould be a 1-parameter operator.",
+        ],
+      ],
+    ],
+    [
+      "D == P(\\cup)!Nope!1",
+      [
+        [
+          "line 19, col 6 to line 19, col 6",
+          "Operator with incorrect arity passed as argument. \nOperator '\\union' of arity 2 is argument number 1 (counting from 1) to operator `line 18, col 1 to line 18, col 45 of module M', \nbut an operator of arity 1 was expected.",
+        ],
+        ["line 19, col 6 to line 19, col 17", "Unknown operator: `P!Nope'."],
+      ],
+    ],
+    [
+      "D == P(1)!E2!1",
+      [
+        [
+          "line 19, col 8 to line 19, col 8",
+          "An expression appears as argument number 1 (counting from 1) to operator 'P', in a position an operator is required.",
+        ],
+        ["line 19, col 6 to line 19, col 14", "The operator P!E2 requires 1 arguments."],
+      ],
+    ],
+    [
+      "D == P(1)!I!E3!1",
+      [
+        [
+          "line 19, col 8 to line 19, col 8",
+          "An expression appears as argument number 1 (counting from 1) to operator 'P', in a position an operator is required.",
+        ],
+        ["line 19, col 6 to line 19, col 16", "The operator P!I requires 1 arguments."],
+      ],
+    ],
+    [
+      "D == P(1)!<<",
+      [
+        [
+          "line 19, col 8 to line 19, col 8",
+          "An expression appears as argument number 1 (counting from 1) to operator 'P', in a position an operator is required.",
+        ],
+        ["line 19, col 6 to line 19, col 6", "Unknown operator: `P'."],
+      ],
+    ],
+    [
+      "D == P(1)!T!1",
+      [
+        [
+          "line 19, col 8 to line 19, col 8",
+          "An expression appears as argument number 1 (counting from 1) to operator 'P', in a position an operator is required.",
+        ],
+        [
+          "line 19, col 6 to line 19, col 13",
+          "Argument number 1 to operator 'LAMBDA' \nshould be a 1-parameter operator.",
+        ],
+      ],
+    ],
+    [
+      "D == P(\\cup)!E!1",
+      [
+        [
+          "line 19, col 6 to line 19, col 6",
+          "Operator with incorrect arity passed as argument. \nOperator '\\union' of arity 2 is argument number 1 (counting from 1) to operator `line 18, col 1 to line 18, col 45 of module M', \nbut an operator of arity 1 was expected.",
+        ],
+        [
+          "line 19, col 6 to line 19, col 16",
+          "Argument number 1 to operator 'LAMBDA' \nshould be a 1-parameter operator.",
+        ],
+      ],
+    ],
+    [
+      "D == P(1)!T!3",
+      [
+        [
+          "line 19, col 8 to line 19, col 8",
+          "An expression appears as argument number 1 (counting from 1) to operator 'P', in a position an operator is required.",
+        ],
+        [
+          "line 19, col 13 to line 19, col 13",
+          "Nonexistent operand specified by `argument selector 3'.",
+        ],
+      ],
+    ],
+    [
+      "D == P(1)!I(\\cup)!E3!2",
+      [
+        [
+          "line 19, col 8 to line 19, col 8",
+          "An expression appears as argument number 1 (counting from 1) to operator 'P', in a position an operator is required.",
+        ],
+        [
+          "line 19, col 11 to line 19, col 11",
+          "Operator with incorrect arity passed as argument. \nOperator '\\union' of arity 2 is argument number 2 (counting from 1) to operator `line 18, col 1 to line 18, col 45 of module M', \nbut an operator of arity 1 was expected.",
+        ],
+        [
+          "line 19, col 22 to line 19, col 22",
+          "Nonexistent operand specified by `argument selector 2'.",
+        ],
+      ],
+    ],
+    [
+      "D == P(1)!E2!:",
+      [
+        [
+          "line 19, col 8 to line 19, col 8",
+          "An expression appears as argument number 1 (counting from 1) to operator 'P', in a position an operator is required.",
+        ],
+        ["line 19, col 6 to line 19, col 14", "The operator P!E2 requires 1 arguments."],
+      ],
+    ],
+  ])(
+    "checks the arguments of each instance in %j before the error after them like SANY",
+    async (uses, errors) => {
+      await expect(checkNames(`${INSTANCE_PREFIXES}\n${uses}`)).rejects.toThrow(
+        createSanyError(
+          errors.map((error) => ({ location: `${error[0]} of module M`, message: error[1] })),
+        ),
+      );
+    },
+  );
+
+  it.each([
+    ["P(F)!E2", "line 22, col 28 to line 22, col 28", "Selector `P' should not have argument(s)."],
+    ["F(1)!1", "line 22, col 28 to line 22, col 28", "Selector `F' should not have argument(s)."],
+    [
+      "P(\\cup)!E2",
+      "line 22, col 28 to line 22, col 28",
+      "Selector `P' should not have argument(s).",
+    ],
+    ["P(1)!Use", "line 22, col 28 to line 22, col 28", "Selector `P' should not have argument(s)."],
+    [
+      "P(F)!I(F)!E3",
+      "line 22, col 28 to line 22, col 28",
+      "Selector `P' should not have argument(s).",
+    ],
+    [
+      "P!I(F)!E3",
+      "line 22, col 30 to line 22, col 30",
+      "Selector `I' should not have argument(s).",
+    ],
+    [
+      "F!(1)",
+      "line 22, col 30 to line 22, col 32",
+      "Selector `!(...)' should not have argument(s).",
+    ],
+    ["P(F)!E!1", "line 22, col 28 to line 22, col 28", "Selector `P' should not have argument(s)."],
+  ])(
+    "reports a selector with arguments in %j, substituted for an operator constant, like SANY",
+    async (substitute, location, message) => {
+      await expect(
+        checkNames(
+          `${INSTANCE_PREFIXES}\n---- MODULE W ----\nCONSTANT K(_)\n====\nWW == INSTANCE W WITH K <- ${substitute}`,
+        ),
+      ).rejects.toThrow(
+        createSanyError([
+          { location: `${location} of module M`, message },
+          {
+            location: "In module --TLA+ BUILTINS--",
+            message: "An operator must be substituted for symbol 'K', and it must have arity 1.",
+          },
+        ]),
+      );
+    },
+  );
+
+  it.each([
+    ["I == INSTANCE Other WITH Op2 <- E27", "line 5, col 33 to line 5, col 35"],
+    ["I == INSTANCE Other WITH Op2 <- E26!1", "line 5, col 33 to line 5, col 37"],
+    ["I == LET L == INSTANCE Other WITH Op2 <- E27 IN L!Use", "line 5, col 42 to line 5, col 44"],
+    ["I == LET L == INSTANCE Other WITH Op2 <- E26!1 IN L!Use", "line 5, col 42 to line 5, col 46"],
+    ["Op2(G(_), y) == G(y)\nI == INSTANCE Other", "line 6, col 1 to line 6, col 19"],
+    [
+      "I == LET Op2(G(_), y) == G(y)\n         L == INSTANCE Other\n     IN L!Use",
+      "line 6, col 10 to line 6, col 28",
+    ],
+  ])(
+    "rejects %j, which substitutes an operator with an operator parameter for an operator constant, as SANY rejects one of the wrong arity",
+    async (definition, location) => {
+      await expect(
+        check({
+          source: `---- MODULE M ----\nH(K(_)) == K(1)\nE26(G(_)) == H(G)\nE27(G(_), y) == G(y)\n${definition}\nVARIABLE x\nInit == x = 0\nNext == x' = x\n====`,
+          config: "INIT Init\nNEXT Next",
+          loadModule: (name) =>
+            name === "Other"
+              ? "---- MODULE Other ----\nCONSTANT Op2(_, _)\nUse == Op2(1, 2)\n===="
+              : undefined,
+        }),
+      ).rejects.toThrow(
+        createSanyError([
+          {
+            location: `${location} of module M`,
+            message: "An operator must be substituted for symbol 'Op2', and it must have arity 2.",
+          },
+        ]),
+      );
+    },
+  );
+
+  const checkImplicitSubstitution = (definitions: string, declaration: string) =>
+    check({
+      source: `---- MODULE M ----\n${definitions}\nVARIABLE x\nInit == x = 0\nNext == x' = x\n====`,
+      config: "INIT Init\nNEXT Next",
+      loadModule: (name) =>
+        new Map([
+          ["N", `---- MODULE N ----\n${declaration}\n====`],
+          ["Z", "---- MODULE Z ----\nZz == 1\n===="],
+        ]).get(name),
+    });
+
+  it.each([
+    [
+      "CONSTANT X(_)\nINSTANCE N",
+      "CONSTANT X",
+      [
+        [
+          "line 3, col 1 to line 3, col 10 of module M",
+          "Operator used with the wrong number of arguments.",
+        ],
+      ],
+    ],
+    [
+      "CONSTANT X(_)\nINSTANCE N WITH X <- X",
+      "VARIABLE X",
+      [
+        [
+          "line 3, col 1 to line 3, col 22 of module M",
+          "Operator used with the wrong number of arguments.",
+        ],
+        ["line 3, col 22 to line 3, col 22 of module M", "The operator X requires 1 arguments."],
+      ],
+    ],
+    [
+      "THEOREM ASSUME NEW CONSTANT X(_) PROVE LET J == INSTANCE N IN TRUE",
+      "CONSTANT X",
+      [
+        [
+          "line 2, col 44 to line 2, col 58 of module M",
+          "Operator used with the wrong number of arguments.",
+        ],
+      ],
+    ],
+    [
+      "X == INSTANCE Z\nJ == INSTANCE N",
+      "CONSTANT X",
+      [
+        [
+          "line 3, col 1 to line 3, col 15 of module M",
+          "Module instance identifier where operator should be.",
+        ],
+      ],
+    ],
+    [
+      "X == INSTANCE Z\nY == LET J == INSTANCE N IN TRUE",
+      "VARIABLE X",
+      [
+        [
+          "line 3, col 10 to line 3, col 24 of module M",
+          "Module instance identifier where operator should be.",
+        ],
+      ],
+    ],
+    [
+      "X == INSTANCE Z\nJ == INSTANCE N",
+      "CONSTANT X(_)",
+      [
+        [
+          "line 3, col 1 to line 3, col 15 of module M",
+          "An operator must be substituted for symbol 'X', and it must have arity 1.",
+        ],
+      ],
+    ],
+    [
+      "X(p) == INSTANCE Z\nINSTANCE N WITH X <- X",
+      "CONSTANT X(_)",
+      [
+        ["line 3, col 22 to line 3, col 22 of module M", "Operator name X is incomplete."],
+        [
+          "In module --TLA+ BUILTINS--",
+          "An operator must be substituted for symbol 'X', and it must have arity 1.",
+        ],
+      ],
+    ],
+  ])(
+    "rejects the implicit substitution in %j for N's %s as SANY's SymbolNode#match does",
+    async (definitions, declaration, errors) => {
+      await expect(checkImplicitSubstitution(definitions, declaration)).rejects.toThrow(
+        createSanyError(errors.map((error) => ({ location: error[0], message: error[1] }))),
+      );
+    },
+  );
+
+  it("accepts an operator parameter for N's CONSTANT X, which SANY's FormalParamNode#match never rejects", async () => {
+    await expect(
+      checkImplicitSubstitution("P(X(_)) == INSTANCE N", "CONSTANT X"),
+    ).resolves.toMatchObject({ status: "success" });
+  });
+
+  it("rejects a module instance of the right arity substituted for an operator constant, where SANY throws a NullPointerException", async () => {
+    await expect(
+      checkImplicitSubstitution("X(p) == INSTANCE Z\nJ == INSTANCE N", "CONSTANT X(_)"),
+    ).rejects.toThrow(
+      createSanyError([
+        {
+          location: "line 3, col 1 to line 3, col 15 of module M",
+          message: "An operator must be substituted for symbol 'X', and it must have arity 1.",
+        },
+      ]),
+    );
+  });
+
+  const checkOperatorSubstitute = (instance: string, other: string) =>
+    check({
+      source: `---- MODULE M ----\nEXTENDS Naturals\nAp2(F(_, _)) == F(1, 2)\nD9(k) == Ap2(LAMBDA a, b : a + b + k)\nJ == INSTANCE Pure\nP(n) == INSTANCE Pure\n${instance}\nVARIABLE x\nInit == x = 0\nNext == x' = x\n====`,
+      config: "INIT Init\nNEXT Next",
+      loadModule: (name) =>
+        new Map([
+          [
+            "Pure",
+            "---- MODULE Pure ----\nEXTENDS Naturals\nE28(a, b) == a + b\nAp2(F(_, _)) == F(1, 2)\nD8 == Ap2(LAMBDA a, b : a + b)\nD9(k) == Ap2(LAMBDA a, b : a + b + k)\n====",
+          ],
+          ["Inner", "---- MODULE Inner ----\nCONSTANT Op(_, _)\nUseOp == Op(5, 6)\n===="],
+          ["Other", other],
+        ]).get(name),
+    });
+
+  const OPERATOR_USES =
+    "---- MODULE Other ----\nCONSTANT Op2(_, _)\nAp(F(_, _)) == F(3, 4)\nUse == Op2(1, 2)\nPass == Ap(Op2)\nLam == Ap(LAMBDA a, b : Op2(b, a))\nInLet == LET G(a) == Op2(a, a) IN G(1)\nN == INSTANCE Inner WITH Op <- Op2\n====";
+
+  const OPERATOR_ARITY_ERROR = {
+    location: "In module --TLA+ BUILTINS--",
+    message: "An operator must be substituted for symbol 'Op2', and it must have arity 2.",
+  };
+
+  it.each([
+    ["D9(5)!1", "line 7, col 33 to line 7, col 34", "Selector `D9' should not have argument(s)."],
+    ["J!D9(5)!1", "line 7, col 35 to line 7, col 36", "Selector `D9' should not have argument(s)."],
+    ["P(1)!E28", "line 7, col 33 to line 7, col 33", "Selector `P' should not have argument(s)."],
+    ["P(1)!D8!1", "line 7, col 33 to line 7, col 33", "Selector `P' should not have argument(s)."],
+    [
+      "1 + 2",
+      "line 7, col 33 to line 7, col 37",
+      "Arity 2 operator (not an expression) is expected \nto substitute for CONSTANT 'Op2'.",
+    ],
+  ])(
+    "reports SANY's errors for the module-level substitute %s of an operator constant that the instanced module applies, passes and instances",
+    async (substitute, location, message) => {
+      await expect(
+        checkOperatorSubstitute(`O == INSTANCE Other WITH Op2 <- ${substitute}`, OPERATOR_USES),
+      ).rejects.toThrow(
+        createSanyError([{ location: `${location} of module M`, message }, OPERATOR_ARITY_ERROR]),
+      );
+    },
+  );
+
+  it("reports every error of a module with rejected operator substitutes, as SANY does", async () => {
+    await expect(
+      checkOperatorSubstitute(
+        "Bad == 1 + before\nO == INSTANCE Other WITH Op2 <- D9(5)!1\nO2 == INSTANCE Other WITH Op2 <- P(2)!E28\nINSTANCE Other WITH Op2 <- D9(6)!1\nTotal == O!Use + after",
+        OPERATOR_USES,
+      ),
+    ).rejects.toThrow(
+      createSanyError([
+        {
+          location: "line 7, col 12 to line 7, col 17 of module M",
+          message: "Unknown operator: `before'.",
+        },
+        {
+          location: "line 8, col 33 to line 8, col 34 of module M",
+          message: "Selector `D9' should not have argument(s).",
+        },
+        OPERATOR_ARITY_ERROR,
+        {
+          location: "line 9, col 34 to line 9, col 34 of module M",
+          message: "Selector `P' should not have argument(s).",
+        },
+        {
+          location: "line 10, col 28 to line 10, col 29 of module M",
+          message: "Selector `D9' should not have argument(s).",
+        },
+        {
+          location: "line 11, col 18 to line 11, col 22 of module M",
+          message: "Unknown operator: `after'.",
+        },
+      ]),
+    );
+  });
+
+  it("reports a rejected operator substitute after the instanced module's own arity error, as SANY does", async () => {
+    await expect(
+      checkOperatorSubstitute(
+        "O == INSTANCE Other WITH Op2 <- D9(5)!1",
+        "---- MODULE Other ----\nCONSTANT Op2(_, _)\nUse == Op2(1, 2)\nWrong == Op2(1)\n====",
+      ),
+    ).rejects.toThrow(
+      createSanyError([
+        {
+          location: "line 4, col 13 to line 4, col 15 of module Other",
+          message: "The operator Op2 requires 2 arguments.",
+        },
+        {
+          location: "line 7, col 33 to line 7, col 34 of module M",
+          message: "Selector `D9' should not have argument(s).",
+        },
+        OPERATOR_ARITY_ERROR,
+      ]),
+    );
+  });
+
+  it.each([
+    ["c(G(_)) == G(1)\nI == INSTANCE Other", "line 3, col 1 to line 3, col 19"],
+    [
+      "I == LET c(G(_)) == G(1)\n         L == INSTANCE Other\n     IN L!Use",
+      "line 3, col 10 to line 3, col 28",
+    ],
+  ])(
+    "reports only the missing arguments of %j, which implicitly substitutes a definition with an operator parameter for a constant, as SANY does",
+    async (definition, location) => {
+      await expect(
+        check({
+          source: `---- MODULE M ----\n${definition}\nVARIABLE x\nInit == x = 0\nNext == x' = x\n====`,
+          config: "INIT Init\nNEXT Next",
+          loadModule: (name) =>
+            name === "Other" ? "---- MODULE Other ----\nCONSTANT c\nUse == c\n====" : undefined,
+        }),
+      ).rejects.toThrow(
+        createSanyError([
+          {
+            location: `${location} of module M`,
+            message:
+              "Wrong number of arguments (0) given to operator 'c', \nwhich requires 1 arguments.",
+          },
+        ]),
       );
     },
   );
@@ -2116,7 +2971,7 @@ describe("name resolution matches SANY", () => {
     ],
   ])(
     "rejects a LAMBDA parameter of a substitution named after %s",
-    async (_, body, location, name, existing) => {
+    async (_value, body, location, name, existing) => {
       await expect(
         check({
           source: `---- MODULE M ----\nCONSTANT c\n${body}\n====\n`,
@@ -2584,6 +3439,23 @@ describe("name resolution matches SANY", () => {
       ],
     ],
     [
+      "an operator of TLC below its comment on TLCGet",
+      "EXTENDS TLC\na :> b == a",
+      [
+        {
+          location: "line 3, col 1 to line 3, col 11 of module M",
+          message: "Operator :> already defined or declared.",
+        },
+      ],
+      [
+        {
+          location: "line 3, col 1 to line 3, col 11 of module M",
+          message:
+            "Multiple declarations or definitions for symbol :>.  \nThis duplicates the one at line 83, col 1 to line 83, col 27 of module TLC.",
+        },
+      ],
+    ],
+    [
       "a built-in operator",
       "BOOLEAN == 1",
       [
@@ -2836,6 +3708,23 @@ describe("name resolution matches SANY", () => {
         {
           location: "line 2, col 29 to line 2, col 29 of module M",
           message: "Unknown operator: `n'.",
+        },
+      ],
+      [],
+    ],
+    [
+      "a substitution in an instance of a standard module",
+      "I == INSTANCE Naturals WITH X <- 1, Y <- 2",
+      [
+        {
+          location: "line 2, col 29 to line 2, col 29 of module M",
+          message:
+            "Identifier 'X' is not a legal target of a substitution. \nA legal target must be a declared CONSTANT or VARIABLE in the module being instantiated. \n(Also, check for warnings about multiple declarations of this same identifier.)",
+        },
+        {
+          location: "line 2, col 37 to line 2, col 37 of module M",
+          message:
+            "Identifier 'Y' is not a legal target of a substitution. \nA legal target must be a declared CONSTANT or VARIABLE in the module being instantiated. \n(Also, check for warnings about multiple declarations of this same identifier.)",
         },
       ],
       [],
@@ -3358,6 +4247,18 @@ describe("name resolution matches SANY", () => {
             "Wrong number of arguments (0) given to operator 'S', \nwhich requires 1 arguments.",
         },
       ]),
+      [],
+    ],
+    [
+      "selectors through operators that Java overrides",
+      "EXTENDS Naturals, Sequences\nA == Len(3)!Advance\nB == +(3)!Advance\nC == Len(3, 4)!Advance\nD == Len!Advance\nE == 1 + Append(<<>>, 1)!Tail",
+      [
+        ["line 3, col 13 to line 3, col 19", "Cannot find label `Advance'."],
+        ["line 4, col 7 to line 4, col 9", "The operator + requires 2 arguments."],
+        ["line 5, col 9 to line 5, col 14", "The operator Len requires 1 arguments."],
+        ["line 6, col 6 to line 6, col 16", "The operator Len requires 1 arguments."],
+        ["line 7, col 26 to line 7, col 29", "Cannot find label `Tail'."],
+      ].map((error) => ({ location: `${error[0]} of module M`, message: error[1] })),
       [],
     ],
     [
@@ -5084,6 +5985,98 @@ describe("name resolution matches SANY", () => {
       ],
       [],
     ],
+    [
+      "a proof's DEFINE of an operator that a RECURSIVE declaration and its definition name",
+      "RECURSIVE X(_)\nX(p) == p\nTHEOREM TRUE\n<1> DEFINE X == 1\n<1>2. QED\n  OBVIOUS",
+      [
+        {
+          location: "line 5, col 12 to line 5, col 17 of module M",
+          message: "Operator X already defined or declared.",
+        },
+        {
+          location: "line 5, col 12 to line 5, col 17 of module M",
+          message:
+            "Multiply-defined symbol 'X': this definition or declaration conflicts \nwith the one at line 3, col 1 to line 3, col 9 of module M.",
+        },
+      ],
+      [],
+    ],
+    [
+      "a proof step's definition of an operator that a RECURSIVE declaration and its definition name",
+      "RECURSIVE X(_)\nX(p) == p\nTHEOREM TRUE\n<1> X(q) == q\n<1>2. QED\n  OBVIOUS",
+      [
+        {
+          location: "line 5, col 5 to line 5, col 13 of module M",
+          message: "Operator X already defined or declared.",
+        },
+      ],
+      [
+        {
+          location: "line 5, col 5 to line 5, col 13 of module M",
+          message:
+            "Multiple declarations or definitions for symbol X.  \nThis duplicates the one at line 3, col 1 to line 3, col 9 of module M.",
+        },
+      ],
+    ],
+    [
+      "a proof's DEFINE of an operator that only a RECURSIVE declaration names, with another arity",
+      "RECURSIVE X(_)\nTHEOREM TRUE\n<1> DEFINE X == 1\n<1>2. QED\n  OBVIOUS",
+      [
+        {
+          location: "line 3, col 1 to line 6, col 9 of module M",
+          message: "A THEOREM may not appear within a recursive definition section.",
+        },
+        {
+          location: "line 4, col 12 to line 4, col 17 of module M",
+          message: "Definition of X has different arity than its RECURSIVE declaration.",
+        },
+      ],
+      [],
+    ],
+    [
+      "a module definition of an operator that a nested proof step's definition completed for a RECURSIVE declaration",
+      "RECURSIVE X(_)\nTHEOREM TRUE\n<1>1. TRUE\n  <2> X(a) == a\n  <2>2. QED\n    OBVIOUS\n<1>2. QED\n  OBVIOUS\nX(p) == p",
+      [
+        {
+          location: "line 3, col 1 to line 9, col 9 of module M",
+          message: "A THEOREM may not appear within a recursive definition section.",
+        },
+        {
+          location: "line 10, col 1 to line 10, col 9 of module M",
+          message: "Operator X already defined or declared.",
+        },
+      ],
+      [
+        {
+          location: "line 10, col 1 to line 10, col 9 of module M",
+          message:
+            "Multiple declarations or definitions for symbol X.  \nThis duplicates the one at line 5, col 7 to line 5, col 15 of module M.",
+        },
+      ],
+    ],
+    [
+      "a proof's DEFINE of a function that a RECURSIVE declaration with parameters names",
+      "RECURSIVE X(_)\nTHEOREM TRUE\n<1> DEFINE X[a \\in {1}] == 1\n<1>2. QED\n  OBVIOUS",
+      [
+        {
+          location: "line 3, col 1 to line 6, col 9 of module M",
+          message: "A THEOREM may not appear within a recursive definition section.",
+        },
+        {
+          location: "line 4, col 12 to line 4, col 28 of module M",
+          message: "Function X has operator arguments in its RECURSIVE declaration.",
+        },
+        {
+          location: "line 7, col 1 to line 7, col 10 of module M",
+          message: "A VARIABLE declaration may not appear within a recursive definition section.",
+        },
+        {
+          location: "line 2, col 11 to line 2, col 14 of module M",
+          message: "Symbol X declared in RECURSIVE statement but not defined.",
+        },
+      ],
+      [],
+    ],
   ])("rejects %s like SANY", async (_title, source, errors, warnings) => {
     await expect(checkNames(source)).rejects.toMatchObject({ sany: { errors, warnings } });
   });
@@ -5903,6 +6896,27 @@ describe("name resolution matches SANY", () => {
           location: "In module --TLA+ BUILTINS--",
           message:
             "The only expression allowed as a fact in a HIDE is \nthe name of a theorem, assumption, or step.",
+        },
+      ]),
+    );
+  });
+
+  it("reports an operator symbol used as a BY or USE fact like SANY", async () => {
+    await expect(
+      checkNames("EXTENDS Naturals\nTHEOREM TRUE\nBY \\cup, \\o\nUSE \\in"),
+    ).rejects.toThrow(
+      createSanyError([
+        {
+          location: "line 4, col 4 to line 4, col 7 of module M",
+          message: "The operator \\union requires 2 arguments.",
+        },
+        {
+          location: "line 4, col 10 to line 4, col 11 of module M",
+          message: "Unknown operator: `\\o'.",
+        },
+        {
+          location: "line 5, col 5 to line 5, col 7 of module M",
+          message: "The operator \\in requires 2 arguments.",
         },
       ]),
     );

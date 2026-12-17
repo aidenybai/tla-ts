@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cup_false__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((FALSE) \cup (UNION {{1}, {2}}))
+Test == PrintT((FALSE) \cup ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

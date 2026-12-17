@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04816 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b7510 \in ((DOMAIN [x \in Nat |-> x + 1] \ ({} \ {x \in 1..3 : x > 1})) \cup DOMAIN (CHOOSE f \in [{1} -> {0} \cup {1}] : TRUE)) : (Cardinality((7 .. b7510)) \in {(-2), (CHOOSE b7511 \in {1, 2} : TRUE)})})
+Test == PrintT({b7510 \in (((DOMAIN [x \in Nat |-> x + 1]) \ ({} \ {x \in 1..3 : x > 1})) \cup (DOMAIN (CHOOSE f \in [{1} -> {0} \cup {1}] : TRUE))) : (Cardinality((7 .. b7510)) \in {(-2), (CHOOSE b7511 \in {1, 2} : TRUE)})})
 ====
 
 (*--- recorded

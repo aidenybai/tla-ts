@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE concat_int_negative__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((-3) \o (SUBSET {1, 2}))
+Test == PrintT((-3) \o ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

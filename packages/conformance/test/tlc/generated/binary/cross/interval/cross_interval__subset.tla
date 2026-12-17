@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cross_interval__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((1..3) \X (SUBSET {1, 2}))
+Test == PrintT((1..3) \X ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

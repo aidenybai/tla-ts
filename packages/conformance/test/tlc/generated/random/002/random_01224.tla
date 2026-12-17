@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_01224 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({Head(<<7, -1>>), (IF FALSE THEN 2147483647 ELSE 2147483647 * (1 \div 7))} \cap {((b1967 % 3) * (-b1967)) : b1967 \in ({b1968 : b1968 \in {}} \cap UNION {2..1, {2, 1, 3}})}))
+Test == PrintT(({Head(<<7, -1>>), (IF FALSE THEN 2147483647 ELSE 2147483647 * (1 \div 7))} \cap {((b1967 % 3) * (-b1967)) : b1967 \in ({b1968 : b1968 \in {}} \cap (UNION {2..1, {2, 1, 3}}))}))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {}"
+  transcript: '| {}'
 ---*)

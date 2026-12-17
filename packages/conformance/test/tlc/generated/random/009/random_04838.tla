@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04838 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((UNION {({x \in 1..3 : x > 1} \cup <<5, 6>>), (CHOOSE f \in [{} -> {}] : TRUE)} \cup (UNION {2..1, Nat} \ {b7553 \in {x \in 1..3 : x > 1} : FALSE})) \cup (((7 + 3) .. (2 \in 0)) \cap DOMAIN [b7554 \in {x \in 1..3 : x > 1} |-> b7554])))
+Test == PrintT((((UNION {({x \in 1..3 : x > 1} \cup <<5, 6>>), (CHOOSE f \in [{} -> {}] : TRUE)}) \cup ((UNION {2..1, Nat}) \ {b7553 \in {x \in 1..3 : x > 1} : FALSE})) \cup (((7 + 3) .. (2 \in 0)) \cap (DOMAIN [b7554 \in {x \in 1..3 : x > 1} |-> b7554]))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07361 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((([a |-> 1, b |-> TRUE] - 1) - (7 * [a |-> 1, b |-> TRUE])) .. Cardinality(({1} \cap {2, 1, 3}))) \ UNION {(({2, 1, 3} \cap 1..3) \cap (Nat \cup Nat)), ((2..1 \cap {x \in 1..3 : x > 1}) \cup (1 .. -1))}))
+Test == PrintT((((([a |-> 1, b |-> TRUE] - 1) - (7 * [a |-> 1, b |-> TRUE])) .. Cardinality(({1} \cap {2, 1, 3}))) \ (UNION {(({2, 1, 3} \cap 1..3) \cap (Nat \cup Nat)), ((2..1 \cap {x \in 1..3 : x > 1}) \cup (1 .. -1))})))
 ====
 
 (*--- recorded

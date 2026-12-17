@@ -23,10 +23,10 @@ for (const record of readProofRecords()) {
   }
   const byId = new Map(obligations.map((obligation) => [obligation.id, obligation]));
   const seen = new Map<string, { id: number; provers: Set<string> }>();
-  record.obligations.forEach((expected) => {
+  for (const expected of record.obligations) {
     const obligation = byId.get(expected.id);
-    if (!obligation || (expected.status !== "proved" && expected.status !== "failed")) return;
-    const fingerprint = getFingerprint(obligation.sequent);
+    if (!obligation || (expected.status !== "proved" && expected.status !== "failed")) continue;
+    const fingerprint = getFingerprint(obligation).key;
     const prior = seen.get(fingerprint);
     const isShared = prior?.provers.has(expected.prover) ?? false;
     if (expected.status === "proved" && expected.timeUsed === undefined) {
@@ -42,7 +42,7 @@ for (const record of readProofRecords()) {
     const entry = prior ?? { id: expected.id, provers: new Set<string>() };
     entry.provers.add(expected.prover);
     seen.set(fingerprint, entry);
-  });
+  }
 }
 console.log(
   `${reusedCount} reused, ${unmatchedCount} unmatched, ${sharedCount} shared, ${unloadedCount} modules unloaded`,

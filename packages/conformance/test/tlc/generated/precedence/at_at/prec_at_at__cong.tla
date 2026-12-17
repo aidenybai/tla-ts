@@ -23,7 +23,7 @@ all:
     | *** Warnings: 1
     | line 14, col 1 to line 14, col 24 of module prec_at_at__cong
     | Multiple declarations or definitions for symbol @@.  
-    | This duplicates the one at line 79, col 1 to line 80, col 50 of module TLC.
+    | This duplicates the one at line 84, col 1 to line 85, col 50 of module TLC.
     | Semantic errors:
     | *** Errors: 1
     | line 14, col 1 to line 14, col 24 of module prec_at_at__cong

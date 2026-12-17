@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01429 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE f \in [{0} \cup {1} -> {1, 2} \cap {2}] : TRUE) EXCEPT !.a = ((Cardinality(SUBSET {1}) * {2147483647, 3}) % (CHOOSE b2284 \in (<<1, 2>> \cap 2..1) : (CHOOSE b2285 \in {1, 2} : TRUE)))])
+Test == PrintT([(CHOOSE f \in [{0} \cup {1} -> {1, 2} \cap {2}] : TRUE) EXCEPT !.a = ((Cardinality((SUBSET {1})) * {2147483647, 3}) % (CHOOSE b2284 \in (<<1, 2>> \cap 2..1) : (CHOOSE b2285 \in {1, 2} : TRUE)))])
 ====
 
 (*--- recorded

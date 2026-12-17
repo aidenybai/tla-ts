@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00545 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CASE (<<3, 1, 2>> = [x \in 1..2 |-> x]) -> (--1) [] OTHER -> [b927 \in {2, 1, 3} |-> b927] + ([b928 \in SUBSET {1} |-> 2..1])[(CHOOSE b929 \in {1, 2} : FALSE)]) - CASE ((\A b930 \in {} : TRUE) <=> ({2, 1, 3} \subseteq {1, 2})) -> CASE (<<3, 1, 2>> = [x \in Nat |-> x + 1]) -> Len(<<>>) [] OTHER -> LET b931 == -1 IN <<1>> [] OTHER -> (Cardinality(SUBSET {1}) \div [[a |-> 1] EXCEPT !.a = @ + 3])))
+Test == PrintT(((CASE (<<3, 1, 2>> = [x \in 1..2 |-> x]) -> (--1) [] OTHER -> [b927 \in {2, 1, 3} |-> b927] + ([b928 \in (SUBSET {1}) |-> 2..1])[(CHOOSE b929 \in {1, 2} : FALSE)]) - CASE ((\A b930 \in {} : TRUE) <=> ({2, 1, 3} \subseteq {1, 2})) -> CASE (<<3, 1, 2>> = [x \in Nat |-> x + 1]) -> Len(<<>>) [] OTHER -> LET b931 == -1 IN <<1>> [] OTHER -> (Cardinality((SUBSET {1})) \div [[a |-> 1] EXCEPT !.a = @ + 3])))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cup_string_a__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(("a") \cup (UNION {{1}, {2}}))
+Test == PrintT(("a") \cup ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

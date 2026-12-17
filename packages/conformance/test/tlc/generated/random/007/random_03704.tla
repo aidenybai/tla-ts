@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03704 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({Len(Tail(<<1>>)) : b5854 \in UNION {({x \in 1..3 : x > 1} \ TRUE), (0 .. 2147483647)}} \cap (([a |-> 2147483647, b |-> FALSE]).a \cup ({2, 7} \cup ({x \in 1..3 : x > 1} \cup Nat)))))
+Test == PrintT(({Len(Tail(<<1>>)) : b5854 \in (UNION {({x \in 1..3 : x > 1} \ TRUE), (0 .. 2147483647)})} \cap (([a |-> 2147483647, b |-> FALSE]).a \cup ({2, 7} \cup ({x \in 1..3 : x > 1} \cup Nat)))))
 ====
 
 (*--- recorded

@@ -1,5 +1,5 @@
 import { type Dependency, mkLeaf } from "./dependency";
-import { Impq } from "./numeric-pair";
+import type { Impq } from "./numeric-pair";
 import { shrink } from "../array";
 
 export const KIND_LE = -2;

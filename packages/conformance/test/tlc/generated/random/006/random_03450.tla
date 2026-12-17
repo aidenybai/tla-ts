@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03450 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) EXCEPT !.a = ((CHOOSE b5469 \in {1, 2} : FALSE) * (2 \div 1))] EXCEPT !.a = ((-LET b5470 == 1 IN b5470) * ((0 % 2) \div Cardinality(SUBSET {1})))])
+Test == PrintT([[(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) EXCEPT !.a = ((CHOOSE b5469 \in {1, 2} : FALSE) * (2 \div 1))] EXCEPT !.a = ((-LET b5470 == 1 IN b5470) * ((0 % 2) \div Cardinality((SUBSET {1}))))])
 ====
 
 (*--- recorded

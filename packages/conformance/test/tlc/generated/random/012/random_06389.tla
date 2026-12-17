@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06389 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[[a |-> 2147483647, b |-> TRUE] EXCEPT !.a = Head(<<3, 1, 2>>)] EXCEPT !.a = @ + IF (\E b9822 \in {2, 1, 3} : FALSE) THEN (7)[0] ELSE LET b9823 == 1 IN b9823] EXCEPT !.a = @ + (CHOOSE b9824 \in {(CHOOSE b9825 \in [x \in Nat |-> x + 1] : [a |-> 1, b |-> TRUE]), (3 % 3)} : ((0 \div b9824) \in UNION {2..1, {}}))])
+Test == PrintT([[[[a |-> 2147483647, b |-> TRUE] EXCEPT !.a = Head(<<3, 1, 2>>)] EXCEPT !.a = @ + IF (\E b9822 \in {2, 1, 3} : FALSE) THEN (7)[0] ELSE LET b9823 == 1 IN b9823] EXCEPT !.a = @ + (CHOOSE b9824 \in {(CHOOSE b9825 \in [x \in Nat |-> x + 1] : [a |-> 1, b |-> TRUE]), (3 % 3)} : ((0 \div b9824) \in (UNION {2..1, {}})))])
 ====
 
 (*--- recorded

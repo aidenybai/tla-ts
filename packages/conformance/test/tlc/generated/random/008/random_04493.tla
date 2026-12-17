@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04493 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({(CHOOSE b7061 \in 1..3 : TRUE) : b7060 \in {b7062 \in Nat : <<5, 6>>}} + Cardinality((Nat \cup SUBSET {1}))) \in DOMAIN (CHOOSE f \in [{0} \cup {1} -> {1, 2} \ {1}] : TRUE)))
+Test == PrintT((({(CHOOSE b7061 \in 1..3 : TRUE) : b7060 \in {b7062 \in Nat : <<5, 6>>}} + Cardinality((Nat \cup (SUBSET {1})))) \in (DOMAIN (CHOOSE f \in [{0} \cup {1} -> {1, 2} \ {1}] : TRUE))))
 ====
 
 (*--- recorded

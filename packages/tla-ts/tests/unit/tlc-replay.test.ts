@@ -36,6 +36,7 @@ const getFailure = async (
   const result = await checkSpec(definitions, config, version);
   return {
     callStack: formatCallStack(result.failure?.callStack),
+    liveCallStack: formatCallStack(result.failure?.liveCallStack),
     exitCode: result.failure?.exitCode,
   };
 };
@@ -95,6 +96,51 @@ describe("the call stack of a replayed failure matches TLC", () => {
       exitCode: 75,
     });
   });
+
+  it("checks an initial state of a filtered set of records before it tests the next record, as TLC's SetPredValue streams them", async () => {
+    expect(
+      await getFailure(
+        "Init == x \\in {r \\in [a : 0..2] : 10 \\div (r.a - 2) # 99}\nNext == UNCHANGED x\nInv == 1 \\div x.a > 0",
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      ),
+    ).toEqual({ callStack: ["8.9-8.57", "10.8-10.21", "10.8-10.17"], exitCode: 75 });
+  });
+
+  it("evaluates the rest of an action for a record of a filtered set before it tests the next record, as TLC's SetPredValue streams them", async () => {
+    expect(
+      await getFailure(
+        "Init == x = [a |-> 1]\nNext == x' \\in {r \\in [a : 0..2] : 10 \\div (r.a - 2) # 99} /\\ 1 \\div x'.a > 0",
+      ),
+    ).toEqual({ callStack: ["9.9-9.77", "9.9-9.58", "9.63-9.77", "9.63-9.73"], exitCode: 255 });
+  });
+
+  it("ends the call stack at an initial state that fails to fingerprint, where TLC adds the frames of the filter's later tests", async () => {
+    expect(
+      await getFailure(
+        "Init == x \\in {r \\in [a : 0..2, b : BOOLEAN] : r.a = 0}\nNext == UNCHANGED x\nInv == x \\in SUBSET Nat",
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      ),
+    ).toEqual({ callStack: ["8.9-8.55", "10.8-10.23", "10.14-10.23"], exitCode: 75 });
+  });
+
+  it.each([
+    ["[a : 0..2]", "10 \\div (r.a - 2) # 99", "x.a # 0", "[a |-> 0]"],
+    ["SUBSET (0..2)", "10 \\div (Cardinality(r) - 2) # 99", "x # {}", "{}"],
+  ])(
+    "checks an initial state of a filtered %s before it tests the next element under -coverage",
+    async (base, predicate, invariant, state) => {
+      const result = await check({
+        source: `---- MODULE M ----\n${HEADER}\nInit == x \\in {r \\in ${base} : ${predicate}}\nNext == UNCHANGED x\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        coverage: 1,
+        onPrint: () => {},
+      });
+      expect([
+        result.status,
+        result.violation?.trace.map((step) => formatValue(step.state.x)),
+      ]).toEqual(["invariant-violation", [state]]);
+    },
+  );
 
   it("checks an initial state inside the initial predicate", async () => {
     expect(
@@ -197,6 +243,71 @@ describe("the call stack of a replayed failure matches TLC", () => {
     ]);
   });
 
+  it.each([
+    [true, ["Inv: [a |-> 1] [a |-> 3]", "Inv: [a |-> 1] [a |-> 4]"], [5, 3]],
+    [false, [], [4, 1]],
+  ])(
+    "reports what the replay of a failed invariant finds in later successors when isContinued is %s, like TLC's ModelChecker#doNext",
+    async (isContinued, violations, counts) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Integers\nVARIABLE y\nInit == y = [a |-> 1]\nNext == y' \\in {r \\in [a : 0..4] : 10 \\div (r.a - 5) # 99}\nInv == 2 \\div y.a > 0\n====",
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        isContinued,
+      });
+      expect([
+        result.failure?.code,
+        result.failure?.exitCode,
+        (result.failure?.trailingOutput ?? []).flatMap((line) =>
+          typeof line === "object" && line.kind === "violation"
+            ? [
+                `${line.violation.name}: ${line.violation.trace.map((step) => formatValue(step.state.y)).join(" ")}`,
+              ]
+            : [],
+        ),
+        [result.distinctStates, result.queuedStates],
+      ]).toEqual([2111, 76, violations, counts]);
+    },
+  );
+
+  it("reports a failed constraint once under -continue, where TLC's replay fails on it again and reports it twice", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLE y\nInit == y = [a |-> 1]\nNext == y' \\in {r \\in [a : 0..2] : 10 \\div (r.a - 3) # 99}\nCon == 1 \\div y.a > 0\n====",
+      config: "INIT Init\nNEXT Next\nCONSTRAINT Con",
+      isContinued: true,
+    });
+    expect([
+      result.failure?.message,
+      result.failure?.trace.length,
+      result.failure?.trailingOutput ?? [],
+      formatCallStack(result.failure?.callStack),
+      result.failure?.exitCode,
+    ]).toEqual(["The second argument of \\div is 0.", 2, [], ["6.8-6.21", "6.8-6.17"], 255]);
+  });
+
+  it("reports a failed action property once under -continue, where TLC's Worker#doNextFailed and its replay report it three more times", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLE y\nInit == y = [a |-> 1]\nNext == y' \\in {r \\in [a : 0..2] : 10 \\div (r.a - 3) # 99}\nProp == [][1 \\div y'.a > 0]_y\n====",
+      config: "INIT Init\nNEXT Next\nPROPERTY Prop",
+      isContinued: true,
+    });
+    expect([
+      result.failure?.message,
+      result.failure?.trace.length,
+      result.failure?.trailingOutput ?? [],
+      formatCallStack(result.failure?.callStack),
+      result.failure?.exitCode,
+    ]).toEqual([
+      "Evaluating action property Prop failed.\nThe second argument of \\div is 0.",
+      2,
+      [],
+      ["6.11-6.29", "6.12-6.26", "6.12-6.22"],
+      255,
+    ]);
+  });
+
   it("reports a violating step that fails to rebuild as a failure of the next-state relation under -continue, where TLC reports it as a failure of the invariant", async () => {
     const kinds: string[] = [];
     const result = await check({
@@ -254,7 +365,7 @@ describe("the call stack of a replayed failure matches TLC", () => {
         "SPECIFICATION Spec\nPROPERTY P",
       ),
     ).toEqual({
-      callStack: ["10.38-10.38", "9.6-9.42", "9.6-9.11", "9.17-9.41", "9.31-9.31"],
+      liveCallStack: ["10.38-10.38", "9.6-9.42", "9.6-9.11", "9.17-9.41", "9.31-9.31"],
       exitCode: 255,
     });
   });
@@ -309,7 +420,41 @@ describe("the call stack of a replayed failure matches TLC", () => {
           `Init == x = 0\nNext == x' = ${next}\nSafe == ${safe}\nBad == ${bad}`,
           `INIT Init\nNEXT Next\nPROPERTY ${properties}`,
         ),
-      ).toEqual({ callStack, exitCode: 255 });
+      ).toEqual({ liveCallStack: callStack, exitCode: 255 });
+    },
+  );
+
+  it.each([
+    ["passes", 2000, undefined, 255, true],
+    [
+      "fails",
+      500,
+      ["6.42-6.105", "6.42-6.74", "6.42-6.63", "6.68-6.74", "6.79-6.105", "6.84-6.105"],
+      75,
+      false,
+    ],
+  ])(
+    "replays a failed liveness check with the main thread's generator and reports the replay when it %s, as TLC does",
+    async (_name, bound, callStack, exitCode, hasOutDegrees) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE n\nInit == n = 0\nA0 == n < 2 /\\ n' = n + 1 /\\ PrintT(<<"A0", n, RandomElement(1..1000)>>)\nA1 == LET d == RandomElement(1..1000) IN PrintT(<<"A1", n, d>>) /\\ d > ${bound} /\\ n' = CHOOSE x \\in {} : TRUE\nB == n' = CHOOSE x \\in {} : TRUE\nNext == A0 \\/ A1\nSpec == Init /\\ [][Next]_n /\\ WF_n(B)\nProp == <>(n = 2)\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Prop",
+        seed: 4n,
+        onPrint: () => {},
+      });
+      expect([
+        result.failure?.trailingOutput,
+        formatCallStack(result.failure?.liveCallStack),
+        formatCallStack(result.failure?.callStack),
+        result.failure?.exitCode,
+        result.outDegrees !== undefined,
+      ]).toEqual([
+        ['<<"A0", 0, 731>>', '<<"A1", 0, 919>>'],
+        ["9.36-9.36", "7.6-7.32", "7.11-7.32"],
+        callStack,
+        exitCode,
+        hasOutDegrees,
+      ]);
     },
   );
 
@@ -353,7 +498,7 @@ describe("the replay of a failed initial state matches TLC", () => {
       `Init == ${init}\nNext == x' = x\nInv == ${inv}`,
       "INIT Init\nNEXT Next\nINVARIANT Inv",
     );
-    return [result.generatedStates, result.failure?.traceOutput];
+    return [result.generatedStates, result.failure?.trailingOutput];
   };
 
   const getProgress = (count: number) => ({ kind: "initial-states-progress", count });
@@ -387,7 +532,7 @@ describe("the replay of a failed initial state matches TLC", () => {
     });
     expect([
       result.generatedStates,
-      result.failure?.traceOutput?.map((line) =>
+      result.failure?.trailingOutput?.map((line) =>
         typeof line !== "string" && line.kind === "initial-state-violation"
           ? `${line.name} ${formatValue(line.state.x)}`
           : line,
@@ -434,7 +579,7 @@ it("reports a failure of a temporal property where TLC's rerun loses it to a Fin
     result.failure?.exitCode,
   ]).toEqual([
     "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to access index 4 of tuple\n<<2>>\nwhich is out of bounds.",
-    ["11.14-11.24", "11.14-11.20", "8.12-8.37", "8.30-8.37", "8.21-8.25"],
+    undefined,
     255,
   ]);
 });

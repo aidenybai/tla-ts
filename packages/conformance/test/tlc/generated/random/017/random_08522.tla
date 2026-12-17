@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08522 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((~(Cardinality({0, 1}) = {(CHOOSE b13205 \in {} : TRUE) : b13204 \in (SUBSET {1} \cap Nat)})))
+Test == PrintT((~(Cardinality({0, 1}) = {(CHOOSE b13205 \in {} : TRUE) : b13204 \in ((SUBSET {1}) \cap Nat)})))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05133 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE f \in [{1, 2} -> {1, 2} \ {1}] : TRUE) EXCEPT ![([a |-> ([a |-> 1]).a, b |-> ({2, 1, 3} \subseteq SUBSET {1})]).a] = [(CHOOSE r \in [a : {2, 1, 3}] : TRUE) EXCEPT !.a = LET b7978 == (2 \div 2) IN (0 % b7978)]])
+Test == PrintT([(CHOOSE f \in [{1, 2} -> {1, 2} \ {1}] : TRUE) EXCEPT ![([a |-> ([a |-> 1]).a, b |-> ({2, 1, 3} \subseteq (SUBSET {1}))]).a] = [(CHOOSE r \in [a : {2, 1, 3}] : TRUE) EXCEPT !.a = LET b7978 == (2 \div 2) IN (0 % b7978)]])
 ====
 
 (*--- recorded

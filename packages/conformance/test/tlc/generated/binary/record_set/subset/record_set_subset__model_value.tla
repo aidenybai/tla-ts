@@ -14,7 +14,7 @@ config: |
 ---- MODULE record_set_subset__model_value ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
 CONSTANT mv
-Test == PrintT([f : (SUBSET {1, 2}), g : (mv)])
+Test == PrintT([f : ((SUBSET {1, 2})), g : (mv)])
 ====
 
 (*--- recorded

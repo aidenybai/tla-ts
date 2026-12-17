@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09617 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b14931 \in ((UNION {1..3, 1..3} \cap {2147483647, <<>>}) \cup DOMAIN SelectSeq(<<>>, LAMBDA e : e > 0)) : (\E b14932 \in (Head(FALSE) \ UNION {{1, 2}, {}}) : ({b14933 \in 1..3 : (1 :> 2)} \subseteq ({1, 2} \cap {})))))
+Test == PrintT((\E b14931 \in (((UNION {1..3, 1..3}) \cap {2147483647, <<>>}) \cup (DOMAIN SelectSeq(<<>>, LAMBDA e : e > 0))) : (\E b14932 \in (Head(FALSE) \ (UNION {{1, 2}, {}})) : ({b14933 \in 1..3 : (1 :> 2)} \subseteq ({1, 2} \cap {})))))
 ====
 
 (*--- recorded

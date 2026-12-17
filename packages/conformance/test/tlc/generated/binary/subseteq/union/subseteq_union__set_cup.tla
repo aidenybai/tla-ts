@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE subseteq_union__set_cup ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \subseteq ({1} \cup {2}))
+Test == PrintT(((UNION {{1}, {2}})) \subseteq ({1} \cup {2}))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| TRUE"
+  transcript: '| TRUE'
 ---*)

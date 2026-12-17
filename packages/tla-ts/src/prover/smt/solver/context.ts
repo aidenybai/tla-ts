@@ -1,7 +1,7 @@
 import { SmtCanceledError, SmtDefaultError, SmtInvariantError } from "../../../errors";
 import type { AssertedFormulas } from "./asserted-formulas";
+import type { AstManager } from "./ast";
 import {
-  AstManager,
   FAMILY_ARITH,
   FAMILY_ARRAY,
   FAMILY_BASIC,
@@ -27,14 +27,14 @@ import {
 } from "./ast";
 import { CS_ACTIVITY_DELAY_NEW } from "./case-split-queue";
 import { getCongruenceJustification, isCongruent } from "./cg-table";
-import { BJustification, type Clause, CLS_LEARNED, CLS_TH_LEMMA, HEADER_SIZE } from "./clause";
+import type { BJustification } from "./clause";
+import { type Clause, CLS_LEARNED, CLS_TH_LEMMA, HEADER_SIZE } from "./clause";
 import { ConflictResolution } from "./conflict-resolution";
 import { DynAckManager } from "./dyn-ack";
 import { FingerprintSet } from "./fingerprints";
+import type { Enode, EqJustification } from "./enode";
 import {
-  Enode,
   EqConflictJustification,
-  EqJustification,
   EqPropagationJustification,
   EqRootPropagationJustification,
   MpIffJustification,
@@ -55,14 +55,21 @@ import {
 } from "./internalizer";
 import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
 import { MaxCliques } from "./max-cliques";
-import { BoolVar, getVar, isNegated, Literal, mkLiteral, negate, toBoolVar } from "./literal";
+import type { BoolVar, Literal } from "./literal";
+import { getVar, isNegated, mkLiteral, negate, toBoolVar } from "./literal";
 import type { MacroManager } from "./macro-finder";
 import { mkModel } from "./model-generator";
 import { TheoryRecfun } from "./theory-recfun";
 import type { GeneratedModel } from "./model-generator";
 import type { ProtoModel } from "./proto-model";
-import { DefaultQuantifierManager } from "./quantifier-manager";
-import { FC_CONTINUE, FC_DONE, FC_GIVEUP, Theory } from "./theory";
+import {
+  CHECK_MODEL_UNKNOWN,
+  CHECK_MODEL_SAT,
+  CHECK_MODEL_RESTART,
+  DefaultQuantifierManager,
+} from "./quantifier-manager";
+import type { Theory } from "./theory";
+import { FC_CONTINUE, FC_DONE, FC_GIVEUP } from "./theory";
 import { TheoryArray } from "./theory-array";
 import { TheoryArrayFull } from "./theory-array-full";
 import { TheoryBv } from "./theory-bv";
@@ -78,6 +85,8 @@ import { TheoryLra } from "./theory-lra";
 import { shrink } from "./array";
 import {
   DEFAULT_CONFIG,
+  getPhaseSelection,
+  getRestartStrategy,
   getSmtConfig,
   PS_ALWAYS_FALSE,
   PS_ALWAYS_TRUE,
@@ -90,9 +99,11 @@ import {
   RS_GEOMETRIC,
   RS_IN_OUT_GEOMETRIC,
   RS_LUBY,
+  type ContextParams,
+  type KernelParams,
   type SmtSetup,
 } from "./smt-setup";
-import type { KernelParams } from "./solver";
+import { getPresent } from "../../../get-present";
 
 const ACTIVITY_LIMIT = 1e100;
 const INV_ACTIVITY_LIMIT = 1e-100;
@@ -109,10 +120,6 @@ const OLD_CLAUSE_RELEVANCY = 6;
 const RESTART_AGILITY_THRESHOLD = 0.18;
 
 export const MBQI_MAX_ITERATIONS = 1000;
-
-export const CHECK_MODEL_SAT = 0;
-export const CHECK_MODEL_UNKNOWN = 1;
-export const CHECK_MODEL_RESTART = 2;
 
 const FAILURE_OK = 0;
 const FAILURE_THEORY = 1;
@@ -160,7 +167,6 @@ const THEORY_MAKERS = new Map<number, (context: Context) => Theory>([
   ],
 ]);
 
-// get_luby
 const getLuby = (index: number): number => {
   if (index === 1) return 1;
   const exponent = Math.log(index + 1) / Math.log(2);
@@ -176,34 +182,6 @@ const isValidAssumption = (manager: AstManager, expr: number) => {
   if (expr === manager.trueExpr) return true;
   return manager.getFamily(expr) !== FAMILY_BASIC && manager.getNumArgs(expr) === 0;
 };
-
-export interface SmtParams {
-  isMbqi: boolean;
-  mbqiMaxIterations: number;
-  isEmatching?: boolean;
-  relevancyLevel: number;
-  caseSplitStrategy?: number;
-  phaseSelection?: number;
-  restartStrategy?: number;
-  restartFactor?: number;
-  randomSeed?: number;
-  intHammerPeriod?: number;
-  isArithPropagatingEqs?: boolean;
-  qiCost?: string;
-  qiEagerThreshold?: number;
-  qiLazyThreshold?: number;
-  qiMaxInstances?: number;
-  qiMaxEagerMultipatterns?: number;
-  isQiUpdatingGeneration?: boolean;
-  mbqiMaxCexs?: number;
-  mbqiForceTemplate?: number;
-  mbqiId?: string;
-  isModelValidating?: boolean;
-  isArrayExtensional?: boolean;
-  // The model checker's auxiliary context pretends every array operation is supported.
-  isArrayFakeSupport?: boolean;
-  isProofsEnabled?: boolean;
-}
 
 export class Context extends Internalizer {
   arith: TheoryLra | undefined;
@@ -260,7 +238,7 @@ export class Context extends Internalizer {
 
   constructor(
     manager: AstManager,
-    readonly params: SmtParams,
+    readonly params: ContextParams,
   ) {
     super(
       manager,
@@ -275,6 +253,8 @@ export class Context extends Internalizer {
       phaseSelection: params.phaseSelection ?? DEFAULT_CONFIG.phaseSelection,
       restartStrategy: params.restartStrategy ?? DEFAULT_CONFIG.restartStrategy,
       restartFactor: params.restartFactor ?? DEFAULT_CONFIG.restartFactor,
+      isFindingMacros: params.isFindingMacros ?? false,
+      isEmatching: params.isEmatching ?? true,
       isArithPropagatingEqs: params.isArithPropagatingEqs ?? true,
       qiLazyThreshold: params.qiLazyThreshold ?? DEFAULT_CONFIG.qiLazyThreshold,
       qiMaxInstances: params.qiMaxInstances ?? DEFAULT_CONFIG.qiMaxInstances,
@@ -286,6 +266,13 @@ export class Context extends Internalizer {
       mbqiForceTemplate: params.mbqiForceTemplate ?? DEFAULT_CONFIG.mbqiForceTemplate,
       mbqiId: params.mbqiId ?? DEFAULT_CONFIG.mbqiId,
     };
+  }
+
+  mkFresh(params: ContextParams) {
+    const fresh = new Context(this.manager, params);
+    fresh.config = { ...this.config, relevancyLevel: params.relevancyLevel };
+    for (const theory of this.theories) fresh.registerFamily(theory.id);
+    return fresh;
   }
 
   release(asserted: AssertedFormulas) {
@@ -310,57 +297,53 @@ export class Context extends Internalizer {
     asserted.release();
   }
 
-  // As in Z3, rereading the parameters drops the setup's tuning of what smt_params reads, but relevancy stays lower.
+  // As in Z3, rereading drops the setup's tuning but a lower relevancy, and stops after a rejected numeral.
   updateParams(params: KernelParams) {
+    const config = this.config;
+    this.params.isModelValidating = params.isModelValidating;
+    config.isUsingPatternDatabase = DEFAULT_CONFIG.isUsingPatternDatabase;
+    config.isFindingMacros = params.isFindingMacros;
+    config.isLiftingNonGroundIte = DEFAULT_CONFIG.isLiftingNonGroundIte;
     this.params.isMbqi = params.isMbqi;
+    this.params.mbqiMaxCexs = params.mbqiMaxCexs;
+    config.mbqiMaxCexs = params.mbqiMaxCexs ?? DEFAULT_CONFIG.mbqiMaxCexs;
     this.params.mbqiMaxIterations = params.mbqiMaxIterations;
-    this.params.isEmatching = params.isEmatching;
-    this.params.randomSeed = params.randomSeed;
-    this.params.intHammerPeriod = params.intHammerPeriod;
-    this.params.isArithPropagatingEqs = params.isArithPropagatingEqs;
-    this.params.qiCost = params.qiCost;
+    this.params.mbqiForceTemplate = params.mbqiForceTemplate;
+    config.mbqiForceTemplate = params.mbqiForceTemplate ?? DEFAULT_CONFIG.mbqiForceTemplate;
+    this.params.mbqiId = params.mbqiId;
+    config.mbqiId = params.mbqiId ?? DEFAULT_CONFIG.mbqiId;
+    this.params.qiMaxInstances = params.qiMaxInstances;
+    config.qiMaxInstances = params.qiMaxInstances ?? DEFAULT_CONFIG.qiMaxInstances;
     this.params.qiEagerThreshold = params.qiEagerThreshold;
     this.params.qiLazyThreshold = params.qiLazyThreshold;
-    this.params.qiMaxInstances = params.qiMaxInstances;
+    config.qiLazyThreshold = params.qiLazyThreshold ?? DEFAULT_CONFIG.qiLazyThreshold;
+    this.params.qiCost = params.qiCost;
     this.params.qiMaxEagerMultipatterns = params.qiMaxEagerMultipatterns;
+    config.qiMaxEagerMultipatterns =
+      params.qiMaxEagerMultipatterns ?? DEFAULT_CONFIG.qiMaxEagerMultipatterns;
     this.params.isQiUpdatingGeneration = params.isQiUpdatingGeneration;
-    this.params.mbqiMaxCexs = params.mbqiMaxCexs;
-    this.params.mbqiForceTemplate = params.mbqiForceTemplate;
-    this.params.mbqiId = params.mbqiId;
-    this.params.isModelValidating = params.isModelValidating;
-    this.params.isArrayExtensional = params.isArrayExtensional;
-    this.params.phaseSelection = params.phaseSelection;
-    this.params.restartStrategy = params.restartStrategy;
-    this.params.restartFactor = params.restartFactor;
+    config.isQiUpdatingGeneration =
+      params.isQiUpdatingGeneration ?? DEFAULT_CONFIG.isQiUpdatingGeneration;
+    this.params.isArithPropagatingEqs = params.isArithPropagatingEqs;
+    config.isArithPropagatingEqs = params.isArithPropagatingEqs ?? true;
+    config.isArithBoundPropagating = DEFAULT_CONFIG.isArithBoundPropagating;
+    config.isEq2Ineq = DEFAULT_CONFIG.isEq2Ineq;
+    this.params.randomSeed = params.randomSeed;
     this.params.relevancyLevel = params.relevancyLevel ?? 2;
-    this.arith?.updateParams();
-    this.config = {
-      ...DEFAULT_CONFIG,
-      phaseSelection: params.phaseSelection ?? DEFAULT_CONFIG.phaseSelection,
-      restartStrategy: params.restartStrategy ?? DEFAULT_CONFIG.restartStrategy,
-      restartFactor: params.restartFactor ?? DEFAULT_CONFIG.restartFactor,
-      isArithPropagatingEqs: params.isArithPropagatingEqs ?? true,
-      theories: this.config.theories,
-      isFindingMacros: params.isFindingMacros,
-      isNnfCnf: this.config.isNnfCnf,
-      isRestartAdaptive: this.config.isRestartAdaptive,
-      randomInitialActivity: this.config.randomInitialActivity,
-      isEliminatingTermIte: this.config.isEliminatingTermIte,
-      isEliminatingBounds: this.config.isEliminatingBounds,
-      arithPropagationThreshold: this.config.arithPropagationThreshold,
-      qiLazyThreshold: params.qiLazyThreshold ?? DEFAULT_CONFIG.qiLazyThreshold,
-      qiMaxInstances: params.qiMaxInstances ?? DEFAULT_CONFIG.qiMaxInstances,
-      qiMaxEagerMultipatterns:
-        params.qiMaxEagerMultipatterns ?? DEFAULT_CONFIG.qiMaxEagerMultipatterns,
-      isQiUpdatingGeneration:
-        params.isQiUpdatingGeneration ?? DEFAULT_CONFIG.isQiUpdatingGeneration,
-      mbqiMaxCexs: params.mbqiMaxCexs ?? DEFAULT_CONFIG.mbqiMaxCexs,
-      mbqiForceTemplate: params.mbqiForceTemplate ?? DEFAULT_CONFIG.mbqiForceTemplate,
-      mbqiId: params.mbqiId ?? DEFAULT_CONFIG.mbqiId,
-      arrayLazyIeqDelay: this.config.arrayLazyIeqDelay,
-      isArraySimple: this.config.isArraySimple,
-    };
+    config.relevancyLevel = DEFAULT_CONFIG.relevancyLevel;
     this.updateRelevancyLevel();
+    config.isEmatching = params.isEmatching ?? true;
+    this.params.phaseSelection = params.phaseSelection;
+    config.phaseSelection = params.phaseSelection ?? DEFAULT_CONFIG.phaseSelection;
+    getPhaseSelection(config.phaseSelection);
+    this.params.restartStrategy = params.restartStrategy;
+    config.restartStrategy = params.restartStrategy ?? DEFAULT_CONFIG.restartStrategy;
+    getRestartStrategy(config.restartStrategy);
+    this.params.restartFactor = params.restartFactor;
+    config.restartFactor = params.restartFactor ?? DEFAULT_CONFIG.restartFactor;
+    this.params.isArrayExtensional = params.isArrayExtensional;
+    this.params.intHammerPeriod = params.intHammerPeriod;
+    this.arith?.updateParams();
   }
 
   private updateRelevancyLevel() {
@@ -375,7 +358,6 @@ export class Context extends Internalizer {
     this.contextRelevancyLevel = this.relevancyLevel;
   }
 
-  // setup_context and setup_components. The setup's theories come in its order, then setup_card's.
   setupContext(
     setup: SmtSetup | undefined,
     isUsingStaticFeatures: boolean,
@@ -404,10 +386,9 @@ export class Context extends Internalizer {
     return true;
   }
 
-  // register_plugin keeps the theory a family already has.
   registerFamily(family: number) {
     if (this.getTheory(family) !== undefined) return;
-    const theory = THEORY_MAKERS.get(family)!(this);
+    const theory = getPresent(THEORY_MAKERS.get(family))(this);
     if (theory instanceof TheoryLra) this.arith = theory;
     this.theories.push(theory);
     this.theoryByFamily[theory.id] = theory;
@@ -427,7 +408,6 @@ export class Context extends Internalizer {
     return this.checkLimitCanceled();
   }
 
-  // theory_lra reads only the resource limit, not m_internal_completed.
   checkLimitCanceled(cost = 1) {
     if (this.manager.limit.inc(cost)) return false;
     this.lastSearchFailure = FAILURE_CANCELED;
@@ -500,7 +480,7 @@ export class Context extends Internalizer {
           data[first] = data[first + 1];
           data[first + 1] = notLiteral;
         }
-        const firstLiteral = data[first] as Literal;
+        const firstLiteral: Literal = data[first];
         const firstValue = this.assignment[firstLiteral];
         if (firstValue === L_TRUE) {
           list[kept++] = clause;
@@ -509,7 +489,7 @@ export class Context extends Internalizer {
         let isFound = false;
         const end = first + data[clause];
         for (let position = first + 2; position < end; position++) {
-          const candidate = data[position] as Literal;
+          const candidate: Literal = data[position];
           if (this.assignment[candidate] !== L_FALSE) {
             this.addWatch(negate(candidate), clause);
             data[first + 1] = candidate;
@@ -1315,10 +1295,12 @@ export class Context extends Internalizer {
     }
     const isPhaseAvailable = this.hasBoolVarFlag(boolVar, BV_PHASE_AVAILABLE);
     if (phaseSelection === PS_THEORY) {
-      const phase = this.getTheory(this.getBoolVarTheory(boolVar))?.getPhase(boolVar) ?? L_UNDEF;
-      if (phase !== L_UNDEF) return phase === L_TRUE;
+      const innerPhase =
+        this.getTheory(this.getBoolVarTheory(boolVar))?.getPhase(boolVar) ?? L_UNDEF;
+      if (innerPhase !== L_UNDEF) return innerPhase === L_TRUE;
       return isPhaseAvailable ? this.hasBoolVarFlag(boolVar, BV_PHASE) : this.phaseDefault;
     }
+    // Deviation from Z3: it exits at a phase selection it rejected; tla-ts reads the phase cache.
     return this.isPhaseCacheOn && isPhaseAvailable
       ? this.hasBoolVarFlag(boolVar, BV_PHASE)
       : this.phaseDefault;
@@ -1793,14 +1775,15 @@ export class Context extends Internalizer {
   }
 
   internalizeAndPush(asserted: AssertedFormulas) {
-    const wasConsistent = !this.isInconsistent();
+    const isInitiallyConsistent = !this.isInconsistent();
     this.internalizeAssertions(asserted);
     const limit = this.manager.limit;
     if (!limit.inc()) throw new SmtDefaultError("push canceled");
     const wasSuspended = limit.isSuspended;
     limit.isSuspended = true;
     if (!this.isInconsistent()) this.propagate();
-    if (wasConsistent && this.isInconsistent() && !asserted.isInconsistent) this.resolveConflict();
+    if (isInitiallyConsistent && this.isInconsistent() && !asserted.isInconsistent)
+      this.resolveConflict();
     limit.isSuspended = wasSuspended;
     this.push();
   }
@@ -1955,7 +1938,7 @@ export class Context extends Internalizer {
       }
     return cliques.cliques2(literals).map((mutex) =>
       mutex.map((index) => {
-        const literal = index as Literal;
+        const literal: Literal = index;
         if (literal === this.trueLiteral) return manager.trueExpr;
         if (literal === this.falseLiteral) return manager.falseExpr;
         const atom = this.boolVar2Expr[getVar(literal)];

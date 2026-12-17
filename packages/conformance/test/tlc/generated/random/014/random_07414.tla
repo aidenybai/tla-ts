@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07414 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b11423 \in {((2147483647 \div b11424) % (b11424 - b11424)) : b11424 \in {(FALSE \div 2), (2 \div 0)}} : (LET b11425 == [[a |-> 1, b |-> TRUE] EXCEPT !.a = b11423] IN (b11425 + 1) \in (DOMAIN <<5, 6>> \cap ({1, 2} \cup {x \in 1..3 : x > 1})))))
+Test == PrintT((\E b11423 \in {((2147483647 \div b11424) % (b11424 - b11424)) : b11424 \in {(FALSE \div 2), (2 \div 0)}} : (LET b11425 == [[a |-> 1, b |-> TRUE] EXCEPT !.a = b11423] IN (b11425 + 1) \in ((DOMAIN <<5, 6>>) \cap ({1, 2} \cup {x \in 1..3 : x > 1})))))
 ====
 
 (*--- recorded

@@ -1,6 +1,7 @@
-import { CaretDown, GearSix } from "@phosphor-icons/react";
+import { IconGear } from "@pierre/icons";
 import type { ReactNode } from "react";
 import { cn } from "cn";
+import { APPLE_PLATFORM } from "@/lib/utils";
 import { PLAYGROUND_EXAMPLES } from "@/lib/playground-examples";
 import { usePlaygroundView } from "@/lib/playground-view";
 import { useIsHydrated } from "@/hooks/use-is-hydrated";
@@ -9,44 +10,74 @@ import { usePlayground } from "./playground-context";
 import { RunIcon } from "@/components/run-icon";
 import { useTheme } from "@/components/theme-switcher";
 import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
+import { Select } from "@/components/ui/select";
+import { ToggleGroup } from "@/components/ui/toggle-group";
+import { Tooltip } from "@/components/ui/tooltip";
 
-const APPLE_PLATFORM = /Mac|iPhone|iPad/;
+const SHORTCUT_SCRIPT = `if (!${APPLE_PLATFORM}.test(navigator.platform)) { const button = document.currentScript.previousElementSibling; button.querySelector("kbd").textContent = "Ctrl ↵"; button.setAttribute("aria-keyshortcuts", "Control+Enter"); }`;
 
-// Runs as the page is parsed, before React loads. The page is built with the Mac shortcut, so
-// other systems get their key before the first paint.
-const SHORTCUT_SCRIPT = `if (!${APPLE_PLATFORM}.test(navigator.platform)) document.currentScript.previousElementSibling.querySelector("kbd").textContent = "Ctrl ↵";`;
+const PlaygroundMode = () => {
+  const mode = usePlaygroundView((view) => view.mode);
+  const setMode = usePlaygroundView((view) => view.setMode);
+  return (
+    <ToggleGroup.Root
+      label="View"
+      variant="pill"
+      value={mode}
+      onValueChange={(value) => setMode(value === "statechart" ? "statechart" : "code")}
+    >
+      <ToggleGroup.Item value="code">Code</ToggleGroup.Item>
+      <ToggleGroup.Item value="statechart">Statechart</ToggleGroup.Item>
+    </ToggleGroup.Root>
+  );
+};
 
 interface HeaderProps {
   children: ReactNode;
 }
 
 export const PlaygroundHeader = (props: HeaderProps) => (
-  <header className="flex shrink-0 items-center gap-2 border-b px-4 py-2.5">
+  <header className="flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2.5">
     <a
       href="/"
-      className="group/logo -m-2 flex shrink-0 items-center gap-2 p-2 font-medium text-foreground"
+      className="group/logo relative -m-2 flex shrink-0 items-center gap-2 rounded-lg p-2 font-medium text-foreground outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-faint focus-visible:outline-solid pointer-coarse:min-h-11 pointer-coarse:min-w-11"
     >
       <Logo />
-      <span className="max-sm:sr-only">TLA-ts</span>
+      <span className="font-serif text-[22px]/8 font-normal whitespace-nowrap max-sm:sr-only">
+        TLA-ts
+      </span>
     </a>
-    <span className="text-faint max-sm:hidden">Playground</span>
-    <div className="ml-auto flex min-w-0 items-center gap-2">{props.children}</div>
+    <h1 className="sr-only">Playground</h1>
+    <PlaygroundMode />
+    <div className="ml-auto flex min-w-0 items-center gap-2 max-sm:w-full">{props.children}</div>
   </header>
 );
 
 export const PlaygroundSettings = () => {
-  const view = usePlaygroundView();
+  const isArrowsShown = usePlaygroundView((view) => view.isArrowsShown);
+  const setIsArrowsShown = usePlaygroundView((view) => view.setIsArrowsShown);
   const theme = useTheme();
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger aria-label="Settings" className={cn(buttonVariants({ size: "icon" }))}>
-        <GearSix />
-      </DropdownMenu.Trigger>
+      <Tooltip.Root>
+        <Tooltip.Trigger
+          render={
+            <DropdownMenu.Trigger
+              aria-label="Settings"
+              className={cn(buttonVariants({ size: "icon" }))}
+            />
+          }
+        >
+          <IconGear />
+        </Tooltip.Trigger>
+        <Tooltip.Content>Settings</Tooltip.Content>
+      </Tooltip.Root>
       <DropdownMenu.Content align="end">
-        <DropdownMenu.Item onClick={() => view.setIsArrowsShown(!view.isArrowsShown)}>
-          {view.isArrowsShown ? "Hide arrows" : "Show arrows"}
+        <DropdownMenu.Item onClick={() => setIsArrowsShown(!isArrowsShown)}>
+          {isArrowsShown ? "Hide arrows" : "Show arrows"}
         </DropdownMenu.Item>
         <DropdownMenu.Separator />
         <DropdownMenu.Group>
@@ -62,59 +93,66 @@ export const PlaygroundSettings = () => {
   );
 };
 
-// Runs right after the built file's name, and writes the name of the file a link carries in its
-// place, so the name's button has its width from the first paint.
-const SHARED_NAME_SCRIPT = `{const shared = new URLSearchParams(location.hash.slice(1)); const name = shared.get("file") ?? (shared.has("code") ? "example.ts" : null); if (name !== null) document.currentScript.previousElementSibling.textContent = name;}`;
+const SHARED_NAME_SCRIPT = `{const shared = new URLSearchParams(location.hash.slice(1)); const name = shared.get("file") ?? (shared.has("code") ? "example.ts" : null); if (name !== null && (shared.has("code") || ${JSON.stringify(PLAYGROUND_EXAMPLES.map((example) => example.fileName))}.includes(name))) document.currentScript.previousElementSibling.textContent = name;}`;
 
 export const PlaygroundFiles = () => {
   const playground = usePlayground();
   const isHydrated = useIsHydrated();
   return (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger className={cn(buttonVariants(), "min-w-0 shrink pr-2 text-foreground")}>
+    <Select.Root
+      value={playground.fileName}
+      onValueChange={(fileName) => fileName !== null && playground.selectExample(fileName)}
+    >
+      <Select.Trigger
+        aria-label="Example"
+        className="min-w-0 shrink max-sm:flex-1 pointer-coarse:min-w-9"
+      >
         <span suppressHydrationWarning className="truncate">
           {playground.fileName}
         </span>
         {!isHydrated && <script dangerouslySetInnerHTML={{ __html: SHARED_NAME_SCRIPT }} />}
-        <CaretDown className="size-3.5 text-faint" />
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Content align="end">
-        <DropdownMenu.RadioGroup
-          value={playground.fileName}
-          onValueChange={(fileName) => playground.selectExample(String(fileName))}
-        >
-          {PLAYGROUND_EXAMPLES.map((example) => (
-            <DropdownMenu.RadioItem key={example.fileName} value={example.fileName}>
-              {example.fileName}
-            </DropdownMenu.RadioItem>
-          ))}
-        </DropdownMenu.RadioGroup>
-      </DropdownMenu.Content>
-    </DropdownMenu.Root>
+      </Select.Trigger>
+      <Select.Content>
+        {PLAYGROUND_EXAMPLES.map((example) => (
+          <Select.Item key={example.fileName} value={example.fileName}>
+            {example.fileName}
+          </Select.Item>
+        ))}
+      </Select.Content>
+    </Select.Root>
   );
 };
 
 export const PlaygroundRun = () => {
   const playground = usePlayground();
   const isHydrated = useIsHydrated();
+  const isControl = isHydrated && !APPLE_PLATFORM.test(navigator.platform);
   return (
     <>
       <Button
         ref={playground.runButtonRef}
+        aria-label={playground.isRunning ? "Stop" : "Run"}
+        aria-keyshortcuts={isControl ? "Control+Enter" : "Meta+Enter"}
+        suppressHydrationWarning
         disabled={!playground.canRun && !playground.isRunning}
-        aria-disabled={playground.isRunning}
         variant={playground.isRunning ? "outline" : "success"}
-        onClick={playground.run}
-        className="pl-2"
+        onClick={(event) => {
+          if (!playground.isRunning) playground.run();
+          else if (event.detail < 2) playground.stop();
+        }}
       >
-        <RunIcon isRunning={playground.isRunning} isDone={false} />
-        Run
-        <kbd
+        <RunIcon state={playground.isRunning ? "running" : "idle"} />
+        <span className="grid">
+          <span className={cn("[grid-area:1/1]", playground.isRunning && "invisible")}>Run</span>
+          <span className={cn("[grid-area:1/1]", !playground.isRunning && "invisible")}>Stop</span>
+        </span>
+        <Kbd
+          isInline
           suppressHydrationWarning
-          className="font-sans opacity-65 max-sm:hidden pointer-coarse:hidden"
+          className={cn("max-sm:hidden pointer-coarse:hidden", playground.isRunning && "invisible")}
         >
-          {isHydrated && !APPLE_PLATFORM.test(navigator.platform) ? "Ctrl ↵" : "⌘↵"}
-        </kbd>
+          {isControl ? "Ctrl ↵" : "⌘↵"}
+        </Kbd>
       </Button>
       {!isHydrated && <script dangerouslySetInnerHTML={{ __html: SHORTCUT_SCRIPT }} />}
     </>

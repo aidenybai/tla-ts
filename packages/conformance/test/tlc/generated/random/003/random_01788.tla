@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01788 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((-[(-1 :> <<>>) EXCEPT ![Head(<<1>>)] = LET b2830 == 3 IN 0]) @@ UNION {{(2147483647 - 2147483647), Cardinality(Nat)}, DOMAIN (7 :> 1)}))
+Test == PrintT(((-[(-1 :> <<>>) EXCEPT ![Head(<<1>>)] = LET b2830 == 3 IN 0]) @@ (UNION {{(2147483647 - 2147483647), Cardinality(Nat)}, (DOMAIN (7 :> 1))})))
 ====
 
 (*--- recorded

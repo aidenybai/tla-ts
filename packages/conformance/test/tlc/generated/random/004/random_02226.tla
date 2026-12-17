@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02226 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b3501 \in UNION {(UNION {{1}, SUBSET {1}} \cap (0 .. 2)), ({3, -1} \ (0 .. 1))} : (((-1) \in UNION {Nat, {}}) => (({x \in 1..3 : x > 1} \cup {2, 1, 3}) = ({1, 2} \cup {2, 1, 3})))))
+Test == PrintT((\A b3501 \in (UNION {((UNION {{1}, (SUBSET {1})}) \cap (0 .. 2)), ({3, -1} \ (0 .. 1))}) : (((-1) \in (UNION {Nat, {}})) => (({x \in 1..3 : x > 1} \cup {2, 1, 3}) = ({1, 2} \cup {2, 1, 3})))))
 ====
 
 (*--- recorded

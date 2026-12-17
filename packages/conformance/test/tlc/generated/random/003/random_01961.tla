@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01961 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SortSeq([(<<5, 6>> @@ [x \in Nat |-> x + 1]) EXCEPT ![1] = (2147483647 \div 1)], LAMBDA p, q : p < q) :> [[(-1 \in 2..1) EXCEPT ![LET b3096 == 0 IN 3] = UNION {{1, 2}, SUBSET {1}}] EXCEPT ![Len(<<3, -1>>)] = (LET b3097 == 7 IN 0 * LET b3098 == 7 IN b3098)]))
+Test == PrintT((SortSeq([(<<5, 6>> @@ [x \in Nat |-> x + 1]) EXCEPT ![1] = (2147483647 \div 1)], LAMBDA p, q : p < q) :> [[(-1 \in 2..1) EXCEPT ![LET b3096 == 0 IN 3] = (UNION {{1, 2}, (SUBSET {1})})] EXCEPT ![Len(<<3, -1>>)] = (LET b3097 == 7 IN 0 * LET b3098 == 7 IN b3098)]))
 ====
 
 (*--- recorded

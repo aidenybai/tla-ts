@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09520 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((({1, 2} \cap Nat) \div (CHOOSE b14787 \in [x \in 1..2 |-> x] : FALSE)) \in UNION {{b14788 \in 1..3 : TRUE}, ({1, 2} \cup {2, 1, 3})}) /\ ((IF {1, 2} THEN 1 ELSE 2 + (TRUE % 7)) + (IF FALSE THEN 1 ELSE 7 \in (1..3 \cap 1..3)))))
+Test == PrintT((((({1, 2} \cap Nat) \div (CHOOSE b14787 \in [x \in 1..2 |-> x] : FALSE)) \in (UNION {{b14788 \in 1..3 : TRUE}, ({1, 2} \cup {2, 1, 3})})) /\ ((IF {1, 2} THEN 1 ELSE 2 + (TRUE % 7)) + (IF FALSE THEN 1 ELSE 7 \in (1..3 \cap 1..3)))))
 ====
 
 (*--- recorded

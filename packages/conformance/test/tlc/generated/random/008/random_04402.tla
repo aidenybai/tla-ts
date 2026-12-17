@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04402 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({LET b6924 == IF ([a |-> 1] = [a |-> 1]) THEN (7 % -1) ELSE (FALSE)[b6923] IN CASE (TRUE <=> FALSE) -> (b6924 % b6924) [] OTHER -> (CHOOSE b6925 \in Nat : [a |-> 1, b |-> TRUE]) : b6923 \in {((CHOOSE b6927 \in {x \in 1..3 : x > 1} : TRUE) + Len(<<1>>)) : b6926 \in UNION {DOMAIN <<5, 6>>, UNION {1..3, SUBSET {1}}}}})
+Test == PrintT({LET b6924 == IF ([a |-> 1] = [a |-> 1]) THEN (7 % -1) ELSE (FALSE)[b6923] IN CASE (TRUE <=> FALSE) -> (b6924 % b6924) [] OTHER -> (CHOOSE b6925 \in Nat : [a |-> 1, b |-> TRUE]) : b6923 \in {((CHOOSE b6927 \in {x \in 1..3 : x > 1} : TRUE) + Len(<<1>>)) : b6926 \in (UNION {(DOMAIN <<5, 6>>), (UNION {1..3, (SUBSET {1})})})}})
 ====
 
 (*--- recorded

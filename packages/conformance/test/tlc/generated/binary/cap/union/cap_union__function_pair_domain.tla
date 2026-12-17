@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cap_union__function_pair_domain ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \cap ([x \in {1}, y \in {2} |-> x + y]))
+Test == PrintT(((UNION {{1}, {2}})) \cap ([x \in {1}, y \in {2} |-> x + y]))
 ====
 
 (*--- recorded

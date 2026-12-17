@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03659 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Tail(<<2, 3>>) = ((CHOOSE b5784 \in 1..3 : FALSE) :> CASE TRUE -> 2147483647 [] OTHER -> [x \in 1..2 |-> x])) <=> (Len(<<2147483647, 2147483647>>) = Cardinality(DOMAIN <<5, 6>>))))
+Test == PrintT(((Tail(<<2, 3>>) = ((CHOOSE b5784 \in 1..3 : FALSE) :> CASE TRUE -> 2147483647 [] OTHER -> [x \in 1..2 |-> x])) <=> (Len(<<2147483647, 2147483647>>) = Cardinality((DOMAIN <<5, 6>>)))))
 ====
 
 (*--- recorded

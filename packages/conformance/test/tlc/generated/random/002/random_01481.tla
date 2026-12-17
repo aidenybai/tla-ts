@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01481 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE f \in [2..1 -> {1}] : TRUE) EXCEPT ![((LET b2367 == 2147483647 IN b2367 % (\A b2368 \in 2..1 : FALSE)) - Cardinality(UNION {{}, {}}))] = Len([b2369 \in {b2370 \in {2, 1, 3} : TRUE} |-> ([x \in 1..2 |-> x])[b2369]])])
+Test == PrintT([(CHOOSE f \in [2..1 -> {1}] : TRUE) EXCEPT ![((LET b2367 == 2147483647 IN b2367 % (\A b2368 \in 2..1 : FALSE)) - Cardinality((UNION {{}, {}})))] = Len([b2369 \in {b2370 \in {2, 1, 3} : TRUE} |-> ([x \in 1..2 |-> x])[b2369]])])
 ====
 
 (*--- recorded

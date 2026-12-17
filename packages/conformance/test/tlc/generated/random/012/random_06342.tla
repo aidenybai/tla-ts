@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06342 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({LET b9746 == ((CHOOSE b9747 \in {} : Nat) \div (b9745 - b9745)) IN Cardinality(UNION {{1}, Nat}) : b9745 \in DOMAIN ([<<5, 6>> EXCEPT ![2] = 3] @@ [[x \in Nat |-> x + 1] EXCEPT ![1] = 3])})
+Test == PrintT({LET b9746 == ((CHOOSE b9747 \in {} : Nat) \div (b9745 - b9745)) IN Cardinality((UNION {{1}, Nat})) : b9745 \in (DOMAIN ([<<5, 6>> EXCEPT ![2] = 3] @@ [[x \in Nat |-> x + 1] EXCEPT ![1] = 3]))})
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00937 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((IF FALSE THEN 2 ELSE -1 + ([a |-> 1]).a) % Head(<<-1, 2147483647>>)) :> Cardinality((UNION {{}, 2..1} \ {b1499 \in {1, 2} : TRUE}))))
+Test == PrintT((((IF FALSE THEN 2 ELSE -1 + ([a |-> 1]).a) % Head(<<-1, 2147483647>>)) :> Cardinality(((UNION {{}, 2..1}) \ {b1499 \in {1, 2} : TRUE}))))
 ====
 
 (*--- recorded

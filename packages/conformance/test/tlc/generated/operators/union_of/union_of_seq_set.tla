@@ -22,7 +22,7 @@ correct:
 ---*)
 ---- MODULE union_of_seq_set ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION Seq({1}))
+Test == PrintT(UNION (Seq({1})))
 ====
 
 (*--- recorded

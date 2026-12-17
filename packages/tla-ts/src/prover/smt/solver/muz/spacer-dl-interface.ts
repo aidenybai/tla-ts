@@ -7,8 +7,6 @@ import { RuleSet } from "./dl-rule-set";
 import { applyDefaultTransformation, transformRules } from "./dl-rule-transformer";
 import { SpacerContext } from "./spacer-context";
 
-// Each query gets a fresh spacer context, where Z3 keeps the lemmas of a previous query whose
-// rules subsume the new ones.
 export class SpacerDlInterface implements Engine {
   private spacer: SpacerContext | undefined;
   private modelConverters: readonly ModelConverter[] = [];

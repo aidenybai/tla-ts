@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06762 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((CHOOSE b10366 \in {x \in 1..3 : x > 1} : [a |-> 1]) - LET b10367 == 0 IN -1) \div ([[a |-> 1] EXCEPT !.a = 3]).a) \in DOMAIN [(<<5, 6>> @@ <<5, 6>>) EXCEPT ![Head(<<1>>)] = IF FALSE THEN 7 ELSE 7]))
+Test == PrintT(((((CHOOSE b10366 \in {x \in 1..3 : x > 1} : [a |-> 1]) - LET b10367 == 0 IN -1) \div ([[a |-> 1] EXCEPT !.a = 3]).a) \in (DOMAIN [(<<5, 6>> @@ <<5, 6>>) EXCEPT ![Head(<<1>>)] = IF FALSE THEN 7 ELSE 7])))
 ====
 
 (*--- recorded

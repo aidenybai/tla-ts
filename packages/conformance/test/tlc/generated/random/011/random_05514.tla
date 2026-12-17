@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05514 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b8521 \in {([[a |-> 1] EXCEPT !.a = @ + 7]).a, LET b8522 == Head(<<1>>) IN ([x \in Nat |-> x + 1])[2147483647]} : ((CHOOSE b8523 \in UNION {{1}, {}} : (FALSE => TRUE)) = (Head(<<1, 2>>) * (CHOOSE b8524 \in 1..3 : FALSE)))))
+Test == PrintT((CHOOSE b8521 \in {([[a |-> 1] EXCEPT !.a = @ + 7]).a, LET b8522 == Head(<<1>>) IN ([x \in Nat |-> x + 1])[2147483647]} : ((CHOOSE b8523 \in (UNION {{1}, {}}) : (FALSE => TRUE)) = (Head(<<1, 2>>) * (CHOOSE b8524 \in 1..3 : FALSE)))))
 ====
 
 (*--- recorded

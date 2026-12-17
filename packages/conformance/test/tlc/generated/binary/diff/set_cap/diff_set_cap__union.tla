@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE diff_set_cap__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({1, 2} \cap {2, 3}) \ (UNION {{1}, {2}}))
+Test == PrintT(({1, 2} \cap {2, 3}) \ ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {}"
+  transcript: '| {}'
 ---*)

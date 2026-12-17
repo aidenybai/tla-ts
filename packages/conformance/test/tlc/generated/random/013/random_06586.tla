@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06586 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({Len(Tail(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q))) : b10113 \in DOMAIN ([(1 :> 2) EXCEPT ![7] = 0] @@ [[x \in Nat |-> x + 1] EXCEPT ![2] = 2147483647])})
+Test == PrintT({Len(Tail(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q))) : b10113 \in (DOMAIN ([(1 :> 2) EXCEPT ![7] = 0] @@ [[x \in Nat |-> x + 1] EXCEPT ![2] = 2147483647]))})
 ====
 
 (*--- recorded
@@ -19,7 +19,7 @@ all:
   exit: 10
   transcript: |-
     2144:3 The EXCEPT was applied to non-existing fields of the value at
-    line 14, col 93 to line 14, col 98 of module random_06586
+    line 14, col 94 to line 14, col 99 of module random_06586
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_06586 failed.
     2154:0 Attempted to apply the operator overridden by the Java method
     public static tlc2.value.impl.Value tlc2.module.TLC.CombineFcn(tlc2.value.impl.Value,tlc2.value.impl.Value),

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02778 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(<<Len(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q)), ((<<1>> % 0) + [[a |-> 1] EXCEPT !.a = @ + 1])>>, LET b4388 == ((CHOOSE b4389 \in Nat : TRUE) * LET b4390 == 2 IN b4390) IN Cardinality(UNION {{x \in 1..3 : x > 1}, Nat})))
+Test == PrintT(Append(<<Len(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q)), ((<<1>> % 0) + [[a |-> 1] EXCEPT !.a = @ + 1])>>, LET b4388 == ((CHOOSE b4389 \in Nat : TRUE) * LET b4390 == 2 IN b4390) IN Cardinality((UNION {{x \in 1..3 : x > 1}, Nat}))))
 ====
 
 (*--- recorded

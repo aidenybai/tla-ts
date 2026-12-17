@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04586 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN (({b7187 \in Nat : TRUE} \ {b7188 \in {1, 2} : FALSE}) @@ [(CHOOSE f \in [1..2 -> {2, 1, 3}] : TRUE) EXCEPT ![Head(<<>>)] = Cardinality({})]))
+Test == PrintT((DOMAIN (({b7187 \in Nat : TRUE} \ {b7188 \in {1, 2} : FALSE}) @@ [(CHOOSE f \in [1..2 -> {2, 1, 3}] : TRUE) EXCEPT ![Head(<<>>)] = Cardinality({})])))
 ====
 
 (*--- recorded

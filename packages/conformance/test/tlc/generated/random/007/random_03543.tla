@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03543 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{b5601 \in UNION {({} \ {x \in 1..3 : x > 1}), {1, 2147483647}} : ((2 \in {x \in 1..3 : x > 1}) => (b5601 \in {x \in 1..3 : x > 1}))}, (((CHOOSE b5602 \in {2, 1, 3} : TRUE) .. (<<5, 6>>)[-1]) \cap {LET b5604 == b5603 IN 1 : b5603 \in UNION {{2, 1, 3}, {x \in 1..3 : x > 1}}})})
+Test == PrintT((UNION {{b5601 \in (UNION {({} \ {x \in 1..3 : x > 1}), {1, 2147483647}}) : ((2 \in {x \in 1..3 : x > 1}) => (b5601 \in {x \in 1..3 : x > 1}))}, (((CHOOSE b5602 \in {2, 1, 3} : TRUE) .. (<<5, 6>>)[-1]) \cap {LET b5604 == b5603 IN 1 : b5603 \in (UNION {{2, 1, 3}, {x \in 1..3 : x > 1}})})}))
 ====
 
 (*--- recorded

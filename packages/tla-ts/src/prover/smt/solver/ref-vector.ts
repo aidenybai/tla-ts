@@ -1,4 +1,5 @@
 import type { AstManager } from "./ast";
+import { getPresent } from "../../../get-present";
 
 export class RefVector {
   items: number[] = [];
@@ -38,7 +39,7 @@ export class RefVector {
   }
 
   pop() {
-    this.decRef(this.items.pop() as number);
+    this.decRef(getPresent(this.items.pop()));
   }
 
   shrink(size: number) {

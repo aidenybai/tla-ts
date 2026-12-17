@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02927 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Head((SortSeq(<<1, 2>>, LAMBDA p, q : p < q) \o Len(<<1, 2>>))) \in {((-1 :> 7))[(-b4628)] : b4628 \in DOMAIN [[a |-> 1, b |-> TRUE] EXCEPT ![3] = 0]}))
+Test == PrintT((Head((SortSeq(<<1, 2>>, LAMBDA p, q : p < q) \o Len(<<1, 2>>))) \in {((-1 :> 7))[(-b4628)] : b4628 \in (DOMAIN [[a |-> 1, b |-> TRUE] EXCEPT ![3] = 0])}))
 ====
 
 (*--- recorded

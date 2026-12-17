@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07135 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN (CHOOSE f \in [{1, 2} \ {1} -> {0} \cup {1}] : TRUE) = (-((3 * 1) \div (<<1>> = (1 :> 2))))))
+Test == PrintT(((DOMAIN (CHOOSE f \in [{1, 2} \ {1} -> {0} \cup {1}] : TRUE)) = (-((3 * 1) \div (<<1>> = (1 :> 2))))))
 ====
 
 (*--- recorded

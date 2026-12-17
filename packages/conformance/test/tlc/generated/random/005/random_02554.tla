@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02554 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({IF (UNION {Nat, {1}} \subseteq {b4031 \in {1, 2} : FALSE}) THEN (([x \in 1..2 |-> x])[0] - CASE TRUE -> [a |-> 1] [] OTHER -> 0) ELSE ((3 \div 2) * IF TRUE THEN 2 ELSE 2147483647), ((-([a |-> 1]).a) % (-(-2147483647)))})
+Test == PrintT({IF ((UNION {Nat, {1}}) \subseteq {b4031 \in {1, 2} : FALSE}) THEN (([x \in 1..2 |-> x])[0] - CASE TRUE -> [a |-> 1] [] OTHER -> 0) ELSE ((3 \div 2) * IF TRUE THEN 2 ELSE 2147483647), ((-([a |-> 1]).a) % (-(-2147483647)))})
 ====
 
 (*--- recorded

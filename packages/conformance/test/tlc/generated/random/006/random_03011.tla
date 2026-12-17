@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03011 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> Head(<<2, <<3, 1, 2>>>>), b |-> (UNION {[a |-> 1], {1}} = (Nat \ 1..3))] EXCEPT !.a = @ + (((2147483647 \in {}) + Head(<<>>)) + Cardinality(({1, 2} \cap Nat)))])
+Test == PrintT([[a |-> Head(<<2, <<3, 1, 2>>>>), b |-> ((UNION {[a |-> 1], {1}}) = (Nat \ 1..3))] EXCEPT !.a = @ + (((2147483647 \in {}) + Head(<<>>)) + Cardinality(({1, 2} \cap Nat)))])
 ====
 
 (*--- recorded

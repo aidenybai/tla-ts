@@ -92,10 +92,6 @@ export class WatchList {
     this.size = size;
   }
 
-  reset() {
-    this.size = 0;
-  }
-
   finalize() {
     this.data = new Int32Array(8);
     this.size = 0;

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06273 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality(({2147483647, 2147483647} \cap UNION {Nat, {}})) + (((<<5, 6>>)[-1] % ([x \in 1..2 |-> x])[1]) * ((CHOOSE b9655 \in SUBSET {1} : TRUE) % IF FALSE THEN 0 ELSE -1))))
+Test == PrintT((Cardinality(({2147483647, 2147483647} \cap (UNION {Nat, {}}))) + (((<<5, 6>>)[-1] % ([x \in 1..2 |-> x])[1]) * ((CHOOSE b9655 \in (SUBSET {1}) : TRUE) % IF FALSE THEN 0 ELSE -1))))
 ====
 
 (*--- recorded

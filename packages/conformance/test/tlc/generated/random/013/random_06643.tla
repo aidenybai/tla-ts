@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06643 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[b10193 \in DOMAIN [b10194 \in SUBSET {1} |-> 3] |-> (CHOOSE b10195 \in {b10193, 1} : (<<5, 6>>)[b10195])] EXCEPT ![((LET b10196 == 7 IN b10196 - (2 % -1)) \div (-Len(<<3, 1, 2>>)))] = CASE (\E b10197 \in (3 .. 2) : [a |-> b10197, b |-> FALSE]) -> (-Head(<<>>)) [] OTHER -> (-Cardinality({}))])
+Test == PrintT([[b10193 \in (DOMAIN [b10194 \in (SUBSET {1}) |-> 3]) |-> (CHOOSE b10195 \in {b10193, 1} : (<<5, 6>>)[b10195])] EXCEPT ![((LET b10196 == 7 IN b10196 - (2 % -1)) \div (-Len(<<3, 1, 2>>)))] = CASE (\E b10197 \in (3 .. 2) : [a |-> b10197, b |-> FALSE]) -> (-Head(<<>>)) [] OTHER -> (-Cardinality({}))])
 ====
 
 (*--- recorded

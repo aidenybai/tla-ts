@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08638 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![[a |-> 1, b |-> TRUE]] = -1] \cup ((SUBSET {1} \cap Nat) \cup {2, 2147483647})) \cup ((Tail(<<1, 2>>) - (2 - 7)) .. IF (FALSE < 0) THEN CASE [a |-> 1, b |-> TRUE] -> 3 [] OTHER -> 2 ELSE (0 * 3))))
+Test == PrintT((((DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![[a |-> 1, b |-> TRUE]] = -1]) \cup (((SUBSET {1}) \cap Nat) \cup {2, 2147483647})) \cup ((Tail(<<1, 2>>) - (2 - 7)) .. IF (FALSE < 0) THEN CASE [a |-> 1, b |-> TRUE] -> 3 [] OTHER -> 2 ELSE (0 * 3))))
 ====
 
 (*--- recorded

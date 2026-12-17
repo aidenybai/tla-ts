@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08685 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b13447 \in {b13448 \in {IF FALSE THEN 2 ELSE 0, (CHOOSE b13449 \in 1..3 : TRUE)} : ({b13450 \in SUBSET {1} : FALSE} = (\E b13451 \in 2..1 : TRUE))} : ({b13452 \in DOMAIN <<5, 6>> : (<<>> = (1 :> 2))} \subseteq DOMAIN ([x \in Nat |-> x + 1] @@ <<5, 6>>))})
+Test == PrintT({b13447 \in {b13448 \in {IF FALSE THEN 2 ELSE 0, (CHOOSE b13449 \in 1..3 : TRUE)} : ({b13450 \in (SUBSET {1}) : FALSE} = (\E b13451 \in 2..1 : TRUE))} : ({b13452 \in (DOMAIN <<5, 6>>) : (<<>> = (1 :> 2))} \subseteq (DOMAIN ([x \in Nat |-> x + 1] @@ <<5, 6>>)))})
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE diff_subset__int ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \ (Int))
+Test == PrintT(((SUBSET {1, 2})) \ (Int))
 ====
 
 (*--- recorded

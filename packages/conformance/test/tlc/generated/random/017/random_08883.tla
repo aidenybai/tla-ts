@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08883 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{Head(<<>>) : b13761 \in ({1, 2} \cup 1..3)}, ((0 % 2147483647) .. ((1 :> 2) @@ (1 :> 2)))} \cap ((DOMAIN (1 :> 2) \cap (TRUE .. 0)) \ DOMAIN (7 :> -1))))
+Test == PrintT(((UNION {{Head(<<>>) : b13761 \in ({1, 2} \cup 1..3)}, ((0 % 2147483647) .. ((1 :> 2) @@ (1 :> 2)))}) \cap (((DOMAIN (1 :> 2)) \cap (TRUE .. 0)) \ (DOMAIN (7 :> -1)))))
 ====
 
 (*--- recorded

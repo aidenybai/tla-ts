@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07535 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((([a |-> 1]).a * (--1)) * Cardinality(DOMAIN <<5, 6>>)) :> (CHOOSE b11615 \in ((1 .. 7) \ SelectSeq(<<1, 2>>, LAMBDA e : e > 0)) : (SortSeq(<<1, 2>>, LAMBDA p, q : p < q) = [<<5, 6>> EXCEPT ![b11615] = b11615]))))
+Test == PrintT((((([a |-> 1]).a * (--1)) * Cardinality((DOMAIN <<5, 6>>))) :> (CHOOSE b11615 \in ((1 .. 7) \ SelectSeq(<<1, 2>>, LAMBDA e : e > 0)) : (SortSeq(<<1, 2>>, LAMBDA p, q : p < q) = [<<5, 6>> EXCEPT ![b11615] = b11615]))))
 ====
 
 (*--- recorded

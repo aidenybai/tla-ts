@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09693 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append((UNION {UNION {1..3, {1, 2}}, ({x \in 1..3 : x > 1} \ {x \in 1..3 : x > 1})} \cap {LET b15038 == b15037 IN 2147483647 : b15037 \in (0 .. 0)}), (IF (TRUE \/ FALSE) THEN CASE FALSE -> 2147483647 [] OTHER -> -1 ELSE (-1 \div [x \in 1..2 |-> x]) - ([[x \in Nat |-> x + 1] EXCEPT ![2] = 7])[(2 * 2)])))
+Test == PrintT(Append(((UNION {(UNION {1..3, {1, 2}}), ({x \in 1..3 : x > 1} \ {x \in 1..3 : x > 1})}) \cap {LET b15038 == b15037 IN 2147483647 : b15037 \in (0 .. 0)}), (IF (TRUE \/ FALSE) THEN CASE FALSE -> 2147483647 [] OTHER -> -1 ELSE (-1 \div [x \in 1..2 |-> x]) - ([[x \in Nat |-> x + 1] EXCEPT ![2] = 7])[(2 * 2)])))
 ====
 
 (*--- recorded

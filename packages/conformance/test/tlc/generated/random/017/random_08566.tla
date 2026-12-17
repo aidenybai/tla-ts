@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08566 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((SortSeq(Append(<<3, 1, 2>>, 0), LAMBDA p, q : p < q) .. LET b13273 == (3 - 0) IN ([a |-> 1]).a) \subseteq UNION {(({} \cap 1..3) \cap DOMAIN {x \in 1..3 : x > 1}), DOMAIN (FALSE @@ [x \in Nat |-> x + 1])}))
+Test == PrintT(((SortSeq(Append(<<3, 1, 2>>, 0), LAMBDA p, q : p < q) .. LET b13273 == (3 - 0) IN ([a |-> 1]).a) \subseteq (UNION {(({} \cap 1..3) \cap (DOMAIN {x \in 1..3 : x > 1})), (DOMAIN (FALSE @@ [x \in Nat |-> x + 1]))})))
 ====
 
 (*--- recorded

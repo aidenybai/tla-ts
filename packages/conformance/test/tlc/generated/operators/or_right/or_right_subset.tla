@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE or_right_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(FALSE \/ SUBSET {1, 2})
+Test == PrintT(FALSE \/ (SUBSET {1, 2}))
 ====
 
 (*--- recorded
@@ -21,5 +21,5 @@ all:
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module or_right_subset failed.
     Attempted to evaluate an expression of form P \/ Q when Q was
     a set of the form SUBSET S.
-    line 14, col 16 to line 14, col 37 of module or_right_subset
+    line 14, col 16 to line 14, col 39 of module or_right_subset
 ---*)

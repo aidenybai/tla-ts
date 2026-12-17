@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06746 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ((-{2, 7}) * ((CHOOSE b10337 \in {} : FALSE) \div (-2))), b |-> ({Len(<<3, 1, 2>>), (<<5, 6>>)[2147483647]} = (([x \in Nat |-> x + 1] @@ (1 :> 2)) \ UNION {Nat, {2, 1, 3}}))])
+Test == PrintT([a |-> ((-{2, 7}) * ((CHOOSE b10337 \in {} : FALSE) \div (-2))), b |-> ({Len(<<3, 1, 2>>), (<<5, 6>>)[2147483647]} = (([x \in Nat |-> x + 1] @@ (1 :> 2)) \ (UNION {Nat, {2, 1, 3}})))])
 ====
 
 (*--- recorded

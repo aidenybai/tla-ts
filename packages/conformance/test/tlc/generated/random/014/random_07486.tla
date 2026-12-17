@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07486 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((2147483647 % 3) \div Len(<<>>)) .. ((0 % 0) + CASE [a |-> 1, b |-> TRUE] -> 0 [] OTHER -> 2)) \subseteq {b11539 \in (Cardinality(Nat) .. (-7)) : (UNION {1..3, {1}} = DOMAIN <<5, 6>>)}))
+Test == PrintT(((((2147483647 % 3) \div Len(<<>>)) .. ((0 % 0) + CASE [a |-> 1, b |-> TRUE] -> 0 [] OTHER -> 2)) \subseteq {b11539 \in (Cardinality(Nat) .. (-7)) : ((UNION {1..3, {1}}) = (DOMAIN <<5, 6>>))}))
 ====
 
 (*--- recorded

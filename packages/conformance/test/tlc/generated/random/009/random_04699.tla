@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04699 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF (Cardinality((1 \ {1})) \in ((1 \div 7) .. Cardinality({x \in 1..3 : x > 1}))) THEN (((CHOOSE f \in [{1} -> {1, 2} \ {1}] : TRUE))[LET b7347 == -1 IN 3] - Cardinality(UNION {1..3, {1, 2}})) ELSE ((-LET b7348 == 2147483647 IN -1) \div ((0 - 2) \div (7 - -1))))
+Test == PrintT(IF (Cardinality((1 \ {1})) \in ((1 \div 7) .. Cardinality({x \in 1..3 : x > 1}))) THEN (((CHOOSE f \in [{1} -> {1, 2} \ {1}] : TRUE))[LET b7347 == -1 IN 3] - Cardinality((UNION {1..3, {1, 2}}))) ELSE ((-LET b7348 == 2147483647 IN -1) \div ((0 - 2) \div (7 - -1))))
 ====
 
 (*--- recorded

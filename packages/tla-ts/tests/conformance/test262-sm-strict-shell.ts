@@ -1,0 +1,115 @@
+// test262's harness/sm/non262-strict-shell.js, typed so that tla-ts can compile it.
+/* oxlint-disable no-var, no-unused-vars, no-eval -- the include's globals, unused catch bindings and eval, kept as it writes them */
+
+type CodePredicate = (code: string) => boolean;
+
+interface StrictShellGlobal {
+  completesNormally: CodePredicate;
+  raisesException: (exception: Function) => CodePredicate;
+  testLenientAndStrict: (
+    code: string,
+    lenient_pred: CodePredicate,
+    strict_pred: CodePredicate,
+  ) => boolean;
+  parsesSuccessfully: CodePredicate;
+  parseRaisesException: (exception: Function) => CodePredicate;
+  returns: (value: unknown) => CodePredicate;
+}
+
+declare var completesNormally: CodePredicate;
+declare var raisesException: StrictShellGlobal["raisesException"];
+declare var testLenientAndStrict: StrictShellGlobal["testLenientAndStrict"];
+declare var parsesSuccessfully: CodePredicate;
+declare var parseRaisesException: StrictShellGlobal["parseRaisesException"];
+declare var returns: StrictShellGlobal["returns"];
+
+(function (global: StrictShellGlobal) {
+  /*
+   * completesNormally(CODE) returns true if evaluating CODE (as eval
+   * code) completes normally (rather than throwing an exception).
+   */
+  globalThis.completesNormally = function completesNormally(code: string) {
+    try {
+      eval(code);
+      return true;
+    } catch (exception) {
+      return false;
+    }
+  };
+
+  /*
+   * raisesException(EXCEPTION)(CODE) returns true if evaluating CODE (as
+   * eval code) throws an exception object that is an instance of EXCEPTION,
+   * and returns false if it throws any other error or evaluates
+   * successfully. For example: raises(TypeError)("0()") == true.
+   */
+  globalThis.raisesException = function raisesException(exception: Function) {
+    return function (code: string) {
+      try {
+        eval(code);
+        return false;
+      } catch (actual) {
+        return actual instanceof exception;
+      }
+    };
+  };
+
+  /*
+   * Return true if both of these return true:
+   * - LENIENT_PRED applied to CODE
+   * - STRICT_PRED applied to CODE with a use strict directive added to the front
+   *
+   * Run STRICT_PRED first, for testing code that affects the global environment
+   * in loose mode, but fails in strict mode.
+   */
+  global.testLenientAndStrict = function testLenientAndStrict(
+    code: string,
+    lenient_pred: CodePredicate,
+    strict_pred: CodePredicate,
+  ) {
+    return strict_pred("'use strict'; " + code) && lenient_pred(code);
+  };
+
+  /*
+   * parsesSuccessfully(CODE) returns true if CODE parses as function
+   * code without an error.
+   */
+  global.parsesSuccessfully = function parsesSuccessfully(code: string) {
+    try {
+      Function(code);
+      return true;
+    } catch (exception) {
+      return false;
+    }
+  };
+
+  /*
+   * parseRaisesException(EXCEPTION)(CODE) returns true if parsing CODE
+   * as function code raises EXCEPTION.
+   */
+  global.parseRaisesException = function parseRaisesException(exception: Function) {
+    return function (code: string) {
+      try {
+        Function(code);
+        return false;
+      } catch (actual) {
+        return exception.prototype.isPrototypeOf(actual);
+      }
+    };
+  };
+
+  /*
+   * returns(VALUE)(CODE) returns true if evaluating CODE (as eval code)
+   * completes normally (rather than throwing an exception), yielding a value
+   * strictly equal to VALUE.
+   */
+  global.returns = function returns(value: unknown) {
+    return function (code: string) {
+      try {
+        return eval(code) === value;
+      } catch (exception) {
+        return false;
+      }
+    };
+  };
+})(this);

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03358 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> Len(((CHOOSE r \in [a : {2, 1, 3}] : TRUE) = [[a |-> 1] EXCEPT !.a = 1])), b |-> (((2..1 \ 1..3) \subseteq {b5334 \in Nat : [a |-> 1, b |-> TRUE]}) /\ (\A b5335 \in UNION {<<5, 6>>, {}} : (~TRUE)))])
+Test == PrintT([a |-> Len(((CHOOSE r \in [a : {2, 1, 3}] : TRUE) = [[a |-> 1] EXCEPT !.a = 1])), b |-> (((2..1 \ 1..3) \subseteq {b5334 \in Nat : [a |-> 1, b |-> TRUE]}) /\ (\A b5335 \in (UNION {<<5, 6>>, {}}) : (~TRUE)))])
 ====
 
 (*--- recorded

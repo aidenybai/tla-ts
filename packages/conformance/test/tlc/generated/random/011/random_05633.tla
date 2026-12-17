@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05633 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([(CHOOSE r \in [a : {}] : TRUE) EXCEPT !.a = CASE ([a |-> 1, b |-> TRUE] = [a |-> 1]) -> Cardinality({}) [] OTHER -> IF FALSE THEN 0 ELSE 1] = [a |-> Len(Tail(<<1, 2>>)), b |-> (({1} \cup 2..1) = ({x \in 1..3 : x > 1} \cap SUBSET {1}))]))
+Test == PrintT(([(CHOOSE r \in [a : {}] : TRUE) EXCEPT !.a = CASE ([a |-> 1, b |-> TRUE] = [a |-> 1]) -> Cardinality({}) [] OTHER -> IF FALSE THEN 0 ELSE 1] = [a |-> Len(Tail(<<1, 2>>)), b |-> (({1} \cup 2..1) = ({x \in 1..3 : x > 1} \cap (SUBSET {1})))]))
 ====
 
 (*--- recorded

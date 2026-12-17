@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE equals_tuple_mixed__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((<<1, "a", {TRUE}>>) = (SUBSET {1, 2}))
+Test == PrintT((<<1, "a", {TRUE}>>) = ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

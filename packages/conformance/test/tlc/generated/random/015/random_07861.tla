@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07861 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b12141 \in (({1, 1} \cup {b12142 : b12142 \in Nat}) \cap UNION {(7 .. -1), {7, 1}}) |-> (((CHOOSE b12143 \in {} : TRUE) \div (b12141 % b12141)) - ((7 :> 2147483647))[(1 \div b12141)])])
+Test == PrintT([b12141 \in (({1, 1} \cup {b12142 : b12142 \in Nat}) \cap (UNION {(7 .. -1), {7, 1}})) |-> (((CHOOSE b12143 \in {} : TRUE) \div (b12141 % b12141)) - ((7 :> 2147483647))[(1 \div b12141)])])
 ====
 
 (*--- recorded

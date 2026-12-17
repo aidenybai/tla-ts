@@ -1,4 +1,4 @@
-import { SmtSatCanceledError } from "../../../../errors";
+import { SmtSatCanceledError, SmtUnsupportedError } from "../../../../errors";
 import { L_FALSE, L_TRUE, L_UNDEF } from "../lbool";
 import { RandomGen } from "../random-gen";
 import type { ResourceLimit } from "../rlimit";
@@ -11,17 +11,17 @@ import {
   GC_GLUE_PSM,
   GC_PSM,
   GC_PSM_GLUE,
-  getSatConfig,
   PS_ALWAYS_FALSE,
   PS_ALWAYS_TRUE,
   PS_BASIC_CACHING,
   PS_FROZEN,
+  PS_LOCAL_SEARCH,
   PS_RANDOM,
   PS_SAT_CACHING,
   RS_EMA,
   RS_GEOMETRIC,
   RS_LUBY,
-  type SatConfig,
+  SatConfig,
   type SatParams,
 } from "./config";
 import { MaxCliques } from "../max-cliques";
@@ -31,6 +31,7 @@ import { Scc } from "./scc";
 import { Simplifier } from "./simplifier";
 import { VarQueue } from "./var-queue";
 import { WATCH_BINARY, WATCH_EXT_CONSTRAINT, WatchList, mkClauseWatch } from "./watch-list";
+import { getPresent } from "../../../../get-present";
 
 export const JUSTIFICATION_NONE = 0;
 export const JUSTIFICATION_BINARY = 1;
@@ -42,6 +43,7 @@ export const CR_CONTINUE = 1;
 export const CR_GIVEUP = 2;
 
 export interface SatExtension {
+  internalize(expr: number, isSign: boolean, isRoot: boolean): number;
   propagated(lit: number, index: number): boolean;
   unitPropagate?(): boolean;
   canPropagate?(): boolean;
@@ -225,12 +227,12 @@ export class Solver {
   private lemmaMinStack: number[] = [];
 
   constructor(
-    readonly params: SatParams,
+    public params: SatParams,
     readonly limit: ResourceLimit,
     isIncremental = false,
   ) {
     this.incremental = isIncremental;
-    this.config = getSatConfig(params);
+    this.config = new SatConfig(params);
     this.rand = new RandomGen(this.config.randomSeed);
     this.caseSplitQueue = new VarQueue(this.activity);
     this.cleaner = new Cleaner(this);
@@ -238,11 +240,17 @@ export class Solver {
     this.scc = new Scc(this, this.config);
     this.asymmBranch = new AsymmBranch(this, params);
     this.probing = new Probing(this, params);
-    this.updateParams();
+    this.updateParams(params);
     this.mkVar(false);
   }
 
-  private updateParams() {
+  updateParams(params: SatParams) {
+    this.params = new Map([...this.params, ...params]);
+    this.config.updateParams(params);
+    this.simplifier.updateParams(params);
+    this.asymmBranch.updateParams(params);
+    this.probing.updateParams(params);
+    this.rand.setSeed(this.config.randomSeed);
     this.fastGlueAvg.setAlpha(this.config.fastGlueAvg);
     this.slowGlueAvg.setAlpha(this.config.slowGlueAvg);
     this.fastGlueBackup.setAlpha(this.config.fastGlueAvg);
@@ -780,7 +788,7 @@ export class Solver {
         continue;
       }
       if ((val2 & 3) === WATCH_EXT_CONSTRAINT) {
-        const isKept = (this.ext as SatExtension).propagated(lit, val1);
+        const isKept = getPresent(this.ext).propagated(lit, val1);
         data = wlist.data;
         if (this.isInconsistent) {
           if (!isKept) index++;
@@ -904,6 +912,8 @@ export class Solver {
       if (this.checkInconsistent()) return L_FALSE;
     }
     if (this.config.maxConflicts === 0) return L_UNDEF;
+    if (this.config.phase === PS_LOCAL_SEARCH && this.ext !== null)
+      throw new SmtUnsupportedError("the sat solver's local search");
     if (this.config.maxConflicts > 0 && this.config.burstSearch > 0) {
       this.restartThreshold = this.config.burstSearch;
       const result = this.boundedSearch();
@@ -1049,7 +1059,6 @@ export class Solver {
     if (this.core.length > 1) this.core = this.core.filter((lit) => this.lvl(lit) > 0);
   }
 
-  // max_cliques over the binary clauses, the largest mutexes first.
   findMutexes(lits: readonly number[]) {
     const remaining = [...lits];
     const extMutexes: number[][] = [];
@@ -1127,6 +1136,7 @@ export class Solver {
       case PS_FROZEN:
         return this.bestPhase[next];
       case PS_SAT_CACHING:
+      case PS_LOCAL_SEARCH:
         return this.searchState === S_UNSAT ? this.phase[next] : this.bestPhase[next];
       default:
         return this.rand.next() % 2 === 0;
@@ -1460,7 +1470,7 @@ export class Solver {
 
   private getExtAntecedents(consequent: number, index: number) {
     const antecedents: number[] = [];
-    (this.ext as SatExtension).getAntecedents(consequent, index, antecedents);
+    getPresent(this.ext).getAntecedents(consequent, index, antecedents);
     return antecedents;
   }
 
@@ -1484,7 +1494,7 @@ export class Solver {
   }
 
   private isTwoPhase() {
-    return this.config.phase === PS_SAT_CACHING;
+    return this.config.phase === PS_SAT_CACHING || this.config.phase === PS_LOCAL_SEARCH;
   }
 
   private isSatPhase() {
@@ -1566,6 +1576,13 @@ export class Solver {
       case PS_RANDOM:
         for (let index = 0; index < size; index++) this.setPhase(index, this.rand.next() % 2 === 0);
         break;
+      case PS_LOCAL_SEARCH:
+        if (this.searchState === S_SAT) {
+          if (this.rand.next() % 2 === 0)
+            throw new SmtUnsupportedError("the sat solver's local search");
+          for (let index = 0; index < size; index++) this.setPhase(index, this.bestPhase[index]);
+        }
+        break;
     }
     this.rephaseInc += this.config.rephaseBase;
     this.rephaseLim += this.rephaseInc;
@@ -1637,7 +1654,7 @@ export class Solver {
     this.lemmaMinStack = [start];
     const oldSize = this.unmark.length;
     while (this.lemmaMinStack.length > 0) {
-      const boolVar = (this.lemmaMinStack.pop() as number) >> 1;
+      const boolVar = getPresent(this.lemmaMinStack.pop()) >> 1;
       const kind = this.justKind[boolVar];
       const val = this.justVal[boolVar];
       let isImplied = true;
@@ -1765,7 +1782,6 @@ export class Solver {
     this.reinitAssumptions();
   }
 
-  // pop_vars keeps every variable made in the popped scopes: no variable is freed for reuse.
   private popVars(numScopes: number) {
     this.varsToReinit = [];
     const oldNumVars = this.varsLim[this.varsLim.length - numScopes];
@@ -1848,8 +1864,16 @@ export class Solver {
     this.isModelCurrent = false;
   }
 
-  // user_push: every clause added in the scope is guarded by the scope's literal. Without free
-  // variables, the scope variable is the last one.
+  setExtension(ext: SatExtension) {
+    this.ext = ext;
+    for (let index = this.userScopeLiterals.length; index-- > 0;) ext.userPush?.();
+    // Deviation from Z3: its set_extension replays the search scopes without m_vars_lim, so pop_vars reads before its start and crashes.
+    for (let index = this.scopeLvl; index-- > 0;) {
+      this.varsLim.push(this.activeVars.length);
+      ext.push();
+    }
+  }
+
   userPush() {
     this.popToBaseLevel();
     this.userScopeLiterals.push(2 * this.mkVar(true));
@@ -1871,7 +1895,6 @@ export class Solver {
     this.limit.isSuspended = wasSuspended;
   }
 
-  // gc_vars: drop the variables from maxVar on, with their watches and clauses.
   private gcVars(maxVar: number) {
     this.initVisited();
     const others: number[] = [];

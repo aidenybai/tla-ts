@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04696 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{b7345 \in (DOMAIN [x \in 1..2 |-> x] \cap (SUBSET {1} \cup {})) : ((0 - 0) < IF TRUE THEN -1 ELSE b7345)}, (Len((<<>> \o <<1, 2>>)) .. Cardinality({b7346 \in {x \in 1..3 : x > 1} : TRUE}))})
+Test == PrintT((UNION {{b7345 \in ((DOMAIN [x \in 1..2 |-> x]) \cap ((SUBSET {1}) \cup {})) : ((0 - 0) < IF TRUE THEN -1 ELSE b7345)}, (Len((<<>> \o <<1, 2>>)) .. Cardinality({b7346 \in {x \in 1..3 : x > 1} : TRUE}))}))
 ====
 
 (*--- recorded

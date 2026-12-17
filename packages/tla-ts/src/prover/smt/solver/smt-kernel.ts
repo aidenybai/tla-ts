@@ -1,13 +1,19 @@
-import { type AstManager } from "./ast";
+import type { AstManager } from "./ast";
 import { getDoubleParameter } from "./gparams";
-import type { SmtSetup } from "./smt-setup";
+import {
+  DEFAULT_CONFIG,
+  getContextParams,
+  getPhaseSelection,
+  getRestartStrategy,
+  type KernelParams,
+  type SmtSetup,
+} from "./smt-setup";
 import { AssertedFormulas } from "./asserted-formulas";
 import { getCaseSplitStrategy } from "./case-split-queue";
 import { Context } from "./context";
 import { L_TRUE } from "./lbool";
 import { Mus } from "./mus";
 import { RefVector } from "./ref-vector";
-import type { KernelParams } from "./solver";
 
 export const getGlobalSmtParams = (
   parameters: ReadonlyMap<string, string>,
@@ -23,6 +29,8 @@ export const getGlobalSmtParams = (
   phaseSelection: Number(parameters.get("smt.phase_selection") ?? "3"),
   restartStrategy: Number(parameters.get("smt.restart_strategy") ?? "1"),
   restartFactor: getDoubleParameter(parameters, "smt.restart_factor"),
+  randomSeed: Number(parameters.get("smt.random_seed") ?? "0"),
+  isArithPropagatingEqs: parameters.get("smt.arith.propagate_eqs") !== "false",
   qiMaxInstances: Number(parameters.get("smt.qi.max_instances") ?? "4294967295"),
   qiMaxEagerMultipatterns: Number(parameters.get("smt.qi.max_multi_patterns") ?? "0"),
   isQiUpdatingGeneration: parameters.get("smt.qi.update_generation") !== "false",
@@ -42,37 +50,15 @@ export class SmtKernel {
   private scopeCount = 0;
 
   constructor(manager: AstManager, params: KernelParams) {
+    getPhaseSelection(params.phaseSelection ?? DEFAULT_CONFIG.phaseSelection);
+    getRestartStrategy(params.restartStrategy ?? DEFAULT_CONFIG.restartStrategy);
     this.asserted = new AssertedFormulas(
       manager,
       params.isFindingMacros,
       params.isEmatching,
       params.isProofsEnabled,
     );
-    this.context = new Context(manager, {
-      isMbqi: params.isMbqi,
-      mbqiMaxIterations: params.mbqiMaxIterations,
-      isEmatching: params.isEmatching,
-      relevancyLevel: params.relevancyLevel ?? 2,
-      caseSplitStrategy: params.caseSplitStrategy,
-      phaseSelection: params.phaseSelection,
-      restartStrategy: params.restartStrategy,
-      restartFactor: params.restartFactor,
-      randomSeed: params.randomSeed,
-      intHammerPeriod: params.intHammerPeriod,
-      isArithPropagatingEqs: params.isArithPropagatingEqs,
-      qiCost: params.qiCost,
-      qiEagerThreshold: params.qiEagerThreshold,
-      qiLazyThreshold: params.qiLazyThreshold,
-      qiMaxInstances: params.qiMaxInstances,
-      qiMaxEagerMultipatterns: params.qiMaxEagerMultipatterns,
-      isQiUpdatingGeneration: params.isQiUpdatingGeneration,
-      mbqiMaxCexs: params.mbqiMaxCexs,
-      mbqiForceTemplate: params.mbqiForceTemplate,
-      mbqiId: params.mbqiId,
-      isModelValidating: params.isModelValidating,
-      isArrayExtensional: params.isArrayExtensional,
-      isProofsEnabled: params.isProofsEnabled,
-    });
+    this.context = new Context(manager, getContextParams(params));
     this.setup = params.setup;
     this.isCoreMinimizing = params.isCoreMinimizing ?? false;
   }
@@ -82,7 +68,7 @@ export class SmtKernel {
     if (!this.isSetUp) this.setup = params.setup;
     this.isCoreMinimizing = params.isCoreMinimizing ?? false;
     this.context.updateParams(params);
-    this.asserted.updateParams(this.context.config, params.isEmatching);
+    this.asserted.updateParams(this.context.config);
   }
 
   private setupContext(isUsingStaticFeatures: boolean) {
@@ -93,7 +79,6 @@ export class SmtKernel {
     this.isSetUp = this.context.setupContext(this.setup, isUsingStaticFeatures, this.asserted);
   }
 
-  // context::copy sets up and internalizes a copy as soon as it makes it.
   internalize() {
     this.setupContext(this.setup?.isAutoConfig ?? false);
     this.context.internalizeAssertions(this.asserted);
@@ -103,7 +88,6 @@ export class SmtKernel {
     this.asserted.isPreprocessing = isPreprocessing;
   }
 
-  // context::assert_expr_core counts a step, and drops the formula once the limit is spent.
   assertExpr(expr: number) {
     if (this.context.checkCanceled()) return;
     this.context.popToBaseLevel();
@@ -141,6 +125,12 @@ export class SmtKernel {
     this.context.popToBaseLevel();
     this.setupContext(false);
     return this.context.checkResearching(this.asserted, assumptions);
+  }
+
+  getModel() {
+    const model = this.context.getModel() ?? null;
+    model?.incRef();
+    return model;
   }
 
   setupAndCheck() {

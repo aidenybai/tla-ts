@@ -1,0 +1,3 @@
+---- MODULE FairDisjunctsViolated ----
+EXTENDS FairDisjuncts
+====

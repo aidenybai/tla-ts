@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subset_of_function_lazy ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SUBSET [x \in Nat |-> x])
+Test == PrintT(SUBSET ([x \in Nat |-> x]))
 ====
 
 (*--- recorded

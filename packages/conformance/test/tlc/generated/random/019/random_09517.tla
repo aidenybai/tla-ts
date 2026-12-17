@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09517 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((-1 + 1) % (2147483647 - 2)) .. ([[x \in 1..2 |-> x] EXCEPT ![2147483647] = 7])[(7 \div 7)]) \cup (((\A b14783 \in Nat : TRUE) /\ (\A b14784 \in 2..1 : FALSE)) \cap (({2, 1, 3} \cup {2, 1, 3}) \ (SUBSET {1} \ {1})))))
+Test == PrintT(((((-1 + 1) % (2147483647 - 2)) .. ([[x \in 1..2 |-> x] EXCEPT ![2147483647] = 7])[(7 \div 7)]) \cup (((\A b14783 \in Nat : TRUE) /\ (\A b14784 \in 2..1 : FALSE)) \cap (({2, 1, 3} \cup {2, 1, 3}) \ ((SUBSET {1}) \ {1})))))
 ====
 
 (*--- recorded

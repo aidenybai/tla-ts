@@ -1,19 +1,21 @@
-import type { Expression } from "../../ast";
+import { getPresent } from "../../get-present";
+import { decodeCodeUnits, getSequenceElements, type Value } from "../../values";
 import {
   apply,
   boundIn,
+  codeUnits,
   defineOperator,
   functionOf,
   ifThen,
   letIn,
-  num,
+  numeral,
   parenthesized,
   string,
   subscript,
   tuple,
-} from "./code-tree";
+  type CodeNode,
+} from "./code-store";
 
-// The characters that a TLA+ string can hold, as a string spells each, by code unit.
 export const CHARACTERS = new Map([
   [9, "\\t"],
   [10, "\\n"],
@@ -21,7 +23,7 @@ export const CHARACTERS = new Map([
   [13, "\\r"],
   ...Array.from(
     { length: 95 },
-    (_, index) =>
+    (_value, index) =>
       [
         index + 32,
         index + 32 === 34 ? '\\"' : index + 32 === 92 ? "\\\\" : String.fromCharCode(index + 32),
@@ -29,49 +31,59 @@ export const CHARACTERS = new Map([
   ),
 ]);
 
-// Whether a TLA+ string can hold each of a text's characters.
-export const isTlaString = (text: string) =>
-  [...text].every((character) => CHARACTERS.has(character.charCodeAt(0)));
+export const isTlaString = (text: string) => !/[^\t\n\f\r\x20-\x7e]/.test(text);
 
-// A file's text as the value of a TLA+ string of one character for each code unit, with "?" for
-// each unit that a string can't hold, and those units by their positions, from 1.
-export const getSourceString = (text: string) => {
+const getUnitRuns = (text: string) => {
+  const starts: number[] = [];
+  const ends: number[] = [];
+  let previous = -2;
+  for (let offset = 0; offset < text.length;) {
+    const point = getPresent(text.codePointAt(offset));
+    offset += point < 0x10000 ? 1 : 2;
+    if (point === previous + 1 && point !== 0x10000) ends[ends.length - 1] = offset;
+    else {
+      if ((starts.length + 1) * 16 > text.length) return undefined;
+      starts.push(point);
+      ends.push(offset);
+    }
+    previous = point;
+  }
+  return apply("CodeUnitsOfRuns", [tuple(starts.map(numeral)), tuple(ends.map(numeral))]);
+};
+
+const joinRange = <Item>(
+  items: readonly Item[],
+  start: number,
+  end: number,
+  join: (left: Item, right: Item) => Item,
+): Item => {
+  if (end - start === 1) return items[start];
+  const middle = start + ((end - start) >> 1);
+  return join(joinRange(items, start, middle, join), joinRange(items, middle, end, join));
+};
+
+export const joinInHalves = <Item>(
+  items: readonly Item[],
+  join: (left: Item, right: Item) => Item,
+) => (items.length === 0 ? undefined : joinRange(items, 0, items.length, join));
+
+export const getPatches = (patches: number[][]): CodeNode =>
+  joinInHalves(
+    patches.map((patch) => parenthesized(apply(":>", [numeral(patch[0]), numeral(patch[1])]))),
+    (left, right) => parenthesized(apply("@@", [left, right])),
+  ) ?? tuple([]);
+
+export const getPatchedUnits = (text: string) => {
   const patches: number[][] = [];
-  const value = text.replace(/[^\t\n\f\r\x20-\x7e]/g, (character, position: number) => {
+  const plain = text.replace(/[^\t\n\f\r\x20-\x7e]/g, (character, position: number) => {
     patches.push([position + 1, character.charCodeAt(0)]);
     return "?";
   });
-  return { value, patches };
-};
-
-// Items joined in halves, so that building the union of n functions takes n log n rather than n^2
-// steps.
-export const joinInHalves = <Item>(items: Item[], join: (left: Item, right: Item) => Item): Item =>
-  items.length === 1
-    ? items[0]
-    : join(
-        joinInHalves(items.slice(0, items.length >> 1), join),
-        joinInHalves(items.slice(items.length >> 1), join),
-      );
-
-// A file's units that its source string holds as "?", as a function from position to unit.
-export const getPatches = (patches: number[][]): Expression =>
-  patches.length === 0
-    ? tuple([])
-    : joinInHalves(
-        patches.map((patch) => parenthesized(apply(":>", [num(patch[0]), num(patch[1])]))),
-        (left, right) => parenthesized(apply("@@", [left, right])),
-      );
-
-// A text's code units as TLA+: those of its source string, with each unit that the string holds as
-// "?" in its place. A long text reads in about one character a unit, where a tuple takes five.
-export const getPatchedUnits = (text: string) => {
-  const source = getSourceString(text);
-  const units = apply("StringUnits", [string(source.value)]);
-  return source.patches.length === 0
+  const units = apply("StringUnits", [string(plain)]);
+  return patches.length === 0
     ? units
     : letIn(
-        [defineOperator("u", [], units), defineOperator("p", [], getPatches(source.patches))],
+        [defineOperator("u", [], units), defineOperator("p", [], getPatches(patches))],
         functionOf(
           [boundIn("i", apply("DOMAIN", ["u"]))],
           ifThen(
@@ -82,3 +94,41 @@ export const getPatchedUnits = (text: string) => {
         ),
       );
 };
+
+export const getUnitsText = (value: Value): string =>
+  decodeCodeUnits(Array.from(getSequenceElements(value) ?? [], Number));
+
+const HEX = "0123456789abcdef";
+
+const getHexUnits = (text: string) => {
+  const digits = new Uint8Array(text.length * 4);
+  for (let index = 0; index < text.length; index++) {
+    const unit = text.charCodeAt(index);
+    for (let digit = 0; digit < 4; digit++) {
+      digits[index * 4 + digit] = HEX.charCodeAt((unit >>> (12 - digit * 4)) & 15);
+    }
+  }
+  return apply("HexUnits", [string(new TextDecoder().decode(digits))]);
+};
+
+export const getEncodedUnits = (text: string) =>
+  text.length < 4096 && !isTlaString(text) ? codeUnits(text) : getSourceUnits(text);
+
+export const getSourceUnits = (text: string) => {
+  if (isTlaString(text)) return apply("StringUnits", [string(text)]);
+  if (text.length < 4096) return getHexUnits(text);
+  const runs = getUnitRuns(text);
+  if (runs !== undefined) return runs;
+
+  const maxPatches = text.length / 32;
+  let patches = 0;
+  for (let index = 0; index < text.length; index++) {
+    if (CHARACTERS.has(text.charCodeAt(index))) continue;
+    patches++;
+    if (patches > maxPatches) return getHexUnits(text);
+  }
+  return getPatchedUnits(text);
+};
+
+export const getUnitsOf = (text: string) =>
+  `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;

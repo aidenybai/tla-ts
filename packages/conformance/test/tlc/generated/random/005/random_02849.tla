@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02849 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([b4517 \in UNION {CASE TRUE -> <<1>> [] OTHER -> 7, {3, 1}} |-> SubSeq((<<1>> \o <<1>>), Cardinality(SUBSET {1}), (-b4517))])[(Cardinality(UNION {{1, 2}, {1, 2}}) % ((-1 * 2) % Head(<<1, 2>>)))])
+Test == PrintT(([b4517 \in (UNION {CASE TRUE -> <<1>> [] OTHER -> 7, {3, 1}}) |-> SubSeq((<<1>> \o <<1>>), Cardinality((SUBSET {1})), (-b4517))])[(Cardinality((UNION {{1, 2}, {1, 2}})) % ((-1 * 2) % Head(<<1, 2>>)))])
 ====
 
 (*--- recorded

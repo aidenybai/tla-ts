@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03841 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> ((7 \div 1) - Len(<<1>>)), b |-> ((TRUE => TRUE) <=> [a |-> -1, b |-> FALSE])] EXCEPT !.a = @ + [[a |-> CASE FALSE -> 3 [] OTHER -> 7, b |-> ({1} \cup SUBSET {1})] EXCEPT !.a = (CHOOSE b6055 \in DOMAIN [x \in 1..2 |-> x] : (\E b6056 \in SUBSET {1} : FALSE))]])
+Test == PrintT([[a |-> ((7 \div 1) - Len(<<1>>)), b |-> ((TRUE => TRUE) <=> [a |-> -1, b |-> FALSE])] EXCEPT !.a = @ + [[a |-> CASE FALSE -> 3 [] OTHER -> 7, b |-> ({1} \cup (SUBSET {1}))] EXCEPT !.a = (CHOOSE b6055 \in (DOMAIN [x \in 1..2 |-> x]) : (\E b6056 \in (SUBSET {1}) : FALSE))]])
 ====
 
 (*--- recorded

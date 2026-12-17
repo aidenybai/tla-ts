@@ -1,24 +1,36 @@
-import type {
-  Bound,
-  ExceptPathStep,
-  Expression,
-  ModuleUnit,
-  OperatorDefinition,
-  SourceLocation,
-  SourceRange,
+import {
+  getModuleUnitLocation,
+  getRecursiveNames,
+  type Bound,
+  type ExceptPathStep,
+  type Expression,
+  type Module,
+  type ModuleUnit,
+  type OperatorDefinition,
+  type SourceLocation,
+  type SourceRange,
 } from "../../ast";
 import { TlaUnsupportedError } from "../../errors";
 import { tokenize, type Token } from "../../lexer";
-import { INFIX_OPERATORS, parenthesizedRanges, parseModuleTokens } from "../../parser";
+import { INFIX_OPERATORS, parenthesizedRanges, parse } from "../../parser";
 import { formatString } from "../../printer";
-import { TokenLocation } from "../../source-location";
+import { TokenLocation, TokenRange } from "../../source-location";
+import { createLazyShell, type LazyBodies } from "../../lazy-body";
 import { getParsedTexts } from "../../tlc/order";
+import {
+  CODE_KINDS,
+  type CodeNode,
+  type CodeStore,
+  getBlankIndent,
+  getCodeStore,
+  getIndent,
+  getInnerIndent,
+  getPlacementId,
+  isParenthesizedId,
+  PLACEMENT_COUNT,
+  Shapes,
+} from "./code-store";
 
-// The TLA+ of a program's code as syntax trees, as the parser reads them from the text the code
-// prints as: builders of the nodes, and the layout that writes them as tokens. A node's location
-// holds where it goes until the layout places it: on the line of the token before it, or on a line
-// of its own at an indent; in parentheses or not; and for a LET or a CASE, the indent of the line
-// that its IN or each of its [] starts, where they start lines of their own.
 class Placement implements SourceLocation {
   readonly line = 0;
   readonly column = 0;
@@ -26,7 +38,6 @@ class Placement implements SourceLocation {
   readonly indent: number;
   readonly isParenthesized: boolean;
   readonly innerIndent: number;
-  // The spaces of a line of nothing else before the node's, or -1 where it has none.
   readonly blankIndent: number;
 
   constructor(
@@ -44,35 +55,13 @@ class Placement implements SourceLocation {
   }
 }
 
-// The gap before a token: none, a space, or, from 0, a line break and that many spaces.
 const NO_GAP = -2;
 const SPACE = -1;
 
-const MOST_INDENT = 6;
-
-// The indents of a placement, from SPACE or none to MOST_INDENT.
-const INDENTS = MOST_INDENT + 2;
-
-const getPlacementId = (
-  indent: number,
-  isParenthesized: boolean,
-  innerIndent: number,
-  blankIndent: number,
-) =>
-  (((indent + 1) * INDENTS + innerIndent + 1) * INDENTS + blankIndent + 1) * 2 +
-  Number(isParenthesized);
-
-// Every placement, by its id.
 const PLACEMENTS = Array.from(
-  { length: INDENTS ** 3 * 2 },
-  (_, id) =>
-    new Placement(
-      id,
-      Math.floor(id / (2 * INDENTS * INDENTS)) - 1,
-      id % 2 === 1,
-      (Math.floor(id / (2 * INDENTS)) % INDENTS) - 1,
-      (Math.floor(id / 2) % INDENTS) - 1,
-    ),
+  { length: PLACEMENT_COUNT },
+  (_value, id) =>
+    new Placement(id, getIndent(id), isParenthesizedId(id), getInnerIndent(id), getBlankIndent(id)),
 );
 
 const INLINE = PLACEMENTS[getPlacementId(SPACE, false, SPACE, -1)];
@@ -80,76 +69,28 @@ const INLINE = PLACEMENTS[getPlacementId(SPACE, false, SPACE, -1)];
 const getPlacement = (location: SourceLocation) =>
   location instanceof Placement ? location : INLINE;
 
-// A copy of a node, placed where placement says, but for what it leaves undefined, which stays as
-// the node's.
-const place = <Node extends { location: SourceLocation }>(
-  node: Node,
-  placement: {
-    indent?: number;
-    isParenthesized?: boolean;
-    innerIndent?: number;
-    blankIndent?: number;
-  },
-): Node => {
-  const current = getPlacement(node.location);
-  const indent = placement.indent ?? current.indent;
-  const innerIndent = placement.innerIndent ?? current.innerIndent;
-  const blankIndent = placement.blankIndent ?? current.blankIndent;
-  if (Math.max(indent, innerIndent, blankIndent) > MOST_INDENT) {
-    throw new TlaUnsupportedError(
-      `tla-ts can't indent a program's code by more than ${MOST_INDENT} spaces`,
-    );
-  }
-  const isParenthesized = placement.isParenthesized ?? current.isParenthesized;
-  return {
-    ...node,
-    location: PLACEMENTS[getPlacementId(indent, isParenthesized, innerIndent, blankIndent)],
-  };
-};
-
-// A node whose line comes after a line of nothing but spaces.
-export const afterBlankLine = (operand: Operand, blankIndent: number) =>
-  place(toExpression(operand), { blankIndent });
-
-// A node that starts a line of its own at an indent.
-export const onLine = <Node extends { location: SourceLocation }>(node: Node, indent: number) =>
-  place(node, { indent });
-
-export const parenthesized = (operand: Operand) =>
-  place(toExpression(operand), { isParenthesized: true });
-
-// A LET whose IN, or a CASE each of whose [], starts a line of its own at an indent.
-export const withInnerLines = (expression: Expression, indent: number) =>
-  place(expression, { innerIndent: indent });
-
-export const ref = (text: string): Expression => ({
+const ref = (text: string): Expression => ({
   kind: "Identifier",
   name: text,
   location: INLINE,
 });
 
-export const dot = (record: Operand, field: string): Expression => ({
+const dot = (record: Operand, field: string): Expression => ({
   kind: "FieldAccess",
   record: toExpression(record),
   field,
   location: INLINE,
 });
 
-// An operand of a builder: an expression, or a name, or a path of fields of a name, as "r.s" is.
-export type Operand = Expression | string;
+type Operand = Expression | string;
 
-export const toExpression = (operand: Operand): Expression => {
+const toExpression = (operand: Operand): Expression => {
   if (typeof operand !== "string") return operand;
   const fields = operand.split(".");
   return fields.slice(1).reduce<Expression>((record, field) => dot(record, field), ref(fields[0]));
 };
 
-export const num = (value: number): Expression =>
-  value < 0
-    ? apply("-.", [num(-value)])
-    : { kind: "Number", value, text: String(value), location: INLINE };
-
-export const string = (value: string): Expression => ({
+const string = (value: string): Expression => ({
   kind: "String",
   value,
   location: INLINE,
@@ -157,9 +98,7 @@ export const string = (value: string): Expression => ({
 
 const PREFIX_WORDS = new Set(["DOMAIN", "SUBSET", "UNION", "ENABLED", "UNCHANGED"]);
 
-// An operator applied to arguments, written between them where it's an infix operator of two, with
-// the properties that the parser gives the application it reads.
-export const apply = (operator: string, args: readonly Operand[]): Expression => {
+const apply = (operator: string, args: readonly Operand[]): Expression => {
   const operands = args.map(toExpression);
   if (operands.length === 2 && INFIX_OPERATORS.has(operator)) {
     return { kind: "Apply", operator, spelling: undefined, args: operands, location: INLINE };
@@ -170,24 +109,20 @@ export const apply = (operator: string, args: readonly Operand[]): Expression =>
     : { kind: "Apply", operator, args: operands, argumentsRange: undefined, location: INLINE };
 };
 
-export const tuple = (elements: readonly Operand[]): Expression => ({
+const tuple = (elements: readonly Operand[]): Expression => ({
   kind: "Tuple",
   elements: elements.map(toExpression),
   location: INLINE,
 });
 
-export const subscript = (value: Operand, args: readonly Operand[]): Expression => ({
+const subscript = (value: Operand, args: readonly Operand[]): Expression => ({
   kind: "FunctionApplication",
   function: toExpression(value),
   args: args.map(toExpression),
   location: INLINE,
 });
 
-export const ifThen = (
-  condition: Operand,
-  consequent: Operand,
-  alternative: Operand,
-): Expression => ({
+const ifThen = (condition: Operand, consequent: Operand, alternative: Operand): Expression => ({
   kind: "If",
   condition: toExpression(condition),
   consequent: toExpression(consequent),
@@ -195,32 +130,32 @@ export const ifThen = (
   location: INLINE,
 });
 
-export const letIn = (definitions: OperatorDefinition[], body: Operand): Expression => ({
+const letIn = (definitions: OperatorDefinition[], body: Operand): Expression => ({
   kind: "Let",
   definitions,
   body: toExpression(body),
   location: INLINE,
 });
 
-export const boundIn = (variable: string, values: Operand): Bound => ({
+const boundIn = (variable: string, values: Operand): Bound => ({
   pattern: { kind: "Name", name: variable, ranges: undefined },
   set: toExpression(values),
 });
 
-export const functionOf = (bounds: Bound[], body: Operand): Expression => ({
+const functionOf = (bounds: Bound[], body: Operand): Expression => ({
   kind: "FunctionConstruction",
   bounds,
   body: toExpression(body),
   location: INLINE,
 });
 
-export const setOf = (elements: readonly Operand[]): Expression => ({
+const setOf = (elements: readonly Operand[]): Expression => ({
   kind: "SetEnumeration",
   elements: elements.map(toExpression),
   location: INLINE,
 });
 
-export const recordOf = (fields: readonly (readonly [string, Operand])[]): Expression => ({
+const recordOf = (fields: readonly (readonly [string, Operand])[]): Expression => ({
   kind: "Record",
   fields: fields.map((field) => ({
     name: field[0],
@@ -230,20 +165,18 @@ export const recordOf = (fields: readonly (readonly [string, Operand])[]): Expre
   location: INLINE,
 });
 
-// The range of a part of an EXCEPT, which the layout gives it.
 const UNPLACED_RANGE: SourceRange = {
   module: "",
   start: { line: 0, column: 0 },
   end: { line: 0, column: 0 },
 };
 
-// A step of an EXCEPT's path: a field's name, or the arguments of an index.
-export const pathTo = (step: string | readonly Operand[]): ExceptPathStep =>
+const pathTo = (step: string | readonly Operand[]): ExceptPathStep =>
   typeof step === "string"
     ? { kind: "Field", name: step }
     : { kind: "Index", args: step.map(toExpression), tupleRange: UNPLACED_RANGE };
 
-export const except = (
+const except = (
   value: Operand,
   updates: readonly (readonly [readonly ExceptPathStep[], Operand])[],
 ): Expression => ({
@@ -257,15 +190,16 @@ export const except = (
   location: INLINE,
 });
 
-export const exceptAt = (): Expression => ({ kind: "ExceptAt", location: INLINE });
+const exceptAt = (): Expression => ({ kind: "ExceptAt", location: INLINE });
 
-export const caseOf = (
-  arms: readonly (readonly [Operand, Operand])[],
+const caseOf = (
+  arms: readonly (readonly [Operand, Operand, SourceRange?])[],
   other?: Operand,
 ): Expression => {
   const caseArms = arms.map((arm) => ({
     condition: toExpression(arm[0]),
     body: toExpression(arm[1]),
+    range: arm[2],
   }));
   return other === undefined
     ? { kind: "Case", arms: caseArms, other: undefined, location: INLINE }
@@ -278,14 +212,14 @@ export const caseOf = (
       };
 };
 
-export const exists = (bounds: Bound[], body: Operand): Expression => ({
+const exists = (bounds: Bound[], body: Operand): Expression => ({
   kind: "Exists",
   bounds,
   body: toExpression(body),
   location: INLINE,
 });
 
-export const defineOperator = (
+const defineOperator = (
   operatorName: string,
   params: readonly string[],
   body: Operand,
@@ -301,11 +235,126 @@ export const defineOperator = (
   location: INLINE,
 });
 
-// A definition of a program's code: its syntax tree, or, for one that a template writes, its text.
+export const materializeCode = (store: CodeStore, node: CodeNode): Expression => {
+  const get = (position: number) => materializeCode(store, store.getOperand(node, position));
+  const count = store.counts[node];
+  const getAll = (start: number, end: number) =>
+    Array.from({ length: end - start }, (_value, position) => get(start + position));
+  const getBounds = () =>
+    Array.from({ length: count - 1 }, (_value, position) => {
+      const bound = store.getOperand(node, position);
+      return boundIn(store.getName(bound), materializeCode(store, store.getOperand(bound, 0)));
+    });
+  const getTree = (): Expression => {
+    switch (store.kinds[node]) {
+      case CODE_KINDS.Number: {
+        const text = store.getName(node);
+        return { kind: "Number", value: Number(text), text, location: INLINE };
+      }
+      case CODE_KINDS.String:
+        return string(store.getName(node));
+      case CODE_KINDS.Identifier:
+        return ref(store.getName(node));
+      case CODE_KINDS.ExceptAt:
+        return exceptAt();
+      case CODE_KINDS.Apply:
+        return apply(store.getName(node), getAll(0, count));
+      case CODE_KINDS.If:
+        return ifThen(get(0), get(1), get(2));
+      case CODE_KINDS.Case: {
+        const hasOther = store.names[node] === 1;
+        const arms = (count - (hasOther ? 1 : 0)) / 2;
+        return caseOf(
+          Array.from({ length: arms }, (_value, arm) => [get(2 * arm), get(2 * arm + 1)] as const),
+          hasOther ? get(count - 1) : undefined,
+        );
+      }
+      case CODE_KINDS.Let:
+        return letIn(
+          Array.from({ length: count - 1 }, (_value, position) =>
+            materializeDefinition(store, store.getOperand(node, position)),
+          ),
+          get(count - 1),
+        );
+      case CODE_KINDS.Tuple:
+        return tuple(getAll(0, count));
+      case CODE_KINDS.Units: {
+        const text = store.getName(node);
+        return tuple(
+          Array.from({ length: text.length }, (_value, position): Expression => {
+            const unit = String(text.charCodeAt(position));
+            return { kind: "Number", value: Number(unit), text: unit, location: INLINE };
+          }),
+        );
+      }
+      case CODE_KINDS.SetEnumeration:
+        return setOf(getAll(0, count));
+      case CODE_KINDS.Record:
+        return recordOf(
+          Array.from({ length: count }, (_value, position) => {
+            const field = store.getOperand(node, position);
+            return [
+              store.getName(field),
+              materializeCode(store, store.getOperand(field, 0)),
+            ] as const;
+          }),
+        );
+      case CODE_KINDS.Except:
+        return except(
+          get(0),
+          Array.from({ length: count - 1 }, (_value, position) => {
+            const update = store.getOperand(node, position + 1);
+            const steps = store.counts[update] - 1;
+            return [
+              Array.from({ length: steps }, (_step, index) => {
+                const step = store.getOperand(update, index);
+                return store.kinds[step] === CODE_KINDS.FieldStep
+                  ? pathTo(store.getName(step))
+                  : pathTo(
+                      Array.from({ length: store.counts[step] }, (_argument, argument) =>
+                        materializeCode(store, store.getOperand(step, argument)),
+                      ),
+                    );
+              }),
+              materializeCode(store, store.getOperand(update, steps)),
+            ] as const;
+          }),
+        );
+      case CODE_KINDS.FunctionApplication:
+        return subscript(get(0), getAll(1, count));
+      case CODE_KINDS.FieldAccess:
+        return dot(get(0), store.getName(node));
+      case CODE_KINDS.FunctionConstruction:
+        return functionOf(getBounds(), get(count - 1));
+      case CODE_KINDS.Exists:
+        return exists(getBounds(), get(count - 1));
+      default:
+        throw new TlaUnsupportedError(`tla-ts can't build a node of kind ${store.kinds[node]}`);
+    }
+  };
+  const tree = getTree();
+  tree.location = PLACEMENTS[store.placements[node]];
+  return tree;
+};
+
+export const materializeDefinition = (store: CodeStore, node: CodeNode): OperatorDefinition => {
+  const count = store.counts[node];
+  const definition = defineOperator(
+    store.getName(node),
+    Array.from({ length: count - 1 }, (_value, position) =>
+      store.getName(store.getOperand(node, position)),
+    ),
+    materializeCode(store, store.getOperand(node, count - 1)),
+  );
+  definition.location = PLACEMENTS[store.placements[node]];
+  return definition;
+};
+
 export interface CodeDefinition {
   name: string;
   arity: number;
   tree?: OperatorDefinition;
+  code?: CodeNode;
   text?: string;
 }
 
@@ -322,11 +371,6 @@ const grow = (items: Int32Array) => {
   return grown;
 };
 
-// The tokens of trees as a layout writes them, each after its gap: their texts, and their positions
-// in a table of the parser's shape, whose text it prints. A layout that locates the trees gives
-// their nodes the locations and ranges that the parser gives the nodes it reads from that text, and
-// keeps the placement of each node it places at the token it locates the node at, and the value of
-// each string.
 class Layout {
   readonly positions: GrowingPositions;
   readonly texts: string[] = [];
@@ -334,26 +378,38 @@ class Layout {
   placements: Int32Array;
   readonly stringTokens: number[] = [];
   readonly stringValues: string[] = [];
-  // The lines of nothing but spaces, and their spaces.
+  readonly recordFields: string[] = [];
   readonly blankLines: number[] = [];
   readonly blankIndents: number[] = [];
   line = 1;
   column = 1;
-  // The characters of the text that the tokens print as.
   length = 0;
+  cursor = -1;
 
-  constructor(module: string, isLocating: boolean) {
-    this.positions = {
+  constructor(module: string, isLocating: boolean, replayed?: GrowingPositions) {
+    this.positions = replayed ?? {
       module,
       lines: new Int32Array(1024),
       columns: new Int32Array(1024),
       endColumns: new Int32Array(1024),
     };
     this.isLocating = isLocating;
-    this.placements = new Int32Array(isLocating ? 1024 : 0);
+    this.placements = new Int32Array(isLocating && replayed === undefined ? 1024 : 0);
+  }
+
+  replayFrom(token: number) {
+    this.cursor = token;
+    this.line = this.positions.lines[token - 1];
+    this.column = this.positions.endColumns[token - 1] + 1;
   }
 
   write(text: string, gap: number) {
+    if (this.cursor >= 0) {
+      const replayed = this.cursor++;
+      this.line = this.positions.lines[replayed];
+      this.column = this.positions.endColumns[replayed] + 1;
+      return replayed;
+    }
     const index = this.texts.length;
     const positions = this.positions;
     if (index === positions.lines.length) {
@@ -387,16 +443,11 @@ class Layout {
   }
 
   getCount() {
-    return this.texts.length;
+    return this.cursor >= 0 ? this.cursor : this.texts.length;
   }
 
-  getRange(start: number, end: number): SourceRange {
-    const positions = this.positions;
-    return {
-      module: positions.module,
-      start: { line: positions.lines[start], column: positions.columns[start] },
-      end: { line: positions.lines[end], column: positions.endColumns[end] },
-    };
+  getRange(start: number, end: number) {
+    return new TokenRange(this.positions.module, this.positions, start, end);
   }
 
   getLocation(token: number, start: number, end: number) {
@@ -406,15 +457,12 @@ class Layout {
     return location;
   }
 
-  // Gives a node the location at a token, whose range runs from start to the last token written,
-  // where the layout locates its trees, and keeps the placement of the node at the token.
   locate(node: { location: SourceLocation }, token: number, start: number) {
     if (!this.isLocating) return;
     this.placements[token] = getPlacement(node.location).id;
-    node.location = this.getLocation(token, start, this.texts.length - 1);
+    node.location = this.getLocation(token, start, this.getCount() - 1);
   }
 
-  // The placement of a node that the layout located, at the token where it located the node.
   getLocatedPlacement(location: SourceLocation) {
     const positions = this.positions;
     let low = 0;
@@ -430,7 +478,6 @@ class Layout {
     return PLACEMENTS[this.placements[low]];
   }
 
-  // The text of the tokens from start to end, from the start of a line.
   print(start: number, end: number, line: number) {
     const positions = this.positions;
     const parts: string[] = [];
@@ -454,8 +501,6 @@ class Layout {
   }
 }
 
-// A copy of a node that the layout located already, placed where the node was, so that each place
-// of a node that the tree holds twice has a node of its own.
 const copyLocated = (expression: Expression, layout: Layout): Expression => {
   const copy = (item: Expression) => copyLocated(item, layout);
   const copyBounds = (bounds: readonly Bound[]) =>
@@ -476,7 +521,7 @@ const copyLocated = (expression: Expression, layout: Layout): Expression => {
         );
       case "Case":
         return caseOf(
-          expression.arms.map((arm) => [copy(arm.condition), copy(arm.body)] as const),
+          expression.arms.map((arm) => [copy(arm.condition), copy(arm.body), arm.range] as const),
           expression.other === undefined ? undefined : copy(expression.other),
         );
       case "Let":
@@ -538,8 +583,6 @@ const copyLocated = (expression: Expression, layout: Layout): Expression => {
   return copied;
 };
 
-// Writes an expression's tokens, the first after gap, unless the expression starts a line, and
-// gives the expression laid out: itself, or its copy where the layout located it already.
 const writeExpression = (input: Expression, gap: number, layout: Layout): Expression => {
   const expression =
     layout.isLocating && !(input.location instanceof Placement)
@@ -559,7 +602,6 @@ const writeExpression = (input: Expression, gap: number, layout: Layout): Expres
   return expression;
 };
 
-// Writes expressions in order, with a comma before each but the first.
 const writeList = (items: Expression[], layout: Layout) => {
   for (let position = 0; position < items.length; position++) {
     if (position > 0) layout.write(",", NO_GAP);
@@ -567,8 +609,10 @@ const writeList = (items: Expression[], layout: Layout) => {
   }
 };
 
-const writeBounds = (bounds: Bound[], layout: Layout, gap: number) =>
-  bounds.forEach((item, position) => {
+const writeBounds = (bounds: Bound[], layout: Layout, gap: number) => {
+  for (let position = 0; position < bounds.length; position++) {
+    const item = bounds[position];
+
     if (position > 0) layout.write(",", NO_GAP);
     const pattern = item.pattern;
     if (pattern.kind === "Name") {
@@ -585,7 +629,8 @@ const writeBounds = (bounds: Bound[], layout: Layout, gap: number) =>
     }
     layout.write("\\in", SPACE);
     item.set = writeExpression(item.set, SPACE, layout);
-  });
+  }
+};
 
 const writeTokens = (expression: Expression, gap: number, layout: Layout): void => {
   const start = layout.getCount();
@@ -652,12 +697,14 @@ const writeTokens = (expression: Expression, gap: number, layout: Layout): void 
     case "Case": {
       const innerIndent = getPlacement(expression.location).innerIndent;
       const keyword = layout.write("CASE", gap);
-      expression.arms.forEach((arm, position) => {
+      for (const [position, arm] of expression.arms.entries()) {
         if (position > 0) layout.write("[]", innerIndent);
+        const armStart = layout.getCount();
         arm.condition = writeExpression(arm.condition, SPACE, layout);
         layout.write("->", SPACE);
         arm.body = writeExpression(arm.body, SPACE, layout);
-      });
+        if (layout.isLocating) arm.range = layout.getRange(armStart, layout.getCount() - 1);
+      }
       if (expression.other !== undefined) {
         layout.write("[]", innerIndent);
         const other = layout.write("OTHER", SPACE);
@@ -672,12 +719,12 @@ const writeTokens = (expression: Expression, gap: number, layout: Layout): void 
     }
     case "Let": {
       const keyword = layout.write("LET", gap);
-      expression.definitions.forEach((definition) => {
+      for (const definition of expression.definitions) {
         if (definition.kind !== "Operator") {
           throw new TlaUnsupportedError("tla-ts can't print a LET of a function's definition");
         }
         writeDefinition(definition, SPACE, layout);
-      });
+      }
       layout.write("IN", getPlacement(expression.location).innerIndent);
       expression.body = writeExpression(expression.body, SPACE, layout);
       layout.locate(expression, keyword, keyword);
@@ -694,13 +741,14 @@ const writeTokens = (expression: Expression, gap: number, layout: Layout): void 
     }
     case "Record": {
       const open = layout.write("[", gap);
-      expression.fields.forEach((field, position) => {
+      for (const [position, field] of expression.fields.entries()) {
         if (position > 0) layout.write(",", NO_GAP);
         const name = layout.write(field.name, position === 0 ? NO_GAP : SPACE);
+        layout.recordFields.push(field.name);
         layout.locate(field, name, name);
         layout.write("|->", SPACE);
         field.value = writeExpression(field.value, SPACE, layout);
-      });
+      }
       layout.write("]", NO_GAP);
       layout.locate(expression, open, open);
       return;
@@ -709,38 +757,36 @@ const writeTokens = (expression: Expression, gap: number, layout: Layout): void 
       const open = layout.write("[", gap);
       expression.function = writeExpression(expression.function, NO_GAP, layout);
       layout.write("EXCEPT", SPACE);
-      expression.updates.forEach((update, position) => {
+      for (const [position, update] of expression.updates.entries()) {
         if (position > 0) layout.write(",", NO_GAP);
-        // The tokens where the update's heirs start, as the parser's ExceptSpec holds them.
         const heirStarts = [layout.write("!", SPACE)];
-        update.path.forEach((step) => {
+        for (const step of update.path) {
           if (step.kind === "Field") {
             heirStarts.push(layout.write(".", NO_GAP));
             layout.write(step.name, NO_GAP);
-            return;
+            continue;
           }
           heirStarts.push(layout.write("[", NO_GAP));
           writeList(step.args, layout);
           layout.write("]", NO_GAP);
-        });
+        }
         const equals = layout.write("=", SPACE);
         heirStarts.push(equals, equals + 1);
         update.value = writeExpression(update.value, SPACE, layout);
         heirStarts.push(layout.getCount());
-        if (!layout.isLocating) return;
+        if (!layout.isLocating) continue;
         const getHeirRange = (index: number) =>
           layout.getRange(heirStarts[index], heirStarts[index + 1] - 1);
-        update.path.forEach((step, index) => {
-          // SANY's Generator locates the $Tuple of component i at heir 2i + 1 of its ExceptSpec,
-          // as the parser does.
+        for (const [index, step] of update.path.entries()) {
+          // SANY's Generator locates the $Tuple of component i at heir 2i + 1 of its ExceptSpec.
           if (step.kind === "Index") {
             step.tupleRange = getHeirRange(
               2 * index + 1 < heirStarts.length - 1 ? 2 * index + 1 : index + 1,
             );
           }
-        });
+        }
         update.range = layout.getRange(heirStarts[0], layout.getCount() - 1);
-      });
+      }
       layout.write("]", NO_GAP);
       layout.locate(expression, open, open);
       return;
@@ -755,9 +801,9 @@ const writeTokens = (expression: Expression, gap: number, layout: Layout): void 
     }
     case "FieldAccess": {
       expression.record = writeExpression(expression.record, gap, layout);
-      const dot = layout.write(".", NO_GAP);
+      const innerDot = layout.write(".", NO_GAP);
       layout.write(expression.field, NO_GAP);
-      layout.locate(expression, dot, start);
+      layout.locate(expression, innerDot, start);
       return;
     }
     case "FunctionConstruction": {
@@ -782,8 +828,6 @@ const writeTokens = (expression: Expression, gap: number, layout: Layout): void 
   }
 };
 
-// Writes a definition's tokens, the first after gap, unless the definition starts a line, and lays
-// it out as the parser reads it where the layout locates the trees.
 const writeDefinition = (definition: OperatorDefinition, gap: number, layout: Layout) => {
   const placement = getPlacement(definition.location);
   const name = layout.write(definition.name, placement.indent === SPACE ? gap : placement.indent);
@@ -797,15 +841,440 @@ const writeDefinition = (definition: OperatorDefinition, gap: number, layout: La
   const bodyStart = layout.getCount();
   definition.body = writeExpression(definition.body, SPACE, layout);
   if (!layout.isLocating) return;
-  definition.params.forEach((param, position) => {
+  for (const [position, param] of definition.params.entries()) {
     param.location = layout.getLocation(params[position], params[position], params[position]);
-  });
+  }
   definition.head = layout.getRange(name, head);
   definition.bodyRange = layout.getRange(bodyStart, layout.getCount() - 1);
   layout.locate(definition, name, name);
 };
 
-// A definition's text, as a module holds it on lines of its own.
+interface StoredLet {
+  kind: "Let";
+  node: CodeNode;
+  open: number;
+  keyword: number;
+  definitions: OperatorDefinition[];
+}
+
+interface StoredIf {
+  kind: "If";
+  node: CodeNode;
+  open: number;
+  keyword: number;
+  condition: Expression;
+  consequent: Expression;
+}
+
+const closeStored = (expression: Expression, open: number, layout: Layout) => {
+  if (open >= 0) {
+    const close = layout.write(")", NO_GAP);
+    parenthesizedRanges.set(expression, layout.getRange(open, close));
+  }
+  return expression;
+};
+
+const writeStoredExpression = (
+  store: CodeStore,
+  root: CodeNode,
+  rootGap: number,
+  layout: Layout,
+): Expression => {
+  let spines: (StoredLet | StoredIf)[] | undefined;
+  let node = root;
+  let gap = rootGap;
+  let expression: Expression | undefined;
+  while (expression === undefined) {
+    const placement = PLACEMENTS[store.placements[node]];
+    const first = placement.indent === SPACE ? gap : placement.indent;
+    if (placement.blankIndent >= 0) layout.writeBlankLine(placement.blankIndent);
+    const open = placement.isParenthesized ? layout.write("(", first) : -1;
+    const tokensGap = placement.isParenthesized ? NO_GAP : first;
+    const kind = store.kinds[node];
+    if (kind === CODE_KINDS.Let) {
+      const keyword = layout.write("LET", tokensGap);
+      const definitions: OperatorDefinition[] = [];
+      const count = store.counts[node];
+      for (let slot = store.firsts[node]; slot < store.firsts[node] + count - 1; slot++) {
+        definitions.push(writeStoredDefinition(store, store.operands[slot], SPACE, layout));
+      }
+      layout.write("IN", placement.innerIndent);
+      spines ??= [];
+      spines.push({ kind: "Let", node, open, keyword, definitions });
+      node = store.getOperand(node, count - 1);
+      gap = SPACE;
+    } else if (kind === CODE_KINDS.If) {
+      const keyword = layout.write("IF", tokensGap);
+      const condition = writeStoredExpression(store, store.getOperand(node, 0), SPACE, layout);
+      layout.write("THEN", SPACE);
+      const consequent = writeStoredExpression(store, store.getOperand(node, 1), SPACE, layout);
+      layout.write("ELSE", SPACE);
+      spines ??= [];
+      spines.push({ kind: "If", node, open, keyword, condition, consequent });
+      node = store.getOperand(node, 2);
+      gap = SPACE;
+    } else {
+      expression = closeStored(writeStoredTokens(store, node, tokensGap, layout), open, layout);
+    }
+  }
+  if (spines === undefined) return expression;
+  for (let index = spines.length - 1; index >= 0; index--) {
+    const spine = spines[index];
+    const made =
+      spine.kind === "Let"
+        ? letIn(spine.definitions, expression)
+        : ifThen(spine.condition, spine.consequent, expression);
+    locateStored(made, store.placements[spine.node], spine.keyword, spine.keyword, layout);
+    expression = closeStored(made, spine.open, layout);
+  }
+  return expression;
+};
+
+const writeStoredList = (store: CodeStore, start: number, end: number, layout: Layout) => {
+  const items: Expression[] = [];
+  for (let slot = start; slot < end; slot++) {
+    if (slot > start) layout.write(",", NO_GAP);
+    items.push(
+      writeStoredExpression(store, store.operands[slot], slot === start ? NO_GAP : SPACE, layout),
+    );
+  }
+  return items;
+};
+
+const writeStoredBounds = (
+  store: CodeStore,
+  start: number,
+  end: number,
+  layout: Layout,
+  gap: number,
+) => {
+  const bounds: Bound[] = [];
+  for (let slot = start; slot < end; slot++) {
+    if (slot > start) layout.write(",", NO_GAP);
+    const bound = store.operands[slot];
+    const name = layout.write(store.getName(bound), slot === start ? gap : SPACE);
+    layout.write("\\in", SPACE);
+    const item = boundIn(
+      store.getName(bound),
+      writeStoredExpression(store, store.getOperand(bound, 0), SPACE, layout),
+    );
+    if (item.pattern.kind === "Name") item.pattern.ranges = [layout.getRange(name, name)];
+    bounds.push(item);
+  }
+  return bounds;
+};
+
+const locateStored = (
+  node: { location: SourceLocation },
+  placement: number,
+  token: number,
+  start: number,
+  layout: Layout,
+) => {
+  layout.placements[token] = placement;
+  node.location = layout.getLocation(token, start, layout.getCount() - 1);
+};
+
+const writeStoredTokens = (
+  store: CodeStore,
+  node: CodeNode,
+  gap: number,
+  layout: Layout,
+): Expression => {
+  const start = layout.getCount();
+  const placement = store.placements[node];
+  const first = store.firsts[node];
+  const count = store.counts[node];
+  const located = <Located extends { location: SourceLocation }>(
+    expression: Located,
+    token: number,
+    from: number,
+  ) => {
+    locateStored(expression, placement, token, from, layout);
+    return expression;
+  };
+  switch (store.kinds[node]) {
+    case CODE_KINDS.Number: {
+      const text = store.getName(node);
+      const token = layout.write(text, gap);
+      const numberExpression: Expression = {
+        kind: "Number",
+        value: Number(text),
+        text,
+        location: INLINE,
+      };
+      return located(numberExpression, token, token);
+    }
+    case CODE_KINDS.String: {
+      const value = store.getName(node);
+      const token = layout.write(formatString(value), gap);
+      layout.stringTokens.push(token);
+      layout.stringValues.push(value);
+      return located(string(value), token, token);
+    }
+    case CODE_KINDS.Identifier: {
+      const name = store.getName(node);
+      return located(ref(name), layout.write(name, gap), start);
+    }
+    case CODE_KINDS.ExceptAt:
+      return located(exceptAt(), layout.write("@", gap), start);
+    case CODE_KINDS.Apply: {
+      const operator = store.getName(node);
+      if (count === 2 && INFIX_OPERATORS.has(operator)) {
+        const left = writeStoredExpression(store, store.getOperand(node, 0), gap, layout);
+        const token = layout.write(operator, SPACE);
+        const right = writeStoredExpression(store, store.getOperand(node, 1), SPACE, layout);
+        return located(apply(operator, [left, right]), token, start);
+      }
+      if (count === 1 && (operator === "-." || operator === "~")) {
+        const token = layout.write(operator === "-." ? "-" : "~", gap);
+        const operand = writeStoredExpression(store, store.getOperand(node, 0), NO_GAP, layout);
+        return located(apply(operator, [operand]), token, token);
+      }
+      if (count === 1 && PREFIX_WORDS.has(operator)) {
+        const token = layout.write(operator, gap);
+        const operand = writeStoredExpression(store, store.getOperand(node, 0), SPACE, layout);
+        return located(apply(operator, [operand]), token, token);
+      }
+      const name = layout.write(operator, gap);
+      const open = layout.write("(", NO_GAP);
+      const args = writeStoredList(store, first, first + count, layout);
+      const close = layout.write(")", NO_GAP);
+      const expression = apply(operator, args);
+      if (expression.kind === "Apply") expression.argumentsRange = layout.getRange(open, close);
+      return located(expression, name, name);
+    }
+    case CODE_KINDS.Case: {
+      const innerIndent = PLACEMENTS[placement].innerIndent;
+      const hasOther = store.names[node] === 1;
+      const keyword = layout.write("CASE", gap);
+      const arms: (readonly [Expression, Expression, SourceRange])[] = [];
+      for (let arm = 0; arm < (count - (hasOther ? 1 : 0)) / 2; arm++) {
+        if (arm > 0) layout.write("[]", innerIndent);
+        const armStart = layout.getCount();
+        const condition = writeStoredExpression(
+          store,
+          store.getOperand(node, 2 * arm),
+          SPACE,
+          layout,
+        );
+        layout.write("->", SPACE);
+        arms.push([
+          condition,
+          writeStoredExpression(store, store.getOperand(node, 2 * arm + 1), SPACE, layout),
+          layout.getRange(armStart, layout.getCount() - 1),
+        ]);
+      }
+      if (!hasOther) return located(caseOf(arms), keyword, keyword);
+      layout.write("[]", innerIndent);
+      const other = layout.write("OTHER", SPACE);
+      layout.write("->", SPACE);
+      const expression = caseOf(
+        arms,
+        writeStoredExpression(store, store.getOperand(node, count - 1), SPACE, layout),
+      );
+      if (expression.kind === "Case") {
+        expression.otherRange = layout.getRange(other, layout.getCount() - 1);
+      }
+      return located(expression, keyword, keyword);
+    }
+    case CODE_KINDS.Units: {
+      const text = store.getName(node);
+      const open = layout.write("<<", gap);
+      const elements: Expression[] = [];
+      for (let position = 0; position < text.length; position++) {
+        if (position > 0) layout.write(",", NO_GAP);
+        const unit = String(text.charCodeAt(position));
+        const token = layout.write(unit, position === 0 ? NO_GAP : SPACE);
+        const element: Expression = {
+          kind: "Number",
+          value: Number(unit),
+          text: unit,
+          location: INLINE,
+        };
+        locateStored(element, INLINE.id, token, token, layout);
+        elements.push(element);
+      }
+      layout.write(">>", NO_GAP);
+      return located(tuple(elements), open, open);
+    }
+    case CODE_KINDS.Tuple:
+    case CODE_KINDS.SetEnumeration: {
+      const isTuple = store.kinds[node] === CODE_KINDS.Tuple;
+      const open = layout.write(isTuple ? "<<" : "{", gap);
+      const elements = writeStoredList(store, first, first + count, layout);
+      layout.write(isTuple ? ">>" : "}", NO_GAP);
+      return located(isTuple ? tuple(elements) : setOf(elements), open, open);
+    }
+    case CODE_KINDS.Record: {
+      const open = layout.write("[", gap);
+      const names: number[] = [];
+      const fields: (readonly [string, Expression])[] = [];
+      for (let slot = first; slot < first + count; slot++) {
+        if (slot > first) layout.write(",", NO_GAP);
+        const field = store.operands[slot];
+        names.push(layout.write(store.getName(field), slot === first ? NO_GAP : SPACE));
+        layout.recordFields.push(store.getName(field));
+        layout.write("|->", SPACE);
+        fields.push([
+          store.getName(field),
+          writeStoredExpression(store, store.getOperand(field, 0), SPACE, layout),
+        ]);
+      }
+      layout.write("]", NO_GAP);
+      const expression = recordOf(fields);
+      if (expression.kind === "Record") {
+        for (const [position, field] of expression.fields.entries()) {
+          const token = names[position];
+          layout.placements[token] = INLINE.id;
+          field.location = layout.getLocation(token, token, token);
+        }
+      }
+      return located(expression, open, open);
+    }
+    case CODE_KINDS.Except: {
+      const open = layout.write("[", gap);
+      const value = writeStoredExpression(store, store.getOperand(node, 0), NO_GAP, layout);
+      layout.write("EXCEPT", SPACE);
+      const updates: (readonly [ExceptPathStep[], Expression])[] = [];
+      const ranges: { steps: number[]; heirStarts: number[] }[] = [];
+      for (let slot = first + 1; slot < first + count; slot++) {
+        if (slot > first + 1) layout.write(",", NO_GAP);
+        const update = store.operands[slot];
+        const steps = store.counts[update] - 1;
+        const heirStarts = [layout.write("!", SPACE)];
+        const path: ExceptPathStep[] = [];
+        for (let index = 0; index < steps; index++) {
+          const step = store.getOperand(update, index);
+          if (store.kinds[step] === CODE_KINDS.FieldStep) {
+            heirStarts.push(layout.write(".", NO_GAP));
+            layout.write(store.getName(step), NO_GAP);
+            path.push(pathTo(store.getName(step)));
+            continue;
+          }
+          heirStarts.push(layout.write("[", NO_GAP));
+          const stepFirst = store.firsts[step];
+          path.push(
+            pathTo(writeStoredList(store, stepFirst, stepFirst + store.counts[step], layout)),
+          );
+          layout.write("]", NO_GAP);
+        }
+        const equals = layout.write("=", SPACE);
+        heirStarts.push(equals, equals + 1);
+        const updateValue = writeStoredExpression(
+          store,
+          store.getOperand(update, steps),
+          SPACE,
+          layout,
+        );
+        heirStarts.push(layout.getCount());
+        updates.push([path, updateValue]);
+        ranges.push({ steps: [heirStarts[0], layout.getCount() - 1], heirStarts });
+      }
+      layout.write("]", NO_GAP);
+      const expression = except(value, updates);
+      if (expression.kind === "Except") {
+        for (const [position, update] of expression.updates.entries()) {
+          const heirStarts = ranges[position].heirStarts;
+          const getHeirRange = (index: number) =>
+            layout.getRange(heirStarts[index], heirStarts[index + 1] - 1);
+          for (const [index, step] of update.path.entries()) {
+            if (step.kind === "Index") {
+              step.tupleRange = getHeirRange(
+                2 * index + 1 < heirStarts.length - 1 ? 2 * index + 1 : index + 1,
+              );
+            }
+          }
+          update.range = layout.getRange(ranges[position].steps[0], ranges[position].steps[1]);
+        }
+      }
+      return located(expression, open, open);
+    }
+    case CODE_KINDS.FunctionApplication: {
+      const value = writeStoredExpression(store, store.getOperand(node, 0), gap, layout);
+      const open = layout.write("[", NO_GAP);
+      const args = writeStoredList(store, first + 1, first + count, layout);
+      layout.write("]", NO_GAP);
+      return located(subscript(value, args), open, start);
+    }
+    case CODE_KINDS.FieldAccess: {
+      const record = writeStoredExpression(store, store.getOperand(node, 0), gap, layout);
+      const token = layout.write(".", NO_GAP);
+      layout.write(store.getName(node), NO_GAP);
+      return located(dot(record, store.getName(node)), token, start);
+    }
+    case CODE_KINDS.FunctionConstruction: {
+      const open = layout.write("[", gap);
+      const bounds = writeStoredBounds(store, first, first + count - 1, layout, NO_GAP);
+      layout.write("|->", SPACE);
+      const body = writeStoredExpression(store, store.getOperand(node, count - 1), SPACE, layout);
+      layout.write("]", NO_GAP);
+      return located(functionOf(bounds, body), open, open);
+    }
+    case CODE_KINDS.Exists: {
+      const keyword = layout.write("\\E", gap);
+      const bounds = writeStoredBounds(store, first, first + count - 1, layout, SPACE);
+      layout.write(":", SPACE);
+      const body = writeStoredExpression(store, store.getOperand(node, count - 1), SPACE, layout);
+      return located(exists(bounds, body), keyword, keyword);
+    }
+    default:
+      throw new TlaUnsupportedError(`tla-ts can't print a node of kind ${store.kinds[node]}`);
+  }
+};
+
+const writeStoredHead = (store: CodeStore, node: CodeNode, gap: number, layout: Layout) => {
+  const placement = store.placements[node];
+  const params = store.counts[node] - 1;
+  const definitionName = store.getName(node);
+  const name = layout.write(
+    definitionName,
+    PLACEMENTS[placement].indent === SPACE ? gap : PLACEMENTS[placement].indent,
+  );
+  const paramNames: string[] = [];
+  const paramTokens: number[] = [];
+  for (let position = 0; position < params; position++) {
+    layout.write(position === 0 ? "(" : ",", NO_GAP);
+    paramNames.push(store.getName(store.getOperand(node, position)));
+    paramTokens.push(layout.write(paramNames[position], position === 0 ? NO_GAP : SPACE));
+  }
+  if (params > 0) layout.write(")", NO_GAP);
+  const head = layout.getCount() - 1;
+  layout.write("==", SPACE);
+  return {
+    placement,
+    definitionName,
+    name,
+    paramNames,
+    paramTokens,
+    head,
+    bodyStart: layout.getCount(),
+    bodyNode: store.getOperand(node, params),
+  };
+};
+
+const writeStoredDefinition = (
+  store: CodeStore,
+  node: CodeNode,
+  gap: number,
+  layout: Layout,
+): OperatorDefinition => {
+  const written = writeStoredHead(store, node, gap, layout);
+  const body = writeStoredExpression(store, written.bodyNode, SPACE, layout);
+  const definition = defineOperator(written.definitionName, written.paramNames, body);
+  for (const [position, param] of definition.params.entries()) {
+    param.location = layout.getLocation(
+      written.paramTokens[position],
+      written.paramTokens[position],
+      written.paramTokens[position],
+    );
+  }
+  definition.head = layout.getRange(written.name, written.head);
+  definition.bodyRange = layout.getRange(written.bodyStart, layout.getCount() - 1);
+  locateStored(definition, written.placement, written.name, written.name, layout);
+  return definition;
+};
+
 export const printCodeDefinition = (definition: OperatorDefinition) => {
   const layout = new Layout("", false);
   writeDefinition(definition, NO_GAP, layout);
@@ -814,200 +1283,275 @@ export const printCodeDefinition = (definition: OperatorDefinition) => {
 
 const getGapLength = (gap: number) => (gap === SPACE ? 1 : gap >= 0 ? gap + 1 : 0);
 
-// The characters of the tokens that writeExpression writes of an expression.
-const getExpressionLength = (expression: Expression, gap: number): number => {
-  const placement = getPlacement(expression.location);
-  const first = placement.indent === SPACE ? gap : placement.indent;
-  const blank = placement.blankIndent >= 0 ? placement.blankIndent + 1 : 0;
-  return placement.isParenthesized
-    ? blank + getGapLength(first) + getTokensLength(expression, NO_GAP) + 2
-    : blank + getTokensLength(expression, first);
-};
-
-const getListLength = (items: readonly Expression[]) => {
-  let length = 0;
-  for (let position = 0; position < items.length; position++) {
-    length +=
-      position === 0
-        ? getExpressionLength(items[0], NO_GAP)
-        : 1 + getExpressionLength(items[position], SPACE);
+const getStoredHeadLength = (store: CodeStore, node: CodeNode, gap: number) => {
+  const placement = PLACEMENTS[store.placements[node]];
+  const params = store.counts[node] - 1;
+  let paramsLength = params === 0 ? 0 : 2;
+  for (let position = 0; position < params; position++) {
+    paramsLength += store.getName(store.getOperand(node, position)).length + (position > 0 ? 2 : 0);
   }
-  return length;
-};
-
-const getBoundsLength = (bounds: readonly Bound[], gap: number) => {
-  let length = 0;
-  bounds.forEach((item, position) => {
-    const nameGap = getGapLength(position === 0 ? gap : SPACE);
-    const pattern = item.pattern;
-    length +=
-      (position > 0 ? 1 : 0) +
-      nameGap +
-      (pattern.kind === "Name"
-        ? pattern.name.length
-        : 4 +
-          pattern.names.reduce(
-            (total, patternName, index) => total + patternName.length + (index > 0 ? 2 : 0),
-            0,
-          )) +
-      4 +
-      getExpressionLength(item.set, SPACE);
-  });
-  return length;
-};
-
-// The characters of the tokens that writeTokens writes of an expression.
-const getTokensLength = (expression: Expression, gap: number): number => {
-  switch (expression.kind) {
-    case "Number":
-      return getGapLength(gap) + (expression.text ?? String(expression.value)).length;
-    case "String":
-      return getGapLength(gap) + formatString(expression.value).length;
-    case "Identifier":
-      return getGapLength(gap) + expression.name.length;
-    case "ExceptAt":
-      return getGapLength(gap) + 1;
-    case "Apply": {
-      const args = expression.args;
-      if (args.length === 2 && INFIX_OPERATORS.has(expression.operator)) {
-        return (
-          getExpressionLength(args[0], gap) +
-          1 +
-          expression.operator.length +
-          getExpressionLength(args[1], SPACE)
-        );
-      }
-      if (args.length === 1 && (expression.operator === "-." || expression.operator === "~")) {
-        return getGapLength(gap) + 1 + getExpressionLength(args[0], NO_GAP);
-      }
-      if (args.length === 1 && PREFIX_WORDS.has(expression.operator)) {
-        return getGapLength(gap) + expression.operator.length + getExpressionLength(args[0], SPACE);
-      }
-      return getGapLength(gap) + expression.operator.length + 2 + getListLength(args);
-    }
-    case "If":
-      return (
-        getGapLength(gap) +
-        2 +
-        getExpressionLength(expression.condition, SPACE) +
-        5 +
-        getExpressionLength(expression.consequent, SPACE) +
-        5 +
-        getExpressionLength(expression.alternative, SPACE)
-      );
-    case "Case": {
-      const innerGap = getGapLength(getPlacement(expression.location).innerIndent);
-      let length = getGapLength(gap) + 4;
-      expression.arms.forEach((arm, position) => {
-        length +=
-          (position > 0 ? innerGap + 2 : 0) +
-          getExpressionLength(arm.condition, SPACE) +
-          3 +
-          getExpressionLength(arm.body, SPACE);
-      });
-      return expression.other === undefined
-        ? length
-        : length + innerGap + 2 + 6 + 3 + getExpressionLength(expression.other, SPACE);
-    }
-    case "Let": {
-      let length = getGapLength(gap) + 3;
-      expression.definitions.forEach((definition) => {
-        if (definition.kind !== "Operator") {
-          throw new TlaUnsupportedError("tla-ts can't print a LET of a function's definition");
-        }
-        length += getDefinitionLength(definition, SPACE);
-      });
-      return (
-        length +
-        getGapLength(getPlacement(expression.location).innerIndent) +
-        2 +
-        getExpressionLength(expression.body, SPACE)
-      );
-    }
-    case "Tuple":
-      return getGapLength(gap) + 4 + getListLength(expression.elements);
-    case "SetEnumeration":
-      return getGapLength(gap) + 2 + getListLength(expression.elements);
-    case "Record": {
-      let length = getGapLength(gap) + 2;
-      expression.fields.forEach((field, position) => {
-        length +=
-          (position > 0 ? 2 : 0) + field.name.length + 4 + getExpressionLength(field.value, SPACE);
-      });
-      return length;
-    }
-    case "Except": {
-      let length = getGapLength(gap) + 1 + getExpressionLength(expression.function, NO_GAP) + 7 + 1;
-      expression.updates.forEach((update, position) => {
-        length += position > 0 ? 3 : 2;
-        update.path.forEach((step) => {
-          length += step.kind === "Field" ? 1 + step.name.length : 2 + getListLength(step.args);
-        });
-        length += 2 + getExpressionLength(update.value, SPACE);
-      });
-      return length;
-    }
-    case "FunctionApplication":
-      return getExpressionLength(expression.function, gap) + 2 + getListLength(expression.args);
-    case "FieldAccess":
-      return getExpressionLength(expression.record, gap) + 1 + expression.field.length;
-    case "FunctionConstruction":
-      return (
-        getGapLength(gap) +
-        1 +
-        getBoundsLength(expression.bounds, NO_GAP) +
-        4 +
-        getExpressionLength(expression.body, SPACE) +
-        1
-      );
-    case "Exists":
-      return (
-        getGapLength(gap) +
-        2 +
-        getBoundsLength(expression.bounds, SPACE) +
-        2 +
-        getExpressionLength(expression.body, SPACE)
-      );
-    default:
-      throw new TlaUnsupportedError(`tla-ts can't print a ${expression.kind} expression of code`);
-  }
-};
-
-const getDefinitionLength = (definition: OperatorDefinition, gap: number) => {
-  const placement = getPlacement(definition.location);
-  const params = definition.params;
   return (
     getGapLength(placement.indent === SPACE ? gap : placement.indent) +
-    definition.name.length +
-    (params.length === 0
-      ? 0
-      : params.reduce(
-          (total, param, position) => total + param.name.length + (position > 0 ? 2 : 0),
-          2,
-        )) +
-    3 +
-    getExpressionLength(definition.body, SPACE)
+    store.getName(node).length +
+    paramsLength +
+    3
   );
 };
 
-// The characters of a definition's text, as printCodeDefinition prints it.
-export const getCodeLength = (definition: OperatorDefinition) =>
-  getDefinitionLength(definition, NO_GAP);
+export interface LengthFloor {
+  renamed: Uint8Array;
+  shortestName: number;
+  getReplacedLength: (node: CodeNode) => number | undefined;
+}
 
-export const printCodeExpression = (expression: Expression) => {
+const getNameLength = (
+  store: CodeStore,
+  node: CodeNode,
+  name: string,
+  floor: LengthFloor | undefined,
+) =>
+  floor !== undefined && floor.renamed[store.names[node]] === 1
+    ? Math.min(name.length, floor.shortestName)
+    : name.length;
+
+const getStoredLength = (
+  store: CodeStore,
+  root: CodeNode,
+  rootGap: number,
+  floor: LengthFloor | undefined,
+) => {
+  const nodes = [root];
+  const gaps = [rootGap];
+  let size = 1;
+  let length = 0;
+  const push = (node: CodeNode, gap: number) => {
+    nodes[size] = node;
+    gaps[size] = gap;
+    size++;
+  };
+  const pushList = (start: number, end: number) => {
+    for (let slot = start; slot < end; slot++) {
+      if (slot > start) length += 1;
+      push(store.operands[slot], slot === start ? NO_GAP : SPACE);
+    }
+  };
+  const pushBounds = (start: number, end: number, gap: number) => {
+    for (let slot = start; slot < end; slot++) {
+      const bound = store.operands[slot];
+      length +=
+        (slot > start ? 1 : 0) +
+        getGapLength(slot === start ? gap : SPACE) +
+        store.getName(bound).length +
+        4;
+      push(store.getOperand(bound, 0), SPACE);
+    }
+  };
+  while (size > 0) {
+    size--;
+    const node = nodes[size];
+    const replaced = floor?.getReplacedLength(node);
+    if (replaced !== undefined) {
+      length += replaced;
+      continue;
+    }
+    const placement = PLACEMENTS[store.placements[node]];
+    const indent = placement.indent === SPACE ? gaps[size] : placement.indent;
+    const gap = placement.isParenthesized ? NO_GAP : indent;
+    length += placement.blankIndent >= 0 ? placement.blankIndent + 1 : 0;
+    if (placement.isParenthesized) length += getGapLength(indent) + 2;
+    const first = store.firsts[node];
+    const count = store.counts[node];
+    const name = store.getName(node);
+    switch (store.kinds[node]) {
+      case CODE_KINDS.Number:
+      case CODE_KINDS.Identifier:
+        length += getGapLength(gap) + getNameLength(store, node, name, floor);
+        break;
+      case CODE_KINDS.String:
+        length += getGapLength(gap) + formatString(name).length;
+        break;
+      case CODE_KINDS.ExceptAt:
+        length += getGapLength(gap) + 1;
+        break;
+      case CODE_KINDS.Apply:
+        if (count === 2 && INFIX_OPERATORS.has(name)) {
+          length += 1 + name.length;
+          push(store.getOperand(node, 0), gap);
+          push(store.getOperand(node, 1), SPACE);
+        } else if (count === 1 && (name === "-." || name === "~")) {
+          length += getGapLength(gap) + 1;
+          push(store.getOperand(node, 0), NO_GAP);
+        } else if (count === 1 && PREFIX_WORDS.has(name)) {
+          length += getGapLength(gap) + name.length;
+          push(store.getOperand(node, 0), SPACE);
+        } else {
+          length += getGapLength(gap) + getNameLength(store, node, name, floor) + 2;
+          pushList(first, first + count);
+        }
+        break;
+      case CODE_KINDS.If:
+        length += getGapLength(gap) + 2 + 5 + 5;
+        push(store.getOperand(node, 0), SPACE);
+        push(store.getOperand(node, 1), SPACE);
+        push(store.getOperand(node, 2), SPACE);
+        break;
+      case CODE_KINDS.Case: {
+        const innerGap = getGapLength(placement.innerIndent);
+        const hasOther = store.names[node] === 1;
+        length += getGapLength(gap) + 4;
+        for (let arm = 0; arm < (count - (hasOther ? 1 : 0)) / 2; arm++) {
+          length += (arm > 0 ? innerGap + 2 : 0) + 3;
+          push(store.getOperand(node, 2 * arm), SPACE);
+          push(store.getOperand(node, 2 * arm + 1), SPACE);
+        }
+        if (hasOther) {
+          length += innerGap + 2 + 6 + 3;
+          push(store.getOperand(node, count - 1), SPACE);
+        }
+        break;
+      }
+      case CODE_KINDS.Let:
+        length += getGapLength(gap) + 3 + getGapLength(placement.innerIndent) + 2;
+        for (let slot = first; slot < first + count - 1; slot++) {
+          const definition = store.operands[slot];
+          length += getStoredHeadLength(store, definition, SPACE);
+          push(store.getOperand(definition, store.counts[definition] - 1), SPACE);
+        }
+        push(store.getOperand(node, count - 1), SPACE);
+        break;
+      case CODE_KINDS.Tuple:
+        length += getGapLength(gap) + 4;
+        pushList(first, first + count);
+        break;
+      case CODE_KINDS.Units:
+        length += getGapLength(gap) + 4 + 2 * (name.length - 1);
+        for (let position = 0; position < name.length; position++) {
+          const unit = name.charCodeAt(position);
+          length += unit < 10 ? 1 : unit < 100 ? 2 : unit < 1000 ? 3 : unit < 10000 ? 4 : 5;
+        }
+        break;
+      case CODE_KINDS.SetEnumeration:
+        length += getGapLength(gap) + 2;
+        pushList(first, first + count);
+        break;
+      case CODE_KINDS.Record:
+        length += getGapLength(gap) + 2;
+        for (let slot = first; slot < first + count; slot++) {
+          const field = store.operands[slot];
+          length += (slot > first ? 2 : 0) + store.getName(field).length + 4;
+          push(store.getOperand(field, 0), SPACE);
+        }
+        break;
+      case CODE_KINDS.Except:
+        length += getGapLength(gap) + 1 + 7 + 1;
+        push(store.getOperand(node, 0), NO_GAP);
+        for (let slot = first + 1; slot < first + count; slot++) {
+          const update = store.operands[slot];
+          const steps = store.counts[update] - 1;
+          length += (slot > first + 1 ? 3 : 2) + 2;
+          for (let index = 0; index < steps; index++) {
+            const step = store.getOperand(update, index);
+            if (store.kinds[step] === CODE_KINDS.FieldStep) {
+              length += 1 + store.getName(step).length;
+            } else {
+              length += 2;
+              pushList(store.firsts[step], store.firsts[step] + store.counts[step]);
+            }
+          }
+          push(store.getOperand(update, steps), SPACE);
+        }
+        break;
+      case CODE_KINDS.FunctionApplication:
+        length += 2;
+        push(store.getOperand(node, 0), gap);
+        pushList(first + 1, first + count);
+        break;
+      case CODE_KINDS.FieldAccess:
+        length += 1 + name.length;
+        push(store.getOperand(node, 0), gap);
+        break;
+      case CODE_KINDS.FunctionConstruction:
+        length += getGapLength(gap) + 1 + 4 + 1;
+        pushBounds(first, first + count - 1, NO_GAP);
+        push(store.getOperand(node, count - 1), SPACE);
+        break;
+      case CODE_KINDS.Exists:
+        length += getGapLength(gap) + 2 + 2;
+        pushBounds(first, first + count - 1, SPACE);
+        push(store.getOperand(node, count - 1), SPACE);
+        break;
+      default:
+        throw new TlaUnsupportedError(`tla-ts can't print a node of kind ${store.kinds[node]}`);
+    }
+  }
+  return length;
+};
+
+export const getLeastCodeLength = (node: CodeNode, floor: LengthFloor | undefined) => {
+  const store = getCodeStore();
+  return (
+    getStoredHeadLength(store, node, NO_GAP) +
+    getStoredLength(store, store.getOperand(node, store.counts[node] - 1), SPACE, floor)
+  );
+};
+
+export const getStoredCodeLength = (node: CodeNode) => getLeastCodeLength(node, undefined);
+
+const NODE_LENGTH_CEILING = 48;
+
+export const getStoredLengthUpperBound = (
+  store: CodeStore,
+  definitions: readonly CodeDefinition[],
+) => {
+  const seen = new Uint8Array(store.size);
+  let total = -1;
+  for (let index = 0; index < definitions.length; index++) {
+    const definition = definitions[index];
+    total += 1;
+    if (definition.code === undefined) {
+      total += (definition.text ?? "").length;
+    } else {
+      if (seen[definition.code] === 1) return Infinity;
+      seen[definition.code] = 1;
+    }
+  }
+  const operands = store.operands;
+  for (let slot = 0; slot < store.operandSize; slot++) {
+    const child = operands[slot];
+    if (seen[child] === 1) return Infinity;
+    seen[child] = 1;
+  }
+  const kinds = store.kinds;
+  const names = store.names;
+  const texts = store.texts;
+  for (let node = 0; node < store.size; node++) {
+    const kind = kinds[node];
+    total += NODE_LENGTH_CEILING;
+    if (kind === CODE_KINDS.Units) {
+      total += 7 * texts[names[node]].length;
+    } else if (kind === CODE_KINDS.String) {
+      total += 2 * texts[names[node]].length;
+    } else if (kind !== CODE_KINDS.Case) {
+      const nameId = names[node];
+      if (nameId >= 0 && nameId < texts.length) total += texts[nameId].length;
+    }
+  }
+  return total;
+};
+
+const printCodeExpression = (expression: Expression) => {
   const layout = new Layout("", false);
   writeExpression(expression, NO_GAP, layout);
   return layout.print(0, layout.getCount(), 1);
 };
 
+export const printCode = (node: CodeNode) =>
+  printCodeExpression(materializeCode(getCodeStore(), node));
+
 const CAPITALIZED = /\b[A-Z]\w*\b/g;
 
 const NAME = /^[A-Za-z_]\w*$/;
 
-// Walks an expression's nodes in the order of their tokens, each replaced in place, before its
-// tokens, by what replace gives for it, and visits each capitalized word of the tokens, as
-// \b[A-Z]\w*\b finds them in its text, and whether it's in a string: the names of definitions,
-// which no other word is.
 export const walkCode = (
   root: Expression,
   replace: (expression: Expression) => Expression,
@@ -1016,7 +1560,6 @@ export const walkCode = (
   const visitWords = (text: string) => {
     if (visit === undefined) return;
     const first = text.charCodeAt(0);
-    // A capital starts a name, a quote a string, and a backslash an operator such as \E.
     if (first >= 65 && first <= 90 && NAME.test(text)) visit(text, false);
     else if (first === 34 || first === 92 || (first >= 65 && first <= 90)) {
       for (const match of text.matchAll(CAPITALIZED)) visit(match[0], first === 34);
@@ -1027,13 +1570,14 @@ export const walkCode = (
       items[position] = walk(items[position]);
     }
   };
-  const walkBounds = (bounds: Bound[]) =>
-    bounds.forEach((item) => {
+  const walkBounds = (bounds: Bound[]) => {
+    for (const item of bounds) {
       const pattern = item.pattern;
       if (pattern.kind === "Name") visitWords(pattern.name);
-      else pattern.names.forEach(visitWords);
+      else for (const name of pattern.names) visitWords(name);
       item.set = walk(item.set);
-    });
+    }
+  };
   const walk = (input: Expression): Expression => {
     const expression = replace(input);
     switch (expression.kind) {
@@ -1070,10 +1614,10 @@ export const walkCode = (
         break;
       case "Case":
         visitWords("CASE");
-        expression.arms.forEach((arm) => {
+        for (const arm of expression.arms) {
           arm.condition = walk(arm.condition);
           arm.body = walk(arm.body);
-        });
+        }
         if (expression.other !== undefined) {
           visitWords("OTHER");
           expression.other = walk(expression.other);
@@ -1081,13 +1625,13 @@ export const walkCode = (
         break;
       case "Let":
         visitWords("LET");
-        expression.definitions.forEach((definition) => {
+        for (const definition of expression.definitions) {
           visitWords(definition.name);
           if (definition.kind === "Operator") {
-            definition.params.forEach((param) => visitWords(param.name));
+            for (const param of definition.params) visitWords(param.name);
           }
           definition.body = walk(definition.body);
-        });
+        }
         visitWords("IN");
         expression.body = walk(expression.body);
         break;
@@ -1096,21 +1640,21 @@ export const walkCode = (
         walkList(expression.elements);
         break;
       case "Record":
-        expression.fields.forEach((field) => {
+        for (const field of expression.fields) {
           visitWords(field.name);
           field.value = walk(field.value);
-        });
+        }
         break;
       case "Except":
         expression.function = walk(expression.function);
         visitWords("EXCEPT");
-        expression.updates.forEach((update) => {
-          update.path.forEach((step) => {
+        for (const update of expression.updates) {
+          for (const step of update.path) {
             if (step.kind === "Field") visitWords(step.name);
             else walkList(step.args);
-          });
+          }
           update.value = walk(update.value);
-        });
+        }
         break;
       case "FunctionApplication":
         expression.function = walk(expression.function);
@@ -1158,19 +1702,8 @@ const KINDS = new Map<Expression["kind"], number>(
   ).map((kind, index) => [kind, index]),
 );
 
-// The shapes of definitions as runs of numbers, one after another: each node's kind, placement,
-// words and counts, in the order that walkCode replaces the nodes in, which two definitions share
-// where their texts after their names are the same.
-export class CodeShapes {
-  items = new Int32Array(1 << 16);
-  length = 0;
+export class CodeShapes extends Shapes {
   readonly words = new Map<string, number>();
-
-  add(item: number) {
-    if (this.length === this.items.length) this.items = grow(this.items);
-    this.items[this.length] = item;
-    this.length += 1;
-  }
 
   addWord(word: string) {
     const known = this.words.get(word);
@@ -1181,23 +1714,22 @@ export class CodeShapes {
 
   addBounds(bounds: readonly Bound[]) {
     this.add(bounds.length);
-    bounds.forEach((item) => {
+    for (const item of bounds) {
       const pattern = item.pattern;
       if (pattern.kind === "Name") {
         this.add(-1);
         this.addWord(pattern.name);
       } else {
         this.add(pattern.names.length);
-        pattern.names.forEach((patternName) => this.addWord(patternName));
+        for (const patternName of pattern.names) this.addWord(patternName);
       }
-    });
+    }
   }
 
-  // A definition's placement and parameters, before the nodes of its body.
   addHead(definition: OperatorDefinition) {
     this.add(getPlacement(definition.location).id);
     this.add(definition.params.length);
-    definition.params.forEach((param) => this.addWord(param.name));
+    for (const param of definition.params) this.addWord(param.name);
   }
 
   addNode(expression: Expression) {
@@ -1227,10 +1759,10 @@ export class CodeShapes {
         return;
       case "Let":
         this.add(expression.definitions.length);
-        expression.definitions.forEach((definition) => {
+        for (const definition of expression.definitions) {
           this.addWord(definition.name);
           if (definition.kind === "Operator") this.addHead(definition);
-        });
+        }
         return;
       case "Tuple":
       case "SetEnumeration":
@@ -1238,19 +1770,19 @@ export class CodeShapes {
         return;
       case "Record":
         this.add(expression.fields.length);
-        expression.fields.forEach((field) => this.addWord(field.name));
+        for (const field of expression.fields) this.addWord(field.name);
         return;
       case "Except":
         this.add(expression.updates.length);
-        expression.updates.forEach((update) => {
+        for (const update of expression.updates) {
           this.add(update.path.length);
-          update.path.forEach((step) => {
+          for (const step of update.path) {
             if (step.kind === "Field") {
               this.add(-1);
               this.addWord(step.name);
             } else this.add(step.args.length);
-          });
-        });
+          }
+        }
         return;
       case "FunctionApplication":
         this.add(expression.args.length);
@@ -1266,36 +1798,17 @@ export class CodeShapes {
         return;
     }
   }
-
-  getHash(start: number) {
-    let hash = 0x811c9dc5;
-    for (let index = start; index < this.length; index++) {
-      hash = Math.imul(hash ^ this.items[index], 0x01000193);
-    }
-    return hash;
-  }
-
-  // Whether the shape that runs from start to end is the one that runs from otherStart.
-  isSame(start: number, end: number, otherStart: number, otherEnd: number) {
-    if (end - start !== otherEnd - otherStart) return false;
-    for (let index = 0; index < end - start; index++) {
-      if (this.items[start + index] !== this.items[otherStart + index]) return false;
-    }
-    return true;
-  }
 }
 
 const keepExpression = (expression: Expression) => expression;
 
-// Each capitalized word of an expression's text, as walkCode visits them.
-export const forEachCodeName = (
+const forEachCodeName = (
   expression: Expression,
   visit: (name: string, isInString: boolean) => void,
 ) => {
   walkCode(expression, keepExpression, visit);
 };
 
-// Each capitalized word of a text, as forEachCodeName gives an expression's.
 export const forEachTextName = (
   text: string,
   visit: (name: string, isInString: boolean) => void,
@@ -1306,7 +1819,6 @@ export const forEachTextName = (
   }
 };
 
-// Each capitalized word of a definition's body, as forEachCodeName gives them.
 export const forEachBodyName = (
   definition: CodeDefinition,
   visit: (name: string, isInString: boolean) => void,
@@ -1318,42 +1830,43 @@ export const forEachBodyName = (
   }
 };
 
-const getUnitLine = (unit: ModuleUnit) => {
-  switch (unit.kind) {
-    case "Definition":
-      return unit.definition.location.line;
-    case "Instance":
-      return unit.instance.location.line;
-    case "Assumption":
-      return unit.assumption.location.line;
-    case "Theorem":
-      return unit.theorem.location.line;
-    case "Use":
-      return unit.use.location.line;
-    case "Module":
-      return unit.module.location.line;
-    default:
-      return unit.location.line;
-  }
-};
-
-// Two lists in order of their lines, merged in order of their lines.
 const mergeByLine = <Item>(
   left: readonly Item[],
   right: readonly Item[],
   getLine: (item: Item) => number,
 ) => {
   const merged: Item[] = [];
+  merged.length = left.length + right.length;
+  let written = 0;
   let position = 0;
   for (const item of left) {
     while (position < right.length && getLine(right[position]) < getLine(item)) {
-      merged.push(right[position]);
-      position++;
+      merged[written++] = right[position++];
     }
-    merged.push(item);
+    merged[written++] = item;
   }
-  return [...merged, ...right.slice(position)];
+  while (position < right.length) merged[written++] = right[position++];
+  return merged;
 };
+
+const mergeDefinitions = (
+  module: Module,
+  definitions: OperatorDefinition[],
+  recordFields: string[],
+): Module => ({
+  ...module,
+  definitions: mergeByLine(
+    module.definitions,
+    definitions,
+    (definition) => definition.location.line,
+  ),
+  units: mergeByLine(
+    module.units,
+    definitions.map((definition): ModuleUnit => ({ kind: "Definition", definition })),
+    (unit) => getModuleUnitLocation(unit).line,
+  ),
+  recordFields,
+});
 
 interface LaidOutTree {
   definition: OperatorDefinition;
@@ -1362,8 +1875,7 @@ interface LaidOutTree {
   line: number;
 }
 
-// The texts of the tokens in order: the trees' and the text's, merged by line. A function of its
-// own, so that the closure context V8 gives getText doesn't hold the text's tokens.
+// V8 would keep the text's tokens alive in getText's closure context if this were inlined.
 const getModuleTexts = (tokens: Token[], trees: readonly LaidOutTree[], layout: Layout) => {
   const parsed = new Set<string>();
   const strings = new Set<string>();
@@ -1392,13 +1904,123 @@ const getModuleTexts = (tokens: Token[], trees: readonly LaidOutTree[], layout: 
   return { parsed: [...parsed], strings: [...strings] };
 };
 
-// A module of definitions as trees and parts as text, one after another, each from a line of its
-// own, as the parser reads the text they print as: the trees laid out as the parser places their
-// nodes, and the text parsed where it is, with the lines of the trees blank; the texts that its
-// tokens add to TLC's order of strings; and its text, which prints on demand.
-export const layOutModule = (name: string, parts: readonly (string | OperatorDefinition)[]) => {
+export const layOutModule = (name: string, parts: readonly (string | OperatorDefinition)[]) =>
+  layOutParts(name, parts, (definition, layout) => {
+    writeDefinition(definition, NO_GAP, layout);
+    return definition;
+  });
+
+export const layOutStoredModule = (name: string, parts: readonly (string | CodeNode)[]) => {
+  const store = getCodeStore();
+  return layOutParts(name, parts, (definition, layout) =>
+    writeStoredDefinition(store, definition, NO_GAP, layout),
+  );
+};
+
+export interface ShippedLayout {
+  lines: Int32Array;
+  columns: Int32Array;
+  endColumns: Int32Array;
+  trees: Int32Array;
+  recordFields: string[];
+}
+
+const writeLazyDefinition = (
+  store: CodeStore,
+  node: CodeNode,
+  layout: Layout,
+  lazyBodies: LazyBodies,
+  tree: number,
+  end: number,
+) => {
+  const written = writeStoredHead(store, node, NO_GAP, layout);
+  return {
+    bodyStart: written.bodyStart,
+    bodyNode: written.bodyNode,
+    definition: createLazyShell(
+      {
+        kind: "Operator",
+        name: written.definitionName,
+        params: written.paramNames.map((param, position) => ({
+          name: param,
+          arity: 0,
+          location: layout.getLocation(
+            written.paramTokens[position],
+            written.paramTokens[position],
+            written.paramTokens[position],
+          ),
+        })),
+        head: layout.getRange(written.name, written.head),
+        bodyRange: layout.getRange(written.bodyStart, end - 1),
+        isLocal: false,
+        isRecursive: false,
+        location: layout.getLocation(written.name, written.name, end - 1),
+      },
+      lazyBodies,
+      tree,
+    ),
+  };
+};
+
+export const layOutLazyModule = (
+  name: string,
+  parts: readonly (string | CodeNode)[],
+  shipped: ShippedLayout,
+  onBuilt: LazyBodies["onBuilt"],
+) => {
+  const store = getCodeStore();
+  const positions: GrowingPositions = {
+    module: name,
+    lines: shipped.lines,
+    columns: shipped.columns,
+    endColumns: shipped.endColumns,
+  };
+  const treeCount = shipped.trees.length / 3;
+  const bodyStarts = new Int32Array(treeCount);
+  const bodyNodes = new Int32Array(treeCount);
+  const lazyBodies: LazyBodies = {
+    build: (tree) => {
+      const replay = new Layout(name, true, positions);
+      replay.replayFrom(bodyStarts[tree]);
+      return writeStoredExpression(store, bodyNodes[tree], SPACE, replay);
+    },
+    onBuilt,
+  };
+  const layout = new Layout(name, true, positions);
+  const lines: string[] = [];
+  const definitions: OperatorDefinition[] = [];
+  for (const part of parts) {
+    if (typeof part === "string") {
+      for (const partLine of part.split("\n")) lines.push(partLine);
+      continue;
+    }
+    const tree = definitions.length;
+    layout.cursor = shipped.trees[3 * tree];
+    layout.line = shipped.trees[3 * tree + 2];
+    layout.column = 1;
+    const end = shipped.trees[3 * tree + 1];
+    const written = writeLazyDefinition(store, part, layout, lazyBodies, tree, end);
+    bodyStarts[tree] = written.bodyStart;
+    bodyNodes[tree] = written.bodyNode;
+    definitions.push(written.definition);
+    for (let blank = lines.length + 1; blank <= shipped.lines[end - 1]; blank++) lines.push("");
+  }
+  const text = lines.join("\n");
+  const module = parse(text, "tlc", tokenize(text));
+  const recursive = new Set(getRecursiveNames(module));
+  for (const definition of definitions) definition.isRecursive = recursive.has(definition.name);
+  return {
+    module: mergeDefinitions(module, definitions, shipped.recordFields),
+    trees: definitions,
+  };
+};
+
+const layOutParts = <Tree>(
+  name: string,
+  parts: readonly (string | Tree)[],
+  writeTree: (tree: Tree, layout: Layout) => OperatorDefinition,
+) => {
   const layout = new Layout(name, true);
-  // The text's lines, with each tree's blank, and where each tree's tokens start and end.
   const lines: string[] = [];
   const trees: LaidOutTree[] = [];
   for (const part of parts) {
@@ -1409,38 +2031,36 @@ export const layOutModule = (name: string, parts: readonly (string | OperatorDef
     layout.line = lines.length + 1;
     layout.column = 1;
     const start = layout.getCount();
-    writeDefinition(part, NO_GAP, layout);
-    trees.push({ definition: part, start, end: layout.getCount(), line: lines.length + 1 });
+    const definition = writeTree(part, layout);
+    trees.push({ definition, start, end: layout.getCount(), line: lines.length + 1 });
     for (let blank = lines.length + 1; blank <= layout.line; blank++) lines.push("");
   }
   const text = lines.join("\n");
   const tokens = tokenize(text);
-  const module = parseModuleTokens(text, tokens);
-  const recursive = new Set(
-    module.units.flatMap((unit) =>
-      unit.kind === "Recursive" ? unit.declarations.map((declaration) => declaration.name) : [],
-    ),
-  );
-  trees.forEach((tree) => {
+  const module = parse(text, "tlc", tokens);
+  const recursive = new Set(getRecursiveNames(module));
+  for (const tree of trees) {
     tree.definition.isRecursive = recursive.has(tree.definition.name);
-  });
+  }
   const texts = getModuleTexts(tokens, trees, layout);
   const definitions = trees.map((tree) => tree.definition);
+  const recordFields = [...new Set([...module.recordFields, ...layout.recordFields])].sort();
   return {
-    module: {
-      ...module,
-      definitions: mergeByLine(
-        module.definitions,
-        definitions,
-        (definition) => definition.location.line,
-      ),
-      units: mergeByLine(
-        module.units,
-        definitions.map((definition): ModuleUnit => ({ kind: "Definition", definition })),
-        getUnitLine,
-      ),
-    },
+    module: mergeDefinitions(module, definitions, recordFields),
     texts,
+    trees: definitions,
+    shipped: {
+      lines: layout.positions.lines.subarray(0, layout.getCount()),
+      columns: layout.positions.columns.subarray(0, layout.getCount()),
+      endColumns: layout.positions.endColumns.subarray(0, layout.getCount()),
+      trees: Int32Array.from(trees.flatMap((tree) => [tree.start, tree.end, tree.line])),
+      recordFields,
+    },
+    length:
+      parts.reduce((total, part) => total + (typeof part === "string" ? part.length : 0), 0) +
+      layout.length +
+      parts.length -
+      1,
     getText: () => {
       let tree = 0;
       return parts

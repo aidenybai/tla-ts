@@ -116,24 +116,22 @@ const BACKTRACE_LINE =
   /^(Raised at|Raised by primitive operation at|Called from|Re-raised at) .*\n/gm;
 const ZENON_COMMAND = /(\(\* BEGIN ZENON INPUT\n);; .*\n/g;
 const MISSING_EXECUTABLE = /(not found in this PATH:\n).*\n/g;
-// tlapm finds a backend with `type <name>` in sh. bash reports a miss on stderr and dash on stdout,
-// and tlapm's next line reports it again.
 const SHELL_NOT_FOUND = /^sh: .*type: \S+: not found\n/gm;
 const CONFIG_DUMP = /^version == ".*"\n((?!@!!).*\S.*\n)*/gm;
 
 const parseToolboxMessage = (block: string) => {
   const fields = new Map<string, string>();
   let key = "";
-  block.split("\n").forEach((line) => {
+  for (const line of block.split("\n")) {
     const field = /^@!!([a-z]+):(.*)$/.exec(line);
     if (field) {
       key = field[1];
       fields.set(key, field[2]);
-      return;
+      continue;
     }
     if (key) fields.set(key, `${fields.get(key)}\n${line}`);
-  });
-  fields.forEach((value, innerKey) => fields.set(innerKey, value.trimEnd()));
+  }
+  for (const [innerKey, value] of fields) fields.set(innerKey, value.trimEnd());
   return fields;
 };
 
@@ -156,25 +154,25 @@ export const normalizeTlapmTranscript = (output: string, directory: string) => {
     messages.push(parseToolboxMessage(block));
     return "\u0000";
   });
-  remainder.split("\n").forEach((line) => {
+  for (const line of remainder.split("\n")) {
     if (
       line.startsWith("\\* ") ||
       line.startsWith("(* created new") ||
       line.startsWith("(* fingerprints written")
     )
-      return;
+      continue;
     lines.push(line.replaceAll("\u0000", ""));
-  });
+  }
   const obligations = new Map<number, Map<string, string>[]>();
   const others: Map<string, string>[] = [];
-  messages.forEach((message) => {
+  for (const message of messages) {
     const id = message.get("id");
     if (message.get("type") !== "obligation" || id === undefined) {
       others.push(message);
-      return;
+      continue;
     }
     obligations.set(Number(id), [...(obligations.get(Number(id)) ?? []), message]);
-  });
+  }
   const obligationText = [...obligations.entries()]
     .sort((left, right) => left[0] - right[0])
     .flatMap((entry) => {

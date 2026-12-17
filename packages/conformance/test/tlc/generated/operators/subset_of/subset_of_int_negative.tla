@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subset_of_int_negative ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SUBSET -3)
+Test == PrintT(SUBSET (-3))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08292 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((-(7 + 1)) % (Cardinality(SUBSET {1}) % (0 - 2147483647))) % (((CHOOSE f \in [{} -> {1}] : TRUE))[(1 * 1)] - ((-1) + (3 \div FALSE)))))
+Test == PrintT((((-(7 + 1)) % (Cardinality((SUBSET {1})) % (0 - 2147483647))) % (((CHOOSE f \in [{} -> {1}] : TRUE))[(1 * 1)] - ((-1) + (3 \div FALSE)))))
 ====
 
 (*--- recorded

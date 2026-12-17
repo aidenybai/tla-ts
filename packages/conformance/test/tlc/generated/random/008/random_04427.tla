@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04427 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((Head(<<3, 1, 2>>) :> LET b6964 == 2147483647 IN b6964) * Len([<<3, 1, 2>> EXCEPT ![1] = 3])) % CASE (\E b6965 \in (SUBSET {1} \cap SUBSET {1}) : (\E b6966 \in {1} : TRUE)) -> Head(SortSeq(<<1>>, LAMBDA p, q : p < q)) [] OTHER -> ((<<5, 6>> @@ <<5, 6>>))[CASE <<>> -> 3 [] OTHER -> 2]))
+Test == PrintT((((Head(<<3, 1, 2>>) :> LET b6964 == 2147483647 IN b6964) * Len([<<3, 1, 2>> EXCEPT ![1] = 3])) % CASE (\E b6965 \in ((SUBSET {1}) \cap (SUBSET {1})) : (\E b6966 \in {1} : TRUE)) -> Head(SortSeq(<<1>>, LAMBDA p, q : p < q)) [] OTHER -> ((<<5, 6>> @@ <<5, 6>>))[CASE <<>> -> 3 [] OTHER -> 2]))
 ====
 
 (*--- recorded

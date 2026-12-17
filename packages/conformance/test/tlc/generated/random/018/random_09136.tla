@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09136 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b14184 \in {((3 % 2) - (CHOOSE b14185 \in (1 :> 2) : FALSE)), (-(3 \div -1))} : ((~(FALSE /\ FALSE)) => (\E b14186 \in {b14187 \in {x \in 1..3 : x > 1} : FALSE} : (\E b14188 \in SUBSET {1} : FALSE)))))
+Test == PrintT((\E b14184 \in {((3 % 2) - (CHOOSE b14185 \in (1 :> 2) : FALSE)), (-(3 \div -1))} : ((~(FALSE /\ FALSE)) => (\E b14186 \in {b14187 \in {x \in 1..3 : x > 1} : FALSE} : (\E b14188 \in (SUBSET {1}) : FALSE)))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06602 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({LET b10129 == ((0 - 3) - ([x \in Nat |-> x + 1])[2147483647]) IN <<SelectSeq(<<1>>, LAMBDA e : e > 0), (-3)>>, (((3 + -1) + (-2)) * LET b10130 == (CHOOSE b10131 \in 2..1 : TRUE) IN Cardinality(SUBSET {1}))})
+Test == PrintT({LET b10129 == ((0 - 3) - ([x \in Nat |-> x + 1])[2147483647]) IN <<SelectSeq(<<1>>, LAMBDA e : e > 0), (-3)>>, (((3 + -1) + (-2)) * LET b10130 == (CHOOSE b10131 \in 2..1 : TRUE) IN Cardinality((SUBSET {1})))})
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03709 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> CASE (\E b5861 \in Nat : TRUE) -> (2147483647 + 1) [] OTHER -> (CHOOSE b5862 \in SUBSET {1} : TRUE), b |-> ({2147483647, 0} = SelectSeq(<<>>, LAMBDA e : e > 0))]).a)
+Test == PrintT(([a |-> CASE (\E b5861 \in Nat : TRUE) -> (2147483647 + 1) [] OTHER -> (CHOOSE b5862 \in (SUBSET {1}) : TRUE), b |-> ({2147483647, 0} = SelectSeq(<<>>, LAMBDA e : e > 0))]).a)
 ====
 
 (*--- recorded

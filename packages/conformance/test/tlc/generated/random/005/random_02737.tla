@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02737 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> (Head([x \in Nat |-> x + 1]) - (2 \div 0)), b |-> (Len(<<1>>) = Cardinality(Nat))] EXCEPT !.a = (Head(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q)) \in {(CHOOSE b4320 \in SUBSET {1} : FALSE), CASE FALSE -> 7 [] OTHER -> -1})])
+Test == PrintT([[a |-> (Head([x \in Nat |-> x + 1]) - (2 \div 0)), b |-> (Len(<<1>>) = Cardinality(Nat))] EXCEPT !.a = (Head(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q)) \in {(CHOOSE b4320 \in (SUBSET {1}) : FALSE), CASE FALSE -> 7 [] OTHER -> -1})])
 ====
 
 (*--- recorded

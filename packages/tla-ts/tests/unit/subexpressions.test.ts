@@ -46,6 +46,17 @@ describe("subexpression references match TLC", () => {
     expect(result.violation?.trace.map((step) => step.state)).toEqual([{ x: 0 }, { x: 12 }]);
   });
 
+  it("selects a LET operator named like a generated argument as an operator argument", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nH(K(_)) == K(7)\nAp(K(_)) == K(5)\nE == LET argument0(a) == a + 100 IN H(argument0)\nASSUME PrintT(Ap(E!1!1))\nInit == x = 0\nNext == x' = x\n====",
+      config: "INIT Init\nNEXT Next",
+      onPrint: (text) => prints.push(text),
+    });
+    expect([result.status, prints]).toEqual(["success", ["105"]]);
+  });
+
   it("selects an operand that contains a subexpression reference", async () => {
     const result = await check({
       source:
@@ -379,6 +390,354 @@ describe("subexpression references match TLC", () => {
     });
     expect(result.status).toBe("success");
   });
+});
+
+describe("selections into the definitions of an instance with operator parameters match SANY and TLC", () => {
+  const MODULES = new Map([
+    [
+      "Pure",
+      "---- MODULE Pure ----\nEXTENDS Naturals\nCONSTANT c, Op(_)\nE == Op(c)\nE2(z) == Op(z)\nE4 == E2(c)\nE5 == E2(c) + c\nZ == Op(c)\nE8 == Z + 1\nH(K(_)) == K(c)\nE9 == H(E2)\nE10 == c + 1\nE11 == H(Op)\n====",
+    ],
+    [
+      "Mid",
+      "---- MODULE Mid ----\nEXTENDS Naturals\nCONSTANT Op3(_)\nP2(G(_)) == INSTANCE Pure WITH c <- 7, Op <- G\nM1 == P2(Op3)!E4\nM2 == P2(Op3)!E5 + 1\n====",
+    ],
+  ]);
+  const LET_P = "LET L(G(_)) == INSTANCE Pure WITH c <- 7, Op <- G IN";
+  const LET_Q = "LET L(G(_), k) == INSTANCE Pure WITH c <- k, Op <- G IN";
+
+  const checkInstances = (definitions: string, onPrint?: (text: string) => void) =>
+    check({
+      source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nF(a) == a + 1\nP(G(_)) == INSTANCE Pure WITH c <- 7, Op <- G\nQ(G(_), k) == INSTANCE Pure WITH c <- k, Op <- G\nR(K(_)) == INSTANCE Mid WITH Op3 <- K\n${definitions}\nInit == x = 0\nNext == x' = x\n====`,
+      config: "INIT Init\nNEXT Next",
+      loadModule: (name) => MODULES.get(name),
+      onPrint,
+    });
+
+  it("selects the operands a definition is written with, not the parameters the instance passes it", async () => {
+    const prints: string[] = [];
+    const result = await checkInstances(
+      `ASSUME PrintT(<<<<P(F)!E!1, P(F)!E4!1, P(F)!E5!1!1, P(F)!E8!1, Q(F, 3)!E!1, Q(F, 3)!E4!1, Q(F, 3)!E10!1>>, ${LET_P} <<L(F)!E!1, L(F)!E4!1, L(F)!E5!1!1, L(F)!E8!1>>, ${LET_Q} <<L(F, 3)!E!1, L(F, 3)!E4!1, L(F, 3)!E10!1, L(F, 3)!E5!2>>, <<R(F)!M1, R(F)!M2!1>>>>)`,
+      (text) => prints.push(text),
+    );
+    expect([result.status, prints]).toEqual([
+      "success",
+      ["<<<<7, 7, 7, 8, 3, 3, 3>>, <<7, 7, 7, 8>>, <<3, 3, 3, 3>>, <<8, 15>>>>"],
+    ]);
+  });
+
+  it("selects the operands a definition is written with through an instance of a module that instances it", async () => {
+    const prints: string[] = [];
+    const result = await checkInstances(
+      "ASSUME PrintT(<<R(F)!P2(F)!E4!1, R(F)!P2(F)!E5!1!1, R(F)!P2(F)!E8!1, LET T(K(_)) == INSTANCE Mid WITH Op3 <- K IN T(F)!P2(F)!E4!1, LET S(K(_), j) == INSTANCE Mid WITH Op3 <- LAMBDA y : K(y) + j IN S(F, 10)!P2(F)!E4!1>>)",
+      (text) => prints.push(text),
+    );
+    expect([result.status, prints]).toEqual(["success", ["<<7, 7, 8, 7, 7>>"]]);
+  });
+
+  it("passes an operator constant that a LET instance substitutes with its parameter as an operator argument", async () => {
+    const prints: string[] = [];
+    const result = await checkInstances(
+      `ASSUME PrintT(<<${LET_P} L(F)!E11, LET T(K(_)) == INSTANCE Mid WITH Op3 <- K IN T(F)!M1>>)`,
+      (text) => prints.push(text),
+    );
+    expect([result.status, prints]).toEqual(["success", ["<<8, 8>>"]]);
+  });
+
+  it.each([
+    ["D == P(F)!E8!1!1", [["16", "16", "Nonexistent operand specified by `argument selector 1'."]]],
+    [
+      `D == ${LET_P} L(F)!E8!1!1`,
+      [["69", "69", "Nonexistent operand specified by `argument selector 1'."]],
+    ],
+    [
+      `D == ${LET_Q} L(F, 3)!E!1!1`,
+      [["74", "74", "Nonexistent operand specified by `argument selector 1'."]],
+    ],
+    ["D == P(F)!E9!1", [["6", "14", "Selected operator argument when expression expected."]]],
+    ["D == P(F)!E9!1!1", [["16", "16", "Trying to select subexpression of an operator argument."]]],
+    [
+      "D == P(F)!E9!1!(5)!1",
+      [["16", "18", "Trying to select subexpression of an operator argument."]],
+    ],
+    [
+      `D == ${LET_P} L(F)!E9!1!(5)!1`,
+      [["69", "71", "Trying to select subexpression of an operator argument."]],
+    ],
+    [
+      "D == R(F)!P2(F)!E9!1!1",
+      [["22", "22", "Trying to select subexpression of an operator argument."]],
+    ],
+    [
+      "D == LET T(K(_)) == INSTANCE Mid WITH Op3 <- K IN T(F)!P2(F)!E9!1!(5)",
+      [["67", "69", "Trying to select subexpression of an operator argument."]],
+    ],
+    ["D == P(F)!E4!2", [["14", "14", "Nonexistent operand specified by `argument selector 2'."]]],
+    [
+      `D == ${LET_P} L(F)!E4!2`,
+      [["67", "67", "Nonexistent operand specified by `argument selector 2'."]],
+    ],
+    [
+      "D == Q(F, 3)!E4!2",
+      [["17", "17", "Nonexistent operand specified by `argument selector 2'."]],
+    ],
+    [
+      "D == R(F)!P2(F)!E4!2",
+      [["20", "20", "Nonexistent operand specified by `argument selector 2'."]],
+    ],
+    [
+      "D == R(F)!P2(F)!E8!1!1",
+      [["22", "22", "Nonexistent operand specified by `argument selector 1'."]],
+    ],
+    ["D == P(F)!E11!1", [["6", "15", "Selected operator argument when expression expected."]]],
+    [
+      "D == P(F)!E11!1!1",
+      [["17", "17", "Trying to select subexpression of an operator argument."]],
+    ],
+    ["D == Q(F, 3)!E11!1", [["6", "18", "Selected operator argument when expression expected."]]],
+    ["D == R(F)!M1!1", [["6", "14", "Selected operator argument when expression expected."]]],
+    ["D == R(F)!M2!1!1", [["6", "16", "Selected operator argument when expression expected."]]],
+    [
+      "D == R(F)!M2!1!1!1",
+      [["18", "18", "Trying to select subexpression of an operator argument."]],
+    ],
+    [
+      `D == ${LET_P} L(1)!E!1`,
+      [
+        [
+          "61",
+          "61",
+          "An expression appears as argument number 1 (counting from 1) to operator 'L', in a position an operator is required.",
+        ],
+        ["59", "66", "Argument number 1 to operator 'LAMBDA' \nshould be a 1-parameter operator."],
+      ],
+    ],
+  ])("reports %s as SANY does", async (definitions, errors) => {
+    await expect(checkInstances(definitions)).rejects.toThrow(
+      createSanyError(
+        errors.map((error) => ({
+          location: `line 8, col ${error[0]} to line 8, col ${error[1]} of module M`,
+          message: error[2],
+        })),
+      ),
+    );
+  });
+
+  it.each([
+    ["J!E9!1", "6", "11", "Selected operator argument when expression expected."],
+    ["J!E11!1", "6", "12", "Selected operator argument when expression expected."],
+    ["J!E9!1!1", "13", "13", "Trying to select subexpression of an operator argument."],
+  ])(
+    "reports %s through an instance without parameters as SANY does",
+    async (selection, start, end, message) => {
+      await expect(
+        checkInstances(`J == INSTANCE Pure WITH c <- 7, Op <- F\nD == ${selection}`),
+      ).rejects.toThrow(
+        createSanyError([
+          { location: `line 9, col ${start} to line 9, col ${end} of module M`, message },
+        ]),
+      );
+    },
+  );
+});
+
+describe("operator arguments selected behind an instance or a definition's parameters", () => {
+  const PURE =
+    "---- MODULE Pure ----\nEXTENDS Naturals, Sequences\nCONSTANT c, Op(_)\nE2(z) == Op(z)\nH(K(_)) == K(c)\nH2(K(_, _)) == K(c, c)\nH3(K(_)) == K(<<c>>)\nE9 == H(E2)\nE11 == H(Op)\nE18 == H(LAMBDA t : E2(t) + c)\nE22 == H2(\\cup)\nE23 == H3(Len)\nE25(y) == H(E2)\nE26(G(_)) == H(G)\n====";
+
+  const checkSelections = (definitions: string, onPrint?: (text: string) => void) =>
+    check({
+      source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nF(a) == a + 1\nJ == INSTANCE Pure WITH c <- 7, Op <- F\nAp(K(_)) == K(5)\nAp2(K(_, _)) == K({1}, {2})\nApS(K(_)) == K(<<1, 2>>)\nApN(K(_, _)) == K(1, 2)\nH(K(_)) == K(7)\nD(y) == H(F)\n${definitions}\nInit == x = 0\nNext == x' = x\n====`,
+      config: "INIT Init\nNEXT Next",
+      loadModule: (name) => (name === "Pure" ? PURE : undefined),
+      onPrint,
+    });
+
+  it("passes them on after the parameters, which SANY rejects, with the values TLC gives their local twins", async () => {
+    const prints: string[] = [];
+    const result = await checkSelections(
+      "ASSUME PrintT(<<Ap(J!E9!1), Ap(J!E18!1), Ap2(J!E22!1), ApS(J!E23!1), ApN(J!E25!1), LET L == INSTANCE Pure WITH c <- 7, Op <- F IN Ap(L!E9!1), ApN(D!1)>>)",
+      (text) => prints.push(text),
+    );
+    expect([result.status, prints]).toEqual(["success", ["<<6, 13, {1, 2}, 2, 3, 6, 3>>"]]);
+  });
+
+  it("passes on the substitute for a selected operator constant, with the values TLC gives their local twins", async () => {
+    const prints: string[] = [];
+    const result = await checkSelections(
+      "J2 == INSTANCE Pure WITH c <- 7, Op <- LAMBDA a : a * 2\nASSUME PrintT(<<Ap(J!E11!1), LET L == INSTANCE Pure WITH c <- 7, Op <- F IN Ap(L!E11!1), Ap(J2!E11!1), LET L == INSTANCE Pure WITH c <- 7, Op <- LAMBDA a : a * 2 IN Ap(L!E11!1)>>)",
+      (text) => prints.push(text),
+    );
+    expect([result.status, prints]).toEqual(["success", ["<<6, 6, 10, 10>>"]]);
+  });
+
+  it("passes on the substitute for an operator constant selected through an unnamed instance", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nF(a) == a + 1\nAp(K(_)) == K(5)\nINSTANCE Pure WITH c <- 7, Op <- F\nASSUME PrintT(Ap(E11!1))\nInit == x = 0\nNext == x' = x\n====",
+      config: "INIT Init\nNEXT Next",
+      loadModule: (name) => (name === "Pure" ? PURE : undefined),
+      onPrint: (text) => prints.push(text),
+    });
+    expect([result.status, prints]).toEqual(["success", ["6"]]);
+  });
+
+  it("passes on a LAMBDA substituted for a selected operator constant through an instance of a module that instances it", async () => {
+    const modules = new Map([
+      ["Pure", PURE],
+      [
+        "Mid",
+        "---- MODULE Mid ----\nEXTENDS Naturals\nJJ == INSTANCE Pure WITH c <- 3, Op <- LAMBDA a : a * 2\n====",
+      ],
+    ]);
+    const prints: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nAp(K(_)) == K(5)\nMM == INSTANCE Mid\nASSUME PrintT(Ap(MM!JJ!E11!1))\nInit == x = 0\nNext == x' = x\n====",
+      config: "INIT Init\nNEXT Next",
+      loadModule: (name) => modules.get(name),
+      onPrint: (text) => prints.push(text),
+    });
+    expect([result.status, prints]).toEqual(["success", ["10"]]);
+  });
+
+  it("substitutes a selected LAMBDA for an operator constant through a definition or an instance, at module level and in a LET", async () => {
+    const modules = new Map([
+      ["Other", "---- MODULE Other ----\nCONSTANT Op2(_, _)\nUse == Op2(1, 2)\n===="],
+      [
+        "Pure3",
+        "---- MODULE Pure3 ----\nEXTENDS Naturals\nAp2(F(_, _)) == F(1, 2)\nD8 == Ap2(LAMBDA a, b : a * b + 10)\n====",
+      ],
+    ]);
+    const prints: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nAp2(F(_, _)) == F(1, 2)\nD8 == Ap2(LAMBDA a, b : a + b)\nJ == INSTANCE Pure3\nO1 == INSTANCE Other WITH Op2 <- D8!1\nO2 == INSTANCE Other WITH Op2 <- J!D8!1\nASSUME PrintT(<<O1!Use, O2!Use,\n               LET L == INSTANCE Other WITH Op2 <- D8!1 IN L!Use,\n               LET L == INSTANCE Other WITH Op2 <- J!D8!1 IN L!Use,\n               LET D7 == Ap2(LAMBDA a, b : b * 10 + a)\n                   L == INSTANCE Other WITH Op2 <- D7!1\n               IN L!Use>>)\nInit == x = 0\nNext == x' = x\n====",
+      config: "INIT Init\nNEXT Next",
+      loadModule: (name) => modules.get(name),
+      onPrint: (text) => prints.push(text),
+    });
+    expect([result.status, prints]).toEqual(["success", ["<<3, 12, 3, 12, 21>>"]]);
+  });
+
+  it("selects into an instance copy through a LET instance of the module that holds it, with the values TLC gives it and its local twin", async () => {
+    const modules = new Map([
+      [
+        "Inner",
+        "---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT c, Op(_)\nE2(z) == Op(z)\nH(K(_)) == K(c)\nE9 == H(E2)\nE11 == H(Op)\nE12 == c + 1\n====",
+      ],
+      [
+        "Mid2",
+        "---- MODULE Mid2 ----\nEXTENDS Naturals\nG(a) == a * 2\nJJ2 == INSTANCE Inner WITH c <- 3, Op <- G\n====",
+      ],
+    ]);
+    const prints: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nAp(K(_)) == K(5)\nASSUME PrintT(LET L2 == INSTANCE Mid2 IN <<L2!JJ2!E12!1, Ap(L2!JJ2!E11!1), Ap(L2!JJ2!E9!1)>>)\nInit == x = 0\nNext == x' = x\n====",
+      config: "INIT Init\nNEXT Next",
+      loadModule: (name) => modules.get(name),
+      onPrint: (text) => prints.push(text),
+    });
+    expect([result.status, prints]).toEqual(["success", ["<<3, 10, 10>>"]]);
+  });
+
+  it.each([
+    ["J!E25!1", "16"],
+    ["D!1", "12"],
+  ])("reports the arity of %s with its parameters as SANY does", async (selection, end) => {
+    await expect(checkSelections(`D2 == Ap(${selection})`)).rejects.toThrow(
+      createSanyError([
+        {
+          location: `line 12, col 10 to line 12, col ${end} of module M`,
+          message: "Expected arity 1 but found operator of arity 2.",
+        },
+        {
+          location: `line 12, col 7 to line 12, col ${Number(end) + 1} of module M`,
+          message: "Argument number 1 to operator 'Ap' \nshould be a 1-parameter operator.",
+        },
+      ]),
+    );
+  });
+
+  it.each([
+    [
+      "Ap2(E26!1)",
+      [
+        {
+          location: "line 15, col 7 to line 15, col 16 of module M",
+          message: "Argument number 1 to operator 'Ap2' \nshould be a 2-parameter operator.",
+        },
+      ],
+    ],
+    [
+      "Ap(E26!1)",
+      [
+        {
+          location: "line 15, col 10 to line 15, col 14 of module M",
+          message: "Expected arity 1 but found operator of arity 2.",
+        },
+        {
+          location: "line 15, col 7 to line 15, col 15 of module M",
+          message: "Argument number 1 to operator 'Ap' \nshould be a 1-parameter operator.",
+        },
+      ],
+    ],
+    [
+      "Ap3(E26!1)",
+      [
+        {
+          location: "line 15, col 11 to line 15, col 15 of module M",
+          message: "Expected arity 3 but found operator of arity 2.",
+        },
+        {
+          location: "line 15, col 7 to line 15, col 16 of module M",
+          message: "Argument number 1 to operator 'Ap3' \nshould be a 3-parameter operator.",
+        },
+      ],
+    ],
+    [
+      "Ap3(E27!1)",
+      [
+        {
+          location: "line 15, col 7 to line 15, col 16 of module M",
+          message: "Argument number 1 to operator 'Ap3' \nshould be a 3-parameter operator.",
+        },
+      ],
+    ],
+    [
+      "Ap2(J!E26!1)",
+      [
+        {
+          location: "line 15, col 7 to line 15, col 18 of module M",
+          message: "Argument number 1 to operator 'Ap2' \nshould be a 2-parameter operator.",
+        },
+      ],
+    ],
+    [
+      "Ap(J!E26!1)",
+      [
+        {
+          location: "line 15, col 10 to line 15, col 16 of module M",
+          message: "Expected arity 1 but found operator of arity 2.",
+        },
+        {
+          location: "line 15, col 7 to line 15, col 17 of module M",
+          message: "Argument number 1 to operator 'Ap' \nshould be a 1-parameter operator.",
+        },
+      ],
+    ],
+  ])(
+    "rejects %s, whose parameters include an operator parameter, as SANY does",
+    async (selection, errors) => {
+      await expect(
+        checkSelections(
+          `E26(G(_)) == H(G)\nE27(G(_), y) == H(G)\nAp3(K(_, _, _)) == K(1, 2, 3)\nD2 == ${selection}`,
+        ),
+      ).rejects.toThrow(createSanyError(errors));
+    },
+  );
 });
 
 describe("selections into standard operators match SANY and TLC", () => {

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03310 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN (CHOOSE f \in [1..2 -> {1, 2} \cap {2}] : TRUE) \cup UNION {DOMAIN (CHOOSE f \in [{1, 2} -> {1}] : TRUE), ((2147483647 .. {1, 2}) \cap UNION {{x \in 1..3 : x > 1}, {2, 1, 3}})}))
+Test == PrintT(((DOMAIN (CHOOSE f \in [1..2 -> {1, 2} \cap {2}] : TRUE)) \cup (UNION {(DOMAIN (CHOOSE f \in [{1, 2} -> {1}] : TRUE)), ((2147483647 .. {1, 2}) \cap (UNION {{x \in 1..3 : x > 1}, {2, 1, 3}}))})))
 ====
 
 (*--- recorded

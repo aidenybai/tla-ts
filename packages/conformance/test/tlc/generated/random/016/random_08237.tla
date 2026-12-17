@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08237 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b12747 \in ((CHOOSE b12748 \in DOMAIN (1 :> 2) : ({1, 2} \subseteq Nat)) .. ([[a |-> 1] EXCEPT !.a = @ + 3] - (2147483647 * 2))) : (([<<3, 1, 2>> EXCEPT ![1] = b12747] = (CHOOSE f \in [1..2 -> 1..2] : TRUE)) /\ ([[a |-> 1] EXCEPT !.a = @ + b12747] = [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 0]))))
+Test == PrintT((\E b12747 \in ((CHOOSE b12748 \in (DOMAIN (1 :> 2)) : ({1, 2} \subseteq Nat)) .. ([[a |-> 1] EXCEPT !.a = @ + 3] - (2147483647 * 2))) : (([<<3, 1, 2>> EXCEPT ![1] = b12747] = (CHOOSE f \in [1..2 -> 1..2] : TRUE)) /\ ([[a |-> 1] EXCEPT !.a = @ + b12747] = [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 0]))))
 ====
 
 (*--- recorded

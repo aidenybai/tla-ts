@@ -236,8 +236,6 @@ export const giaPareto = (
     pinned.push(expr);
     return expr;
   };
-  // Without exact comparison, an irrational value becomes the endpoint of an isolating interval
-  // on the side that keeps the atom true in the model, since the SMT core does not internalize it.
   const getComparable = (value: number, isGreater: boolean) => {
     if (manager.isNumeral(value) || (isExact && manager.isAlgebraicNumeral(value))) return value;
     const bound = getModelValueBound(manager, manager.am, value, isGreater);

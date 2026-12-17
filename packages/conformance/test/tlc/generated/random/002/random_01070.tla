@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01070 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(Tail([[[a |-> 1] EXCEPT !.a = @ + -1] EXCEPT ![1] = (1 * 0)]), (-IF (TRUE \/ FALSE) THEN (-1 + 2147483647) ELSE Head(<<1>>)), (Len(SortSeq(<<1>>, LAMBDA p, q : p < q)) + (Cardinality({x \in 1..3 : x > 1}) + DOMAIN (1 :> 2)))))
+Test == PrintT(SubSeq(Tail([[[a |-> 1] EXCEPT !.a = @ + -1] EXCEPT ![1] = (1 * 0)]), (-IF (TRUE \/ FALSE) THEN (-1 + 2147483647) ELSE Head(<<1>>)), (Len(SortSeq(<<1>>, LAMBDA p, q : p < q)) + (Cardinality({x \in 1..3 : x > 1}) + (DOMAIN (1 :> 2))))))
 ====
 
 (*--- recorded

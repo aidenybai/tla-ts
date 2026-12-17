@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04818 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Tail(Append((DOMAIN (1 :> 2) \cap {b7517 \in {x \in 1..3 : x > 1} : TRUE}), ((-1) \div (3 + 1)))))
+Test == PrintT(Tail(Append(((DOMAIN (1 :> 2)) \cap {b7517 \in {x \in 1..3 : x > 1} : TRUE}), ((-1) \div (3 + 1)))))
 ====
 
 (*--- recorded

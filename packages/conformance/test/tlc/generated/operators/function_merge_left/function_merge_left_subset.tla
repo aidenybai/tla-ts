@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE function_merge_left_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SUBSET {1, 2} @@ (9 :> 9))
+Test == PrintT((SUBSET {1, 2}) @@ (9 :> 9))
 ====
 
 (*--- recorded

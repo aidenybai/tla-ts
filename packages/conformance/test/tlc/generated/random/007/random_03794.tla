@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03794 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> Head(<<([x \in Nat |-> x + 1])[7], (CHOOSE b5984 \in <<1, 2>> : TRUE)>>), b |-> ((({1} \cap {1, 2}) = (2..1 \ <<>>)) <=> (DOMAIN 2 = ({1} \cap {1})))])
+Test == PrintT([a |-> Head(<<([x \in Nat |-> x + 1])[7], (CHOOSE b5984 \in <<1, 2>> : TRUE)>>), b |-> ((({1} \cap {1, 2}) = (2..1 \ <<>>)) <=> ((DOMAIN 2) = ({1} \cap {1})))])
 ====
 
 (*--- recorded

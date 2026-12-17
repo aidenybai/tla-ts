@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cup_string_escapes__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(("a\"b\\c\n") \cup (SUBSET {1, 2}))
+Test == PrintT(("a\"b\\c\n") \cup ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

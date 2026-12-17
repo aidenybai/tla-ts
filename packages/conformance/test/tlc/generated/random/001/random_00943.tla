@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_00943 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2] = [[a |-> 1] EXCEPT !.a = 7]) /\ DOMAIN {2, 3}) /\ (((0 % 7) = (3 + 2147483647)) <=> (\E b1518 \in UNION {FALSE, [a |-> 1, b |-> TRUE]} : ({1} \subseteq {})))))
+Test == PrintT(((([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2] = [[a |-> 1] EXCEPT !.a = 7]) /\ (DOMAIN {2, 3})) /\ (((0 % 7) = (3 + 2147483647)) <=> (\E b1518 \in (UNION {FALSE, [a |-> 1, b |-> TRUE]}) : ({1} \subseteq {})))))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| FALSE"
+  transcript: '| FALSE'
 ---*)

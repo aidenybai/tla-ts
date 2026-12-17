@@ -37,10 +37,11 @@ import {
   SORT_INT,
 } from "./ast";
 import { assign } from "./expr-ref";
-import { ExprSafeReplace } from "./expr-safe-replace";
+import { ExprSafeReplace } from "./var-subst";
 import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
 import { RefVector } from "./ref-vector";
-import { KERNEL_REWRITER_OPTIONS, Rewriter } from "./rewriter";
+import type { Rewriter } from "./rewriter";
+import { KERNEL_REWRITER_OPTIONS } from "./rewriter-options";
 import { isEmptySeq, mkEmptySeq, mkSeqApp } from "./seq-decl-plugin";
 import {
   getCharConstRange,
@@ -60,7 +61,9 @@ import {
   mkFullSeq,
   mkReEmpty,
 } from "./seq-re-util";
-import { type ReRewriter, getResultExpr } from "./seq-re-rewriter";
+import type { ReRewriter, RewriterFactory } from "./seq-re-rewriter";
+import { getResultExpr } from "./rewriter-tpl";
+import { getPresent } from "../../../get-present";
 
 export const DERIVATIVE_ANTIMIROV = 0;
 const DERIVATIVE_BRZOZOWSKI = 1;
@@ -152,8 +155,9 @@ export class Derive {
   constructor(
     private manager: AstManager,
     private re: ReRewriter,
+    mkRewriter: RewriterFactory,
   ) {
-    this.bool = new Rewriter(manager, { ...KERNEL_REWRITER_OPTIONS, isFlatAndOr: false });
+    this.bool = mkRewriter({ ...KERNEL_REWRITER_OPTIONS, isFlatAndOr: false });
     this.info = new ReInfoCache(manager);
     this.trail = new RefVector(manager);
     this.brzCofactorCache = new CofactorCache(manager);
@@ -822,10 +826,10 @@ export class Derive {
 
   private pop() {
     const stack = this.pathStack;
-    const pathExpr = stack.pop()!;
-    const intervalsStart = stack.pop()!;
-    const intervalsSize = stack.pop()!;
-    const pathSize = stack.pop()!;
+    const pathExpr = getPresent(stack.pop());
+    const intervalsStart = getPresent(stack.pop());
+    const intervalsSize = getPresent(stack.pop());
+    const pathSize = getPresent(stack.pop());
     this.restorePath(pathSize, intervalsSize, intervalsStart);
     this.pathExpr = assign(this.manager, this.pathExpr, pathExpr);
   }
@@ -1144,7 +1148,7 @@ export class Derive {
           isReady = false;
         }
       if (!isReady) continue;
-      const args = exprArgs.map((arg) => cache.get(arg)!);
+      const args = exprArgs.map((arg) => getPresent(cache.get(arg)));
       const result =
         args.length === 2 && isReOp(manager, expr, OP_RE_UNION)
           ? this.mkUnion(args[0], args[1])
@@ -1158,7 +1162,7 @@ export class Derive {
       cache.set(expr, result);
       todo.pop();
     }
-    return cache.get(regex)!;
+    return getPresent(cache.get(regex));
   }
 
   private decomposeIte(regex: number): Decomposed | undefined {

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04125 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(((CHOOSE b6479 \in Nat : FALSE) % Cardinality(SUBSET {1})) \div Cardinality({3, 1})), LET b6480 == ((7 % 7) * (CHOOSE b6481 \in 2..1 : FALSE)) IN IF (<<>> = [x \in 1..2 |-> x]) THEN CASE TRUE -> FALSE [] OTHER -> b6480 ELSE UNION {{1}, {x \in 1..3 : x > 1}}})
+Test == PrintT({(((CHOOSE b6479 \in Nat : FALSE) % Cardinality((SUBSET {1}))) \div Cardinality({3, 1})), LET b6480 == ((7 % 7) * (CHOOSE b6481 \in 2..1 : FALSE)) IN IF (<<>> = [x \in 1..2 |-> x]) THEN CASE TRUE -> FALSE [] OTHER -> b6480 ELSE (UNION {{1}, {x \in 1..3 : x > 1}})})
 ====
 
 (*--- recorded

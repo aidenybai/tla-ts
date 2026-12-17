@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04814 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CASE ([[a |-> 1] EXCEPT !.a = 7] \subseteq {0, 3}) -> ((CHOOSE b7505 \in Nat : FALSE) - (CHOOSE b7506 \in {1} : FALSE)) [] OTHER -> (CHOOSE b7507 \in UNION {{1, 2}, SUBSET {1}} : (TRUE /\ TRUE)) :> (-(CASE FALSE -> 1 [] OTHER -> 1 \div (TRUE).a))))
+Test == PrintT((CASE ([[a |-> 1] EXCEPT !.a = 7] \subseteq {0, 3}) -> ((CHOOSE b7505 \in Nat : FALSE) - (CHOOSE b7506 \in {1} : FALSE)) [] OTHER -> (CHOOSE b7507 \in (UNION {{1, 2}, (SUBSET {1})}) : (TRUE /\ TRUE)) :> (-(CASE FALSE -> 1 [] OTHER -> 1 \div (TRUE).a))))
 ====
 
 (*--- recorded

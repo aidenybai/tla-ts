@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02845 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SortSeq(<<LET b4513 == -1 IN b4513, CASE TRUE -> 3 [] OTHER -> SUBSET {1}>>, LAMBDA p, q : p < q) \o SelectSeq([SubSeq(<<>>, TRUE, -1) EXCEPT ![1] = Cardinality(Nat)], LAMBDA e : e > 0)))
+Test == PrintT((SortSeq(<<LET b4513 == -1 IN b4513, CASE TRUE -> 3 [] OTHER -> (SUBSET {1})>>, LAMBDA p, q : p < q) \o SelectSeq([SubSeq(<<>>, TRUE, -1) EXCEPT ![1] = Cardinality(Nat)], LAMBDA e : e > 0)))
 ====
 
 (*--- recorded

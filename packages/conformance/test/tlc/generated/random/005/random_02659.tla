@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02659 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b4195 \in UNION {{[<<1>> EXCEPT ![1] = 1], (-1 \div 2147483647)}, {b4196 \in {2147483647, 2147483647} : (3 \in {1, 2})}} |-> Cardinality({Head(<<3, 1, 2>>), Cardinality(Nat)})])
+Test == PrintT([b4195 \in (UNION {{[<<1>> EXCEPT ![1] = 1], (-1 \div 2147483647)}, {b4196 \in {2147483647, 2147483647} : (3 \in {1, 2})}}) |-> Cardinality({Head(<<3, 1, 2>>), Cardinality(Nat)})])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE concat_subset__interval_empty ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \o (3..1))
+Test == PrintT(((SUBSET {1, 2})) \o (3..1))
 ====
 
 (*--- recorded

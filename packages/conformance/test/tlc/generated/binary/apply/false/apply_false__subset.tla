@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE apply_false__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((FALSE)[SUBSET {1, 2}])
+Test == PrintT((FALSE)[(SUBSET {1, 2})])
 ====
 
 (*--- recorded
@@ -20,5 +20,5 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module apply_false__subset failed.
     A non-function (a Boolean value) was applied as a function.
-    line 14, col 16 to line 14, col 37 of module apply_false__subset
+    line 14, col 16 to line 14, col 39 of module apply_false__subset
 ---*)

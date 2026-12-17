@@ -22,7 +22,7 @@ correct:
 ---*)
 ---- MODULE union_of_string_escapes ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION "a\"b\\c\n")
+Test == PrintT(UNION ("a\"b\\c\n"))
 ====
 
 (*--- recorded

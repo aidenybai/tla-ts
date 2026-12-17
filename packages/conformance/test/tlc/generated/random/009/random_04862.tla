@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04862 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((IF (-1 \in {1, 2}) THEN (2 - 0) ELSE (7 + 7) = (CHOOSE b7573 \in UNION {Nat, SUBSET {1}} : (SUBSET {1} = {x \in 1..3 : x > 1}))) => (\E b7574 \in (LET b7575 == -1 IN -1 .. IF FALSE THEN 2147483647 ELSE 7) : (Cardinality({1}) < (2147483647 + b7574)))))
+Test == PrintT(((IF (-1 \in {1, 2}) THEN (2 - 0) ELSE (7 + 7) = (CHOOSE b7573 \in (UNION {Nat, (SUBSET {1})}) : ((SUBSET {1}) = {x \in 1..3 : x > 1}))) => (\E b7574 \in (LET b7575 == -1 IN -1 .. IF FALSE THEN 2147483647 ELSE 7) : (Cardinality({1}) < (2147483647 + b7574)))))
 ====
 
 (*--- recorded

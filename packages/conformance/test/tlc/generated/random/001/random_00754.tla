@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00754 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Tail([b1237 \in ({2147483647, 2147483647} \ UNION {1..3, Nat}) |-> (Head(<<1>>) - IF [a |-> 1, b |-> TRUE] THEN -1 ELSE b1237)]))
+Test == PrintT(Tail([b1237 \in ({2147483647, 2147483647} \ (UNION {1..3, Nat})) |-> (Head(<<1>>) - IF [a |-> 1, b |-> TRUE] THEN -1 ELSE b1237)]))
 ====
 
 (*--- recorded

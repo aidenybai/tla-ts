@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE map_over_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({e : e \in SUBSET {1, 2}})
+Test == PrintT({e : e \in (SUBSET {1, 2})})
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {{}, {1}, {2}, {1, 2}}"
+  transcript: '| {{}, {1}, {2}, {1, 2}}'
 ---*)

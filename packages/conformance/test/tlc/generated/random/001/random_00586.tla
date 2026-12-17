@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00586 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> (-[(1 :> 2) EXCEPT ![2] = 0]), b |-> (\A b983 \in DOMAIN (1 :> 2) : (~{2, 1, 3}))] EXCEPT !.a = @ + ((({1} \ SUBSET {1}) \ (2 \cap <<1, 2>>)) \div ([[a |-> 1] EXCEPT !.a = @ + -1]).a)])
+Test == PrintT([[a |-> (-[(1 :> 2) EXCEPT ![2] = 0]), b |-> (\A b983 \in (DOMAIN (1 :> 2)) : (~{2, 1, 3}))] EXCEPT !.a = @ + ((({1} \ (SUBSET {1})) \ (2 \cap <<1, 2>>)) \div ([[a |-> 1] EXCEPT !.a = @ + -1]).a)])
 ====
 
 (*--- recorded

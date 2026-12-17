@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06710 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<CASE ([FALSE EXCEPT !.a = @ + 1] = ({} \cap {1})) -> ((TRUE <=> TRUE) \/ (~FALSE)) [] OTHER -> (Head(<<1>>) + Cardinality({x \in 1..3 : x > 1})), Cardinality(DOMAIN [<<5, 6>> EXCEPT ![7] = 3])>>)
+Test == PrintT(<<CASE ([FALSE EXCEPT !.a = @ + 1] = ({} \cap {1})) -> ((TRUE <=> TRUE) \/ (~FALSE)) [] OTHER -> (Head(<<1>>) + Cardinality({x \in 1..3 : x > 1})), Cardinality((DOMAIN [<<5, 6>> EXCEPT ![7] = 3]))>>)
 ====
 
 (*--- recorded

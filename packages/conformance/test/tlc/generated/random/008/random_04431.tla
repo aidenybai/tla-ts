@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04431 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((SUBSET {1} \ Nat) \ {2147483647, -1}) = DOMAIN [b6973 \in {1, 2} |-> {1}]) \/ [[[a |-> 1, b |-> TRUE] EXCEPT !.a = IF TRUE THEN 7 ELSE -1] EXCEPT !.a = @ + (Cardinality(1..3) * (0 % 3))]))
+Test == PrintT((((((SUBSET {1}) \ Nat) \ {2147483647, -1}) = (DOMAIN [b6973 \in {1, 2} |-> {1}])) \/ [[[a |-> 1, b |-> TRUE] EXCEPT !.a = IF TRUE THEN 7 ELSE -1] EXCEPT !.a = @ + (Cardinality(1..3) * (0 % 3))]))
 ====
 
 (*--- recorded

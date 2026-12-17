@@ -23,7 +23,7 @@ import {
 import { flattenAndVector, hasUninterpreted, isAppOf, mkNot } from "./ast-util";
 import { mkBvApp } from "./bv-decl-plugin";
 import { MBQI_MAX_ITERATIONS } from "./context";
-import { ExprSafeReplace } from "./expr-safe-replace";
+import { ExprSafeReplace, VarSubst } from "./var-subst";
 import type { Goal } from "./goal";
 import { ObjHashtable } from "./hashtable";
 import { L_TRUE, L_UNDEF } from "./lbool";
@@ -31,13 +31,13 @@ import type { ProtoModel } from "./proto-model";
 import { ArithPlugin } from "./qe-arith-plugin";
 import { hasSubterm } from "./recfun-decl-plugin";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { InvVarShifter, RewriterTpl, VarShifter } from "./rewriter-tpl";
 import { getGlobalSmtParams, SmtKernel } from "./smt-kernel";
 import type { TacticEnvironment } from "./tactic";
-import { VarSubst } from "./var-subst";
+import { getPresent } from "../../../get-present";
 
-// Whether an expression contains x, with the answers kept for the subterms.
 export class ContainsApp {
   private visited = new Set<number>();
   private holds = new Set<number>();
@@ -219,7 +219,6 @@ class BoolPlugin implements QeSolverPlugin {
         if ((isNegative || atom !== x) && contains.has(atom)) return undefined;
       for (const atom of context.negAtoms())
         if ((isPositive || atom !== x) && contains.has(atom)) return undefined;
-      // Each occurrence of x is in atoms of one polarity.
       return applySubstitution(
         context,
         x,
@@ -347,12 +346,10 @@ class SearchTree {
   }
 
   getChild(branch: bigint) {
-    return this.children[this.branchIndex.get(branch) as number];
+    return this.children[getPresent(this.branchIndex.get(branch))];
   }
 }
 
-// Splits the conjuncts into those without the variables, those with both the variables and
-// uninterpreted terms, and those with the variables.
 const getPartition = (
   plugins: readonly QeSolverPlugin[],
   manager: AstManager,
@@ -413,12 +410,10 @@ const getPartition = (
     } else if (containsVar.has(conj)) open.push(conj);
     else closed.push(conj);
   }
-  const mkAnd = (args: number[]) => manager.withTemporaries(() => rewriter.mkAnd(args));
+  const mkAnd = (args: number[]) => manager.withTemporary(() => rewriter.mkAnd(args));
   return { closed: mkAnd(closed), mixed: mkAnd(mixed), open: mkAnd(open) };
 };
 
-// Partitions the variables into buckets that cover disjoint sets of conjuncts. A variable in more
-// than half of the conjuncts is shared.
 const partitionVars = (contains: readonly ContainsApp[], args: readonly number[]) => {
   const partition: number[][] = [];
   const parents: number[] = [];
@@ -461,8 +456,6 @@ const partitionVars = (contains: readonly ContainsApp[], args: readonly number[]
   return partition;
 };
 
-// Converts a formula to negation normal form over the relevant atoms, lifting the if-then-else
-// terms of atoms to formulas.
 class Nnf {
   private pos = new Map<number, number>();
   private neg = new Map<number, number>();
@@ -477,7 +470,7 @@ class Nnf {
 
   apply(formula: number) {
     this.reset();
-    return this.getNnf(formula, true) as number;
+    return getPresent(this.getNnf(formula, true));
   }
 
   reset() {
@@ -506,12 +499,12 @@ class Nnf {
 
   private mkAnd(args: number[]) {
     const manager = this.context.manager;
-    return this.context.pinOwned(manager.withTemporaries(() => this.rewriter.mkAnd(args)));
+    return this.context.pinOwned(manager.withTemporary(() => this.rewriter.mkAnd(args)));
   }
 
   private mkOr(args: number[]) {
     const manager = this.context.manager;
-    return this.context.pinOwned(manager.withTemporaries(() => this.rewriter.mkOr(args)));
+    return this.context.pinOwned(manager.withTemporary(() => this.rewriter.mkOr(args)));
   }
 
   private nnfIff(app: number, isPositive: boolean) {
@@ -616,7 +609,6 @@ class Nnf {
     return this.lookup(formula, isPositive0);
   }
 
-  // Replaces a relevant if-then-else term t of the atom by its branches.
   private liftIte(formula: number) {
     const manager = this.context.manager;
     if (isAppOf(manager, formula, OP_ITE)) return formula;
@@ -728,8 +720,6 @@ class QuantElimPlugin implements QeSolverContext {
     return false;
   }
 
-  // Eliminates the variables from the formula, which is returned, and adds those it could not
-  // eliminate to freeVars.
   check(
     vars: readonly number[],
     assumption: number,
@@ -770,13 +760,13 @@ class QuantElimPlugin implements QeSolverContext {
       isSat = true;
     }
     const finish = (output: number) => {
-      const result =
+      const innerResult =
         this.formula !== this.subFormula
           ? applySubstitution(this, this.subFormula, output, this.formula)
           : output;
       this.reset();
       this.solver.pop(1);
-      return result;
+      return innerResult;
     };
     if (result === L_UNDEF) {
       freeVars.push(...vars);
@@ -788,7 +778,7 @@ class QuantElimPlugin implements QeSolverContext {
     const leaves = this.root.getLeaves();
     const output = isGetFirst
       ? inputFormula
-      : this.pinOwned(manager.withTemporaries(() => this.quantElim.rewriter.mkOr(leaves)));
+      : this.pinOwned(manager.withTemporary(() => this.quantElim.rewriter.mkOr(leaves)));
     freeVars.push(...this.freeVars);
     return finish(output);
   }
@@ -837,11 +827,11 @@ class QuantElimPlugin implements QeSolverContext {
   }
 
   contains(index: number) {
-    return this.var2Contains.get(this.getVar(index)) as ContainsApp;
+    return getPresent(this.var2Contains.get(this.getVar(index)));
   }
 
   private containsOf(x: number) {
-    return this.var2Contains.get(x) as ContainsApp;
+    return getPresent(this.var2Contains.get(x));
   }
 
   elimVar(index: number, formula: number) {
@@ -913,7 +903,7 @@ class QuantElimPlugin implements QeSolverContext {
       }
       if (this.current.variable === -1) return CHOOSE_VAR;
       const x = this.current.variable;
-      const branchVar = this.var2Branch.get(x) as number;
+      const branchVar = getPresent(this.var2Branch.get(x));
       const numBranches = this.current.numBranches;
       const formula = this.current.formula;
       const evaluated = this.eval(branchVar);
@@ -921,7 +911,7 @@ class QuantElimPlugin implements QeSolverContext {
       if (!this.current.branchIndex.has(branch)) {
         if (isApplying) {
           this.current = this.current.addBranch(branch, this.mkEqValue(branchVar, branch));
-          (this.getPlugin(x) as QeSolverPlugin).assign(this.containsOf(x), formula, branch);
+          getPresent(this.getPlugin(x)).assign(this.containsOf(x), formula, branch);
           this.current.consumeVars(this.newVars);
         }
         return NEED_PROPAGATION;
@@ -929,7 +919,7 @@ class QuantElimPlugin implements QeSolverContext {
       this.current = this.current.getChild(branch);
       if (this.current.formula === -1) {
         if (isApplying) {
-          const substituted = (this.getPlugin(x) as QeSolverPlugin).subst(
+          const substituted = getPresent(this.getPlugin(x)).subst(
             this.containsOf(x),
             branch,
             formula,
@@ -965,7 +955,6 @@ class QuantElimPlugin implements QeSolverContext {
         return;
       }
     }
-    // The closed part is the quantifier-free part, unless the current state is unsatisfiable.
     if (manager.isTrue(parts.mixed)) {
       this.current = this.current.addChild(parts.closed);
       this.current.vars = [];
@@ -1034,12 +1023,12 @@ class QuantElimPlugin implements QeSolverContext {
         manager.isNot(expr) ? this.mkAtom(manager.getArg(expr, 0), false) : this.mkAtom(expr, true),
       );
     }
-    return cache.get(formula) as number;
+    return getPresent(cache.get(formula));
   }
 
   private eval(branchVar: number) {
     const manager = this.manager;
-    const model = this.model as ProtoModel;
+    const model = getPresent(this.model);
     const value = model.eval(branchVar, false);
     const result = manager.isTrue(value)
       ? 1n
@@ -1066,9 +1055,8 @@ class QuantElimPlugin implements QeSolverContext {
     if (chosen === undefined) return;
     this.current.setVar(chosen.x, chosen.numBranches);
     if (manager.isBvSort(manager.sorts[chosen.x])) return;
-    const branchVar = this.var2Branch.get(chosen.x) as number;
+    const branchVar = getPresent(this.var2Branch.get(chosen.x));
     if (manager.sorts[branchVar] === SORT_BOOL) return;
-    // The branch of the variable is below its number of cases.
     const maxValue = manager.mkBvNumeral(
       chosen.numBranches - 1n,
       manager.getBvSize(manager.sorts[branchVar]),
@@ -1092,8 +1080,7 @@ class QuantElimPlugin implements QeSolverContext {
   private findMinWeight() {
     while (this.current.vars.length > 0) {
       const formula = this.current.formula;
-      // Z3 compares each weight with UINT_MAX, which it never lowers, so it picks the last
-      // variable before the first one without a plugin.
+      // Z3 never lowers UINT_MAX, so it picks the last variable before the first without a plugin.
       const firstWithout = this.current.vars.findIndex((x) => this.getPlugin(x) === undefined);
       const index =
         firstWithout === -1 ? this.current.vars.length - 1 : Math.max(firstWithout - 1, 0);
@@ -1139,7 +1126,6 @@ const collectAtoms = (
   }
 };
 
-// quant_elim_new: eliminates blocks of variables with a pool of solver contexts.
 class QuantElim {
   readonly rewriter: Rewriter;
   private trail: RefVector;
@@ -1214,7 +1200,6 @@ class QuantElim {
   }
 }
 
-// mk_exists and mk_forall over the constants an abstracted body had.
 export const mkQuantifierOfConsts = (
   manager: AstManager,
   kind: number,
@@ -1238,7 +1223,6 @@ interface Pins {
   pinOwned(expr: number): number;
 }
 
-// expr_abstract and mk_quantifier: binds the constants, the last one to (:var 0).
 const mkQuantifierOver = (
   manager: AstManager,
   kind: number,
@@ -1247,15 +1231,15 @@ const mkQuantifierOver = (
   pins: Pins,
 ) => {
   const replace = new ExprSafeReplace(manager);
-  vars.forEach((x, index) =>
-    replace.insert(x, pins.pin(manager.mkVar(vars.length - 1 - index, manager.sorts[x]))),
-  );
+  for (let index = 0; index < vars.length; index++) {
+    const x = vars[index];
+    replace.insert(x, pins.pin(manager.mkVar(vars.length - 1 - index, manager.sorts[x])));
+  }
   const body = pins.pinOwned(replace.apply(formula));
   replace.release();
   return mkQuantifierOfConsts(manager, kind, vars, body, 1);
 };
 
-// The body of the quantifier over fresh constants for its variables, with a reference.
 export const extractVars = (manager: AstManager, quantifier: number, vars: RefVector) => {
   const data = manager.getQuantifier(quantifier);
   const fresh = data.sorts.map((sort) => manager.mkFreshConst("x", sort));
@@ -1270,7 +1254,6 @@ export const extractVars = (manager: AstManager, quantifier: number, vars: RefVe
   return result;
 };
 
-// expr_quant_elim: eliminates the quantifiers of a closed formula, innermost first.
 const eliminateQuantifiers = (quantElim: QuantElim, formula: number) => {
   const manager = quantElim.manager;
   const visited = new Map<number, number>();
@@ -1313,12 +1296,11 @@ const eliminateQuantifiers = (quantElim: QuantElim, formula: number) => {
       vars.reset();
       todo.pop();
     }
-    return visited.get(root) as number;
+    return getPresent(visited.get(root));
   };
   return elim(formula);
 };
 
-// simplify_solver_context: only the solve step of the Boolean and arithmetic plugins.
 class SimplifySolverContext implements QeSolverContext {
   private trail: RefVector;
   private pos: ObjHashtable;
@@ -1401,7 +1383,6 @@ class SimplifySolverContext implements QeSolverContext {
     throw new SmtInvariantError("simplify_solver_context blasts no variables");
   }
 
-  // The variables that remain and the formula over them.
   solve(formula: number, vars: readonly number[]) {
     const manager = this.manager;
     this.vars = [...vars];
@@ -1461,7 +1442,6 @@ class SimplifyRewriter extends RewriterTpl {
   }
 }
 
-// qe::simplify_rewriter_star: the result comes with a reference.
 export const simplifyQuantifiers = (manager: AstManager, formula: number) => {
   const rewriter = new SimplifyRewriter(manager);
   const result = rewriter.rewrite(formula);

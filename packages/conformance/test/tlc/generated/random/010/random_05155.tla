@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05155 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((7 \div 0) .. (1 + 1)) = (({1, 2} \cap {1, 2}) \ UNION {{x \in 1..3 : x > 1}, {1}})) <=> ((CHOOSE b8004 \in (7 .. 0) : ({1} = SUBSET {1})) < (CASE TRUE -> <<5, 6>> [] OTHER -> 2147483647 * Cardinality({x \in 1..3 : x > 1})))))
+Test == PrintT(((((7 \div 0) .. (1 + 1)) = (({1, 2} \cap {1, 2}) \ (UNION {{x \in 1..3 : x > 1}, {1}}))) <=> ((CHOOSE b8004 \in (7 .. 0) : ({1} = (SUBSET {1}))) < (CASE TRUE -> <<5, 6>> [] OTHER -> 2147483647 * Cardinality({x \in 1..3 : x > 1})))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05125 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE f \in [{1, 2} \cap {2} -> {1, 2} \cap {2}] : TRUE) @@ [b7969 \in (UNION {{1, 2}, Nat} \ DOMAIN [x \in Nat |-> x + 1]) |-> ((b7969 - 2) * Cardinality(1..3))]))
+Test == PrintT(((CHOOSE f \in [{1, 2} \cap {2} -> {1, 2} \cap {2}] : TRUE) @@ [b7969 \in ((UNION {{1, 2}, Nat}) \ (DOMAIN [x \in Nat |-> x + 1])) |-> ((b7969 - 2) * Cardinality(1..3))]))
 ====
 
 (*--- recorded

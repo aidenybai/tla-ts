@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE cross_union__set_filter ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \X ({x \in 1..3 : x > 1}))
+Test == PrintT(((UNION {{1}, {2}})) \X ({x \in 1..3 : x > 1}))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {<<1, 2>>, <<1, 3>>, <<2, 2>>, <<2, 3>>}"
+  transcript: '| {<<1, 2>>, <<1, 3>>, <<2, 2>>, <<2, 3>>}'
 ---*)

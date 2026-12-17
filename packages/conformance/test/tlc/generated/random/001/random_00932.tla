@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00932 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ((Cardinality({1, 2}) - (3 * 7)) % (((1 :> 2) @@ [x \in Nat |-> x + 1]))[Len(<<3, 1, 2>>)]), b |-> ({CASE TRUE -> 1 [] OTHER -> 0 : b1498 \in ([a |-> 1]).a} \subseteq DOMAIN (1 :> <<1>>))])
+Test == PrintT([a |-> ((Cardinality({1, 2}) - (3 * 7)) % (((1 :> 2) @@ [x \in Nat |-> x + 1]))[Len(<<3, 1, 2>>)]), b |-> ({CASE TRUE -> 1 [] OTHER -> 0 : b1498 \in ([a |-> 1]).a} \subseteq (DOMAIN (1 :> <<1>>)))])
 ====
 
 (*--- recorded

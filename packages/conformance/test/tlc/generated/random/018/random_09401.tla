@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09401 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((DOMAIN [x \in 1..2 |-> x] \in ({2, 1, 3} \ {x \in 1..3 : x > 1})) => (IF FALSE THEN 7 ELSE -1 = (7 + 7))) <=> (\E b14585 \in ((TRUE \ {2, 1, 3}) \ DOMAIN [x \in Nat |-> x + 1]) : SelectSeq(SelectSeq(<<1, 2>>, LAMBDA e : e > 0), LAMBDA e : e > 0))))
+Test == PrintT(((((DOMAIN [x \in 1..2 |-> x]) \in ({2, 1, 3} \ {x \in 1..3 : x > 1})) => (IF FALSE THEN 7 ELSE -1 = (7 + 7))) <=> (\E b14585 \in ((TRUE \ {2, 1, 3}) \ (DOMAIN [x \in Nat |-> x + 1])) : SelectSeq(SelectSeq(<<1, 2>>, LAMBDA e : e > 0), LAMBDA e : e > 0))))
 ====
 
 (*--- recorded

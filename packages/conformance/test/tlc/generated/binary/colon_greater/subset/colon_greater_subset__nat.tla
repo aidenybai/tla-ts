@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE colon_greater_subset__nat ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) :> (Nat))
+Test == PrintT(((SUBSET {1, 2})) :> (Nat))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| ({{}, {1}, {2}, {1, 2}} :> Nat)"
+  transcript: '| ({{}, {1}, {2}, {1, 2}} :> Nat)'
 ---*)

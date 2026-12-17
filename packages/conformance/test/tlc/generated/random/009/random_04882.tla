@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04882 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b7603 \in ({Head(<<>>) : b7604 \in ({1, 2} \ TRUE)} \ {b7605 \in (2..1 \cup SUBSET {1}) : (b7605 < b7605)}) |-> LET b7606 == LET b7607 == (-0) IN (TRUE * 7) IN ((0 \div [a |-> 1]) \div (b7606 * 7))])
+Test == PrintT([b7603 \in ({Head(<<>>) : b7604 \in ({1, 2} \ TRUE)} \ {b7605 \in (2..1 \cup (SUBSET {1})) : (b7605 < b7605)}) |-> LET b7606 == LET b7607 == (-0) IN (TRUE * 7) IN ((0 \div [a |-> 1]) \div (b7606 * 7))])
 ====
 
 (*--- recorded

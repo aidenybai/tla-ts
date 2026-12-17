@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01311 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({LET b2088 == Len(SubSeq(<<1, 2>>, 1, 1)) IN Tail([<<1>> EXCEPT ![1] = b2088]), LET b2089 == ([b2090 \in 2..1 |-> 1] .. DOMAIN (1 :> 2)) IN (-(b2089 * 2))})
+Test == PrintT({LET b2088 == Len(SubSeq(<<1, 2>>, 1, 1)) IN Tail([<<1>> EXCEPT ![1] = b2088]), LET b2089 == ([b2090 \in 2..1 |-> 1] .. (DOMAIN (1 :> 2))) IN (-(b2089 * 2))})
 ====
 
 (*--- recorded

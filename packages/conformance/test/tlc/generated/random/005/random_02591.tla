@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02591 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({LET b4085 == ([b4086 \in {2, 1, 3} |-> b4086])[(7 % 0)] IN (IF FALSE THEN 2 ELSE 0 - IF FALSE THEN -1 ELSE b4085) : b4084 \in DOMAIN ((0 :> 7) @@ [[x \in Nat |-> x + 1] EXCEPT ![{2, 1, 3}] = 7])})
+Test == PrintT({LET b4085 == ([b4086 \in {2, 1, 3} |-> b4086])[(7 % 0)] IN (IF FALSE THEN 2 ELSE 0 - IF FALSE THEN -1 ELSE b4085) : b4084 \in (DOMAIN ((0 :> 7) @@ [[x \in Nat |-> x + 1] EXCEPT ![{2, 1, 3}] = 7]))})
 ====
 
 (*--- recorded

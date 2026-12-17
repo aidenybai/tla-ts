@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02005 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b3175 \in <<((-1 * TRUE) * CASE FALSE -> 3 [] OTHER -> -1), Head([<<3, 1, 2>> EXCEPT ![1] = 3])>> : ((IF TRUE THEN b3175 ELSE b3175 \in UNION {Nat, SUBSET {1}}) <=> (~(\A b3176 \in {1} : TRUE)))})
+Test == PrintT({b3175 \in <<((-1 * TRUE) * CASE FALSE -> 3 [] OTHER -> -1), Head([<<3, 1, 2>> EXCEPT ![1] = 3])>> : ((IF TRUE THEN b3175 ELSE b3175 \in (UNION {Nat, (SUBSET {1})})) <=> (~(\A b3176 \in {1} : TRUE)))})
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02687 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b4250 \in (((2..1 \ Nat) \ {b4251 : b4251 \in 2..1}) \cup UNION {(1..3 \cup <<3, 1, 2>>), {0 : b4252 \in {2, 1, 3}}}) |-> Len(((<<3, 1, 2>> \o <<3, 1, 2>>) \o (<<1>> \o <<1, 2>>)))])
+Test == PrintT([b4250 \in (((2..1 \ Nat) \ {b4251 : b4251 \in 2..1}) \cup (UNION {(1..3 \cup <<3, 1, 2>>), {0 : b4252 \in {2, 1, 3}}})) |-> Len(((<<3, 1, 2>> \o <<3, 1, 2>>) \o (<<1>> \o <<1, 2>>)))])
 ====
 
 (*--- recorded

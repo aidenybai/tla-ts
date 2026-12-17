@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
@@ -7,23 +7,29 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vite-plus/test";
-import { FIXTURES } from "./check-harness";
-import { DIST_CLI, getToolSequence, runCliWith } from "./cli-harness";
+import { describe, expect, it, onTestFinished } from "vite-plus/test";
+import { DIST_CLI, getToolSequence, createCliHarness } from "./cli-harness";
+
+const cli = createCliHarness();
 
 const runCli = (directory: string, name: string, args: string[] = []) =>
-  runCliWith(directory, [`${name}.tla`, ...args]);
+  cli.runCliWith(directory, [`${name}.tla`, ...args]);
 
 const runCliWithUserFile = (directory: string, args: string[], input?: string) => {
   const userDirectory = mkdtempSync(join(tmpdir(), "user-file-"));
+  onTestFinished(() => rmSync(userDirectory, { recursive: true }));
   const path = join(userDirectory, "user.txt");
-  const result = runCliWith(directory, [...args, "-noGenerateSpecTE", "-userFile", path], input);
+  const result = cli.runCliWith(
+    directory,
+    [...args, "-noGenerateSpecTE", "-userFile", path],
+    input,
+  );
   const written = readFileSync(path, "utf8");
-  rmSync(userDirectory, { recursive: true });
   return { result, written };
 };
 
@@ -299,6 +305,18 @@ const TLC_REPORTS = [
     ],
   ],
   [
+    "RecursiveSectionLevel",
+    76,
+    [
+      "Starting... (_)",
+      "Error: The invariant Inv is not a state predicate (one with no primes or temporal operators).",
+      "Note that a bug can cause TLC to incorrectly report this error.",
+      "If you believe your TLA+ or PlusCal specification to be correct,",
+      "please check if this bug described in LevelNode.java starting at line 590ff affects you.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
     "FailedAssert",
     14,
     [
@@ -425,6 +443,46 @@ const TLC_REPORTS = [
     ],
   ],
   [
+    "PrefixProduct",
+    0,
+    [
+      "Starting... (_)",
+      "Computing initial states...",
+      "Finished computing initial states: 1 distinct state generated at _.",
+      "Model checking completed. No error has been found.",
+      "  Estimates of the probability that TLC did not check all reachable states",
+      "  because two distinct states had the same fingerprint:",
+      "  calculated (optimistic):  val = 5.4E-20",
+      "2 states generated, 1 distinct states found, 0 states left on queue.",
+      "The depth of the complete state graph search is 1.",
+      "The average outdegree of the complete state graph is 0 (minimum is 0, the maximum 0 and the 95th percentile is 0).",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
+    "Redefined",
+    150,
+    [
+      "Semantic errors:",
+      "",
+      "*** Errors: 2",
+      "",
+      "line 7, col 1 to line 7, col 9 of module Redefined",
+      "",
+      "Operator [] already defined or declared.",
+      "",
+      "",
+      "line 7, col 1 to line 7, col 9 of module Redefined",
+      "",
+      "Symbol [] is a built-in operator, and cannot be redefined.",
+      "",
+      "",
+      "Starting... (_)",
+      "Error: Parsing or semantic analysis failed.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
     "UnfingerprintedEquality",
     75,
     [
@@ -533,8 +591,6 @@ const TLC_REPORTS = [
       "Trace exploration spec path: ./UnfingerprintedImpliedAction_TTrace__.tla",
     ],
   ],
-  ["UnfingerprintedFairness", 255, UNFINGERPRINTED_LIVE_SUBSCRIPT],
-  ["UnfingerprintedLiveAction", 255, UNFINGERPRINTED_LIVE_SUBSCRIPT],
   [
     "UnfingerprintedProduct",
     75,
@@ -556,6 +612,35 @@ const TLC_REPORTS = [
       "",
       "Reason:",
       "Shouldn't call isEmpty() on value <<3, 1, 2>>",
+      "1 states generated, 1 distinct states found, 1 states left on queue.",
+      "The depth of the complete state graph search is 1.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
+    "UnfingerprintedTupleBound",
+    75,
+    [
+      "Starting... (_)",
+      "Computing initial states...",
+      'Error: Attempted to compare string "a" with non-string:',
+      "0",
+      "While working on the initial state:",
+      "x = 0",
+      "",
+      "Error: TLC was unable to fingerprint.",
+      "",
+      "Fingerprint Stack Trace:",
+      "0. Line 3, column 9 to line 3, column 13 in UnfingerprintedTupleBound",
+      "1. Line 5, column 8 to line 5, column 43 in UnfingerprintedTupleBound",
+      "2. Line 5, column 17 to line 5, column 36 in UnfingerprintedTupleBound",
+      "3. Line 5, column 19 to line 5, column 34 in UnfingerprintedTupleBound",
+      "4. Line 5, column 26 to line 5, column 33 in UnfingerprintedTupleBound",
+      "",
+      "",
+      "Reason:",
+      'Attempted to compare string "a" with non-string:',
+      "0",
       "1 states generated, 1 distinct states found, 1 states left on queue.",
       "The depth of the complete state graph search is 1.",
       "Finished in _ at (_)",
@@ -677,6 +762,36 @@ const TLC_REPORTS = [
     ],
   ],
   [
+    "UnfingerprintedEnabled",
+    255,
+    [
+      "Starting... (_)",
+      "Implied-temporal checking--satisfiability problem has 1 branches.",
+      "Computing initial states...",
+      "Finished computing initial states: 1 distinct state generated at _.",
+      "Error: TLC threw an unexpected exception.",
+      "This was probably caused by an error in the spec or model.",
+      "See the User Output or TLC Console for clues to what happened.",
+      "The exception was a java.lang.RuntimeException",
+      ": Attempted to check equality of integer 1 with non-integer:",
+      '"a"',
+      "Error: The behavior up to this point is:",
+      "State 1: <Initial predicate>",
+      "/\\ x = 0",
+      "/\\ pc = 0",
+      "",
+      "State 2: <A line 6, col 6 to line 6, col 32 of module UnfingerprintedEnabled>",
+      "/\\ x = 1",
+      "/\\ pc = 1",
+      "",
+      "3 states generated, 3 distinct states found, 1 states left on queue.",
+      "The depth of the complete state graph search is 3.",
+      "The average outdegree of the complete state graph is 1 (minimum is 1, the maximum 1 and the 95th percentile is 1).",
+      "Finished in _ at (_)",
+      "Trace exploration spec path: ./UnfingerprintedEnabled_TTrace__.tla",
+    ],
+  ],
+  [
     "UnspecifiedFairness",
     255,
     [
@@ -736,11 +851,200 @@ const TLC_REPORTS = [
   ],
 ] as const;
 
+const OUT_OF_MEMORY_REPORTS = [
+  [
+    "OutOfMemoryInit",
+    75,
+    [
+      "Starting... (_)",
+      "Computing initial states...",
+      "Error: Java heap space",
+      "Error: TLC was unable to fingerprint.",
+      "",
+      "Fingerprint Stack Trace:",
+      "0. Line 4, column 9 to line 4, column 40 in OutOfMemoryInit",
+      "1. Line 4, column 13 to line 4, column 40 in OutOfMemoryInit",
+      "",
+      "",
+      "Reason:",
+      "Java heap space",
+      "0 states generated, 0 distinct states found, 0 states left on queue.",
+      "The depth of the complete state graph search is 0.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
+    "OutOfMemoryInitialStates",
+    255,
+    [
+      "Starting... (_)",
+      "Computing initial states...",
+      "Error: Out Of Memory. There are probably too many initial states.",
+      "Error: Out Of Memory. There are probably too many initial states.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
+    "OutOfMemoryNext",
+    255,
+    [
+      "Starting... (_)",
+      "Computing initial states...",
+      "Finished computing initial states: 1 distinct state generated at _.",
+      "Error: Java ran out of memory.  Running Java with a larger memory allocation",
+      "pool (heap) may fix this.  But it won't help if some state has an enormous",
+      "number of successor states, or if TLC must compute the value of a huge set.",
+      "Error: The behavior up to this point is:",
+      "State 1: <Initial predicate>",
+      "x = 0",
+      "",
+      "1 states generated, 1 distinct states found, 0 states left on queue.",
+      "The depth of the complete state graph search is 1.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
+    "OutOfMemoryAssume",
+    255,
+    [
+      "Starting... (_)",
+      "Error: Java ran out of memory.  Running Java with a larger memory allocation",
+      "pool (heap) may fix this.  But it won't help if some state has an enormous",
+      "number of successor states, or if TLC must compute the value of a huge set.",
+      "Finished in _ at (_)",
+    ],
+  ],
+] as const;
+
+describe("the CLI reports running out of memory like TLC under a -maxSetSize past V8's array limit, where tla-ts builds a function as eagerly as TLC", () => {
+  it.each(OUT_OF_MEMORY_REPORTS)("reports %s", (name, code, lines) => {
+    const result = runCli("out-of-memory", name, ["-maxSetSize", "134217729"]);
+    expect(result.status).toBe(code);
+    expect(getSteadyLines(result.stdout)).toEqual([...lines, ""]);
+  });
+});
+
 describe("the CLI reports results like TLC", () => {
   it.each(TLC_REPORTS)("reports %s", (name, code, lines) => {
     const result = runCli("cli-output", name);
     expect(result.status).toBe(code);
     expect(getSteadyLines(result.stdout)).toEqual([...lines, ""]);
+  });
+
+  it.each([
+    ["UnfingerprintedFairness", "0", 255, UNFINGERPRINTED_LIVE_SUBSCRIPT],
+    ["UnfingerprintedLiveAction", "0", 255, UNFINGERPRINTED_LIVE_SUBSCRIPT],
+    [
+      "UnfingerprintedLiveAction",
+      "5",
+      75,
+      [
+        ...UNFINGERPRINTED_LIVE_SUBSCRIPT.slice(0, 15),
+        "Error: TLC was unable to fingerprint.",
+        "",
+        "Fingerprint Stack Trace:",
+        "0) line 7, col 20 to line 7, col 22 of module UnfingerprintedLiveAction",
+        "",
+        "Reason:",
+        "Attempted to check equality of the set {1} with the value:",
+        "0",
+        "3 states generated, 3 distinct states found, 2 states left on queue.",
+        "The depth of the complete state graph search is 2.",
+        "Finished in _ at (_)",
+      ],
+    ],
+  ])(
+    "reports %s at fingerprint index %s, which orders the successors the replay of its failed liveness check compares",
+    (name, index, code, lines) => {
+      const result = runCli("cli-output", name, ["-fp", index]);
+      expect(result.status).toBe(code);
+      expect(getSteadyLines(result.stdout)).toEqual([...lines, ""]);
+    },
+  );
+
+  it("reports the FingerprintException of the replay after a failed liveness check prints its call stack and trace", () => {
+    const result = runCli("cli-output", "UnfingerprintedLiveReplay", [
+      "-fp",
+      "0",
+      "-noGenerateSpecTE",
+    ]);
+    expect(result.status).toBe(75);
+    expect(getSteadyLines(result.stdout)).toEqual([
+      "Starting... (_)",
+      "Implied-temporal checking--satisfiability problem has 2 branches.",
+      "Computing initial states...",
+      "Finished computing initial states: 1 distinct state generated at _.",
+      "Error: The error occurred when TLC was evaluating the nested",
+      "expressions at the following positions:",
+      "0. Line 10, column 39 to line 10, column 42 in UnfingerprintedLiveReplay",
+      "1. Line 9, column 9 to line 9, column 22 in UnfingerprintedLiveReplay",
+      "2. Line 9, column 9 to line 9, column 16 in UnfingerprintedLiveReplay",
+      "3. Line 9, column 15 to line 9, column 16 in UnfingerprintedLiveReplay",
+      "4. Line 7, column 7 to line 7, column 209 in UnfingerprintedLiveReplay",
+      "5. Line 7, column 37 to line 7, column 209 in UnfingerprintedLiveReplay",
+      "6. Line 7, column 37 to line 7, column 190 in UnfingerprintedLiveReplay",
+      "7. Line 7, column 37 to line 7, column 151 in UnfingerprintedLiveReplay",
+      "8. Line 7, column 60 to line 7, column 151 in UnfingerprintedLiveReplay",
+      "",
+      "",
+      "Error: TLC threw an unexpected exception.",
+      "This was probably caused by an error in the spec or model.",
+      "See the User Output or TLC Console for clues to what happened.",
+      "The exception was a java.lang.RuntimeException",
+      ": Attempted to check equality of the function <<>> with the value:",
+      "{1}",
+      "Error: The behavior up to this point is:",
+      "State 1: <Initial predicate>",
+      "/\\ a = [q |-> {1}, p |-> 2]",
+      "/\\ b = {1, 2}",
+      '/\\ c = "a"',
+      "/\\ n = 0",
+      "",
+      "State 2: <A1 line 6, col 37 to line 6, col 99 of module UnfingerprintedLiveReplay>",
+      "/\\ a = [q |-> {1}, p |-> 2]",
+      "/\\ b = {1}",
+      '/\\ c = "a"',
+      "/\\ n = 1",
+      "",
+      "Error: TLC was unable to fingerprint.",
+      "",
+      "Fingerprint Stack Trace:",
+      "0) line 8, col 96 to line 8, col 99 of module UnfingerprintedLiveReplay",
+      "",
+      "Reason:",
+      "Attempted to check equality of the function <<>> with the value:",
+      "{1}",
+      "37 states generated, 7 distinct states found, 5 states left on queue.",
+      "The depth of the complete state graph search is 3.",
+      "Finished in _ at (_)",
+      "",
+    ]);
+  });
+
+  it("reports a temporal property violation whose behavior a VIEW keeps it from rebuilding, where TLC reports no error", () => {
+    const result = runCli("cli-output", "UnrecoveredViolation", ["-noGenerateSpecTE"]);
+    expect(result.status).toBe(75);
+    expect(getSteadyLines(result.stdout)).toEqual([
+      "Starting... (_)",
+      "Implied-temporal checking--satisfiability problem has 1 branches.",
+      "Computing initial states...",
+      "Finished computing initial states: 1 distinct state generated at _.",
+      "Error: Failed to recover the next state from its fingerprint.",
+      "Error: The behavior up to this point is:",
+      "State 1: <Initial predicate>",
+      "/\\ h = 0",
+      "/\\ x = 0",
+      "",
+      "State 2: <Next line 8, col 12 to line 8, col 28 of module UnrecoveredViolation>",
+      "/\\ h = 0",
+      "/\\ x = 2",
+      "",
+      "6 states generated, 4 distinct states found, 0 states left on queue.",
+      "The depth of the complete state graph search is 2.",
+      "The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 3 and the 95th percentile is 3).",
+      "Finished in _ at (_)",
+      "",
+    ]);
   });
 
   it.each([
@@ -820,15 +1124,24 @@ describe("the CLI reports results like TLC", () => {
     ],
     [
       "SetBoundUnion",
-      255,
+      75,
+      // Deviation from TLC: it throws WrongInvocationException, where tla-ts prints the lazy form.
       [
         "Starting... (_)",
         "Computing initial states...",
-        "Error: TLC threw an unexpected exception.",
-        "This was probably caused by an error in the spec or model.",
-        "See the User Output or TLC Console for clues to what happened.",
-        "The exception was a util.WrongInvocationException",
-        ": Attempted to construct a set with too many elements (>100).",
+        "Error: Attempted to construct a set with too many elements (>100).",
+        "While working on the initial state:",
+        "x = UNION({1..60, 61..120})",
+        "",
+        "Error: TLC was unable to fingerprint.",
+        "",
+        "Fingerprint Stack Trace:",
+        "0) line 4, col 13 to line 4, col 34 of module SetBoundUnion",
+        "",
+        "Reason:",
+        "Attempted to construct a set with too many elements (>100).",
+        "1 states generated, 0 distinct states found, 0 states left on queue.",
+        "The depth of the complete state graph search is 1.",
         "Finished in _ at (_)",
       ],
     ],
@@ -964,7 +1277,7 @@ describe("the CLI reports results like TLC", () => {
     const result = runCli("tlc-continue", name, ["-continue"]);
     expect(result.status).toBe(12);
     expect(getSteadyLines(result.stdout)).toEqual(
-      readFileSync(join(FIXTURES, "tlc-continue", `${name}.out`), "utf8").split("\n"),
+      readFileSync(join(cli.fixtures, "tlc-continue", `${name}.out`), "utf8").split("\n"),
     );
   });
 
@@ -974,10 +1287,21 @@ describe("the CLI reports results like TLC", () => {
       const result = runCli("tlc-continue", name, ["-continue"]);
       expect(result.status).toBe(75);
       expect(getSteadyLines(result.stdout)).toEqual(
-        readFileSync(join(FIXTURES, "tlc-continue", `${name}.out`), "utf8").split("\n"),
+        readFileSync(join(cli.fixtures, "tlc-continue", `${name}.out`), "utf8").split("\n"),
       );
     },
   );
+
+  it("reports the violations the replay of a failed invariant finds with -continue, where TLC also reports the failure twice", () => {
+    const result = runCli("tlc-continue", "ContinueInvariantFailure", ["-continue"]);
+    expect(result.status).toBe(76);
+    expect(getSteadyLines(result.stdout)).toEqual(
+      readFileSync(
+        join(cli.fixtures, "tlc-continue", "ContinueInvariantFailure.out"),
+        "utf8",
+      ).split("\n"),
+    );
+  });
 
   it("rejects a spec whose file name differs from its module name like TLC", () => {
     const result = runCli("cli-module-name", "Renamed");
@@ -1052,8 +1376,8 @@ describe("the CLI reports results like TLC", () => {
   });
 
   it("names a spec given by an absolute path by its file name, as TLC runs from its directory", () => {
-    const directory = join(FIXTURES, "cli-output");
-    const result = runCliWith("cli-output", [
+    const directory = join(cli.fixtures, "cli-output");
+    const result = cli.runCliWith("cli-output", [
       "-config",
       "Success.cfg",
       join(directory, "Missing.tla"),
@@ -1066,7 +1390,7 @@ describe("the CLI reports results like TLC", () => {
   });
 
   it("reports its version and runtime, then the files SANY parses, the modules it analyzes and the modules it lints", () => {
-    const directory = join(FIXTURES, "cli-output");
+    const directory = join(cli.fixtures, "cli-output");
     const args = [
       "-Djava.io.tmpdir=/tmp",
       "-cp",
@@ -1080,7 +1404,7 @@ describe("the CLI reports results like TLC", () => {
       "0",
       "Success",
     ];
-    const result = runCliWith("cli-output", args);
+    const result = cli.runCliWith("cli-output", args);
     const lines = result.stdout.split("\n");
     expect(lines[0]).toMatch(/^TLC2 Version \d+\.\d+\.\d+ \(rev: tla-ts\)$/);
     expect(lines[1]).toMatch(
@@ -1111,9 +1435,10 @@ describe("the CLI reports results like TLC", () => {
       "Linting of module Success",
     ]);
     // Deviation from TLC: TLC names its copies of the standard modules at random, and tla-ts the same way each run.
-    expect(runCliWith("cli-output", args).stdout.split("\n")[3]).toBe(lines[3]);
+    expect(cli.runCliWith("cli-output", args).stdout.split("\n")[3]).toBe(lines[3]);
     expect(
-      runCliWith("cli-output", [...args, "-noTE"])
+      cli
+        .runCliWith("cli-output", [...args, "-noTE"])
         .stdout.split("\n")
         .slice(4, 7),
     ).toEqual([
@@ -1123,41 +1448,91 @@ describe("the CLI reports results like TLC", () => {
     ]);
   });
 
+  it.each([
+    ["Clash", "line 3, col 9 to line 3, col 13"],
+    ["LetClash", "line 3, col 31 to line 3, col 35"],
+    ["Exempt", undefined],
+  ])("lints %s as SANY does", (name, location) => {
+    const output = cli.runCliWith("sany-lint", ["-noTE", `${name}.tla`]).stdout;
+    const warning =
+      location === undefined
+        ? ""
+        : `${location} of module ${name}\n\nThe field name "phase" in the record constructor is identical to the existing definition or declaration\nnamed phase, located at line 2, col 10 to line 2, col 14 of module ${name}.\nThe field in the record will not take the value of the phase definition or declaration.\nIn TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.\nTherefore, DOMAIN [phase |-> ...] = {"phase"} holds true.\n\n\n\n`;
+    expect(output.slice(output.indexOf("Semantic processing"), output.indexOf("Starting..."))).toBe(
+      `Semantic processing of module ${name}\nLinting of module ${name}\n${warning}`,
+    );
+  });
+
   it("reports the JVM's default offheap memory when it simulates or searches depth first", () => {
     expect(
-      runCliWith("cli-output", ["-simulate", "num=1", "-seed", "7", "Success"]).stdout.split(
-        "\n",
-      )[1],
+      cli
+        .runCliWith("cli-output", ["-simulate", "num=1", "-seed", "7", "Success"])
+        .stdout.split("\n")[1],
     ).toMatch(
       /^Running Random Simulation with seed 7 with 1 worker on \d+ cores with \d+MB heap and 64MB offheap memory \[pid: \d+\] \(.+, Node\.js .+\)\.$/,
     );
     expect(
-      runCliWith("cli-output", ["-dfid", "3", "-fp", "0", "-seed", "0", "Success"]).stdout.split(
-        "\n",
-      )[1],
+      cli
+        .runCliWith("cli-output", ["-dfid", "3", "-fp", "0", "-seed", "0", "Success"])
+        .stdout.split("\n")[1],
     ).toMatch(
       /^Running depth-first search Model-Checking with fp 0 and seed 0 with 1 worker on \d+ cores with \d+MB heap and 64MB offheap memory \[pid: \d+\] \(.+, Node\.js .+\)\.$/,
     );
   });
 
   it("simulates with the seed it draws without -seed and without -aril, as TLC does", () => {
-    const stdout = runCliWith("cli-output", ["-simulate", "num=1", "-aril", "5", "Success"]).stdout;
+    const stdout = cli.runCliWith("cli-output", [
+      "-simulate",
+      "num=1",
+      "-aril",
+      "5",
+      "Success",
+    ]).stdout;
     const seed = stdout.match(/^Running Random Simulation with seed (-?\d+) /m)?.[1];
     expect(stdout).toContain(`\nSimulation using seed ${seed} and aril 0\n`);
   });
 
   it("draws a polynomial and a seed for each spec it checks without -fp and -seed, as each TLC run does", () => {
     const banners = [
-      ...runCliWith("tlc-spec", ["*.tla"]).stdout.matchAll(/ with fp (\d+) and seed (-?\d+) /g),
+      ...cli.runCliWith("tlc-spec", ["*.tla"]).stdout.matchAll(/ with fp (\d+) and seed (-?\d+) /g),
     ];
     expect(banners).toHaveLength(5);
     expect(new Set(banners.map((banner) => banner[1])).size).toBeGreaterThan(1);
     expect(new Set(banners.map((banner) => banner[2])).size).toBe(5);
   });
 
+  it.each(["UnfingerprintedConstraint", "UnfingerprintedImpliedAction"])(
+    "prints TLC 1.7.4 coverage headings for %s",
+    (name) => {
+      const result = cli.runCliWith("cli-output", [
+        "-Dtla-ts.tlc=1.7.4",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "0",
+        "-fp",
+        "0",
+        "-coverage",
+        "1",
+        name,
+      ]);
+      const lines = getSteadyLines(result.stdout);
+      expect(lines).toContain("The coverage statistics at _");
+      expect(
+        lines
+          .filter((line) => line.startsWith("<"))
+          .map((line) => line.slice(0, line.indexOf(">") + 1)),
+      ).toEqual([
+        `<Init line 5, col 1 to line 5, col 4 of module ${name}>`,
+        `<Next line 6, col 1 to line 6, col 4 of module ${name}>`,
+      ]);
+    },
+  );
+
   it("reports the coverage of a simulation, again with its last progress, and of a depth-first search", () => {
     const getCoverage = (args: string[]) => {
-      const lines = getSteadyLines(runCliWith("cli-output", [...args, "Coverage"]).stdout);
+      const lines = getSteadyLines(cli.runCliWith("cli-output", [...args, "Coverage"]).stdout);
       const start = lines.findIndex((line) => line.startsWith("The coverage statistics"));
       return lines.slice(
         start,
@@ -1202,6 +1577,48 @@ describe("the CLI reports results like TLC", () => {
       "End of statistics.",
     ]);
   });
+
+  it.each([
+    { mode: "without coverage", args: [], coverage: [] },
+    {
+      mode: "with -coverage 1",
+      args: ["-coverage", "1"],
+      coverage: [
+        "The coverage statistics at _ (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).",
+        "<x line 3, col 10 to line 3, col 10 of module OutOfMemoryFunctionSet>: 0",
+        "<Init line 4, col 1 to line 4, col 4 of module OutOfMemoryFunctionSet>: 0:0",
+        "  line 4, col 9 to line 4, col 52 of module OutOfMemoryFunctionSet: 2",
+        "<Next line 5, col 1 to line 5, col 4 of module OutOfMemoryFunctionSet>: 0:0",
+        "  line 5, col 9 to line 5, col 19 of module OutOfMemoryFunctionSet: 0",
+        "End of statistics.",
+      ],
+    },
+  ])(
+    "reports running out of memory where it enumerates a set of functions past V8's array limit $mode, as TLC's SetOfFcnsValue#elements does",
+    (row) => {
+      const result = runCli("out-of-memory", "OutOfMemoryFunctionSet", row.args);
+      expect(result.status).toBe(75);
+      expect(getSteadyLines(result.stdout)).toEqual([
+        "Starting... (_)",
+        "Computing initial states...",
+        "Error: Java heap space",
+        "Error: TLC was unable to fingerprint.",
+        "",
+        "Fingerprint Stack Trace:",
+        "0. Line 4, column 9 to line 4, column 52 in OutOfMemoryFunctionSet",
+        "1. Line 4, column 22 to line 4, column 44 in OutOfMemoryFunctionSet",
+        "",
+        "",
+        "Reason:",
+        "Java heap space",
+        ...row.coverage,
+        "0 states generated, 0 distinct states found, 0 states left on queue.",
+        "The depth of the complete state graph search is 0.",
+        "Finished in _ at (_)",
+        "",
+      ]);
+    },
+  );
 
   it("writes the output of Print and PrintT to -userFile, also while it rebuilds the trace, like TLC", () => {
     const run = runCliWithUserFile("cli-output", ["UserFile.tla"]);
@@ -1255,43 +1672,56 @@ describe("the CLI reports results like TLC", () => {
   });
 });
 
-// TLC prints its banner, the files it parses, and the start of its search before it searches, so
-// a search that never ends, of x' = x + 1, still shows them where the run is stopped, as real TLC
-// shows them before its first progress line. The CLI's thread writes them as it prints them,
-// though the search holds the thread's event loop.
 describe("the CLI prints the start of a search that never ends as TLC does", () => {
-  const getRun = (next: string, variables = "x", init = "x = 0") => {
+  const getRun = (
+    next: string,
+    stopPattern: RegExp | undefined,
+    variables = "x",
+    init = "x = 0",
+  ) => {
     const directory = mkdtempSync(join(tmpdir(), "endless-"));
     writeFileSync(
       join(directory, "Endless.tla"),
       `---- MODULE Endless ----\nEXTENDS Naturals\nVARIABLES ${variables}\nInit == ${init}\nNext == ${next}\n====\n`,
     );
     writeFileSync(join(directory, "Endless.cfg"), "INIT Init\nNEXT Next\n");
-    const result = spawnSync(process.execPath, [DIST_CLI, "-noGenerateSpecTE", "Endless.tla"], {
+    const child = spawn(process.execPath, [DIST_CLI, "-noGenerateSpecTE", "Endless.tla"], {
       cwd: directory,
-      encoding: "utf8",
-      timeout: 8000,
     });
-    rmSync(directory, { recursive: true });
-    return result;
+    let stdout = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      stdout += chunk;
+      if (stopPattern?.test(stdout)) child.kill();
+    });
+    return new Promise<{ status: number | null; signal: string | null; stdout: string }>(
+      (resolve) => {
+        child.on("close", (status, signal) => {
+          rmSync(directory, { recursive: true });
+          resolve({ status, signal, stdout });
+        });
+      },
+    );
   };
 
-  it("prints the start before the run stops", () => {
-    const result = getRun("x' = x + 1");
+  it("prints the start before the run stops", async () => {
+    const started = /\nStarting\.\.\. \(.*\)\nComputing initial states\.\.\.\n/;
+    const result = await getRun("x' = x + 1", started);
     expect(result.signal).toBe("SIGTERM");
     expect(result.stdout).toContain("Semantic processing of module Endless\n");
-    expect(result.stdout).toMatch(/\nStarting\.\.\. \(.*\)\nComputing initial states\.\.\.\n/);
+    expect(result.stdout).toMatch(started);
   });
 
-  // The typed tier searches the 27 billion states of three counters faster than the interpreter,
-  // and prints its initial states, and its progress three seconds in, as TLC does.
-  it("prints the initial states and the progress of a long search on the typed tier", () => {
-    const result = getRun(
+  it("prints the initial states and the progress of a long search on the typed tier", async () => {
+    const progress =
+      /\nProgress\(\d+\) at \S+ \S+: [\d,]+ states generated \([\d,]+ s\/min\), [\d,]+ distinct states found \([\d,]+ ds\/min\), [\d,]+ states left on queue\.\n/;
+    const result = await getRun(
       [
         "\\/ x' = (x + 1) % 3000 /\\ UNCHANGED <<y, z>>",
         "\\/ y' = (y + 1) % 3000 /\\ UNCHANGED <<x, z>>",
         "\\/ z' = (z + 1) % 3000 /\\ UNCHANGED <<x, y>>",
       ].join("\n        "),
+      progress,
       "x, y, z",
       "x = 0 /\\ y = 0 /\\ z = 0",
     );
@@ -1299,13 +1729,11 @@ describe("the CLI prints the start of a search that never ends as TLC does", () 
     expect(result.stdout).toMatch(
       /\nFinished computing initial states: 1 distinct state generated at \S+ \S+\.\n/,
     );
-    expect(result.stdout).toMatch(
-      /\nProgress\(\d+\) at \S+ \S+: [\d,]+ states generated \([\d,]+ s\/min\), [\d,]+ distinct states found \([\d,]+ ds\/min\), [\d,]+ states left on queue\.\n/,
-    );
+    expect(result.stdout).toMatch(progress);
   });
 
-  it("prints the end of a search that ends", () => {
-    const result = getRun("x < 3 /\\ x' = x + 1");
+  it("prints the end of a search that ends", async () => {
+    const result = await getRun("x < 3 /\\ x' = x + 1", undefined);
     expect(result.status).toBe(11);
     expect(result.stdout).toContain("Error: Deadlock reached.");
   });
@@ -1332,7 +1760,7 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
     `Extend behavior of length ${length} with a "Next" step [<Action line ${line}, col 12 to line ${line}, col 41 of module PickExplored>]? (Yes/no/explored/states/diff):`;
 
   it("shows the states or their difference and asks again until an answer extends the behavior or not", () => {
-    const result = runCliWith("tlc-ext", ["PickAsk.tla"], "s\nd\nzz\nN\ny\n \nno\nYes\n\n");
+    const result = cli.runCliWith("tlc-ext", ["PickAsk.tla"], "s\nd\nzz\nN\ny\n \nno\nYes\n\n");
     expect(result.status).toBe(0);
     expect(getPickLines(result.stdout)).toEqual([
       ask(1, 8),
@@ -1372,7 +1800,7 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
       ask(3, 9),
     ]);
     expect(run.written).toBe("");
-    const suppressed = runCliWith(
+    const suppressed = cli.runCliWith(
       "tlc-ext",
       ["PickAsk.tla", "-suppressMessages", "20000"],
       answers,
@@ -1389,7 +1817,7 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
   });
 
   it("marks a successor explored, which TLC neither checks nor asks about again", () => {
-    const result = runCliWith("tlc-ext", ["PickExplored.tla"], "y\ny\ne\n");
+    const result = cli.runCliWith("tlc-ext", ["PickExplored.tla"], "y\ny\ne\n");
     expect(result.status).toBe(0);
     expect(getSteadyLines(result.stdout)).toEqual([
       "Starting... (_)",
@@ -1415,7 +1843,7 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
   });
 
   it("asks nothing after an invariant violation, as TLC has seen the successor that violates it", () => {
-    const result = runCliWith("tlc-ext", ["PickExplored.tla"], "y\ny\ny\ny\n");
+    const result = cli.runCliWith("tlc-ext", ["PickExplored.tla"], "y\ny\ny\ny\n");
     expect(result.status).toBe(12);
     expect(getSteadyLines(result.stdout)).toEqual([
       "Starting... (_)",
@@ -1453,7 +1881,7 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
   ])(
     "counts the states of each branch's graph for the temporal check of %s like TLC",
     (config, checking) => {
-      const result = runCliWith(
+      const result = cli.runCliWith(
         "tlc-ext",
         ["PickExplored.tla", "-config", `${config}.cfg`],
         "y\ny\ne\n",
@@ -1468,10 +1896,8 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
     },
   );
 
-  // The coverage estimates each variable's distinct values from TLC's fingerprints of them, so a
-  // fixed polynomial keeps the estimate from depending on the one the run draws.
   it("counts the successors TLC generates again to find the action of a step in the coverage", () => {
-    const result = runCliWith(
+    const result = cli.runCliWith(
       "tlc-ext",
       ["PickAsk.tla", "-coverage", "1", "-fp", "0"],
       "y\n".repeat(7),
@@ -1499,7 +1925,7 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
   });
 
   it("estimates fewer distinct values of a variable where two of their fingerprints share a register, as TLC does", () => {
-    const result = runCliWith(
+    const result = cli.runCliWith(
       "tlc-ext",
       ["PickAsk.tla", "-coverage", "1", "-fp", "39"],
       "y\n".repeat(7),
@@ -1511,7 +1937,7 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
   });
 
   it("counts the successors the behavior graph generates again in the coverage, also after a violation", () => {
-    const result = runCliWith(
+    const result = cli.runCliWith(
       "tlc-ext",
       ["PickExplored.tla", "-coverage", "1", "-fp", "0"],
       "y\ny\ny\n",
@@ -1542,7 +1968,7 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
 
   it("tells a simulation it can't mark a state explored and asks again", () => {
     const lines = getPickLines(
-      runCliWith(
+      cli.runCliWith(
         "tlc-ext",
         ["-simulate", "num=1", "-seed", "1", "-depth", "2", "PickAsk.tla"],
         "e\ny\nn\n",
@@ -1558,8 +1984,15 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
 
   it("evaluates the guard of a partial successor in a simulation, which remembers no states", () => {
     const lines = getPickLines(
-      runCliWith("tlc-ext", ["-simulate", "num=1", "-seed", "1", "-depth", "3", "PickGuard.tla"])
-        .stdout,
+      cli.runCliWith("tlc-ext", [
+        "-simulate",
+        "num=1",
+        "-seed",
+        "1",
+        "-depth",
+        "3",
+        "PickGuard.tla",
+      ]).stdout,
     );
     expect(lines).toEqual(['"guard"', '"guard"', '"guard"']);
   });
@@ -1567,7 +2000,7 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
 
 describe("the CLI checks an invariant of -inv in a module of its own like TLC", () => {
   const runInvariants = (name: string, args: string[]) =>
-    runCliWith("runtime-invariants", [`${name}.tla`, "-noGenerateSpecTE", ...args]);
+    cli.runCliWith("runtime-invariants", [`${name}.tla`, "-noGenerateSpecTE", ...args]);
 
   it("leaves the invariant out of the coverage statistics", () => {
     const result = runInvariants("InvParameterizedTest", [
@@ -1738,7 +2171,7 @@ describe("the CLI checks an invariant of -inv in a module of its own like TLC", 
 
 describe("the CLI takes several specs and globs", () => {
   it("checks each spec a glob matches and exits with the first failure", () => {
-    const result = runCliWith("cli-output", ["*.tla"]);
+    const result = cli.runCliWith("cli-output", ["*.tla"]);
     expect(result.status).toBe(10);
     expect(getCheckedSpecs(result.stdout)).toEqual([
       "Checking AssumptionFalse.tla with AssumptionFalse.cfg",
@@ -1753,7 +2186,10 @@ describe("the CLI takes several specs and globs", () => {
       "Checking Lassos.tla with Lassos.cfg",
       "Checking LivenessError.tla with LivenessError.cfg",
       "Checking NoNext.tla with NoNext.cfg",
+      "Checking PrefixProduct.tla with PrefixProduct.cfg",
       "Checking RebuildFailure.tla with RebuildFailure.cfg",
+      "Checking RecursiveSectionLevel.tla with RecursiveSectionLevel.cfg",
+      "Checking Redefined.tla with Redefined.cfg",
       "Checking SafetyProperty.tla with SafetyProperty.cfg",
       "Checking Success.tla with Success.cfg",
       "Checking Undefined.tla with Undefined.cfg",
@@ -1761,12 +2197,16 @@ describe("the CLI takes several specs and globs", () => {
       "Checking UnfingerprintedConstraint.tla with UnfingerprintedConstraint.cfg",
       "Checking UnfingerprintedDifference.tla with UnfingerprintedDifference.cfg",
       "Checking UnfingerprintedDifferenceStep.tla with UnfingerprintedDifferenceStep.cfg",
+      "Checking UnfingerprintedEnabled.tla with UnfingerprintedEnabled.cfg",
       "Checking UnfingerprintedEquality.tla with UnfingerprintedEquality.cfg",
       "Checking UnfingerprintedFairness.tla with UnfingerprintedFairness.cfg",
       "Checking UnfingerprintedImpliedAction.tla with UnfingerprintedImpliedAction.cfg",
       "Checking UnfingerprintedLiveAction.tla with UnfingerprintedLiveAction.cfg",
+      "Checking UnfingerprintedLiveReplay.tla with UnfingerprintedLiveReplay.cfg",
       "Checking UnfingerprintedProduct.tla with UnfingerprintedProduct.cfg",
       "Checking UnfingerprintedState.tla with UnfingerprintedState.cfg",
+      "Checking UnfingerprintedTupleBound.tla with UnfingerprintedTupleBound.cfg",
+      "Checking UnrecoveredViolation.tla with UnrecoveredViolation.cfg",
       "Checking UnspecifiedFairness.tla with UnspecifiedFairness.cfg",
       "Checking UserFile.tla with UserFile.cfg",
       "Checking UserFileLong.tla with UserFileLong.cfg",
@@ -1777,7 +2217,7 @@ describe("the CLI takes several specs and globs", () => {
   });
 
   it("skips a module a glob matches when it has no configuration", () => {
-    const result = runCliWith("tlc-spec", ["*.tla"]);
+    const result = cli.runCliWith("tlc-spec", ["*.tla"]);
     expect(result.status).toBe(0);
     expect(getCheckedSpecs(result.stdout)).toEqual([
       "Checking Inst.tla with Inst.cfg",
@@ -1790,13 +2230,13 @@ describe("the CLI takes several specs and globs", () => {
 
   it("checks the spec beside a configuration", () => {
     const [, , lines] = TLC_REPORTS.find((report) => report[0] === "Success") ?? [];
-    const result = runCliWith("cli-output", ["Success.cfg"]);
+    const result = cli.runCliWith("cli-output", ["Success.cfg"]);
     expect(result.status).toBe(0);
     expect(getSteadyLines(result.stdout)).toEqual([...(lines ?? []), ""]);
   });
 
   it("rejects -config with a glob of several specs", () => {
-    const result = runCliWith("cli-output", ["Lasso*.tla", "-config", "Success.cfg"]);
+    const result = cli.runCliWith("cli-output", ["Lasso*.tla", "-config", "Success.cfg"]);
     expect(result.status).toBe(1);
     expect(result.stderr).toBe(
       "Error: -config applies to one specification, but several were given.\n",
@@ -1804,7 +2244,12 @@ describe("the CLI takes several specs and globs", () => {
   });
 
   it("rejects -config with several specs as TLC does", () => {
-    const result = runCliWith("cli-output", ["Lasso.tla", "Success.tla", "-config", "Success.cfg"]);
+    const result = cli.runCliWith("cli-output", [
+      "Lasso.tla",
+      "Success.tla",
+      "-config",
+      "Success.cfg",
+    ]);
     expect(result.status).toBe(1);
     expect(result.stdout).toContain(
       "Error: more than one input files: Lasso and Success.tla\nUsage: java tlc2.TLC [-help] [-option] inputfile",
@@ -1824,6 +2269,56 @@ describe("the CLI prints messages for a program to read like TLC", () => {
       "final",
       ...args,
     ]);
+
+  it.each([
+    [
+      [],
+      0,
+      [
+        "2262",
+        "2187",
+        "2220",
+        "2219",
+        "2185",
+        '<<"assume", 4>>',
+        "2189",
+        "2190",
+        "2193",
+        "2200",
+        "2199",
+        "2194",
+        "2186",
+      ],
+    ],
+    [
+      ["-dfid", "3"],
+      0,
+      [
+        "2262",
+        "2271",
+        "2220",
+        "2219",
+        "2185",
+        '<<"assume", 4>>',
+        "2208",
+        "2193",
+        "2206",
+        "2204",
+        "2186",
+      ],
+    ],
+    [
+      ["-simulate", "num=2", "-depth", "3", "-seed", "7"],
+      255,
+      ["2262", "2188", "2220", "2219", "2185", '<<"assume", 4>>', "2269", "2118", "2186"],
+    ],
+  ])(
+    "checks the assumptions of a specification without variables and then finds no initial state with %j, as TLC's Tool#getInitStates does without an initial predicate",
+    (args, status, sequence) => {
+      const result = runTool("NoVariables", args);
+      expect([result.status, getToolSequence(result.stdout)]).toEqual([status, sequence]);
+    },
+  );
 
   it("prints again what the spec prints as it rebuilds a safety trace", () => {
     const result = runTool("Steps");
@@ -2196,11 +2691,28 @@ describe("the CLI prints messages for a program to read like TLC", () => {
   });
 });
 
+describe("the CLI reports where an EXCEPT warning that -messagesAsErrors names fails, as TLC does", () => {
+  it.each(["InitExcept", "OperatorExcept", "NextExcept", "LazyExcept"])("reports %s", (name) => {
+    const result = runCli("warning-errors", name, [
+      "-workers",
+      "1",
+      "-deadlock",
+      "-messagesAsErrors",
+      "2144",
+      "-noGenerateSpecTE",
+    ]);
+    expect(result.status).toBe(75);
+    expect(getSteadyLines(result.stdout)).toEqual(
+      readFileSync(join(cli.fixtures, "warning-errors", `${name}.out`), "utf8").split("\n"),
+    );
+  });
+});
+
 describe("the CLI reports an ACTION_CONSTRAINT that is not a boolean like TLC", () => {
   const getError = (args: string[]) => {
-    const lines = runCliWith("tool-output", ["ActionConstraintValue.tla", ...args]).stdout.split(
-      "\n",
-    );
+    const lines = cli
+      .runCliWith("tool-output", ["ActionConstraintValue.tla", ...args])
+      .stdout.split("\n");
     return lines.slice(
       lines.findIndex((line) => line.startsWith("Error: ")),
       lines.indexOf("Error: The behavior up to this point is:"),
@@ -2314,24 +2826,22 @@ describe("the CLI reads a monolith's configs and modules like TLC", () => {
       "Cannot find source file for module B imported in module M.",
     ],
   ])("%s", (_name, files, args, status, line) => {
-    const directory = mkdtempSync(join(FIXTURES, "monolith-"));
-    Object.entries(files).forEach((entry) => writeFileSync(join(directory, entry[0]), entry[1]));
-    const result = runCliWith(directory, [...args, "M.tla"]);
+    const directory = mkdtempSync(join(tmpdir(), "monolith-"));
+    for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
+    const result = cli.runCliWith(directory, [...args, "M.tla"]);
     rmSync(directory, { recursive: true });
     expect([result.status, result.stdout]).toEqual([status, expect.stringContaining(line)]);
   });
 });
 
-// Node gives its main thread about 1 MB of stack, which Sum's recursion of 10,000 overflows, so the
-// built CLI, as Node runs it, checks on a thread with a stack of its own.
-describe("the CLI checks on a thread with a deeper stack than Node's main thread", () => {
+describe("the CLI checks a spec's recursion on Node's main thread as deep as TLC does", () => {
   const runBuiltCli = (args: string[]) =>
     spawnSync(process.execPath, [join(import.meta.dirname, "../../dist/cli.js"), ...args], {
-      cwd: join(FIXTURES, "cli-stack"),
+      cwd: join(cli.fixtures, "cli-stack"),
       encoding: "utf8",
     });
 
-  it("checks a recursion deeper than Node's main thread holds", () => {
+  it("checks a recursion that TLC's stack holds", () => {
     const result = runBuiltCli(["Sum.tla"]);
     expect(result.stdout).toContain("Model checking completed. No error has been found.");
     expect(result.status).toBe(0);
@@ -2344,12 +2854,307 @@ describe("the CLI checks on a thread with a deeper stack than Node's main thread
   });
 });
 
+describe("the CLI reruns a failed Init for TLC's positions without keeping each conjunct's value", () => {
+  const CONJUNCTS = 80;
+
+  it("prints the positions TLC prints within a heap that holds one conjunct's set at a time", () => {
+    const directory = mkdtempSync(join(tmpdir(), "init-rerun-"));
+    const conjuncts = Array.from(
+      { length: CONJUNCTS },
+      (_value, index) => `  /\\ Cardinality((1..100000) \\cup {100000 + ${index + 1}}) = 100001`,
+    );
+    writeFileSync(
+      join(directory, "Union.tla"),
+      `---- MODULE Union ----\nEXTENDS Naturals, FiniteSets, TLC\nVARIABLE x\nInit ==\n${conjuncts.join("\n")}\n  /\\ Assert(FALSE, "stop")\n  /\\ x = 0\nNext == x' = x\n====\n`,
+    );
+    writeFileSync(join(directory, "Union.cfg"), "INIT Init\nNEXT Next\n");
+    const result = spawnSync(
+      process.execPath,
+      ["--max-old-space-size=64", DIST_CLI, "-noGenerateSpecTE", "Union.tla"],
+      { cwd: directory, encoding: "utf8" },
+    );
+    rmSync(directory, { recursive: true });
+    const positions = [
+      `0. Line 5, column 3 to line ${CONJUNCTS + 6}, column 10 in Union`,
+      ...conjuncts.map(
+        (conjunct, index) =>
+          `${index + 1}. Line ${index + 5}, column 6 to line ${index + 5}, column ${conjunct.length} in Union`,
+      ),
+      `${CONJUNCTS + 1}. Line ${CONJUNCTS + 5}, column 6 to line ${CONJUNCTS + 5}, column 26 in Union`,
+    ];
+    expect(result.stdout).toContain(
+      `Computing initial states...\nError: The first argument of Assert evaluated to FALSE; the second argument was:\n"stop"\nError: The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n${positions.join("\n")}\n\n\n0 states generated, 0 distinct states found, 0 states left on queue.\n`,
+    );
+    expect(result.status).toBe(75);
+  });
+});
+
+describe("the CLI prints a file it parses through a link or an unnormalized path, as TLC's ParseUnit#parseFile does", () => {
+  const ODD_DIRECTORY = "dir with space%é\u00a0#";
+  const createFiles = () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "parsing-file-")));
+    for (const directory of [
+      "real",
+      "libreal",
+      "libfiles",
+      "mono",
+      "monolink",
+      "metareal",
+      ODD_DIRECTORY,
+    ])
+      mkdirSync(join(base, directory));
+    const files = {
+      "real/Spec.tla":
+        "---- MODULE Spec ----\nEXTENDS Ext, Lib\nVARIABLE x\nInit == x = <<A, B>>\nNext == UNCHANGED x\n====",
+      "real/Spec.cfg": "INIT Init\nNEXT Next",
+      "real/Ext.tla": "---- MODULE Ext ----\nA == 1\n====",
+      "libreal/Lib.tla": "---- MODULE Lib ----\nB == 2\n====",
+      "mono/Mono.tla":
+        "---- MODULE Mono ----\nEXTENDS Inner\nVARIABLE x\nInit == x = C\nNext == UNCHANGED x\n====\n---- MODULE Inner ----\nC == 3\n====",
+      "mono/Mono.cfg": "INIT Init\nNEXT Next",
+      "monolink/Mono.cfg": "INIT Init\nNEXT Next",
+    };
+    for (const entry of Object.entries(files)) writeFileSync(join(base, entry[0]), entry[1]);
+    symlinkSync("real", join(base, "linkdir"));
+    symlinkSync("metareal", join(base, "metalink"));
+    symlinkSync("../mono/Mono.tla", join(base, "monolink/Mono.tla"));
+    symlinkSync("../libreal/Lib.tla", join(base, "libfiles/Lib.tla"));
+    symlinkSync("../libreal/Lib.tla", join(base, ODD_DIRECTORY, "Lib.tla"));
+    return base;
+  };
+  const getParsedFiles = (output: string, base: string) =>
+    output
+      .split("\n")
+      .filter((line) => line.startsWith(`Parsing file ${base}/`))
+      .map((line) =>
+        line.slice("Parsing file ".length).replace(/\/\d+\/Inner\.tla /, "/N/Inner.tla "),
+      );
+
+  it.each([
+    [
+      "a spec in a linked directory and the module beside it",
+      "",
+      (base: string) => [`-DTLA-Library=${base}/libreal`, "tlc2.TLC", `${base}/linkdir/Spec.tla`],
+      (base: string) => [
+        `${base}/real/Spec.tla (file:${base}/linkdir/Spec.tla)`,
+        `${base}/real/Ext.tla (file:${base}/linkdir/Ext.tla)`,
+        `${base}/libreal/Lib.tla`,
+      ],
+    ],
+    [
+      "a linked library module, with its path quoted as java.net.URI quotes it",
+      "",
+      (base: string) => [
+        `-DTLA-Library=${base}/${ODD_DIRECTORY}`,
+        "tlc2.TLC",
+        `${base}/real/Spec.tla`,
+      ],
+      (base: string) => [
+        `${base}/real/Spec.tla`,
+        `${base}/real/Ext.tla`,
+        `${base}/libreal/Lib.tla (file:${base}/dir%20with%20space%25é%C2%A0%23/Lib.tla)`,
+      ],
+    ],
+    [
+      "a library path with a repeated slash and a parent step, which Java's Path keeps",
+      "",
+      (base: string) => [
+        `-DTLA-Library=${base}/real/..//libfiles`,
+        "tlc2.TLC",
+        `${base}/real/Spec.tla`,
+      ],
+      (base: string) => [
+        `${base}/real/Spec.tla`,
+        `${base}/real/Ext.tla`,
+        `${base}/libreal/Lib.tla (file:${base}/real/../libfiles/Lib.tla)`,
+      ],
+    ],
+    [
+      "a spec path that starts with ./",
+      "real",
+      () => ["./Spec.tla"],
+      (base: string) => [
+        `${base}/real/Spec.tla (file:${base}/real/./Spec.tla)`,
+        `${base}/real/Ext.tla`,
+      ],
+    ],
+    [
+      "a linked monolith and the module it holds, at the path it was found by",
+      "",
+      (base: string) => [`${base}/monolink/Mono.tla`],
+      (base: string) => [
+        `${base}/mono/Mono.tla (file:${base}/monolink/Mono.tla)`,
+        `${base}/meta/N/Inner.tla (${base}/monolink/Mono.tla)`,
+      ],
+    ],
+  ])("%s", (_name, directory, getArgs, getLines) => {
+    const base = createFiles();
+    const result = cli.runCliWith(join(base, directory), [
+      ...getArgs(base),
+      "-metadir",
+      `${base}/meta`,
+    ]);
+    rmSync(base, { recursive: true });
+    expect(getParsedFiles(result.stdout, base)).toEqual(getLines(base));
+  });
+
+  it("prints the real path of a monolith's module that it extracts under a linked metadir", () => {
+    const base = createFiles();
+    const result = cli.runCliWith(base, [
+      "-metadir",
+      `${base}/metalink/m`,
+      `${base}/mono/Mono.tla`,
+    ]);
+    rmSync(base, { recursive: true });
+    expect(getParsedFiles(result.stdout, base)).toEqual([
+      `${base}/mono/Mono.tla`,
+      `${base}/metareal/m/N/Inner.tla (${base}/mono/Mono.tla)`,
+    ]);
+  });
+});
+
+describe("the CLI searches for a module where TLC's SimpleFilenameToStream does", () => {
+  const getModule = (name: string, extendees: string, printed: string) =>
+    `---- MODULE ${name} ----\nEXTENDS ${extendees}, TLC\nVARIABLE x\nASSUME PrintT(${printed})\nInit == x = 0\nNext == UNCHANGED x\n====`;
+
+  it.each([
+    [
+      "an absolute path, in the spec's directory and not the working directory",
+      "work",
+      false,
+      "/work/spec/Spec.tla",
+      '"spec"',
+    ],
+    [
+      "an absolute path with a library, in the spec's directory first",
+      "work",
+      true,
+      "/work/spec/Both.tla",
+      '<<"spec", "lib">>',
+    ],
+    ["a bare path, in the working directory", "work/spec", false, "Spec.tla", '"spec"'],
+    [
+      "a bare path with a library, in the working directory first",
+      "work/spec",
+      true,
+      "Both.tla",
+      '<<"spec", "lib">>',
+    ],
+    [
+      "a path with a directory part, in the working directory first",
+      "work",
+      false,
+      "spec/Spec.tla",
+      '"cwd"',
+    ],
+    [
+      "a path with a directory part, in that directory next",
+      "",
+      false,
+      "work/spec/Spec.tla",
+      '"spec"',
+    ],
+    // Deviation from TLC: TLC drops the library for the next two paths and exits with 150.
+    [
+      "a path with a directory part and a library, in the library last",
+      "work",
+      true,
+      "spec/Both.tla",
+      '<<"cwd", "lib">>',
+    ],
+    [
+      "a path with a directory part and a library, in the library after that directory",
+      "",
+      true,
+      "work/spec/Both.tla",
+      '<<"spec", "lib">>',
+    ],
+  ])("finds a module of %s", (_name, directory, isLibraryPassed, path, printed) => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "module-search-")));
+    mkdirSync(join(base, "work/spec"), { recursive: true });
+    mkdirSync(join(base, "lib"));
+    const files = {
+      "work/spec/Spec.tla": getModule("Spec", "Ext", "A"),
+      "work/spec/Both.tla": getModule("Both", "Ext, Lib", "<<A, B>>"),
+      "work/spec/Spec.cfg": "INIT Init\nNEXT Next",
+      "work/spec/Both.cfg": "INIT Init\nNEXT Next",
+      "work/Ext.tla": '---- MODULE Ext ----\nA == "cwd"\n====',
+      "work/spec/Ext.tla": '---- MODULE Ext ----\nA == "spec"\n====',
+      "lib/Ext.tla": '---- MODULE Ext ----\nA == "lib"\n====',
+      "lib/Lib.tla": '---- MODULE Lib ----\nB == "lib"\n====',
+    };
+    for (const entry of Object.entries(files)) writeFileSync(join(base, entry[0]), entry[1]);
+    const result = cli.runCliWith(join(base, directory), [
+      ...(isLibraryPassed ? [`-DTLA-Library=${base}/lib`, "tlc2.TLC"] : []),
+      path.startsWith("/") ? `${base}${path}` : path,
+      "-metadir",
+      `${base}/meta`,
+    ]);
+    rmSync(base, { recursive: true });
+    expect([result.status, result.stdout]).toEqual([0, expect.stringContaining(`\n${printed}\n`)]);
+  });
+});
+
+describe("the CLI requires the CommunityModules module of a -dumpTrace format before it starts, as TLC 40a7882 does", () => {
+  const runDumpTrace = (args: string[], isIoUtilsPresent: boolean) => {
+    const directory = mkdtempSync(join(tmpdir(), "dump-trace-"));
+    writeFileSync(
+      join(directory, "M.tla"),
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 2 /\\ x' = x + 1\nInv == x < 1\n====",
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv");
+    if (isIoUtilsPresent) {
+      writeFileSync(join(directory, "IOUtils.tla"), "---- MODULE IOUtils ----\n====");
+    }
+    const result = cli.runCliWith(directory, [...args, "-metadir", join(directory, "meta"), "M"]);
+    rmSync(directory, { recursive: true });
+    return result;
+  };
+
+  const getMessage = (format: string, module: string) =>
+    `-dumpTrace ${format} requires the CommunityModules (https://github.com/tlaplus/CommunityModules) on the classpath, but TLC cannot find its module ${module}.`;
+
+  it.each([
+    [["-dumpTrace", "tla", "t.out"], false, getMessage("tla", "IOUtils")],
+    [["-dumpTrace", "TLCTESPEC", "t.out"], false, getMessage("tlcTESpec", "IOUtils")],
+    [["-dumpTrace", "dot", "t.out"], false, getMessage("dot", "GraphViz")],
+    [["-dumpTrace", "cbor", "t.out"], false, getMessage("cbor", "CBOR")],
+    [["-simulate", "-dumpTrace", "tlcaction", "t.out"], false, getMessage("tlcaction", "IOUtils")],
+    [
+      ["-dumpTrace", "json", "j.out", "-dumpTrace", "tlcplain", "t.out"],
+      false,
+      getMessage("tlcplain", "IOUtils"),
+    ],
+    [
+      ["-dumpTrace", "tla", "t.out", "-dumpTrace", "dot", "d.out"],
+      true,
+      getMessage("dot", "GraphViz"),
+    ],
+  ])("fails for %j, with IOUtils next to the spec: %s", (args, isIoUtilsPresent, message) => {
+    const result = runDumpTrace(args, isIoUtilsPresent);
+    expect([result.status, result.stdout.split("\n").slice(1, -2)]).toEqual([
+      150,
+      ["Error: Parsing or semantic analysis failed.", message],
+    ]);
+  });
+
+  it("frames the failure as message 2171 under -tool", () => {
+    const result = runDumpTrace(["-tool", "-dumpTrace", "dot", "t.out"], false);
+    expect([result.status, result.stdout]).toEqual([
+      150,
+      expect.stringContaining(
+        `\n@!@!@STARTMSG 2171:1 @!@!@\nParsing or semantic analysis failed.\n${getMessage("dot", "GraphViz")}\n@!@!@ENDMSG 2171 @!@!@\n@!@!@STARTMSG 2186:0 @!@!@\nFinished in `,
+      ),
+    ]);
+  });
+});
+
 describe("the CLI fails to open a file as TLC does", () => {
   const getSerialize = (payload: string, path: string, openOptions: string) =>
     `Serialize(<<${payload}>>, "${path}", [format |-> "NDJSON", charset |-> "UTF-8", openOptions |-> <<${openOptions}>>])`;
 
   const runAssumption = (expression: string) => {
-    const directory = mkdtempSync(join(FIXTURES, "open-"));
+    const directory = mkdtempSync(join(tmpdir(), "open-"));
     writeFileSync(
       join(directory, "IOUtils.tla"),
       "---- MODULE IOUtils ----\nLOCAL INSTANCE Integers\nSerialize(value, dest, options) ==\n  CHOOSE r \\in [exitValue : Int, stdout : STRING, stderr : STRING] : TRUE\n====",
@@ -2361,7 +3166,7 @@ describe("the CLI fails to open a file as TLC does", () => {
       `---- MODULE M ----\nEXTENDS Integers, TLC, Json, IOUtils\nVARIABLE x\nASSUME PrintT(${expression})\nInit == x = 0\nNext == x' = x\n====`,
     );
     writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next");
-    const result = runCliWith(directory, ["M.tla"]);
+    const result = cli.runCliWith(directory, ["M.tla"]);
     rmSync(directory, { recursive: true });
     return result;
   };
@@ -2448,7 +3253,7 @@ describe("the CLI fails to print an initial state through -view as TLC does", ()
   )(
     "reports %s failing on the state that a constraint failed on, under %j",
     (view, mode, error) => {
-      const directory = mkdtempSync(join(FIXTURES, "view-print-"));
+      const directory = mkdtempSync(join(tmpdir(), "view-print-"));
       writeFileSync(
         join(directory, "M.tla"),
         '---- MODULE M ----\nEXTENDS Naturals, TLC, Json\nVARIABLE x\nInit == x = 0\nNext == x\' = x\nBad == x \\in 1\nDivView == 1 \\div x\nEqualView == x = "a"\nJsonView == <<x, JsonDeserialize("missing.json")>>\n====\n',
@@ -2457,7 +3262,7 @@ describe("the CLI fails to print an initial state through -view as TLC does", ()
         join(directory, "M.cfg"),
         `INIT Init\nNEXT Next\nCONSTRAINT Bad\nVIEW ${view}\n`,
       );
-      const result = runCliWith(directory, ["-view", ...mode, "M.tla"]);
+      const result = cli.runCliWith(directory, ["-view", ...mode, "M.tla"]);
       rmSync(directory, { recursive: true });
       expect([result.status, result.stdout]).toEqual([
         255,
@@ -2466,6 +3271,42 @@ describe("the CLI fails to print an initial state through -view as TLC does", ()
     },
   );
 });
+
+it.each([
+  [
+    [],
+    "Error: Successor state is not completely specified by the next-state action. The following variables are not defined: a, b.",
+  ],
+  [
+    ["-dfid", "3"],
+    "Error: Successor state is not completely specified by the next-state action. The following variables are not defined: a, b.",
+  ],
+  [
+    ["-simulate", "num=1", "-depth", "3"],
+    "Error: Successor state is not completely specified by the next-state action. The following variables are not defined: a, b.",
+  ],
+  [
+    ["-config", "Trace.cfg"],
+    "In evaluating TLCExt!Trace, the state is not completely specified yet (variables a, b, y undefined).",
+  ],
+])(
+  "lists the unassigned variables by name under %j, as TLC's TLCStateMut#getUnassigned does",
+  (args, error) => {
+    const directory = mkdtempSync(join(tmpdir(), "unassigned-"));
+    writeFileSync(
+      join(directory, "U.tla"),
+      "---- MODULE U ----\nEXTENDS TLC, TLCExt\nVARIABLES y, b, a\nInit == y = 0 /\\ b = 0 /\\ a = 0\nNext == y' = 1\nTraceInit == PrintT(Trace) /\\ y = 0 /\\ b = 0 /\\ a = 0\n====\n",
+    );
+    writeFileSync(join(directory, "U.cfg"), "INIT Init\nNEXT Next\n");
+    writeFileSync(join(directory, "Trace.cfg"), "INIT TraceInit\nNEXT Next\n");
+    const result = cli.runCliWith(directory, [...args, "U.tla"]);
+    rmSync(directory, { recursive: true });
+    expect([
+      result.status,
+      result.stdout.split("\n").filter((line) => line.includes("not completely specified")),
+    ]).toEqual([75, [error]]);
+  },
+);
 
 describe("the CLI takes -checkpoint only where it writes no checkpoint", () => {
   it.each(["5", "30"])("rejects -checkpoint %s, as tla-ts doesn't write checkpoints", (minutes) => {
@@ -2488,13 +3329,39 @@ describe("the CLI takes -checkpoint only where it writes no checkpoint", () => {
   );
 });
 
+describe("the CLI writes no metadir", () => {
+  it("checks the spec when -metadir names a file, where TLC can't make the directory and throws", () => {
+    const directory = mkdtempSync(join(tmpdir(), "metadir-file-"));
+    onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
+    const file = join(directory, "file");
+    writeFileSync(file, "");
+    const result = runCli("counter", "Counter", ["-noGenerateSpecTE", "-metadir", file]);
+    expect([result.status, result.stdout]).toEqual([
+      11,
+      expect.stringContaining("\nError: Deadlock reached.\n"),
+    ]);
+  });
+});
+
+describe("the CLI rejects -recover", () => {
+  it("names a directory that holds no checkpoint, where TLC throws a FileNotFoundException", () => {
+    const result = runCli("counter", "Counter", ["-noGenerateSpecTE", "-recover", "nowhere"]);
+    expect([result.status, result.stdout]).toEqual([
+      255,
+      expect.stringContaining(
+        "\nError: The directory nowhere holds no checkpoint to recover from.\n",
+      ),
+    ]);
+  });
+});
+
 describe("the CLI reports a stack overflow while it prints a trace and keeps the verdict, as TLC does", () => {
-  // The CLI checks on a thread with an 8 MB stack, so the states nest 60,000 tuples deep to overflow it.
-  it("prints the counts and exits 12 when -difftrace overflows comparing states nested 60,000 tuples deep", () => {
+  // TLC's search holds states nested 3,000 tuples deep, which its printer overflows.
+  it("prints the counts and exits 12 when -difftrace overflows comparing states nested 3,000 tuples deep", () => {
     const directory = mkdtempSync(join(tmpdir(), "deep-difftrace-"));
     writeFileSync(
       join(directory, "M.tla"),
-      `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == y' = y + 1 /\\ x' = ${"<< ".repeat(2000)}x${" >>".repeat(2000)}\nInv == y < 30\n====\n`,
+      `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == y' = y + 1 /\\ x' = ${"<< ".repeat(100)}x${" >>".repeat(100)}\nInv == y < 30\n====\n`,
     );
     writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\n");
     const result = spawnSync(
@@ -2507,6 +3374,33 @@ describe("the CLI reports a stack overflow while it prints a trace and keeps the
     expect(result.stdout).toContain("\nError: This was a Java StackOverflowError.");
     expect(result.stdout).toContain(
       "\n31 states generated, 31 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 31.\n",
+    );
+  });
+});
+
+describe("the CLI checks with -workers as TLC does with one worker", () => {
+  it.each([
+    ["Admitted", "Admitted", 1, 0],
+    ["Admitted", "Admitted", 4, 0],
+    ["Interpreted", "Interpreted", 1, 0],
+    ["Interpreted", "Interpreted", 4, 0],
+    ["Fallback", "Fallback", 1, 0],
+    ["Fallback", "Fallback", 4, 0],
+    ["Fallback", "FallbackInvariant", 1, 12],
+    ["Fallback", "FallbackInvariant", 4, 12],
+    ["Grid", "Grid", 1, 0],
+    ["Grid", "Grid", 4, 0],
+  ])("checks %s with %s.cfg and -workers %i", (name, config, workers, status) => {
+    const result = runCli("tier-workers", name, [
+      "-config",
+      `${config}.cfg`,
+      "-workers",
+      String(workers),
+      "-noGenerateSpecTE",
+    ]);
+    expect(result.status).toBe(status);
+    expect(getSteadyLines(result.stdout)).toEqual(
+      readFileSync(join(cli.fixtures, "tier-workers", `${config}.out`), "utf8").split("\n"),
     );
   });
 });
@@ -2536,7 +3430,7 @@ describe("the CLI checks deeply nested values, as TLC does", () => {
   });
 });
 
-const TRACE_SPEC_FIXTURES = join(FIXTURES, "trace-spec");
+const TRACE_SPEC_FIXTURES = join(cli.fixtures, "trace-spec");
 
 const GENERATED_DATE = /\\\* Generated on .*$/;
 
@@ -2585,6 +3479,30 @@ describe("the CLI writes the trace exploration spec in every mode, as TLC does",
   });
 });
 
+describe("the CLI sorts the records of a state once it prints it, as TLC's StatePrinter fingerprints it", () => {
+  it("prints sorted a record a later simulated state shares, and writes TLC's spec", () => {
+    const run = runTraceSpecFixture("Records", "te", ["-simulate", "-depth", "10", "-seed", "0"]);
+    expect(run.result.stdout).toContain(
+      "State 2: <Next line 5, col 9 to line 5, col 102 of module Records>\n/\\ n = 1\n/\\ q = [b |-> 1, a |-> 1]\n/\\ r = [b |-> 0, a |-> 0]\n\nState 3: <Next line 5, col 9 to line 5, col 102 of module Records>\n/\\ n = 2\n/\\ q = [a |-> 1, b |-> 1]\n/\\ r = [b |-> 1, a |-> 1]\n",
+    );
+    expect(run.written).toBe(readTraceSpecFixture("Records"));
+  });
+
+  it("writes TLC's spec under -dfid, with the successor outside the model sorted", () => {
+    expect(runTraceSpecFixture("Records", "te", ["-dfid", "5"]).written).toBe(
+      readTraceSpecFixture("Records"),
+    );
+  });
+
+  it("evaluates a simulated state's ALIAS once the state before it prints, and writes each state as TLC records it", () => {
+    const run = runTraceSpecFixture("Alias", "te", ["-simulate", "-depth", "10", "-seed", "0"]);
+    expect(run.result.stdout).toContain(
+      'State 3: <Next line 5, col 9 to line 5, col 98 of module Alias>\n/\\ r = [b |-> 1, a |-> 1]\n/\\ s = [b |-> 1, a |-> 1]\n/\\ q = <<[a |-> 0, b |-> 0], [b |-> 0, a |-> 0]>>\n/\\ n = 2\n/\\ t = "<<[a |-> 0, b |-> 0], [b |-> 0, a |-> 0]>>"\n\nState 4: <Next line 5, col 9 to line 5, col 98 of module Alias>\n/\\ r = [b |-> 2, a |-> 2]\n/\\ s = [b |-> 2, a |-> 2]\n/\\ q = <<[a |-> 1, b |-> 1], [b |-> 1, a |-> 1]>>\n/\\ n = 3\n/\\ t = "<<[a |-> 1, b |-> 1], [b |-> 1, a |-> 1]>>"\n',
+    );
+    expect(run.written).toBe(readTraceSpecFixture("Alias"));
+  });
+});
+
 describe("the CLI writes the spec of the last trace under -continue", () => {
   it("writes the last of two simulated traces, where TLC's spec appends both", () => {
     const run = runTraceSpecFixture("Continue", "te", [
@@ -2628,7 +3546,7 @@ describe("the CLI ends -simulate -continue with the status of its violations", (
     "exits with the status of %s/%s's violations and prints no second summary, where TLC exits 0 and repeats it",
     (directory, name, count, args, status, progress) => {
       const run = runCopiedFixture(
-        join(FIXTURES, directory),
+        join(cli.fixtures, directory),
         name,
         ["-simulate", count, ...args, "-continue", "-noGenerateSpecTE"],
         [],
@@ -2651,7 +3569,7 @@ describe("the CLI ends -simulate -continue with the status of its violations", (
     "exits with the status of the first violation under seed %s, as the model checker does",
     (seed, errors, status) => {
       const run = runCopiedFixture(
-        join(FIXTURES, "tlc-continue"),
+        join(cli.fixtures, "tlc-continue"),
         "MixedErrors",
         ["-simulate", "num=3", "-depth", "5", "-seed", seed, "-continue", "-noGenerateSpecTE"],
         [],
@@ -2666,7 +3584,7 @@ describe("the CLI ends -simulate -continue with the status of its violations", (
 
 describe("the CLI writes the action graph of -simulate stats=, as TLC does", () => {
   it.each(["basic", "full"])("writes TLC's %s graph of Mutex's behaviors", (statistics) => {
-    const fixtures = join(FIXTURES, "mutex");
+    const fixtures = join(cli.fixtures, "mutex");
     const run = runCopiedFixture(
       fixtures,
       "Mutex",
@@ -2680,7 +3598,7 @@ describe("the CLI writes the action graph of -simulate stats=, as TLC does", () 
   });
 
   it("labels an unnamed action by its location and leaves an unnamed initial predicate unfilled", () => {
-    const fixtures = join(FIXTURES, "action-graph");
+    const fixtures = join(cli.fixtures, "action-graph");
     const run = runCopiedFixture(
       fixtures,
       "UnnamedActions",
@@ -2716,7 +3634,7 @@ describe("the CLI writes the action graph of -simulate stats=, as TLC does", () 
   ])(
     "reports both failed writes under %s %j and goes on, as TLC does",
     (options, mode, expected) => {
-      const fixtures = join(FIXTURES, "mutex");
+      const fixtures = join(cli.fixtures, "mutex");
       const directory = mkdtempSync(join(tmpdir(), "action-graph-"));
       copyFileSync(join(fixtures, "Mutex.tla"), join(directory, "Mutex.tla"));
       copyFileSync(join(fixtures, "Mutex.cfg"), join(directory, "Mutex.cfg"));
@@ -2750,7 +3668,7 @@ describe("the CLI writes the behaviors of -simulate file=, as TLC does", () => {
   it("writes each behavior that ends without an error, numbered among all behaviors and without stuttering", () => {
     const behaviors = ["t_0_0", "t_0_1", "t_0_2", "t_0_3", "t_0_4", "t_0_5"];
     const run = runCopiedFixture(
-      join(FIXTURES, "behavior-file"),
+      join(cli.fixtures, "behavior-file"),
       "Behaviors",
       ["-simulate", "num=6,file=t", "-depth", "8", "-seed", "3", "-continue"],
       behaviors,
@@ -2766,7 +3684,7 @@ describe("the CLI writes the behaviors of -simulate file=, as TLC does", () => {
 
   it("learns from each whole behavior under sched=rl, where TLC's RLSimulationWorker throws a NullPointerException", () => {
     const run = runCopiedFixture(
-      join(FIXTURES, "behavior-file"),
+      join(cli.fixtures, "behavior-file"),
       "Learning",
       ["-simulate", "sched=rl,num=8,file=t", "-depth", "8", "-seed", "1"],
       ["t_0_0"],
@@ -2784,7 +3702,7 @@ describe("the CLI writes the behaviors of -simulate file=, as TLC does", () => {
 
   it("reports a behavior it can't write as TLC's FileNotFoundException", () => {
     const run = runCopiedFixture(
-      join(FIXTURES, "mutex"),
+      join(cli.fixtures, "mutex"),
       "Mutex",
       ["-simulate", "num=2,file=nodir/tr", "-depth", "2", "-seed", "0"],
       [],
@@ -2803,5 +3721,158 @@ describe("the CLI writes the behaviors of -simulate file=, as TLC does", () => {
         "Error: The behavior up to this point is:",
       ],
     ]);
+  });
+});
+
+describe("the CLI checks a spec when -Djava.io.tmpdir is missing", () => {
+  const getModule = (extendees: string[]) =>
+    [
+      "---- MODULE M ----",
+      ...extendees.map((name) => `EXTENDS ${name}`),
+      "VARIABLE x",
+      "Init == x = 0",
+      "Next == UNCHANGED x",
+      "====",
+    ].join("\n");
+
+  it.each([
+    ["prints TLC's NoSuchFileException for a spec without standard modules", [], [], true],
+    // Deviation from TLC: TLC fails with a NullPointerException at Naturals and exits with 150.
+    ["prints TLC's NoSuchFileException and reads Naturals", ["Naturals"], [], true],
+    [
+      "prints nothing under TLC 1.7.4, which creates no directory",
+      [],
+      ["-Dtla-ts.tlc=1.7.4"],
+      false,
+    ],
+    // Deviation from TLC: TLC 1.7.4 can't copy Naturals into the directory and exits with 150.
+    ["reads Naturals under TLC 1.7.4", ["Naturals"], ["-Dtla-ts.tlc=1.7.4"], false],
+  ])("%s", (_name, extendees, properties, isExceptionPrinted) => {
+    const base = mkdtempSync(join(tmpdir(), "missing-tmpdir-"));
+    writeFileSync(join(base, "M.tla"), getModule(extendees));
+    writeFileSync(join(base, "M.cfg"), "INIT Init\nNEXT Next");
+    const temporary = join(base, "missing");
+    const result = cli.runCliWith(base, [
+      `-Djava.io.tmpdir=${temporary}`,
+      ...properties,
+      "tlc2.TLC",
+      "-noGenerateSpecTE",
+      "M.tla",
+    ]);
+    rmSync(base, { recursive: true });
+    expect([result.status, result.stdout, result.stderr.replace(/tlc-\d+/, "tlc-N")]).toEqual([
+      0,
+      expect.stringContaining("Model checking completed. No error has been found."),
+      isExceptionPrinted ? `java.nio.file.NoSuchFileException: ${temporary}/tlc-N\n` : "",
+    ]);
+  });
+});
+
+describe("the CLI gives TLCGet the system properties of its Java launch, as TLC's System#getProperty does", () => {
+  const files = {
+    "P.tla": [
+      "---- MODULE P ----",
+      "EXTENDS Naturals, TLC",
+      "VARIABLE x",
+      'ASSUME PrintT(<<TLCGet("-Dfoo"), TLCGet("-Dempty"), TLCGet("-Dunset"), TLCGet("-DTLA-Library")>>)',
+      'ASSUME TLCSet("-Dset", "later") /\\ TLCSet("-Dfoo", 3) /\\ PrintT(<<TLCGet("-Dset"), TLCGet("-Dfoo")>>)',
+      "Init == x = 0",
+      "Next == x < 2 /\\ x' = x + 1",
+      'Inv == x < 2 \\/ TLCGet("-Dbar") = "baz"',
+      "====",
+    ].join("\n"),
+    "P.cfg": ["INIT Init", "NEXT Next", "INVARIANT Inv", "CHECK_DEADLOCK FALSE"].join("\n"),
+  };
+  const simulate = ["-simulate", "num=1", "-depth", "5"];
+  const set = ["-Dfoo=bar", "-Dempty", "-Dbar=baz", "-Dbar=qux", "-DTLA-Library=/nonexistent"];
+  const setLines = ['<<"bar", "", "-Dunset", "/nonexistent">>', '<<"\\"later\\"", "3">>'];
+  const unset = ["-Dfoo=bar", "-Dbar=baz"];
+  const unsetLines = ['<<"bar", "-Dempty", "-Dunset", "-DTLA-Library">>', '<<"\\"later\\"", "3">>'];
+
+  it.each([
+    ["checks", set, [], 12, [...setLines, "Error: Invariant Inv is violated."]],
+    ["simulates", set, simulate, 12, [...setLines, "Error: Invariant Inv is violated."]],
+    ["checks", unset, [], 0, [...unsetLines, "Model checking completed. No error has been found."]],
+    ["simulates", unset, simulate, 0, [...unsetLines, "The number of states generated: 3"]],
+  ])("when it %s with %j", (_mode, properties, modeArgs, status, lines) => {
+    const directory = mkdtempSync(join(tmpdir(), "properties-"));
+    for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
+    const result = cli.runCliWith(directory, [
+      ...properties,
+      "tlc2.TLC",
+      "-workers",
+      "1",
+      "-noGenerateSpecTE",
+      ...modeArgs,
+      "P",
+    ]);
+    rmSync(directory, { recursive: true });
+    expect([result.status, result.stdout.split("\n")]).toEqual([
+      status,
+      expect.arrayContaining(lines),
+    ]);
+  });
+});
+
+describe("the CLI leaves a missing -Djava.io.tmpdir uncreated, as TLC does", () => {
+  it("checks the spec without a compile cache", () => {
+    const base = mkdtempSync(join(tmpdir(), "missing-tmpdir-"));
+    writeFileSync(
+      join(base, "M.tla"),
+      "---- MODULE M ----\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\n====",
+    );
+    writeFileSync(join(base, "M.cfg"), "INIT Init\nNEXT Next");
+    const temporary = join(base, "missing");
+    const result = cli.runCliWith(base, [`-Djava.io.tmpdir=${temporary}`, "tlc2.TLC", "M.tla"]);
+    const isCreated = existsSync(temporary);
+    rmSync(base, { recursive: true });
+    expect([result.status, isCreated]).toEqual([0, false]);
+  });
+});
+
+describe("the CLI asks for a bug report when tla-ts itself crashes", () => {
+  const PLANTED = [
+    'import fs from "node:fs";',
+    "const read = fs.readFileSync;",
+    "fs.readFileSync = function (path, ...rest) {",
+    '  if (/(M\\.tla|p\\.ts)$/.test(String(path))) throw new Error("planted failure");',
+    "  return read.call(this, path, ...rest);",
+    "};",
+  ].join("\n");
+
+  const runIn = (file: string, preload: string[]) => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-crash-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      "---- MODULE M ----\nVARIABLE x\nInit == x = 0\nNext == x' = x\n====\n",
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\n");
+    writeFileSync(join(directory, "p.ts"), "export const f = (a: boolean): boolean => a;\n");
+    writeFileSync(join(directory, "planted.mjs"), PLANTED);
+    return spawnSync(process.execPath, [...preload, DIST_CLI, "-noGenerateSpecTE", file], {
+      cwd: directory,
+      encoding: "utf8",
+    });
+  };
+
+  it.each(["M.tla", "p.ts"])(
+    "prints the error and a prefilled issue link when %s's run throws",
+    (file) => {
+      const result = runIn(file, ["--import", "./planted.mjs"]);
+      const link = result.stderr.split("\n").find((line) => line.startsWith("https://"));
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("Error: planted failure");
+      expect(result.stderr).toContain("tla-ts crashed. This is a bug in tla-ts.");
+      const query = new URL(link ?? "").searchParams;
+      expect(query.get("title")).toBe("Crash: Error: planted failure");
+      expect(query.get("body")).toContain(`Command: \`tla-ts -noGenerateSpecTE ${file}\``);
+    },
+  );
+
+  it("asks for no report when the run ends normally", () => {
+    const result = runIn("M.tla", []);
+    expect(result.status).toBe(0);
+    expect(result.stderr).not.toContain("tla-ts crashed");
   });
 });

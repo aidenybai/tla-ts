@@ -14,11 +14,11 @@ config: |
 ---- MODULE colon_greater_subset__model_value ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
 CONSTANT mv
-Test == PrintT((SUBSET {1, 2}) :> (mv))
+Test == PrintT(((SUBSET {1, 2})) :> (mv))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| ({{}, {1}, {2}, {1, 2}} :> mv)"
+  transcript: '| ({{}, {1}, {2}, {1, 2}} :> mv)'
 ---*)

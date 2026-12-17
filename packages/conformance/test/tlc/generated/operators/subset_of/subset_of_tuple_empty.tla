@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE subset_of_tuple_empty ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SUBSET <<>>)
+Test == PrintT(SUBSET (<<>>))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {{}}"
+  transcript: '| {{}}'
 ---*)

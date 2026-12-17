@@ -1,0 +1,365 @@
+{
+  "coversFrom": "2026-12-07T23:53:17.000Z",
+  "entries": [
+    {
+      "mergedAt": "2026-12-08T01:23:06.000Z",
+      "kind": "fix",
+      "title": "Match tlapm’s legacy prover method mappings",
+      "summary": "Old-style cvc3 and cvc33 pragmas now identify the unavailable CVC4 backend instead of reporting a generic prover failure. The yices3 pragma now uses tlapm’s 5-second limit rather than 30 seconds.",
+      "commits": [
+        {
+          "sha": "02de98f622dd21fbce4cbeba5dd62a092304eb0a",
+          "pullRequestNumber": 1365
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T01:14:56.000Z",
+      "kind": "improvement",
+      "title": "Simplify SANY report inputs",
+      "summary": "SANY reports now read the root file directly, and module-name checks always use the existing 1.7.4 rules. Unused options were removed without changing report output.",
+      "commits": [
+        {
+          "sha": "8af32fa92b68053b1e31631a0daa6228fb8bbbd1",
+          "pullRequestNumber": 1364
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T01:11:56.000Z",
+      "kind": "improvement",
+      "title": "Group Zenon conformance runs by module",
+      "summary": "Zenon conformance checks now load obligations once per module group instead of caching the last module. Run order and reported results are unchanged.",
+      "commits": [
+        {
+          "sha": "1d77d8305e84d034365536a4816953529266c905",
+          "pullRequestNumber": 1363
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T01:09:17.000Z",
+      "kind": "improvement",
+      "title": "Share seeded randomness across tests",
+      "summary": "Number, SAT and TypeScript clock tests now use one shared seeded random generator. Their generated sequences remain unchanged.",
+      "commits": [
+        {
+          "sha": "165724be53d679ee6ed5bcaa230119319adcf6c8",
+          "pullRequestNumber": 1361
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T01:07:17.000Z",
+      "kind": "improvement",
+      "title": "Keep prover worker state within each runner",
+      "summary": "Proof conformance scripts now keep worker state in a runner rather than at module level. Each process still reuses one warm prover worker, so execution behavior is unchanged.",
+      "commits": [
+        {
+          "sha": "0b6116df9b2b380f98a043dd0eabf58be9e093bc",
+          "pullRequestNumber": 1360
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T01:07:00.000Z",
+      "kind": "improvement",
+      "title": "Sort file listings consistently in scripts",
+      "summary": "Script file listings now always sort each directory rather than requiring an optional flag. Process options are also named explicitly, with conformance results unchanged.",
+      "commits": [
+        {
+          "sha": "62844cd4c2f5598f00ef3791b77cbcfcba7d37e1",
+          "pullRequestNumber": 1359
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T01:04:58.000Z",
+      "kind": "feature",
+      "title": "Run AbortSignal timeout behavior in TypeScript checks",
+      "summary": "AbortSignal.timeout now creates signals that abort with TimeoutError and run listeners without keeping the program alive, matching Node. Checks stop with an explanation when the outcome depends on Node’s clock.",
+      "commits": [
+        {
+          "sha": "7c543d40ff12743fbf889ee54db645c2ff4682de",
+          "pullRequestNumber": 1308
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T01:03:34.000Z",
+      "kind": "performance",
+      "title": "Check Error constructors with causes faster",
+      "summary": "The checker now handles ordinary Error cause options natively while preserving property behavior. The HashMap benchmark used 37.04 CPU seconds instead of 40.50, with unchanged output.",
+      "commits": [
+        {
+          "sha": "eae2aa39efc9197d9df23d396318ae66fbe84444",
+          "pullRequestNumber": 1326
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T01:02:59.000Z",
+      "kind": "improvement",
+      "title": "Use consistent benchmark time formatting",
+      "summary": "Benchmark times now include a space before the unit, such as “1.23 s”. Recording scripts also share the same check for abnormal tlapm termination.",
+      "commits": [
+        {
+          "sha": "dc47f62064ffe755afee3055aea7099702635205",
+          "pullRequestNumber": 1358
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T01:01:53.000Z",
+      "kind": "fix",
+      "title": "Surface unexpected crashes in conformance checks",
+      "summary": "Conformance scripts now rethrow errors that are not TlaErrors. Unexpected crashes can no longer be counted as matching rejections or hidden as module load failures.",
+      "commits": [
+        {
+          "sha": "1c33f5fbb3cd3a5e8086f56d9e228dba05286724",
+          "pullRequestNumber": 1357
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T01:01:47.000Z",
+      "kind": "improvement",
+      "title": "Share enclosing function lookup across lint rules",
+      "summary": "Lint helpers now share one enclosing function lookup instead of maintaining duplicate ancestor walks. All 250 rule tests pass.",
+      "commits": [
+        {
+          "sha": "551ce428d1c752bc27ec65088c3b8214be36525d",
+          "pullRequestNumber": 1362
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T00:56:08.000Z",
+      "kind": "fix",
+      "title": "Clean up temporary directories after failed tests",
+      "summary": "Step engine and CLI tests now remove temporary directories even when a test fails. The parallel checker clock test also passes in a counting clock instead of mocking the global clock.",
+      "commits": [
+        {
+          "sha": "a43b9c1af0c2376be924dd165bdfc7704847db7c",
+          "pullRequestNumber": 1356
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T00:44:16.000Z",
+      "kind": "improvement",
+      "title": "Reuse tuple detection in proof step bounds",
+      "summary": "Proof step bound conversion now uses the existing tuple detection helper rather than duplicating it. Proof obligation output is unchanged.",
+      "commits": [
+        {
+          "sha": "6f250baa2ba9c8fadff8ce7f92637f498d1204d6",
+          "pullRequestNumber": 1355
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T00:42:06.000Z",
+      "kind": "improvement",
+      "title": "Centralize tool mode handling in checker searches",
+      "summary": "Checker searches now read tool mode from the runtime instead of receiving the same setting repeatedly. Alias and state graph output is unchanged.",
+      "commits": [
+        {
+          "sha": "7b4b38bdb40a47e8621c0e67dc03f75ad952c3ef",
+          "pullRequestNumber": 1353
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T00:41:34.000Z",
+      "kind": "improvement",
+      "title": "Tighten checker configuration types",
+      "summary": "Checker configuration rows now explicitly require the arguments already guaranteed by validation, removing unnecessary fallback checks. Evaluation order and errors are unchanged.",
+      "commits": [
+        {
+          "sha": "97ee741f75e3fbf92968c9beeb5fdafbfc651001",
+          "pullRequestNumber": 1352
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T00:39:53.000Z",
+      "kind": "improvement",
+      "title": "Simplify proof obligation bookkeeping",
+      "summary": "Proof obligation generation uses simpler usage tracking and removes an unused printer default. Generated output is unchanged.",
+      "commits": [
+        {
+          "sha": "18530737c65d474b181f16f6596d7a6d7d4d0129",
+          "pullRequestNumber": 1354
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T00:30:12.000Z",
+      "kind": "improvement",
+      "title": "Share bound and source range helpers",
+      "summary": "Coverage and specification descriptions now reuse name resolution helpers. Source range comparisons also avoid formatting ranges as strings.",
+      "commits": [
+        {
+          "sha": "5e58fd4ed60d0ca1f2075ef5314f419e82bdbdbc",
+          "pullRequestNumber": 1351
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T00:29:00.000Z",
+      "kind": "improvement",
+      "title": "Simplify PlusCal translation setup",
+      "summary": "The PlusCal translator removes unused session data and passes parsing results directly to translation. Generated output is unchanged.",
+      "commits": [
+        {
+          "sha": "bb2d127c430af13d678c77c2cbbe6952deb86540",
+          "pullRequestNumber": 1350
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T00:22:18.000Z",
+      "kind": "improvement",
+      "title": "Share hypothesis lookup and module header detection",
+      "summary": "Proof processing now shares hypothesis lookup and module header detection helpers instead of maintaining duplicate versions. Behavior is unchanged.",
+      "commits": [
+        {
+          "sha": "d763cb56241c753e940f5eb89e0e7cffe4a91e18",
+          "pullRequestNumber": 1349
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T00:11:19.000Z",
+      "kind": "improvement",
+      "title": "Use named options for TypeScript compilation",
+      "summary": "Internal TypeScript compilation helpers now take named options rather than positional arguments. CLI behavior is unchanged.",
+      "commits": [
+        {
+          "sha": "a442064b967ca7db8692a49b1a032edb67f35a63",
+          "pullRequestNumber": 1344
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T00:07:58.000Z",
+      "kind": "improvement",
+      "title": "Clarify internal website controls",
+      "summary": "Maze replay, model runs and statechart navigation now pass internal options by name. Website behavior, including animation and navigation, is unchanged.",
+      "commits": [
+        {
+          "sha": "6911d61b73457ce870a4dd11dc49160fedaea052",
+          "pullRequestNumber": 1348
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T00:06:05.000Z",
+      "kind": "improvement",
+      "title": "Simplify website compilation startup",
+      "summary": "Website compilation now uses the worker's existing startup flag instead of keeping a duplicate reference. Compilation still waits for the worker to start.",
+      "commits": [
+        {
+          "sha": "d19283e5e26687a2e8bb7a646c4766c2fbd293b9",
+          "pullRequestNumber": 1347
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T00:05:45.000Z",
+      "kind": "improvement",
+      "title": "Unify checks for complete states",
+      "summary": "Checking, simulation and trace replay now share one check that all state variables have values. Existing state handling is unchanged.",
+      "commits": [
+        {
+          "sha": "276b9cb9b557fa8d4a3cabb14fb07856f5b8936f",
+          "pullRequestNumber": 1343
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T00:04:39.000Z",
+      "kind": "improvement",
+      "title": "Simplify website state graph rendering",
+      "summary": "Removed unused state limits and a noninteractive row option from the website state graph. The graph still shows all states as selectable rows.",
+      "commits": [
+        {
+          "sha": "92a6007e01cf13423568280cdce601afcf3f3528",
+          "pullRequestNumber": 1346
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T00:03:15.000Z",
+      "kind": "improvement",
+      "title": "Simplify website model run requests",
+      "summary": "Removed an unused raw TLA+ execution path and unused request fields from the website worker. Website examples and playground runs continue to use TypeScript, as before.",
+      "commits": [
+        {
+          "sha": "8afe4189a8df4f9a4be8f4353bc011443e8bb4f9",
+          "pullRequestNumber": 1345
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-08T00:01:40.000Z",
+      "kind": "improvement",
+      "title": "Simplify TLC and TypeScript command internals",
+      "summary": "Removed unused values and unreachable fallback checks from the CLI's TLC and TypeScript commands. Command output is unchanged.",
+      "commits": [
+        {
+          "sha": "aaaaf762dd56ab7269e5c0019cfca4a3bd0d2de1",
+          "pullRequestNumber": 1342
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-07T23:56:25.000Z",
+      "kind": "performance",
+      "title": "Skip unrelated promises when checking unhandled rejections",
+      "summary": "The checker now records unhandled rejections when building heap pages, avoiding a scan of every stored promise on each step. Promises changed during the current step are still checked.",
+      "commits": [
+        {
+          "sha": "dfdf9f27e81862ce6992ffc6f5d63c47d9656369",
+          "pullRequestNumber": 1325
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-07T23:56:21.000Z",
+      "kind": "improvement",
+      "title": "Simplify website code blocks",
+      "summary": "Removed unused line limits and expansion controls from website code blocks. Code blocks still show every line, as before.",
+      "commits": [
+        {
+          "sha": "28f2d4087a231184ba96918beb5ef27572761aa6",
+          "pullRequestNumber": 1341
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-07T23:53:47.000Z",
+      "kind": "performance",
+      "title": "Run array find calls natively during checking",
+      "summary": "The step engine now handles Array.prototype.find natively instead of falling back to JS.tla for supported arrays. It preserves callback behavior, including visits to empty array slots.",
+      "commits": [
+        {
+          "sha": "e40a105392782fa66e8070c7f5d507df007ab746",
+          "pullRequestNumber": 1319
+        }
+      ]
+    },
+    {
+      "mergedAt": "2026-12-07T23:53:17.000Z",
+      "kind": "performance",
+      "title": "Reduce repeated work in the step engine",
+      "summary": "The step engine avoids temporary objects and repeated checks on each builtin hook call. Evaluation results are unchanged.",
+      "commits": [
+        {
+          "sha": "14db1cdec9791b2d567d56783c4877bbd122170f",
+          "pullRequestNumber": 1339
+        }
+      ]
+    }
+  ]
+}

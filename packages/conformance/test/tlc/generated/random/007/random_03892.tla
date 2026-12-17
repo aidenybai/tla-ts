@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03892 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(((3 % 2147483647) + Cardinality({2, 1, 3})) :> ((7 * {}) \div Cardinality(2..1))) EXCEPT ![LET b6127 == (CASE FALSE -> 1 [] OTHER -> 3 - UNION {Nat, {1}}) IN LET b6128 == (1 \div b6127) IN (CHOOSE b6129 \in {x \in 1..3 : x > 1} : TRUE)] = (((7 + <<>>) \div (-2)) + ((0 * 1) + SortSeq(<<1>>, LAMBDA p, q : p < q)))])
+Test == PrintT([(((3 % 2147483647) + Cardinality({2, 1, 3})) :> ((7 * {}) \div Cardinality(2..1))) EXCEPT ![LET b6127 == (CASE FALSE -> 1 [] OTHER -> 3 - (UNION {Nat, {1}})) IN LET b6128 == (1 \div b6127) IN (CHOOSE b6129 \in {x \in 1..3 : x > 1} : TRUE)] = (((7 + <<>>) \div (-2)) + ((0 * 1) + SortSeq(<<1>>, LAMBDA p, q : p < q)))])
 ====
 
 (*--- recorded

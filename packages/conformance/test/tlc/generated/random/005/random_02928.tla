@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02928 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE b4629 \in ({} \cap 1..3) : (~FALSE)) * ((-2) - LET b4630 == 2147483647 IN 7)) < (CHOOSE b4631 \in (({1} \cup {2, 1, 3}) \cap UNION {{1, 2}, 1..3}) : (\A b4632 \in UNION {{1, 2}, {x \in 1..3 : x > 1}} : (FALSE \/ TRUE)))))
+Test == PrintT((((CHOOSE b4629 \in ({} \cap 1..3) : (~FALSE)) * ((-2) - LET b4630 == 2147483647 IN 7)) < (CHOOSE b4631 \in (({1} \cup {2, 1, 3}) \cap (UNION {{1, 2}, 1..3})) : (\A b4632 \in (UNION {{1, 2}, {x \in 1..3 : x > 1}}) : (FALSE \/ TRUE)))))
 ====
 
 (*--- recorded

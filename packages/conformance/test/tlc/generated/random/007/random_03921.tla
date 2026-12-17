@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03921 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((({-1, 3} \cup {-1, [a |-> 1]}) \cap {IF FALSE THEN 3 ELSE -1 : b6186 \in (<<1, 2>> \cup Nat)}) \cap UNION {(Head(<<1, 2>>) .. (-2147483647)), Append(Append(<<1, 2>>, 1), (CHOOSE b6187 \in {2, 1, 3} : TRUE))}))
+Test == PrintT(((({-1, 3} \cup {-1, [a |-> 1]}) \cap {IF FALSE THEN 3 ELSE -1 : b6186 \in (<<1, 2>> \cup Nat)}) \cap (UNION {(Head(<<1, 2>>) .. (-2147483647)), Append(Append(<<1, 2>>, 1), (CHOOSE b6187 \in {2, 1, 3} : TRUE))})))
 ====
 
 (*--- recorded

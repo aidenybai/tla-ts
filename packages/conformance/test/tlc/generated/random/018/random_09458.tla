@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09458 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (-(Cardinality(Nat) + (2147483647 * 3))), b |-> (<<Cardinality(2..1), (CHOOSE b14688 \in {} : FALSE)>> = [b14689 \in (SUBSET {1} \cup {1}) |-> ([x \in 1..2 |-> x])[b14689]])])
+Test == PrintT([a |-> (-(Cardinality(Nat) + (2147483647 * 3))), b |-> (<<Cardinality(2..1), (CHOOSE b14688 \in {} : FALSE)>> = [b14689 \in ((SUBSET {1}) \cup {1}) |-> ([x \in 1..2 |-> x])[b14689]])])
 ====
 
 (*--- recorded

@@ -27,9 +27,11 @@ import {
 import type { Goal } from "./goal";
 import { ObjHashtable, ObjMap } from "./hashtable";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { VarShifter } from "./rewriter-tpl";
 import { UnusedVarsEliminator } from "./var-subst";
+import { getPresent } from "../../../get-present";
 
 const COMMUTATIVE_OPS = new Set([
   OP_EQ,
@@ -119,7 +121,6 @@ const getSizeOrder = (manager: AstManager, left: number, right: number) => {
   return Math.sign(manager.depths[right] - manager.depths[left]);
 };
 
-// is_demodulator: the rule comes with references to both sides, which the caller releases.
 const getDemodulator = (manager: AstManager, expr: number): Demodulator | undefined => {
   if (
     manager.kinds[expr] !== KIND_QUANTIFIER ||
@@ -155,8 +156,6 @@ const getDemodulator = (manager: AstManager, expr: number): Demodulator | undefi
   return undefined;
 };
 
-// A substitution from the variables of two banks: offset 0 holds the variables of a rule, and
-// offset 1 those of the term it matches. The shifts of both banks are zero.
 class Substitution {
   private bindings = new Map<number, ExprOffset>();
   private refs: RefVector;
@@ -191,7 +190,6 @@ class Substitution {
     this.isInserted = false;
   }
 
-  // The result stays referenced by the substitution until its next reset.
   apply(root: ExprOffset) {
     const manager = this.manager;
     if (this.isInserted) this.resetCache();
@@ -213,7 +211,7 @@ class Substitution {
           continue;
         }
         todo.pop();
-        this.cache.set(key, boundValue as number);
+        this.cache.set(key, getPresent(boundValue));
         continue;
       }
       if (manager.kinds[expr] === KIND_APP) {
@@ -226,7 +224,7 @@ class Substitution {
         }
         if (!isVisited) continue;
         todo.pop();
-        const args = manager.mapArgs(expr, (arg) => this.cache.get(arg * 2 + offset) as number);
+        const args = manager.mapArgs(expr, (arg) => getPresent(this.cache.get(arg * 2 + offset)));
         if (args.every((arg, index) => arg === manager.getArg(expr, index))) {
           this.cache.set(key, expr);
           continue;
@@ -241,12 +239,11 @@ class Substitution {
       this.cache.set(key, result);
       this.newExprs.pushOwned(result);
     }
-    const result = this.cache.get(getOffsetKey(root)) as number;
+    const result = getPresent(this.cache.get(getOffsetKey(root)));
     this.newExprs.push(result);
     return result;
   }
 
-  // The bindings move under the bound variables. The result comes with a reference.
   private applyQuantifier(quantifier: number, offset: number) {
     const manager = this.manager;
     const data = manager.getQuantifier(quantifier);
@@ -325,7 +322,6 @@ class MatchSubstitution {
     return true;
   }
 
-  // match_args_aux_proc: the variables of a shared term are bound to themselves.
   private bindToSelf(expr: number) {
     const manager = this.manager;
     let isMatching = true;
@@ -405,7 +401,6 @@ class MatchSubstitution {
     return true;
   }
 
-  // The instance of the right side, held by the substitution or the rule, and -1 is no match.
   rewrite(lhs: number, rhs: number, args: number[]) {
     if (!this.matchArgs(lhs, args)) return -1;
     return this.isAllArgsEq ? rhs : this.subst.apply({ expr: rhs, offset: 0 });
@@ -474,8 +469,6 @@ class DemodulatorRewriter {
   private inProcessed: RefVector;
   private newArgs: RefVector;
   private rewriteTodo: RefVector;
-  // array_map: reset only advances the timestamp, and a stale entry keeps its references until
-  // its key is inserted again or the map is flushed.
   private rewriteCache = new Map<number, CacheEntry>();
   private timestamp = 0;
   private newExprs: RefVector;
@@ -483,7 +476,7 @@ class DemodulatorRewriter {
   constructor(private manager: AstManager) {
     this.matchSubst = new MatchSubstitution(manager);
     this.bsimp = new Rewriter(manager, { ...TACTIC_REWRITER_OPTIONS, isEliminatingAnd: true });
-    this.fwdIdx = new ObjMap((declId) => this.fwdDeclHashes.get(declId) as number);
+    this.fwdIdx = new ObjMap((declId) => this.fwdDeclHashes.get(declId) ?? 0);
     this.backIdx = new ObjMap((decl) => manager.getDeclHash(decl));
     this.demodulators = new ObjMap((expr) => manager.hashes[expr]);
     this.todo = new RefVector(manager);
@@ -536,7 +529,7 @@ class DemodulatorRewriter {
     const manager = this.manager;
     const demodulators = this.fwdIdx.get(declId);
     if (demodulators === undefined) return;
-    const rule = this.demodulators.get(demodulator) as Demodulator;
+    const rule = getPresent(this.demodulators.get(demodulator));
     this.demodulators.delete(demodulator);
     demodulators.delete(demodulator);
     manager.decRef(rule.large);
@@ -544,12 +537,11 @@ class DemodulatorRewriter {
     manager.decRef(demodulator);
   }
 
-  // The instance is held by newExprs, and -1 is no rewrite.
   private rewriteStep(declId: number, args: number[]) {
     if (!this.fwdDeclHashes.has(declId)) return -1;
-    const demodulators = this.fwdIdx.get(declId) as ObjHashtable;
+    const demodulators = getPresent(this.fwdIdx.get(declId));
     for (const demodulator of demodulators) {
-      const rule = this.demodulators.get(demodulator) as Demodulator;
+      const rule = getPresent(this.demodulators.get(demodulator));
       if (this.manager.getNumArgs(rule.large) !== args.length) continue;
       const instance = this.matchSubst.rewrite(rule.large, rule.small, args);
       if (instance === -1) continue;
@@ -580,7 +572,7 @@ class DemodulatorRewriter {
     this.newArgs.reset();
     let isUntouched = true;
     for (const child of manager.getArgs(app)) {
-      const newChild = (this.getCached(child) as CacheEntry).value;
+      const newChild = getPresent(this.getCached(child)).value;
       if (newChild !== child) isUntouched = false;
       this.newArgs.push(newChild);
     }
@@ -594,7 +586,7 @@ class DemodulatorRewriter {
       const args = [...this.newArgs.items];
       const created =
         manager.funcDecls[decl].family === FAMILY_BASIC
-          ? manager.withTemporaries(() => this.bsimp.mkBoolApp(decl, args, manager.sorts[app]))
+          ? manager.withTemporary(() => this.bsimp.mkBoolApp(decl, args, manager.sorts[app]))
           : manager.mkApp(decl, args, manager.sorts[app]);
       if (manager.funcDecls[decl].family !== FAMILY_BASIC) manager.incRef(created);
       this.cache(expr, created, true);
@@ -627,7 +619,6 @@ class DemodulatorRewriter {
     manager.decRef(updated);
   }
 
-  // The result is held by the rewrite cache.
   private rewrite(root: number) {
     const manager = this.manager;
     if (this.fwdIdx.size === 0) return root;
@@ -649,7 +640,7 @@ class DemodulatorRewriter {
       else this.rewriteQuantifier(expr, actual);
       manager.decRef(actual);
     }
-    return (this.getCached(root) as CacheEntry).value;
+    return getPresent(this.getCached(root)).value;
   }
 
   private insertBwdIdx(expr: number) {
@@ -756,7 +747,7 @@ class DemodulatorRewriter {
     }
     this.newExprs.reset();
     for (const id of [...this.rewriteCache.keys()].toSorted((left, right) => left - right)) {
-      const entry = this.rewriteCache.get(id) as CacheEntry;
+      const entry = getPresent(this.rewriteCache.get(id));
       manager.decRef(entry.key);
       manager.decRef(entry.value);
     }

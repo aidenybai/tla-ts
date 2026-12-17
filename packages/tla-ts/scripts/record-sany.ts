@@ -39,7 +39,7 @@ const getError = (output: string) =>
     .trim();
 
 const runJava = (args: string[], directory: string) =>
-  runProcess("java", ["-Xmx512m", "-cp", jarPath, ...args], directory);
+  runProcess("java", ["-Xmx512m", "-cp", jarPath, ...args], { directory });
 
 const runSany = async (module: CorpusModule): Promise<SanyResult> => {
   const directory = dirname(module.path);

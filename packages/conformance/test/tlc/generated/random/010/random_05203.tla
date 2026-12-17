@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05203 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b8072 \in [(CHOOSE r \in [a : {}] : TRUE) EXCEPT !.a = (Len(<<1, 2>>) % Cardinality(SUBSET {1}))] : ((CHOOSE b8073 \in UNION {1..3, {1}} : (<<1>> = SUBSET {1})) < (Head(<<>>) \div Cardinality(2..1)))))
+Test == PrintT((\A b8072 \in [(CHOOSE r \in [a : {}] : TRUE) EXCEPT !.a = (Len(<<1, 2>>) % Cardinality((SUBSET {1})))] : ((CHOOSE b8073 \in (UNION {1..3, {1}}) : (<<1>> = (SUBSET {1}))) < (Head(<<>>) \div Cardinality(2..1)))))
 ====
 
 (*--- recorded

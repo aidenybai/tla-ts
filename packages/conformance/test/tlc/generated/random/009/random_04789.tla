@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04789 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b7476 \in (UNION {SUBSET {1}, Nat} \ ({} \ {})) : ((b7476 % 7) < ([a |-> 1, b |-> TRUE]).a)) \in (((2147483647 \div 7) \div (CHOOSE b7477 \in {} : FALSE)) .. LET b7478 == (0 + 2) IN (<<5, 6>>)[-1])))
+Test == PrintT(((CHOOSE b7476 \in ((UNION {(SUBSET {1}), Nat}) \ ({} \ {})) : ((b7476 % 7) < ([a |-> 1, b |-> TRUE]).a)) \in (((2147483647 \div 7) \div (CHOOSE b7477 \in {} : FALSE)) .. LET b7478 == (0 + 2) IN (<<5, 6>>)[-1])))
 ====
 
 (*--- recorded

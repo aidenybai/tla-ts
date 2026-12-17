@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06620 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b10160 \in (Len(SubSeq(<<1, 2>>, SUBSET {1}, 7)) .. {Head(<<>>) : b10161 \in (-1 .. 7)}) : ({(b10162 - b10162) : b10162 \in {b10160 : b10163 \in 2..1}} \subseteq {(CHOOSE b10165 \in 1..3 : TRUE) : b10164 \in {0, 2147483647}})})
+Test == PrintT({b10160 \in (Len(SubSeq(<<1, 2>>, (SUBSET {1}), 7)) .. {Head(<<>>) : b10161 \in (-1 .. 7)}) : ({(b10162 - b10162) : b10162 \in {b10160 : b10163 \in 2..1}} \subseteq {(CHOOSE b10165 \in 1..3 : TRUE) : b10164 \in {0, 2147483647}})})
 ====
 
 (*--- recorded

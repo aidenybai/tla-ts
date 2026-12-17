@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02966 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({Head(SubSeq(<<1>>, <<1, 2>>, 2147483647)), Cardinality({7, 2})} \subseteq UNION {((-1 % -1) .. Len(<<1, 2>>)), {(2 + b4705) : b4705 \in (2 .. SUBSET {1})}}))
+Test == PrintT(({Head(SubSeq(<<1>>, <<1, 2>>, 2147483647)), Cardinality({7, 2})} \subseteq (UNION {((-1 % -1) .. Len(<<1, 2>>)), {(2 + b4705) : b4705 \in (2 .. (SUBSET {1}))}})))
 ====
 
 (*--- recorded

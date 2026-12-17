@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02013 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality((DOMAIN (1 :> 2) \cup (2..1 \cup Nat))) :> Cardinality(((CHOOSE r \in [a : {1, 2}] : TRUE) \cap ({} \cup {2, 1, 3})))))
+Test == PrintT((Cardinality(((DOMAIN (1 :> 2)) \cup (2..1 \cup Nat))) :> Cardinality(((CHOOSE r \in [a : {1, 2}] : TRUE) \cap ({} \cup {2, 1, 3})))))
 ====
 
 (*--- recorded

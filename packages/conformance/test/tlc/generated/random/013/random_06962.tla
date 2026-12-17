@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06962 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<CASE (CASE TRUE -> -1 [] OTHER -> 3 < Head(<<1, 2>>)) -> (CHOOSE b10652 \in {3, FALSE} : DOMAIN (1 :> 2)) [] OTHER -> ([b10653 \in SUBSET {1} |-> b10653])[(-7)], (LET b10654 == (3 * 2147483647) IN (b10654 % b10654) * (CHOOSE f \in [{2, 1, 3} -> {1, 2}] : TRUE))>>)
+Test == PrintT(<<CASE (CASE TRUE -> -1 [] OTHER -> 3 < Head(<<1, 2>>)) -> (CHOOSE b10652 \in {3, FALSE} : (DOMAIN (1 :> 2))) [] OTHER -> ([b10653 \in (SUBSET {1}) |-> b10653])[(-7)], (LET b10654 == (3 * 2147483647) IN (b10654 % b10654) * (CHOOSE f \in [{2, 1, 3} -> {1, 2}] : TRUE))>>)
 ====
 
 (*--- recorded

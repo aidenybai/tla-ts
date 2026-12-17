@@ -13,7 +13,7 @@ import {
 } from "./seq";
 import { cons, type List } from "./list";
 import { aconv, type Term } from "./term";
-import { nprems, premOf, type Thm } from "./thm";
+import { nprems, tryPremOf, type Thm } from "./thm";
 
 export type Tactic = (state: Thm) => Seq<Thm>;
 export type GoalTactic = (index: number) => Tactic;
@@ -96,7 +96,6 @@ interface Trail {
   readonly next: Trail | undefined;
 }
 
-// EVY and evyBack as one loop: blast replays thousands of tactics, too deep for mutual recursion.
 export const every =
   (tactics: readonly Tactic[]): Tactic =>
   (start) => {
@@ -194,8 +193,8 @@ export const subgoal =
   (build: (goal: Term, index: number) => Tactic): GoalTactic =>
   (index) =>
   (state) => {
-    if (index < 1 || index > nprems(state)) return emptySeq;
-    return build(premOf(state, index), index)(state);
+    const goal = tryPremOf(state, index);
+    return goal === undefined ? emptySeq : build(goal, index)(state);
   };
 
 const interval = (tactic: GoalTactic, firstIndex: number, lastIndex: number): Tactic =>
@@ -204,10 +203,10 @@ const interval = (tactic: GoalTactic, firstIndex: number, lastIndex: number): Ta
     : thenTac(tactic(lastIndex), interval(tactic, firstIndex, lastIndex - 1));
 
 export const thenAllNew =
-  (first: GoalTactic, second: GoalTactic): GoalTactic =>
+  (innerFirst: GoalTactic, second: GoalTactic): GoalTactic =>
   (index) =>
   (state) =>
-    thenTac(first(index), (result) =>
+    thenTac(innerFirst(index), (result) =>
       interval(second, index, index + nprems(result) - nprems(state))(result),
     )(state);
 

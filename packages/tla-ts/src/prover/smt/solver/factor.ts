@@ -21,6 +21,7 @@ import { getLcm, Rational } from "./rational";
 import { Factors, type Polynomial, PolynomialManager, PolynomialRef } from "./nlsat/polynomial";
 import type { Rewrite } from "./rewriter-tpl";
 import { RewriterTpl } from "./rewriter-tpl";
+import { getPresent } from "../../../get-present";
 
 const FLIPPED = new Map([
   [OP_LT, OP_GT],
@@ -95,7 +96,7 @@ class FactorRewriter extends RewriterTpl {
       const eqs = terms.map((term) => manager.mkEq(term, this.mkZeroFor(term)));
       return eqs.length === 1 ? eqs[0] : manager.mkApp(OP_OR, eqs, SORT_BOOL);
     }
-    const kind = factors.constant < 0n ? (FLIPPED.get(op) as number) : op;
+    const kind = factors.constant < 0n ? getPresent(FLIPPED.get(op)) : op;
     if (!this.isSplittingFactors) {
       const args = terms.map((term, index) =>
         factors.degrees[index] % 2 === 0

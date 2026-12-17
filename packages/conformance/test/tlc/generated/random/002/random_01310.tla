@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01310 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({b2084 \in {-1 : b2085 \in Nat} : (<<3, 1, 2>> = <<5, 6>>)} \ (({1, 2} \ {x \in 1..3 : x > 1}) \cap ({1} \ {}))) \subseteq (UNION {(-1), (2..1 \ SUBSET {1})} \cap ({1 : b2086 \in Nat} \ {b2087 : b2087 \in 1..3}))))
+Test == PrintT((({b2084 \in {-1 : b2085 \in Nat} : (<<3, 1, 2>> = <<5, 6>>)} \ (({1, 2} \ {x \in 1..3 : x > 1}) \cap ({1} \ {}))) \subseteq ((UNION {(-1), (2..1 \ (SUBSET {1}))}) \cap ({1 : b2086 \in Nat} \ {b2087 : b2087 \in 1..3}))))
 ====
 
 (*--- recorded

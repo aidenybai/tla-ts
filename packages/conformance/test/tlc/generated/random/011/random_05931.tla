@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05931 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(SortSeq((~(3 = 1)), LAMBDA p, q : p < q), ((CHOOSE b9143 \in UNION {{2, 1, 3}, 1..3} : ({x \in 1..3 : x > 1} \subseteq {1, 2})) \div ([7 EXCEPT !.a = @ + -1]).a)))
+Test == PrintT(Append(SortSeq((~(3 = 1)), LAMBDA p, q : p < q), ((CHOOSE b9143 \in (UNION {{2, 1, 3}, 1..3}) : ({x \in 1..3 : x > 1} \subseteq {1, 2})) \div ([7 EXCEPT !.a = @ + -1]).a)))
 ====
 
 (*--- recorded

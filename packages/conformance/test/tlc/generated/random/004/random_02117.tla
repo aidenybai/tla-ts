@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02117 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([b3360 \in {b3361 \in [a |-> 1] : TRUE} |-> LET b3362 == b3360 IN b3360] .. (Cardinality({}) - Cardinality(1..3))) \subseteq DOMAIN ((3 + 2) :> Len(<<1>>))))
+Test == PrintT((([b3360 \in {b3361 \in [a |-> 1] : TRUE} |-> LET b3362 == b3360 IN b3360] .. (Cardinality({}) - Cardinality(1..3))) \subseteq (DOMAIN ((3 + 2) :> Len(<<1>>)))))
 ====
 
 (*--- recorded

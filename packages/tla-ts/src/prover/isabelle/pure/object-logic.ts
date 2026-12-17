@@ -9,7 +9,6 @@ import type { GoalTactic } from "./tactical";
 import type { Term } from "./term";
 import { reflexive, type Thm } from "./thm";
 
-// The atomize rules apply newest first, as Object_Logic keeps them.
 const atomizePrems = (limits: Limits, rules: readonly Thm[]) => {
   const context = makeSimpContext(limits, rules);
   const atomize = paramsConv(

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03726 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[b5880 \in {(CHOOSE b5882 \in Nat : TRUE) : b5881 \in {1, 2}} |-> ((3 = b5880) <=> (2..1 = {x \in 1..3 : x > 1}))] EXCEPT ![([[(1 :> 2) EXCEPT ![7] = 3] EXCEPT ![Len(<<>>)] = (3 - 0)] % [a |-> (-1 - 1), b |-> (\A b5883 \in 1..3 : TRUE)])] = IF (UNION {{2, 1, 3}, [a |-> 1, b |-> TRUE]} = {-1 : b5884 \in {1}}) THEN (Len(<<>>) + (0 + <<3, 1, 2>>)) ELSE ((FALSE)[<<3, 1, 2>>] * (1 % 7))])
+Test == PrintT([[b5880 \in {(CHOOSE b5882 \in Nat : TRUE) : b5881 \in {1, 2}} |-> ((3 = b5880) <=> (2..1 = {x \in 1..3 : x > 1}))] EXCEPT ![([[(1 :> 2) EXCEPT ![7] = 3] EXCEPT ![Len(<<>>)] = (3 - 0)] % [a |-> (-1 - 1), b |-> (\A b5883 \in 1..3 : TRUE)])] = IF ((UNION {{2, 1, 3}, [a |-> 1, b |-> TRUE]}) = {-1 : b5884 \in {1}}) THEN (Len(<<>>) + (0 + <<3, 1, 2>>)) ELSE ((FALSE)[<<3, 1, 2>>] * (1 % 7))])
 ====
 
 (*--- recorded

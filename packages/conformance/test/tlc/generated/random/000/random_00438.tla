@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00438 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality(((SUBSET {1} \cup {2, 1, 3}) \cup {2, -1})) = (-([[a |-> 1] EXCEPT !.a = @ + 3]).a)))
+Test == PrintT((Cardinality((((SUBSET {1}) \cup {2, 1, 3}) \cup {2, -1})) = (-([[a |-> 1] EXCEPT !.a = @ + 3]).a)))
 ====
 
 (*--- recorded

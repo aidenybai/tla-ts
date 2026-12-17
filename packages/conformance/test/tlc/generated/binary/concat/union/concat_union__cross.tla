@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE concat_union__cross ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \o ({1, 2} \X {3}))
+Test == PrintT(((UNION {{1}, {2}})) \o ({1, 2} \X {3}))
 ====
 
 (*--- recorded

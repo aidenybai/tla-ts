@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01760 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SortSeq([([b2799 \in SUBSET {1} |-> 3] @@ ([x \in Nat |-> x + 1] @@ (1 :> 2))) EXCEPT ![1] = ((CHOOSE r \in [a : {1, 2}] : TRUE)).a], LAMBDA p, q : p < q))
+Test == PrintT(SortSeq([([b2799 \in (SUBSET {1}) |-> 3] @@ ([x \in Nat |-> x + 1] @@ (1 :> 2))) EXCEPT ![1] = ((CHOOSE r \in [a : {1, 2}] : TRUE)).a], LAMBDA p, q : p < q))
 ====
 
 (*--- recorded

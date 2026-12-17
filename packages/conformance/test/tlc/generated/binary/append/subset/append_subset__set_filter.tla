@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_subset__set_filter ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(SUBSET {1, 2}, {x \in 1..3 : x > 1}))
+Test == PrintT(Append((SUBSET {1, 2}), {x \in 1..3 : x > 1}))
 ====
 
 (*--- recorded

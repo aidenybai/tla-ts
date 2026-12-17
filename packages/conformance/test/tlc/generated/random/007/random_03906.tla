@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03906 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b6153 \in DOMAIN [(1 :> -1) EXCEPT ![(<<1>> \div 7)] = IF TRUE THEN 2147483647 ELSE 2147483647] : (\E b6154 \in ((1 * b6153) .. (b6153 % b6153)) : (\A b6155 \in DOMAIN [x \in 1..2 |-> x] : ([a |-> 1] = [a |-> 1, b |-> TRUE])))))
+Test == PrintT((\A b6153 \in (DOMAIN [(1 :> -1) EXCEPT ![(<<1>> \div 7)] = IF TRUE THEN 2147483647 ELSE 2147483647]) : (\E b6154 \in ((1 * b6153) .. (b6153 % b6153)) : (\A b6155 \in (DOMAIN [x \in 1..2 |-> x]) : ([a |-> 1] = [a |-> 1, b |-> TRUE])))))
 ====
 
 (*--- recorded

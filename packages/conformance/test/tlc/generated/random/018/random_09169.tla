@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09169 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[(([a |-> 1] = [a |-> 1]) <=> ([a |-> 1, b |-> TRUE] = [a |-> 1])) EXCEPT !.a = (CHOOSE b14236 \in DOMAIN (1 :> 2) : ({1} \subseteq {1}))] EXCEPT !.a = ((Len(<<>>) \div LET b14237 == 2147483647 IN 0) + ([a |-> 7, b |-> FALSE]).a)])
+Test == PrintT([[(([a |-> 1] = [a |-> 1]) <=> ([a |-> 1, b |-> TRUE] = [a |-> 1])) EXCEPT !.a = (CHOOSE b14236 \in (DOMAIN (1 :> 2)) : ({1} \subseteq {1}))] EXCEPT !.a = ((Len(<<>>) \div LET b14237 == 2147483647 IN 0) + ([a |-> 7, b |-> FALSE]).a)])
 ====
 
 (*--- recorded

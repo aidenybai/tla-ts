@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01389 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CASE (-2147483647) -> (1 + 7) [] OTHER -> (-1 + 1) :> (-CASE FALSE -> 3 [] OTHER -> 3)))[DOMAIN [b2216 \in {b2217 \in {} : FALSE} |-> Head(<<>>)]])
+Test == PrintT(((CASE (-2147483647) -> (1 + 7) [] OTHER -> (-1 + 1) :> (-CASE FALSE -> 3 [] OTHER -> 3)))[(DOMAIN [b2216 \in {b2217 \in {} : FALSE} |-> Head(<<>>)])])
 ====
 
 (*--- recorded

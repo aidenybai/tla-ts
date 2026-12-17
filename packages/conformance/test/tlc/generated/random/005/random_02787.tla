@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02787 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {((3 .. {2, 1, 3}) \cup {0, -1}), UNION {UNION {<<>>, {}}, {b4408 \in SUBSET {1} : TRUE}}} \ (DOMAIN (CHOOSE f \in [{0} \cup {1} -> {1}] : TRUE) \cup {Cardinality({1, 2}) : b4409 \in ({x \in 1..3 : x > 1} \cup 1..3)})))
+Test == PrintT(((UNION {((3 .. {2, 1, 3}) \cup {0, -1}), (UNION {(UNION {<<>>, {}}), {b4408 \in (SUBSET {1}) : TRUE}})}) \ ((DOMAIN (CHOOSE f \in [{0} \cup {1} -> {1}] : TRUE)) \cup {Cardinality({1, 2}) : b4409 \in ({x \in 1..3 : x > 1} \cup 1..3)})))
 ====
 
 (*--- recorded

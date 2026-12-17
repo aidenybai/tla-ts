@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04220 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(((2 % FALSE) + Head(<<3, 1, 2>>)) + Len(SelectSeq(<<>>, LAMBDA e : e > 0))), (CASE (2 < 3) -> DOMAIN [x \in 1..2 |-> x] [] OTHER -> Cardinality({2, 1, 3}) + Len(<<1, 2>>))})
+Test == PrintT({(((2 % FALSE) + Head(<<3, 1, 2>>)) + Len(SelectSeq(<<>>, LAMBDA e : e > 0))), (CASE (2 < 3) -> (DOMAIN [x \in 1..2 |-> x]) [] OTHER -> Cardinality({2, 1, 3}) + Len(<<1, 2>>))})
 ====
 
 (*--- recorded

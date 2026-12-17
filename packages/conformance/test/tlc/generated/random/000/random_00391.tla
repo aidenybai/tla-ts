@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00391 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({((-1 + 3) - (7 % 3)), (CHOOSE b643 \in ({} \cap SUBSET {1}) : (~FALSE))} \cap ((UNION {1..3, {1, 2}} \cup {b644 : b644 \in 2..1}) \cap (Head(<<>>) .. (3 + 2147483647)))))
+Test == PrintT(({((-1 + 3) - (7 % 3)), (CHOOSE b643 \in ({} \cap (SUBSET {1})) : (~FALSE))} \cap (((UNION {1..3, {1, 2}}) \cup {b644 : b644 \in 2..1}) \cap (Head(<<>>) .. (3 + 2147483647)))))
 ====
 
 (*--- recorded
@@ -21,5 +21,5 @@ all:
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_00391 failed.
     Attempted to compute the value of an expression of form
     CHOOSE x \in S: P, but no element of S satisfied P.
-    line 14, col 41 to line 14, col 87 of module random_00391
+    line 14, col 41 to line 14, col 89 of module random_00391
 ---*)

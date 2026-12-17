@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cap_union__string_set ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \cap (STRING))
+Test == PrintT(((UNION {{1}, {2}})) \cap (STRING))
 ====
 
 (*--- recorded

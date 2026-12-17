@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01173 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[((\E b1879 \in 1..3 : FALSE) \o Append(<<3, 1, 2>>, -1)) EXCEPT !.a = @ + (([x \in 1..2 |-> x] :> 7))[Head(<<1>>)]] EXCEPT !.a = @ + (Cardinality(DOMAIN (1 :> 2)) \div ([<<1>> EXCEPT ![1] = 2147483647] \div (CHOOSE b1880 \in {2, 1, 3} : TRUE)))])
+Test == PrintT([[((\E b1879 \in 1..3 : FALSE) \o Append(<<3, 1, 2>>, -1)) EXCEPT !.a = @ + (([x \in 1..2 |-> x] :> 7))[Head(<<1>>)]] EXCEPT !.a = @ + (Cardinality((DOMAIN (1 :> 2))) \div ([<<1>> EXCEPT ![1] = 2147483647] \div (CHOOSE b1880 \in {2, 1, 3} : TRUE)))])
 ====
 
 (*--- recorded

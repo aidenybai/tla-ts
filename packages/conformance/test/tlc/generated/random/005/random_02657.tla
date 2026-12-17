@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02657 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((({} \ 1..3) \cap {7 : b4193 \in Nat}) \cap (CASE FALSE -> 2147483647 [] OTHER -> 0 .. Cardinality(1..3))) \cap (DOMAIN [[a |-> 1] EXCEPT ![<<1>>] = 7] \cap (CASE FALSE -> 2 [] OTHER -> 3 .. Len(<<>>)))))
+Test == PrintT((((({} \ 1..3) \cap {7 : b4193 \in Nat}) \cap (CASE FALSE -> 2147483647 [] OTHER -> 0 .. Cardinality(1..3))) \cap ((DOMAIN [[a |-> 1] EXCEPT ![<<1>>] = 7]) \cap (CASE FALSE -> 2 [] OTHER -> 3 .. Len(<<>>)))))
 ====
 
 (*--- recorded

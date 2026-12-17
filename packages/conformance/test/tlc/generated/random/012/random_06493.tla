@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06493 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(LET b9983 == Head(<<1>>) IN CASE FALSE -> b9983 [] OTHER -> -1 \in ({7 : b9984 \in Nat} \cup {b9985 : b9985 \in SUBSET {1}})) EXCEPT !.a = @ + LET b9986 == ((-1 :> FALSE))[Cardinality({1})] IN Cardinality(UNION {Nat, {1}})])
+Test == PrintT([(LET b9983 == Head(<<1>>) IN CASE FALSE -> b9983 [] OTHER -> -1 \in ({7 : b9984 \in Nat} \cup {b9985 : b9985 \in (SUBSET {1})})) EXCEPT !.a = @ + LET b9986 == ((-1 :> FALSE))[Cardinality({1})] IN Cardinality((UNION {Nat, {1}}))])
 ====
 
 (*--- recorded

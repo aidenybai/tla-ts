@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06053 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b9324 \in {b9325 \in ({1, 2147483647} \cup (CHOOSE b9326 \in 2..1 : TRUE)) : ((\E b9327 \in 1..3 : FALSE) /\ (b9325 = b9325))} : (UNION {({1} \ SUBSET {1}), (SUBSET {1} \ {2, 1, 3})} \subseteq {<<b9324, b9324>>, CASE FALSE -> b9324 [] OTHER -> 2147483647})})
+Test == PrintT({b9324 \in {b9325 \in ({1, 2147483647} \cup (CHOOSE b9326 \in 2..1 : TRUE)) : ((\E b9327 \in 1..3 : FALSE) /\ (b9325 = b9325))} : ((UNION {({1} \ (SUBSET {1})), ((SUBSET {1}) \ {2, 1, 3})}) \subseteq {<<b9324, b9324>>, CASE FALSE -> b9324 [] OTHER -> 2147483647})})
 ====
 
 (*--- recorded

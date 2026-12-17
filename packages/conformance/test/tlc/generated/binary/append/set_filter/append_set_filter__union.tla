@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_set_filter__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append({x \in 1..3 : x > 1}, UNION {{1}, {2}}))
+Test == PrintT(Append({x \in 1..3 : x > 1}, (UNION {{1}, {2}})))
 ====
 
 (*--- recorded

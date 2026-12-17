@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02708 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b4281 \in {Len([a |-> <<1>>, b |-> TRUE]), (Head(<<1>>) * ([a |-> 1, b |-> TRUE] * 2147483647))} : (SelectSeq((<<1>> \o <<>>), LAMBDA e : e > 0) => ((2147483647 = SUBSET {1}) /\ (TRUE \/ TRUE)))})
+Test == PrintT({b4281 \in {Len([a |-> <<1>>, b |-> TRUE]), (Head(<<1>>) * ([a |-> 1, b |-> TRUE] * 2147483647))} : (SelectSeq((<<1>> \o <<>>), LAMBDA e : e > 0) => ((2147483647 = (SUBSET {1})) /\ (TRUE \/ TRUE)))})
 ====
 
 (*--- recorded

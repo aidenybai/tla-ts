@@ -460,6 +460,11 @@ NonISOResolveFields(s, cal, fields, type) ==
        [] fields.eraYear # Empty /\ fields.year # Empty /\ fields.year # year -> ThrowError(s, "RangeError")
        [] code # Empty /\ ~(IF cal \in ArithmeticCalendars THEN IsValidMonthCodeForCalendar(cal, code) ELSE ~code.leap /\ code.month <= 12) ->
             ThrowError(s, "RangeError")
+       \* A Chinese or Dangi year starts from January 21 to February 20 of the ISO year of its
+       \* number, so one before -271821 or after 275760, which the host's table leaves out, has no
+       \* date within the limits, and its months go uncomputed.
+       [] year # Empty /\ cal \in LunisolarCalendars /\ (BigIntLess(year, TI(-271821)) \/ BigIntLess(TI(275760), year)) ->
+            ThrowError(s, "RangeError")
        [] year # Empty /\ fields.month # Empty /\ code # Empty /\ fields.month # TI(ordinal) -> ThrowError(s, "RangeError")
        [] OTHER -> Ok(s, [fields EXCEPT !.year = year, !.month = IF code = Empty THEN fields.month ELSE TI(ordinal)])
 

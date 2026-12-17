@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08124 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((UNION {((1 :> 2))[-1], {b12551 \in 1..3 : FALSE}} \ ((2 .. 0) \ UNION {{}, 2..1})) % LET b12552 == {b12553 \in ({1} \ {1, 2}) : (2..1 = {1, 2})} IN (([x \in 1..2 |-> x] < b12552) => (~TRUE))))
+Test == PrintT((((UNION {((1 :> 2))[-1], {b12551 \in 1..3 : FALSE}}) \ ((2 .. 0) \ (UNION {{}, 2..1}))) % LET b12552 == {b12553 \in ({1} \ {1, 2}) : (2..1 = {1, 2})} IN (([x \in 1..2 |-> x] < b12552) => (~TRUE))))
 ====
 
 (*--- recorded

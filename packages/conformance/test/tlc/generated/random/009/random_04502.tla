@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04502 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({((CHOOSE r \in [a : 2..1] : TRUE)).a : b7072 \in ((1..3 \cap {1}) \cap (2..1 \cup SUBSET {1}))} \ (Len(SubSeq(<<1, 2>>, 2, 1)) .. (([x \in Nat |-> x + 1] @@ (1 :> 2)))[(2 \div 2)])))
+Test == PrintT(({((CHOOSE r \in [a : 2..1] : TRUE)).a : b7072 \in ((1..3 \cap {1}) \cap (2..1 \cup (SUBSET {1})))} \ (Len(SubSeq(<<1, 2>>, 2, 1)) .. (([x \in Nat |-> x + 1] @@ (1 :> 2)))[(2 \div 2)])))
 ====
 
 (*--- recorded

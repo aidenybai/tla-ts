@@ -18,6 +18,7 @@ import {
 import type { Goal } from "./goal";
 import { ObjHashtable, ObjMap } from "./hashtable";
 import { RewriterTpl } from "./rewriter-tpl";
+import { getPresent } from "../../../get-present";
 
 export interface AppOcc {
   constArgs: ObjHashtable;
@@ -156,7 +157,6 @@ export class AckrInfo {
     this.manager.incRef(constant);
   }
 
-  // The result comes with a reference.
   abstract(expr: number) {
     return this.replacer.rewrite(expr);
   }
@@ -166,7 +166,7 @@ export class AckrInfo {
   }
 
   getAbstr(term: number) {
-    return this.termToConst.get(term) as number;
+    return getPresent(this.termToConst.get(term));
   }
 
   release() {

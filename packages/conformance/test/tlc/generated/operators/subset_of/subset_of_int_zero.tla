@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subset_of_int_zero ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SUBSET 0)
+Test == PrintT(SUBSET (0))
 ====
 
 (*--- recorded

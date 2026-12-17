@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03040 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> CASE (-1 < 2) -> (2147483647 % 7) [] OTHER -> (TRUE).a, b |-> <<IF TRUE THEN 2147483647 ELSE -1, (-0)>>] = [(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) EXCEPT !.a = @ + ((CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE))[Cardinality(SUBSET {1})]]))
+Test == PrintT(([a |-> CASE (-1 < 2) -> (2147483647 % 7) [] OTHER -> (TRUE).a, b |-> <<IF TRUE THEN 2147483647 ELSE -1, (-0)>>] = [(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) EXCEPT !.a = @ + ((CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE))[Cardinality((SUBSET {1}))]]))
 ====
 
 (*--- recorded

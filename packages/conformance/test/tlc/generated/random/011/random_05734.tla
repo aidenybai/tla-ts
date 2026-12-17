@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05734 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({LET b8829 == (-LET b8830 == -1 IN 1) IN ((CHOOSE b8831 \in Nat : FALSE) * Len(<<1>>)), (CHOOSE b8832 \in ((SUBSET {1} \ {2, 1, 3}) \cap (TRUE .. 2147483647)) : ((b8832 .. b8832) = UNION {{}, 2..1}))})
+Test == PrintT({LET b8829 == (-LET b8830 == -1 IN 1) IN ((CHOOSE b8831 \in Nat : FALSE) * Len(<<1>>)), (CHOOSE b8832 \in (((SUBSET {1}) \ {2, 1, 3}) \cap (TRUE .. 2147483647)) : ((b8832 .. b8832) = (UNION {{}, 2..1})))})
 ====
 
 (*--- recorded

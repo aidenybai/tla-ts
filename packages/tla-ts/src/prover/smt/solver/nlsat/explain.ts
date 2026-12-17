@@ -18,6 +18,7 @@ import {
   PolynomialRefVector,
 } from "./polynomial";
 import { type IneqAtom, type IneqKind, type RootKind, isIneqAtom } from "./types";
+import { getPresent } from "../../../../get-present";
 
 interface ExplainContext {
   atoms: AtomTable;
@@ -98,13 +99,13 @@ export class Explain {
   }
 
   private getAtom(literal: number) {
-    return this.context.atoms.getAtom(literal)!;
+    return getPresent(this.context.atoms.getAtom(literal));
   }
 
   private addLiteral(literal: number) {
     if (literal === FALSE_LITERAL || this.added.has(literal)) return;
     this.added.add(literal);
-    this.result!.push(literal);
+    getPresent(this.result).push(literal);
   }
 
   private resetResult() {
@@ -127,7 +128,7 @@ export class Explain {
   }
 
   private findSectionRoot(polynomial: Polynomial, variable: number) {
-    const value = this.context.sample[variable]!;
+    const value = getPresent(this.context.sample[variable]);
     const values = this.context.sample.map((current, index) =>
       index === variable ? undefined : current,
     );

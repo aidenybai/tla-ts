@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00400 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (((1 * -1) - Cardinality({1, 2})) * ((1 :> -1) @@ (3 :> [a |-> 1]))), b |-> (DOMAIN (CHOOSE f \in [{2, 1, 3} -> {1, 2} \cap {2}] : TRUE) \subseteq (CHOOSE r \in [a : {1, 2} \ {1}] : TRUE))])
+Test == PrintT([a |-> (((1 * -1) - Cardinality({1, 2})) * ((1 :> -1) @@ (3 :> [a |-> 1]))), b |-> ((DOMAIN (CHOOSE f \in [{2, 1, 3} -> {1, 2} \cap {2}] : TRUE)) \subseteq (CHOOSE r \in [a : {1, 2} \ {1}] : TRUE))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04879 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE f \in [{1, 2} \cap {2} -> 2..1] : TRUE) EXCEPT ![Cardinality({IF FALSE THEN [x \in Nat |-> x + 1] ELSE [a |-> 1, b |-> TRUE], (0 + 3)})] = (-([[x \in Nat |-> x + 1] EXCEPT ![2147483647] = 7])[Cardinality(SUBSET {1})])])
+Test == PrintT([(CHOOSE f \in [{1, 2} \cap {2} -> 2..1] : TRUE) EXCEPT ![Cardinality({IF FALSE THEN [x \in Nat |-> x + 1] ELSE [a |-> 1, b |-> TRUE], (0 + 3)})] = (-([[x \in Nat |-> x + 1] EXCEPT ![2147483647] = 7])[Cardinality((SUBSET {1}))])])
 ====
 
 (*--- recorded

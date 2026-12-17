@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE concat_bag__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SetToBag({1})) \o (UNION {{1}, {2}}))
+Test == PrintT((SetToBag({1})) \o ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

@@ -10,7 +10,6 @@ const run = (lines: string[], timeLimitMs = 5000) => {
   return output.join("\n").split("\n");
 };
 
-// A random 3-SAT instance over x0 to x53: 1 is x0 and -1 is (not x0).
 const RESTART_CLAUSES = [
   [-23, -26, 29],
   [12, -21, 25],
@@ -259,8 +258,6 @@ const getSoftLines = (rlimit: number) => [
   "(get-info :reason-unknown)",
 ];
 
-// One more pigeon than holes, where pI_J puts pigeon I in hole J: unsatisfiable, and too hard for
-// either solver to refute within the limits of these tests.
 const getPigeonholeLines = (holeCount: number) => {
   const pigeons = [...Array(holeCount + 1).keys()];
   const holes = [...Array(holeCount).keys()];
@@ -330,8 +327,6 @@ const CIGARETTE_SMOKERS = readFileSync(
   "utf8",
 );
 
-// Reduced from a tlapm obligation of tlaplus/Examples' byzpaxos VoteProof, whose push runs out of its
-// rlimit in the reduce that ends propagate_values.
 const VOTE_PROOF = readFileSync(join(SMT_FIXTURES, "VoteProof-push-canceled.smt2"), "utf8");
 
 const readZ3Output = (name: string) =>
@@ -344,7 +339,6 @@ const CHECK_AND_MODEL = [
   "(get-model)",
 ];
 
-// Each expected value is what z3 5.3.2 prints for the script.
 describe("runSmtlibScript runs its commands as Z3 does", () => {
   it("prints the assertions under :produce-assertions", () => {
     expect(
@@ -400,7 +394,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ]);
   });
 
-  // parse_check_sat shrinks the expression stack, so p is a new term at each check.
   it("releases the literals of a check once it has run", () => {
     expect(
       run([
@@ -424,7 +417,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ).toEqual(["sat", "(and p (not (<= x 3)))", "sat", "sat", "unsat", "(q s r p)"]);
   });
 
-  // context::m_unsat_core keeps the assumptions of the core alive until the next check.
   it("keeps the unsat core alive after its literals are released", () => {
     expect(
       run([
@@ -558,12 +550,11 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ]);
   });
 
-  // sat_params reads the sat module's global parameters where using-params sets none.
   it("searches with the global sat parameters in the sat tactic", () => {
     expect(
       run([
         "(set-option :sat.restart luby)",
-        ...RESTART_MODEL.map((_, index) => `(declare-const x${index} Bool)`),
+        ...RESTART_MODEL.map((_value, index) => `(declare-const x${index} Bool)`),
         ...RESTART_CLAUSES.map(
           (clause) =>
             `(assert (or ${clause.map((literal) => (literal < 0 ? `(not ${getName(literal)})` : getName(literal))).join(" ")}))`,
@@ -593,7 +584,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ).toEqual(["sat", "sat"]);
   });
 
-  // generic_model_converter reads the arity of div0 and mod0 from their declarations: two.
   it("defines division by zero as a function of two arguments", () => {
     expect(
       run([
@@ -644,7 +634,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ]);
   });
 
-  // dl_query_cmd prints the exception of the query and then the unknown status.
   it("reports a failed query as an error and unknown", () => {
     expect(
       run([
@@ -673,7 +662,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ]);
   });
 
-  // parser::parse_func_decl_ref and dl_query_cmd::set_next_arg.
   it("reads the predicate of a query as a function declaration reference", () => {
     expect(
       run([
@@ -709,7 +697,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ]);
   });
 
-  // cmd_context::reason_unknown and check_sat_using_tactic_cmd.
   it("prints the reason of an unknown answer", () => {
     expect(
       run([
@@ -748,7 +735,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ]);
   });
 
-  // The tactic answers a fresh check and the incremental smt kernel answers once there are scopes.
   it("prints the reason of the solver that answered check-sat", () => {
     expect(
       run([
@@ -786,7 +772,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ]);
   });
 
-  // smt_tactic names the failure of the context it gives up on.
   it("prints the reason of an incomplete smt tactic", () => {
     expect(
       run([
@@ -878,8 +863,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ).toEqual(["unknown", "(:rlimit 8)", "unknown", "(:rlimit 169)", "unknown", "(:rlimit 448)"]);
   });
 
-  // The sat tactic leaves the reason of its solver on the goal. A tactic's checkpoint reports an
-  // exhausted rlimit, where the smt kernel reports a cancel.
   it("prints the reason of a check stopped at a limit", () => {
     expect(
       run([
@@ -1631,8 +1614,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ]);
   });
 
-  // The time limit is Z3's soft timeout: check-sat gives every solver the reason timeout, which
-  // the smt kernel keeps for its later checks and reports while its last search did not fail.
   it("prints the reason of a check that timed out", () => {
     expect(
       run(
@@ -1663,8 +1644,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ]);
   });
 
-  // opt::context::reason_unknown asks the solver that optimized: opt_solver's kernel, or the sat
-  // solver of a finite-domain maxsat problem.
   it("prints the reason of the solver that optimized", () => {
     expect(
       run([
@@ -1802,7 +1781,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ).toEqual(["sat", "", "sat", "", "(=> r r)", "(=> (not p) (not p))", "(=> (not p) q)"]);
   });
 
-  // The SAT solver gives up on the dependency, which goal2sat takes before the bit-blasting.
   it("tracks the assumptions of get-consequences that are not literals through the preprocessing", () => {
     expect(
       run([
@@ -1884,8 +1862,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ]);
   });
 
-  // The reason is left out: Z3 gives canceled when the sat solver throws at a checkpoint, and no
-  // reason when its search stops first.
   it("answers unknown when the finite-domain solver stops in get-consequences", () => {
     expect(
       run([
@@ -2052,7 +2028,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ).toEqual(["unsat", "sat"]);
   });
 
-  // mk_fm_tactic is and_then(simplify, fm), and and_then stops at a decided goal.
   it("skips fm once simplify has decided the goal", () => {
     expect(
       run([
@@ -2091,7 +2066,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ]);
   });
 
-  // set-logic makes a new solver; the scopes that are open stay open in it.
   it("sets the logic inside a scope", () => {
     expect(
       run([
@@ -2364,7 +2338,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ).toEqual(["a", "(:rlimit 1)", "(:rlimit 1)"]);
   });
 
-  // check_sat counts one resource unit once the model of a decided goal is converted, and answers unknown when that exceeds the limit.
   it("counts the resource units of check-sat-using as Z3 does", () => {
     expect(
       run([
@@ -2464,7 +2437,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ).toEqual(["pb", "(and p p)p", "(forall ((x Int)) (> x 0))", "(not p)"]);
   });
 
-  // opt_solver reads optsmt_dual_bound_rlimit; 0 turns the probe of a strict bound off.
   it("reads opt.optsmt_dual_bound_rlimit", () => {
     expect(
       run([
@@ -4018,6 +3990,94 @@ describe("memory_max_size, as Z3 5.3.2 runs out of memory", () => {
         "(check-sat)",
       ]),
     ).toEqual(["sat"]);
+  });
+
+  describe("bv_decl_plugin's tables, which hold a pointer per width up to the widest", () => {
+    const check = (memory: number, command: string) =>
+      run([`(set-option :memory_max_size ${memory})`, command, '(echo "after")']);
+
+    it("counts bv2nat's table, but no sort table for a numeral", () => {
+      expect(check(2300, "(simplify (bv2nat (_ bv5 204324848)))")).toEqual(["5", "after"]);
+      expect(check(2300, "(simplify (bv2nat (_ bv5 204324849)))")).toEqual([
+        '(error "out of memory")',
+      ]);
+    });
+
+    it("counts the sort table that (_ BitVec n) grows", () => {
+      expect(check(2300, "(declare-const x (_ BitVec 204324848))")).toEqual(["after"]);
+      expect(check(2300, "(declare-const x (_ BitVec 204324849))")).toEqual([
+        '(error "out of memory")',
+      ]);
+    });
+
+    it("counts bit2bool's table of a table per width", () => {
+      expect(check(2550, "(simplify ((_ bit2bool 0) (_ bv5 136216565)))")).toEqual([
+        "true",
+        "after",
+      ]);
+      expect(check(2550, "(simplify ((_ bit2bool 0) (_ bv5 136216566)))")).toEqual([
+        '(error "out of memory")',
+      ]);
+    });
+
+    it.each([
+      ["(bvneg (_ bv5 W) (_ bv5 W))", "column 52: declared arity mismatches supplied arity"],
+      ["(bvadd (_ bv5 W) (_ bv5 W) #x0)", "column 56: declared sorts do not match supplied sorts"],
+      [
+        "(bvule (_ bv5 W) #x0)",
+        "column 38: Argument #x0 at position 1 has sort (_ BitVec 4) it does not match declaration (declare-fun bvule ((_ BitVec W) (_ BitVec W)) Bool)",
+      ],
+      ["(bv2nat (_ bv5 W) (_ bv5 W))", "column 53: expecting one argument to ubv_to_int"],
+      ["((_ int2bv W) 1 2)", "column 35: expecting one argument to int_to_bv"],
+    ])("grows the table before it rejects %s", (term, error) => {
+      const simplify = (width: string) => check(2300, `(simplify ${term.replaceAll("W", width)})`);
+      expect(simplify("204324848")).toEqual([
+        `(error "line 2 ${error.replaceAll("W", "204324848")}")`,
+        "after",
+      ]);
+      expect(simplify("204324849")).toEqual(['(error "out of memory")']);
+    });
+
+    // Deviation from Z3: it prints (error "line 1 column 36: Overflow encountered when expanding vector").
+    it("answers past 459730911 slots, where Z3's vector overflows its 32-bit byte count", () => {
+      expect(run(["(simplify (bv2nat (_ bv5 459730911)))", '(echo "after")'])).toEqual([
+        "5",
+        "after",
+      ]);
+    });
+  });
+});
+
+describe("the time limit, which Z3's timer applies at the next resource count", () => {
+  it("stops at the first count after a slow perfect-square test the limit falls in", () => {
+    expect(
+      run(
+        [
+          "(declare-const x Real)",
+          "(declare-const y Real)",
+          `(assert (= (+ (* ${(1n << 32768n) + 1n} x x) (* y y) (* (- 3) x y)) (- 1.0)))`,
+          "(check-sat-using (using-params sat :euf true))",
+          "(get-info :reason-unknown)",
+          "(get-info :rlimit)",
+        ],
+        200,
+      ),
+    ).toEqual(["unknown", '(:reason-unknown "canceled")', "(:rlimit 558)"]);
+  });
+
+  it("stops at the first count once the signal has aborted", () => {
+    const output: string[] = [];
+    runSmtlibScript(
+      [
+        "(declare-const x Int)",
+        "(assert (> x 0))",
+        "(check-sat)",
+        "(get-info :reason-unknown)",
+      ].join("\n"),
+      { timeLimitMs: 5000, signal: AbortSignal.abort() },
+      (line) => output.push(line),
+    );
+    expect(output).toEqual(["unknown", '(:reason-unknown "canceled")']);
   });
 });
 
@@ -5972,10 +6032,272 @@ describe("smt.phase_selection, as Z3 5.3.2 picks the phase of a decision", () =>
     ).toEqual(["unsat", "(:rlimit 7545)", "unsat", "(:rlimit 7582)", "sat", "(:rlimit 7965)"]);
   });
 
-  it("throws at the set-option of a phase selection Z3 rejects", () => {
-    expect(() => run(["(set-option :smt.phase_selection 8)"])).toThrow(
-      new SmtUnsupportedError("an smt.phase_selection above 7"),
-    );
+  const ILLEGAL_PHASE = "illegal phase selection numeral";
+
+  it("rejects a phase selection at the command that makes the solver, which goes on without one", () => {
+    expect(
+      run([
+        "(set-option :smt.phase_selection 8)",
+        "(declare-const x Int)",
+        "(assert (> x 0))",
+        "(check-sat)",
+        "(get-info :rlimit)",
+        "(check-sat)",
+        '(echo "after")',
+      ]),
+    ).toEqual([
+      `(error "line 2 column 17: ${ILLEGAL_PHASE}")`,
+      '(error "line 3 column 11: unknown constant x")',
+      "unknown",
+      "(:rlimit 0)",
+      "unknown",
+      "after",
+    ]);
+  });
+
+  it("rejects the phase selection again when reset makes the solver again", () => {
+    expect(
+      run([
+        "(set-option :smt.phase_selection 8)",
+        "(check-sat)",
+        "(get-info :reason-unknown)",
+        "(declare-const x Int)",
+        "(check-sat)",
+        "(reset)",
+        "(declare-const y Int)",
+        "(check-sat)",
+      ]),
+    ).toEqual([
+      `(error "line 2 column 10: ${ILLEGAL_PHASE}")`,
+      '(:reason-unknown "state of the most recent check-sat command is not known")',
+      "unknown",
+      `(error "line 7 column 17: ${ILLEGAL_PHASE}")`,
+      "unknown",
+    ]);
+  });
+
+  it("leaves the solvers that keep no smt parameters alone", () => {
+    expect(
+      run([
+        "(set-option :smt.phase_selection 8)",
+        "(set-logic QF_FD)",
+        "(declare-const p Bool)",
+        "(assert p)",
+        "(check-sat)",
+      ]),
+    ).toEqual(["sat"]);
+  });
+
+  it("keeps the solver when set-option rejects a phase selection, and its tactic gives up", () => {
+    expect(
+      run([
+        "(declare-const x Int)",
+        "(assert (> x 0))",
+        "(check-sat)",
+        "(set-option :smt.phase_selection 9)",
+        "(get-info :reason-unknown)",
+        "(check-sat)",
+        "(get-info :reason-unknown)",
+        "(set-option :smt.phase_selection 3)",
+        "(check-sat)",
+      ]),
+    ).toEqual([
+      "sat",
+      `(error "line 4 column 33: ${ILLEGAL_PHASE}")`,
+      '(:reason-unknown "")',
+      "unknown",
+      `(:reason-unknown "${ILLEGAL_PHASE}")`,
+      "sat",
+    ]);
+  });
+
+  it("checks incrementally with a phase selection set-option rejected", () => {
+    expect(
+      run([
+        "(declare-const x Int)",
+        "(assert (> x 0))",
+        "(check-sat)",
+        "(set-option :smt.phase_selection 9)",
+        "(check-sat)",
+        "(push)",
+        "(assert (< x 0))",
+        "(check-sat)",
+        "(pop)",
+        "(check-sat)",
+      ]),
+    ).toEqual(["sat", `(error "line 4 column 33: ${ILLEGAL_PHASE}")`, "unknown", "unsat", "sat"]);
+  });
+
+  // Deviation from Z3: it exits with code 114 at smt_context.cpp:1981 when it decides a literal.
+  it("decides from the phase cache under a phase selection set-option rejected", () => {
+    expect(
+      run([
+        "(declare-const p Bool)",
+        "(declare-const q Bool)",
+        "(assert (or p q))",
+        "(check-sat)",
+        "(set-option :smt.phase_selection 9)",
+        "(push)",
+        "(check-sat)",
+        "(get-model)",
+      ]),
+    ).toEqual([
+      "sat",
+      `(error "line 5 column 33: ${ILLEGAL_PHASE}")`,
+      "sat",
+      "(",
+      "  (define-fun p () Bool",
+      "    true)",
+      "  (define-fun q () Bool",
+      "    false)",
+      ")",
+    ]);
+  });
+
+  it("keeps the parameters set-option reads before the numeral it rejects", () => {
+    expect(
+      run([
+        "(declare-const p Bool)",
+        "(declare-const q Bool)",
+        "(declare-const r Bool)",
+        "(assert (or p q))",
+        "(assert (or (not p) r))",
+        "(push)",
+        "(check-sat)",
+        "(set-option :smt.restart_strategy 7)",
+        "(set-option :smt.phase_selection 1)",
+        "(check-sat)",
+        "(get-model)",
+      ]),
+    ).toEqual([
+      "sat",
+      '(error "line 8 column 34: illegal restart strategy numeral")',
+      '(error "line 9 column 33: illegal restart strategy numeral")',
+      "sat",
+      "(",
+      "  (define-fun r () Bool",
+      "    true)",
+      "  (define-fun q () Bool",
+      "    true)",
+      "  (define-fun p () Bool",
+      "    false)",
+      ")",
+    ]);
+  });
+
+  it.each([
+    ["horn", 21],
+    ["qe", 19],
+    ["psmt", 21],
+  ])("rejects a phase selection when it builds %s", (tactic, column) => {
+    expect(
+      run([
+        "(set-option :smt.phase_selection 9)",
+        "(declare-const x Int)",
+        "(declare-const y Int)",
+        "(assert (> y 0))",
+        `(check-sat-using ${tactic})`,
+        "(get-info :reason-unknown)",
+      ]),
+    ).toEqual([
+      `(error "line 2 column 17: ${ILLEGAL_PHASE}")`,
+      `(error "line 5 column ${column}: ${ILLEGAL_PHASE}")`,
+      '(:reason-unknown "state of the most recent check-sat command is not known")',
+    ]);
+  });
+
+  it("rejects a phase selection when it builds qffd under a global sat.euf", () => {
+    expect(
+      run([
+        "(set-option :sat.euf true)",
+        "(set-option :smt.phase_selection 9)",
+        "(declare-const z Bool)",
+        "(declare-const p Bool)",
+        "(declare-const q Bool)",
+        "(assert (or p q))",
+        "(check-sat-using qffd)",
+        "(check-sat-using (using-params qffd :euf false))",
+      ]),
+    ).toEqual([
+      `(error "line 3 column 17: ${ILLEGAL_PHASE}")`,
+      `(error "line 7 column 21: ${ILLEGAL_PHASE}")`,
+      `(error "line 8 column 47: ${ILLEGAL_PHASE}")`,
+    ]);
+  });
+
+  it("rejects a phase selection when using-params asks qffd for euf", () => {
+    expect(
+      run([
+        "(declare-const q Bool)",
+        "(declare-const r Bool)",
+        "(assert (or q r))",
+        "(set-option :smt.phase_selection 9)",
+        "(check-sat-using (then simplify (using-params qffd :euf true)))",
+        "(get-info :reason-unknown)",
+      ]),
+    ).toEqual([
+      `(error "line 4 column 33: ${ILLEGAL_PHASE}")`,
+      `(error "line 5 column 62: ${ILLEGAL_PHASE}")`,
+      '(:reason-unknown "state of the most recent check-sat command is not known")',
+    ]);
+  });
+
+  it("gives up the sat search when mbqi's sub-solver rejects the phase selection", () => {
+    expect(
+      run([
+        "(set-option :sat.euf true)",
+        "(declare-sort U 0)",
+        "(declare-fun f (U) U)",
+        "(declare-const a U)",
+        "(assert (forall ((x U)) (= (f (f x)) x)))",
+        "(assert (not (= (f a) a)))",
+        "(check-sat)",
+        "(set-option :smt.phase_selection 9)",
+        "(push)",
+        "(check-sat)",
+        "(get-info :reason-unknown)",
+        "(check-sat)",
+      ]),
+    ).toEqual(["sat", "unknown", `(:reason-unknown "(sat.giveup ${ILLEGAL_PHASE})")`, "unknown"]);
+  });
+
+  it("rejects a phase selection when it makes the smt solver beside a default tactic", () => {
+    expect(
+      run([
+        "(set-option :tactic.default_tactic simplify)",
+        "(set-option :smt.phase_selection 9)",
+        "(declare-const y Int)",
+        "(assert (> y 0))",
+        "(check-sat)",
+        "(get-info :reason-unknown)",
+      ]),
+    ).toEqual([
+      `(error "line 3 column 17: ${ILLEGAL_PHASE}")`,
+      '(error "line 4 column 11: unknown constant y")',
+      "unknown",
+      '(:reason-unknown "state of the most recent check-sat command is not known")',
+    ]);
+  });
+
+  it("rejects a phase selection in check-sat-using at the end of the command", () => {
+    expect(
+      run([
+        "(declare-const p Bool)",
+        "(declare-const q Bool)",
+        "(assert (or p q))",
+        "(check-sat-using (using-params smt :phase_selection 8))",
+        "(check-sat)",
+        "(set-option :smt.phase_selection 9)",
+        "(check-sat-using sat)",
+        "(check-sat-using smt)",
+      ]),
+    ).toEqual([
+      `(error "line 4 column 54: ${ILLEGAL_PHASE}")`,
+      "sat",
+      `(error "line 6 column 33: ${ILLEGAL_PHASE}")`,
+      "sat",
+      `(error "line 8 column 20: ${ILLEGAL_PHASE}")`,
+    ]);
   });
 });
 
@@ -6043,10 +6365,285 @@ describe("smt.restart_strategy and smt.restart_factor, as Z3 5.3.2's inc_limits 
     ).toEqual(["unsat", "(:rlimit 24974)"]);
   });
 
-  it("throws at the set-option of a restart strategy Z3 rejects", () => {
-    expect(() => run(["(set-option :smt.restart_strategy 5)"])).toThrow(
-      new SmtUnsupportedError("an smt.restart_strategy above 4"),
-    );
+  it.each([
+    [
+      "eq2ineq of QF_LIA",
+      [
+        "(set-logic QF_LIA)",
+        "(declare-const x Int)",
+        "(declare-const y Int)",
+        "(declare-const z Int)",
+        "(assert (or (= x (+ y 1)) (= y (+ z 2))))",
+        "(push)",
+        "(check-sat)",
+        "(set-option :smt.restart_strategy 7)",
+        "(assert (or (= z (+ x 3)) (= (+ x y) 4)))",
+        "(assert (not (= x z)))",
+      ],
+      8,
+      508,
+    ],
+    [
+      "macro_finder of AUFLIRA",
+      [
+        "(set-logic AUFLIRA)",
+        "(declare-fun f (Int) Int)",
+        "(declare-const a Int)",
+        "(push)",
+        "(check-sat)",
+        "(set-option :smt.restart_strategy 7)",
+        "(assert (forall ((x Int)) (= (f x) (+ x 1))))",
+        "(assert (> (f a) 3))",
+      ],
+      6,
+      699,
+    ],
+  ])(
+    "preprocesses without the %s that a rejected set-option reset",
+    (_title, lines, line, rlimit) => {
+      expect(run([...lines, "(check-sat)", "(get-info :rlimit)"])).toEqual([
+        "sat",
+        `(error "line ${line} column 34: illegal restart strategy numeral")`,
+        "sat",
+        `(:rlimit ${rlimit})`,
+      ]);
+    },
+  );
+
+  it("restarts incrementally at a fixed threshold with a restart strategy set-option rejected", () => {
+    expect(
+      run([
+        "(set-option :smt.auto_config false)",
+        "(push)",
+        "(check-sat)",
+        "(set-option :smt.restart_strategy 7)",
+        ...getPigeonholeLines(6),
+        "(check-sat)",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual([
+      "sat",
+      '(error "line 4 column 34: illegal restart strategy numeral")',
+      "unsat",
+      "(:rlimit 26028)",
+    ]);
+  });
+});
+
+describe("smt.random_seed, as Z3 5.3.2 reads it into every smt kernel", () => {
+  const declarations = [
+    "(declare-const x Int)",
+    "(declare-const y Int)",
+    "(declare-const z Int)",
+    "(declare-const w Int)",
+    "(declare-const p Bool)",
+    "(declare-const q Bool)",
+  ];
+  const assertions = [
+    "(assert (or (<= 5 (+ z (+ x x))) (< (+ (+ 1 x) 3) (+ (ite (< w z) x w) (+ z 5)))))",
+    "(assert (or (or (< -2 (+ x 2)) (< (+ x x) 4)) p))",
+    "(assert (or (= (+ -1 w) (ite (= 1 x) y 1))))",
+    "(assert (or (< -2 (+ (+ 1 y) (+ z x))) (not q)))",
+  ];
+
+  it("seeds the script's incremental kernel", () => {
+    expect(
+      run([
+        "(set-option :smt.random_seed 7)",
+        "(set-logic QF_UFLIA)",
+        ...declarations,
+        "(push)",
+        ...assertions,
+        "(check-sat)",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual(["sat", "(:rlimit 670)"]);
+  });
+
+  it("seeds the arithmetic solver of sat.euf", () => {
+    expect(
+      run([
+        "(set-option :sat.euf true)",
+        "(set-option :produce-models true)",
+        "(set-option :smt.random_seed 7)",
+        ...declarations,
+        ...assertions,
+        "(check-sat-using sat)",
+        "(get-info :rlimit)",
+        "(get-value (x z))",
+      ]),
+    ).toEqual(["sat", "(:rlimit 295)", "((x 25171)", " (z (- 29993)))"]);
+  });
+
+  it("seeds the kernel of the optimizer", () => {
+    expect(
+      run([
+        "(set-option :smt.random_seed 7)",
+        ...declarations,
+        "(assert (or (< (ite (= (+ -3 2) (+ 0 2)) y (ite (<= 2 -2) y -3)) (+ (+ w -3) (+ w y))) (<= (+ -2 (ite (not q) w w)) (+ (+ -2 -2) 0))))",
+        "(assert (or (= (ite (< 3 (+ w -3)) (ite (<= -3 z) -3 z) x) (ite (= -1 (ite (not q) z 3)) (ite (< w x) -1 2) (ite (not q) y -1))) (= (+ (+ 0 3) 1) (ite (= w (ite (< -2 x) w w)) x (ite (not p) 0 z)))))",
+        "(assert (or (<= 3 (+ (ite (<= 1 y) 0 1) (+ x 1))) (<= (ite (< 0 (ite (< -2 1) w x)) -3 3) (+ (ite p 2 -2) 2))))",
+        "(assert (or (not q) (= x (ite (= (ite (< 1 z) -2 -3) z) (+ y 0) (+ x 0)))))",
+        "(minimize (+ x y))",
+        "(check-sat)",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual(["sat", "(:rlimit 4334)"]);
+  });
+
+  it("seeds the kernel of qsat", () => {
+    expect(
+      run([
+        "(set-option :smt.random_seed 7)",
+        ...declarations,
+        "(assert (forall ((a Int)) (or q (<= (+ x 1) (ite (< x z) x z)))))",
+        "(assert (or (< (+ (+ x y) 3) (+ (+ 0 x) (+ -1 3))) (<= (+ (ite (<= 0 w) 1 -2) (+ -1 2)) (+ y (+ -2 1)))))",
+        "(assert (or (= (+ -1 z) (+ (+ 3 -1) (+ 0 2))) (< (+ (+ x z) (+ w 3)) 1)))",
+        "(assert (or (= -2 (ite (not p) -2 (ite q -2 1))) (< (+ -2 x) (ite (< (ite (< x y) x w) (+ 2 3)) -3 (ite (not p) z 3)))))",
+        "(assert (or (<= -1 -1) (<= (ite (< (+ -2 z) (+ 3 2)) x 0) -2)))",
+        "(check-sat-using qsat)",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual(["sat", "(:rlimit 2821)"]);
+  });
+});
+
+describe("smt.arith.propagate_eqs, as Z3 5.3.2 reads it into every smt kernel", () => {
+  it("stops the arithmetic solver of sat.euf propagating equalities", () => {
+    expect(
+      run([
+        "(set-option :sat.euf true)",
+        "(set-option :smt.arith.propagate_eqs false)",
+        "(declare-const x Int)",
+        "(declare-const y Int)",
+        "(declare-const z Int)",
+        "(declare-const w Int)",
+        "(declare-const p Bool)",
+        "(declare-const q Bool)",
+        "(assert (or (or (< z 3) (< w (ite (= w z) z -2))) (not q) (= (+ y 3) y)))",
+        "(assert (or (< (+ y 5) 4)))",
+        "(assert (or (= x w) (< w y) (= (+ w 3) (+ -2 (+ z y)))))",
+        "(assert (or (= (+ (+ y x) w) (+ (+ w 0) (+ x y))) (or (not p) (< (+ y y) w)) (and (= (ite (= -3 y) z z) 2) (<= -3 (+ z w)))))",
+        "(check-sat-using sat)",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual(["sat", "(:rlimit 449)"]);
+  });
+
+  it("stops the smt kernel of sat.euf's mbqi propagating equalities", () => {
+    expect(
+      run([
+        "(set-option :smt.arith.propagate_eqs false)",
+        "(set-option :produce-models true)",
+        "(declare-fun f (Int) Int)",
+        "(declare-const x Int)",
+        "(declare-const y Int)",
+        "(assert (forall ((z Int)) (or (>= (f z) (- x -2)) (<= (- (f y) (- 3 x)) y))))",
+        "(assert (forall ((z Int)) (or (>= (+ (- z -1) (f z)) -1) (< (- (- -2 y) (f 3)) (+ (+ -2 y) x)))))",
+        "(assert (or (< (f x) (f 4)) (<= (- (- x y) y) (+ -1 (f 0)))))",
+        "(assert (or (< (- 2 (- x x)) (+ 1 (- y x))) (>= (+ x x) (+ x (+ y x)))))",
+        "(check-sat-using (using-params sat :euf true))",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual(["sat", "(:rlimit 3126)"]);
+  });
+
+  it("stops the kernel of unit-subsume-simplify propagating equalities", () => {
+    expect(
+      run([
+        "(set-option :smt.arith.propagate_eqs false)",
+        "(declare-const x Int)",
+        "(declare-const y Int)",
+        "(declare-const z Int)",
+        "(declare-const w Int)",
+        "(declare-const p Bool)",
+        "(declare-const q Bool)",
+        "(assert (or (= (+ (+ y 0) (+ 0 1)) (+ (+ y w) (+ z -1))) (<= (+ (ite (= 1 -2) -3 -3) (+ 2 y)) (ite (<= (+ x 0) (ite (= 2 -1) -1 2)) 1 (ite (< z z) -1 w)))))",
+        "(assert (or p (<= w (ite (= (+ z w) (ite (<= z -3) 2 -3)) (+ z x) 1))))",
+        "(assert (or (< -1 -3) (< (ite (= 1 2) (+ z -1) (ite (not p) 1 -2)) (+ (ite (<= y 3) 2 0) (+ 0 -3)))))",
+        "(assert (or (= (+ (ite (< x x) x 2) (+ w -1)) (ite (= (+ 1 z) (+ -3 y)) (ite p -3 y) -3)) (< 3 3)))",
+        "(apply unit-subsume-simplify)",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual([
+      "(goals",
+      "(goal",
+      "  (let ((a!1 (ite (<= (+ x 0) (ite (= 2 (- 1)) (- 1) 2)) 1 (ite (< z z) (- 1) w))))",
+      "  (let ((a!2 (<= (+ (ite (= 1 (- 2)) (- 3) (- 3)) 2 y) a!1)))",
+      "    (or (= (+ y 0 0 1) (+ y w z (- 1))) a!2)))",
+      "  (let ((a!1 (ite (= (+ z w) (ite (<= z (- 3)) 2 (- 3))) (+ z x) 1)))",
+      "    (or p (<= w a!1)))",
+      "  (let ((a!1 (< (ite (= 1 2) (+ z (- 1)) (ite (not p) 1 (- 2)))",
+      "                (+ (ite (<= y 3) 2 0) 0 (- 3)))))",
+      "    (or (< (- 1) (- 3)) a!1))",
+      "  (let ((a!1 (= (+ (ite (< x x) x 2) w (- 1))",
+      "                (ite (= (+ 1 z) (+ (- 3) y)) (ite p (- 3) y) (- 3)))))",
+      "    (or a!1 (< 3 3)))",
+      "  :precision precise :depth 0)",
+      ")",
+      "(:rlimit 1205)",
+    ]);
+  });
+});
+
+describe("ctx-solver-simplify, as Z3 5.3.2 reads the smt parameters into its kernel", () => {
+  const script = [
+    "(declare-const x Int)",
+    "(declare-const y Int)",
+    "(declare-const z Int)",
+    "(declare-const w Int)",
+    "(declare-const p Bool)",
+    "(declare-const q Bool)",
+    "(assert (or (not q) (not p)))",
+    "(assert (or (not q) (not p)))",
+    "(assert (or (= (ite (= 2 0) -3 z) z) (< (ite (< 2 (ite (< 1 x) w z)) (+ -3 z) 0) (+ w (ite (= y x) w w)))))",
+    "(assert (or (< 2 (ite q (ite (< -1 x) y y) (+ w y))) (<= -2 (+ (ite (< z y) 0 w) x))))",
+  ];
+  const goals = [
+    "(goals",
+    "(goal",
+    "  (or (not q) (not p))",
+    "  (let ((a!1 (ite (< 2 (ite (< 1 x) w z)) (+ (- 3) z) 0)))",
+    "  (let ((a!2 (< a!1 (+ w (ite (= y x) w w)))))",
+    "    (or (= (ite (= 2 0) (- 3) z) z) a!2)))",
+    "  (let ((a!1 (< 2 (ite q (ite (< (- 1) x) y y) (+ w y))))",
+    "        (a!2 (<= (- 2) (+ (ite (< z y) 0 w) x))))",
+    "    (or a!1 a!2))",
+    "  :precision precise :depth 1)",
+    ")",
+  ];
+
+  it("seeds the kernel from smt.random_seed", () => {
+    expect(
+      run([
+        "(set-option :smt.random_seed 7)",
+        ...script,
+        "(apply ctx-solver-simplify)",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual([...goals, "(:rlimit 1393)"]);
+  });
+
+  it("seeds the kernel from the tactic's random_seed over smt.random_seed", () => {
+    expect(
+      run([
+        "(set-option :smt.random_seed 3)",
+        ...script,
+        "(apply (using-params ctx-solver-simplify :random_seed 7))",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual([...goals, "(:rlimit 1393)"]);
+  });
+
+  it("stops the kernel propagating equalities", () => {
+    expect(
+      run([
+        "(set-option :smt.arith.propagate_eqs false)",
+        ...script,
+        "(apply ctx-solver-simplify)",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual([...goals, "(:rlimit 1437)"]);
   });
 });
 

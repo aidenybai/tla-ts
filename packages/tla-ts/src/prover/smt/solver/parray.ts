@@ -7,7 +7,6 @@ const POP_BACK = 2;
 const MAX_TRAIL = 16;
 const FACTOR = 2;
 
-// A root keeps its size in index and its values in link.
 interface Cell {
   refCount: number;
   kind: number;

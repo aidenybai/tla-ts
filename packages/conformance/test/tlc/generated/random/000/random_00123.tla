@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00123 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> ((<<5, 6>> @@ <<5, 6>>) + (2147483647 - -1)), b |-> (\A b191 \in {7, 3} : ([a |-> 1, b |-> TRUE] < 2))] EXCEPT !.a = @ + CASE (<<1, 1>> = [[x \in 1..2 |-> x] EXCEPT ![0] = 2]) -> ((CHOOSE b192 \in {} : TRUE) * Head(<<1, 2>>)) [] OTHER -> IF ({} \subseteq [x \in 1..2 |-> x]) THEN Len(<<1, 2>>) ELSE [SUBSET {1} EXCEPT ![1] = 3]])
+Test == PrintT([[a |-> ((<<5, 6>> @@ <<5, 6>>) + (2147483647 - -1)), b |-> (\A b191 \in {7, 3} : ([a |-> 1, b |-> TRUE] < 2))] EXCEPT !.a = @ + CASE (<<1, 1>> = [[x \in 1..2 |-> x] EXCEPT ![0] = 2]) -> ((CHOOSE b192 \in {} : TRUE) * Head(<<1, 2>>)) [] OTHER -> IF ({} \subseteq [x \in 1..2 |-> x]) THEN Len(<<1, 2>>) ELSE [(SUBSET {1}) EXCEPT ![1] = 3]])
 ====
 
 (*--- recorded

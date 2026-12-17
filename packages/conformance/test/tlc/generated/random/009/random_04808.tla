@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04808 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({Cardinality(((3 + 2147483647) .. Len(<<>>))) : b7498 \in DOMAIN (([x \in 1..2 |-> x] @@ SUBSET {1}) @@ [b7499 \in FALSE |-> 0])})
+Test == PrintT({Cardinality(((3 + 2147483647) .. Len(<<>>))) : b7498 \in (DOMAIN (([x \in 1..2 |-> x] @@ (SUBSET {1})) @@ [b7499 \in FALSE |-> 0]))})
 ====
 
 (*--- recorded

@@ -1,19 +1,38 @@
-import { LazyMotion, MotionConfig } from "motion/react";
-import { StrictMode, type ReactNode } from "react";
+import { StrictMode, type ReactNode, useEffect, useState } from "react";
+import { type Motion, MotionContext } from "@/hooks/use-motion";
 
-// Every animation here follows a click or a hover, so the engine loads after the page.
-const loadMotionFeatures = () => import("@/lib/motion-features").then((loaded) => loaded.domMax);
+const INTERACTION_EVENTS = ["pointermove", "pointerdown", "keydown", "scroll", "focusin"];
 
 interface LayoutProps {
   children: ReactNode;
 }
 
-const Layout = (props: LayoutProps) => (
-  <StrictMode>
-    <LazyMotion features={loadMotionFeatures} strict>
-      <MotionConfig reducedMotion="user">{props.children}</MotionConfig>
-    </LazyMotion>
-  </StrictMode>
-);
+const Layout = (props: LayoutProps) => {
+  const [motion, setMotion] = useState<Motion>();
+  useEffect(() => {
+    const controller = new AbortController();
+    const load = () => {
+      controller.abort();
+      void import("@/lib/motion").then(setMotion);
+    };
+    for (const type of INTERACTION_EVENTS) {
+      addEventListener(type, load, { passive: true, signal: controller.signal });
+    }
+    return () => controller.abort();
+  }, []);
+  return (
+    <StrictMode>
+      <MotionContext value={motion}>
+        <a
+          href="#content"
+          className="fixed top-4 left-4 z-50 -translate-y-16 rounded-lg bg-card px-2.5 py-1.5 text-sm text-foreground shadow-raised focus-visible:translate-y-0"
+        >
+          Skip to content
+        </a>
+        {props.children}
+      </MotionContext>
+    </StrictMode>
+  );
+};
 
 export default Layout;

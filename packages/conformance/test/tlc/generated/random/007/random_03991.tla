@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03991 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality(UNION {UNION {SUBSET {1}, Nat}, [a |-> 3, b |-> TRUE]}) :> ((CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)).a))
+Test == PrintT((Cardinality((UNION {(UNION {(SUBSET {1}), Nat}), [a |-> 3, b |-> TRUE]})) :> ((CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)).a))
 ====
 
 (*--- recorded

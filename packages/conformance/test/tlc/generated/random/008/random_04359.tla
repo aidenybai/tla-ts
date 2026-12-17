@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04359 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([((CHOOSE f \in [{1, 2} -> {1, 2}] : TRUE) @@ [b6868 \in SUBSET {1} |-> 2147483647]) EXCEPT ![LET b6869 == ([a |-> 1, b |-> TRUE]).a IN IF TRUE THEN 1 ELSE [a |-> 1, b |-> TRUE]] = ((FALSE => FALSE) + LET b6870 == 2 IN b6870)] @@ [b6871 \in UNION {{3, 2}, {b6872 : b6872 \in SUBSET {1}}} |-> Len(Append(<<3, 1, 2>>, b6871))]))
+Test == PrintT(([((CHOOSE f \in [{1, 2} -> {1, 2}] : TRUE) @@ [b6868 \in (SUBSET {1}) |-> 2147483647]) EXCEPT ![LET b6869 == ([a |-> 1, b |-> TRUE]).a IN IF TRUE THEN 1 ELSE [a |-> 1, b |-> TRUE]] = ((FALSE => FALSE) + LET b6870 == 2 IN b6870)] @@ [b6871 \in (UNION {{3, 2}, {b6872 : b6872 \in (SUBSET {1})}}) |-> Len(Append(<<3, 1, 2>>, b6871))]))
 ====
 
 (*--- recorded

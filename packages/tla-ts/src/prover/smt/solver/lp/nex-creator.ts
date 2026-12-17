@@ -333,9 +333,10 @@ export class NexCreator {
       const children: NexPow[] = [];
       if (sumClone !== null) children.push({ expr: sumClone, power: sumPow.power - 1 });
       children.push({ expr: summand, power: 1 });
-      mul.children.forEach((child, index) => {
+      for (let index = 0; index < mul.children.length; index++) {
+        const child = mul.children[index];
         if (index !== sumIndex) children.push({ expr: this.clone(child.expr), power: child.power });
-      });
+      }
       return this.mkMulWithPowers(mul.coeff, children);
     });
     return this.canonize(this.mkSum(summands));

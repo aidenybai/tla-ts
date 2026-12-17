@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00477 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b789 \in ({([a |-> 1]).a, LET b790 == <<>> IN 1} \cup (UNION {{x \in 1..3 : x > 1}, Nat} \cup {7, 2147483647})) : ((SubSeq(<<>>, b789, 2147483647) \o [<<>> EXCEPT ![1] = -1]) = LET b791 == UNION {{2, 1, 3}, Nat} IN (<<5, 6>>)[b789])))
+Test == PrintT((\E b789 \in ({([a |-> 1]).a, LET b790 == <<>> IN 1} \cup ((UNION {{x \in 1..3 : x > 1}, Nat}) \cup {7, 2147483647})) : ((SubSeq(<<>>, b789, 2147483647) \o [<<>> EXCEPT ![1] = -1]) = LET b791 == (UNION {{2, 1, 3}, Nat}) IN (<<5, 6>>)[b789])))
 ====
 
 (*--- recorded

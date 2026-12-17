@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00148 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Head(Tail(Tail(<<1>>))) < {b227 \in {IF TRUE THEN FALSE ELSE 3, ([a |-> 1, b |-> TRUE]).a} : (DOMAIN <<5, 6>> \subseteq (7 .. b227))}))
+Test == PrintT((Head(Tail(Tail(<<1>>))) < {b227 \in {IF TRUE THEN FALSE ELSE 3, ([a |-> 1, b |-> TRUE]).a} : ((DOMAIN <<5, 6>>) \subseteq (7 .. b227))}))
 ====
 
 (*--- recorded

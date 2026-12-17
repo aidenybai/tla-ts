@@ -55,7 +55,7 @@ export const defineCommand = (usage: string, specs: OptionSpec[]) => {
   };
 };
 
-export const TLAPM_COMMAND = defineCommand("tla-ts tlapm {options} <Module.tla|glob>...", [
+export const TLAPM_COMMAND = defineCommand("tla tlapm {options} <Module.tla|glob>...", [
   { flag: "-N" },
   { flag: "--summary" },
   { flag: "--strict" },
@@ -82,9 +82,9 @@ export const TLAPM_COMMAND = defineCommand("tla-ts tlapm {options} <Module.tla|g
 ]);
 
 export const USAGE = [
-  "Usage: tla-ts <Spec.tla|Spec.cfg|spec.ts|spec.js|glob>... [-config <Spec.cfg>] [-continue] [-deadlock] [-dump [<format>] <file>] [-fp <num>] [-frame] [-lncheck <final|default|off>] [-maxSetSize <num>] [-metadir <directory>] [-nowarning] [-seed <num>] [-terse] [-tool] [-view] [-workers <count|auto>]",
+  "Usage: tla <Spec.tla|Spec.cfg|spec.ts|spec.js|glob>... [-config <Spec.cfg>] [-checkDeadlock] [-continue] [-deadlock] [-dump [<format>] <file>] [-fp <num>] [-frame] [-lncheck <final|default|off>] [-maxSetSize <num>] [-metadir <directory>] [-nowarning] [-seed <num>] [-strictThrows] [-terse] [-tool] [-view] [-workers <count|auto>]",
   `       ${TLAPM_COMMAND.usage}`,
-  "       tla-ts [<JVM option>]... tlc2.TLC <TLC option>... <Spec>",
+  "       tla [<JVM option>]... tlc2.TLC <TLC option>... <Spec>",
   "       (-cp tla2tools.jar or -Dtla-ts.tlc=1.7.4 picks the TLC to reproduce)",
-  "       tla-ts [<JVM option>]... tla2sany.xml.XMLExporter [-I <directory>]... [-o] [-t] [-r] [-u] <Module.tla>",
+  "       tla [<JVM option>]... tla2sany.xml.XMLExporter [-I <directory>]... [-o] [-t] [-r] [-u] <Module.tla>",
 ].join("\n");

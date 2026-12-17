@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02844 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b4510 \in (UNION {DOMAIN [x \in Nat |-> x + 1], {b4511 \in SUBSET {1} : TRUE}} \cap (Len(<<3, 1, 2>>) .. (2147483647 * <<1, 2>>))) : (UNION {{2 : b4512 \in [a |-> 1, b |-> TRUE]}, (CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)} \subseteq (UNION {Nat, {}} \cap (Nat \ 2..1)))})
+Test == PrintT({b4510 \in ((UNION {(DOMAIN [x \in Nat |-> x + 1]), {b4511 \in (SUBSET {1}) : TRUE}}) \cap (Len(<<3, 1, 2>>) .. (2147483647 * <<1, 2>>))) : ((UNION {{2 : b4512 \in [a |-> 1, b |-> TRUE]}, (CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)}) \subseteq ((UNION {Nat, {}}) \cap (Nat \ 2..1)))})
 ====
 
 (*--- recorded

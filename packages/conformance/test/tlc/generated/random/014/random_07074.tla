@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07074 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((\E b10866 \in DOMAIN (Nat @@ [x \in Nat |-> x + 1]) : ((FALSE => TRUE) <=> (<<1>> = [x \in Nat |-> x + 1]))) \/ (\E b10867 \in (UNION {-1, {x \in 1..3 : x > 1}} \cup ({} \cap {x \in 1..3 : x > 1})) : ((2..1 = 2..1) /\ ([a |-> 1, b |-> TRUE] = [a |-> 1])))))
+Test == PrintT(((\E b10866 \in (DOMAIN (Nat @@ [x \in Nat |-> x + 1])) : ((FALSE => TRUE) <=> (<<1>> = [x \in Nat |-> x + 1]))) \/ (\E b10867 \in ((UNION {-1, {x \in 1..3 : x > 1}}) \cup ({} \cap {x \in 1..3 : x > 1})) : ((2..1 = 2..1) /\ ([a |-> 1, b |-> TRUE] = [a |-> 1])))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09964 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ((Cardinality(SUBSET {1}) \in (FALSE <=> TRUE)) => (([a |-> 1]).a < (2 * 1))), b |-> ((CHOOSE f \in [1..2 -> {1}] : TRUE) < Cardinality(({x \in 1..3 : x > 1} \cup 2..1)))])
+Test == PrintT([a |-> ((Cardinality((SUBSET {1})) \in (FALSE <=> TRUE)) => (([a |-> 1]).a < (2 * 1))), b |-> ((CHOOSE f \in [1..2 -> {1}] : TRUE) < Cardinality(({x \in 1..3 : x > 1} \cup 2..1)))])
 ====
 
 (*--- recorded

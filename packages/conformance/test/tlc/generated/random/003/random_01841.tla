@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01841 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([b2912 \in {b2913 \in (2 .. 0) : ({2, 1, 3} = (1 :> 2))} |-> ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 1]).a])[LET b2914 == Cardinality(({2, 1, 3} \cup SUBSET {1})) IN (([x \in Nat |-> x + 1] @@ <<5, 6>>))[CASE TRUE -> 3 [] OTHER -> 2]])
+Test == PrintT(([b2912 \in {b2913 \in (2 .. 0) : ({2, 1, 3} = (1 :> 2))} |-> ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 1]).a])[LET b2914 == Cardinality(({2, 1, 3} \cup (SUBSET {1}))) IN (([x \in Nat |-> x + 1] @@ <<5, 6>>))[CASE TRUE -> 3 [] OTHER -> 2]])
 ====
 
 (*--- recorded

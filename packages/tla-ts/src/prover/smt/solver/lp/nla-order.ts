@@ -1,7 +1,8 @@
 import { Rational } from "../rational";
 import { KIND_EQ, KIND_GE, KIND_GT, KIND_LE, KIND_LT, KIND_NE } from "./constraints";
 import { LarTerm } from "./lar-term";
-import { NLA_PARAMS, type NlaCore } from "./nla-core";
+import type { NlaCore } from "./nla-core";
+import { NLA_PARAMS } from "./nla-params";
 import { type Factor, type Factorization, getFactorSign, mkFactor } from "./nla-factorization";
 import { getRatSign, LemmaBuilder, mkIneq, negateKind, signToRat } from "./nla-types";
 import type { Monic } from "./nla-emonics";

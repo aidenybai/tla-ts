@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02912 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([SortSeq(Tail(Tail(<<1>>)), LAMBDA p, q : p < q) EXCEPT ![1] = CASE ((TRUE /\ FALSE) /\ (FALSE /\ FALSE)) -> (CHOOSE b4608 \in DOMAIN [x \in Nat |-> x + 1] : (b4608 < 0)) [] OTHER -> Len(Tail(<<3, 1, 2>>))])
+Test == PrintT([SortSeq(Tail(Tail(<<1>>)), LAMBDA p, q : p < q) EXCEPT ![1] = CASE ((TRUE /\ FALSE) /\ (FALSE /\ FALSE)) -> (CHOOSE b4608 \in (DOMAIN [x \in Nat |-> x + 1]) : (b4608 < 0)) [] OTHER -> Len(Tail(<<3, 1, 2>>))])
 ====
 
 (*--- recorded

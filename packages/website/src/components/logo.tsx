@@ -2,11 +2,28 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { LOGO_PARTS } from "@/lib/logo";
 
-// The mark is a small character. Hovering its `group/logo` ancestor makes it dance: twice its arms
-// seesaw while it hops and taps its toe, then it flips. Clicking makes it crouch, leap into a
-// full flip with its arms up, land, and bounce. Every move is a whole pixel or a quarter turn.
+const HOVER_DANCE = {
+  body: "motion-safe:group-hover/logo:animate-logo-body",
+  leftArm: "motion-safe:group-hover/logo:animate-logo-left-arm",
+  rightArm: "motion-safe:group-hover/logo:animate-logo-right-arm",
+  toe: "motion-safe:group-hover/logo:animate-logo-toe",
+};
+
+const DANCE = {
+  body: "motion-safe:animate-logo-body",
+  leftArm: "motion-safe:animate-logo-left-arm",
+  rightArm: "motion-safe:animate-logo-right-arm",
+  toe: "motion-safe:animate-logo-toe",
+};
+
+const FLIP = {
+  body: "motion-safe:animate-logo-flip-body",
+  leftArm: "motion-safe:animate-logo-flip-left-arm",
+  rightArm: "motion-safe:animate-logo-flip-right-arm",
+  toe: "motion-safe:animate-logo-flip-toe",
+};
+
 interface LogoProps {
-  // Dances without being hovered.
   isDancing?: boolean;
 }
 
@@ -15,10 +32,11 @@ export const Logo = (props: LogoProps) => {
   const [isFlipping, setIsFlipping] = useState(false);
   useEffect(() => {
     const group = svgRef.current?.closest(".group\\/logo");
-    const flip = () => setIsFlipping(true);
+    const flip = () => setIsFlipping(!matchMedia("(prefers-reduced-motion: reduce)").matches);
     group?.addEventListener("click", flip);
     return () => group?.removeEventListener("click", flip);
   }, []);
+  const animation = isFlipping ? FLIP : props.isDancing ? DANCE : HOVER_DANCE;
   return (
     <svg
       ref={svgRef}
@@ -30,49 +48,12 @@ export const Logo = (props: LogoProps) => {
     >
       <g
         onAnimationEnd={() => setIsFlipping(false)}
-        className={cn(
-          "origin-[4.5px_4.5px] motion-reduce:animate-none",
-          isFlipping
-            ? "animate-logo-flip-body"
-            : props.isDancing
-              ? "animate-logo-body"
-              : "group-hover/logo:animate-logo-body",
-        )}
+        className={cn("origin-[4.5px_4.5px]", animation.body)}
       >
         <path d={LOGO_PARTS.body} />
-        <path
-          d={LOGO_PARTS.leftArm}
-          className={cn(
-            "motion-reduce:animate-none",
-            isFlipping
-              ? "animate-logo-flip-left-arm"
-              : props.isDancing
-                ? "animate-logo-left-arm"
-                : "group-hover/logo:animate-logo-left-arm",
-          )}
-        />
-        <path
-          d={LOGO_PARTS.rightArm}
-          className={cn(
-            "motion-reduce:animate-none",
-            isFlipping
-              ? "animate-logo-flip-right-arm"
-              : props.isDancing
-                ? "animate-logo-right-arm"
-                : "group-hover/logo:animate-logo-right-arm",
-          )}
-        />
-        <path
-          d={LOGO_PARTS.toe}
-          className={cn(
-            "motion-reduce:animate-none",
-            isFlipping
-              ? "animate-logo-flip-toe"
-              : props.isDancing
-                ? "animate-logo-toe"
-                : "group-hover/logo:animate-logo-toe",
-          )}
-        />
+        <path d={LOGO_PARTS.leftArm} className={animation.leftArm} />
+        <path d={LOGO_PARTS.rightArm} className={animation.rightArm} />
+        <path d={LOGO_PARTS.toe} className={animation.toe} />
       </g>
     </svg>
   );

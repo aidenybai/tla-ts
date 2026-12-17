@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01793 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((UNION {{b2845 \in SUBSET {1} : FALSE}, {b2846 \in Nat : FALSE}} \cup (({1, 2} \cup 1..3) \ DOMAIN [x \in Nat |-> x + 1])) \subseteq (UNION {(Nat \cup 1..3), (0 .. -1)} .. (Head(<<1>>) + (FALSE /\ TRUE)))))
+Test == PrintT((((UNION {{b2845 \in (SUBSET {1}) : FALSE}, {b2846 \in Nat : FALSE}}) \cup (({1, 2} \cup 1..3) \ (DOMAIN [x \in Nat |-> x + 1]))) \subseteq ((UNION {(Nat \cup 1..3), (0 .. -1)}) .. (Head(<<1>>) + (FALSE /\ TRUE)))))
 ====
 
 (*--- recorded

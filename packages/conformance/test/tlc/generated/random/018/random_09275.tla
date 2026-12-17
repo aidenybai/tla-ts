@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09275 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Cardinality(UNION {2..1, [a |-> 1]}) \div IF (FALSE <=> TRUE) THEN ([a |-> 1]).a ELSE (CHOOSE b14400 \in TRUE : FALSE)) * (-(-(CHOOSE b14401 \in {2, 1, 3} : FALSE)))))
+Test == PrintT(((Cardinality((UNION {2..1, [a |-> 1]})) \div IF (FALSE <=> TRUE) THEN ([a |-> 1]).a ELSE (CHOOSE b14400 \in TRUE : FALSE)) * (-(-(CHOOSE b14401 \in {2, 1, 3} : FALSE)))))
 ====
 
 (*--- recorded

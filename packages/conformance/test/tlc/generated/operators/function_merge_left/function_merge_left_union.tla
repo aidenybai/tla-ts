@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE function_merge_left_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{1}, {2}} @@ (9 :> 9))
+Test == PrintT((UNION {{1}, {2}}) @@ (9 :> 9))
 ====
 
 (*--- recorded

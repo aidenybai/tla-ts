@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03315 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Head(((3 - 1) - (CHOOSE b5267 \in SUBSET {1} : TRUE))) :> Cardinality((\A b5268 \in ({x \in 1..3 : x > 1} \cap {1, 2}) : (<<3, 1, 2>> = <<5, 6>>)))))
+Test == PrintT((Head(((3 - 1) - (CHOOSE b5267 \in (SUBSET {1}) : TRUE))) :> Cardinality((\A b5268 \in ({x \in 1..3 : x > 1} \cap {1, 2}) : (<<3, 1, 2>> = <<5, 6>>)))))
 ====
 
 (*--- recorded

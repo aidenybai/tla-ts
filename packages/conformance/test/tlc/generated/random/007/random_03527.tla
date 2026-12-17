@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03527 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([b5572 \in {(CHOOSE b5574 \in {} : FALSE) : b5573 \in DOMAIN (1 :> 2)} |-> ((CHOOSE b5575 \in 2..1 : TRUE) % (-2))] @@ ((CHOOSE f \in [2..1 -> {}] : TRUE) @@ [b5576 \in {2 : b5577 \in Nat} |-> Cardinality({x \in 1..3 : x > 1})])))
+Test == PrintT(([b5572 \in {(CHOOSE b5574 \in {} : FALSE) : b5573 \in (DOMAIN (1 :> 2))} |-> ((CHOOSE b5575 \in 2..1 : TRUE) % (-2))] @@ ((CHOOSE f \in [2..1 -> {}] : TRUE) @@ [b5576 \in {2 : b5577 \in Nat} |-> Cardinality({x \in 1..3 : x > 1})])))
 ====
 
 (*--- recorded

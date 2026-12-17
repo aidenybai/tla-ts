@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02223 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CASE (SelectSeq(<<>>, LAMBDA e : e > 0) = (0 :> -1)) -> IF (TRUE <=> TRUE) THEN LET b3498 == -1 IN 7 ELSE ([a |-> 1]).a [] OTHER -> ((7 - 3) + (0 + 2147483647)) \div Cardinality(DOMAIN ((1 :> 2) @@ (1 :> 2)))))
+Test == PrintT((CASE (SelectSeq(<<>>, LAMBDA e : e > 0) = (0 :> -1)) -> IF (TRUE <=> TRUE) THEN LET b3498 == -1 IN 7 ELSE ([a |-> 1]).a [] OTHER -> ((7 - 3) + (0 + 2147483647)) \div Cardinality((DOMAIN ((1 :> 2) @@ (1 :> 2))))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01550 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE b2471 \in {7, <<5, 6>>} : DOMAIN <<5, 6>>) * (-(0 % 3))) \div Len(([<<3, 1, 2>> EXCEPT ![1] = 2147483647] \o [<<>> EXCEPT ![1] = 7]))))
+Test == PrintT((((CHOOSE b2471 \in {7, <<5, 6>>} : (DOMAIN <<5, 6>>)) * (-(0 % 3))) \div Len(([<<3, 1, 2>> EXCEPT ![1] = 2147483647] \o [<<>> EXCEPT ![1] = 7]))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06754 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b10353 \in {(IF FALSE THEN 7 ELSE b10354 + (-1 + {x \in 1..3 : x > 1})) : b10354 \in DOMAIN (1 :> -1)} : (((\A b10355 \in {} : 2..1) /\ (b10353 = b10353)) <=> (UNION {Nat, {x \in 1..3 : x > 1}} = (Nat \cup SUBSET {1})))))
+Test == PrintT((CHOOSE b10353 \in {(IF FALSE THEN 7 ELSE b10354 + (-1 + {x \in 1..3 : x > 1})) : b10354 \in (DOMAIN (1 :> -1))} : (((\A b10355 \in {} : 2..1) /\ (b10353 = b10353)) <=> ((UNION {Nat, {x \in 1..3 : x > 1}}) = (Nat \cup (SUBSET {1}))))))
 ====
 
 (*--- recorded

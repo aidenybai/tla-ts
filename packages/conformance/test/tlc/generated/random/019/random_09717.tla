@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09717 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([([(CHOOSE f \in [{1, 2} \ {1} -> {}] : TRUE) EXCEPT ![(2147483647 \div -1)] = (0 \div 0)] @@ [((1 :> 2) @@ [x \in 1..2 |-> x]) EXCEPT ![[a |-> -1, b |-> [a |-> 1]]] = (<<5, 6>>)[7]]) EXCEPT ![IF (([a |-> 1, b |-> TRUE]).a < (CHOOSE b15076 \in SUBSET {1} : {x \in 1..3 : x > 1})) THEN LET b15077 == (2147483647 % 2147483647) IN (b15077 * -1) ELSE (SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0) * Cardinality(1..3))] = Head(<<([a |-> 1, b |-> TRUE]).a, IF TRUE THEN 0 ELSE -1>>)])
+Test == PrintT([([(CHOOSE f \in [{1, 2} \ {1} -> {}] : TRUE) EXCEPT ![(2147483647 \div -1)] = (0 \div 0)] @@ [((1 :> 2) @@ [x \in 1..2 |-> x]) EXCEPT ![[a |-> -1, b |-> [a |-> 1]]] = (<<5, 6>>)[7]]) EXCEPT ![IF (([a |-> 1, b |-> TRUE]).a < (CHOOSE b15076 \in (SUBSET {1}) : {x \in 1..3 : x > 1})) THEN LET b15077 == (2147483647 % 2147483647) IN (b15077 * -1) ELSE (SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0) * Cardinality(1..3))] = Head(<<([a |-> 1, b |-> TRUE]).a, IF TRUE THEN 0 ELSE -1>>)])
 ====
 
 (*--- recorded

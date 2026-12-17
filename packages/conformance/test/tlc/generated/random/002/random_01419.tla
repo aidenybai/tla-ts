@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01419 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b2262 \in UNION {(([a |-> 1, b |-> TRUE] \div 1) - (-1 + 2)), DOMAIN [<<5, 6>> EXCEPT ![-1] = 2147483647]} : (LET b2263 == LET b2264 == b2262 IN b2264 IN Cardinality(1..3) = Head(SelectSeq(<<>>, LAMBDA e : e > 0)))})
+Test == PrintT({b2262 \in (UNION {(([a |-> 1, b |-> TRUE] \div 1) - (-1 + 2)), (DOMAIN [<<5, 6>> EXCEPT ![-1] = 2147483647])}) : (LET b2263 == LET b2264 == b2262 IN b2264 IN Cardinality(1..3) = Head(SelectSeq(<<>>, LAMBDA e : e > 0)))})
 ====
 
 (*--- recorded

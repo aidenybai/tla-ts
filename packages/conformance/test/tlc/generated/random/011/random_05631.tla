@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05631 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(((CHOOSE b8702 \in SUBSET {1} : TRUE) \div ([a |-> 1, b |-> TRUE] - 3)) * ((CHOOSE r \in [a : {1}] : TRUE)).a), (-(Cardinality({1}) % IF FALSE THEN 0 ELSE 0))})
+Test == PrintT({(((CHOOSE b8702 \in (SUBSET {1}) : TRUE) \div ([a |-> 1, b |-> TRUE] - 3)) * ((CHOOSE r \in [a : {1}] : TRUE)).a), (-(Cardinality({1}) % IF FALSE THEN 0 ELSE 0))})
 ====
 
 (*--- recorded

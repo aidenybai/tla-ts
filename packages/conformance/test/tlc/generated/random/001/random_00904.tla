@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00904 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({(-2147483647), (2 % -1)} \cup {([x \in 1..2 |-> x])[1], (2147483647 % 2)}) \cap DOMAIN [b1454 \in UNION {{2, 1, 3}, {}} |-> Len(<<>>)]))
+Test == PrintT((({(-2147483647), (2 % -1)} \cup {([x \in 1..2 |-> x])[1], (2147483647 % 2)}) \cap (DOMAIN [b1454 \in (UNION {{2, 1, 3}, {}}) |-> Len(<<>>)])))
 ====
 
 (*--- recorded

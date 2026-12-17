@@ -145,5 +145,5 @@ const encoded = spawnSync(
   ],
   { stdio: "inherit" },
 );
-if (encoded.status !== 0) throw new Error(`ffmpeg exited with ${encoded.status}`);
+if (encoded.status !== 0) process.exit(encoded.status ?? 1);
 console.log(`explainer video: ${clip.frameCount} frames written to ${VIDEO_FILE}`);

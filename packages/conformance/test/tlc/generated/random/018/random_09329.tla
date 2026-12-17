@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09329 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ((-LET b14470 == -1 IN <<1>>) + (([a |-> 1, b |-> TRUE]).a % (1 \div 7))), b |-> (Cardinality(UNION {{x \in 1..3 : x > 1}, Nat}) \in ({b14471 \in {2, 1, 3} : FALSE} \cap (1 .. 2)))])
+Test == PrintT([a |-> ((-LET b14470 == -1 IN <<1>>) + (([a |-> 1, b |-> TRUE]).a % (1 \div 7))), b |-> (Cardinality((UNION {{x \in 1..3 : x > 1}, Nat})) \in ({b14471 \in {2, 1, 3} : FALSE} \cap (1 .. 2)))])
 ====
 
 (*--- recorded

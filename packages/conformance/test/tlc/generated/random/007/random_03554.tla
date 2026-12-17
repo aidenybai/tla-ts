@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03554 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({Len(Tail(<<1>>)) : b5621 \in {(-1 \div -1), (<<>> \o <<1>>)}} \cup DOMAIN (([a |-> 1]).a :> (1 * 2))))
+Test == PrintT(({Len(Tail(<<1>>)) : b5621 \in {(-1 \div -1), (<<>> \o <<1>>)}} \cup (DOMAIN (([a |-> 1]).a :> (1 * 2)))))
 ====
 
 (*--- recorded

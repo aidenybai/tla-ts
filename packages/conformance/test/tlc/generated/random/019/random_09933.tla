@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09933 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN [[<<1>> EXCEPT ![1] = 7] EXCEPT ![(0 % -1)] = ([x \in Nat |-> x + 1])[-1]] \subseteq {Len(([x \in Nat |-> x + 1] @@ <<5, 6>>)), (CHOOSE b15454 \in ({1, 2} \cup {}) : (TRUE => TRUE))}))
+Test == PrintT(((DOMAIN [[<<1>> EXCEPT ![1] = 7] EXCEPT ![(0 % -1)] = ([x \in Nat |-> x + 1])[-1]]) \subseteq {Len(([x \in Nat |-> x + 1] @@ <<5, 6>>)), (CHOOSE b15454 \in ({1, 2} \cup {}) : (TRUE => TRUE))}))
 ====
 
 (*--- recorded

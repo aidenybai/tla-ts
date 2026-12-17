@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05249 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b8125 \in (UNION {DOMAIN [x \in Nat |-> x + 1], DOMAIN (1 :> 2)} \cap ({-1, 2} \cup DOMAIN (1 :> 2))) |-> Cardinality({b8126 \in (1..3 \ 1..3) : ({2, 1, 3} = Nat)})])
+Test == PrintT([b8125 \in ((UNION {(DOMAIN [x \in Nat |-> x + 1]), (DOMAIN (1 :> 2))}) \cap ({-1, 2} \cup (DOMAIN (1 :> 2)))) |-> Cardinality({b8126 \in (1..3 \ 1..3) : ({2, 1, 3} = Nat)})])
 ====
 
 (*--- recorded

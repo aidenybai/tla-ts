@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03297 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ((LET b5240 == 7 IN b5240 % IF FALSE THEN 1 ELSE 2) \div ((CHOOSE b5241 \in 2..1 : FALSE) % IF TRUE THEN 2 ELSE Nat)), b |-> (\E b5242 \in DOMAIN ([x \in Nat |-> x + 1] :> 2) : ((~FALSE) => (\A b5243 \in {} : FALSE)))])
+Test == PrintT([a |-> ((LET b5240 == 7 IN b5240 % IF FALSE THEN 1 ELSE 2) \div ((CHOOSE b5241 \in 2..1 : FALSE) % IF TRUE THEN 2 ELSE Nat)), b |-> (\E b5242 \in (DOMAIN ([x \in Nat |-> x + 1] :> 2)) : ((~FALSE) => (\A b5243 \in {} : FALSE)))])
 ====
 
 (*--- recorded

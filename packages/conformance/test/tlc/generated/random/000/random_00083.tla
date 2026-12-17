@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00083 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((LET b128 == 7 IN 2147483647 \in UNION {SUBSET {1}, {1}}) => (~(\A b129 \in {x \in 1..3 : x > 1} : FALSE))) \/ (DOMAIN (0 :> 2) = ((7 + FALSE) .. Cardinality(Nat)))))
+Test == PrintT((((LET b128 == 7 IN 2147483647 \in (UNION {(SUBSET {1}), {1}})) => (~(\A b129 \in {x \in 1..3 : x > 1} : FALSE))) \/ ((DOMAIN (0 :> 2)) = ((7 + FALSE) .. Cardinality(Nat)))))
 ====
 
 (*--- recorded

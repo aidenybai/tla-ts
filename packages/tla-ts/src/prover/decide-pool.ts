@@ -1,5 +1,5 @@
 import { TlaProverError } from "../errors";
-import { spawnWorker, type WorkerHandle } from "../worker";
+import { spawnWorkers } from "../worker";
 import type { Backend, DecideOptions, Decision } from "./verdict";
 
 export interface DecideRequest {
@@ -28,62 +28,60 @@ export interface DecidePool {
 }
 
 export const createDecidePool = async (workerCount: number): Promise<DecidePool> => {
-  const workers: WorkerHandle[] = [];
   const queue: PendingDecision[] = [];
   const running = new Map<number, PendingDecision>();
-  const idle: number[] = [];
   let failure: { reason: unknown } | undefined;
-  const dispatch = () => {
-    while (idle.length > 0 && queue.length > 0) {
-      const earliest = queue.reduce(
-        (best, decision, position) => (decision.priority < queue[best].priority ? position : best),
-        0,
-      );
-      const [decision] = queue.splice(earliest, 1);
-      const index = idle.pop() ?? 0;
-      running.set(index, decision);
-      workers[index].postMessage(decision.request);
-    }
+  const assign = (index: number, decision: PendingDecision) => {
+    running.set(index, decision);
+    workers[index].postMessage(decision.request);
   };
-  const onResponse = (index: number, message: unknown) => {
-    const response = message as DecideResponse;
+  const onResponse = (index: number, response: DecideResponse) => {
     const decision = running.get(index);
     running.delete(index);
-    idle.push(index);
     if ("verdict" in response) decision?.resolve(response);
     if ("error" in response) decision?.reject(new TlaProverError(response.error));
-    dispatch();
+    if (queue.length === 0) {
+      idle.push(index);
+      return;
+    }
+    let earliest = 0;
+    for (let position = 1; position < queue.length; position++) {
+      if (queue[position].priority < queue[earliest].priority) earliest = position;
+    }
+    const [next] = queue.splice(earliest, 1);
+    assign(index, next);
   };
   const terminate = (reason: unknown) => {
     if (failure) return;
     failure = { reason };
-    [...queue.splice(0), ...running.values()].forEach((decision) => decision.reject(reason));
+    for (const decision of queue) decision.reject(reason);
+    queue.length = 0;
+    for (const decision of running.values()) decision.reject(reason);
     running.clear();
-    workers.forEach((worker) => worker.terminate());
+    for (const worker of workers) worker.terminate();
   };
-  workers.push(
-    ...(await Promise.all(
-      Array.from({ length: workerCount }, (_value, index) =>
-        spawnWorker(
-          new URL("./prove-worker.js", import.meta.url),
-          (message) => onResponse(index, message),
-          terminate,
-        ),
-      ),
-    )),
+  const workers = await spawnWorkers(
+    new URL("./prove-worker.js", import.meta.url),
+    Array.from(
+      { length: workerCount },
+      (_value, index) => (response: DecideResponse) => onResponse(index, response),
+    ),
+    terminate,
   );
-  idle.push(...workers.keys());
+  const idle = [...workers.keys()];
   return {
     decide: (prover, text, options, priority) =>
       new Promise((resolve, reject) => {
         if (failure) return reject(failure.reason);
-        queue.push({
+        const decision = {
           request: { prover, text, timeLimitMs: options.timeLimitMs },
           priority,
           resolve,
           reject,
-        });
-        dispatch();
+        };
+        const index = idle.pop();
+        if (index !== undefined) return assign(index, decision);
+        queue.push(decision);
       }),
     terminate,
   };

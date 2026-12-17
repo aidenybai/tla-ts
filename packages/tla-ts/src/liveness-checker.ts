@@ -1,6 +1,17 @@
-import { TlaEvaluationError } from "./errors";
-import { isExpressionImpure } from "./dependencies";
-import { hasRepeatedEffects, type Environment } from "./evaluate";
+import {
+  isVirtualMachineError,
+  TlaEvaluationError,
+  TlaSetBoundError,
+  TlaStackOverflowError,
+} from "./errors";
+import { isExpressionImpure, isImpureDefinition } from "./dependencies";
+import {
+  getValueSources,
+  hasRepeatedEffects,
+  isFingerprintedError,
+  type CallStack,
+  type Environment,
+} from "./evaluate";
 import {
   evaluateOnLasso,
   getInterpretedAtoms,
@@ -14,8 +25,6 @@ import {
   createJunction,
   createUnary,
   getSolutions,
-  getTermKey,
-  isFulfilling,
   type LiveAction,
   type LiveEnabled,
   type LiveExpression,
@@ -24,15 +33,22 @@ import {
   type Tableau,
 } from "./tableau";
 import { findCallActions, type SpecAction } from "./spec-description";
-import { hasLateBranches } from "./successors";
+import { isEnabledUnlikeSteps, isMembershipStep } from "./successors";
 import type { GraphState, LivenessWriter } from "./state-graph";
+import { isEvalException } from "./tlc/messages";
 import { findTraceLasso, type TraceLasso } from "./trace-liveness";
-import { isSameValue, type Value } from "./values";
+import { isEqualLikeTlc, isSameValue, setTrace, type Value } from "./values";
 
 export interface LiveSuccessor<State = Value[]> {
   index: number;
   state: State;
   action?: SpecAction;
+}
+
+export interface LiveSource<State = Value[]> {
+  index: number;
+  state: State;
+  level: number;
 }
 
 export interface Lasso {
@@ -52,9 +68,7 @@ export interface LivenessChecker {
     tracing?: Environment,
     isExpanded?: boolean,
   ) => number[] | undefined;
-  // Whether some fair action is a call that Next splits into, whose steps each successor names.
   isTakingSteps: boolean;
-  // Notes a step that Next took through an action, before the state constraints exclude any.
   takeStep: (state: Value[], next: Value[], action: SpecAction) => void;
   storeState: (pending: number, index: number) => void;
   getStateCounts: () => number[];
@@ -62,13 +76,14 @@ export interface LivenessChecker {
   getViolatedProperties: (path: Value[][], cycleStart: number) => string[];
 }
 
-// The steps of the state that the search last expanded, by which the split actions of Next answer
-// the atoms of the fair actions they are calls of.
 interface Expansion {
   state: Value[] | undefined;
   isTaken: boolean;
+  hasFailedStep: boolean;
   enabled: Uint8Array;
-  steps: Map<Value[], SpecAction[]>;
+  stepCounts: Map<SpecAction, number>;
+  firstSteps: Map<SpecAction, number>;
+  indexes: Map<Value[], number>;
 }
 
 interface EnabledTaker {
@@ -76,7 +91,7 @@ interface EnabledTaker {
   atom: LiveAction;
 }
 
-export interface TraceViolation extends TraceLasso {
+interface TraceViolation extends TraceLasso {
   properties: string[];
   failures: TlaEvaluationError[];
 }
@@ -86,10 +101,14 @@ export interface LivenessChecks {
   findTraceViolation: (trace: Value[][], fingerprints: bigint[]) => TraceViolation | undefined;
 }
 
-export interface LiveGraph<State> {
+export interface PeriodicGraph {
   branches: number;
+  getStateCounts: () => number[];
+  findViolation: () => Lasso | undefined;
+}
+
+interface LiveGraph<State> extends PeriodicGraph {
   addInitialState: (index: number, state: State) => void;
-  // The path to an accepting node the state reaches, if any.
   addState: (
     index: number,
     state: State,
@@ -97,15 +116,13 @@ export interface LiveGraph<State> {
     isRerun?: boolean,
   ) => number[] | undefined;
   storeState: (pending: number, index: number) => void;
-  getStateCounts: () => number[];
-  findViolation: () => Lasso | undefined;
 }
 
-export interface SearchGraph<State> {
+interface SearchGraph<State> {
   getFingerprint: (successor: LiveSuccessor<State>) => number;
+  getLevel: (index: number) => number;
   forEachActionSuccessors: (
-    index: number,
-    state: State,
+    source: LiveSource<State>,
     onSuccessors: (successors: LiveSuccessor<State>[]) => void,
     replay?: Environment,
   ) => void;
@@ -117,14 +134,13 @@ interface Tracing {
   replay: Environment | undefined;
 }
 
-export interface LiveEvaluation<State> {
-  // Whether the atom at a position of getLiveAtoms holds of a state, or, for an action, of a step.
+interface LiveEvaluation<State> {
   holds: (position: number, state: State, next: State) => boolean;
-  // Whether a check's result for a state holds for every step from it.
+  holdsStep?: (state: State, next: State, results: Int8Array) => void;
   isShared: boolean;
+  isLevelRead: boolean;
   isSame: (left: State, right: State) => boolean;
-  // Evaluates the checks of a state the search found from the state at source.
-  evaluateFrom: <Result>(source: number | undefined, evaluate: () => Result) => Result;
+  setSource: (source: LiveSource<State> | undefined) => void;
 }
 
 interface Pool<Data extends Int32Array | Uint8Array> {
@@ -133,7 +149,6 @@ interface Pool<Data extends Int32Array | Uint8Array> {
   create: (length: number) => Data;
 }
 
-// A check reads and fills the state atoms of a state in its row, which starts at offset.
 type Check<State> = (
   state: State,
   row: Int8Array,
@@ -144,8 +159,6 @@ type Check<State> = (
 interface BehaviorChecks<State> {
   states: Check<State>[];
   actions: Check<State>[];
-  // The state predicates of each tableau node, or, where its checks share results and it has only
-  // state atoms and their negations, each atom's id * 2 plus 1 if it must hold.
   nodes: (Check<State>[] | Int32Array)[];
 }
 
@@ -162,9 +175,13 @@ interface BehaviorGraph<State> {
   nodeTableaux: number[];
   edgeStarts: number[];
   edgeCounts: number[];
+  selfEdges: number[];
   edgeTargets: Pool<Int32Array>;
-  edgeActions: Pool<Uint8Array>;
-  stateResults: Pool<Uint8Array>;
+  edgeActions: Pool<Int32Array>;
+  fulfillments: Uint8Array;
+  // TLC keeps state checks per (fingerprint, tableau node), as states a VIEW or SYMMETRY merges can disagree on them.
+  nodeResults: Pool<Int32Array>;
+  stateResults: Int32Array;
   initial: number[];
   firstNodes: Pool<Int32Array>;
   lastNodes: Pool<Int32Array>;
@@ -201,8 +218,22 @@ const isCycleConstrained = (solution: Solution) =>
   solution.promises.some((promise) => containsAlways(promise.body)) ||
   solution.models.some((model) => !isEmptyModel(model));
 
-const isSameState = (left: Value[], right: Value[]) =>
-  left.every((value, position) => isSameValue(value, right[position]));
+// TLC's SetOfStates#put0 skips a state that TLCStateMut#equals fails to compare with a TLCRuntimeException.
+export const isSkippedComparison = (error: unknown) =>
+  error instanceof TlaEvaluationError &&
+  !(error instanceof TlaStackOverflowError) &&
+  !(error instanceof TlaSetBoundError) &&
+  !isVirtualMachineError(error) &&
+  !isEvalException(error);
+
+const isSameState = (left: Value[], right: Value[]) => {
+  try {
+    return left.every((value, position) => isSameValue(value, right[position]));
+  } catch (error) {
+    if (!isSkippedComparison(error)) throw error;
+    return false;
+  }
+};
 
 const removeRepeats = (path: number[]) =>
   path.filter((node, position) => position === 0 || path[position - 1] !== node);
@@ -211,28 +242,44 @@ const createPool = <Data extends Int32Array | Uint8Array>(
   create: (length: number) => Data,
 ): Pool<Data> => ({ data: create(1024), length: 0, create });
 
-const writeToPool = <Data extends Int32Array | Uint8Array>(
-  pool: Pool<Data>,
-  offset: number,
-  values: ArrayLike<number>,
-  start = 0,
-  length = values.length - start,
-) => {
-  const end = offset + length;
+const reservePool = <Data extends Int32Array | Uint8Array>(pool: Pool<Data>, end: number) => {
   if (end > pool.data.length) {
     const data = pool.create(Math.max(2 * pool.data.length, end));
     data.set(pool.data);
     pool.data = data;
   }
-  for (let position = 0; position < length; position++) {
-    pool.data[offset + position] = values[start + position];
-  }
   pool.length = Math.max(pool.length, end);
+};
+
+const writeToPool = <Data extends Int32Array | Uint8Array>(
+  pool: Pool<Data>,
+  offset: number,
+  values: ArrayLike<number>,
+) => {
+  reservePool(pool, offset + values.length);
+  for (let position = 0; position < values.length; position++) {
+    pool.data[offset + position] = values[position];
+  }
+};
+
+const getActionWords = (solution: Solution) => (solution.actionChecks.length + 31) >>> 5;
+
+const getActionMask = (solution: Solution, positions: number[]) => {
+  const mask = new Int32Array(getActionWords(solution));
+  for (const position of positions) mask[position >>> 5] |= 1 << (position & 31);
+  return mask;
+};
+
+const hasActions = (actions: Int32Array, offset: number, mask: Int32Array) => {
+  for (let word = 0; word < mask.length; word++) {
+    if ((actions[offset + word] & mask[word]) !== mask[word]) return false;
+  }
+  return true;
 };
 
 const NO_NODE = -1;
 
-// A Map holds at most 2^24 entries, so an open-addressing table of (state plus one, tableau node, node) triples finds each node.
+// A V8 Map holds at most 2^24 entries.
 interface NodeTable {
   slots: Int32Array;
   size: number;
@@ -264,16 +311,21 @@ const getNodeSuccessors = <State>(behavior: BehaviorGraph<State>, node: number) 
 };
 
 const getStateResult = <State>(behavior: BehaviorGraph<State>, node: number, position: number) =>
-  behavior.stateResults.data[
-    behavior.nodeStates[node] * behavior.solution.stateChecks.length + position
-  ] === 1;
+  (behavior.nodeResults.data[node * behavior.stateResults.length + (position >> 5)] &
+    (1 << (position & 31))) !==
+  0;
+
+const setStateResults = <State>(behavior: BehaviorGraph<State>, node: number) =>
+  behavior.nodeResults.data.set(behavior.stateResults, node * behavior.stateResults.length);
 
 const pushNode = <State>(behavior: BehaviorGraph<State>, state: number, tableauNode: number) => {
   behavior.nodeStates.push(state);
   behavior.nodeTableaux.push(tableauNode);
   behavior.edgeStarts.push(UNWRITTEN);
   behavior.edgeCounts.push(0);
+  behavior.selfEdges.push(NO_NODE);
   behavior.nextSiblings.push(NO_NODE);
+  reservePool(behavior.nodeResults, behavior.nodeStates.length * behavior.stateResults.length);
   return behavior.nodeStates.length - 1;
 };
 
@@ -291,11 +343,64 @@ const getStateNodes = <State>(behavior: BehaviorGraph<State>, state: number) => 
 
 const SUCCESSOR_CAPACITY = 16;
 
+// TLC's ModelChecker replays a failed step into a new SetOfStates. Its CallStackTool gives values their source, so a comparison that fails on a sourced value escapes SetOfStates#put0 as a FingerprintException.
+export const createReplayedSuccessorSet = (callStack: CallStack, order: number[]) => {
+  const states: Value[][] = [];
+  const keys: number[] = [];
+  let slots = new Int32Array(SUCCESSOR_CAPACITY);
+  let count = 0;
+  const isSameReplayed = (state: Value[], stored: Value[]) => {
+    const outerSets = setTrace.sets;
+    for (const index of order) {
+      const receivers = [state[index]];
+      setTrace.sets = receivers;
+      try {
+        if (!isEqualLikeTlc(state[index], stored[index])) return false;
+      } catch (error) {
+        const sources = getValueSources(callStack, receivers);
+        if (sources.length > 0 && isFingerprintedError(error)) {
+          callStack.expressions.length = 0;
+          callStack.isFrozen = true;
+          callStack.fingerprint = { sources, reason: error.message };
+          throw error;
+        }
+        if (!isSkippedComparison(error)) throw error;
+        return false;
+      } finally {
+        setTrace.sets = outerSets;
+      }
+    }
+    return true;
+  };
+  const insert = (position: number) => {
+    for (let slot = keys[position] % slots.length; ; slot = (slot + 1) % slots.length) {
+      const entry = slots[slot];
+      if (entry === 0) {
+        slots[slot] = position + 1;
+        count++;
+        return;
+      }
+      if (isSameReplayed(states[position], states[entry - 1])) return;
+    }
+  };
+  return (state: Value[], fingerprint: bigint) => {
+    if (count >= slots.length >> 1) {
+      const old = slots;
+      slots = new Int32Array(2 * old.length + 1);
+      count = 0;
+      for (const entry of old) if (entry !== 0) insert(entry - 1);
+    }
+    states.push(state);
+    keys.push(Number(BigInt.asIntN(32, fingerprint)) & 0x7fffffff);
+    insert(states.length - 1);
+  };
+};
+
 const SCC_MARKER = -42;
 
 const UNVISITED = -1;
 
-const MAXIMUM_LINK = Number.MAX_SAFE_INTEGER;
+const MAXIMUM_LINK = 0x7fffffff;
 
 const getLiveFormula = (
   properties: TemporalProperty[],
@@ -338,36 +443,50 @@ const collectAtoms = (expression: LiveExpression, atoms: Set<LiveAtom>) => {
       return;
     case "And":
     case "Or":
-      expression.operands.forEach((operand) => collectAtoms(operand, atoms));
+      for (const operand of expression.operands) collectAtoms(operand, atoms);
       return;
     default:
       collectAtoms(expression.body, atoms);
   }
 };
 
-// The atoms the checks of the solutions evaluate.
 export const getLiveAtoms = (solutions: Solution[]) => {
   const atoms = new Set<LiveAtom>();
   for (const solution of solutions) {
-    [
+    for (const check of [
       ...solution.stateChecks,
       ...solution.actionChecks,
       ...(solution.tableau?.nodes.flatMap((node) => node.statePredicates) ?? []),
-    ].forEach((check) => collectAtoms(check, atoms));
+    ])
+      collectAtoms(check, atoms);
   }
   return [...atoms];
 };
 
-// The expressions the checks of the solutions evaluate.
+export const getStepAtoms = (solutions: Solution[]) =>
+  new Set<LiveAtom>(
+    solutions.flatMap((solution) =>
+      solution.actionChecks.flatMap((check) => {
+        const atom = check.kind === "Not" ? check.body : check;
+        return atom.kind === "Action" && !atom.enabled ? [atom] : [];
+      }),
+    ),
+  );
+
 export const getLiveExpressions = (solutions: Solution[]) =>
   getLiveAtoms(solutions).flatMap((atom) =>
     getAtomExpressions(atom).map((item) => item.expression),
   );
 
-const isSharingResults = (formula: LiveExpression, environment: Environment) => {
+const getCheckedAtoms = (formula: LiveExpression) => {
   const formulaAtoms = new Set<LiveAtom>();
   collectAtoms(formula, formulaAtoms);
-  const checked = [...formulaAtoms].flatMap(getAtomExpressions);
+  return [...formulaAtoms].flatMap(getAtomExpressions);
+};
+
+const isSharingResults = (formula: LiveExpression, environment: Environment) => {
+  if (environment.coverage) return false;
+  const checked = getCheckedAtoms(formula);
   return checked.every((item) => item.scope === undefined)
     ? !isExpressionImpure(
         checked.map((item) => item.expression),
@@ -377,7 +496,20 @@ const isSharingResults = (formula: LiveExpression, environment: Environment) => 
     : !hasRepeatedEffects(environment);
 };
 
-// Liveness#findViolatedProperties translates each property again, which evaluates its constant parts again.
+const isReadingLevel = (formula: LiveExpression, environment: Environment) => {
+  const checked = getCheckedAtoms(formula);
+  return checked.every((item) => item.scope === undefined)
+    ? isExpressionImpure(
+        checked.map((item) => item.expression),
+        environment,
+        "leveled",
+      )
+    : [...environment.facts.ids.keys()].some((definition) =>
+        isImpureDefinition(definition, environment, "leveled"),
+      );
+};
+
+// TLC translates each property again, which evaluates its constant parts again.
 const getViolatedProperties = (
   properties: TemporalProperty[],
   path: Value[][],
@@ -394,7 +526,7 @@ const getViolatedProperties = (
             path,
             cycleStart,
             0,
-            environment,
+            getInterpretedAtoms(environment),
           );
         } catch (error) {
           if (!failures || !(error instanceof TlaEvaluationError)) throw error;
@@ -421,7 +553,6 @@ export const createLivenessChecks = (
     findTraceViolation: (trace, fingerprints) => {
       const lasso = findTraceLasso(trace, fingerprints, solutions, atoms, isShared);
       if (!lasso) return undefined;
-      // Liveness#findViolatedProperties reports a property it fails to evaluate on the lasso and goes on.
       const failures: TlaEvaluationError[] = [];
       const violated = getViolatedProperties(
         properties,
@@ -433,6 +564,50 @@ export const createLivenessChecks = (
       return { ...lasso, properties: violated, failures };
     },
   };
+};
+
+export const getStepTakers = (
+  liveAtoms: LiveAtom[],
+  actions: SpecAction[] | undefined,
+  environment: Environment,
+): [SpecAction[][], Map<SpecAction, EnabledTaker[]>, (SpecAction | undefined)[]] => {
+  const takers = liveAtoms.map((): SpecAction[] => []);
+  const firstTakers = liveAtoms.map((): SpecAction | undefined => undefined);
+  const enabledTakers = new Map<SpecAction, EnabledTaker[]>();
+  for (const atom of liveAtoms) {
+    const enabled = atom.kind === "Action" ? atom.enabled : undefined;
+    const step = enabled?.step;
+    if (
+      !actions ||
+      atom.kind !== "Action" ||
+      !enabled ||
+      step?.kind !== "AngleAction" ||
+      step.action !== atom.expression ||
+      step.subscript !== atom.subscript ||
+      // TLC evaluates any other subscript in ENABLED and on each step, and reports its error there.
+      atom.subscriptVariables === undefined
+    ) {
+      continue;
+    }
+    const called = findCallActions(atom.expression, atom.scope, actions, environment);
+    const enabledPosition = liveAtoms.indexOf(enabled);
+    if (
+      enabledPosition === -1 ||
+      called.some((action) => isEnabledUnlikeSteps(action.expression, environment))
+    ) {
+      continue;
+    }
+    takers[enabledPosition] = called;
+    if (called.length > 0 && isMembershipStep(called[0].expression, environment)) {
+      firstTakers[liveAtoms.indexOf(atom)] = called[0];
+    }
+    for (const action of called)
+      enabledTakers.set(action, [
+        ...(enabledTakers.get(action) ?? []),
+        { position: enabledPosition, atom },
+      ]);
+  }
+  return [takers, enabledTakers, firstTakers];
 };
 
 export const createLivenessChecker = (
@@ -449,90 +624,58 @@ export const createLivenessChecker = (
   const solutions = getSolutions(formula);
   const tracing: Tracing = { atoms: getInterpretedAtoms(environment), replay: undefined };
   const liveAtoms = getLiveAtoms(solutions);
-  // A fair action <<A>>_v takes a step of the graph that changes v when A is a call that Next
-  // splits into and that call took the step, and ENABLED <<A>>_v holds when it took one from the
-  // state, constrained or not, as its enumeration in Tool#enabled would find it, unless the call
-  // branches where Next stops at the first branch that holds.
-  const takers = liveAtoms.map((): SpecAction[] => []);
-  const enabledTakers = new Map<SpecAction, EnabledTaker[]>();
-  liveAtoms.forEach((atom, position) => {
-    const enabled = atom.kind === "Action" ? atom.enabled : undefined;
-    const step = enabled?.step;
-    if (
-      !actions ||
-      atom.kind !== "Action" ||
-      !enabled ||
-      step?.kind !== "AngleAction" ||
-      step.action !== atom.expression ||
-      step.subscript !== atom.subscript ||
-      // TLC evaluates any other subscript in ENABLED and on each step, and reports its error there.
-      atom.subscriptVariables === undefined
-    ) {
-      return;
-    }
-    const called = findCallActions(atom.expression, atom.scope, actions, environment);
-    const enabledPosition = liveAtoms.indexOf(enabled);
-    takers[position] = called;
-    if (
-      enabledPosition === -1 ||
-      called.some((action) => hasLateBranches(action.expression, environment))
-    ) {
-      return;
-    }
-    takers[enabledPosition] = called;
-    called.forEach((action) =>
-      enabledTakers.set(action, [
-        ...(enabledTakers.get(action) ?? []),
-        { position: enabledPosition, atom },
-      ]),
-    );
-  });
+  const [takers, enabledTakers, firstTakers] = getStepTakers(liveAtoms, actions, environment);
+  const firstActions = new Set(firstTakers.filter((action) => action !== undefined));
   const expansion: Expansion = {
     state: undefined,
     isTaken: false,
+    hasFailedStep: false,
     enabled: new Uint8Array(liveAtoms.length),
-    steps: new Map(),
+    stepCounts: new Map(),
+    firstSteps: new Map(),
+    indexes: new Map(),
   };
   const startExpansion = (state: Value[]) => {
     if (expansion.state === state) return;
     expansion.state = state;
+    expansion.hasFailedStep = false;
     expansion.enabled.fill(0);
+    expansion.stepCounts.clear();
   };
   const graph = createLiveGraph(
     solutions,
     {
       holds: (position, state, next) => {
         const atom = liveAtoms[position];
-        const taken = takers[position];
-        if (expansion.isTaken && state === expansion.state && taken.length > 0) {
-          if (atom.kind === "Enabled") return expansion.enabled[position] === 1;
-          const steps = expansion.steps.get(next);
-          if (atom.kind === "Action" && steps) {
-            return (
-              !isUnchangedStep(atom, state, next, environment) &&
-              steps.some((action) => taken.includes(action))
-            );
-          }
+        if (expansion.isTaken && state === expansion.state && takers[position].length > 0) {
+          return expansion.enabled[position] === 1;
+        }
+        const first = firstTakers[position];
+        // TLC's LNAction.eval tests the step against the action's set again, which compares only equal values when the set held just this step.
+        if (
+          first &&
+          atom.kind === "Action" &&
+          expansion.isTaken &&
+          state === expansion.state &&
+          expansion.stepCounts.get(first) === 1 &&
+          expansion.firstSteps.get(first) === expansion.indexes.get(next)
+        ) {
+          return !isUnchangedStep(atom, state, next, environment);
         }
         return atom.kind === "Action"
           ? tracing.atoms.holdsAction(atom, state, next)
           : tracing.atoms.holdsState(atom, state);
       },
       isShared,
+      isLevelRead: isReadingLevel(formula, environment),
       isSame: isSameState,
-      evaluateFrom: (source, evaluate) => {
-        environment.runtime.setLivenessSource(source);
-        try {
-          return evaluate();
-        } finally {
-          environment.runtime.setLivenessSource(undefined);
-        }
-      },
+      setSource: (source) => environment.runtime.setLivenessSource(source),
     },
     {
       getFingerprint: search.getFingerprint,
-      forEachActionSuccessors: (index, state, onSuccessors) =>
-        search.forEachActionSuccessors(index, state, onSuccessors, tracing.replay),
+      getLevel: search.getLevel,
+      forEachActionSuccessors: (source, onSuccessors) =>
+        search.forEachActionSuccessors(source, onSuccessors, tracing.replay),
       getGraphState: search.getGraphState,
     },
     environment.runtime.version !== "1.7.4",
@@ -556,39 +699,45 @@ export const createLivenessChecker = (
       traceWith(replay, () => graph.addInitialState(index, state)),
     addState: (index, state, successors, replay, isExpanded = false) => {
       startExpansion(state);
-      // Each step names its action once the search splits Next, unless it stopped part way.
       expansion.isTaken =
         isExpanded &&
         replay === undefined &&
+        !expansion.hasFailedStep &&
         successors.every((successor) => successor.action !== undefined);
-      if (expansion.isTaken) {
-        const indexSteps = new Map<number, SpecAction[]>();
-        successors.forEach((successor) => {
-          const steps = indexSteps.get(successor.index) ?? [];
-          indexSteps.set(successor.index, [
-            ...steps,
-            ...(successor.action ? [successor.action] : []),
-          ]);
-        });
-        successors.forEach((successor) =>
-          expansion.steps.set(successor.state, indexSteps.get(successor.index) ?? []),
-        );
+      if (expansion.isTaken && firstActions.size > 0) {
+        for (const successor of successors) {
+          expansion.indexes.set(successor.state, successor.index);
+          if (successor.action && firstActions.has(successor.action)) {
+            expansion.firstSteps.set(successor.action, successor.index);
+          }
+        }
       }
       const result = traceWith(replay, () =>
         graph.addState(index, state, successors, replay !== undefined),
       );
       expansion.isTaken = false;
-      expansion.steps.clear();
+      expansion.firstSteps.clear();
+      expansion.indexes.clear();
       return result;
     },
     isTakingSteps: takers.some((taken) => taken.length > 0),
     takeStep: (state, next, action) => {
       startExpansion(state);
-      enabledTakers.get(action)?.forEach((taker) => {
-        if (!isUnchangedStep(taker.atom, state, next, environment)) {
-          expansion.enabled[taker.position] = 1;
+      if (expansion.hasFailedStep) return;
+      if (firstActions.has(action)) {
+        expansion.stepCounts.set(action, (expansion.stepCounts.get(action) ?? 0) + 1);
+      }
+      try {
+        for (const taker of enabledTakers.get(action) ?? []) {
+          if (!isUnchangedStep(taker.atom, state, next, environment)) {
+            expansion.enabled[taker.position] = 1;
+          }
         }
-      });
+      } catch (error) {
+        // TLC compares a fair action's subscript in Worker#doNextCheckLiveness, after the expansion, so addState fails there.
+        if (!(error instanceof TlaEvaluationError)) throw error;
+        expansion.hasFailedStep = true;
+      }
     },
     storeState: graph.storeState,
     getStateCounts: graph.getStateCounts,
@@ -608,11 +757,26 @@ export const createLiveGraph = <State>(
   const actionIds = new Map<string, number>();
   let capacityMultiplier = 1;
   const isShared = evaluation.isShared;
+  const isLevelRead = evaluation.isLevelRead;
   const holds = evaluation.holds;
-  const evaluateFrom = evaluation.evaluateFrom;
+  const setSource = evaluation.setSource;
   const positions = new Map(getLiveAtoms(solutions).map((atom, position) => [atom, position]));
   const getPosition = (atom: LiveAtom) => positions.get(atom) ?? -1;
-  // The state atoms by the id of their cell in a row, with the position of each.
+  const holdsStep = evaluation.holdsStep;
+  const stepAtoms = getStepAtoms(solutions);
+  const stepResults = new Int8Array(positions.size);
+  let isStepEvaluated = false;
+  const holdsStepAtom =
+    holdsStep &&
+    ((position: number, state: State, next: State) => {
+      if (!isStepEvaluated) {
+        stepResults.fill(-1);
+        holdsStep(state, next, stepResults);
+        isStepEvaluated = true;
+      }
+      const result = stepResults[position];
+      return result === -1 ? holds(position, state, next) : result === 1;
+    });
   const stateAtoms = new Map<LiveState | LiveEnabled, number>();
   const atomPositions: number[] = [];
   const getAtomId = (atom: LiveState | LiveEnabled) => {
@@ -633,13 +797,8 @@ export const createLiveGraph = <State>(
     const operands = expression.operands.map(getLiterals);
     return operands.every((operand) => operand !== undefined) ? operands.flat() : undefined;
   };
-  // The rows of states, one after another, hold whether each state atom holds of a state: 1 or 0,
-  // or -1 before it is evaluated.
   const createRows = (count: number) => new Int8Array(count * stateAtoms.size).fill(-1);
-  // The edge rows of steps hold the result of each action check, shared by the behaviors that
-  // check it.
   const createEdgeRows = (count: number) => new Int8Array(count * actionIds.size).fill(-1);
-  // Unless the checks share results, each check evaluates its atoms afresh.
   const runCheck = (
     check: Check<State>,
     state: State,
@@ -665,12 +824,10 @@ export const createLiveGraph = <State>(
         };
       }
       case "Action": {
-        const enabled = expression.enabled && getAtomId(expression.enabled);
         const position = getPosition(expression);
-        return (state, row, offset, next) =>
-          !(enabled !== undefined && row[offset + enabled] === 0) &&
-          next !== undefined &&
-          holds(position, state, next);
+        const holdsAction = holdsStepAtom && stepAtoms.has(expression) ? holdsStepAtom : holds;
+        return (state, _row, _offset, next) =>
+          next !== undefined && holdsAction(position, state, next);
       }
       case "Not": {
         const body = compileCheck(expression.body);
@@ -678,13 +835,21 @@ export const createLiveGraph = <State>(
       }
       case "And": {
         const operands = expression.operands.map(compileCheck);
-        return (state, row, offset, next) =>
-          operands.every((operand) => operand(state, row, offset, next));
+        return (state, row, offset, next) => {
+          for (let position = 0; position < operands.length; position++) {
+            if (!operands[position](state, row, offset, next)) return false;
+          }
+          return true;
+        };
       }
       case "Or": {
         const operands = expression.operands.map(compileCheck);
-        return (state, row, offset, next) =>
-          operands.some((operand) => operand(state, row, offset, next));
+        return (state, row, offset, next) => {
+          for (let position = 0; position < operands.length; position++) {
+            if (operands[position](state, row, offset, next)) return true;
+          }
+          return false;
+        };
       }
       case "Next": {
         const body = compileCheck(expression.body);
@@ -710,8 +875,7 @@ export const createLiveGraph = <State>(
           return literals ? Int32Array.from(literals) : node.statePredicates.map(compileCheck);
         }) ?? [],
     },
-    actionIds: Int32Array.from(solution.actionChecks, (predicate) => {
-      const key = getTermKey(predicate);
+    actionIds: Int32Array.from(solution.actionKeys, (key) => {
       const actionId = actionIds.get(key) ?? actionIds.size;
       actionIds.set(key, actionId);
       return actionId;
@@ -720,9 +884,16 @@ export const createLiveGraph = <State>(
     nodeTableaux: [],
     edgeStarts: [],
     edgeCounts: [],
+    selfEdges: [],
     edgeTargets: createPool((length) => new Int32Array(length)),
-    edgeActions: createPool((length) => new Uint8Array(length)),
-    stateResults: createPool((length) => new Uint8Array(length)),
+    edgeActions: createPool((length) => new Int32Array(length)),
+    fulfillments: Uint8Array.from(
+      (solution.tableau?.nodes ?? []).flatMap((node) =>
+        solution.promises.map((promise) => (solution.isFulfilling(node.particle, promise) ? 1 : 0)),
+      ),
+    ),
+    nodeResults: createPool((length) => new Int32Array(length)),
+    stateResults: new Int32Array((solution.stateChecks.length + 31) >> 5),
     initial: [],
     firstNodes: createPool(createNodes),
     lastNodes: createPool(createNodes),
@@ -804,32 +975,35 @@ export const createLiveGraph = <State>(
           isLate,
           isLate,
         );
-      // A late expansion draws no edge to the other nodes of its own state.
       return [...(isLate && step === 0 ? [] : [write]), ...(children.get(target) ?? [])];
     });
     if (isLate) lateWrites.push({ node, writes });
-    else writes.forEach((write) => write());
+    else for (const write of writes) write();
   };
   const checkState = (
     behavior: BehaviorGraph<State>,
-    source: number,
-    state: State,
+    source: LiveSource<State>,
     row: Int8Array,
     offset: number,
-  ) =>
-    evaluateFrom(source, () => {
+    results: Int32Array,
+    resultOffset: number,
+  ) => {
+    setSource(source);
+    try {
       const checks = behavior.checks.states;
-      const results = new Uint8Array(checks.length);
-      checks.forEach((check, position) => {
-        results[position] = runCheck(check, state, row, offset) ? 1 : 0;
-      });
-      return results;
-    });
-  // Writes the result of each action check of the step to successor at resultOffset in results.
+      results.fill(0, resultOffset, resultOffset + behavior.stateResults.length);
+      for (let position = 0; position < checks.length; position++) {
+        if (runCheck(checks[position], source.state, row, offset)) {
+          results[resultOffset + (position >> 5)] |= 1 << (position & 31);
+        }
+      }
+    } finally {
+      setSource(undefined);
+    }
+  };
   const checkAction = (
     behavior: BehaviorGraph<State>,
-    source: number,
-    state: State,
+    source: LiveSource<State>,
     row: Int8Array,
     offset: number,
     successor: State,
@@ -837,9 +1011,12 @@ export const createLiveGraph = <State>(
     edgeOffset: number,
     results: Uint8Array,
     resultOffset: number,
-  ) =>
-    evaluateFrom(source, () => {
+  ) => {
+    const state = source.state;
+    setSource(source);
+    try {
       const actions = behavior.checks.actions;
+      isStepEvaluated = false;
       for (let position = 0; position < actions.length; position++) {
         if (!isShared) {
           results[resultOffset + position] = runCheck(
@@ -858,7 +1035,10 @@ export const createLiveGraph = <State>(
           edges[edge] = actions[position](state, row, offset, successor) ? 1 : 0;
         results[resultOffset + position] = edges[edge];
       }
-    });
+    } finally {
+      setSource(undefined);
+    }
+  };
   const holdsNode = (
     behavior: BehaviorGraph<State>,
     node: number,
@@ -868,7 +1048,10 @@ export const createLiveGraph = <State>(
   ) => {
     const checks = behavior.checks.nodes[node];
     if (!(checks instanceof Int32Array)) {
-      return checks.every((check) => runCheck(check, state, row, offset));
+      for (let position = 0; position < checks.length; position++) {
+        if (!runCheck(checks[position], state, row, offset)) return false;
+      }
+      return true;
     }
     for (let position = 0; position < checks.length; position++) {
       const literal: number = checks[position];
@@ -881,11 +1064,18 @@ export const createLiveGraph = <State>(
   const isConsistent = (
     behavior: BehaviorGraph<State>,
     node: number,
-    source: number | undefined,
+    source: LiveSource<State> | undefined,
     state: State,
     row: Int8Array,
     offset: number,
-  ) => evaluateFrom(source, () => holdsNode(behavior, node, state, row, offset));
+  ) => {
+    setSource(source);
+    try {
+      return holdsNode(behavior, node, state, row, offset);
+    } finally {
+      setSource(undefined);
+    }
+  };
 
   const isAccepting = (tableau: Tableau, node: number) => {
     if (!isAcceptingFound) return false;
@@ -914,16 +1104,19 @@ export const createLiveGraph = <State>(
       const old = table.slots;
       table.slots = new Int32Array(old.length * 2);
       table.shift--;
-      for (let slot = 0; slot < old.length; slot += 3) {
-        if (old[slot] !== 0) {
-          table.slots.set(
-            old.subarray(slot, slot + 3),
-            getNodeSlot(table, old[slot] - 1, old[slot + 1]),
-          );
+      for (let position = 0; position < old.length; position += 3) {
+        if (old[position] !== 0) {
+          const target = getNodeSlot(table, old[position] - 1, old[position + 1]);
+          table.slots[target] = old[position];
+          table.slots[target + 1] = old[position + 1];
+          table.slots[target + 2] = old[position + 2];
         }
       }
     }
-    table.slots.set([state + 1, tableauNode, node], getNodeSlot(table, state, tableauNode));
+    const slot = getNodeSlot(table, state, tableauNode);
+    table.slots[slot] = state + 1;
+    table.slots[slot + 1] = tableauNode;
+    table.slots[slot + 2] = node;
     if (state < 0) return node;
     const last = behavior.lastNodes.data[state] ?? NO_NODE;
     if (last === NO_NODE) writeToPool(behavior.firstNodes, state, [node]);
@@ -941,100 +1134,127 @@ export const createLiveGraph = <State>(
     if (!hasState(behavior, state)) behavior.stateCount++;
     return linkNode(behavior, state, tableauNode, pushNode(behavior, state, tableauNode));
   };
-  // The action results of the edge to each target are at its position in actions.
   const writeNode = (
     behavior: BehaviorGraph<State>,
     node: number,
     targets: number[],
     actionResults: Uint8Array,
     actions: number[],
-    stateResults: Uint8Array,
+    selfPosition?: number,
   ) => {
     const start = behavior.edgeTargets.length;
     const actionCount = behavior.solution.actionChecks.length;
+    const words = getActionWords(behavior.solution);
     writeToPool(behavior.edgeTargets, start, targets);
-    actions.forEach((position, edge) =>
-      writeToPool(
-        behavior.edgeActions,
-        (start + edge) * actionCount,
-        actionResults,
-        position * actionCount,
-        actionCount,
-      ),
-    );
-    writeToPool(
-      behavior.stateResults,
-      behavior.nodeStates[node] * stateResults.length,
-      stateResults,
-    );
+    reservePool(behavior.edgeActions, (start + actions.length) * words);
+    const edgeActions = behavior.edgeActions.data;
+    for (let edge = 0; edge < actions.length; edge++) {
+      const results = actions[edge] * actionCount;
+      for (let action = 0; action < actionCount; action++) {
+        if (actionResults[results + action] === 1) {
+          edgeActions[(start + edge) * words + (action >>> 5)] |= 1 << (action & 31);
+        }
+      }
+    }
     behavior.edgeStarts[node] = start;
     behavior.edgeCounts[node] = targets.length;
+    const self = selfPosition ?? targets.indexOf(node);
+    behavior.selfEdges[node] = self === -1 ? NO_NODE : start + self;
   };
 
-  // TLC iterates a state's successors and the state itself in the slot order of a SetOfStates, a hash set whose capacity grows with every set that outgrows it.
-  // Each slot holds a candidate's position plus one, or 0 when it is empty.
-  const successorSet = { slots: new Int32Array(0) };
-  const getSuccessorSet = (index: number, state: State, successors: LiveSuccessor<State>[]) => {
-    const candidates = [...successors, { index, state }];
-    const capacity = SUCCESSOR_CAPACITY * capacityMultiplier;
-    successorSet.slots =
-      successorSet.slots.length === capacity
-        ? successorSet.slots.fill(0)
-        : new Int32Array(capacity);
-    const insert = (position: number) => {
-      const slots = successorSet.slots;
-      const candidate = candidates[position];
-      for (
-        let slot = (search.getFingerprint(candidate) & 0x7fffffff) % slots.length;
-        ;
-        slot = (slot + 1) % slots.length
-      ) {
-        const entry = slots[slot];
-        if (entry === 0) {
-          slots[slot] = position + 1;
-          return true;
-        }
-        const stored = candidates[entry - 1];
-        if (stored.index === candidate.index && evaluation.isSame(stored.state, candidate.state))
-          return false;
+  let plainSeenStamps = new Int32Array(0);
+  let plainSeenStamp = 0;
+
+  // TLC iterates in the slot order of a SetOfStates, a hash set whose capacity grows with use.
+  let successorSlots = new Int32Array(0);
+  const insertSuccessor = (
+    successors: LiveSuccessor<State>[],
+    self: LiveSuccessor<State>,
+    position: number,
+  ) => {
+    const slots = successorSlots;
+    const candidate = position === successors.length ? self : successors[position];
+    for (
+      let slot = (search.getFingerprint(candidate) & 0x7fffffff) % slots.length;
+      ;
+      slot = (slot + 1) % slots.length
+    ) {
+      const entry = slots[slot];
+      if (entry === 0) {
+        slots[slot] = position + 1;
+        return true;
       }
-    };
-    let count = 0;
-    for (let position = 0; position < candidates.length; position++) {
-      if (count >= successorSet.slots.length >> 1) {
-        const old = successorSet.slots;
-        successorSet.slots = new Int32Array(2 * old.length + 1);
-        for (const entry of old) if (entry !== 0) insert(entry - 1);
-      }
-      if (insert(position)) count++;
+      const stored = entry - 1 === successors.length ? self : successors[entry - 1];
+      if (stored.index === candidate.index && evaluation.isSame(stored.state, candidate.state))
+        return false;
     }
-    if (successorSet.slots.length > capacity) capacityMultiplier++;
-    const set: LiveSuccessor<State>[] = [];
-    for (const entry of successorSet.slots) if (entry !== 0) set.push(candidates[entry - 1]);
+  };
+  const getSuccessorSet = (index: number, state: State, successors: LiveSuccessor<State>[]) => {
+    const self = { index, state };
+    const capacity = SUCCESSOR_CAPACITY * capacityMultiplier;
+    successorSlots =
+      successorSlots.length === capacity ? successorSlots.fill(0) : new Int32Array(capacity);
+    let count = 0;
+    for (let position = 0; position <= successors.length; position++) {
+      if (count >= successorSlots.length >> 1) {
+        const old = successorSlots;
+        successorSlots = new Int32Array(2 * old.length + 1);
+        for (let slot = 0; slot < old.length; slot++) {
+          if (old[slot] !== 0) insertSuccessor(successors, self, old[slot] - 1);
+        }
+      }
+      if (insertSuccessor(successors, self, position)) count++;
+    }
+    // eslint-disable-next-line unicorn/no-new-array
+    const set = new Array<LiveSuccessor<State>>(count);
+    let size = 0;
+    for (let slot = 0; slot < successorSlots.length; slot++) {
+      const entry = successorSlots[slot];
+      if (entry !== 0) set[size++] = entry - 1 === successors.length ? self : successors[entry - 1];
+    }
     return set;
   };
 
   const expandLate = (
     behavior: BehaviorGraph<State>,
     tableau: Tableau,
-    state: State,
-    index: number,
+    source: LiveSource<State>,
     node: number,
     row: Int8Array,
     offset: number,
   ) => {
+    const state = source.state;
+    const index = source.index;
     const mark = lateWrites.length;
-    const stateResults = checkState(behavior, index, state, row, offset);
+    checkState(
+      behavior,
+      source,
+      row,
+      offset,
+      behavior.nodeResults.data,
+      node * behavior.stateResults.length,
+    );
     const tableauNode = tableau.nodes[behavior.nodeTableaux[node]];
     const actionCount = behavior.checks.actions.length;
     const actions: number[] = [];
     const successors: number[] = [];
+    let seenSuccessors: Set<number> | undefined;
+    let selfPosition = -1;
+    const hasSuccessor = (target: number) =>
+      seenSuccessors !== undefined ? seenSuccessors.has(target) : successors.includes(target);
+    const pushSuccessor = (target: number, action: number) => {
+      if (target === node && selfPosition === -1) selfPosition = successors.length;
+      successors.push(target);
+      actions.push(action);
+      if (seenSuccessors !== undefined) seenSuccessors.add(target);
+      else if (successors.length === 16) seenSuccessors = new Set(successors);
+    };
     const selfResults = new Uint8Array(actionCount);
     if (tableauNode.successors.length > 0) {
-      checkAction(behavior, index, state, row, offset, state, createEdgeRows(1), 0, selfResults, 0);
+      checkAction(behavior, source, row, offset, state, createEdgeRows(1), 0, selfResults, 0);
     }
     for (const next of tableauNode.successors) {
-      if (!isConsistent(behavior, next, index, state, row, offset)) continue;
+      if (!isConsistent(behavior, next, source, state, row, offset)) continue;
       if (
         isAccepting(tableau, next) &&
         behavior.errorNode === undefined &&
@@ -1058,17 +1278,15 @@ export const createLiveGraph = <State>(
         return;
       }
       const existing = getNodeId(behavior, index, next);
-      if (existing !== undefined && successors.includes(existing)) continue;
+      if (existing !== undefined && hasSuccessor(existing)) continue;
       const target = existing ?? recordNode(behavior, index, next);
-      successors.push(target);
-      actions.push(0);
-      if (existing === undefined) expandLate(behavior, tableau, state, index, target, row, offset);
+      pushSuccessor(target, 0);
+      if (existing === undefined) expandLate(behavior, tableau, source, target, row, offset);
     }
-    // The results of the step to the state itself come first, then those of each successor.
     const actionBatches = [selfResults];
     const stepBatches: LiveSuccessor<State>[][] = [];
     let stepCount = 1;
-    search.forEachActionSuccessors(index, state, (nextStates) => {
+    search.forEachActionSuccessors(source, (nextStates) => {
       const edges = createEdgeRows(nextStates.length);
       const results = new Uint8Array(nextStates.length * actionCount);
       actionBatches.push(results);
@@ -1078,8 +1296,7 @@ export const createLiveGraph = <State>(
         const successorRow = createRows(1);
         checkAction(
           behavior,
-          index,
-          state,
+          source,
           row,
           offset,
           successor.state,
@@ -1090,18 +1307,16 @@ export const createLiveGraph = <State>(
         );
         const isDone = behavior.isDone[successor.index] === true;
         for (const next of tableauNode.successors) {
-          if (!isConsistent(behavior, next, index, successor.state, successorRow, 0)) continue;
+          if (!isConsistent(behavior, next, source, successor.state, successorRow, 0)) continue;
           const existing = getNodeId(behavior, successor.index, next);
-          if (existing !== undefined && successors.includes(existing)) continue;
+          if (existing !== undefined && hasSuccessor(existing)) continue;
           const target = existing ?? recordNode(behavior, successor.index, next);
-          successors.push(target);
-          actions.push(stepCount + position);
+          pushSuccessor(target, stepCount + position);
           if (existing === undefined && isDone) {
             expandLate(
               behavior,
               tableau,
-              successor.state,
-              successor.index,
+              { index: successor.index, state: successor.state, level: source.level + 1 },
               target,
               successorRow,
               0,
@@ -1131,7 +1346,7 @@ export const createLiveGraph = <State>(
           true,
         );
       }
-      writeNode(behavior, node, successors, actionResults, actions, stateResults);
+      writeNode(behavior, node, successors, actionResults, actions, selfPosition);
     }
   };
 
@@ -1141,14 +1356,14 @@ export const createLiveGraph = <State>(
     set: LiveSuccessor<State>[],
     rows: Int8Array,
     actionResults: Uint8Array,
-    stateResults: Uint8Array,
-    index: number,
-    state: State,
+    source: LiveSource<State>,
   ) => {
+    const index = source.index;
+    const state = source.state;
     const atomCount = stateAtoms.size;
-    // Whether each successor is consistent with each tableau node, node by node.
     const consistency = new Uint8Array(tableau.nodes.length * set.length);
-    evaluateFrom(index, () => {
+    setSource(source);
+    try {
       for (let node = 0; node < tableau.nodes.length; node++) {
         for (let position = 0; position < set.length; position++) {
           if (holdsNode(behavior, node, set[position].state, rows, position * atomCount)) {
@@ -1156,36 +1371,55 @@ export const createLiveGraph = <State>(
           }
         }
       }
-    });
+    } finally {
+      setSource(undefined);
+    }
     if (!hasState(behavior, index)) behavior.stateCount++;
     behavior.isDone[index] = true;
     // TLC expands the nodes recorded before the loop, not the ones the loop records.
     for (const node of getStateNodes(behavior, index)) {
+      setStateResults(behavior, node);
       const mark = lateWrites.length;
       const successors: number[] = [];
       const actions: number[] = [];
-      set.forEach((successor, position) => {
+      let seenSuccessors: Set<number> | undefined;
+      let selfPosition = -1;
+      for (let position = 0; position < set.length; position++) {
+        const successor = set[position];
+
         const isDone = behavior.isDone[successor.index] === true;
         for (const next of tableau.nodes[behavior.nodeTableaux[node]].successors) {
           if (consistency[next * set.length + position] === 0) continue;
           const existing = getNodeId(behavior, successor.index, next);
-          if (existing !== undefined && successors.includes(existing)) continue;
+          if (
+            existing !== undefined &&
+            (seenSuccessors !== undefined
+              ? seenSuccessors.has(existing)
+              : successors.includes(existing))
+          )
+            continue;
           const target = existing ?? recordNode(behavior, successor.index, next);
+          if (target === node && selfPosition === -1) selfPosition = successors.length;
           successors.push(target);
           actions.push(position);
+          if (seenSuccessors !== undefined) seenSuccessors.add(target);
+          else if (successors.length === 16) seenSuccessors = new Set(successors);
           if (existing === undefined && isDone) {
             expandLate(
               behavior,
               tableau,
-              successor.state,
-              successor.index,
+              {
+                index: successor.index,
+                state: successor.state,
+                level: successor.state === state ? source.level : source.level + 1,
+              },
               target,
               rows,
               position * atomCount,
             );
           }
         }
-      });
+      }
       if (behavior.writer) {
         writeEdges(
           behavior,
@@ -1200,7 +1434,7 @@ export const createLiveGraph = <State>(
           false,
         );
       }
-      writeNode(behavior, node, successors, actionResults, actions, stateResults);
+      writeNode(behavior, node, successors, actionResults, actions, selfPosition);
     }
     return behavior.errorNode === undefined
       ? undefined
@@ -1211,19 +1445,35 @@ export const createLiveGraph = <State>(
     behavior: BehaviorGraph<State>,
     set: LiveSuccessor<State>[],
     actionResults: Uint8Array,
-    stateResults: Uint8Array,
     index: number,
   ) => {
     while (behavior.nodeStates.length <= index) pushNode(behavior, behavior.nodeStates.length, -1);
+    setStateResults(behavior, index);
     const successors: number[] = [];
     const actions: number[] = [];
-    set.forEach((successor, position) => {
-      if (isWritten(behavior, successor.index) && successors.includes(successor.index)) return;
-      successors.push(successor.index);
+    let selfPosition = -1;
+    if (++plainSeenStamp === 0x7fffffff) {
+      plainSeenStamps.fill(0);
+      plainSeenStamp = 1;
+    }
+    const stamp = plainSeenStamp;
+    for (let position = 0; position < set.length; position++) {
+      const target = set[position].index;
+      if (target >= plainSeenStamps.length) {
+        let size = Math.max(1024, plainSeenStamps.length * 2);
+        while (size <= target) size *= 2;
+        const grown = new Int32Array(size);
+        grown.set(plainSeenStamps);
+        plainSeenStamps = grown;
+      }
+      if (isWritten(behavior, target) && plainSeenStamps[target] === stamp) continue;
+      plainSeenStamps[target] = stamp;
+      if (target === index && selfPosition === -1) selfPosition = successors.length;
+      successors.push(target);
       actions.push(position);
-    });
+    }
     if (!isWritten(behavior, index)) behavior.stateCount++;
-    writeNode(behavior, index, successors, actionResults, actions, stateResults);
+    writeNode(behavior, index, successors, actionResults, actions, selfPosition);
   };
 
   const getPath = (behavior: BehaviorGraph<State>, target: number) => {
@@ -1264,54 +1514,102 @@ export const createLiveGraph = <State>(
     model: Solution["models"][number],
   ): Lasso | undefined => {
     const solution = behavior.solution;
-    const actionCount = solution.actionChecks.length;
+    const words = getActionWords(solution);
+    const edgeActions = behavior.edgeActions.data;
+    const targets = behavior.edgeTargets.data;
+    const allowed = getActionMask(solution, model.eventuallyAlways);
     const getAction = (node: number, edge: number, position: number) =>
-      behavior.edgeActions.data[(behavior.edgeStarts[node] + edge) * actionCount + position] === 1;
+      ((edgeActions[(behavior.edgeStarts[node] + edge) * words + (position >>> 5)] >>>
+        (position & 31)) &
+        1) ===
+      1;
     const isAllowed = (node: number, edge: number) =>
-      model.eventuallyAlways.every((position) => getAction(node, edge, position));
-    const links = new Float64Array(behavior.nodeStates.length).fill(UNVISITED);
-    const queue = behavior.initial.filter((node) => isWritten(behavior, node));
+      hasActions(edgeActions, (behavior.edgeStarts[node] + edge) * words, allowed);
+    const nodeCount = behavior.nodeStates.length;
+    const links = new Int32Array(nodeCount).fill(UNVISITED);
+    const roots = new Int32Array(nodeCount).fill(NO_NODE);
+    const taken = new Int32Array(words);
+    const isQueued = new Uint8Array(nodeCount);
+    const queue = new Int32Array(nodeCount);
+    let queueSize = 0;
+    const enqueue = (node: number) => {
+      if (isQueued[node] === 1) return;
+      isQueued[node] = 1;
+      queue[queueSize++] = node;
+    };
+    for (const node of behavior.initial) {
+      if (isWritten(behavior, node)) enqueue(node);
+    }
+    let stack = new Float64Array(1024);
+    let top = 0;
+    const push = (value: number) => {
+      if (top === stack.length) {
+        const grown = new Float64Array(top * 2);
+        grown.set(stack);
+        stack = grown;
+      }
+      stack[top++] = value;
+    };
     const components: number[] = [];
+    const component: number[] = [];
 
     const isStuttering = (node: number) => {
-      const edge = getNodeSuccessors(behavior, node).indexOf(node);
-      return edge !== -1 && isAllowed(node, edge);
+      const edge = behavior.selfEdges[node];
+      return edge !== NO_NODE && hasActions(edgeActions, edge * words, allowed);
     };
-    const isFulfilled = (node: number, promise: Solution["promises"][number]) =>
-      solution.tableau !== undefined &&
-      isFulfilling(solution.tableau.nodes[behavior.nodeTableaux[node]].particle, promise);
+    const isFulfilled = (node: number, promise: number) =>
+      behavior.fulfillments[behavior.nodeTableaux[node] * solution.promises.length + promise] === 1;
 
     const checkComponent = (root: number) => {
-      const top = components.pop() ?? root;
-      if (top === root && !isStuttering(top)) {
-        links[top] = MAXIMUM_LINK;
+      const innerTop = components.pop() ?? root;
+      if (innerTop === root && !isStuttering(innerTop)) {
+        links[innerTop] = MAXIMUM_LINK;
         return undefined;
       }
-      const members = new Set<number>();
-      const membersByState = new Map<number, number[]>();
-      for (let member = top; ; member = components.pop() ?? root) {
-        members.add(member);
-        const siblings = membersByState.get(behavior.nodeStates[member]);
-        if (siblings) siblings.push(member);
-        else membersByState.set(behavior.nodeStates[member], [member]);
+      let size = 0;
+      for (let member = innerTop; ; member = components.pop() ?? root) {
+        component[size++] = member;
+        roots[member] = root;
         links[member] = MAXIMUM_LINK;
         if (member === root) break;
       }
-      const isStateSatisfied = model.infinitelyOftenStates.every((position) =>
-        [...members].some((node) => getStateResult(behavior, node, position)),
-      );
-      const isActionSatisfied = model.infinitelyOftenActions.every((position) =>
-        [...members].some((node) =>
-          getNodeSuccessors(behavior, node).some(
-            (next, edge) =>
-              members.has(next) && isAllowed(node, edge) && getAction(node, edge, position),
-          ),
-        ),
-      );
-      const isPromiseSatisfied = solution.promises.every((promise) =>
-        [...members].some((node) => isFulfilled(node, promise)),
-      );
-      if (!isStateSatisfied || !isActionSatisfied || !isPromiseSatisfied) return undefined;
+      const states = model.infinitelyOftenStates;
+      for (let position = 0; position < states.length; position++) {
+        let member = 0;
+        while (member < size && !getStateResult(behavior, component[member], states[position])) {
+          member++;
+        }
+        if (member === size) return undefined;
+      }
+      for (let word = 0; word < words; word++) taken[word] = 0;
+      for (let member = 0; member < size; member++) {
+        const start = behavior.edgeStarts[component[member]];
+        const end = start + behavior.edgeCounts[component[member]];
+        for (let edge = start; edge < end; edge++) {
+          if (roots[targets[edge]] !== root || !hasActions(edgeActions, edge * words, allowed)) {
+            continue;
+          }
+          for (let word = 0; word < words; word++) taken[word] |= edgeActions[edge * words + word];
+        }
+      }
+      const actions = model.infinitelyOftenActions;
+      for (let position = 0; position < actions.length; position++) {
+        if (((taken[actions[position] >>> 5] >>> (actions[position] & 31)) & 1) === 0) {
+          return undefined;
+        }
+      }
+      for (let promise = 0; promise < solution.promises.length; promise++) {
+        let member = 0;
+        while (member < size && !isFulfilled(component[member], promise)) member++;
+        if (member === size) return undefined;
+      }
+      const members = new Set(component.slice(0, size));
+      const membersByState = new Map<number, number[]>();
+      for (const member of members) {
+        const siblings = membersByState.get(behavior.nodeStates[member]);
+        if (siblings) siblings.push(member);
+        else membersByState.set(behavior.nodeStates[member], [member]);
+      }
       return getLasso(root, members, membersByState);
     };
 
@@ -1335,18 +1633,18 @@ export const createLiveGraph = <State>(
       while (remainingCount > 0) {
         const countAtStart = remainingCount;
         while (true) {
-          model.infinitelyOftenStates.forEach((position, slot) => {
+          for (const [slot, position] of model.infinitelyOftenStates.entries()) {
             if (!stateDone[slot] && getStateResult(behavior, currentNode, position)) {
               stateDone[slot] = true;
               remainingCount--;
             }
-          });
-          solution.promises.forEach((promise, position) => {
-            if (!promiseDone[position] && isFulfilled(currentNode, promise)) {
+          }
+          for (const [position, _promise] of solution.promises.entries()) {
+            if (!promiseDone[position] && isFulfilled(currentNode, position)) {
               promiseDone[position] = true;
               remainingCount--;
             }
-          });
+          }
           if (remainingCount <= 0) break;
           let lastNext = -1;
           let unvisitedNext = -1;
@@ -1355,12 +1653,12 @@ export const createLiveGraph = <State>(
             if (membersByState.has(behavior.nodeStates[next])) {
               if (!members.has(next) || !isAllowed(currentNode, edge)) return false;
               lastNext = next;
-              model.infinitelyOftenActions.forEach((position, slot) => {
+              for (const [slot, position] of model.infinitelyOftenActions.entries()) {
                 if (!actionDone[slot] && getAction(currentNode, edge, position)) {
                   actionDone[slot] = true;
                   remainingCount--;
                 }
-              });
+              }
             }
             if (remainingCount < countBeforeActions) {
               moveTo(next);
@@ -1412,7 +1710,7 @@ export const createLiveGraph = <State>(
       const start = behavior.nodeStates[end];
       const parents = new Map<number, number>();
       const seen = new Set<number>([start]);
-      const queue: [number, number][] = [];
+      const innerQueue: [number, number][] = [];
       for (let state = start, parent = -1, position = 0; ; position++) {
         for (const node of membersByState.get(state) ?? []) {
           for (const [edge, next] of getNodeSuccessors(behavior, node).entries()) {
@@ -1430,11 +1728,11 @@ export const createLiveGraph = <State>(
             const nextState = behavior.nodeStates[next];
             if (!membersByState.has(nextState) || seen.has(nextState)) continue;
             seen.add(nextState);
-            queue.push([nextState, state]);
+            innerQueue.push([nextState, state]);
           }
         }
         parents.set(state, parent);
-        const item = queue[position];
+        const item = innerQueue[position];
         if (item === undefined) {
           throw new TlaEvaluationError(
             "TLC failed to build the counterexample of a liveness property",
@@ -1445,39 +1743,55 @@ export const createLiveGraph = <State>(
       }
     };
 
-    for (let position = 0; position < queue.length; position++) {
-      const stack = [queue[position], UNVISITED, 0];
+    const edgeStarts = behavior.edgeStarts;
+    const edgeCounts = behavior.edgeCounts;
+    for (let position = 0; position < queueSize; position++) {
+      if (links[queue[position]] !== UNVISITED) continue;
+      top = 0;
+      push(queue[position]);
+      push(UNVISITED);
+      push(0);
       let nextLink = 0;
-      while (stack.length >= 3) {
-        const lowLink = stack.pop() ?? 0;
-        const location = stack.pop();
-        const node = stack.pop() ?? 0;
+      while (top >= 3) {
+        const lowLink = stack[--top];
+        const location = stack[--top];
+        const node = stack[--top];
         if (location === SCC_MARKER) {
           if (links[node] === lowLink) {
             const lasso = checkComponent(node);
             if (lasso) return lasso;
           }
-          stack.push(Math.min(stack.pop() ?? lowLink, lowLink));
+          if (top === 0) push(lowLink);
+          else stack[top - 1] = Math.min(stack[top - 1], lowLink);
           continue;
         }
         if (links[node] !== UNVISITED) {
-          stack.push(Math.min(lowLink, links[node]));
+          push(Math.min(lowLink, links[node]));
           continue;
         }
         links[node] = nextLink;
-        stack.push(lowLink, node, SCC_MARKER);
+        push(lowLink);
+        push(node);
+        push(SCC_MARKER);
         components.push(node);
         let nextLowLink = nextLink++;
-        getNodeSuccessors(behavior, node).forEach((next, edge) => {
-          if (!isWritten(behavior, next)) return;
-          if (!isAllowed(node, edge)) {
-            if (links[next] === UNVISITED) queue.push(next);
-            return;
+        const start = edgeStarts[node];
+        const end = start + edgeCounts[node];
+        for (let edge = start; edge < end; edge++) {
+          const next = targets[edge];
+          if (!isWritten(behavior, next)) continue;
+          if (!hasActions(edgeActions, edge * words, allowed)) {
+            if (links[next] === UNVISITED) enqueue(next);
+            continue;
           }
-          if (links[next] === UNVISITED) stack.push(next, UNVISITED);
-          else nextLowLink = Math.min(nextLowLink, links[next]);
-        });
-        stack.push(nextLowLink);
+          if (links[next] === UNVISITED) {
+            push(next);
+            push(UNVISITED);
+          } else {
+            nextLowLink = Math.min(nextLowLink, links[next]);
+          }
+        }
+        push(nextLowLink);
       }
     }
     return undefined;
@@ -1504,19 +1818,37 @@ export const createLiveGraph = <State>(
       }
     },
     addState: (index, state, successors, isRerun) => {
-      const set = getSuccessorSet(index, state, successors);
-      const rows = createRows(set.length);
-      // The set holds the state itself, as a successor of the same index.
-      const offset = set.findIndex((successor) => successor.index === index) * stateAtoms.size;
+      const source = { index, state, level: search.getLevel(index) };
+      setSource(source);
+      let set: LiveSuccessor<State>[];
+      try {
+        set = getSuccessorSet(index, state, successors);
+      } finally {
+        setSource(undefined);
+      }
+      let ownPosition = set.length;
+      // TLC's Worker keeps a step that Next takes back to the state at one level more than the state.
+      for (let position = 0; position < set.length; position++) {
+        const successor = set[position];
+        if (
+          successor.index === index &&
+          (successor.state === state || (!isLevelRead && evaluation.isSame(successor.state, state)))
+        ) {
+          ownPosition = position;
+          break;
+        }
+      }
+      const rows = createRows(ownPosition === set.length ? set.length + 1 : set.length);
+      const offset = ownPosition * stateAtoms.size;
       const edges = createEdgeRows(set.length);
       for (const behavior of behaviors) {
         const actionCount = behavior.checks.actions.length;
         const actionResults = new Uint8Array(set.length * actionCount);
-        set.forEach((successor, position) =>
+        for (let position = 0; position < set.length; position++) {
+          const successor = set[position];
           checkAction(
             behavior,
-            index,
-            state,
+            source,
             rows,
             offset,
             successor.state,
@@ -1524,9 +1856,9 @@ export const createLiveGraph = <State>(
             position * actionIds.size,
             actionResults,
             position * actionCount,
-          ),
-        );
-        const stateResults = checkState(behavior, index, state, rows, offset);
+          );
+        }
+        checkState(behavior, source, rows, offset, behavior.stateResults, 0);
         const tableau = behavior.solution.tableau;
         // TLC's rerun for a call stack fails an assertion, without a call stack, on a branch that has every edge of the state.
         if (
@@ -1555,21 +1887,14 @@ export const createLiveGraph = <State>(
               );
             }
           }
-          addPlainState(behavior, set, actionResults, stateResults, index);
+          addPlainState(behavior, set, actionResults, index);
           continue;
         }
-        const accepted = addTableauState(
-          behavior,
-          tableau,
-          set,
-          rows,
-          actionResults,
-          stateResults,
-          index,
-          state,
-        );
+        const accepted = addTableauState(behavior, tableau, set, rows, actionResults, source);
         if (accepted) return accepted;
       }
+      // TLC's Worker#doNextCheckLiveness grows the next SetOfStates only once LiveCheck#addNextState returns, so its rerun for a call stack sees the same order.
+      if (successorSlots.length > SUCCESSOR_CAPACITY * capacityMultiplier) capacityMultiplier++;
       return undefined;
     },
     storeState: (pending, index) => {

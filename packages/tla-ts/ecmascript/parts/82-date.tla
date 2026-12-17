@@ -352,7 +352,7 @@ DateBuiltin(s, f, m, this, args, nt) ==
     [] m = "UTC" ->
          LET v == DateToNumbers(s, DateArgs(args, 7), <<>>) IN
          IF IsAbrupt(v) THEN v ELSE Ok(v.s, Num(TimeClip(DateFromComponents(Val(v)))))
-    [] m \in DOMAIN DateGetters \cup DOMAIN DateUTCGetters ->
+    [] m \in DOMAIN DateGetters \/ m \in DOMAIN DateUTCGetters ->
          LET t == ThisTimeValue(s, this) IN
          IF IsAbrupt(t) \/ NumIsNaN(Val(t).value) THEN t
          ELSE Ok(t.s, IntV(IF m \in DOMAIN DateGetters THEN DateFields(LocalTime(Val(t).value))[DateGetters[m]]

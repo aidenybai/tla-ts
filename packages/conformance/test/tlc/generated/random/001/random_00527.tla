@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00527 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({(LET b889 == 2147483647 IN 1 \div (1 * b888)) : b888 \in (DOMAIN [x \in 1..2 |-> x] \cup UNION {(1 :> 2), 2..1})} \cup (({1, 7} \cup ({2, 1, 3} \cup SUBSET {1})) \ UNION {({1} \ {1, 2}), {b890 \in {1, 2} : FALSE}})))
+Test == PrintT(({(LET b889 == 2147483647 IN 1 \div (1 * b888)) : b888 \in ((DOMAIN [x \in 1..2 |-> x]) \cup (UNION {(1 :> 2), 2..1}))} \cup (({1, 7} \cup ({2, 1, 3} \cup (SUBSET {1}))) \ (UNION {({1} \ {1, 2}), {b890 \in {1, 2} : FALSE}}))))
 ====
 
 (*--- recorded

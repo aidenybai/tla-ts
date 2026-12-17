@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07505 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> CASE (3 \in [x \in Nat |-> x + 1]) -> ([a |-> 1]).a [] OTHER -> Cardinality(SUBSET {1}), b |-> ((-1 = 7) => (FALSE /\ TRUE))] \o Append(SortSeq(Tail(<<3, 1, 2>>), LAMBDA p, q : p < q), (([a |-> 1]).a - (1 + -1)))))
+Test == PrintT(([a |-> CASE (3 \in [x \in Nat |-> x + 1]) -> ([a |-> 1]).a [] OTHER -> Cardinality((SUBSET {1})), b |-> ((-1 = 7) => (FALSE /\ TRUE))] \o Append(SortSeq(Tail(<<3, 1, 2>>), LAMBDA p, q : p < q), (([a |-> 1]).a - (1 + -1)))))
 ====
 
 (*--- recorded

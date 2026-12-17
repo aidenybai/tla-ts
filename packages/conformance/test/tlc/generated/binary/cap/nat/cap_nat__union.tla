@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE cap_nat__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Nat) \cap (UNION {{1}, {2}}))
+Test == PrintT((Nat) \cap ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {1, 2}"
+  transcript: '| {1, 2}'
 ---*)

@@ -1,11 +1,6 @@
-import type { Bound, BoundPattern, Definition, ExceptPathStep, Expression, Module } from "./ast";
+import type { Bound, BoundPattern, Definition, ExceptPathStep, Expression } from "./ast";
 import { TlaUnsupportedError } from "./errors";
 import { INFIX_OPERATORS } from "./parser";
-
-interface Precedence {
-  low: number;
-  high: number;
-}
 
 const PREFIX_OPERATORS = new Map([
   ["~", { text: "~", precedence: 4 }],
@@ -15,9 +10,9 @@ const PREFIX_OPERATORS = new Map([
   ["UNION", { text: "UNION ", precedence: 8 }],
 ]);
 
-const JUNCTION: Precedence = { low: 3, high: 3 };
+const JUNCTION_PRECEDENCE = 3;
 
-const PRODUCT: Precedence = { low: 10, high: 13 };
+const PRODUCT = { low: 10, high: 13 };
 
 const ESCAPES = new Map([
   ["\\", "\\\\"],
@@ -31,31 +26,22 @@ const ESCAPES = new Map([
 export const formatString = (value: string) =>
   `"${value.replace(/[\\"\n\t\r\f]/g, (character) => ESCAPES.get(character) ?? character)}"`;
 
-// Appends to the lines in place, as copying them for each part takes time quadratic in a long
-// list's length.
-const concat = (...parts: (string | string[])[]) =>
-  parts.reduce<string[]>(
-    (lines, part) => {
-      const next = typeof part === "string" ? [part] : part;
-      const last = lines.pop() ?? "";
-      const padding = next.length > 1 ? " ".repeat(last.length) : "";
-      lines.push(last + next[0]);
-      next.slice(1).forEach((line) => lines.push(padding + line));
-      return lines;
-    },
-    [""],
-  );
-
-const join = (items: string[][], separator: string) =>
-  items.length === 0
-    ? [""]
-    : concat(...items.flatMap((item, index) => (index === 0 ? [item] : [separator, item])));
-
-const isBulletedJunction = (expression: Expression, operands: string[][]) =>
-  (expression.kind === "And" || expression.kind === "Or") &&
-  (operands.length === 1 ||
-    expression.isBulleted === true ||
-    operands.some((operand) => operand.length > 1));
+const join = (parts: (string | string[])[], separator = "") => {
+  const lines = [""];
+  for (let index = 0; index < parts.length; index++) {
+    const part = parts[index];
+    const last = lines.length - 1;
+    if (index > 0) lines[last] += separator;
+    if (typeof part === "string") {
+      lines[last] += part;
+      continue;
+    }
+    const padding = part.length > 1 ? " ".repeat(lines[last].length) : "";
+    lines[last] += part[0];
+    for (let line = 1; line < part.length; line++) lines.push(padding + part[line]);
+  }
+  return lines;
+};
 
 const getInfix = (expression: Expression) =>
   expression.kind === "Apply" && expression.args.length === 2
@@ -106,27 +92,26 @@ const printPattern = (pattern: BoundPattern) =>
 
 const printBounds = (bounds: Bound[]) =>
   join(
-    bounds.map((bound) => concat(`${printPattern(bound.pattern)} \\in `, print(bound.set))),
+    bounds.map((bound) => join([`${printPattern(bound.pattern)} \\in `, print(bound.set)])),
     ", ",
   );
 
 const printPath = (step: ExceptPathStep) =>
-  step.kind === "Field" ? [`.${step.name}`] : concat("[", join(step.args.map(print), ", "), "]");
+  step.kind === "Field" ? `.${step.name}` : join(["[", join(step.args.map(print), ", "), "]"]);
 
-const parenthesize = (lines: string[]) => concat("(", lines, ")");
+const parenthesize = (lines: string[]) => join(["(", lines, ")"]);
 
 const printOperand = (
   expression: Expression,
-  parent: Precedence,
-  isLeftOfSame = false,
+  parentPrecedence: number,
+  lines = print(expression),
 ): string[] => {
-  const lines = print(expression);
   if (isAtomic(expression)) return lines;
   const infix = getInfix(expression);
-  if (infix !== undefined && (infix.low > parent.high || isLeftOfSame)) return lines;
+  if (infix !== undefined && infix.low > parentPrecedence) return lines;
   const prefix = getPrefix(expression);
-  if (prefix !== undefined && prefix.precedence > parent.high) return lines;
-  if (expression.kind === "Product" && PRODUCT.low > parent.high) return lines;
+  if (prefix !== undefined && prefix.precedence > parentPrecedence) return lines;
+  if (expression.kind === "Product" && PRODUCT.low > parentPrecedence) return lines;
   return parenthesize(lines);
 };
 
@@ -135,14 +120,11 @@ const printAtom = (expression: Expression) =>
     ? print(expression)
     : parenthesize(print(expression));
 
-// A part that is itself a LET, an IF, or an existential quantifier starts a line after its keyword,
-// at its parent's column, or indented under a definition, so that a long chain of them, as a
-// compiled script's code is, doesn't indent once per link.
 const printPart = (prefix: string[], expression: Expression, lines: string[], indent = "") =>
   lines.length > 1 &&
   (expression.kind === "Let" || expression.kind === "If" || expression.kind === "Exists")
     ? [...prefix.map((line) => line.trimEnd()), ...lines.map((line) => indent + line)]
-    : concat(prefix, lines);
+    : join([prefix, lines]);
 
 const printIf = (condition: string[], consequent: Expression, alternative: Expression) => {
   const consequentLines = print(consequent);
@@ -152,7 +134,7 @@ const printIf = (condition: string[], consequent: Expression, alternative: Expre
     inline.length <= 80
     ? [inline]
     : [
-        ...concat("IF ", condition),
+        ...join(["IF ", condition]),
         ...printPart(["THEN "], consequent, consequentLines),
         ...printPart(["ELSE "], alternative, alternativeLines),
       ];
@@ -175,57 +157,58 @@ const print = (expression: Expression): string[] => {
     case "Apply": {
       const infix = getInfix(expression);
       if (infix !== undefined) {
-        return concat(
-          printOperand(
-            expression.args[0],
-            infix,
-            infix.isAssociative && getInfix(expression.args[0]) === infix,
-          ),
+        return join([
+          infix.isAssociative && getInfix(expression.args[0]) === infix
+            ? print(expression.args[0])
+            : printOperand(expression.args[0], infix.high),
           ` ${expression.operator} `,
-          printOperand(expression.args[1], infix),
-        );
+          printOperand(expression.args[1], infix.high),
+        ]);
       }
       const prefix = getPrefix(expression);
       if (prefix !== undefined) {
-        return concat(
-          prefix.text,
-          printOperand(expression.args[0], { low: prefix.precedence, high: prefix.precedence }),
-        );
+        return join([prefix.text, printOperand(expression.args[0], prefix.precedence)]);
       }
-      return concat(`${expression.operator}(`, join(expression.args.map(print), ", "), ")");
+      return join([`${expression.operator}(`, join(expression.args.map(print), ", "), ")"]);
     }
     case "Lambda":
-      return concat(`LAMBDA ${expression.params.join(", ")} : `, print(expression.body));
+      return join([`LAMBDA ${expression.params.join(", ")} : `, print(expression.body)]);
     case "And":
     case "Or": {
       const operands = expression.operands.map(print);
       const symbol = expression.kind === "And" ? "/\\" : "\\/";
-      if (isBulletedJunction(expression, operands)) {
-        return operands.flatMap((operand) => concat(`${symbol} `, operand));
+      if (
+        operands.length === 1 ||
+        expression.isBulleted === true ||
+        operands.some((operand) => operand.length > 1)
+      ) {
+        return operands.flatMap((operand) => join([`${symbol} `, operand]));
       }
       return join(
-        expression.operands.map((operand) => printOperand(operand, JUNCTION)),
+        operands.map((lines, index) =>
+          printOperand(expression.operands[index], JUNCTION_PRECEDENCE, lines),
+        ),
         ` ${symbol} `,
       );
     }
     case "Prime":
-      return concat(printAtom(expression.expression), "'");
+      return join([printAtom(expression.expression), "'"]);
     case "Unchanged":
-      return concat("UNCHANGED ", printAtom(expression.expression));
+      return join(["UNCHANGED ", printAtom(expression.expression)]);
     case "Enabled":
-      return concat("ENABLED ", printAtom(expression.expression));
+      return join(["ENABLED ", printAtom(expression.expression)]);
     case "Always":
-      return concat("[]", printAtom(expression.expression));
+      return join(["[]", printAtom(expression.expression)]);
     case "Eventually":
-      return concat("<>", printAtom(expression.expression));
+      return join(["<>", printAtom(expression.expression)]);
     case "If":
       return printIf(print(expression.condition), expression.consequent, expression.alternative);
     case "Case": {
       const arms = [
-        ...expression.arms.map((arm) => concat(print(arm.condition), " -> ", print(arm.body))),
-        ...(expression.other === undefined ? [] : [concat("OTHER -> ", print(expression.other))]),
+        ...expression.arms.map((arm) => join([print(arm.condition), " -> ", print(arm.body)])),
+        ...(expression.other === undefined ? [] : [join(["OTHER -> ", print(expression.other)])]),
       ];
-      return arms.flatMap((arm, index) => concat(index === 0 ? "CASE " : "  [] ", arm));
+      return arms.flatMap((arm, index) => join([index === 0 ? "CASE " : "  [] ", arm]));
     }
     case "Let":
       if (expression.instances !== undefined && expression.instances.length > 0) {
@@ -239,151 +222,126 @@ const print = (expression: Expression): string[] => {
                   [
                     `RECURSIVE ${formatParameter({ name: definition.name, arity: definition.params.length })}`,
                   ],
-                  printDefinition(definition),
+                  getDefinitionLines(definition),
                 ]
-              : [printDefinition(definition)],
+              : [getDefinitionLines(definition)],
           )
-          .flatMap((lines, index) => concat(index === 0 ? "LET " : "    ", lines)),
+          .flatMap((lines, index) => join([index === 0 ? "LET " : "    ", lines])),
         ...printPart(["IN  "], expression.body, print(expression.body)),
       ];
     case "Forall":
     case "Exists":
       return printPart(
-        concat(
+        join([
           expression.kind === "Forall" ? "\\A " : "\\E ",
           printBounds(expression.bounds),
           " : ",
-        ),
+        ]),
         expression.body,
         print(expression.body),
       );
     case "UnboundedQuantifier":
-      return concat(
+      return join([
         `${expression.quantifier === "Forall" ? "\\A" : "\\E"}${expression.isTemporal ? "\\E" : ""} `,
         expression.names.join(", "),
         " : ",
         print(expression.body),
-      );
+      ]);
     case "Choose":
-      return concat(
+      return join([
         `CHOOSE ${printPattern(expression.pattern)}`,
-        expression.set === undefined ? "" : concat(" \\in ", print(expression.set)),
+        expression.set === undefined ? "" : join([" \\in ", print(expression.set)]),
         " : ",
         print(expression.body),
-      );
+      ]);
     case "SetEnumeration":
-      return concat("{", join(expression.elements.map(print), ", "), "}");
+      return join(["{", join(expression.elements.map(print), ", "), "}"]);
     case "Tuple":
-      return concat("<<", join(expression.elements.map(print), ", "), ">>");
+      return join(["<<", join(expression.elements.map(print), ", "), ">>"]);
     case "SetFilter":
-      return concat("{", printBounds([expression.bound]), " : ", print(expression.predicate), "}");
+      return join(["{", printBounds([expression.bound]), " : ", print(expression.predicate), "}"]);
     case "SetMap":
-      return concat("{", print(expression.expression), " : ", printBounds(expression.bounds), "}");
+      return join(["{", print(expression.expression), " : ", printBounds(expression.bounds), "}"]);
     case "FunctionConstruction":
-      return concat("[", printBounds(expression.bounds), " |-> ", print(expression.body), "]");
+      return join(["[", printBounds(expression.bounds), " |-> ", print(expression.body), "]"]);
     case "FunctionSet":
-      return concat("[", print(expression.domain), " -> ", print(expression.range), "]");
+      return join(["[", print(expression.domain), " -> ", print(expression.range), "]"]);
     case "Record":
     case "RecordSet":
-      return concat(
+      return join([
         "[",
         join(
           expression.fields.map((field) =>
-            concat(
+            join([
               `${field.name} ${expression.kind === "Record" ? "|->" : ":"} `,
               print(field.value),
-            ),
+            ]),
           ),
           ", ",
         ),
         "]",
-      );
+      ]);
     case "Except":
-      return concat(
+      return join([
         "[",
         print(expression.function),
         " EXCEPT ",
         join(
           expression.updates.map((update) =>
-            concat("!", ...update.path.map(printPath), " = ", print(update.value)),
+            join(["!", join(update.path.map(printPath)), " = ", print(update.value)]),
           ),
           ", ",
         ),
         "]",
-      );
+      ]);
     case "FunctionApplication":
-      return concat(
+      return join([
         printAtom(expression.function),
         "[",
         join(expression.args.map(print), ", "),
         "]",
-      );
+      ]);
     case "FieldAccess":
-      return concat(printAtom(expression.record), `.${expression.field}`);
+      return join([printAtom(expression.record), `.${expression.field}`]);
     case "Product":
       return join(
-        expression.factors.map((factor) => printOperand(factor, PRODUCT)),
+        expression.factors.map((factor) => printOperand(factor, PRODUCT.high)),
         " \\X ",
       );
     case "BoxAction":
-      return concat("[", print(expression.action), "]_", printAtom(expression.subscript));
+      return join(["[", print(expression.action), "]_", printAtom(expression.subscript)]);
     case "AngleAction":
-      return concat("<<", print(expression.action), ">>_", printAtom(expression.subscript));
+      return join(["<<", print(expression.action), ">>_", printAtom(expression.subscript)]);
     case "WeakFairness":
     case "StrongFairness":
-      return concat(
+      return join([
         expression.kind === "WeakFairness" ? "WF_" : "SF_",
         printAtom(expression.subscript),
         "(",
         print(expression.action),
         ")",
-      );
+      ]);
     default:
       throw new TlaUnsupportedError(`tla-ts can't print a ${expression.kind} expression`);
   }
 };
 
-export const printDefinition = (definition: Definition) => {
+const getDefinitionLines = (definition: Definition) => {
   const head =
     definition.kind === "Function"
-      ? concat(definition.name, "[", printBounds(definition.bounds), "]")
+      ? join([definition.name, "[", printBounds(definition.bounds), "]"])
       : [
           definition.params.length === 0
             ? definition.name
             : `${definition.name}(${definition.params.map(formatParameter).join(", ")})`,
         ];
-  return printPart(concat(head, " == "), definition.body, print(definition.body), "  ");
+  return printPart(join([head, " == "]), definition.body, print(definition.body), "  ");
 };
+
+export const printDefinition = (definition: Definition) =>
+  getDefinitionLines(definition).join("\n");
 
 const formatParameter = (parameter: { name: string; arity: number }) =>
   parameter.arity === 0
     ? parameter.name
     : `${parameter.name}(${Array.from({ length: parameter.arity }, () => "_").join(", ")})`;
-
-export const printModule = (module: Module) =>
-  [
-    `---- MODULE ${module.name} ----`,
-    ...(module.extends.length > 0 ? [`EXTENDS ${module.extends.join(", ")}`] : []),
-    ...module.units.flatMap((unit) => {
-      switch (unit.kind) {
-        case "Constants":
-          return [`CONSTANTS ${unit.declarations.map(formatParameter).join(", ")}`];
-        case "Variables":
-          return [`VARIABLES ${unit.declarations.map(formatParameter).join(", ")}`];
-        case "Recursive":
-          return [`RECURSIVE ${unit.declarations.map(formatParameter).join(", ")}`];
-        case "Definition":
-          return printDefinition(unit.definition);
-        case "Assumption": {
-          const name = unit.assumption.name;
-          return concat(
-            name === undefined ? "ASSUME " : `ASSUME ${name} == `,
-            print(unit.assumption.expression),
-          );
-        }
-        default:
-          throw new TlaUnsupportedError(`tla-ts can't print a module's ${unit.kind}`);
-      }
-    }),
-    "====",
-  ].join("\n");

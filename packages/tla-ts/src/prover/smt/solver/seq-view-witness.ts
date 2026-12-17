@@ -6,6 +6,7 @@ import { mkConcatOf, mkEmptySeq, mkSeqApp } from "./seq-decl-plugin";
 import { guardToRangePredicate } from "./seq-range-predicate";
 import type { ReRewriter } from "./seq-re-rewriter";
 import { isReEmpty } from "./seq-re-util";
+import { getPresent } from "../../../get-present";
 
 export const VIEW_FAILURE_NONE = 0;
 const VIEW_FAILURE_UNSUPPORTED = 1;
@@ -321,7 +322,7 @@ export class ViewWitness {
       this.failure = this.checkpoint();
       if (this.failure !== VIEW_FAILURE_NONE) return undecided;
       innerSteps = 0;
-      for (let index = size; index-- > 0;) state[index] = work.pop()!;
+      for (let index = size; index-- > 0;) state[index] = getPresent(work.pop());
       if (isAccept())
         return { status: L_TRUE, word: isWitnessWanted ? reconstruct(state.join(",")) : -1 };
       if (isUndecided) {

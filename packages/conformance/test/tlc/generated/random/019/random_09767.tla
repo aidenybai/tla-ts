@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09767 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((({b15163 : b15163 \in {x \in 1..3 : x > 1}} \ (1..3 \cap Nat)) = [(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) EXCEPT !.a = @ + CASE FALSE -> -1 [] OTHER -> 1]) \/ (DOMAIN [[a |-> 1] EXCEPT ![7] = 2] \subseteq {(<<5, 6>>)[{1, 2}], ([a |-> 1, b |-> TRUE]).a})))
+Test == PrintT(((({b15163 : b15163 \in {x \in 1..3 : x > 1}} \ (1..3 \cap Nat)) = [(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) EXCEPT !.a = @ + CASE FALSE -> -1 [] OTHER -> 1]) \/ ((DOMAIN [[a |-> 1] EXCEPT ![7] = 2]) \subseteq {(<<5, 6>>)[{1, 2}], ([a |-> 1, b |-> TRUE]).a})))
 ====
 
 (*--- recorded

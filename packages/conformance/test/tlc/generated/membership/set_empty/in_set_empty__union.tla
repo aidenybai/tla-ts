@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE in_set_empty__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \in ({}))
+Test == PrintT(((UNION {{1}, {2}})) \in ({}))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| FALSE"
+  transcript: '| FALSE'
 ---*)

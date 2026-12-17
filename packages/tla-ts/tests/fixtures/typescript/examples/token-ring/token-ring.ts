@@ -5,7 +5,6 @@ type Node = 0 | 1 | 2 | 3 | 4;
 const N = 5;
 const M = 5;
 
-/** @noDeadlock */
 let c!: [Value, Value, Value, Value, Value];
 
 /** @fair */
@@ -29,3 +28,5 @@ export const stab = () =>
       c.slice(0, node).every((value) => value === c[0]) &&
       c.slice(node).every((value) => value === (c[0] + M - 1) % M),
   );
+
+export const stop = () => process.exit();

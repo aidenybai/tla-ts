@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02050 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CASE ((-0) \in {b3258 : b3258 \in SUBSET {1}}) -> ([[a |-> 1] EXCEPT !.a = 0]).a [] OTHER -> (\A b3259 \in {b3260 : b3260 \in [a |-> 1, b |-> TRUE]} : ({} = {2, 1, 3})) = (((2147483647 % 1) \div ([a |-> 1]).a) \div Cardinality((FALSE \/ TRUE)))))
+Test == PrintT((CASE ((-0) \in {b3258 : b3258 \in (SUBSET {1})}) -> ([[a |-> 1] EXCEPT !.a = 0]).a [] OTHER -> (\A b3259 \in {b3260 : b3260 \in [a |-> 1, b |-> TRUE]} : ({} = {2, 1, 3})) = (((2147483647 % 1) \div ([a |-> 1]).a) \div Cardinality((FALSE \/ TRUE)))))
 ====
 
 (*--- recorded

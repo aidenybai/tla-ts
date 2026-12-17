@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04261 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE r \in [a : {0} \cup {1}] : TRUE) EXCEPT !.a = @ + (([(1 :> 2) EXCEPT ![1] = 3] @@ [b6705 \in SUBSET {1} |-> b6705]))[(-([a |-> 1]).a)]])
+Test == PrintT([(CHOOSE r \in [a : {0} \cup {1}] : TRUE) EXCEPT !.a = @ + (([(1 :> 2) EXCEPT ![1] = 3] @@ [b6705 \in (SUBSET {1}) |-> b6705]))[(-([a |-> 1]).a)]])
 ====
 
 (*--- recorded

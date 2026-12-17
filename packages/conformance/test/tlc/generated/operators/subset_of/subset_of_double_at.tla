@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subset_of_double_at ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SUBSET (1 :> 2) @@ (2 :> 3))
+Test == PrintT(SUBSET ((1 :> 2) @@ (2 :> 3)))
 ====
 
 (*--- recorded
@@ -20,9 +20,9 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module subset_of_double_at failed.
     2154:0 Attempted to apply the operator overridden by the Java method
-    public static tlc2.value.impl.Value tlc2.module.TLC.CombineFcn(tlc2.value.impl.Value,tlc2.value.impl.Value),
+    public static tlc2.value.impl.Value tlc2.module.TLC.PrintT(tlc2.value.impl.Value),
     but it produced the following error:
     Attempted to compute the value of an expression of form
     SUBSET S, but S is a non-enumerable value:
-    <<2>>
+    <<2, 3>>
 ---*)

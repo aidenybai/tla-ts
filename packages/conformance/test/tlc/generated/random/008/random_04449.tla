@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04449 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b7000 \in DOMAIN (Cardinality({}) @@ (<<5, 6>> @@ (1 :> 2))) |-> (CHOOSE b7001 \in DOMAIN [(1 :> 2) EXCEPT ![7] = -1] : ((1 * 1) = Head(<<3, 1, 2>>)))])
+Test == PrintT([b7000 \in (DOMAIN (Cardinality({}) @@ (<<5, 6>> @@ (1 :> 2)))) |-> (CHOOSE b7001 \in (DOMAIN [(1 :> 2) EXCEPT ![7] = -1]) : ((1 * 1) = Head(<<3, 1, 2>>)))])
 ====
 
 (*--- recorded

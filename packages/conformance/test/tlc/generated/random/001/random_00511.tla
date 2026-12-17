@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00511 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[b851 \in ({b852 : b852 \in {1}} \cup (3 .. 0)) |-> Head(<<1, 2>>)] EXCEPT ![((-LET b853 == 1 IN b853) + IF (0 /\ TRUE) THEN (1 + 3) ELSE IF TRUE THEN 0 ELSE 2147483647)] = (CHOOSE b854 \in ({[a |-> 1, b |-> TRUE] : b855 \in {}} \cap UNION {2..1, {1}}) : (Cardinality({1, 2}) < (b854 + b854)))])
+Test == PrintT([[b851 \in ({b852 : b852 \in {1}} \cup (3 .. 0)) |-> Head(<<1, 2>>)] EXCEPT ![((-LET b853 == 1 IN b853) + IF (0 /\ TRUE) THEN (1 + 3) ELSE IF TRUE THEN 0 ELSE 2147483647)] = (CHOOSE b854 \in ({[a |-> 1, b |-> TRUE] : b855 \in {}} \cap (UNION {2..1, {1}})) : (Cardinality({1, 2}) < (b854 + b854)))])
 ====
 
 (*--- recorded

@@ -19,7 +19,7 @@ import {
   mkTopRange,
 } from "./seq-range-predicate";
 
-export interface GuardSetEval {
+interface GuardSetEval {
   status: number;
   witness: number;
 }

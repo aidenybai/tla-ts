@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04907 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(UNION {{2, {}}, (2 .. 0)} \cup Len(SubSeq(<<1>>, 1, SUBSET {1}))), UNION {UNION {(SUBSET {1} \cap {1, 2}), UNION {{x \in 1..3 : x > 1}, Nat}}, {b7637 \in {b7638 : b7638 \in SUBSET {1}} : (Nat = Nat)}}})
+Test == PrintT((UNION {((UNION {{2, {}}, (2 .. 0)}) \cup Len(SubSeq(<<1>>, 1, (SUBSET {1})))), (UNION {(UNION {((SUBSET {1}) \cap {1, 2}), (UNION {{x \in 1..3 : x > 1}, Nat})}), {b7637 \in {b7638 : b7638 \in (SUBSET {1})} : (Nat = Nat)}})}))
 ====
 
 (*--- recorded

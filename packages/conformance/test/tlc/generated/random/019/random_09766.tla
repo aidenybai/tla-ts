@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09766 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN (CHOOSE r \in [a : {1, 2} \ {1}] : TRUE))
+Test == PrintT((DOMAIN (CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)))
 ====
 
 (*--- recorded

@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE forall_over_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(\A e \in UNION {{1}, {2}} : TRUE)
+Test == PrintT(\A e \in (UNION {{1}, {2}}) : TRUE)
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| TRUE"
+  transcript: '| TRUE'
 ---*)

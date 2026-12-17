@@ -8,12 +8,11 @@ interface Channel {
   ack: 0 | 1;
 }
 
-let input: Channel;
-let output: Channel;
+let input!: Channel;
+let output!: Channel;
 let q: Message[] = [];
 
-/** @initially */
-export const isIdle = () => input.ack === input.rdy && output.ack === output.rdy;
+if (input.ack !== input.rdy || output.ack !== output.rdy) process.exit();
 
 const flip = (bit: 0 | 1) => (bit === 0 ? 1 : 0);
 

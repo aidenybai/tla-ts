@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09700 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b15048 \in {((3 \div 1) \div Len(<<1, 2>>)), Cardinality((7 < 3))} : ((\E b15049 \in (b15048 .. b15048) : (\A b15050 \in SUBSET {1} : TRUE)) /\ ([[a |-> 1, b |-> TRUE] EXCEPT !.a = b15048] = [a |-> 2147483647, b |-> FALSE]))))
+Test == PrintT((\A b15048 \in {((3 \div 1) \div Len(<<1, 2>>)), Cardinality((7 < 3))} : ((\E b15049 \in (b15048 .. b15048) : (\A b15050 \in (SUBSET {1}) : TRUE)) /\ ([[a |-> 1, b |-> TRUE] EXCEPT !.a = b15048] = [a |-> 2147483647, b |-> FALSE]))))
 ====
 
 (*--- recorded

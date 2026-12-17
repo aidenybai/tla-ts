@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01604 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b2561 \in (UNION {(FALSE <=> TRUE), {2, 3}} \cup DOMAIN (CHOOSE f \in [2..1 -> {1, 2}] : TRUE)) |-> Head((SubSeq(<<3, 1, 2>>, b2561, 2) \o <<b2561, -1>>))])
+Test == PrintT([b2561 \in ((UNION {(FALSE <=> TRUE), {2, 3}}) \cup (DOMAIN (CHOOSE f \in [2..1 -> {1, 2}] : TRUE))) |-> Head((SubSeq(<<3, 1, 2>>, b2561, 2) \o <<b2561, -1>>))])
 ====
 
 (*--- recorded

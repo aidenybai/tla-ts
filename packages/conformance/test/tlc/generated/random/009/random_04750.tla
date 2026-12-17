@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04750 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> Cardinality(DOMAIN <<5, 6>>), b |-> ({2147483647, -1} = UNION {Nat, Nat})] EXCEPT !.a = LET b7413 == IF (SUBSET {1} \subseteq {1, 2}) THEN ((1 :> 2))[3] ELSE (<<5, 6>>)[-1] IN [b7414 \in (b7413 .. 1) |-> ([a |-> 1]).a]])
+Test == PrintT([[a |-> Cardinality((DOMAIN <<5, 6>>)), b |-> ({2147483647, -1} = (UNION {Nat, Nat}))] EXCEPT !.a = LET b7413 == IF ((SUBSET {1}) \subseteq {1, 2}) THEN ((1 :> 2))[3] ELSE (<<5, 6>>)[-1] IN [b7414 \in (b7413 .. 1) |-> ([a |-> 1]).a]])
 ====
 
 (*--- recorded

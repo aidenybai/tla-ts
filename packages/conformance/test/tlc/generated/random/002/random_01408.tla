@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01408 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[b2239 \in (({} \cup {1}) \cup DOMAIN <<5, 6>>) |-> (-(0 * 7))] EXCEPT ![((-(Nat \cap 1..3)) - (CHOOSE b2240 \in (2 .. 7) : (<<>> = <<5, 6>>)))] = (((3 :> 7) @@ (CHOOSE f \in [{1, 2} \ {1} -> {1, 2}] : TRUE)))[((CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)).a]])
+Test == PrintT([[b2239 \in (({} \cup {1}) \cup (DOMAIN <<5, 6>>)) |-> (-(0 * 7))] EXCEPT ![((-(Nat \cap 1..3)) - (CHOOSE b2240 \in (2 .. 7) : (<<>> = <<5, 6>>)))] = (((3 :> 7) @@ (CHOOSE f \in [{1, 2} \ {1} -> {1, 2}] : TRUE)))[((CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)).a]])
 ====
 
 (*--- recorded

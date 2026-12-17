@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05347 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({Len(SubSeq(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q), LET b8263 == -1 IN b8263, (2147483647 - 7))) : b8262 \in (({b8264 \in SUBSET {1} : FALSE} \cap ({1, 2} \ {})) \cap UNION {(-1 .. 3), (-1 .. 3)})})
+Test == PrintT({Len(SubSeq(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q), LET b8263 == -1 IN b8263, (2147483647 - 7))) : b8262 \in (({b8264 \in (SUBSET {1}) : FALSE} \cap ({1, 2} \ {})) \cap (UNION {(-1 .. 3), (-1 .. 3)}))})
 ====
 
 (*--- recorded

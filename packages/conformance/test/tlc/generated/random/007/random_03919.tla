@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03919 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CASE ((1 :> 2) <=> FALSE) -> (2147483647 \div 0) [] OTHER -> CASE TRUE -> -1 [] OTHER -> 1 % CASE (1 \in {1}) -> ([a |-> 1]).a [] OTHER -> IF FALSE THEN -1 ELSE <<3, 1, 2>>) \in {([[x \in 1..2 |-> x] EXCEPT ![7] = b6184])[IF TRUE THEN -1 ELSE b6184] : b6184 \in UNION {(0 .. 2), (7 .. 7)}}))
+Test == PrintT(((CASE ((1 :> 2) <=> FALSE) -> (2147483647 \div 0) [] OTHER -> CASE TRUE -> -1 [] OTHER -> 1 % CASE (1 \in {1}) -> ([a |-> 1]).a [] OTHER -> IF FALSE THEN -1 ELSE <<3, 1, 2>>) \in {([[x \in 1..2 |-> x] EXCEPT ![7] = b6184])[IF TRUE THEN -1 ELSE b6184] : b6184 \in (UNION {(0 .. 2), (7 .. 7)})}))
 ====
 
 (*--- recorded

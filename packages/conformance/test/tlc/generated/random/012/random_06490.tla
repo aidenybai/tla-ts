@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06490 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((([a |-> 1] = [a |-> 1]) => (FALSE => TRUE)) => ((Nat \ 1..3) = {0 : b9977 \in Nat})) /\ [b9978 \in {((1 :> 2))[1] : b9979 \in (SUBSET {1} \cup {})} |-> ((b9978 - 3) * (b9978 % b9978))]))
+Test == PrintT((((([a |-> 1] = [a |-> 1]) => (FALSE => TRUE)) => ((Nat \ 1..3) = {0 : b9977 \in Nat})) /\ [b9978 \in {((1 :> 2))[1] : b9979 \in ((SUBSET {1}) \cup {})} |-> ((b9978 - 3) * (b9978 % b9978))]))
 ====
 
 (*--- recorded

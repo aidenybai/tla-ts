@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01164 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE r \in [a : {1}] : TRUE) = (CHOOSE r \in [a : 2..1] : TRUE)) /\ ((-[a |-> 7, b |-> FALSE]) \in ((SUBSET {1} .. 2) \ ({x \in 1..3 : x > 1} \cup {1})))))
+Test == PrintT((((CHOOSE r \in [a : {1}] : TRUE) = (CHOOSE r \in [a : 2..1] : TRUE)) /\ ((-[a |-> 7, b |-> FALSE]) \in (((SUBSET {1}) .. 2) \ ({x \in 1..3 : x > 1} \cup {1})))))
 ====
 
 (*--- recorded

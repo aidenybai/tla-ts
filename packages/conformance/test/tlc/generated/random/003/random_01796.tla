@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01796 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((Len(<<1, 2>>) % <<7, -1>>) - (IF [a |-> 1] THEN 0 ELSE 2147483647 - Cardinality({}))) < Cardinality((DOMAIN <<1, 2>> \cap (FALSE \cap SUBSET {1})))))
+Test == PrintT((((Len(<<1, 2>>) % <<7, -1>>) - (IF [a |-> 1] THEN 0 ELSE 2147483647 - Cardinality({}))) < Cardinality(((DOMAIN <<1, 2>>) \cap (FALSE \cap (SUBSET {1}))))))
 ====
 
 (*--- recorded

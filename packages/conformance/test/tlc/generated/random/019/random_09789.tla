@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09789 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([DOMAIN [b15194 \in [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2147483647] |-> (b15194 % 0)] EXCEPT !.a = Len(Append(([a |-> 1, b |-> TRUE] \o <<>>), (-3)))])
+Test == PrintT([(DOMAIN [b15194 \in [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2147483647] |-> (b15194 % 0)]) EXCEPT !.a = Len(Append(([a |-> 1, b |-> TRUE] \o <<>>), (-3)))])
 ====
 
 (*--- recorded

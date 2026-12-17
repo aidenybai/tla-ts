@@ -309,8 +309,7 @@ export class PddManager {
         if (this.level(this.firstLeading(q)) > this.level(p)) return p;
         break;
     }
-    // Z3's op_entry equality compares the cached first operand with the new second one, so only equal operands hit.
-    // Deviation from Z3: on a hash collision Z3 returns that result for unequal operands too.
+    // Deviation from Z3: on a hash collision it returns the cached result for unequal operands too.
     const isCached = p === q;
     if (isCached) {
       const cached = this.opCache.get(q * NO_OP + op);
@@ -806,7 +805,7 @@ export class PddManager {
   private imkVal(value: Rational) {
     if (value.isZero()) return ZERO_PDD;
     if (value.equals(Rational.one)) return ONE_PDD;
-    const key = value.toString();
+    const key = value.getKey();
     return this.valueTable.get(key) ?? this.initValue(value, key);
   }
 
@@ -907,7 +906,7 @@ export class PddManager {
         const value = this.values[this.los[node]];
         if (this.freezeValue.equals(value)) continue;
         this.freeValues.push(this.los[node]);
-        this.valueTable.delete(value.toString());
+        this.valueTable.delete(value.getKey());
       }
       this.los[node] = 0;
       this.his[node] = 0;

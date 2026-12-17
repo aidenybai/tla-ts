@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07697 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE f \in [{1, 2} \cap {2} -> 2..1] : TRUE) \cup ({(-1 + 2147483647) : b11858 \in {b11859 \in {1, 2} : TRUE}} \cup DOMAIN ({1} \cap 2..1))))
+Test == PrintT(((CHOOSE f \in [{1, 2} \cap {2} -> 2..1] : TRUE) \cup ({(-1 + 2147483647) : b11858 \in {b11859 \in {1, 2} : TRUE}} \cup (DOMAIN ({1} \cap 2..1)))))
 ====
 
 (*--- recorded

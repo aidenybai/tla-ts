@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00951 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF ((Tail(<<1>>) \o SubSeq(<<1, 2>>, 2147483647, 7)) = ([<<1>> EXCEPT ![1] = -1] @@ ([x \in Nat |-> x + 1] @@ [x \in 1..2 |-> x]))) THEN LET b1529 == ([b1530 \in SUBSET {1} |-> b1530])[((1 :> 2))[2]] IN Cardinality(DOMAIN (1 :> 2)) ELSE SelectSeq(Tail((CHOOSE r \in [a : 1..2] : TRUE)), LAMBDA e : e > 0))
+Test == PrintT(IF ((Tail(<<1>>) \o SubSeq(<<1, 2>>, 2147483647, 7)) = ([<<1>> EXCEPT ![1] = -1] @@ ([x \in Nat |-> x + 1] @@ [x \in 1..2 |-> x]))) THEN LET b1529 == ([b1530 \in (SUBSET {1}) |-> b1530])[((1 :> 2))[2]] IN Cardinality((DOMAIN (1 :> 2))) ELSE SelectSeq(Tail((CHOOSE r \in [a : 1..2] : TRUE)), LAMBDA e : e > 0))
 ====
 
 (*--- recorded

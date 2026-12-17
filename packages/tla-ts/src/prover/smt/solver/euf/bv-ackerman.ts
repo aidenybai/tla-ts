@@ -1,28 +1,24 @@
 import type { BvInternalize } from "./bv-internalize";
+import { getPresent } from "../../../../get-present";
 
 const UINT_MAX = 0xffffffff;
 
-// dyn_ack_params: dack.factor, dack.threshold and dack.gc.
 const DACK_FACTOR = 0.1;
 const DACK_THRESHOLD = 10;
 const DACK_GC = 2000;
 const PROPAGATE_HIGH_WATERMARK = 10000;
 
-interface Vv {
-  v1: number;
-  v2: number;
-  count: number;
-  glue: number;
-  next: Vv;
-  prev: Vv;
-}
+class Vv {
+  count = 0;
+  glue = UINT_MAX;
+  next: Vv = this;
+  prev: Vv = this;
 
-const mkVv = (v1: number, v2: number) => {
-  const vv = { v1, v2, count: 0, glue: UINT_MAX } as Vv;
-  vv.next = vv;
-  vv.prev = vv;
-  return vv;
-};
+  constructor(
+    readonly v1: number,
+    readonly v2: number,
+  ) {}
+}
 
 export class BvAckerman {
   private table = new Map<string, Vv>();
@@ -53,7 +49,7 @@ export class BvAckerman {
   }
 
   private removeFromQueue(elem: Vv) {
-    const queue = this.queue as Vv;
+    const queue = getPresent(this.queue);
     if (queue.next === queue) {
       this.queue = null;
       return;
@@ -72,7 +68,7 @@ export class BvAckerman {
     const key = `${v1},${v2}`;
     const existing = this.table.get(key);
     if (existing !== undefined) return { vv: existing, isNew: false };
-    const vv = mkVv(v1, v2);
+    const vv = new Vv(v1, v2);
     this.table.set(key, vv);
     return { vv, isNew: true };
   }
@@ -135,7 +131,7 @@ export class BvAckerman {
     if (this.numPropagationsSinceLastGc <= DACK_GC) return;
     this.numPropagationsSinceLastGc = 0;
     if (this.table.size > this.gcThreshold) this.propagate();
-    while (this.table.size > this.gcThreshold) this.remove((this.queue as Vv).prev);
+    while (this.table.size > this.gcThreshold) this.remove(getPresent(this.queue).prev);
     this.gcThreshold = Math.trunc((this.gcThreshold * 110) / 100) + 1;
   }
 
@@ -143,7 +139,7 @@ export class BvAckerman {
     let current = this.queue;
     const numProp = Math.min(Math.trunc(this.solver.s.conflicts * DACK_FACTOR), this.table.size);
     for (let index = 0; index < numProp; index++) {
-      const vv = current as Vv;
+      const vv = getPresent(current);
       current = vv.next;
       if (vv.count < this.propagateLowWatermark && vv.glue !== 0) continue;
       this.addCc(vv.v1, vv.v2);

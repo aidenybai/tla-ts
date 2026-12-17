@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08924 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(((CHOOSE b13838 \in {2, 1, 3} : FALSE) :> ([a |-> 1, b |-> TRUE] * 2147483647)) @@ ([b13839 \in 1..3 |-> b13839] @@ (-1 :> 3))) EXCEPT ![(-Len(Tail(<<3, 1, 2>>)))] = ([a |-> Len(<<3, 1, 2>>), b |-> ({1, 2} \subseteq SUBSET {1})] - ((2 % 3) - ([a |-> 1]).a))])
+Test == PrintT([(((CHOOSE b13838 \in {2, 1, 3} : FALSE) :> ([a |-> 1, b |-> TRUE] * 2147483647)) @@ ([b13839 \in 1..3 |-> b13839] @@ (-1 :> 3))) EXCEPT ![(-Len(Tail(<<3, 1, 2>>)))] = ([a |-> Len(<<3, 1, 2>>), b |-> ({1, 2} \subseteq (SUBSET {1}))] - ((2 % 3) - ([a |-> 1]).a))])
 ====
 
 (*--- recorded

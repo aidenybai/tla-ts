@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04325 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE f \in [{1, 2} \ {1} -> 1..2] : TRUE) EXCEPT ![(Cardinality(DOMAIN (1 :> 2)) * LET b6817 == (-1 + -1) IN CASE TRUE -> b6817 [] OTHER -> <<1>>)] = ((-(3 + 2147483647)) - ((2147483647 + 2) + ([x \in 1..2 |-> x])[0]))])
+Test == PrintT([(CHOOSE f \in [{1, 2} \ {1} -> 1..2] : TRUE) EXCEPT ![(Cardinality((DOMAIN (1 :> 2))) * LET b6817 == (-1 + -1) IN CASE TRUE -> b6817 [] OTHER -> <<1>>)] = ((-(3 + 2147483647)) - ((2147483647 + 2) + ([x \in 1..2 |-> x])[0]))])
 ====
 
 (*--- recorded

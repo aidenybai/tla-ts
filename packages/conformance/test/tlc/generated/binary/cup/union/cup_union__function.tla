@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cup_union__function ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \cup ([x \in {1, 2} |-> x * 2]))
+Test == PrintT(((UNION {{1}, {2}})) \cup ([x \in {1, 2} |-> x * 2]))
 ====
 
 (*--- recorded

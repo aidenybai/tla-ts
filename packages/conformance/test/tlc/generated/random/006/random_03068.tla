@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03068 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[((1 :> 0) @@ (CHOOSE f \in [{1, 2} \cap {2} -> {2, 1, 3}] : TRUE)) EXCEPT ![(-IF {} THEN 1 ELSE 0)] = (CASE TRUE -> 1 [] OTHER -> -1 - (7 % -1))] EXCEPT ![(CHOOSE b4866 \in {(-1 + 7), (2147483647 * 3)} : (\E b4867 \in ({1, 2} \ {}) : (SUBSET {1} \subseteq {x \in 1..3 : x > 1})))] = (((2147483647 :> 7))[([a |-> 1]).a] + ([[x \in Nat |-> x + 1] EXCEPT ![FALSE] = 7])[IF FALSE THEN 7 ELSE 2147483647])])
+Test == PrintT([[((1 :> 0) @@ (CHOOSE f \in [{1, 2} \cap {2} -> {2, 1, 3}] : TRUE)) EXCEPT ![(-IF {} THEN 1 ELSE 0)] = (CASE TRUE -> 1 [] OTHER -> -1 - (7 % -1))] EXCEPT ![(CHOOSE b4866 \in {(-1 + 7), (2147483647 * 3)} : (\E b4867 \in ({1, 2} \ {}) : ((SUBSET {1}) \subseteq {x \in 1..3 : x > 1})))] = (((2147483647 :> 7))[([a |-> 1]).a] + ([[x \in Nat |-> x + 1] EXCEPT ![FALSE] = 7])[IF FALSE THEN 7 ELSE 2147483647])])
 ====
 
 (*--- recorded

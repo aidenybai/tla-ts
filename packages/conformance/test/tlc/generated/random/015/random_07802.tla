@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07802 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> (CHOOSE b12035 \in {7 : b12036 \in 1..3} : (b12035 = 3)), b |-> (DOMAIN (1 :> 2) \subseteq {b12037 : b12037 \in SUBSET {1}})]).a)
+Test == PrintT(([a |-> (CHOOSE b12035 \in {7 : b12036 \in 1..3} : (b12035 = 3)), b |-> ((DOMAIN (1 :> 2)) \subseteq {b12037 : b12037 \in (SUBSET {1})})]).a)
 ====
 
 (*--- recorded

@@ -1,19 +1,20 @@
 import { TlaError } from "../../errors";
-import { CHARACTERS, joinInHalves } from "./units";
-import type { GeneratedDefinition, Library } from "./library";
-import type { HostRealm } from "./realm";
-import { CALENDAR_TABLES } from "../calendars";
-import { DATE_FORMATS } from "../date-formats";
-import { REJECTED_TIME_ZONES, TIME_ZONE_DATA, TIME_ZONES } from "../time-zones";
+import { CLOCK_STOP } from "./clock";
+import { JSON_ERROR_DEFINITIONS } from "./json-errors";
+import { REGEXP_DEFINITIONS, REGEXP_PATCHES } from "./regexp";
+import { CHARACTERS, getUnitsOf } from "./units";
+import {
+  type DefinitionPatch,
+  type GeneratedDefinition,
+  getGeneratedDefinition,
+  getPatchedDefinitions,
+  type Library,
+} from "./library";
+import type { RuntimeRealm } from "./realm";
+export { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from "./host-locale";
+export { getHostCalendars, getHostDateFormat, getHostTimeZone } from "./host-intl-data";
 
-// JS.tla's operators that a compiled spec defines its own way, each a port of JS.tla's with
-// what the parse node gave as a parameter: a function's code is the record [id, strict, kind,
-// length, sourceText] that its function object holds as its body, and CallCode, which the
-// compile generates, runs the body of the code with an id.
 const DEFINITIONS = [
-  // SetO and SetE, which record whether a write reached an object or an environment that existed
-  // as a model's step started, below the state's writeMark, as written: a step that writes none
-  // changes nothing, as JavaScript sees it, and a model takes no step there. A script's mark is 0.
   `SetO(s, v, o) == [s EXCEPT !.objs = HeapSet(@, v.id, o), !.written = @ \\/ v.id <= s.writeMark.objects]`,
   `SetE(s, e, env) == [s EXCEPT !.envs = HeapSet(@, e, env), !.written = @ \\/ e <= s.writeMark.environments]`,
   `CodeFunctionCreate(s, proto, code, isLexicalThis, env, priv) ==
@@ -23,7 +24,6 @@ const DEFINITIONS = [
                    SV("length"), DataDesc(IntV(code.length), FALSE, FALSE, TRUE))
   IN Alloc(s, o)`,
   `OrdinaryCallEvaluateBody(s, f, ctx, args) == CallCode(s, f, ctx, args, O(s, f).slots.body.id)`,
-  // A generator's body, whose slots hold the id of its code, which RunBody runs.
   `RunGeneratorBody(s, gen) ==
   LET slots == O(s, gen).slots IN RunBody(s, [slots.ctx EXCEPT !.gen = gen], slots.body)`,
   `UpdateValueThen(isIncrement, isPostfix, r) ==
@@ -31,7 +31,7 @@ const DEFINITIONS = [
   IF Val(r).type # "reference" THEN ThrowError(r.s, "ReferenceError") ELSE
   LET old == GetValue(r.s, Val(r)) IN
   IF IsAbrupt(old) THEN old ELSE
-  LET num == IF IsNumber(Val(old)) /\\ Val(old) # HostTime THEN old ELSE ToNumeric(old.s, Val(old)) IN
+  LET num == IF IsNumber(Val(old)) /\\ "host" \\notin DOMAIN Val(old) THEN old ELSE ToNumeric(old.s, Val(old)) IN
   IF IsAbrupt(num) THEN num ELSE
   LET v == Val(num)
       new == IF IsNumber(v)
@@ -39,17 +39,15 @@ const DEFINITIONS = [
              ELSE BigInt(IF isIncrement THEN BigIntAdd(v.value, BigIntFromInt(1)) ELSE BigIntSub(v.value, BigIntFromInt(1)))
       p == PutValue(num.s, Val(r), new)
   IN IF IsAbrupt(p) THEN p ELSE Ok(p.s, IF isPostfix THEN v ELSE new)`,
-  // A call's function and this value, from the result r of evaluating its callee.
+  `IsDirectEval(r, f) == ~IsAbrupt(r) /\\ SameValue(f, Intrinsic(r.s, "eval"))`,
+  `DirectEval(r, ctx, strict) ==
+  IF Val(r) = <<>> THEN Ok(r.s, Undefined) ELSE PerformEval(r.s, ctx, Val(r)[1], strict, TRUE)`,
   `CalleeThen(r) ==
   IF IsAbrupt(r) THEN r ELSE
   LET f == GetValue(r.s, Val(r)) IN
   IF IsAbrupt(f) THEN f ELSE Ok(f.s, [f |-> Val(f), this |-> CallThisValue(f.s, Val(r))])`,
-  // An array literal's element at key, from the result r of evaluating it.
   `ArrayElementResult(array, key, r) ==
   IF IsAbrupt(r) THEN r ELSE CreateDataPropertyOrThrow(r.s, array, key, Val(r))`,
-  // The end of a program once its jobs ran: a throw of the reason of the first promise rejected
-  // that nothing handles, as the host that runs the program reports it, which the completion's
-  // target marks as a rejection.
   `UnhandledRejection(s) ==
   LET rejected == {i \\in 1..s.objs.size :
                      LET o == HeapGet(s.objs, i) IN
@@ -57,64 +55,65 @@ const DEFINITIONS = [
   IN IF rejected = {} THEN Ok(s, Undefined)
      ELSE Abrupt(s, Completion("throw", HeapGet(s.objs, CHOOSE i \\in rejected : \\A j \\in rejected : i <= j).slots.result,
                                [kind |-> "rejection"]))`,
-  // A throw of the reason of a rejected promise, which the host handles, as it throws it instead.
   `ThrowRejection(s, promise) ==
   ThrowValue(SetSlots(s, promise, [isHandled |-> TRUE]), Slots(s, promise).result)`,
-  // The tasks that a program queued, each run as a task of its own after the jobs before it ran:
-  // the timers it set, which Node runs of no delay on the Timeout that setTimeout gave a module,
-  // its immediates, which Node runs on their Immediates, each a record of the callback that it
-  // calls, on a receiver, of arguments, and the messages posted to a MessagePort, which Node
-  // delivers once the port listens. Node runs the tasks of a kind in the order the program queued
-  // them, a timer before an immediate where its clock says the timer is due, which its loop reads
-  // anew each time it runs its timers, a message as its poll finds it among the others, and the
-  // messages of two ports in an order of its own, so a run stops where two of those wait at once.
   `RunTasks(s) ==
   LET ready == SelectSeq(s.tasks, LAMBDA task : IsReadyTask(s, task)) IN
   IF ready = <<>> THEN Ok(s, Undefined)
   ELSE IF \\E i \\in DOMAIN ready : ready[i].kind # ready[1].kind
-  THEN IF \\E i \\in DOMAIN ready : ready[i].kind = "message"
+  THEN IF \\A i \\in DOMAIN ready : ready[i].kind \\in {"timer", "unrefTimer"} THEN RunUnrefTasks(s, ready)
+       ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "waiters"
+       THEN Assert(FALSE, "tla-ts can't tell when Node runs the task that resolves a woken wait among its timers, immediates and messages")
+       ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "message"
        THEN Assert(FALSE, "tla-ts can't tell when Node delivers a MessagePort's message among its timers and immediates")
        ELSE Assert(FALSE, "tla-ts can't tell whether Node runs a timer or an immediate first, which its clock decides")
+  ELSE IF ready[1].kind = "unrefTimer" THEN RunUnrefTasks(s, ready)
   ELSE IF \\E i \\in DOMAIN ready : ready[1].kind = "message" /\\ ready[i].port # ready[1].port
-  THEN Assert(FALSE, "tla-ts can't tell which of two MessagePorts Node delivers a message to first") ELSE
+  THEN Assert(FALSE, "tla-ts can't tell which of two MessagePorts Node delivers a message to first")
+  ELSE RunFirstTask(s, FALSE)`,
+  // Node fires an unref'd timer only while a ref'd task keeps it running, so tla-ts marks one that waits past another task.
+  `RunUnrefTasks(s, ready) ==
+  IF \\A i \\in DOMAIN ready : ready[i].kind = "unrefTimer"
+  THEN IF \\A i \\in DOMAIN ready : ready[i].isFresh THEN Ok(s, Undefined)
+       ELSE Assert(FALSE, "tla-ts can't tell whether Node fires the timer of AbortSignal.timeout before it exits, which its clock decides")
+  ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "unrefTimer" /\\ ready[i].isLate
+  THEN Assert(FALSE, "tla-ts can't tell when Node fires the timer of AbortSignal.timeout among other tasks, which its clock decides")
+  ELSE RunFirstTask(s, TRUE)`,
+  `RunFirstTask(s, isStale) ==
   LET first == CHOOSE i \\in DOMAIN s.tasks : IsReadyTask(s, s.tasks[i]) /\\ \\A j \\in 1..(i - 1) : ~IsReadyTask(s, s.tasks[j])
       task == s.tasks[first]
-      r == RunTask([s EXCEPT !.tasks = SubSeq(@, 1, first - 1) \\o SubSeq(@, first + 1, Len(@)), !.task = [kind |-> "timer"]], task)
+      rest == SubSeq(s.tasks, 1, first - 1) \\o SubSeq(s.tasks, first + 1, Len(s.tasks))
+      r == RunTask([s EXCEPT !.tasks = IF isStale THEN StaleTasks(rest) ELSE rest, !.task = [kind |-> "timer"]], task)
   IN IF IsAbrupt(r) THEN r ELSE
-  LET j == RunJobs(r.s) IN IF IsAbrupt(j) THEN j ELSE
+  LET j == RunJobs([r.s EXCEPT !.task = s.task]) IN IF IsAbrupt(j) THEN j ELSE
   LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE RunTasks(u.s)`,
+  `StaleTasks(tasks) == [i \\in DOMAIN tasks |-> IF tasks[i].kind = "unrefTimer" THEN [tasks[i] EXCEPT !.isFresh = FALSE] ELSE tasks[i]]`,
   // Whether Node would run a task: any but a message to a MessagePort that doesn't listen yet.
   `IsReadyTask(s, task) == task.kind # "message" \\/ PortField(s, task.port, SV("started")) = True`,
-  // A task's run: a call of a timer's or an immediate's callback, or of a port's onmessage on the
-  // port, of a MessageEvent of the message's data, as Node's EventTarget dispatches it.
   `RunTask(s, task) ==
+  IF task.kind = "waiters" THEN Ok(ResolveWaiters(s, task.waiters, SV("ok")), Undefined) ELSE
   IF task.kind # "message" THEN Call(s, task.callback, task.this, task.args) ELSE
   LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("MessageEvent")]))
       event == StoppingProxy(target.s, target.v, N("MessageEvent"), <<[trap |-> SV("get"), method |-> "messageEventGet", data |-> task.data]>>)
   IN Call(event.s, PortField(s, task.port, SV("onmessage")), task.port, <<Val(event)>>)`,
   // An error that JS.tla throws with V8's message, which, as V8's, is the error's own property.
   `ThrowMessage(s, kind, units) ==
-  LET a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty]))
+  LET a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty, engine |-> kind]))
       m == CreateMethodProperty(InstallStack(a.s, a.v), a.v, SV("message"), Str(units))
   IN ThrowValue(m.s, a.v)`,
+  `DerivedReturnError(s) == ThrowMessage(s, "TypeError", N("Derived constructors may only return object or undefined"))`,
   // A key as V8 writes it in a message, or Empty for one that V8 writes as its object.
   `MessageKey(s, k) ==
   CASE k.type = "symbol" -> SymbolDescriptiveString(s, k).value
-    [] k.type \\in {"string", "number", "boolean", "undefined", "null"} /\\ k # HostTime -> PrimitiveToUnits(k)
+    [] k.type \\in {"string", "number", "boolean", "undefined", "null"} /\\ ~IsClock(k) -> PrimitiveToUnits(k)
     [] OTHER -> Empty`,
-  // V8's object in a message: an array as [object Array], an object of Object.prototype as
-  // #<Object>, and one of no prototype as [object Object], or Empty for another.
   `ObjectDisplay(s, o) ==
   CASE O(s, o).class = "array" /\\ O(s, o).proto = Intrinsic(s, "ArrayPrototype") -> N("[object Array]")
     [] O(s, o).class = "ordinary" /\\ O(s, o).proto = Intrinsic(s, "ObjectPrototype") -> N("#<Object>")
     [] O(s, o).class = "ordinary" /\\ O(s, o).proto = Null -> N("[object Object]")
     [] OTHER -> Empty`,
-  // Whether no object on a prototype chain of plain objects and arrays holds the key k.
   `NoneOnChain(s, p, k) ==
   p = Null \\/ (O(s, p).class \\in {"ordinary", "array", "immutableProto"} /\\ OrdinaryGetOwnProperty(O(s, p), k) = Absent /\\ NoneOnChain(s, O(s, p).proto, k))`,
-  // The TypeError of a strict write of k to o that [[Set]] refused, with V8's message where its
-  // cause is the object's own: a read-only property, a getter without a setter, or an object
-  // that takes no new property.
   `SetFailure(s, o, k) ==
   IF ~IsObject(o) \\/ O(s, o).class \\notin {"ordinary", "array"} \\/ MessageKey(s, k) = Empty THEN ThrowTypeError(s)
   ELSE LET own == OrdinaryGetOwnProperty(O(s, o), k)
@@ -126,7 +125,6 @@ const DEFINITIONS = [
             [] own # Absent /\\ IsAccessorDescriptor(own) /\\ own.set = Undefined /\\ display # Empty ->
                  ThrowMessage(s, "TypeError", N("Cannot set property ") \\o MessageKey(s, k) \\o N(" of ") \\o display \\o N(" which has only a getter"))
             [] OTHER -> ThrowTypeError(s)`,
-  // The TypeError of Object.defineProperty that [[DefineOwnProperty]] refused on a plain object.
   `DefineFailure(s, o, k) ==
   IF ~IsObject(o) \\/ O(s, o).class # "ordinary" \\/ MessageKey(s, k) = Empty THEN ThrowTypeError(s)
   ELSE IF OrdinaryGetOwnProperty(O(s, o), k) = Absent
@@ -150,14 +148,11 @@ const DEFINITIONS = [
   IF IsAbrupt(f) THEN f
   ELSE IF ~IsCallable(f.s, Val(f)) THEN ThrowMessage(f.s, "TypeError", N("Spread syntax requires ...iterable[Symbol.iterator] to be a function"))
   ELSE GetIteratorFromMethod(f.s, v, Val(f))`,
-  `IsIntegralNumber(v) == v.type = "number" /\\ v # HostTime /\\ NumIsFinite(v.value) /\\ NumIsIntegral(v.value)`,
+  `IsIntegralNumber(v) == v.type = "number" /\\ ~IsClock(v) /\\ NumIsFinite(v.value) /\\ NumIsIntegral(v.value)`,
   `BeforeInitialization(name) == N("Cannot access '") \\o name \\o N("' before initialization")`,
-  // An error's own stack accessor, as V8 gives each error one, of the two functions that the realm
-  // keeps in the slots of %Error.prototype%.
   `InstallStack(s, o) ==
   LET fns == O(s, Intrinsic(s, "ErrorPrototype")).slots
   IN SetO(s, o, PutProp(O(s, o), SV("stack"), AccessorDesc(fns.stackGet, fns.stackSet, FALSE, TRUE)))`,
-  // A statement's result r in a statement list, whose value is last's where r has none.
   `StatementResult(r, last) ==
   IF IsAbrupt(r) THEN Abrupt(r.s, UpdateEmpty(r.c, last))
   ELSE Ok(r.s, IF Val(r) = Empty THEN last ELSE Val(r))`,
@@ -170,8 +165,6 @@ const DEFINITIONS = [
                [] e.kind = "getter" -> AccessorDesc(e.get, Absent, enumerable, TRUE)
                [] OTHER -> AccessorDesc(Absent, e.set, enumerable, TRUE))
   IN IF IsAbrupt(d) THEN d ELSE Ok(d.s, e)`,
-  // DefineElementOn of each of a class's methods in order, in halves, so that thousands of them
-  // nest log n deep rather than n.
   `DefineElementsOn(s, home, elements) ==
   CASE elements = <<>> -> Ok(s, Empty)
     [] Len(elements) = 1 -> DefineElementOn(home, Ok(s, elements[1]), FALSE)
@@ -197,12 +190,7 @@ const DEFINITIONS = [
                               DataDesc(Intrinsic(s, "ArrayProto_values"), TRUE, FALSE, TRUE))
       withCallee == PutProp(withIterator, SV("callee"), DataDesc(f, TRUE, FALSE, TRUE))
   IN Alloc(s, withCallee)`,
-  // The realm's tables, folded in halves so that building the realm nests log n deep, not n, and
-  // with each built-in's keys then in the order of the host's.
   `AddRealmProperties(s, ps) == OrderRealmKeys(AddRealmPropertiesIn(s, ps, 1, Len(ps)), 1)`,
-  // V8 creates the properties of its built-ins in an order of its own, which their own keys give.
-  // Each built-in that HostKeyOrders lists has the keys it lists first, in that order, and then
-  // its others.
   `OrderRealmKeys(s, i) ==
   IF i > Len(HostKeyOrders) THEN s
   ELSE LET order == HostKeyOrders[i].keys
@@ -214,8 +202,6 @@ const DEFINITIONS = [
   IF lo > hi THEN s
   ELSE IF lo = hi THEN AddRealmProperty(s, ps[lo])
   ELSE LET mid == (lo + hi) \\div 2 IN AddRealmPropertiesIn(AddRealmPropertiesIn(s, ps, lo, mid), ps, mid + 1, hi)`,
-  // The globals of a new V8 context that JS.tla lacks, console and WebAssembly, each a value that
-  // stops at each use, writable and configurable as V8's, in the order of the host's keys.
   `HostContextGlobal(s) == LET d == DefineContextStops(s, <<N("console"), N("WebAssembly")>>) IN IF IsAbrupt(d) THEN d ELSE Ok(OrderRealmKeys(d.s, 1), Empty)`,
   `DefineContextStops(s, names) ==
   IF names = <<>> THEN Ok(s, Empty) ELSE
@@ -228,8 +214,6 @@ const DEFINITIONS = [
   IF lo > hi THEN h
   ELSE IF lo = hi THEN HeapAppend(h, seq[lo])
   ELSE LET mid == (lo + hi) \\div 2 IN HeapAppendIn(HeapAppendIn(h, seq, lo, mid), seq, mid + 1, hi)`,
-  // HoistFunctions for a script, whose lexical and var environments are the global one, with
-  // each function a record [name, site] rather than its node.
   `HoistGlobalFunctions(s, env, fns, declared) ==
   IF fns = <<>> THEN Ok(s, Empty) ELSE
   LET name == Head(fns).name IN
@@ -241,9 +225,6 @@ const DEFINITIONS = [
   IF IsAbrupt(created) THEN created
   ELSE HoistGlobalFunctions(HoldEnvs([created.s EXCEPT !.hoisted = @ \\cup {<<env, Head(fns).site>>}]),
                             env, Tail(fns), declared \\cup {name})`,
-  // FunctionDeclarationInstantiation (§10.2.11) of a function whose parameters are distinct names
-  // without initializers and whose body declares nothing and needs no arguments object: the state
-  // and the context its body runs in.
   `PlainInstantiation(s, ctx, names, args, strict) ==
   LET bound == BindArguments(CreateBindings(s, ctx.lex, names, strict, FALSE), ctx.lex, names, args, 1)
       le == NewDeclarativeEnvironment(bound, ctx.lex)
@@ -252,49 +233,40 @@ const DEFINITIONS = [
   `BindArguments(s, env, names, args, i) ==
   IF i > Len(names) THEN s
   ELSE BindArguments(InitializeBinding(s, env, names[i], Arg(args, i)).s, env, names, args, i + 1)`,
-  // GetValue of the reference that GetIdentifierReference (§9.1.2.1) gives for name from the
-  // environment e: a declarative binding's value, or that of a global environment's declarative
-  // part, as GetBindingValue reads it, and any other through the reference.
-  `IdentifierValue(s, e, name, strict) ==
-  IF e = 0 THEN NotDefined(s, name) ELSE
+  `IdentifierValue(s, e, name, strict, pos) ==
+  IF e = 0 THEN NotDefined(s, name, pos) ELSE
   LET env == E(s, e) IN
-  IF IsDeclarativeKind(env.kind) /\\ name \\notin DOMAIN env.b THEN IdentifierValue(s, env.outer, name, strict)
-  ELSE IF env.kind \\in {"declarative", "catch", "function"} \\/ (env.kind = "module" /\\ env.b[name].value.type # "import") THEN
-    IF env.b[name].init THEN Ok(s, env.b[name].value) ELSE ThrowMessage(s, "ReferenceError", BeforeInitialization(name))
+  IF IsDeclarativeKind(env.kind) /\\ name \\notin DOMAIN env.b THEN IdentifierValue(s, env.outer, name, strict, pos)
+  ELSE LET binding == env.b[name] IN
+  IF env.kind \\in {"declarative", "catch", "function"} \\/ (env.kind = "module" /\\ binding.value.type # "import") THEN
+    IF binding.init THEN Ok(s, binding.value) ELSE ThrowMessageAt(s, "ReferenceError", BeforeInitialization(name), pos)
   ELSE IF env.kind = "global" /\\ name \\in DOMAIN E(s, env.declRec).b THEN
-    IF E(s, env.declRec).b[name].init THEN Ok(s, E(s, env.declRec).b[name].value) ELSE ThrowMessage(s, "ReferenceError", BeforeInitialization(name))
-  ELSE GetValueThen(GetIdentifierReference(s, e, name, strict))`,
-  // A compiled module's code gives the entries and requests that ParseModule (§16.2.1.7.1) reads
-  // of the module's parse node, which ModuleNode gives the program's modules as.
+    LET declared == E(s, env.declRec).b[name] IN
+    IF declared.init THEN Ok(s, declared.value) ELSE ThrowMessageAt(s, "ReferenceError", BeforeInitialization(name), pos)
+  ELSE LET reference == GetIdentifierReference(s, e, name, strict) IN
+  IF ~IsAbrupt(reference) /\\ IsUnresolvableReference(Val(reference)) THEN NotDefined(reference.s, name, pos)
+  ELSE GetValueThen(reference)`,
   `ImportEntries(node) == node.imports`,
   `ExportEntries(node) == node.exports`,
   `ModuleRequests(node) == node.requests`,
   `ModuleRequestPhases(node) == node.phases`,
-  // HostLoadImportedModule (§16.2.1.10) for a program's host, which loads the module of the file
-  // that the referrer's request names, made the first time the host loads it in the realm.
-  // Node loads a JSON file only for a request of type json, and loads no other file for one, which
-  // it rejects with a TypeError.
   `HostLoadModuleFrom(s, referrer, request) ==
   LET node == ModuleNode(ModuleAt(s, referrer).node.targets[request.specifier])
       type == IF N("type") \\in DOMAIN request.attributes THEN request.attributes[N("type")] ELSE <<>>
   IN IF (node.kind = "json") # (type = N("json")) \\/ type \\notin {<<>>, N("json")} THEN ThrowTypeError(s)
      ELSE LoadModuleNode(s, node)`,
-  // The exports of a JSON file, which Node's CommonJS loader and its ESM loader share: the value of
-  // its JSON, the first time either loads it, made a loaded module of the CommonJS cache.
   `JsonExports(s, node) ==
   IF node.file \\in DOMAIN s.required THEN Get(s, s.required[node.file].module, SV("exports"))
-  ELSE IF ~node.isValid THEN Assert(FALSE, "tla-ts can't load a JSON file that JSON.parse rejects, whose error Node names the file in")
+  ELSE IF ~node.isValid THEN ThrowError(s, "SyntaxError")
   ELSE LET v == JSONParse(s, Str(node.text), Undefined) IN
   IF IsAbrupt(v) THEN v ELSE
   LET module == OrdinaryObjectCreate(v.s, Intrinsic(v.s, "ObjectPrototype"))
       made == CreateDataProperty(module.s, Val(module), SV("exports"), Val(v))
   IN Ok([made.s EXCEPT !.required = (node.file :> [module |-> Val(module), loaded |-> TRUE]) @@ @], Val(v))`,
-  // A CommonJS module that an ES module imports is a Synthetic Module Record whose default export
-  // is the module's exports, as Node's ModuleWrap for it gives them. An ES module with an early
-  // error throws a SyntaxError, as Node's parse of it does.
   `LoadModuleNode(s, node) ==
   IF <<s.realmId, node.file>> \\in DOMAIN s.moduleIds THEN Ok(s, s.moduleIds[<<s.realmId, node.file>>])
   ELSE IF node.kind = "rejected" THEN ThrowError(s, "SyntaxError")
+  ELSE IF node.kind = "script" THEN Assert(FALSE, "tla-ts can't import the script it runs, which Node loads again as a module")
   ELSE IF node.kind = "json" THEN
     LET exports == JsonExports(s, node) IN
     IF IsAbrupt(exports) THEN exports ELSE
@@ -306,9 +278,6 @@ const DEFINITIONS = [
                      THEN ModuleRecord("synthetic", node, Undefined, <<>>, <<>>, FALSE, <<>>, <<>>, <<>>, <<>>)
                      ELSE SourceTextModule(node)
        IN Ok([s EXCEPT !.modules = Append(@, record), !.moduleIds = (<<s.realmId, node.file>> :> m) @@ @], m)`,
-  // The evaluation of a Synthetic Module Record in InnerModuleEvaluation, with the result value
-  // given. A CommonJS module's runs its code, as Node's ModuleWrap does once, and sets its default
-  // export to the exports, and evaluates to the error it threw from then on.
   `SyntheticEvaluateThen(s, m, value) ==
   LET rec == ModuleAt(s, m) IN
   CASE rec.node = None -> Ok(SyntheticEvaluate(s, m), value)
@@ -318,10 +287,6 @@ const DEFINITIONS = [
              set == IF IsAbrupt(r) THEN r ELSE SetCommonJsExports(r.s, rec.env, Val(r), rec.node.exportNames)
          IN IF IsAbrupt(set) THEN Abrupt(SetModule(set.s, m, [status |-> "evaluated", error |-> set.c.value]), set.c)
             ELSE Ok(SetModule(set.s, m, [status |-> "evaluated"]), value)`,
-  // The evaluation steps of Node's ModuleWrap of a CommonJS module (createCJSModuleWrap in
-  // lib/internal/modules/esm/translators.js): each name its lexer found that the exports have as
-  // their own, bound to its value, or undefined where reading it throws, then default and
-  // module.exports bound to the exports.
   `SetCommonJsExports(s, env, exports, names) ==
   IF names = <<>> THEN Ok(s, Empty) ELSE
   LET name == Head(names) IN
@@ -336,29 +301,16 @@ const DEFINITIONS = [
            bound == IF IsAbrupt(v) THEN SetMutableBinding(v.s, env, name, Undefined, TRUE)
                     ELSE SetMutableBinding(v.s, env, name, Val(v), TRUE)
        IN SetCommonJsExports(bound.s, env, exports, Tail(names))`,
-  // The bindings of a Synthetic Module Record's export names, undefined until it evaluates.
   `BindExportNames(s, env, names) ==
   IF names = <<>> THEN s ELSE
   BindExportNames(InitializeBinding(CreateMutableBinding(s, env, Head(names), FALSE).s, env, Head(names), Undefined).s, env, Tail(names))`,
-  // The names that a Synthetic Module Record exports: a CommonJS module's, which Node's lexer finds,
-  // and default.
   `SyntheticExportNames(rec) == IF rec.node = None THEN <<N("default")>> ELSE rec.node.exportNames`,
-  // RunModule for a program whose code is a module, as the host runs its entry: the module loaded,
-  // linked, and evaluated, with the promise of its evaluation as the result's value.
   `RunModuleNode(s, node) ==
   LET loaded == LoadModuleNode(s, node)
       loading == LoadRequestedModules(loaded.s, Val(loaded))
   IN IF Slots(loading.s, Val(loading)).state = "rejected" THEN ThrowRejection(loading.s, Val(loading)) ELSE
      LET link == ModuleLink(loading.s, Val(loaded)) IN
      IF IsAbrupt(link) THEN link ELSE ModuleEvaluate(link.s, Val(loaded))`,
-  // Module._load of Node's CommonJS loader (lib/internal/modules/cjs/loader.js) for a file of the
-  // program, which require calls: the exports of the module, whose code runs the first time, in
-  // the function Node wraps it in, with this as its exports; and, for a module whose code still
-  // runs, its exports so far. The state's required holds each module object, whether its code ran,
-  // and the file that first required it, parent, or 0 for none, and forgets a module whose code
-  // threw. A module with an early error throws a SyntaxError,
-  // as Node's compile of it does. Node's require is a function that new constructs
-  // too, which the proxy of it stops at.
   `RequireFile(s, id, parent) ==
   IF id \\in DOMAIN s.required THEN
     LET exports == Get(s, s.required[id].module, SV("exports")) IN
@@ -389,11 +341,6 @@ const DEFINITIONS = [
                 <<Val(exports), Val(requireProxy), Val(moduleProxy), Str(node.filename), Str(node.dirname)>>)
   IN IF IsAbrupt(r) THEN Abrupt([r.s EXCEPT !.required = [i \\in DOMAIN @ \\ {id} |-> @[i]]], r.c)
      ELSE Get([r.s EXCEPT !.required[id].loaded = TRUE], Val(module), SV("exports"))`,
-  // require of an ES module, as Node's loaders run it (loadESMFromCJS, importSyncForRequire and
-  // populateCJSExportsFromESM): the module loaded, linked, and evaluated at once, which a graph that
-  // awaits at its top level can't be, where Node throws, and its exports: its export named
-  // module.exports, or its namespace, or, where it exports a default and no __esModule, the
-  // namespace of its facade, which exports its names, its default, and __esModule as true.
   `RequireEsm(s, node) ==
   LET loaded == LoadModuleNode(s, node) IN
   IF IsAbrupt(loaded) THEN loaded ELSE
@@ -414,9 +361,6 @@ const DEFINITIONS = [
             LET facade == LoadModuleNode(esModule.s, ModuleNode(node.facade))
                 done == IF IsAbrupt(facade) THEN facade ELSE EvaluateNow(facade.s, Val(facade))
             IN IF IsAbrupt(done) THEN done ELSE GetModuleNamespace(done.s, Val(facade), FALSE)`,
-  // A module loaded, linked, and evaluated at once, as Node's ModuleJobSync runs it for a require,
-  // which throws what the evaluation threw. A graph that awaits at its top level stops, where Node
-  // throws.
   `EvaluateNow(s, m) ==
   LET loading == LoadRequestedModules(s, m) IN
   IF Slots(loading.s, Val(loading)).state = "rejected" THEN ThrowRejection(loading.s, Val(loading)) ELSE
@@ -424,31 +368,62 @@ const DEFINITIONS = [
   IF IsAbrupt(link) THEN link
   ELSE IF IsAsyncGraph(link.s, <<m>>, {}) THEN Assert(FALSE, "tla-ts can't require an ES module that awaits at its top level, where Node throws") ELSE
   LET promise == ModuleEvaluate(link.s, m) IN
-  IF Slots(promise.s, Val(promise)).state = "rejected" THEN ThrowRejection(promise.s, Val(promise))
+  IF Slots(promise.s, Val(promise)).state = "rejected" THEN ExplainCommonJSGlobalLikeNotDefinedError(ThrowRejection(promise.s, Val(promise)), m)
   ELSE Ok(promise.s, Empty)`,
-  // Whether a module or one that it requests, of the modules given and those they request, awaits at
-  // its top level (IsGraphAsync of V8's modules).
+  `ExplainEntry(r, file) ==
+  IF <<r.s.realmId, file>> \\in DOMAIN r.s.moduleIds THEN ExplainCommonJSGlobalLikeNotDefinedError(r, r.s.moduleIds[<<r.s.realmId, file>>]) ELSE r`,
+  `ExplainCommonJSGlobalLikeNotDefinedError(r, m) ==
+  IF r.c.type # "throw" THEN r ELSE
+  LET explained == ExplainNotDefined(r.s, r.c.value, m) IN
+  IF IsAbrupt(explained) THEN Assert(FALSE, "tla-ts can't throw the error that Node's module loader throws where it can't explain a ReferenceError")
+  ELSE [r EXCEPT !.s = explained.s]`,
+  `ExplainNotDefined(s, e, m) ==
+  LET name == IF IsNullish(e) THEN Ok(s, Undefined) ELSE GetValue(s, Reference(e, SV("name"), TRUE, Empty)) IN
+  IF IsAbrupt(name) \\/ ~IsString(Val(name)) \\/ Val(name).value # N("ReferenceError") THEN name ELSE
+  LET message == GetValue(name.s, Reference(e, SV("message"), TRUE, Empty))
+      globals == {g \\in {N("require"), N("module"), N("exports"), N("__filename"), N("__dirname")} :
+                    ~IsAbrupt(message) /\\ IsString(Val(message)) /\\ Val(message).value = g \\o N(" is not defined")}
+  IN IF IsAbrupt(message) \\/ globals = {} THEN message ELSE
+  LET g == CHOOSE g \\in globals : TRUE IN
+  IF ModuleAt(s, m).hasTLA THEN
+    LET set == PutValue(message.s, Reference(e, SV("message"), TRUE, Empty),
+                        Str(N("Cannot determine intended module format because both '") \\o g \\o N("' and top-level await are present. If the code is intended to be CommonJS, wrap await in an async function. If the code is intended to be an ES module, ") \\o
+                            (CASE g = N("require") -> N("replace require() with import")
+                               [] g \\in {N("module"), N("exports")} -> N("use export instead of module.exports/exports")
+                               [] g = N("__filename") -> N("use import.meta.filename instead")
+                               [] g = N("__dirname") -> N("use import.meta.dirname instead")) \\o N(".")))
+    IN IF IsAbrupt(set) THEN set ELSE PutValue(set.s, Reference(e, SV("code"), TRUE, Empty), SV("ERR_AMBIGUOUS_MODULE_SYNTAX"))
+  ELSE
+  LET scoped == AppendToMessage(message.s, e, N(" in ES module scope"))
+      read == IF IsAbrupt(scoped) THEN scoped ELSE GetValue(scoped.s, Reference(e, SV("message"), TRUE, Empty))
+      text == CASE IsAbrupt(read) -> read
+                [] IsNullish(Val(read)) -> ThrowTypeError(read.s)
+                [] OTHER -> ToStr(read.s, Val(read))
+      advised == CASE IsAbrupt(text) -> text
+                   [] Len(Val(text).value) >= 8 /\\ SubSeq(Val(text).value, 1, 8) = N("require ") -> AppendToMessage(text.s, e, N(", you can use import instead"))
+                   [] OTHER -> text
+      json == IF ModuleAt(s, m).node = None THEN Empty ELSE HostModulePackageJson(ModuleAt(s, m).node.file)
+  IN IF IsAbrupt(advised) \\/ json = Empty THEN advised
+     ELSE AppendToMessage(advised.s, e, N("\\nThis file is being treated as an ES module because it has a '.js' file extension and '") \\o json \\o
+                                         N("' contains \\"type\\": \\"module\\". To treat it as a CommonJS script, rename it to use the '.cjs' file extension."))`,
+  `AppendToMessage(s, e, units) ==
+  LET old == GetValue(s, Reference(e, SV("message"), TRUE, Empty))
+      new == IF IsAbrupt(old) THEN old ELSE ApplyStringOrNumericBinaryOperator(old.s, Val(old), "+", Str(units))
+  IN IF IsAbrupt(new) THEN new ELSE PutValue(new.s, Reference(e, SV("message"), TRUE, Empty), Val(new))`,
   `IsAsyncGraph(s, modules, seen) ==
   IF modules = <<>> THEN FALSE ELSE
   LET m == Head(modules) rec == ModuleAt(s, m) IN
   IF m \\in seen \\/ rec.kind # "source" THEN IsAsyncGraph(s, Tail(modules), seen \\cup {m})
   ELSE rec.hasTLA \\/ IsAsyncGraph(s, Tail(modules) \\o MapSeq(rec.requests, LAMBDA r : rec.loaded[r]), seen \\cup {m})`,
-  // The host's code for import(), NODE_IMPORT's function, called with the host's functions that it
-  // takes, whose result the state keeps as the function that import() calls.
   `SetupHostImport(s, id) ==
   LET f == CodeFunctionCreate(s, Intrinsic(s, "FunctionPrototype"), ModuleNode(id).code, FALSE, s.globalEnv, NoPrivateEnvironment)
-      fns == HostImportFunctions(f.s, <<"hostLoad", "hostDependencies", "hostIsInstantiated", "hostInstantiate", "hostEvaluate", "hostNamespace", "hostFailure", "hostUntrace">>, <<>>)
+      fns == HostImportFunctions(f.s, <<"hostLoad", "hostDependencies", "hostIsInstantiated", "hostInstantiate", "hostEvaluate", "hostNamespace", "hostFailure", "hostUntrace", "hostExplain">>, <<>>)
       r == Call(fns.s, f.v, Undefined, fns.v)
   IN IF IsAbrupt(r) THEN r ELSE Ok([r.s EXCEPT !.hostImport = Val(r)], Empty)`,
   `HostImportFunctions(s, methods, acc) ==
   IF methods = <<>> THEN [s |-> s, v |-> acc] ELSE
   LET f == CreateBuiltinFunction(s, <<"Module", Head(methods)>>, 0, <<>>, Empty) IN
   HostImportFunctions(f.s, Tail(methods), Append(acc, Val(f)))`,
-  // EvaluateImportCall (§13.3.10.2) as V8 runs it, once the call's specifier and options are
-  // evaluated: the specifier as a string and the options' attributes, a throw of either rejecting
-  // the call's promise, then the call's promise resolved with the promise of the host's code for
-  // import(), with the file of the code that calls it, so that it settles a job after the host's,
-  // as the order of Node's jobs shows.
   `HostImportCall(s, file, specifier, options) ==
   LET cap == NewPromiseCapability(s, Intrinsic(s, "Promise"))
       str == ToStr(cap.s, specifier)
@@ -458,16 +433,11 @@ const DEFINITIONS = [
                    <<Val(str), IntV(file), IF N("type") \\in DOMAIN Val(attributes) THEN Str(Val(attributes)[N("type")]) ELSE Undefined>>)
       resolved == IF IsAbrupt(host) THEN host ELSE Call(host.s, Val(cap).resolve, Undefined, <<Val(host)>>)
   IN IF IsAbrupt(resolved) THEN resolved ELSE Ok(resolved.s, Val(cap).promise)`,
-  // EvaluateImportCall of an import.source() call, as HostImportCall runs it until the host loads
-  // the module: a throw of the specifier's string rejects the call's promise, and Node has the
-  // source of none of the modules it loads.
   `HostImportSourceCall(s, specifier) ==
   LET cap == NewPromiseCapability(s, Intrinsic(s, "Promise"))
       str == ToStr(cap.s, specifier)
   IN IF IsAbrupt(str) THEN RejectWith(str, Val(cap))
      ELSE Assert(FALSE, "tla-ts can't import a module's source, which Node rejects")`,
-  // The attributes of import()'s options, as V8 reads them, where each is type, which Node's loader
-  // supports and rejects others of later.
   `NodeImportAttributes(s, options) ==
   IF options = Undefined THEN Ok(s, NoAttributes)
   ELSE IF ~IsObject(options) THEN ThrowTypeError(s) ELSE
@@ -480,22 +450,38 @@ const DEFINITIONS = [
      ELSE IF \\E pair \\in pairs : ~IsString(pair[2]) THEN ThrowTypeError(entries.s)
      ELSE IF \\E pair \\in pairs : pair[1].value # N("type") THEN Assert(FALSE, "tla-ts can't import a module with an attribute other than type, which Node rejects later")
      ELSE Ok(entries.s, [key \\in {pair[1].value : pair \\in pairs} |-> (CHOOSE pair \\in pairs : pair[1].value = key)[2].value])`,
-  // getExportsForCircularRequire of Node's CommonJS loader, which gives the exports of a module
-  // whose code still runs a prototype that warns of each property that it lacks, where they are
-  // an object of Object.prototype that doesn't mark itself an ES module's.
   `CircularExports(s, exports) ==
   IF ~IsObject(exports) \\/ O(s, exports).class = "proxy" \\/ O(s, exports).proto # Intrinsic(s, "ObjectPrototype") THEN Ok(s, exports) ELSE
   LET esModule == Get(s, exports, SV("__esModule")) IN
   IF IsAbrupt(esModule) \\/ ToBooleanValue(Val(esModule)) THEN IF IsAbrupt(esModule) THEN esModule ELSE Ok(esModule.s, exports)
   ELSE Assert(FALSE, "tla-ts can't give the exports of a CommonJS module in a cycle the prototype that Node gives them")`,
-  // What of Node a program reaches that the runtime has only part of, such as a CommonJS module's
-  // module and require: a proxy whose handler stops at every operation but its allowed traps,
-  // which reach only what the runtime has, such as module.exports and a call of require.
   `StoppingProxy(s, target, name, allowed) ==
   LET handler == OrdinaryObjectCreate(s, Null)
       stop == CreateBuiltinFunction(handler.s, <<"Module", "hostStop">>, 0, <<>>, name)
   IN ProxyCreate(AllowTraps(DefineTraps(stop.s, Val(handler), Val(stop), CommonJsTraps), Val(handler), allowed),
                  target, Val(handler))`,
+  `DomMissing(s, kind) ==
+  LET handler == OrdinaryObjectCreate(s, Null)
+      traps == AllowTraps(handler.s, Val(handler),
+                 <<[trap |-> SV("get"), method |-> "domGet", data |-> kind],
+                   [trap |-> SV("set"), method |-> "domSet", data |-> kind],
+                   [trap |-> SV("has"), method |-> "domHas", data |-> kind]>>)
+  IN ProxyCreate(traps, Intrinsic(s, "ObjectPrototype"), Val(handler))`,
+  `DomOwnText(s, v, k) ==
+  LET d == OrdinaryGetOwnProperty(O(s, v), k) IN
+  IF d # Absent /\\ IsDataDescriptor(d) /\\ IsString(d.value) /\\ ~IsRandomString(d.value) THEN d.value.value ELSE Empty`,
+  `DomOwners(s, kind, receiver, key) ==
+  LET isNode == kind = SV("node") /\\ IsObject(receiver) /\\ O(s, receiver).class # "proxy"
+      namespace == IF isNode THEN DomOwnText(s, receiver, SV("namespaceURI")) ELSE Empty
+      local == IF isNode THEN DomOwnText(s, receiver, SV("localName")) ELSE Empty
+      name == IF isNode THEN DomOwnText(s, receiver, SV("nodeName")) ELSE Empty
+      kinds == CASE kind # SV("node") -> <<kind.value, <<>>>>
+                 [] namespace # Empty /\\ local # Empty -> <<namespace \\o <<32>> \\o local, namespace>>
+                 [] namespace = Empty /\\ name # Empty -> <<name, <<>>>>
+                 [] OTHER -> <<N("#node"), <<>>>>
+  IN IF ~IsString(key) THEN {} ELSE HostDomOwners(kinds[1], kinds[2], key)`,
+  `DomStop(owners, key) ==
+  Assert(FALSE, "tla-ts can't run the browser's " \\o (CHOOSE owner \\in owners : TRUE).name \\o "." \\o UnitsText(key.value) \\o ", which its DOM model leaves out")`,
   `CommonJsTraps ==
   <<SV("getPrototypeOf"), SV("setPrototypeOf"), SV("isExtensible"), SV("preventExtensions"), SV("getOwnPropertyDescriptor"),
     SV("defineProperty"), SV("has"), SV("get"), SV("set"), SV("deleteProperty"), SV("ownKeys"), SV("apply"), SV("construct")>>`,
@@ -505,22 +491,12 @@ const DEFINITIONS = [
   IF allowed = <<>> THEN s ELSE
   LET f == CreateBuiltinFunction(s, <<"Module", Head(allowed).method>>, 0, <<>>, IF "data" \\in DOMAIN Head(allowed) THEN Head(allowed).data ELSE Empty) IN
   AllowTraps(CreateDataProperty(f.s, handler, Head(allowed).trap, Val(f)).s, handler, Tail(allowed))`,
-  // The host's globals and built-ins' properties that a module program names and JS.tla's realm
-  // lacks, on the global object and the intrinsics as the host's own context has them, where a
-  // module runs. One whose value is a primitive has the host's value. One whose value is a function
-  // or an object is a proxy whose handler stops at every operation, whose target is a function
-  // where the host's value is one, and a constructor where it's one, so that a new of it reaches
-  // the handler. A new of a constructor that makes an object quietly, which runs nothing a program
-  // sees but its arguments' conversions until it uses the object, as TextEncoder's, makes a proxy
-  // that stops at every operation. One that the host gives a getter has a getter that gives the
-  // proxy, or undefined where the host's gives undefined, and a setter that stops. Any other
-  // accessor stops where it's read or written.
   `DefineHost(s, properties) ==
   LET handler == OrdinaryObjectCreate(s, Null)
       trap == CreateBuiltinFunction(handler.s, <<"Module", "hostTrap">>, 0, <<>>, Empty)
       construct == CreateBuiltinFunction(trap.s, <<"Module", "hostConstruct">>, 0, <<>>, Empty)
       traps == AllowTraps(DefineTraps(construct.s, Val(handler), Val(trap), CommonJsTraps), Val(handler),
-                          <<[trap |-> SV("construct"), method |-> "hostConstruct"]>>)
+                          <<[trap |-> SV("construct"), method |-> "hostConstruct"], [trap |-> SV("get"), method |-> "hostGet"]>>)
   IN DefineHostWith([traps EXCEPT !.hostHandler = Val(handler)], Val(handler), properties)`,
   `DefineHostWith(s, handler, properties) ==
   IF properties = <<>> THEN Ok(s, Empty) ELSE
@@ -529,20 +505,25 @@ const DEFINITIONS = [
                                               <<"Module", IF p.isQuiet THEN "hostQuietConstructor" ELSE "hostStop">>, 0, <<>>,
                                               p.isConstructor, p.name, s.realmId))
               IN Ok(a.s, a.v)
-      target == CASE p.kind = "function" -> stop
+      target == CASE p.kind = "function" /\\ p.isConstructor -> HostPrototype(stop.s, Val(stop), p.name)
+                  [] p.kind = "function" -> stop
                   [] p.kind = "console" -> ConsoleObject(stop.s)
                   [] p.kind = "process" -> ProcessObject(stop.s)
                   [] p.kind = "performance" -> PerformanceObject(stop.s)
+                  [] p.kind = "navigator" -> OrdinaryObjectCreate(stop.s, Intrinsic(s, "ObjectPrototype"))
+                  [] p.kind = "global" -> Ok(stop.s, Intrinsic(s, "GlobalObject"))
                   [] OTHER -> LET a == Alloc(stop.s, MakeObject(Null, "ordinary", [hostName |-> p.name])) IN Ok(a.s, a.v)
       value == CASE p.kind = "value" -> Ok(target.s, p.value)
                  [] p.kind \\in {"undefined", "accessor"} -> Ok(target.s, Undefined)
                  [] p.kind = "console" -> StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "consoleGet"]>>)
-                 [] p.kind = "process" -> StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "processGet"]>>)
+                 [] p.kind \\in {"process", "global"} -> Ok(target.s, Val(target))
                  [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
                  [] p.kind = "MessageChannel" -> MessageChannelConstructor(target.s)
                  [] p.kind = "performance" ->
                       StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "performanceGet"],
                                                                      [trap |-> SV("set"), method |-> "performanceSet"]>>)
+                 [] p.kind = "navigator" ->
+                      StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "navigatorGet"]>>)
                  [] OTHER -> ProxyCreate(target.s, Val(target), handler)
       getter == IF p.kind = "accessor" THEN Ok(value.s, Val(stop))
                 ELSE CreateBuiltinFunction(value.s, <<"Module", "hostGlobal">>, 0, <<>>, Val(value))
@@ -551,20 +532,11 @@ const DEFINITIONS = [
            THEN DefinePropertyOrThrow(getter.s, Intrinsic(s, p.owner), Str(p.name), AccessorDesc(Val(getter), Val(stop), p.enumerable, p.configurable))
            ELSE DefinePropertyOrThrow(value.s, Intrinsic(s, p.owner), Str(p.name), DataDesc(Val(value), p.writable, p.enumerable, p.configurable))
   IN IF IsAbrupt(d) THEN d ELSE DefineHostWith(d.s, handler, Tail(properties))`,
-  // An accessor of the host that a program may replace the value of, as Node's
-  // defineReplaceableLazyAttribute defines performance on the global object (lib/internal/util.js):
-  // its getter gives the host's value until its setter, which ignores its receiver, keeps another,
-  // which each later read gives. Both are functions of Node's code, whose names and lengths a
-  // program may read.
   `ReplaceableAccessor(s, owner, name, value) ==
   LET cell == Alloc(s, MakeObject(Null, "cell", [value |-> value]))
       get == HostMethod(cell.s, N("get ") \\o name, 0, TRUE, name, "replaceableGet", cell.v)
       set == HostMethod(get.s, N("set ") \\o name, 1, TRUE, name, "replaceableSet", cell.v)
   IN DefinePropertyOrThrow(set.s, owner, Str(name), AccessorDesc(Val(get), Val(set), TRUE, TRUE))`,
-  // import.meta of module m, as Node gives it: an object without a prototype whose dirname,
-  // filename, and url are where the host loaded m from, whose resolve, which the runtime leaves
-  // out, stops, and whose main tells whether m is the entry, the module the host loaded first. Of a
-  // module the host gives no file of, the properties but main are accessors that stop.
   `ImportMeta(s, m) ==
   LET o == OrdinaryObjectCreate(s, Null)
       file == ModuleAt(s, m).node.file
@@ -591,14 +563,10 @@ const DEFINITIONS = [
   LET d == DefinePropertyOrThrow(s, o, Str(Head(names)),
              IF Head(names) = N("main") THEN DataDesc(Bool(isMain), TRUE, TRUE, TRUE) ELSE AccessorDesc(stop, stop, TRUE, TRUE))
   IN IF IsAbrupt(d) THEN d ELSE DefineMetaProperties(d.s, o, stop, Tail(names), isMain)`,
-  // The steps of a constructor of the host that makes its object quietly, from the arguments it
-  // converts: TextEncoder's and AbortController's, which convert none, and TextDecoder's, as Node's
-  // runs them
-  // (lib/internal/encoding.js), of a label of UTF-8, and of options that it reads fatal and ignoreBOM
-  // of, then ignoreBOM and fatal again. A label of another encoding, which the host's table of labels
-  // decides, stops.
+  // Node reads fatal and ignoreBOM of TextDecoder's options, then ignoreBOM and fatal again.
   `QuietConstruct(s, name, args) ==
   IF name \\in {N("TextEncoder"), N("AbortController")} THEN Ok(s, Empty) ELSE
+  IF name = N("ReadableStream") THEN IF Arg(args, 1) = Undefined /\\ Arg(args, 2) = Undefined THEN Ok(s, Empty) ELSE HostStop(name) ELSE
   LET label == IF Arg(args, 1) = Undefined THEN Ok(s, Str(N("utf-8"))) ELSE ToStr(s, Arg(args, 1))
       options == Arg(args, 2)
   IN IF IsAbrupt(label) THEN label
@@ -610,13 +578,13 @@ const DEFINITIONS = [
   `ReadOptions(s, options, keys) ==
   IF keys = <<>> THEN Ok(s, Empty) ELSE
   LET r == Get(s, options, Head(keys)) IN IF IsAbrupt(r) THEN r ELSE ReadOptions(r.s, options, Tail(keys))`,
-  // A stop at what of the host that JS.tla leaves out a program uses, by its name's code units.
+  `ExitCodeStop(s) == Assert(FALSE, "the program exits with code " \\o ToString(s.exitCode))`,
+  `ProgramEnd(r) == IF ~IsExiting(r.s) THEN r ELSE IF r.s.exitCode # 0 THEN ExitCodeStop(r.s) ELSE Ok(r.s, Undefined)`,
+  `HostTargetStop(s, target) ==
+  HostStop(IF "hostName" \\in DOMAIN O(s, target).slots THEN O(s, target).slots.hostName ELSE O(s, target).slots.data)`,
   `HostStop(name) == Assert(FALSE, "tla-ts can't run the host's " \\o UnitsText(name) \\o ", which JS.tla leaves out")`,
-  // The TLA+ string of code units that a TLA+ string can hold.
   `UnitsText(units) ==
   IF units = <<>> THEN "" ELSE (CHOOSE c \\in DOMAIN CharacterUnits : CharacterUnits[c] = Head(units)) \\o UnitsText(Tail(units))`,
-  // TextEncoder's encode, as Node's runs it: the UTF-8 bytes of the string of input, where a lone
-  // surrogate is U+FFFD, in a new Uint8Array.
   `TextEncode(s, input) ==
   LET str == ToStr(s, input) IN
   IF IsAbrupt(str) THEN str ELSE
@@ -629,28 +597,158 @@ const DEFINITIONS = [
   IF u[k] >= 55296 /\\ u[k] <= 56319 /\\ k < Len(u) /\\ u[k + 1] >= 56320 /\\ u[k + 1] <= 57343
   THEN Utf8Bytes(u, k + 2, acc \\o UTF8Encode((u[k] - 55296) * 1024 + u[k + 1] - 56320 + 65536))
   ELSE Utf8Bytes(u, k + 1, acc \\o UTF8Encode(IF u[k] >= 55296 /\\ u[k] <= 57343 THEN 65533 ELSE u[k]))`,
-  // Whether a value is the proxy that DefineHost made of the host's constructor of a name, the one
-  // proxy whose target is that constructor, which a program can't reach.
   `IsHostConstructor(s, v, name) ==
   /\\ IsObject(v) /\\ O(s, v).class = "proxy"
   /\\ IsObject(O(s, v).slots.target) /\\ "id" \\in DOMAIN O(s, O(s, v).slots.target).slots
   /\\ O(s, O(s, v).slots.target).slots.id = <<"Module", "hostQuietConstructor">>
   /\\ O(s, O(s, v).slots.target).slots.data = name`,
-  // Whether a value is a proxy that stands for an object of the host of a name, such as a Timeout,
-  // which stops at every operation.
   `IsHostObject(s, v, name) ==
   /\\ IsObject(v) /\\ O(s, v).class = "proxy" /\\ IsObject(O(s, v).slots.target)
   /\\ O(s, O(s, v).slots.target).slots = [hostName |-> name]`,
-  // Node's AbortController, of which a program reads only its signal, the same AbortSignal at each
-  // read, of which it reads only aborted, which is false until abort, which stops, aborts it, as
-  // React's caches read it.
-  `AbortControllerObject(s, instance) ==
-  LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("AbortSignal")]))
-      signal == StoppingProxy(target.s, target.v, N("AbortSignal"), <<[trap |-> SV("get"), method |-> "abortSignalGet"]>>)
-  IN StoppingProxy(signal.s, instance, N("AbortController"), <<[trap |-> SV("get"), method |-> "abortControllerGet", data |-> Val(signal)]>>)`,
-  // Node's MessageChannel, a constructor of no arguments that a program may only call with new,
-  // whose ports' postMessage and close are the same functions on each port, as Node's
-  // MessagePort.prototype has them.
+  `AbortControllerObject(s, instance, abort) ==
+  LET signal == AbortSignalObject(s, False, Undefined)
+      withSignal == CreateDataProperty(signal.s, instance, SV("signal"), Val(signal))
+      withAbort == CreateDataProperty(withSignal.s, instance, SV("abort"), abort)
+  IN StoppingProxy(withAbort.s, instance, N("AbortController"), <<[trap |-> SV("get"), method |-> "abortControllerGet"]>>)`,
+  `SignalMethods(s) ==
+  IF HiddenGet(s, s.hostHandler, SV("signalMethods")) # Absent THEN s ELSE
+  LET methods == OrdinaryObjectCreate(s, Null)
+      throwIfAborted == CreateBuiltinFunction(methods.s, <<"Module", "signalThrowIfAborted">>, 0, N("throwIfAborted"), Empty)
+      add == CreateBuiltinFunction(throwIfAborted.s, <<"Module", "signalAddListener">>, 2, N("addEventListener"), Empty)
+      remove == CreateBuiltinFunction(add.s, <<"Module", "signalRemoveListener">>, 2, N("removeEventListener"), Empty)
+      timedOut == CreateBuiltinFunction(remove.s, <<"Module", "signalTimedOut">>, 0, <<>>, Empty)
+      filled == HiddenFields(timedOut.s, Val(methods), <<<<SV("throwIfAborted"), Val(throwIfAborted)>>, <<SV("addEventListener"), Val(add)>>,
+                                                         <<SV("removeEventListener"), Val(remove)>>, <<SV("timedOut"), Val(timedOut)>>>>)
+  IN HiddenSet(filled, s.hostHandler, SV("signalMethods"), Val(methods))`,
+  `AbortSignalObject(s, aborted, reason) ==
+  LET target == Alloc(SignalMethods(s), MakeObject(Null, "ordinary", [hostName |-> N("AbortSignal")]))
+      filled == HiddenFields(target.s, target.v, <<<<SV("aborted"), aborted>>, <<SV("reason"), reason>>, <<SV("events"), Undefined>>,
+                                                       <<SV("dependents"), Undefined>>>>)
+  IN StoppingProxy(filled, target.v, N("AbortSignal"), <<[trap |-> SV("get"), method |-> "abortSignalGet"]>>)`,
+  `HiddenGet(s, o, key) == OwnDataValue(O(s, o), key)`,
+  `HiddenSet(s, o, key, value) == CreateDataProperty(s, o, key, value).s`,
+  `HiddenFields(s, o, pairs) ==
+  IF pairs = <<>> THEN s ELSE HiddenFields(HiddenSet(s, o, Head(pairs)[1], Head(pairs)[2]), o, Tail(pairs))`,
+  // Node reads once, capture, passive and signal of an object of options, in that order.
+  `ListenerOptions(s, options) ==
+  CASE IsBoolean(options) -> Ok(s, [once |-> False, capture |-> options])
+    [] options \\in {Undefined, Null} -> Ok(s, [once |-> False, capture |-> False])
+    [] ~IsObject(options) \\/ O(s, options).class = "proxy" -> HostStop(N("AbortSignal"))
+    [] OTHER ->
+         LET once == Get(s, options, SV("once")) IN IF IsAbrupt(once) THEN once ELSE
+         LET capture == Get(once.s, options, SV("capture")) IN IF IsAbrupt(capture) THEN capture ELSE
+         LET passive == Get(capture.s, options, SV("passive")) IN IF IsAbrupt(passive) THEN passive ELSE
+         LET signal == Get(passive.s, options, SV("signal")) IN IF IsAbrupt(signal) THEN signal
+         ELSE IF Val(signal) # Undefined THEN HostStop(N("AbortSignal"))
+         ELSE Ok(signal.s, [once |-> ToBoolean(Val(once)), capture |-> ToBoolean(Val(capture))])`,
+  `FindListener(s, node, listener, capture) ==
+  LET next == HiddenGet(s, node, SV("next")) IN
+  IF next = Undefined THEN [found |-> FALSE, node |-> node]
+  ELSE IF HiddenGet(s, next, SV("listener")) = listener /\\ HiddenGet(s, next, SV("capture")) = capture THEN [found |-> TRUE, node |-> next]
+  ELSE FindListener(s, next, listener, capture)`,
+  `AddListener(s, signal, type, listener, options) ==
+  LET known == PortField(s, signal, SV("events"))
+      events == IF known = Undefined THEN OrdinaryObjectCreate(s, Null) ELSE Ok(s, known)
+      withEvents == SetPortField(events.s, signal, SV("events"), Val(events))
+      found == HiddenGet(withEvents, Val(events), type)
+      root == IF found \\in {Absent, Undefined} THEN OrdinaryObjectCreate(withEvents, Null) ELSE Ok(withEvents, found)
+      rooted == IF found \\in {Absent, Undefined} THEN HiddenSet(HiddenSet(root.s, Val(root), SV("next"), Undefined), Val(events), type, Val(root)) ELSE root.s
+      match == FindListener(rooted, Val(root), listener, options.capture)
+  IN IF match.found THEN rooted ELSE
+     LET node == OrdinaryObjectCreate(rooted, Null)
+         filled == HiddenFields(node.s, Val(node), <<<<SV("next"), Undefined>>, <<SV("previous"), match.node>>, <<SV("listener"), listener>>,
+                                                     <<SV("capture"), options.capture>>, <<SV("once"), options.once>>, <<SV("removed"), False>>>>)
+     IN HiddenSet(filled, match.node, SV("next"), Val(node))`,
+  `UnlinkListener(s, node) ==
+  LET previous == HiddenGet(s, node, SV("previous"))
+      next == HiddenGet(s, node, SV("next"))
+      linked == IF next = Undefined THEN HiddenSet(s, previous, SV("next"), next) ELSE HiddenSet(HiddenSet(s, previous, SV("next"), next), next, SV("previous"), previous)
+  IN HiddenSet(linked, node, SV("removed"), True)`,
+  `RemoveListener(s, signal, type, listener, capture) ==
+  LET events == PortField(s, signal, SV("events"))
+      root == IF events = Undefined THEN Undefined ELSE HiddenGet(s, events, type)
+  IN IF root \\in {Absent, Undefined} THEN s ELSE
+     LET match == FindListener(s, root, listener, capture) IN
+     IF ~match.found THEN s ELSE
+     LET unlinked == UnlinkListener(s, match.node) IN
+     IF HiddenGet(unlinked, root, SV("next")) = Undefined THEN HiddenSet(unlinked, events, type, Undefined) ELSE unlinked`,
+  `DispatchAbort(s, signal) ==
+  LET events == PortField(s, signal, SV("events"))
+      root == IF events = Undefined THEN Undefined ELSE HiddenGet(s, events, SV("abort"))
+  IN IF root \\in {Absent, Undefined} THEN Ok(s, Undefined)
+     ELSE IF HiddenGet(s, root, SV("next")) = Undefined THEN Ok(s, Undefined) ELSE
+     LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("Event")]))
+         event == StoppingProxy(HiddenSet(target.s, target.v, SV("target"), signal), target.v, N("Event"),
+                                <<[trap |-> SV("get"), method |-> "abortEventGet"]>>)
+     IN DispatchFrom(event.s, signal, Val(event), HiddenGet(event.s, root, SV("next")))`,
+  // Node caches a listener's next before it runs the listener, and drops a once listener before it runs.
+  `DispatchFrom(s, signal, event, node) ==
+  IF node = Undefined THEN Ok(s, Undefined) ELSE
+  LET next == HiddenGet(s, node, SV("next")) IN
+  IF HiddenGet(s, node, SV("removed")) = True THEN DispatchFrom(s, signal, event, next) ELSE
+  LET r == Call(IF HiddenGet(s, node, SV("once")) = True THEN UnlinkListener(s, node) ELSE s, HiddenGet(s, node, SV("listener")), signal, <<event>>)
+  IN IF IsAbrupt(r) THEN ListenerThrowStop
+     ELSE IF Val(r) \\in {Undefined, Null} THEN DispatchFrom(r.s, signal, event, next) ELSE
+     LET then == GetValueProperty(r.s, Val(r), SV("then")) IN
+     IF IsAbrupt(then) THEN ListenerThrowStop
+     ELSE IF ~IsCallable(then.s, Val(then)) THEN DispatchFrom(then.s, signal, event, next) ELSE
+     LET rejected == CreateBuiltinFunction(then.s, <<"Module", "listenerRejected">>, 1, <<>>, Empty)
+         chained == Call(rejected.s, Val(then), Val(r), <<Undefined, Val(rejected)>>)
+     IN IF IsAbrupt(chained) THEN ListenerThrowStop ELSE DispatchFrom(chained.s, signal, event, next)`,
+  `ListenerThrowStop == Assert(FALSE, "tla-ts can't run an error that an abort listener throws, which Node throws again in a later tick")`,
+  `AbortReason(s, reason) ==
+  IF reason # Undefined THEN Ok(s, reason) ELSE DOMExceptionObject(s, [name |-> SV("AbortError"), message |-> SV("This operation was aborted"), code |-> IntV(20)])`,
+  `DOMExceptionObject(s, fields) ==
+  LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("DOMException")]))
+  IN StoppingProxy(target.s, target.v, N("DOMException"), <<[trap |-> SV("get"), method |-> "domExceptionGet", data |-> fields]>>)`,
+  // Node marks every dependent signal aborted before it runs the listeners of any of them.
+  `AbortSignalWith(s, signal, reason) ==
+  LET marked == SetPortField(SetPortField(s, signal, SV("aborted"), True), signal, SV("reason"), reason)
+      dependents == MarkDependents(marked, PortField(marked, signal, SV("dependents")), reason, <<>>)
+      d == DispatchAbort(dependents.s, signal)
+  IN IF IsAbrupt(d) THEN d ELSE DispatchEach(d.s, dependents.signals)`,
+  `MarkDependents(s, node, reason, signals) ==
+  IF node \\in {Absent, Undefined} THEN [s |-> s, signals |-> signals] ELSE
+  LET dependent == HiddenGet(s, node, SV("value")) IN
+  IF PortField(s, dependent, SV("aborted")) = True THEN MarkDependents(s, HiddenGet(s, node, SV("next")), reason, signals)
+  ELSE MarkDependents(SetPortField(SetPortField(s, dependent, SV("reason"), reason), dependent, SV("aborted"), True),
+                      HiddenGet(s, node, SV("next")), reason, Append(signals, dependent))`,
+  `DispatchEach(s, signals) ==
+  IF signals = <<>> THEN Ok(s, Undefined) ELSE
+  LET d == DispatchAbort(s, Head(signals)) IN IF IsAbrupt(d) THEN d ELSE DispatchEach(d.s, Tail(signals))`,
+  `AddLink(s, signal, key, value) ==
+  LET head == PortField(s, signal, key) IN
+  IF head \\in {Absent, Undefined} THEN LET node == NewLink(s, value) IN SetPortField(node.s, signal, key, Val(node))
+  ELSE AppendLink(s, head, value)`,
+  `AppendLink(s, node, value) ==
+  IF HiddenGet(s, node, SV("value")) = value THEN s
+  ELSE IF HiddenGet(s, node, SV("next")) = Undefined THEN LET link == NewLink(s, value) IN HiddenSet(link.s, node, SV("next"), Val(link))
+  ELSE AppendLink(s, HiddenGet(s, node, SV("next")), value)`,
+  `NewLink(s, value) ==
+  LET node == OrdinaryObjectCreate(s, Null) IN Ok(HiddenFields(node.s, Val(node), <<<<SV("value"), value>>, <<SV("next"), Undefined>>>>), Val(node))`,
+  // Node reads a sequence of signals as Web IDL does: no iterator close, and next read once.
+  `SignalSequence(s, iterator, next, signals) ==
+  LET r == Call(s, next, iterator, <<>>) IN
+  IF IsAbrupt(r) THEN r ELSE IF ~IsObject(Val(r)) THEN SequenceStop ELSE
+  LET done == Get(r.s, Val(r), SV("done")) IN
+  IF IsAbrupt(done) THEN done ELSE IF ToBoolean(Val(done)) = True THEN Ok(done.s, signals) ELSE
+  LET value == Get(done.s, Val(r), SV("value")) IN
+  IF IsAbrupt(value) THEN value ELSE IF ~IsHostObject(value.s, Val(value), N("AbortSignal")) THEN SequenceStop
+  ELSE SignalSequence(value.s, iterator, next, Append(signals, Val(value)))`,
+  `SequenceStop == Assert(FALSE, "tla-ts can't throw Node's TypeError for an argument of AbortSignal.any that isn't a sequence of AbortSignals")`,
+  `AnyFrom(s, result, signals) ==
+  IF signals = <<>> THEN FollowSources(s, result, PortField(s, result, SV("sources"))) ELSE
+  LET signal == Head(signals)
+      sources == HiddenGet(s, O(s, signal).slots.target, SV("sources"))
+  IN IF PortField(s, signal, SV("aborted")) = True
+     THEN Ok(SetPortField(SetPortField(s, result, SV("aborted"), True), result, SV("reason"), PortField(s, signal, SV("reason"))), result)
+     ELSE IF sources = Absent THEN AnyFrom(AddLink(s, result, SV("sources"), signal), result, Tail(signals))
+     ELSE AnyFrom(AddSources(s, result, sources), result, Tail(signals))`,
+  `AddSources(s, result, node) ==
+  IF node = Undefined THEN s ELSE AddSources(AddLink(s, result, SV("sources"), HiddenGet(s, node, SV("value"))), result, HiddenGet(s, node, SV("next")))`,
+  `FollowSources(s, result, node) ==
+  IF node = Undefined THEN Ok(s, result)
+  ELSE FollowSources(AddLink(s, HiddenGet(s, node, SV("value")), SV("dependents"), result), result, HiddenGet(s, node, SV("next")))`,
   `MessageChannelConstructor(s) ==
   LET f == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "hostStop">>, 0, N("MessageChannel"), TRUE, N("MessageChannel"), s.realmId))
       post == HostMethod(f.s, N("postMessage"), 0, TRUE, N("MessagePort"), "portPostMessage", Empty)
@@ -661,10 +759,6 @@ const DEFINITIONS = [
   IN StoppingProxy(withClose.s, f.v, N("MessageChannel"),
                    <<[trap |-> SV("get"), method |-> "hostMethodGet", data |-> N("MessageChannel")],
                      [trap |-> SV("construct"), method |-> "messageChannelConstruct", data |-> Val(methods)]>>)`,
-  // A MessageChannel, of which a program reads only port1 and port2, two ports that each post to
-  // the other. A port's target holds what Node's keeps: its onmessage, the port it posts to,
-  // whether it listens, which it does once a program sets its onmessage, and whether the channel
-  // closed.
   `MessageChannelObject(s, methods) ==
   LET t1 == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("MessagePort")]))
       t2 == Alloc(t1.s, MakeObject(Null, "ordinary", [hostName |-> N("MessagePort")]))
@@ -681,7 +775,6 @@ const DEFINITIONS = [
       b == CreateDataProperty(a.s, target, SV("peer"), peer)
       c == CreateDataProperty(b.s, target, SV("started"), False)
   IN CreateDataProperty(c.s, target, SV("closed"), False).s`,
-  // What a port's target holds of key, of the port.
   `PortField(s, port, key) == OrdinaryGetOwnProperty(O(s, O(s, port).slots.target), key).value`,
   `SetPortField(s, port, key, value) == CreateDataProperty(s, O(s, port).slots.target, key, value).s`,
   // Whether a MessagePort of the heap listens and its channel is open, which keeps Node running.
@@ -690,25 +783,12 @@ const DEFINITIONS = [
     LET o == HeapGet(s.objs, i) IN
     /\\ o.class = "ordinary" /\\ o.slots = [hostName |-> N("MessagePort")]
     /\\ OrdinaryGetOwnProperty(o, SV("started")).value = True /\\ OrdinaryGetOwnProperty(o, SV("closed")).value = False`,
-  // Whether a receiver is the proxy of a target, which a getter of the host's object reads as the
-  // object, where another receiver's brand check would throw.
   `IsHostView(s, receiver, target) ==
   IsObject(receiver) /\\ O(s, receiver).class = "proxy" /\\ O(s, receiver).slots.target = target`,
-  // Whether an object is a function of the host's code, which the runtime makes as a built-in of
-  // its module.
   `IsHostCode(s, o) == O(s, o).class = "builtin" /\\ O(s, o).slots.id[1] = "Module"`,
-  // A function of the host, as a proxy that stops at every operation but typeof.
   `HostFunction(s, name) ==
   LET stop == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "hostStop">>, 0, <<>>, FALSE, name, s.realmId))
   IN ProxyCreate(stop.s, stop.v, s.hostHandler)`,
-  // Node's process, of which a program reads only hrtime, whose bigint it may only read, and
-  // getBuiltinModule, of async_hooks, of which it reads only AsyncResource, whose name and length
-  // it may read and whose objects, which it makes with new and nothing else, run a function in
-  // their scope and emit their destroy, as Node's do (lib/async_hooks.js) where no hook
-  // of async_hooks observes them, which a program would make by reading more of async_hooks, and
-  // AsyncLocalStorage, which makes an object of no arguments, at whose every use the program stops,
-  // as its store follows the async context that JS.tla's jobs don't carry. A program reads
-  // process.env as the compile gives it.
   `ProcessObject(s) ==
   LET bigint == HostFunction(s, N("process.hrtime.bigint"))
       hrtimeTarget == Alloc(bigint.s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "hostStop">>, 0, <<>>, FALSE,
@@ -716,12 +796,52 @@ const DEFINITIONS = [
       hrtime == StoppingProxy(hrtimeTarget.s, hrtimeTarget.v, N("process.hrtime"),
                               <<[trap |-> SV("get"), method |-> "hrtimeGet", data |-> Val(bigint)]>>)
       o == OrdinaryObjectCreate(hrtime.s, Intrinsic(s, "ObjectPrototype"))
-      withHrtime == CreateDataProperty(o.s, Val(o), SV("hrtime"), Val(hrtime))
-      load == HostMethod(withHrtime.s, N("getBuiltinModule"), 1, TRUE, N("getBuiltinModule"), "getBuiltinModule", Empty)
+      proxy == StoppingProxy(o.s, Val(o), N("process"), <<[trap |-> SV("get"), method |-> "processGet"]>>)
+      withHrtime == CreateDataProperty(proxy.s, Val(o), SV("hrtime"), Val(hrtime))
+      load == HostMethod(withHrtime.s, N("getBuiltinModule"), 1, TRUE, N("getBuiltinModule"), "getBuiltinModule", Val(proxy))
       made == CreateDataProperty(load.s, Val(o), SV("getBuiltinModule"), Val(load))
-  IN Ok(made.s, Val(o))`,
-  // Node's async_hooks, the one object that process.getBuiltinModule and require give, which the
-  // state's required holds under the file number 0, the first time either asks for it.
+      exit == HostMethod(made.s, N("exit"), 1, FALSE, N("process.exit"), "processExit", Empty)
+      withExit == CreateDataProperty(exit.s, Val(o), SV("exit"), Val(exit))
+  IN IF HostProcess("known") THEN ProcessFacts(withExit.s, Val(o), Val(proxy)) ELSE Ok(withExit.s, Val(proxy))`,
+  // The process that Node gives a program it runs where the check runs.
+  `ProcessFacts(s, o, proxy) ==
+  LET argv == CreateArrayFromList(s, <<Str(HostProcess("execPath")), Str(HostProcess("entry"))>>)
+      envTarget == OrdinaryObjectCreate(argv.s, Null)
+      env == StoppingProxy(envTarget.s, Val(envTarget), N("process.env"),
+                           <<[trap |-> SV("get"), method |-> "envGet"], [trap |-> SV("has"), method |-> "envHas"]>>)
+      versions == OrdinaryObjectCreate(env.s, Intrinsic(s, "ObjectPrototype"))
+      cwd == HostMethod(DefineReadOnly(versions.s, Val(versions), HostProcess("versions")), N("wrappedCwd"), 0, TRUE,
+                        N("process.cwd"), "processCwd", Empty)
+      stdin == HostStream(cwd.s, N("stdin"))
+      stdout == HostStream(stdin.s, N("stdout"))
+      stderr == HostStream(stdout.s, N("stderr"))
+      d == DefineDataProperties(stderr.s, o,
+             <<<<N("argv"), Val(argv)>>, <<N("env"), Val(env)>>, <<N("platform"), Str(HostProcess("platform"))>>,
+               <<N("arch"), Str(HostProcess("arch"))>>, <<N("version"), Str(HostProcess("version"))>>,
+               <<N("versions"), Val(versions)>>, <<N("cwd"), Val(cwd)>>, <<N("execPath"), Str(HostProcess("execPath"))>>,
+               <<N("stdin"), Val(stdin)>>, <<N("stdout"), Val(stdout)>>, <<N("stderr"), Val(stderr)>>, <<N("exitCode"), Undefined>>>>)
+  IN IF IsAbrupt(d) THEN d ELSE Ok(d.s, proxy)`,
+  `DefineReadOnly(s, o, pairs) ==
+  IF pairs = <<>> THEN s ELSE
+  DefineReadOnly(DefinePropertyOrThrow(s, o, Str(Head(pairs)[1]), DataDesc(Str(Head(pairs)[2]), FALSE, TRUE, TRUE)).s, o, Tail(pairs))`,
+  `HostStream(s, name) ==
+  LET target == OrdinaryObjectCreate(s, Null)
+  IN StoppingProxy(target.s, Val(target), N("process.") \\o name, <<[trap |-> SV("get"), method |-> "streamGet", data |-> name]>>)`,
+  `ProcessKeys ==
+  {SV("argv"), SV("env"), SV("platform"), SV("arch"), SV("version"), SV("versions"), SV("cwd"), SV("execPath"),
+   SV("stdin"), SV("stdout"), SV("stderr"), SV("exitCode")}`,
+  `VaryingProcessKeys ==
+  {SV("pid"), SV("ppid"), SV("uptime"), SV("memoryUsage"), SV("cpuUsage"), SV("threadCpuUsage"), SV("resourceUsage"),
+   SV("availableMemory"), SV("constrainedMemory")}`,
+  `RequireProcess(s) ==
+  LET own == OrdinaryGetOwnProperty(O(s, Intrinsic(s, "GlobalObject")), SV("process")) IN
+  IF own = Absent \\/ ~IsAccessorDescriptor(own) \\/ ~IsObject(own.get) \\/ O(s, own.get).class # "builtin"
+     \\/ O(s, own.get).slots.id # <<"Module", "hostGlobal">>
+  THEN HostStop(N("process")) ELSE Ok(s, O(s, own.get).slots.data)`,
+  `EnvironmentEntry(key) ==
+  LET env == HostProcess("env")
+      found == {i \\in DOMAIN env : env[i][1] = key.value}
+  IN IF found = {} THEN [isSet |-> FALSE] ELSE [isSet |-> TRUE, value |-> env[CHOOSE i \\in found : TRUE][2]]`,
   `AsyncHooksModule(s) ==
   IF 0 \\in DOMAIN s.required THEN Get(s, s.required[0].module, SV("exports")) ELSE
   LET run == HostMethod(s, N("runInAsyncScope"), 2, FALSE, N("AsyncResource"), "asyncRun", Empty)
@@ -740,10 +860,6 @@ const DEFINITIONS = [
       withStorage == CreateDataProperty(storageProxy.s, Val(hooks), SV("AsyncLocalStorage"), Val(storageProxy))
       hooksProxy == StoppingProxy(withStorage.s, Val(hooks), N("async_hooks"), <<[trap |-> SV("get"), method |-> "asyncHooksGet"]>>)
   IN HoldModule(hooksProxy.s, 0, Val(hooksProxy))`,
-  // A built-in module of Node that JS.tla has none of, the one object that each require of it
-  // gives, which the state's required holds under the number k: a proxy that stops at every
-  // operation but its allowed traps, such as util's read of TextEncoder, whose target is a function
-  // where Node's module is one, such as stream's Stream, so that typeof gives what Node's does.
   `BuiltinModule(s, k, name, allowed, isFunction) ==
   IF k \\in DOMAIN s.required THEN Get(s, s.required[k].module, SV("exports")) ELSE
   LET target == IF isFunction
@@ -752,30 +868,38 @@ const DEFINITIONS = [
                 ELSE OrdinaryObjectCreate(s, Null)
       proxy == StoppingProxy(target.s, Val(target), name, allowed)
   IN HoldModule(proxy.s, k, Val(proxy))`,
-  // A built-in module of Node, whose exports the state's required holds under the number k, so
-  // that each require of it gives the same object.
+  `UtilModule(s) == BuiltinModule(s, -1, N("util"), <<[trap |-> SV("get"), method |-> "utilGet"]>>, FALSE)`,
   `HoldModule(s, k, exports) ==
   LET module == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
       made == CreateDataProperty(module.s, Val(module), SV("exports"), exports)
   IN Ok([made.s EXCEPT !.required = (k :> [module |-> Val(module), loaded |-> TRUE]) @@ @], exports)`,
-  // Node's performance, of which a program reads only now, which it calls on performance, whose
-  // time each run reads anew, so it gives HostTime, at whose reading a compiled spec stops.
   `PerformanceObject(s) ==
   LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
       now == HostMethod(o.s, N("now"), 0, FALSE, N("performance.now"), "performanceNow", Val(o))
   IN Ok(CreateDataProperty(now.s, Val(o), SV("now"), Val(now)).s, Val(o))`,
-  // A method of the host, as a proxy of a function of its name and length, which a program may
-  // read, and whose call runs the method's steps, which a program may only call: every other
-  // operation stops, as the function's source text, which Node's has, does, and a new of it, where
-  // Node's is a constructor, which a new of a function that isn't one would throw.
+  `HostPrototype(s, f, name) ==
+  LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
+      methods == IF name # N("AbortController") THEN o.s ELSE
+                 LET abort == CreateBuiltinFunction(o.s, <<"Module", "controllerAbort">>, 0, N("abort"), Empty)
+                 IN CreateDataProperty(abort.s, Val(o), SV("abort"), Val(abort)).s
+      prototype == StoppingProxy(methods, Val(o), name, <<>>)
+      d == DefinePropertyOrThrow(prototype.s, f, SV("prototype"), DataDesc(Val(prototype), FALSE, FALSE, FALSE))
+  IN HostStatics(d.s, f, name)`,
+  `HostStatics(s, f, name) ==
+  IF name # N("AbortSignal") THEN Ok(s, f) ELSE
+  LET abort == CreateBuiltinFunction(s, <<"Module", "signalAbort">>, 0, N("abort"), Empty)
+      timeout == CreateBuiltinFunction(abort.s, <<"Module", "signalTimeout">>, 1, N("timeout"), Empty)
+      any == CreateBuiltinFunction(timeout.s, <<"Module", "signalAny">>, 1, N("any"), Empty)
+      d == DefineHostStatics(any.s, f, <<<<SV("abort"), Val(abort)>>, <<SV("timeout"), Val(timeout)>>, <<SV("any"), Val(any)>>>>)
+  IN IF IsAbrupt(d) THEN d ELSE Ok(d.s, f)`,
+  `DefineHostStatics(s, f, pairs) ==
+  IF pairs = <<>> THEN Ok(s, Empty) ELSE
+  LET d == DefinePropertyOrThrow(s, f, Head(pairs)[1], DataDesc(Head(pairs)[2], TRUE, FALSE, TRUE))
+  IN IF IsAbrupt(d) THEN d ELSE DefineHostStatics(d.s, f, Tail(pairs))`,
   `HostMethod(s, name, length, isConstructor, stopName, method, data) ==
   LET f == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "hostStop">>, length, name, isConstructor, stopName, s.realmId))
   IN StoppingProxy(f.s, f.v, stopName, <<[trap |-> SV("get"), method |-> "hostMethodGet", data |-> stopName],
                                            [trap |-> SV("apply"), method |-> method, data |-> data]>>)`,
-  // Node's console, of which a program reads only the methods that write what they're given, V8's
-  // timeStamp, which marks the inspector's timeline, the methods that group what the others write,
-  // and createTask: each but createTask writes nothing that the program reads, where the values
-  // it's given are primitives, which no code of the program runs to format.
   `ConsoleObject(s) ==
   LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
       run == HostMethod(o.s, N("run"), 0, TRUE, N("console task's run"), "taskRun", Empty)
@@ -787,22 +911,17 @@ const DEFINITIONS = [
   IF names = <<>> THEN s ELSE
   LET f == CreateBuiltinFunction(s, <<"Module", "consoleWrite">>, 0, Head(names), Empty) IN
   ConsoleMethods(CreateDataProperty(f.s, o, Str(Head(names)), Val(f)).s, o, Tail(names))`,
-  // Module.prototype.require of Node's CommonJS loader for the module of the file referrer, which
-  // loads the file of a specifier that its code requires.
   `Require(s, referrer, id) ==
   IF id \\in {SV("node:async_hooks"), SV("async_hooks")} THEN AsyncHooksModule(s)
-  ELSE IF id \\in {SV("node:util"), SV("util")} THEN BuiltinModule(s, -1, N("util"), <<[trap |-> SV("get"), method |-> "utilGet"]>>, FALSE)
+  ELSE IF id \\in {SV("node:util"), SV("util")} THEN UtilModule(s)
   ELSE IF id \\in {SV("node:crypto"), SV("crypto")} THEN BuiltinModule(s, -2, N("crypto"), <<>>, FALSE)
   ELSE IF id \\in {SV("node:stream"), SV("stream")} THEN BuiltinModule(s, -3, N("stream"), <<>>, TRUE)
+  ELSE IF id \\in {SV("node:process"), SV("process")} THEN RequireProcess(s)
   ELSE IF ~IsString(id) THEN Assert(FALSE, "tla-ts can't require a module other than a file that a string names")
   ELSE IF id.value \\in ModuleNode(referrer).missing THEN RequireNotFound(s, referrer, id.value)
   ELSE IF id.value \\notin DOMAIN ModuleNode(referrer).targets
   THEN Assert(FALSE, "tla-ts can't load the module " \\o UnitsText(id.value))
   ELSE RequireFile(s, ModuleNode(referrer).targets[id.value], referrer)`,
-  // The error that Node's require throws where it finds no module for the request of the file
-  // referrer (Module._resolveFilename of lib/internal/modules/cjs/loader.js): an Error whose message
-  // names the request and the stack of the files that required one another, each the file that
-  // first required the one before, to one that no file required, which its requireStack lists.
   `RequireNotFound(s, referrer, request) ==
   LET stackFiles == RequireStack(s, referrer)
       a == Alloc(s, MakeObject(Obj(s.realm["ErrorPrototype"]), "error", [data |-> Empty]))
@@ -811,40 +930,39 @@ const DEFINITIONS = [
       coded == CreateDataProperty(m.s, a.v, SV("code"), SV("MODULE_NOT_FOUND"))
       listed == CreateArrayFromList(coded.s, MapSeq(stackFiles, LAMBDA u : Str(u)))
       withStack == CreateDataProperty(listed.s, a.v, SV("requireStack"), Val(listed))
-  IN ThrowValue(withStack.s, a.v)`,
+      wrapper == IF s.callers = Null \\/ s.callers.next = Null THEN Null ELSE s.callers.next.next
+      topLevel == IF wrapper = Null \\/ s.task.kind # "main" THEN FALSE ELSE
+        LET f == O(s, wrapper.f) IN f.class = "function" /\\ f.slots.body = ModuleNode(referrer).code
+  IN IF ~topLevel \\/ StackTraceLimit(s) # 10 THEN ThrowValue(withStack.s, a.v)
+     ELSE Abrupt(withStack.s, Completion("throw", a.v,
+       [kind |-> "requireNotFound", site |-> <<>>, referrer |-> referrer, paths |-> stackFiles, request |-> request]))`,
   `RequireStack(s, id) ==
   IF id = 0 \\/ id \\notin DOMAIN s.required THEN <<>>
   ELSE <<ModuleNode(id).filename>> \\o RequireStack(s, s.required[id].parent)`,
   `RequireStackText(files) == IF files = <<>> THEN <<>> ELSE <<10>> \\o N("- ") \\o Head(files) \\o RequireStackText(Tail(files))`,
-  // A part of ECMAScript that JS.tla leaves out, by the reason that JS.tla gives after
-  // "Unsupported: ", or none.
   `Unsupported(s, what) ==
   Assert(FALSE, IF Len(what) <= 13 THEN "tla-ts can't run a part of ECMAScript that JS.tla leaves out"
                 ELSE "tla-ts can't model " \\o UnitsText(SubSeq(what, 14, Len(what))))`,
 ];
 
-// V8's stack traces as Node 26 writes them: each call's frame records the position of the call in
-// the frame below, an error constructor captures the frames of the state's calls, and the error's
-// stack accessor writes their text when a program first reads it.
 const STACK_DEFINITIONS = [
-  // A call that a program's code makes, from the position <<file, line, column>> that V8 gives it,
-  // which the call's frame keeps.
   `CallArgumentsAt(site, f, this, r) ==
   IF IsAbrupt(r) THEN r
   ELSE IF ~IsCallable(r.s, f) THEN ThrowTypeError(r.s)
   ELSE CallObjectAt(r.s, f, this, Val(r), site)`,
   // A call or a new whose callee V8 names by its text where it isn't callable or a constructor.
   `CallNamedAt(site, f, this, r, text) ==
-  IF ~IsAbrupt(r) /\\ ~IsCallable(r.s, f) THEN ThrowMessage(r.s, "TypeError", text \\o N(" is not a function"))
-  ELSE CallArgumentsAt(site, f, this, r)`,
+  IF IsAbrupt(r) THEN r
+  ELSE IF ~IsCallable(r.s, f) THEN ThrowMessageAt(r.s, "TypeError", text \\o N(" is not a function"), site)
+  ELSE CallObjectAt(r.s, f, this, Val(r), site)`,
   `NewNamedAt(site, constructor, r, text) ==
-  IF ~IsAbrupt(r) /\\ ~IsConstructor(r.s, constructor) THEN ThrowMessage(r.s, "TypeError", text \\o N(" is not a constructor"))
-  ELSE NewArgumentsAt(site, constructor, r)`,
+  IF IsAbrupt(r) THEN r
+  ELSE IF ~IsConstructor(r.s, constructor) THEN ThrowMessageAt(r.s, "TypeError", text \\o N(" is not a constructor"), site)
+  ELSE ConstructObjectAt(r.s, constructor, Val(r), constructor, site)`,
   `NewArgumentsAt(site, constructor, r) ==
   IF IsAbrupt(r) THEN r
   ELSE IF ~IsConstructor(r.s, constructor) THEN ThrowTypeError(r.s)
   ELSE ConstructObjectAt(r.s, constructor, Val(r), constructor, site)`,
-  // SuperCallThen, from the position of the super call.
   `SuperCallAt(site, thisEnv, func, newTarget, args) ==
   IF IsAbrupt(args) THEN args
   ELSE IF ~IsConstructor(args.s, func) THEN ThrowTypeError(args.s)
@@ -854,38 +972,79 @@ const STACK_DEFINITIONS = [
      IF IsAbrupt(b) THEN b ELSE
      LET i == InitializeInstanceElements(b.s, Val(result), E(b.s, thisEnv).fn) IN
      IF IsAbrupt(i) THEN i ELSE Ok(i.s, Val(result))`,
-  // CallObject and ConstructObject of a function that a call of a program's code reaches, whose
-  // frame keeps the call's position; a proxy's or a wrapped function's, of which V8 has no frame,
-  // drops it.
   `CallObjectAt(s, f, this, args, site) ==
   LET o == O(s, f) IN
-  CASE o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, o.slots.id, this, args, Undefined))
-    [] o.class = "bound" -> CallObjectAt(s, o.slots.target, o.slots.this, o.slots.args \\o args, site)
-    [] o.class = "function" -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, this, args))
-    [] OTHER -> CallObject(s, f, this, args)`,
+  CASE IsExiting(s) -> Exited(s)
+     [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, o.slots.id, this, args, Undefined))
+     [] o.class = "bound" -> CallObjectAt(s, o.slots.target, o.slots.this, o.slots.args \\o args, site)
+     [] o.class = "function" -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, this, args))
+     [] o.class = "proxy" /\\ site # <<>> ->
+          LET r == CallObject(s, f, this, args) IN
+          IF r.c.type # "throw" \\/ r.c.target = Empty \\/ r.c.target.kind # "requireNotFound"
+             \\/ r.c.target.site # <<>> \\/ r.c.target.referrer # PositionFile(site) \\/ o.slots.target = Null THEN r ELSE
+          LET target == O(s, o.slots.target) IN
+          IF target.class # "builtin" \\/ target.slots.id # <<"Module", "require">> THEN r ELSE
+          LET failure == [r.c.target EXCEPT !.site = site]
+              error == r.c.value
+              stamped == SetO(r.s, error, [O(r.s, error) EXCEPT !.slots = [requireFailure |-> failure] @@ @])
+          IN Abrupt(stamped, [r.c EXCEPT !.target = failure])
+     [] OTHER -> CallObject(s, f, this, args)`,
   `ConstructObjectAt(s, f, args, newTarget, site) ==
   LET o == O(s, f) IN
-  CASE o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, newTarget, args, TRUE, site), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
+  CASE IsExiting(s) -> Exited(s)
+    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, newTarget, args, TRUE, site), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
     [] o.class = "bound" ->
          ConstructObjectAt(s, o.slots.target, o.slots.args \\o args, IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget, site)
     [] o.class = "function" -> InCallerRealm(s, OrdinaryConstruct(PushFrame(s, f, newTarget, args, TRUE, site), f, args, newTarget))
     [] OTHER -> ConstructObject(s, f, args, newTarget)`,
-  // The frame of a call of f, a built-in or ECMAScript function, with its this value, or new.target
-  // where new made it, and the position in the frame below of the call, or <<>> where the call is
-  // JS.tla's own, as V8 records each frame of a stack.
+  `AgentCallNamedAt(site, f, this, r, text) == AgentCallThen(r.s, f, CallNamedAt(site, f, this, r, text))`,
+  `AgentCallArgumentsAt(site, f, this, r) == AgentCallThen(r.s, f, CallArgumentsAt(site, f, this, r))`,
+  `AgentCallThen(s, f, r) ==
+  LET caller == <<[realmId |-> s.realmId, callers |-> s.callers]>> IN
+  IF ~IsSuspended(r) THEN r
+  ELSE IF O(s, AgentCallTarget(s, f)).class = "builtin" THEN Pass(r, "AgentCaller", caller)
+  ELSE Pass(Pass(r, "AgentBody", <<s.envs.size>>), "AgentCaller", caller)`,
+  `AgentDirectEval(r, ctx, strict) ==
+  LET e == DirectEval(r, ctx, strict) IN
+  IF IsSuspended(e) THEN Assert(FALSE, "tla-ts can't suspend test262's agent in eval code") ELSE e`,
+  `AgentCallTarget(s, f) == IF O(s, f).class = "bound" THEN AgentCallTarget(s, O(s, f).slots.target) ELSE f`,
+  `AgentBody(size, r) ==
+  LET b == IF r.c.type = "return" THEN Ok(r.s, r.c.value) ELSE IF IsAbrupt(r) THEN r ELSE Ok(r.s, Undefined)
+      t == TailCallFrom(b, 0)
+  IN IF IsSuspended(t) THEN Assert(FALSE, "tla-ts can't suspend test262's agent in a tail call") ELSE FreeEnvs(size, t)`,
+  `AgentResumeFrames(frames, r) ==
+  IF frames = <<>> \\/ IsSuspended(r) THEN
+    IF IsSuspended(r) THEN [r EXCEPT !.c.frames = @ \\o frames] ELSE r
+  ELSE AgentResumeFrames(Tail(frames), CASE Head(frames).step = "AgentCaller" -> InCallerRealm(Head(frames).args[1], r)
+                                         [] Head(frames).step = "AgentBody" -> AgentBody(Head(frames).args[1], r)
+                                         [] OTHER -> ResumeFrame(Head(frames), r))`,
+  `AgentSuspend(s, m, args) ==
+  IF s.task.kind # "main" \\/ ~IsAgentCallChain(s, s.callers.next)
+  THEN Assert(FALSE, "tla-ts can't suspend test262's agent other than in calls of its own functions")
+  ELSE Suspend(HoldEnvs(s), "agent", [method |-> m, args |-> args, realmId |-> s.realmId, callers |-> s.callers])`,
+  `AgentAtomicsBuiltin(s, f, m, this, args, nt) ==
+  IF m \\in {"isLockFree", "pause"} \\/ ~s.agentsStarted THEN AtomicsOperation(s, m, args) ELSE AgentSuspend(s, "atomics", <<m, args>>)`,
+  `AgentBlockWaiter(s, buffer, byteIndex, isInfinite, deadline) ==
+  IF s.agentsStarted THEN Ok(s, [type |-> "agentBlocked", buffer |-> AgentWaiterBuffer(s, buffer), byteIndex |-> byteIndex, canTimeOut |-> ~isInfinite])
+  ELSE IF isInfinite THEN Unsupported(s, N("Unsupported: Atomics.wait with no agent to notify it"))
+  ELSE Ok(PassTime(s, deadline), SV("timed-out"))`,
+  `IsSharedBlock(s, b) == "owner" \\in DOMAIN O(s, b).slots`,
+  `AgentWaiterBuffer(s, b) == IF IsSharedBlock(s, b) THEN [block |-> O(s, b).slots.owner] ELSE b`,
+  `AgentBlock(s, b) == IF IsSharedBlock(s, b) THEN s.blocks[O(s, b).slots.owner] ELSE O(s, b).slots.data`,
+  `AgentSetBlock(s, b, block) ==
+  IF IsSharedBlock(s, b) THEN [s EXCEPT !.blocks[O(s, b).slots.owner] = block] ELSE SetO(s, b, [O(s, b) EXCEPT !.slots.data = block])`,
+  `IsAgentCallChain(s, frame) ==
+  frame = Null \\/
+    ("site" \\in DOMAIN frame /\\ frame.site # <<>> /\\ ~frame.isNew /\\ O(s, frame.f).class = "function"
+     /\\ O(s, frame.f).slots.kind = "normal" /\\ IsAgentCallChain(s, frame.next))`,
   `PushFrame(s, f, this, args, isNew, site) ==
   [s EXCEPT !.callers = [f |-> f, args |-> args, this |-> this, isNew |-> isNew, site |-> site, next |-> s.callers]]`,
-  // The value of a data property of an object or the objects it inherits from, Undefined for an
-  // accessor or past a proxy, and Absent where none has it (JSReceiver::GetDataProperty).
   `DataOnChain(s, o, k) ==
   IF o = Null THEN Absent
   ELSE IF O(s, o).class = "proxy" THEN Undefined
   ELSE LET d == OrdinaryGetOwnProperty(O(s, o), k) IN
        IF d = Absent THEN DataOnChain(s, O(s, o).proto, k)
        ELSE IF IsDataDescriptor(d) THEN d.value ELSE Undefined`,
-  // Error.stackTraceLimit as V8 reads it when it makes an error (Isolate::GetStackTraceLimit): a
-  // number clamped to 0..2^31-1, or -1 for no stack at all. Its key is the host's, which a module
-  // program's realm has and a script's lacks, where Node's is 10.
   `StackTraceLimit(s) ==
   LET v == DataOnChain(s, Intrinsic(s, "Error"), Str(N("stackTraceLimit"))) IN
   IF v = Absent THEN HostDefaultStackTraceLimit(1) ELSE
@@ -898,27 +1057,22 @@ const STACK_DEFINITIONS = [
   `IsErrorConstructor(s, f) ==
   O(s, f).class = "builtin" /\\
   (O(s, f).slots.id \\in {<<"Error", "constructor">>, <<"AggregateError", "constructor">>} \\/ O(s, f).slots.id[1] = "NativeError")`,
-  // The stack that an error constructor captures of the frames that called it, which the error's
-  // stack reads as text (ErrorUtils::Construct): its frames from those of the calls of the state,
-  // to skip until new.target's, or the first, the limit, and the task that runs. An error whose
-  // new.target is its constructor is one V8 made for the constructor itself, as madeBy marks.
   `CaptureStack(s, o, newTarget) ==
   IF s.callers = Null \\/ ~IsErrorConstructor(s, s.callers.f) THEN s ELSE
   LET target == IF IsObject(newTarget) /\\ O(s, newTarget).class \\in {"function", "builtin"} THEN newTarget ELSE Empty
       trace == [callers |-> s.callers, target |-> target, limit |-> StackTraceLimit(s), task |-> s.task, realm |-> s.realmId]
   IN SetO(s, o, [O(s, o) EXCEPT !.slots = (IF SameValue(newTarget, s.callers.f) THEN [trace |-> trace, madeBy |-> newTarget] ELSE [trace |-> trace]) @@ @])`,
-  // An error's stack as Node writes it, once, when a program first reads it: Node's
-  // prepareStackTraceCallback, which defers to a program's Error.prepareStackTrace, and otherwise
-  // writes the header of Error.prototype.toString, which reads the error's name and message, and
-  // the frames V8 captured.
+  `ThrowMessageAt(s, kind, units, pos) ==
+  IF pos = <<>> THEN ThrowMessage(s, kind, units) ELSE
+  LET trace == [callers |-> s.callers, target |-> Empty, limit |-> StackTraceLimit(s), task |-> s.task, realm |-> s.realmId, at |-> pos]
+      a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty, engine |-> kind, trace |-> trace]))
+      m == CreateMethodProperty(InstallStack(a.s, a.v), a.v, SV("message"), Str(units))
+  IN ThrowValue(m.s, a.v)`,
   `FormatStack(s, error, t) ==
   LET header == StackHeader(s, error, t) IN IF IsAbrupt(header) THEN header ELSE
-  Ok(header.s, Str(Val(header).value \\o JoinFrames(WalkFrames(header.s, t, t.callers, <<>>, NoFrames).lines)))`,
-  // The walk of a stack's frames before it counts one: their lines, where it writes them, and
-  // their positions.
-  `NoFrames == [skipping |-> TRUE, count |-> 0, isText |-> TRUE, lines |-> <<>>, positions |-> <<>>]`,
-  // The header of an error's stack as Node writes it, Error.prototype.toString's, where no
-  // Error.prepareStackTrace of a program writes it instead.
+  Ok(header.s, Str(Val(header).value \\o JoinFrames(WalkFrames(header.s, t, t.callers, TraceTop(t), TraceFrames(t, TRUE)).lines)))`,
+  `TraceTop(t) == IF "at" \\in DOMAIN t THEN t.at ELSE <<>>`,
+  `TraceFrames(t, isText) == [skipping |-> "at" \\notin DOMAIN t, count |-> 0, isText |-> isText, lines |-> <<>>, positions |-> <<>>]`,
   `StackHeader(s, error, t) ==
   IF t.realm # 1 \\/ s.realmId # 1 THEN Assert(FALSE, "tla-ts can't read the stack of an error of another realm as Node writes it") ELSE
   LET e == Get(s, Intrinsic(s, "GlobalObject"), SV("Error")) IN IF IsAbrupt(e) THEN e ELSE
@@ -932,8 +1086,6 @@ const STACK_DEFINITIONS = [
   ErrorBuiltin(q.s, Undefined, "toString", error, <<>>, Undefined)`,
   `ProxyOnChain(s, o) == o # Null /\\ (O(s, o).class = "proxy" \\/ ProxyOnChain(s, O(s, o).proto))`,
   `JoinFrames(lines) == IF lines = <<>> THEN <<>> ELSE <<10>> \\o N("    at ") \\o Head(lines) \\o JoinFrames(Tail(lines))`,
-  // The built-ins that run a function with no frame of their own on V8's stack, and those whose
-  // frame V8 shows, as Node 26 does.
   `HiddenBuiltins == {<<"Function", "call">>, <<"Function", "apply">>, <<"Reflect", "apply">>, <<"Reflect", "construct">>}`,
   `ShownBuiltins ==
   {<<"Error", "constructor">>, <<"AggregateError", "constructor">>} \\cup {<<"NativeError", e>> : e \\in Range(NativeErrors)} \\cup
@@ -945,11 +1097,6 @@ const STACK_DEFINITIONS = [
    <<"Object", "assign">>, <<"Object", "keys">>, <<"Object", "fromEntries">>, <<"Object", "groupBy">>}`,
   // The methods of a generator that run its body, whose frame V8 shows above theirs.
   `GeneratorResumes == {<<"Generator", "next">>, <<"Generator", "return">>, <<"Generator", "throw">>}`,
-  // The frames of a stack, from the frame of the call e, whose position is pos, down
-  // (CallSiteBuilder): a frame of a built-in that V8 hides counts for nothing, as a class's default
-  // constructor that a derived class's super calls, which V8 skips; and one that tla-ts can't tell
-  // stops, but where V8 skips it anyway. The walk gives the lines of the frames it counts, and
-  // their positions.
   `WalkFrames(s, t, e, pos, r) ==
   IF r.count >= t.limit THEN r
   ELSE IF e = Null THEN BottomFrames(s, t, pos, r)
@@ -968,22 +1115,15 @@ const STACK_DEFINITIONS = [
             [] ~r.isText /\\ o.class = "builtin" /\\ o.slots.id \\in {<<"Await", "fulfilled">>, <<"Await", "rejected">>} ->
                  WalkFrames(s, t, e.next, e.site, VisitFrame(s, t, [kind |-> "top", pos |-> pos], r))
             [] OTHER -> Assert(FALSE, "tla-ts can't tell whether Node shows this frame of a stack")`,
-  // The frame of a generator's body, which its function has, with its this value.
   `GeneratorFrame(s, gen, pos) ==
   LET ctx == O(s, gen).slots.ctx IN
   [kind |-> "function", f |-> ctx.fn, this |-> E(s, GetThisEnvironment(s, ctx.lex)).this, isNew |-> FALSE, pos |-> pos]`,
-  // A frame that V8 counts, past those it skips until new.target's function, or the first
-  // (CallSiteBuilder::ShouldIncludeFrame).
   `VisitFrame(s, t, frame, r) ==
   IF r.count >= t.limit THEN r
   ELSE IF r.skipping THEN
     IF t.target = Empty \\/ (frame.kind \\in {"function", "builtin", "default"} /\\ SameValue(frame.f, t.target)) THEN [r EXCEPT !.skipping = FALSE] ELSE r
   ELSE [r EXCEPT !.count = @ + 1, !.lines = IF r.isText THEN Append(@, FrameText(s, frame)) ELSE @,
                  !.positions = Append(@, IF frame.kind = "host" THEN <<>> ELSE frame.pos)]`,
-  // The frames below a program's: the top level of an entry module and the host's frames that run
-  // it, nothing below a promise job's function but async frames, which stop, and in a job, code at
-  // the top level, which a resumed async body or module is, stops, but for a walk of positions
-  // alone, which takes its position.
   `BottomFrames(s, t, pos, r) ==
   CASE t.task.kind = "main" ->
          LET top == VisitFrame(s, t, [kind |-> "top", pos |-> pos], r) IN
@@ -1001,8 +1141,6 @@ const STACK_DEFINITIONS = [
     [] OTHER -> Assert(FALSE, "tla-ts can't tell the frames below this job's as Node writes them")`,
   `VisitHostFrames(s, t, lines, r) ==
   IF lines = <<>> THEN r ELSE VisitHostFrames(s, t, Tail(lines), VisitFrame(s, t, [kind |-> "host", text |-> Head(lines)], r))`,
-  // A frame's text (SerializeJSStackFrame), where a built-in's location is <anonymous>, and a
-  // class's default constructor's is the class's.
   `FrameText(s, frame) ==
   CASE frame.kind = "host" -> frame.text
     [] frame.kind = "top" -> Location(frame.pos)
@@ -1012,17 +1150,16 @@ const STACK_DEFINITIONS = [
   // Where a frame is, as Node gives its file and V8 its line and column.
   `Location(pos) ==
   IF pos = <<>> THEN Assert(FALSE, "tla-ts can't tell the position V8 gives this frame") ELSE
-  IF HostFileLocation(pos[1]) = Empty THEN Assert(FALSE, "tla-ts can't tell the location Node gives this file") ELSE
-  HostFileLocation(pos[1]) \\o <<58>> \\o NumToString(NumFromInt(pos[2])) \\o <<58>> \\o NumToString(NumFromInt(pos[3]))`,
+  IF HostFileLocation(PositionFile(pos)) = Empty THEN Assert(FALSE, "tla-ts can't tell the location Node gives this file") ELSE
+  HostFileLocation(PositionFile(pos)) \\o <<58>> \\o NumToString(NumFromInt(pos[3])) \\o <<58>> \\o NumToString(NumFromInt(pos[4]))`,
+  `PositionFile(pos) == pos[1] * 65536 + pos[2]`,
   `CallText(s, frame, location) ==
   LET name == FunctionName(s, frame.f) IN
   IF ~frame.isNew /\\ ~IsToplevel(s, frame.this) THEN MethodCallText(s, frame, name) \\o N(" (") \\o location \\o N(")")
   ELSE IF frame.isNew THEN N("new ") \\o (IF name = <<>> THEN N("<anonymous>") ELSE name) \\o N(" (") \\o location \\o N(")")
   ELSE IF name # <<>> THEN name \\o N(" (") \\o location \\o N(")")
   ELSE location`,
-  // A frame's receiver that makes it no method call: none, or the global object.
   `IsToplevel(s, v) == IsNullish(v) \\/ SameValue(v, Intrinsic(s, "GlobalObject"))`,
-  // AppendMethodCall.
   `MethodCallText(s, frame, name) ==
   IF name # <<>> THEN
     (IF IsIdentifierUnits(name) /\\ TypeName(s, frame.this) # <<>> /\\ TypeName(s, frame.this) # name
@@ -1031,22 +1168,17 @@ const STACK_DEFINITIONS = [
      THEN N(" [as ") \\o MethodName(s, frame.f, frame.this) \\o N("]") ELSE <<>>)
   ELSE (IF TypeName(s, frame.this) # <<>> THEN TypeName(s, frame.this) \\o <<46>> ELSE <<>>) \\o
        (IF MethodName(s, frame.f, frame.this) # <<>> THEN MethodName(s, frame.f, frame.this) ELSE N("<anonymous>"))`,
-  // Whether a name is subject or ends in it after a . or a space.
   `EndsWithMethodName(subject, pattern) ==
   \\/ subject = pattern
   \\/ /\\ Len(subject) > Len(pattern)
      /\\ SubSeq(subject, Len(subject) - Len(pattern) + 1, Len(subject)) = pattern
      /\\ subject[Len(subject) - Len(pattern)] \\in {32, 46}`,
-  // String::IsIdentifier, by code unit.
   `IsIdentifierUnits(u) ==
   u # <<>> /\\ IdentifierUnit(u[1], TRUE) /\\ \\A i \\in 2..Len(u) : IdentifierUnit(u[i], FALSE)`,
   `IdentifierUnit(c, isStart) ==
   \\/ (c >= 65 /\\ c <= 90) \\/ (c >= 97 /\\ c <= 122) \\/ c = 36 \\/ c = 95
   \\/ (~isStart /\\ c >= 48 /\\ c <= 57)
   \\/ (c >= 128 /\\ RxIsIdentifierChar(c, isStart))`,
-  // The name of a function that a frame shows (JSFunction::GetDebugName): its name property where
-  // it's a String that V8 holds as one, which a function a computed key names does, and otherwise
-  // the name its literal has or V8 infers; a class's initializers have names of their own.
   `FunctionName(s, f) ==
   LET o == O(s, f)
       d == OrdinaryGetOwnProperty(o, SV("name"))
@@ -1066,7 +1198,6 @@ const STACK_DEFINITIONS = [
   CASE O(s, f).class = "builtin" -> O(s, f).slots.initialName
     [] O(s, f).class = "function" /\\ "naming" \\in DOMAIN O(s, f).slots.body -> LiteralName(O(s, f).slots.body.naming)
     [] OTHER -> Assert(FALSE, "tla-ts can't tell the name V8 gives this function")`,
-  // The type of a frame's receiver (CallSiteInfo::GetTypeName).
   `TypeName(s, v) ==
   CASE IsNumber(v) -> N("Number")
     [] IsString(v) -> N("String")
@@ -1076,17 +1207,12 @@ const STACK_DEFINITIONS = [
     [] O(s, v).class = "proxy" -> N("Proxy")
     [] O(s, v).class \\in {"function", "builtin"} /\\ FunctionName(s, v) # <<>> -> FunctionName(s, v)
     [] OTHER -> ConstructorName(s, v)`,
-  // The name of the constructor of each kind of object that a built-in constructor makes.
   `NaturalNames ==
   [map |-> N("Map"), set |-> N("Set"), weakMap |-> N("WeakMap"), weakSet |-> N("WeakSet"), weakRef |-> N("WeakRef"),
    promise |-> N("Promise"), date |-> N("Date"), regexp |-> N("RegExp"), boolean |-> N("Boolean"),
    number |-> N("Number"), dataView |-> N("DataView"), array |-> N("Array"), function |-> N("Function"),
    builtin |-> N("Function"), bound |-> N("Function")]`,
-  // JSReceiver::GetConstructorName: the name of the constructor of V8's map of the object where V8
-  // made it for that constructor and it's no prototype, and otherwise that of its
   ``,
-  // toStringTag or of the constructor of what it inherits from. tla-ts knows the first only where
-  // the object records its maker, and stops where the two differ.
   `ConstructorName(s, o) ==
   LET a == ChainConstructorName(s, o, o)
       b == MapConstructorName(s, o)
@@ -1108,17 +1234,11 @@ const STACK_DEFINITIONS = [
      ELSE ChainConstructorName(s, receiver, O(s, cur).proto)`,
   `OwnDataValue(obj, k) ==
   LET d == OrdinaryGetOwnProperty(obj, k) IN IF d = Absent \\/ ~IsDataDescriptor(d) THEN Absent ELSE d.value`,
-  // JSReceiver::class_name.
   `ClassName(s, o) ==
   CASE O(s, o).class = "ordinary" -> N("Object")
     [] O(s, o).class = "error" -> N("Error")
     [] O(s, o).class \\in DOMAIN NaturalNames -> NaturalNames[O(s, o).class]
     [] OTHER -> Assert(FALSE, "tla-ts can't tell the class name V8 gives this object")`,
-  // The key a frame's function is called by on its receiver (CallSiteInfo::GetMethodName): the name
-  // of its literal, without get or set, or after the last . of the name V8 infers, where the
-  // receiver or what it inherits holds the function there, and otherwise the one enumerable key
-  // that holds it. Where tla-ts can't tell the name V8 infers, the key that holds the function,
-  // where there is no other, is the one.
   `MethodName(s, f, v) ==
   IF O(s, f).class = "function" /\\ "naming" \\in DOMAIN O(s, f).slots.body /\\
      O(s, f).slots.body.naming.naming \\in {"instanceInit", "staticInit"} THEN <<>> ELSE
@@ -1134,8 +1254,6 @@ const STACK_DEFINITIONS = [
      ELSE LET inferred == InferMethodName(s, start, f, [n |-> 0, key |-> <<>>]) IN
           IF KeysHolding(s, start, f) \\subseteq {inferred} THEN inferred
           ELSE Assert(FALSE, "tla-ts can't tell the name V8 infers for this function")`,
-  // The object a lookup on a receiver starts at: the receiver, or a primitive's prototype, which
-  // holds what its wrapper would.
   `ReceiverStart(s, v) ==
   CASE IsNumber(v) -> Intrinsic(s, "NumberPrototype")
     [] IsString(v) -> Intrinsic(s, "StringPrototype")
@@ -1144,17 +1262,12 @@ const STACK_DEFINITIONS = [
     [] IsBigInt(v) -> Intrinsic(s, "BigIntPrototype")
     [] OTHER -> v`,
   `AfterLastDot(u) == IF \\E i \\in DOMAIN u : u[i] = 46 THEN SubSeq(u, (CHOOSE i \\in DOMAIN u : u[i] = 46 /\\ \\A j \\in DOMAIN u : u[j] = 46 => j <= i) + 1, Len(u)) ELSE u`,
-  // Whether a descriptor holds f.
   `HoldsFunction(d, f) == IF IsDataDescriptor(d) THEN SameValue(d.value, f) ELSE d.get = f \\/ d.set = f`,
-  // The name where the first object of the chain from start that has it holds f there, and
-  // otherwise InferMethodName.
   `LookupMethodName(s, start, o, f, name) ==
   IF name = <<>> \\/ o = Null \\/ O(s, o).class = "proxy" THEN InferMethodName(s, start, f, [n |-> 0, key |-> <<>>])
   ELSE LET d == OrdinaryGetOwnProperty(O(s, o), Str(name)) IN
        IF d = Absent THEN LookupMethodName(s, start, O(s, o).proto, f, name)
        ELSE IF HoldsFunction(d, f) THEN name ELSE InferMethodName(s, start, f, [n |-> 0, key |-> <<>>])`,
-  // InferMethodName: the one enumerable String key, but for an index, of the chain from o that
-  // holds f, or none where there are more.
   `InferMethodName(s, o, f, acc) ==
   IF o = Null \\/ O(s, o).class = "proxy" THEN (IF acc.n = 1 THEN acc.key ELSE <<>>)
   ELSE InferMethodName(s, O(s, o).proto, f, InferKeys(O(s, o), SelectSeq(O(s, o).keys, IsString), f, acc))`,
@@ -1166,7 +1279,6 @@ const STACK_DEFINITIONS = [
                     IF ~matches THEN acc
                     ELSE IF acc.n = 0 THEN [n |-> 1, key |-> Head(keys).value]
                     ELSE IF acc.key = Head(keys).value THEN acc ELSE [n |-> 2, key |-> <<>>])`,
-  // Every key of the chain from o, past a proxy, that holds f.
   `KeysHolding(s, o, f) ==
   IF o = Null \\/ O(s, o).class = "proxy" THEN {}
   ELSE {k.value : k \\in {k \\in Range(OwnKeysOf(O(s, o))) : IsString(k) /\\ HoldsFunction(OrdinaryGetOwnProperty(O(s, o), k), f)}} \\cup
@@ -1176,10 +1288,14 @@ const STACK_DEFINITIONS = [
 export const RUNTIME_DEFINITIONS: GeneratedDefinition[] = [
   ...DEFINITIONS,
   ...STACK_DEFINITIONS,
-  // The code units of a TLA+ string's characters.
+  ...REGEXP_DEFINITIONS,
+  ...JSON_ERROR_DEFINITIONS,
+  `RxSetPrefix(env, m, e, limit) == RxSetRun(env, m, e, 0, limit)`,
   `StringUnits(t) == [i \\in 1..Len(t) |-> CharacterUnits[SubSeq(t, i, i)]]`,
-  // The code units of runs of consecutive code points, the ith from starts[i] to the code unit
-  // ends[i], each code point below 65536 one code unit and each from there a surrogate pair.
+  `HexUnits(text) ==
+  LET units == StringUnits(text) IN
+  [i \\in 1..(Len(text) \\div 4) |->
+     LET start == 4 * i - 3 IN ParseHexOctet(units, start) * 256 + ParseHexOctet(units, start + 2)]`,
   `CodeUnitsOfRuns(starts, ends) ==
   [k \\in 1..ends[Len(ends)] |->
      LET i == RunOfUnit(ends, k, 1, Len(ends))
@@ -1187,27 +1303,28 @@ export const RUNTIME_DEFINITIONS: GeneratedDefinition[] = [
      IN IF starts[i] < 65536 THEN starts[i] + offset
         ELSE LET c == starts[i] + (offset \\div 2) - 65536 IN
              IF (offset % 2) = 0 THEN 55296 + (c \\div 1024) ELSE 56320 + (c % 1024)]`,
-  // The run of ends that holds the code unit k: the first that ends at or after it.
   `RunOfUnit(ends, k, lo, hi) ==
   IF lo = hi THEN lo
   ELSE LET mid == (lo + hi) \\div 2 IN
        IF ends[mid] >= k THEN RunOfUnit(ends, k, lo, mid) ELSE RunOfUnit(ends, k, mid + 1, hi)`,
-  // The code unit of each character that a TLA+ string can hold.
+  `RxRequiresAnchor(m, anchor) ==
+  CASE m.t = anchor -> ~m.multiline
+    [] m.t = "seq" -> Len(m.ms) > 0 /\\ RxRequiresAnchor(m.ms[1], anchor)
+    [] m.t = "alt" -> \\A i \\in DOMAIN m.ms : RxRequiresAnchor(m.ms[i], anchor)
+    [] m.t = "group" -> RxRequiresAnchor(m.m, anchor)
+    [] m.t = "rep" -> m.min > 0 /\\ RxRequiresAnchor(m.m, anchor)
+    [] m.t = "look" -> m.positive /\\ RxRequiresAnchor(m.m, anchor)
+    [] OTHER -> FALSE`,
+  `RxNeedsBoundary(k, dir) ==
+  CASE k.t = "group" -> RxNeedsBoundary(k.next, dir)
+    [] k.t = "seq" -> RxRequiresAnchor(k.ms[k.i], IF dir THEN "eol" ELSE "bol")
+    [] OTHER -> FALSE`,
   `CharacterUnits ==
   LET characters == <<${[...CHARACTERS.values()].map((character) => `"${character}"`).join(", ")}>>
       units == <<${[...CHARACTERS.keys()].join(", ")}>>
   IN [c \\in {characters[i] : i \\in 1..Len(characters)} |-> units[CHOOSE i \\in 1..Len(characters) : characters[i] = c]]`,
-].map((text) => {
-  const header = /^([A-Z][A-Za-z0-9_]*)(?:\((.*?)\))?\s*==/.exec(text);
-  return {
-    name: header?.[1] ?? "",
-    arity: header?.[2] === undefined ? 0 : header[2].split(",").length,
-    text,
-  };
-});
+].map(getGeneratedDefinition);
 
-// JS.tla's interpreter, which a compiled spec never runs: its evaluation of parse nodes, and eval
-// and the Function constructor, which make code at run time.
 export const INTERPRETER = new Set([
   "Evaluate",
   "EvaluateValue",
@@ -1235,38 +1352,7 @@ export const INTERPRETER = new Set([
   "EvaluateFieldInitializer",
 ]);
 
-// Where JS.tla, which has no Intl, as engine262 has none, and a host with ICU, as Node, answer
-// differently, a compiled spec stops: at a named time zone that the host's recorded table leaves
-// out, and at a date string in none of the formats that ECMA-262 defines, which a host may still
-// read. The method names CallBuiltin stops at are the locale-sensitive built-ins'.
-export const LOCALE_METHODS = [
-  "toLocaleString",
-  "toLocaleDateString",
-  "toLocaleTimeString",
-  "localeCompare",
-];
-
-// The languages whose case mappings ICU tailors, where a host's toLocaleLowerCase and
-// toLocaleUpperCase differ from toLowerCase and toUpperCase.
-const TAILORED_CASING = new Set(["az", "el", "hy", "lt", "tr"]);
-
-// The host's local time is UTC's where its default time zone is UTC, whose name V8 writes after a
-// date's offset in the host's default locale. In another time zone a compiled spec stops at local
-// time, which JS.tla keeps as UTC's. The runtime reads these facts of the host's realm through
-// HostRealmFact, which each program's code defines, so that the runtime, and the graph that a build
-// prepares of it, is the same in every time zone and locale.
 const LOCAL_TIME_STOP = `Assert(FALSE, "tla-ts can't tell the host's local time, whose time zone isn't UTC")`;
-export const getHostRealmFacts = (realm: HostRealm) =>
-  `HostRealmFact(name) ==
-  CASE name = "isUtc" -> ${realm.timeZone === "UTC" ? "TRUE" : "FALSE"}
-    [] name = "zoneName" -> <<${Array.from(realm.zoneName, (character) => character.charCodeAt(0)).join(", ")}>>
-    [] name = "tailorsCase" -> ${TAILORED_CASING.has(new Intl.Locale(realm.locale).language) ? "TRUE" : "FALSE"}`;
-const CLOCK_STOP = `Assert(FALSE, "tla-ts can't read the host's clock, whose time each run reads anew")`;
-// What Date.now gives, and the time value of a Date that new Date() makes: a Number without a
-// value, HostTime, which a program may store, pass, and return, as its outcome is then the same at
-// every time, and at whose first reading a compiled spec stops. These operations read a Number's
-// value, each from the values that it takes: the conversions, comparisons, and arithmetic, and
-// the built-ins that read a Number argument without converting it.
 const HOST_TIME_READERS = [
   ["ToBooleanValue", "<<v>>"],
   ["PrimitiveToNumber", "<<v>>"],
@@ -1290,8 +1376,8 @@ const HOST_TIME_READERS = [
   ["BigIntBuiltin", "args"],
 ];
 
-// The patches that the runtime makes of JS.tla for a host's realm.
 const HOST_PATCHES = [
+  ...REGEXP_PATCHES,
   { name: "ParseDate", from: "ParseDate(u) ==", to: "ParseSpecDate(u) ==" },
   {
     name: "LocalTime",
@@ -1313,13 +1399,10 @@ const HOST_PATCHES = [
     from: `CASE m = "timeZoneId" -> Ok(s, Str(UTCTimeZone.id))`,
     to: `CASE m = "timeZoneId" -> IF HostRealmFact("isUtc") THEN Ok(s, Str(UTCTimeZone.id)) ELSE ${LOCAL_TIME_STOP}`,
   },
-  // What the host picks at random or reads from its clock differs from run to run, so a compiled
-  // spec stops where a program reads it: Math.random, the time that Date.now gives and a Date that
-  // new Date() makes holds, Date called as a function, and Temporal.Now's clock.
   {
     name: "MathBuiltin",
     from: `[] m = "random" -> MathRandom(s)`,
-    to: `[] m = "random" -> Assert(FALSE, "tla-ts can't run Math.random, whose value the host picks at random")`,
+    to: `[] m = "random" -> RandomCall(s)`,
   },
   {
     name: "DateConstructor",
@@ -1330,33 +1413,30 @@ const HOST_PATCHES = [
     to: `IF nt = Undefined THEN ${CLOCK_STOP}
   ELSE
     LET tv ==
-          CASE Len(args) = 0 \\/ (Len(args) = 1 /\\ args[1] = HostTime) -> Ok(s, HostTime)`,
+          CASE Len(args) = 0 -> ClockRead(s, "date")
+            [] Len(args) = 1 /\\ ClockIn(args) -> ClockDate(s, args[1])`,
   },
   {
     name: "ThisTimeValue",
     from: `THEN Ok(s, O(s, v).slots.data)`,
-    to: `THEN IF O(s, v).slots.data = HostTime THEN ${CLOCK_STOP} ELSE Ok(s, O(s, v).slots.data)`,
+    to: `THEN IF IsClock(O(s, v).slots.data) THEN ${CLOCK_STOP} ELSE Ok(s, O(s, v).slots.data)`,
   },
   {
     name: "DateBuiltin",
     from: `[] m = "now" -> Ok(Tick(s), Num(SystemTime(s)))`,
-    to: `[] m = "now" -> Ok(s, HostTime)`,
+    to: `[] m = "now" -> ClockRead(s, "date")`,
   },
   {
     name: "SystemUTCEpochNanoseconds",
     from: "TIMul(TI(s.clock), TI(1000000))",
     to: CLOCK_STOP,
   },
-  // JSON.stringify writes a Number that it serializes by its value.
   {
     name: "SerializeJSONProperty",
     from: "[] IsNumber(v) -> Ok(t,",
-    to: `[] v = HostTime -> ${CLOCK_STOP}
+    to: `[] IsNumber(v) /\\ "host" \\in DOMAIN v -> HostValueStop(<<v>>)
        [] IsNumber(v) -> Ok(t,`,
   },
-  // A WeakRef keeps its target through the job that made or last dereferenced it, the main job for
-  // a compiled spec, after which the host may collect a target that nothing else reaches, and run
-  // a registry's callback for a target it collects, at a time no run fixes.
   {
     name: "WeakRefBuiltin",
     from: `ELSE Ok(s, O(s, this).slots.weakRefTarget)`,
@@ -1368,18 +1448,28 @@ const HOST_PATCHES = [
     from: `ELSE Ok(SetO(s, this, [O(s, this) EXCEPT !.slots.cells =
                    Append(@, [target |-> a1, heldValue |-> Arg(args, 2),
                               unregisterToken |-> IF token = Undefined THEN Empty ELSE token])]), Undefined)`,
-    to: `ELSE Assert(FALSE, "tla-ts can't tell when the host collects a registered target, which runs the registry's callback")`,
+    to: `ELSE IF O(s, O(s, this).slots.cleanupCallback).class # "function"
+                 \\/ ~IsEmptyFunctionCode(O(s, O(s, this).slots.cleanupCallback).slots.body.id)
+              THEN Assert(FALSE, "tla-ts can't tell when the host collects a registered target, which runs the registry's callback")
+              ELSE Ok(SetO(s, this, [O(s, this) EXCEPT !.slots.cells =
+                   Append(@, [target |-> a1, heldValue |-> Arg(args, 2),
+                              unregisterToken |-> IF token = Undefined THEN Empty ELSE token])]), Undefined)`,
   },
-  // Node resolves the promise of an Atomics.waitAsync that a notify wakes in a task of its own,
-  // after the jobs, at no fixed place among its timers, where JS.tla's notify resolves it at once.
-  // It times a wait out on V8's clock, apart from its timers, and exits without timing it out where
-  // nothing else keeps it running, so a compiled spec stops where a timeout would run the
-  // promise's reactions, or where the host's timers wait too.
+  {
+    name: "FinalizationRegistryBuiltin",
+    from: `ELSE LET cells == O(s, this).slots.cells`,
+    to: `ELSE IF s.task.kind # "main" /\\ O(s, this).slots.cells # <<>>
+         THEN Assert(FALSE, "tla-ts can't tell whether the host collected a registered target before a later job unregisters it")
+         ELSE LET cells == O(s, this).slots.cells`,
+  },
   {
     name: "NotifyWaiters",
-    from: `  IN [s |-> ResolveWaiters(`,
-    to: `  IN IF woken # <<>> THEN Assert(FALSE, "tla-ts can't tell when the host resolves a wait that a notify wakes, which it does in a task of its own") ELSE
-     [s |-> ResolveWaiters(`,
+    from: `  IN [s |-> ResolveWaiters([s EXCEPT !.waiters = SelectSeq(@, LAMBDA w : w \\notin Range(woken))], woken, SV("ok")),`,
+    to: `      pending == SelectSeq(s.tasks, LAMBDA task : task.kind = "waiters")
+      removed == [s EXCEPT !.waiters = SelectSeq(@, LAMBDA w : w \\notin Range(woken))]
+  IN [s |-> CASE woken = <<>> -> removed
+              [] pending = <<>> -> [removed EXCEPT !.tasks = Append(@, [kind |-> "waiters", waiters |-> woken])]
+              [] OTHER -> [removed EXCEPT !.tasks = [i \\in DOMAIN @ |-> IF @[i].kind = "waiters" THEN [@[i] EXCEPT !.waiters = @ \\o woken] ELSE @[i]]],`,
   },
   {
     name: "TimeOutWaiter",
@@ -1388,9 +1478,11 @@ const HOST_PATCHES = [
      THEN Assert(FALSE, "tla-ts can't tell whether the host times out this wait, which it may leave as it exits")
      ELSE ResolveWaiters(`,
   },
-  // A match writes RegExp's legacy static properties into %RegExp%'s data slot, which a model's
-  // write count leaves out: a model stops where its code reads or sets them (see ModelCallBuiltin),
-  // so a call that only matches changes nothing that the model's code reads.
+  {
+    name: "RxRepeatSet",
+    from: "RxSetRun(env, m, x.e, 0, limit)",
+    to: "RxSetPrefix(env, m, x.e, limit)",
+  },
   {
     name: "UpdateLegacyRegExpStatics",
     from: "ELSE SetO(s, C, [O(s, C) EXCEPT !.slots.data =",
@@ -1401,9 +1493,13 @@ const HOST_PATCHES = [
     from: "parens |-> [i \\in 1..9 |-> Capture(i)]]])",
     to: "parens |-> [i \\in 1..9 |-> Capture(i)]]])]",
   },
-  // V8 keeps RegExp's legacy static properties as strings, empty ones before any match, for any
-  // receiver and after a subclass's match too, where the legacy RegExp features proposal, as
-  // JS.tla has it, throws.
+  // V8 backs up to the lead surrogate when lastIndex lands on the trail in Unicode mode.
+  {
+    name: "RxExecFrom",
+    from: "[index |-> lastIndex, r |-> r]",
+    to: "[index |-> GetStringIndex(units, input, fullUnicode, first), r |-> r]",
+  },
+  // V8 keeps RegExp's legacy static properties for any receiver and after a subclass's match.
   {
     name: "RegExpBuiltin",
     from: `IF ~SameValue(this, Intrinsic(s, "RegExp")) \\/ value = Empty THEN ThrowTypeError(s) ELSE Ok(s, Str(value))`,
@@ -1416,9 +1512,21 @@ const HOST_PATCHES = [
     to: `[] m = "legacySetInput" ->
          IF ~SameValue(this, Intrinsic(s, "RegExp")) THEN Assert(FALSE, "tla-ts can't set RegExp.input on another receiver, as V8 does") ELSE`,
   },
-  // JS.tla runs toLocaleLowerCase and toLocaleUpperCase as toLowerCase and toUpperCase, which the
-  // host does too in its default locale, unless that locale tailors case, and in the locales given
-  // as HostIntl answers.
+  {
+    name: "RxExecFrom",
+    from: "[] sticky -> None",
+    to: '[] sticky \\/ RxRequiresAnchor(o.matcher, "bol") -> None',
+  },
+  {
+    name: "RxRepeatSet",
+    from: `IN IF run < min THEN MatchFailure
+     ELSE IF greedy THEN RxContinueDown(env, k, x, m.dir, min, run) ELSE RxContinueUp(env, k, x, m.dir, min, run)`,
+    to: `IN CASE run < min -> MatchFailure
+       [] run > min /\\ RxNeedsBoundary(k, m.dir) ->
+            IF run = available THEN RxContinue(env, k, RxAdvanced(x, m.dir, run)) ELSE MatchFailure
+       [] greedy -> RxContinueDown(env, k, x, m.dir, min, run)
+       [] OTHER -> RxContinueUp(env, k, x, m.dir, min, run)`,
+  },
   {
     name: "StringProperties",
     from: `SV("toLocaleLowerCase"), "String", "toLowerCase", 0),\n     M("StringPrototype", SV("toLocaleUpperCase"), "String", "toUpperCase", 0)`,
@@ -1434,17 +1542,12 @@ const HOST_PATCHES = [
          ELSE Ok(s, Str(IF m = "toLocaleLowerCase" THEN ToLowercase(units) ELSE ToUppercase(units)))
     [] m = "toLowerCase" ->`,
   },
-  // setTimeout, of a callback and no delay, or a delay that Node runs as none, a Number from 0 to 1,
-  // which Node's timers make 1 without a warning (lib/internal/timers.js), whose callback RunTasks
-  // calls of the arguments after the delay once the jobs ran. In a module program, which runs in the host's own context, it gives a Timeout, as
-  // Node does, which stops at any use, and on which Node calls the callback, and a script may only
-  // call it as a statement.
   {
     name: "GlobalBuiltin",
     from: `    [] m = "gc" ->`,
     to: `    [] m = "setTimeout" ->
          IF ~IsCallable(s, Arg(args, 1)) THEN Unsupported(s, <<>>)
-         ELSE IF ~(Arg(args, 2) = Undefined \\/ (IsNumber(Arg(args, 2)) /\\ Arg(args, 2) # HostTime /\\ ~NumIsNaN(Arg(args, 2).value)
+         ELSE IF ~(Arg(args, 2) = Undefined \\/ (IsNumber(Arg(args, 2)) /\\ ~IsClock(Arg(args, 2)) /\\ ~NumIsNaN(Arg(args, 2).value)
                                                 /\\ ~NumLess(Arg(args, 2).value, NumFromInt(0)) /\\ ~NumLess(NumFromInt(1), Arg(args, 2).value)))
          THEN Assert(FALSE, "tla-ts can't run a timer of a delay, which Node's clock times")
          ELSE IF s.hostHandler = Empty
@@ -1455,9 +1558,6 @@ const HOST_PATCHES = [
                     Val(timeout))
     [] m = "gc" ->`,
   },
-  // An error's stack: V8's accessor, whose getter and setter are nameless functions shared by every
-  // error. The text it reads is the host's, which JS.tla can't write, so reading it stops, but for a
-  // value a program set.
   {
     name: "AddRealmProperty",
     from: `    [] p.t = "g" ->`,
@@ -1501,15 +1601,16 @@ const HOST_PATCHES = [
   LET c == InstallErrorCause(m.s, Val(o), options) IN
   IF IsAbrupt(c) THEN c ELSE Ok(CaptureStack(c.s, Val(o), newTarget), Val(o))`,
   },
-  // Each call's frame records its this value and whether new made it.
   {
     name: "CallObject",
-    from: `  CASE o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
+    from: `  CASE IsExiting(s) -> Exited(s)
+    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \\o args)
     [] o.class = "proxy" -> ProxyCall(s, f, this, args)
     [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
     [] OTHER -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, this, args))`,
-    to: `  CASE o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, this, args, FALSE, <<>>), o.slots.realm), f, o.slots.id, this, args, Undefined))
+    to: `  CASE IsExiting(s) -> Exited(s)
+    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, this, args, FALSE, <<>>), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \\o args)
     [] o.class = "proxy" -> ProxyCall(s, f, this, args)
     [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
@@ -1517,21 +1618,21 @@ const HOST_PATCHES = [
   },
   {
     name: "ConstructObject",
-    from: `  CASE o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
+    from: `  CASE IsExiting(s) -> Exited(s)
+    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
     [] o.class = "bound" ->
          Construct(s, o.slots.target, o.slots.args \\o args,
                    IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget)
     [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget)
     [] OTHER -> InCallerRealm(s, OrdinaryConstruct(PushCaller(s, f, args), f, args, newTarget))`,
-    to: `  CASE o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, newTarget, args, TRUE, <<>>), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
+    to: `  CASE IsExiting(s) -> Exited(s)
+    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, newTarget, args, TRUE, <<>>), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
     [] o.class = "bound" ->
          Construct(s, o.slots.target, o.slots.args \\o args,
                    IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget)
     [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget)
     [] OTHER -> InCallerRealm(s, OrdinaryConstruct(PushFrame(s, f, newTarget, args, TRUE, <<>>), f, args, newTarget))`,
   },
-  // An object that a base constructor makes for itself, whose map V8 makes for that constructor,
-  // which names the object's type in a stack trace.
   {
     name: "DefaultConstructorCall",
     from: `ELSE OrdinaryCreateFromConstructor(s, newTarget, "ObjectPrototype", "ordinary", [none |-> TRUE])`,
@@ -1542,10 +1643,6 @@ const HOST_PATCHES = [
     from: `OrdinaryCreateFromConstructor(s, newTarget, "ObjectPrototype", "ordinary", [none |-> TRUE])`,
     to: `OrdinaryCreateFromConstructor(s, newTarget, "ObjectPrototype", "ordinary", IF SameValue(f, newTarget) THEN [none |-> TRUE, madeBy |-> f] ELSE [none |-> TRUE])`,
   },
-  // A job's task, below whose function V8 has no frames, but async ones of the promise a reaction
-  // job settles.
-  // queueMicrotask's job, which calls its callback of no arguments and reports what it throws as
-  // an uncaught exception, as Node's runMicrotask does (lib/internal/process/task_queues.js).
   {
     name: "RunJob",
     from: `  IF job.kind = "thenable" THEN`,
@@ -1566,13 +1663,16 @@ const HOST_PATCHES = [
         task == [kind |-> "reaction", promise |-> IF reaction.capability = Empty THEN Empty ELSE reaction.capability.promise]
         result == CASE reaction.handler # Empty -> Call([s EXCEPT !.task = task], reaction.handler, Undefined, <<job.argument>>)`,
   },
-  // An error that JS.tla throws itself, whose message Node writes as host text. It holds the mark
-  // hostMessage, at which reading its message or listing its own keys stops.
+  {
+    name: "RunJobs",
+    from: `IF IsAbrupt(r) THEN r ELSE RunJobs(r.s)`,
+    to: `IF IsAbrupt(r) THEN r ELSE RunJobs([r.s EXCEPT !.task = s.task])`,
+  },
   {
     name: "ThrowError",
     from: `LET a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty])) IN
   ThrowValue(a.s, a.v)`,
-    to: `LET a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty, hostMessage |-> TRUE])) IN
+    to: `LET a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty, hostMessage |-> TRUE, engine |-> kind])) IN
   ThrowValue(InstallStack(a.s, a.v), a.v)`,
   },
   {
@@ -1594,15 +1694,11 @@ const HOST_PATCHES = [
     from: `d == DefinePropertyOrThrow(error.s, error.v, SV("errors"), DataDesc(Val(values), TRUE, FALSE, TRUE))`,
     to: `d == DefinePropertyOrThrow(InstallStack(error.s, error.v), error.v, SV("errors"), DataDesc(Val(values), TRUE, FALSE, TRUE))`,
   },
-  // A frame of a program's code, whose step is "Code" and whose arguments start with the id of the
-  // operator that resumes it, which ResumeCode runs.
   {
     name: "ResumeFrame",
     from: "ResumeFrame(frame, r) ==\n  CASE ",
     to: 'ResumeFrame(frame, r) ==\n  CASE frame.step = "Code" -> ResumeCode(frame.args, r)\n    [] ',
   },
-  // A program's module loads the files of its requests, links the declarations that its code
-  // instantiates, and runs its body as the code gives it.
   {
     name: "LoadRequests",
     from: "HostLoadModule(s, request)",
@@ -1627,9 +1723,7 @@ const HOST_PATCHES = [
     from: "EvaluateDisposing(then.s, ModuleContext(ModuleAt(s, m).env), ModuleItems(ModuleAt(s, m).node))",
     to: "RunBody(then.s, ModuleContext(ModuleAt(s, m).env), ModuleAt(s, m).node.body)",
   },
-  // A Synthetic Module Record that import() evaluates as the root of its graph evaluates as one
-  // that a graph does, and throws what its evaluation threw the first time, as V8's
-  // Module::Evaluate does, which gives a promise rejected with it after that.
+  // V8 throws the error of such a root's first evaluation, and gives a rejected promise after.
   {
     name: "ModuleEvaluate",
     from: `LET cap == NewPromiseCapability(SyntheticEvaluate(s, m0), Intrinsic(s, "Promise"))
@@ -1641,8 +1735,6 @@ const HOST_PATCHES = [
                       ELSE Call(cap.s, Val(cap).resolve, Undefined, <<Undefined>>)
        IN IF IsAbrupt(evaluated) /\\ rec0.status # "evaluated" THEN evaluated ELSE Ok(settled.s, Val(cap).promise)`,
   },
-  // A Synthetic Module Record links once, as Node's does, so that a CommonJS module that a later
-  // link reaches keeps its exports.
   {
     name: "SyntheticLink",
     from: `SyntheticLink(s, m) ==
@@ -1675,7 +1767,6 @@ const HOST_PATCHES = [
     from: "LET meta == OrdinaryObjectCreate(s, Null) IN",
     to: "LET meta == ImportMeta(s, m) IN",
   },
-  // The require that a CommonJS module's code calls.
   {
     name: "ModuleBuiltin",
     from: `    [] m = "importEvaluated" -> ResolveImport(s, data)`,
@@ -1691,12 +1782,31 @@ const HOST_PATCHES = [
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
          IF IsAbrupt(list) THEN list ELSE Call(list.s, Arg(args, 1), Arg(args, 2), Val(list))
     [] m = "hostGlobal" -> Ok(s, data)
+    [] m = "domGet" ->
+         LET owners == DomOwners(s, data, Arg(args, 3), Arg(args, 2)) IN
+         IF owners # {} THEN DomStop(owners, Arg(args, 2)) ELSE GetV(s, Arg(args, 1), Arg(args, 2), Arg(args, 3))
+    [] m = "domSet" ->
+         LET owners == DomOwners(s, data, Arg(args, 4), Arg(args, 2)) IN
+         IF owners # {} THEN DomStop(owners, Arg(args, 2)) ELSE SetV(s, Arg(args, 1), Arg(args, 2), Arg(args, 3), Arg(args, 4))
+    [] m = "domHas" ->
+         LET owners == DomOwners(s, data, Undefined, Arg(args, 2)) IN
+         IF owners = {} THEN HasProperty(s, Arg(args, 1), Arg(args, 2))
+         ELSE IF data # SV("node") /\\ \\A owner \\in owners : ~owner.isOptional THEN Ok(s, True)
+         ELSE DomStop(owners, Arg(args, 2))
     [] m = "performanceGet" ->
          IF Arg(args, 2) # SV("now") THEN HostStop(N("performance")) ELSE Get(s, Arg(args, 1), Arg(args, 2))
     [] m = "performanceSet" ->
          IF Arg(args, 2) # SV("now") \\/ ~IsObject(Arg(args, 4)) \\/ O(s, Arg(args, 4)).class # "proxy" \\/ O(s, Arg(args, 4)).slots.target # Arg(args, 1)
          THEN HostStop(N("performance"))
          ELSE ResultThen(True, CreateDataProperty(s, Arg(args, 1), SV("now"), Arg(args, 3)))
+    [] m = "navigatorGet" ->
+         CASE Arg(args, 2) = SV("userAgent") /\\ HostNavigator("known") -> Ok(s, Str(HostNavigator("userAgent")))
+           [] Arg(args, 2) = SV("platform") /\\ HostNavigator("known") -> Ok(s, Str(HostNavigator("platform")))
+           [] Arg(args, 2) = SV("language") /\\ HostNavigator("known") -> Ok(s, Str(HostNavigator("language")))
+           [] Arg(args, 2) \\in {SV("userAgent"), SV("platform"), SV("language"), SV("constructor"), SV("hardwareConcurrency"),
+                               SV("languages"), SV("locks")} ->
+                HostStop(N("navigator.") \\o Arg(args, 2).value)
+           [] OTHER -> GetV(s, Arg(args, 1), Arg(args, 2), Arg(args, 3))
     [] m = "queueMicrotask" ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
          IF IsAbrupt(list) THEN list
@@ -1724,7 +1834,7 @@ const HOST_PATCHES = [
     [] m = "hostMethodGet" -> IF Arg(args, 2) \\notin {SV("name"), SV("length")} THEN HostStop(data) ELSE Get(s, Arg(args, 1), Arg(args, 2))
     [] m = "performanceNow" ->
          IF ~IsObject(Arg(args, 2)) \\/ O(s, Arg(args, 2)).class # "proxy" \\/ O(s, Arg(args, 2)).slots.target # data
-         THEN HostStop(N("performance.now")) ELSE Ok(s, HostTime)
+         THEN HostStop(N("performance.now")) ELSE ClockRead(s, "perf")
     [] m = "consoleGet" ->
          IF Arg(args, 2) \\notin {SV("log"), SV("info"), SV("debug"), SV("warn"), SV("error"), SV("timeStamp"),
                                   SV("group"), SV("groupCollapsed"), SV("groupEnd"), SV("createTask")}
@@ -1762,9 +1872,83 @@ const HOST_PATCHES = [
     [] m = "messageEventGet" ->
          IF Arg(args, 2) # SV("data") \\/ ~IsHostView(s, Arg(args, 3), Arg(args, 1)) THEN HostStop(N("MessageEvent")) ELSE Ok(s, data)
     [] m = "abortControllerGet" ->
-         IF Arg(args, 2) # SV("signal") \\/ ~IsHostView(s, Arg(args, 3), Arg(args, 1)) THEN HostStop(N("AbortController")) ELSE Ok(s, data)
+         IF Arg(args, 2) \\notin {SV("signal"), SV("abort")} \\/ ~IsHostView(s, Arg(args, 3), Arg(args, 1))
+         THEN HostStop(N("AbortController")) ELSE Ok(s, OwnDataValue(O(s, Arg(args, 1)), Arg(args, 2)))
     [] m = "abortSignalGet" ->
-         IF Arg(args, 2) # SV("aborted") \\/ ~IsHostView(s, Arg(args, 3), Arg(args, 1)) THEN HostStop(N("AbortSignal")) ELSE Ok(s, False)
+         CASE ~IsHostView(s, Arg(args, 3), Arg(args, 1)) -> HostStop(N("AbortSignal"))
+           [] Arg(args, 2) = SV("aborted") \\/ Arg(args, 2) = SV("reason") -> Ok(s, OwnDataValue(O(s, Arg(args, 1)), Arg(args, 2)))
+           [] Arg(args, 2) \\in {SV("throwIfAborted"), SV("addEventListener"), SV("removeEventListener")} ->
+                Ok(s, HiddenGet(s, HiddenGet(s, s.hostHandler, SV("signalMethods")), Arg(args, 2)))
+           [] OTHER -> HostStop(N("AbortSignal"))
+    [] m = "domExceptionGet" ->
+         CASE ~IsHostView(s, Arg(args, 3), Arg(args, 1)) -> HostStop(N("DOMException"))
+           [] Arg(args, 2) = SV("name") -> Ok(s, data.name)
+           [] Arg(args, 2) = SV("message") -> Ok(s, data.message)
+           [] Arg(args, 2) = SV("code") -> Ok(s, data.code)
+           [] OTHER -> HostStop(N("DOMException"))
+    [] m = "controllerAbort" ->
+         IF ~IsHostObject(s, this, N("AbortController")) THEN HostStop(N("AbortController")) ELSE
+         LET signal == OwnDataValue(O(s, O(s, this).slots.target), SV("signal"))
+         IN IF PortField(s, signal, SV("aborted")) = True THEN Ok(s, Undefined) ELSE
+            LET reason == AbortReason(s, Arg(args, 1)) IN AbortSignalWith(reason.s, signal, Val(reason))
+    [] m = "signalThrowIfAborted" ->
+         IF ~IsHostObject(s, this, N("AbortSignal")) THEN HostStop(N("AbortSignal"))
+         ELSE IF PortField(s, this, SV("aborted")) = True THEN ThrowValue(s, PortField(s, this, SV("reason"))) ELSE Ok(s, Undefined)
+    [] m = "signalAddListener" ->
+         IF ~IsHostObject(s, this, N("AbortSignal")) \\/ Len(args) < 2 THEN HostStop(N("AbortSignal")) ELSE
+         LET options == ListenerOptions(s, Arg(args, 3)) IN
+         IF IsAbrupt(options) THEN options
+         ELSE IF ~IsCallable(options.s, Arg(args, 2)) \\/ IsSymbol(Arg(args, 1)) THEN HostStop(N("AbortSignal")) ELSE
+         LET type == ToStr(options.s, Arg(args, 1)) IN
+         IF IsAbrupt(type) THEN type ELSE Ok(AddListener(type.s, this, Val(type), Arg(args, 2), Val(options)), Undefined)
+    [] m = "signalRemoveListener" ->
+         IF ~IsHostObject(s, this, N("AbortSignal")) \\/ Len(args) < 2 THEN HostStop(N("AbortSignal"))
+         ELSE IF Arg(args, 2) \\in {Undefined, Null} THEN Ok(s, Undefined)
+         ELSE IF ~IsCallable(s, Arg(args, 2)) \\/ IsSymbol(Arg(args, 1)) THEN HostStop(N("AbortSignal")) ELSE
+         LET type == ToStr(s, Arg(args, 1))
+             options == Arg(args, 3)
+         IN IF IsAbrupt(type) THEN type
+            ELSE IF IsBoolean(options) THEN Ok(RemoveListener(type.s, this, Val(type), Arg(args, 2), options), Undefined)
+            ELSE IF options \\in {Undefined, Null} THEN Ok(RemoveListener(type.s, this, Val(type), Arg(args, 2), False), Undefined) ELSE
+            LET capture == GetValueProperty(type.s, options, SV("capture")) IN
+            IF IsAbrupt(capture) THEN capture
+            ELSE Ok(RemoveListener(capture.s, this, Val(type), Arg(args, 2), Bool(Val(capture) = True)), Undefined)
+    [] m = "listenerRejected" ->
+         Assert(FALSE, "tla-ts can't run the rejection of what an abort listener returns, which Node throws again in a later tick")
+    [] m = "abortEventGet" ->
+         CASE ~IsHostView(s, Arg(args, 3), Arg(args, 1)) -> HostStop(N("Event"))
+           [] Arg(args, 2) = SV("type") -> Ok(s, SV("abort"))
+           [] Arg(args, 2) = SV("target") -> Ok(s, HiddenGet(s, Arg(args, 1), SV("target")))
+           [] OTHER -> HostStop(N("Event"))
+    [] m = "signalTimeout" ->
+         LET delay == Arg(args, 1) IN
+         IF ~IsIntegralNumber(delay) \\/ NumLess(delay.value, PosZero) \\/ ~NumLess(delay.value, NumFromBigNat(FALSE, BNPow2(32), 0))
+         THEN Assert(FALSE, "tla-ts can't throw Node's error for a delay of AbortSignal.timeout that isn't a whole number from 0 to 4294967295")
+         ELSE IF ~NumLess(delay.value, NumFromBigNat(FALSE, BNPow2(31), 0))
+         THEN Assert(FALSE, "tla-ts can't print the TimeoutOverflowWarning that Node prints for a delay of AbortSignal.timeout over 2147483647") ELSE
+         LET signal == AbortSignalObject(s, False, Undefined)
+             timedOut == HiddenGet(signal.s, HiddenGet(signal.s, signal.s.hostHandler, SV("signalMethods")), SV("timedOut"))
+         IN Ok([signal.s EXCEPT !.tasks = Append(@, [kind |-> "unrefTimer", callback |-> timedOut, this |-> Val(signal), args |-> <<>>,
+                                                     isFresh |-> TRUE, isLate |-> NumLess(NumFromInt(1), delay.value)])], Val(signal))
+    [] m = "signalTimedOut" ->
+         LET reason == DOMExceptionObject(s, [name |-> SV("TimeoutError"), message |-> SV("The operation was aborted due to timeout"), code |-> IntV(23)])
+         IN AbortSignalWith(reason.s, this, Val(reason))
+    [] m = "signalAny" ->
+         LET signals == Arg(args, 1) IN
+         IF ~IsObject(signals) THEN SequenceStop ELSE
+         LET method == Get(s, signals, SymIterator) IN
+         IF IsAbrupt(method) THEN method ELSE IF ~IsCallable(method.s, Val(method)) THEN SequenceStop ELSE
+         LET iterator == Call(method.s, Val(method), signals, <<>>) IN
+         IF IsAbrupt(iterator) THEN iterator ELSE IF ~IsObject(Val(iterator)) THEN SequenceStop ELSE
+         LET next == Get(iterator.s, Val(iterator), SV("next")) IN
+         IF IsAbrupt(next) THEN next ELSE IF ~IsCallable(next.s, Val(next)) THEN SequenceStop ELSE
+         LET list == SignalSequence(next.s, Val(iterator), Val(next), <<>>) IN
+         IF IsAbrupt(list) THEN list ELSE
+         LET result == AbortSignalObject(list.s, False, Undefined)
+             composite == SetPortField(result.s, Val(result), SV("sources"), Undefined)
+         IN IF Val(list) = <<>> THEN Ok(composite, Val(result)) ELSE AnyFrom(composite, Val(result), Val(list))
+    [] m = "signalAbort" ->
+         LET reason == AbortReason(s, Arg(args, 1)) IN AbortSignalObject(reason.s, True, Val(reason))
     [] m = "textEncoderGet" ->
          CASE Arg(args, 2) = SV("encode") -> Ok(s, data)
            [] Arg(args, 2) = SV("encoding") -> Ok(s, SV("utf-8"))
@@ -1814,13 +1998,59 @@ const HOST_PATCHES = [
          Ok(s, Bool(IF rec.kind = "source" THEN rec.status \\in {"linked", "evaluating", "evaluating-async", "evaluated"} ELSE rec.env # 0))
     [] m = "hostInstantiate" -> ResultThen(Undefined, ModuleLink(s, NumToSmallInt(Arg(args, 1).value)))
     [] m = "hostEvaluate" -> ModuleEvaluate(s, NumToSmallInt(Arg(args, 1).value))
+    [] m = "hostExplain" -> Ok(ExplainCommonJSGlobalLikeNotDefinedError(ThrowValue(s, Arg(args, 1)), NumToSmallInt(Arg(args, 2).value)).s, Undefined)
     [] m = "hostNamespace" -> GetModuleNamespace(s, NumToSmallInt(Arg(args, 1).value), FALSE)
     [] m = "processGet" ->
-         IF Arg(args, 2) \\notin {SV("getBuiltinModule"), SV("hrtime")} THEN HostStop(N("process")) ELSE Get(s, Arg(args, 1), Arg(args, 2))
+         IF Arg(args, 2) = SymToStringTag THEN Ok(s, Str(N("process")))
+         ELSE IF Arg(args, 2) \\in {SV("getBuiltinModule"), SV("hrtime"), SV("exit")} \\/ (HostProcess("known") /\\ Arg(args, 2) \\in ProcessKeys)
+         THEN Get(s, Arg(args, 1), Arg(args, 2))
+         ELSE IF Arg(args, 2) \\in VaryingProcessKeys
+         THEN Assert(FALSE, "tla-ts can't read process." \\o UnitsText(Arg(args, 2).value) \\o ", whose value differs from run to run")
+         ELSE IF HostProcess("known") /\\ IsString(Arg(args, 2)) /\\ Arg(args, 2).value \\notin HostProcess("keys")
+         THEN Get(s, Arg(args, 1), Arg(args, 2))
+         ELSE HostStop(N("process"))
+    [] m = "processExit" ->
+         LET list == CreateListFromArrayLike(s, Arg(args, 3), "all")
+             code == Arg(Val(list), 1)
+         IN IF IsAbrupt(list) THEN list
+            ELSE IF code \\in {Undefined, Null} THEN Exited([list.s EXCEPT !.exitCode = 0])
+            ELSE IF ~IsNumber(code) \\/ \\A i \\in 0..255 : code # IntV(i) THEN HostStop(N("process.exit"))
+            ELSE Exited([list.s EXCEPT !.exitCode = CHOOSE i \\in 0..255 : code = IntV(i)])
     [] m = "getBuiltinModule" ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
          IF IsAbrupt(list) THEN list
-         ELSE IF Arg(Val(list), 1) \\notin {SV("node:async_hooks"), SV("async_hooks")} THEN HostStop(N("getBuiltinModule")) ELSE AsyncHooksModule(list.s)
+         ELSE IF Arg(Val(list), 1) \\in {SV("node:process"), SV("process")} THEN Ok(list.s, data)
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:stop")
+         THEN Assert(FALSE, "tla-ts can't run a function of Node's built-in module on an argument that Node rejects, as it formats the error with util.inspect")
+         ELSE IF IsString(Arg(Val(list), 1)) /\\ Len(Arg(Val(list), 1).value) > 12 /\\ SubSeq(Arg(Val(list), 1).value, 1, 12) = N("tla-ts:host:")
+         THEN Assert(FALSE, "tla-ts can't run Node's " \\o UnitsText(SubSeq(Arg(Val(list), 1).value, 13, Len(Arg(Val(list), 1).value))) \\o ", which reads or changes the host")
+         ELSE IF IsString(Arg(Val(list), 1)) /\\ Len(Arg(Val(list), 1).value) > 17 /\\ SubSeq(Arg(Val(list), 1).value, 1, 17) = N("tla-ts:unmodeled:")
+         THEN Assert(FALSE, "tla-ts can't run Node's " \\o UnitsText(SubSeq(Arg(Val(list), 1).value, 18, Len(Arg(Val(list), 1).value))) \\o ", which it doesn't model yet")
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:leave")
+         THEN Assert(FALSE, "tla-ts can't run this part of Node's built-in module, which reads Node's internals")
+         ELSE IF Arg(Val(list), 1) \\in {SV("node:util"), SV("util")} THEN UtilModule(list.s)
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:dom") THEN DomMissing(list.s, Arg(Val(list), 2))
+         ELSE IF Arg(Val(list), 1) \\in {SV("node:async_hooks"), SV("async_hooks")} THEN AsyncHooksModule(list.s)
+         ELSE IF ~IsString(Arg(Val(list), 1)) THEN HostStop(N("getBuiltinModule"))
+         ELSE LET file == HostBuiltinModule(Arg(Val(list), 1).value) IN
+           IF file = 0 THEN Ok(list.s, Undefined)
+           ELSE IF file = -1 THEN Assert(FALSE, "tla-ts can't load the module " \\o UnitsText(Arg(Val(list), 1).value))
+           ELSE IF file = -2 THEN Assert(FALSE, "tla-ts can't load a built-in module other than one that a string literal in a call of getBuiltinModule names")
+           ELSE RequireFile(list.s, file, 0)
+    [] m \\in {"envGet", "envHas"} ->
+         IF ~IsString(Arg(args, 2)) THEN HostStop(N("process.env")) ELSE
+         LET entry == EnvironmentEntry(Arg(args, 2)) IN
+         IF entry.isSet THEN Ok(s, IF m = "envGet" THEN Str(entry.value) ELSE True) ELSE
+         LET inherited == HasProperty(s, Intrinsic(s, "ObjectPrototype"), Arg(args, 2)) IN
+         IF Val(inherited) = True THEN HostStop(N("process.env")) ELSE Ok(s, IF m = "envGet" THEN Undefined ELSE False)
+    [] m = "streamGet" ->
+         LET stream == CASE data = N("stdin") -> HostProcess("stdin") [] data = N("stdout") -> HostProcess("stdout") [] OTHER -> HostProcess("stderr") IN
+         CASE Arg(args, 2) = SV("isTTY") -> Ok(s, IF stream.isTTY THEN True ELSE Undefined)
+           [] Arg(args, 2) \\in {SV("columns"), SV("rows")} /\\ ~stream.isTTY -> Ok(s, Undefined)
+           [] Arg(args, 2) = SV("columns") /\\ stream.columns >= 0 -> Ok(s, IntV(stream.columns))
+           [] Arg(args, 2) = SV("rows") /\\ stream.rows >= 0 -> Ok(s, IntV(stream.rows))
+           [] OTHER -> HostStop(N("process.") \\o data)
+    [] m = "processCwd" -> Ok(s, Str(HostProcess("cwd")))
     [] m = "asyncHooksGet" ->
          IF Arg(args, 2) \\notin {SV("AsyncResource"), SV("AsyncLocalStorage")} THEN HostStop(N("async_hooks")) ELSE Get(s, Arg(args, 1), Arg(args, 2))
     [] m = "asyncLocalStorageConstruct" ->
@@ -1892,14 +2122,16 @@ const HOST_PATCHES = [
                 encode == CreateBuiltinFunction(instance.s, <<"Module", "textEncode">>, 0, N("encode"), Empty)
             IN CASE name = N("TextEncoder") ->
                       StoppingProxy(encode.s, instance.v, name, <<[trap |-> SV("get"), method |-> "textEncoderGet", data |-> Val(encode)]>>)
-                 [] name = N("AbortController") -> AbortControllerObject(instance.s, instance.v)
+                 [] name = N("AbortController") ->
+                      LET prototype == O(s, OwnDataValue(O(s, target), SV("prototype"))).slots.target
+                      IN AbortControllerObject(instance.s, instance.v, OwnDataValue(O(s, prototype), SV("abort")))
                  [] OTHER -> ProxyCreate(instance.s, instance.v, s.hostHandler)
-    [] m = "hostTrap" ->
-         HostStop(IF "hostName" \\in DOMAIN O(s, Arg(args, 1)).slots THEN O(s, Arg(args, 1)).slots.hostName ELSE O(s, Arg(args, 1)).slots.data)
+    [] m = "hostTrap" -> HostTargetStop(s, Arg(args, 1))
+    [] m = "hostGet" ->
+         LET own == IF Arg(args, 2) = SV("name") \\/ Arg(args, 2) = SV("length") THEN Absent ELSE OwnDataValue(O(s, Arg(args, 1)), Arg(args, 2))
+         IN IF own = Absent THEN HostTargetStop(s, Arg(args, 1)) ELSE Ok(s, own)
     [] m = "hrtimeGet" -> IF Arg(args, 2) # SV("bigint") THEN HostStop(N("process.hrtime")) ELSE Ok(s, data)`,
   },
-  // The source text of a function of the host, or of a proxy that stands for one, which Node gives
-  // as its own code has it, stops.
   {
     name: "FunctionBuiltin",
     from: "ELSE LET slots == O(s, this).slots IN",
@@ -1907,8 +2139,6 @@ const HOST_PATCHES = [
               THEN Assert(FALSE, "tla-ts can't give the source text of the host's function, which Node gives as its code has it")
               ELSE LET slots == O(s, this).slots IN`,
   },
-  // A program's functions hold their source text as the program's code gives it, which
-  // SourceUnits makes code units of when a program reads it.
   {
     name: "FunctionBuiltin",
     from: "Ok(s, Str(slots.sourceText))",
@@ -1918,26 +2148,18 @@ const HOST_PATCHES = [
 
 export const getHostDefinitions = (library: Library): GeneratedDefinition[] =>
   [
-    `HostTime == [type |-> "number", host |-> "clock"]`,
-    `HostTimeIn(values) == \\E i \\in DOMAIN values : values[i] = HostTime`,
+    `HostValueIn(values) == \\E i \\in DOMAIN values : values[i] \\notin {None, Empty, Absent} /\\ "host" \\in DOMAIN values[i]`,
+    `HostValueStop(values) == IF ClockIn(values) THEN ${CLOCK_STOP} ELSE RandomReadStop`,
     ...HOST_TIME_READERS.map((reader) => {
       const definition = library.definitions.get(reader[0]);
       if (definition === undefined || !definition.text.startsWith(`${reader[0]}(`)) {
         throw new TlaError(`JS.tla's ${reader[0]} no longer reads as the compiled spec patches it`);
       }
-      return `${definition.text.replace(" ==", ` ==\n  IF HostTimeIn(${reader[1]}) THEN ${CLOCK_STOP} ELSE`)}`;
+      return `${definition.text.replace(" ==", ` ==\n  IF HostValueIn(${reader[1]}) THEN HostValueStop(${reader[1]}) ELSE`)}`;
     }),
   ]
-    .map((text) => {
-      const header = /^([A-Z][A-Za-z0-9_]*)(?:\((.*?)\))?\s*==/.exec(text);
-      return {
-        name: header?.[1] ?? "",
-        arity: header?.[2] === undefined ? 0 : header[2].split(",").length,
-        text,
-      };
-    })
+    .map(getGeneratedDefinition)
     .concat([
-      // Each definition with its patches applied in turn.
       ...[...Map.groupBy(HOST_PATCHES, (patch) => patch.name)].map((entry) => {
         const definition = library.definitions.get(entry[0]);
         const text = entry[1].reduce((current, patch) => {
@@ -1965,19 +2187,27 @@ export const getHostDefinitions = (library: Library): GeneratedDefinition[] =>
       },
     ]);
 
-// V8's message for an error that JS.tla throws itself, where V8's template and what it inserts
-// are exact: each patch puts ThrowMessage, which throws the error with that message as its own
-// property, in place of JS.tla's throw, which leaves the message to the host. JS.tla's other
-// throws keep the host's message, at whose reading a compiled spec stops.
-const MESSAGE_PATCHES: { name: string; from: string; to: string; isEvery?: boolean }[] = [
+const getReadError = (base: string, key: string, position: string) =>
+  `ThrowMessageAt(s, "TypeError", N("Cannot read properties of ") \\o PrimitiveToUnits(${base}) \\o N(" (reading '") \\o MessageKey(s, ${key}) \\o N("')"), ${position})`;
+
+const MESSAGE_PATCHES: DefinitionPatch[] = [
+  {
+    name: "JSONParse",
+    from: `IF tree = None THEN ThrowError(str.s, "SyntaxError")`,
+    to: `IF tree = None THEN ThrowJsonError(str.s, Val(str).value)`,
+  },
   {
     name: "GetValue",
-    from: `ELSE IF IsUnresolvableReference(v) THEN ThrowError(s, "ReferenceError")
-  ELSE IF IsPropertyReference(v) THEN`,
-    to: `ELSE IF IsUnresolvableReference(v) THEN NotDefined(s, v.name.value)
+    from: `ELSE IF IsUnresolvableReference(v) THEN ThrowError(s, "ReferenceError")`,
+    to: `ELSE IF IsUnresolvableReference(v) THEN NotDefined(s, v.name.value, <<>>)
   ELSE IF IsPropertyReference(v) /\\ IsNullish(v.base) /\\ MessageKey(s, v.name) # Empty
-  THEN ThrowMessage(s, "TypeError", N("Cannot read properties of ") \\o PrimitiveToUnits(v.base) \\o N(" (reading '") \\o MessageKey(s, v.name) \\o N("')"))
-  ELSE IF IsPropertyReference(v) THEN`,
+  THEN ${getReadError("v.base", "v.name", "<<>>")}`,
+  },
+  {
+    name: "PropertyValue",
+    from: `ELSE GetValueProperty(s, v, k)`,
+    to: `ELSE IF IsNullish(v) /\\ MessageKey(s, k) # Empty THEN ${getReadError("v", "k", "pos")}
+  ELSE GetValueProperty(s, v, k)`,
   },
   {
     name: "GetValue",
@@ -1994,7 +2224,7 @@ const MESSAGE_PATCHES: { name: string; from: string; to: string; isEvery?: boole
   {
     name: "PutValue",
     from: `IF v.strict THEN ThrowError(s, "ReferenceError")`,
-    to: `IF v.strict THEN NotDefined(s, v.name.value)`,
+    to: `IF v.strict THEN NotDefined(s, v.name.value, <<>>)`,
   },
   {
     name: "PutValue",
@@ -2059,7 +2289,7 @@ const MESSAGE_PATCHES: { name: string; from: string; to: string; isEvery?: boole
   {
     name: "StringMethod",
     from: `ELSE IF NumLess(Val(n).value, PosZero) \\/ Val(n).value = PosInf THEN ThrowError(n.s, "RangeError")`,
-    to: `ELSE IF (NumLess(Val(n).value, PosZero) \\/ Val(n).value = PosInf) /\\ a1.type \\in {"number", "string", "boolean", "undefined", "null"} /\\ a1 # HostTime
+    to: `ELSE IF (NumLess(Val(n).value, PosZero) \\/ Val(n).value = PosInf) /\\ a1.type \\in {"number", "string", "boolean", "undefined", "null"} /\\ ~IsClock(a1)
          THEN ThrowMessage(n.s, "RangeError", N("Invalid count value: ") \\o NumToString(PrimitiveToNumber(a1).value))
          ELSE IF NumLess(Val(n).value, PosZero) \\/ Val(n).value = PosInf THEN ThrowError(n.s, "RangeError")`,
   },
@@ -2086,6 +2316,48 @@ const MESSAGE_PATCHES: { name: string; from: string; to: string; isEvery?: boole
     to: `IF IsNullish(a1) THEN ThrowMessage(s, "TypeError", N("Cannot convert undefined or null to object")) ELSE
          LET o == ToObject(s, a1) IN IF IsAbrupt(o) THEN o ELSE`,
     isEvery: true,
+  },
+  {
+    name: "GetThisBinding",
+    from: `IF env.thisStatus = "uninitialized" THEN ThrowError(s, "ReferenceError")`,
+    to: `IF env.thisStatus = "uninitialized" THEN ThrowMessage(s, "ReferenceError", N("Must call super constructor in derived class before accessing 'this' or returning from derived constructor"))`,
+  },
+  {
+    name: "BindThisValue",
+    from: `IF env.thisStatus = "initialized" THEN ThrowError(s, "ReferenceError")`,
+    to: `IF env.thisStatus = "initialized" THEN ThrowMessage(s, "ReferenceError", N("Super constructor may only be called once"))`,
+  },
+  {
+    name: "OrdinaryConstruct",
+    from: `ELSE IF r.c.value # Undefined THEN ThrowTypeError(r.s)`,
+    to: `ELSE IF r.c.value # Undefined THEN DerivedReturnError(r.s)`,
+  },
+  {
+    name: "InstanceofOperator",
+    from: `IF ~IsObject(target) THEN ThrowTypeError(s)`,
+    to: `IF ~IsObject(target) THEN ThrowMessage(s, "TypeError", N("Right-hand side of 'instanceof' is not an object"))`,
+  },
+  {
+    name: "InstanceofOperator",
+    from: `ELSE IF ~IsCallable(h.s, target) THEN ThrowTypeError(h.s)`,
+    to: `ELSE IF ~IsCallable(h.s, target) THEN ThrowMessage(h.s, "TypeError", N("Right-hand side of 'instanceof' is not callable"))`,
+  },
+  {
+    name: "OrdinaryHasInstance",
+    from: `ELSE IF ~IsObject(Val(p)) THEN ThrowTypeError(p.s)`,
+    to: `ELSE IF ~IsObject(Val(p)) /\\ (Val(p).type = "bigint" \\/ MessageKey(p.s, Val(p)) # Empty)
+  THEN ThrowMessage(p.s, "TypeError", N("Function has non-object prototype '") \\o (IF Val(p).type = "bigint" THEN PrimitiveToUnits(Val(p)) ELSE MessageKey(p.s, Val(p))) \\o N("' in instanceof check"))
+  ELSE IF ~IsObject(Val(p)) THEN ThrowTypeError(p.s)`,
+  },
+  {
+    name: "ToPrimitive",
+    from: `ELSE IF IsObject(Val(r)) THEN ThrowTypeError(r.s)`,
+    to: `ELSE IF IsObject(Val(r)) THEN ThrowMessage(r.s, "TypeError", N("Cannot convert object to primitive value"))`,
+  },
+  {
+    name: "TryPrimitiveMethods",
+    from: `IF names = <<>> THEN ThrowTypeError(s)`,
+    to: `IF names = <<>> THEN ThrowMessage(s, "TypeError", N("Cannot convert object to primitive value"))`,
   },
   {
     name: "ObjectBuiltin",
@@ -2172,64 +2444,31 @@ const MESSAGE_PATCHES: { name: string; from: string; to: string; isEvery?: boole
   },
 ];
 
-// JS.tla's definitions with V8's messages in place, each from the text that the runtime's other
-// overrides give it, or else JS.tla's.
 export const getMessageDefinitions = (
   library: Library,
   overrides: readonly GeneratedDefinition[],
-  realm: HostRealm,
+  realm: RuntimeRealm,
 ): GeneratedDefinition[] => {
-  const patched = new Map(overrides.map((definition) => [definition.name, definition]));
-  const changed = new Map<string, GeneratedDefinition>();
-  for (const patch of MESSAGE_PATCHES) {
-    const definition =
-      changed.get(patch.name) ?? patched.get(patch.name) ?? library.definitions.get(patch.name);
-    if (definition === undefined || !definition.text.includes(patch.from)) {
-      throw new TlaError(`JS.tla's ${patch.name} no longer reads as the compiled spec patches it`);
-    }
-    changed.set(patch.name, {
-      ...definition,
-      text:
-        patch.isEvery === true
-          ? definition.text.replaceAll(patch.from, patch.to)
-          : definition.text.replace(patch.from, patch.to),
-    });
-  }
-  // A name that Node's own context or a CommonJS module's wrapper binds, which a script's new
-  // context lacks, so that the error of reading it is one that Node's run of the file may not
-  // throw, keeps the host's message.
-  const hostNames = [
-    ...realm.moduleGlobals.map((global) => global.name),
-    "require",
-    "module",
-    "exports",
-    "__filename",
-    "__dirname",
-  ];
+  const changed = getPatchedDefinitions(library, overrides, MESSAGE_PATCHES);
   return [
-    ...changed.values(),
+    ...changed,
     {
       name: "NotDefined",
-      arity: 2,
-      text: `NotDefined(s, name) ==
-  IF name \\in {${hostNames.map(getUnitsOf).join(", ")}} THEN ThrowError(s, "ReferenceError")
-  ELSE ThrowMessage(s, "ReferenceError", name \\o N(" is not defined"))`,
+      arity: 3,
+      text: `NotDefined(s, name, pos) ==
+  IF name \\in {${realm.moduleGlobals.map((global) => getUnitsOf(global.name)).join(", ")}} THEN ThrowError(s, "ReferenceError")
+  ELSE ThrowMessageAt(s, "ReferenceError", name \\o N(" is not defined"), pos)`,
     },
   ];
 };
 
-// JS.tla's operators that a compiled function's frame changes (see locals.ts): those on Reference
-// Records, which take a reference whose base is a local, the slot of the frame that holds a binding
-// that only its function's own code reaches, and the call of a code that needs no environment. A
-// local behaves as the declarative binding it stands for: it has no value before its declaration
-// runs, and a const's throws at an assignment.
 const LOCAL_PATCHES = [
   {
     name: "GetValue",
     from: `IF v.type # "reference" THEN Ok(s, v)`,
     to: `IF v.type # "reference" THEN Ok(s, v)
   ELSE IF v.base.type = "local" THEN LocalValue(s, v.base.slot)
-  ELSE IF v.base.type = "object" /\\ OwnNamedData(O(s, v.base), v.name, GetClasses) THEN Ok(s, O(s, v.base).props[NamedBucket][v.name].value)`,
+  ELSE LET o == O(s, v.base) IN IF v.base.type = "object" /\\ OwnNamedData(o, v.name, GetClasses) THEN Ok(s, o.props[NamedBucket][v.name].value)`,
   },
   {
     name: "PutValue",
@@ -2239,8 +2478,8 @@ const LOCAL_PATCHES = [
     IF s.frame[v.base.slot] = Empty THEN ThrowError(s, "ReferenceError")
     ELSE IF v.base.constant THEN ThrowTypeError(s)
     ELSE LocalInitialize(s, v.base.slot, w)
-  ELSE IF v.base.type = "object" /\\ v.this = Empty /\\ OwnNamedData(O(s, v.base), v.name, SetClasses) /\\ O(s, v.base).props[NamedBucket][v.name].writable = True
-  THEN Ok(SetO(s, v.base, [O(s, v.base) EXCEPT !.props[NamedBucket][v.name].value = w]), Empty)`,
+  ELSE LET o == O(s, v.base) IN IF v.base.type = "object" /\\ v.this = Empty /\\ OwnNamedData(o, v.name, SetClasses) /\\ o.props[NamedBucket][v.name].writable = True
+  THEN Ok(SetO(s, v.base, [o EXCEPT !.props[NamedBucket][v.name].value = w]), Empty)`,
   },
   {
     name: "InitializeReferencedBinding",
@@ -2252,13 +2491,15 @@ const LOCAL_PATCHES = [
     from: `IF ref.type # "reference" THEN Undefined`,
     to: `IF ref.type # "reference" \\/ ref.base.type = "local" THEN Undefined`,
   },
-  // A bare code's call makes no environment and binds no this, which nothing it runs can observe.
   {
     name: "OrdinaryCallRun",
-    from: `LET p == PrepareForOrdinaryCall(s, f, Undefined)
+    from: `IF O(s, f).slots.classCtor THEN ThrowTypeError(s)
+  ELSE
+    LET p == PrepareForOrdinaryCall(s, f, Undefined)
         b == OrdinaryCallBindThis(p.s, f, p.ctx, this)`,
-    to: `LET fo == O(s, f)
-        p == IF fo.slots.body.bare THEN [s |-> s, ctx |-> Context(fo.slots.env, fo.slots.env, fo.slots.priv, f)]
+    to: `LET fo == O(s, f) IN IF fo.slots.classCtor THEN ThrowTypeError(s)
+  ELSE
+    LET p == IF fo.slots.body.bare THEN [s |-> s, ctx |-> Context(fo.slots.env, fo.slots.env, fo.slots.priv, f)]
              ELSE PrepareForOrdinaryCall(s, f, Undefined)
         b == IF fo.slots.body.bare THEN Ok(p.s, Undefined) ELSE OrdinaryCallBindThis(p.s, f, p.ctx, this)`,
   },
@@ -2281,9 +2522,6 @@ export const getLocalDefinitions = (library: Library): GeneratedDefinition[] => 
       text: definition.text.replace(patch.from, patch.to),
     };
   }),
-  // An object's own data property of a key that names no array index, which an object of a class
-  // other than these holds as an ordinary object does: [[Get]] gives its value, and [[Set]] with the
-  // object as the receiver, where the property is writable, replaces its value and nothing else.
   {
     name: "GetClasses",
     arity: 0,
@@ -2305,6 +2543,13 @@ export const getLocalDefinitions = (library: Library): GeneratedDefinition[] => 
   /\\ IsDataDescriptor(o.props[NamedBucket][k])`,
   },
   {
+    name: "PropertyValue",
+    arity: 4,
+    text: `PropertyValue(s, v, k, pos) ==
+  LET o == O(s, v) IN IF v.type = "object" /\\ OwnNamedData(o, k, GetClasses) THEN Ok(s, o.props[NamedBucket][k].value)
+  ELSE GetValueProperty(s, v, k)`,
+  },
+  {
     name: "LocalReference",
     arity: 4,
     text: `LocalReference(slot, constant, name, strict) ==
@@ -2313,15 +2558,13 @@ export const getLocalDefinitions = (library: Library): GeneratedDefinition[] => 
   {
     name: "LocalValue",
     arity: 3,
-    text: `LocalValue(s, slot, name) == IF s.frame[slot] = Empty THEN ThrowMessage(s, "ReferenceError", BeforeInitialization(name)) ELSE Ok(s, s.frame[slot])`,
+    text: `LocalValue(s, slot, name) == LET value == s.frame[slot] IN IF value = Empty THEN ThrowMessage(s, "ReferenceError", BeforeInitialization(name)) ELSE Ok(s, value)`,
   },
   {
     name: "LocalInitialize",
     arity: 3,
     text: `LocalInitialize(s, slot, v) == Ok([s EXCEPT !.frame[slot] = v], Empty)`,
   },
-  // The lexical bindings of a scope's declarations, from the ith of entries, in their order. Its call
-  // of itself is in its tail, with the state the argument itself, so it runs as a loop.
   {
     name: "CreateLexicalDeclarations",
     arity: 4,
@@ -2329,14 +2572,6 @@ export const getLocalDefinitions = (library: Library): GeneratedDefinition[] => 
   IF i > Len(entries) THEN s
   ELSE CreateLexicalDeclarations(CreateLexicalNames(s, env, entries[i].names, entries[i].isConst), env, entries, i + 1)`,
   },
-  // The function declarations of a scope, from the ith of entries, each instantiated by its code
-  // (InstantiateCode) and bound by its mode, in their order: in a frame's slot, as a var's mutable
-  // binding, or as a lexical one that a script or module initializes. Its call of itself is in its
-  // tail, with the state the argument itself, which the call evaluates rather than chains, so it
-  // runs as a loop however many declarations a scope has. The tail loop binds an argument that is a
-  // name, such as a LET's, to that name's lazy value, so a state passed as a LET's name would chain
-  // each turn's state on the last one's, and overflow the stack as the last one is read: keep the
-  // state's expression in the call.
   {
     name: "InstantiateDeclarations",
     arity: 5,
@@ -2352,10 +2587,11 @@ export const getLocalDefinitions = (library: Library): GeneratedDefinition[] => 
   },
 ];
 
-export const getRealmDefinitions = (library: Library, realm: HostRealm): GeneratedDefinition[] => {
+export const getRealmDefinitions = (
+  library: Library,
+  realm: RuntimeRealm,
+): GeneratedDefinition[] => {
   const all = library.definitions.get("RealmProperties")?.text ?? "";
-  // Node has no Error.prototype.stack: each error has its own stack accessor, whose functions the
-  // realm makes in its place (InstallStack).
   const missing = realm.missingProperties
     .filter((property) => property.owner !== "ErrorPrototype" || property.key !== "stack")
     .map((property) => `<<"${property.owner}", Str(${getUnitsOf(property.key)})>>`);
@@ -2375,8 +2611,6 @@ export const getRealmDefinitions = (library: Library, realm: HostRealm): Generat
       arity: 0,
       text: all.replace("RealmProperties ==", "HostRealmProperties =="),
     },
-    // A new vm context's realm, which has none of Node's globals, and Node's realm, which has
-    // setTimeout.
     {
       name: "ContextPropertyList",
       arity: 0,
@@ -2389,215 +2623,3 @@ export const getRealmDefinitions = (library: Library, realm: HostRealm): Generat
     },
   ];
 };
-
-// The time zone names a program writes in strings, as test262's recorder finds them: each string,
-// and the annotations in brackets of a date-time string.
-const getZoneNames = (text: string) =>
-  [...text.matchAll(/["'`]([^"'`\n]{1,60})["'`]/g)].flatMap((match) => [
-    match[1],
-    ...[...match[1].matchAll(/\[!?([^\]=]+)\]/g)].map((annotation) => annotation[1]),
-  ]);
-
-// The program's HostTimeZone: the recorded table's entries of the time zones its strings name, of
-// each zone whose name a string of it starts with where the string ends at a "/", a "-", or a "+",
-// as a name a program joins of parts may, and of every zone where it asks Intl for the zones the host
-// supports, and for the other names in them that the host rejects, and the recorded names of such a
-// prefix and up to three digits that it rejects, "rejected". Any other name may be one that the host
-// has and the table leaves out.
-export const getHostTimeZone = (text: string, realm: HostRealm) => {
-  const names = [...new Set(getZoneNames(text).map((name) => name.toLowerCase()))];
-  const prefixes = names.filter((name) => /[/+-]$/.test(name));
-  // A host whose realm was recorded answers none of Intl's questions.
-  const supported =
-    /\bsupportedValuesOf\b/.test(text) && realm.getLocale !== undefined
-      ? Intl.supportedValuesOf("timeZone").map((zone) => zone.toLowerCase())
-      : [];
-  const keys = [
-    ...new Set([
-      ...names,
-      ...supported,
-      ...Object.keys(TIME_ZONES).filter((key) => prefixes.some((prefix) => key.startsWith(prefix))),
-    ]),
-  ].sort();
-  const entries = keys.filter((key) => Object.hasOwn(TIME_ZONES, key));
-  const rejected = [
-    ...names.filter(
-      (key) => !Object.hasOwn(TIME_ZONES, key) && realm.isRejectedZone?.(key) === true,
-    ),
-    ...REJECTED_TIME_ZONES.filter((name) => prefixes.some((prefix) => name.startsWith(prefix))),
-  ];
-  const getEntry = (key: string) => {
-    const table = { ...TIME_ZONES[key], ...TIME_ZONE_DATA[TIME_ZONES[key].data] };
-    const days = table.times.map((time) => Math.floor(time / 86400));
-    return `[found |-> "zone", id |-> ${getUnitsOf(table.id)}, primary |-> ${getUnitsOf(table.primary)}, offsets |-> <<${table.offsets.join(", ")}>>, days |-> <<${days.join(", ")}>>, seconds |-> <<${table.times.map((time, index) => time - days[index] * 86400).join(", ")}>>, isFinal |-> ${table.isFinal ? "TRUE" : "FALSE"}, rule |-> <<${table.rule.join(", ")}>>]`;
-  };
-  const arms = [
-    ...entries.map((key) => `key = ${getUnitsOf(key)} -> ${getEntry(key)}`),
-    ...(rejected.length === 0
-      ? []
-      : [`key \\in {${rejected.map(getUnitsOf).join(", ")}} -> [found |-> "rejected"]`]),
-  ];
-  return arms.length === 0
-    ? `HostTimeZone(key) == [found |-> "unknown"]`
-    : `HostTimeZone(key) ==\n  CASE ${arms.join("\n    [] ")}\n    [] OTHER -> [found |-> "unknown"]`;
-};
-
-// The program's HostDateFormat: the English patterns of Temporal's toLocaleString that Node 26
-// recorded (date-formats.ts) for the kinds of object the program names, where it formats a Temporal
-// object, and of an Intl.DateTimeFormat's format, where it formats with one, and the host's default
-// locale and time zone are the table's, English and UTC. Any other key may be one that the host
-// formats and the table leaves out.
-export const getHostDateFormat = (words: ReadonlySet<string>, realm: HostRealm) => {
-  const isTemporal = words.has("Temporal") && words.has("toLocaleString");
-  const isFormat = words.has("DateTimeFormat") && words.has("format");
-  const entries =
-    realm.locale === "en-US" && realm.timeZone === "UTC"
-      ? Object.entries(DATE_FORMATS).filter(([key]) => {
-          const kind = key.slice(0, key.indexOf("|"));
-          return kind.startsWith("DateTimeFormat")
-            ? isFormat && (kind === "DateTimeFormat" || words.has("Temporal"))
-            : isTemporal && words.has(kind);
-        })
-      : [];
-  const getEntry = (format: (typeof DATE_FORMATS)[string]) =>
-    format.error === undefined
-      ? `[found |-> "format", fields |-> <<${(format.fields ?? []).map((field) => `"${field}"`).join(", ")}>>, styles |-> <<${(format.styles ?? []).map((style, index) => (format.fields?.[index] === "literal" ? getUnitsOf(style) : `"${style}"`)).join(", ")}>>, isZoned |-> ${format.isZoned === true ? "TRUE" : "FALSE"}]`
-      : `[found |-> "error", error |-> "${format.error}"]`;
-  return entries.length === 0
-    ? `HostDateFormat(key) == [found |-> "unknown"]`
-    : `HostDateFormat(key) ==\n  LET table == ${joinInHalves(
-        entries.map(([key, format]) => `("${key}" :> ${getEntry(format)})`),
-        (left, right) => `(${left}\n    @@ ${right})`,
-      )}\n  IN IF key \\in DOMAIN table THEN table[key] ELSE [found |-> "unknown"]`;
-};
-
-// The program's HostCalendarYear and HostCalendarMonthDay: the recorded tables (calendars.ts) of
-// the Chinese and Dangi calendars that its text names, where it names Temporal. Each run of
-// consecutive years, and each calendar's month-days, is a definition of its own, which a check
-// reads once. Any other year stops, which the host computes astronomically.
-export const getHostCalendars = (text: string, words: ReadonlySet<string>) => {
-  const names = words.has("Temporal")
-    ? Object.keys(CALENDAR_TABLES).filter((name) => new RegExp(name, "i").test(text))
-    : [];
-  const tables = names.map((name, index) => {
-    const years = [...CALENDAR_TABLES[name].years].sort((left, right) => left[0] - right[0]);
-    const runs = years.reduce<number[][][]>((grouped, year) => {
-      const run = grouped.at(-1);
-      if (run !== undefined && run[run.length - 1][0] === year[0] - 1) run.push(year);
-      else grouped.push([year]);
-      return grouped;
-    }, []);
-    const monthDays = CALENDAR_TABLES[name].monthDays.flatMap((row, code) =>
-      row.map((entry, day) => ({
-        days: entry[0],
-        isKept: entry[1] === (code >> 1) + 1 && entry[2] === code % 2 && entry[3] === day + 1,
-      })),
-    );
-    return {
-      units: getUnitsOf(name),
-      runs: runs.map((run, position) => ({
-        name: `CalendarYears${index + 1}x${position + 1}`,
-        first: run[0][0],
-        last: run[run.length - 1][0],
-        text: `<<${run.map((year) => `[found |-> "year", start |-> ${year[1]}, leap |-> ${year[2]}, long |-> ${year[3]}]`).join(", ")}>>`,
-      })),
-      monthDays: {
-        name: `CalendarMonthDays${index + 1}`,
-        kept: `CalendarMonthDaysKept${index + 1}`,
-        days: `<<${monthDays.map((entry) => entry.days).join(", ")}>>`,
-        isKept: `<<${monthDays.map((entry) => (entry.isKept ? "TRUE" : "FALSE")).join(", ")}>>`,
-      },
-    };
-  });
-  const yearArms = tables.flatMap((table) =>
-    table.runs.map(
-      (run) =>
-        `key[1] = ${table.units} /\\ key[2] >= ${run.first} /\\ key[2] <= ${run.last} -> ${run.name}[key[2] - (${run.first - 1})]`,
-    ),
-  );
-  const monthDayArms = tables.map(
-    (table) =>
-      `key[1] = ${table.units} -> [found |-> "monthDay", days |-> ${table.monthDays.name}[index], isKept |-> ${table.monthDays.kept}[index]]`,
-  );
-  return [
-    ...tables.flatMap((table) => [
-      ...table.runs.map((run) => ({
-        name: run.name,
-        arity: 0,
-        text: `${run.name} == ${run.text}`,
-      })),
-      {
-        name: table.monthDays.name,
-        arity: 0,
-        text: `${table.monthDays.name} == ${table.monthDays.days}`,
-      },
-      {
-        name: table.monthDays.kept,
-        arity: 0,
-        text: `${table.monthDays.kept} == ${table.monthDays.isKept}`,
-      },
-    ]),
-    {
-      name: "HostCalendarYear",
-      arity: 1,
-      text:
-        yearArms.length === 0
-          ? `HostCalendarYear(key) == [found |-> "unknown"]`
-          : `HostCalendarYear(key) ==\n  CASE ${yearArms.join("\n    [] ")}\n    [] OTHER -> [found |-> "unknown"]`,
-    },
-    {
-      name: "HostCalendarMonthDay",
-      arity: 1,
-      text:
-        monthDayArms.length === 0
-          ? `HostCalendarMonthDay(key) == [found |-> "unknown"]`
-          : `HostCalendarMonthDay(key) ==\n  LET index == ((key[2] - 1) * 2 + (IF key[3] THEN 1 ELSE 0)) * 30 + key[4] IN\n  CASE ~(key[2] \\in 1..12 /\\ key[4] \\in 1..30) -> [found |-> "unknown"]\n    [] ${monthDayArms.join("\n    [] ")}\n    [] OTHER -> [found |-> "unknown"]`,
-    },
-  ];
-};
-
-// The program's HostLocale: for each string it writes that may be a locale tag, the host's default
-// locale, and each string of the host's Intl answers (answers), which the program may pass back,
-// and each one's canonical form, what the host's Intl gives of it, where the program names Intl or a
-// method that reads it, as the host answers it, or a recorded realm recorded it for its tags. Any
-// other tag stops, which the host may hold data of.
-export const getHostLocale = (
-  text: string,
-  words: ReadonlySet<string>,
-  answers: ReadonlySet<string>,
-  literals: ReadonlySet<string>,
-  realm: HostRealm,
-) => {
-  if (!["Intl", "toLocaleString", "localeCompare"].some((word) => words.has(word)))
-    return `HostLocale(tag) == [found |-> "unknown"]`;
-  const recorded = new Map(realm.recordedLocales.map((entry) => [entry.tag, entry]));
-  const tags = [
-    ...new Set([
-      ...[...text.matchAll(/["'`]([A-Za-z0-9_-]{1,60})["'`]/g)].map((match) => match[1]),
-      // A string the program writes that isn't a structurally valid tag, such as "" or "en-ß",
-      // which a program may pass to find out.
-      ...[...literals].filter((literal) => literal.length <= 60),
-      realm.locale,
-      ...[...answers].filter((answer) => /^[A-Za-z0-9-]{2,60}$/.test(answer)),
-    ]),
-  ].filter((tag) => realm.getLocale !== undefined || recorded.has(tag));
-  const entries = new Map<string, string>();
-  for (const tag of tags) {
-    const locale = realm.getLocale === undefined ? recorded.get(tag)?.locale : realm.getLocale(tag);
-    if (locale === undefined) {
-      entries.set(tag, `[found |-> "invalid"]`);
-      continue;
-    }
-    const getSet = (services: string[]) =>
-      `{${services.map((service) => `"${service}"`).join(", ")}}`;
-    const entry = `[found |-> "locale", canonical |-> ${getUnitsOf(locale.canonical)}, lookup |-> ${getSet(locale.lookup)}, bestFit |-> ${getSet(locale.bestFit)}, differs |-> ${getSet(locale.differs)}]`;
-    entries.set(tag, entry);
-    if (!entries.has(locale.canonical)) entries.set(locale.canonical, entry);
-  }
-  return entries.size === 0
-    ? `HostLocale(tag) == [found |-> "unknown"]`
-    : `HostLocale(tag) ==\n  CASE ${[...entries].map(([tag, entry]) => `tag = ${getUnitsOf(tag)} -> ${entry}`).join("\n    [] ")}\n    [] OTHER -> [found |-> "unknown"]`;
-};
-
-export const getUnitsOf = (text: string) =>
-  `<<${Array.from({ length: text.length }, (_, index) => text.charCodeAt(index)).join(", ")}>>`;

@@ -1,0 +1,22 @@
+import { useLayoutEffect, useState } from "react";
+
+let log: string[] = [];
+
+export const Logged = () => {
+  const [count, setCount] = useState(0);
+  useLayoutEffect(() => {
+    log.push(`layout ${count}`);
+  }, [count]);
+  return (
+    <button
+      onClick={() => {
+        log = [];
+        setCount((count + 1) % 2);
+      }}
+    >
+      {count}
+    </button>
+  );
+};
+
+export const notYetLaid = (): boolean => log.join(",") !== "layout 1";

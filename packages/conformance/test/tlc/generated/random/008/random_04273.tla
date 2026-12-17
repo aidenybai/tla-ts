@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04273 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((DOMAIN (<<5, 6>> @@ <<5, 6>>) = ((Nat \cup {1, 2}) \cap {0, 7})) \cap ({b6729 \in {0, -1} : (TRUE /\ TRUE)} \cap UNION {{2147483647, 7}, UNION {1..3, SUBSET {1}}})))
+Test == PrintT((((DOMAIN (<<5, 6>> @@ <<5, 6>>)) = ((Nat \cup {1, 2}) \cap {0, 7})) \cap ({b6729 \in {0, -1} : (TRUE /\ TRUE)} \cap (UNION {{2147483647, 7}, (UNION {1..3, (SUBSET {1})})}))))
 ====
 
 (*--- recorded

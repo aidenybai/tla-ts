@@ -8,7 +8,6 @@ export const runModuleWorkers = async <Result>(
   defaultJobs: number,
 ): Promise<Map<number, Result>> => {
   if (process.argv.includes("--worker")) {
-    // A worker wraps each result, as a process can't send undefined.
     process.on("message", (index: number) => {
       void work(records[index]).then((result) => process.send?.({ result }));
     });

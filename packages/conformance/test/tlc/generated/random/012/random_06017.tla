@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06017 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b9268 \in ({IF FALSE THEN b9269 ELSE b9269 : b9269 \in (2..1 \ Nat)} \cup {([x \in 1..2 |-> x])[7], LET b9270 == 0 IN b9270}) |-> Cardinality((UNION {TRUE, {1, 2}} \cup {b9271 \in {1, 2} : TRUE}))])
+Test == PrintT([b9268 \in ({IF FALSE THEN b9269 ELSE b9269 : b9269 \in (2..1 \ Nat)} \cup {([x \in 1..2 |-> x])[7], LET b9270 == 0 IN b9270}) |-> Cardinality(((UNION {TRUE, {1, 2}}) \cup {b9271 \in {1, 2} : TRUE}))])
 ====
 
 (*--- recorded

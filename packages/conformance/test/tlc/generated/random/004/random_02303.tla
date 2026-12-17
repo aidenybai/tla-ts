@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02303 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((-IF ({x \in 1..3 : x > 1} = {}) THEN Len(<<3, 1, 2>>) ELSE LET b3638 == 7 IN SUBSET {1}) :> Cardinality((DOMAIN (1 :> 2) \cap (SUBSET {1} \ 7)))))
+Test == PrintT(((-IF ({x \in 1..3 : x > 1} = {}) THEN Len(<<3, 1, 2>>) ELSE LET b3638 == 7 IN (SUBSET {1})) :> Cardinality(((DOMAIN (1 :> 2)) \cap ((SUBSET {1}) \ 7)))))
 ====
 
 (*--- recorded

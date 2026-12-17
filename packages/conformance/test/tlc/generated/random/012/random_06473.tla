@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06473 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b9964 \in {((<<>> = <<5, 6>>)).a, Head([<<3, 1, 2>> EXCEPT ![1] = -1])} : ((({1, 2} \cap 1..3) = UNION {SUBSET {1}, {2, 1, 3}}) /\ (Cardinality(SUBSET {1}) = [TRUE EXCEPT !.a = 2]))))
+Test == PrintT((CHOOSE b9964 \in {((<<>> = <<5, 6>>)).a, Head([<<3, 1, 2>> EXCEPT ![1] = -1])} : ((({1, 2} \cap 1..3) = (UNION {(SUBSET {1}), {2, 1, 3}})) /\ (Cardinality((SUBSET {1})) = [TRUE EXCEPT !.a = 2]))))
 ====
 
 (*--- recorded

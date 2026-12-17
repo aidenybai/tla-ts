@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_00966 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Len(<<Cardinality(UNION {1..3, {2, 1, 3}}), Len(SortSeq(<<1>>, LAMBDA p, q : p < q))>>))
+Test == PrintT(Len(<<Cardinality((UNION {1..3, {2, 1, 3}})), Len(SortSeq(<<1>>, LAMBDA p, q : p < q))>>))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| 2"
+  transcript: '| 2'
 ---*)

@@ -20,6 +20,7 @@ import {
   type OpDeclNode,
   type OpDefNode,
   type ProofNode,
+  type RequiredLeibnizArg,
   type SanyLocation,
   type SanyMessage,
   type SemanticNode,
@@ -65,9 +66,9 @@ const addArgLevelParams = (
   source: Map<string, ArgLevelParam>,
   isIncluded: (argLevelParam: ArgLevelParam) => boolean = () => true,
 ) => {
-  source.forEach((argLevelParam, key) => {
+  for (const [key, argLevelParam] of source) {
     if (isIncluded(argLevelParam)) target.set(key, argLevelParam);
-  });
+  }
 };
 
 const putLevelConstraint = (target: Map<SymbolNode, number>, param: SymbolNode, level: number) => {
@@ -79,9 +80,9 @@ const putLevelConstraints = (
   source: Map<SymbolNode, number>,
   isIncluded: (param: SymbolNode) => boolean = () => true,
 ) => {
-  source.forEach((level, param) => {
+  for (const [param, level] of source) {
     if (isIncluded(param)) putLevelConstraint(target, param, level);
-  });
+  }
 };
 
 const getArgLevelConstraintKey = (param: SymbolNode, position: number) => `${param.id}:${position}`;
@@ -102,17 +103,29 @@ const putArgLevelConstraints = (
   source: Map<string, ArgLevelConstraint>,
   isIncluded: (constraint: ArgLevelConstraint) => boolean = () => true,
 ) => {
-  source.forEach((constraint) => {
+  for (const constraint of source.values()) {
     if (isIncluded(constraint)) {
       putArgLevelConstraint(target, constraint.param, constraint.position, constraint.level);
     }
-  });
+  }
+};
+
+const addRequiredLeibnizArgs = (node: LevelFields, args: Iterable<RequiredLeibnizArg>) => {
+  let required: Map<string, RequiredLeibnizArg> | undefined;
+  for (const argument of args) {
+    const key = getArgLevelConstraintKey(argument.param, argument.position);
+    if ((required ?? node.requiredLeibnizArgs).has(key)) continue;
+    required ??= new Map(node.requiredLeibnizArgs);
+    required.set(key, argument);
+  }
+  if (required) node.requiredLeibnizArgs = required;
 };
 
 const shareLevels = (node: LevelFields, source: LevelFields) => {
   node.levelParams = source.levelParams;
   node.allParams = source.allParams;
   node.appliedParams = source.appliedParams;
+  node.requiredLeibnizArgs = source.requiredLeibnizArgs;
   node.levelConstraints = source.levelConstraints;
   node.argLevelConstraints = source.argLevelConstraints;
   node.argLevelParams = source.argLevelParams;
@@ -170,11 +183,11 @@ const hasAppliedParams = (node: LevelFields) => node.appliedParams !== undefined
 const setApplicationAppliedParams = (node: OpApplNode) => {
   const operator = node.operator;
   const parts: LevelFields[] = [...node.ranges];
-  node.operands.forEach((operand, index) => {
+  for (const [index, operand] of node.operands.entries()) {
     if (operand !== undefined && (!isAnyDef(operator) || isApplied(operator, index))) {
       parts.push(operand);
     }
-  });
+  }
   if (!parts.some(hasAppliedParams) && !(isAnyDef(operator) && hasAppliedParams(operator))) {
     node.appliedParams = undefined;
     return;
@@ -182,12 +195,12 @@ const setApplicationAppliedParams = (node: OpApplNode) => {
   const applied = new Set<SymbolNode>();
   if (isAnyDef(operator)) {
     const formals: SymbolNode[] = operator.params ?? [];
-    (operator.appliedParams ?? operator.levelParams).forEach((param) => {
+    for (const param of operator.appliedParams ?? operator.levelParams) {
       if (!formals.includes(param)) applied.add(param);
-    });
+    }
   } else if (node.levelParams.has(operator)) applied.add(operator);
-  parts.forEach((part) => addAll(applied, part.appliedParams ?? part.levelParams));
-  getBoundSymbols(node).forEach((symbol) => applied.delete(symbol));
+  for (const part of parts) addAll(applied, part.appliedParams ?? part.levelParams);
+  for (const symbol of getBoundSymbols(node)) applied.delete(symbol);
   node.appliedParams = applied;
 };
 
@@ -197,14 +210,14 @@ const getSubstitutedAppliedParams = (node: SubstInNode) => {
     return undefined;
   }
   const applied = new Set<SymbolNode>();
-  (body.appliedParams ?? body.levelParams).forEach((param) => {
+  for (const param of body.appliedParams ?? body.levelParams) {
     if (getSubstitute(param, node.substs) === undefined) applied.add(param);
-  });
-  node.substs.forEach((subst) => {
+  }
+  for (const subst of node.substs) {
     if (isAppliedIn(body, subst.op)) {
       addAll(applied, subst.expr.appliedParams ?? subst.expr.levelParams);
     }
-  });
+  }
   return applied;
 };
 
@@ -237,15 +250,15 @@ const isClosed = (node: LevelNode): boolean => {
 
 const setSectionAppliedParams = (members: OpDefNode[]) => {
   const allParams = members.flatMap((definition) => [...definition.allParams]);
-  members.forEach((definition) => {
+  for (const definition of members) {
     const body = definition.body;
-    if (body === undefined) return;
+    if (body === undefined) continue;
     definition.appliedParams = new Set(
       isClosed(body)
         ? (body.appliedParams ?? body.levelParams)
         : [...(definition.params ?? []), ...allParams],
     );
-  });
+  }
 };
 
 // Deviation from SANY: tla-ts counts an operator argument's nonLeibnizParams where the receiving operator uses it, which OpArgNode#levelCheck leaves empty, so SANY accepts F(a) == H(LAMBDA b : a') for H(K(_)) == K(1).
@@ -272,6 +285,27 @@ const addSubstitutedNonLeibnizParams = (node: LevelFields, body: LevelFields, su
   addAll(node.nonLeibnizParams, subst.expr.allParams);
 };
 
+// Deviation from SANY: InstanceNode checks only a defined operator for Leibniz, so SANY accepts P(F)!Use for P(G(_)) == INSTANCE Pure WITH Op <- G.
+const getSubstitutedLeibnizArgs = (module: ModuleNode, subst: Subst): RequiredLeibnizArg[] => {
+  if (subst.op.arity <= 0 || subst.expr.kind !== "OpArg") return [];
+  const operator = subst.expr.op;
+  const origin = { module: module.name, constant: subst.op.name };
+  if (isParam(operator)) {
+    return Array.from({ length: operator.arity }, (_value, position) => ({
+      ...origin,
+      param: operator,
+      position,
+    }));
+  }
+  if (!isAnyDef(operator)) return [];
+  const params: SymbolNode[] = operator.params ?? [];
+  return [...operator.argLevelParams.values()].flatMap((argLevelParam) =>
+    params.includes(argLevelParam.param) && isParam(argLevelParam.op)
+      ? [{ ...origin, param: argLevelParam.op, position: argLevelParam.index }]
+      : [],
+  );
+};
+
 const getSubstitutedParams = (param: SymbolNode, substs: Subst[], isAll: boolean) => {
   const substitute = getSubstitute(param, substs);
   if (substitute === undefined) return new Set([param]);
@@ -280,18 +314,17 @@ const getSubstitutedParams = (param: SymbolNode, substs: Subst[], isAll: boolean
 
 const getSubstitutedArgLevelParams = (source: Map<string, ArgLevelParam>, substs: Subst[]) => {
   const result = new Map<string, ArgLevelParam>();
-  source.forEach((argLevelParam, key) => {
+  for (const [key, argLevelParam] of source) {
     const substitute = getSubstitute(argLevelParam.op, substs);
     if (substitute === undefined) {
       result.set(key, argLevelParam);
-      return;
+      continue;
     }
-    if (substitute.kind !== "OpArg" || !isParam(substitute.op)) return;
+    if (substitute.kind !== "OpArg" || !isParam(substitute.op)) continue;
     const operator = substitute.op;
-    getSubstitutedParams(argLevelParam.param, substs, false).forEach((param) =>
-      addArgLevelParam(result, operator, argLevelParam.index, param),
-    );
-  });
+    for (const param of getSubstitutedParams(argLevelParam.param, substs, false))
+      addArgLevelParam(result, operator, argLevelParam.index, param);
+  }
   return result;
 };
 
@@ -309,7 +342,7 @@ const getSubstitutedLevelConstraints = (
   check: LevelCheck,
 ) => {
   const result = new Map<SymbolNode, number>();
-  body.levelConstraints.forEach((bound, param) => {
+  for (const [param, bound] of body.levelConstraints) {
     const level =
       isConstant || param.kind !== "OpDecl"
         ? bound
@@ -318,19 +351,17 @@ const getSubstitutedLevelConstraints = (
           : param.declKind === VARIABLE_DECL_KIND
             ? VARIABLE_LEVEL
             : bound;
-    getSubstitutedParams(param, substs, false).forEach((substituted) =>
-      putLevelConstraint(result, substituted, level),
-    );
-  });
-  body.argLevelParams.forEach((argLevelParam) => {
+    for (const substituted of getSubstitutedParams(param, substs, false))
+      putLevelConstraint(result, substituted, level);
+  }
+  for (const argLevelParam of body.argLevelParams.values()) {
     const substitute = getSubstitute(argLevelParam.op, substs);
-    if (substitute?.kind !== "OpArg" || substitute.op.kind !== "OpDef") return;
+    if (substitute?.kind !== "OpArg" || substitute.op.kind !== "OpDef") continue;
     checkLevel(substitute.op, iteration, check);
     const level = getMaxLevel(substitute.op, argLevelParam.index);
-    getSubstitutedParams(argLevelParam.param, substs, false).forEach((substituted) =>
-      putLevelConstraint(result, substituted, level),
-    );
-  });
+    for (const substituted of getSubstitutedParams(argLevelParam.param, substs, false))
+      putLevelConstraint(result, substituted, level);
+  }
   return result;
 };
 
@@ -341,17 +372,17 @@ const getSubstitutedArgLevelConstraints = (
   check: LevelCheck,
 ) => {
   const result = new Map<string, ArgLevelConstraint>();
-  body.argLevelConstraints.forEach((constraint) => {
+  for (const constraint of body.argLevelConstraints.values()) {
     const substitute = getSubstitute(constraint.param, substs);
     if (substitute === undefined) {
       putArgLevelConstraint(result, constraint.param, constraint.position, constraint.level);
     } else if (substitute.kind === "OpArg" && isParam(substitute.op)) {
       putArgLevelConstraint(result, substitute.op, constraint.position, constraint.level);
     }
-  });
-  body.argLevelParams.forEach((argLevelParam) => {
+  }
+  for (const argLevelParam of body.argLevelParams.values()) {
     const paramSubstitute = getSubstitute(argLevelParam.param, substs);
-    if (paramSubstitute === undefined) return;
+    if (paramSubstitute === undefined) continue;
     const operatorSubstitute = getSubstitute(argLevelParam.op, substs);
     const operator =
       operatorSubstitute === undefined
@@ -359,10 +390,10 @@ const getSubstitutedArgLevelConstraints = (
         : operatorSubstitute.kind === "OpArg"
           ? operatorSubstitute.op
           : undefined;
-    if (operator === undefined || !isParam(operator)) return;
+    if (operator === undefined || !isParam(operator)) continue;
     checkLevel(paramSubstitute, iteration, check);
     putArgLevelConstraint(result, operator, argLevelParam.index, paramSubstitute.level);
-  });
+  }
   return result;
 };
 
@@ -396,22 +427,25 @@ const checkDefinitionBody = (node: AnyDefNode, params: FormalParamNode[], body: 
   addAll(node.nonLeibnizParams, body.nonLeibnizParams);
   node.appliedParams =
     node.kind === "OpDef" && node.recursiveSection >= 0 ? undefined : body.appliedParams;
-  params.forEach((param, index) => {
+  for (let index = 0; index < params.length; index++) {
+    const param = params[index];
+
     node.levelParams.delete(param);
     node.allParams.delete(param);
-    if (!node.nonLeibnizParams.has(param)) return;
+    if (!node.nonLeibnizParams.has(param)) continue;
     node.nonLeibnizParams.delete(param);
     if (node.isLeibnizArg) node.isLeibnizArg[index] = false;
     node.isLeibniz = false;
-  });
+  }
+  addRequiredLeibnizArgs(node, body.requiredLeibnizArgs.values());
   node.levelConstraints = new Map(body.levelConstraints);
-  params.forEach((param) => node.levelConstraints.delete(param));
+  for (const param of params) node.levelConstraints.delete(param);
   node.argLevelConstraints = new Map(body.argLevelConstraints);
-  params.forEach((param) => {
+  for (const param of params) {
     for (let position = 0; position < param.arity; position++) {
       node.argLevelConstraints.delete(getArgLevelConstraintKey(param, position));
     }
-  });
+  }
   addArgLevelParams(
     node.argLevelParams,
     body.argLevelParams,
@@ -428,8 +462,8 @@ const checkArguments = (
   iteration: number,
   check: LevelCheck,
 ) => {
-  node.operands.forEach((operand, index) => {
-    if (operand === undefined) return;
+  for (const [index, operand] of node.operands.entries()) {
+    if (operand === undefined) continue;
     if (operand.level > getMaxLevel(operator, index)) {
       if (isOperatorCorrect && checkLevel(operand, iteration, check)) {
         addError(
@@ -440,7 +474,7 @@ const checkArguments = (
       }
       node.levelCorrect = false;
     }
-    if (operand.kind !== "OpArg" || !isAnyDef(operand.op)) return;
+    if (operand.kind !== "OpArg" || !isAnyDef(operand.op)) continue;
     const argument = operand.op;
     checkLevel(argument, iteration, check);
     const arity = getSymbolArity(argument);
@@ -456,7 +490,7 @@ const checkArguments = (
       }
       node.levelCorrect = false;
     }
-    node.operands.forEach((other, otherIndex) => {
+    for (const [otherIndex, other] of node.operands.entries()) {
       for (let position = 0; position < arity; position++) {
         if (
           other === undefined ||
@@ -475,11 +509,11 @@ const checkArguments = (
         }
         node.levelCorrect = false;
       }
-    });
-  });
-  node.ranges.forEach((range, index) => {
+    }
+  }
+  for (const [index, range] of node.ranges.entries()) {
     const isRangeCorrect = checkLevel(range, iteration, check);
-    if (range.level <= ACTION_LEVEL) return;
+    if (range.level <= ACTION_LEVEL) continue;
     if (isRangeCorrect) {
       addError(
         check,
@@ -488,7 +522,7 @@ const checkArguments = (
       );
     }
     node.levelCorrect = false;
-  });
+  }
 };
 
 const constrainArguments = (
@@ -502,60 +536,56 @@ const constrainArguments = (
   const getArgument = (symbol: SymbolNode) =>
     node.operands.find((_operand, index) => params[index] === symbol);
   putLevelConstraints(node.levelConstraints, operator.levelConstraints);
-  node.operands.forEach((operand) => {
-    if (operand === undefined) return;
+  for (const operand of node.operands) {
+    if (operand === undefined) continue;
     putLevelConstraints(
       node.levelConstraints,
       operand.levelConstraints,
       (param) => !boundSymbols.has(param),
     );
-  });
-  node.ranges.forEach((range) =>
-    putLevelConstraints(node.levelConstraints, range.levelConstraints),
-  );
-  node.operands.forEach((operand, index) => {
+  }
+  for (const range of node.ranges)
+    putLevelConstraints(node.levelConstraints, range.levelConstraints);
+  for (const [index, operand] of node.operands.entries()) {
     const level = getMaxLevel(operator, index);
-    operand?.levelParams.forEach((param) =>
-      putLevelConstraint(node.levelConstraints, param, level),
-    );
-  });
-  node.operands.forEach((operand, index) => {
-    if (operand?.kind !== "OpArg" || !isAnyDef(operand.op)) return;
+    for (const param of operand?.levelParams ?? [])
+      putLevelConstraint(node.levelConstraints, param, level);
+  }
+  for (const [index, operand] of node.operands.entries()) {
+    if (operand?.kind !== "OpArg" || !isAnyDef(operand.op)) continue;
     const argument = operand.op;
     checkLevel(argument, iteration, check);
     const arity = getSymbolArity(argument);
-    node.operands.forEach((other, otherIndex) => {
+    for (const [otherIndex, other] of node.operands.entries()) {
       for (let position = 0; position < arity; position++) {
         if (!getOpLevelCond(operator, index, otherIndex, position)) continue;
         const level = getMaxLevel(argument, position);
-        other?.levelParams.forEach((param) =>
-          putLevelConstraint(node.levelConstraints, param, level),
-        );
+        for (const param of other?.levelParams ?? [])
+          putLevelConstraint(node.levelConstraints, param, level);
         if (!argument.isLeibniz && !isLeibnizArgument(argument, position) && other) {
           addAll(node.nonLeibnizParams, other.allParams);
         }
       }
-    });
-  });
-  operator.argLevelParams.forEach((argLevelParam) => {
+    }
+  }
+  for (const argLevelParam of operator.argLevelParams.values()) {
     const argument = getArgument(argLevelParam.op);
-    if (argument?.kind !== "OpArg" || !isAnyDef(argument.op)) return;
+    if (argument?.kind !== "OpArg" || !isAnyDef(argument.op)) continue;
     checkLevel(argument.op, iteration, check);
     putLevelConstraint(
       node.levelConstraints,
       argLevelParam.param,
       getMaxLevel(argument.op, argLevelParam.index),
     );
-  });
+  }
   putArgLevelConstraints(node.argLevelConstraints, operator.argLevelConstraints);
-  node.operands.forEach((operand) => {
+  for (const operand of node.operands) {
     if (operand) putArgLevelConstraints(node.argLevelConstraints, operand.argLevelConstraints);
-  });
-  node.ranges.forEach((range) =>
-    putArgLevelConstraints(node.argLevelConstraints, range.argLevelConstraints),
-  );
-  node.operands.forEach((operand, index) => {
-    if (operand?.kind !== "OpArg" || !isParam(operand.op)) return;
+  }
+  for (const range of node.ranges)
+    putArgLevelConstraints(node.argLevelConstraints, range.argLevelConstraints);
+  for (const [index, operand] of node.operands.entries()) {
+    if (operand?.kind !== "OpArg" || !isParam(operand.op)) continue;
     const argument = operand.op;
     for (let position = 0; position < argument.arity; position++) {
       putArgLevelConstraint(
@@ -565,19 +595,19 @@ const constrainArguments = (
         getMinMaxLevel(operator, index, position),
       );
     }
-    node.operands.forEach((other, otherIndex) => {
+    for (const [otherIndex, other] of node.operands.entries()) {
       for (let position = 0; position < argument.arity; position++) {
         if (other === undefined || !getOpLevelCond(operator, index, otherIndex, position)) {
           continue;
         }
         putArgLevelConstraint(node.argLevelConstraints, argument, position, other.level);
       }
-    });
-  });
-  operator.argLevelParams.forEach((argLevelParam) => {
+    }
+  }
+  for (const argLevelParam of operator.argLevelParams.values()) {
     // Deviation from SANY: OpApplNode#levelCheck looks up alp.op here, which drops the level an argument puts on the operator parameter it is passed to, so x'' passes and TLC crashes.
     const argument = getArgument(argLevelParam.param);
-    if (argument === undefined) return;
+    if (argument === undefined) continue;
     checkLevel(argument, iteration, check);
     putArgLevelConstraint(
       node.argLevelConstraints,
@@ -585,47 +615,84 @@ const constrainArguments = (
       argLevelParam.index,
       argument.level,
     );
-  });
-  node.operands.forEach((operand) => {
-    if (operand === undefined) return;
+  }
+  for (const operand of node.operands) {
+    if (operand === undefined) continue;
     addArgLevelParams(
       node.argLevelParams,
       operand.argLevelParams,
       (argLevelParam) => !boundSymbols.has(argLevelParam.param),
     );
-  });
-  node.ranges.forEach((range) => addArgLevelParams(node.argLevelParams, range.argLevelParams));
-  operator.argLevelParams.forEach((argLevelParam, key) => {
+  }
+  for (const range of node.ranges) addArgLevelParams(node.argLevelParams, range.argLevelParams);
+  for (const [key, argLevelParam] of operator.argLevelParams) {
     const argument = getArgument(argLevelParam.op);
     if (argument === undefined) {
       const paramArgument = getArgument(argLevelParam.param);
       if (paramArgument === undefined) node.argLevelParams.set(key, argLevelParam);
       else {
         checkLevel(paramArgument, iteration, check);
-        paramArgument.levelParams.forEach((param) =>
-          addArgLevelParam(node.argLevelParams, argLevelParam.op, argLevelParam.index, param),
-        );
+        for (const param of paramArgument.levelParams)
+          addArgLevelParam(node.argLevelParams, argLevelParam.op, argLevelParam.index, param);
       }
-      return;
+      continue;
     }
     if (argument.kind === "OpArg" && isParam(argument.op)) {
       addArgLevelParam(node.argLevelParams, argument.op, argLevelParam.index, argLevelParam.param);
     }
-  });
-  node.operands.forEach((operand, index) => {
-    if (operand?.kind !== "OpArg" || !isParam(operand.op)) return;
+  }
+  for (const [index, operand] of node.operands.entries()) {
+    if (operand?.kind !== "OpArg" || !isParam(operand.op)) continue;
     const argument = operand.op;
-    node.operands.forEach((other, otherIndex) => {
+    for (const [otherIndex, other] of node.operands.entries()) {
       for (let position = 0; position < argument.arity; position++) {
         if (other === undefined || !getOpLevelCond(operator, index, otherIndex, position)) {
           continue;
         }
-        other.levelParams.forEach((param) =>
-          addArgLevelParam(node.argLevelParams, argument, position, param),
-        );
+        for (const param of other.levelParams)
+          addArgLevelParam(node.argLevelParams, argument, position, param);
       }
-    });
-  });
+    }
+  }
+};
+
+const requireLeibnizArgs = (node: OpApplNode, operator: AnyDefNode, check: LevelCheck) => {
+  const params: SymbolNode[] = operator.params ?? [];
+  for (const required of operator.requiredLeibnizArgs.values()) {
+    const index = params.indexOf(required.param);
+    if (index === -1) {
+      addRequiredLeibnizArgs(node, [required]);
+      continue;
+    }
+    const operand = node.operands[index];
+    if (operand?.kind !== "OpArg") continue;
+    const argument = operand.op;
+    if (isParam(argument)) {
+      addRequiredLeibnizArgs(node, [{ ...required, param: argument }]);
+      continue;
+    }
+    if (!isAnyDef(argument)) continue;
+    // Deviation from SANY: OpApplNode never checks an operator argument that an INSTANCE substitutes for a constant, so SANY accepts P(F)!Use for F(a) == a'.
+    if (!isLeibnizArgument(argument, required.position)) {
+      addError(
+        check,
+        node.location,
+        `Error in instantiating module '${required.module}':\n A non-Leibniz operator substituted for '${required.constant}'.`,
+      );
+      continue;
+    }
+    const param = argument.params?.[required.position];
+    for (const argLevelParam of argument.argLevelParams.values()) {
+      if (argLevelParam.param !== param || !isParam(argLevelParam.op)) continue;
+      addRequiredLeibnizArgs(node, [
+        { ...required, param: argLevelParam.op, position: argLevelParam.index },
+      ]);
+    }
+  }
+  for (const operand of node.operands) {
+    if (operand) addRequiredLeibnizArgs(node, operand.requiredLeibnizArgs.values());
+  }
+  for (const range of node.ranges) addRequiredLeibnizArgs(node, range.requiredLeibnizArgs.values());
 };
 
 const LOGICAL_OPERATOR_NAMES = new Map([
@@ -680,11 +747,11 @@ const checkTemporalApplication = (node: OpApplNode, check: LevelCheck) => {
     );
   }
   if (node.level === TEMPORAL_LEVEL && (name === "$BoundedExists" || name === "$BoundedForall")) {
-    node.ranges.forEach((range) => {
+    for (const range of node.ranges) {
       if (range.level === ACTION_LEVEL) {
         addTemporalError(range.location, "Action-level bound of quantified temporal formula.");
       }
-    });
+    }
   }
 };
 
@@ -695,12 +762,12 @@ const checkApplication = (node: OpApplNode, iteration: number, check: LevelCheck
   const operands = node.operands.filter(
     (operand): operand is ExprOrOpArgNode => operand !== undefined,
   );
-  operands.forEach((operand) => {
+  for (const operand of operands) {
     if (!checkLevel(operand, iteration, check)) node.levelCorrect = false;
-  });
-  node.ranges.forEach((range) => {
+  }
+  for (const range of node.ranges) {
     if (!checkLevel(range, iteration, check)) node.levelCorrect = false;
-  });
+  }
   const operator = node.operator;
   if (isAnyDef(operator)) {
     const isOperatorCorrect = checkLevel(operator, iteration, check);
@@ -712,31 +779,32 @@ const checkApplication = (node: OpApplNode, iteration: number, check: LevelCheck
           : level,
       operator.level,
     );
-    node.ranges.forEach((range) => {
+    for (const range of node.ranges) {
       node.level = Math.max(node.level, range.level);
-    });
+    }
     addAll(node.levelParams, operator.levelParams);
     addAll(node.allParams, operator.allParams);
     addAll(node.nonLeibnizParams, operator.nonLeibnizParams);
-    node.operands.forEach((operand, index) => {
-      if (operand === undefined) return;
+    for (const [index, operand] of node.operands.entries()) {
+      if (operand === undefined) continue;
       if (getWeight(operator, index) === 1) addAll(node.levelParams, operand.levelParams);
       addAll(node.allParams, operand.allParams);
       addAll(node.nonLeibnizParams, getNonLeibnizParams(operand, isApplied(operator, index)));
       if (!isLeibnizArgument(operator, index)) addAll(node.nonLeibnizParams, operand.allParams);
-    });
-    node.ranges.forEach((range) => {
+    }
+    for (const range of node.ranges) {
       addAll(node.levelParams, range.levelParams);
       addAll(node.allParams, range.allParams);
       addAll(node.nonLeibnizParams, range.nonLeibnizParams);
-    });
+    }
     const boundSymbols = new Set<SymbolNode>(getBoundSymbols(node));
-    boundSymbols.forEach((symbol) => {
+    for (const symbol of boundSymbols) {
       node.levelParams.delete(symbol);
       node.allParams.delete(symbol);
       node.nonLeibnizParams.delete(symbol);
-    });
+    }
     constrainArguments(node, operator, boundSymbols, iteration, check);
+    requireLeibnizArgs(node, operator, check);
   } else {
     checkLevel(operator, iteration, check);
     node.level = operands.reduce(
@@ -745,18 +813,20 @@ const checkApplication = (node: OpApplNode, iteration: number, check: LevelCheck
     );
     node.levelParams = new Set([operator]);
     node.allParams.add(operator);
-    operands.forEach((operand, index) => {
+    for (let index = 0; index < operands.length; index++) {
+      const operand = operands[index];
+
       addAll(node.levelParams, operand.levelParams);
       addAll(node.allParams, operand.allParams);
       addAll(node.nonLeibnizParams, operand.nonLeibnizParams);
+      addRequiredLeibnizArgs(node, operand.requiredLeibnizArgs.values());
       putLevelConstraints(node.levelConstraints, operand.levelConstraints);
       putArgLevelConstraint(node.argLevelConstraints, operator, index, operand.level);
       putArgLevelConstraints(node.argLevelConstraints, operand.argLevelConstraints);
-      operand.levelParams.forEach((param) =>
-        addArgLevelParam(node.argLevelParams, operator, index, param),
-      );
+      for (const param of operand.levelParams)
+        addArgLevelParam(node.argLevelParams, operator, index, param);
       addArgLevelParams(node.argLevelParams, operand.argLevelParams);
-    });
+    }
   }
   setApplicationAppliedParams(node);
   checkTemporalApplication(node, check);
@@ -776,11 +846,13 @@ const checkDefinition = (node: OpDefNode, iteration: number, check: LevelCheck) 
   node.levelCorrect = checkLevel(body, iteration, check);
   node.level = Math.max(node.level, body.level);
   const params = node.params ?? [];
-  params.forEach((param, index) => {
+  for (let index = 0; index < params.length; index++) {
+    const param = params[index];
+
     const bound = body.levelConstraints.get(param);
     if (bound !== undefined) node.maxLevels[index] = Math.min(node.maxLevels[index], bound);
     if (body.levelParams.has(param)) node.weights[index] = Math.max(node.weights[index], 1);
-  });
+  }
   checkDefinitionBody(node, params, body);
   return node.levelCorrect;
 };
@@ -795,12 +867,12 @@ const checkTheoremDefinition = (node: ThmOrAssumpDefNode, iteration: number, che
   if (node.params.length > 0) node.isLeibniz = true;
   node.levelCorrect = checkLevel(node.body, iteration, check);
   node.level = node.body.level;
-  node.params.forEach((param, index) => {
+  for (const [index, param] of node.params.entries()) {
     const bound = node.body.levelConstraints.get(param);
     if (bound !== undefined) node.maxLevels[index] = bound;
     // Deviation from SANY: ThmOrAssumpDefNode#levelCheck assigns each weight to itself, so SANY levels I(x)!T without x, where tla-ts weighs x as OpDefNode#levelCheck does.
     if (node.body.levelParams.has(param)) node.weights[index] = 1;
-  });
+  }
   checkDefinitionBody(node, node.params, node.body);
   return node.levelCorrect;
 };
@@ -826,32 +898,32 @@ export const checkModuleLevels = (module: ModuleNode, check: LevelCheck) => {
     const levelParams = new Set<SymbolNode>();
     const allParams = new Set<SymbolNode>();
     let maxLevel = 0;
-    members.forEach((definition) => {
+    for (const definition of members) {
       if (definition.inRecursive) definition.levelChecked = 0;
       checkDefinition(definition, 1, check);
-      if (!definition.inRecursive) return;
-      definition.maxLevels.forEach((level, index) => {
-        if (level >= ACTION_LEVEL) return;
+      if (!definition.inRecursive) continue;
+      for (const [index, level] of definition.maxLevels.entries()) {
+        if (level >= ACTION_LEVEL) continue;
         addError(
           check,
           definition.location,
           `Argument ${index + 1} of recursive operator ${definition.name} is primed`,
         );
-      });
+      }
       maxLevel = Math.max(maxLevel, definition.level);
       addAll(levelParams, definition.levelParams);
       addAll(allParams, definition.allParams);
-    });
-    members.forEach((definition) => {
+    }
+    for (const definition of members) {
       if (definition.inRecursive) definition.levelChecked = 2;
       definition.level = Math.max(definition.level, maxLevel);
       addAll(definition.levelParams, levelParams);
       addAll(definition.allParams, allParams);
-    });
-    members.forEach((definition) => {
+    }
+    for (const definition of members) {
       if (definition.inRecursive) definition.levelChecked = 1;
       checkDefinition(definition, 2, check);
-    });
+    }
     setSectionAppliedParams(members);
     first = end;
   }
@@ -859,21 +931,20 @@ export const checkModuleLevels = (module: ModuleNode, check: LevelCheck) => {
   const recordCorrectness = (isNodeCorrect: boolean) => {
     if (!isNodeCorrect) module.levelCorrect = false;
   };
-  module.definitions
-    .filter((definition): definition is ModuleNode => definition.kind === "Module")
-    .forEach((inner) => recordCorrectness(checkModuleLevels(inner, check)));
+  for (const inner of module.definitions.filter(
+    (definition): definition is ModuleNode => definition.kind === "Module",
+  ))
+    recordCorrectness(checkModuleLevels(inner, check));
   const definitions = getOpDefs(module);
-  definitions.forEach((definition) => recordCorrectness(checkDefinition(definition, 1, check)));
-  getThmOrAssumpDefs(module).forEach((definition) =>
-    recordCorrectness(checkTheoremDefinition(definition, 1, check)),
-  );
-  module.topLevel.forEach((node) => recordCorrectness(checkLevel(node, 1, check)));
+  for (const definition of definitions) recordCorrectness(checkDefinition(definition, 1, check));
+  for (const definition of getThmOrAssumpDefs(module))
+    recordCorrectness(checkTheoremDefinition(definition, 1, check));
+  for (const node of module.topLevel) recordCorrectness(checkLevel(node, 1, check));
   if (!isConstantModule(module, check)) {
-    getDeclarations(module, CONSTANT_DECL_KIND).forEach((declaration) =>
-      putLevelConstraint(module.levelConstraints, declaration, CONSTANT_LEVEL),
-    );
+    for (const declaration of getDeclarations(module, CONSTANT_DECL_KIND))
+      putLevelConstraint(module.levelConstraints, declaration, CONSTANT_LEVEL);
   }
-  definitions.forEach((definition) => {
+  for (const definition of definitions) {
     putLevelConstraints(module.levelConstraints, definition.levelConstraints);
     putArgLevelConstraints(module.argLevelConstraints, definition.argLevelConstraints);
     addArgLevelParams(
@@ -881,12 +952,12 @@ export const checkModuleLevels = (module: ModuleNode, check: LevelCheck) => {
       definition.argLevelParams,
       (argLevelParam) => !isOccurring(argLevelParam, definition.params ?? []),
     );
-  });
-  module.topLevel.forEach((node) => {
+  }
+  for (const node of module.topLevel) {
     putLevelConstraints(module.levelConstraints, node.levelConstraints);
     putArgLevelConstraints(module.argLevelConstraints, node.argLevelConstraints);
     addArgLevelParams(module.argLevelParams, node.argLevelParams);
-  });
+  }
   return module.levelCorrect;
 };
 
@@ -898,21 +969,21 @@ const checkSubnodes = (
 ) => {
   if (node.levelChecked >= iteration) return node.levelCorrect;
   node.levelChecked = iteration;
-  subnodes.forEach((subnode) => {
-    if (!isLevelNode(subnode)) return;
-    if (subnode.kind === "OpDef" && subnode.defKind === "ModuleInstance") return;
+  for (const subnode of subnodes) {
+    if (!isLevelNode(subnode)) continue;
+    if (subnode.kind === "OpDef" && subnode.defKind === "ModuleInstance") continue;
     node.levelCorrect = checkLevel(subnode, iteration, check) && node.levelCorrect;
     node.level = Math.max(node.level, subnode.level);
     mergeLevels(node, subnode);
     addAll(node.nonLeibnizParams, subnode.nonLeibnizParams);
-  });
+  }
   return node.levelCorrect;
 };
 
 const checkTemporalProof = (proof: ProofNode | undefined, check: LevelCheck) => {
   if (proof?.kind !== "NonLeafProof") return;
-  proof.steps.forEach((step) => {
-    if (step.kind !== "Theorem" || step.body.kind !== "OpAppl") return;
+  for (const step of proof.steps) {
+    if (step.kind !== "Theorem" || step.body.kind !== "OpAppl") continue;
     const name = step.body.operator.name;
     if (name === "$Take" || name === "$Witness" || name === "$Have") {
       if (step.body.level !== CONSTANT_LEVEL) {
@@ -928,7 +999,7 @@ const checkTemporalProof = (proof: ProofNode | undefined, check: LevelCheck) => 
       }
       checkTemporalProof(step.proof, check);
     } else if (name === "$Qed") checkTemporalProof(step.proof, check);
-  });
+  }
 };
 
 const checkInstance = (node: InstanceNode, iteration: number, check: LevelCheck) => {
@@ -938,11 +1009,11 @@ const checkInstance = (node: InstanceNode, iteration: number, check: LevelCheck)
   node.levelCorrect = true;
   const module = node.module;
   if (!checkModuleLevels(module, check)) node.levelCorrect = false;
-  node.substs.forEach((subst) => {
+  for (const subst of node.substs) {
     if (!checkLevel(subst.expr, iteration, check)) node.levelCorrect = false;
-  });
+  }
   const isConstant = isConstantModule(module, check);
-  node.substs.forEach((subst) => {
+  for (const subst of node.substs) {
     if (!isConstant && subst.expr.level > subst.op.level) {
       if (checkLevel(subst.expr, iteration, check)) {
         addError(
@@ -967,8 +1038,8 @@ const checkInstance = (node: InstanceNode, iteration: number, check: LevelCheck)
         `Error in instantiating module '${module.name}':\n A non-Leibniz operator substituted for '${subst.op.name}'.`,
       );
     }
-  });
-  node.substs.forEach((subst) => {
+  }
+  for (const subst of node.substs) {
     const bound = module.levelConstraints.get(subst.op);
     if (bound !== undefined && subst.expr.level > bound) {
       if (checkLevel(subst.expr, iteration, check)) {
@@ -981,7 +1052,7 @@ const checkInstance = (node: InstanceNode, iteration: number, check: LevelCheck)
       node.levelCorrect = false;
     }
     if (subst.op.arity <= 0 || subst.expr.kind !== "OpArg" || subst.expr.op.kind !== "OpDef")
-      return;
+      continue;
     const definition = subst.expr.op;
     const isDefinitionCorrect = checkLevel(definition, iteration, check);
     for (let position = 0; position < subst.op.arity; position++) {
@@ -998,17 +1069,17 @@ const checkInstance = (node: InstanceNode, iteration: number, check: LevelCheck)
       }
       node.levelCorrect = false;
     }
-  });
-  module.argLevelParams.forEach((argLevelParam) => {
-    node.substs.forEach((opSubst) => {
-      node.substs.forEach((paramSubst) => {
-        if (argLevelParam.op !== opSubst.op || argLevelParam.param !== paramSubst.op) return;
-        if (opSubst.expr.kind !== "OpArg") return;
+  }
+  for (const argLevelParam of module.argLevelParams.values()) {
+    for (const opSubst of node.substs) {
+      for (const paramSubst of node.substs) {
+        if (argLevelParam.op !== opSubst.op || argLevelParam.param !== paramSubst.op) continue;
+        if (opSubst.expr.kind !== "OpArg") continue;
         const operator = opSubst.expr.op;
         const isOperatorCorrect = checkLevel(operator, iteration, check);
-        if (operator.kind !== "OpDef") return;
+        if (operator.kind !== "OpDef") continue;
         const maximum = getMaxLevel(operator, argLevelParam.index);
-        if (paramSubst.expr.level <= maximum) return;
+        if (paramSubst.expr.level <= maximum) continue;
         if (isOperatorCorrect && checkLevel(paramSubst.expr, iteration, check)) {
           addError(
             check,
@@ -1017,40 +1088,37 @@ const checkInstance = (node: InstanceNode, iteration: number, check: LevelCheck)
           );
         }
         node.levelCorrect = false;
-      });
-    });
-  });
+      }
+    }
+  }
   const isOutside = (symbol: SymbolNode) => !node.params.some((param) => param === symbol);
   putLevelConstraints(
     node.levelConstraints,
     getSubstitutedLevelConstraints(module, node.substs, isConstant, iteration, check),
     isOutside,
   );
-  node.substs.forEach((subst) =>
-    putLevelConstraints(node.levelConstraints, subst.expr.levelConstraints, isOutside),
-  );
+  for (const subst of node.substs)
+    putLevelConstraints(node.levelConstraints, subst.expr.levelConstraints, isOutside);
   putArgLevelConstraints(
     node.argLevelConstraints,
     getSubstitutedArgLevelConstraints(module, node.substs, iteration, check),
     (constraint) => isOutside(constraint.param),
   );
-  node.substs.forEach((subst) =>
+  for (const subst of node.substs)
     putArgLevelConstraints(node.argLevelConstraints, subst.expr.argLevelConstraints, (constraint) =>
       isOutside(constraint.param),
-    ),
-  );
+    );
   addArgLevelParams(
     node.argLevelParams,
     getSubstitutedArgLevelParams(module.argLevelParams, node.substs),
     (argLevelParam) => !isOccurring(argLevelParam, node.params),
   );
-  node.substs.forEach((subst) =>
+  for (const subst of node.substs)
     addArgLevelParams(
       node.argLevelParams,
       subst.expr.argLevelParams,
       (argLevelParam) => !isOccurring(argLevelParam, node.params),
-    ),
-  );
+    );
   return node.levelCorrect;
 };
 
@@ -1093,45 +1161,52 @@ const checkLevel = (node: SemanticNode, iteration: number, check: LevelCheck): b
       const definitions = node.opDefs.filter(
         (definition) => definition.kind !== "OpDef" || definition.defKind !== "ModuleInstance",
       );
-      definitions.forEach((definition) => {
+      for (const definition of definitions) {
         if (!checkLevel(definition, iteration, check)) node.levelCorrect = false;
-      });
+      }
       if (!checkLevel(node.body, iteration, check)) node.levelCorrect = false;
-      node.instances.forEach((instance) => {
+      for (const instance of node.instances) {
         if (!checkLevel(instance, iteration, check)) node.levelCorrect = false;
-      });
+      }
       node.level = node.body.level;
       node.levelParams = new Set(node.body.levelParams);
       node.allParams = new Set(node.body.allParams);
       node.appliedParams = node.body.appliedParams;
       // Deviation from SANY: tla-ts keeps a LET body's nonLeibnizParams, which LetInNode#levelCheck drops, so SANY accepts F(a) == LET L == 1 IN ENABLED (x' = a) for an operator constant.
       node.nonLeibnizParams = new Set(node.body.nonLeibnizParams);
+      addRequiredLeibnizArgs(node, node.body.requiredLeibnizArgs.values());
+      for (const definition of definitions) {
+        const params: SymbolNode[] = definition.params ?? [];
+        addRequiredLeibnizArgs(
+          node,
+          [...definition.requiredLeibnizArgs.values()].filter(
+            (required) => !params.includes(required.param),
+          ),
+        );
+      }
       putLevelConstraints(node.levelConstraints, node.body.levelConstraints);
-      definitions.forEach((definition) =>
-        putLevelConstraints(node.levelConstraints, definition.levelConstraints),
-      );
+      for (const definition of definitions)
+        putLevelConstraints(node.levelConstraints, definition.levelConstraints);
       putArgLevelConstraints(node.argLevelConstraints, node.body.argLevelConstraints);
-      definitions.forEach((definition) =>
-        putArgLevelConstraints(node.argLevelConstraints, definition.argLevelConstraints),
-      );
+      for (const definition of definitions)
+        putArgLevelConstraints(node.argLevelConstraints, definition.argLevelConstraints);
       addArgLevelParams(node.argLevelParams, node.body.argLevelParams);
-      definitions.forEach((definition) => {
+      for (const definition of definitions) {
         const params = definition.kind === "OpDef" ? (definition.params ?? []) : [];
         addArgLevelParams(
           node.argLevelParams,
           definition.argLevelParams,
           (argLevelParam) => !isOccurring(argLevelParam, params),
         );
-      });
-      node.instances.forEach((instance) =>
-        addArgLevelParams(node.argLevelParams, instance.argLevelParams),
-      );
+      }
+      for (const instance of node.instances)
+        addArgLevelParams(node.argLevelParams, instance.argLevelParams);
       return node.levelCorrect;
     }
     case "Label": {
       if (node.levelChecked >= iteration) return true;
       node.levelChecked = iteration;
-      node.params.forEach((param) => checkLevel(param, iteration, check));
+      for (const param of node.params) checkLevel(param, iteration, check);
       const isCorrect = checkLevel(node.body, iteration, check);
       node.level = node.body.level;
       shareLevels(node, node.body);
@@ -1148,14 +1223,15 @@ const checkLevel = (node: SemanticNode, iteration: number, check: LevelCheck): b
       checkLevel(first, iteration, check);
       node.level = first.level;
       const parts = [first];
-      for (const argument of args.slice(1)) {
+      for (let index = 1; index < args.length; index++) {
+        const argument = args[index];
         if (argument === undefined) continue;
         checkLevel(argument, iteration, check);
         if (argument === node.component) break;
         node.level = Math.max(node.level, argument.level);
         parts.push(argument);
       }
-      parts.forEach((part) => mergeLevels(node, part));
+      for (const part of parts) mergeLevels(node, part);
       return true;
     }
     case "SubstIn":
@@ -1165,36 +1241,44 @@ const checkLevel = (node: SemanticNode, iteration: number, check: LevelCheck): b
       node.levelCorrect = true;
       const body = node.body;
       if (!checkLevel(body, iteration, check)) node.levelCorrect = false;
-      node.substs.forEach((subst) => {
+      for (const subst of node.substs) {
         if (!checkLevel(subst.expr, iteration, check)) node.levelCorrect = false;
-      });
+      }
       node.level = node.substs.reduce(
         (level, subst) =>
           body.levelParams.has(subst.op) ? Math.max(level, subst.expr.level) : level,
         body.level,
       );
-      body.levelParams.forEach((param) =>
-        addAll(node.levelParams, getSubstitutedParams(param, node.substs, false)),
-      );
+      for (const param of body.levelParams)
+        addAll(node.levelParams, getSubstitutedParams(param, node.substs, false));
       node.appliedParams = getSubstitutedAppliedParams(node);
       if (node.kind === "APSubstIn") {
-        body.allParams.forEach((param) =>
-          addAll(node.allParams, getSubstitutedParams(param, node.substs, true)),
-        );
+        for (const param of body.allParams)
+          addAll(node.allParams, getSubstitutedParams(param, node.substs, true));
         // Deviation from SANY: tla-ts substitutes an instanced theorem's nonLeibnizParams as SubstInNode does, which APSubstInNode omits, so SANY accepts F(a) == I(a)!T for THEOREM T == w' = 0 and w <- a.
         node.nonLeibnizParams = new Set(body.nonLeibnizParams);
-        node.substs.forEach((subst) => {
+        for (const subst of node.substs) {
           if (body.allParams.has(subst.op)) addSubstitutedNonLeibnizParams(node, body, subst);
-        });
+        }
       } else {
         node.allParams = new Set(body.allParams);
         node.nonLeibnizParams = new Set(body.nonLeibnizParams);
-        node.substs.forEach((subst) => {
-          if (!node.allParams.has(subst.op)) return;
+        for (const subst of node.substs) {
+          if (!node.allParams.has(subst.op)) continue;
           node.allParams.delete(subst.op);
           addAll(node.allParams, subst.expr.allParams);
           addSubstitutedNonLeibnizParams(node, body, subst);
-        });
+        }
+      }
+      addRequiredLeibnizArgs(
+        node,
+        [...body.requiredLeibnizArgs.values()].filter(
+          (required) => getSubstitute(required.param, node.substs) === undefined,
+        ),
+      );
+      for (const subst of node.substs) {
+        addRequiredLeibnizArgs(node, subst.expr.requiredLeibnizArgs.values());
+        addRequiredLeibnizArgs(node, getSubstitutedLeibnizArgs(node.instantiatedModule, subst));
       }
       const isConstant = isConstantModule(node.instantiatedModule, check);
       node.levelConstraints = getSubstitutedLevelConstraints(
@@ -1246,10 +1330,10 @@ const checkLevel = (node: SemanticNode, iteration: number, check: LevelCheck): b
         body.operator.name === "$Pick" &&
         body.level === TEMPORAL_LEVEL
       ) {
-        body.ranges.forEach((range) => {
-          if (range.level === CONSTANT_LEVEL) return;
+        for (const range of body.ranges) {
+          if (range.level === CONSTANT_LEVEL) continue;
           addError(check, range.location, "Non-constant bound of temporal PICK.");
-        });
+        }
       }
       // Deviation from SANY: SANY reads a LabelNode's unset level field here, so it skips the proof of a labeled temporal goal.
       if (body.level === TEMPORAL_LEVEL) checkTemporalProof(node.proof, check);
@@ -1274,27 +1358,39 @@ const checkLevel = (node: SemanticNode, iteration: number, check: LevelCheck): b
         addError(check, node.location, "Level error:\nTemporal formula used as set.");
       }
       shareLevels(node, node.set);
+      // Deviation from SANY: tla-ts keeps a NEW symbol's set's nonLeibnizParams, which NewSymbNode#levelCheck drops, so SANY accepts F(a) == I(a)!T for THEOREM T == ASSUME NEW b \in {w'} PROVE TRUE and w <- a.
+      node.nonLeibnizParams = node.set.nonLeibnizParams;
       return node.levelCorrect;
     }
     case "AssumeProve": {
       if (node.levelChecked >= iteration) return node.levelCorrect;
       node.levelChecked = iteration;
       node.levelCorrect = true;
-      node.assumptions.forEach((assumption) => {
+      for (const assumption of node.assumptions) {
         if (!checkLevel(assumption, iteration, check)) node.levelCorrect = false;
-      });
+      }
       checkLevel(node.goal, iteration, check);
       node.level = node.assumptions.reduce(
         (level, assumption) => Math.max(level, assumption.level),
         node.goal.level,
       );
-      [node.goal, ...node.assumptions].forEach((part) => mergeLevels(node, part));
+      const parts = [node.goal, ...node.assumptions];
+      for (const part of parts) {
+        mergeLevels(node, part);
+        // Deviation from SANY: tla-ts keeps an ASSUME/PROVE's nonLeibnizParams, which AssumeProveNode#levelCheck drops, so SANY accepts F(a) == I(a)!T for THEOREM T == ASSUME TRUE PROVE w' = 0 and w <- a.
+        addAll(node.nonLeibnizParams, part.nonLeibnizParams);
+      }
+      if (parts.some(hasAppliedParams)) {
+        const applied = new Set<SymbolNode>();
+        for (const part of parts) addAll(applied, part.appliedParams ?? part.levelParams);
+        node.appliedParams = applied;
+      }
       if (node.levelCorrect) {
-        node.levelParams.forEach((param) => {
+        for (const param of node.levelParams) {
           if (param.kind === "OpDecl" && param.declKind === CONSTANT_DECL_KIND) {
             putLevelConstraint(node.levelConstraints, param, ACTION_LEVEL);
           }
-        });
+        }
       }
       return node.levelCorrect;
     }

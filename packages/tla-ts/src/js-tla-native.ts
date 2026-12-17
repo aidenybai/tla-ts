@@ -1,19 +1,39 @@
+import type { Expression } from "./ast";
+import { TlaEvalSourceError, TlaEvaluationError, TlaInvariantError } from "./errors";
+import { parse } from "./parser";
+import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-tla-canonical";
+import { createNativeCompiler } from "./js-tla-evaluator";
+import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
+import {
+  createShape,
+  DECLARATIVE_KINDS,
+  FIELDS,
+  getField,
+  isFunctionValue,
+  type Shape,
+} from "./step-engine/heap";
+import { getObjectClass, getObjectSlots } from "./step-engine/native-heap";
 import {
   evaluate,
   getLazyArgument,
+  getStartupValue,
   toKeepLazyContext,
   type Builtin,
-  type BuiltinArgument,
   type Context,
   type KeptEvaluation,
-  type OperatorValue,
 } from "./evaluate";
 import {
   applyFunction,
-  compareValues,
+  combineFunctions,
+  createFunction,
+  createKeyedFunction,
+  createRecord,
   createSortedFunction,
+  createSortedSet,
   createTuple,
+  findDomainPosition,
   getDomain,
+  getDomainOfInterval,
   getPageRecord,
   getSequenceElements,
   isCanonicalPage,
@@ -21,125 +41,91 @@ import {
   isEqualLikeTlc,
   isModelValue,
   isNormalizedSet,
-  PROMISE_BITS,
-  setFunctionClass,
+  REJECTION_BITS,
+  stringToUnits,
   type FunctionValue,
+  type OperatorValue,
   updateFunction,
   type Value,
   valuesEqual,
 } from "./values";
 
-// ESNative's operators on a lowered model's values (see typescript/spec/native.ts), which tla-ts
-// runs natively where their operands are the common ones, and through the module's TLA+ otherwise,
-// while TLC always runs the TLA+. Each native case gives the value the TLA+ gives: Numbers are
-// ESNumber's records, of which only integers of kind "int" run natively, strings are sequences of
-// code units, and a native case that meets anything it doesn't know falls back.
-
-type CallReplaced = (name: string, args: BuiltinArgument[], context: Context | undefined) => Value;
-
-const isFunction = (value: Value | undefined): value is FunctionValue =>
-  typeof value === "object" && value.kind === "Function";
-
-// A record's field, or undefined where the value isn't a record that has it.
-const getField = (value: Value | undefined, field: string) => {
-  if (!isFunction(value)) return undefined;
-  const domain = value.domain;
-  for (let index = 0; index < domain.length; index++) {
-    if (domain[index] === field) return value.range[index];
-  }
-  return undefined;
-};
+type CallReplaced = (name: string, args: Value[], context: Context | undefined) => Value;
 
 const getType = (value: Value | undefined) => {
-  const type = getField(value, "type");
+  const type = getField(value, FIELDS.type);
   return typeof type === "string" ? type : undefined;
 };
 
 const getList = (value: Value | undefined) =>
   value === undefined ? undefined : getSequenceElements(value);
 
-// A finite function's elements as a tuple, or undefined for any other value, so that a lazy
-// function falls back to the TLA+ rather than being applied here.
 const getTuple = (value: Value | undefined) =>
-  isFunction(value) ? getSequenceElements(value) : undefined;
+  isFunctionValue(value) ? getSequenceElements(value) : undefined;
 
-// The records of one literal, with the fields in the order TLA+ writes them, which tla-ts keeps.
-const createShape = (written: string[]) => {
-  let names: string[] | undefined;
-  let order: number[] | undefined;
-  return (values: Value[]) => {
-    order ??= written
-      .map((_, index) => index)
-      .sort((left, right) => compareValues(written[left], written[right]));
-    names ??= order.map((index) => written[index]);
-    const record = setFunctionClass(
-      createSortedFunction(
-        names,
-        order.map((index) => values[index]),
-      ),
-      "record",
-    );
-    if (names.some((name, index) => name !== written[index])) record.writtenKeys = written;
-    return record;
-  };
-};
+interface Shapes {
+  number: Shape;
+  value: Shape;
+  type: Shape;
+  array: Shape;
+  ok: Shape;
+  completion: Shape;
+  descriptor: Shape;
+}
 
-const numberShape = createShape(["k", "neg", "i", "m", "e"]);
-const valueShape = createShape(["type", "value"]);
-const typeShape = createShape(["type"]);
-const arrayShape = createShape(["type", "elems"]);
+const createShapes = (): Shapes => ({
+  number: createShape(["k", "neg", "i", "m", "e"]),
+  value: createShape(["type", "value"]),
+  type: createShape(["type"]),
+  array: createShape(["type", "elems"]),
+  ok: createShape(["s", "c"]),
+  completion: createShape(["type", "value", "target"]),
+  descriptor: createShape(["value", "writable", "get", "set", "enumerable", "configurable"]),
+});
 
-// ESNumber's IntLimit: a Number of kind "int" is an integer strictly within it.
 const INT_LIMIT = 1073741824;
 
-const createNumber = (number: Value) => valueShape(["number", number]);
-const createInt = (int: number) =>
-  createNumber(numberShape(["int", int < 0, int, createTuple([]), 0]));
-const createNegativeZero = () => createNumber(numberShape(["nzero", true, 0, createTuple([]), 0]));
-const createBool = (isTrue: boolean) => valueShape(["boolean", isTrue]);
-const createBail = () => typeShape(["bail"]);
-// LArray of a list of lowered values, or undefined where one isn't a lowered value.
-const createArray = (elements: Value[]) =>
+const createNumber = (shapes: Shapes, number: Value) => shapes.value(["number", number]);
+const createInt = (shapes: Shapes, int: number) =>
+  createNumber(shapes, shapes.number(["int", int < 0, int, createTuple([]), 0]));
+const createNegativeZero = (shapes: Shapes) =>
+  createNumber(shapes, shapes.number(["nzero", true, 0, createTuple([]), 0]));
+const createBool = (shapes: Shapes, isTrue: boolean) => shapes.value(["boolean", isTrue]);
+const createBail = (shapes: Shapes) => shapes.type(["bail"]);
+const createArray = (shapes: Shapes, elements: Value[]) =>
   elements.some((element) => getType(element) === undefined)
     ? undefined
     : elements.some((element) => getType(element) === "bail")
-      ? createBail()
-      : arrayShape(["larray", createTuple(elements)]);
+      ? createBail(shapes)
+      : shapes.array(["larray", createTuple(elements)]);
 
-// IntV(n) for an integer n, where it's an "int" Number, or undefined.
-const toInt = (int: number) => (-INT_LIMIT < int && int < INT_LIMIT ? createInt(int) : undefined);
+const toInt = (shapes: Shapes, int: number) =>
+  -INT_LIMIT < int && int < INT_LIMIT ? createInt(shapes, int) : undefined;
 
-// The integer of a Number of kind "int", or undefined for any other value.
 const getInt = (value: Value | undefined) => {
   if (getType(value) !== "number") return undefined;
-  const number = getField(value, "value");
-  if (getField(number, "k") !== "int") return undefined;
-  const int = getField(number, "i");
+  const number = getField(value, FIELDS.value);
+  if (getField(number, FIELDS.k) !== "int") return undefined;
+  const int = getField(number, FIELDS.i);
   return typeof int === "number" ? int : undefined;
 };
 
 const COMPOSITES = new Set(["lobject", "larray", "lset", "lmap"]);
 const PRIMITIVES = new Set(["undefined", "null", "boolean", "number", "string"]);
 
-const getUnits = (text: string) =>
-  createTuple(Array.from({ length: text.length }, (_, index) => text.charCodeAt(index)));
-let lengthUnits: Value | undefined;
-let sizeUnits: Value | undefined;
-
-// ToBooleanValue of a value of a type other than bigint, or undefined.
 const getTruth = (value: Value) => {
   const type = getType(value);
   if (type === "undefined" || type === "null") return false;
-  const inner = getField(value, "value");
+  const inner = getField(value, FIELDS.value);
   if (type === "boolean") return typeof inner === "boolean" ? inner : undefined;
   if (type === "string") {
     const units = getList(inner);
     return units === undefined ? undefined : units.length !== 0;
   }
   if (type !== "number") return undefined;
-  const kind = getField(inner, "k");
+  const kind = getField(inner, FIELDS.k);
   return kind === "int"
-    ? getField(inner, "i") !== 0
+    ? getField(inner, FIELDS.i) !== 0
     : kind === "nzero" || kind === "nan"
       ? false
       : kind === "inf" || kind === "fin"
@@ -147,22 +133,17 @@ const getTruth = (value: Value) => {
         : undefined;
 };
 
-// LTruthy, or undefined where ToBooleanValue would look further.
 const getTruthy = (value: Value) => (COMPOSITES.has(getType(value) ?? "") ? true : getTruth(value));
 
-// The value of a key of a lowered object's vals, or LBail.
-const getProperty = (object: Value, key: Value) => {
-  const values = getField(object, "vals");
-  if (!isFunction(values)) return undefined;
-  const index = values.domain.findIndex((inner) => valuesEqual(inner, key));
-  return index === -1 ? createBail() : values.range[index];
+const getProperty = (shapes: Shapes, object: Value, key: Value) => {
+  const values = getField(object, FIELDS.vals);
+  if (!isFunctionValue(values)) return undefined;
+  return getEntry(values, key) ?? createBail(shapes);
 };
 
-// [o EXCEPT !.vals[k] = v] for a key that o's vals has.
 const setProperty = (object: Value, key: Value, value: Value) =>
   updateFunction(object, ["vals", key], 0, () => value);
 
-// IsStrictlyEqual of two primitives, or undefined for Numbers other than "int" ones.
 const isStrictlyEqual = (left: Value, right: Value) => {
   const leftType = getType(left);
   if (leftType !== getType(right)) return false;
@@ -172,40 +153,38 @@ const isStrictlyEqual = (left: Value, right: Value) => {
   return leftInt === undefined || rightInt === undefined ? undefined : leftInt === rightInt;
 };
 
-// Whether a list of primitives has an element SameValueZero to another, which for primitives is
-// IsStrictlyEqual but on NaN and -0, or undefined where a Number other than an "int" one decides.
 const hasElement = (list: Value[], element: Value) => {
   const sames = list.map((inner) => isStrictlyEqual(inner, element));
   return sames.includes(true) ? true : sames.includes(undefined) ? undefined : false;
 };
 
-// The elements of a list that test keeps, or undefined where test can't tell for one.
 const keepElements = (list: Value[], test: (element: Value) => boolean | undefined) => {
   const tests = list.map(test);
-  return tests.includes(undefined) ? undefined : list.filter((_, index) => tests[index]);
+  return tests.includes(undefined) ? undefined : list.filter((_value, index) => tests[index]);
 };
 
-const createSet = (elements: Value[] | undefined) =>
-  elements && arrayShape(["lset", createTuple(elements)]);
+const createSet = (shapes: Shapes, elements: Value[] | undefined) =>
+  elements && shapes.array(["lset", createTuple(elements)]);
 
-// NumberOperation of two "int" Numbers, where its result is an "int" Number or -0.
-const getArithmetic = (operator: Value, left: number, right: number) => {
-  if (operator === "+") return toInt(left + right);
-  if (operator === "-") return toInt(left - right);
+const getArithmetic = (shapes: Shapes, operator: Value, left: number, right: number) => {
+  if (operator === "+") return toInt(shapes, left + right);
+  if (operator === "-") return toInt(shapes, left - right);
   if (operator === "*") {
     if (left <= -32768 || left >= 32768 || right <= -32768 || right >= 32768) return undefined;
     const product = left * right;
-    return product === 0 && (left < 0 || right < 0) ? createNegativeZero() : createInt(product);
+    return product === 0 && (left < 0 || right < 0)
+      ? createNegativeZero(shapes)
+      : createInt(shapes, product);
   }
   if (operator === "%") {
     if (right === 0) return undefined;
-    if (left === 0) return createInt(0);
+    if (left === 0) return createInt(shapes, 0);
     const remainder = Math.abs(left) % Math.abs(right);
     return left > 0
-      ? createInt(remainder)
+      ? createInt(shapes, remainder)
       : remainder === 0
-        ? createNegativeZero()
-        : createInt(-remainder);
+        ? createNegativeZero(shapes)
+        : createInt(shapes, -remainder);
   }
   return undefined;
 };
@@ -221,11 +200,9 @@ const getRelation = (operator: Value, left: number, right: number) =>
           ? left >= right
           : undefined;
 
-// The results of a callback on a list's elements and their indices, in order.
-const getResults = (elements: Value[], callback: OperatorValue) =>
-  elements.map((element, index) => callback.call([element, createInt(index)]));
+const getResults = (shapes: Shapes, elements: Value[], callback: OperatorValue) =>
+  elements.map((element, index) => callback.call([element, createInt(shapes, index)]));
 
-// The index of the first result that bails or fails test, or -1; undefined where test can't tell.
 const findStop = (results: Value[], test: (truth: boolean) => boolean) => {
   for (let index = 0; index < results.length; index++) {
     if (getType(results[index]) === "bail") return index;
@@ -236,7 +213,6 @@ const findStop = (results: Value[], test: (truth: boolean) => boolean) => {
   return -1;
 };
 
-// LRelative: an index of slice, or -1 where it isn't an "int" Number or undefined.
 const getRelative = (value: Value, length: number, fallback: number) => {
   const type = getType(value);
   if (type === "undefined") return fallback;
@@ -245,43 +221,123 @@ const getRelative = (value: Value, length: number, fallback: number) => {
   return int < 0 ? Math.max(length + int, 0) : Math.min(int, length);
 };
 
-const isOperator = (value: BuiltinArgument): value is OperatorValue =>
+const isOperator = (value: Value): value is OperatorValue =>
   typeof value === "object" && value.kind === "Operator";
 
-// An argument's value, or undefined for an operator.
-const getValue = (arg: BuiltinArgument) => (isOperator(arg) ? undefined : arg);
+const getValue = (argument: Value) => (isOperator(argument) ? undefined : argument);
 
-// An operator that runs natively, or through its TLA+ where evaluate gives undefined.
 const createDefine =
   (callReplaced: CallReplaced) =>
   (
     name: string,
     arity: number,
-    evaluate: (args: BuiltinArgument[], context: Context | undefined) => Value | undefined,
+    innerEvaluate: (args: Value[], context: Context | undefined) => Value | undefined,
   ): Builtin => ({
     kind: "Builtin",
     name,
     arity,
-    evaluate: (args, context) => evaluate(args, context) ?? callReplaced(name, args, context),
+    evaluate: (args, context) => innerEvaluate(args, context) ?? callReplaced(name, args, context),
     evaluateUnary: undefined,
     evaluateBinary: undefined,
   });
 
-// The code units that StringUnits gives the characters a TLA+ string can hold.
 const isStringCharacter = (code: number) =>
   (code >= 32 && code <= 126) || code === 9 || code === 10 || code === 12 || code === 13;
 
-// The operators of a JS.tla program's module that convert TLA+ values to JS.tla's: StringUnits,
-// a string's code units, and a model's SetToSeq, a set's elements in the order CHOOSE takes them,
-// which for a normalized set is the order it holds them in.
-export const createJsTlaProgramOperators = (callReplaced: CallReplaced): Builtin[] => {
+const EVAL_OPERATORS = ["PerformEval", "CreateDynamicFunction"];
+
+const throwEvalGroup = (message: string) => () => {
+  throw new TlaEvalSourceError(message, undefined);
+};
+
+const getQualifiedAnswer = (
+  expression: Expression,
+  definitions: ReadonlyMap<string, unknown>,
+): Expression => {
+  const getName = (name: string) =>
+    definitions.has(`${name}@ESRuntime`) ? `${name}@ESRuntime` : name;
+  if (expression.kind === "Identifier") return { ...expression, name: getName(expression.name) };
+  if (expression.kind === "Apply") {
+    return {
+      ...expression,
+      operator: getName(expression.operator),
+      args: expression.args.map((argument) => getQualifiedAnswer(argument, definitions)),
+    };
+  }
+  if (expression.kind === "Tuple") {
+    return {
+      ...expression,
+      elements: expression.elements.map((element) => getQualifiedAnswer(element, definitions)),
+    };
+  }
+  if (expression.kind === "Record") {
+    return {
+      ...expression,
+      fields: expression.fields.map((field) => ({
+        ...field,
+        value: getQualifiedAnswer(field.value, definitions),
+      })),
+    };
+  }
+  return expression;
+};
+
+const getAnswer = (text: string, definitions: ReadonlyMap<string, unknown>) => {
+  const definition = parse(`---- MODULE HostAnswer ----\nAnswer == ${text}\n====`, "tlc")
+    .definitions[0];
+  if (definition?.kind !== "Operator")
+    throw new TlaInvariantError("A host's answer must parse as an operator");
+  return getQualifiedAnswer(definition.body, definitions);
+};
+
+const createJsTlaProgramOperators = (
+  callReplaced: CallReplaced,
+  definitionNames: readonly string[],
+  learner: HostLearner | undefined,
+): Builtin[] => {
   const define = createDefine(callReplaced);
   return [
+    ...(IS_STEP_ENGINE_ON ? createStepEngineOperators(callReplaced, definitionNames) : []),
     define("StringUnits", 1, (args) => {
       const text = args[0];
       if (typeof text !== "string") return undefined;
-      const codes = [...text].map((character) => character.charCodeAt(0));
-      return codes.every(isStringCharacter) ? createTuple(codes) : undefined;
+      for (let index = 0; index < text.length; index++) {
+        if (!isStringCharacter(text.charCodeAt(index))) return undefined;
+      }
+      return stringToUnits(text);
+    }),
+    define("CheckKept", 2, (args, context) => {
+      const isKept = isCheckKept(args[0], args[1]);
+      if (isKept === undefined || !canonicalCounts.isDifferential) return isKept;
+      if (callReplaced("CheckKept", args, context) !== isKept) {
+        throw new TlaEvaluationError(
+          "CheckKept's native result differs from its TLA+ definition's",
+        );
+      }
+      return isKept;
+    }),
+    define("LearnEval", 2, (args) => {
+      throw new TlaEvalSourceError(String(args[1]), args[0]);
+    }),
+    define("ProgramHostLearn", 1, (args, context) => {
+      const text = learner?.answerHost(args[0]);
+      if (learner === undefined || text === undefined || context === undefined) return undefined;
+      learner.keys.push(args[0]);
+      return evaluate(getAnswer(text, context.environment.definitions), context);
+    }),
+    ...EVAL_OPERATORS.map((name) =>
+      define(
+        `Stub${name}`,
+        5,
+        throwEvalGroup(`tla-ts can't run ${name}, which this program's spec leaves out of JS.tla`),
+      ),
+    ),
+    define("KeyedValues", 2, (args) => {
+      const keys = getTuple(args[0]);
+      const values = getTuple(args[1]);
+      return keys === undefined || values === undefined
+        ? undefined
+        : createKeyedFunction(keys, values);
     }),
     define("SetToSeq", 1, (args) => {
       const set = args[0];
@@ -292,37 +348,33 @@ export const createJsTlaProgramOperators = (callReplaced: CallReplaced): Builtin
   ];
 };
 
-export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
+const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
-  // An operator of values, which falls back where an argument is an operator.
+  const shapes = createShapes();
+  const lengthUnits = stringToUnits("length");
+  const sizeUnits = stringToUnits("size");
   const defineValues = (
     name: string,
     arity: number,
-    evaluate: (args: Value[]) => Value | undefined,
-  ) =>
-    define(name, arity, (args) =>
-      args.some(isOperator)
-        ? undefined
-        : evaluate(args.filter((arg): arg is Value => !isOperator(arg))),
-    );
-  // Every and some, which stop at the first result that bails or fails test.
+    innerEvaluate: (args: Value[]) => Value | undefined,
+  ) => define(name, arity, (args) => (args.some(isOperator) ? undefined : innerEvaluate(args)));
   const defineStop = (name: string, test: (truth: boolean) => boolean, isAll: boolean) =>
     define(name, 2, (args) => {
       const callback = args[1];
       if (isOperator(args[0]) || !isOperator(callback)) return undefined;
       if (getType(args[0]) !== "larray")
-        return getType(args[0]) === undefined ? undefined : createBail();
-      const elements = getList(getField(args[0], "elems"));
+        return getType(args[0]) === undefined ? undefined : createBail(shapes);
+      const elements = getList(getField(args[0], FIELDS.elems));
       if (elements === undefined) return undefined;
-      const results = getResults(elements, callback);
+      const results = getResults(shapes, elements, callback);
       const stop = findStop(results, test);
       return stop === undefined
         ? undefined
         : stop === -1
-          ? createBool(isAll)
+          ? createBool(shapes, isAll)
           : getType(results[stop]) === "bail"
-            ? createBail()
-            : createBool(!isAll);
+            ? createBail(shapes)
+            : createBool(shapes, !isAll);
     });
   return [
     defineValues("IsLComposite", 1, (args) => {
@@ -339,40 +391,46 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
     }),
     defineValues("LOwn", 1, (args) => {
       const type = getType(args[0]);
-      return type === undefined ? undefined : COMPOSITES.has(type) ? createBail() : args[0];
+      return type === undefined ? undefined : COMPOSITES.has(type) ? createBail(shapes) : args[0];
     }),
     defineValues("LTruthy", 1, (args) => getTruthy(args[0])),
     defineValues("LNot", 1, (args) => {
       if (getType(args[0]) === "bail") return args[0];
       const truth = getTruthy(args[0]);
-      return truth === undefined ? undefined : createBool(!truth);
+      return truth === undefined ? undefined : createBool(shapes, !truth);
     }),
     defineValues("LValue", 1, (args) => {
       const type = getType(args[0]);
-      return type === "bail" ? args[0] : type === undefined ? undefined : getField(args[0], "v");
+      return type === "bail"
+        ? args[0]
+        : type === undefined
+          ? undefined
+          : getField(args[0], FIELDS.v);
     }),
     defineValues("LGet", 2, (args) => {
       const type = getType(args[0]);
       if (type === undefined) return undefined;
-      if (type === "lobject") return getProperty(args[0], args[1]);
-      lengthUnits ??= getUnits("length");
-      sizeUnits ??= getUnits("size");
+      if (type === "lobject") return getProperty(shapes, args[0], args[1]);
       const length =
         type === "larray" && valuesEqual(args[1], lengthUnits)
-          ? getList(getField(args[0], "elems"))?.length
+          ? getList(getField(args[0], FIELDS.elems))?.length
           : type === "lset" && valuesEqual(args[1], sizeUnits)
-            ? getList(getField(args[0], "elems"))?.length
+            ? getList(getField(args[0], FIELDS.elems))?.length
             : type === "lmap" && valuesEqual(args[1], sizeUnits)
-              ? getList(getField(args[0], "keys"))?.length
+              ? getList(getField(args[0], FIELDS.keys))?.length
               : -1;
-      return length === undefined ? undefined : length === -1 ? createBail() : toInt(length);
+      return length === undefined
+        ? undefined
+        : length === -1
+          ? createBail(shapes)
+          : toInt(shapes, length);
     }),
     defineValues("LIsIndex", 3, (args) => {
       if (getType(args[1]) !== "number") return getType(args[1]) === undefined ? undefined : false;
-      const number = getField(args[1], "value");
-      const kind = getField(number, "k");
+      const number = getField(args[1], FIELDS.value);
+      const kind = getField(number, FIELDS.k);
       if (kind !== "int") return kind === undefined ? undefined : false;
-      const int = getField(number, "i");
+      const int = getField(number, FIELDS.i);
       return typeof int === "number" && typeof args[2] === "number"
         ? int >= 0 && int < args[2]
         : undefined;
@@ -380,42 +438,45 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
     defineValues("LIndex", 2, (args) => {
       const type = getType(args[0]);
       if (type === "larray") {
-        const elements = getList(getField(args[0], "elems"));
+        const elements = getList(getField(args[0], FIELDS.elems));
         const int = getInt(args[1]);
         if (elements !== undefined && int !== undefined && int >= 0 && int < elements.length) {
           return elements[int];
         }
-        return getType(args[1]) === undefined || elements === undefined ? undefined : createBail();
+        return getType(args[1]) === undefined || elements === undefined
+          ? undefined
+          : createBail(shapes);
       }
       if (type === "lobject" && getType(args[1]) === "string") {
-        const key = getField(args[1], "value");
-        return key === undefined ? undefined : getProperty(args[0], key);
+        const key = getField(args[1], FIELDS.value);
+        return key === undefined ? undefined : getProperty(shapes, args[0], key);
       }
-      return type === undefined || getType(args[1]) === undefined ? undefined : createBail();
+      return type === undefined || getType(args[1]) === undefined ? undefined : createBail(shapes);
     }),
     defineValues("LArith", 3, (args) => {
       const left = getInt(args[1]);
       const right = getInt(args[2]);
-      if (left !== undefined && right !== undefined) return getArithmetic(args[0], left, right);
+      if (left !== undefined && right !== undefined)
+        return getArithmetic(shapes, args[0], left, right);
       const leftType = getType(args[1]);
       const rightType = getType(args[2]);
       if (leftType === undefined || rightType === undefined) return undefined;
       if (leftType === "number" && rightType === "number") return undefined;
       return args[0] === "+" && leftType === "string" && rightType === "string"
         ? undefined
-        : createBail();
+        : createBail(shapes);
     }),
     defineValues("LRelation", 3, (args) => {
       const left = getInt(args[1]);
       const right = getInt(args[2]);
       if (left !== undefined && right !== undefined) {
         const relation = getRelation(args[0], left, right);
-        return relation === undefined ? undefined : createBool(relation);
+        return relation === undefined ? undefined : createBool(shapes, relation);
       }
       const leftType = getType(args[1]);
       const rightType = getType(args[2]);
       if (leftType === undefined || rightType === undefined) return undefined;
-      return leftType === "number" && rightType === "number" ? undefined : createBail();
+      return leftType === "number" && rightType === "number" ? undefined : createBail(shapes);
     }),
     defineValues("LStrict", 2, (args) => {
       const leftType = getType(args[0]);
@@ -423,37 +484,35 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
       if (leftType === undefined || rightType === undefined) return undefined;
       if (PRIMITIVES.has(leftType) && PRIMITIVES.has(rightType)) {
         const isEqual = isStrictlyEqual(args[0], args[1]);
-        return isEqual === undefined ? undefined : createBool(isEqual);
+        return isEqual === undefined ? undefined : createBool(shapes, isEqual);
       }
       return (PRIMITIVES.has(leftType) && COMPOSITES.has(rightType)) ||
         (COMPOSITES.has(leftType) && PRIMITIVES.has(rightType))
-        ? createBool(false)
-        : createBail();
+        ? createBool(shapes, false)
+        : createBail(shapes);
     }),
     defineValues("LPut", 3, (args) => {
       if (getType(args[0]) !== "lobject" || getType(args[2]) === undefined) return undefined;
-      if (getType(args[2]) === "bail") return createBail();
-      const values = getField(args[0], "vals");
-      return isFunction(values) && values.domain.some((key) => valuesEqual(key, args[1]))
+      if (getType(args[2]) === "bail") return createBail(shapes);
+      const values = getField(args[0], FIELDS.vals);
+      return isFunctionValue(values) && hasKey(values, args[1])
         ? setProperty(args[0], args[1], args[2])
         : undefined;
     }),
     defineValues("LAssign", 3, (args) => {
       const valueType = getType(args[2]);
       if (valueType === undefined) return undefined;
-      if (valueType === "bail") return createBail();
+      if (valueType === "bail") return createBail(shapes);
       const type = getType(args[0]);
       if (type === "lobject" && getType(args[1]) === "string") {
-        const key = getField(args[1], "value");
-        const values = getField(args[0], "vals");
-        return key !== undefined &&
-          isFunction(values) &&
-          values.domain.some((inner) => valuesEqual(inner, key))
+        const key = getField(args[1], FIELDS.value);
+        const values = getField(args[0], FIELDS.vals);
+        return key !== undefined && isFunctionValue(values) && hasKey(values, key)
           ? setProperty(args[0], key, args[2])
           : undefined;
       }
       if (type === "larray") {
-        const elements = getList(getField(args[0], "elems"));
+        const elements = getList(getField(args[0], FIELDS.elems));
         const int = getInt(args[1]);
         return elements !== undefined && int !== undefined && int >= 0 && int < elements.length
           ? updateFunction(args[0], ["elems", int + 1], 0, () => args[2])
@@ -467,26 +526,26 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
         return undefined;
       }
       return elements.some((element) => getType(element) === "bail")
-        ? createBail()
-        : arrayShape(["larray", args[0]]);
+        ? createBail(shapes)
+        : shapes.array(["larray", args[0]]);
     }),
     defineValues("LSlice", 3, (args) => {
       if (getType(args[0]) !== "larray")
-        return getType(args[0]) === undefined ? undefined : createBail();
-      const elements = getList(getField(args[0], "elems"));
+        return getType(args[0]) === undefined ? undefined : createBail(shapes);
+      const elements = getList(getField(args[0], FIELDS.elems));
       if (elements === undefined) return undefined;
       const start = getRelative(args[1], elements.length, 0);
       const end = getRelative(args[2], elements.length, elements.length);
       if (start === undefined || end === undefined) return undefined;
       return start < 0 || end < 0
-        ? createBail()
-        : createArray(elements.slice(start, Math.max(end, start)));
+        ? createBail(shapes)
+        : createArray(shapes, elements.slice(start, Math.max(end, start)));
     }),
     define("LResults", 2, (args) => {
       const elements = isOperator(args[0]) ? undefined : getList(args[0]);
       return elements === undefined || !isOperator(args[1])
         ? undefined
-        : createTuple(getResults(elements, args[1]));
+        : createTuple(getResults(shapes, elements, args[1]));
     }),
     defineStop("LEvery", (truth) => truth, true),
     defineStop("LSome", (truth) => !truth, false),
@@ -494,22 +553,22 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
       const callback = args[1];
       if (isOperator(args[0]) || !isOperator(callback)) return undefined;
       if (getType(args[0]) !== "larray")
-        return getType(args[0]) === undefined ? undefined : createBail();
-      const elements = getList(getField(args[0], "elems"));
+        return getType(args[0]) === undefined ? undefined : createBail(shapes);
+      const elements = getList(getField(args[0], FIELDS.elems));
       if (elements === undefined) return undefined;
-      return createArray(getResults(elements, callback));
+      return createArray(shapes, getResults(shapes, elements, callback));
     }),
     defineValues("LSetMethod", 3, (args) => {
       const receiverType = getType(args[0]);
       const otherType = getType(args[2]);
       if (receiverType === undefined || otherType === undefined) return undefined;
-      if (receiverType !== "lset" || otherType !== "lset") return createBail();
-      const left = getList(getField(args[0], "elems"));
-      const right = getList(getField(args[2], "elems"));
+      if (receiverType !== "lset" || otherType !== "lset") return createBail(shapes);
+      const left = getList(getField(args[0], FIELDS.elems));
+      const right = getList(getField(args[2], FIELDS.elems));
       if (left === undefined || right === undefined) return undefined;
       const types = [...left, ...right].map(getType);
       if (types.includes(undefined)) return undefined;
-      if (types.some((type) => COMPOSITES.has(type ?? ""))) return createBail();
+      if (types.some((type) => COMPOSITES.has(type ?? ""))) return createBail(shapes);
       const isIn = (list: Value[]) => (element: Value) => hasElement(list, element);
       const isOut = (list: Value[]) => (element: Value) => {
         const has = hasElement(list, element);
@@ -524,24 +583,25 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
         return hases.includes(true) ? false : hases.includes(undefined) ? undefined : true;
       };
       const toBool = (truth: boolean | undefined) =>
-        truth === undefined ? undefined : createBool(truth);
+        truth === undefined ? undefined : createBool(shapes, truth);
       switch (args[1]) {
         case "union": {
           const kept = keepElements(right, isOut(left));
-          return createSet(kept && [...left, ...kept]);
+          return createSet(shapes, kept && [...left, ...kept]);
         }
         case "intersection":
           return createSet(
+            shapes,
             left.length <= right.length
               ? keepElements(left, isIn(right))
               : keepElements(right, isIn(left)),
           );
         case "difference":
-          return createSet(keepElements(left, isOut(right)));
+          return createSet(shapes, keepElements(left, isOut(right)));
         case "symmetricDifference": {
           const leftKept = keepElements(left, isOut(right));
           const rightKept = keepElements(right, isOut(left));
-          return createSet(leftKept && rightKept && [...leftKept, ...rightKept]);
+          return createSet(shapes, leftKept && rightKept && [...leftKept, ...rightKept]);
         }
         case "isSubsetOf":
           return toBool(left.length <= right.length ? isEvery(left, right) : false);
@@ -550,22 +610,25 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
         case "isDisjointFrom":
           return toBool(isNone(left, right));
         default:
-          return createBail();
+          return createBail(shapes);
       }
     }),
     define("LFilter", 2, (args) => {
       const callback = args[1];
       if (isOperator(args[0]) || !isOperator(callback)) return undefined;
       if (getType(args[0]) !== "larray")
-        return getType(args[0]) === undefined ? undefined : createBail();
-      const elements = getList(getField(args[0], "elems"));
+        return getType(args[0]) === undefined ? undefined : createBail(shapes);
+      const elements = getList(getField(args[0], FIELDS.elems));
       if (elements === undefined) return undefined;
-      const results = getResults(elements, callback);
-      if (results.some((result) => getType(result) === "bail")) return createBail();
+      const results = getResults(shapes, elements, callback);
+      if (results.some((result) => getType(result) === "bail")) return createBail(shapes);
       const truths = results.map(getTruthy);
       return truths.some((truth) => truth === undefined)
         ? undefined
-        : createArray(elements.filter((_, index) => truths[index]));
+        : createArray(
+            shapes,
+            elements.filter((_value, index) => truths[index]),
+          );
     }),
   ];
 };
@@ -573,42 +636,37 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
 const PLUS = 43;
 const MINUS = 45;
 
-// ESBigNat's limbs, of 15 bits each, lowest first.
 const BN_BASE = 32768;
-const LIMB = BigInt(BN_BASE);
-const MAX_MANTISSA = 2n ** 53n;
+const MAX_MANTISSA = 2 ** 53;
 
-// The mantissa that a canonical Number's limbs spell, or undefined where they aren't a BigNat's.
 const getMantissa = (limbs: Value[]) => {
   if (limbs.length === 0 || limbs.at(-1) === 0) return undefined;
-  if (!limbs.every((limb) => typeof limb === "number" && Number.isInteger(limb) && limb >= 0)) {
-    return undefined;
+  let total = 0;
+  for (let index = limbs.length - 1; index >= 0; index--) {
+    const limb = limbs[index];
+    if (typeof limb !== "number" || !Number.isInteger(limb) || limb < 0 || limb >= BN_BASE) {
+      return undefined;
+    }
+    total = total * BN_BASE + limb;
   }
-  return limbs.reduceRight(
-    (total: bigint | undefined, limb) =>
-      total === undefined || typeof limb !== "number" || limb >= BN_BASE
-        ? undefined
-        : total * LIMB + BigInt(limb),
-    0n,
-  );
+  return total;
 };
+
+const getBitLength = (integer: number) =>
+  integer < 2 ** 32 ? 32 - Math.clz32(integer) : 64 - Math.clz32(Math.floor(integer / 2 ** 32));
 
 interface Finite {
   isNegative: boolean;
-  // The value is (-1)^isNegative * mantissa * 2^exponent, with an odd mantissa.
-  mantissa: bigint;
+  mantissa: number;
   exponent: number;
 }
 
-// The parts of a Number of kind "int" or "fin" in ESNumber's canonical form other than zero, or
-// undefined for any other value, among them 0, -0, NaN, and the infinities, which the TLA+ may give
-// back as they are.
 const getFinite = (value: Value | undefined): Finite | undefined => {
-  const kind = getField(value, "k");
-  const isNegative = getField(value, "neg");
-  const integer = getField(value, "i");
-  const limbs = getTuple(getField(value, "m"));
-  const exponent = getField(value, "e");
+  const kind = getField(value, FIELDS.k);
+  const isNegative = getField(value, FIELDS.neg);
+  const integer = getField(value, FIELDS.i);
+  const limbs = getTuple(getField(value, FIELDS.m));
+  const exponent = getField(value, FIELDS.e);
   if (typeof isNegative !== "boolean" || limbs === undefined || typeof exponent !== "number") {
     return undefined;
   }
@@ -617,91 +675,136 @@ const getFinite = (value: Value | undefined): Finite | undefined => {
       return undefined;
     if (Math.abs(integer) >= INT_LIMIT || isNegative !== integer < 0) return undefined;
     if (limbs.length > 0 || exponent !== 0) return undefined;
-    const magnitude = BigInt(Math.abs(integer));
-    const zeros = getTrailingZeros(magnitude);
-    return { isNegative, mantissa: magnitude >> BigInt(zeros), exponent: zeros };
+    const magnitude = Math.abs(integer);
+    const zeros = 31 - Math.clz32(magnitude & -magnitude);
+    return { isNegative, mantissa: magnitude / 2 ** zeros, exponent: zeros };
   }
   const mantissa = getMantissa(limbs);
-  if (kind !== "fin" || integer !== 0 || mantissa === undefined || mantissa % 2n === 0n) {
+  if (kind !== "fin" || integer !== 0 || mantissa === undefined || mantissa % 2 === 0) {
     return undefined;
   }
   if (!Number.isInteger(exponent) || mantissa > MAX_MANTISSA || exponent < -1074) return undefined;
-  if (exponent + mantissa.toString(2).length > 1024) return undefined;
-  // A "fin" Number is never an integer that "int" holds.
-  if (exponent >= 0 && exponent + mantissa.toString(2).length <= 30) return undefined;
+  if (exponent + getBitLength(mantissa) > 1024) return undefined;
+  if (exponent >= 0 && exponent + getBitLength(mantissa) <= 30) return undefined;
   return { isNegative, mantissa, exponent };
 };
 
-const getTrailingZeros = (value: bigint) => {
-  let zeros = 0;
-  for (let rest = value; rest % 2n === 0n; rest /= 2n) zeros++;
-  return zeros;
-};
-
-// The double that the parts give, exactly.
 const getDouble = (finite: Finite) =>
-  (finite.isNegative ? -1 : 1) * Number(finite.mantissa) * 2 ** finite.exponent;
+  (finite.isNegative ? -1 : 1) * finite.mantissa * 2 ** finite.exponent;
 
-// The record of a double in ESNumber's canonical form, as the TLA+ builds it afresh for any finite
-// result other than 0 or -0: NumIntNum for an integer strictly within 2^30, and MkNum("fin", ...)
-// of its odd mantissa otherwise. Undefined for 0, -0, NaN, and the infinities, which the TLA+ gives
-// as constants that print their fields in another order.
-const createNumberRecord = (value: number) => {
-  if (!Number.isFinite(value) || value === 0) return undefined;
-  if (Number.isInteger(value) && Math.abs(value) < INT_LIMIT) {
-    return numberShape(["int", value < 0, value, createTuple([]), 0]);
+const getDoubleValue = (value: Value | undefined) => {
+  const kind = getField(value, FIELDS.k);
+  if ((kind !== "int" && kind !== "nzero") || getField(value, FIELDS.i) !== 0) {
+    const finite = getFinite(value);
+    return finite === undefined ? undefined : getDouble(finite);
   }
-  const view = new DataView(new ArrayBuffer(8));
-  view.setFloat64(0, value);
-  const bits = view.getBigUint64(0);
-  const biasedExponent = Number((bits >> 52n) & 0x7ffn);
-  const fraction = bits & ((1n << 52n) - 1n);
-  const significand = biasedExponent === 0 ? fraction : fraction | (1n << 52n);
-  const zeros = getTrailingZeros(significand);
-  const limbs: Value[] = [];
-  for (let rest = significand >> BigInt(zeros); rest > 0n; rest /= LIMB)
-    limbs.push(Number(rest % LIMB));
-  return numberShape([
-    "fin",
-    value < 0,
-    0,
-    createTuple(limbs),
-    Math.max(biasedExponent, 1) - 1075 + zeros,
-  ]);
+  const isNegative = getField(value, FIELDS.neg);
+  const isZero =
+    isNegative === (kind === "nzero") &&
+    getTuple(getField(value, FIELDS.m))?.length === 0 &&
+    getField(value, FIELDS.e) === 0;
+  return isZero ? (isNegative ? -0 : 0) : undefined;
 };
 
-// A binary operation on two Numbers natively, where both are finite and nonzero and the double
-// that JavaScript computes, which IEEE 754 rounds as ESNumber does, is finite and nonzero.
+const createNumberRecord = (shapes: Shapes, value: number) => {
+  if (!Number.isFinite(value)) return undefined;
+  if (Object.is(value, -0)) return shapes.number(["nzero", true, 0, createTuple([]), 0]);
+  if (Number.isInteger(value) && Math.abs(value) < INT_LIMIT) {
+    return shapes.number(["int", value < 0, value, createTuple([]), 0]);
+  }
+  let mantissa = Math.abs(value);
+  let exponent = 0;
+  while (!Number.isInteger(mantissa)) {
+    mantissa *= 2;
+    exponent--;
+  }
+  while (mantissa % 2 === 0) {
+    mantissa /= 2;
+    exponent++;
+  }
+  const limbs: Value[] = [];
+  for (let rest = mantissa; rest > 0; rest = Math.floor(rest / BN_BASE)) limbs.push(rest % BN_BASE);
+  return shapes.number(["fin", value < 0, 0, createTuple(limbs), exponent]);
+};
+
 const defineFinite = (
   define: ReturnType<typeof createDefine>,
+  shapes: Shapes,
   name: string,
   compute: (left: number, right: number) => number,
 ) =>
   define(name, 2, (args) => {
-    const left = getFinite(getValue(args[0]));
-    const right = getFinite(getValue(args[1]));
+    const left = getDoubleValue(getValue(args[0]));
+    const right = getDoubleValue(getValue(args[1]));
     return left === undefined || right === undefined
       ? undefined
-      : createNumberRecord(compute(getDouble(left), getDouble(right)));
+      : createNumberRecord(shapes, compute(left, right));
   });
 
-// base ** n for an integer n from 1 to 2200, as PowFinite gives it exactly, where the power's
-// mantissa fits a double without rounding.
 const getPower = (base: Finite, power: number) => {
-  const mantissa = base.mantissa ** BigInt(power);
+  const mantissa = BigInt(base.mantissa) ** BigInt(power);
   const exponent = base.exponent * power;
-  if (mantissa > MAX_MANTISSA || exponent < -1074 || exponent > 1023) return undefined;
-  return getDouble({ isNegative: base.isNegative && power % 2 === 1, mantissa, exponent });
+  if (mantissa > BigInt(MAX_MANTISSA) || exponent < -1074 || exponent > 1023) return undefined;
+  return getDouble({
+    isNegative: base.isNegative && power % 2 === 1,
+    mantissa: Number(mantissa),
+    exponent,
+  });
 };
 
-// ESNumber's operators that tla-ts runs natively, while TLC runs the module's TLA+. StrToNum reads
-// a string of an optional sign and decimal digits whose nonzero value is below 2^30 as
-// NumIntNum(value), the record StringToNumber builds for it, and falls back for any other string.
-// A zero falls back because StringToNumber gives the constant PosZero or NegZero, which TLC
-// normalizes, so it prints its fields in another order.
-export const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] => {
+const getSmallInt = (value: Value | undefined) => {
+  const kind = getField(value, FIELDS.k);
+  if (kind === "nzero") return 0;
+  const integer = getField(value, FIELDS.i);
+  return kind === "int" && typeof integer === "number" ? integer : undefined;
+};
+
+const getNumber = (value: Value | undefined) => {
+  const kind = getField(value, FIELDS.k);
+  if (kind === "int") return getSmallInt(value);
+  if (kind === "nzero") return -0;
+  if (kind === "nan") return Number.NaN;
+  if (kind === "inf") return getField(value, FIELDS.neg) === true ? -Infinity : Infinity;
+  const finite = getFinite(value);
+  return finite === undefined ? undefined : getDouble(finite);
+};
+
+const BITWISE = new Map<Value, (left: number, right: number) => number>([
+  ["and", (left, right) => left & right],
+  ["or", (left, right) => left | right],
+  ["xor", (left, right) => left ^ right],
+]);
+
+const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
+  const shapes = createShapes();
+  const zero = shapes.number(["int", false, 0, createTuple([]), 0]);
+  const fromInteger = (value: number) => (value === 0 ? zero : createNumberRecord(shapes, value));
+  const defineInt32 = (name: string, compute: (left: number, right: number) => number) =>
+    define(name, 2, (args) => {
+      const left = getNumber(getValue(args[0]));
+      const right = getNumber(getValue(args[1]));
+      return left === undefined || right === undefined
+        ? undefined
+        : fromInteger(compute(left, right));
+    });
   return [
+    define("NumBitwise", 3, (args) => {
+      const operator = BITWISE.get(args[0]);
+      const left = getNumber(getValue(args[1]));
+      const right = getNumber(getValue(args[2]));
+      return operator === undefined || left === undefined || right === undefined
+        ? undefined
+        : fromInteger(operator(left, right));
+    }),
+    defineInt32("NumLeftShift", (left, right) => left << right),
+    defineInt32("NumSignedRightShift", (left, right) => left >> right),
+    defineInt32("NumUnsignedRightShift", (left, right) => left >>> right),
+    defineInt32("MathImul", (left, right) => Math.imul(left, right)),
+    define("NumToString", 1, (args) => {
+      const integer = getSmallInt(getValue(args[0]));
+      return integer === undefined ? undefined : stringToUnits(String(integer));
+    }),
     define("StrToNum", 1, (args) => {
       const units = getTuple(getValue(args[0]));
       if (units === undefined || units.length === 0 || units.length > 11) return undefined;
@@ -715,30 +818,36 @@ export const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] =
       }
       if (value === 0 || value >= INT_LIMIT) return undefined;
       const integer = sign === MINUS ? -value : value;
-      return numberShape(["int", integer < 0, integer, createTuple([]), 0]);
+      return shapes.number(["int", integer < 0, integer, createTuple([]), 0]);
     }),
-    defineFinite(define, "NumAdd", (left, right) => left + right),
-    defineFinite(define, "NumMultiply", (left, right) => left * right),
-    defineFinite(define, "NumDivide", (left, right) => left / right),
-    defineFinite(define, "NumRemainder", (left, right) => left % right),
+    defineFinite(define, shapes, "NumAdd", (left, right) => left + right),
+    defineFinite(define, shapes, "NumSubtract", (left, right) => left - right),
+    defineFinite(define, shapes, "NumMultiply", (left, right) => left * right),
+    defineFinite(define, shapes, "NumDivide", (left, right) => left / right),
+    defineFinite(define, shapes, "NumRemainder", (left, right) => left % right),
     define("NumExponentiate", 2, (args) => {
       const base = getFinite(getValue(args[0]));
-      const power = getField(getValue(args[1]), "i");
-      if (base === undefined || getField(getValue(args[1]), "k") !== "int") return undefined;
+      const power = getField(getValue(args[1]), FIELDS.i);
+      if (base === undefined || getField(getValue(args[1]), FIELDS.k) !== "int") return undefined;
       if (typeof power !== "number" || power < 1 || power > 2200) return undefined;
-      // PowFinite computes exactly only where n * BNBitLength(NumMag(base)) <= 2200.
-      const magnitude = base.exponent >= 0 ? base.mantissa << BigInt(base.exponent) : base.mantissa;
-      const isInt = getField(getValue(args[0]), "k") === "int";
-      if (power * (isInt ? magnitude : base.mantissa).toString(2).length > 2200) return undefined;
+      const isInt = getField(getValue(args[0]), FIELDS.k) === "int";
+      const bitLength = getBitLength(base.mantissa) + (isInt ? base.exponent : 0);
+      if (power * bitLength > 2200) return undefined;
       const result = getPower(base, power);
-      return result === undefined ? undefined : createNumberRecord(result);
+      return result === undefined ? undefined : createNumberRecord(shapes, result);
     }),
-    // MathFloor gives an integral Number back as it is, so only a fraction runs natively.
     define("MathFloor", 1, (args) => {
       const value = getFinite(getValue(args[0]));
       return value === undefined || value.exponent >= 0
         ? undefined
-        : createNumberRecord(Math.floor(getDouble(value)));
+        : createNumberRecord(shapes, Math.floor(getDouble(value)));
+    }),
+    define("NumCompare", 2, (args) => {
+      const left = getNumber(getValue(args[0]));
+      const right = getNumber(getValue(args[1]));
+      if (left === undefined || right === undefined) return undefined;
+      if (Number.isNaN(left) || Number.isNaN(right)) return undefined;
+      return left < right ? -1 : left > right ? 1 : 0;
     }),
   ];
 };
@@ -780,11 +889,9 @@ const multiplySmall = (limbs: number[], factor: number) => {
   return createTuple(product);
 };
 
-// BNCarryFrom adds two of BNColumn's sums and a carry, which stay below 2^31, as TLC's integers
-// must, for at most 2^14 products a column.
 const MOST_COLUMN_PRODUCTS = 16_384;
 
-export const createEsBigNatOperators = (callReplaced: CallReplaced): Builtin[] => {
+const createEsBigNatOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   return [
     define("BNAdd", 2, (args) => {
@@ -910,23 +1017,12 @@ export const createEsBigNatOperators = (callReplaced: CallReplaced): Builtin[] =
   ];
 };
 
-// The value of a lazy builtin's argument as TLA+ reads it where it applies the argument as a
-// function, which keeps the functions the argument builds lazy, or undefined where the argument
-// isn't an expression to evaluate.
-const getKeepLazyValue = (arg: BuiltinArgument, context: Context | undefined) =>
-  isOperator(arg) && arg.expression !== undefined && context !== undefined
-    ? evaluate(arg.expression, toKeepLazyContext(context))
-    : undefined;
-
 const isLazyFunction = (value: Value) => typeof value === "object" && value.kind === "LazyFunction";
 
-// JS.tla's HeapPageSize and NamedBucket.
 const HEAP_PAGE_SIZE = 256;
 const NAMED_BUCKET = -1;
-// The units of "4294967295", 2^32 - 1, the least integer that isn't an array index.
 const INDEX_LIMIT = [52, 50, 57, 52, 57, 54, 55, 50, 57, 53];
 
-// Whether units of digits are below INDEX_LIMIT, as DigitsBelow orders them.
 const isBelowIndexLimit = (units: number[]) => {
   if (units.length !== INDEX_LIMIT.length) return units.length < INDEX_LIMIT.length;
   const index = units.findIndex((unit, position) => unit !== INDEX_LIMIT[position]);
@@ -936,13 +1032,11 @@ const isBelowIndexLimit = (units: number[]) => {
 const isIntegers = (values: Value[]): values is number[] =>
   values.every((value) => typeof value === "number");
 
-// The units of a key that IsArrayIndex holds for, an empty list for a key it doesn't hold for,
-// or undefined where the key isn't a record with a type or a string's units aren't all integers.
 const getIndexUnits = (key: Value | undefined) => {
   const type = getType(key);
   if (type === undefined) return undefined;
   if (type !== "string") return [];
-  const units = getTuple(getField(key, "value"));
+  const units = getTuple(getField(key, FIELDS.value));
   if (units === undefined || !isIntegers(units)) return undefined;
   return units.length > 0 &&
     units.every((unit) => unit >= 48 && unit <= 57) &&
@@ -952,10 +1046,8 @@ const getIndexUnits = (key: Value | undefined) => {
     : [];
 };
 
-// The code units of the strings NumToString gives: decimal digits, "+", "-", ".", "e", and the
-// letters of "NaN" and "Infinity".
 const NUMBER_STRING_UNITS = new Set([
-  ...Array.from({ length: 10 }, (_, index) => 48 + index),
+  ...Array.from({ length: 10 }, (_value, index) => 48 + index),
   43,
   45,
   46,
@@ -970,8 +1062,6 @@ const NUMBER_STRING_UNITS = new Set([
   121,
 ]);
 
-// The integer that units spell where they are NumToString's form of an integer below 2^30 other
-// than 0, or undefined.
 const getCanonicalInteger = (units: number[]) => {
   const isNegative = units[0] === MINUS;
   const digits = isNegative ? units.slice(1) : units;
@@ -982,7 +1072,6 @@ const getCanonicalInteger = (units: number[]) => {
   return isNegative ? -value : value;
 };
 
-// The bucket of an object's props that PropBucket gives a key of these units.
 const getBucket = (units: number[]) =>
   units.length === 0
     ? NAMED_BUCKET
@@ -990,19 +1079,148 @@ const getBucket = (units: number[]) =>
       ? 0
       : units.slice(0, -2).reduce((value, unit) => value * 10 + unit - 48, 0);
 
-// The value of one of the runtime's CONSTANTS as its TLA+ reads it, which the check keys by the
-// name and the module that declares it, or undefined where the configuration binds it to an
-// expression rather than a value. An INSTANCE copies the TLA+ of the runtime's operators instead.
+const PLAIN_CLOCK_CLASSES = new Set([
+  "ordinary",
+  "array",
+  "error",
+  "boolean",
+  "number",
+  "string",
+  "date",
+  "bigint",
+  "symbol",
+  "namespace",
+  "regexp",
+  "arrayBuffer",
+]);
+
+interface ClockScan {
+  live: Set<number>;
+  isHolding: boolean;
+}
+
+const addClockNodes = (value: Value | undefined, scan: ClockScan) => {
+  if (getField(value, FIELDS.host) !== "clock") return;
+  const positive = getField(value, FIELDS.p);
+  const negative = getField(value, FIELDS.n);
+  if (typeof positive === "number" && positive !== 0) scan.live.add(positive);
+  if (typeof negative === "number" && negative !== 0) scan.live.add(negative);
+  scan.isHolding = true;
+};
+
+const addListClocks = (list: Value | undefined, scan: ClockScan) => {
+  const items = getTuple(list);
+  if (items === undefined) return;
+  for (let index = 0; index < items.length; index++) addClockNodes(items[index], scan);
+};
+
+const addElementClocks = (element: Value | undefined, scan: ClockScan) => {
+  addClockNodes(getField(element, FIELDS.value), scan);
+  addClockNodes(getField(element, FIELDS.get), scan);
+  addClockNodes(getField(element, FIELDS.set), scan);
+  if (getField(element, FIELDS.init) === undefined) return;
+  addClockNodes(getField(element, FIELDS.init), scan);
+  addListClocks(getField(element, FIELDS.initializers), scan);
+};
+
+const addElementListClocks = (list: Value | undefined, scan: ClockScan) => {
+  const items = getTuple(list);
+  if (items === undefined) return;
+  for (let index = 0; index < items.length; index++) addElementClocks(items[index], scan);
+};
+
+const addClassClocks = (slots: Value | undefined, scan: ClockScan) => {
+  addElementListClocks(getField(slots, FIELDS.fields), scan);
+  addElementListClocks(getField(slots, FIELDS.privateMethods), scan);
+  addListClocks(getField(slots, FIELDS.initializers), scan);
+};
+
+const addSlotClocks = (
+  objectClass: Value | undefined,
+  slots: Value | undefined,
+  scan: ClockScan,
+) => {
+  if (typeof objectClass !== "string") return;
+  if (PLAIN_CLOCK_CLASSES.has(objectClass)) {
+    if (objectClass === "number" || objectClass === "date")
+      addClockNodes(getField(slots, FIELDS.data), scan);
+    addListClocks(getField(slots, FIELDS.initializers), scan);
+  } else if (objectClass === "function") {
+    addClassClocks(slots, scan);
+  } else if (objectClass === "bound") {
+    addClockNodes(getField(slots, FIELDS.this), scan);
+    addListClocks(getField(slots, FIELDS.args), scan);
+  } else if (objectClass === "map") {
+    const entries = getTuple(getField(slots, FIELDS.mapData)) ?? [];
+    for (let index = 0; index < entries.length; index++) {
+      addClockNodes(getField(entries[index], FIELDS.key), scan);
+      addClockNodes(getField(entries[index], FIELDS.value), scan);
+    }
+  } else if (objectClass === "set") {
+    addListClocks(getField(slots, FIELDS.setData), scan);
+  } else if (objectClass === "promise") {
+    addClockNodes(getField(slots, FIELDS.result), scan);
+  } else if (objectClass === "cell") {
+    addClockNodes(getField(slots, FIELDS.value), scan);
+  } else if (objectClass === "builtin" && getField(slots, FIELDS.fields) !== undefined) {
+    addClassClocks(slots, scan);
+  }
+};
+
+const addObjectClocks = (object: Value | undefined, scan: ClockScan) => {
+  const props = getField(object, FIELDS.props);
+  if (isFunctionValue(props)) {
+    for (let bucket = 0; bucket < props.range.length; bucket++) {
+      const keyed = props.range[bucket];
+      if (!isFunctionValue(keyed)) continue;
+      for (let key = 0; key < keyed.range.length; key++) {
+        addClockNodes(getField(keyed.range[key], FIELDS.value), scan);
+      }
+    }
+  }
+  addElementListClocks(getField(object, FIELDS.privs), scan);
+  addSlotClocks(getField(object, FIELDS.class), getField(object, FIELDS.slots), scan);
+};
+
+const addEnvironmentClocks = (environment: Value | undefined, scan: ClockScan) => {
+  const kind = getField(environment, FIELDS.kind);
+  if (kind === "declarative" || kind === "catch" || kind === "function" || kind === "module") {
+    const bindings = getField(environment, FIELDS.b);
+    if (isFunctionValue(bindings)) {
+      for (let index = 0; index < bindings.range.length; index++) {
+        addClockNodes(getField(bindings.range[index], FIELDS.value), scan);
+      }
+    }
+  }
+  if (kind === "function" || kind === "global")
+    addClockNodes(getField(environment, FIELDS.this), scan);
+};
+
+const getHeapHolders = (
+  heap: Value | undefined,
+  scan: ClockScan,
+  add: (record: Value | undefined, scan: ClockScan) => void,
+) => {
+  const size = getField(heap, FIELDS.size);
+  if (typeof size !== "number") return undefined;
+  const pages = getField(heap, FIELDS.pages);
+  const holders: number[] = [];
+  for (let index = 1; index <= size; index++) {
+    scan.isHolding = false;
+    add(getHeapEntry(pages, index), scan);
+    if (scan.isHolding) holders.push(index);
+  }
+  return holders;
+};
+
 const getConstant = (context: Context | undefined, name: string) =>
   context?.environment.constants.get(`${name}@ESRuntime`);
 
-// A heap page's record at a slot, of which a canonical page makes only that one.
 const getPageEntry = (page: Value | undefined, slot: number) => {
   if (page === undefined || !isCanonicalPage(page)) return getTuple(page)?.[slot];
   return slot < page.records.length ? getPageRecord(page, slot) : undefined;
 };
 
-// The record of a heap's pages at an index, HeapGet(h, i), or undefined.
 const getHeapEntry = (pages: Value | undefined, index: Value) =>
   typeof index === "number" && Number.isInteger(index) && index >= 1
     ? getPageEntry(
@@ -1011,46 +1229,185 @@ const getHeapEntry = (pages: Value | undefined, index: Value) =>
       )
     : undefined;
 
-// OrdinaryGetOwnProperty(o, k): the descriptor of k in o's props, or absent, or undefined where o
-// or k isn't one the TLA+ reads without failing.
+const hasKey = (functionValue: FunctionValue, key: Value) => {
+  const position = findDomainPosition(functionValue, key);
+  return position === undefined ? isElementOf(key, getDomain(functionValue)) : position !== -1;
+};
+
+const getEntry = (functionValue: FunctionValue, key: Value) => {
+  const position = findDomainPosition(functionValue, key);
+  if (position === undefined) {
+    return isElementOf(key, getDomain(functionValue))
+      ? applyFunction(functionValue, key)
+      : undefined;
+  }
+  return position === -1 ? undefined : functionValue.range[position];
+};
+
 const getOwnDescriptor = (
   object: Value | undefined,
   key: Value | undefined,
   absent: Value | undefined,
 ) => {
   const units = getIndexUnits(key);
-  const props = getField(object, "props");
-  if (units === undefined || key === undefined || !isFunction(props)) return undefined;
+  const props = getField(object, FIELDS.props);
+  if (units === undefined || key === undefined || !isFunctionValue(props)) return undefined;
   const bucket = getBucket(units);
-  const keys = isElementOf(bucket, getDomain(props)) ? applyFunction(props, bucket) : undefined;
-  if (keys !== undefined && !isFunction(keys)) return undefined;
-  return keys !== undefined && isElementOf(key, getDomain(keys))
-    ? applyFunction(keys, key)
-    : absent;
+  const keys = getEntry(props, bucket);
+  if (keys !== undefined && !isFunctionValue(keys)) return undefined;
+  return (
+    (keys === undefined ? undefined : getEntry(keys, key)) ??
+    (getField(object, FIELDS.randomKeys) === undefined ? absent : undefined)
+  );
 };
 
-const DECLARATIVE_KINDS = new Set(["declarative", "catch", "function", "module"]);
-const okShape = createShape(["s", "c"]);
-const completionShape = createShape(["type", "value", "target"]);
+const ORDINARY_CLASSES = new Set(["ordinary", "immutableProto"]);
 
-// Ok(s, v), whose completion's target is Empty.
-const createOk = (state: Value, value: Value, empty: Value) =>
-  okShape([state, completionShape(["normal", value, empty])]);
+const isOrdinaryObject = (record: Value | undefined): record is FunctionValue => {
+  const kind = getField(record, FIELDS.class);
+  return typeof kind === "string" && ORDINARY_CLASSES.has(kind);
+};
 
-// E(s, e), the environment at an index of a state's envs, or undefined.
-const getEnvironment = (state: Value, index: Value) =>
-  getHeapEntry(getField(getField(state, "envs"), "pages"), index);
+const getBoolean = (value: Value | undefined) =>
+  getType(value) === "boolean" ? getField(value, FIELDS.value) : undefined;
 
-// The descriptor that an object environment's object holds of a name as its own property, where
-// the object is ordinary, so that HasProperty and GetV read it through OrdinaryGetOwnProperty, or
-// undefined. A proxy or any other exotic object, such as a host's, runs the TLA+.
-const getObjectDescriptor = (state: Value, environment: Value, name: Value) => {
-  const object = getHeapEntry(
-    getField(getField(state, "objs"), "pages"),
-    getField(getField(environment, "obj"), "id") ?? 0,
+const isDataDescriptor = (descriptor: Value, absent: Value) => {
+  const value = getField(descriptor, FIELDS.value);
+  const writable = getField(descriptor, FIELDS.writable);
+  return value === undefined || writable === undefined
+    ? undefined
+    : !isEqualLikeTlc(value, absent) || !isEqualLikeTlc(writable, absent);
+};
+
+const isChainWritable = (
+  pages: Value | undefined,
+  proto: Value | undefined,
+  key: Value,
+  absent: Value,
+) => {
+  let current = proto;
+  while (getType(current) === "object") {
+    const record = getHeapEntry(pages, getField(current, FIELDS.id) ?? 0);
+    if (!isOrdinaryObject(record)) return false;
+    const descriptor = getOwnDescriptor(record, key, absent);
+    if (descriptor === undefined) return false;
+    if (descriptor !== absent) {
+      return (
+        isDataDescriptor(descriptor, absent) === true &&
+        getBoolean(getField(descriptor, FIELDS.writable)) === true
+      );
+    }
+    current = getField(record, FIELDS.proto);
+  }
+  return getType(current) === "null";
+};
+
+const putNewProp = (record: Value, key: Value, units: number[], descriptor: Value) => {
+  const props = getField(record, FIELDS.props);
+  const keys = getTuple(getField(record, FIELDS.keys));
+  if (!isFunctionValue(props) || keys === undefined) return undefined;
+  const bucket = getBucket(units);
+  const pair = createFunction([[key, descriptor]]);
+  const bucketProps = getEntry(props, bucket);
+  if (bucketProps !== undefined && !isFunctionValue(bucketProps)) return undefined;
+  const withProps = updateFunction(record, ["props"], 0, () =>
+    bucketProps === undefined
+      ? combineFunctions(createFunction([[bucket, pair]]), props)
+      : updateFunction(props, [bucket], 0, () => combineFunctions(pair, bucketProps)),
   );
-  return getField(object, "class") === "ordinary"
-    ? getOwnDescriptor(object, valueShape(["string", name]), undefined)
+  return bucket === NAMED_BUCKET
+    ? updateFunction(withProps, ["keys"], 0, () => createTuple(keys.concat([key])))
+    : withProps;
+};
+
+const setObject = (state: Value, id: number, record: Value) => {
+  const written = getField(state, FIELDS.written);
+  const mark = getField(getField(state, FIELDS.writeMark), FIELDS.objects);
+  if (typeof written !== "boolean" || typeof mark !== "number") return undefined;
+  const path = [
+    "pages",
+    Math.floor((id - 1) / HEAP_PAGE_SIZE) + 1,
+    ((id - 1) % HEAP_PAGE_SIZE) + 1,
+  ];
+  const withObject = updateFunction(state, ["objs"], 0, (objects) =>
+    updateFunction(objects, path, 0, () => record),
+  );
+  return updateFunction(withObject, ["written"], 0, () => written || id <= mark);
+};
+
+interface Assigned {
+  state: Value;
+  index: number;
+}
+
+const assignKeys = (
+  shapes: Shapes,
+  state: Value,
+  end: Value,
+  from: Value,
+  keys: Value[],
+  absent: Value,
+): Assigned | undefined => {
+  const pages = getField(getField(state, FIELDS.objs), FIELDS.pages);
+  const toId = getField(end, FIELDS.id);
+  const fromId = getField(from, FIELDS.id);
+  if (typeof toId !== "number" || typeof fromId !== "number" || toId === fromId) return undefined;
+  const source = getHeapEntry(pages, fromId);
+  let target = getHeapEntry(pages, toId);
+  if (!isOrdinaryObject(source) || !isOrdinaryObject(target)) return undefined;
+  const isTrue = createBool(shapes, true);
+  let isWritten = false;
+  let index = 0;
+  for (; index < keys.length; index++) {
+    const key = keys[index];
+    const own = getOwnDescriptor(source, key, absent);
+    if (own === undefined) break;
+    if (own === absent) continue;
+    const isEnumerable = getBoolean(getField(own, FIELDS.enumerable));
+    if (isEnumerable === false) continue;
+    const value = getField(own, FIELDS.value);
+    const units = getIndexUnits(key);
+    if (
+      isEnumerable !== true ||
+      isDataDescriptor(own, absent) !== true ||
+      value === undefined ||
+      isEqualLikeTlc(value, absent) ||
+      getField(value, FIELDS.host) === "random" ||
+      units === undefined ||
+      getOwnDescriptor(target, key, absent) !== absent ||
+      getField(target, FIELDS.ext) !== true ||
+      !isChainWritable(pages, getField(target, FIELDS.proto), key, absent)
+    ) {
+      break;
+    }
+    const next = putNewProp(
+      target,
+      key,
+      units,
+      shapes.descriptor([value, isTrue, absent, absent, isTrue, isTrue]),
+    );
+    if (next === undefined) break;
+    target = next;
+    isWritten = true;
+  }
+  if (!isWritten) return index === 0 ? undefined : { state, index };
+  const written = setObject(state, toId, target);
+  return written === undefined ? undefined : { state: written, index };
+};
+
+const createOk = (shapes: Shapes, state: Value, value: Value, empty: Value) =>
+  shapes.ok([state, shapes.completion(["normal", value, empty])]);
+
+const getEnvironment = (state: Value, index: Value) =>
+  getHeapEntry(getField(getField(state, FIELDS.envs), FIELDS.pages), index);
+
+const getObjectDescriptor = (shapes: Shapes, state: Value, environment: Value, name: Value) => {
+  const object = getHeapEntry(
+    getField(getField(state, FIELDS.objs), FIELDS.pages),
+    getField(getField(environment, FIELDS.obj), FIELDS.id) ?? 0,
+  );
+  return getField(object, FIELDS.class) === "ordinary"
+    ? getOwnDescriptor(object, shapes.value(["string", name]), undefined)
     : undefined;
 };
 
@@ -1059,144 +1416,538 @@ interface BindingConstants {
   absent: Value;
 }
 
-// HasBinding(s, e, name) where e is a declarative environment, a global one whose declarative
-// part or object holds name, or an object one without a with statement whose object holds it.
 const getHasBinding = (
+  shapes: Shapes,
   state: Value,
   environment: Value,
   name: Value,
   constants: BindingConstants,
 ): Value | undefined => {
-  const kind = getField(environment, "kind");
-  const bindings = getField(environment, "b");
+  const kind = getField(environment, FIELDS.kind);
+  const bindings = getField(environment, FIELDS.b);
   if (typeof kind === "string" && DECLARATIVE_KINDS.has(kind)) {
-    return isFunction(bindings)
-      ? createOk(state, createBool(isElementOf(name, getDomain(bindings))), constants.empty)
+    return isFunctionValue(bindings)
+      ? createOk(shapes, state, createBool(shapes, hasKey(bindings, name)), constants.empty)
       : undefined;
   }
   if (kind === "global") {
-    const declarative = getField(getEnvironment(state, getField(environment, "declRec") ?? 0), "b");
-    if (!isFunction(declarative)) return undefined;
-    if (isElementOf(name, getDomain(declarative))) {
-      return createOk(state, createBool(true), constants.empty);
+    const declarative = getField(
+      getEnvironment(state, getField(environment, FIELDS.declRec) ?? 0),
+      FIELDS.b,
+    );
+    if (!isFunctionValue(declarative)) return undefined;
+    if (hasKey(declarative, name)) {
+      return createOk(shapes, state, createBool(shapes, true), constants.empty);
     }
-    const objectEnvironment = getEnvironment(state, getField(environment, "objRec") ?? 0);
-    return getField(objectEnvironment, "kind") === "object" && objectEnvironment !== undefined
-      ? getHasBinding(state, objectEnvironment, name, constants)
+    const objectEnvironment = getEnvironment(state, getField(environment, FIELDS.objRec) ?? 0);
+    return getField(objectEnvironment, FIELDS.kind) === "object" && objectEnvironment !== undefined
+      ? getHasBinding(shapes, state, objectEnvironment, name, constants)
       : undefined;
   }
   return kind === "object" &&
-    getField(environment, "withEnv") === false &&
-    getObjectDescriptor(state, environment, name) !== undefined
-    ? createOk(state, createBool(true), constants.empty)
+    getField(environment, FIELDS.withEnv) === false &&
+    getObjectDescriptor(shapes, state, environment, name) !== undefined
+    ? createOk(shapes, state, createBool(shapes, true), constants.empty)
     : undefined;
 };
 
-// GetBindingValue(s, e, name, strict) where name is an initialized binding of a declarative
-// environment, other than a module's import, or a data property that an object environment's
-// object, or a global one's, holds as its own.
+const getUnitsValue = (value: Value | undefined) => {
+  const units = getTuple(value);
+  return units !== undefined && isIntegers(units) ? value : undefined;
+};
+
+const getModuleRecord = (state: Value, module: Value | undefined) =>
+  typeof module === "number" && module >= 1
+    ? getTuple(getField(state, FIELDS.modules))?.[module - 1]
+    : undefined;
+
+const getModuleEnvironment = (state: Value, record: Value | undefined) => {
+  const index = getField(record, FIELDS.env);
+  return typeof index === "number" && index !== 0 ? getEnvironment(state, index) : undefined;
+};
+
+const getImportValue = (
+  shapes: Shapes,
+  state: Value,
+  target: Value,
+  constants: BindingConstants,
+) => {
+  const environment = getModuleEnvironment(
+    state,
+    getModuleRecord(state, getField(target, FIELDS.module)),
+  );
+  const name = getUnitsValue(getField(target, FIELDS.name));
+  const bindings = getField(environment, FIELDS.b);
+  const binding =
+    name !== undefined &&
+    getField(environment, FIELDS.kind) === "module" &&
+    isFunctionValue(bindings)
+      ? getEntry(bindings, name)
+      : undefined;
+  const value = getField(binding, FIELDS.value);
+  const type = getType(value);
+  return value === undefined ||
+    type === undefined ||
+    type === "import" ||
+    getField(binding, FIELDS.init) !== true
+    ? undefined
+    : createOk(shapes, state, value, constants.empty);
+};
+
 const getBindingValue = (
+  shapes: Shapes,
   state: Value,
   environment: Value,
   name: Value,
   constants: BindingConstants,
 ): Value | undefined => {
-  const kind = getField(environment, "kind");
-  const bindings = getField(environment, "b");
+  const kind = getField(environment, FIELDS.kind);
+  const bindings = getField(environment, FIELDS.b);
   if (typeof kind === "string" && DECLARATIVE_KINDS.has(kind)) {
-    if (!isFunction(bindings) || !isElementOf(name, getDomain(bindings))) return undefined;
-    const binding = applyFunction(bindings, name);
-    const value = getField(binding, "value");
-    if (value === undefined || getField(binding, "init") !== true) return undefined;
-    return kind === "module" && (getType(value) ?? "import") === "import"
+    const binding = isFunctionValue(bindings) ? getEntry(bindings, name) : undefined;
+    if (binding === undefined) return undefined;
+    const value = getField(binding, FIELDS.value);
+    const isModule = kind === "module";
+    const type = getType(value);
+    if (isModule && type === "import" && value !== undefined) {
+      return getImportValue(shapes, state, value, constants);
+    }
+    return value === undefined ||
+      (isModule && type === undefined) ||
+      getField(binding, FIELDS.init) !== true
       ? undefined
-      : createOk(state, value, constants.empty);
+      : createOk(shapes, state, value, constants.empty);
   }
   if (kind === "global") {
-    const declarativeEnvironment = getEnvironment(state, getField(environment, "declRec") ?? 0);
-    const declarative = getField(declarativeEnvironment, "b");
-    if (!isFunction(declarative) || declarativeEnvironment === undefined) return undefined;
-    const target = isElementOf(name, getDomain(declarative))
+    const declarativeEnvironment = getEnvironment(
+      state,
+      getField(environment, FIELDS.declRec) ?? 0,
+    );
+    const declarative = getField(declarativeEnvironment, FIELDS.b);
+    if (!isFunctionValue(declarative) || declarativeEnvironment === undefined) return undefined;
+    const target = hasKey(declarative, name)
       ? declarativeEnvironment
-      : getEnvironment(state, getField(environment, "objRec") ?? 0);
-    return target === undefined ? undefined : getBindingValue(state, target, name, constants);
+      : getEnvironment(state, getField(environment, FIELDS.objRec) ?? 0);
+    return target === undefined
+      ? undefined
+      : getBindingValue(shapes, state, target, name, constants);
   }
   if (kind !== "object") return undefined;
-  const descriptor = getObjectDescriptor(state, environment, name);
-  const value = getField(descriptor, "value");
-  const writable = getField(descriptor, "writable");
+  const descriptor = getObjectDescriptor(shapes, state, environment, name);
+  const value = getField(descriptor, FIELDS.value);
+  const writable = getField(descriptor, FIELDS.writable);
   return value !== undefined &&
     writable !== undefined &&
     (!isEqualLikeTlc(value, constants.absent) || !isEqualLikeTlc(writable, constants.absent))
-    ? createOk(state, value, constants.empty)
+    ? createOk(shapes, state, value, constants.empty)
     : undefined;
 };
 
-// HasBinding or GetBindingValue, which reads its state and environment as E(s, e) reads them, as
-// it applies them, then the name, and never strict where it runs natively. Any other case falls
-// back with the arguments it has read and the rest as they were.
-const createBindingOperator = (
+const getBindingConstants = (context: Context): BindingConstants | undefined => {
+  const empty = getConstant(context, "Empty");
+  const absent = getConstant(context, "Absent");
+  return empty === undefined ||
+    absent === undefined ||
+    !isModelValue(absent) ||
+    absent.type !== undefined
+    ? undefined
+    : { empty, absent };
+};
+
+const createLazyOperator = (
   callReplaced: CallReplaced,
   name: string,
   arity: number,
-  getBinding: typeof getHasBinding,
+  evaluateLazy: (args: Expression[], context: Context) => Value,
+  evaluateValues: (args: Value[], context: Context) => Value | undefined,
 ): Builtin => ({
   kind: "Builtin",
   name,
   arity,
   isLazy: true,
   evaluate: (args, context) => {
-    const state = getKeepLazyValue(args[0], context);
-    const pages = getField(getField(state, "envs"), "pages");
-    if (state === undefined || pages === undefined) {
-      return callReplaced(name, state === undefined ? args : [state, ...args.slice(1)], context);
+    // eslint-disable-next-line unicorn/no-new-array
+    const expressions = new Array<Expression>(args.length);
+    for (let index = 0; index < args.length; index++) {
+      const argument = args[index];
+      if (!isOperator(argument) || argument.expression === undefined)
+        return callReplaced(name, args, context);
+      expressions[index] = argument.expression;
     }
-    const index = getKeepLazyValue(args[1], context);
-    const environment = index === undefined ? undefined : getHeapEntry(pages, index);
-    if (index === undefined || environment === undefined) {
-      return callReplaced(name, [state, index ?? args[1], ...args.slice(2)], context);
-    }
-    const nameArgument = args[2];
-    const bindingName = isOperator(nameArgument) ? nameArgument.call([]) : nameArgument;
-    const empty = getConstant(context, "Empty");
-    const absent = getConstant(context, "Absent");
-    // The TLA+ compares descriptors with Absent, which can fail only where Absent isn't an untyped
-    // model value.
-    const result =
-      empty === undefined ||
-      absent === undefined ||
-      !isModelValue(absent) ||
-      absent.type !== undefined
-        ? undefined
-        : getBinding(state, environment, bindingName, { empty, absent });
-    return result ?? callReplaced(name, [state, index, bindingName, ...args.slice(3)], context);
+    return context === undefined
+      ? callReplaced(name, args, context)
+      : evaluateLazy(expressions, context);
   },
+  evaluateLazy,
+  evaluateValues,
   evaluateUnary: undefined,
   evaluateBinary: undefined,
 });
 
-// JS.tla's operators on its heap and property keys that tla-ts runs natively, while TLC runs the
-// runtime's TLA+: HeapGet, a heap's record at an index, IsArrayIndex, PropBucket, the bucket of an
-// object's props that holds a key, and CanonicalNumericIndexString, which gives Undefined for a
-// string NumToString can't give and a nonzero integer's Number for its canonical string. Each falls
-// back where its operands aren't the common ones.
-export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
+const getLazyArguments = (args: Expression[], from: number, context: Context) =>
+  args.slice(from).map((argument) => getLazyArgument(argument, context));
+
+const createBindingOperator = (
+  callReplaced: CallReplaced,
+  shapes: Shapes,
+  name: string,
+  arity: number,
+  getBinding: typeof getHasBinding,
+) =>
+  createLazyOperator(
+    callReplaced,
+    name,
+    arity,
+    (args, context) => {
+      const keepLazyContext = toKeepLazyContext(context);
+      const state = evaluate(args[0], keepLazyContext);
+      const pages = getField(getField(state, FIELDS.envs), FIELDS.pages);
+      if (pages === undefined) {
+        return callReplaced(name, [state, ...getLazyArguments(args, 1, context)], context);
+      }
+      const index = evaluate(args[1], keepLazyContext);
+      const environment = getHeapEntry(pages, index);
+      if (environment === undefined) {
+        return callReplaced(name, [state, index, ...getLazyArguments(args, 2, context)], context);
+      }
+      const bindingName = evaluate(args[2], context);
+      const constants = getBindingConstants(context);
+      const result =
+        constants === undefined
+          ? undefined
+          : getBinding(shapes, state, environment, bindingName, constants);
+      return (
+        result ??
+        callReplaced(
+          name,
+          [state, index, bindingName, ...getLazyArguments(args, 3, context)],
+          context,
+        )
+      );
+    },
+    (args, context) => {
+      const environment = getHeapEntry(
+        getField(getField(args[0], FIELDS.envs), FIELDS.pages),
+        args[1],
+      );
+      const constants = getBindingConstants(context);
+      return environment === undefined || constants === undefined
+        ? undefined
+        : getBinding(shapes, args[0], environment, args[2], constants);
+    },
+  );
+
+const isSameUnits = (name: Value | undefined, units: number[]) => {
+  const elements = getTuple(name);
+  if (elements === undefined) return undefined;
+  if (elements.length !== units.length) return false;
+  for (let index = 0; index < units.length; index++) {
+    const element = elements[index];
+    if (typeof element !== "number") return undefined;
+    if (element !== units[index]) return false;
+  }
+  return true;
+};
+
+const findLocalExport = (exports: Value[], units: number[]) => {
+  let found: Value | undefined;
+  for (let index = 0; index < exports.length; index++) {
+    const isSame = isSameUnits(getField(exports[index], FIELDS.exportName), units);
+    if (isSame === undefined) return undefined;
+    if (isSame && found === undefined) found = exports[index];
+  }
+  return found;
+};
+
+const isExportName = (exports: Value[], units: number[]) => {
+  for (let index = 0; index < exports.length; index++) {
+    const isSame = isSameUnits(exports[index], units);
+    if (isSame !== false) return isSame;
+  }
+  return false;
+};
+
+const getExportValue = (
+  shapes: Shapes,
+  state: Value,
+  slots: Value,
+  exports: Value[],
+  units: number[],
+  constants: BindingConstants,
+) => {
+  const isExport = isExportName(exports, units);
+  if (isExport !== true) {
+    return isExport === false
+      ? createOk(shapes, state, shapes.type(["undefined"]), constants.empty)
+      : undefined;
+  }
+  const record = getModuleRecord(state, getField(slots, FIELDS.module));
+  const kind = getField(record, FIELDS.kind);
+  const localExports = getTuple(getField(record, FIELDS.localExports));
+  if (typeof kind !== "string" || kind === "synthetic" || localExports === undefined) {
+    return undefined;
+  }
+  const localName = getField(findLocalExport(localExports, units), FIELDS.localName);
+  const environment = getModuleEnvironment(state, record);
+  return localName === undefined || environment === undefined
+    ? undefined
+    : getBindingValue(shapes, state, environment, localName, constants);
+};
+
+const createNamespaceGet = (callReplaced: CallReplaced, shapes: Shapes) =>
+  createLazyOperator(
+    callReplaced,
+    "NamespaceGet",
+    3,
+    (args, context) => {
+      const keepLazyContext = toKeepLazyContext(context);
+      const state = evaluate(args[0], keepLazyContext);
+      const namespace = evaluate(args[1], keepLazyContext);
+      const object = getHeapEntry(
+        getField(getField(state, FIELDS.objs), FIELDS.pages),
+        getField(namespace, FIELDS.id) ?? 0,
+      );
+      const slots = getField(object, FIELDS.slots);
+      const exports = getTuple(getField(slots, FIELDS.exports));
+      const constants = getBindingConstants(context);
+      if (
+        slots === undefined ||
+        getField(slots, FIELDS.deferred) !== false ||
+        exports === undefined ||
+        constants === undefined
+      ) {
+        return callReplaced(
+          "NamespaceGet",
+          [state, namespace, getLazyArgument(args[2], context)],
+          context,
+        );
+      }
+      if (exports.length === 0)
+        return createOk(shapes, state, shapes.type(["undefined"]), constants.empty);
+      const key = evaluate(args[2], context);
+      const units = getTuple(getField(key, FIELDS.value));
+      const result =
+        units === undefined || !isIntegers(units)
+          ? undefined
+          : getExportValue(shapes, state, slots, exports, units, constants);
+      return result ?? callReplaced("NamespaceGet", [state, namespace, key], context);
+    },
+    (args, context) => {
+      const object = getHeapEntry(
+        getField(getField(args[0], FIELDS.objs), FIELDS.pages),
+        getField(args[1], FIELDS.id) ?? 0,
+      );
+      const slots = getField(object, FIELDS.slots);
+      const exports = getTuple(getField(slots, FIELDS.exports));
+      const constants = getBindingConstants(context);
+      if (
+        slots === undefined ||
+        getField(slots, FIELDS.deferred) !== false ||
+        exports === undefined ||
+        constants === undefined
+      ) {
+        return undefined;
+      }
+      if (exports.length === 0)
+        return createOk(shapes, args[0], shapes.type(["undefined"]), constants.empty);
+      const units = getTuple(getField(args[2], FIELDS.value));
+      return units === undefined || !isIntegers(units)
+        ? undefined
+        : getExportValue(shapes, args[0], slots, exports, units, constants);
+    },
+  );
+
+const getIdentifierValue = (
+  shapes: Shapes,
+  state: Value,
+  first: Value,
+  name: Value,
+  size: number,
+  constants: BindingConstants,
+) => {
+  let environment: Value | undefined = first;
+  for (let step = 0; step < size && environment !== undefined; step++) {
+    const kind = getField(environment, FIELDS.kind);
+    if (kind === "global") {
+      const objectEnvironment = getEnvironment(state, getField(environment, FIELDS.objRec) ?? 0);
+      return getField(objectEnvironment, FIELDS.withEnv) === false
+        ? getBindingValue(shapes, state, environment, name, constants)
+        : undefined;
+    }
+    const bindings = getField(environment, FIELDS.b);
+    if (typeof kind !== "string" || !DECLARATIVE_KINDS.has(kind) || !isFunctionValue(bindings)) {
+      return undefined;
+    }
+    if (hasKey(bindings, name)) {
+      return getBindingValue(shapes, state, environment, name, constants);
+    }
+    const outer = getField(environment, FIELDS.outer);
+    environment =
+      typeof outer === "number" && outer !== 0 ? getEnvironment(state, outer) : undefined;
+  }
+  return undefined;
+};
+
+const isBooleanLiteral = (expression: Expression) =>
+  expression.kind === "Identifier" && (expression.name === "TRUE" || expression.name === "FALSE");
+
+const createIdentifierValue = (callReplaced: CallReplaced, shapes: Shapes) =>
+  createLazyOperator(
+    callReplaced,
+    "IdentifierValue",
+    5,
+    (args, context) => {
+      if (!isBooleanLiteral(args[3])) {
+        return callReplaced("IdentifierValue", getLazyArguments(args, 0, context), context);
+      }
+      const keepLazyContext = toKeepLazyContext(context);
+      const index = evaluate(args[1], keepLazyContext);
+      if (typeof index !== "number" || index === 0) {
+        return callReplaced(
+          "IdentifierValue",
+          [getLazyArgument(args[0], context), index, ...getLazyArguments(args, 2, context)],
+          context,
+        );
+      }
+      const state = evaluate(args[0], keepLazyContext);
+      const environment = getEnvironment(state, index);
+      const size = getField(getField(state, FIELDS.envs), FIELDS.size);
+      const constants = getBindingConstants(context);
+      if (
+        environment === undefined ||
+        typeof getField(environment, FIELDS.kind) !== "string" ||
+        typeof size !== "number" ||
+        constants === undefined
+      ) {
+        return callReplaced(
+          "IdentifierValue",
+          [state, index, ...getLazyArguments(args, 2, context)],
+          context,
+        );
+      }
+      const name = evaluate(args[2], context);
+      const result =
+        getUnitsValue(name) === undefined
+          ? undefined
+          : getIdentifierValue(shapes, state, environment, name, size, constants);
+      return (
+        result ??
+        callReplaced(
+          "IdentifierValue",
+          [state, index, name, ...getLazyArguments(args, 3, context)],
+          context,
+        )
+      );
+    },
+    (args, context) => {
+      const state = args[0];
+      const index = args[1];
+      if (typeof index !== "number" || index === 0) return undefined;
+      const environment = getEnvironment(state, index);
+      const size = getField(getField(state, FIELDS.envs), FIELDS.size);
+      const constants = getBindingConstants(context);
+      return environment === undefined ||
+        typeof getField(environment, FIELDS.kind) !== "string" ||
+        typeof size !== "number" ||
+        constants === undefined ||
+        getUnitsValue(args[2]) === undefined
+        ? undefined
+        : getIdentifierValue(shapes, state, environment, args[2], size, constants);
+    },
+  );
+
+const getFloatRounding = (precision: number) =>
+  precision === 11
+    ? Math.f16round
+    : precision === 24
+      ? Math.fround
+      : precision === 53
+        ? Number
+        : undefined;
+
+const getBinaryExponent = (magnitude: number) => {
+  const exponent = Math.floor(Math.log2(magnitude));
+  if (2 ** exponent > magnitude) return exponent - 1;
+  return 2 ** (exponent + 1) <= magnitude ? exponent + 1 : exponent;
+};
+
+const getFloatBytes = (value: number, precision: number, exponentBits: number) => {
+  const fractionBits = precision - 1;
+  const bias = 2 ** (exponentBits - 1) - 1;
+  const isNonzeroFinite = Number.isFinite(value) && value !== 0;
+  const exponent = isNonzeroFinite ? Math.max(getBinaryExponent(Math.abs(value)), 1 - bias) : 0;
+  const significand = isNonzeroFinite ? Math.abs(value) / 2 ** (exponent - fractionBits) : 0;
+  const biased = !Number.isFinite(value)
+    ? 2 * bias + 1
+    : significand >= 2 ** fractionBits
+      ? exponent + bias
+      : 0;
+  const fraction = Number.isNaN(value) ? 2 ** (fractionBits - 1) : significand % 2 ** fractionBits;
+  const sign = value < 0 || Object.is(value, -0) ? 1 : 0;
+  const byteCount = (precision + exponentBits) / 8;
+  const lowBytes = Math.max(byteCount - 4, 0);
+  const low = fraction % 2 ** (lowBytes * 8);
+  const top =
+    (sign * 2 ** exponentBits + biased) * 2 ** (fractionBits - lowBytes * 8) +
+    Math.floor(fraction / 2 ** (lowBytes * 8));
+  // eslint-disable-next-line unicorn/no-new-array
+  const bytes = new Array<number>(byteCount);
+  for (let index = 0; index < byteCount; index++) {
+    bytes[index] =
+      index < lowBytes
+        ? Math.floor(low / 256 ** index) % 256
+        : Math.floor(top / 256 ** (index - lowBytes)) % 256;
+  }
+  return bytes;
+};
+
+const getFloatFromBytes = (bytes: number[], precision: number, exponentBits: number) => {
+  const fractionBits = precision - 1;
+  const bias = 2 ** (exponentBits - 1) - 1;
+  const lowBytes = Math.max(bytes.length - 4, 0);
+  const lowBits = lowBytes * 8;
+  let low = 0;
+  let top = 0;
+  for (let index = bytes.length - 1; index >= 0; index--) {
+    if (index < lowBytes) low = low * 256 + bytes[index];
+    else top = top * 256 + bytes[index];
+  }
+  const topFractionBits = fractionBits - lowBits;
+  const isNegative = top >= 2 ** (topFractionBits + exponentBits);
+  const biased = Math.floor(top / 2 ** topFractionBits) % 2 ** exponentBits;
+  const fraction = (top % 2 ** topFractionBits) * 2 ** lowBits + low;
+  if (biased === 2 ** exponentBits - 1)
+    return fraction === 0 ? (isNegative ? -Infinity : Infinity) : Number.NaN;
+  const magnitude =
+    biased === 0
+      ? fraction * 2 ** (1 - bias - fractionBits)
+      : (fraction + 2 ** fractionBits) * 2 ** (biased - bias - fractionBits);
+  return isNegative ? -magnitude : magnitude;
+};
+
+const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
+  const shapes = createShapes();
   const heapGet: KeptEvaluation = {
-    accepts: (heap) => getField(heap, "pages") !== undefined || isLazyFunction(heap),
+    accepts: (heap) => getField(heap, FIELDS.pages) !== undefined || isLazyFunction(heap),
     evaluate: (heap, index, context) =>
-      getHeapEntry(getField(heap, "pages"), index) ??
+      getHeapEntry(getField(heap, FIELDS.pages), index) ??
       callReplaced("HeapGet", [heap, index], context),
   };
   return [
+    ...EVAL_OPERATORS.map((name) =>
+      define(
+        name,
+        5,
+        throwEvalGroup(`tla-ts can't run ${name}, which a compiled spec leaves out of JS.tla`),
+      ),
+    ),
     {
       kind: "Builtin",
       name: "HeapGet",
       arity: 2,
       isLazy: true,
       evaluate: (args, context) => callReplaced("HeapGet", args, context),
-      // HeapGet's TLA+ reads h.pages, then i, as it applies them, which keeps the functions they
-      // build lazy, and fails on h.pages before it reads i.
       evaluateLazy: (args, context) => {
         const lazyContext = toKeepLazyContext(context);
         const heap = evaluate(args[0], lazyContext);
@@ -1215,23 +1966,22 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
     define("CanonicalNumericIndexString", 1, (args) => {
       const units = getTuple(getValue(args[0]));
       if (units === undefined || !isIntegers(units)) return undefined;
-      if (units.some((unit) => !NUMBER_STRING_UNITS.has(unit))) return typeShape(["undefined"]);
+      if (units.some((unit) => !NUMBER_STRING_UNITS.has(unit))) return shapes.type(["undefined"]);
       const integer = getCanonicalInteger(units);
-      return integer === undefined ? undefined : createInt(integer);
+      return integer === undefined ? undefined : createInt(shapes, integer);
     }),
     define("PropBucket", 1, (args) => {
       const units = getIndexUnits(getValue(args[0]));
       return units === undefined ? undefined : getBucket(units);
     }),
-    // OrdinaryGetOwnProperty(o, k): the descriptor of k in o's props, or Absent.
     define("OrdinaryGetOwnProperty", 2, (args, context) =>
       getOwnDescriptor(getValue(args[0]), getValue(args[1]), getConstant(context, "Absent")),
     ),
     define("UnhandledRejection", 1, (args, context) => {
       const state = getValue(args[0]);
-      const objects = getField(state, "objs");
-      const size = getField(objects, "size");
-      const pages = getTuple(getField(objects, "pages"));
+      const objects = getField(state, FIELDS.objs);
+      const size = getField(objects, FIELDS.size);
+      const pages = getTuple(getField(objects, FIELDS.pages));
       const empty = getConstant(context, "Empty");
       if (state === undefined || typeof size !== "number" || pages === undefined) return undefined;
       if (empty === undefined) return undefined;
@@ -1243,7 +1993,7 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
         for (let slot = 0; slot < HEAP_PAGE_SIZE && first + slot < size; slot++) {
           if (canonical !== undefined) {
             const bits =
-              (canonical.edges[PROMISE_BITS + (slot >> 5)] |
+              (canonical.edges[REJECTION_BITS + (slot >> 5)] |
                 (canonical.writtenSlots?.[slot >> 5] ?? 0)) >>>
               (slot & 31);
             if (bits === 0) {
@@ -1252,26 +2002,79 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
             }
             if ((bits & 1) === 0) continue;
           }
-          // A canonical page's record that it hasn't made differs from its source only in its refs'
-          // ids, which this doesn't read.
           const object = records[slot] ?? canonical?.sources[slot];
-          const objectClass = getField(object, "class");
+          const objectClass = getObjectClass(object);
           if (typeof objectClass !== "string") return undefined;
           if (objectClass !== "promise") continue;
-          const slots = getField(object, "slots");
-          const promiseState = getField(slots, "state");
+          const slots = getObjectSlots(object);
+          const promiseState = getField(slots, FIELDS.state);
           if (typeof promiseState !== "string") return undefined;
-          if (promiseState === "rejected" && getField(slots, "isHandled") !== true)
+          if (promiseState === "rejected" && getField(slots, FIELDS.isHandled) !== true)
             return undefined;
         }
       }
-      return createOk(state, typeShape(["undefined"]), empty);
+      return createOk(shapes, state, shapes.type(["undefined"]), empty);
     }),
-    createBindingOperator(callReplaced, "HasBinding", 3, getHasBinding),
-    createBindingOperator(callReplaced, "GetBindingValue", 4, getBindingValue),
-    // KeyIndex(list, v): the first index of the list whose entry isn't Empty and is SameValueZero to
-    // v, or 0, where each entry it reaches compares exactly: a Number of kind "int" against
-    // another, or a value of another type of JS.tla's, which SameValueZero compares as it is.
+    define("ClockHolders", 1, (args) => {
+      const state = getValue(args[0]);
+      const scan: ClockScan = { live: new Set(), isHolding: false };
+      const objects = getHeapHolders(getField(state, FIELDS.objs), scan, addObjectClocks);
+      const environments = getHeapHolders(getField(state, FIELDS.envs), scan, addEnvironmentClocks);
+      if (objects === undefined || environments === undefined) return undefined;
+      const modules = getTuple(getField(state, FIELDS.modules)) ?? [];
+      const moduleHolders: number[] = [];
+      for (let index = 0; index < modules.length; index++) {
+        scan.isHolding = false;
+        addClockNodes(getField(modules[index], FIELDS.value), scan);
+        addClockNodes(getField(modules[index], FIELDS.error), scan);
+        if (scan.isHolding) moduleHolders.push(index + 1);
+      }
+      return createRecord([
+        ["envs", createSortedSet(environments)],
+        ["modules", createSortedSet(moduleHolders)],
+        ["nodes", createSortedSet([...scan.live].sort((left, right) => left - right))],
+        ["objects", createSortedSet(objects)],
+      ]);
+    }),
+    define("HostValueIn", 1, (args) => {
+      const values = getTuple(getValue(args[0]));
+      if (values === undefined) return undefined;
+      for (let index = 0; index < values.length; index++) {
+        const value = values[index];
+        if (!isFunctionValue(value) || value.functionClass !== "record") return undefined;
+        if (getField(value, FIELDS.host) !== undefined) return undefined;
+      }
+      return false;
+    }),
+    define("AssignKeys", 4, (args, context) => {
+      const state = getValue(args[0]);
+      const end = getValue(args[1]);
+      const from = getValue(args[2]);
+      const keys = getTuple(getValue(args[3]));
+      const constants = context === undefined ? undefined : getBindingConstants(context);
+      if (
+        state === undefined ||
+        end === undefined ||
+        from === undefined ||
+        keys === undefined ||
+        constants === undefined
+      ) {
+        return undefined;
+      }
+      const assigned = assignKeys(shapes, state, end, from, keys, constants.absent);
+      if (assigned === undefined) return undefined;
+      return assigned.index === keys.length
+        ? createOk(shapes, assigned.state, constants.empty, constants.empty)
+        : callReplaced(
+            "AssignKeys",
+            [assigned.state, end, from, createTuple(keys.slice(assigned.index))],
+            context,
+          );
+    }),
+    createBindingOperator(callReplaced, shapes, "HasBinding", 3, getHasBinding),
+    createBindingOperator(callReplaced, shapes, "GetBindingValue", 4, getBindingValue),
+    createNamespaceGet(callReplaced, shapes),
+    createIdentifierValue(callReplaced, shapes),
     define("KeyIndex", 2, (args, context) => {
       const list = getTuple(getValue(args[0]));
       const value = getValue(args[1]);
@@ -1297,11 +2100,191 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
       }
       return 0;
     }),
+    define("RxInput", 2, getRegExpInput),
+    define("RxSetPrefix", 4, getPropertyRun),
+    define("CodeUnitsOfRuns", 2, (args) => {
+      const starts = getTuple(getValue(args[0]));
+      const ends = getTuple(getValue(args[1]));
+      return starts === undefined || ends === undefined
+        ? undefined
+        : getCodeUnitsOfRuns(starts, ends);
+    }),
+    define("HexUnits", 1, (args) => {
+      const text = getValue(args[0]);
+      if (typeof text !== "string" || text.length % 4 !== 0 || /[^0-9a-f]/.test(text))
+        return undefined;
+      const units = Array<number>(text.length / 4).fill(0);
+      for (let index = 0; index < units.length; index++) {
+        let unit = 0;
+        for (let position = index * 4; position < index * 4 + 4; position++) {
+          const digit = text.charCodeAt(position);
+          unit = unit * 16 + (digit < 97 ? digit - 48 : digit - 87);
+        }
+        units[index] = unit;
+      }
+      return createTuple(units);
+    }),
+    define("FloatBytes", 2, (args) => {
+      const value = getNumber(getValue(args[0]));
+      const precision = getField(getValue(args[1]), FIELDS.precision);
+      const exponentBits = getField(getValue(args[1]), FIELDS.exponentBits);
+      if (
+        value === undefined ||
+        typeof precision !== "number" ||
+        typeof exponentBits !== "number"
+      ) {
+        return undefined;
+      }
+      const round = getFloatRounding(precision);
+      return round === undefined
+        ? undefined
+        : createTuple(getFloatBytes(round(value), precision, exponentBits));
+    }),
+    define("FloatFromBytes", 2, (args) => {
+      const bytes = getTuple(getValue(args[0]));
+      const precision = getField(getValue(args[1]), FIELDS.precision);
+      const exponentBits = getField(getValue(args[1]), FIELDS.exponentBits);
+      if (bytes === undefined || !isIntegers(bytes)) return undefined;
+      if (typeof precision !== "number" || typeof exponentBits !== "number") return undefined;
+      if (
+        getFloatRounding(precision) === undefined ||
+        bytes.length * 8 !== precision + exponentBits
+      ) {
+        return undefined;
+      }
+      const value = getFloatFromBytes(bytes, precision, exponentBits);
+      if (value === 0 || Number.isNaN(value)) return undefined;
+      return Number.isFinite(value)
+        ? createNumberRecord(shapes, value)
+        : shapes.number(["inf", value < 0, 0, createTuple([]), 0]);
+    }),
   ];
 };
 
-// The types of JS.tla's values that SameValueZero compares as they are, but for Numbers, and whose
-// fields hold only integers and sequences of them, which compare without failing.
+const isSurrogatePair = (lead: number, trail: number) =>
+  lead >= 0xd800 && lead <= 0xdbff && trail >= 0xdc00 && trail <= 0xdfff;
+
+const getRegExpInput = (args: Value[]) => {
+  const input = getValue(args[0]);
+  const isUnicode = args[1];
+  if (input === undefined || typeof isUnicode !== "boolean") return undefined;
+  if (!isUnicode) {
+    return createRecord([
+      ["chars", input],
+      ["starts", createTuple([])],
+    ]);
+  }
+  const units = getTuple(input);
+  if (units === undefined || !isIntegers(units)) return undefined;
+  let length = units.length;
+  for (let index = 1; index < units.length; index++) {
+    if (isSurrogatePair(units[index - 1], units[index])) length--;
+  }
+  const chars = length === units.length ? units : Array<number>(length).fill(0);
+  const starts = Array<number>(length).fill(0);
+  if (chars === units) {
+    for (let index = 0; index < length; index++) starts[index] = index;
+  } else {
+    let offset = 0;
+    for (let index = 0; index < length; index++) {
+      starts[index] = offset;
+      const lead = units[offset++];
+      const trail = units[offset];
+      if (isSurrogatePair(lead, trail)) {
+        chars[index] = (lead - 0xd800) * 1024 + (trail - 0xdc00) + 0x10000;
+        offset++;
+      } else chars[index] = lead;
+    }
+  }
+  const domain = getDomainOfInterval({ kind: "Interval", low: 1, high: length });
+  return createRecord([
+    ["chars", createSortedFunction(domain, chars)],
+    ["starts", createSortedFunction(domain, starts)],
+  ]);
+};
+
+const getPropertyRanges = (property: Value | undefined, context: Context | undefined) => {
+  if (getField(property, FIELDS.k) !== "ranges" || context === undefined) return undefined;
+  const id = getField(property, FIELDS.id);
+  if (typeof id !== "number") return undefined;
+  const environment = context.environment;
+  const table = environment.definitions.get("RegExpPropertyRanges@ESRuntime");
+  if (table === undefined) return undefined;
+  const properties = getTuple(getStartupValue(table, environment));
+  return getTuple(properties?.[id - 1]);
+};
+
+const isInRanges = (ranges: Value[], code: number) => {
+  let low = 0;
+  let high = Math.floor(ranges.length / 2) - 1;
+  while (low <= high) {
+    const middle = Math.floor((low + high) / 2);
+    const first = ranges[2 * middle];
+    const last = ranges[2 * middle + 1];
+    if (typeof first !== "number" || typeof last !== "number") return undefined;
+    if (code < first) high = middle - 1;
+    else if (code > last) low = middle + 1;
+    else return true;
+  }
+  return false;
+};
+
+const getPropertyRun = (args: Value[], context: Context | undefined) => {
+  const start = getValue(args[2]);
+  const limit = getValue(args[3]);
+  if (typeof start !== "number" || typeof limit !== "number") return undefined;
+  if (limit <= 0) return 0;
+  const matcher = getValue(args[1]);
+  if (getField(getField(matcher, FIELDS.cm), FIELDS.ic) !== false) return undefined;
+  const isForward = getField(matcher, FIELDS.dir);
+  const isInverted = getField(matcher, FIELDS.invert);
+  if (typeof isForward !== "boolean" || typeof isInverted !== "boolean") return undefined;
+
+  const set = getField(matcher, FIELDS.cs);
+  const isComplement = getField(set, FIELDS.k) === "diff";
+  if (isComplement) {
+    const left = getField(set, FIELDS.left);
+    if (getField(left, FIELDS.k) !== "all" || getField(left, FIELDS.vi) !== false) return undefined;
+  }
+  const ranges = getPropertyRanges(isComplement ? getField(set, FIELDS.right) : set, context);
+  if (ranges === undefined) return undefined;
+  const chars = getTuple(getField(getValue(args[0]), FIELDS.in));
+  if (chars === undefined) return undefined;
+
+  const shouldMatchMembers = isComplement === isInverted;
+  for (let offset = 0; offset < limit; offset++) {
+    const code = chars[isForward ? start + offset : start - offset - 1];
+    if (typeof code !== "number") return undefined;
+    const isMember = isInRanges(ranges, code);
+    if (isMember === undefined) return undefined;
+    if (isMember !== shouldMatchMembers) return offset;
+  }
+  return limit;
+};
+
+const getCodeUnitsOfRuns = (starts: Value[], ends: Value[]) => {
+  if (ends.length === 0 || starts.length < ends.length) return undefined;
+  if (!isIntegers(starts) || !isIntegers(ends)) return undefined;
+  const units = Array.from<number>({ length: ends[ends.length - 1] });
+  let first = 0;
+  for (let run = 0; run < ends.length; run++) {
+    const end = ends[run];
+    const start = starts[run];
+    if (end <= first) return undefined;
+    for (let offset = 0; offset < end - first; offset++) {
+      const codePoint = start + Math.floor(offset / 2) - 65536;
+      units[first + offset] =
+        start < 65536
+          ? start + offset
+          : offset % 2 === 0
+            ? 55296 + Math.floor(codePoint / 1024)
+            : 56320 + (codePoint % 1024);
+    }
+    first = end;
+  }
+  return createTuple(units);
+};
+
 const COMPARED_TYPES = new Set([
   "undefined",
   "null",
@@ -1312,4 +2295,34 @@ const COMPARED_TYPES = new Set([
   "object",
 ]);
 
-const isIntNumber = (value: Value) => getField(getField(value, "value"), "k") === "int";
+const isIntNumber = (value: Value) => getField(getField(value, FIELDS.value), FIELDS.k) === "int";
+
+export interface HostLearner {
+  answerHost: (key: Value) => string | undefined;
+  keys: Value[];
+}
+
+export interface Natives {
+  getOverrides: (
+    name: string,
+    callReplaced: CallReplaced,
+    definitionNames: readonly string[],
+    learner?: HostLearner,
+  ) => Builtin[] | undefined;
+  createNativeCompiler: typeof createNativeCompiler;
+}
+
+export const natives: Natives = {
+  getOverrides: (name, callReplaced, definitionNames, learner) => {
+    if (name === "ESCanonical") return JS_TLA_CANONICAL_OPERATORS;
+    if (name === "ESNative") return createJsTlaNativeOperators(callReplaced);
+    if (name === "ESBigNat") return createEsBigNatOperators(callReplaced);
+    if (name === "ESNumber") return createEsNumberOperators(callReplaced);
+    if (name === "ESRuntime") return createEsRuntimeOperators(callReplaced);
+    if (name === "ProgramCode") {
+      return createJsTlaProgramOperators(callReplaced, definitionNames, learner);
+    }
+    return undefined;
+  },
+  createNativeCompiler,
+};

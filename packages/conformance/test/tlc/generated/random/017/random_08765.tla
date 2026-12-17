@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08765 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((3 :> 2))[([a |-> 1, b |-> TRUE]).a] .. (([a |-> 1, b |-> TRUE]).a - Len(<<3, 1, 2>>))) \subseteq {((b13572 - b13572) - ([a |-> 1]).a) : b13572 \in DOMAIN [b13573 \in 2..1 |-> 0]}))
+Test == PrintT(((((3 :> 2))[([a |-> 1, b |-> TRUE]).a] .. (([a |-> 1, b |-> TRUE]).a - Len(<<3, 1, 2>>))) \subseteq {((b13572 - b13572) - ([a |-> 1]).a) : b13572 \in (DOMAIN [b13573 \in 2..1 |-> 0])}))
 ====
 
 (*--- recorded

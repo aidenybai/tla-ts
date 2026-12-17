@@ -14,7 +14,7 @@ config: |
 ---- MODULE cup_union__model_value ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
 CONSTANT mv
-Test == PrintT((UNION {{1}, {2}}) \cup (mv))
+Test == PrintT(((UNION {{1}, {2}})) \cup (mv))
 ====
 
 (*--- recorded

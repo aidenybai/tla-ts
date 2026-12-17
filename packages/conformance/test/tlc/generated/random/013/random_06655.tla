@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06655 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b10209 \in (({0, 7} \ {2147483647, -1}) \ (CASE TRUE -> 2 [] OTHER -> 2 \in UNION {{1, 2}, SUBSET {1}})) : ((CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) = [a |-> (b10209 * b10209), b |-> (SUBSET {1} <=> TRUE)])))
+Test == PrintT((\A b10209 \in (({0, 7} \ {2147483647, -1}) \ (CASE TRUE -> 2 [] OTHER -> 2 \in (UNION {{1, 2}, (SUBSET {1})}))) : ((CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) = [a |-> (b10209 * b10209), b |-> ((SUBSET {1}) <=> TRUE)])))
 ====
 
 (*--- recorded

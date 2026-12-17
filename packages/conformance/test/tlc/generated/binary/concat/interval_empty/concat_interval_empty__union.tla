@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE concat_interval_empty__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((3..1) \o (UNION {{1}, {2}}))
+Test == PrintT((3..1) \o ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

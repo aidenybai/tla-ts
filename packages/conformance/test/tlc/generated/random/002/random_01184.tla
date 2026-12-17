@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01184 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((2147483647 % 7) % IF TRUE THEN 7 ELSE [x \in 1..2 |-> x]) \in (([a |-> 1]).a .. (1 + 0))) /\ (\A b1897 \in {(b1898 + b1898) : b1898 \in {b1899 : b1899 \in SUBSET {1}}} : ((CHOOSE b1900 \in 1..3 : TRUE) = (b1897 % [a |-> 1, b |-> TRUE])))))
+Test == PrintT(((((2147483647 % 7) % IF TRUE THEN 7 ELSE [x \in 1..2 |-> x]) \in (([a |-> 1]).a .. (1 + 0))) /\ (\A b1897 \in {(b1898 + b1898) : b1898 \in {b1899 : b1899 \in (SUBSET {1})}} : ((CHOOSE b1900 \in 1..3 : TRUE) = (b1897 % [a |-> 1, b |-> TRUE])))))
 ====
 
 (*--- recorded

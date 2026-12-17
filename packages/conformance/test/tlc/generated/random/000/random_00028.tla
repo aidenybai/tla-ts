@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00028 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((SelectSeq((<<3, 1, 2>> \o <<3, 1, 2>>), LAMBDA e : e > 0) = ({7, 3} \cup {1, 2})) => (((1..3 \ SUBSET {1}) = DOMAIN (1 :> 2)) \/ ((\E b43 \in {1} : FALSE) => (\A b44 \in {1} : TRUE)))))
+Test == PrintT(((SelectSeq((<<3, 1, 2>> \o <<3, 1, 2>>), LAMBDA e : e > 0) = ({7, 3} \cup {1, 2})) => (((1..3 \ (SUBSET {1})) = (DOMAIN (1 :> 2))) \/ ((\E b43 \in {1} : FALSE) => (\A b44 \in {1} : TRUE)))))
 ====
 
 (*--- recorded

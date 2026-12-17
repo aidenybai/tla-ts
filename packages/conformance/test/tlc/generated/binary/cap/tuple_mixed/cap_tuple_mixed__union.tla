@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cap_tuple_mixed__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((<<1, "a", {TRUE}>>) \cap (UNION {{1}, {2}}))
+Test == PrintT((<<1, "a", {TRUE}>>) \cap ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

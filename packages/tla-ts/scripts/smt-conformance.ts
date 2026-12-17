@@ -29,7 +29,7 @@ const getOutcome = (z3: BackendVerdict, ours: BackendVerdict, isInTime: boolean)
 
 const filter = getOption("--filter");
 const inputs = existsSync(PROOF_INPUTS_DIRECTORY)
-  ? listFiles(PROOF_INPUTS_DIRECTORY, true).filter(
+  ? listFiles(PROOF_INPUTS_DIRECTORY).filter(
       (path) =>
         (path.endsWith(".smt") || path.endsWith(".smt2")) &&
         existsSync(`${path}.out`) &&
@@ -60,7 +60,7 @@ writeResults(RESULTS_PATH, results);
 
 const report = (title: string, outcomes: Outcome[], times: number[]) => {
   const counts = new Map<Outcome, number>();
-  outcomes.forEach((outcome) => counts.set(outcome, (counts.get(outcome) ?? 0) + 1));
+  for (const outcome of outcomes) counts.set(outcome, (counts.get(outcome) ?? 0) + 1);
   const sorted = times.toSorted((left, right) => left - right);
   const getPercentile = (fraction: number) =>
     sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * fraction))] ?? 0;

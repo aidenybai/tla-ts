@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06463 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((TRUE \div 1) - (-1 - 2147483647)) + CASE (<<1>> = [x \in Nat |-> x + 1]) -> Head(<<1, 2>>) [] OTHER -> (-1 \div 1)) \in {(CHOOSE b9946 \in UNION {1..3, {1}} : (Nat = {1})) : b9945 \in {(CHOOSE b9948 \in TRUE : FALSE) : b9947 \in ({} \cap <<1>>)}}))
+Test == PrintT(((((TRUE \div 1) - (-1 - 2147483647)) + CASE (<<1>> = [x \in Nat |-> x + 1]) -> Head(<<1, 2>>) [] OTHER -> (-1 \div 1)) \in {(CHOOSE b9946 \in (UNION {1..3, {1}}) : (Nat = {1})) : b9945 \in {(CHOOSE b9948 \in TRUE : FALSE) : b9947 \in ({} \cap <<1>>)}}))
 ====
 
 (*--- recorded

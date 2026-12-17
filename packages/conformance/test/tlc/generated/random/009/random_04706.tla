@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04706 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ((LET b7362 == -1 IN 2 :> (7 + -1)))[((CHOOSE f \in [{0} \cup {1} -> {1, 2} \cap {2}] : TRUE))[UNION {{x \in 1..3 : x > 1}, {1, 2}}]], b |-> (~((<<3, 1, 2>> = [x \in 1..2 |-> x]) \/ (<<1, 2>> = <<5, 6>>)))])
+Test == PrintT([a |-> ((LET b7362 == -1 IN 2 :> (7 + -1)))[((CHOOSE f \in [{0} \cup {1} -> {1, 2} \cap {2}] : TRUE))[(UNION {{x \in 1..3 : x > 1}, {1, 2}})]], b |-> (~((<<3, 1, 2>> = [x \in 1..2 |-> x]) \/ (<<1, 2>> = <<5, 6>>)))])
 ====
 
 (*--- recorded

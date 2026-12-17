@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04802 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[b7491 \in ((--1) .. IF (1 :> 2) THEN 1 ELSE 1) |-> (CHOOSE b7492 \in UNION {(1 :> 2), SUBSET {1}} : (SUBSET {1} = SUBSET {1}))] EXCEPT ![Cardinality({b7493 \in UNION {{}, 1..3} : (FALSE /\ FALSE)})] = Len(SortSeq(Append(<<1>>, 7), LAMBDA p, q : p < q))])
+Test == PrintT([[b7491 \in ((--1) .. IF (1 :> 2) THEN 1 ELSE 1) |-> (CHOOSE b7492 \in (UNION {(1 :> 2), (SUBSET {1})}) : ((SUBSET {1}) = (SUBSET {1})))] EXCEPT ![Cardinality({b7493 \in (UNION {{}, 1..3}) : (FALSE /\ FALSE)})] = Len(SortSeq(Append(<<1>>, 7), LAMBDA p, q : p < q))])
 ====
 
 (*--- recorded

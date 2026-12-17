@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06187 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([[((1 :> 2) @@ <<5, 6>>) EXCEPT ![IF FALSE THEN 1 ELSE 2147483647] = IF FALSE THEN 7 ELSE 3] EXCEPT ![CASE (TRUE \/ TRUE) -> IF TRUE THEN 1 ELSE 1 [] OTHER -> (2147483647 \div 0)] = Cardinality(({1} \ SUBSET {1}))] @@ (CHOOSE f \in [{1} -> {1, 2} \ {1}] : TRUE)))
+Test == PrintT(([[((1 :> 2) @@ <<5, 6>>) EXCEPT ![IF FALSE THEN 1 ELSE 2147483647] = IF FALSE THEN 7 ELSE 3] EXCEPT ![CASE (TRUE \/ TRUE) -> IF TRUE THEN 1 ELSE 1 [] OTHER -> (2147483647 \div 0)] = Cardinality(({1} \ (SUBSET {1})))] @@ (CHOOSE f \in [{1} -> {1, 2} \ {1}] : TRUE)))
 ====
 
 (*--- recorded

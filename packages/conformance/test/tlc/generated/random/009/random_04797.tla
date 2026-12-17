@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04797 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([DOMAIN [[b7484 \in Nat |-> b7484] EXCEPT ![[a |-> 7, b |-> TRUE]] = (-2147483647)] EXCEPT !.a = @ + (Cardinality({b7485 : b7485 \in {2, 1, 3}}) \div (\E b7486 \in {0, 7} : (\E b7487 \in {} : FALSE)))])
+Test == PrintT([(DOMAIN [[b7484 \in Nat |-> b7484] EXCEPT ![[a |-> 7, b |-> TRUE]] = (-2147483647)]) EXCEPT !.a = @ + (Cardinality({b7485 : b7485 \in {2, 1, 3}}) \div (\E b7486 \in {0, 7} : (\E b7487 \in {} : FALSE)))])
 ====
 
 (*--- recorded

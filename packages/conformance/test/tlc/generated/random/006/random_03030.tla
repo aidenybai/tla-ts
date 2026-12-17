@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03030 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([(CHOOSE f \in [{1, 2} -> 2..1] : TRUE) EXCEPT ![(<<5, 6>> % -1)] = (2 \div 1)] @@ ((3 * 7) :> Len(<<>>))) @@ LET b4816 == (-LET b4817 == 7 IN 1) IN Cardinality(DOMAIN [x \in Nat |-> x + 1])))
+Test == PrintT((([(CHOOSE f \in [{1, 2} -> 2..1] : TRUE) EXCEPT ![(<<5, 6>> % -1)] = (2 \div 1)] @@ ((3 * 7) :> Len(<<>>))) @@ LET b4816 == (-LET b4817 == 7 IN 1) IN Cardinality((DOMAIN [x \in Nat |-> x + 1]))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08213 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {SortSeq((<<>> \o <<1, 2>>), LAMBDA p, q : p < q), UNION {({2, 1, 3} \cap 1), {b12713 \in {} : FALSE}}} \ UNION {({b12714 \in {} : TRUE} \cup DOMAIN [x \in 1..2 |-> x]), {b12715 \in ({2, 1, 3} \subseteq {1, 2}) : (\E b12716 \in Nat : TRUE)}}))
+Test == PrintT(((UNION {SortSeq((<<>> \o <<1, 2>>), LAMBDA p, q : p < q), (UNION {({2, 1, 3} \cap 1), {b12713 \in {} : FALSE}})}) \ (UNION {({b12714 \in {} : TRUE} \cup (DOMAIN [x \in 1..2 |-> x])), {b12715 \in ({2, 1, 3} \subseteq {1, 2}) : (\E b12716 \in Nat : TRUE)}})))
 ====
 
 (*--- recorded

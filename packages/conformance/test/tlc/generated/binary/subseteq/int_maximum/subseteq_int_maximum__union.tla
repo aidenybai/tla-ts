@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subseteq_int_maximum__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((2147483647) \subseteq (UNION {{1}, {2}}))
+Test == PrintT((2147483647) \subseteq ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded
@@ -20,5 +20,5 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module subseteq_int_maximum__union failed.
     Attempted to evaluate an expression of form S \subseteq T, but S was not enumerable.
-    line 14, col 16 to line 14, col 56 of module subseteq_int_maximum__union
+    line 14, col 16 to line 14, col 58 of module subseteq_int_maximum__union
 ---*)

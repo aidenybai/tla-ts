@@ -8,7 +8,6 @@ import {
   type Solver,
 } from "./solver";
 
-// tracked_uint_set: an insertion-ordered set whose removal moves the last element into the gap.
 class TrackedSet {
   readonly items: number[] = [];
   private isIn = new Set<number>();
@@ -182,8 +181,6 @@ class ConsequenceFinder {
   }
 }
 
-// The SAT solver's get_consequences: each consequence is a fixed literal followed by the
-// assumptions it depends on.
 export const getConsequences = (
   solver: Solver,
   asms: readonly number[],

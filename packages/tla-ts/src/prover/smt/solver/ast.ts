@@ -8,6 +8,7 @@ import type { DatatypeDef } from "./datatype-decl-plugin";
 import { AlgebraicManager, Anum } from "./nlsat/algebraic";
 import type { Mpf } from "./mpf";
 import type { ResourceLimit } from "./rlimit";
+import { getPresent } from "../../../get-present";
 
 export const KIND_APP = 0;
 export const KIND_VAR = 1;
@@ -324,7 +325,6 @@ export const OP_FUN_DEFINED = RECFUN_OP_BASE;
 export const OP_FUN_CASE_PRED = RECFUN_OP_BASE + 1;
 export const OP_NUM_ROUNDS = RECFUN_OP_BASE + 2;
 
-// The number of elements of a sort, with -1 for an infinite sort and -2 for a very big one.
 export const SORT_SIZE_INFINITE = -1n;
 export const SORT_SIZE_VERY_BIG = -2n;
 
@@ -343,7 +343,7 @@ export type SmtSymbol = string | number;
 export const getSymbolName = (symbol: SmtSymbol) =>
   typeof symbol === "number" ? `k!${symbol}` : symbol;
 
-export interface FuncDecl {
+interface FuncDecl {
   name: SmtSymbol;
   family: number;
   op: number;
@@ -354,7 +354,6 @@ export interface FuncDecl {
   parameters: number[];
 }
 
-// The rhs of a definition is -1 until its body is parsed.
 export interface RecFunDef {
   decl: number;
   rhs: number;
@@ -363,7 +362,7 @@ export interface RecFunDef {
   vars: number[];
 }
 
-export interface RecFunCase {
+interface RecFunCase {
   pred: number;
   guards: number[];
   rhs: number;
@@ -457,11 +456,13 @@ const SORTED_ARITH_DECLS: [string, number, number, number, number][] = [
 
 const INT_ARITH_DECLS = new Int32Array(BUILTIN_DECLS.length).fill(-1);
 const REAL_ARITH_DECLS = new Int32Array(BUILTIN_DECLS.length).fill(-1);
-SORTED_ARITH_DECLS.forEach((entry, index) => {
+for (let index = 0; index < SORTED_ARITH_DECLS.length; index++) {
+  const entry = SORTED_ARITH_DECLS[index];
+
   const decl = BUILTIN_DECLS.length + index;
   INT_ARITH_DECLS[entry[1]] = entry[4] === SORT_REAL ? entry[1] : decl;
   REAL_ARITH_DECLS[entry[1]] = entry[4] === SORT_REAL ? decl : entry[1];
-});
+}
 
 const hasRealArg = (sorts: Int32Array, args: number[], start: number) => {
   for (let index = start; index < args.length; index++)
@@ -608,9 +609,13 @@ export const isArithSort = (sort: number) => sort === SORT_INT || sort === SORT_
 const getIntegerHash = (value: bigint) => {
   const magnitude = value < 0n ? -value : value;
   if (magnitude <= 0xffffffffn) return Number(magnitude);
-  const digits: number[] = [];
-  for (let rest = magnitude; rest > 0n; rest >>= 32n) digits.push(Number(rest & 0xffffffffn));
-  return bytesHash(new Uint8Array(Uint32Array.from(digits).buffer), 17);
+  const hex = magnitude.toString(16);
+  const digits = new Uint32Array(Math.ceil(hex.length / 8));
+  for (let index = 0; index < digits.length; index++) {
+    const end = hex.length - 8 * index;
+    digits[index] = Number.parseInt(hex.slice(Math.max(0, end - 8), end), 16);
+  }
+  return bytesHash(new Uint8Array(digits.buffer), 17);
 };
 
 const getInfoHash = (family: number, kind: number, parameterHashes: number[]) =>
@@ -651,18 +656,18 @@ export const isDeclared = (funcDecl: FuncDecl) =>
   funcDecl.family === FAMILY_USER ||
   funcDecl.family === FAMILY_RECFUN ||
   funcDecl.family === FAMILY_ARRAY ||
+  funcDecl.family === FAMILY_FPA ||
   funcDecl.op === OP_PB_AUX_BOOL;
 
 export class AstManager {
   private numNodes = 0;
   kinds = new Uint8Array(1024);
   decls = new Int32Array(1024);
-  private argPool = new Int32Array(1024);
-  private argStarts = new Int32Array(1024);
+  argPool = new Int32Array(1024);
+  argStarts = new Int32Array(1024);
   sorts = new Int32Array(1024);
   values = new Int32Array(1024);
   private numeralValues: Rational[] = [];
-  // An irrational numeral is never shared: each takes a fresh id, which its deletion frees.
   private algebraicNumerals: AlgebraicNumeral[] = [];
   private freeAlgebraicIds: number[] = [];
   private nextAlgebraicId = 0;
@@ -673,7 +678,12 @@ export class AstManager {
   hasLabelFlags = new Uint8Array(1024);
   depths = new Int32Array(1024);
   hashes = new Uint32Array(1024);
-  quantifiers = new Map<number, QuantifierData>();
+  quantifiers: QuantifierData[] = [];
+  private quantHandles = new Int32Array(256).fill(-1);
+  private quantHashes = new Int32Array(256);
+  private numQuantifiers = 0;
+  private varTable = new Map<number, number>();
+  private decWorklist: number[] = [];
   readonly flatLiterals = new FlatLiterals(this);
   funcDecls: FuncDecl[] = [];
   sortNames: string[] = ["Bool", "Int", "Real"];
@@ -707,9 +717,7 @@ export class AstManager {
   private fpaDecls = new Map<string, number>();
   private labelDecls = new Map<string, number>();
   private pbDecls = new Map<string, number>();
-  // The parameters of a pseudo-Boolean declaration: its bound, then a coefficient per argument.
   private pbParameters = new Map<number, Rational[]>();
-  // The names of the labels, which the parameters of a label declaration index.
   private labelNames: string[] = [];
   private labelNameIds = new Map<string, number>();
   private fpValues: Mpf[] = [];
@@ -741,7 +749,6 @@ export class AstManager {
   private numDecls = FIRST_FREE_SMALL_ID;
   private signatureDecls = new Map<number | string, SignatureDecl>();
   private declRefCounts: number[] = [];
-  // The recfun plugin's definitions by declaration, and their cases by case predicate.
   readonly recFunDefs = new ObjMap<RecFunDef>((decl) => this.declHashes[decl]);
   readonly recFunCases = new Map<number, RecFunCase>();
   hasRecDefs = false;
@@ -758,7 +765,6 @@ export class AstManager {
   private argBuffer: number[] = [];
   private smallInts: number[] = [];
   private smallReals: number[] = [];
-  // The finite set plugin makes the only type variables, so this is set once it is initialized.
   hasTypeVars = false;
   readonly trueExpr: number;
   readonly falseExpr: number;
@@ -770,6 +776,9 @@ export class AstManager {
   charBits = 18;
   isSeqUsed = false;
   isReUsed = false;
+  private bvSortCapacity = 0;
+  private bvDeclCapacities = new Map<number, number>();
+  private bit2boolWidths = new Set<number>();
 
   constructor(readonly limit: ResourceLimit) {
     for (const builtin of BUILTIN_DECLS)
@@ -878,7 +887,6 @@ export class AstManager {
     for (const variable of def.vars) this.decRef(variable);
   }
 
-  // recfun::def: the declaration of a defined function, which the definition holds.
   mkRecFuncDecl(name: SmtSymbol, domain: number[], range: number) {
     const decl = this.mkRecFunDecl(OP_FUN_DEFINED, name, [0], domain, range);
     this.declRefCounts[decl] = 1;
@@ -886,7 +894,6 @@ export class AstManager {
     return decl;
   }
 
-  // case_def: the predicate of a case, which the case holds.
   mkRecFunCasePredDecl(def: number, index: number) {
     const decl = this.mkRecFunDecl(
       OP_FUN_CASE_PRED,
@@ -940,14 +947,20 @@ export class AstManager {
     if (op === OP_EQ) return 8 * decl + SIGNATURE_EQ;
     if (op === OP_ITE) return 8 * decl + SIGNATURE_ITE;
     if (op === OP_DISTINCT) return 8 * decl + SIGNATURE_DISTINCT;
-    if (decl === OP_DIV0 || decl === OP_IDIV0 || decl === OP_MOD0) return 8 * decl + SIGNATURE_DIV0;
+    const declSignature = this.getDeclSignature(decl);
+    if (declSignature !== null) return declSignature;
     if (decl === OP_POWER0)
       return 8 * (decl + 64 * this.sorts[this.getArg(expr, 0)]) + SIGNATURE_DIV0;
     if (decl === OP_ALGEBRAIC_NUM) return 8 * this.getAlgebraicId(expr) + SIGNATURE_ALGEBRAIC;
     if (decl === OP_PATTERN)
       return `${decl}:${this.mapArgs(expr, (arg) => this.sorts[arg]).join(",")}`;
-    if (funcDecl.family === FAMILY_MODEL_VALUE) return 8 * decl + SIGNATURE_MODEL_VALUE;
     if (UNCACHED_BV_OPS.has(op)) return `bv${decl}`;
+    return null;
+  }
+
+  private getDeclSignature(decl: number) {
+    if (decl === OP_DIV0 || decl === OP_IDIV0 || decl === OP_MOD0) return 8 * decl + SIGNATURE_DIV0;
+    if (this.funcDecls[decl].family === FAMILY_MODEL_VALUE) return 8 * decl + SIGNATURE_MODEL_VALUE;
     return null;
   }
 
@@ -961,11 +974,19 @@ export class AstManager {
   private holdDecl(expr: number) {
     const decl = this.decls[expr];
     if (isDeclared(this.funcDecls[decl])) {
-      this.incDeclRef(decl);
+      this.holdDeclared(decl);
       return;
     }
     const key = this.getSignature(expr);
-    if (key === null) return;
+    if (key !== null) this.holdSignature(key, decl);
+  }
+
+  private holdDeclared(decl: number) {
+    this.reviveDecl(decl);
+    this.declRefCounts[decl]++;
+  }
+
+  private holdSignature(key: number | string, decl: number) {
     const signatureDecl = this.signatureDecls.get(key);
     if (signatureDecl !== undefined) {
       signatureDecl.refCount++;
@@ -981,14 +1002,19 @@ export class AstManager {
 
   private releaseDecl(expr: number) {
     const decl = this.decls[expr];
-    if (isDeclared(this.funcDecls[decl])) {
-      this.declRefCounts[decl]--;
-      if (this.declRefCounts[decl] > 0) return -1;
-      this.deletedDecls.add(decl);
-      return this.funcDecls[decl].smallId;
-    }
+    if (isDeclared(this.funcDecls[decl])) return this.releaseDeclared(decl);
     const key = this.getSignature(expr);
-    if (key === null) return -1;
+    return key === null ? -1 : this.releaseSignature(key);
+  }
+
+  private releaseDeclared(decl: number) {
+    this.declRefCounts[decl]--;
+    if (this.declRefCounts[decl] > 0) return -1;
+    this.deletedDecls.add(decl);
+    return this.funcDecls[decl].smallId;
+  }
+
+  private releaseSignature(key: number | string) {
     const signatureDecl = this.getSignatureDecl(key);
     signatureDecl.refCount--;
     if (signatureDecl.refCount > 0) return -1;
@@ -996,49 +1022,46 @@ export class AstManager {
     return signatureDecl.smallId;
   }
 
+  private reviveDecl(decl: number) {
+    if (this.deletedDecls.delete(decl)) this.funcDecls[decl].smallId = this.mkSmallId();
+  }
+
   incRef(expr: number) {
     this.refCounts[expr]++;
   }
 
   incDeclRef(decl: number) {
-    if (this.funcDecls[decl].family === FAMILY_MODEL_VALUE) {
-      const key = 8 * decl + SIGNATURE_MODEL_VALUE;
-      const signatureDecl = this.signatureDecls.get(key);
-      if (signatureDecl !== undefined) {
-        signatureDecl.refCount++;
-        return;
-      }
-      const smallId = this.mkSmallId();
-      this.signatureDecls.set(key, { smallId, refCount: 1 });
-      this.funcDecls[decl].smallId = smallId;
+    const key = this.getDeclSignature(decl);
+    if (key !== null) {
+      this.holdSignature(key, decl);
       return;
     }
-    if (this.deletedDecls.delete(decl)) this.funcDecls[decl].smallId = this.mkSmallId();
-    this.declRefCounts[decl]++;
+    if (isDeclared(this.funcDecls[decl])) this.holdDeclared(decl);
   }
 
   decDeclRef(decl: number) {
-    if (this.funcDecls[decl].family === FAMILY_MODEL_VALUE) {
-      const key = 8 * decl + SIGNATURE_MODEL_VALUE;
-      const signatureDecl = this.getSignatureDecl(key);
-      signatureDecl.refCount--;
-      if (signatureDecl.refCount > 0) return;
-      this.freeSmallIds.push(signatureDecl.smallId);
-      this.signatureDecls.delete(key);
-      this.numDecls--;
-      return;
-    }
-    this.declRefCounts[decl]--;
-    if (this.declRefCounts[decl] > 0) return;
-    this.deletedDecls.add(decl);
-    this.freeSmallIds.push(this.funcDecls[decl].smallId);
+    const key = this.getDeclSignature(decl);
+    const smallId =
+      key !== null
+        ? this.releaseSignature(key)
+        : isDeclared(this.funcDecls[decl])
+          ? this.releaseDeclared(decl)
+          : -1;
+    if (smallId === -1) return;
+    this.freeSmallIds.push(smallId);
     this.numDecls--;
   }
 
-  withTemporaries<T>(
-    body: () => T,
-    getKept: (result: T) => number[] = (result) => [result as number],
-  ) {
+  withTemporary(body: () => number) {
+    const outer = this.temporariesMark;
+    this.temporariesMark = this.temporaries.length;
+    const result = body();
+    this.refCounts[result]++;
+    this.endTemporaries(outer);
+    return result;
+  }
+
+  withTemporaries<T>(body: () => T, getKept: (result: T) => number[]) {
     const outer = this.beginTemporaries();
     const result = body();
     for (const kept of getKept(result)) this.incRef(kept);
@@ -1082,23 +1105,26 @@ export class AstManager {
 
   decRef(expr: number) {
     if (this.ids[expr] === -1) return;
-    this.refCounts[expr]--;
-    if (this.refCounts[expr] > 0) return;
-    const worklist = [expr];
-    for (let node = worklist.pop(); node !== undefined; node = worklist.pop()) {
+    if (--this.refCounts[expr] > 0) return;
+    const worklist = this.decWorklist;
+    worklist.push(expr);
+    while (worklist.length > 0) {
+      const node = worklist.pop();
+      if (node === undefined) break;
       if (node < 0) {
         this.freeSmallIds.push(-1 - node);
         this.numDecls--;
         continue;
       }
       this.deleteNode(node);
-      if (this.kinds[node] === KIND_APP) {
+      const kind = this.kinds[node];
+      if (kind === KIND_APP) {
         const smallId = this.releaseDecl(node);
         if (this.decls[node] === OP_ALGEBRAIC_NUM)
           this.freeAlgebraicIds.push(this.getAlgebraicId(node));
         if (smallId !== -1) worklist.push(-1 - smallId);
       }
-      if (this.kinds[node] !== KIND_QUANTIFIER) {
+      if (kind !== KIND_QUANTIFIER) {
         const end = this.argStarts[node + 1];
         for (let index = this.argStarts[node]; index < end; index++)
           this.releaseChild(this.argPool[index], worklist);
@@ -1106,8 +1132,9 @@ export class AstManager {
       }
       const data = this.getQuantifier(node);
       this.releaseChild(data.body, worklist);
-      for (const pattern of data.patterns) this.releaseChild(pattern, worklist);
-      for (const noPattern of data.noPatterns) this.releaseChild(noPattern, worklist);
+      for (let i = 0; i < data.patterns.length; i++) this.releaseChild(data.patterns[i], worklist);
+      for (let i = 0; i < data.noPatterns.length; i++)
+        this.releaseChild(data.noPatterns[i], worklist);
     }
   }
 
@@ -1189,6 +1216,35 @@ export class AstManager {
   }
 
   mkBvSort(width: number) {
+    if (width >= this.bvSortCapacity)
+      this.bvSortCapacity = this.growBvTable(this.bvSortCapacity, width + 1);
+    return this.internBvSort(width);
+  }
+
+  // Z3's get_bv_sort keeps a width in its table only below 4096.
+  getBvSort(width: number) {
+    return width < 4096 ? this.mkBvSort(width) : this.internBvSort(width);
+  }
+
+  // Z3's ptr_vector grows from 2 by half, and memory_max_size counts its 8-byte slots.
+  private growBvTable(capacity: number, size: number) {
+    let grown = capacity;
+    // Deviation from Z3: past 459730911 slots its vector's 32-bit byte count overflows, and it throws.
+    while (grown < size) grown = grown === 0 ? 2 : Math.floor((3 * grown + 1) / 2);
+    this.limit.allocate(8 * (grown - capacity));
+    return grown;
+  }
+
+  reserveBvDeclTable(op: number, width: number) {
+    if (UNCACHED_BV_OPS.has(op) || op === OP_CARRY || op === OP_XOR3) return;
+    const capacity = this.bvDeclCapacities.get(op) ?? 0;
+    if (width >= capacity) this.bvDeclCapacities.set(op, this.growBvTable(capacity, width + 1));
+    if (op !== OP_BIT2BOOL || this.bit2boolWidths.has(width)) return;
+    this.growBvTable(0, width);
+    this.bit2boolWidths.add(width);
+  }
+
+  private internBvSort(width: number) {
     const existing = this.bvSorts.get(width);
     if (existing !== undefined) return existing;
     const sort = this.addSort(
@@ -1286,7 +1342,10 @@ export class AstManager {
   mkFpaDecl(op: number, name: string, parameters: number[], domain: number[], range: number) {
     const key = `${op}:${name}:${parameters.join(",")}:${domain.join(",")}:${range}`;
     const existing = this.fpaDecls.get(key);
-    if (existing !== undefined) return existing;
+    if (existing !== undefined) {
+      this.reviveDecl(existing);
+      return existing;
+    }
     const decl = this.addDecl(
       name,
       FAMILY_FPA,
@@ -1296,11 +1355,11 @@ export class AstManager {
       parameters,
       getInfoHash(Z3_FPA_FAMILY, op - FPA_OP_BASE, parameters),
     );
+    this.declRefCounts[decl] = 0;
     this.fpaDecls.set(key, decl);
     return decl;
   }
 
-  // pb_decl_plugin::mk_func_decl: a parameter that fits in 32 bits is an integer, else a rational.
   mkPbDecl(op: number, parameters: Rational[], domain: number[]) {
     const key = `${op}:${parameters.join(",")}:${domain.join(",")}`;
     const existing = this.pbDecls.get(key);
@@ -1328,11 +1387,11 @@ export class AstManager {
   }
 
   getPbParameters(decl: number) {
-    return this.pbParameters.get(decl) as Rational[];
+    return getPresent(this.pbParameters.get(decl));
   }
 
   mkFpValueId(value: Mpf) {
-    const key = `${value.ebits}:${value.sbits}:${value.sign}:${value.exponent}:${value.significand}`;
+    const key = `${value.ebits}:${value.sbits}:${value.sign}:${value.exponent}:${value.significand.toString(16)}`;
     const existing = this.fpValueIds.get(key);
     if (existing !== undefined) return existing;
     this.fpValues.push({ ...value });
@@ -1375,7 +1434,6 @@ export class AstManager {
     return this.charSort;
   }
 
-  // String keeps its element out of its parameters, since it prints as a plain name.
   mkStringSort() {
     if (this.stringSort !== -1) return this.stringSort;
     const charHash = this.sortHashes[this.mkCharSort()];
@@ -1594,6 +1652,7 @@ export class AstManager {
     if (this.isBvSort(sort)) return `(_ BitVec ${this.getBvSize(sort)})`;
     if (this.isFpSort(sort))
       return `(_ FloatingPoint ${this.getEbits(sort)} ${this.getSbits(sort)})`;
+    if (this.isUninterpretedSort(sort)) return this.sortNames[sort];
     const parameters = this.sortParameters[sort].map((parameter) => this.getSortName(parameter));
     if (parameters.length === 0) return this.sortNames[sort];
     return `(${this.sortNames[sort]} ${parameters.join(" ")})`;
@@ -1607,15 +1666,14 @@ export class AstManager {
     const key = `${op}:${parameters.join(",")}:${domain.join(",")}`;
     const existing = this.arrayDecls.get(key);
     if (existing !== undefined) {
-      if (this.deletedDecls.delete(existing)) this.funcDecls[existing].smallId = this.mkSmallId();
+      this.reviveDecl(existing);
       return existing;
     }
     const parameterHashes = parameters.map((parameter) =>
       op === OP_CONST_ARRAY
         ? this.sortHashes[parameter]
         : op === OP_ARRAY_MAP || op === OP_AS_ARRAY
-          ? // A builtin declaration hashes by the signature of each application, which a map lacks.
-            (this.getDeclHash(parameter) ?? 0)
+          ? (this.getDeclHash(parameter) ?? 0)
           : parameter,
     );
     const decl = this.addDecl(
@@ -1688,7 +1746,6 @@ export class AstManager {
     this.sortSizes[sort] = size;
   }
 
-  // The sort named by the number index, which stands for a parameter of a datatype declaration.
   mkTypeParameter(index: number) {
     const sort = this.mkUninterpretedSort(index, []);
     this.typeParameters[index] = sort;
@@ -1745,6 +1802,10 @@ export class AstManager {
     const key = `${op}:${parameters.join(",")}:${domain.join(",")}`;
     const existing = this.bvDecls.get(key);
     if (existing !== undefined) return existing;
+    this.reserveBvDeclTable(
+      op,
+      this.sortWidths[op === OP_INT2BV || op === OP_MKBV ? range : domain[0]],
+    );
     const decl = this.addDecl(
       name,
       FAMILY_BV,
@@ -1760,10 +1821,9 @@ export class AstManager {
   }
 
   mkBvNumeral(value: bigint, width: number) {
-    const modulus = 1n << BigInt(width);
-    const normalized = ((value % modulus) + modulus) % modulus;
-    const sort = this.mkBvSort(width);
-    const key = `b${width}:${normalized}`;
+    const normalized = BigInt.asUintN(width, value);
+    const sort = this.getBvSort(width);
+    const key = `b${width}:${normalized.toString(16)}`;
     const existing = this.table.get(key);
     if (existing !== undefined) return this.revive(existing);
     let decl = this.bvDecls.get(`n${width}`);
@@ -2009,17 +2069,17 @@ export class AstManager {
   ) {
     const id = this.numNodes++;
     if (id === this.kinds.length) {
-      this.kinds = grow(this.kinds);
-      this.decls = grow(this.decls);
-      this.sorts = grow(this.sorts);
-      this.values = grow(this.values);
-      this.freeVarBounds = grow(this.freeVarBounds);
-      this.hasQuantifierFlags = grow(this.hasQuantifierFlags);
-      this.hasLabelFlags = grow(this.hasLabelFlags);
-      this.depths = grow(this.depths);
-      this.hashes = grow(this.hashes);
-      this.ids = grow(this.ids);
-      this.refCounts = grow(this.refCounts);
+      this.kinds = grow(this.kinds, Uint8Array);
+      this.decls = grow(this.decls, Int32Array);
+      this.sorts = grow(this.sorts, Int32Array);
+      this.values = grow(this.values, Int32Array);
+      this.freeVarBounds = grow(this.freeVarBounds, Int32Array);
+      this.hasQuantifierFlags = grow(this.hasQuantifierFlags, Uint8Array);
+      this.hasLabelFlags = grow(this.hasLabelFlags, Uint8Array);
+      this.depths = grow(this.depths, Int32Array);
+      this.hashes = grow(this.hashes, Uint32Array);
+      this.ids = grow(this.ids, Int32Array);
+      this.refCounts = grow(this.refCounts, Int32Array);
     }
     this.hashes[id] = hash;
     this.kinds[id] = kind;
@@ -2106,24 +2166,62 @@ export class AstManager {
     )
       throw new SmtInvariantError(`${funcDecl.name} needs a value`);
     let hash = decl;
-    for (let index = start; index < args.length; index++)
+    const argsLength = args.length;
+    for (let index = start; index < argsLength; index++)
       hash = (Math.imul(hash, 0x9e3779b1) + args[index]) | 0;
-    const count = args.length - start;
-    const mask = this.appHandles.length - 1;
+    const count = argsLength - start;
+    const appHandles = this.appHandles;
+    const appHashes = this.appHashes;
+    const decls = this.decls;
+    const argStarts = this.argStarts;
+    const argPool = this.argPool;
+    const mask = appHandles.length - 1;
     let slot = hash & mask;
-    for (; this.appHandles[slot] !== -1; slot = (slot + 1) & mask) {
-      const candidate = this.appHandles[slot];
-      if (this.appHashes[slot] !== hash || this.decls[candidate] !== decl) continue;
-      const poolStart = this.argStarts[candidate];
-      if (this.argStarts[candidate + 1] - poolStart !== count) continue;
-      let isSame = true;
-      for (let index = 0; index < count && isSame; index++)
-        isSame = this.argPool[poolStart + index] === args[start + index];
-      if (isSame) return this.revive(candidate);
+    if (count === 2) {
+      const a0 = args[start];
+      const a1 = args[start + 1];
+      for (; appHandles[slot] !== -1; slot = (slot + 1) & mask) {
+        const candidate = appHandles[slot];
+        if (appHashes[slot] !== hash || decls[candidate] !== decl) continue;
+        const poolStart = argStarts[candidate];
+        if (
+          argStarts[candidate + 1] - poolStart === 2 &&
+          argPool[poolStart] === a0 &&
+          argPool[poolStart + 1] === a1
+        ) {
+          return this.ids[candidate] !== -1 ? candidate : this.revive(candidate);
+        }
+      }
+    } else if (count === 1) {
+      const a0 = args[start];
+      for (; appHandles[slot] !== -1; slot = (slot + 1) & mask) {
+        const candidate = appHandles[slot];
+        if (appHashes[slot] !== hash || decls[candidate] !== decl) continue;
+        const poolStart = argStarts[candidate];
+        if (argStarts[candidate + 1] - poolStart === 1 && argPool[poolStart] === a0) {
+          return this.ids[candidate] !== -1 ? candidate : this.revive(candidate);
+        }
+      }
+    } else {
+      for (; appHandles[slot] !== -1; slot = (slot + 1) & mask) {
+        const candidate = appHandles[slot];
+        if (appHashes[slot] !== hash || decls[candidate] !== decl) continue;
+        const poolStart = argStarts[candidate];
+        if (argStarts[candidate + 1] - poolStart !== count) continue;
+        let isSame = true;
+        for (let index = 0; index < count; index++) {
+          if (argPool[poolStart + index] !== args[start + index]) {
+            isSame = false;
+            break;
+          }
+        }
+        if (isSame) return this.ids[candidate] !== -1 ? candidate : this.revive(candidate);
+      }
     }
     if (start > 0) {
-      shrink(this.argBuffer, 0);
-      for (let index = start; index < args.length; index++) this.argBuffer.push(args[index]);
+      const buf = this.argBuffer;
+      buf.length = count;
+      for (let index = 0; index < count; index++) buf[index] = args[start + index];
     }
     const nodeArgs = start > 0 ? this.argBuffer : args;
     const hasOwnHash = hasOwnDeclHash(funcDecl.family);
@@ -2244,7 +2342,11 @@ export class AstManager {
   }
 
   mkRealNumeral(value: Rational) {
-    const numeral = this.internNumeral(`r${value}`, value, SORT_REAL);
+    const numeral = this.internNumeral(
+      `r${value.num.toString(16)}/${value.den.toString(16)}`,
+      value,
+      SORT_REAL,
+    );
     return value.isInt() ? this.holdSmallNumeral(numeral, value.num, this.smallReals) : numeral;
   }
 
@@ -2252,7 +2354,7 @@ export class AstManager {
     const existing = this.intNumerals.get(value);
     if (existing !== undefined)
       return this.holdSmallNumeral(this.revive(existing), value, this.smallInts);
-    const numeral = this.internNumeral(`n${value}`, Rational.of(value), SORT_INT);
+    const numeral = this.internNumeral(`n${value.toString(16)}`, Rational.of(value), SORT_INT);
     this.intNumerals.set(value, numeral);
     return this.holdSmallNumeral(numeral, value, this.smallInts);
   }
@@ -2299,58 +2401,150 @@ export class AstManager {
   }
 
   mkVar(index: number, sort: number) {
+    const key = sort * 65536 + index;
+    if (index < 65536 && sort < 65536) {
+      const existing = this.varTable.get(key);
+      if (existing !== undefined) {
+        return this.ids[existing] !== -1 ? existing : this.revive(existing);
+      }
+      const id = this.create(
+        KIND_VAR,
+        -1,
+        [],
+        sort,
+        index,
+        combineHash(index, this.sortHashes[sort]),
+      );
+      this.varTable.set(key, id);
+      this.registerNode(id);
+      return id;
+    }
     return this.intern(`v${index}:${sort}`, KIND_VAR, -1, [], sort, index, () =>
       combineHash(index, this.sortHashes[sort]),
     );
   }
 
+  private insertQuantifier(hash: number, id: number) {
+    const mask = this.quantHandles.length - 1;
+    let slot = hash & mask;
+    while (this.quantHandles[slot] !== -1) slot = (slot + 1) & mask;
+    this.quantHandles[slot] = id;
+    this.quantHashes[slot] = hash;
+    this.numQuantifiers++;
+  }
+
   mkQuantifier(data: QuantifierData) {
-    if (data.names.length !== data.sorts.length)
+    const sorts = data.sorts;
+    const names = data.names;
+    const numSorts = sorts.length;
+    if (names.length !== numSorts)
       throw new SmtInvariantError("a quantifier needs a name for each variable");
     // Z3 keeps no-patterns only on a quantifier without patterns.
-    const noPatterns = data.patterns.length > 0 ? [] : data.noPatterns;
-    const key = `q${data.kind}:${data.sorts.join(",")}:${JSON.stringify(data.names)}:${
-      data.body
-    }:${data.patterns.join(",")}:${noPatterns.join(",")}:${data.weight}:${data.qid}`;
-    const existing = this.table.get(key);
-    if (existing !== undefined) {
-      // A dead quantifier comes back as the new one Z3 makes, with its skolem id.
-      if (this.ids[existing] === -1) {
-        const old = this.getQuantifier(existing);
-        this.quantifiers.set(existing, { ...old, skid: data.skid });
+    const patterns = data.patterns;
+    const numPatterns = patterns.length;
+    const noPatterns = numPatterns > 0 ? [] : data.noPatterns;
+    const numNoPatterns = noPatterns.length;
+    let hash = (Math.imul(data.kind, 0x9e3779b1) + data.body) | 0;
+    hash = (Math.imul(hash, 0x9e3779b1) + data.weight) | 0;
+    hash = (Math.imul(hash, 0x9e3779b1) + getSymbolHash(data.qid)) | 0;
+    for (let i = 0; i < numSorts; i++) hash = (Math.imul(hash, 0x9e3779b1) + sorts[i]) | 0;
+    for (let i = 0; i < numPatterns; i++) hash = (Math.imul(hash, 0x9e3779b1) + patterns[i]) | 0;
+    for (let i = 0; i < numNoPatterns; i++)
+      hash = (Math.imul(hash, 0x9e3779b1) + noPatterns[i]) | 0;
+    const quantHandles = this.quantHandles;
+    const quantHashes = this.quantHashes;
+    const quantifiers = this.quantifiers;
+    const values = this.values;
+    const mask = quantHandles.length - 1;
+    let slot = hash & mask;
+    for (; quantHandles[slot] !== -1; slot = (slot + 1) & mask) {
+      if (quantHashes[slot] !== hash) continue;
+      const candidate = quantHandles[slot];
+      const qIdx = values[candidate];
+      const old = quantifiers[qIdx];
+      if (
+        old.kind !== data.kind ||
+        old.body !== data.body ||
+        old.weight !== data.weight ||
+        old.qid !== data.qid ||
+        old.sorts.length !== numSorts ||
+        old.patterns.length !== numPatterns ||
+        old.noPatterns.length !== numNoPatterns
+      ) {
+        continue;
       }
-      return this.revive(existing);
+      let isSame = true;
+      for (let i = 0; i < numSorts; i++) {
+        if (old.sorts[i] !== sorts[i] || old.names[i] !== names[i]) {
+          isSame = false;
+          break;
+        }
+      }
+      if (!isSame) continue;
+      for (let i = 0; i < numPatterns; i++) {
+        if (old.patterns[i] !== patterns[i]) {
+          isSame = false;
+          break;
+        }
+      }
+      if (!isSame) continue;
+      for (let i = 0; i < numNoPatterns; i++) {
+        if (old.noPatterns[i] !== noPatterns[i]) {
+          isSame = false;
+          break;
+        }
+      }
+      if (!isSame) continue;
+      // A dead quantifier comes back as the new one Z3 makes, with its skolem id.
+      if (this.ids[candidate] === -1) {
+        quantifiers[qIdx] = { ...old, skid: data.skid };
+        return this.revive(candidate);
+      }
+      return candidate;
     }
+    const qIdx = quantifiers.length;
+    quantifiers.push({
+      ...data,
+      sorts: sorts.slice(),
+      names: names.slice(),
+      patterns: patterns.slice(),
+      noPatterns: noPatterns.slice(),
+    });
     const id = this.create(
       KIND_QUANTIFIER,
       -1,
       [data.body],
       data.kind === QUANTIFIER_LAMBDA
-        ? this.mkArraySort([...data.sorts, this.sorts[data.body]])
+        ? this.mkArraySort([...sorts, this.sorts[data.body]])
         : SORT_BOOL,
-      0,
+      qIdx,
       mkMix(
-        astArrayHash(data.sorts, this.sortHashes, data.kind === QUANTIFIER_FORALL ? 31 : 19),
-        data.patterns.length,
+        astArrayHash(sorts, this.sortHashes, data.kind === QUANTIFIER_FORALL ? 31 : 19),
+        numPatterns,
         this.hashes[data.body],
       ),
     );
-    this.table.set(key, id);
     const bodyBound = this.freeVarBounds[data.body];
-    this.freeVarBounds[id] = Math.max(0, bodyBound - data.sorts.length);
-    this.quantifiers.set(id, {
-      ...data,
-      sorts: [...data.sorts],
-      names: [...data.names],
-      patterns: [...data.patterns],
-      noPatterns: [...noPatterns],
-    });
+    this.freeVarBounds[id] = Math.max(0, bodyBound - numSorts);
+    if (2 * (this.numQuantifiers + 1) > quantHandles.length) {
+      const oldHandles = quantHandles;
+      const oldHashes = quantHashes;
+      this.quantHandles = new Int32Array(2 * oldHandles.length).fill(-1);
+      this.quantHashes = new Int32Array(2 * oldHandles.length);
+      this.numQuantifiers = 0;
+      for (let index = 0; index < oldHandles.length; index++) {
+        if (oldHandles[index] !== -1) this.insertQuantifier(oldHashes[index], oldHandles[index]);
+      }
+      this.insertQuantifier(hash, id);
+    } else {
+      quantHandles[slot] = id;
+      quantHashes[slot] = hash;
+      this.numQuantifiers++;
+    }
     this.registerNode(id);
     return id;
   }
 
-  // A label takes its polarity and names as the parameters of its declaration, and a label literal
-  // takes its names.
   mkLabel(isPositive: boolean, names: string[], expr: number) {
     return this.mkApp(this.mkLabelDecl(OP_LABEL, isPositive, names), [expr], SORT_BOOL);
   }
@@ -2407,9 +2601,9 @@ export class AstManager {
   }
 
   getQuantifier(expr: number) {
-    const data = this.quantifiers.get(expr);
-    if (data === undefined) throw new SmtInvariantError("the expression is not a quantifier");
-    return data;
+    if (this.kinds[expr] !== KIND_QUANTIFIER)
+      throw new SmtInvariantError("the expression is not a quantifier");
+    return this.quantifiers[this.values[expr]];
   }
 
   isLambda(expr: number) {
@@ -2592,11 +2786,14 @@ export class AstManager {
       return this.am.compare(firstValue, secondValue) !== 0;
     const isOffsetOf = (sum: number, term: number) => {
       if (this.getOp(sum) !== OP_ADD || this.getNumArgs(sum) !== 2) return false;
-      const first = this.getArg(sum, 0);
-      const second = this.getArg(sum, 1);
+      const innerFirst = this.getArg(sum, 0);
+      const innerSecond = this.getArg(sum, 1);
       const isNonZero = (expr: number) =>
         this.isNumeral(expr) && !this.getRationalValue(expr).isZero();
-      return (first === term && isNonZero(second)) || (second === term && isNonZero(first));
+      return (
+        (innerFirst === term && isNonZero(innerSecond)) ||
+        (innerSecond === term && isNonZero(innerFirst))
+      );
     };
     return isOffsetOf(first, second) || isOffsetOf(second, first);
   }

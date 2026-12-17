@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01643 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Len(Tail(TRUE)) % (([a |-> 1]).a - (2 + 0))) :> (Cardinality(DOMAIN [a |-> 1, b |-> TRUE]) - IF (\E b2630 \in {} : TRUE) THEN (-0) ELSE Cardinality(Nat))))
+Test == PrintT(((Len(Tail(TRUE)) % (([a |-> 1]).a - (2 + 0))) :> (Cardinality((DOMAIN [a |-> 1, b |-> TRUE])) - IF (\E b2630 \in {} : TRUE) THEN (-0) ELSE Cardinality(Nat))))
 ====
 
 (*--- recorded

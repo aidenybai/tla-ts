@@ -9,23 +9,18 @@ import {
   SORT_INT,
 } from "../../src/prover/smt/solver/ast";
 import { MkSlice } from "../../src/prover/smt/solver/muz/dl-mk-slice";
-import { mkForall } from "../../src/prover/smt/solver/muz/dl-rule";
+import { mkForall } from "../../src/prover/smt/solver/ast-util";
 import {
   applyDefaultTransformation,
   transformRules,
 } from "../../src/prover/smt/solver/muz/dl-rule-transformer";
 import { createDatalogContext } from "../../src/prover/smt/solver/muz/horn-tactic";
-import { TACTIC_REWRITER_OPTIONS } from "../../src/prover/smt/solver/rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "../../src/prover/smt/solver/rewriter-options";
 import { ResourceLimit } from "../../src/prover/smt/solver/rlimit";
-import { runSmtlibScript } from "../../src/prover/smt/solver/smtlib-script";
+import { runSmtlib } from "./smtlib-run";
 
-const run = (lines: string[]) => {
-  const output: string[] = [];
-  runSmtlibScript(lines.join("\n"), { timeLimitMs: 60000 }, (line) => output.push(line));
-  return output;
-};
+const run = (lines: string[]) => runSmtlib(lines, 60000);
 
-// dl_query_cmd prints the exception of a query and then the unknown status.
 const getFailedQuery = (message: string) => [`(error "query failed: ${message}")`, "unknown"];
 
 const COUNTER_RELATIONS = [
@@ -112,7 +107,6 @@ const COUNTER_PROFILE = [
   "Transformed rules",
 ];
 
-// The expected values are the output of z3 5.3.2.
 describe("datalog queries", () => {
   it("answers sat for a reachable relation", () => {
     expect(
@@ -120,8 +114,6 @@ describe("datalog queries", () => {
     ).toEqual(["sat"]);
   });
 
-  // spacer marks the datalog context BOUNDED when it reaches fp.spacer.max_level, and only
-  // dl_query_cmd prints that status.
   it.each([
     ["spacer", []],
     ["gpdr", ["(set-option :fp.spacer.gpdr true)"]],
@@ -138,8 +130,6 @@ describe("datalog queries", () => {
     ).toEqual(["bounded", "sat"]);
   });
 
-  // dl_context copies the fp parameters when its first declare-rel, declare-var, rule or query
-  // makes the datalog context, so a later bound on the levels doesn't stop spacer.
   it.each([
     ["relation", COUNTER_RELATIONS[0]],
     ["variable", COUNTER_RELATIONS[2]],
@@ -845,8 +835,7 @@ describe("rule transformations", () => {
     );
   });
 
-  // Z3 answers unsat: it keeps the resolvent that has a quantifier without inlining u into it and
-  // drops the rule of u. The query is reachable through p(0, 0), u(1), w(1), w(2).
+  // Deviation from Z3: it answers unsat, though the query is reachable.
   it("inlines the rest of the tail of a resolvent that has a quantifier", () => {
     expect(
       run([
@@ -877,8 +866,6 @@ describe("rule transformations", () => {
     ).toThrow(new SmtUnsupportedError("inlining a rule with a quantifier"));
   });
 
-  // Z3 answers unknown: the inflation bound wraps to zero, so one if-then-else stays in the rule
-  // and Z3 hands it to a tactic that is not ported.
   it("wraps the inflation bound of the if-then-else blaster", () => {
     expect(() =>
       run([
@@ -893,7 +880,6 @@ describe("rule transformations", () => {
     ).toThrow(new SmtUnsupportedError("eliminating the term if-then-else of a Horn rule"));
   });
 
-  // The rules z3 -v:2 prints for the same rules and (query bad).
   it("slices the argument an equation under a negation solves", () => {
     const manager = new AstManager(new ResourceLimit(Infinity));
     const context = createDatalogContext(
@@ -909,7 +895,8 @@ describe("rule transformations", () => {
     const pDecl = manager.mkFuncDecl("p", [SORT_INT, SORT_INT], SORT_BOOL);
     const qDecl = manager.mkFuncDecl("q", [SORT_INT, SORT_INT], SORT_BOOL);
     const bad = manager.mkApp(manager.mkFuncDecl("bad", [], SORT_BOOL), [], SORT_BOOL);
-    for (const decl of [pDecl, qDecl, manager.decls[bad]]) context.registerPredicate(decl);
+    for (const declaration of [pDecl, qDecl, manager.decls[bad]])
+      context.registerPredicate(declaration);
     const mkRule = (names: string[], body: number, head: number) =>
       context.addRule(
         mkForall(
@@ -958,8 +945,7 @@ describe("rule transformations", () => {
 });
 
 describe("gpdr", () => {
-  // Z3 answers sat with fp.spacer.gpdr and unsat without it. False is derivable: the first rule
-  // gives a(false, false, 0), the second a(false, true, g) for any g, and the third false.
+  // Deviation from Z3: it answers sat with fp.spacer.gpdr, though false is derivable.
   it("closes the parents of a reachable node", () => {
     expect(
       run([

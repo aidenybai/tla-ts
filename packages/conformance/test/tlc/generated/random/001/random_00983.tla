@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00983 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b1579 \in (UNION {{0 : b1580 \in {x \in 1..3 : x > 1}}, {7, 3}} \cap DOMAIN ([x \in Nat |-> x + 1] @@ <<5, 6>>)) |-> Len(Tail(SubSeq(<<1, 2>>, -1, b1579)))])
+Test == PrintT([b1579 \in ((UNION {{0 : b1580 \in {x \in 1..3 : x > 1}}, {7, 3}}) \cap (DOMAIN ([x \in Nat |-> x + 1] @@ <<5, 6>>))) |-> Len(Tail(SubSeq(<<1, 2>>, -1, b1579)))])
 ====
 
 (*--- recorded

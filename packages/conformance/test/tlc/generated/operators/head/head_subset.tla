@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE head_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Head(SUBSET {1, 2}))
+Test == PrintT(Head((SUBSET {1, 2})))
 ====
 
 (*--- recorded

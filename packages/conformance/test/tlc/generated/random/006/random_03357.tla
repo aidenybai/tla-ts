@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03357 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((DOMAIN (CHOOSE f \in [{1, 2} -> {0} \cup {1}] : TRUE) \ {(2 * 0) : b5332 \in ({x \in 1..3 : x > 1} \cap {})}) \subseteq (UNION {(FALSE .. 2), {b5333 \in {2, 1, 3} : 1..3}} \cap (Cardinality({1}) .. (7 + 1)))))
+Test == PrintT((((DOMAIN (CHOOSE f \in [{1, 2} -> {0} \cup {1}] : TRUE)) \ {(2 * 0) : b5332 \in ({x \in 1..3 : x > 1} \cap {})}) \subseteq ((UNION {(FALSE .. 2), {b5333 \in {2, 1, 3} : 1..3}}) \cap (Cardinality({1}) .. (7 + 1)))))
 ====
 
 (*--- recorded

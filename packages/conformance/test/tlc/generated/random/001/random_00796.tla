@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00796 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Append(SortSeq(Tail(<<1, 2>>), LAMBDA p, q : p < q), (CHOOSE b1309 \in ({1, 2} \cap SUBSET {1}) : ([a |-> 1, b |-> TRUE] < b1309))) = (IF (-1 = 7) THEN Head(<<1, 2>>) ELSE Head(<<1>>) :> Tail(SubSeq(<<1>>, 0, FALSE)))))
+Test == PrintT((Append(SortSeq(Tail(<<1, 2>>), LAMBDA p, q : p < q), (CHOOSE b1309 \in ({1, 2} \cap (SUBSET {1})) : ([a |-> 1, b |-> TRUE] < b1309))) = (IF (-1 = 7) THEN Head(<<1, 2>>) ELSE Head(<<1>>) :> Tail(SubSeq(<<1>>, 0, FALSE)))))
 ====
 
 (*--- recorded

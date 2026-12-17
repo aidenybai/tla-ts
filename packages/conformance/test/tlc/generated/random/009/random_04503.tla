@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04503 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(CASE ([a |-> 1] /\ FALSE) -> (-b7073) [] OTHER -> (b7073 - FALSE) - (CHOOSE b7074 \in (<<1>> \ Nat) : (<<3, 1, 2>> = [x \in Nat |-> x + 1]))) : b7073 \in (({b7075 \in SUBSET {1} : FALSE} \ (1..3 \cap 1..3)) \cup <<CASE FALSE -> 7 [] OTHER -> -1, Cardinality(SUBSET {1})>>)})
+Test == PrintT({(CASE ([a |-> 1] /\ FALSE) -> (-b7073) [] OTHER -> (b7073 - FALSE) - (CHOOSE b7074 \in (<<1>> \ Nat) : (<<3, 1, 2>> = [x \in Nat |-> x + 1]))) : b7073 \in (({b7075 \in (SUBSET {1}) : FALSE} \ (1..3 \cap 1..3)) \cup <<CASE FALSE -> 7 [] OTHER -> -1, Cardinality((SUBSET {1}))>>)})
 ====
 
 (*--- recorded

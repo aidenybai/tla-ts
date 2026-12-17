@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02765 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN (CHOOSE f \in [{} -> {}] : TRUE) \ DOMAIN [[b4362 \in SUBSET {1} |-> b4362] EXCEPT ![(0 - 3)] = IF FALSE THEN 2 ELSE -1]))
+Test == PrintT(((DOMAIN (CHOOSE f \in [{} -> {}] : TRUE)) \ (DOMAIN [[b4362 \in (SUBSET {1}) |-> b4362] EXCEPT ![(0 - 3)] = IF FALSE THEN 2 ELSE -1])))
 ====
 
 (*--- recorded

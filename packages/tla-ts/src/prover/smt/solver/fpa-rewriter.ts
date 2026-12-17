@@ -103,6 +103,7 @@ import {
 } from "./mpf";
 import { Rational } from "./rational";
 import type { Rewrite } from "./rewriter-tpl";
+import { UINT_MAX } from "./sat/clause";
 
 type Result = number | Rewrite | undefined;
 
@@ -126,16 +127,21 @@ const isNanExpr = (manager: AstManager, expr: number) => {
   return value !== undefined && isNan(value);
 };
 
-const isInfExpr = (manager: AstManager, expr: number, sign: boolean) => {
+const isInfExpr = (manager: AstManager, expr: number, isNegative: boolean) => {
   const value = getFpNumeral(manager, expr);
-  return value !== undefined && isInf(value) && value.sign === sign;
+  return value !== undefined && isInf(value) && value.sign === isNegative;
 };
 
-const mkBool = (manager: AstManager, value: boolean) =>
-  value ? manager.trueExpr : manager.falseExpr;
+const mkBool = (manager: AstManager, isTrue: boolean) =>
+  isTrue ? manager.trueExpr : manager.falseExpr;
 
-const mkFromBits = (ebits: number, sbits: number, sign: boolean, biased: bigint, sig: bigint) =>
-  mkMpf(ebits, sbits, sign, unbiasExp(ebits, Number(biased)), sig);
+const mkFromBits = (
+  ebits: number,
+  sbits: number,
+  isNegative: boolean,
+  biased: bigint,
+  sig: bigint,
+) => mkMpf(ebits, sbits, isNegative, unbiasExp(ebits, Number(biased)), sig);
 
 const mkToFp = (manager: AstManager, decl: number, args: number[]): Result => {
   const parameters = manager.funcDecls[decl].parameters;
@@ -403,10 +409,11 @@ const mkIsInfOfInt = (
           ? mkCompare(OP_LE, -threshold)
           : manager.falseExpr;
   }
-  // Deviation from Z3: it runs out of memory from an exponent width of 31, so this gives up as Z3 does from 34.
-  if (ebits > 30) return -1;
+  const halfUlpExp = maxExp - sbits;
+  if (halfUlpExp > UINT_MAX) return -1;
   const maxFinite = mpfToRational(mkMaxValue(ebits, sbits, false)).num;
-  const halfUlp = 1n << BigInt(maxExp - sbits);
+  // Deviation from Z3: its power_of_two keeps every smaller power, which runs out of memory from an exponent width of 18 at 1 GB.
+  const halfUlp = 1n << BigInt(halfUlpExp);
   return rm === MPF_ROUND_NEAREST_TEVEN || rm === MPF_ROUND_NEAREST_TAWAY
     ? mkAbsGe(maxFinite + halfUlp)
     : rm === MPF_ROUND_TOWARD_POSITIVE

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04610 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Append(SortSeq(Append(<<1>>, 1), LAMBDA p, q : p < q), (CHOOSE b7220 \in (Nat \ 1..3) : (SUBSET {1} = {1, 2}))) = (CHOOSE f \in [2..1 -> {2, 1, 3}] : TRUE)))
+Test == PrintT((Append(SortSeq(Append(<<1>>, 1), LAMBDA p, q : p < q), (CHOOSE b7220 \in (Nat \ 1..3) : ((SUBSET {1}) = {1, 2}))) = (CHOOSE f \in [2..1 -> {2, 1, 3}] : TRUE)))
 ====
 
 (*--- recorded

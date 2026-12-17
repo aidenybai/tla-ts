@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08848 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(SelectSeq(Tail(<<1, 2>>), LAMBDA e : e > 0) = [b13703 \in {2147483647 : b13704 \in 1..3} |-> (b13703 % 1)]) EXCEPT !.a = @ + ((CHOOSE b13705 \in DOMAIN 2 : (~TRUE)) * (Head(<<>>) * ([x \in 1..2 |-> x])[2]))])
+Test == PrintT([(SelectSeq(Tail(<<1, 2>>), LAMBDA e : e > 0) = [b13703 \in {2147483647 : b13704 \in 1..3} |-> (b13703 % 1)]) EXCEPT !.a = @ + ((CHOOSE b13705 \in (DOMAIN 2) : (~TRUE)) * (Head(<<>>) * ([x \in 1..2 |-> x])[2]))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08485 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE f \in [{2, 1, 3} -> 1..2] : TRUE))[(-Cardinality(SUBSET {1}))] * (CHOOSE b13133 \in (CASE FALSE -> 1 [] OTHER -> 7 .. (1 + 7)) : (IF FALSE THEN b13133 ELSE {1, 2} \in {-1 : b13134 \in 1..3}))))
+Test == PrintT((((CHOOSE f \in [{2, 1, 3} -> 1..2] : TRUE))[(-Cardinality((SUBSET {1})))] * (CHOOSE b13133 \in (CASE FALSE -> 1 [] OTHER -> 7 .. (1 + 7)) : (IF FALSE THEN b13133 ELSE {1, 2} \in {-1 : b13134 \in 1..3}))))
 ====
 
 (*--- recorded

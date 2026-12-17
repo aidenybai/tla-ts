@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05851 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(LET b9027 == (IF (~TRUE) THEN (-1) ELSE Cardinality(1..3) - (((1 :> 2))[2147483647] % ([a |-> 1]).a)) IN ((-((1 :> 2))[b9027]) + Cardinality(DOMAIN [x \in 1..2 |-> x])))
+Test == PrintT(LET b9027 == (IF (~TRUE) THEN (-1) ELSE Cardinality(1..3) - (((1 :> 2))[2147483647] % ([a |-> 1]).a)) IN ((-((1 :> 2))[b9027]) + Cardinality((DOMAIN [x \in 1..2 |-> x]))))
 ====
 
 (*--- recorded

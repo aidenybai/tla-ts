@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09953 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> CASE (([a |-> 1, b |-> TRUE] = [a |-> 1, b |-> TRUE]) = ((1 :> 2))[2147483647]) -> Cardinality({2 : b15479 \in {1, 2}}) [] OTHER -> ((<<5, 6>>)[2] * ([a |-> 1]).a), b |-> (((7 \div 1) < CASE FALSE -> 7 [] OTHER -> 7) \/ ((SUBSET {1} = {1}) => (3 \in {})))])
+Test == PrintT([a |-> CASE (([a |-> 1, b |-> TRUE] = [a |-> 1, b |-> TRUE]) = ((1 :> 2))[2147483647]) -> Cardinality({2 : b15479 \in {1, 2}}) [] OTHER -> ((<<5, 6>>)[2] * ([a |-> 1]).a), b |-> (((7 \div 1) < CASE FALSE -> 7 [] OTHER -> 7) \/ (((SUBSET {1}) = {1}) => (3 \in {})))])
 ====
 
 (*--- recorded

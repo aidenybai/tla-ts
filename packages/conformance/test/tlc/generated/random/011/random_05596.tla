@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05596 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(SortSeq(<<Head(<<>>), {b8665 : b8665 \in Nat}>>, LAMBDA p, q : p < q), ([[<<5, 6>> EXCEPT ![2147483647] = 2147483647] EXCEPT ![((1 :> 2))[3]] = (2147483647 \div 2147483647)])[Cardinality(UNION {{2, 1, 3}, {}})]))
+Test == PrintT(Append(SortSeq(<<Head(<<>>), {b8665 : b8665 \in Nat}>>, LAMBDA p, q : p < q), ([[<<5, 6>> EXCEPT ![2147483647] = 2147483647] EXCEPT ![((1 :> 2))[3]] = (2147483647 \div 2147483647)])[Cardinality((UNION {{2, 1, 3}, {}}))]))
 ====
 
 (*--- recorded

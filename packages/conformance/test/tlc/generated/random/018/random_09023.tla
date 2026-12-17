@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09023 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((~((\A b14012 \in {2, 1, 3} : FALSE) \/ (2..1 = SUBSET {1}))) <=> ({b14013 \in ({x \in 1..3 : x > 1} \cap SUBSET {1}) : (TRUE /\ FALSE)} \subseteq (UNION {(1 :> 2), Nat} \ UNION {{}, {}}))))
+Test == PrintT(((~((\A b14012 \in {2, 1, 3} : FALSE) \/ (2..1 = (SUBSET {1})))) <=> ({b14013 \in ({x \in 1..3 : x > 1} \cap (SUBSET {1})) : (TRUE /\ FALSE)} \subseteq ((UNION {(1 :> 2), Nat}) \ (UNION {{}, {}})))))
 ====
 
 (*--- recorded

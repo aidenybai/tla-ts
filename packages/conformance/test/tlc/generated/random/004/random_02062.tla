@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02062 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(LET b3280 == (((3 % 2) * LET b3281 == 7 IN 2147483647) - (\A b3282 \in (1..3 \ {2, 1, 3}) : (b3282 < b3282))) IN IF (\A b3283 \in {b3284 : b3284 \in SUBSET {1}} : ([a |-> 1] = [a |-> 1])) THEN Head(Tail([x \in Nat |-> x + 1])) ELSE ((CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE)).a)
+Test == PrintT(LET b3280 == (((3 % 2) * LET b3281 == 7 IN 2147483647) - (\A b3282 \in (1..3 \ {2, 1, 3}) : (b3282 < b3282))) IN IF (\A b3283 \in {b3284 : b3284 \in (SUBSET {1})} : ([a |-> 1] = [a |-> 1])) THEN Head(Tail([x \in Nat |-> x + 1])) ELSE ((CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE)).a)
 ====
 
 (*--- recorded

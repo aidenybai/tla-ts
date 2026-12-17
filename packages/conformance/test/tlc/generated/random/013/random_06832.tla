@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06832 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b10468 \in {Len(<<3, 1, 2>>), IF TRUE THEN 3 ELSE 0} : (Tail(<<1, 2>>) = [b10469 \in 1..3 |-> 2147483647])} @@ [(CHOOSE f \in [2..1 -> {1, 2} \cap {2}] : TRUE) EXCEPT ![([a |-> 3, b |-> TRUE]).a] = Cardinality(DOMAIN <<5, 6>>)]))
+Test == PrintT(({b10468 \in {Len(<<3, 1, 2>>), IF TRUE THEN 3 ELSE 0} : (Tail(<<1, 2>>) = [b10469 \in 1..3 |-> 2147483647])} @@ [(CHOOSE f \in [2..1 -> {1, 2} \cap {2}] : TRUE) EXCEPT ![([a |-> 3, b |-> TRUE]).a] = Cardinality((DOMAIN <<5, 6>>))]))
 ====
 
 (*--- recorded

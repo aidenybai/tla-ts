@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01468 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE f \in [{1, 2} \cap {2} -> {}] : TRUE))[(LET b2341 == {1, 2} IN 2147483647 - (CHOOSE b2342 \in 1..3 : FALSE))] + CASE Cardinality(UNION {2..1, {1}}) -> (([x \in Nat |-> x + 1])[7] .. (<<1>> - 1)) [] OTHER -> {(2147483647 % 1) : b2343 \in {1, 3}}))
+Test == PrintT((((CHOOSE f \in [{1, 2} \cap {2} -> {}] : TRUE))[(LET b2341 == {1, 2} IN 2147483647 - (CHOOSE b2342 \in 1..3 : FALSE))] + CASE Cardinality((UNION {2..1, {1}})) -> (([x \in Nat |-> x + 1])[7] .. (<<1>> - 1)) [] OTHER -> {(2147483647 % 1) : b2343 \in {1, 3}}))
 ====
 
 (*--- recorded

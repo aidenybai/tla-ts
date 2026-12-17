@@ -44,7 +44,6 @@ export class TheoryLra extends TheoryLraFinalCheck {
     return this.isIntVar(node.getThVar(this.id)) && !value.isInt() ? undefined : value;
   }
 
-  // The phase that holds in the current assignment, so that the decision takes no pivot.
   getPhase(boolVar: BoolVar) {
     const bound = this.boolVarToBound[boolVar];
     if (bound === undefined) return L_UNDEF;
@@ -60,9 +59,6 @@ export class TheoryLra extends TheoryLraFinalCheck {
     return thVar;
   }
 
-  // With isComputingUpper, the maximum of the linear relaxation is also an upper bound of the
-  // objective when the bounds that prove it hold; it holds globally when they hold at the base
-  // level.
   maximize(thVar: number, isComputingUpper = false) {
     const solver = this.solver;
     if (solver.hasIntVar()) solver.core.backupX();
@@ -106,8 +102,6 @@ export class TheoryLra extends TheoryLraFinalCheck {
     return { isGlobal };
   }
 
-  // The optimum of the linear relaxation is only a hint here, and its epsilon comes from the
-  // linearization, so it is dropped.
   private maximizeWithNla(thVar: number, column: number, value: Impq) {
     const solver = this.solver;
     const relaxed = solver.getValue(column);
@@ -140,7 +134,6 @@ export class TheoryLra extends TheoryLraFinalCheck {
     return manager.mkApp(value.y.isNegative() ? OP_GE : OP_GT, [term, bound], SORT_BOOL);
   }
 
-  // The objective as a sum over the variables of its term, so the bound reads as the objective.
   private mkObjective(thVar: number) {
     const column = this.solver.externalToLocalColumn(thVar);
     const term = this.getExpr(thVar);
@@ -153,9 +146,6 @@ export class TheoryLra extends TheoryLraFinalCheck {
     );
   }
 
-  // A negative infinitesimal is the lower bound r - delta that validates a strict supremum r. No
-  // atom states it, and the atom v >= r may already hold the problem's own bound, so the bound gets
-  // a predicate of its own.
   mkGe(thVar: number, bound: InfEps) {
     const manager = this.manager;
     const isStrict = bound.epsilon.isPositive();

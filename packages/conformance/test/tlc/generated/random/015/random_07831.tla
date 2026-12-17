@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07831 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality({([a |-> 1]).a, Len(<<1, 2>>)}) + IF ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 0] = [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + <<3, 1, 2>>]) THEN Cardinality(DOMAIN [x \in Nat |-> x + 1]) ELSE ((Nat @@ <<5, 6>>))[Cardinality(1..3)]))
+Test == PrintT((Cardinality({([a |-> 1]).a, Len(<<1, 2>>)}) + IF ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 0] = [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + <<3, 1, 2>>]) THEN Cardinality((DOMAIN [x \in Nat |-> x + 1])) ELSE ((Nat @@ <<5, 6>>))[Cardinality(1..3)]))
 ====
 
 (*--- recorded

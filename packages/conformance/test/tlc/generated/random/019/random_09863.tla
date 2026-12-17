@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09863 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE f \in [{2, 1, 3} -> 2..1] : TRUE) EXCEPT ![([b15319 \in {0, 1} |-> (b15319 % 7)])[((--1) - (<<5, 6>>)[7])]] = (((CHOOSE b15320 \in Nat : TRUE) * CASE 7 -> 2147483647 [] OTHER -> -1) * (Cardinality({}) :> (CHOOSE b15321 \in SUBSET {1} : TRUE)))])
+Test == PrintT([(CHOOSE f \in [{2, 1, 3} -> 2..1] : TRUE) EXCEPT ![([b15319 \in {0, 1} |-> (b15319 % 7)])[((--1) - (<<5, 6>>)[7])]] = (((CHOOSE b15320 \in Nat : TRUE) * CASE 7 -> 2147483647 [] OTHER -> -1) * (Cardinality({}) :> (CHOOSE b15321 \in (SUBSET {1}) : TRUE)))])
 ====
 
 (*--- recorded

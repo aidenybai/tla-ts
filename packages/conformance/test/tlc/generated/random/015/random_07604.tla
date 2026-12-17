@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07604 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN (Head(Append(<<>>, 3)) :> ([<<5, 6>> EXCEPT ![2] = -1])[(1..3 \cap {1, 2})]))
+Test == PrintT((DOMAIN (Head(Append(<<>>, 3)) :> ([<<5, 6>> EXCEPT ![2] = -1])[(1..3 \cap {1, 2})])))
 ====
 
 (*--- recorded

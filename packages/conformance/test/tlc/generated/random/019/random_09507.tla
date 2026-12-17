@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09507 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(CASE (~(Append(<<1, 2>>, 2147483647) = (2147483647 :> 0))) -> (CHOOSE b14764 \in (\E b14765 \in (Nat \cup {x \in 1..3 : x > 1}) : ([a |-> 1] = [a |-> 1])) : ((\A b14766 \in SUBSET {1} : <<>>) <=> (b14764 \in {2, 1, 3}))) [] OTHER -> ([a |-> (<<1, 2>>).a, b |-> (\E b14767 \in [x \in Nat |-> x + 1] : TRUE)] = [a |-> LET b14768 == 0 IN b14768, b |-> (-1)]))
+Test == PrintT(CASE (~(Append(<<1, 2>>, 2147483647) = (2147483647 :> 0))) -> (CHOOSE b14764 \in (\E b14765 \in (Nat \cup {x \in 1..3 : x > 1}) : ([a |-> 1] = [a |-> 1])) : ((\A b14766 \in (SUBSET {1}) : <<>>) <=> (b14764 \in {2, 1, 3}))) [] OTHER -> ([a |-> (<<1, 2>>).a, b |-> (\E b14767 \in [x \in Nat |-> x + 1] : TRUE)] = [a |-> LET b14768 == 0 IN b14768, b |-> (-1)]))
 ====
 
 (*--- recorded

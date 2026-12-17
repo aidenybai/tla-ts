@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_04311 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b6796 \in (([[a |-> 1] EXCEPT !.a = 0]).a \cap (DOMAIN [x \in 1..2 |-> x] \ DOMAIN [x \in 1..2 |-> x])) : ((~(FALSE \/ FALSE)) /\ (Head(<<1, 2>>) < ([a |-> 1, b |-> TRUE]).a))))
+Test == PrintT((\A b6796 \in (([[a |-> 1] EXCEPT !.a = 0]).a \cap ((DOMAIN [x \in 1..2 |-> x]) \ (DOMAIN [x \in 1..2 |-> x]))) : ((~(FALSE \/ FALSE)) /\ (Head(<<1, 2>>) < ([a |-> 1, b |-> TRUE]).a))))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| TRUE"
+  transcript: '| TRUE'
 ---*)

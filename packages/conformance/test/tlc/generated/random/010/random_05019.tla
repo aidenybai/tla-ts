@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05019 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b7808 \in (UNION {([a |-> 1] \cap {x \in 1..3 : x > 1}), DOMAIN [x \in 1..2 |-> x]} \ {b7809 \in UNION {{2, 1, 3}, {1}} : (\A b7810 \in 1..3 : TRUE)}) : (\E b7811 \in {(b7808 - b7812) : b7812 \in ({x \in 1..3 : x > 1} \ {1})} : (Head(<<1, 2>>) = CASE TRUE -> 3 [] OTHER -> FALSE))))
+Test == PrintT((CHOOSE b7808 \in ((UNION {([a |-> 1] \cap {x \in 1..3 : x > 1}), (DOMAIN [x \in 1..2 |-> x])}) \ {b7809 \in (UNION {{2, 1, 3}, {1}}) : (\A b7810 \in 1..3 : TRUE)}) : (\E b7811 \in {(b7808 - b7812) : b7812 \in ({x \in 1..3 : x > 1} \ {1})} : (Head(<<1, 2>>) = CASE TRUE -> 3 [] OTHER -> FALSE))))
 ====
 
 (*--- recorded

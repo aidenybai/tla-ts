@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03660 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE b5785 \in ({1, 2} \cup {2, 1, 3}) : (b5785 = b5785)) % (-((1 :> 2))[1])) % Cardinality({(b5786 * 7) : b5786 \in UNION {{}, {1, 2}}})))
+Test == PrintT((((CHOOSE b5785 \in ({1, 2} \cup {2, 1, 3}) : (b5785 = b5785)) % (-((1 :> 2))[1])) % Cardinality({(b5786 * 7) : b5786 \in (UNION {{}, {1, 2}})})))
 ====
 
 (*--- recorded

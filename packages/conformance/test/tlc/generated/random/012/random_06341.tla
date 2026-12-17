@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06341 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(CHOOSE b9744 \in ({-1, 0} \cup DOMAIN (1 :> 2)) : (~(<<1>> = [a |-> 1]))), Cardinality((({x \in 1..3 : x > 1} \ 1) \ UNION {Nat, Nat}))})
+Test == PrintT({(CHOOSE b9744 \in ({-1, 0} \cup (DOMAIN (1 :> 2))) : (~(<<1>> = [a |-> 1]))), Cardinality((({x \in 1..3 : x > 1} \ 1) \ (UNION {Nat, Nat})))})
 ====
 
 (*--- recorded

@@ -1,7 +1,6 @@
-export interface StateVariable {
+interface StateVariable {
   name: string;
   value: string;
-  isChanged: boolean;
 }
 
 export interface SearchState {
@@ -18,12 +17,12 @@ export interface SearchState {
 export interface SearchEdge {
   fromId: string;
   toId: string;
+  calls: string[];
 }
 
 export interface Search {
   states: SearchState[];
   listedStates: SearchState[];
-  // Every state the search reached before it stopped.
   checkedStates: SearchState[];
   edges: SearchEdge[];
 }
@@ -35,7 +34,37 @@ const NODE = /^(-?\d+) \[label="((?:[^"\\]|\\.)*)"/;
 
 const getText = (label: string) => label.replaceAll("\\n", "\n").replaceAll(/\\(.)/g, "$1");
 
-// Reads the state graph TLC dumps as DOT, where each state follows the step that found it.
+interface Step {
+  id: string;
+  parentId: string | undefined;
+  call: string | undefined;
+  line: number | undefined;
+  variables: string[];
+  parentVariables: string[] | undefined;
+  isFailing: boolean;
+}
+
+const getState = (step: Step): SearchState => {
+  const text = step.variables.join(", ");
+  const changed = step.variables.filter((variable) => !step.parentVariables?.includes(variable));
+  return {
+    id: step.id,
+    parentId: step.parentId,
+    call: step.call,
+    line: step.line,
+    text,
+    change:
+      text.length <= WHOLE_STATE_LENGTH
+        ? text
+        : (changed.length > 0 ? changed : step.variables).join(", "),
+    variables: step.variables.map((variable) => ({
+      name: variable.slice(0, variable.indexOf(" = ")),
+      value: variable.slice(variable.indexOf(" = ") + 3),
+    })),
+    isFailing: step.isFailing,
+  };
+};
+
 export const getSearch = (
   graph: string,
   failingState: string | undefined,
@@ -48,7 +77,13 @@ export const getSearch = (
   for (const line of graph.split("\n")) {
     const edge = EDGE.exec(line);
     if (edge && edge[1] !== edge[2]) {
-      edges.set(`${edge[1]} ${edge[2]}`, { fromId: edge[1], toId: edge[2] });
+      const key = `${edge[1]} ${edge[2]}`;
+      const calls = edges.get(key)?.calls ?? [];
+      edges.set(key, {
+        fromId: edge[1],
+        toId: edge[2],
+        calls: calls.includes(getText(edge[3])) ? calls : [...calls, getText(edge[3])],
+      });
     }
     if (edge && !states.has(edge[2]) && !steps.has(edge[2])) {
       steps.set(edge[2], { parentId: edge[1], call: getText(edge[3]) });
@@ -56,34 +91,23 @@ export const getSearch = (
     const node = edge ? null : NODE.exec(line);
     if (!node || states.has(node[1])) continue;
     const variables = getText(node[2]).replaceAll("/\\ ", "").trim().split("\n");
-    const text = variables.join(", ");
     const parentId = steps.get(node[1])?.parentId;
-    const changed = variables.filter(
-      (variable) => !changes.get(parentId ?? "")?.includes(variable),
-    );
     changes.set(node[1], variables);
-    states.set(node[1], {
-      id: node[1],
-      parentId,
-      call: steps.get(node[1])?.call,
-      line: getLine(steps.get(node[1])?.call),
-      text,
-      // A short state is shown whole, because two states can share a change.
-      change:
-        text.length <= WHOLE_STATE_LENGTH
-          ? text
-          : (changed.length > 0 ? changed : variables).join(", "),
-      variables: variables.map((variable) => ({
-        name: variable.slice(0, variable.indexOf(" = ")),
-        value: variable.slice(variable.indexOf(" = ") + 3),
-        isChanged: changed.includes(variable),
-      })),
-      isFailing: text === failingState,
-    });
+    states.set(
+      node[1],
+      getState({
+        id: node[1],
+        parentId,
+        call: steps.get(node[1])?.call,
+        line: getLine(steps.get(node[1])?.call),
+        variables,
+        parentVariables: changes.get(parentId ?? ""),
+        isFailing: variables.join(", ") === failingState,
+      }),
+    );
   }
   const failing = [...states.values()].find((state) => state.isFailing);
   const failingIds = getPath(states, failing?.id).map((state) => state.id);
-  // A failing run shows only the steps to the failing state.
   const shown = new Set(
     failingIds.length > 0 ? failingIds : [...states.keys()].slice(0, SHOWN_STATES),
   );
@@ -96,11 +120,50 @@ export const getSearch = (
   };
 };
 
-// The names of the code a state came from: its step, or its variables when it is a first state.
+export interface TraceStep {
+  call: string | undefined;
+  variables: string[];
+}
+
+export const getTraceSearch = (
+  trace: TraceStep[],
+  getLine: (call: string | undefined) => number | undefined,
+): Search => {
+  const states = trace.map((step, index) =>
+    getState({
+      id: String(index),
+      parentId: index === 0 ? undefined : String(index - 1),
+      call: step.call,
+      line: getLine(step.call),
+      variables: step.variables,
+      parentVariables: trace[index - 1]?.variables,
+      isFailing: index === trace.length - 1,
+    }),
+  );
+  return {
+    states,
+    listedStates: states,
+    checkedStates: states,
+    edges: states.flatMap((state) =>
+      state.parentId === undefined || state.call === undefined
+        ? []
+        : [{ fromId: state.parentId, toId: state.id, calls: [state.call] }],
+    ),
+  };
+};
+
+export const getCallName = (call: string) => call.replace(/\(.*/s, "");
+
 export const getStateNames = (state: SearchState) =>
   state.call === undefined
     ? state.variables.map((variable) => variable.name)
-    : [state.call.replace(/\(.*/, "")];
+    : [getCallName(state.call)];
+
+export const getStatesById = (states: SearchState[]): Map<string, SearchState> => {
+  const statesById = new Map<string, SearchState>();
+  for (const state of states) statesById.set(state.id, state);
+  return statesById;
+};
 
 export const getPath = (
   states: Map<string, SearchState>,
@@ -117,8 +180,11 @@ export const getPath = (
   return path;
 };
 
-// The states a search reached, in the order it reached them, with the failing state last.
-export const getTriedStates = (search: Search) => [
-  ...search.checkedStates.filter((state) => !state.isFailing),
-  ...search.checkedStates.filter((state) => state.isFailing),
-];
+export const getExploredSearch = (search: Search): Search => {
+  const statesById = getStatesById(search.checkedStates);
+  return {
+    ...search,
+    listedStates: search.checkedStates,
+    edges: search.edges.filter((edge) => statesById.get(edge.toId)?.parentId === edge.fromId),
+  };
+};

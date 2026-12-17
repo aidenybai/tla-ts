@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE append_function__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append([x \in {1, 2} |-> x * 2], UNION {{1}, {2}}))
+Test == PrintT(Append([x \in {1, 2} |-> x * 2], (UNION {{1}, {2}})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| <<2, 4, {1, 2}>>"
+  transcript: '| <<2, 4, {1, 2}>>'
 ---*)

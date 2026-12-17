@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08673 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((([x \in Nat |-> x + 1] @@ <<>>) @@ (CHOOSE f \in [1..2 -> 1..2] : TRUE)))[((-1) % LET b13424 == 2147483647 IN b13424)] \in {Cardinality(UNION {Nat, Nat}), (-Head(<<3, 1, 2>>))}))
+Test == PrintT((((([x \in Nat |-> x + 1] @@ <<>>) @@ (CHOOSE f \in [1..2 -> 1..2] : TRUE)))[((-1) % LET b13424 == 2147483647 IN b13424)] \in {Cardinality((UNION {Nat, Nat})), (-Head(<<3, 1, 2>>))}))
 ====
 
 (*--- recorded

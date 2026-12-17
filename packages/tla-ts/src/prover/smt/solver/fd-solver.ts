@@ -17,17 +17,19 @@ import { mkNot } from "./ast-util";
 import { BoundManager } from "./bound-manager";
 import { mkBvApp } from "./bv-decl-plugin";
 import { Bv2IntContext, Bv2IntRewriter } from "./bv2int-rewriter";
-import { createCard2Bv } from "./card2bv";
+import { createCard2Bv, getCardinalityOptions } from "./card2bv";
 import { DependentExprState } from "./dependent-expr-state";
 import { Enum2BvRewriter } from "./dt2bv-tactic";
 import { assignOwned, release } from "./expr-ref";
-import { ExprSafeReplace } from "./expr-safe-replace";
+import { ExprSafeReplace } from "./var-subst";
 import {
   type Definition,
   type Dependency,
   getDependencyValues,
   Goal,
   mkDependencyLeaf,
+  extractClauses,
+  mkCoreDependency,
 } from "./goal";
 import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
 import type { ProtoModel } from "./proto-model";
@@ -35,7 +37,9 @@ import type { Rational } from "./rational";
 import { RefVector } from "./ref-vector";
 import { Rewriter } from "./rewriter";
 import { RewriterTpl } from "./rewriter-tpl";
-import { applyDefinitions, getRewriterOptions } from "./tactic";
+import { applyDefinitions } from "./goal-converters";
+import { getRewriterOptions } from "./rewriter-options";
+import { getSatParams } from "./tactic-params";
 import { UINT_MAX } from "./sat/clause";
 import type { SatParams } from "./sat/config";
 import { IncSatSolver } from "./sat/inc-sat-solver";
@@ -107,7 +111,6 @@ class SolverFormulas extends Goal {
     pinned.reset();
   }
 
-  // expr_ref_vector::shrink frees the formulas it drops first to last.
   shrinkTo(size: number) {
     const dropped = this.forms.items.slice(size);
     for (const form of dropped) this.manager.incRef(form);
@@ -441,7 +444,6 @@ class Enum2BvSimplifier {
   }
 }
 
-// The sole uninterpreted constant of a term, which stands for it in the SAT solver.
 const getRepresentative = (manager: AstManager, expr: number) => {
   const visited = new Set<number>();
   const todo = [expr];
@@ -482,7 +484,7 @@ export class FdSolver {
   constructor(
     private readonly manager: AstManager,
     params: SatParams,
-    parameters: ReadonlyMap<string, string>,
+    private readonly parameters: ReadonlyMap<string, string>,
     isIncremental = true,
   ) {
     this.solver = new IncSatSolver(manager, params, parameters, isIncremental);
@@ -497,6 +499,10 @@ export class FdSolver {
 
   get reasonUnknown() {
     return this.solver.reasonUnknown;
+  }
+
+  updateParams(params: SatParams) {
+    this.solver.updateParams(params);
   }
 
   assertExpr(form: number, name = -1) {
@@ -535,7 +541,7 @@ export class FdSolver {
     const flushed = this.flush(assumptions);
     const result = this.solver.check(flushed.items);
     flushed.reset();
-    // solver::check_sat counts a step to see whether the limit stopped a search that gave up.
+    // Z3's check_sat counts a step to see whether the limit stopped a search that gave up.
     if (result === L_UNDEF) this.manager.limit.inc();
     return result;
   }
@@ -622,9 +628,8 @@ export class FdSolver {
   }
 
   getConverters(): Goal["converters"] {
-    const definitions = retainDefinitions(this.manager, this.converter);
     return [
-      ...(definitions.length > 0 ? [{ definitions, refs: 1 }] : []),
+      { definitions: retainDefinitions(this.manager, this.converter), refs: 1 },
       ...this.solver.getConverters(),
     ];
   }
@@ -644,9 +649,8 @@ export class FdSolver {
       this.replay(qhead, flushed);
       this.state.qhead = fmls.forms.size;
     }
-    flushed.items.forEach((assumption, index) =>
-      this.coreReplace.insert(assumption, assumptions[index]),
-    );
+    for (let index = 0; index < flushed.items.length; index++)
+      this.coreReplace.insert(flushed.items[index], assumptions[index]);
     const converter = retainDefinitions(manager, this.trail.entries);
     releaseDefinitions(manager, this.converter);
     this.converter = converter;
@@ -676,7 +680,12 @@ export class FdSolver {
     const simplifiers = [
       () => this.int2bv.reduce(state, this.trail),
       () => {
-        const simplifier = createCard2Bv(manager, getRewriterOptions(manager, new Map()))(state);
+        const simplifier = createCard2Bv(
+          manager,
+          getRewriterOptions(manager, new Map()),
+          getCardinalityOptions(new Map(), getSatParams(this.parameters)),
+          (decl) => this.trail.hide(decl),
+        )(state);
         try {
           simplifier.reduce();
         } finally {
@@ -690,7 +699,6 @@ export class FdSolver {
       try {
         simplify();
       } catch (error) {
-        // The rewriter_exception of a canceled rewrite or of a nested datatype.
         if (!(error instanceof SmtCanceledError || error instanceof SmtTacticError)) throw error;
         break;
       }
@@ -721,24 +729,37 @@ export class FdSolver {
 export const createFdTactic =
   (manager: AstManager, params: SatParams, parameters: ReadonlyMap<string, string>) =>
   (goal: Goal) => {
+    const extracted = extractClauses(manager, goal);
     const solver = new FdSolver(manager, params, parameters, false);
     try {
-      for (const form of goal.forms.items) solver.assertExpr(form);
-      const result = solver.check();
-      goal.reset();
+      for (const clause of extracted.clauses.items) solver.assertExpr(clause);
+      const result = solver.check(extracted.assumptions);
       if (result === L_TRUE) {
-        const model = solver.getModel();
-        model?.incRef();
-        if (model !== undefined) goal.model = model;
-      } else if (result === L_FALSE) goal.assert(manager.falseExpr);
-      else {
+        if (goal.isModelsEnabled) {
+          const model = solver.getModel();
+          model?.incRef();
+          if (model !== undefined) goal.model = model;
+        }
+        goal.reset();
+      } else if (result === L_FALSE) {
+        goal.reset();
+        goal.assert(
+          manager.falseExpr,
+          goal.isCoresEnabled ? mkCoreDependency(solver.getUnsatCore()) : undefined,
+        );
+      } else {
         if (!manager.limit.inc()) throw new SmtTacticError("canceled");
-        for (const form of solver.getAssertions()) goal.assert(form);
-        goal.converters = [...goal.converters, ...solver.getConverters()];
+        if (!goal.isCoresEnabled) {
+          const converters = solver.getConverters();
+          goal.reset();
+          goal.converters = [...goal.converters, ...converters];
+          for (const form of solver.getAssertions()) goal.assert(form);
+        }
+        goal.reasonUnknown = solver.reasonUnknown;
       }
-      goal.depth++;
       return [goal];
     } finally {
+      extracted.clauses.reset();
       solver.release();
     }
   };

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08372 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((1 :> 2147483647) \cup UNION {{x \in 1..3 : x > 1}, 2..1}) \ ((-1) .. (2147483647 + <<5, 6>>))) \subseteq {b12951 \in ((7 .. 2147483647) \cup (2147483647 .. 0)) : (SortSeq(<<1, 2>>, LAMBDA p, q : p < q) = (CHOOSE f \in [{} -> {1, 2}] : TRUE))}))
+Test == PrintT(((((1 :> 2147483647) \cup (UNION {{x \in 1..3 : x > 1}, 2..1})) \ ((-1) .. (2147483647 + <<5, 6>>))) \subseteq {b12951 \in ((7 .. 2147483647) \cup (2147483647 .. 0)) : (SortSeq(<<1, 2>>, LAMBDA p, q : p < q) = (CHOOSE f \in [{} -> {1, 2}] : TRUE))}))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08059 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {([[a |-> 3, b |-> FALSE] EXCEPT !.a = Head(<<1>>)] \cup {LET b12450 == 2 IN b12450 : b12449 \in UNION {{x \in 1..3 : x > 1}, {2, 1, 3}}}), ((([a |-> 1]).a .. (2..1 \ {})) \ DOMAIN (CHOOSE f \in [{0} \cup {1} -> {0} \cup {1}] : TRUE))})
+Test == PrintT((UNION {([[a |-> 3, b |-> FALSE] EXCEPT !.a = Head(<<1>>)] \cup {LET b12450 == 2 IN b12450 : b12449 \in (UNION {{x \in 1..3 : x > 1}, {2, 1, 3}})}), ((([a |-> 1]).a .. (2..1 \ {})) \ (DOMAIN (CHOOSE f \in [{0} \cup {1} -> {0} \cup {1}] : TRUE)))}))
 ====
 
 (*--- recorded

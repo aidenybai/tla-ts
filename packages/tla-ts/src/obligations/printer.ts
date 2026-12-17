@@ -184,7 +184,7 @@ const LEVEL_NAMES = {
   Unknown: "UNKNOWN",
 };
 
-const createPrinter = (hyps: Hyp[] = [], options: PrinterOptions = {}) => {
+const createPrinter = (hyps: Hyp[], options: PrinterOptions = {}) => {
   const context = createContext();
   const printExpr = (expression: Expr): Doc => printMinimal(formatExpr(expression));
 
@@ -209,10 +209,12 @@ const createPrinter = (hyps: Hyp[] = [], options: PrinterOptions = {}) => {
       bounds.map((bound) => bound.name),
       (names) => {
         const chunks: { names: string[]; index: number }[] = [];
-        bounds.forEach((bound, index) => {
+        for (let index = 0; index < bounds.length; index++) {
+          const bound = bounds[index];
+
           if (index > 0 && bound.domain.kind === "Ditto") chunks.at(-1)?.names.push(names[index]);
           else chunks.push({ names: [names[index]], index });
-        });
+        }
         const boundsDoc = formatDelimited(chunks, (chunk) => {
           const namesDoc = formatDelimited(chunk.names, text);
           const domain = bounds[chunk.index].domain;

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09112 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((Append(<<1, 2>>, 3)).a .. Len((CHOOSE b14159 \in {1} : FALSE))) \cup ({(3 % 3), (3 + 2147483647)} \ ({1 : b14160 \in Nat} \ UNION {{x \in 1..3 : x > 1}, 2..1}))))
+Test == PrintT((((Append(<<1, 2>>, 3)).a .. Len((CHOOSE b14159 \in {1} : FALSE))) \cup ({(3 % 3), (3 + 2147483647)} \ ({1 : b14160 \in Nat} \ (UNION {{x \in 1..3 : x > 1}, 2..1})))))
 ====
 
 (*--- recorded

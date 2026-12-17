@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08381 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([Append(SelectSeq(SortSeq(<<>>, LAMBDA p, q : p < q), LAMBDA e : e > 0), Head([[x \in 1..2 |-> x] EXCEPT ![1] = 7])) EXCEPT ![1] = (CHOOSE b12964 \in DOMAIN (CHOOSE f \in [{1, 2} \cap {2} -> {1}] : TRUE) : (({} \ [a |-> 1]) = [b12965 \in SUBSET {1} |-> 2]))])
+Test == PrintT([Append(SelectSeq(SortSeq(<<>>, LAMBDA p, q : p < q), LAMBDA e : e > 0), Head([[x \in 1..2 |-> x] EXCEPT ![1] = 7])) EXCEPT ![1] = (CHOOSE b12964 \in (DOMAIN (CHOOSE f \in [{1, 2} \cap {2} -> {1}] : TRUE)) : (({} \ [a |-> 1]) = [b12965 \in (SUBSET {1}) |-> 2]))])
 ====
 
 (*--- recorded

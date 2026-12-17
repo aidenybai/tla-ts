@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08454 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({IF (\E b13082 \in (Nat \cup SUBSET {1}) : (<<1>> = [x \in 1..2 |-> x])) THEN [[a |-> -1, b |-> FALSE] EXCEPT !.a = ((1 :> 2) @@ <<5, 6>>)] ELSE Head({b13083 : b13083 \in 2..1}), Len([Tail(<<1, 2>>) EXCEPT ![1] = (-1 + 7)])})
+Test == PrintT({IF (\E b13082 \in (Nat \cup (SUBSET {1})) : (<<1>> = [x \in 1..2 |-> x])) THEN [[a |-> -1, b |-> FALSE] EXCEPT !.a = ((1 :> 2) @@ <<5, 6>>)] ELSE Head({b13083 : b13083 \in 2..1}), Len([Tail(<<1, 2>>) EXCEPT ![1] = (-1 + 7)])})
 ====
 
 (*--- recorded

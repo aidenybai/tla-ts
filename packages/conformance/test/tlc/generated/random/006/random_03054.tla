@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03054 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(((CHOOSE b4853 \in SUBSET {1} : FALSE) * (-1)) * {(b4852 - 0), ({x \in 1..3 : x > 1} \cup [a |-> 1, b |-> TRUE])}) : b4852 \in {b4854 \in (UNION {{2, 1, 3}, <<1>>} \cap DOMAIN [x \in Nat |-> x + 1]) : ([a |-> -1, b |-> FALSE] = (CHOOSE r \in [a : {0} \cup {1}] : TRUE))}})
+Test == PrintT({(((CHOOSE b4853 \in (SUBSET {1}) : FALSE) * (-1)) * {(b4852 - 0), ({x \in 1..3 : x > 1} \cup [a |-> 1, b |-> TRUE])}) : b4852 \in {b4854 \in ((UNION {{2, 1, 3}, <<1>>}) \cap (DOMAIN [x \in Nat |-> x + 1])) : ([a |-> -1, b |-> FALSE] = (CHOOSE r \in [a : {0} \cup {1}] : TRUE))}})
 ====
 
 (*--- recorded

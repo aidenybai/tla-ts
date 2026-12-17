@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06140 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((UNION {{<<1>>, 2147483647}, {b9437 \in SUBSET {1} : FALSE}} \cup ((SUBSET {1} \cap {}) \cap {b9438 : b9438 \in 2147483647})) \ [[a |-> (2147483647 + -1), b |-> (FALSE \/ FALSE)] EXCEPT !.a = Cardinality({b9439 \in {1} : TRUE})]))
+Test == PrintT((((UNION {{<<1>>, 2147483647}, {b9437 \in (SUBSET {1}) : FALSE}}) \cup (((SUBSET {1}) \cap {}) \cap {b9438 : b9438 \in 2147483647})) \ [[a |-> (2147483647 + -1), b |-> (FALSE \/ FALSE)] EXCEPT !.a = Cardinality({b9439 \in {1} : TRUE})]))
 ====
 
 (*--- recorded

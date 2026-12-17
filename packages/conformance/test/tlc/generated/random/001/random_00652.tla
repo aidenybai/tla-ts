@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00652 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(Cardinality({2, 3}) % (([a |-> 1] @@ [x \in Nat |-> x + 1]))[CASE FALSE -> 0 [] OTHER -> -1]), CASE (\A b1089 \in {b1090 : b1090 \in SUBSET {1}} : (FALSE <=> TRUE)) -> (CASE TRUE -> [x \in Nat |-> x + 1] [] OTHER -> 2 * (1 \div 0)) [] OTHER -> (([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]))[Tail(<<3, 1, 2>>)]})
+Test == PrintT({(Cardinality({2, 3}) % (([a |-> 1] @@ [x \in Nat |-> x + 1]))[CASE FALSE -> 0 [] OTHER -> -1]), CASE (\A b1089 \in {b1090 : b1090 \in (SUBSET {1})} : (FALSE <=> TRUE)) -> (CASE TRUE -> [x \in Nat |-> x + 1] [] OTHER -> 2 * (1 \div 0)) [] OTHER -> (([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]))[Tail(<<3, 1, 2>>)]})
 ====
 
 (*--- recorded

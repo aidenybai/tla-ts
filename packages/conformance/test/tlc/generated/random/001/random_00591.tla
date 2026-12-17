@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00591 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((<<(-1), (CHOOSE b990 \in {1} : FALSE)>> \o SortSeq(<<3, 2>>, LAMBDA p, q : p < q)) = [b991 \in {((1 :> 2))[7] : b992 \in {2147483647, 2147483647}} |-> Cardinality(UNION {SUBSET {1}, {x \in 1..3 : x > 1}})]))
+Test == PrintT(((<<(-1), (CHOOSE b990 \in {1} : FALSE)>> \o SortSeq(<<3, 2>>, LAMBDA p, q : p < q)) = [b991 \in {((1 :> 2))[7] : b992 \in {2147483647, 2147483647}} |-> Cardinality((UNION {(SUBSET {1}), {x \in 1..3 : x > 1}}))]))
 ====
 
 (*--- recorded

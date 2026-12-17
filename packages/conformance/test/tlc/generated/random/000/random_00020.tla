@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00020 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((([a |-> 3, b |-> FALSE]).a + Head(Append(<<3, 1, 2>>, 0))) :> ([b26 \in UNION {SUBSET {1}, Nat} |-> (2147483647 + b26)])[IF (FALSE <=> FALSE) THEN (3 * 2) ELSE (-1)]))
+Test == PrintT(((([a |-> 3, b |-> FALSE]).a + Head(Append(<<3, 1, 2>>, 0))) :> ([b26 \in (UNION {(SUBSET {1}), Nat}) |-> (2147483647 + b26)])[IF (FALSE <=> FALSE) THEN (3 * 2) ELSE (-1)]))
 ====
 
 (*--- recorded

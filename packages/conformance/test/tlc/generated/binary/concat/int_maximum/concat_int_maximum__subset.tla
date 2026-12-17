@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE concat_int_maximum__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((2147483647) \o (SUBSET {1, 2}))
+Test == PrintT((2147483647) \o ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

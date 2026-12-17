@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07653 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality(UNION {UNION {{2, 1, 3}, SUBSET {1}}, {1 : b11780 \in {1}}}) .. {b11781 \in (IF TRUE THEN 3 ELSE 3 .. (0 - 2147483647)) : ((<<1>> = (1 :> 2)) => (0 = 0))}))
+Test == PrintT((Cardinality((UNION {(UNION {{2, 1, 3}, (SUBSET {1})}), {1 : b11780 \in {1}}})) .. {b11781 \in (IF TRUE THEN 3 ELSE 3 .. (0 - 2147483647)) : ((<<1>> = (1 :> 2)) => (0 = 0))}))
 ====
 
 (*--- recorded

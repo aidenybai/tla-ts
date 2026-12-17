@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_03323 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({SortSeq(<<>>, LAMBDA p, q : p < q) : b5283 \in ({1} \cap {})} \cap (IF FALSE THEN 2147483647 ELSE 0 .. IF TRUE THEN -1 ELSE 1)) \cup DOMAIN (CASE FALSE -> <<1, 2>> [] OTHER -> 1 :> (2147483647 % 3))))
+Test == PrintT((({SortSeq(<<>>, LAMBDA p, q : p < q) : b5283 \in ({1} \cap {})} \cap (IF FALSE THEN 2147483647 ELSE 0 .. IF TRUE THEN -1 ELSE 1)) \cup (DOMAIN (CASE FALSE -> <<1, 2>> [] OTHER -> 1 :> (2147483647 % 3)))))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {1}"
+  transcript: '| {1}'
 ---*)

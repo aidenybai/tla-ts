@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_subset__set_of_functions ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([{1} -> {2, 3}]) \in (SUBSET {1, 2}))
+Test == PrintT(([{1} -> {2, 3}]) \in ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

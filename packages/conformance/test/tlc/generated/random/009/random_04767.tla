@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04767 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN ([b7447 \in UNION {{1, 2}, [a |-> 1, b |-> TRUE]} |-> LET b7448 == 3 IN 0] @@ [b7449 \in {2147483647, 0} |-> (0 + b7449)]))
+Test == PrintT((DOMAIN ([b7447 \in (UNION {{1, 2}, [a |-> 1, b |-> TRUE]}) |-> LET b7448 == 3 IN 0] @@ [b7449 \in {2147483647, 0} |-> (0 + b7449)])))
 ====
 
 (*--- recorded

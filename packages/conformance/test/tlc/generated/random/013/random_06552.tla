@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06552 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((SortSeq(Append(<<1, 2>>, 2), LAMBDA p, q : p < q) @@ [b10069 \in DOMAIN (1 :> 2) |-> LET b10070 == b10069 IN 0]) @@ [[b10071 \in UNION {{}, Nat} |-> Head(<<>>)] EXCEPT ![Cardinality((1..3 \ {1, 2}))] = ([a |-> 2147483647, b |-> TRUE]).a]))
+Test == PrintT(((SortSeq(Append(<<1, 2>>, 2), LAMBDA p, q : p < q) @@ [b10069 \in (DOMAIN (1 :> 2)) |-> LET b10070 == b10069 IN 0]) @@ [[b10071 \in (UNION {{}, Nat}) |-> Head(<<>>)] EXCEPT ![Cardinality((1..3 \ {1, 2}))] = ([a |-> 2147483647, b |-> TRUE]).a]))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE apply_argument_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([e \in {1, 2} |-> e][UNION {{1}, {2}}])
+Test == PrintT([e \in {1, 2} |-> e][(UNION {{1}, {2}})])
 ====
 
 (*--- recorded

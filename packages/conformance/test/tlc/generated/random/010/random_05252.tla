@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05252 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((DOMAIN (CHOOSE f \in [1..2 -> {1}] : TRUE) \cup ((0 .. 2) \cup (3 .. 2))) \subseteq UNION {((FALSE => TRUE) \cap UNION {{x \in 1..3 : x > 1}, {1}}), {(7 % 1), (7 + 1)}}))
+Test == PrintT((((DOMAIN (CHOOSE f \in [1..2 -> {1}] : TRUE)) \cup ((0 .. 2) \cup (3 .. 2))) \subseteq (UNION {((FALSE => TRUE) \cap (UNION {{x \in 1..3 : x > 1}, {1}})), {(7 % 1), (7 + 1)}})))
 ====
 
 (*--- recorded

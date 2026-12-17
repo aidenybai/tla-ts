@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08159 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SortSeq(((\A b12622 \in DOMAIN <<5, 6>> : (~FALSE)) <=> (\A b12623 \in UNION {2..1, {}} : (~FALSE))), LAMBDA p, q : p < q))
+Test == PrintT(SortSeq(((\A b12622 \in (DOMAIN <<5, 6>>) : (~FALSE)) <=> (\A b12623 \in (UNION {2..1, {}}) : (~FALSE))), LAMBDA p, q : p < q))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08205 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({CASE (3 \in SUBSET {1}) -> Len(<<1>>) [] OTHER -> (CHOOSE b12694 \in -1 : TRUE) : b12693 \in ((2..1 \ {}) \cap UNION {{1}, 2..1})} \cap {b12695 \in {CASE TRUE -> 1 [] OTHER -> 0, Head(<<1, 2>>)} : (\A b12696 \in DOMAIN (1 :> 2) : (2..1 = Nat))}))
+Test == PrintT(({CASE (3 \in (SUBSET {1})) -> Len(<<1>>) [] OTHER -> (CHOOSE b12694 \in -1 : TRUE) : b12693 \in ((2..1 \ {}) \cap (UNION {{1}, 2..1}))} \cap {b12695 \in {CASE TRUE -> 1 [] OTHER -> 0, Head(<<1, 2>>)} : (\A b12696 \in (DOMAIN (1 :> 2)) : (2..1 = Nat))}))
 ====
 
 (*--- recorded

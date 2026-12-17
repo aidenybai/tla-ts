@@ -2,7 +2,7 @@ import { TlapmBugError, TlaProofError } from "../errors";
 import { isEqualExpr } from "./equality";
 import {
   AT_NOWHERE,
-  at,
+  placeAt,
   exprifySequent,
   getDefinitionHyp,
   getErrorNote,
@@ -44,7 +44,7 @@ const getAssumedFacts = (offset: number, sequent: Sequent) =>
       : [],
   );
 
-export const getStepDefinition = (step: Step, body: Expr, time: Time): Hyp => {
+export const getStepDefinition = (step: Step, body: Expr, time: Time) => {
   if (!step.step) throw new TlapmBugError();
   return getDefinitionHyp(
     { kind: "Operator", name: getStepName(step.step), body, location: step.location },
@@ -60,12 +60,15 @@ export const getDefineHyp = (definition: Defn): Hyp => ({
   location: definition.location,
 });
 
-export const proveAssertion = (context: Hyp[], sequent: Sequent, step: Step, time: Time) => {
+type Assertion = Extract<Step, { kind: "Assert" | "Suffices" }>;
+
+export const proveAssertion = (context: Hyp[], step: Assertion, time: Time) => {
+  const sequent = step.sequent;
   const visibility: Visibility = isAnonymous(step.step) ? "Visible" : "Hidden";
   const hyps = sequent.context.map((hyp): Hyp =>
     hyp.kind === "Fact" ? { ...hyp, visibility } : hyp,
   );
-  const body = at({ kind: "List", bullet: "Refs", items: getAssumedFacts(2, sequent) }, step);
+  const body = placeAt({ kind: "List", bullet: "Refs", items: getAssumedFacts(2, sequent) }, step);
   const scopeTime = getScopeTime(sequent.context, time);
   return {
     context: [
@@ -73,27 +76,27 @@ export const proveAssertion = (context: Hyp[], sequent: Sequent, step: Step, tim
       ...hyps,
       getFact(getTrue(step), "Hidden", time, step.location),
       getStepDefinition(step, body, scopeTime),
-      getFact(at({ kind: "Ix", index: 1 }, step), "Hidden", scopeTime, step.location),
+      getFact(placeAt({ kind: "Ix", index: 1 }, step), "Hidden", scopeTime, step.location),
     ],
     active: shiftExpr(3, sequent.active),
     time: scopeTime,
   };
 };
 
-export const useAssertion = (
-  isSuffices: boolean,
-  context: Hyp[],
-  goal: Expr,
-  sequent: Sequent,
-  step: Step,
-  time: Time,
-) => {
-  const visibility: Visibility = isSuffices || isAnonymous(step.step) ? "Visible" : "Hidden";
+export const getAssertionFact = (step: Assertion, time: Time) =>
+  getFact(
+    placeAt({ kind: "Ix", index: 1 }, step),
+    step.kind === "Suffices" || isAnonymous(step.step) ? "Visible" : "Hidden",
+    time,
+    step.location,
+  );
+
+export const useAssertion = (context: Hyp[], goal: Expr, step: Assertion, time: Time) => {
   return {
     context: [
       ...context,
-      getStepDefinition(step, at(exprifySequent(sequent), step), time),
-      getFact(at({ kind: "Ix", index: 1 }, step), visibility, time, step.location),
+      getStepDefinition(step, placeAt(exprifySequent(step.sequent), step), time),
+      getAssertionFact(step, time),
     ],
     active: shiftExpr(2, goal),
   };
@@ -108,13 +111,19 @@ const getFactTime = (context: Hyp[], fact: Expr, time: Time): Time => {
     : time;
 };
 
-export const setDefinition = (visibility: Visibility, context: Hyp[], def: UseDef): Hyp[] => {
-  if (def.kind !== "Dx") throw new TlaProofError(`Unknown definition ${def.name}`);
-  const index = context.length - def.index;
-  const hyp = context[index];
-  if (!hyp) return context;
-  if (hyp.kind !== "Defn") throw new TlaProofError("Indicated point is not a definition");
-  return context.map((entry, position) => (position === index ? { ...hyp, visibility } : entry));
+const setDefinitions = (context: Hyp[], defs: UseDef[], visibility: Visibility) => {
+  let result = context;
+  for (const def of defs) {
+    if (def.kind !== "Dx") throw new TlaProofError(`Unknown definition ${def.name}`);
+    const index = result.length - def.index;
+    const hyp = result[index];
+    if (!hyp) continue;
+    if (hyp.kind !== "Defn") throw new TlaProofError("Indicated point is not a definition");
+    if (hyp.visibility === visibility) continue;
+    if (result === context) result = context.slice();
+    result[index] = { ...hyp, visibility };
+  }
+  return result;
 };
 
 const isDomainMatch = (fact: Expr, domain: Expr) =>
@@ -123,26 +132,25 @@ const isDomainMatch = (fact: Expr, domain: Expr) =>
   fact.args[0].index === 0 &&
   isEqualExpr(domain, fact.args[1]);
 
-export const setExpression = (
-  onWarning: Warn,
-  visibility: Visibility,
-  fact: Expr,
-  context: Hyp[],
-): Hyp[] => {
+const hideExpression = (context: Hyp[], fact: Expr, onWarning: Warn): Hyp[] => {
   let isFound = false;
   let current = fact;
-  const result = [...context];
+  let result = context;
   for (let index = context.length - 1; index >= 0; index--) {
     current = shiftExpr(-1, current);
     const hyp = context[index];
     if (hyp.kind === "Fact" && isEqualExpr(hyp.expression, current)) {
       isFound = true;
-      result[index] = { ...hyp, visibility };
+      if (hyp.visibility === "Hidden") continue;
+      if (result === context) result = context.slice();
+      result[index] = { ...hyp, visibility: "Hidden" };
       continue;
     }
     if (hyp.kind === "Fresh" && hyp.domain && isDomainMatch(current, hyp.domain)) {
       isFound = true;
-      result[index] = { ...hyp, domainVisibility: visibility };
+      if (hyp.domainVisibility === "Hidden") continue;
+      if (result === context) result = context.slice();
+      result[index] = { ...hyp, domainVisibility: "Hidden" };
     }
   }
   if (!isFound) {
@@ -153,22 +161,23 @@ export const setExpression = (
   return result;
 };
 
+export const hideStep = (context: Hyp[], usable: Usable, onWarning: Warn) =>
+  usable.facts.reduceRight(
+    (current, fact) => hideExpression(current, fact, onWarning),
+    setDefinitions(context, usable.defs, "Hidden"),
+  );
+
+export const hideModule = (context: Hyp[], usable: Usable, onWarning: Warn) => {
+  let current = setDefinitions(context, usable.defs, "Hidden");
+  // Deviation from tlapm: HIDE adds no hypotheses, so shifting later facts can hide the wrong ones.
+  for (const fact of usable.facts) current = hideExpression(current, fact, onWarning);
+  return current;
+};
+
 export interface LineRange {
   start: number;
   end: number;
 }
-
-const obligate = (
-  sequent: Sequent,
-  from: { location?: Locus; method?: OldMethod; isEnabledAxiomsSound?: boolean },
-  kind: ObligationKind,
-): Obligation => ({
-  sequent,
-  location: from.location,
-  kind,
-  method: from.method,
-  isEnabledAxiomsSound: from.isEnabledAxiomsSound,
-});
 
 interface ProofSummary {
   total: number;
@@ -176,32 +185,11 @@ interface ProofSummary {
   omitted: Locus[];
 }
 
-const EMPTY_SUMMARY: ProofSummary = { total: 0, absent: [], omitted: [] };
-
-const joinSummaries = (left: ProofSummary, right: ProofSummary): ProofSummary => ({
-  total: left.total + right.total,
-  absent: [...left.absent, ...right.absent],
-  omitted: [...left.omitted, ...right.omitted],
-});
-
-const getStepSummary = (step: Step): ProofSummary => {
-  if (step.kind === "Use") return { ...EMPTY_SUMMARY, total: step.obligations?.length ?? 0 };
-  return "proof" in step ? getProofSummary(step.proof) : EMPTY_SUMMARY;
-};
-
-const getProofSummary = (proof: Proof): ProofSummary => {
-  if (proof.kind === "Steps") {
-    return [...proof.steps.map(getStepSummary), getProofSummary(proof.qed.proof)].reduce(
-      joinSummaries,
-    );
-  }
-  if (proof.kind !== "Omitted" || !proof.obligations || !proof.location)
-    return { ...EMPTY_SUMMARY, total: proof.obligations?.length ?? 0 };
-  return {
-    total: proof.obligations.length,
-    absent: proof.omission === "Implicit" ? [proof.location] : [],
-    omitted: proof.omission === "Explicit" ? [proof.location] : [],
-  };
+const addSummary = (summary: ProofSummary, next: ProofSummary) => {
+  summary.total += next.total;
+  for (let index = 0; index < next.absent.length; index++) summary.absent.push(next.absent[index]);
+  for (let index = 0; index < next.omitted.length; index++)
+    summary.omitted.push(next.omitted[index]);
 };
 
 export interface TheoremSummary extends ProofSummary {
@@ -219,7 +207,40 @@ interface GeneratedStep {
 }
 
 export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWarning: Warn) => {
-  const generate = (sequent: Sequent, proof: Proof, time: Time): Proof => {
+  const obligate = (
+    sequent: Sequent,
+    from: { location?: Locus; method?: OldMethod; isEnabledAxiomsSound?: boolean },
+    kind: ObligationKind,
+    summary: ProofSummary | undefined,
+  ): Obligation => {
+    if (summary) {
+      summary.total++;
+      if (kind.kind === "Omitted" && from.location) {
+        if (kind.omission === "Implicit") summary.absent.push(from.location);
+        if (kind.omission === "Explicit") summary.omitted.push(from.location);
+      }
+    }
+    const location = from.location;
+    if (
+      kind.kind === "Omitted" ||
+      (location && (location.startLine < lines.start || location.endLine > lines.end))
+    )
+      return "Skipped";
+    return {
+      sequent,
+      location,
+      kind,
+      method: from.method,
+      isEnabledAxiomsSound: from.isEnabledAxiomsSound,
+    };
+  };
+
+  const generate = (
+    sequent: Sequent,
+    proof: Proof,
+    time: Time,
+    summary: ProofSummary | undefined,
+  ): Proof => {
     const location = proof.location;
     if (
       !location ||
@@ -230,31 +251,41 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
       return proof;
     switch (proof.kind) {
       case "Obvious":
-        return { ...proof, obligations: [obligate(sequent, proof, { kind: "Main" })] };
+        return { ...proof, obligation: obligate(sequent, proof, { kind: "Main" }, summary) };
       case "Omitted":
         return {
           ...proof,
-          obligations: [obligate(sequent, proof, { kind: "Omitted", omission: proof.omission })],
+          obligation: obligate(
+            sequent,
+            proof,
+            { kind: "Omitted", omission: proof.omission },
+            summary,
+          ),
         };
       case "Error":
         return {
           ...proof,
-          obligations: [obligate(sequent, proof, { kind: "Error", message: proof.message })],
+          obligation: obligate(sequent, proof, { kind: "Error", message: proof.message }, summary),
         };
       case "By":
         throw new TlaProofError("Proof.Gen.generate");
       case "Steps": {
         const [inner, steps] = mapAccumulate({ sequent, time }, proof.steps, (state, step) => {
-          const next = generateStep(state.sequent, step, state.time);
+          const next = generateStep(state.sequent, step, state.time, summary);
           return [next, next.step];
         });
-        const qedProof = generate(inner.sequent, proof.qed.proof, inner.time);
+        const qedProof = generate(inner.sequent, proof.qed.proof, inner.time, summary);
         return { ...proof, steps, qed: { ...proof.qed, proof: qedProof } };
       }
     }
   };
 
-  const generateStep = (sequent: Sequent, step: Step, time: Time): GeneratedStep => {
+  const generateStep = (
+    sequent: Sequent,
+    step: Step,
+    time: Time,
+    summary: ProofSummary | undefined,
+  ): GeneratedStep => {
     switch (step.kind) {
       case "Forget": {
         const count = sequent.context.length;
@@ -269,7 +300,12 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
         const usable = step.usable;
         if (usable.defs.length === 0 && usable.facts.length === 1) {
           const fact = usable.facts[0];
-          const obligation = obligate({ ...sequent, active: fact }, step, { kind: "Support" });
+          const obligation = obligate(
+            { ...sequent, active: fact },
+            step,
+            { kind: "Support" },
+            summary,
+          );
           return {
             sequent: {
               context: [
@@ -286,27 +322,17 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
               ],
               active: shiftExpr(1, sequent.active),
             },
-            step: { ...step, obligations: [obligation] },
+            step: { ...step, obligation },
             time,
           };
         }
         if (usable.facts.length > 0)
           throw new TlaProofError("Proof.Gen.gen_step: USE with facts and definitions");
-        const context = usable.defs.reduce(
-          (current, def) => setDefinition("Visible", current, def),
-          sequent.context,
-        );
+        const context = setDefinitions(sequent.context, usable.defs, "Visible");
         return { sequent: { ...sequent, context }, step, time };
       }
       case "Hide": {
-        const hidden = step.usable.defs.reduce(
-          (current, def) => setDefinition("Hidden", current, def),
-          sequent.context,
-        );
-        const context = step.usable.facts.reduceRight(
-          (current, fact) => setExpression(onWarning, "Hidden", fact, current),
-          hidden,
-        );
+        const context = hideStep(sequent.context, step.usable, onWarning);
         return { sequent: { ...sequent, context }, step, time };
       }
       case "Define":
@@ -319,30 +345,24 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
           time,
         };
       case "Assert": {
-        const inner = proveAssertion(sequent.context, step.sequent, step, time);
-        const proof = generate(inner, step.proof, inner.time);
+        const inner = proveAssertion(sequent.context, step, time);
+        const proof = generate(inner, step.proof, inner.time, summary);
         const generated: Step = { ...step, proof };
         return {
-          sequent: useAssertion(
-            false,
-            sequent.context,
-            sequent.active,
-            step.sequent,
-            generated,
-            time,
-          ),
+          sequent: useAssertion(sequent.context, sequent.active, generated, time),
           step: generated,
           time,
         };
       }
       case "Suffices": {
         const proof = generate(
-          useAssertion(true, sequent.context, sequent.active, step.sequent, step, time),
+          useAssertion(sequent.context, sequent.active, step, time),
           step.proof,
           time,
+          summary,
         );
         const generated: Step = { ...step, proof };
-        const next = proveAssertion(sequent.context, step.sequent, generated, time);
+        const next = proveAssertion(sequent.context, generated, time);
         return { sequent: next, step: generated, time: next.time };
       }
       default:
@@ -352,19 +372,19 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
 
   const mutateOne = (
     context: Hyp[],
-    mode: "Use" | "Hide",
     usable: Usable,
     location: Locus | undefined,
-  ): [Hyp[], Obligation[]] => {
+    obligations: Obligation[],
+  ): Hyp[] => {
     const step: StepNumber = { kind: "Unnamed", level: 0, id: 0 };
     const generated = generateStep(
       { context, active: { ...AT_NOWHERE, location } },
-      mode === "Use"
-        ? { kind: "Use", usable, isOnly: false, location, step, useLocation: location }
-        : { kind: "Hide", usable, location, step },
+      { kind: "Use", usable, isOnly: false, location, step, useLocation: location },
       "Always",
+      undefined,
     );
-    return [generated.sequent.context, generated.step.obligations ?? []];
+    if (generated.step.obligation) obligations.push(generated.step.obligation);
+    return generated.sequent.context;
   };
 
   const mutate = (
@@ -372,87 +392,83 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
     mode: "Use" | "Hide",
     usable: Usable,
     location: Locus | undefined,
-  ): [Hyp[], Obligation[]] => {
-    if (usable.defs.length === 0 && usable.facts.length === 0) return [context, []];
-    const isDefs = usable.defs.length > 0;
-    const [fact, ...facts] = usable.facts;
-    const [next, first] = mutateOne(
-      context,
-      mode,
-      isDefs ? { defs: usable.defs, facts: [] } : { defs: [], facts: [fact] },
-      location,
-    );
-    const rest = isDefs ? usable.facts : facts.map((inner) => shiftExpr(1, inner));
-    const [last, others] = mutate(next, mode, { defs: [], facts: rest }, location);
-    return [last, [...first, ...others]];
+    obligations: Obligation[],
+  ): Hyp[] => {
+    if (mode === "Hide") return hideModule(context, usable, onWarning);
+    let current =
+      usable.defs.length === 0
+        ? context
+        : mutateOne(context, { defs: usable.defs, facts: [] }, location, obligations);
+    for (let index = 0; index < usable.facts.length; index++) {
+      const facts = [shiftExpr(index, usable.facts[index])];
+      current = mutateOne(current, { defs: [], facts }, location, obligations);
+    }
+    return current;
   };
 
-  const collect = (proof: Proof): Obligation[] => {
-    const obligations: Obligation[] = [];
-    const visitProof = (item: Proof) => {
-      if (item.kind === "Steps") {
-        visitProof(item.qed.proof);
-        item.steps.forEach(visitStep);
-        return;
-      }
-      if (item.obligations && !item.isSuppressed) obligations.push(...item.obligations);
-    };
-    const visitStep = (step: Step) => {
-      if (step.kind === "Use" && step.obligations && !step.isSuppressed)
-        obligations.push(...step.obligations);
-      if ("proof" in step) visitProof(step.proof);
-    };
-    visitProof(proof);
-    return obligations;
+  const collect = (proof: Proof, obligations: Obligation[]) => {
+    if (proof.kind !== "Steps") {
+      if (proof.obligation && !proof.isSuppressed) obligations.push(proof.obligation);
+      return;
+    }
+    collect(proof.qed.proof, obligations);
+    for (let index = 0; index < proof.steps.length; index++) {
+      const step = proof.steps[index];
+      if (step.kind === "Use" && step.obligation && !step.isSuppressed)
+        obligations.push(step.obligation);
+      if ("proof" in step) collect(step.proof, obligations);
+    }
   };
 
   const generateModule = (
     context: Hyp[],
     module: Mule,
-  ): { obligations: Obligation[]; summary: ModuleSummary } => {
-    const obligations: Obligation[] = [];
-    const theorems: TheoremSummary[] = [];
-    let summary = EMPTY_SUMMARY;
+    obligations: Obligation[],
+  ): ModuleSummary => {
+    const summary: ModuleSummary = { total: 0, absent: [], omitted: [], theorems: [] };
     let current = context;
     for (const unit of module.body) {
       switch (unit.kind) {
         case "Theorem": {
           const binding = bindTheoremName(unit.name, unit.sequent, unit.location);
-          const named = [...current, ...binding.hyps];
-          const context = [...named, ...binding.sequent.context];
+          for (const hyp of binding.hyps) current.push(hyp);
+          const innerContext =
+            unit.proof.kind === "Omitted"
+              ? binding.sequent.context
+              : current.concat(binding.sequent.context);
+          const theorem: TheoremSummary = {
+            total: 0,
+            absent: [],
+            omitted: [],
+            location: unit.location,
+          };
           const proof = generate(
-            { context, active: binding.sequent.active },
+            { context: innerContext, active: binding.sequent.active },
             unit.proof,
-            getScopeTime(context, "Always"),
+            getScopeTime(innerContext, "Always"),
+            theorem,
           );
-          obligations.push(...collect(proof));
-          const theorem = getProofSummary(proof);
-          theorems.push({ ...theorem, location: unit.location });
-          summary = joinSummaries(summary, theorem);
+          collect(proof, obligations);
+          summary.theorems.push(theorem);
+          addSummary(summary, theorem);
           const fact: Expr =
             unit.name === undefined
-              ? at(exprifySequent(unit.sequent), unit)
+              ? placeAt(exprifySequent(unit.sequent), unit)
               : { kind: "Ix", index: 1, location: unit.location };
-          current = [...named, getFact(fact, "Hidden", "Always", unit.location)];
+          current.push(getFact(fact, "Hidden", "Always", unit.location));
           continue;
         }
-        case "Submod": {
-          const generated = generateModule(current, unit.module);
-          obligations.push(...generated.obligations);
-          summary = joinSummaries(summary, generated.summary);
+        case "Submod":
+          addSummary(summary, generateModule(current.slice(), unit.module, obligations));
           continue;
-        }
-        case "Mutate": {
-          const [next, generated] = mutate(current, unit.mode, unit.usable, unit.location);
-          obligations.push(...generated);
-          current = next;
+        case "Mutate":
+          current = mutate(current, unit.mode, unit.usable, unit.location, obligations);
           continue;
-        }
         default:
-          current = [...current, ...getUnitHyps(unit)];
+          for (const hyp of getUnitHyps(unit)) current.push(hyp);
       }
     }
-    return { obligations, summary: { ...summary, theorems } };
+    return summary;
   };
 
   return generateModule;

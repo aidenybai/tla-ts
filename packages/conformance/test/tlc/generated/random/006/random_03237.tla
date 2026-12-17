@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03237 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE f \in [{1, 2} -> {1, 2} \cap {2}] : TRUE) @@ (CHOOSE f \in [2..1 -> {0} \cup {1}] : TRUE)) @@ [b5142 \in ({b5143 : b5143 \in Nat} \cap {7, 0}) |-> (CHOOSE b5144 \in {b5145 \in SUBSET {1} : TRUE} : (FALSE => FALSE))]))
+Test == PrintT((((CHOOSE f \in [{1, 2} -> {1, 2} \cap {2}] : TRUE) @@ (CHOOSE f \in [2..1 -> {0} \cup {1}] : TRUE)) @@ [b5142 \in ({b5143 : b5143 \in Nat} \cap {7, 0}) |-> (CHOOSE b5144 \in {b5145 \in (SUBSET {1}) : TRUE} : (FALSE => FALSE))]))
 ====
 
 (*--- recorded

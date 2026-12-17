@@ -14,11 +14,11 @@ config: |
 ---- MODULE in_union__model_value ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
 CONSTANT mv
-Test == PrintT((mv) \in (UNION {{1}, {2}}))
+Test == PrintT((mv) \in ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| FALSE"
+  transcript: '| FALSE'
 ---*)

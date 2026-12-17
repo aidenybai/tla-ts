@@ -325,7 +325,6 @@ export const LOGIC_TACTICS: ReadonlyMap<string, string> = new Map([
   ["default", DEFAULT],
 ]);
 
-// mk_tactic_for_logic annotates only some logics, so cleanup reaches the others' tactics.
 const LOGIC_STRATEGIES = new Map([
   ["QF_UF", "qfuf"],
   ["QF_BV", "qfbv"],

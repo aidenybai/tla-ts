@@ -1,4 +1,4 @@
-import { SmtCanceledError, SmtTacticError } from "../../../../errors";
+import { SmtCanceledError, SmtDefaultError, SmtTacticError } from "../../../../errors";
 import {
   type AstManager,
   FAMILY_BASIC,
@@ -24,16 +24,11 @@ import {
 import { getDependencyValues, type Goal } from "../goal";
 import type { ObjMap } from "../hashtable";
 import { RefVector } from "../ref-vector";
-import { DEFAULT_PRINT_OPTIONS, printExpr } from "../smt2-printer";
+import { DEFAULT_PRINT_ENVIRONMENT, printExpr } from "../smt2-printer";
 import { NULL_LITERAL } from "./clause";
 import { PbSolver, type SatInternalizer } from "./pb-solver";
 import type { Solver } from "./solver";
-
-const PRINT_ENVIRONMENT = {
-  options: DEFAULT_PRINT_OPTIONS,
-  isUsed: () => false,
-  isClashing: () => false,
-};
+import { getPresent } from "../../../../get-present";
 
 interface Frame {
   expr: number;
@@ -56,8 +51,8 @@ export class Goal2Sat implements SatInternalizer, EufInternalizer {
   private numScopes = 0;
   private expr2varReplay: Map<number, number> | null = null;
   euf: EufSolver | null = null;
+  isInitialized = false;
 
-  // A theory factory puts goal2sat in sat.euf mode, where atoms go to the euf solver.
   constructor(
     private manager: AstManager,
     private solver: Solver,
@@ -66,24 +61,23 @@ export class Goal2Sat implements SatInternalizer, EufInternalizer {
     private mkThSolver: ThSolverFactory | null = null,
   ) {}
 
-  ensureEuf() {
+  initEuf(mkThSolver: ThSolverFactory) {
+    this.isInitialized = true;
+    this.mkThSolver = mkThSolver;
+  }
+
+  ensureEuf(mkThSolver: ThSolverFactory) {
     if (this.euf !== null) return this.euf;
     const solver = this.solver;
-    if (solver.ext !== null) throw new SmtTacticError("cannot convert to euf");
-    const euf = new EufSolver(
-      this.manager,
-      this,
-      solver,
-      this.mkThSolver as ThSolverFactory,
-      this.isArithIgnoringInt,
-    );
-    solver.ext = euf;
+    if (solver.ext !== null) throw new SmtDefaultError("cannot convert to euf");
+    const euf = new EufSolver(this.manager, this, solver, mkThSolver, this.isArithIgnoringInt);
+    solver.setExtension(euf);
     this.euf = euf;
     return euf;
   }
 
-  private convertEuf(expr: number, isRoot: boolean, isSign: boolean) {
-    const lit = this.ensureEuf().internalize(expr, isSign, isRoot);
+  private convertEuf(expr: number, isRoot: boolean, isSign: boolean, mkThSolver: ThSolverFactory) {
+    const lit = this.ensureEuf(mkThSolver).internalize(expr, isSign, isRoot);
     if (lit === NULL_LITERAL) return;
     if (isRoot) this.mkClause([lit]);
     else this.results.push(lit);
@@ -190,7 +184,7 @@ export class Goal2Sat implements SatInternalizer, EufInternalizer {
 
   private throwOpNotHandled(expr: number) {
     throw new SmtTacticError(
-      `operator ${printExpr(this.manager, PRINT_ENVIRONMENT, expr)} not supported, apply simplifier before invoking translator`,
+      `operator ${printExpr(this.manager, DEFAULT_PRINT_ENVIRONMENT, expr)} not supported, apply simplifier before invoking translator`,
     );
   }
 
@@ -226,7 +220,7 @@ export class Goal2Sat implements SatInternalizer, EufInternalizer {
       this.mkClause([falseLit ^ 1]);
       lit = isSign ? falseLit ^ 1 : falseLit;
     } else if (this.mkThSolver !== null) {
-      this.convertEuf(expr, isRoot, isSign);
+      this.convertEuf(expr, isRoot, isSign, this.mkThSolver);
       return;
     } else {
       if (!manager.isUninterpretedConst(expr)) {
@@ -285,7 +279,7 @@ export class Goal2Sat implements SatInternalizer, EufInternalizer {
         return true;
       case OP_DISTINCT:
         if (this.mkThSolver === null) return this.throwOpNotHandled(expr);
-        this.convertEuf(expr, isRoot, isSign);
+        this.convertEuf(expr, isRoot, isSign, this.mkThSolver);
         return true;
       default:
         this.convertAtom(expr, isRoot, isSign);
@@ -371,7 +365,7 @@ export class Goal2Sat implements SatInternalizer, EufInternalizer {
 
   private convertNot(expr: number, isRoot: boolean, isSign: boolean) {
     const results = this.results;
-    const arg = results.pop() as number;
+    const arg = getPresent(results.pop());
     if (isRoot) {
       this.mkClause([isSign ? arg : arg ^ 1]);
       return;
@@ -385,8 +379,8 @@ export class Goal2Sat implements SatInternalizer, EufInternalizer {
 
   private convertImplies(expr: number, isRoot: boolean, isSign: boolean) {
     const results = this.results;
-    const second = results.pop() as number;
-    const first = results.pop() as number;
+    const second = getPresent(results.pop());
+    const first = getPresent(results.pop());
     if (isRoot) {
       if (isSign) {
         this.mkClause([first]);
@@ -406,12 +400,12 @@ export class Goal2Sat implements SatInternalizer, EufInternalizer {
     const manager = this.manager;
     if (manager.getNumArgs(expr) !== 2)
       throw new SmtTacticError(
-        `unexpected number of arguments to ${printExpr(manager, PRINT_ENVIRONMENT, expr)}`,
+        `unexpected number of arguments to ${printExpr(manager, DEFAULT_PRINT_ENVIRONMENT, expr)}`,
       );
     const results = this.results;
     const isXor = manager.getOp(expr) === OP_XOR;
-    let first = results.pop() as number;
-    const second = results.pop() as number;
+    let first = getPresent(results.pop());
+    const second = getPresent(results.pop());
     if (isRoot) {
       if (isSign !== isXor) {
         this.mkClause([first, second]);
@@ -435,12 +429,9 @@ export class Goal2Sat implements SatInternalizer, EufInternalizer {
 
   private convertBa(expr: number, isRoot: boolean, isSign: boolean) {
     const solver = this.solver;
-    if (solver.ext === null) {
-      const ext = new PbSolver(this.manager, this, solver);
-      solver.ext = ext;
-      for (let index = 0; index < solver.scopeLvl; index++) ext.push();
-    }
-    const lit = (solver.ext as PbSolver).internalize(expr, isSign, isRoot);
+    const ext = solver.ext ?? new PbSolver(this.manager, this, solver);
+    if (solver.ext === null) solver.setExtension(ext);
+    const lit = ext.internalize(expr, isSign, isRoot);
     this.results.length -= this.manager.getNumArgs(expr);
     if (lit === NULL_LITERAL) return;
     if (isRoot) this.mkClause([lit]);
@@ -504,7 +495,7 @@ export class Goal2Sat implements SatInternalizer, EufInternalizer {
     const isNot = manager.isNot(expr);
     const atom = isNot ? manager.getArg(expr, 0) : expr;
     this.process(atom, false);
-    const result = this.results.pop() as number;
+    const result = getPresent(this.results.pop());
     if ((result & 1) === 0 && !this.atoms.has(atom)) {
       this.forcePush();
       this.insertAtom(atom, result >> 1);
@@ -539,11 +530,12 @@ export class Goal2Sat implements SatInternalizer, EufInternalizer {
       manager.decRef(equation);
     }
     this.convertAtom(newDep, false, false);
-    const lit = this.results.pop() as number;
+    const lit = getPresent(this.results.pop());
     dep2asm.set(dep, isSign ? lit ^ 1 : lit);
   }
 
   assumptions(assumptions: readonly number[], dep2asm: Map<number, number>) {
+    this.isInitialized = true;
     try {
       for (const assumption of assumptions) this.insertDep(assumption, dep2asm);
     } finally {
@@ -552,7 +544,8 @@ export class Goal2Sat implements SatInternalizer, EufInternalizer {
   }
 
   run(forms: readonly number[]) {
-    if (this.mkThSolver !== null) this.ensureEuf();
+    this.isInitialized = true;
+    if (this.mkThSolver !== null) this.ensureEuf(this.mkThSolver);
     try {
       for (const form of forms) this.process(form, true);
     } finally {
@@ -562,7 +555,8 @@ export class Goal2Sat implements SatInternalizer, EufInternalizer {
 
   runGoal(goal: Goal, dep2asm: Map<number, number> | ObjMap<number>) {
     const manager = this.manager;
-    if (this.mkThSolver !== null) this.ensureEuf();
+    this.isInitialized = true;
+    if (this.mkThSolver !== null) this.ensureEuf(this.mkThSolver);
     const held = new RefVector(manager);
     held.resize(2);
     const clause = new RefVector(manager);

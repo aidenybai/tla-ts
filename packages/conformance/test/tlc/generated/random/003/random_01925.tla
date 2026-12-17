@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01925 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b3022 \in UNION {({b3023 \in 1..3 : TRUE} \ {b3024 \in {2, 1, 3} : FALSE}), DOMAIN [b3025 \in Nat |-> b3025]} : IF (Head(<<1, 2>>) \in {b3022, 7}) THEN Cardinality(({1, 2} \cap SUBSET {1})) ELSE CASE (Nat \subseteq Nat) -> Len(<<1>>) [] OTHER -> (-b3022)})
+Test == PrintT({b3022 \in (UNION {({b3023 \in 1..3 : TRUE} \ {b3024 \in {2, 1, 3} : FALSE}), (DOMAIN [b3025 \in Nat |-> b3025])}) : IF (Head(<<1, 2>>) \in {b3022, 7}) THEN Cardinality(({1, 2} \cap (SUBSET {1}))) ELSE CASE (Nat \subseteq Nat) -> Len(<<1>>) [] OTHER -> (-b3022)})
 ====
 
 (*--- recorded

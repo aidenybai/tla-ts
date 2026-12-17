@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09145 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b14203 \in {([a |-> 1]).a, LET b14204 == 1 IN b14204} : ((~<<3, 1, 2>>) \/ (FALSE \/ TRUE))) \in {b14205 \in {(<<5, 6>>)[2] : b14206 \in DOMAIN [x \in 1..2 |-> x]} : (Append(<<>>, 0) = [b14207 \in {x \in 1..3 : x > 1} |-> 7])}))
+Test == PrintT(((CHOOSE b14203 \in {([a |-> 1]).a, LET b14204 == 1 IN b14204} : ((~<<3, 1, 2>>) \/ (FALSE \/ TRUE))) \in {b14205 \in {(<<5, 6>>)[2] : b14206 \in (DOMAIN [x \in 1..2 |-> x])} : (Append(<<>>, 0) = [b14207 \in {x \in 1..3 : x > 1} |-> 7])}))
 ====
 
 (*--- recorded

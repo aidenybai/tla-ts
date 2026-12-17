@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07572 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Tail(Append((<<3, 1, 2>> \o [a |-> 1]), (-1 \div 3))) \o Tail(((TRUE /\ TRUE) <=> ({x \in 1..3 : x > 1} \subseteq SUBSET {1})))))
+Test == PrintT((Tail(Append((<<3, 1, 2>> \o [a |-> 1]), (-1 \div 3))) \o Tail(((TRUE /\ TRUE) <=> ({x \in 1..3 : x > 1} \subseteq (SUBSET {1}))))))
 ====
 
 (*--- recorded

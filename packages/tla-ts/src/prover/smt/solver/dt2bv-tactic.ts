@@ -61,7 +61,6 @@ export class Enum2BvRewriter extends RewriterTpl {
   readonly bounds: RefVector;
   private readonly enumConstsLimits: number[] = [];
 
-  // Without fd sorts, every enumeration sort is finite-domain.
   constructor(
     manager: AstManager,
     private fdSorts: Set<number> | undefined,
@@ -203,7 +202,6 @@ export class Enum2BvRewriter extends RewriterTpl {
     this.reset();
   }
 
-  // ~imp: the rewriter goes before the vectors.
   release() {
     const manager = this.manager;
     super.release();
@@ -271,7 +269,7 @@ export const createDt2BvTactic = (manager: AstManager) => {
   };
 };
 
-export const runEnum2Bv = (
+const runEnum2Bv = (
   manager: AstManager,
   goal: Goal,
   forEachIndex: (visit: (index: number) => void) => void,

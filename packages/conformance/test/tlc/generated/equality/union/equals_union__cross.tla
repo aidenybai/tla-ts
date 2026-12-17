@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE equals_union__cross ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) = ({1, 2} \X {3}))
+Test == PrintT(((UNION {{1}, {2}})) = ({1, 2} \X {3}))
 ====
 
 (*--- recorded

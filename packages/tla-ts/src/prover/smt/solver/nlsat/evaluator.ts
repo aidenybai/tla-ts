@@ -2,6 +2,7 @@ import type { Anum, AlgebraicManager } from "./algebraic";
 import { type IntervalSet, IntervalSetManager } from "./interval-set";
 import type { Polynomial, PolynomialManager } from "./polynomial";
 import { type Atom, type Clause, type IneqAtom, type RootAtom, isIneqAtom } from "./types";
+import { getPresent } from "../../../../get-present";
 
 const LINEAR_SEARCH_THRESHOLD = 8;
 
@@ -184,7 +185,7 @@ export class Evaluator {
       this.getValuesWithout(atom.maxVar),
     );
     if (atom.index > roots.length) return isNeg;
-    const sign = this.am.compare(this.assignment[atom.maxVar]!, roots[atom.index - 1]);
+    const sign = this.am.compare(getPresent(this.assignment[atom.maxVar]), roots[atom.index - 1]);
     return isSatisfied(sign, atom.kind, isNeg);
   }
 

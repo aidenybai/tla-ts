@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02370 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({(LET b3752 == 7 IN b3752 * CASE 1 -> 7 [] OTHER -> 0), Cardinality((1..3 \cup {}))} \ UNION {(CASE TRUE -> 1 [] OTHER -> 7 .. IF FALSE THEN 2147483647 ELSE 1), {b3753 \in (Nat \ {x \in 1..3 : x > 1}) : (<<1, 2>> = [x \in 1..2 |-> x])}}))
+Test == PrintT(({(LET b3752 == 7 IN b3752 * CASE 1 -> 7 [] OTHER -> 0), Cardinality((1..3 \cup {}))} \ (UNION {(CASE TRUE -> 1 [] OTHER -> 7 .. IF FALSE THEN 2147483647 ELSE 1), {b3753 \in (Nat \ {x \in 1..3 : x > 1}) : (<<1, 2>> = [x \in 1..2 |-> x])}})))
 ====
 
 (*--- recorded

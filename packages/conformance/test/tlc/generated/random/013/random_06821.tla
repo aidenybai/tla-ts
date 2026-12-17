@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06821 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((UNION {(7 .. 7), {2, 1}} \cap (DOMAIN <<5, 6>> \cup {7, 2})) \cup (DOMAIN (SUBSET {1} :> 2) \cap ((-7) .. (-1 - 2)))))
+Test == PrintT((((UNION {(7 .. 7), {2, 1}}) \cap ((DOMAIN <<5, 6>>) \cup {7, 2})) \cup ((DOMAIN ((SUBSET {1}) :> 2)) \cap ((-7) .. (-1 - 2)))))
 ====
 
 (*--- recorded

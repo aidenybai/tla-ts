@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05394 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[b8344 \in {(7 % 2) : b8345 \in UNION {2..1, {2, 1, 3}}} |-> ((3 % 2..1) - (-7))] EXCEPT ![LET b8346 == (Cardinality({1, 2}) + Cardinality(SUBSET {1})) IN Len((<<1>> \o <<3, 1, 2>>))] = (-(CHOOSE b8347 \in {2, 2147483647} : ([a |-> 1] = [a |-> 1])))])
+Test == PrintT([[b8344 \in {(7 % 2) : b8345 \in (UNION {2..1, {2, 1, 3}})} |-> ((3 % 2..1) - (-7))] EXCEPT ![LET b8346 == (Cardinality({1, 2}) + Cardinality((SUBSET {1}))) IN Len((<<1>> \o <<3, 1, 2>>))] = (-(CHOOSE b8347 \in {2, 2147483647} : ([a |-> 1] = [a |-> 1])))])
 ====
 
 (*--- recorded

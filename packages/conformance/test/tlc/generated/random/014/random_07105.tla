@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07105 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((-{(-Len(TRUE)) : b10907 \in UNION {(-1 .. 0), {FALSE : b10908 \in {1}}}}))
+Test == PrintT((-{(-Len(TRUE)) : b10907 \in (UNION {(-1 .. 0), {FALSE : b10908 \in {1}}})}))
 ====
 
 (*--- recorded

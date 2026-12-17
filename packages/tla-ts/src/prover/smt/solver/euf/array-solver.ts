@@ -10,12 +10,14 @@ import {
 import { L_FALSE, L_UNDEF } from "../lbool";
 import { getCompositeHash } from "../hash";
 import { KeyedHashtable } from "../hashtable";
-import { FuncInterp, type ProtoModel } from "../proto-model";
+import type { ProtoModel } from "../proto-model";
+import { FuncInterp } from "../func-interp";
 import { CR_CONTINUE, CR_DONE, CR_GIVEUP } from "../sat/solver";
 import { hasLargeDomain } from "../theory-array";
 import { ArrayAxioms } from "./array-axioms";
 import { type Enode, getClass, type ThEq } from "./egraph";
 import { addDependency, type Dependencies } from "./th-solver";
+import { getPresent } from "../../../../get-present";
 
 const getSelectKey = (select: Enode) =>
   select.args
@@ -101,7 +103,7 @@ export class ArraySolver extends ArrayAxioms {
     const thVar = node.getThVar(this.id);
     const defaultNode = this.getDefault(thVar);
     if (this.isOp(node.owner, OP_CONST_ARRAY)) {
-      const value = values[(defaultNode as Enode).root.owner] as number;
+      const value = getPresent(values[getPresent(defaultNode).root.owner]);
       values[node.owner] = mkArrayApp(
         manager,
         OP_CONST_ARRAY,
@@ -148,7 +150,7 @@ export class ArraySolver extends ArrayAxioms {
       const value = values[select.root.owner];
       if (value === undefined || value === interp.elseExpr) continue;
       interp.insertEntry(
-        select.args.slice(1).map((arg) => values[arg.root.owner] as number),
+        select.args.slice(1).map((arg) => getPresent(values[arg.root.owner])),
         value,
       );
     }

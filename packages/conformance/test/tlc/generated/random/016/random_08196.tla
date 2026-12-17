@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08196 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(CASE ((((1 :> 2) = [x \in 1..2 |-> x]) /\ (\E b12675 \in Nat : TRUE)) /\ (Head(<<3, 1, 2>>) = ([a |-> 1]).a)) -> {b12676 \in {b12677 \in ([x \in Nat |-> x + 1] \cap {1}) : (\E b12678 \in SUBSET {1} : TRUE)} : ((3 .. -1) \subseteq ({1, 2} \cup SUBSET {1}))} [] OTHER -> IF (IF FALSE THEN 0 ELSE {2, 1, 3} < Len(<<>>)) THEN (CASE TRUE -> -1 [] OTHER -> 0 * (2147483647 + 0)) ELSE (CHOOSE b12679 \in (1 :> -1) : (TRUE <=> FALSE)))
+Test == PrintT(CASE ((((1 :> 2) = [x \in 1..2 |-> x]) /\ (\E b12675 \in Nat : TRUE)) /\ (Head(<<3, 1, 2>>) = ([a |-> 1]).a)) -> {b12676 \in {b12677 \in ([x \in Nat |-> x + 1] \cap {1}) : (\E b12678 \in (SUBSET {1}) : TRUE)} : ((3 .. -1) \subseteq ({1, 2} \cup (SUBSET {1})))} [] OTHER -> IF (IF FALSE THEN 0 ELSE {2, 1, 3} < Len(<<>>)) THEN (CASE TRUE -> -1 [] OTHER -> 0 * (2147483647 + 0)) ELSE (CHOOSE b12679 \in (1 :> -1) : (TRUE <=> FALSE)))
 ====
 
 (*--- recorded

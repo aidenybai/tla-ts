@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06513 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[b10013 \in (({1} \ 1..3) \cap UNION {{1, 2}, {2, 1, 3}}) |-> (Head(<<>>) % CASE FALSE -> -1 [] OTHER -> 1)] EXCEPT ![([[[a |-> 1] EXCEPT !.a = 2147483647] EXCEPT !.a = @ + (2147483647 \div [x \in 1..2 |-> x])]).a] = ((<<0, 2147483647>> - LET b10014 == 2 IN b10014) \div (-IF TRUE THEN -1 ELSE 0))])
+Test == PrintT([[b10013 \in (({1} \ 1..3) \cap (UNION {{1, 2}, {2, 1, 3}})) |-> (Head(<<>>) % CASE FALSE -> -1 [] OTHER -> 1)] EXCEPT ![([[[a |-> 1] EXCEPT !.a = 2147483647] EXCEPT !.a = @ + (2147483647 \div [x \in 1..2 |-> x])]).a] = ((<<0, 2147483647>> - LET b10014 == 2 IN b10014) \div (-IF TRUE THEN -1 ELSE 0))])
 ====
 
 (*--- recorded

@@ -1,21 +1,8 @@
 import ts from "@typescript/typescript6";
+import { isProcessDeclared, isProcessExit } from "../common-js";
+import { hasModifier } from "../context";
 import { foldNames } from "./library";
 
-// A model's state lowered out of JS.tla's heap: the value of each module-level binding that
-// isn't a function, as a record of the bindings' names. A primitive is JS.tla's own value, and an
-// object that only holds data a TLA+ value of its own:
-//   [type |-> "lobject", keys |-> <<units>>, vals |-> [units -> value]]
-//     an ordinary object of %Object.prototype%, extensible, with keys in OrdinaryOwnPropertyKeys
-//     order, each a writable, enumerable, and configurable data property;
-//   [type |-> "larray", elems |-> <<value>>]
-//     an array of %Array.prototype% with no holes and no properties but its elements and length;
-//   [type |-> "lset", elems |-> <<value>>] and [type |-> "lmap", keys |-> <<value>>, vals |-> <<value>>]
-//     a Set or a Map of its prototype with no properties, whose entries are in insertion order.
-// No object is reached twice. ModelBase is the canonical state after the module's top level, with
-// those bindings undefined: the realm and the functions, which no step changes. A step
-// materializes the record into ModelBase, runs JS.tla, and lowers the bindings back, where each
-// object must be the one that materializing its lowered value makes, and ModelBase unchanged, so
-// that a lowered state and the canonical heap it stands for are one to one.
 export const LOWERED_DEFINITIONS =
   foldNames(String.raw`LowerStop(what) == Assert(FALSE, "tla-ts can't keep " \o what \o " in a model's lowered state yet")
 RECURSIVE KeyedValues(_, _)
@@ -74,7 +61,9 @@ DataOf(o, k) == o.props[PropBucket(k)][k].value
 \* Whether a value is a symmetric value's string.
 IsSymmetric(v) == v.type = "string" /\ SymmetricOf(v.value) # Empty
 LowerValue(s, v, depth) ==
-  IF IsSymmetric(v) THEN [v |-> [type |-> "lsymmetric", value |-> SymmetricOf(v.value)], ids |-> <<>>]
+  IF IsRandomValue(v) THEN LowerStop("a value made from Math.random")
+  ELSE IF IsClock(v) THEN LowerStop("a time the host's clock gives")
+  ELSE IF IsSymmetric(v) THEN [v |-> [type |-> "lsymmetric", value |-> SymmetricOf(v.value)], ids |-> <<>>]
   ELSE IF v.type # "object" THEN [v |-> v, ids |-> <<>>]
   ELSE IF depth > 64 THEN LowerStop("an object that holds itself")
   ELSE
@@ -83,6 +72,7 @@ LowerValue(s, v, depth) ==
          LET keys == OwnKeysOf(o)
              raw == [i \in DOMAIN keys |-> DataOf(o, keys[i])]
          IN IF \E i \in DOMAIN keys : ~IsString(keys[i]) THEN LowerStop("an object with a symbol key")
+            ELSE IF "randomKeys" \in DOMAIN o THEN LowerStop("an object with a key made from Math.random")
             ELSE IF o # WithDataProps(MakeObject(Intrinsic(s, "ObjectPrototype"), "ordinary", [none |-> TRUE]),
                                       [i \in DOMAIN keys |-> <<keys[i], raw[i]>>])
             THEN LowerStop("an object other than one of data properties")
@@ -140,15 +130,12 @@ BaseKept(base, e, s, env) ==
        LET page == base.objs.pages[p] IN
        IF Len(s.objs.pages[p]) = Len(page) THEN s.objs.pages[p] = page ELSE SubSeq(s.objs.pages[p], 1, Len(page)) = page`);
 
-// The reserved words of TLA+, which name no field of the lowered state's record.
 const TLA_WORDS = new Set(
   "ASSUME ASSUMPTION AXIOM BOOLEAN CASE CHOOSE CONSTANT CONSTANTS DOMAIN ELSE ENABLED EXCEPT EXTENDS IF IN INSTANCE LET LOCAL MODULE OTHER STRING SUBSET THEN THEOREM UNCHANGED UNION VARIABLE VARIABLES WITH WF_ SF_ LAMBDA TRUE FALSE".split(
     " ",
   ),
 );
 
-// The classes whose objects no lowered value holds: those that hold others weakly, RegExp, whose
-// compiled pattern no lowered value has, and the buffers and their views, whose bytes none has.
 const HEAP_CLASSES = new Set([
   "WeakMap",
   "WeakSet",
@@ -170,32 +157,91 @@ const HEAP_CLASSES = new Set([
   "Float64Array",
   "BigInt64Array",
   "BigUint64Array",
+  "Intl",
 ]);
 
-// The module-level bindings a model's state lowers, in the order the module declares them, or
-// undefined where the module's top level does more than declare them and functions, as it must
-// for ModelBase to be the same in every state: no initializer reads a binding that the initial
-// state chooses or calls a function the module declares.
+const HEAP_OBJECT_CALLS = new Set([
+  "create",
+  "defineProperties",
+  "defineProperty",
+  "freeze",
+  "preventExtensions",
+  "seal",
+  "setPrototypeOf",
+]);
+
+const PASSING_OPERATORS = new Set([
+  ts.SyntaxKind.EqualsToken,
+  ts.SyntaxKind.CommaToken,
+  ts.SyntaxKind.AmpersandAmpersandToken,
+  ts.SyntaxKind.BarBarToken,
+  ts.SyntaxKind.QuestionQuestionToken,
+  ts.SyntaxKind.AmpersandAmpersandEqualsToken,
+  ts.SyntaxKind.BarBarEqualsToken,
+  ts.SyntaxKind.QuestionQuestionEqualsToken,
+]);
+
+export const getExitCondition = (statement: ts.Statement) => {
+  if (!ts.isIfStatement(statement) || statement.elseStatement !== undefined) return undefined;
+  const branch = statement.thenStatement;
+  const body = ts.isBlock(branch) && branch.statements.length === 1 ? branch.statements[0] : branch;
+  return isProcessExit(body) ? statement.expression : undefined;
+};
+
 export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<string>) => {
   const functions = new Set<string>();
   const bindings: { name: string; initializer: ts.Expression | undefined }[] = [];
   const isFunction = (node: ts.Expression | undefined) =>
     node !== undefined && (ts.isArrowFunction(node) || ts.isFunctionExpression(node));
+  const isExiting = !isProcessDeclared(file);
+  const undeclared = new Set(
+    file.statements.flatMap((statement) =>
+      ts.isVariableStatement(statement)
+        ? statement.declarationList.declarations.flatMap((declaration) =>
+            ts.isIdentifier(declaration.name) ? [declaration.name.text] : [],
+          )
+        : [],
+    ),
+  );
+  const bodies = new Map<string, ts.Node>();
+  for (const statement of file.statements) {
+    if (ts.isFunctionDeclaration(statement) && statement.name !== undefined) {
+      bodies.set(statement.name.text, statement);
+    }
+    if (ts.isVariableStatement(statement)) {
+      for (const declaration of statement.declarationList.declarations) {
+        if (ts.isIdentifier(declaration.name) && isFunction(declaration.initializer)) {
+          bodies.set(declaration.name.text, declaration);
+        }
+      }
+    }
+  }
+  let isGuarded = false;
+  const visited = new Set<ts.Node>();
+  const isReadingUndeclared = (node: ts.Node): boolean => {
+    if (ts.isIdentifier(node) && undeclared.has(node.text)) return true;
+    const body = ts.isIdentifier(node) ? bodies.get(node.text) : undefined;
+    if (body !== undefined && !visited.has(body)) {
+      visited.add(body);
+      if (isReadingUndeclared(body)) return true;
+    }
+    return ts.forEachChild(node, isReadingUndeclared) ?? false;
+  };
   for (const statement of file.statements) {
     if (ts.isFunctionDeclaration(statement) && statement.name !== undefined) {
       functions.add(statement.name.text);
       continue;
     }
     if (ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement)) continue;
-    // A declare binds nothing when the module runs, so the module's state stays on the heap, where
-    // reading the binding throws as in Node.
+    const condition = isExiting ? getExitCondition(statement) : undefined;
+    if (condition !== undefined && !isReadingUndeclared(condition)) {
+      isGuarded = true;
+      continue;
+    }
     if (
       !ts.isVariableStatement(statement) ||
       (statement.declarationList.flags & ts.NodeFlags.BlockScoped) === 0 ||
-      (ts
-        .getModifiers(statement)
-        ?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword) ??
-        false)
+      hasModifier(statement, ts.SyntaxKind.DeclareKeyword)
     ) {
       return undefined;
     }
@@ -203,18 +249,17 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
     for (const declaration of statement.declarationList.declarations) {
       if (!ts.isIdentifier(declaration.name)) return undefined;
       const name = declaration.name.text;
+      undeclared.delete(name);
       if (isFunction(declaration.initializer)) {
         if (!isConst) return undefined;
         functions.add(name);
       } else {
+        if (isGuarded) return undefined;
         if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || TLA_WORDS.has(name)) return undefined;
         bindings.push({ name, initializer: declaration.initializer });
       }
     }
   }
-  // An error a module keeps holds the calls that made it, and the objects of the classes above what
-  // no lowered value does, so a module that names an error or such a class, writes a RegExp, or
-  // catches an error, keeps its state on the heap.
   const isErring = (node: ts.Node): boolean =>
     ts.isCatchClause(node) ||
     ts.isRegularExpressionLiteral(node) ||
@@ -225,8 +270,85 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
     (ts.isIdentifier(node) && (chosen.has(node.text) || functions.has(node.text))) ||
     ts.isClassLike(node) ||
     (ts.forEachChild(node, isReading) ?? false);
+  const names = new Set(bindings.map((binding) => binding.name));
+  const primitives = new Set<string>();
+  const isPrimitive = (node: ts.Expression): boolean =>
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node) ||
+    ts.isNonNullExpression(node)
+      ? isPrimitive(node.expression)
+      : ts.isConditionalExpression(node)
+        ? isPrimitive(node.whenTrue) && isPrimitive(node.whenFalse)
+        : ts.isBinaryExpression(node) && PASSING_OPERATORS.has(node.operatorToken.kind)
+          ? isPrimitive(node.left) && isPrimitive(node.right)
+          : ts.isLiteralExpression(node) ||
+            ts.isTemplateExpression(node) ||
+            ts.isPrefixUnaryExpression(node) ||
+            ts.isPostfixUnaryExpression(node) ||
+            ts.isTypeOfExpression(node) ||
+            ts.isBinaryExpression(node) ||
+            node.kind === ts.SyntaxKind.TrueKeyword ||
+            node.kind === ts.SyntaxKind.FalseKeyword ||
+            node.kind === ts.SyntaxKind.NullKeyword ||
+            (ts.isIdentifier(node) && (node.text === "undefined" || primitives.has(node.text)));
+  for (const binding of bindings) {
+    if (binding.initializer === undefined || isPrimitive(binding.initializer)) {
+      primitives.add(binding.name);
+    }
+  }
+  const isReadingObject = (node: ts.Node): boolean =>
+    ts.isPropertyAccessExpression(node)
+      ? isReadingObject(node.expression)
+      : ts.isPropertyAssignment(node)
+        ? isReadingObject(node.initializer)
+        : (ts.isIdentifier(node) && names.has(node.text) && !primitives.has(node.text)) ||
+          (ts.forEachChild(node, isReadingObject) ?? false);
+  const isReadingSymbol = (node: ts.Node): boolean =>
+    (ts.isIdentifier(node) && node.text === "Symbol") ||
+    (ts.forEachChild(node, isReadingSymbol) ?? false);
+  const isHeldOnHeap = (node: ts.Expression): boolean =>
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node) ||
+    ts.isNonNullExpression(node) ||
+    ts.isTypeAssertionExpression(node) ||
+    ts.isSpreadElement(node)
+      ? isHeldOnHeap(node.expression)
+      : ts.isConditionalExpression(node)
+        ? isHeldOnHeap(node.whenTrue) || isHeldOnHeap(node.whenFalse)
+        : ts.isBinaryExpression(node) && PASSING_OPERATORS.has(node.operatorToken.kind)
+          ? isHeldOnHeap(node.left) || isHeldOnHeap(node.right)
+          : ts.isObjectLiteralExpression(node)
+            ? node.properties.some((property) =>
+                ts.isPropertyAssignment(property)
+                  ? (ts.isComputedPropertyName(property.name)
+                      ? isReadingSymbol(property.name)
+                      : property.name.text === "__proto__") || isHeldOnHeap(property.initializer)
+                  : ts.isSpreadAssignment(property)
+                    ? isHeldOnHeap(property.expression)
+                    : !ts.isShorthandPropertyAssignment(property),
+              )
+            : ts.isArrayLiteralExpression(node)
+              ? node.elements.some(
+                  (element) => ts.isOmittedExpression(element) || isHeldOnHeap(element),
+                )
+              : ts.isNewExpression(node) && ts.isIdentifier(node.expression)
+                ? node.expression.text === "Date" ||
+                  ((node.expression.text === "Map" || node.expression.text === "Set") &&
+                    (node.arguments ?? []).some(isHeldOnHeap))
+                : ts.isCallExpression(node)
+                  ? ts.isPropertyAccessExpression(node.expression) &&
+                    ts.isIdentifier(node.expression.expression) &&
+                    node.expression.expression.text === "Object" &&
+                    HEAP_OBJECT_CALLS.has(node.expression.name.text)
+                  : ts.isArrowFunction(node) || ts.isFunctionExpression(node);
   return bindings.some(
-    (binding) => binding.initializer !== undefined && isReading(binding.initializer),
+    (binding) =>
+      binding.initializer !== undefined &&
+      (isReading(binding.initializer) ||
+        isReadingObject(binding.initializer) ||
+        isHeldOnHeap(binding.initializer)),
   ) || bindings.length === 0
     ? undefined
     : bindings.map((binding) => binding.name);

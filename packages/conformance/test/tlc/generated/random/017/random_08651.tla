@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08651 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Head(Tail((<<>> \o <<1>>))) :> Cardinality((UNION {{1, 2}, 2..1} \ {2, 2147483647}))))
+Test == PrintT((Head(Tail((<<>> \o <<1>>))) :> Cardinality(((UNION {{1, 2}, 2..1}) \ {2, 2147483647}))))
 ====
 
 (*--- recorded

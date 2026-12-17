@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE is_a_bag_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IsABag(UNION {{1}, {2}}))
+Test == PrintT(IsABag((UNION {{1}, {2}})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| FALSE"
+  transcript: '| FALSE'
 ---*)

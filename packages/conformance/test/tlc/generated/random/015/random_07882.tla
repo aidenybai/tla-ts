@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07882 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b12168 \in ((CHOOSE f \in [1..2 -> {}] : TRUE) @@ (CASE TRUE -> 2 [] OTHER -> 2 :> (TRUE /\ FALSE))) : (\A b12169 \in DOMAIN (b12168 :> 7) : Len(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q)))))
+Test == PrintT((\A b12168 \in ((CHOOSE f \in [1..2 -> {}] : TRUE) @@ (CASE TRUE -> 2 [] OTHER -> 2 :> (TRUE /\ FALSE))) : (\A b12169 \in (DOMAIN (b12168 :> 7)) : Len(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q)))))
 ====
 
 (*--- recorded

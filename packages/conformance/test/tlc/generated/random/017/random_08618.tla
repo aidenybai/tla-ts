@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08618 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[a |-> {-1, 2}, b |-> (\E b13347 \in {} : TRUE)] EXCEPT !.a = CASE (TRUE => <<5, 6>>) -> Tail(<<3, 1, 2>>) [] OTHER -> (CHOOSE b13348 \in {2, 1, 3} : FALSE)] EXCEPT !.a = @ + (IF (SUBSET {1} = Nat) THEN CASE TRUE -> 2147483647 [] OTHER -> 0 ELSE Tail(<<3, 1, 2>>) % ([(1 :> 2) EXCEPT ![2147483647] = 0])[([x \in 1..2 |-> x] @@ <<5, 6>>)])])
+Test == PrintT([[[a |-> {-1, 2}, b |-> (\E b13347 \in {} : TRUE)] EXCEPT !.a = CASE (TRUE => <<5, 6>>) -> Tail(<<3, 1, 2>>) [] OTHER -> (CHOOSE b13348 \in {2, 1, 3} : FALSE)] EXCEPT !.a = @ + (IF ((SUBSET {1}) = Nat) THEN CASE TRUE -> 2147483647 [] OTHER -> 0 ELSE Tail(<<3, 1, 2>>) % ([(1 :> 2) EXCEPT ![2147483647] = 0])[([x \in 1..2 |-> x] @@ <<5, 6>>)])])
 ====
 
 (*--- recorded

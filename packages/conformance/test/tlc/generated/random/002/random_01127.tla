@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01127 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE f \in [{1, 2} -> {}] : TRUE) EXCEPT ![(LET b1806 == (1 + 1) IN (b1806 % -1) + ([[a |-> 1] EXCEPT !.a = @ + 3]).a)] = Cardinality({(-[a |-> 1, b |-> TRUE]) : b1807 \in DOMAIN <<5, 6>>})])
+Test == PrintT([(CHOOSE f \in [{1, 2} -> {}] : TRUE) EXCEPT ![(LET b1806 == (1 + 1) IN (b1806 % -1) + ([[a |-> 1] EXCEPT !.a = @ + 3]).a)] = Cardinality({(-[a |-> 1, b |-> TRUE]) : b1807 \in (DOMAIN <<5, 6>>)})])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07251 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b11154 \in DOMAIN (CHOOSE f \in [{0} \cup {1} -> {1}] : TRUE) |-> ([[[a |-> 1, b |-> TRUE] EXCEPT !.a = -1] EXCEPT !.a = (7 % b11154)]).a])
+Test == PrintT([b11154 \in (DOMAIN (CHOOSE f \in [{0} \cup {1} -> {1}] : TRUE)) |-> ([[[a |-> 1, b |-> TRUE] EXCEPT !.a = -1] EXCEPT !.a = (7 % b11154)]).a])
 ====
 
 (*--- recorded

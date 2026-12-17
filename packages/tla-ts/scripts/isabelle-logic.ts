@@ -23,6 +23,7 @@ import {
   type Term,
   type Typ,
 } from "../src/prover/isabelle/pure/term";
+import { RecordingError, ScriptUsageError } from "./errors";
 
 type RawType = ["T", string, number[]] | ["F", string, string[]] | ["V", string, number, string[]];
 type RawTerm =
@@ -75,7 +76,7 @@ interface RawLogic {
 
 const install = process.argv[2];
 if (install === undefined)
-  throw new Error("Usage: bun scripts/run.ts isabelle-logic <Isabelle-install>");
+  throw new ScriptUsageError("Usage: bun scripts/run.ts isabelle-logic <Isabelle-install>");
 
 const work = mkdtempSync(join(tmpdir(), "isabelle-logic-"));
 copyFileSync(new URL("../scripts/isabelle/Export.thy", import.meta.url), join(work, "Export.thy"));
@@ -102,7 +103,7 @@ const result = spawnSync(
     stdio: ["ignore", "inherit", "inherit"],
   },
 );
-if (result.status !== 0) throw new Error(`Isabelle exited with ${result.status}`);
+if (result.status !== 0) throw new RecordingError(`Isabelle exited with ${result.status}`);
 const raw: RawLogic = JSON.parse(readFileSync(output, "utf8"));
 rmSync(work, { recursive: true });
 
@@ -178,7 +179,8 @@ const getKeyText = (term: Term) =>
 
 const checkKey = (expected: string, term: Term, what: string) => {
   const actual = getKeyText(term);
-  if (actual !== expected) throw new Error(`Net key of ${what} differs: ${actual} vs ${expected}`);
+  if (actual !== expected)
+    throw new RecordingError(`Net key of ${what} differs: ${actual} vs ${expected}`);
 };
 
 for (const [name, thm, key] of raw.simps)

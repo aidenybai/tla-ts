@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE cup_left_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{1}, {2}} \cup {9})
+Test == PrintT((UNION {{1}, {2}}) \cup {9})
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {1, 2, 9}"
+  transcript: '| {1, 2, 9}'
 ---*)

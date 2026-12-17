@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00940 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(\A b1508 \in ((SUBSET {1} \ 2..1) \ ({1} \ SUBSET {1})) : (\E b1509 \in ([x \in Nat |-> x + 1] @@ <<5, 6>>) : (TRUE <=> TRUE))) EXCEPT !.a = @ + Head([Tail(<<1>>) EXCEPT ![1] = (-7)])])
+Test == PrintT([(\A b1508 \in (((SUBSET {1}) \ 2..1) \ ({1} \ (SUBSET {1}))) : (\E b1509 \in ([x \in Nat |-> x + 1] @@ <<5, 6>>) : (TRUE <=> TRUE))) EXCEPT !.a = @ + Head([Tail(<<1>>) EXCEPT ![1] = (-7)])])
 ====
 
 (*--- recorded

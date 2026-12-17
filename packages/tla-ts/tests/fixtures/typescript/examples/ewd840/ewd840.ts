@@ -11,7 +11,6 @@ interface State {
 
 const N = 3;
 
-/** @noDeadlock */
 let active!: State["active"];
 let color!: State["color"];
 let tpos!: Node;
@@ -104,3 +103,5 @@ export const tdNext = (before: State) => {
 
 /** @alwaysEventually */
 export const tdFairness = () => !isTerminated(active) || terminationDetected();
+
+export const stop = () => process.exit();

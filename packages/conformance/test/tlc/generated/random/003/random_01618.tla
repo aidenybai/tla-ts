@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01618 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[((-1 \div 1) :> (1 + 7)) EXCEPT ![Head(<<7, 7>>)] = Len(SelectSeq([x \in Nat |-> x + 1], LAMBDA e : e > 0))] EXCEPT ![Cardinality(((\A b2579 \in 1..3 : TRUE) \cup ({} \ {})))] = Cardinality(({b2580 \in {1, 2} : FALSE} \cup {b2581 \in SUBSET {1} : TRUE}))])
+Test == PrintT([[((-1 \div 1) :> (1 + 7)) EXCEPT ![Head(<<7, 7>>)] = Len(SelectSeq([x \in Nat |-> x + 1], LAMBDA e : e > 0))] EXCEPT ![Cardinality(((\A b2579 \in 1..3 : TRUE) \cup ({} \ {})))] = Cardinality(({b2580 \in {1, 2} : FALSE} \cup {b2581 \in (SUBSET {1}) : TRUE}))])
 ====
 
 (*--- recorded

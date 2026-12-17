@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05280 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(DOMAIN (CHOOSE f \in [{2, 1, 3} -> 1..2] : TRUE) \cup ((1 .. -1) \cap (2..1 \ {1}))), {b8173 \in ((-1) .. LET b8174 == 2147483647 IN b8174) : (\E b8175 \in ({1, 2} \cup 2..1) : (FALSE <=> FALSE))}})
+Test == PrintT((UNION {((DOMAIN (CHOOSE f \in [{2, 1, 3} -> 1..2] : TRUE)) \cup ((1 .. -1) \cap (2..1 \ {1}))), {b8173 \in ((-1) .. LET b8174 == 2147483647 IN b8174) : (\E b8175 \in ({1, 2} \cup 2..1) : (FALSE <=> FALSE))}}))
 ====
 
 (*--- recorded

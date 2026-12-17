@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01427 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b2276 \in {Len(<<>>) : b2277 \in {1 : b2278 \in <<>>}} : (({2, 1, 3} \cup 2..1) \subseteq DOMAIN (1 :> 2))) * (CHOOSE b2279 \in {b2280 \in {b2281 \in {} : TRUE} : (FALSE => FALSE)} : (\A b2282 \in (Nat \cup {1}) : (TRUE <=> FALSE)))))
+Test == PrintT(((CHOOSE b2276 \in {Len(<<>>) : b2277 \in {1 : b2278 \in <<>>}} : (({2, 1, 3} \cup 2..1) \subseteq (DOMAIN (1 :> 2)))) * (CHOOSE b2279 \in {b2280 \in {b2281 \in {} : TRUE} : (FALSE => FALSE)} : (\A b2282 \in (Nat \cup {1}) : (TRUE <=> FALSE)))))
 ====
 
 (*--- recorded

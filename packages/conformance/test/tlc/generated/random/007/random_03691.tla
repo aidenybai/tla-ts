@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03691 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b5831 \in DOMAIN (CHOOSE f \in [{1, 2} \cap {2} -> {1}] : TRUE) : ([(-b5831) EXCEPT !.a = (<<5, 6>>)[2147483647]] = [[[a |-> 1] EXCEPT !.a = @ + b5831] EXCEPT !.a = (b5831 * Nat)])))
+Test == PrintT((\E b5831 \in (DOMAIN (CHOOSE f \in [{1, 2} \cap {2} -> {1}] : TRUE)) : ([(-b5831) EXCEPT !.a = (<<5, 6>>)[2147483647]] = [[[a |-> 1] EXCEPT !.a = @ + b5831] EXCEPT !.a = (b5831 * Nat)])))
 ====
 
 (*--- recorded

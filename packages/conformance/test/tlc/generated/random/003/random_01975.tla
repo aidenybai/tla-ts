@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01975 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Len(Append(SelectSeq(SubSeq(<<1>>, 2, 2), LAMBDA e : e > 0), (CHOOSE b3129 \in DOMAIN <<5, 6>> : (FALSE /\ FALSE)))))
+Test == PrintT(Len(Append(SelectSeq(SubSeq(<<1>>, 2, 2), LAMBDA e : e > 0), (CHOOSE b3129 \in (DOMAIN <<5, 6>>) : (FALSE /\ FALSE)))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02628 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[b4142 \in (Tail(<<1, 2>>) .. LET b4143 == {2, 1, 3} IN b4143) |-> Head(<<1, 2>>)] EXCEPT ![(CASE (\E b4144 \in SUBSET {1} : TRUE) -> Cardinality(2..1) [] OTHER -> Len(<<3, 1, 2>>) - CASE (FALSE <=> TRUE) -> (-1 * 2) [] OTHER -> Head(<<1>>))] = ((Cardinality({}) + ([x \in 1..2 |-> x])[0]) \div Cardinality(({2, 1, 3} \ SUBSET {1})))])
+Test == PrintT([[b4142 \in (Tail(<<1, 2>>) .. LET b4143 == {2, 1, 3} IN b4143) |-> Head(<<1, 2>>)] EXCEPT ![(CASE (\E b4144 \in (SUBSET {1}) : TRUE) -> Cardinality(2..1) [] OTHER -> Len(<<3, 1, 2>>) - CASE (FALSE <=> TRUE) -> (-1 * 2) [] OTHER -> Head(<<1>>))] = ((Cardinality({}) + ([x \in 1..2 |-> x])[0]) \div Cardinality(({2, 1, 3} \ (SUBSET {1}))))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subset_of_false ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SUBSET FALSE)
+Test == PrintT(SUBSET (FALSE))
 ====
 
 (*--- recorded

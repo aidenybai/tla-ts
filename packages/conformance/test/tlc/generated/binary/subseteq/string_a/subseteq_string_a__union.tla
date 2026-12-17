@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subseteq_string_a__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(("a") \subseteq (UNION {{1}, {2}}))
+Test == PrintT(("a") \subseteq ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded
@@ -20,5 +20,5 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module subseteq_string_a__union failed.
     Attempted to evaluate an expression of form S \subseteq T, but S was not enumerable.
-    line 14, col 16 to line 14, col 49 of module subseteq_string_a__union
+    line 14, col 16 to line 14, col 51 of module subseteq_string_a__union
 ---*)

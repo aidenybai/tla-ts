@@ -7,7 +7,7 @@ import { findMethods, type Method } from "../src/prover/prep/methods";
 import { encodeForBackend } from "../src/prover/prove";
 import { isBackend } from "../src/prover/verdict";
 import { CONFORMANCE_DIRECTORY, CORPORA_DIRECTORY, writeResults } from "./corpora";
-import { runWithCpuLimit } from "./cpu-limit";
+import { createCpuLimitedRunner } from "./cpu-limit";
 import { tlaTs } from "./dist";
 import { runModuleWorkers } from "./module-workers";
 import {
@@ -97,6 +97,8 @@ const getVerdict = (expected: ObligationRecord, actual: ProofObligation | undefi
     return "prover";
   return "agree";
 };
+
+const runWithCpuLimit = createCpuLimitedRunner();
 
 const getCpuProof = async (
   obligation: PrintedObligation,
@@ -226,6 +228,5 @@ const differences = Map.groupBy(
   results.filter((result) => isDifference(result.verdict) && !result.cpuProof),
   (result) => `${result.verdict} ${result.backend ?? "prep"}`,
 );
-[...differences]
-  .toSorted((left, right) => right[1].length - left[1].length)
-  .forEach((group) => console.log(`  ${group[0]}: ${group[1].length}`));
+for (const group of [...differences].toSorted((left, right) => right[1].length - left[1].length))
+  console.log(`  ${group[0]}: ${group[1].length}`);

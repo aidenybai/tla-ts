@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05819 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b8970 \in ((({2, 1, 3} \cup 1..3) \cap {b8971 \in SUBSET {1} : TRUE}) \cap ((CHOOSE f \in [1..2 -> 1..2] : TRUE) @@ [b8972 \in Nat |-> 2])) : (((b8970 * 1) < ([a |-> 1]).a) /\ ({<<1>>, 2147483647} = DOMAIN [x \in Nat |-> x + 1]))))
+Test == PrintT((CHOOSE b8970 \in ((({2, 1, 3} \cup 1..3) \cap {b8971 \in (SUBSET {1}) : TRUE}) \cap ((CHOOSE f \in [1..2 -> 1..2] : TRUE) @@ [b8972 \in Nat |-> 2])) : (((b8970 * 1) < ([a |-> 1]).a) /\ ({<<1>>, 2147483647} = (DOMAIN [x \in Nat |-> x + 1])))))
 ====
 
 (*--- recorded

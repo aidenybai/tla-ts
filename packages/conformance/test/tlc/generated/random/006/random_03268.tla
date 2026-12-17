@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03268 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE f \in [{1} -> {1}] : TRUE))[((-1 :> 2147483647))[(CHOOSE b5201 \in 1..3 : FALSE)]] \in (IF (2..1 \subseteq SUBSET {1}) THEN ([x \in Nat |-> x + 1])[2147483647] ELSE Cardinality(2..1) .. Head((<<1>> \o <<>>)))))
+Test == PrintT((((CHOOSE f \in [{1} -> {1}] : TRUE))[((-1 :> 2147483647))[(CHOOSE b5201 \in 1..3 : FALSE)]] \in (IF (2..1 \subseteq (SUBSET {1})) THEN ([x \in Nat |-> x + 1])[2147483647] ELSE Cardinality(2..1) .. Head((<<1>> \o <<>>)))))
 ====
 
 (*--- recorded

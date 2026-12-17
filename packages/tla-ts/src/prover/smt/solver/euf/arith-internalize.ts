@@ -32,8 +32,8 @@ import { Rational } from "../rational";
 import { type Enode, NULL_THEORY_VAR } from "./egraph";
 import type { EufSolver } from "./euf-solver";
 import { ThSolver } from "./th-solver";
+import { getPresent } from "../../../../get-present";
 
-// lp_api::bound<sat::literal>: lit means that the variable is at least, or at most, the value.
 export interface ArithBound {
   readonly lit: number;
   readonly thVar: number;
@@ -109,10 +109,17 @@ export abstract class ArithInternalize extends ThSolver {
   protected value2var = new Map<string, number>();
   protected scopes: { boundsLim: number; assertedQhead: number; assertedLim: number }[] = [];
 
-  constructor(ctx: EufSolver, id: number, hammerPeriod: number) {
+  constructor(
+    ctx: EufSolver,
+    id: number,
+    hammerPeriod: number,
+    isPropagatingEqs: boolean,
+    randomSeed: number,
+  ) {
     super(ctx, "arith", id);
     this.solver = new LarSolver(() => !ctx.manager.limit.inc());
-    this.solver.settings.updateParams(hammerPeriod, true);
+    this.solver.settings.updateParams(hammerPeriod, isPropagatingEqs);
+    this.solver.settings.setRandomSeed(randomSeed);
   }
 
   protected isIntVar(thVar: number) {
@@ -429,7 +436,7 @@ export abstract class ArithInternalize extends ThSolver {
       value = Rational.zero;
       if (op === OP_LT || op === OP_GT) lit ^= 1;
     }
-    const node = this.expr2enode(atom) as Enode;
+    const node = getPresent(this.expr2enode(atom));
     const atomVar = this.mkVar(node);
     this.ctx.egraph.addThVar(node, atomVar, this.id);
     this.ctx.egraph.setCgcEnabled(node, false);
@@ -562,9 +569,8 @@ export abstract class ArithInternalize extends ThSolver {
 
   private initLeftSide(state: InternalizeState) {
     const sums = new Map<number, Rational>();
-    state.vars.forEach((thVar, index) =>
-      sums.set(thVar, (sums.get(thVar) ?? Rational.zero).add(state.coeffs[index])),
-    );
+    for (const [index, thVar] of state.vars.entries())
+      sums.set(thVar, (sums.get(thVar) ?? Rational.zero).add(state.coeffs[index]));
     const leftSide: [number, Rational][] = [];
     for (const thVar of state.vars) {
       const sum = sums.get(thVar);
@@ -646,7 +652,7 @@ export abstract class ArithInternalize extends ThSolver {
   }
 
   private registerFixedVar(thVar: number, value: Rational) {
-    const key = value.toString();
+    const key = value.getKey();
     if (this.value2var.has(key)) return;
     this.value2var.set(key, thVar);
     this.ctx.trail.push(() => this.value2var.delete(key));

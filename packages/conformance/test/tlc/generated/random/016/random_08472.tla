@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08472 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF ([SubSeq(<<3, 1, 2>>, 7, -1) EXCEPT ![1] = LET b13107 == 2 IN 2147483647] = [[b13108 \in SUBSET {1} |-> 1] EXCEPT ![([x \in 1..2 |-> x])[2147483647]] = ([a |-> 1, b |-> TRUE] % 1)]) THEN LET b13109 == LET b13110 == (-1 .. 2) IN (0 * 3) IN ((7 + 2) \div Head(<<>>)) ELSE ((-(CHOOSE b13111 \in {} : FALSE)) % ((FALSE => TRUE) - Cardinality({}))))
+Test == PrintT(IF ([SubSeq(<<3, 1, 2>>, 7, -1) EXCEPT ![1] = LET b13107 == 2 IN 2147483647] = [[b13108 \in (SUBSET {1}) |-> 1] EXCEPT ![([x \in 1..2 |-> x])[2147483647]] = ([a |-> 1, b |-> TRUE] % 1)]) THEN LET b13109 == LET b13110 == (-1 .. 2) IN (0 * 3) IN ((7 + 2) \div Head(<<>>)) ELSE ((-(CHOOSE b13111 \in {} : FALSE)) % ((FALSE => TRUE) - Cardinality({}))))
 ====
 
 (*--- recorded

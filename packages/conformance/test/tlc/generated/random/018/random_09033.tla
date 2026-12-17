@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09033 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(((CHOOSE b14032 \in SUBSET {1} : TRUE) * (b14031 * 7)) - Cardinality({2147483647, [a |-> 1]})) : b14031 \in ((DOMAIN [x \in Nat |-> x + 1] \cup (~TRUE)) \ UNION {UNION {1..3, Nat}, ({1, 2} \cap {2, 1, 3})})})
+Test == PrintT({(((CHOOSE b14032 \in (SUBSET {1}) : TRUE) * (b14031 * 7)) - Cardinality({2147483647, [a |-> 1]})) : b14031 \in (((DOMAIN [x \in Nat |-> x + 1]) \cup (~TRUE)) \ (UNION {(UNION {1..3, Nat}), ({1, 2} \cap {2, 1, 3})}))})
 ====
 
 (*--- recorded

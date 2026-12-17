@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_union__boolean_set ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(UNION {{1}, {2}}, BOOLEAN))
+Test == PrintT(Append((UNION {{1}, {2}}), BOOLEAN))
 ====
 
 (*--- recorded

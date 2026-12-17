@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01543 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ((-LET b2456 == 3 IN 1) % ((0 - <<1>>) - (3 * 1))), b |-> (\E b2457 \in UNION {{b2458 \in {1, 2} : TRUE}, UNION {{1, 2}, 0}} : ((b2457 - b2457) = LET b2459 == TRUE IN b2457))])
+Test == PrintT([a |-> ((-LET b2456 == 3 IN 1) % ((0 - <<1>>) - (3 * 1))), b |-> (\E b2457 \in (UNION {{b2458 \in {1, 2} : TRUE}, (UNION {{1, 2}, 0})}) : ((b2457 - b2457) = LET b2459 == TRUE IN b2457))])
 ====
 
 (*--- recorded

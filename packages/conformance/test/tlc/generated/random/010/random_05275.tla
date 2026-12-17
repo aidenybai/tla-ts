@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05275 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality(UNION {DOMAIN <<5, 6>>, UNION {SUBSET {1}, {}}}) :> CASE (UNION {<<>>, {1, 2}} \subseteq ({x \in 1..3 : x > 1} \ [a |-> 1, b |-> TRUE])) -> Cardinality((2147483647 .. 0)) [] OTHER -> (Len(<<1>>) + (CHOOSE b8164 \in [x \in Nat |-> x + 1] : FALSE))))
+Test == PrintT((Cardinality((UNION {(DOMAIN <<5, 6>>), (UNION {(SUBSET {1}), {}})})) :> CASE ((UNION {<<>>, {1, 2}}) \subseteq ({x \in 1..3 : x > 1} \ [a |-> 1, b |-> TRUE])) -> Cardinality((2147483647 .. 0)) [] OTHER -> (Len(<<1>>) + (CHOOSE b8164 \in [x \in Nat |-> x + 1] : FALSE))))
 ====
 
 (*--- recorded

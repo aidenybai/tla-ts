@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09904 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ([[[a |-> 1] EXCEPT !.a = 2147483647] EXCEPT !.a = @ + ([a |-> 1]).a]).a, b |-> DOMAIN [b15400 \in ({1, 2} \ Nat) |-> (b15400 + 1)]])
+Test == PrintT([a |-> ([[[a |-> 1] EXCEPT !.a = 2147483647] EXCEPT !.a = @ + ([a |-> 1]).a]).a, b |-> (DOMAIN [b15400 \in ({1, 2} \ Nat) |-> (b15400 + 1)])])
 ====
 
 (*--- recorded

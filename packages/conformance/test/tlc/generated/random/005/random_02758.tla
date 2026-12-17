@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02758 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((7 \in [x \in 1..2 |-> x]) = (1 .. 2147483647)) => ((Nat \cap {1, 2}) = DOMAIN <<5, 6>>)) => ({(2147483647 + 0), ([a |-> 1]).a} = (UNION {FALSE, {1}} \cap (-1 .. 1)))))
+Test == PrintT(((((7 \in [x \in 1..2 |-> x]) = (1 .. 2147483647)) => ((Nat \cap {1, 2}) = (DOMAIN <<5, 6>>))) => ({(2147483647 + 0), ([a |-> 1]).a} = ((UNION {FALSE, {1}}) \cap (-1 .. 1)))))
 ====
 
 (*--- recorded
