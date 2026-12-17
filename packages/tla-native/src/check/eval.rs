@@ -521,6 +521,37 @@ fn get_sequence_argument<'value>(value: &'value Value, message: &str, signature:
     get_sequence_elements(value).ok_or_else(|| get_java_value_error(signature, message, value))
 }
 
+// Tool.java:2674 calls member on the set, and an interval that .. just built has no source. Nat, Int and STRING are shared objects that Tool.java:2576 gives the source of any DOMAIN over them.
+#[cold]
+fn get_member_error(set_node: &Node, element: &Value, error: CheckError) -> CheckError {
+    let node = match &set_node.kind {
+        NodeKind::Hoisted { node, .. } | NodeKind::StateHoisted { node, .. } => node,
+        _ => set_node,
+    };
+    match &node.kind {
+        NodeKind::Builtin { builtin: Builtin::Interval, .. } => get_sourceless_error(element, error),
+        _ => error,
+    }
+}
+
+// Tool.java:2589, :1373 and :776 call equals on the left value, and integers, strings and booleans have no source.
+#[cold]
+pub fn get_equality_error(left: &Value, right: &Value, error: CheckError) -> CheckError {
+    match left {
+        Value::Int(_) | Value::Str(_) | Value::Bool(_) => get_sourceless_error(right, error),
+        _ => error,
+    }
+}
+
+// A value without a source adds no frame to TLC's trace unless printing the other value failed.
+#[cold]
+fn get_sourceless_error(other: &Value, mut error: CheckError) -> CheckError {
+    if get_message_text(other).is_ok() {
+        error.frames.0.retain(|frame| !matches!(frame, Frame::ValueMethod));
+    }
+    error
+}
+
 #[cold]
 fn get_java_value_error(signature: &str, message: &str, value: &Value) -> CheckError {
     if let Value::Lambda(lambda) = value {
@@ -2570,7 +2601,7 @@ impl Evaluator {
                 let right = self.evaluate_ref(&args[1], env, state)?;
                 let is_equal = match is_equal_like_tlc(&left, &right) {
                     Ok(is_equal) => is_equal,
-                    Err(error) => self.get_ordered_equality(&left, &right, error)?,
+                    Err(error) => self.get_ordered_equality(&left, &right, error).map_err(|error| get_equality_error(&left, &right, error))?,
                 };
                 Ok(Value::Bool(is_equal == (builtin == Builtin::Equal)))
             }
@@ -2580,7 +2611,9 @@ impl Evaluator {
                 let is_member = if is_effectful(&set) {
                     self.get_ordered_membership(&element, &set)?
                 } else {
-                    is_element_of(&element, &set).or_else(|error| self.search_in_order(error, std::slice::from_ref(&*element), &args[1], env, state))?
+                    is_element_of(&element, &set)
+                        .or_else(|error| self.search_in_order(error, std::slice::from_ref(&*element), &args[1], env, state))
+                        .map_err(|error| get_member_error(&args[1], &element, error))?
                 };
                 Ok(Value::Bool(is_member == (builtin == Builtin::In)))
             }

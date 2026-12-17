@@ -491,7 +491,7 @@ fn equals_like_tlc(left: &Value, right: &Value) -> CheckResult<Option<bool>> {
                 Some(elements) => are_elements_equal_like_tlc(&function.range, elements),
                 None => Ok(None),
             },
-            _ => Ok(None),
+            _ => equals_fcn_rcd_like_tlc(&get_fcn_rcd_view(function), &get_fcn_rcd_view(other)),
         },
         (Value::Function(function), _) => Err(match function.class {
             Some(FunctionClass::Record) => get_mismatch_error("Attempted to check equality of record:\n", left, "\nwith non-record\n", right),
@@ -519,6 +519,36 @@ fn equals_like_tlc(left: &Value, right: &Value) -> CheckResult<Option<bool>> {
         (Value::Set(_) | Value::Interval(..), Value::Lazy(_)) => get_set_equality_error(left, right),
         _ => Ok(None),
     }
+}
+
+// FcnRcdValue.java:261-333 compares the domains, through their intervals when they have them, before the values.
+fn equals_fcn_rcd_like_tlc(view: &FcnRcdView, other: &FcnRcdView) -> CheckResult<Option<bool>> {
+    if view.range.len() != other.range.len() {
+        return Ok(Some(false));
+    }
+    match (view.low, other.low) {
+        (Some(low), Some(other_low)) => {
+            if !view.range.is_empty() && low != other_low {
+                return Ok(Some(false));
+            }
+        }
+        (Some(low), None) | (None, Some(low)) => {
+            let domain = if view.low.is_some() { other.domain } else { view.domain };
+            for (index, key) in domain.iter().enumerate() {
+                let Value::Int(key) = key else {
+                    return Err(value_error(format!("Attempted to compare an integer with non-integer:\n{}.", get_message_text(key)?)));
+                };
+                if *key as i64 != low as i64 + index as i64 {
+                    return Ok(Some(false));
+                }
+            }
+        }
+        (None, None) => match are_elements_equal_like_tlc(view.domain, other.domain)? {
+            Some(true) => {}
+            result => return Ok(result),
+        },
+    }
+    are_elements_equal_like_tlc(view.range, other.range)
 }
 
 // SetEnumValue.java:131-136: a UserValue has no toSetEnum, so the set converts itself and fails.

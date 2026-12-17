@@ -479,6 +479,15 @@ struct GuardValue {
     value: bool,
 }
 
+pub fn are_variables_unchanged(variables: &[usize], state: &[Value], next: &[Value]) -> CheckResult<bool> {
+    for variable in variables {
+        if !values_equal(&state[*variable], &next[*variable])? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 fn is_same_env(left: &Env, right: &Env) -> bool {
     match (left, right) {
         (None, None) => true,
@@ -565,12 +574,7 @@ impl<'e> LiveAtoms<'e> {
             return Ok(false);
         };
         if let Some(variables) = &atom.subscript_variables {
-            for variable in variables {
-                if !values_equal(&state[*variable], &next[*variable])? {
-                    return Ok(false);
-                }
-            }
-            return Ok(true);
+            return are_variables_unchanged(variables, state, next);
         }
         let before = self.evaluate_subscript(subscript, &atom.env, state, &self.befores)?;
         let after = self.evaluate_subscript(subscript, &atom.env, next, &self.afters)?;

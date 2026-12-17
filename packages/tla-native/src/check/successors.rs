@@ -2,8 +2,8 @@ use crate::ast::Location;
 
 use super::compile::{Builtin, Callee, DefinitionId, Level, Node, NodeKind};
 use super::errors::{stopped, tlc_error, unsupported, CheckError, CheckErrorKind, CheckResult, Frame};
-use super::eval::{get_binding, get_closure_env, Binding, Env, EvalState, Evaluator, LetCache, StateRef};
-use super::value::{create_lazy, is_tlc_enumerable, to_finite_set, values_equal, LazyKind, Value};
+use super::eval::{get_binding, get_closure_env, get_equality_error, Binding, Env, EvalState, Evaluator, LetCache, StateRef};
+use super::value::{create_lazy, is_equal_like_tlc, is_tlc_enumerable, to_finite_set, values_equal, LazyKind, Value};
 use super::get_written_call_name;
 
 pub struct SpecAction {
@@ -598,7 +598,7 @@ impl Evaluator {
                             assigned.push(*variable);
                         }
                         Some(existing) => {
-                            if !values_equal(existing, &value).map_err(with_frames)? {
+                            if !is_equal_like_tlc(existing, &value).map_err(|error| with_frames(get_equality_error(existing, &value, error)))? {
                                 return Ok(());
                             }
                         }

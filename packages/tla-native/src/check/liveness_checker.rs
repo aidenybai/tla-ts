@@ -6,7 +6,7 @@ use super::compile::{Builtin, Callee, DefinitionId, Level, Node, NodeKind};
 use super::errors::{tlc_error, CheckResult};
 use super::eval::{get_binding, get_closure_env, Binding, Env, EvalState, Evaluator};
 use super::fx_hash::FxHashMap;
-use super::liveness::LiveAtoms;
+use super::liveness::{are_variables_unchanged, LiveAtoms};
 use super::successors::SpecAction;
 use super::tableau::{ErrorModel, Live, LiveExpression, Solution, Tableau};
 use super::value::{values_equal, FunctionClass, Value};
@@ -460,6 +460,7 @@ struct EdgeTakers {
     slots: Vec<Option<usize>>,
     actions: Vec<EdgeAction>,
     atom_slots: Vec<Vec<usize>>,
+    box_subscripts: Vec<Option<Vec<usize>>>,
 }
 
 #[derive(Clone, Default)]
@@ -471,41 +472,51 @@ struct EdgeAction {
 }
 
 impl EdgeAction {
-    fn add_conjunct(&mut self, evaluator: &Evaluator, node: &'static Node, visited: &mut Vec<DefinitionId>) -> Option<()> {
+    fn add_conjunct(&mut self, evaluator: &Evaluator, node: &'static Node, frame: Option<&'static [Node]>, visited: &mut Vec<DefinitionId>) -> Option<()> {
+        let is_state_level = |inner: &Node| inner.level <= Level::State && frame.is_none_or(|args| !references_primed(inner, args));
         let variables = match &node.kind {
-            _ if node.level <= Level::State => {
+            _ if is_state_level(node) => {
                 self.has_late_guard |= !self.variables.is_empty();
                 return Some(());
             }
-            NodeKind::Let { body, .. } => return self.add_conjunct(evaluator, body, visited),
+            NodeKind::Let { body, .. } if frame.is_none() => return self.add_conjunct(evaluator, body, frame, visited),
             NodeKind::Junction { is_and: true, operands, .. } => {
                 for operand in operands.iter() {
-                    self.add_conjunct(evaluator, operand, visited)?;
+                    self.add_conjunct(evaluator, operand, frame, visited)?;
                 }
                 return Some(());
             }
-            NodeKind::Definition(id) if !evaluator.definitions[*id].is_function => return self.add_body(evaluator, *id, visited),
-            NodeKind::Call { callee: Callee::Definition(id), args, .. } if args.iter().all(|argument| argument.level <= Level::State) => {
-                return self.add_body(evaluator, *id, visited)
+            NodeKind::Definition(id) if !evaluator.definitions[*id].is_function => return self.add_body(evaluator, *id, None, visited),
+            NodeKind::Call { callee: Callee::Definition(id), args, .. } => {
+                if args.iter().all(is_state_level) {
+                    return self.add_body(evaluator, *id, None, visited);
+                }
+                if frame.is_some() || !args.iter().all(|argument| argument.level <= Level::State || evaluator.get_assignable_index(argument, false).is_some()) {
+                    return None;
+                }
+                return self.add_body(evaluator, *id, Some(args), visited);
             }
-            NodeKind::If(nodes) if nodes[0].level <= Level::State => return self.add_branches(evaluator, &[&nodes[1], &nodes[2]], visited),
-            NodeKind::Case { arms, other } if arms.iter().all(|arm| arm.0.level <= Level::State) => {
+            NodeKind::If(nodes) if is_state_level(&nodes[0]) => return self.add_branches(evaluator, &[&nodes[1], &nodes[2]], frame, visited),
+            NodeKind::Case { arms, other } if arms.iter().all(|arm| is_state_level(&arm.0)) => {
                 let mut branches: Vec<&'static Node> = arms.iter().map(|arm| &arm.1).collect();
                 branches.extend(other.as_deref());
-                return self.add_branches(evaluator, &branches, visited);
+                return self.add_branches(evaluator, &branches, frame, visited);
             }
             NodeKind::Quantified { is_exists: true, bounds, body }
-                if self.variables.is_empty() && !self.is_quantified && bounds.iter().all(|bound| bound.set.level <= Level::State) =>
+                if frame.is_none() && self.variables.is_empty() && !self.is_quantified && bounds.iter().all(|bound| bound.set.level <= Level::State) =>
             {
-                self.add_conjunct(evaluator, body, visited)?;
+                self.add_conjunct(evaluator, body, frame, visited)?;
                 self.is_quantified = true;
                 return Some(());
             }
-            _ if self.is_quantified => return None,
-            NodeKind::Builtin { builtin: Builtin::Equal, args } if args[1].level <= Level::State => {
-                vec![evaluator.get_assignable_index(&args[0], false)?]
+            NodeKind::Builtin { builtin: Builtin::Equal, args } if is_state_level(&args[1]) => {
+                let assigned = match (&args[0].kind, frame) {
+                    (NodeKind::Local(index), Some(call_args)) => &call_args[call_args.len().checked_sub(index + 1)?],
+                    _ => &args[0],
+                };
+                vec![evaluator.get_assignable_index(assigned, false)?]
             }
-            NodeKind::Unchanged(inner) => evaluator.get_subscript_variables(inner)?,
+            NodeKind::Unchanged(inner) if is_state_level(inner) => evaluator.get_subscript_variables(inner)?,
             _ => return None,
         };
         for variable in variables {
@@ -517,21 +528,21 @@ impl EdgeAction {
         Some(())
     }
 
-    fn add_body(&mut self, evaluator: &Evaluator, id: DefinitionId, visited: &mut Vec<DefinitionId>) -> Option<()> {
+    fn add_body(&mut self, evaluator: &Evaluator, id: DefinitionId, frame: Option<&'static [Node]>, visited: &mut Vec<DefinitionId>) -> Option<()> {
         if visited.contains(&id) {
             return None;
         }
         visited.push(id);
-        let result = self.add_conjunct(evaluator, evaluator.definitions[id].body, visited);
+        let result = self.add_conjunct(evaluator, evaluator.definitions[id].body, frame, visited);
         visited.pop();
         result
     }
 
-    fn add_branches(&mut self, evaluator: &Evaluator, branches: &[&'static Node], visited: &mut Vec<DefinitionId>) -> Option<()> {
+    fn add_branches(&mut self, evaluator: &Evaluator, branches: &[&'static Node], frame: Option<&'static [Node]>, visited: &mut Vec<DefinitionId>) -> Option<()> {
         let mut merged: Option<EdgeAction> = None;
         for branch in branches {
             let mut edge_action = self.clone();
-            edge_action.add_conjunct(evaluator, branch, visited)?;
+            edge_action.add_conjunct(evaluator, branch, frame, visited)?;
             match &mut merged {
                 None => merged = Some(edge_action),
                 Some(first) => {
@@ -550,12 +561,33 @@ impl EdgeAction {
     }
 }
 
+fn references_primed(node: &Node, args: &[Node]) -> bool {
+    let operands: &[Node] = match &node.kind {
+        NodeKind::Value(_) | NodeKind::Literal(_) | NodeKind::Variable(_) | NodeKind::Definition(_) => return false,
+        NodeKind::Local(index) => return args.len().checked_sub(index + 1).is_none_or(|position| args[position].level > Level::State),
+        NodeKind::Prime(inner) | NodeKind::Hoisted { node: inner, .. } | NodeKind::StateHoisted { node: inner, .. } => return references_primed(inner, args),
+        NodeKind::FieldAccess { record, .. } => return references_primed(record, args),
+        NodeKind::FunctionApplication { function, argument } => return references_primed(function, args) || references_primed(argument, args),
+        NodeKind::Builtin { args: operands, .. }
+        | NodeKind::Junction { operands, .. }
+        | NodeKind::Tuple(operands)
+        | NodeKind::SetEnumeration(operands)
+        | NodeKind::Record { values: operands, .. }
+        | NodeKind::Call { callee: Callee::Definition(_), args: operands, .. } => operands,
+        NodeKind::If(nodes) => &nodes[..],
+        _ => return true,
+    };
+    operands.iter().any(|operand| references_primed(operand, args))
+}
+
 // Mirrors the order in which TLC's equals methods compare elements, and is None where one of them may throw.
 fn compare_like_tlc(left: &Value, right: &Value) -> Option<bool> {
     match (left, right) {
         (Value::Int(left_number), Value::Int(right_number)) => Some(left_number == right_number),
         (Value::Bool(left_bool), Value::Bool(right_bool)) => Some(left_bool == right_bool),
         (Value::Str(_), Value::Str(_)) | (Value::Model(_), Value::Model(_)) => values_equal(left, right).ok(),
+        // ModelValue.java:188 and :239 make an untyped model value differ from every value that is not a model value.
+        (Value::Model(model), other) | (other, Value::Model(model)) if model.model_type.is_none() && is_enumerated_kind(other) => Some(false),
         (Value::Set(left_elements), Value::Set(right_elements)) => {
             if Rc::ptr_eq(left_elements, right_elements) {
                 return Some(true);
@@ -587,17 +619,31 @@ fn compare_like_tlc(left: &Value, right: &Value) -> Option<bool> {
             if left_function.domain.len() != right_function.domain.len() {
                 return Some(false);
             }
-            let is_same_domain = Rc::ptr_eq(&left_function.domain, &right_function.domain);
-            for index in 0..left_function.domain.len() {
-                if !(is_same_domain || compare_like_tlc(&left_function.domain[index], &right_function.domain[index])?)
-                    || !compare_like_tlc(&left_function.range[index], &right_function.range[index])?
-                {
+            if !Rc::ptr_eq(&left_function.domain, &right_function.domain) {
+                for (left_key, right_key) in left_function.domain.iter().zip(right_function.domain.iter()) {
+                    if !compare_like_tlc(left_key, right_key)? {
+                        return Some(false);
+                    }
+                }
+            }
+            for (left_element, right_element) in left_function.range.iter().zip(right_function.range.iter()) {
+                if !compare_like_tlc(left_element, right_element)? {
                     return Some(false);
                 }
             }
             Some(true)
         }
         _ => None,
+    }
+}
+
+fn is_enumerated_kind(value: &Value) -> bool {
+    match value {
+        Value::Int(_) | Value::Bool(_) | Value::Str(_) | Value::Set(_) => true,
+        Value::Function(function) => {
+            matches!(function.class, None | Some(FunctionClass::Tuple) | Some(FunctionClass::Record) | Some(FunctionClass::Enumerated))
+        }
+        _ => false,
     }
 }
 
@@ -619,18 +665,27 @@ fn compare_step(edge_action: &EdgeAction, next: &Rc<[Value]>, step: &Rc<[Value]>
 fn get_step_takers(evaluator: &Evaluator, live_atoms: &[Live], actions: &[SpecAction]) -> StepTakers {
     let mut takers: Vec<Vec<usize>> = live_atoms.iter().map(|_atom| vec![]).collect();
     let mut enabled_takers: HashMap<usize, Vec<EnabledTaker>> = HashMap::new();
-    let mut edges = EdgeTakers { slots: vec![None; actions.len()], actions: vec![], atom_slots: live_atoms.iter().map(|_atom| vec![]).collect() };
+    let mut edges = EdgeTakers {
+        slots: vec![None; actions.len()],
+        actions: vec![],
+        atom_slots: live_atoms.iter().map(|_atom| vec![]).collect(),
+        box_subscripts: live_atoms.iter().map(|_atom| None).collect(),
+    };
     let is_side_effect_free = evaluator.is_side_effect_free();
     for (position, atom) in live_atoms.iter().enumerate() {
         let LiveExpression::Action(action_atom) = &**atom else {
             continue;
         };
-        if action_atom.subscript_variables.is_none() {
-            continue;
-        }
-        let called = find_call_actions(evaluator, action_atom.node, &action_atom.env, actions);
-        let called =
-            if called.is_empty() { find_split_actions(evaluator, action_atom.node, &action_atom.env, actions) } else { called };
+        let (action_node, box_subscript) = match &action_atom.node.kind {
+            _ if action_atom.subscript_variables.is_some() => (action_atom.node, None),
+            NodeKind::Action { is_angle: false, action, subscript } => match evaluator.get_subscript_variables(subscript) {
+                Some(variables) => (&**action, Some(variables)),
+                None => continue,
+            },
+            _ => continue,
+        };
+        let called = find_call_actions(evaluator, action_node, &action_atom.env, actions);
+        let called = if called.is_empty() { find_split_actions(evaluator, action_node, &action_atom.env, actions) } else { called };
         if called.is_empty() || called.iter().any(|action| has_late_branches(evaluator, &actions[*action])) {
             continue;
         }
@@ -638,7 +693,7 @@ fn get_step_takers(evaluator: &Evaluator, live_atoms: &[Live], actions: &[SpecAc
             .iter()
             .map(|action| {
                 let mut edge_action = EdgeAction::default();
-                edge_action.add_conjunct(evaluator, actions[*action].node, &mut vec![])?;
+                edge_action.add_conjunct(evaluator, actions[*action].node, None, &mut vec![])?;
                 (!edge_action.is_quantified || !edge_action.has_late_guard).then_some(edge_action)
             })
             .collect();
@@ -651,6 +706,7 @@ fn get_step_takers(evaluator: &Evaluator, live_atoms: &[Live], actions: &[SpecAc
                 edges.atom_slots[position].push(slot);
             }
             takers[position] = called.clone();
+            edges.box_subscripts[position] = box_subscript;
         }
         let Some(enabled) = &action_atom.enabled else {
             continue;
@@ -756,7 +812,7 @@ impl<'e> LivenessChecker<'e> {
             None => StepTakers {
                 takers: live_atoms.iter().map(|_atom| vec![]).collect(),
                 enabled_takers: HashMap::new(),
-                edges: EdgeTakers { slots: vec![], actions: vec![], atom_slots: vec![] },
+                edges: EdgeTakers { slots: vec![], actions: vec![], atom_slots: vec![], box_subscripts: vec![] },
             },
         };
         let takers = step_takers.takers;
@@ -957,14 +1013,22 @@ impl<'e> LivenessChecker<'e> {
                 && !self.takers[position].is_empty()
             {
                 match &**atom {
-                    LiveExpression::Action(action) => {
-                        if self.atoms.is_unchanged_step(action, state, next)? {
-                            return Ok(false);
+                    LiveExpression::Action(action) => match &self.edges.box_subscripts[position] {
+                        // Tool.java:2760 evaluates A in [A]_e before it compares e in both states.
+                        Some(variables) => {
+                            if let Some(is_taken) = self.take_edge(position, &expansion.steps, next) {
+                                return if is_taken { Ok(true) } else { are_variables_unchanged(variables, state, next) };
+                            }
                         }
-                        if let Some(is_taken) = self.take_edge(position, &expansion.steps, next) {
-                            return Ok(is_taken);
+                        None => {
+                            if self.atoms.is_unchanged_step(action, state, next)? {
+                                return Ok(false);
+                            }
+                            if let Some(is_taken) = self.take_edge(position, &expansion.steps, next) {
+                                return Ok(is_taken);
+                            }
                         }
-                    }
+                    },
                     _ => return Ok(expansion.enabled[position] == 1),
                 }
             }
