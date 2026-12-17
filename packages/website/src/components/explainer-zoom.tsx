@@ -202,12 +202,16 @@ export const ExplainerZoom = () => {
     addEventListener("keydown", startWithSound);
     let frame = requestAnimationFrame(function paint(now) {
       const held = new URLSearchParams(location.search).get("at");
-      const time = held === null ? Math.max(0, now - startedAt) % LOOP_MS : Number(held);
       if (held !== null) {
         narration.pause();
         hint.style.opacity = "0";
-      } else if (!narration.paused && Math.abs(narration.currentTime - time / 1000) > 0.3)
-        narration.currentTime = time / 1000;
+      } else if (!narration.paused && narration.currentTime > 0) {
+        const ahead =
+          narration.currentTime * 1000 - (Math.max(0, now - startedAt) % LOOP_MS) + LOOP_MS * 1.5;
+        const drift = (ahead % LOOP_MS) - LOOP_MS / 2;
+        if (Math.abs(drift) > 80) startedAt -= drift;
+      }
+      const time = held === null ? Math.max(0, now - startedAt) % LOOP_MS : Number(held);
       const pulled = PULL_EASE(getClamped(PULL_MS[0], PULL_MS[1], time));
       const dived = DIVE_EASE(getClamped(DIVE_MS[0], DIVE_MS[1], time));
       const from = dived > 0 ? NEAR : OPEN;
@@ -437,6 +441,7 @@ export const ExplainerZoom = () => {
         <audio
           ref={narrationRef}
           src={`${import.meta.env.BASE_URL}zoom-narration.mp3`}
+          loop
           preload="auto"
         />
       </div>
