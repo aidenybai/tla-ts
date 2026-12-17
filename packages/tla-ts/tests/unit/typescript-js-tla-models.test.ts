@@ -177,7 +177,7 @@ const worker = new Worker(
         message: result.failure?.message ?? result.violation?.message,
         reused: loaded.canonicalCounts.reused,
         fallbacks: [...loaded.canonicalCounts.fallbacks],
-        trace: result.violation?.trace.map((step) =>
+        trace: (result.violation ?? result.failure)?.trace.map((step) =>
           Object.fromEntries(Object.entries(step.state).map((entry) => [entry[0], loaded.formatValue(entry[1])])),
         ),
         code,
@@ -989,6 +989,14 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
       expect((await checkModel(getSource("<=", "{}"))).message).toContain(
         "tla-ts can't keep a WeakRef whose target nothing else reaches",
       );
+    });
+
+    it("prints the module's variables in the state whose first step stops", async () => {
+      const result = await checkModel(getSource("<=", "{}"), "spec.ts", "compared");
+      expect(result.message).toContain(
+        "tla-ts can't keep a WeakRef whose target nothing else reaches",
+      );
+      expect(result.trace).toEqual([{ refs: "<<>>", count: "0" }]);
     });
 
     it.each(["canonical", "compared"] as const)(

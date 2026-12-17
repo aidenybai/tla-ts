@@ -774,14 +774,29 @@ export const createTraceBuilder = (context: TraceContext) => {
       ...(viewOutput.length > 0 && { aliasOutput: viewOutput }),
     };
     const alias = config.alias;
-    if (alias === undefined || traceOptions.isPrintedOnly) {
-      // TLC's setErrState clears the current state, and printTrace makes none current for an initial state.
-      if (!is174) runtime.keepStateObject(state, undefined);
-      return { trace: [step], traceOutput };
+    // TLC's setErrState clears the current state, and printTrace makes none current for an initial state.
+    if (!is174 && (alias === undefined || traceOptions.isPrintedOnly)) {
+      runtime.keepStateObject(state, undefined);
     }
-    const aliased = getAliasState(alias, state, state, 1, () => [state]);
-    context.tracedSteps.set(step, { state: step.state, action: undefined, alias: aliased.result });
-    return { trace: [step], traceOutput: [...traceOutput, ...aliased.lines] };
+    if (alias === undefined) return { trace: [step], traceOutput };
+    // Deviation from TLC: printTrace prints an initial state that has no successor without its ALIAS, though it prints every other state of a trace with it.
+    const printed = getAliasState(alias, state, state, 1, () => [state]);
+    const aliasOutput = [...printed.lines, ...viewOutput];
+    const aliasedStep = {
+      action: undefined,
+      label: undefined,
+      state: printed.result,
+      ...(aliasOutput.length > 0 && { aliasOutput }),
+    };
+    const postcondition = traceOptions.isPrintedOnly
+      ? undefined
+      : getAliasState(alias, state, state, 1, () => [state]);
+    context.tracedSteps.set(aliasedStep, {
+      state: step.state,
+      action: undefined,
+      alias: postcondition?.result,
+    });
+    return { trace: [aliasedStep], traceOutput: [...traceOutput, ...(postcondition?.lines ?? [])] };
   };
   const getIncompleteStep = (
     incomplete: State,
