@@ -32,7 +32,7 @@ const ROWS = 36;
 const LAYOUTS = 96;
 const GAP_CHANCE = 0.07;
 const NEAR = 19;
-const OPEN = 8.5;
+const OPEN = 15;
 const FAR = 390;
 const LEAN = vec(0, 0.766, 0.643);
 const HALF_ANGLE = 0.344;
@@ -100,7 +100,6 @@ const BOARDS = (() => {
 
 const FIRST = BOARDS.find((board) => board.which === 0) ?? BOARDS[0];
 const FIRST_TRIED = CHECKS[0].tried;
-const START = FIRST_TRIED[0].square;
 const PATH = (() => {
   const path = [FIRST_TRIED.length - 1];
   while (FIRST_TRIED[path[0]].parent !== -1) path.unshift(FIRST_TRIED[path[0]].parent);
@@ -213,15 +212,11 @@ export const ExplainerZoom = () => {
       const dived = DIVE_EASE(getClamped(DIVE_MS[0], DIVE_MS[1], time));
       const from = dived > 0 ? NEAR : OPEN;
       const distance = from * (FAR / from) ** (pulled - dived);
-      const macro = dived > 0 ? 0 : 1 - ease(PULL_MS[0], PULL_MS[0] + 1600, time);
       const reach = distance * HALF_ANGLE;
       const target = vec(
-        0.5 + FIRST.gathered[0] * PITCH * dived + (START.x - 3) * macro,
+        0.5 + FIRST.gathered[0] * PITCH * dived,
         0,
-        0.9 +
-          FIRST.gathered[1] * PITCH * dived +
-          reach * 0.12 * (pulled - dived) +
-          (START.y - 3.9) * macro,
+        0.9 + FIRST.gathered[1] * PITCH * dived + reach * 0.12 * (pulled - dived),
       );
       const isDetailed = distance < DETAIL_DISTANCE;
       const boards: PlainBoard[] = [];
@@ -243,7 +238,10 @@ export const ExplainerZoom = () => {
               DROP_EACH_MS,
               time - DROP_MS[0] - board.delayMs * (DROP_MS[1] - DROP_MS[0] - DROP_EACH_MS),
             );
-        if (dropped >= 1) continue;
+        const appeared = isFirst
+          ? 1
+          : ease(0, 450, time - PULL_MS[0] + 150 - Math.hypot(board.column, board.row) * 60);
+        if (dropped >= 1 || appeared <= 0) continue;
         const flown = FLIGHT_EASE(
           getClamped(
             0,
@@ -267,8 +265,8 @@ export const ExplainerZoom = () => {
           column,
           row,
           pours: [1, 0],
-          width: 1 - dropped,
-          depth: 1 - dropped,
+          width: Math.min(appeared, 1 - dropped),
+          depth: Math.min(appeared, 1 - dropped),
           way: isDetailed ? step.way : undefined,
           isNear: isDetailed,
           isFar: distance > FAR_DISTANCE,
@@ -293,7 +291,7 @@ export const ExplainerZoom = () => {
       soft?.clearRect(0, 0, focus.width, focus.height);
       soft?.drawImage(canvas, 0, 0, focus.width, focus.height);
       focus.style.opacity = String(0.35 + 0.65 * (1 - Math.min(1, (distance - OPEN) / 120)));
-      const roll = -7 * (1 - pulled) * (dived > 0 ? 0 : 1) + 3 * dived;
+      const roll = -5 * (1 - pulled) * (dived > 0 ? 0 : 1) + 3 * dived;
       lens.style.rotate = `${roll}deg`;
       lens.style.scale = String(1 + Math.abs(Math.sin((roll * Math.PI) / 180)) * 1.9);
       glow?.clearRect(0, 0, bloom.width, bloom.height);
