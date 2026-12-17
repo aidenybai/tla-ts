@@ -62,6 +62,13 @@ FrameRefs(f, r) ==
 FramesRefs(frames, r) == ConcatMap(frames, LAMBDA f : FrameRefs(f, r))
 ReactionsRefs(reactions, r) == ConcatMap(reactions, LAMBDA x : CapabilityRefs(x.capability, r) \o MaybeRef(x.handler, r))
 AwaitBuiltins == {<<"Await", "fulfilled">>, <<"Await", "rejected">>}
+\* The objects that an iterator helper refers to: Iterator.concat's [method, iterable] pairs and the
+\* iterator it is on, and otherwise the underlying iterator, the callback, flatMap's inner iterator,
+\* and the values chunks and windows hold.
+HelperRefs(h, r) ==
+  CASE h.kind = "concat" ->
+         ConcatMap(h.items, LAMBDA x : ObjectRef(x.method, r) \o ObjectRef(x.iterable, r)) \o IteratorRefs(h.inner, r)
+    [] OTHER -> IteratorRefs(h.iterated, r) \o MaybeRef(h.fn, r) \o IteratorRefs(h.inner, r) \o ValueRefs(h.buffer, r)
 OwnerRefs(owner, r) == IF owner.kind = "async" THEN CapabilityRefs(owner.capability, r) ELSE ObjectRef(owner.generator, r)
 \* The classes whose slots hold no object or environment, but an ordinary object's initializers. A
 \* RegExp's hold its source, its flags, and its compiled pattern, and an ArrayBuffer's its bytes.
@@ -145,12 +152,16 @@ SlotRefs(o, r) ==
     [] o.class \in ViewClasses -> MaybeRef(o.slots.buffer, r)
     [] o.class \in IntlClasses ->
          ConcatMap(IntlSlots, LAMBDA k : IF k \in DOMAIN o.slots THEN MaybeRef(o.slots[k], r) ELSE <<>>)
-    [] o.class \in {"weakMap", "weakSet", "weakRef"} -> <<>>
+    [] o.class \in {"weakMap", "weakSet", "weakRef", "stringIterator"} -> <<>>
     \* A registry that holds a cell stops, as a step can't tell whether the host collected its target.
     [] o.class = "finalizationRegistry" /\ o.slots.cells = <<>> -> ObjectRef(o.slots.cleanupCallback, r)
     [] o.class = "proxy" -> MaybeRef(o.slots.target, r) \o MaybeRef(o.slots.handler, r)
     [] o.class = "arrayIterator" -> MaybeRef(o.slots.iterated, r)
     [] o.class = "asyncFromSync" -> IteratorRefs(o.slots.sync, r)
+    [] o.class = "regexpStringIterator" -> ObjectRef(o.slots.r, r)
+    [] o.class = "forInIterator" -> ObjectRef(o.slots.object, r)
+    [] o.class = "wrapForValidIterator" -> IteratorRefs(o.slots.iterated, r)
+    [] o.class = "iteratorHelper" -> HelperRefs(o.slots, r)
     [] o.class = "promise" ->
          MaybeRef(o.slots.result, r) \o ReactionsRefs(o.slots.fulfillReactions, r) \o ReactionsRefs(o.slots.rejectReactions, r)
     [] o.class \in {"generator", "asyncGenerator"} ->
@@ -296,6 +307,14 @@ RenameArg(kind, a, number, r) ==
     [] kind = ${kind("result")} -> [a EXCEPT !.s = Empty, !.c.value = RenameMaybe(@, number, r)]
     [] kind = ${kind("binding")} -> [a EXCEPT !.s = Empty, !.c.value = RenameReference(@, number, r)]
     [] OTHER -> a
+RenameHelper(h, number, r) ==
+  CASE h.kind = "concat" ->
+         [h EXCEPT !.items = [i \in DOMAIN @ |-> [method |-> RenameValue(@[i].method, number, r),
+                                                 iterable |-> RenameValue(@[i].iterable, number, r)]],
+                   !.inner = RenameIterator(@, number, r)]
+    [] OTHER ->
+         [h EXCEPT !.iterated = RenameIterator(@, number, r), !.fn = RenameMaybe(@, number, r),
+                   !.inner = RenameIterator(@, number, r), !.buffer = RenameValues(@, number, r)]
 RenameFrames(frames, number, r) ==
   [j \in DOMAIN frames |->
      LET f == frames[j]
@@ -341,6 +360,11 @@ RenameSlots(o, number, r) ==
     [] o.class = "proxy" -> [o.slots EXCEPT !.target = RenameMaybe(@, number, r), !.handler = RenameMaybe(@, number, r)]
     [] o.class = "arrayIterator" -> [o.slots EXCEPT !.iterated = RenameMaybe(@, number, r)]
     [] o.class = "asyncFromSync" -> [o.slots EXCEPT !.sync = RenameIterator(@, number, r)]
+    [] o.class = "stringIterator" -> o.slots
+    [] o.class = "regexpStringIterator" -> [o.slots EXCEPT !.r = RenameValue(@, number, r)]
+    [] o.class = "forInIterator" -> [o.slots EXCEPT !.object = RenameValue(@, number, r)]
+    [] o.class = "wrapForValidIterator" -> [o.slots EXCEPT !.iterated = RenameIterator(@, number, r)]
+    [] o.class = "iteratorHelper" -> RenameHelper(o.slots, number, r)
     [] o.class = "promise" ->
          [o.slots EXCEPT !.result = RenameMaybe(@, number, r), !.fulfillReactions = RenameReactions(@, number, r),
                          !.rejectReactions = RenameReactions(@, number, r)]
