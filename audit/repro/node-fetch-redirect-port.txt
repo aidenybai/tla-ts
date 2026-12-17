@@ -1,0 +1,2 @@
+status 200 target
+target saw [{"cookie":"session=secret","authorization":"Bearer secret"}]

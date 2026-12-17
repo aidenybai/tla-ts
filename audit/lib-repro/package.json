@@ -1,0 +1,16 @@
+{
+  "name": "tla-ts-lib-repro",
+  "private": true,
+  "dependencies": {
+    "@ldapjs/dn": "1.1.0",
+    "@ldapjs/filter": "2.1.1",
+    "cookiejar": "2.1.4",
+    "formidable": "3.5.4",
+    "jsrsasign": "11.1.5",
+    "netmask": "2.1.3",
+    "node-fetch": "3.3.2",
+    "sax": "1.8.1",
+    "superagent": "10.4.2",
+    "url-parse": "1.5.10"
+  }
+}

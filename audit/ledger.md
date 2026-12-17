@@ -165,3 +165,60 @@ The request path also evaluates no attacker string: `grep -rn 'new Function' dis
 
 - Live normalization probe on nextjs.org through ARTEX (task 2): still running, no findings so far. The local `audit/path.sh` corpus already covers the same ground with 0 disagreements.
 - Not probed: the image optimizer under real load (memory and cache keys are covered by existing pages), and RSC prefetch caching with a CDN in front.
+
+## Library batch — 2026-12-17
+
+Fourteen findings against current installed npm packages, each with a deterministic script and its
+verbatim output under `audit/repro/`. All ran on Node v26.15.1 with the pinned versions in
+`audit/lib-repro/package.json`. Impact is stated as the bug reaches it, not inflated.
+
+- **`packages/website/bugs/superagent-duplicate-domain-cookie.md`** — `superagent@10.4.2`,
+  `cookiejar@2.1.4`: `filterCookiesForHost` returns on the first `Domain` attribute, while
+  `cookiejar` lets the last one win. A response from `localhost` sets
+  `Domain=localhost; Domain=127.0.0.1`, and the agent sends it to `127.0.0.1`.
+  Evidence: `audit/repro/superagent-domain-cookie.txt`.
+- **`packages/website/bugs/cookiejar-domain-boundary.md`** — `cookiejar@2.1.4` via
+  `superagent@10.4.2`: `collidesWith` suffix-matches without a label boundary, so a cookie for
+  `example.localhost` is sent to `badexample.localhost`. Evidence:
+  `audit/repro/cookiejar-domain-boundary.txt`.
+- **`packages/website/bugs/superagent-public-suffix.md`** — `superagent@10.4.2`,
+  `cookiejar@2.1.4`: a multi-label public suffix such as `co.uk` passes the bare-domain check, so
+  a cookie set by `victim.co.uk` is sent to `attacker.co.uk`. Evidence:
+  `audit/repro/superagent-public-suffix.txt`.
+- **`packages/website/bugs/url-parse-host.md`** — `url-parse@1.5.10`: percent-encoded and
+  shorthand IPv4 hosts are reported raw while Node's HTTP client canonicalizes them to
+  `127.0.0.1`; a host-based SSRF guard that reads `url-parse`'s hostname allows it. Evidence:
+  `audit/repro/url-parse-host.txt`.
+- **`packages/website/bugs/node-fetch-redirect-port.md`** — `node-fetch@3.3.2`: redirect header
+  stripping compares hostname and protocol but not port, so a same-hostname redirect to another
+  port forwards `Authorization` and `Cookie`. Evidence:
+  `audit/repro/node-fetch-redirect-port.txt`.
+- **`packages/website/bugs/formidable-upload-prefix.md`** — `formidable@3.5.4`: `_joinDirectoryName`
+  checks `startsWith(uploadDir)` without a separator, so filename `../uploads-evil/pwn.txt` escapes
+  `/srv/uploads` into the sibling `/srv/uploads-evil`. Evidence:
+  `audit/repro/formidable-upload-prefix.txt`.
+- **`packages/website/bugs/netmask-malformed-cidr.md`** — `netmask@2.1.3`: `parseInt`-based group
+  and prefix parsing accepts malformed CIDR; `10.0.0.0/0x8` parses as `0.0.0.0/0` and malformed
+  IPv6 groups are accepted. Evidence: `audit/repro/netmask-malformed-cidr.txt`.
+- **`packages/website/bugs/jsrsasign-jwt-temporal-types.md`** — `jsrsasign@11.1.5`:
+  `verifyJWT` checks `exp`, `nbf` and `iat` only when they are numbers, so signed tokens with string
+  claims skip validation. Evidence: `audit/repro/jsrsasign-jwt-temporal-types.txt`.
+- **`packages/website/bugs/jsrsasign-jwt-audience-string.md`** — `jsrsasign@11.1.5`: the documented
+  string `acceptField.aud` fails the `typeof === "object"` gate, disabling audience validation.
+  Evidence: `audit/repro/jsrsasign-jwt-audience-string.txt`.
+- **`packages/website/bugs/jsrsasign-jwt-audience-type.md`** — `jsrsasign@11.1.5`: a token `aud` of
+  a number or boolean matches neither audience branch and passes an array allowlist. Evidence:
+  `audit/repro/jsrsasign-jwt-audience-type.txt`.
+- **`packages/website/bugs/ldapjs-dn-backslash-collision.md`** — `@ldapjs/dn@1.1.0`: backslashes
+  are not escaped, so `"a,b"` and literal `"a\2cb"` both serialize to `cn=a\2cb`. Evidence:
+  `audit/repro/ldapjs-dn-backslash.txt`.
+- **`packages/website/bugs/ldapjs-dn-trim-escaped-space.md`** — `@ldapjs/dn@1.1.0`: the parsed
+  value is `.trim()`ed after decoding escapes, so `cn=\20admin` equals `cn=admin`. Evidence:
+  `audit/repro/ldapjs-dn-trim-escaped-space.txt`.
+- **`packages/website/bugs/ldapjs-filter-four-byte-utf8.md`** — `@ldapjs/filter@2.1.1`: the
+  escaper has no four-byte UTF-8 branch, so an emoji filter value becomes mojibake and fails to
+  round trip. Evidence: `audit/repro/ldapjs-filter-four-byte-utf8.txt`. Low impact: value
+  corruption in searches/compares, not an authorization bypass.
+- **`packages/website/bugs/sax-duplicate-attribute.md`** — `sax@1.8.1`: strict mode silently
+  accepts duplicate attributes and namespace declarations, keeping the first value with no error.
+  Evidence: `audit/repro/sax-duplicate-attribute.txt`.
