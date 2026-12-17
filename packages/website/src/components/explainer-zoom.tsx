@@ -184,12 +184,7 @@ interface CodePanelProps {
 
 const CodePanel = (props: CodePanelProps) => (
   <div className={cn("absolute w-[550px] font-sans text-[#d6e9ff]", props.className)}>
-    <div className="absolute inset-0 translate-x-[7px] -translate-y-[6px] rounded-xl border border-[#8fc4ff]/35" />
-    <div className="relative rounded-xl border border-[#8fc4ff]/40 bg-[#04070c]/85 p-6 shadow-[0_0_60px_rgb(80_150_255/0.18)]">
-      <span className="absolute -top-px -left-px size-5 rounded-tl-xl border-t-2 border-l-2 border-[#8fc4ff]" />
-      <span className="absolute -top-px -right-px size-5 rounded-tr-xl border-t-2 border-r-2 border-[#8fc4ff]" />
-      <span className="absolute -bottom-px -left-px size-5 rounded-bl-xl border-b-2 border-l-2 border-[#8fc4ff]" />
-      <span className="absolute -right-px -bottom-px size-5 rounded-br-xl border-r-2 border-b-2 border-[#8fc4ff]" />
+    <div className="relative rounded-xl border border-white/10 bg-[#04070c]/85 p-6 shadow-[0_0_60px_rgb(80_150_255/0.18)]">
       <p className="mb-4 flex items-center gap-3 border-b border-[#8fc4ff]/25 pb-3 text-xl font-medium text-white">
         {props.mark}
         {props.name}
