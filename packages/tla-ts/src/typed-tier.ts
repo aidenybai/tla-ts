@@ -10294,59 +10294,76 @@ const compileSpec = (
       const _arena = _ctx.keys;
       const _stats = _ctx.statistics;
       const _exp = _ctx.expansion;
-      const _lvl = _ctx.level;
       ${invariantCodes.length > 0 ? "const _cur = _ctx.expanding; const _viol = _ctx.violations;" : ""}
       const _grow = _ctx.growTable;
+      let _hashes = _table.hashes;
+      let _mask = _table.mask;
+      ${hasTableIndices ? "let _indices = _table.indices;" : "let _mask2 = (_mask << 1) | 1;"}
+      let _threshold = (_mask + 1) >>> 1;
       ${invariantCodes.length === 1 ? "const _inv0 = _invs[0];" : invariantCodes.length === 2 ? "const _inv0 = _invs[0], _inv1 = _invs[1];" : ""}
       return (state, isUnchanged) => {
         ${invariantCodes.length > 0 ? "if (_viol.length > 0) return;" : ""}
         _exp.successors++;
-        _stats.generated++;
         if (isUnchanged) return;
         ${unpack(`${hashWriterCode} ${stateWriterCode}`)}
         ${hashInitCode}
         ${hashWriterCode}
         let _distinct;
-        if (a === 0 && b === 0) {
+        if ((a | b) === 0) {
           if (_table.zeroIndex !== -1) return;
           _distinct = _stats.distinct;
           _table.zeroIndex = _distinct;
-          if (++_stats.distinct * 2 > _table.mask + 1) _grow(_table);
+          if (++_stats.distinct > _threshold) {
+            _grow(_table);
+            _hashes = _table.hashes;
+            _mask = _table.mask;
+            ${hasTableIndices ? "_indices = _table.indices;" : "_mask2 = (_mask << 1) | 1;"}
+            _threshold = (_mask + 1) >>> 1;
+          }
         } else {
-          const _hashes = _table.hashes;
-          const _mask = _table.mask;
           ${
             hasTableIndices
-              ? `const _indices = _table.indices;
-          for (let _slot = a & _mask; ; _slot = (_slot + 1) & _mask) {
+              ? `for (let _slot = a & _mask; ; _slot = (_slot + 1) & _mask) {
             const _base = _slot << 1;
             const _storedLow = _hashes[_base];
-            if (_storedLow === a && _hashes[_base + 1] === b) return;
-            if (_storedLow === 0 && _hashes[_base + 1] === 0) {
+            const _storedHigh = _hashes[_base + 1];
+            if (_storedLow === a && _storedHigh === b) return;
+            if ((_storedLow | _storedHigh) === 0) {
               _distinct = _stats.distinct;
               _hashes[_base] = a;
               _hashes[_base + 1] = b;
               _indices[_slot] = _distinct;
-              if (++_stats.distinct * 2 > _mask + 1) _grow(_table);
+              if (++_stats.distinct > _threshold) {
+                _grow(_table);
+                _hashes = _table.hashes;
+                _mask = _table.mask;
+                _indices = _table.indices;
+                _threshold = (_mask + 1) >>> 1;
+              }
               break;
             }
           }`
-              : `const _mask2 = (_mask << 1) | 1;
-          for (let _base = (a & _mask) << 1; ; _base = (_base + 2) & _mask2) {
+              : `for (let _base = (a & _mask) << 1; ; _base = (_base + 2) & _mask2) {
             const _storedLow = _hashes[_base];
-            if (_storedLow === a && _hashes[_base + 1] === b) return;
-            if (_storedLow === 0 && _hashes[_base + 1] === 0) {
+            const _storedHigh = _hashes[_base + 1];
+            if (_storedLow === a && _storedHigh === b) return;
+            if ((_storedLow | _storedHigh) === 0) {
               _distinct = _stats.distinct;
               _hashes[_base] = a;
               _hashes[_base + 1] = b;
-              if (++_stats.distinct * 2 > _mask + 1) _grow(_table);
+              if (++_stats.distinct > _threshold) {
+                _grow(_table);
+                _hashes = _table.hashes;
+                _mask = _table.mask;
+                _mask2 = (_mask << 1) | 1;
+                _threshold = (_mask + 1) >>> 1;
+              }
               break;
             }
           }`
           }
         }
         _exp.newStates++;
-        if (_lvl.depth >= _stats.depth) _stats.depth = _lvl.depth + 1;
         W = _arena;
         _arena.start = _arena.size;
         if (_arena.size + ${RESERVED_BYTES} > _arena.data.length) H.addPage(_arena);
@@ -11167,13 +11184,12 @@ const search = (
   const fastOnSuccessor = (successor: Plain[], isUnchanged: boolean) => {
     if (violations.length > 0) return;
     expansion.successors++;
-    statistics.generated++;
     if (isUnchanged) return;
     compiled.hash(successor, keys, keyHash);
     const low = keyHash[0];
     const high = keyHash[1];
     let distinct: number;
-    if (low === 0 && high === 0) {
+    if ((low | high) === 0) {
       if (table.zeroIndex !== -1) return;
       distinct = statistics.distinct;
       table.zeroIndex = distinct;
@@ -11184,8 +11200,9 @@ const search = (
       for (let slot = low & mask; ; slot = (slot + 1) & mask) {
         const base = slot << 1;
         const storedLow = hashes[base];
-        if (storedLow === low && hashes[base + 1] === high) return;
-        if (storedLow === 0 && hashes[base + 1] === 0) {
+        const storedHigh = hashes[base + 1];
+        if (storedLow === low && storedHigh === high) return;
+        if ((storedLow | storedHigh) === 0) {
           distinct = statistics.distinct;
           hashes[base] = low;
           hashes[base + 1] = high;
@@ -11196,7 +11213,6 @@ const search = (
       }
     }
     expansion.newStates++;
-    if (level.depth + 1 > statistics.depth) statistics.depth = level.depth + 1;
     compiled.encode(successor, keys);
     const isOk =
       invariantCount === 0
@@ -11387,7 +11403,7 @@ const search = (
           const low = records[record++];
           const high = records[record++];
           let isNew = false;
-          if (low === 0 && high === 0) {
+          if ((low | high) === 0) {
             if (table.zeroIndex === -1) {
               table.zeroIndex = statistics.distinct;
               if (++statistics.distinct * 2 > mask + 1) {
@@ -11401,8 +11417,9 @@ const search = (
           } else if (!hasTableIndices) {
             for (let slotBase = (low & mask) << 1; ; slotBase = (slotBase + 2) & mask2) {
               const storedLow = hashes[slotBase];
-              if (storedLow === low && hashes[slotBase + 1] === high) break;
-              if (storedLow === 0 && hashes[slotBase + 1] === 0) {
+              const storedHigh = hashes[slotBase + 1];
+              if (storedLow === low && storedHigh === high) break;
+              if ((storedLow | storedHigh) === 0) {
                 hashes[slotBase] = low;
                 hashes[slotBase + 1] = high;
                 if (++statistics.distinct * 2 > mask + 1) {
@@ -11553,6 +11570,10 @@ const search = (
       expansion.newStates = 0;
       compiled.composed[0] = 0;
       nextState(state, stepEmit);
+      statistics.generated += expansion.successors;
+      if (expansion.newStates > 0 && level.depth >= statistics.depth) {
+        statistics.depth = level.depth + 1;
+      }
       if (violations.length > 0) {
         statistics.generated += violations[0].composed;
         return getResult(violations[0].queued, {

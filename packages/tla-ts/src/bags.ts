@@ -22,6 +22,8 @@ import {
   getWrittenPairs,
   isEqualLikeTlc,
   isFunctionValue,
+  normalizeUnsortedFunction,
+  setNormalized,
   toFunctionRecord,
   type FunctionValue,
   type Value,
@@ -221,7 +223,15 @@ export const BAGS_OPERATORS: Builtin[] = [
     }
     return createWrittenFunction(pairs);
   }),
-  defineOperator("BagToSet", 1, (args) => getDomain(getFunction(args, 0, "BagToSet"))),
+  defineOperator("BagToSet", 1, (args) => {
+    const functionValue = getFunction(args, 0, "BagToSet");
+    // TLC's Bags#BagToSet sorts a snapshot of an unsorted bag to take its domain.
+    normalizeUnsortedFunction(functionValue);
+    const domain = getDomain(functionValue);
+    // TLC's Bags#BagToSet reads the domain of the function RecordValue#toFcnRcd builds, which is normalized, unlike a record's DOMAIN.
+    if (typeof domain === "object" && domain.kind === "Set") setNormalized(domain, true);
+    return domain;
+  }),
   defineOperator("SetToBag", 1, (args) => {
     const set = getValue(args, 0, "SetToBag");
     // TLC's Bags#SetToBag reports a wrong argument under the name BagToSet.

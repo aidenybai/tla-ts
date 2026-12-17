@@ -755,8 +755,8 @@ const loadPrerender = async () => {
   return prerender;
 };
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;
-const PRELOADED_FONTS = ["allo.woff2", "open-mono.woff2"];
-const PRELOADED_ROUTE_FONTS = new Map([["/blog", ["allo-italic.woff2"]]]);
+const PRELOADED_FONTS = ["schola.woff2", "inter.woff2", "open-mono.woff2"];
+const PRELOADED_ROUTE_FONTS = new Map([["/blog", ["schola-italic.woff2"]]]);
 
 const VERSION_FILE = "version.txt";
 
