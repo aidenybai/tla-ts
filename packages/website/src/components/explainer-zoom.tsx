@@ -253,7 +253,11 @@ export const ExplainerZoom = () => {
       }
       scene.drawPlain(
         {
-          eye: vec(target.x, LEAN.y * distance, target.z + LEAN.z * distance),
+          eye: vec(
+            target.x + Math.sin(time / 2900) * distance * 0.09,
+            LEAN.y * distance,
+            target.z + LEAN.z * distance,
+          ),
           target,
           reach,
           fog: [distance * 2.6, distance * 6],
@@ -310,16 +314,31 @@ export const ExplainerZoom = () => {
           ref={canvasRef}
           role="img"
           aria-label="One maze among thousands that TLA-ts checks. The ones that pass drop away and the ones with a bug gather."
-          className="absolute inset-0 size-full"
+          className="absolute inset-0 size-full contrast-[1.15] saturate-[1.3]"
         />
         <canvas
           ref={bloomRef}
           aria-hidden
           width={480}
           height={270}
-          className="pointer-events-none absolute inset-0 size-full mix-blend-screen blur-2xl brightness-150 saturate-150"
+          className="pointer-events-none absolute inset-0 size-full mix-blend-screen blur-xl brightness-125 saturate-200 opacity-75"
         />
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_55%,rgb(0_0_0/0.7)_100%)]" />
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_50%,rgb(0_0_0/0.78)_100%)]" />
+        <svg
+          aria-hidden
+          className="pointer-events-none absolute inset-0 size-full opacity-[0.14] mix-blend-overlay"
+        >
+          <filter id="zoom-grain">
+            <feTurbulence
+              type="fractalNoise"
+              baseFrequency="0.9"
+              numOctaves="2"
+              stitchTiles="stitch"
+            />
+            <feColorMatrix type="saturate" values="0" />
+          </filter>
+          <rect width="100%" height="100%" filter="url(#zoom-grain)" />
+        </svg>
         <div
           ref={tabsRef}
           style={{ zoom: 1.9 }}
