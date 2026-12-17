@@ -117,10 +117,11 @@ const printTrace = (
   printer: MessagePrinter,
   trace: TraceStep[],
   mode: keyof typeof TRACE_MODES,
+  isFailed: boolean,
 ) => {
   const heading = TRACE_MODES[mode].heading;
   const isRebuiltAfterHeading = mode === "counter-example" && printer.version === "1.7.4";
-  if (trace.length > 0) printer.print(heading.code, MESSAGE_LEVEL.error, heading.text);
+  if (trace.length > 0 || isFailed) printer.print(heading.code, MESSAGE_LEVEL.error, heading.text);
   try {
     for (let index = 0; index < trace.length; index++) {
       const step = trace[index];
@@ -485,7 +486,12 @@ const printViolation = (status: CheckStatus, violation: Violation, printer: Mess
   }
   if (!isInitial) {
     if (!isCounterExample) printTraceOutput(printer, violation.trace[0]?.output);
-    printTrace(printer, violation.trace, isCounterExample ? "counter-example" : "error-trace");
+    printTrace(
+      printer,
+      violation.trace,
+      isCounterExample ? "counter-example" : "error-trace",
+      violation.traceFailure !== undefined,
+    );
   }
   printTraceFailure(printer, violation.traceFailure);
   printTraceOutput(printer, violation.traceOutput);
@@ -596,7 +602,7 @@ const printFailure = (failure: EvaluationFailure, printer: MessagePrinter) => {
     initialState ? `${message}\n${initialState}` : message,
   );
   printTraceOutput(printer, failure.trace[0]?.output);
-  printTrace(printer, failure.trace, "error-trace");
+  printTrace(printer, failure.trace, "error-trace", failure.traceFailure !== undefined);
   printTraceFailure(printer, failure.traceFailure);
   printTraceOutput(printer, failure.traceOutput);
   printPostcondition(printer, failure.postcondition);

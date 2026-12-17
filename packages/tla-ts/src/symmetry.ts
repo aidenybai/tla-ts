@@ -10,6 +10,7 @@ import {
   convertAndCacheSet,
   compareValues,
   createChangedFunction,
+  createEnumeratedSet,
   createFunction,
   createModelValue,
   createSet,
@@ -17,6 +18,8 @@ import {
   createSortedSet,
   formatValue,
   getRepeatedKey,
+  getWrittenElements,
+  hasTypedModelValues,
   isEnumerable,
   isEnumeratedSet,
   isEqualLikeTlc,
@@ -273,6 +276,11 @@ export const permuteValue = (value: Value, images: Images): Value => {
   const kind = value.kind;
   if (kind === "ModelValue") return images.get(value.name) ?? value;
   if (kind === "Set") {
+    // TLC's SetEnumValue#permute maps the elements in the order it holds them and sorts the result only when it reads it, which can throw for typed model values.
+    if (hasTypedModelValues()) {
+      const written = permuteElements(getWrittenElements(value), images);
+      return written ? createEnumeratedSet(written) : value;
+    }
     const elements = permuteSortedElements(value.elements, images);
     return elements ? createSortedSet(elements) : value;
   }
