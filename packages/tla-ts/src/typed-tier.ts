@@ -10516,6 +10516,7 @@ const compileSpec = (
       const _arena = _ctx.keys;
       const _stats = _ctx.statistics;
       const _exp = _ctx.expansion;
+      const _lvl = _ctx.level;
       ${invariantCodes.length > 0 ? "const _cur = _ctx.expanding; const _viol = _ctx.violations;" : ""}
       const _grow = _ctx.growTable;
       let _hashes = _table.hashes;
@@ -10532,6 +10533,7 @@ const compileSpec = (
           _threshold = (_mask + 1) >>> 1;
         }
         _exp.newStates++;
+        if (_lvl.depth >= _stats.depth) _stats.depth = _lvl.depth + 1;
         ${
           isAllScalarWords
             ? `_arena.start = _arena.size; ${scalarArenaWrite("_arena")}`
@@ -10560,6 +10562,7 @@ const compileSpec = (
       const _emit = (${isScalar ? `${scalarParams}, isUnchanged` : "state, isUnchanged"}) => {
         ${invariantCodes.length > 0 ? "if (_viol.length > 0) return;" : ""}
         _exp.successors++;
+        _stats.generated++;
         if (isUnchanged) return;
         ${isScalar ? "" : unpack(hashWriterCode)}
         ${hashInitCode}
@@ -11468,6 +11471,7 @@ const search = (
   const fastOnSuccessor = (successor: Plain[], isUnchanged: boolean) => {
     if (violations.length > 0) return;
     expansion.successors++;
+    statistics.generated++;
     if (isUnchanged) return;
     compiled.hash(successor, keys, keyHash);
     const low = keyHash[0];
@@ -11497,6 +11501,7 @@ const search = (
       }
     }
     expansion.newStates++;
+    if (level.depth + 1 > statistics.depth) statistics.depth = level.depth + 1;
     compiled.encode(successor, keys);
     const isOk =
       invariantCount === 0
@@ -11864,10 +11869,6 @@ const search = (
       compiled.composed[0] = 0;
       if (fastNext !== undefined) fastNext(state);
       else nextState(state, stepEmit);
-      statistics.generated += expansion.successors;
-      if (expansion.newStates > 0 && level.depth >= statistics.depth) {
-        statistics.depth = level.depth + 1;
-      }
       if (violations.length > 0) {
         statistics.generated += violations[0].composed;
         return getResult(violations[0].queued, {
