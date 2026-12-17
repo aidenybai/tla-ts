@@ -8,6 +8,9 @@ import type { ResolutionFailure } from "./resolve";
 import {
   afterBlankLine,
   apply,
+  applyStatic1,
+  applyStatic2,
+  applyStatic3,
   boundIn,
   CODE_KINDS,
   codeUnits,
@@ -36,6 +39,13 @@ import {
   setOf,
   string,
   subscript,
+  TEXT_ASSERT,
+  TEXT_COMPLETION,
+  TEXT_IS_ABRUPT,
+  TEXT_IS_NULLISH,
+  TEXT_NOT,
+  TEXT_STR,
+  TEXT_TO_BOOLEAN,
   toCode,
   tuple,
 } from "./code-store";
@@ -136,7 +146,7 @@ interface SpecializedProgram {
   isAsync: boolean;
 }
 
-const getStr = (text: string) => apply("Str", [codeUnits(text)]);
+const getStr = (text: string) => applyStatic1(TEXT_STR, codeUnits(text));
 
 const NO_STATE = "NoState";
 
@@ -175,10 +185,13 @@ const getConstant = (code: Code) => {
 };
 
 const getCompletion = (type: string, value: Operand, target: Operand) =>
-  apply("Completion", [string(type), value, target]);
+  applyStatic3(TEXT_COMPLETION, string(type), value, target);
 
 const checked = (name: string, result: Operand, rest: Operand, abrupt: Operand = name) =>
-  letIn([defineOperator(name, [], result)], ifThen(apply("IsAbrupt", [name]), abrupt, rest));
+  letIn(
+    [defineOperator(name, [], result)],
+    ifThen(applyStatic1(TEXT_IS_ABRUPT, name), abrupt, rest),
+  );
 
 const letStep =
   (...named: (readonly [string, Operand])[]): Step =>
@@ -191,7 +204,7 @@ const letStep =
 const chain = (steps: readonly Step[], last: Operand, indent = 2) =>
   steps.reduceRight((rest, step) => step(onLine(rest, indent)), toCode(last));
 
-const getUnreachable = (message: string) => apply("Assert", ["FALSE", string(message)]);
+const getUnreachable = (message: string) => applyStatic2(TEXT_ASSERT, "FALSE", string(message));
 
 const BINARY_OPERATORS = new Map([
   [ts.SyntaxKind.PlusToken, "+"],
@@ -239,9 +252,9 @@ const EQUALITY_OPERATORS = new Map([
   [ts.SyntaxKind.ExclamationEqualsToken, "!="],
 ]);
 
-const isTruthy = (value: CodeNode) => apply("ToBooleanValue", [value]);
-const isFalsy = (value: CodeNode) => apply("~", [apply("ToBooleanValue", [value])]);
-const isPresent = (value: CodeNode) => apply("~", [apply("IsNullish", [value])]);
+const isTruthy = (value: CodeNode) => applyStatic1(TEXT_TO_BOOLEAN, value);
+const isFalsy = (value: CodeNode) => applyStatic1(TEXT_NOT, applyStatic1(TEXT_TO_BOOLEAN, value));
+const isPresent = (value: CodeNode) => applyStatic1(TEXT_NOT, applyStatic1(TEXT_IS_NULLISH, value));
 
 const LOGICAL_TESTS = new Map([
   [ts.SyntaxKind.AmpersandAmpersandToken, isFalsy],
