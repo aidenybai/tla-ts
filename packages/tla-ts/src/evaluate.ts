@@ -1,4 +1,5 @@
-import { getBodyModule } from "./lazy-body";
+import { getBodyModule, getLazyStoredBody } from "./lazy-body";
+import { CODE_KINDS } from "./typescript/spec/code-store";
 import {
   getChildren,
   getExceptAtExpression,
@@ -161,6 +162,7 @@ import {
   isTlcEnumerable,
   isTlcInteger,
   sortLikeFcnRcdValue,
+  stringToUnits,
   toBoundTuple,
   toFiniteFunction,
   toFiniteSet,
@@ -1567,6 +1569,54 @@ const evaluateAtStartup = (
   environment: Environment,
   enumerateCompiled?: StartupEnumerator,
 ) => {
+  if (
+    definition.kind === "Operator" &&
+    definition.params.length === 0 &&
+    environment.coverage === undefined
+  ) {
+    const lazyStored = getLazyStoredBody(definition);
+    if (lazyStored !== undefined) {
+      const code = lazyStored.stored.code;
+      const bodyNode = lazyStored.stored.bodyNodes[lazyStored.tree];
+      const kind = code.kinds[bodyNode];
+      let directValue: Value | undefined;
+      if (kind === CODE_KINDS.Units) {
+        directValue = stringToUnits(code.texts[code.names[bodyNode]]);
+      } else if (kind === CODE_KINDS.String) {
+        directValue = code.texts[code.names[bodyNode]];
+      } else if (kind === CODE_KINDS.Number) {
+        const numeric = Number(code.texts[code.names[bodyNode]]);
+        if (isTlcInteger(numeric)) directValue = numeric;
+      } else if (kind === CODE_KINDS.Tuple) {
+        const first = code.firsts[bodyNode];
+        const count = code.counts[bodyNode];
+        const elements: Value[] = [];
+        elements.length = count;
+        let isAllNumbers = true;
+        for (let index = 0; index < count; index++) {
+          const element = code.operands[first + index];
+          if (code.kinds[element] !== CODE_KINDS.Number) {
+            isAllNumbers = false;
+            break;
+          }
+          const numeric = Number(code.texts[code.names[element]]);
+          if (!isTlcInteger(numeric)) {
+            isAllNumbers = false;
+            break;
+          }
+          elements[index] = numeric;
+        }
+        if (isAllNumbers) directValue = createTuple(elements);
+      }
+      if (directValue !== undefined) {
+        markNormalized(directValue);
+        environment.startupValues[definitionId] = directValue;
+        environment.preparedStartup[definitionId] = undefined;
+        environment.releaseExportInput?.(definition);
+        return;
+      }
+    }
+  }
   const context = { environment, scope: undefined, state: EMPTY_STATE, next: undefined };
   const value = environment.runtime.evaluateAtStartup(() => {
     const startup = toStartupValue(
