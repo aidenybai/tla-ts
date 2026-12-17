@@ -56,10 +56,10 @@
   --destructive: oklch(57.7% 0.245 27.325);
   --border: rgb(0 0 0 / 0.09);
   --input: #d9d9d9;
-  --ring: #727272;
+  --ring: #6b6b6b;
   --radius: 0.5rem;
   --prose: #383838;
-  --faint: #727272;
+  --faint: #6b6b6b;
   --success: #22863a;
   --crt-case: #f5f5f5;
   --crt-case-deep: #e2e1dd;
@@ -544,6 +544,15 @@
     @apply border-border outline-ring;
     scrollbar-width: thin;
     scrollbar-color: var(--scrollbar) transparent;
+  }
+  @media (hover: hover) {
+    :not(html) {
+      scrollbar-color: transparent transparent;
+    }
+    :not(html):hover,
+    :not(html):focus-within {
+      scrollbar-color: var(--scrollbar) transparent;
+    }
   }
   :focus-visible {
     outline: 2px solid var(--ring);
