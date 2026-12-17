@@ -47,7 +47,7 @@ export const listAll = (vars: readonly Binder[], body: Term): Term => {
 
 export const mkEquals = (left: Term, right: Term) => {
   const type = fastypeOf(left);
-  return mkApp(mkApp(mkConst("Pure.eq", funTs([type, type], propT)), left), right);
+  return mkApp(mkApp(mkConst("Pure.eq", funT(type, funT(type, propT))), left), right);
 };
 
 interface ConstApp2 extends App {

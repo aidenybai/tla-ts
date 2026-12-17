@@ -5679,6 +5679,7 @@ const getSequenceDomainLength = (value: LazyFunctionValue) => {
 
 export const getSequenceLength = (value: Value) => {
   if (!isFunctionValue(value)) return undefined;
+  if (value instanceof TextUnits) return value.length;
   if (value.kind === "LazyFunction") {
     if (value.boundTupleLengths !== undefined) return undefined;
     checkTupleDomain(value);
