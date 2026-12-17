@@ -15,17 +15,17 @@ import {
 import { Logo } from "./logo";
 import { createMazeScene, type PlainBoard } from "./maze-scene";
 
-const LOOP_MS = 19_800;
-const PULL_MS = [5000, 10_750];
-const DROP_MS = [10_850, 11_850];
+const LOOP_MS = 16_800;
+const PULL_MS = [2200, 7750];
+const DROP_MS = [7850, 8850];
 const DROP_EACH_MS = 450;
-const GATHER_MS = [11_650, 12_850];
+const GATHER_MS = [8650, 9850];
 const FLIGHT_MS = 900;
-const DIVE_MS = [12_750, 14_050];
-const ALONE_MS = [13_050, 13_750];
-const REPLAY_MS = 13_950;
+const DIVE_MS = [9750, 11_050];
+const ALONE_MS = [10_050, 10_750];
+const REPLAY_MS = 10_950;
 const MOVE_MS = 80;
-const TITLE_MS = [15_150, 15_750];
+const TITLE_MS = [12_150, 12_750];
 const PITCH = 9;
 const COLUMNS = 60;
 const ROWS = 36;
@@ -65,8 +65,8 @@ const BOARDS = (() => {
       column,
       row,
       hasBug: CHECKS[which].hasBug,
-      startMs: isFirst ? 300 : 4900 + Math.hypot(column, row) * 75 + random() * 500,
-      stepMs: isFirst ? 260 : 30 + random() * 25,
+      startMs: isFirst ? 300 : 2100 + Math.hypot(column, row) * 75 + random() * 500,
+      stepMs: isFirst ? 180 : 30 + random() * 25,
       thrown: [Math.cos(turn) * throwLength, Math.sin(turn) * throwLength],
       delayMs: random(),
     };
@@ -106,11 +106,10 @@ const PATH = (() => {
 })();
 const REPLAYED_MS = REPLAY_MS + (PATH.length - 1) * MOVE_MS;
 const CAPTIONS = [
-  { text: "Finding bugs in a game", from: 200, to: 2850 },
-  { text: "Tests cannot find all the bugs", from: 3050, to: 6950 },
-  { text: "TLA-ts uses formal verification to check every case", from: 7150, to: 11_250 },
-  { text: "keeps the ones that break", from: 11_450, to: 12_850 },
-  { text: "and shows the exact steps to the bug", from: 13_050, to: TITLE_MS[0] - 200 },
+  { text: "Tests cannot find all the bugs", from: 200, to: 3950 },
+  { text: "TLA-ts uses formal verification to check every case", from: 4150, to: 8250 },
+  { text: "keeps the ones that break", from: 8450, to: 9850 },
+  { text: "and shows the exact steps to the bug", from: 10_050, to: TITLE_MS[0] - 200 },
 ];
 
 const getReplayStep = (time: number) => {
