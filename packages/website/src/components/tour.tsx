@@ -372,7 +372,7 @@ const TourCallout = (props: CalloutProps) => {
         >
           <div className="flex max-w-md flex-col items-center gap-6 text-center short:gap-3">
             <div className="flex flex-col items-center gap-3">
-              <p className="font-pixel text-4xl text-foreground">{step.title}</p>
+              <p className="text-4xl text-foreground">{step.title}</p>
               <p className="text-lg text-pretty text-muted-foreground">
                 {step.summary ?? step.note}
               </p>

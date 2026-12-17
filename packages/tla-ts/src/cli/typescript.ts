@@ -264,6 +264,25 @@ NodeErrorStack(s, v) ==
   IN IF IsAbrupt(h) THEN Empty
      ELSE IF t.limit < 1 THEN Val(h).value
      ELSE Val(h).value \o (IF WalkFrames(h.s, [t EXCEPT !.limit = 1], t.callers, TraceTop(t), TraceFrames(t, FALSE)).count = 1 THEN N("\n    at ") ELSE <<>>)
+NodeIsKeyStart(c) == (c >= 65 /\ c <= 90) \/ (c >= 97 /\ c <= 122) \/ c = 95
+NodeIsPlain(u) == Len(u) <= 10000 /\ \A i \in DOMAIN u : u[i] >= 32 /\ u[i] # 39 /\ u[i] # 92 /\ ~(u[i] >= 127 /\ u[i] <= 159) /\ ~(u[i] >= 55296 /\ u[i] <= 57343)
+NodeInspectKey(k, d) ==
+  CASE ~IsString(k) \/ k = SV("__proto__") \/ ~NodeIsPlain(k.value) -> Empty
+    [] d.enumerable = False -> <<91>> \o k.value \o <<93>>
+    [] k.value # <<>> /\ NodeIsKeyStart(k.value[1]) /\ (\A i \in DOMAIN k.value : NodeIsKeyStart(k.value[i]) \/ (k.value[i] >= 48 /\ k.value[i] <= 57)) -> k.value
+    [] OTHER -> <<39>> \o k.value \o <<39>>
+NodeInspectValue(v) ==
+  CASE IsString(v) -> IF NodeIsPlain(v.value) THEN <<39>> \o v.value \o <<39>> ELSE Empty
+    [] v.type = "number" /\ v.value = NegZero -> N("-0")
+    [] v.type = "bigint" -> PrimitiveToUnits(v) \o N("n")
+    [] v.type \in {"number", "boolean", "undefined", "null"} -> PrimitiveToUnits(v)
+    [] OTHER -> Empty
+NodeInspectEntry(k, d) ==
+  IF ~IsDataDescriptor(d) \/ NodeInspectKey(k, d) = Empty \/ NodeInspectValue(d.value) = Empty THEN Empty
+  ELSE NodeInspectKey(k, d) \o N(": ") \o NodeInspectValue(d.value)
+RECURSIVE NodeJoinEntries(_, _)
+NodeJoinEntries(entries, separator) ==
+  IF Len(entries) = 1 THEN Head(entries) ELSE Head(entries) \o separator \o NodeJoinEntries(Tail(entries), separator)
 NodeErrorText(s, v) ==
   LET o == O(s, v)
       own == OrdinaryGetOwnProperty(o, SV("stack"))
@@ -281,19 +300,27 @@ NodeErrorText(s, v) ==
       tag == IF ~IsString(tagged) \/ (ownTag # Absent /\ ownTag.enumerable = True) THEN <<>> ELSE tagged.value
       keys == OwnKeysOf(o)
       isHidden(k) ==
-        LET d == o.props[PropBucket(k)][k] IN
-        /\ k \notin {SV("cause"), SV("errors"), SV("error"), SV("suppressed")}
-        /\ (d.enumerable = False
-            \/ k = SV("stack")
-            \/ (k = SV("message") /\ (~IsString(m) \/ NodeIncludes(stack, message)))
-            \/ (k = SV("name") /\ (~IsString(n) \/ NodeIncludes(stack, name))))
+        \/ OrdinaryGetOwnProperty(o, k).enumerable = False
+        \/ k = SV("stack")
+        \/ (k = SV("message") /\ (~IsString(m) \/ NodeIncludes(stack, message)))
+        \/ (k = SV("name") /\ (~IsString(n) \/ NodeIncludes(stack, name)))
+      isAppended(k) ==
+        LET d == OrdinaryGetOwnProperty(o, k)
+        IN d # Absent /\ d.enumerable = False /\ (k # SV("errors") \/ ~IsDataDescriptor(d) \/ IsObject(d.value))
+      shown == SelectSeq(keys, LAMBDA k : ~isHidden(k))
+               \o SelectSeq(<<SV("cause"), SV("errors"), SV("error"), SV("suppressed")>>, isAppended)
+      entries == [i \in DOMAIN shown |-> NodeInspectEntry(shown[i], OrdinaryGetOwnProperty(o, shown[i]))]
       constructor == NodeConstructorName(s, v, v)
-  IN IF ~(\A i \in DOMAIN keys : isHidden(keys[i])) \/ constructor = Empty THEN Empty ELSE
+  IN IF (\E i \in DOMAIN entries : entries[i] = Empty) \/ constructor = Empty THEN Empty ELSE
   LET improved == NodeImproveStack(stack, constructor, name, tag)
       found == IF message = <<>> THEN -1 ELSE StringIndexOf(improved, message, 0)
       pos == IF found <= 0 THEN 0 ELSE found + Len(message)
       start == StringIndexOf(improved, N("\n    at"), pos)
-  IN IF start = -1 THEN <<91>> \o improved \o <<93>> ELSE SubSeq(improved, 1, start)
+      base == IF start = -1 THEN <<91>> \o improved \o <<93>> ELSE SubSeq(improved, 1, start)
+      line == NodeJoinEntries(entries, N(", "))
+  IN base \o CASE entries = <<>> -> <<>>
+               [] start = -1 /\ ~NodeIncludes(base, <<10>>) /\ Len(base) + Len(line) + 13 <= 80 -> N(" { ") \o line \o N(" }")
+               [] OTHER -> N(" {\n  ") \o NodeJoinEntries(entries, N(",\n  ")) \o N("\n}")
 NodeJsonIsLineEnd(units, k) == units[k] \in {10, 8232, 8233} \/ (units[k] = 13 /\ ~(k < Len(units) /\ units[k + 1] = 10))
 RECURSIVE NodeJsonLineStart(_, _)
 NodeJsonLineStart(units, k) == IF k = 0 \/ NodeJsonIsLineEnd(units, k) THEN k ELSE NodeJsonLineStart(units, k - 1)
@@ -629,12 +656,13 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
   const awaited = awaits.length === 1 ? getLocation(awaits[0]) : undefined;
   const unsettledText = awaited === undefined ? undefined : `${UNSETTLED_AWAIT_WARNING}${awaited}`;
   const script = getScriptEntry(sourceFile);
-  if (script === undefined) rejectModuleEntry(source, path, system);
+  if (script === undefined) rejectModuleEntry(source, path, system, text);
   const model =
     script ??
     (await import("../typescript/spec/model")).compileModelToJsTla(source, path, runtime, {
       ...options,
       system,
+      compiledText: text,
     });
   const spec = model.isScript
     ? compileToJsTla(source, path, runtime, {

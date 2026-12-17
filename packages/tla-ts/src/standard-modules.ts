@@ -73,6 +73,7 @@ import {
   createEnumeratedSet,
   createUnion,
   EMPTY_SET,
+  hasTypedModelValues,
   isEnumeratedSet,
   isMixedSet,
   type MixedSetValue,
@@ -178,7 +179,8 @@ export const CORE_OPERATORS: Builtin[] = [
       }
       return createEnumeratedSet(union.elements);
     };
-    if (isMixedSet(outer) || sets.some(isMixedSet)) return getUnionLikeTlc();
+    if (isMixedSet(outer) || sets.some(isMixedSet) || hasTypedModelValues())
+      return getUnionLikeTlc();
     if (sets.length === 0) return EMPTY_SET;
     // eslint-disable-next-line unicorn/no-new-array
     const convertedSets = new Array<SetValue>(sets.length);
@@ -355,14 +357,55 @@ const withJavaMethods = (module: string, operators: Builtin[]) => {
   });
 };
 
-const createSequencesOperators = (version: TlcVersion) =>
-  withJavaMethods("Sequences", [
+const CONCAT_LEFT_SEQUENCE_MESSAGE = getEvaluatingMessage("s \\o t", "sequence");
+const CONCAT_RIGHT_SEQUENCE_MESSAGE = getEvaluatingMessage("t \\o s", "sequence");
+const CONCAT_RIGHT_STRING_MESSAGE = getEvaluatingMessage("t \\o s", "string");
+const APPEND_174_MESSAGE = getEvaluatingMessage("Append(v, s)", "sequence");
+const APPEND_18_MESSAGE = getEvaluatingMessage("Append(s, v)", "sequence");
+const HEAD_MESSAGE = getSequenceMessage("", "Head");
+
+const createSequencesOperators = (version: TlcVersion) => {
+  const appendMessage = version === "1.7.4" ? APPEND_174_MESSAGE : APPEND_18_MESSAGE;
+  return withJavaMethods("Sequences", [
     defineOperator("Seq", 1, (args) => ({ kind: "SequenceSet", base: getValue(args, 0, "Seq") })),
     defineOperator("Len", 1, (args) => getSequenceView(args, "Len").length),
     defineOperator("\\o", 2, (args) => {
-      const left = getSequenceOrString(args, 0, getEvaluatingMessage("s \\o t", "sequence"));
+      const first = args[0];
+      const second = args[1];
+      if (first instanceof TextUnits && second instanceof TextUnits) {
+        return stringToUnits(first.text + second.text);
+      }
+      if (
+        typeof first === "object" &&
+        first.kind === "Function" &&
+        first.functionClass === "tuple" &&
+        typeof second === "object" &&
+        second.kind === "Function" &&
+        second.functionClass === "tuple"
+      ) {
+        if (first instanceof TextUnits) {
+          if (second.range.length === 0) return first;
+        } else if (second instanceof TextUnits) {
+          if (first.range.length === 0) return second;
+        } else {
+          const leftRange = first.range;
+          const rightRange = second.range;
+          const leftLength = leftRange.length;
+          const rightLength = rightRange.length;
+          if (leftLength === 0) return second;
+          if (rightLength === 0) return first;
+          // eslint-disable-next-line unicorn/no-new-array
+          const combined = new Array<Value>(leftLength + rightLength);
+          for (let index = 0; index < leftLength; index++) combined[index] = leftRange[index];
+          for (let index = 0; index < rightLength; index++) {
+            combined[leftLength + index] = rightRange[index];
+          }
+          return createTuple(combined);
+        }
+      }
+      const left = getSequenceOrString(args, 0, CONCAT_LEFT_SEQUENCE_MESSAGE);
       if (typeof left !== "string") {
-        const right = getSequenceArgument(args, 1, getEvaluatingMessage("t \\o s", "sequence"));
+        const right = getSequenceArgument(args, 1, CONCAT_RIGHT_SEQUENCE_MESSAGE);
         const kept =
           left.length === 0
             ? getValue(args, 1, "\\o")
@@ -375,23 +418,40 @@ const createSequencesOperators = (version: TlcVersion) =>
       const right = getValue(args, 1, "\\o");
       if (typeof right !== "string") {
         throw new TlaModuleError(
-          `${getEvaluatingMessage("t \\o s", "string")}\n${prettyPrint(formatValue(right))}`,
+          `${CONCAT_RIGHT_STRING_MESSAGE}\n${prettyPrint(formatValue(right))}`,
         );
       }
       return rankString(left + right);
     }),
     defineOperator("Append", 2, (args) => {
-      const message = getEvaluatingMessage(
-        version === "1.7.4" ? "Append(v, s)" : "Append(s, v)",
-        "sequence",
-      );
-      const sequence = getValue(args, 0, message);
-      return isCanonicalPage(sequence)
-        ? appendPageRecord(sequence, getValue(args, 1, "Append"))
-        : createTuple(getSequenceArgument(args, 0, message).concat([getValue(args, 1, "Append")]));
+      const first = args[0];
+      const item = args[1];
+      if (
+        typeof first === "object" &&
+        first.kind === "Function" &&
+        first.functionClass === "tuple" &&
+        first.costModel === undefined &&
+        item !== undefined &&
+        !isCanonicalPage(first)
+      ) {
+        const range = first.range;
+        const length = range.length;
+        // eslint-disable-next-line unicorn/no-new-array
+        const next = new Array<Value>(length + 1);
+        for (let index = 0; index < length; index++) next[index] = range[index];
+        next[length] = item;
+        return createTuple(next);
+      }
+      const sequence = getValue(args, 0, appendMessage);
+      const value = getValue(args, 1, "Append");
+      if (isCanonicalPage(sequence)) return appendPageRecord(sequence, value);
+      const elements = getSequenceArgument(args, 0, appendMessage);
+      const next = elements.slice();
+      next.push(value);
+      return createTuple(next);
     }),
     defineOperator("Head", 1, (args) => {
-      const elements = getSequenceArgument(args, 0, getSequenceMessage("", "Head"));
+      const elements = getSequenceArgument(args, 0, HEAD_MESSAGE);
       if (elements.length === 0)
         throw new TlaModuleError("Attempted to apply Head to the empty sequence.");
       return elements[0];
@@ -451,6 +511,7 @@ const createSequencesOperators = (version: TlcVersion) =>
       );
     }),
   ]);
+};
 
 const createFiniteSetsOperators = (version: TlcVersion) =>
   withJavaMethods("FiniteSets", [

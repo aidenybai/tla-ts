@@ -1,7 +1,8 @@
-import type { Definition, Expression } from "../ast";
+import { getChildren, type Definition, type Expression } from "../ast";
 import { getIntegerTuple } from "../codegen";
 import { bindValue, evaluate, type Scope } from "../evaluate";
 import { TlaStepEngineFallback } from "../errors";
+import { CODE_KINDS, getLazyStoredBody, type StoredCodeView } from "../lazy-body";
 import {
   applyFunction,
   createRecord,
@@ -50,6 +51,7 @@ import {
   NRef,
   NSavedFrame,
   NSym,
+  numberFromTla,
   Raw,
   toRaw,
   toTla,
@@ -86,9 +88,14 @@ export type Slot =
 type Run = (locals: Slot[]) => Slot;
 
 export const toNative = (slot: Slot): NativeValue => {
+  if (typeof slot !== "object") {
+    if (slot === ABRUPT || slot === STATE) {
+      throw new TlaStepEngineFallback("a value of another rep");
+    }
+    return slot;
+  }
+  if (slot === null) return null;
   if (
-    slot === ABRUPT ||
-    slot === STATE ||
     slot instanceof NCompletion ||
     slot instanceof NRecord ||
     slot instanceof NIterated ||
@@ -153,9 +160,11 @@ interface Unit {
   versions: number;
   entryFrameSlot: number | undefined;
   references: unknown[];
+  refIds: Map<unknown, string>;
   functions: string[];
   isCrossing: boolean;
   inlined: number;
+  branchDepth: number;
 }
 
 export interface Fragment {
@@ -531,9 +540,24 @@ const getLocalName = (expression: Expression) => {
   return expression.name;
 };
 
-const addReference = (unit: Unit, value: unknown) => {
+const addReference = (unit: Unit, value: unknown): string => {
+  if (value === undefined) return "undefined";
+  if (value === null) return "null";
+  if (typeof value === "boolean") return value ? "true" : "false";
+  if (typeof value === "number") {
+    if (Object.is(value, -0)) return "(-0)";
+    if (!Number.isFinite(value)) {
+      return Number.isNaN(value) ? "NaN" : value > 0 ? "Infinity" : "(-Infinity)";
+    }
+    return value < 0 ? `(${value})` : String(value);
+  }
+  if (typeof value === "string") return JSON.stringify(value);
+  const known = unit.refIds.get(value);
+  if (known !== undefined) return known;
+  const name = `r${unit.references.length}`;
   unit.references.push(value);
-  return `r${unit.references.length - 1}`;
+  unit.refIds.set(value, name);
+  return name;
 };
 
 const addFunction = (unit: Unit, getText: (name: string) => string) => {
@@ -604,6 +628,11 @@ const readResult = (locals: Slot[], slot: number) => {
   return result;
 };
 
+const readVal = (locals: Slot[], slot: number) => {
+  const result = locals[slot];
+  return result === ABRUPT ? toCompletion(locals[slot + 1]).value : result;
+};
+
 const getIteratedVal = (iterated: NIterated) =>
   iterated.completion === undefined ? iterated.value : iterated.completion.value;
 
@@ -629,7 +658,8 @@ const getRawEquand = (slot: Slot) => {
   return typeof value === "object" ? fromTla(value) : value;
 };
 
-const unwrapRaw = (value: Slot) => (value instanceof Raw ? value.value : value);
+const unwrapRaw = (value: Slot) =>
+  typeof value === "object" && value !== null && value instanceof Raw ? value.value : value;
 
 const getRecordField = (made: Slot, field: string) => {
   if (!(made instanceof NRecord) || !Object.hasOwn(made.fields, field)) {
@@ -639,25 +669,35 @@ const getRecordField = (made: Slot, field: string) => {
 };
 
 const readField = (value: Slot, field: Field, isRaw: boolean) => {
-  if (value instanceof NCtx) {
-    switch (field.name) {
-      case "lex":
-        return value.lex;
-      case "var":
-        return value.var;
-      case "priv":
-        return value.priv;
-      case "fn":
-        return value.func;
-      default:
-        return value.gen;
+  if (typeof value === "object" && value !== null) {
+    if (value instanceof NCtx) {
+      switch (field.name) {
+        case "lex":
+          return value.lex;
+        case "var":
+          return value.var;
+        case "priv":
+          return value.priv;
+        case "fn":
+          return value.func;
+        default:
+          return value.gen;
+      }
     }
-  }
-  if (value instanceof NCallee) return field.name === "f" ? value.func : value.this;
-  if (value instanceof NRef) {
-    if (field.name === "base") return value.base;
-    if (field.name === "name") return value.name;
-    throw new TlaStepEngineFallback(`a reference's ${field.name}`);
+    if (value instanceof NCallee) return field.name === "f" ? value.func : value.this;
+    if (value instanceof NRef) {
+      if (field.name === "base") return value.base;
+      if (field.name === "name") return value.name;
+      throw new TlaStepEngineFallback(`a reference's ${field.name}`);
+    }
+    if (value instanceof Raw) {
+      const found = getFieldOf(value.value, field);
+      return isRaw ? found : fromTla(found);
+    }
+    if ("kind" in value && value.kind === "Function") {
+      const found = getFieldOf(value, field);
+      return isRaw ? found : fromTla(found);
+    }
   }
   const found = getFieldOf(toTla(toNative(value)), field);
   return isRaw ? found : fromTla(found);
@@ -898,6 +938,42 @@ const compileEquand = (unit: Unit, scope: Map<string, Local>, expression: Expres
   return `unwrapRaw(${convert(unit, code, "n")})`;
 };
 
+const hasLocalOrExceptAt = (expression: Expression, shouldCheckExceptAt: boolean): boolean => {
+  const stack: Expression[] = [expression];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (current === undefined) continue;
+    if (current.kind === "ExceptAt" && shouldCheckExceptAt) return true;
+    if (
+      (current.kind === "Identifier" || current.kind === "Apply") &&
+      current.resolution?.kind === "Local"
+    ) {
+      return true;
+    }
+    const children = getChildren(current);
+    for (let index = 0; index < children.length; index++) stack.push(children[index]);
+  }
+  return false;
+};
+
+const referencesOperator = (expression: Expression, key: string): boolean => {
+  const stack: Expression[] = [expression];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (current === undefined) continue;
+    if (current.kind === "Apply" && (current.operator === key || current.writtenKey === key)) {
+      return true;
+    }
+    if (current.kind === "Identifier" && (current.name === key || current.writtenKey === key)) {
+      return true;
+    }
+    if (current.kind === "OperatorReference" && current.operator === key) return true;
+    const children = getChildren(current);
+    for (let index = 0; index < children.length; index++) stack.push(children[index]);
+  }
+  return false;
+};
+
 const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Expression): Code => {
   switch (expression.kind) {
     case "Number":
@@ -926,10 +1002,7 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
       return { rep: "n", js: `[${elements.join(", ")}]` };
     }
     case "Record": {
-      if (
-        !JSON.stringify(expression).includes('"Local"') &&
-        !JSON.stringify(expression).includes('"ExceptAt"')
-      ) {
+      if (!hasLocalOrExceptAt(expression, true)) {
         return raw(
           unit,
           evaluate(expression, { ...unit.natives.program.context, scope: undefined }),
@@ -990,7 +1063,7 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
       return { rep: "raw", js: `L[${slot}]` };
     }
     case "SetEnumeration":
-      if (JSON.stringify(expression).includes('"Local"')) {
+      if (hasLocalOrExceptAt(expression, false)) {
         throw new TlaStepEngineFallback(`a ${expression.kind} of locals`);
       }
       return raw(unit, evaluate(expression, { ...unit.natives.program.context, scope: undefined }));
@@ -1012,21 +1085,20 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
 
 const getLocalNames = (expression: Expression, scope: Map<string, Local>) => {
   const names = new Set<string>();
-  JSON.stringify(expression, (_key, value: unknown) => {
+  const stack: Expression[] = [expression];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (current === undefined) continue;
     if (
-      typeof value === "object" &&
-      value !== null &&
-      "kind" in value &&
-      "name" in value &&
-      "resolution" in value &&
-      value.kind === "Identifier" &&
-      typeof value.name === "string" &&
-      scope.has(value.name)
+      current.kind === "Identifier" &&
+      current.resolution !== undefined &&
+      scope.has(current.name)
     ) {
-      names.add(value.name);
+      names.add(current.name);
     }
-    return value;
-  });
+    const children = getChildren(current);
+    for (let index = 0; index < children.length; index++) stack.push(children[index]);
+  }
   return [...names];
 };
 
@@ -1064,6 +1136,7 @@ const compileCase = (
   const version = unit.version;
   const bodies: Code[] = [];
   let isCarrying = false;
+  unit.branchDepth++;
   for (const arm of expression.arms) {
     unit.version = version;
     bodies.push(compileExpression(unit, scope, arm.body));
@@ -1074,6 +1147,7 @@ const compileCase = (
     expression.other === undefined
       ? { rep: bodies[0].rep, js: addFallback(unit, "a CASE with no arm true") }
       : compileExpression(unit, scope, expression.other);
+  unit.branchDepth--;
   isCarrying ||= unit.version !== version;
   unit.version = version;
   if (isCarrying) nextVersion(unit);
@@ -1152,10 +1226,18 @@ const compileIf = (
     getLocalName(condition.args[0]) === getLocalName(expression.consequent) &&
     scope.get(getLocalName(expression.consequent))?.rep !== "iterated"
   ) {
-    const result = compileLocal(unit, scope, getLocalName(expression.consequent));
+    const localName = getLocalName(expression.consequent);
+    const result = compileLocal(unit, scope, localName);
     if (result.rep !== "result") throw new TlaStepEngineFallback("IsAbrupt of another rep");
     const rest = compileExpression(unit, scope, expression.alternative);
     if (rest.rep !== "result") throw new TlaStepEngineFallback("a tail of another rep");
+    const slot = scope.get(localName)?.slot;
+    if (slot !== undefined) {
+      return {
+        rep: "result",
+        js: `(L[${slot}] === ABRUPT ? readResult(L, ${slot}) : ${rest.js})`,
+      };
+    }
     return { rep: "result", js: `(${result.js} === ABRUPT ? ABRUPT : ${rest.js})` };
   }
   if (
@@ -1178,7 +1260,7 @@ const compileIf = (
     const iterated = addFunction(
       unit,
       (functionName) =>
-        `function ${functionName}(L) { const completion = getResultCompletion(L, ${local.slot}); if (loopContinues(completion, toValue(${labels}))) return ${rest.js}; return abrupt(completion.value === EMPTY ? new NCompletion(completion.type, toNative(${value}), completion.target) : completion); }`,
+        `function ${functionName}(L) { if (L[${local.slot}] !== ABRUPT) return ${rest.js}; const completion = toCompletion(L[${local.slot + 1}]); if (loopContinues(completion, toValue(${labels}))) return ${rest.js}; return abrupt(completion.value === EMPTY ? new NCompletion(completion.type, toNative(${value}), completion.target) : completion); }`,
     );
     return { rep: "result", js: `${iterated}(L)` };
   }
@@ -1198,10 +1280,12 @@ const compileIf = (
     };
   }
   const version = unit.version;
+  unit.branchDepth++;
   const consequent = compileExpression(unit, scope, expression.consequent);
   const after = unit.version;
   unit.version = version;
   const alternative = compileExpression(unit, scope, expression.alternative);
+  unit.branchDepth--;
   if (after !== version || unit.version !== version) nextVersion(unit);
   const joined = joinBranches(unit, consequent, alternative);
   return { rep: joined[0], js: `(${test} ? ${joined[1]} : ${joined[2]})` };
@@ -1268,18 +1352,20 @@ const compileFieldAccess = (
     if (field === "objs" || field === "envs" || field === "frame" || field === "callers") {
       throw new TlaStepEngineFallback(`a state's ${field}`);
     }
+    const fieldDesc = FIELDS_BY_NAME.get(field) ?? createField(field);
     return {
       rep: "raw",
-      js: `(${record.js}, registers.nativeHeap.getField(${addReference(unit, createField(field))}))`,
+      js: `(${record.js}, registers.nativeHeap.getField(${addReference(unit, fieldDesc)}))`,
     };
   }
+  const fieldDesc = FIELDS_BY_NAME.get(field) ?? createField(field);
   if (record.constant !== undefined) {
-    return raw(unit, getFieldOf(record.constant, createField(field)));
+    return raw(unit, getFieldOf(record.constant, fieldDesc));
   }
   const isRaw = RAW_FIELDS.has(field);
   return {
     rep: isRaw ? "raw" : "n",
-    js: `readField(${record.js}, ${addReference(unit, createField(field))}, ${isRaw})`,
+    js: `readField(${record.js}, ${addReference(unit, fieldDesc)}, ${isRaw})`,
   };
 };
 
@@ -1307,12 +1393,7 @@ const compileExcept = (
         throw new TlaStepEngineFallback("a frame index");
       const index = convert(unit, compileExpression(unit, scope, step.args[0]), "raw");
       const value = convert(unit, compileExpression(unit, scope, update.value), "n");
-      const written = addFunction(
-        unit,
-        (name) =>
-          `function ${name}(L) { ${base.js}; const heap = registers.nativeHeap; const frame = heap.getFrame(); const slot = getNumber(${index}) - 1; const written = toNative(${value}); if (slot >= 0 && slot < frame.length) frame[slot] = written; heap.frameTla = undefined; return STATE; }`,
-      );
-      return { rep: "state", js: `${written}(L)` };
+      return { rep: "state", js: `(${base.js}, fastSetFrameSlot(${index}, ${value}))` };
     }
     if (path.length === 1 && path[0] === "written") {
       const value = convert(unit, compileExpression(unit, scope, update.value), "raw");
@@ -1335,12 +1416,7 @@ const compileExcept = (
   ) {
     unit.entryFrameSlot ??= unit.slotCount++;
     const slot = unit.entryFrameSlot;
-    const restored = addFunction(
-      unit,
-      (name) =>
-        `function ${name}(L) { const result = ${base.js}; const heap = registers.nativeHeap; const saved = L[${slot}]; if (!(saved instanceof NSavedFrame)) throw new TlaStepEngineFallback("an unsaved frame"); heap.frame = saved.frame; heap.frameTla = saved.frameTla; return result; }`,
-    );
-    return { rep: "result", js: `${restored}(L)` };
+    return { rep: "result", js: `fastRestoreFrame(${base.js}, L, ${slot})` };
   }
   if (
     (base.rep === "raw" || base.rep === "n") &&
@@ -1400,6 +1476,47 @@ const compileExcept = (
   throw new TlaStepEngineFallback("an EXCEPT of another form");
 };
 
+const getMutableLocalReference = (
+  unit: Unit,
+  scope: Map<string, Local>,
+  expression: Expression,
+): { index: number; reference: NRef } | undefined => {
+  if (
+    expression.kind !== "Apply" ||
+    expression.operator !== "LocalReference@ESRuntime" ||
+    expression.args.length !== 4
+  ) {
+    return undefined;
+  }
+  const refArgs = expression.args;
+  if (refArgs.some((argument) => argument.kind === "Identifier" && isLocal(argument))) {
+    return undefined;
+  }
+  const slotVal = compileExpression(unit, scope, refArgs[0]).constant;
+  const constVal = compileExpression(unit, scope, refArgs[1]).constant;
+  const nameVal = compileExpression(unit, scope, refArgs[2]).constant;
+  const strictVal = compileExpression(unit, scope, refArgs[3]).constant;
+  if (
+    slotVal === undefined ||
+    constVal !== false ||
+    nameVal === undefined ||
+    strictVal === undefined
+  ) {
+    return undefined;
+  }
+  const slotNumber = getNumber(slotVal);
+  if (slotNumber < 1) return undefined;
+  return {
+    index: slotNumber - 1,
+    reference: new NRef(
+      new NLocalBase(slotNumber, false),
+      unitsToString(nameVal),
+      strictVal === true,
+      EMPTY,
+    ),
+  };
+};
+
 const compileApply = (
   unit: Unit,
   scope: Map<string, Local>,
@@ -1423,6 +1540,12 @@ const compileApply = (
       return { rep: "result", js: `(${state}, abrupt(${completion}))` };
     }
     case "Val": {
+      if (isLocal(args[0])) {
+        const local = scope.get(getLocalName(args[0]));
+        if (local?.rep === "result") {
+          return { rep: "n", js: `readVal(L, ${local.slot})` };
+        }
+      }
       const result = isLocal(args[0])
         ? compileLocal(unit, scope, getLocalName(args[0]), { isValueOnly: true })
         : compileArg(0);
@@ -1454,8 +1577,21 @@ const compileApply = (
       return { rep: "result", js: `tryFinallyThen(${completion}, ${result.js})` };
     }
     case "NextIterationValue": {
-      const completion = compileCompletion(unit, scope, args[0]);
       const value = convert(unit, compileArg(1), "n");
+      const target = args[0];
+      if (target.kind === "FieldAccess" && target.field === "c" && isLocal(target.record)) {
+        const local = scope.get(getLocalName(target.record));
+        if (local?.rep === "result") {
+          const slot = local.slot;
+          const next = addFunction(
+            unit,
+            (functionName) =>
+              `function ${functionName}(L) { const found = readVal(L, ${slot}); return found === EMPTY ? ${value} : found; }`,
+          );
+          return { rep: "n", js: `${next}(L)` };
+        }
+      }
+      const completion = compileCompletion(unit, scope, target);
       const next = addFunction(
         unit,
         (functionName) =>
@@ -1469,6 +1605,35 @@ const compileApply = (
         return { rep: "n", js: addReference(unit, unitsToString(units.constant)) };
       }
       return { rep: "n", js: convert(unit, units, "units") };
+    }
+    case "Num": {
+      const value = compileArg(0);
+      if (value.constant !== undefined) {
+        const number = numberFromTla(value.constant);
+        return {
+          rep: "n",
+          js: Object.is(number, -0)
+            ? "-0"
+            : Number.isFinite(number)
+              ? String(number)
+              : addReference(unit, number),
+        };
+      }
+      return { rep: "n", js: `numberFromTla(toValue(${convert(unit, value, "raw")}))` };
+    }
+    case "IntV": {
+      const value = compileArg(0);
+      if (value.constant !== undefined) {
+        return { rep: "n", js: String(getNumber(value.constant)) };
+      }
+      return { rep: "n", js: `getNumber(toValue(${convert(unit, value, "raw")}))` };
+    }
+    case "Bool": {
+      const value = compileArg(0);
+      if (value.constant !== undefined) {
+        return { rep: "n", js: value.constant === true ? "true" : "false" };
+      }
+      return { rep: "n", js: `(toValue(${convert(unit, value, "raw")}) === true)` };
     }
     case "LocalReference":
       if (args.every((argument) => argument.kind !== "Identifier" || !isLocal(argument))) {
@@ -1490,15 +1655,256 @@ const compileApply = (
       const index = getNumber(compileArg(1).constant) - 1;
       const nameValue = convert(unit, compileArg(2), "raw");
       const program = addReference(unit, unit.natives.program);
-      const reps = addReference(unit, ["state", "raw", "raw"]);
+      const reps = addReference(unit, LOCAL_VALUE_REPS);
       unit.isCrossing = true;
       nextVersion(unit);
-      const read = addFunction(
-        unit,
-        (functionName) =>
-          `function ${functionName}(L) { ${state}; const found = registers.nativeHeap.getFrame()[${index}]; return found === EMPTY ? cross(${program}, ${JSON.stringify(key)}, ${reps}, "result", [STATE, ${index + 1}, ${nameValue}]) : found; }`,
-      );
-      return { rep: "result", js: `${read}(L)` };
+      return {
+        rep: "result",
+        js: `(${state}, fastLocalValue(${index}, ${program}, ${JSON.stringify(key)}, ${reps}, ${nameValue}))`,
+      };
+    }
+    case "PutValue": {
+      if (args.length === 3) {
+        const localRef = getMutableLocalReference(unit, scope, args[1]);
+        const putPort = localRef === undefined ? undefined : unit.natives.ports.get("PutValue");
+        if (localRef !== undefined && putPort !== undefined) {
+          const state = convert(unit, compileArg(0), "state");
+          const written = convert(unit, compileArg(2), "n");
+          const refId = addReference(unit, localRef.reference);
+          const portId = addReference(unit, putPort.run);
+          const index = localRef.index;
+          nextVersion(unit);
+          return {
+            rep: "result",
+            js: `(${state}, fastPutLocal(${index}, ${written}, ${refId}, ${portId}))`,
+          };
+        }
+      }
+      break;
+    }
+    case "PutValueThen": {
+      if (args.length === 2) {
+        const localRef = getMutableLocalReference(unit, scope, args[0]);
+        const putPort = localRef === undefined ? undefined : unit.natives.ports.get("PutValueThen");
+        if (localRef !== undefined && putPort !== undefined) {
+          const written = convert(unit, compileArg(1), "result");
+          const refId = addReference(unit, localRef.reference);
+          const portId = addReference(unit, putPort.run);
+          const index = localRef.index;
+          nextVersion(unit);
+          return {
+            rep: "result",
+            js: `fastPutLocalThen(${index}, ${written}, ${refId}, ${portId})`,
+          };
+        }
+      }
+      break;
+    }
+    case "UpdateValueThen": {
+      if (
+        args.length === 3 &&
+        args[2].kind === "Apply" &&
+        args[2].operator === "Ok@ESRuntime" &&
+        args[2].args.length === 2
+      ) {
+        const isIncrement = compileArg(0).constant;
+        const isPostfix = compileArg(1).constant;
+        const localRef =
+          typeof isIncrement === "boolean" && typeof isPostfix === "boolean"
+            ? getMutableLocalReference(unit, scope, args[2].args[1])
+            : undefined;
+        const updatePort =
+          localRef === undefined ? undefined : unit.natives.ports.get("UpdateValueThen");
+        if (
+          typeof isIncrement === "boolean" &&
+          typeof isPostfix === "boolean" &&
+          localRef !== undefined &&
+          updatePort !== undefined
+        ) {
+          const state = convert(unit, compileExpression(unit, scope, args[2].args[0]), "state");
+          const refId = addReference(unit, localRef.reference);
+          const portId = addReference(unit, updatePort.run);
+          const index = localRef.index;
+          nextVersion(unit);
+          return {
+            rep: "result",
+            js: `(${state}, fastUpdateLocal(${index}, ${isIncrement}, ${isPostfix}, ${refId}, ${portId}))`,
+          };
+        }
+      }
+      break;
+    }
+    case "CompoundThen": {
+      if (args.length === 4 && args[2].kind === "String" && INLINE_BINARY_OPS.has(args[2].value)) {
+        const localRef = getMutableLocalReference(unit, scope, args[0]);
+        const compoundPort =
+          localRef === undefined ? undefined : unit.natives.ports.get("CompoundThen");
+        if (localRef !== undefined && compoundPort !== undefined) {
+          const operator = args[2].value;
+          const oldExpr = convert(unit, compileArg(1), "n");
+          const rightExpr = convert(unit, compileArg(3), "result");
+          const refId = addReference(unit, localRef.reference);
+          const portId = addReference(unit, compoundPort.run);
+          const index = localRef.index;
+          nextVersion(unit);
+          return {
+            rep: "result",
+            js: `fastCompoundLocal(${index}, ${oldExpr}, ${JSON.stringify(operator)}, ${rightExpr}, ${refId}, ${portId})`,
+          };
+        }
+      }
+      break;
+    }
+    case "ToBooleanValue": {
+      if (args.length === 1) {
+        const boolPort = unit.natives.ports.get("ToBooleanValue");
+        if (boolPort !== undefined) {
+          const value = convert(unit, compileArg(0), "n");
+          const portId = addReference(unit, boolPort.run);
+          return { rep: "raw", js: `fastToBoolean(${value}, ${portId})` };
+        }
+      }
+      break;
+    }
+    case "IsStrictlyEqual": {
+      if (args.length === 2) {
+        const eqPort = unit.natives.ports.get("IsStrictlyEqual");
+        if (eqPort !== undefined) {
+          const left = convert(unit, compileArg(0), "n");
+          const right = convert(unit, compileArg(1), "n");
+          const portId = addReference(unit, eqPort.run);
+          return { rep: "raw", js: `fastStrictEq(${left}, ${right}, ${portId})` };
+        }
+      }
+      break;
+    }
+    case "UnaryThen": {
+      if (args.length === 2 && args[0].kind === "String") {
+        const operator = args[0].value;
+        const unaryPort = unit.natives.ports.get("UnaryThen");
+        if (
+          unaryPort !== undefined &&
+          (operator === "!" ||
+            operator === "-" ||
+            operator === "+" ||
+            operator === "~" ||
+            operator === "void")
+        ) {
+          const value = convert(unit, compileArg(1), "result");
+          nextVersion(unit);
+          if (operator === "void") {
+            return { rep: "result", js: `fastVoidThen(${value})` };
+          }
+          const portId = addReference(unit, unaryPort.run);
+          if (operator === "!") {
+            return { rep: "result", js: `fastNotThen(${value}, ${portId})` };
+          }
+          return {
+            rep: "result",
+            js: `fastUnaryThen(${JSON.stringify(operator)}, ${value}, ${portId})`,
+          };
+        }
+      }
+      break;
+    }
+    case "UpdateEmptyThen": {
+      if (args.length === 2) {
+        const value = convert(unit, compileArg(0), "n");
+        const result = convert(unit, compileArg(1), "result");
+        nextVersion(unit);
+        return { rep: "result", js: `fastUpdateEmptyThen(${value}, ${result})` };
+      }
+      break;
+    }
+    case "BinaryRightThen": {
+      if (args.length === 3 && args[1].kind === "String" && INLINE_BINARY_OPS.has(args[1].value)) {
+        const binaryPort = unit.natives.ports.get("BinaryRightThen");
+        if (binaryPort !== undefined) {
+          const operator = args[1].value;
+          const left = convert(unit, compileArg(0), "n");
+          const right = convert(unit, compileArg(2), "result");
+          const portId = addReference(unit, binaryPort.run);
+          nextVersion(unit);
+          return {
+            rep: "result",
+            js: `fastBinaryThen(${left}, ${JSON.stringify(operator)}, ${right}, ${portId})`,
+          };
+        }
+      }
+      break;
+    }
+    case "RelationalRightThen": {
+      if (
+        args.length === 3 &&
+        args[1].kind === "String" &&
+        INLINE_RELATIONAL_OPS.has(args[1].value)
+      ) {
+        const relPort = unit.natives.ports.get("RelationalRightThen");
+        if (relPort !== undefined) {
+          const operator = args[1].value;
+          const left = convert(unit, compileArg(0), "n");
+          const right = convert(unit, compileArg(2), "result");
+          const portId = addReference(unit, relPort.run);
+          nextVersion(unit);
+          return {
+            rep: "result",
+            js: `fastRelThen(${left}, ${JSON.stringify(operator)}, ${right}, ${portId})`,
+          };
+        }
+      }
+      break;
+    }
+    case "EqualityRightThen": {
+      if (
+        args.length === 3 &&
+        args[1].kind === "String" &&
+        (args[1].value === "===" || args[1].value === "!==")
+      ) {
+        const eqPort = unit.natives.ports.get("EqualityRightThen");
+        if (eqPort !== undefined) {
+          const operator = args[1].value;
+          const left = convert(unit, compileArg(0), "n");
+          const right = convert(unit, compileArg(2), "result");
+          const portId = addReference(unit, eqPort.run);
+          nextVersion(unit);
+          return {
+            rep: "result",
+            js: `fastEqThen(${left}, ${JSON.stringify(operator)}, ${right}, ${portId})`,
+          };
+        }
+      }
+      break;
+    }
+    case "ResultThen": {
+      if (args.length === 2) {
+        const value = convert(unit, compileArg(0), "n");
+        const result = convert(unit, compileArg(1), "result");
+        nextVersion(unit);
+        return { rep: "result", js: `fastResultThen(${value}, ${result})` };
+      }
+      break;
+    }
+    case "GetValueThen": {
+      if (args.length === 1) {
+        const getPort = unit.natives.ports.get("GetValue");
+        if (getPort !== undefined) {
+          const result = convert(unit, compileArg(0), "result");
+          const portId = addReference(unit, getPort.run);
+          nextVersion(unit);
+          return { rep: "result", js: `fastGetValueThen(${result}, ${portId})` };
+        }
+      }
+      break;
+    }
+    case "ForIncrementThen": {
+      if (args.length === 4 && isLocal(args[1])) {
+        const context = convert(unit, compileArg(0), "n");
+        const value = convert(unit, compileArg(2), "n");
+        const result = convert(unit, compileArg(3), "result");
+        nextVersion(unit);
+        return { rep: "result", js: `fastForIncrementThen(${context}, ${value}, ${result})` };
+      }
+      break;
     }
     case "RegExpCreate": {
       const source = getConstantUnits(unit, scope, args[1]);
@@ -1556,13 +1962,14 @@ const compileApply = (
   }
   const definition = getTlaDefinition(unit.natives.program, key);
   if (key.endsWith("@ProgramCode") && definition?.kind === "Operator") {
-    if (
-      !definition.isRecursive &&
-      unit.inlined < INLINED_MOST &&
-      unit.natives.fragments.get(key) !== null
-    ) {
+    const existing = unit.natives.fragments.get(key);
+    if (existing !== undefined) {
+      if (existing !== null) return compileFragmentCall(unit, scope, args, existing);
+    } else if (!definition.isRecursive && unit.branchDepth === 0 && unit.inlined < INLINED_MOST) {
       const inlined = inlineFragment(unit, scope, args, key, definition);
       if (inlined !== undefined) return inlined;
+    } else if (isLazyResultCandidate(definition)) {
+      return compileLazyFragmentCall(unit, scope, args, key);
     } else {
       const fragment = getFragment(unit.natives, key);
       if (fragment !== null) return compileFragmentCall(unit, scope, args, fragment);
@@ -1656,6 +2063,435 @@ const MODEL_PORTS = new Set([
   "Completed@ProgramCode",
 ]);
 
+interface LazyFragmentSlot {
+  fragment: Fragment | null | undefined;
+}
+
+const isStoredResultNode = (code: StoredCodeView, node: number, depth: number): boolean => {
+  if (depth > 8) return false;
+  const kind = code.kinds[node];
+  if (kind === CODE_KINDS.Apply) return true;
+  if (kind === CODE_KINDS.Let) {
+    const count = code.counts[node];
+    return (
+      count > 0 && isStoredResultNode(code, code.operands[code.firsts[node] + count - 1], depth + 1)
+    );
+  }
+  if (kind === CODE_KINDS.If) {
+    const first = code.firsts[node];
+    return (
+      isStoredResultNode(code, code.operands[first + 1], depth + 1) ||
+      isStoredResultNode(code, code.operands[first + 2], depth + 1)
+    );
+  }
+  if (kind === CODE_KINDS.Case) {
+    const first = code.firsts[node];
+    const count = code.counts[node];
+    return count >= 2 && isStoredResultNode(code, code.operands[first + 1], depth + 1);
+  }
+  return false;
+};
+
+const isLazyResultCandidate = (definition: Definition & { kind: "Operator" }): boolean => {
+  if (definition.params.length === 0 || definition.params[0].name !== "s") return false;
+  for (let index = 0; index < definition.params.length; index++) {
+    if (definition.params[index].arity > 0) return false;
+  }
+  const lazy = getLazyStoredBody(definition);
+  if (lazy === undefined) return false;
+  return isStoredResultNode(lazy.stored.code, lazy.stored.bodyNodes[lazy.tree], 0);
+};
+
+const resolveLazyFragment = (
+  natives: NativePorts,
+  slot: LazyFragmentSlot,
+  key: string,
+): Fragment | null => {
+  const fragment = getFragment(natives, key);
+  const usable = fragment !== null && fragment.rep === "result" ? fragment : null;
+  slot.fragment = usable;
+  return usable;
+};
+
+const LOCAL_VALUE_REPS: Rep[] = ["state", "raw", "raw"];
+const LAZY_REPS_CACHE: Rep[][] = [
+  [],
+  ["state"],
+  ["state", "n"],
+  ["state", "n", "n"],
+  ["state", "n", "n", "n"],
+  ["state", "n", "n", "n", "n"],
+];
+
+const getLazyReps = (count: number): Rep[] =>
+  count < LAZY_REPS_CACHE.length
+    ? LAZY_REPS_CACHE[count]
+    : Array.from({ length: count }, (_item, index): Rep => (index === 0 ? "state" : "n"));
+
+const callLazy2 = (
+  slot: LazyFragmentSlot,
+  natives: NativePorts,
+  key: string,
+  reps: Rep[],
+  arg0: Slot,
+  arg1: Slot,
+): Slot => {
+  const frag =
+    slot.fragment !== undefined ? slot.fragment : resolveLazyFragment(natives, slot, key);
+  if (frag === null) return crossResult(natives.program, key, reps, [arg0, arg1]);
+  // eslint-disable-next-line unicorn/no-new-array
+  const inner = new Array<Slot>(frag.slotCount);
+  inner[0] = arg0;
+  inner[1] = arg1;
+  return frag.run(inner);
+};
+
+const callLazy3 = (
+  slot: LazyFragmentSlot,
+  natives: NativePorts,
+  key: string,
+  reps: Rep[],
+  arg0: Slot,
+  arg1: Slot,
+  arg2: Slot,
+): Slot => {
+  const frag =
+    slot.fragment !== undefined ? slot.fragment : resolveLazyFragment(natives, slot, key);
+  if (frag === null) return crossResult(natives.program, key, reps, [arg0, arg1, arg2]);
+  // eslint-disable-next-line unicorn/no-new-array
+  const inner = new Array<Slot>(frag.slotCount);
+  inner[0] = arg0;
+  inner[1] = arg1;
+  inner[2] = arg2;
+  return frag.run(inner);
+};
+
+const callLazyN = (
+  slot: LazyFragmentSlot,
+  natives: NativePorts,
+  key: string,
+  reps: Rep[],
+  args: Slot[],
+): Slot => {
+  const frag =
+    slot.fragment !== undefined ? slot.fragment : resolveLazyFragment(natives, slot, key);
+  if (frag === null) return crossResult(natives.program, key, reps, args);
+  // eslint-disable-next-line unicorn/no-new-array
+  const inner = new Array<Slot>(frag.slotCount);
+  for (let index = 0; index < args.length; index++) inner[index] = args[index];
+  return frag.run(inner);
+};
+
+const callFrag2 = (frag: Fragment, arg0: Slot, arg1: Slot): Slot => {
+  // eslint-disable-next-line unicorn/no-new-array
+  const inner = new Array<Slot>(frag.slotCount);
+  inner[0] = arg0;
+  inner[1] = arg1;
+  return frag.run(inner);
+};
+
+const callFrag3 = (frag: Fragment, arg0: Slot, arg1: Slot, arg2: Slot): Slot => {
+  // eslint-disable-next-line unicorn/no-new-array
+  const inner = new Array<Slot>(frag.slotCount);
+  inner[0] = arg0;
+  inner[1] = arg1;
+  inner[2] = arg2;
+  return frag.run(inner);
+};
+
+const callFragN = (frag: Fragment, args: Slot[]): Slot => {
+  // eslint-disable-next-line unicorn/no-new-array
+  const inner = new Array<Slot>(frag.slotCount);
+  for (let index = 0; index < args.length; index++) inner[index] = args[index];
+  return frag.run(inner);
+};
+
+const fastSetFrameSlot = (index: Slot, value: Slot): typeof STATE => {
+  const heap = registers.nativeHeap;
+  const frame = heap.getFrame();
+  const slot = getNumber(index) - 1;
+  const written = toNative(value);
+  if (slot >= 0 && slot < frame.length) frame[slot] = written;
+  heap.frameTla = undefined;
+  return STATE;
+};
+
+const fastRestoreFrame = (result: Slot, locals: Slot[], slot: number): Slot => {
+  const heap = registers.nativeHeap;
+  const saved = locals[slot];
+  if (!(saved instanceof NSavedFrame)) throw new TlaStepEngineFallback("an unsaved frame");
+  heap.frame = saved.frame;
+  heap.frameTla = saved.frameTla;
+  return result;
+};
+
+const fastLocalValue = (
+  index: number,
+  program: Program,
+  key: string,
+  reps: Rep[],
+  nameValue: Slot,
+): Slot => {
+  const heap = registers.nativeHeap;
+  const found = (heap.frame ?? heap.getFrame())[index];
+  return found === EMPTY
+    ? cross(program, key, reps, "result", [STATE, index + 1, nameValue])
+    : found;
+};
+
+const fastPutLocal = (
+  index: number,
+  value: NativeValue,
+  reference: NRef,
+  port: (...args: unknown[]) => Slot,
+): Slot => {
+  const heap = registers.nativeHeap;
+  const frame = heap.frame ?? heap.getFrame();
+  if (index < frame.length && frame[index] !== EMPTY) {
+    frame[index] = value;
+    heap.frameTla = undefined;
+    return EMPTY;
+  }
+  return port(STATE, reference, value);
+};
+
+const fastPutLocalThen = (
+  index: number,
+  value: Slot,
+  reference: NRef,
+  port: (...args: unknown[]) => Slot,
+): Slot => {
+  if (value === ABRUPT) return ABRUPT;
+  const heap = registers.nativeHeap;
+  const frame = heap.frame ?? heap.getFrame();
+  if (index < frame.length && frame[index] !== EMPTY) {
+    frame[index] = toNative(value);
+    heap.frameTla = undefined;
+    return value;
+  }
+  return port(reference, value);
+};
+
+const fastUpdateLocal = (
+  index: number,
+  isIncrement: boolean,
+  isPostfix: boolean,
+  reference: NRef,
+  port: (...args: unknown[]) => Slot,
+): Slot => {
+  const heap = registers.nativeHeap;
+  const frame = heap.frame ?? heap.getFrame();
+  if (index < frame.length) {
+    const old = frame[index];
+    if (typeof old === "number") {
+      const updated = isIncrement ? old + 1 : old - 1;
+      frame[index] = updated;
+      heap.frameTla = undefined;
+      return isPostfix ? old : updated;
+    }
+  }
+  return port(isIncrement, isPostfix, reference);
+};
+
+const applyNumericBinary = (left: number, operator: string, right: number): number => {
+  switch (operator) {
+    case "+":
+      return left + right;
+    case "-":
+      return left - right;
+    case "*":
+      return left * right;
+    case "/":
+      return left / right;
+    case "%":
+      return left % right;
+    case "<<":
+      return left << right;
+    case ">>":
+      return left >> right;
+    case ">>>":
+      return left >>> right;
+    case "&":
+      return left & right;
+    case "^":
+      return left ^ right;
+    default:
+      return left | right;
+  }
+};
+
+const fastCompoundLocal = (
+  index: number,
+  old: NativeValue,
+  operator: string,
+  right: Slot,
+  reference: NRef,
+  port: (...args: unknown[]) => Slot,
+): Slot => {
+  if (right === ABRUPT) return ABRUPT;
+  if (typeof old === "number" && typeof right === "number") {
+    const updated = applyNumericBinary(old, operator, right);
+    const heap = registers.nativeHeap;
+    const frame = heap.frame ?? heap.getFrame();
+    if (index < frame.length && frame[index] !== EMPTY) {
+      frame[index] = updated;
+      heap.frameTla = undefined;
+      return updated;
+    }
+  }
+  return port(reference, old, operator, right);
+};
+
+const fastToBoolean = (value: NativeValue, port: (value: NativeValue) => boolean): boolean =>
+  typeof value === "boolean" ? value : port(value);
+
+const fastStrictEq = (
+  left: NativeValue,
+  right: NativeValue,
+  port: (left: NativeValue, right: NativeValue) => boolean,
+): boolean => {
+  if (
+    (typeof left === "number" && typeof right === "number") ||
+    (typeof left === "string" && typeof right === "string") ||
+    (typeof left === "boolean" && typeof right === "boolean")
+  ) {
+    return left === right;
+  }
+  return port(left, right);
+};
+
+const fastVoidThen = (value: Slot): Slot => (value === ABRUPT ? ABRUPT : undefined);
+
+const fastNotThen = (value: Slot, port: (operator: string, value: Slot) => Slot): Slot => {
+  if (value === ABRUPT) return ABRUPT;
+  return typeof value === "boolean" ? !value : port("!", value);
+};
+
+const fastUnaryThen = (
+  operator: string,
+  value: Slot,
+  port: (operator: string, value: Slot) => Slot,
+): Slot => {
+  if (value === ABRUPT) return ABRUPT;
+  if (typeof value === "number") {
+    if (operator === "-") return -value;
+    if (operator === "+") return value;
+    return ~value;
+  }
+  return port(operator, value);
+};
+
+const fastUpdateEmptyThen = (value: NativeValue, result: Slot): Slot => {
+  if (result !== ABRUPT) return result === EMPTY ? value : result;
+  const completion = registers.nativeHeap.completion;
+  return completion.value === EMPTY
+    ? abrupt(new NCompletion(completion.type, toNative(value), completion.target))
+    : ABRUPT;
+};
+
+const fastBinaryThen = (
+  left: NativeValue,
+  operator: string,
+  right: Slot,
+  port: (left: NativeValue, operator: string, right: Slot) => Slot,
+): Slot => {
+  if (right === ABRUPT) return ABRUPT;
+  if (typeof left === "number" && typeof right === "number") {
+    return applyNumericBinary(left, operator, right);
+  }
+  return port(left, operator, right);
+};
+
+const fastRelThen = (
+  left: NativeValue,
+  operator: string,
+  right: Slot,
+  port: (left: NativeValue, operator: string, right: Slot) => Slot,
+): Slot => {
+  if (right === ABRUPT) return ABRUPT;
+  if (
+    (typeof left === "number" && typeof right === "number") ||
+    (typeof left === "string" && typeof right === "string")
+  ) {
+    if (operator === "<") return left < right;
+    if (operator === ">") return left > right;
+    if (operator === "<=") return left <= right;
+    return left >= right;
+  }
+  return port(left, operator, right);
+};
+
+const fastEqThen = (
+  left: NativeValue,
+  operator: string,
+  right: Slot,
+  port: (left: NativeValue, operator: string, right: Slot) => Slot,
+): Slot => {
+  if (right === ABRUPT) return ABRUPT;
+  if (
+    (typeof left === "number" && typeof right === "number") ||
+    (typeof left === "string" && typeof right === "string") ||
+    (typeof left === "boolean" && typeof right === "boolean")
+  ) {
+    return operator === "===" ? left === right : left !== right;
+  }
+  return port(left, operator, right);
+};
+
+const fastResultThen = (value: NativeValue, result: Slot): Slot =>
+  result === ABRUPT ? ABRUPT : value;
+
+const fastGetValueThen = (value: Slot, port: (state: typeof STATE, ref: NRef) => Slot): Slot => {
+  if (value === ABRUPT) return ABRUPT;
+  return value instanceof NRef ? port(STATE, value) : value;
+};
+
+const fastForIncrementThen = (context: NativeValue, value: NativeValue, result: Slot): Slot => {
+  if (result === ABRUPT) return ABRUPT;
+  const heap = registers.nativeHeap;
+  const completion = heap.iterateCompletion;
+  completion.value = value;
+  completion.target = registers.constants.empty;
+  completion.ctx = context;
+  heap.completion = completion;
+  return ABRUPT;
+};
+
+const compileLazyFragmentCall = (
+  unit: Unit,
+  scope: Map<string, Local>,
+  args: Expression[],
+  key: string,
+): Code => {
+  const reps = getLazyReps(args.length);
+  const values = args.map((argument, index) =>
+    convert(unit, compileExpression(unit, scope, argument), reps[index]),
+  );
+  nextVersion(unit);
+  unit.isCrossing = true;
+  const slot: LazyFragmentSlot = { fragment: undefined };
+  const slotRef = addReference(unit, slot);
+  const nativesRef = addReference(unit, unit.natives);
+  const repsRef = addReference(unit, reps);
+  const keyText = JSON.stringify(key);
+  if (values.length === 2) {
+    return {
+      rep: "result",
+      js: `callLazy2(${slotRef}, ${nativesRef}, ${keyText}, ${repsRef}, ${values[0]}, ${values[1]})`,
+    };
+  }
+  if (values.length === 3) {
+    return {
+      rep: "result",
+      js: `callLazy3(${slotRef}, ${nativesRef}, ${keyText}, ${repsRef}, ${values[0]}, ${values[1]}, ${values[2]})`,
+    };
+  }
+  return {
+    rep: "result",
+    js: `callLazyN(${slotRef}, ${nativesRef}, ${keyText}, ${repsRef}, [${values.join(", ")}])`,
+  };
+};
+
 const compileFragmentCall = (
   unit: Unit,
   scope: Map<string, Local>,
@@ -1675,12 +2511,16 @@ const compileFragmentCall = (
   }
   unit.isCrossing ||= fragment.isCrossing;
   const callee = addReference(unit, fragment);
-  const call = addFunction(
-    unit,
-    (name) =>
-      `function ${name}(L) { const inner = new Array(${callee}.slotCount); ${values.map((value, index) => `inner[${index}] = ${value};`).join(" ")} return ${callee}.run(inner); }`,
-  );
-  return { rep: fragment.rep, js: `${call}(L)` };
+  if (values.length === 2) {
+    return { rep: fragment.rep, js: `callFrag2(${callee}, ${values[0]}, ${values[1]})` };
+  }
+  if (values.length === 3) {
+    return {
+      rep: fragment.rep,
+      js: `callFrag3(${callee}, ${values[0]}, ${values[1]}, ${values[2]})`,
+    };
+  }
+  return { rep: fragment.rep, js: `callFragN(${callee}, [${values.join(", ")}])` };
 };
 
 const compileCrossing = (
@@ -1722,6 +2562,7 @@ const HELPERS = {
   NCompletion,
   NCtx,
   NRecord,
+  NRef,
   NSavedFrame,
   TlaStepEngineFallback,
   evaluatePure,
@@ -1730,7 +2571,9 @@ const HELPERS = {
   toNative,
   toValue,
   toObject,
+  toCompletion,
   fromTla,
+  numberFromTla,
   toRaw,
   unitsToNames,
   unitsToString,
@@ -1751,7 +2594,10 @@ const HELPERS = {
   getResultCompletion,
   loopContinues,
   cross,
+  crossResult,
+  resolveLazyFragment,
   readResult,
+  readVal,
   getVal,
   isSame,
   toBoolean,
@@ -1769,7 +2615,41 @@ const HELPERS = {
   getSequenceHead,
   getSequenceTail,
   concatSequences,
+  callLazy2,
+  callLazy3,
+  callLazyN,
+  callFrag2,
+  callFrag3,
+  callFragN,
+  fastSetFrameSlot,
+  fastRestoreFrame,
+  fastLocalValue,
+  fastPutLocal,
+  fastPutLocalThen,
+  fastUpdateLocal,
+  fastCompoundLocal,
+  fastToBoolean,
+  fastStrictEq,
+  fastVoidThen,
+  fastNotThen,
+  fastUnaryThen,
+  fastUpdateEmptyThen,
+  fastBinaryThen,
+  fastRelThen,
+  fastEqThen,
+  fastResultThen,
+  fastGetValueThen,
+  fastForIncrementThen,
 };
+
+const INLINE_BINARY_OPS = new Set(["+", "-", "*", "/", "%", "<<", ">>", ">>>", "&", "^", "|"]);
+
+const INLINE_RELATIONAL_OPS = new Set(["<", ">", "<=", ">="]);
+
+const FIELDS_BY_NAME: ReadonlyMap<string, Field> = new Map(Object.entries(FIELDS));
+const HELPER_PARAM_STRING = `${Object.keys(HELPERS).join(",")},references`;
+const HELPER_VALUES = Object.values(HELPERS);
+const FACTORY_ARGS: unknown[] = [...HELPER_VALUES, undefined];
 
 export const getFragment = (natives: NativePorts, key: string): Fragment | null => {
   const found = natives.fragments.get(key);
@@ -1800,11 +2680,7 @@ export const getFragment = (natives: NativePorts, key: string): Fragment | null 
     if (!(error instanceof TlaStepEngineFallback)) throw error;
     addCount(counts.fallbacks, `native: ${key}: ${error.message}`);
   }
-  if (
-    compiled !== null &&
-    compiled.rep !== rep &&
-    JSON.stringify(definition.body).includes(`"${key}"`)
-  ) {
+  if (compiled !== null && compiled.rep !== rep && referencesOperator(definition.body, key)) {
     compiled = null;
   }
   if (compiled === null) {
@@ -1835,22 +2711,29 @@ const compileFragment = (
     versions: 0,
     entryFrameSlot: undefined,
     references: [],
+    refIds: new Map(),
     isCrossing: false,
     functions: [],
     inlined: 0,
+    branchDepth: 0,
   };
   const scope = getParamScope(unit, definition);
   const body = compileExpression(unit, scope, definition.body);
   const frameSlot = unit.entryFrameSlot;
   const saving = frameSlot === undefined ? "" : `${getFrameSaving(frameSlot)}; `;
   const result = body.rep === "raw" ? `fromTla(toValue(${body.js}))` : body.js;
-  const source = `"use strict"; ${unit.references.map((_reference, index) => `const r${index} = references[${index}];`).join(" ")}
-${unit.functions.join("\n")}
-return function native_${key.replace(/\W/g, "_")}(L) { ${saving}return ${result}; };
-//# sourceURL=native:${key}`;
+  const refDecls =
+    unit.references.length === 0
+      ? ""
+      : `${unit.references.map((_reference, index) => `const r${index} = references[${index}];`).join(" ")}\n`;
+  const source = `"use strict"; ${refDecls}${unit.functions.join("\n")}
+return function native_${key.replace(/\W/g, "_")}(L) { ${saving}return ${result}; };`;
   // eslint-disable-next-line no-new-func
-  const factory = new Function(...Object.keys(HELPERS), "references", source);
-  const run: Run = factory(...Object.values(HELPERS), unit.references);
+  const factory = new Function(HELPER_PARAM_STRING, source);
+  const refSlot = FACTORY_ARGS.length - 1;
+  FACTORY_ARGS[refSlot] = unit.references;
+  const run: Run = factory.apply(undefined, FACTORY_ARGS);
+  FACTORY_ARGS[refSlot] = undefined;
   return {
     rep: body.rep === "raw" ? "n" : body.rep,
     slotCount: unit.slotCount,

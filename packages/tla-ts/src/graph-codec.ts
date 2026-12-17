@@ -24,8 +24,10 @@ const LOCATION = 18;
 const BYTES = 19;
 const RANGE = 20;
 const LAZY_REF = 21;
-const SMALL_START = 22;
-const BYTES_LENGTH = 1024;
+const STRING_ARRAY = 22;
+const STRING_INT_MAP = 23;
+const SMALL_START = 24;
+const BYTES_LENGTH = 32;
 const SMALL_END = 1 << 28;
 
 const DIGITS = Array.from({ length: 65 }, (_value, index) => String.fromCharCode(35 + index))
@@ -39,9 +41,9 @@ export interface EncodedGraph {
     strings: string[],
     shapes: string[][],
     numbers: number[],
-    segments?: number[],
+    segments?: number[] | Int32Array,
     deferredShapes?: number[],
-    lazyPool?: number[],
+    lazyPool?: number[] | Int32Array,
   ];
   stream: string;
   bytes?: string;
@@ -64,12 +66,12 @@ export interface AsciiStreamConversion {
 
 export const convertStreamToBinary = (
   stream: string,
-  segmentStarts?: number[],
-  lazyPoolStarts?: number[],
+  segmentStarts?: number[] | Int32Array,
+  lazyPoolStarts?: number[] | Int32Array,
 ): BinaryStreamConversion => {
   const out = new Uint8Array(stream.length);
-  const starts = segmentStarts === undefined ? undefined : segmentStarts.slice();
-  const lazyStarts = lazyPoolStarts === undefined ? undefined : lazyPoolStarts.slice();
+  const starts = segmentStarts === undefined ? undefined : Array.from(segmentStarts);
+  const lazyStarts = lazyPoolStarts === undefined ? undefined : Array.from(lazyPoolStarts);
   let startIndex = 0;
   let nextStart = segmentStarts !== undefined && segmentStarts.length > 0 ? segmentStarts[0] : -1;
   let lazyIndex = 0;
@@ -132,12 +134,12 @@ export const convertStreamToBinary = (
 
 export const convertBinaryToAsciiStream = (
   bytes: Uint8Array,
-  segmentStarts?: number[],
-  lazyPoolStarts?: number[],
+  segmentStarts?: number[] | Int32Array,
+  lazyPoolStarts?: number[] | Int32Array,
 ): AsciiStreamConversion => {
   const digits: string[] = [];
-  const starts = segmentStarts === undefined ? undefined : segmentStarts.slice();
-  const lazyStarts = lazyPoolStarts === undefined ? undefined : lazyPoolStarts.slice();
+  const starts = segmentStarts === undefined ? undefined : Array.from(segmentStarts);
+  const lazyStarts = lazyPoolStarts === undefined ? undefined : Array.from(lazyPoolStarts);
   let startIndex = 0;
   let nextStart = segmentStarts !== undefined && segmentStarts.length > 0 ? segmentStarts[0] : -1;
   let lazyIndex = 0;
@@ -239,6 +241,7 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
   const shapes: string[][] = [];
   const shapeIds = new Map<string, number>();
   const numbers: number[] = [];
+  const numberIds = new Map<number, number>();
   const stream: number[] = [];
   const byteArrays: { offset: number; bytes: Uint8Array }[] = [];
   let byteLength = 0;
@@ -422,6 +425,13 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
     lazyPoolIds.set(lazyPool[poolIndex], poolIndex);
   let localIds: Map<object, number> | undefined;
   let currentLazyPool: object | undefined;
+  const getNumberId = (value: number) => {
+    const known = numberIds.get(value);
+    if (known !== undefined) return known;
+    numberIds.set(value, numbers.length);
+    numbers.push(value);
+    return numbers.length - 1;
+  };
   const getStringId = (text: string) => {
     const known = stringIds.get(text);
     if (known !== undefined) return known;
@@ -455,7 +465,7 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
           stream.push(value + SMALL_START);
           return;
         }
-        stream.push(NUMBER, numbers.push(value) - 1);
+        stream.push(NUMBER, getNumberId(value));
         return;
       case "string":
         stream.push(STRING, getStringId(value));
@@ -500,11 +510,49 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
     }
     const prototype = Object.getPrototypeOf(value);
     if (prototype === Array.prototype && Array.isArray(value)) {
+      if (value.length >= 4) {
+        let isAllStrings = true;
+        for (let index = 0; index < value.length; index++) {
+          if (typeof value[index] !== "string") {
+            isAllStrings = false;
+            break;
+          }
+        }
+        if (isAllStrings) {
+          stream.push(STRING_ARRAY, value.length);
+          for (let index = 0; index < value.length; index++) {
+            stream.push(getStringId(value[index]));
+          }
+          return;
+        }
+      }
       stream.push(ARRAY, value.length);
       for (let index = 0; index < value.length; index++) write(value[index]);
       return;
     }
     if (prototype === Map.prototype && value instanceof Map) {
+      if (value.size >= 4) {
+        let isStringIntMap = true;
+        for (const [key, item] of value) {
+          if (
+            typeof key !== "string" ||
+            typeof item !== "number" ||
+            !Number.isInteger(item) ||
+            item < 0 ||
+            item >= SMALL_END - SMALL_START
+          ) {
+            isStringIntMap = false;
+            break;
+          }
+        }
+        if (isStringIntMap) {
+          stream.push(STRING_INT_MAP, value.size);
+          for (const [key, item] of value) {
+            stream.push(getStringId(key), item);
+          }
+          return;
+        }
+      }
       stream.push(MAP, value.size);
       for (const [key, item] of value) {
         write(key);
@@ -638,6 +686,12 @@ export interface DecodeGraphOptions {
   deferredObjects?: Set<object>;
 }
 
+interface DeferredKeyEntry {
+  descriptor: PropertyDescriptor;
+  segments: WeakMap<object, number>;
+  values: WeakMap<object, unknown>;
+}
+
 export const decodeGraph = (
   encoded: EncodedGraph,
   reviver?: GraphReviver,
@@ -733,24 +787,33 @@ export const decodeGraph = (
     lastPosTable = value;
     return value;
   };
-  const defer = (object: Record<string, unknown>, key: string, segment: number) => {
-    deferredObjects?.add(object);
-    Object.defineProperty(object, key, {
-      get: () => {
+  const deferredByKey = new Map<string, DeferredKeyEntry>();
+  const getDeferredKeyEntry = (key: string): DeferredKeyEntry => {
+    let entry = deferredByKey.get(key);
+    if (entry !== undefined) return entry;
+    const segments = new WeakMap<object, number>();
+    const values = new WeakMap<object, unknown>();
+    const descriptor: PropertyDescriptor = {
+      get(this: Record<string, unknown>) {
+        if (values.has(this)) return values.get(this);
+        const segment = segments.get(this);
+        if (segment === undefined) return undefined;
         const value = decodeSegment(segment);
+        values.set(this, value);
         if (onDeferred !== undefined) {
-          Object.defineProperty(object, key, {
+          Object.defineProperty(this, key, {
             value,
             writable: true,
             enumerable: true,
             configurable: true,
           });
-          onDeferred(object, key, value);
+          onDeferred(this, key, value);
         }
         return value;
       },
-      set: (value: unknown) => {
-        Object.defineProperty(object, key, {
+      set(this: Record<string, unknown>, value: unknown) {
+        values.set(this, value);
+        Object.defineProperty(this, key, {
           value,
           writable: true,
           enumerable: true,
@@ -759,7 +822,16 @@ export const decodeGraph = (
       },
       enumerable: true,
       configurable: true,
-    });
+    };
+    entry = { descriptor, segments, values };
+    deferredByKey.set(key, entry);
+    return entry;
+  };
+  const defer = (object: Record<string, unknown>, key: string, segment: number) => {
+    deferredObjects?.add(object);
+    const entry = getDeferredKeyEntry(key);
+    entry.segments.set(object, segment);
+    Object.defineProperty(object, key, entry.descriptor);
   };
   let readRoot: () => unknown;
   const decodeSegment = (segment: number): unknown => {
@@ -815,6 +887,49 @@ export const decodeGraph = (
       if (tag === NUMBER) return numbers[nextBinary()];
       throw new TlaGraphError(`Expected number tag, got ${tag}`);
     };
+    const readStringArrayBinary = (isShared: boolean): string[] => {
+      const length = nextBinary();
+      const array: string[] = [];
+      array.length = length;
+      if (isShared) local.push(array);
+      for (let index = 0; index < length; index++) {
+        let stringId = streamBytes[position++];
+        if (stringId >= 128) {
+          const secondByte = streamBytes[position++];
+          stringId =
+            secondByte < 128
+              ? (stringId & 127) | (secondByte << 7)
+              : readVarintSlow(stringId, secondByte);
+        }
+        array[index] = strings[stringId];
+      }
+      return array;
+    };
+    const readStringIntMapBinary = (isShared: boolean): Map<string, number> => {
+      const size = nextBinary();
+      const map = new Map<string, number>();
+      if (isShared) local.push(map);
+      for (let index = 0; index < size; index++) {
+        let stringId = streamBytes[position++];
+        if (stringId >= 128) {
+          const secondByte = streamBytes[position++];
+          stringId =
+            secondByte < 128
+              ? (stringId & 127) | (secondByte << 7)
+              : readVarintSlow(stringId, secondByte);
+        }
+        let intValue = streamBytes[position++];
+        if (intValue >= 128) {
+          const secondByte = streamBytes[position++];
+          intValue =
+            secondByte < 128
+              ? (intValue & 127) | (secondByte << 7)
+              : readVarintSlow(intValue, secondByte);
+        }
+        map.set(strings[stringId], intValue);
+      }
+      return map;
+    };
     const readSharedBinary = (): unknown => {
       let tag = streamBytes[position++];
       if (tag >= 128) {
@@ -847,12 +962,19 @@ export const decodeGraph = (
           local.push(object);
           for (let index = 0; index < keys.length; index++) {
             const key = keys[index];
-            const value = readBinary();
-            if (value instanceof LazyCell) defer(object, key, value.segment);
-            else object[key] = value;
+            if (streamBytes[position] === DEFERRED) {
+              position++;
+              defer(object, key, nextBinary());
+            } else {
+              object[key] = readBinary();
+            }
           }
           return object;
         }
+        case STRING_ARRAY:
+          return readStringArrayBinary(true);
+        case STRING_INT_MAP:
+          return readStringIntMapBinary(true);
         case ARRAY: {
           let length = streamBytes[position++];
           if (length >= 128) {
@@ -863,7 +985,7 @@ export const decodeGraph = (
                 : readVarintSlow(length, secondByte);
           }
           const array: unknown[] = [];
-          array.length = length;
+          if (length > 0) array.length = length;
           local.push(array);
           for (let index = 0; index < length; index++) array[index] = readBinary();
           return array;
@@ -1017,12 +1139,19 @@ export const decodeGraph = (
           const object: Record<string, unknown> = { ...getTemplate(shape) };
           for (let index = 0; index < keys.length; index++) {
             const key = keys[index];
-            const value = readBinary();
-            if (value instanceof LazyCell) defer(object, key, value.segment);
-            else object[key] = value;
+            if (streamBytes[position] === DEFERRED) {
+              position++;
+              defer(object, key, nextBinary());
+            } else {
+              object[key] = readBinary();
+            }
           }
           return object;
         }
+        case STRING_ARRAY:
+          return readStringArrayBinary(false);
+        case STRING_INT_MAP:
+          return readStringIntMapBinary(false);
         case ARRAY: {
           let length = streamBytes[position++];
           if (length >= 128) {
@@ -1032,6 +1161,10 @@ export const decodeGraph = (
                 ? (length & 127) | (secondByte << 7)
                 : readVarintSlow(length, secondByte);
           }
+          if (length === 0) return [];
+          if (length === 1) return [readBinary()];
+          if (length === 2) return [readBinary(), readBinary()];
+          if (length === 3) return [readBinary(), readBinary(), readBinary()];
           const array: unknown[] = [];
           array.length = length;
           for (let index = 0; index < length; index++) array[index] = readBinary();
@@ -1186,10 +1319,31 @@ export const decodeGraph = (
         return new LazyCell(decodeSegment, next());
       case SHARED:
         return readValue(true);
+      case STRING_ARRAY: {
+        const length = next();
+        const array: string[] = [];
+        array.length = length;
+        if (isShared) local.push(array);
+        for (let index = 0; index < length; index++) array[index] = strings[next()];
+        return array;
+      }
+      case STRING_INT_MAP: {
+        const size = next();
+        const map = new Map<string, number>();
+        if (isShared) local.push(map);
+        for (let index = 0; index < size; index++) map.set(strings[next()], next());
+        return map;
+      }
       case ARRAY: {
         const length = next();
+        if (!isShared) {
+          if (length === 0) return [];
+          if (length === 1) return [readValue(false)];
+          if (length === 2) return [readValue(false), readValue(false)];
+          if (length === 3) return [readValue(false), readValue(false), readValue(false)];
+        }
         const array: unknown[] = [];
-        array.length = length;
+        if (length > 0) array.length = length;
         if (isShared) local.push(array);
         for (let index = 0; index < length; index++) array[index] = readValue(false);
         return array;

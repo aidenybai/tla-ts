@@ -31,6 +31,14 @@ export class NCollection {
     return this.positions.size;
   }
 
+  get length() {
+    return this.entries.length;
+  }
+
+  getEntry(index: number) {
+    return this.entries[index];
+  }
+
   has(key: NativeValue) {
     return this.positions.has(key);
   }

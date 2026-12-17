@@ -114,7 +114,7 @@ const CodeWords = memo((props: CodeWordsProps) => {
     .map((run) => {
       const length = run.reduce((sum, index) => sum + words[index].text.length, 0);
       return run.length > 1 && length <= MAX_JOINED_LENGTH ? (
-        <span key={words[run[0]].column} className="whitespace-nowrap">
+        <span key={words[run[0]].column} className="inline-block max-w-full">
           {run.map((index) => spans[index])}
         </span>
       ) : (

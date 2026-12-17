@@ -3,6 +3,7 @@ import {
   evaluate,
   getDefinitionClosure,
   getOperatorCode,
+  getStartupValue,
   type ArgumentBinding,
   type Context,
 } from "../evaluate";
@@ -30,6 +31,8 @@ export const getGlobalValue = (
   if (definition?.kind !== "Operator" || definition.params.length > 0) {
     throw new TlaStepEngineFallback(`the operator ${expression.name} as a value`);
   }
+  const startup = getStartupValue(definition, environment);
+  if (startup !== undefined) return startup;
   return evaluate(expression, { ...program.context, scope: undefined });
 };
 

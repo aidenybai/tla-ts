@@ -17,7 +17,7 @@ import { check } from "../src/parallel";
 import type { CheckResult } from "../src/check";
 import { setFirstReadPassed } from "../src/codegen";
 import { compileToJsTla } from "../src/typescript/spec/compile";
-import { parsePrintedUnits } from "../src/typescript/spec/units";
+import { parsePrintedUnits } from "../src/values";
 import {
   AGENT_CONFIG,
   getAgentSteps,

@@ -142,14 +142,17 @@ import {
   type PlainRecord,
   recordPlainModule,
   replayPlainModule,
+  resolveAcceptedModule,
 } from "./plain-module";
 import { createInstanceChecker, type KeyedDeclaration } from "./substitution-levels";
 import { formatPrompt } from "./tlc/messages";
 import {
   createDefinitionFacts,
+  getPackedPreparedFacts,
   type LetOwners,
   type LocalFacts,
-  type PreparedFacts,
+  type PackedPreparedFacts,
+  type PreparedFactsTable,
 } from "./dependencies";
 import { resolveSynonym } from "./tlc/jar-data";
 import { createTlcOrder, type PreparedModule, type TlcOrder } from "./tlc/order";
@@ -395,6 +398,41 @@ const getModuleConstantOrder = (module: Module) =>
 const getModuleScope = (module: Module, enclosing: ReadonlyMap<string, Module>) =>
   new Map([...enclosing, ...module.modules.map((inner): [string, Module] => [inner.name, inner])]);
 
+class DefinitionSymbol implements ModuleSymbol {
+  readonly key: string;
+  readonly arity: number;
+  readonly params: number[];
+  readonly kind: SymbolKind;
+  readonly functionArity: number | undefined;
+  private readonly location: SourceLocation;
+  private cachedRange: SourceRange | undefined;
+  private isRangeRead = false;
+
+  constructor(
+    key: string,
+    arity: number,
+    params: number[],
+    kind: SymbolKind,
+    functionArity: number | undefined,
+    location: SourceLocation,
+  ) {
+    this.key = key;
+    this.arity = arity;
+    this.params = params;
+    this.kind = kind;
+    this.functionArity = functionArity;
+    this.location = location;
+  }
+
+  get range(): SourceRange | undefined {
+    if (!this.isRangeRead) {
+      this.cachedRange = this.location.range;
+      this.isRangeRead = true;
+    }
+    return this.cachedRange;
+  }
+}
+
 export const createEnvironment = (
   config: ModelConfig,
   options: EnvironmentOptions,
@@ -424,7 +462,12 @@ export const createEnvironment = (
   };
   const preparedTextModules: PreparedModule[] = [];
   const preparedValues: ReadonlyMap<Definition, Value>[] = [];
-  const preparedFacts = new Map<Definition, PreparedFacts>();
+  const preparedFactPacks: PackedPreparedFacts[] = [];
+  const preparedFactEntries = new Map<Definition, number>();
+  const preparedFacts: PreparedFactsTable = {
+    packs: preparedFactPacks,
+    entries: preparedFactEntries,
+  };
   const letOwners = new Set<LetOwners>();
   const narrowDefinitions = new Set<Definition>();
   const theorems = new Map<string, SourceRange>();
@@ -1707,18 +1750,35 @@ export const createEnvironment = (
     return [...substitutionDefinitions, ...copies, ...exported];
   };
 
+  const coreOperatorEntries: [string, ModuleSymbol][] = CORE_OPERATORS.map((operator) => [
+    operator.name,
+    { key: operator.name, arity: operator.arity, kind: "Builtin" },
+  ]);
   const linkModule = (parsed: Module, scope: ModuleScope): LinkedModule => {
     const firstCheck = instanceChecks.length;
-    const visible: Symbols = new Map([
-      ...CORE_OPERATORS.map((operator): [string, ModuleSymbol] => [
-        operator.name,
-        { key: operator.name, arity: operator.arity, kind: "Builtin" },
-      ]),
-      ...scope.symbols,
-    ]);
+    let visible: Symbols = new Map(coreOperatorEntries);
+    if (scope.symbols.size > 0) {
+      for (const [name, symbol] of scope.symbols) visible.set(name, symbol);
+    }
     const extendsReport: ModuleReport = { location: MODULE_START, errors: [], warnings: [] };
     const reports = [extendsReport];
+    let exported: Symbols = new Map();
     const mergeExtended = (symbols: Symbols) => {
+      if (exported.size === 0) {
+        if (scope.symbols.size === 0 && symbols.size > 64) {
+          exported = new Map(symbols);
+          visible = new Map(symbols);
+          for (const [name, symbol] of coreOperatorEntries) {
+            if (!visible.has(name)) visible.set(name, symbol);
+          }
+          return;
+        }
+        for (const [name, symbol] of symbols) {
+          visible.set(name, symbol);
+          exported.set(name, symbol);
+        }
+        return;
+      }
       for (const [name, symbol] of symbols) {
         const current = exported.get(name);
         if (!current) {
@@ -1726,12 +1786,14 @@ export const createEnvironment = (
           exported.set(name, symbol);
           continue;
         }
+        if (current === symbol || !current.range || !symbol.range) {
+          continue;
+        }
+        const currentRange = current.sourceRange ?? current.range;
+        const symbolRange = symbol.sourceRange ?? symbol.range;
         if (
-          current === symbol ||
-          !current.range ||
-          !symbol.range ||
-          formatRange(current.sourceRange ?? current.range) ===
-            formatRange(symbol.sourceRange ?? symbol.range)
+          isSameRange(currentRange, symbolRange) ||
+          formatRange(currentRange) === formatRange(symbolRange)
         ) {
           continue;
         }
@@ -1750,7 +1812,6 @@ export const createEnvironment = (
         });
       }
     };
-    const exported: Symbols = new Map();
     const modules = new Map<string, LinkedModule>();
     const extended: LinkedModule[] = [];
     const getKey = (item: { name: string }) => `${item.name}${KEY_SEPARATOR}${scope.id}`;
@@ -1840,25 +1901,26 @@ export const createEnvironment = (
     const firstRecursive = new Map(
       definedRecursive.toReversed().map((declaration) => [declaration.name, declaration]),
     );
-    const recursiveDefinitions = getRecursiveDefinitions(
-      parsed,
-      definedRecursive,
-      parsed.definitions,
-    );
+    const recursiveDefinitions =
+      definedRecursive.length === 0
+        ? new Map<string, Definition[]>()
+        : getRecursiveDefinitions(parsed, definedRecursive, parsed.definitions);
+    const hasParsedTheorems =
+      parsed.theorems.length > 0 ||
+      parsed.assumptions.some((assumption) => assumption.name !== undefined);
     // SANY's OpDefNode for a RECURSIVE operator keeps the declared arity.
     const getDefinitionSymbol = (definition: Definition): ModuleSymbol => {
-      const declared = firstRecursive.get(definition.name);
-      return {
-        key: getKey(definition),
-        arity:
-          declared !== undefined && isBefore(declared.location, definition.location)
-            ? declared.arity
-            : getArity(definition),
-        params: getParamArities(definition),
-        kind: isTheoremDefinition(parsed, definition) ? "Theorem" : "Definition",
-        range: definition.location.range,
-        functionArity: getFunctionArity(definition),
-      };
+      const declared = firstRecursive.size === 0 ? undefined : firstRecursive.get(definition.name);
+      return new DefinitionSymbol(
+        getKey(definition),
+        declared !== undefined && isBefore(declared.location, definition.location)
+          ? declared.arity
+          : getArity(definition),
+        getParamArities(definition),
+        hasParsedTheorems && isTheoremDefinition(parsed, definition) ? "Theorem" : "Definition",
+        getFunctionArity(definition),
+        definition.location,
+      );
     };
     const getRecursiveSymbol = (declaration: Declaration): ModuleSymbol => ({
       key: getKey(declaration),
@@ -1919,12 +1981,15 @@ export const createEnvironment = (
       },
       bound,
       // SANY keeps the first of two definitions of a name.
-      definitions: new Map(
-        module.definitions
-          .filter(isDefining)
-          .toReversed()
-          .map((definition) => [definition.name, definition]),
-      ),
+      definitions: (() => {
+        const map = new Map<string, Definition>();
+        const defs = module.definitions;
+        for (let index = defs.length - 1; index >= 0; index--) {
+          const definition = defs[index];
+          if (isDefining(definition)) map.set(definition.name, definition);
+        }
+        return map;
+      })(),
       getKey,
       isModuleKnown: (name, location) =>
         name === parsed.name ||
@@ -1941,7 +2006,19 @@ export const createEnvironment = (
       recursiveCount: scope.recursiveCount,
       nestedRecursion: [...nestedRecursion.values()],
     });
-    const symbolsBefore = new Map(bound);
+    const isPreparedWithoutLetInstances =
+      order.getPreparedModule(parsed.name)?.module === parsed &&
+      order.getPreparedModule(parsed.name)?.hasLetInstances === false;
+    if (
+      isPreparedWithoutLetInstances &&
+      isCodeTreesChecked &&
+      getLetInstanceExpansion(parsed, () => []) !== undefined
+    ) {
+      throw new TlaTypeScriptError(`tla-ts's compile found no LET instance in ${parsed.name}`);
+    }
+    const isBeforeSymbolsNeeded =
+      parsed.instances.length > 0 || parsed.modules.length > 0 || !isPreparedWithoutLetInstances;
+    const symbolsBefore = isBeforeSymbolsNeeded ? new Map(bound) : bound;
     const boundLocations = new Map<string, SourceLocation>();
     const bindBefore = (name: string, symbol: ModuleSymbol, location: SourceLocation) => {
       if (symbolsBefore.has(name)) return;
@@ -1960,69 +2037,61 @@ export const createEnvironment = (
       const boundLocation = boundLocations.get(name);
       return bound.has(name) || (boundLocation !== undefined && isBefore(boundLocation, location));
     };
-    const isPreparedWithoutLetInstances =
-      order.getPreparedModule(parsed.name)?.module === parsed &&
-      order.getPreparedModule(parsed.name)?.hasLetInstances === false;
-    if (
-      isPreparedWithoutLetInstances &&
-      isCodeTreesChecked &&
-      getLetInstanceExpansion(parsed, () => []) !== undefined
-    ) {
-      throw new TlaTypeScriptError(`tla-ts's compile found no LET instance in ${parsed.name}`);
-    }
-    const subexpressions = createModuleSubexpressions(
-      parsed,
-      isPreparedWithoutLetInstances
-        ? undefined
-        : getLetInstanceExpansion(parsed, (instance, lets, lookup) =>
-            instantiateLocally(
-              instance,
-              lets,
-              lookup,
-              parsed.name,
-              getLetModule(instance),
-              (name) =>
-                isBoundBefore(name, instance.location) ? symbolsBefore.get(name)?.key : undefined,
+    let cachedSubexpressions: ReturnType<typeof createModuleSubexpressions> | undefined;
+    const getSubexpressions = () =>
+      (cachedSubexpressions ??= createModuleSubexpressions(
+        parsed,
+        isPreparedWithoutLetInstances
+          ? undefined
+          : getLetInstanceExpansion(parsed, (instance, lets, lookup) =>
+              instantiateLocally(
+                instance,
+                lets,
+                lookup,
+                parsed.name,
+                getLetModule(instance),
+                (name) =>
+                  isBoundBefore(name, instance.location) ? symbolsBefore.get(name)?.key : undefined,
+              ),
             ),
+        (name) => {
+          const symbol = visible.get(name);
+          const definition =
+            symbol && !builtinAliases.has(symbol.key) ? getLinkedDefinition(symbol.key) : undefined;
+          if (!definition) return scope.getDefinition(name) ?? getLinkedDefinition(name);
+          const named = { ...definition, name };
+          const copy = instanceCopies.get(definition);
+          if (copy) instanceCopies.set(named, copy);
+          return named;
+        },
+        (name) => {
+          const symbol = visible.get(name);
+          if (symbol?.kind !== "Definition") return undefined;
+          const builtin = builtinAliases.get(symbol.key) ?? symbol.key;
+          if (!builtins.has(builtin)) return undefined;
+          const definition = getStandardDefinition(builtin);
+          if (definition?.kind !== "Operator") return definition && { ...definition, name };
+          return {
+            ...definition,
+            name,
+            params: [
+              ...createArgumentParams(symbol.arity - definition.params.length, symbol.params),
+              ...definition.params,
+            ],
+          };
+        },
+        subexpressionRecords,
+        (name, location) =>
+          bound.has(name) ||
+          parsed.instances.some(
+            (instance) =>
+              isBefore(instance.location, location) &&
+              (instance.name === name || instanced.get(instance)?.has(name) === true),
+          ) ||
+          declarations.some(
+            (declaration) => declaration.name === name && isBefore(declaration.location, location),
           ),
-      (name) => {
-        const symbol = visible.get(name);
-        const definition =
-          symbol && !builtinAliases.has(symbol.key) ? getLinkedDefinition(symbol.key) : undefined;
-        if (!definition) return scope.getDefinition(name) ?? getLinkedDefinition(name);
-        const named = { ...definition, name };
-        const copy = instanceCopies.get(definition);
-        if (copy) instanceCopies.set(named, copy);
-        return named;
-      },
-      (name) => {
-        const symbol = visible.get(name);
-        if (symbol?.kind !== "Definition") return undefined;
-        const builtin = builtinAliases.get(symbol.key) ?? symbol.key;
-        if (!builtins.has(builtin)) return undefined;
-        const definition = getStandardDefinition(builtin);
-        if (definition?.kind !== "Operator") return definition && { ...definition, name };
-        return {
-          ...definition,
-          name,
-          params: [
-            ...createArgumentParams(symbol.arity - definition.params.length, symbol.params),
-            ...definition.params,
-          ],
-        };
-      },
-      subexpressionRecords,
-      (name, location) =>
-        bound.has(name) ||
-        parsed.instances.some(
-          (instance) =>
-            isBefore(instance.location, location) &&
-            (instance.name === name || instanced.get(instance)?.has(name) === true),
-        ) ||
-        declarations.some(
-          (declaration) => declaration.name === name && isBefore(declaration.location, location),
-        ),
-    );
+      ));
     const linkNested = (nested: Module) => {
       const visibleModules = getVisibleModules();
       const existing = visibleModules.get(nested.name);
@@ -2031,7 +2100,7 @@ export const createEnvironment = (
       scope.nested.push(nested);
       const report: ModuleReport = { location: nested.location, errors: [], warnings: [] };
       reports.push(report);
-      const getDefinitionBefore = subexpressions.getDefinitionsBefore(nested.location);
+      const getDefinitionBefore = getSubexpressions().getDefinitionsBefore(nested.location);
       const countedNames = new Set(outerRecursive.map((declaration) => declaration.name));
       const counted = recursiveDeclarations.map((declaration) => {
         const isTaken =
@@ -2070,84 +2139,86 @@ export const createEnvironment = (
         bindDefinitionBefore(definition, nested.location);
       }
     };
-    const instancingUnit = getUnit(parsed);
-    for (const unit of [
-      ...declarations.map((declaration) => ({
-        location: declaration.location,
-        link: () =>
-          bindBefore(declaration.name, getDeclarationSymbol(declaration), declaration.location),
-      })),
-      ...recursiveDeclarations.map((declaration) => ({
-        location: declaration.location,
-        link: () => {
-          if (!symbolsBefore.has(declaration.name)) pendingRecursive.add(declaration.name);
-          bindBefore(declaration.name, getRecursiveSymbol(declaration), declaration.location);
-        },
-      })),
-      ...parsed.definitions.filter(isDefining).map((definition) => ({
-        location: definition.location,
-        link: () => bindDefinitionBefore(definition, definition.location),
-      })),
-      ...parsed.theorems.map((theorem) => ({
-        location: theorem.location,
-        link: () => {
-          const goal = getTheoremGoal(theorem);
-          if (theorem.name === undefined || goal === undefined) return;
-          bindBefore(
-            theorem.name,
-            {
-              key: getKey({ name: theorem.name }),
-              arity: 0,
-              kind: "Theorem",
-              range: theorem.location.range,
-              goal,
-            },
-            theorem.location,
-          );
-        },
-      })),
-      ...parsed.instances.map((instance) => ({
-        location: instance.location,
-        link: () => {
-          const symbols = instantiate(
-            instance,
-            parsed,
-            instancingUnit,
-            isParameterFree,
-            getVisibleModules().get(instance.module),
-            new Map(symbolsBefore),
-          );
-          instanced.set(instance, getSymbolTableSymbols(instance, symbols));
-          for (const [name, symbol] of symbols) {
-            if (symbolsBefore.has(name)) continue;
-            visible.set(name, symbol);
-            if (!instance.isLocal) exported.set(name, symbol);
-          }
-          if (
-            instance.name !== undefined &&
-            !instance.isLocal &&
-            !symbolsBefore.has(instance.name)
-          ) {
-            const symbol = getInstanceSymbol(instance, instance.name);
-            parameterized.set(symbol.key, !isParameterFree);
-            exported.set(instance.name, symbol);
-          }
-          if (instance.name !== undefined) {
+    if (isBeforeSymbolsNeeded) {
+      const instancingUnit = parsed.instances.length > 0 ? getUnit(parsed) : undefined;
+      for (const unit of [
+        ...declarations.map((declaration) => ({
+          location: declaration.location,
+          link: () =>
+            bindBefore(declaration.name, getDeclarationSymbol(declaration), declaration.location),
+        })),
+        ...recursiveDeclarations.map((declaration) => ({
+          location: declaration.location,
+          link: () => {
+            if (!symbolsBefore.has(declaration.name)) pendingRecursive.add(declaration.name);
+            bindBefore(declaration.name, getRecursiveSymbol(declaration), declaration.location);
+          },
+        })),
+        ...parsed.definitions.filter(isDefining).map((definition) => ({
+          location: definition.location,
+          link: () => bindDefinitionBefore(definition, definition.location),
+        })),
+        ...parsed.theorems.map((theorem) => ({
+          location: theorem.location,
+          link: () => {
+            const goal = getTheoremGoal(theorem);
+            if (theorem.name === undefined || goal === undefined) return;
             bindBefore(
-              instance.name,
-              getInstanceSymbol(instance, instance.name),
-              instance.location,
+              theorem.name,
+              {
+                key: getKey({ name: theorem.name }),
+                arity: 0,
+                kind: "Theorem",
+                range: theorem.location.range,
+                goal,
+              },
+              theorem.location,
             );
-          }
-          for (const [name, symbol] of symbols) bindBefore(name, symbol, instance.location);
-        },
-      })),
-      ...parsed.modules.map((nested) => ({
-        location: nested.location,
-        link: () => linkNested(nested),
-      })),
-    ].sort((left, right) => compareLocations(left.location, right.location)))
-      unit.link();
+          },
+        })),
+        ...parsed.instances.map((instance) => ({
+          location: instance.location,
+          link: () => {
+            const symbols = instantiate(
+              instance,
+              parsed,
+              instancingUnit ?? getUnit(parsed),
+              isParameterFree,
+              getVisibleModules().get(instance.module),
+              new Map(symbolsBefore),
+            );
+            instanced.set(instance, getSymbolTableSymbols(instance, symbols));
+            for (const [name, symbol] of symbols) {
+              if (symbolsBefore.has(name)) continue;
+              visible.set(name, symbol);
+              if (!instance.isLocal) exported.set(name, symbol);
+            }
+            if (
+              instance.name !== undefined &&
+              !instance.isLocal &&
+              !symbolsBefore.has(instance.name)
+            ) {
+              const symbol = getInstanceSymbol(instance, instance.name);
+              parameterized.set(symbol.key, !isParameterFree);
+              exported.set(instance.name, symbol);
+            }
+            if (instance.name !== undefined) {
+              bindBefore(
+                instance.name,
+                getInstanceSymbol(instance, instance.name),
+                instance.location,
+              );
+            }
+            for (const [name, symbol] of symbols) bindBefore(name, symbol, instance.location);
+          },
+        })),
+        ...parsed.modules.map((nested) => ({
+          location: nested.location,
+          link: () => linkNested(nested),
+        })),
+      ].sort((left, right) => compareLocations(left.location, right.location)))
+        unit.link();
+    }
     const isAccepted = acceptedModules.has(parsed) && parsed.modules.length === 0;
     const isPlainChecked = !(
       isAccepted ||
@@ -2178,18 +2249,36 @@ export const createEnvironment = (
       }
       return result;
     };
-    const plain = isPlainChecked ? checkPlain(parsed, false) : undefined;
+    const fastResolved =
+      isPlainChecked &&
+      options.isSanyAccepted === true &&
+      options.onPlainModule === undefined &&
+      options.onModuleLevels === undefined
+        ? resolveAcceptedModule(parsed, visible, (name) => getKey({ name }))
+        : undefined;
+    if (fastResolved !== undefined && !fastResolved.isWide) {
+      for (const item of parsed.definitions) narrowDefinitions.add(item);
+    }
+    const plain =
+      fastResolved === undefined && isPlainChecked ? checkPlain(parsed, false) : undefined;
     const plainLevels = plain?.levels;
     if (plain && !plain.isWide) for (const item of parsed.definitions) narrowDefinitions.add(item);
-    const leadingUnits = parsed.units.slice(
-      0,
-      parsed.units.findIndex((item) => item.kind !== "Definition"),
-    );
+    const leadingUnits =
+      fastResolved === undefined
+        ? parsed.units.slice(
+            0,
+            parsed.units.findIndex((item) => item.kind !== "Definition"),
+          )
+        : [];
     const leading = leadingUnits.flatMap((item) =>
       item.kind === "Definition" ? [item.definition] : [],
     );
     const leadingPlain =
-      isPlainChecked && plain === undefined && leading.length > 0 && prepared?.module === parsed
+      fastResolved === undefined &&
+      isPlainChecked &&
+      plain === undefined &&
+      leading.length > 0 &&
+      prepared?.module === parsed
         ? checkPlain(
             {
               ...parsed,
@@ -2210,10 +2299,10 @@ export const createEnvironment = (
     const resolvedLeading = new Set(plainLeading);
     if (leadingPlain && !leadingPlain.isWide)
       for (const item of plainLeading) narrowDefinitions.add(item);
-    const isLinkedAsIs = isAccepted || plainLevels !== undefined;
+    const isLinkedAsIs = isAccepted || fastResolved !== undefined || plainLevels !== undefined;
     const module = isLinkedAsIs
       ? parsed
-      : subexpressions.resolve(
+      : getSubexpressions().resolve(
           leadingPlain?.hasQualifiedKey === false ? resolvedLeading : new Set(),
         );
     for (const instance of parsed.theorems
@@ -2241,18 +2330,34 @@ export const createEnvironment = (
     if (accepted) preparedTextModules.push(accepted);
     if (accepted?.values) preparedValues.push(accepted.values);
     if (ownPrepared?.letOwners) letOwners.add(ownPrepared.letOwners);
-    const acceptedFacts = accepted?.facts;
-    if (acceptedFacts) {
-      for (const definition of module.definitions) {
-        const facts = acceptedFacts.get(definition.name);
-        if (facts) preparedFacts.set(definition, facts);
-        if (facts && !facts.isWide) narrowDefinitions.add(definition);
+    const acceptedFacts = getPackedPreparedFacts(accepted?.facts);
+    if (acceptedFacts !== undefined) {
+      let packIndex = preparedFactPacks.indexOf(acceptedFacts);
+      if (packIndex === -1) {
+        packIndex = preparedFactPacks.length;
+        preparedFactPacks.push(acceptedFacts);
+      }
+      const packBits = packIndex << 20;
+      const slots = acceptedFacts.definitionSlots;
+      const isWide = acceptedFacts.isWide;
+      const moduleDefinitions = module.definitions;
+      for (let index = 0; index < moduleDefinitions.length; index++) {
+        const definition = moduleDefinitions[index];
+        const slot = slots.get(definition.name);
+        if (slot !== undefined) {
+          preparedFactEntries.set(definition, packBits | slot);
+          if (isWide[slot] === 0) narrowDefinitions.add(definition);
+        }
       }
     }
-    const definitionPositions =
-      acceptedLevels !== undefined
-        ? new Map(module.definitions.map((definition, position) => [definition, position]))
-        : undefined;
+    if (acceptedLevels !== undefined) {
+      for (let position = 0; position < module.definitions.length; position++) {
+        const definition = module.definitions[position];
+        if (unit.definitions.get(definition.name) === definition) {
+          lazyPreparedLevels.set(getKey(definition), [acceptedLevels, position]);
+        }
+      }
+    }
     const definitionLevels =
       acceptedLevels === undefined && leadingPlain !== undefined
         ? new Map(
@@ -2262,11 +2367,8 @@ export const createEnvironment = (
     for (const definition of unit.definitions.values()) {
       const key = getKey(definition);
       definitions.set(key, definition);
-      if (acceptedLevels !== undefined) {
-        const position = definitionPositions?.get(definition);
-        if (position !== undefined) lazyPreparedLevels.set(key, [acceptedLevels, position]);
-      }
-      parameterized.set(key, !isParameterFree);
+      if (!isParameterFree) parameterized.set(key, true);
+      else if (parameterized.size > 0) parameterized.delete(key);
       // SANY's checks resolved every body of a module they accepted.
       if (
         definition.kind === "Operator" &&
@@ -2293,7 +2395,7 @@ export const createEnvironment = (
     for (const theorem of resolved.boundTheorems) {
       const key = getKey(theorem);
       parameterized.set(key, !isParameterFree);
-      const body = subexpressions.getAssumeProve(theorem.name);
+      const body = getSubexpressions().getAssumeProve(theorem.name);
       const statement = theorem.goal.statement;
       if (body && statement.kind === "AssumeProve") {
         definitions.set(key, {
@@ -2357,6 +2459,9 @@ export const createEnvironment = (
     };
     if (!checkedModules.has(parsed.name)) checkedModules.set(parsed.name, linked);
     if (isLinkedAsIs && instanceChecks.length === firstCheck) {
+      if (fastResolved !== undefined) {
+        addRecursiveSections(module, recursiveSections, () => []);
+      }
       if (plainLevels) options.onModuleLevels?.(module, plainLevels);
       if (!scope.isHidden) linkOrder.push(linked);
       return linked;

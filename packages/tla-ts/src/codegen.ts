@@ -9,7 +9,7 @@ import {
   type Definition,
   type Expression,
 } from "./ast";
-import { isPureStateOperator, isTlcEvalReached } from "./dependencies";
+import { isDefinitionTlcEval, isPureStateOperator, isTlcEvalReached } from "./dependencies";
 import { getKeyName } from "./resolve";
 import {
   bindValue,
@@ -114,6 +114,8 @@ interface Generator {
   helpers: string[];
   counter: number;
   hasEmptied: boolean;
+  hasTlcEval: boolean | undefined;
+  root: Expression;
   isUnsupported: boolean;
   inlined: Expression[];
 }
@@ -246,10 +248,15 @@ const createGeneratedHelpers = () => ({
 const MAX_PARAMETERS = 10_000;
 
 export const getIntegerTuple = (elements: readonly Expression[]) => {
-  const numbers = elements.flatMap((element) =>
-    element.kind === "Number" && isTlcInteger(element.value) ? [element.value] : [],
-  );
-  return numbers.length === elements.length ? createTuple(numbers) : undefined;
+  const length = elements.length;
+  const numbers: number[] = [];
+  numbers.length = length;
+  for (let index = 0; index < length; index++) {
+    const element = elements[index];
+    if (element.kind !== "Number" || !isTlcInteger(element.value)) return undefined;
+    numbers[index] = element.value;
+  }
+  return createTuple(numbers);
 };
 
 export const getIsCodeGenerationAllowed = () => {
@@ -281,7 +288,11 @@ const getFreeNames = (expression: Expression, names = new Set<string>()) => {
 const getDelegateContext = (generator: Generator, expression: Expression, frame: Frame) => {
   if (frame.locals.size === 0 && !frame.isDetached) return frame.context;
   // TLC caches a constant TLCEval only where no name is bound, so a delegate that reaches one sees every local.
-  const isEveryLocalCaptured = isTlcEvalReached(expression, generator.environment);
+  if (generator.hasTlcEval === undefined) {
+    generator.hasTlcEval = isTlcEvalReached(generator.root, generator.environment);
+  }
+  const isEveryLocalCaptured =
+    generator.hasTlcEval && isTlcEvalReached(expression, generator.environment);
   const freeNames = getFreeNames(expression);
   const isCaptured = (entry: [string, unknown]) => isEveryLocalCaptured || freeNames.has(entry[0]);
   const captured = [...frame.locals].filter(isCaptured);
@@ -993,7 +1004,7 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
         frame.isDetached &&
         global?.kind === "Definition" &&
         getCalledBody(expression, global.definition.body, generator.environment) === undefined &&
-        !isTlcEvalReached(expression, generator.environment)
+        !isDefinitionTlcEval(global.definition, generator.environment)
       ) {
         return `${addReference(generator, getEvaluator(expression, generator.environment))}(${frame.context})`;
       }
@@ -1190,38 +1201,63 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
   }
 };
 
-const createGenerator = (environment: Environment): Generator => ({
+const createGenerator = (
+  environment: Environment,
+  root: Expression,
+  hasTlcEval: boolean | undefined,
+): Generator => ({
   environment,
   references: [],
   helpers: [],
   counter: 0,
   hasEmptied: false,
+  hasTlcEval,
+  root,
   isUnsupported: false,
   inlined: [],
 });
+
+const GENERATED_HELPERS = createGeneratedHelpers();
+const GENERATED_HELPER_NAMES = Object.keys(GENERATED_HELPERS);
+const GENERATED_HELPER_FIRST_NAME = GENERATED_HELPER_NAMES[0];
+const GENERATED_HELPER_REST_PARAMS = GENERATED_HELPER_NAMES.slice(1).join(",");
+const GENERATED_HELPER_VALUES = Object.values(GENERATED_HELPERS);
 
 const createGeneratedFunction = (
   generator: Generator,
   body: string,
   signature?: string[],
 ): OperatorCode["strict"] | undefined => {
-  const generatedHelpers = createGeneratedHelpers();
   if (signature !== undefined && generator.isUnsupported) return undefined;
-  const helperNames = Object.keys(generatedHelpers);
-  if (helperNames.length + generator.references.length > MAX_PARAMETERS) return undefined;
-  const referenceNames = generator.references.map((_reference, index) => `reference${index}`);
-  const parameters =
-    signature === undefined ? "" : signature.map((parameter) => `, ${parameter}`).join("");
-  const source = `${generator.helpers.join("\n")}\nreturn (context${parameters}) => { const state = context.state; const next = context.next; let primed;${generator.hasEmptied ? " let emptied;" : ""} let applied; ${body} };`;
-  const factory = new Function(...helperNames, ...referenceNames, source);
-  return factory(...Object.values(generatedHelpers), ...generator.references);
+  const referenceCount = generator.references.length;
+  if (GENERATED_HELPER_NAMES.length + referenceCount > MAX_PARAMETERS) return undefined;
+  let paramList = GENERATED_HELPER_REST_PARAMS;
+  for (let index = 0; index < referenceCount; index++) {
+    paramList += `,reference${index}`;
+  }
+  let parameters = "";
+  if (signature !== undefined) {
+    for (let index = 0; index < signature.length; index++) {
+      parameters += `, ${signature[index]}`;
+    }
+  }
+  const helpersSource = generator.helpers.length > 0 ? `${generator.helpers.join("\n")}\n` : "";
+  const source = `${helpersSource}return (context${parameters}) => { const state = context.state; const next = context.next; let primed;${generator.hasEmptied ? " let emptied;" : ""} let applied; ${body} };`;
+  const factory = new Function(GENERATED_HELPER_FIRST_NAME, paramList, source);
+  return referenceCount === 0
+    ? factory.apply(undefined, GENERATED_HELPER_VALUES)
+    : factory.apply(undefined, [...GENERATED_HELPER_VALUES, ...generator.references]);
 };
 
 const generateEvaluator = (
   expression: Expression,
   environment: Environment,
 ): Evaluator | undefined => {
-  const generator = createGenerator(environment);
+  const generator = createGenerator(
+    environment,
+    expression,
+    environment.facts.hasTlcEval ? true : undefined,
+  );
   const frame: Frame = {
     context: "context",
     state: "state",
@@ -1427,7 +1463,13 @@ export const generateOperator = (
 ): OperatorCode["strict"] | undefined => {
   if (!OPERATOR_KINDS.has(closure.body.kind)) return undefined;
   if (!environment.isCodeGenerationAllowed) return undefined;
-  const generator = createGenerator(environment);
+  const hasTlcEval =
+    closure.definition !== undefined && !environment.bodyValues.has(closure.body)
+      ? isDefinitionTlcEval(closure.definition, environment)
+      : environment.facts.hasTlcEval
+        ? true
+        : undefined;
+  const generator = createGenerator(environment, closure.body, hasTlcEval);
   const parameters = closure.params.map((_param, index) => `binding${index}`);
   const reads = getOperatorHead(closure, environment).reads;
   const values = reads.map((read) => `value${read.index}`);

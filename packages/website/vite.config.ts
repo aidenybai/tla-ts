@@ -22,6 +22,7 @@ import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "
 import { getBugReplay } from "./scripts/bug-replay";
 import { BUG_CATEGORIES } from "./scripts/bug-categories";
 import { NPM_BUGS, POPULARITY } from "./scripts/npm-bugs";
+import { PROJECT_LOGOS } from "./scripts/project-logos";
 import { NPM_FUZZ_STUDIES } from "../conformance/fuzz-studies";
 import { BUGS_ROUTE, getPageFile, getShellRoute, NOT_FOUND_ROUTE } from "./src/router";
 import type {
@@ -330,6 +331,17 @@ const FEATURED_BUGS = [
   { slug: "ldapjs-dn-trim-escaped-space", project: "@ldapjs/dn", name: "@ldapjs/dn" },
   { slug: "ldapjs-filter-four-byte-utf8", project: "@ldapjs/filter", name: "@ldapjs/filter" },
   { slug: "sax-duplicate-attribute", project: "sax", name: "sax" },
+  { slug: "nextjs-cookie-attributes", project: "Next.js", name: "next" },
+  { slug: "nextjs-invocation-id", project: "Next.js", name: "next" },
+  { slug: "nextjs-revalidatetag-cache", project: "Next.js", name: "next" },
+  { slug: "vite-symlink-fs-escape", project: "Vite", name: "vite" },
+  { slug: "vite-preview-dotfiles", project: "Vite", name: "vite" },
+  { slug: "t3code-terminal-tabs", project: "t3code", name: "t3code" },
+  { slug: "t3code-terminal-graphemes", project: "t3code", name: "t3code" },
+  { slug: "t3code-terminal-cost", project: "t3code", name: "t3code" },
+  { slug: "t3code-terminal-csi", project: "t3code", name: "t3code" },
+  { slug: "t3code-asset-dotdot", project: "t3code", name: "t3code" },
+  { slug: "t3code-browser-session-origin", project: "t3code", name: "t3code" },
 ];
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),
@@ -365,9 +377,7 @@ const getBugListing = (
   const hunks = getPatchFiles(patch).flatMap((file) => file.hunks);
   return {
     ...bug,
-    category: NPM_BUGS.get(bug.slug)?.proof
-      ? "performance"
-      : (BUG_CATEGORIES.get(bug.slug) ?? "correctness"),
+    category: NPM_BUGS.get(bug.slug)?.category ?? BUG_CATEGORIES.get(bug.slug) ?? "correctness",
     downloads: bug.downloads ?? 0,
     stars: bug.stars ?? 0,
     title: chapter.title,
@@ -460,7 +470,10 @@ const bugs = (): Plugin => ({
         stars: entry[1].stars,
       }),
     );
-    return `export const npmBugs = ${JSON.stringify(listings)};`;
+    const logos = Object.fromEntries(
+      [...PROJECT_LOGOS].filter((logo) => listings.some((bug) => bug.project === logo[0])),
+    );
+    return `const logos = ${JSON.stringify(logos)};\nexport const npmBugs = ${JSON.stringify(listings)}.map((bug) => ({ ...bug, logo: logos[bug.project] }));`;
   },
   configureServer(server) {
     const highlighter = createHighlighter();
@@ -484,7 +497,7 @@ const siteData = (): Plugin => ({
     return [
       `export const examples = ${JSON.stringify(paths.map((path) => getExample(path, highlight)))};`,
       `export const bugsHead = ${JSON.stringify(BUGS_HEAD)};`,
-      `export const featuredBugs = ${JSON.stringify(FEATURED_BUGS.map((bug) => getBugListing({ slug: bug.slug, project: bug.project, ...POPULARITY[bug.name] })))};`,
+      `export const featuredBugs = ${JSON.stringify(FEATURED_BUGS.map((bug) => ({ ...getBugListing({ slug: bug.slug, project: bug.project, ...POPULARITY[bug.name] }), logo: PROJECT_LOGOS.get(bug.project) })))};`,
       `export const npmBugCount = ${LISTED_NPM_BUGS.length};`,
       `export const benchmarks = ${JSON.stringify(getBenchmarks())};`,
       `export const prompt = ${JSON.stringify(PROMPT.exec(readFileSync(README_URL, "utf8"))?.groups?.prompt)};`,
@@ -760,8 +773,8 @@ const loadPrerender = async () => {
   return prerender;
 };
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;
-const PRELOADED_FONTS = ["allo.woff2", "open-mono.woff2"];
-const PRELOADED_ROUTE_FONTS = new Map([["/blog", ["allo-italic.woff2"]]]);
+const PRELOADED_FONTS = ["schola.woff2", "inter.woff2", "open-mono.woff2"];
+const PRELOADED_ROUTE_FONTS = new Map([["/blog", ["schola-italic.woff2"]]]);
 
 const VERSION_FILE = "version.txt";
 

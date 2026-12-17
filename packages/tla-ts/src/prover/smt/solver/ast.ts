@@ -1088,6 +1088,16 @@ export class AstManager {
     shrink(temporaries, mark);
   }
 
+  suspendTemporaries() {
+    const outer = this.temporariesMark;
+    this.temporariesMark = -1;
+    return outer;
+  }
+
+  resumeTemporaries(outer: number) {
+    this.temporariesMark = outer;
+  }
+
   withoutTemporaries<T>(body: () => T) {
     const outer = this.temporariesMark;
     this.temporariesMark = -1;

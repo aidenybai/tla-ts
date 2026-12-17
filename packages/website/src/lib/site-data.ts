@@ -107,6 +107,11 @@ export interface Chapter {
 
 export type BugCategory = "correctness" | "security" | "performance";
 
+export interface Logo {
+  viewBox: string;
+  path: string;
+}
+
 export interface BugListing {
   slug: string;
   project: string;
@@ -117,4 +122,5 @@ export interface BugListing {
   summary: string;
   additions: number;
   deletions: number;
+  logo?: Logo;
 }

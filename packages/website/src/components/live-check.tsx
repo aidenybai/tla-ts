@@ -2,7 +2,6 @@ import { lazy, Suspense, useMemo, useState } from "react";
 import { useRun } from "@/hooks/use-run";
 import { jsTlaWorkerContext } from "@/lib/js-tla-worker";
 import type { LineNote } from "@/lib/run-worker";
-import { getCallName, type Search } from "@/lib/search";
 import type { Source } from "@/lib/site-data";
 import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup } from "@/components/ui/toggle-group";
@@ -15,29 +14,14 @@ const LiveCheckChart = lazy(() =>
 
 const NO_NOTES: LineNote[] = [];
 const VIOLATED = /^Invariant (\w+) is violated$/;
-const TEST_CALL = /^\s+(\w+)\(\);$/;
 
-type View = "typescript" | "tests" | "statechart";
-
-const getReachedCount = (search: Search, calls: string[]) => {
-  let stateId = search.checkedStates.find((state) => state.parentId === undefined)?.id;
-  const reachedIds = new Set(stateId === undefined ? [] : [stateId]);
-  for (const call of calls) {
-    stateId =
-      search.edges.find(
-        (edge) =>
-          edge.fromId === stateId && edge.calls.some((edgeCall) => getCallName(edgeCall) === call),
-      )?.toId ?? stateId;
-    if (stateId !== undefined) reachedIds.add(stateId);
-  }
-  return reachedIds.size;
-};
+type View = "typescript" | "statechart";
 
 interface LiveCheckProps {
   source: Source;
   fileName: string;
-  /** Unit tests of the program, shown in their own view with the states each one reaches. */
-  tests?: Source;
+  /** The program the check runs, when it bundles code the view leaves out. */
+  program?: string;
 }
 
 export const LiveCheck = (props: LiveCheckProps) => {
@@ -49,7 +33,9 @@ export const LiveCheck = (props: LiveCheckProps) => {
   const search = result?.search;
   const failing = search?.checkedStates.find((state) => state.isFailing);
   const run = () =>
-    runner.run({ typescript: { source: props.source.code, fileName: props.fileName } });
+    runner.run({
+      typescript: { source: props.program ?? props.source.code, fileName: props.fileName },
+    });
   const sourceNotes = useMemo((): LineNote[] => {
     if (result?.status !== "failed" || failing === undefined) return NO_NOTES;
     const violatedLine = props.source.code
@@ -62,24 +48,6 @@ export const LiveCheck = (props: LiveCheckProps) => {
         : [{ line: violatedLine + 1, text: "violated", tone: "danger" } satisfies LineNote]),
     ];
   }, [result, failing, props.source]);
-  const testNotes = useMemo((): LineNote[] => {
-    if (search === undefined || props.tests === undefined) return NO_NOTES;
-    const lines = props.tests.code.split("\n");
-    return lines.flatMap((line, index): LineNote[] => {
-      if (!line.startsWith("test(")) return [];
-      const end = lines.indexOf("});", index);
-      const calls = lines
-        .slice(index, end)
-        .flatMap((testLine) => TEST_CALL.exec(testLine)?.[1] ?? []);
-      return [
-        {
-          line: end + 1,
-          text: `passes, ${getReachedCount(search, calls).toLocaleString("en-US")}/${search.checkedStates.length.toLocaleString("en-US")} states`,
-          tone: "neutral",
-        },
-      ];
-    });
-  }, [search, props.tests]);
   return (
     <div
       onPointerDown={worker.start}
@@ -89,10 +57,7 @@ export const LiveCheck = (props: LiveCheckProps) => {
       }}
       className="w-full"
     >
-      <Code.Root
-        source={view === "tests" && props.tests !== undefined ? props.tests : props.source}
-        notes={view === "tests" ? testNotes : sourceNotes}
-      >
+      <Code.Root source={props.source} notes={sourceNotes}>
         <Code.Header>
           <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:contents max-sm:text-xs">
             <ToggleGroup.Root
@@ -100,15 +65,12 @@ export const LiveCheck = (props: LiveCheckProps) => {
               variant="pill"
               value={view}
               onValueChange={(value) => {
-                setView(value === "tests" || value === "statechart" ? value : "typescript");
+                setView(value === "statechart" ? value : "typescript");
                 if (value === "statechart" && runner.state === "idle") run();
               }}
               className="mr-1 -ml-1.5 max-sm:justify-self-start"
             >
               <ToggleGroup.Item value="typescript">TypeScript</ToggleGroup.Item>
-              {props.tests !== undefined && (
-                <ToggleGroup.Item value="tests">Tests</ToggleGroup.Item>
-              )}
               <ToggleGroup.Item value="statechart">Statechart</ToggleGroup.Item>
             </ToggleGroup.Root>
             {result && (

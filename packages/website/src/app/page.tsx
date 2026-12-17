@@ -4,16 +4,11 @@ import { Hero } from "@/components/hero";
 import { Install } from "@/components/install";
 import { ScrollFade } from "@/components/scroll-fade";
 import { Section } from "@/components/section";
-import {
-  AllBugsLink,
-  BlogLink,
-  DocsLink,
-  ExamplesLink,
-  ProjectLinks,
-} from "@/components/project-links";
+import { BlogLink, DocsLink, ExamplesLink, ProjectLinks } from "@/components/project-links";
 import { Content } from "@/components/content";
 import { DocsIndex } from "@/components/docs-index";
 import { Footer } from "@/components/footer";
+import { TopBugs } from "@/components/found-bugs";
 import { Test262Chart } from "@/components/test262-chart";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
@@ -58,7 +53,7 @@ const Page = () => (
         <Section.Root>
           <Section.Title count={featuredBugs.length + npmBugCount}>{bugsHead.title}</Section.Title>
           <p className="text-pretty">{bugsHead.summary}</p>
-          <AllBugsLink />
+          <TopBugs />
         </Section.Root>
         <Content sections={reference} />
         <Section.Root>

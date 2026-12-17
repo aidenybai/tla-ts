@@ -1,17 +1,25 @@
-# A CSS `@import` escapes Vite's `server.fs.deny`
+# A CSS `@import` reads files that Vite's `server.fs.deny` blocks
 
-Vite checks every module it serves against `server.fs.allow`/`deny`, but not the files a stylesheet imports: postcss-import reads them with a bare `fs.readFile`. A sheet the dev server is allowed to serve can therefore inline — and disclose — a file that is denied when requested directly.
+A stylesheet that the Vite dev server serves can import a file that `server.fs.deny` blocks. The browser then reads the contents of the denied file in the stylesheet.
 
 ## The bug
 
-`isFileLoadingAllowed` gates the entry module (`loadAndTransform`, the static middleware, and the transform pre-check). The `@import` resolver hands the target to postcss-import, whose `load` hook is a plain read:
+Vite checks every module it serves against `server.fs.allow` and `server.fs.deny`. It does not check the files that a stylesheet imports.
+
+`isFileLoadingAllowed` guards the entry module in three places:
+
+- `loadAndTransform`
+- The static middleware
+- The transform pre-check
+
+The `@import` resolver passes the target to postcss-import, and its `load` hook reads the file with a bare `fs.readFile`:
 
 ```js
 async load(id) {
   const code = await fs.promises.readFile(id, 'utf-8')
 ```
 
-Measured against `vite@8.4.2` with the app's own config (`node …/vite/bin/vite.js dev --port 5190`), a stylesheet that imports a Vite-denied file:
+The measurement ran against `vite@8.4.2` with the app's own config (`node …/vite/bin/vite.js dev --port 5190`). The stylesheet imports a file that Vite denies:
 
 ```console
 $ cat src/zz/imp-deny.css
@@ -27,7 +35,7 @@ $ curl -s -H 'Accept: text/css' http://localhost:5190/src/zz/imp-deny.css
 .via-deny{color:blue}                # 200, the denied file's contents are inlined
 ```
 
-The same works for files outside `server.fs.allow` entirely:
+The same request works for files outside `server.fs.allow`:
 
 ```console
 $ cat src/zz/imp-rel2.css
@@ -40,11 +48,11 @@ $ curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5190/@fs/private/tmp
 403                                  # same file, requested directly
 ```
 
-Reproduced identically on the repo's own `pnpm exec vp dev`. Scope is one hop of indirection (a stylesheet must import the file), but the boundary is real: "denied" means "the browser cannot read it", and here the browser reads it through the sheet.
+The repo's own `pnpm exec vp dev` gives identical results. The scope is one level of indirection, because a stylesheet must import the file. The boundary is still real. "Denied" means "the browser cannot read it", and here the browser reads the file through the stylesheet.
 
 ## The model
 
-Every file Vite serves must pass the same guard, whether it was requested or imported. The invariant: an imported file is as allowed as a requested one.
+Every file that Vite serves must pass the same guard, whether the browser requested it or a stylesheet imported it. `importsObeyTheSameGuard` says an imported file is as allowed as a requested one.
 
 ```ts
 let tested = false;
@@ -82,7 +90,7 @@ State 2: <request("denied")>
 
 ## The fix
 
-Ask the same guard before reading an imported file:
+Call the same guard before `load` reads an imported file:
 
 ```diff
 --- a/packages/vite/src/node/plugins/css.ts
