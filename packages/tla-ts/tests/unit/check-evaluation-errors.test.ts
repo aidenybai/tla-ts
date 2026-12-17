@@ -434,6 +434,64 @@ describe("evaluation errors match TLC", () => {
     ).toEqual(["6:12-6:56", "6:22-6:33"]);
   });
 
+  it.each([
+    [
+      "Init == x = <<Ku1, {v \\in ({Ku1, 1} \\X {Kc1, Ku1}) : v # Ka1}>>\nNext == UNCHANGED x",
+      ["Line 5, column 9 to line 5, column 63 in M", "Line 5, column 54 to line 5, column 60 in M"],
+    ],
+    [
+      "Init == x = 0\nNext == x' = <<Ku1, {v \\in ({Ku1, 1} \\X {Kc1, Ku1}) : v # Ka1}>>",
+      ["Line 6, column 55 to line 6, column 61 in M"],
+    ],
+  ])(
+    "keeps the frames of a filter that fails as the replay fingerprints a state, as TLC's CallStack#freeze does, for %s",
+    async (definitions, frames) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANTS Ka1, Kc1, Ku1\nVARIABLE x\n${definitions}\n====`,
+        config:
+          "CONSTANTS\nKc1 = c_1\nKu1 = u1\nKa1 = a_1\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      });
+      expect([formatCallStackLines(result), result.failure?.fingerprint?.reason]).toEqual([
+        frames,
+        "Attempted to check equality of the typed model value a_1 and the non-model value\n<<u1, c_1>>",
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      "{{Ku2, Kc1, Ku1}, [f |-> {v \\in ({Ku2, Ka1} \\X {Ka1, Ku2}) : v \\in {Ka1}}]}",
+      [
+        "Line 5, column 9 to line 5, column 98 in M",
+        "Line 5, column 9 to line 5, column 89 in M",
+        "Line 5, column 76 to line 5, column 86 in M",
+        "Line 5, column 82 to line 5, column 86 in M",
+      ],
+      "Attempted to compare record:\n[f |-> {v \\in {<<u2, u2>>, <<u2, a_1>>, <<a_1, u2>>, <<a_1, a_1>>} : <expression line 5, col 76 to line 5, col 86 of module M> }]\nwith non-record\n{u2, c_1, u1}",
+    ],
+    [
+      "{{Ku1, Ka1}, {v \\in ({Ku1, Ka1} \\X {Ku1}) : v # Ka1}}",
+      [
+        "Line 5, column 9 to line 5, column 76 in M",
+        "Line 5, column 9 to line 5, column 67 in M",
+        "Line 5, column 59 to line 5, column 65 in M",
+      ],
+      "Attempted to check equality of the typed model value a_1 and the non-model value\n<<a_1, u1>>",
+    ],
+  ])(
+    "drops the fingerprint of a filter that fails as TLC's toString formats it while Init enumerates x \\in %s",
+    async (set, frames, reason) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANTS Ka1, Kc1, Ku1, Ku2\nVARIABLES x, y\nInit == x \\in ${set} /\\ y = 0\nNext == UNCHANGED <<x, y>>\n====`,
+        config: "CONSTANTS\nKu2 = u2\nKa1 = a_1\nKc1 = c_1\nKu1 = u1\nINIT Init\nNEXT Next",
+      });
+      expect([formatCallStackLines(result), result.failure?.fingerprint?.reason]).toEqual([
+        frames,
+        reason,
+      ]);
+    },
+  );
+
   it("holds the $Tuple of an EXCEPT selector with two arguments in the call stack, as SANY builds and TLC evaluates it", async () => {
     const result = await check({
       source:
@@ -4442,6 +4500,27 @@ describe("evaluation errors match TLC", () => {
       `In applying the function\n( ${pairs.join(" @@\n  ")} ),\nthe argument list is:\n5\nwhich does not match its formal parameter.\n`,
     );
   });
+
+  it.each([
+    [
+      "[[v \\in {Kc2, Ku1} |-> 0] EXCEPT ![Ka1] = 1]",
+      ["error", "Attempted to check equality of the differently-typed model values c_2 and a_1"],
+    ],
+    [
+      "(CHOOSE f \\in [{Kc2, Ku1} -> {0}] : TRUE)[Ka1]",
+      ["error", "Attempted to check equality of the differently-typed model values c_2 and a_1"],
+    ],
+    ["[[v \\in {Ka2, Ku1} |-> 0] EXCEPT ![Ka1] = 1]", ["success", undefined]],
+  ])(
+    "checks the key of %s against each key of the function as TLC's FcnRcdValue#select does",
+    async (value, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nCONSTANTS Ka1, Ku1, Ka2, Kc2\nVARIABLE x\nInit == x = ${value}\nNext == UNCHANGED x\n====`,
+        config: "CONSTANTS\nKa1 = a_1\nKu1 = u1\nKa2 = a_2\nKc2 = c_2\nINIT Init\nNEXT Next",
+      });
+      expect([result.status, result.failure?.message]).toEqual(expected);
+    },
+  );
 
   it.each([
     ['PrintT("a") /\\ PrintT("b") /\\ x + 1', ['"a"', '"b"']],

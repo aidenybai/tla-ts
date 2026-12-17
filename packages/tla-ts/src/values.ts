@@ -970,6 +970,19 @@ const markSorted = (set: SetValue) => {
   if ((set.flags & VALUE_NORMALIZED) !== 0) return;
   set.flags |= VALUE_NORMALIZED;
   if (attempt === "stopping") attemptSortedSets[attemptSortedCount++] = set;
+  if (hasTypedModelValues() && set.elements.length > 1) sortComparedElements(set);
+};
+
+// TLC's ValueVec#sort compares the elements it sorts, and a comparison sorts each set it reaches in place, which decides the order a symmetry permutes a set in.
+const sortComparedElements = (set: SetValue) => {
+  const elements = set.writtenElements ?? set.elements;
+  for (let index = 0; index < elements.length; index++) {
+    const element = elements[index];
+    if (typeof element === "object" && element.kind !== "ModelValue") {
+      sortConvertedLiteral(elements);
+      return;
+    }
+  }
 };
 
 const forgetAttemptSortedSets = (sortedMark: number) => {
@@ -6323,6 +6336,7 @@ const findKeyIndexLikeTlc = (
       throw createNonIntegerKeyError(argument);
     }
   }
+  if (isTypedModelValueCreated) return findKeyLikeTlc(functionValue, argument);
   const identical = findIdenticalKey(domain, argument);
   if (identical !== -1) {
     if (typeof argument === "object") compareWithItself(argument, true);

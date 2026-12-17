@@ -177,7 +177,7 @@ const CodeContent = () => {
         setHoveredName(event.target.dataset.region ?? code.lineMarks?.at(line - 1)?.at(0)?.name);
       }}
       onPointerLeave={() => setHoveredName(undefined)}
-      className="@container relative w-full min-w-0 font-mono text-code/[1.7] text-foreground"
+      className="@container relative block w-full min-w-0 font-mono text-code/[1.7] text-foreground"
     >
       {rows}
     </code>
