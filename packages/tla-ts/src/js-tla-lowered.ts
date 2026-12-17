@@ -490,8 +490,103 @@ const extractBindingNamesFromModelState = (body: Expression): string[] | undefin
   return names;
 };
 
+const isIdentifier = (expression: Expression, name: string): boolean =>
+  expression.kind === "Identifier" && expression.name === name;
+
+const isFieldAccessOf = (expression: Expression, target: string, field: string): boolean =>
+  expression.kind === "FieldAccess" &&
+  isIdentifier(expression.record, target) &&
+  expression.field === field;
+
+const hasOperatorBaseName = (operator: string, expected: string): boolean =>
+  operator === expected || operator.startsWith(`${expected}@`);
+
+const isLetCalling = (
+  expression: Expression,
+  bindingCount: number,
+  callee: string,
+  expectedArgumentCount: number,
+): Expression | undefined => {
+  if (expression.kind !== "Let" || expression.definitions.length !== bindingCount) return undefined;
+  const body = expression.body;
+  if (
+    body.kind !== "Apply" ||
+    !hasOperatorBaseName(body.operator, callee) ||
+    body.args.length !== expectedArgumentCount
+  ) {
+    return undefined;
+  }
+  return body;
+};
+
+const isStandardMaterializeValue = (environment: Environment): boolean => {
+  const definition =
+    environment.replacedDefinitions.get("MaterializeValue@ProgramCode") ??
+    environment.definitions.get("MaterializeValue@ProgramCode");
+  if (definition === undefined) return true;
+  if (definition.kind !== "Operator" || definition.params.length !== 2) return false;
+  const stateParameter = definition.params[0].name;
+  const valueParameter = definition.params[1].name;
+  const body = definition.body;
+  if (body.kind !== "Case" || body.arms.length !== 8 || body.other === undefined) return false;
+  const expectedTags = [
+    "lsymmetric",
+    "lsymobject",
+    "lsymset",
+    "lsymmap",
+    "lobject",
+    "larray",
+    "lset",
+    "lmap",
+  ];
+  for (let index = 0; index < expectedTags.length; index++) {
+    const condition = body.arms[index].condition;
+    if (
+      condition.kind !== "Apply" ||
+      condition.operator !== "=" ||
+      condition.args.length !== 2 ||
+      !isFieldAccessOf(condition.args[0], valueParameter, "type") ||
+      condition.args[1].kind !== "String" ||
+      condition.args[1].value !== expectedTags[index]
+    ) {
+      return false;
+    }
+  }
+  if (body.arms[0].body.kind !== "Record") return false;
+  if (isLetCalling(body.arms[1].body, 2, "NewRecord", 2) === undefined) return false;
+  if (isLetCalling(body.arms[2].body, 1, "NewSet", 2) === undefined) return false;
+  if (isLetCalling(body.arms[3].body, 2, "NewMap", 2) === undefined) return false;
+  if (isLetCalling(body.arms[4].body, 1, "NewRecord", 2) === undefined) return false;
+  for (const [armIndex, builderName] of [
+    [5, "NewArray"],
+    [6, "NewSet"],
+  ] as const) {
+    const armBody = body.arms[armIndex].body;
+    const call = isLetCalling(armBody, 1, builderName, 2);
+    if (call === undefined || armBody.kind !== "Let" || call.kind !== "Apply") return false;
+    const binding = armBody.definitions[0];
+    if (
+      binding.kind !== "Operator" ||
+      binding.params.length !== 0 ||
+      binding.body.kind !== "Apply" ||
+      !hasOperatorBaseName(binding.body.operator, "MaterializeList") ||
+      binding.body.args.length !== 2 ||
+      !isIdentifier(binding.body.args[0], stateParameter) ||
+      !isFieldAccessOf(binding.body.args[1], valueParameter, "elems") ||
+      !isFieldAccessOf(call.args[0], binding.name, "s") ||
+      !isFieldAccessOf(call.args[1], binding.name, "args")
+    ) {
+      return false;
+    }
+  }
+  if (isLetCalling(body.arms[7].body, 2, "NewMap", 2) === undefined) return false;
+  if (body.other.kind !== "Record" || body.other.fields.length !== 2) return false;
+  return true;
+};
+
 const buildLoweredMeta = (context: Context): LoweredMeta | null => {
   const environment = context.environment;
+  if (!isStandardMaterializeValue(environment)) return null;
   const base = getStartup(environment, "ModelBase@ProgramCode");
   const modelEnvId = getStartup(environment, "ModelEnv@ProgramCode");
   const undefinedVal = getStartup(environment, "Undefined@ESRuntime");
