@@ -15,17 +15,18 @@ import {
 import { Logo } from "./logo";
 import { createMazeScene, type PlainBoard } from "./maze-scene";
 
-const LOOP_MS = 20_900;
-const PULL_MS = [2200, 7750];
-const DROP_MS = [7850, 8850];
+const LOOP_MS = 20_200;
+const PRESENTER_MS = 19_100;
+const PULL_MS = [3250, 8700];
+const DROP_MS = [8800, 9700];
 const DROP_EACH_MS = 450;
-const GATHER_MS = [8650, 9850];
+const GATHER_MS = [9500, 10_500];
 const FLIGHT_MS = 900;
-const DIVE_MS = [9750, 12_300];
-const ALONE_MS = [10_050, 11_000];
-const REPLAY_MS = 12_500;
+const DIVE_MS = [10_400, 12_900];
+const ALONE_MS = [10_700, 11_600];
+const REPLAY_MS = 13_400;
 const MOVE_MS = 250;
-const TITLE_MS = [16_250, 16_850];
+const TITLE_MS = [16_000, 16_600];
 const PITCH = 9;
 const COLUMNS = 60;
 const ROWS = 36;
@@ -66,7 +67,7 @@ const BOARDS = (() => {
       column,
       row,
       hasBug: CHECKS[which].hasBug,
-      startMs: isFirst ? 300 : 2100 + Math.hypot(column, row) * 75 + random() * 500,
+      startMs: isFirst ? 300 : 3150 + Math.hypot(column, row) * 75 + random() * 500,
       stepMs: isFirst ? 180 : 30 + random() * 25,
       thrown: [Math.cos(turn) * throwLength, Math.sin(turn) * throwLength],
       delayMs: random(),
@@ -107,11 +108,11 @@ const PATH = (() => {
 })();
 const REPLAYED_MS = REPLAY_MS + (PATH.length - 1) * MOVE_MS;
 const CAPTIONS = [
-  { text: "Tests cannot find all the bugs", from: 200, to: 3950 },
-  { text: "TLA-ts uses formal verification to check every case", from: 4150, to: 8250 },
-  { text: "keeps the ones that break", from: 8450, to: 9850 },
-  { text: "Under the hood, TypeScript compiles to TLA+", from: 10_050, to: 13_600 },
-  { text: "and every reachable state is checked", from: 13_800, to: TITLE_MS[0] - 200 },
+  { text: "Tests cannot find all the bugs", from: 2600, to: 4800 },
+  { text: "TLA-ts uses formal verification to check every case", from: 5300, to: 8700 },
+  { text: "keeps the ones that break", from: 8800, to: 10_100 },
+  { text: "Under the hood, TypeScript compiles to TLA+", from: 10_300, to: 13_300 },
+  { text: "and every reachable state is checked", from: 13_600, to: TITLE_MS[0] - 200 },
 ];
 
 const getReplayStep = (time: number) => {
@@ -146,6 +147,7 @@ export const ExplainerZoom = () => {
   const lensRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLParagraphElement>(null);
+  const presenterRef = useRef<HTMLVideoElement>(null);
   const narrationRef = useRef<HTMLAudioElement>(null);
   const [tab, setTab] = useState("all");
   const captionsRef = useRef<HTMLDivElement>(null);
@@ -164,6 +166,7 @@ export const ExplainerZoom = () => {
     const lens = lensRef.current;
     const tabs = tabsRef.current;
     const hint = hintRef.current;
+    const presenter = presenterRef.current;
     const narration = narrationRef.current;
     const captions = captionsRef.current;
     const title = titleRef.current;
@@ -175,6 +178,7 @@ export const ExplainerZoom = () => {
       !lens ||
       !tabs ||
       !hint ||
+      !presenter ||
       !narration ||
       !captions ||
       !title ||
@@ -212,6 +216,18 @@ export const ExplainerZoom = () => {
         if (Math.abs(drift) > 80) startedAt -= drift;
       }
       const time = held === null ? Math.max(0, now - startedAt) % LOOP_MS : Number(held);
+      const spoken = Math.min(time, PRESENTER_MS - 50) / 1000;
+      if (held !== null) {
+        presenter.pause();
+        presenter.currentTime = spoken;
+      } else if (time >= PRESENTER_MS) presenter.pause();
+      else if (presenter.paused || Math.abs(presenter.currentTime - spoken) > 0.25) {
+        presenter.currentTime = spoken;
+        void presenter.play().catch(() => undefined);
+      }
+      presenter.style.opacity = String(
+        ease(0, 300, time) - ease(PRESENTER_MS - 400, PRESENTER_MS, time),
+      );
       const pulled = PULL_EASE(getClamped(PULL_MS[0], PULL_MS[1], time));
       const dived = DIVE_EASE(getClamped(DIVE_MS[0], DIVE_MS[1], time));
       const from = dived > 0 ? NEAR : OPEN;
@@ -329,6 +345,7 @@ export const ExplainerZoom = () => {
     });
     return () => {
       cancelAnimationFrame(frame);
+      presenter.pause();
       removeEventListener("pointerdown", startWithSound);
       removeEventListener("keydown", startWithSound);
       narration.pause();
@@ -396,10 +413,13 @@ export const ExplainerZoom = () => {
         </div>
         <div
           ref={captionsRef}
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-72 bg-linear-to-t from-black via-black/70 to-transparent font-sans text-7xl font-medium tracking-tight text-foreground"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-72 bg-linear-to-t from-black via-black/70 to-transparent font-sans text-6xl font-medium tracking-tight text-foreground"
         >
           {CAPTIONS.map((caption) => (
-            <p key={caption.text} className="absolute inset-x-0 bottom-16 text-center opacity-0">
+            <p
+              key={caption.text}
+              className="absolute right-0 bottom-16 left-[360px] text-center opacity-0"
+            >
               {caption.text
                 .split(/(TLA-ts)/)
                 .map((part, index) => ({ part, order: index }))
@@ -432,6 +452,20 @@ export const ExplainerZoom = () => {
             <span className="text-foreground">TypeScript</span>
           </p>
         </div>
+        <video
+          ref={presenterRef}
+          aria-hidden
+          muted
+          playsInline
+          preload="auto"
+          className="pointer-events-none absolute bottom-0 left-6 h-[640px] w-auto opacity-0 [filter:drop-shadow(4px_0_0_white)_drop-shadow(-4px_0_0_white)_drop-shadow(0_4px_0_white)_drop-shadow(0_-4px_0_white)_drop-shadow(0_18px_30px_rgb(0_0_0/0.6))]"
+        >
+          <source
+            src={`${import.meta.env.BASE_URL}zoom-me.mov`}
+            type='video/quicktime; codecs="hvc1"'
+          />
+          <source src={`${import.meta.env.BASE_URL}zoom-me.webm`} type="video/webm" />
+        </video>
         <p
           ref={hintRef}
           className="absolute top-8 right-10 font-sans text-2xl text-muted-foreground transition-opacity duration-300 ease-out"
