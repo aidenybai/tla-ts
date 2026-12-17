@@ -163,6 +163,7 @@ import type { TypedResult } from "./typed-tier";
 type TypedTierModule = typeof import("./typed-tier");
 import {
   createCanonicalizer,
+  formatValue,
   getValueHash,
   isEqualLikeTlc,
   isSameValue,
@@ -2040,13 +2041,22 @@ const searchStates = (
       callStack: undefined,
     };
     const reportInitialFailure = (error: unknown, state?: Value[]) => {
-      // Deviation from TLC: a TypeScript check doesn't rerun Init to print TLC's nested positions, which point into generated modules, and exits as that rerun would.
-      if (environment.runtimeModules.size > 0) {
-        return createFailureResult(
+      const skipReplay = () =>
+        createFailureResult(
           error,
           { trace: [] },
           { initialState: state, phase: "initial", isReplaySkipped: true },
         );
+      // Deviation from TLC: a TypeScript check doesn't rerun Init to print TLC's nested positions, which point into generated modules, and exits as that rerun would.
+      if (environment.runtimeModules.size > 0) return skipReplay();
+      // TLC's ModelChecker#doInit prints the initial state before it replays Init, which charges a lazy set's coverage again, and a state it can't print ends the run there.
+      if (state && !(error instanceof TlaModuleError)) {
+        try {
+          for (const value of state) formatValue(value);
+        } catch (formatError) {
+          if (!(formatError instanceof TlaEvaluationError)) throw formatError;
+          return skipReplay();
+        }
       }
       const replay = captureOutput(replayInit);
       return createFailureResult(error, withTrailingOutput({ trace: [] }, replay.lines), {
