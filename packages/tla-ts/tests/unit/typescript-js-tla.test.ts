@@ -5496,6 +5496,269 @@ const result = [
     });
   });
 
+  describe("throws V8's message for a class called without new and a super constructor that isn't one", () => {
+    const getSource = (expected: string) => `
+const read = (run: () => unknown) => {
+  try {
+    run();
+    return "none";
+  } catch (error) {
+    return \`\${(error as Error).constructor.name}: \${(error as Error).message}\`;
+  }
+};
+class Named {}
+const Inferred = class {};
+const holder = { ["computed" + 1]: class {}, ["written" + 2]: class { constructor() {} } };
+class Derived extends Named {}
+class NullBase extends Named {}
+Object.setPrototypeOf(NullBase, null);
+class ArrowBase extends Named {
+  constructor() {
+    super();
+  }
+}
+Object.setPrototypeOf(ArrowBase, () => 1);
+class MathBase extends Named {}
+Object.setPrototypeOf(MathBase, Math.max);
+class ObjectBase extends Named {
+  constructor() {
+    super();
+  }
+}
+Object.setPrototypeOf(ObjectBase, {});
+const AnonymousBase = [class extends Named {}][0];
+Object.setPrototypeOf(AnonymousBase, null);
+const call = (made: unknown) => (made as () => void)();
+const result = [
+  read(() => call(Named)),
+  read(() => call(Inferred)),
+  read(() => call(holder.computed1)),
+  read(() => call(holder.written2)),
+  read(() => call(Derived)),
+  read(() => new NullBase()),
+  read(() => new ArrowBase()),
+  read(() => new MathBase()),
+  read(() => new ObjectBase()),
+  read(() => new AnonymousBase()),
+].join("|");
+if (result !== ${JSON.stringify(expected)}) throw new Error(result);
+`;
+    const expected = [
+      "TypeError: Class constructor Named cannot be invoked without 'new'",
+      "TypeError: Class constructor Inferred cannot be invoked without 'new'",
+      "TypeError: Class constructors cannot be invoked without 'new'",
+      "TypeError: Class constructors cannot be invoked without 'new'",
+      "TypeError: Class constructor Derived cannot be invoked without 'new'",
+      "TypeError: Super constructor null of NullBase is not a constructor",
+      "TypeError: Super constructor null of ArrowBase is not a constructor",
+      "TypeError: Super constructor max of MathBase is not a constructor",
+      "TypeError: Super constructor #<Object> of ObjectBase is not a constructor",
+      "TypeError: Super constructor null of anonymous class is not a constructor",
+    ].join("|");
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (await checkScript(getSource(expected.replace("of MathBase", "of Math")))).message,
+      ).toContain(THREW);
+    });
+  });
+
+  describe("throws V8's message for a private member that an object lacks or can't read or write", () => {
+    const getSource = (expected: string) => `
+const read = (run: () => unknown) => {
+  try {
+    run();
+    return "none";
+  } catch (error) {
+    return \`\${(error as Error).constructor.name}: \${(error as Error).message}\`;
+  }
+};
+class Holder {
+  #field = 1;
+  static #shared = 2;
+  #method() {}
+  get #getter() {
+    return 1;
+  }
+  set #setter(_value: number) {}
+  static readField(target: unknown) {
+    return (target as Holder).#field;
+  }
+  static writeField(target: unknown) {
+    (target as Holder).#field = 3;
+  }
+  static readShared(target: unknown) {
+    return (target as typeof Holder).#shared;
+  }
+  static writeMethod(target: Holder) {
+    // @ts-expect-error
+    target.#method = () => {};
+  }
+  static readSetter(target: Holder) {
+    // @ts-expect-error
+    return target.#setter;
+  }
+  static writeGetter(target: Holder) {
+    // @ts-expect-error
+    target.#getter = 1;
+  }
+}
+class Base {
+  constructor(target: object) {
+    return target;
+  }
+}
+class Twice extends Base {
+  #twice = 1;
+}
+const target = {};
+new Twice(target);
+const result = [
+  read(() => Holder.readField({})),
+  read(() => Holder.readField(1)),
+  read(() => Holder.writeField({})),
+  read(() => Holder.readShared({})),
+  read(() => Holder.writeMethod(new Holder())),
+  read(() => Holder.readSetter(new Holder())),
+  read(() => Holder.writeGetter(new Holder())),
+  read(() => Holder.readField(null)),
+  read(() => Holder.writeField(null)),
+  read(() => new Twice(target)),
+].join("|");
+if (result !== ${JSON.stringify(expected)}) throw new Error(result);
+`;
+    const expected = [
+      "TypeError: Cannot read private member #field from an object whose class did not declare it",
+      "TypeError: Cannot read private member #field from an object whose class did not declare it",
+      "TypeError: Cannot write private member #field to an object whose class did not declare it",
+      "TypeError: Cannot read private member #shared from an object whose class did not declare it",
+      "TypeError: Private method '#method' is not writable",
+      "TypeError: '#setter' was defined without a getter",
+      "TypeError: '#getter' was defined without a setter",
+      "TypeError: Cannot read properties of null (reading '#field')",
+      "TypeError: Cannot set properties of null (setting '#field')",
+      "TypeError: Cannot initialize #twice twice on the same object",
+    ].join("|");
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (await checkScript(getSource(expected.replace("'#setter'", "#setter")))).message,
+      ).toContain(THREW);
+    });
+  });
+
+  describe("throws V8's message for an in, an iterator result, and a class heritage that aren't objects", () => {
+    const getSource = (expected: string) => `
+const read = (run: () => unknown) => {
+  try {
+    run();
+    return "none";
+  } catch (error) {
+    return \`\${(error as Error).constructor.name}: \${(error as Error).message}\`;
+  }
+};
+const search = (key: unknown, target: unknown) => (key as string) in (target as object);
+class Marked {
+  #mark = 1;
+  static has(target: unknown) {
+    return #mark in (target as object);
+  }
+}
+const getIterable = (result: unknown, closed?: unknown) =>
+  ({
+    [Symbol.iterator]: () => ({ next: () => result, return: () => closed }),
+  }) as unknown as Iterable<unknown>;
+const getClass = (base: unknown) => class extends (base as ObjectConstructor) {};
+const getMade = (prototype: unknown) => {
+  const made = function () {};
+  made.prototype = prototype;
+  return made;
+};
+const result = [
+  read(() => search("a", 1)),
+  read(() => search(2, "abc")),
+  read(() => search({}, undefined)),
+  read(() => search(Symbol("q"), null)),
+  read(() => search([], true)),
+  read(() => search("k", 5n)),
+  read(() => Marked.has(1)),
+  read(() => [...getIterable(1)]),
+  read(() => Array.from(getIterable("abc"))),
+  read(() => {
+    for (const _item of getIterable(undefined));
+  }),
+  read(() => {
+    const [_first] = getIterable(Symbol("z"));
+  }),
+  read(() => {
+    for (const _item of getIterable({ value: 1, done: false }, 2)) break;
+  }),
+  read(() => getClass(1)),
+  read(() => getClass("ab")),
+  read(() => getClass({})),
+  read(() => getClass(undefined)),
+  read(() => getClass(Symbol("e"))),
+  read(() => getClass(2n)),
+  read(() => getClass([])),
+  read(() => getClass(Object.create(null))),
+  read(() => getClass(getMade(1))),
+  read(() => getClass(getMade("s"))),
+  read(() => getClass(getMade(undefined))),
+  read(() => getClass(getMade(Symbol("p")))),
+  read(() => getClass(getMade(3n))),
+].join("|");
+if (result !== ${JSON.stringify(expected)}) throw new Error(result);
+`;
+    const expected = [
+      "TypeError: Cannot use 'in' operator to search for 'a' in 1",
+      "TypeError: Cannot use 'in' operator to search for '2' in abc",
+      "TypeError: Cannot use 'in' operator to search for '#<Object>' in undefined",
+      "TypeError: Cannot use 'in' operator to search for 'Symbol(q)' in null",
+      "TypeError: Cannot use 'in' operator to search for '[object Array]' in true",
+      "TypeError: Cannot use 'in' operator to search for 'k' in 5",
+      "TypeError: Cannot use 'in' operator to search for '#mark' in 1",
+      "TypeError: Iterator result 1 is not an object",
+      "TypeError: Iterator result abc is not an object",
+      "TypeError: Iterator result undefined is not an object",
+      "TypeError: Iterator result Symbol(z) is not an object",
+      "TypeError: Iterator result 2 is not an object",
+      "TypeError: Class extends value 1 is not a constructor or null",
+      "TypeError: Class extends value ab is not a constructor or null",
+      "TypeError: Class extends value #<Object> is not a constructor or null",
+      "TypeError: Class extends value undefined is not a constructor or null",
+      "TypeError: Class extends value Symbol(e) is not a constructor or null",
+      "TypeError: Class extends value 2 is not a constructor or null",
+      "TypeError: Class extends value [object Array] is not a constructor or null",
+      "TypeError: Class extends value [object Object] is not a constructor or null",
+      "TypeError: Class extends value does not have valid prototype property 1",
+      "TypeError: Class extends value does not have valid prototype property s",
+      "TypeError: Class extends value does not have valid prototype property undefined",
+      "TypeError: Class extends value does not have valid prototype property Symbol(p)",
+      "TypeError: Class extends value does not have valid prototype property 3",
+    ].join("|");
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect((await checkScript(getSource(expected.replace("in 5", "in 5n")))).message).toContain(
+        THREW,
+      );
+    });
+  });
+
   describe("names a callee that isn't callable by its text, as V8 does", () => {
     const getSource = (expected: string) => `
 const read = (run: () => unknown) => {

@@ -1101,6 +1101,7 @@ export const specialize = (
     definition?: CodeNode;
   }[] = [];
   const emptyFunctionCodes: number[] = [];
+  const runtimeNamedClasses: CodeNode[] = [];
   const bodies: Code[] = [];
   const bodyOrigins: { id: number; file: number; number: number }[] = [];
   let isAsync = false;
@@ -2445,7 +2446,7 @@ export const specialize = (
           right("s", "ctx"),
           ifThen(
             apply("~", [apply("IsObject", [apply("Val", ["r"])])]),
-            apply("ThrowTypeError", ["r.s"]),
+            apply("InOperatorError", ["r.s", codeUnits(name.text), apply("Val", ["r"])]),
             apply("Ok", [
               "r.s",
               apply("Bool", [
@@ -3771,6 +3772,13 @@ export const specialize = (
       heritage === undefined
         ? apply("Ok", ["s1", "Empty"])
         : value(heritage, scope)("s1", apply("WithLex", ["ctx", "env.e"]));
+    if (
+      constructor === undefined &&
+      innerBinding === undefined &&
+      getContextName(node).isComputed
+    ) {
+      runtimeNamedClasses.push(getPosition(node, node.getStart()));
+    }
     const made =
       constructor === undefined
         ? letIn(
@@ -4832,7 +4840,7 @@ export const specialize = (
               isAwait ? apply("AwaitThen", [next]) : next,
               ifThen(
                 apply("~", [apply("IsObject", [apply("Val", ["r"])])]),
-                apply("ThrowTypeError", ["r.s"]),
+                apply("IteratorResultError", ["r.s", apply("Val", ["r"])]),
                 rest,
               ),
             ),
@@ -5950,6 +5958,13 @@ export const specialize = (
       "IsEmptyFunctionCode",
       ["id"],
       apply("\\in", ["id", setOf(emptyFunctionCodes.map(numeral))]),
+    ),
+  );
+  addDefinition(
+    defineOperator(
+      "IsRuntimeNamedClass",
+      ["pos"],
+      apply("\\in", ["pos", setOf(runtimeNamedClasses)]),
     ),
   );
   const sources = sourceFiles.map((sourceFile, position) => {
