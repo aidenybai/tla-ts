@@ -4,15 +4,22 @@ const NO_TEMPLATE = 65535;
 
 const code = (character: string) => character.charCodeAt(0);
 
-const getTable = (isIn: (byte: number) => boolean) =>
-  Array.from({ length: 256 }, (_, byte) => isIn(byte));
+const getTable = (isIn: (byte: number) => boolean) => {
+  const table = new Uint8Array(256);
+  for (let byte = 0; byte < 256; byte++) table[byte] = isIn(byte) ? 1 : 0;
+  return table;
+};
 
-const isLetter = (byte: number) =>
-  (byte >= code("a") && byte <= code("z")) || (byte >= code("A") && byte <= code("Z"));
+const isLetter = (byte: number) => (byte >= 97 && byte <= 122) || (byte >= 65 && byte <= 90);
 
 const PUNCTUATORS = getTable(
   (byte) =>
-    [code("!"), code("%"), code("&"), code("["), code("]"), code("^")].includes(byte) ||
+    byte === 33 ||
+    byte === 37 ||
+    byte === 38 ||
+    byte === 91 ||
+    byte === 93 ||
+    byte === 94 ||
     (byte >= 40 && byte < 48) ||
     (byte >= 58 && byte < 64) ||
     (byte >= 123 && byte < 127),
@@ -20,21 +27,29 @@ const PUNCTUATORS = getTable(
 
 const EXPRESSION_PUNCTUATORS = getTable(
   (byte) =>
-    [code("!"), code("%"), code("&"), code("["), code("^")].includes(byte) ||
+    byte === 33 ||
+    byte === 37 ||
+    byte === 38 ||
+    byte === 91 ||
+    byte === 94 ||
     (byte >= 40 && byte < 47 && byte !== 41) ||
     (byte >= 58 && byte < 64) ||
     (byte >= 123 && byte < 127 && byte !== 125),
 );
 
 const IDENTIFIER_STARTS = getTable(
-  (byte) => isLetter(byte) || byte === code("_") || byte === code("$") || byte >= 0x80,
+  (byte) => isLetter(byte) || byte === 95 || byte === 36 || byte >= 0x80,
 );
 
 const IDENTIFIER_CHARACTERS = getTable(
-  (byte) => IDENTIFIER_STARTS[byte] || (byte >= code("0") && byte <= code("9")),
+  (byte) => IDENTIFIER_STARTS[byte] === 1 || (byte >= 48 && byte <= 57),
 );
 
 const BREAKS_OR_SPACES = getTable((byte) => (byte >= 9 && byte < 14) || byte === 32);
+
+const BR_WS_PUNCT_NOT_DOT = getTable(
+  (byte) => BREAKS_OR_SPACES[byte] === 1 || (PUNCTUATORS[byte] === 1 && byte !== 46),
+);
 
 const SIMPLE_ESCAPES = new Map([
   [code("n"), 10],
@@ -191,9 +206,6 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
     }
     return true;
   };
-  const isBrOrWsOrPunctuatorNotDot = (byte: number) =>
-    BREAKS_OR_SPACES[byte] || (PUNCTUATORS[byte] && byte !== code("."));
-
   let pos = -1;
   let lastTokenPos = -1;
   let templateStackDepth = 0;
@@ -202,10 +214,10 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
   let didLastSlashDivide = false;
   let isNextBraceClass = false;
   let hasError = false;
-  const templateStack: number[] = [];
-  const openTokenPosStack: number[] = [];
-  const openTokenTypeStack: string[] = [];
-  const openClassPosStack: boolean[] = [];
+  const templateStack = new Int32Array(STACK_DEPTH);
+  const openTokenPosStack = new Int32Array(STACK_DEPTH);
+  openTokenPosStack.fill(-1);
+  const openClassPosStack = new Uint8Array(STACK_DEPTH);
   const starExportStack: StarExportBinding[] = Array.from({ length: MAX_STAR_EXPORTS }, () => ({
     specifier: undefined,
     id: undefined,
@@ -215,48 +227,47 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
   const exports: number[][] = [];
   const reexports: number[][] = [];
 
-  const keywordStart = (p: number) => p === 0 || isBrOrWsOrPunctuatorNotDot(at(p - 1));
+  const keywordStart = (p: number) => p === 0 || BR_WS_PUNCT_NOT_DOT[source[p - 1]] === 1;
   const readPrecedingKeyword = (p: number, keyword: string) => {
     const start = p - keyword.length + 1;
     if (start < 0) return false;
-    return matchesAt(start, keyword) && (start === 0 || isBrOrWsOrPunctuatorNotDot(at(start - 1)));
+    return (
+      matchesAt(start, keyword) && (start === 0 || BR_WS_PUNCT_NOT_DOT[source[start - 1]] === 1)
+    );
   };
   const isExpressionKeyword = (p: number) => {
-    switch (String.fromCharCode(at(p))) {
-      case "d":
-        return at(p - 1) === code("i")
+    switch (at(p)) {
+      case 100:
+        return at(p - 1) === 105
           ? readPrecedingKeyword(p - 2, "vo")
-          : at(p - 1) === code("l") && readPrecedingKeyword(p - 2, "yie");
-      case "e":
-        if (at(p - 1) === code("s")) {
-          return at(p - 2) === code("l")
-            ? p - 3 >= 0 && at(p - 3) === code("e") && keywordStart(p - 3)
-            : at(p - 2) === code("a") &&
-                p - 3 >= 0 &&
-                at(p - 3) === code("c") &&
-                keywordStart(p - 3);
+          : at(p - 1) === 108 && readPrecedingKeyword(p - 2, "yie");
+      case 101:
+        if (at(p - 1) === 115) {
+          return at(p - 2) === 108
+            ? p - 3 >= 0 && at(p - 3) === 101 && keywordStart(p - 3)
+            : at(p - 2) === 97 && p - 3 >= 0 && at(p - 3) === 99 && keywordStart(p - 3);
         }
-        return at(p - 1) === code("t") && readPrecedingKeyword(p - 2, "dele");
-      case "f":
-        if (at(p - 1) !== code("o") || at(p - 2) !== code("e")) return false;
-        return at(p - 3) === code("c")
+        return at(p - 1) === 116 && readPrecedingKeyword(p - 2, "dele");
+      case 102:
+        if (at(p - 1) !== 111 || at(p - 2) !== 101) return false;
+        return at(p - 3) === 99
           ? readPrecedingKeyword(p - 4, "instan")
-          : at(p - 3) === code("p") && readPrecedingKeyword(p - 4, "ty");
-      case "n":
+          : at(p - 3) === 112 && readPrecedingKeyword(p - 4, "ty");
+      case 110:
         return (
-          (p - 1 >= 0 && at(p - 1) === code("i") && keywordStart(p - 1)) ||
+          (p - 1 >= 0 && at(p - 1) === 105 && keywordStart(p - 1)) ||
           readPrecedingKeyword(p - 1, "retur")
         );
-      case "o":
-        return p - 1 >= 0 && at(p - 1) === code("d") && keywordStart(p - 1);
-      case "r":
+      case 111:
+        return p - 1 >= 0 && at(p - 1) === 100 && keywordStart(p - 1);
+      case 114:
         return readPrecedingKeyword(p - 1, "debugge");
-      case "t":
+      case 116:
         return readPrecedingKeyword(p - 1, "awai");
-      case "w":
-        return at(p - 1) === code("e")
-          ? p - 2 >= 0 && at(p - 2) === code("n") && keywordStart(p - 2)
-          : at(p - 1) === code("o") && readPrecedingKeyword(p - 2, "thr");
+      case 119:
+        return at(p - 1) === 101
+          ? p - 2 >= 0 && at(p - 2) === 110 && keywordStart(p - 2)
+          : at(p - 1) === 111 && readPrecedingKeyword(p - 2, "thr");
       default:
         return false;
     }
@@ -266,17 +277,17 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
     readPrecedingKeyword(p, "for") ||
     readPrecedingKeyword(p, "if");
   const isExpressionTerminator = (p: number) => {
-    switch (String.fromCharCode(at(p))) {
-      case ">":
-        return at(p - 1) === code("=");
-      case ";":
-      case ")":
+    switch (at(p)) {
+      case 62:
+        return at(p - 1) === 61;
+      case 59:
+      case 41:
         return true;
-      case "h":
+      case 104:
         return readPrecedingKeyword(p - 1, "catc");
-      case "y":
+      case 121:
         return readPrecedingKeyword(p - 1, "finall");
-      case "e":
+      case 101:
         return readPrecedingKeyword(p - 1, "els");
       default:
         return false;
@@ -287,44 +298,46 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
     pos = end + 1;
   };
   const lineComment = () => {
-    while (pos++ < end) {
-      const ch = at(pos);
+    while (++pos < end) {
+      const ch = source[pos];
       if (ch === 10 || ch === 13) return;
     }
+    pos = end;
   };
   const blockComment = () => {
     pos++;
-    while (pos++ < end) {
-      if (at(pos) === code("*") && at(pos + 1) === code("/")) {
+    while (++pos < end) {
+      if (source[pos] === 42 && pos + 1 < end && source[pos + 1] === 47) {
         pos++;
         return;
       }
     }
+    pos = end;
   };
   const commentWhitespace = (): number => {
     let ch = 0;
     do {
       if (pos >= end) return 0;
-      ch = at(pos);
-      if (ch === code("/")) {
-        const next = pos + 1 < end ? at(pos + 1) : 0;
-        if (next === code("/")) lineComment();
-        else if (next === code("*")) blockComment();
+      ch = source[pos];
+      if (ch === 47) {
+        const next = pos + 1 < end ? source[pos + 1] : 0;
+        if (next === 47) lineComment();
+        else if (next === 42) blockComment();
         else return ch;
-      } else if (!BREAKS_OR_SPACES[ch]) {
+      } else if (BREAKS_OR_SPACES[ch] === 0) {
         return ch;
       }
     } while (pos++ < end);
     return ch;
   };
   const stringLiteral = (quote: number) => {
-    while (pos++ < end) {
-      let ch = at(pos);
+    while (++pos < end) {
+      let ch = source[pos];
       if (ch === quote) return;
-      if (ch === code("\\")) {
+      if (ch === 92) {
         if (pos + 1 >= end) break;
-        ch = at(++pos);
-        if (ch === 13 && at(pos + 1) === 10) pos++;
+        ch = source[++pos];
+        if (ch === 13 && pos + 1 < end && source[pos + 1] === 10) pos++;
       } else if (ch === 10 || ch === 13) {
         break;
       }
@@ -332,10 +345,10 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
     syntaxError();
   };
   const regexCharacterClass = () => {
-    while (pos++ < end) {
-      const ch = at(pos);
-      if (ch === code("]")) return;
-      if (ch === code("\\")) {
+    while (++pos < end) {
+      const ch = source[pos];
+      if (ch === 93) return;
+      if (ch === 92) {
         if (pos + 1 < end) pos++;
       } else if (ch === 10 || ch === 13) {
         break;
@@ -344,11 +357,11 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
     syntaxError();
   };
   const regularExpression = () => {
-    while (pos++ < end) {
-      const ch = at(pos);
-      if (ch === code("/")) return;
-      if (ch === code("[")) regexCharacterClass();
-      else if (ch === code("\\")) {
+    while (++pos < end) {
+      const ch = source[pos];
+      if (ch === 47) return;
+      if (ch === 91) regexCharacterClass();
+      else if (ch === 92) {
         if (pos + 1 < end) pos++;
       } else if (ch === 10 || ch === 13) {
         break;
@@ -357,9 +370,9 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
     syntaxError();
   };
   const templateString = () => {
-    while (pos++ < end) {
-      const ch = at(pos);
-      if (ch === code("$") && at(pos + 1) === code("{")) {
+    while (++pos < end) {
+      const ch = source[pos];
+      if (ch === 36 && pos + 1 < end && source[pos + 1] === 123) {
         pos++;
         if (templateStackDepth >= STACK_DEPTH) {
           syntaxError();
@@ -369,15 +382,15 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
         templateDepth = ++openTokenDepth;
         return;
       }
-      if (ch === code("`")) return;
-      if (ch === code("\\") && pos + 1 < end) pos++;
+      if (ch === 96) return;
+      if (ch === 92 && pos + 1 < end) pos++;
     }
     syntaxError();
   };
   const identifier = (startCh: number) => {
-    if (!IDENTIFIER_STARTS[startCh]) return false;
+    if (IDENTIFIER_STARTS[startCh] === 0) return false;
     pos++;
-    while (pos < end && IDENTIFIER_CHARACTERS[at(pos)]) pos++;
+    while (pos < end && IDENTIFIER_CHARACTERS[source[pos]] === 1) pos++;
     return true;
   };
   const getName = (start: number, finish: number) => {
@@ -1056,8 +1069,8 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
     let isIdentifierStart = false;
     while (bPos > 0) {
       const ch = at(bPos);
-      if (!IDENTIFIER_CHARACTERS[ch]) break;
-      isIdentifierStart = IDENTIFIER_STARTS[ch];
+      if (IDENTIFIER_CHARACTERS[ch] === 0) break;
+      isIdentifierStart = IDENTIFIER_STARTS[ch] === 1;
       bPos--;
     }
     if (!isIdentifierStart || at(bPos) !== code(" ")) return;
@@ -1077,21 +1090,20 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
     const startPos = pos;
     pos += 6;
     let ch = commentWhitespace();
-    if (ch === code("(")) {
-      openTokenTypeStack[openTokenDepth] = "(";
+    if (ch === 40) {
       openTokenPosStack[openTokenDepth++] = startPos;
       return;
     }
-    if (ch === code(".")) {
+    if (ch === 46) {
       pos++;
       ch = commentWhitespace();
-      if (ch === code("m") && pos + 4 <= end && matchesAt(pos + 1, "eta")) {
-        if (pos + 4 < end && IDENTIFIER_CHARACTERS[at(pos + 4)]) return;
+      if (ch === 109 && pos + 4 <= end && matchesAt(pos + 1, "eta")) {
+        if (pos + 4 < end && IDENTIFIER_CHARACTERS[source[pos + 4]] === 1) return;
         syntaxError();
       }
       return;
     }
-    const isStatementStart = [code('"'), code("'"), code("{"), code("*")].includes(ch);
+    const isStatementStart = ch === 34 || ch === 39 || ch === 123 || ch === 42;
     if (!isStatementStart && pos === startPos + 6) return;
     if (openTokenDepth !== 0) {
       pos--;
@@ -1103,35 +1115,35 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
     pos += 6;
     const curPos = pos;
     const ch = commentWhitespace();
-    if (pos === curPos && !PUNCTUATORS[ch]) return;
+    if (pos === curPos && PUNCTUATORS[ch] === 0) return;
     syntaxError();
   };
 
   const isAnalyzed = (() => {
     let ch = 0;
-    if (end >= 2 && at(0) === code("#") && at(1) === code("!")) {
+    if (end >= 2 && source[0] === 35 && source[1] === 33) {
       if (end === 2) return true;
       pos += 2;
       while (pos < end) {
-        ch = at(pos);
+        ch = source[pos];
         if (ch === 10 || ch === 13) break;
         pos++;
       }
       lastTokenPos = pos;
     }
-    while (pos++ < end) {
+    while (++pos < end) {
       if (openTokenDepth >= STACK_DEPTH) return undefined;
-      ch = at(pos);
+      ch = source[pos];
       if (ch === 32 || (ch < 14 && ch > 8)) continue;
       if (openTokenDepth === 0) {
-        if (ch === code("i")) {
+        if (ch === 105) {
           if (pos + 6 < end && matchesAt(pos + 1, "mport") && keywordStart(pos)) {
             throwIfImportStatement();
           }
           lastTokenPos = pos;
           continue;
         }
-        if (ch === code("r")) {
+        if (ch === 114) {
           const startPos = pos;
           if (tryParseRequire(RequireType.Import) && keywordStart(startPos)) {
             tryBacktrackAddStarExportBinding(startPos - 1);
@@ -1139,17 +1151,16 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
           lastTokenPos = pos;
           continue;
         }
-        if (ch === code("_")) {
+        if (ch === 95) {
           if (
             pos + 23 < end &&
             matchesAt(pos + 1, "interopRequireWildcard") &&
-            (keywordStart(pos) || at(pos - 1) === code("."))
+            (keywordStart(pos) || source[pos - 1] === 46)
           ) {
             const startPos = pos;
             pos += 23;
-            if (at(pos) === code("(")) {
+            if (pos < end && source[pos] === 40) {
               pos++;
-              openTokenTypeStack[openTokenDepth] = "(";
               openTokenPosStack[openTokenDepth++] = lastTokenPos;
               if (tryParseRequire(RequireType.Import) && keywordStart(startPos)) {
                 tryBacktrackAddStarExportBinding(startPos - 1);
@@ -1158,14 +1169,13 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
           } else if (
             pos + 8 < end &&
             matchesAt(pos + 1, "_export") &&
-            (keywordStart(pos) || at(pos - 1) === code("."))
+            (keywordStart(pos) || source[pos - 1] === 46)
           ) {
             pos += 8;
             if (pos + 4 < end && matchesAt(pos, "Star")) pos += 4;
-            if (at(pos) === code("(")) {
-              openTokenTypeStack[openTokenDepth] = "(";
+            if (pos < end && source[pos] === 40) {
               openTokenPosStack[openTokenDepth++] = lastTokenPos;
-              if (at(pos + 1) === code("r")) {
+              if (pos + 1 < end && source[pos + 1] === 114) {
                 pos++;
                 tryParseRequire(RequireType.ExportStar);
               }
@@ -1175,43 +1185,45 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
           continue;
         }
       }
-      switch (String.fromCharCode(ch)) {
-        case "e":
+      switch (ch) {
+        case 101:
           if (pos + 6 < end && matchesAt(pos + 1, "xport") && keywordStart(pos)) {
-            if (pos + 7 < end && at(pos + 6) === code("s")) tryParseExportsDotAssign(false);
+            if (pos + 7 < end && source[pos + 6] === 115) tryParseExportsDotAssign(false);
             else if (openTokenDepth === 0) throwIfExportStatement();
           }
           break;
-        case "c":
-          if (keywordStart(pos) && matchesAt(pos + 1, "lass") && BREAKS_OR_SPACES[at(pos + 5)]) {
+        case 99:
+          if (
+            keywordStart(pos) &&
+            matchesAt(pos + 1, "lass") &&
+            BREAKS_OR_SPACES[at(pos + 5)] === 1
+          ) {
             isNextBraceClass = true;
           }
           break;
-        case "m":
+        case 109:
           if (pos + 6 < end && matchesAt(pos + 1, "odule") && keywordStart(pos)) {
             tryParseModuleExportsDotAssign();
           }
           break;
-        case "O":
+        case 79:
           if (pos + 6 < end && matchesAt(pos + 1, "bject") && keywordStart(pos)) {
             tryParseObjectDefineOrKeys(openTokenDepth === 0);
           }
           break;
-        case "(":
-          openTokenTypeStack[openTokenDepth] = "(";
+        case 40:
           openTokenPosStack[openTokenDepth++] = lastTokenPos;
           break;
-        case ")":
+        case 41:
           if (openTokenDepth === 0) return undefined;
           openTokenDepth--;
           break;
-        case "{":
-          openClassPosStack[openTokenDepth] = isNextBraceClass;
+        case 123:
+          openClassPosStack[openTokenDepth] = isNextBraceClass ? 1 : 0;
           isNextBraceClass = false;
-          openTokenTypeStack[openTokenDepth] = "{";
           openTokenPosStack[openTokenDepth++] = lastTokenPos;
           break;
-        case "}":
+        case 125:
           if (openTokenDepth === 0) return undefined;
           if (openTokenDepth-- === templateDepth) {
             templateDepth = templateStack[--templateStackDepth];
@@ -1220,43 +1232,35 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
             return undefined;
           }
           break;
-        case "'":
-        case '"':
+        case 39:
+        case 34:
           stringLiteral(ch);
           break;
-        case "/": {
-          const next = pos + 1 < end ? at(pos + 1) : 0;
-          if (next === code("/")) {
+        case 47: {
+          const next = pos + 1 < end ? source[pos + 1] : 0;
+          if (next === 47) {
             lineComment();
             continue;
           }
-          if (next === code("*")) {
+          if (next === 42) {
             blockComment();
             continue;
           }
           const isStartOfInput = lastTokenPos < 0;
-          const lastToken = isStartOfInput ? 0 : at(lastTokenPos);
-          const isDigit = (byte: number) => byte >= code("0") && byte <= code("9");
-          const openPos = openTokenPosStack[openTokenDepth] ?? -1;
+          const lastToken = isStartOfInput ? 0 : source[lastTokenPos];
+          const openPos = openTokenDepth < STACK_DEPTH ? openTokenPosStack[openTokenDepth] : -1;
+          const prevLast = lastTokenPos > 0 ? source[lastTokenPos - 1] : 0;
           const isRegex =
-            (EXPRESSION_PUNCTUATORS[lastToken] &&
-              !(lastToken === code(".") && lastTokenPos > 0 && isDigit(at(lastTokenPos - 1))) &&
-              !(
-                lastToken === code("+") &&
-                lastTokenPos > 0 &&
-                at(lastTokenPos - 1) === code("+")
-              ) &&
-              !(
-                lastToken === code("-") &&
-                lastTokenPos > 0 &&
-                at(lastTokenPos - 1) === code("-")
-              )) ||
-            (lastToken === code(")") && isParenKeyword(openPos)) ||
-            (lastToken === code("}") &&
+            (EXPRESSION_PUNCTUATORS[lastToken] === 1 &&
+              !(lastToken === 46 && lastTokenPos > 0 && prevLast >= 48 && prevLast <= 57) &&
+              !(lastToken === 43 && lastTokenPos > 0 && prevLast === 43) &&
+              !(lastToken === 45 && lastTokenPos > 0 && prevLast === 45)) ||
+            (lastToken === 41 && isParenKeyword(openPos)) ||
+            (lastToken === 125 &&
               (openPos < 0 ||
                 isExpressionTerminator(openPos) ||
-                openClassPosStack[openTokenDepth] === true)) ||
-            (lastToken === code("/") && didLastSlashDivide) ||
+                openClassPosStack[openTokenDepth] === 1)) ||
+            (lastToken === 47 && didLastSlashDivide) ||
             (!isStartOfInput && isExpressionKeyword(lastTokenPos)) ||
             lastToken === 0 ||
             isStartOfInput;
@@ -1268,7 +1272,7 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
           }
           break;
         }
-        case "`":
+        case 96:
           if (templateDepth === NO_TEMPLATE - 1) return undefined;
           templateString();
           break;

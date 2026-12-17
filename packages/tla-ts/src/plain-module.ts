@@ -31,7 +31,13 @@ import {
 } from "./levels";
 import { isDeserializer, isWideString, shareNumbers } from "./dependencies";
 import { CORE_SYMBOLS, DEFINITION_RESOLUTION, LOCAL_RESOLUTION, type Symbols } from "./resolve";
-import { deferNames } from "./lazy-body";
+import {
+  deferNames,
+  getLazyStoredBody,
+  type AcceptedResolver,
+  type LazyStoredCode,
+} from "./lazy-body";
+import { CODE_KINDS } from "./typescript/spec/code-store";
 
 export interface PlainContext {
   imported: Symbols;
@@ -360,9 +366,55 @@ export const resolveAcceptedModule = (
     }
   };
 
+  let lazyStored: LazyStoredCode | undefined;
+  let isLazySupported = true;
+  const checkLazyStored = (stored: LazyStoredCode): boolean => {
+    const code = stored.code;
+    const texts = code.texts;
+    const textCount = texts.length;
+    const textHasBang = new Uint8Array(textCount);
+    const textIsWide = new Uint8Array(textCount);
+    const textIsDeserializer = new Uint8Array(textCount);
+    for (let index = 0; index < textCount; index++) {
+      const text = texts[index];
+      if (text.includes("!")) {
+        textHasBang[index] = 1;
+      } else {
+        const key = own.has(text) ? getKey(text) : imported.get(text)?.key;
+        if (key !== undefined && key.includes("!")) textHasBang[index] = 1;
+      }
+      if (isWideString(text)) textIsWide[index] = 1;
+      if (isDeserializer(text)) textIsDeserializer[index] = 1;
+    }
+    const kinds = code.kinds;
+    const names = code.names;
+    const size = code.size;
+    for (let node = 0; node < size; node++) {
+      const kind = kinds[node];
+      if (kind === CODE_KINDS.String) {
+        if (textIsWide[names[node]] === 1) isWide = true;
+      } else if (kind === CODE_KINDS.Apply) {
+        const nameId = names[node];
+        if (textIsDeserializer[nameId] === 1) isWide = true;
+        if (textHasBang[nameId] === 1) return false;
+      } else if (kind === CODE_KINDS.Identifier) {
+        if (textHasBang[names[node]] === 1) return false;
+      }
+    }
+    return true;
+  };
+
   for (let index = 0; index < module.definitions.length; index++) {
     const definition = module.definitions[index];
     if (definition.kind !== "Operator") return undefined;
+    const lazy = getLazyStoredBody(definition);
+    if (lazy !== undefined) {
+      if (lazyStored === undefined) {
+        lazyStored = lazy.stored;
+        isLazySupported = checkLazyStored(lazyStored);
+      }
+      if (isLazySupported && lazy.stored === lazyStored) continue;
+    }
     localNames.length = 0;
     localKinds.length = 0;
     for (let paramIndex = 0; paramIndex < definition.params.length; paramIndex++) {
@@ -381,6 +433,152 @@ export const resolveAcceptedModule = (
     const key = renameKeys[index];
     if (expression.kind === "Identifier") expression.name = key;
     else expression.operator = key;
+  }
+  if (lazyStored !== undefined && isLazySupported) {
+    const importedSnapshot = new Map(imported);
+    const resolveDefinition: AcceptedResolver["resolveDefinition"] = (definition) => {
+      const defLocalNames: string[] = [];
+      const defLocalKinds: number[] = [];
+      const pushDefPattern = (pattern: Bound["pattern"]) => {
+        if (pattern.kind === "Name") {
+          defLocalNames.push(pattern.name);
+          defLocalKinds.push(0);
+        } else {
+          for (let index = 0; index < pattern.names.length; index++) {
+            defLocalNames.push(pattern.names[index]);
+            defLocalKinds.push(0);
+          }
+        }
+      };
+      const resolveDefName = (
+        expression: Expression & { kind: "Identifier" | "Apply" | "OperatorReference" },
+        name: string,
+      ) => {
+        for (let index = defLocalNames.length - 1; index >= 0; index--) {
+          if (defLocalNames[index] === name) {
+            if (expression.kind !== "OperatorReference") {
+              expression.resolution =
+                defLocalKinds[index] === 1 ? DEFINITION_RESOLUTION : LOCAL_RESOLUTION;
+            }
+            return;
+          }
+        }
+        const key = own.has(name) ? getKey(name) : importedSnapshot.get(name)?.key;
+        if (key !== undefined && key !== name) {
+          if (expression.kind === "Identifier") expression.name = key;
+          else expression.operator = key;
+        }
+      };
+      const walkDef = (expression: Expression): void => {
+        switch (expression.kind) {
+          case "Number":
+          case "String":
+          case "Decimal":
+          case "ExceptAt":
+            return;
+          case "Identifier":
+            resolveDefName(expression, expression.name);
+            return;
+          case "Apply":
+            resolveDefName(expression, expression.operator);
+            for (let index = 0; index < expression.args.length; index++) {
+              walkDef(expression.args[index]);
+            }
+            return;
+          case "OperatorReference":
+            resolveDefName(expression, expression.operator);
+            return;
+          case "If":
+            walkDef(expression.condition);
+            walkDef(expression.consequent);
+            walkDef(expression.alternative);
+            return;
+          case "Case":
+            for (let index = 0; index < expression.arms.length; index++) {
+              walkDef(expression.arms[index].condition);
+              walkDef(expression.arms[index].body);
+            }
+            if (expression.other !== undefined) walkDef(expression.other);
+            return;
+          case "Let": {
+            const depth = defLocalNames.length;
+            const innerDefs = expression.definitions;
+            for (let index = 0; index < innerDefs.length; index++) {
+              const inner = innerDefs[index];
+              if (inner.kind === "Operator") {
+                const innerDepth = defLocalNames.length;
+                for (let paramIndex = 0; paramIndex < inner.params.length; paramIndex++) {
+                  defLocalNames.push(inner.params[paramIndex].name);
+                  defLocalKinds.push(0);
+                }
+                walkDef(inner.body);
+                defLocalNames.length = innerDepth;
+                defLocalKinds.length = innerDepth;
+                defLocalNames.push(inner.name);
+                defLocalKinds.push(1);
+              }
+            }
+            walkDef(expression.body);
+            defLocalNames.length = depth;
+            defLocalKinds.length = depth;
+            return;
+          }
+          case "Exists":
+          case "FunctionConstruction": {
+            const bounds = expression.bounds;
+            for (let index = 0; index < bounds.length; index++) walkDef(bounds[index].set);
+            const depth = defLocalNames.length;
+            for (let index = 0; index < bounds.length; index++)
+              pushDefPattern(bounds[index].pattern);
+            walkDef(expression.body);
+            defLocalNames.length = depth;
+            defLocalKinds.length = depth;
+            return;
+          }
+          case "Tuple":
+          case "SetEnumeration":
+            for (let index = 0; index < expression.elements.length; index++) {
+              walkDef(expression.elements[index]);
+            }
+            return;
+          case "Record":
+            for (let index = 0; index < expression.fields.length; index++) {
+              walkDef(expression.fields[index].value);
+            }
+            return;
+          case "Except":
+            walkDef(expression.function);
+            for (let index = 0; index < expression.updates.length; index++) {
+              const update = expression.updates[index];
+              for (let stepIndex = 0; stepIndex < update.path.length; stepIndex++) {
+                const step = update.path[stepIndex];
+                if (step.kind === "Index") {
+                  for (let argIndex = 0; argIndex < step.args.length; argIndex++) {
+                    walkDef(step.args[argIndex]);
+                  }
+                }
+              }
+              walkDef(update.value);
+            }
+            return;
+          case "FunctionApplication":
+            walkDef(expression.function);
+            for (let index = 0; index < expression.args.length; index++) {
+              walkDef(expression.args[index]);
+            }
+            return;
+          case "FieldAccess":
+            walkDef(expression.record);
+            return;
+        }
+      };
+      for (let paramIndex = 0; paramIndex < definition.params.length; paramIndex++) {
+        defLocalNames.push(definition.params[paramIndex].name);
+        defLocalKinds.push(0);
+      }
+      walkDef(definition.body);
+    };
+    lazyStored.accepted = { own, imported: importedSnapshot, getKey, resolveDefinition };
   }
   return { isWide };
 };
