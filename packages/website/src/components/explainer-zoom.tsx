@@ -354,7 +354,7 @@ export const ExplainerZoom = () => {
     <main className="dark fixed inset-0 flex cursor-none items-center justify-center overflow-hidden bg-black">
       <div
         style={{ width: STAGE.width, height: STAGE.height, zoom: scale }}
-        className="relative shrink-0 overflow-hidden bg-[linear-gradient(#121e2e,#232322_42%,#131a23_74%,#10161d)]"
+        className="relative shrink-0 overflow-hidden bg-black"
       >
         <div ref={lensRef} className="absolute inset-0">
           <canvas
@@ -413,7 +413,7 @@ export const ExplainerZoom = () => {
         <div
           ref={tabsRef}
           style={{ zoom: 1.9 }}
-          className="pointer-events-none absolute inset-x-0 top-0 flex h-28 items-start justify-center bg-linear-to-b from-[#0b1420] via-[#0b1420]/70 to-transparent pt-5 font-sans opacity-0"
+          className="pointer-events-none absolute inset-x-0 top-0 flex h-28 items-start justify-center bg-linear-to-b from-black via-black/70 to-transparent pt-5 font-sans opacity-0"
         >
           <ToggleGroup.Root label="Mazes" variant="pill" value={tab} onValueChange={setTab}>
             {TABS.map((item) => (
@@ -426,7 +426,7 @@ export const ExplainerZoom = () => {
         </div>
         <div
           ref={captionsRef}
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-72 bg-linear-to-t from-[#0a0f14] via-[#0a0f14]/70 to-transparent font-sans text-7xl font-medium tracking-tight text-foreground"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-72 bg-linear-to-t from-black via-black/70 to-transparent font-sans text-7xl font-medium tracking-tight text-foreground"
         >
           {CAPTIONS.map((caption) => (
             <p key={caption.text} className="absolute inset-x-0 bottom-16 text-center opacity-0">
