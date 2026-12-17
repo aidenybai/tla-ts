@@ -22,7 +22,7 @@ const SectionTitle = (props: TitleProps) => {
     <div className="group relative flex items-center gap-1">
       <h2
         id={id}
-        className="scroll-mt-4 font-sans text-lg tracking-[-0.02em] text-balance text-faint"
+        className="scroll-mt-4 text-[1.1875rem] text-balance text-foreground"
       >
         {formerId !== id && <span id={formerId} />}
         {props.children}
