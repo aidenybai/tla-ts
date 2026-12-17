@@ -347,6 +347,7 @@ const findParseError = (node: ts.Node): TlaStrippingError | undefined => {
 export const hasNonErasableSyntax = (node: ts.Node): boolean =>
   !isDeclare(node) &&
   (ts.isEnumDeclaration(node) ||
+    ts.isTypeAssertionExpression(node) ||
     (ts.isModuleDeclaration(node) && !isUninstantiated(node)) ||
     (ts.isParameter(node) &&
       ts.isConstructorDeclaration(node.parent) &&
