@@ -15,17 +15,17 @@ import {
 import { Logo } from "./logo";
 import { createMazeScene, type PlainBoard } from "./maze-scene";
 
-const LOOP_MS = 14_000;
-const PULL_MS = [1200, 6300];
-const DROP_MS = [6400, 7400];
+const LOOP_MS = 18_400;
+const PULL_MS = [5000, 10_750];
+const DROP_MS = [10_850, 11_850];
 const DROP_EACH_MS = 450;
-const GATHER_MS = [7200, 8400];
+const GATHER_MS = [11_650, 12_850];
 const FLIGHT_MS = 900;
-const DIVE_MS = [8300, 9600];
-const ALONE_MS = [8600, 9300];
-const REPLAY_MS = 9500;
+const DIVE_MS = [12_750, 14_050];
+const ALONE_MS = [13_050, 13_750];
+const REPLAY_MS = 13_950;
 const MOVE_MS = 80;
-const TITLE_MS = [10_700, 11_300];
+const TITLE_MS = [15_150, 15_750];
 const PITCH = 9;
 const COLUMNS = 60;
 const ROWS = 36;
@@ -65,8 +65,8 @@ const BOARDS = (() => {
       column,
       row,
       hasBug: CHECKS[which].hasBug,
-      startMs: isFirst ? 300 : 1100 + Math.hypot(column, row) * 70 + random() * 500,
-      stepMs: isFirst ? 150 : 30 + random() * 25,
+      startMs: isFirst ? 300 : 4900 + Math.hypot(column, row) * 75 + random() * 500,
+      stepMs: isFirst ? 260 : 30 + random() * 25,
       thrown: [Math.cos(turn) * throwLength, Math.sin(turn) * throwLength],
       delayMs: random(),
     };
@@ -106,10 +106,11 @@ const PATH = (() => {
 })();
 const REPLAYED_MS = REPLAY_MS + (PATH.length - 1) * MOVE_MS;
 const CAPTIONS = [
-  { text: "Tests cannot find all the bugs", from: 200, to: 2500 },
-  { text: "TLA-ts uses formal verification to check every case", from: 2700, to: 6800 },
-  { text: "keeps the ones that break", from: 7000, to: 8400 },
-  { text: "and shows the exact steps to the bug", from: 8600, to: TITLE_MS[0] - 200 },
+  { text: "I’m trying to find bugs in my game", from: 200, to: 2850 },
+  { text: "I use tests, but tests cannot find all the bugs", from: 3050, to: 6950 },
+  { text: "TLA-ts uses formal verification to check every case", from: 7150, to: 11_250 },
+  { text: "keeps the ones that break", from: 11_450, to: 12_850 },
+  { text: "and shows the exact steps to the bug", from: 13_050, to: TITLE_MS[0] - 200 },
 ];
 
 const getReplayStep = (time: number) => {
@@ -360,12 +361,12 @@ export const ExplainerZoom = () => {
         >
           <div
             ref={dancerRef}
-            className="flex items-center gap-9 font-pixel text-[168px] leading-none [&_g]:[animation-play-state:paused] [&_path]:[animation-play-state:paused] [&_svg]:size-40"
+            className="flex items-center gap-9 font-serif text-[184px] leading-none tracking-tight [&_g]:[animation-play-state:paused] [&_path]:[animation-play-state:paused] [&_svg]:size-40"
           >
             <Logo isDancing />
             TLA-ts
           </div>
-          <p className="flex items-center gap-5 font-sans text-6xl font-medium tracking-tight text-muted-foreground">
+          <p className="flex items-center gap-5 font-serif text-6xl tracking-tight text-muted-foreground">
             Formally verify
             <TypeScriptMark className="size-16 text-4xl" />
             <span className="text-foreground">TypeScript</span>
