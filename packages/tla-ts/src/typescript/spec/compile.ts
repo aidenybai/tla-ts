@@ -1150,6 +1150,15 @@ const getBuiltinModuleIds = (sourceFile: ts.SourceFile) => {
   return ids;
 };
 
+const EVENT_TARGET_GLOBALS = new Set(["EventTarget", "Event", "CustomEvent"]);
+
+const isNamingEventTarget = (sourceFile: ts.SourceFile) => {
+  const visit = (node: ts.Node): boolean =>
+    (ts.isIdentifier(node) && EVENT_TARGET_GLOBALS.has(node.text)) ||
+    (ts.forEachChild(node, visit) ?? false);
+  return /\b(?:EventTarget|Event|CustomEvent)\b/.test(sourceFile.text) && visit(sourceFile);
+};
+
 const getBuiltinModuleFile = (id: string) =>
   `${id.startsWith("node:") ? id : `node:${id}`}:commonjs`;
 
@@ -1418,6 +1427,10 @@ const getPrimordial = (name: string) => {
     return `${name}: Reflect.getPrototypeOf(Reflect.getPrototypeOf(async function* () {}).prototype)`;
   }
   if (name === "ErrorCaptureStackTrace") return `${name}: leave`;
+  const iterated = /^(Map|Set)IteratorPrototypeNext$/.exec(name);
+  if (iterated !== null) {
+    return `${name}: uncurryThis(Reflect.getPrototypeOf(new ${iterated[1]}()[Symbol.iterator]()).next)`;
+  }
   const owner = PRIMORDIAL_OWNERS.find((inner) => name.startsWith(inner));
   if (owner === undefined) return undefined;
   if (name === owner) return `${name}: ${owner}`;
@@ -1466,7 +1479,12 @@ const VALIDATORS = `{
     validateBoolean: (value) => { if (typeof value !== "boolean") stop(); },
     validateFunction: (value) => { if (typeof value !== "function") stop(); },
     validateString: (value) => { if (typeof value !== "string") stop(); },
-    validateObject: (value) => { if (value === null || typeof value !== "object" || Array.isArray(value)) stop(); },
+    kValidateObjectAllowObjects: 6,
+    validateObject: (value, name, options = 0) => {
+      if (options === 0 ? value === null || typeof value !== "object" || Array.isArray(value)
+          : ((options & 1) === 0 && value === null) || ((options & 2) === 0 && Array.isArray(value)) ||
+            (typeof value !== "object" && ((options & 4) === 0 || typeof value !== "function"))) stop();
+    },
     validateNumber: (value, name, min = undefined, max) => {
       if (typeof value !== "number") stop();
       if ((min != null && value < min) || (max != null && value > max) || ((min != null || max != null) && Number.isNaN(value))) stop();
@@ -1533,6 +1551,10 @@ const getPathFacade = (system: ProgramSystem) => {
   );
 };
 
+const EVENT_TARGET_MODULE = "node:internal/event_target";
+
+const EVENT_TARGET_ID = "tla-ts:event_target";
+
 const EVENTS_INTERNALS = `  "internal/util": {
     kEmptyObject: Object.freeze({ __proto__: null }),
     spliceOne: (list, index) => {
@@ -1549,10 +1571,12 @@ const EVENTS_INTERNALS = `  "internal/util": {
   },
   "internal/validators": ${VALIDATORS},
   "internal/events/abort_listener": { addAbortListener: leave },
-  "internal/event_target": {
-    isEventTarget: (obj) => obj?.constructor?.[Symbol.for("nodejs.event_target")],
-    kEvents: Symbol("kEvents"),
-    kResistStopPropagation: Symbol("kResistStopPropagation"),
+  get "internal/event_target"() {
+    return process.getBuiltinModule(${JSON.stringify(EVENT_TARGET_ID)}) ?? {
+      isEventTarget: (obj) => obj?.constructor?.[Symbol.for("nodejs.event_target")],
+      kEvents: Symbol("kEvents"),
+      kResistStopPropagation: Symbol("kResistStopPropagation"),
+    };
   },
   async_hooks: {
     AsyncResource: class AsyncResource {
@@ -1582,6 +1606,103 @@ const getEventsFacade = (system: ProgramSystem) => {
     )
     ? undefined
     : getLibraryFacade("events", source, EVENTS_INTERNALS);
+};
+
+const EVENT_TARGET_REQUIRES = [
+  "internal/errors",
+  "internal/validators",
+  "internal/util",
+  "util",
+  "internal/webidl",
+  "events",
+  "internal/perf/utils",
+];
+
+const SAFE_CLASS = /^primordials\.(Safe\w+) = makeSafe\([\s\S]*?\n\);$/gm;
+
+const getEventTargetFacade = (system: ProgramSystem) => {
+  const source = getNodeSource("internal/event_target", system);
+  const primordialsSource = getNodeSource("internal/per_context/primordials", system) ?? "";
+  if (
+    source === undefined ||
+    [...source.matchAll(/require\('([^']+)'\)/g)].some(
+      (match) => !EVENT_TARGET_REQUIRES.includes(match[1]),
+    ) ||
+    getEventsFacade(system) === undefined
+  ) {
+    return undefined;
+  }
+  const names = getDestructured(source, "primordials");
+  const safe = [...primordialsSource.matchAll(SAFE_CLASS)].filter((match) =>
+    names.includes(match[1]),
+  );
+  const makeSafe = [
+    /\nconst createSafeIterator = [\s\S]*?\n\};\n/.exec(primordialsSource)?.[0],
+    /\nconst copyProps = [\s\S]*?\n\};\n/.exec(primordialsSource)?.[0],
+    /\nconst makeSafe = [\s\S]*?\n\};\n/.exec(primordialsSource)?.[0],
+  ];
+  const code = makeSafe.join("") + safe.map((match) => `${match[0]}\n`).join("");
+  const used = [
+    ...new Set(code.match(/\b(?:Array|Function|Object|Reflect|Symbol)[A-Z]\w*/g) ?? []),
+  ];
+  const primordials = [
+    ...new Set([
+      ...names.filter((name) => !name.startsWith("Safe")),
+      ...used,
+      ...(code.match(/\b(?:Map|Set)IteratorPrototypeNext\b/g) ?? []),
+    ]),
+  ].map(getPrimordial);
+  if (
+    safe.length !== names.filter((name) => name.startsWith("Safe")).length ||
+    makeSafe.some((part) => part === undefined) ||
+    primordials.some((primordial) => primordial === undefined)
+  ) {
+    return undefined;
+  }
+  return {
+    kind: "commonjs" as const,
+    text: `"use strict";
+const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
+function stop() { process.getBuiltinModule("tla-ts:stop"); }
+function unmodeled(name) { process.getBuiltinModule("tla-ts:unmodeled:" + name); }
+const primordials = { ${primordials.join(", ")} };
+const { ${used.join(", ")} } = primordials;
+${code}const hostPerformance = performance;
+const hostNow = hostPerformance.now;
+const internal = {
+  "internal/errors": {
+    codes: {
+${["ERR_EVENT_RECURSION", "ERR_INVALID_ARG_TYPE", "ERR_INVALID_THIS", "ERR_MISSING_ARGS"]
+  .map(
+    (errorCode) => `      ${errorCode}: function () { unmodeled("${errorCode}"); },
+`,
+  )
+  .join("")}    },
+  },
+  "internal/validators": ${VALIDATORS},
+  "internal/util": {
+    customInspectSymbol: primordials.SymbolFor("nodejs.util.inspect.custom"),
+    kEmptyObject: primordials.ObjectFreeze({ __proto__: null }),
+    kEnumerableProperty: primordials.ObjectFreeze({ __proto__: null, enumerable: true }),
+  },
+  util: { inspect: function () { unmodeled("util.inspect"); } },
+  "internal/webidl": {
+    converters: {
+      DOMString: (value) => (typeof value === "symbol" ? unmodeled("ERR_INVALID_ARG_TYPE") : primordials.String(value)),
+    },
+  },
+  events: require("node:events"),
+  "internal/perf/utils": { now: () => primordials.ReflectApply(hostNow, hostPerformance, []) },
+};
+module.exports = ((require, module, process) => {
+${source}
+return module.exports;
+})((name) => internal[name], { exports: {} }, {
+  nextTick: () => process.getBuiltinModule("tla-ts:listener"),
+  emitWarning: () => process.getBuiltinModule("tla-ts:host:process.emitWarning"),
+});
+`,
+  };
 };
 
 // The module that stands for a built-in module of Node that a program loads, by the module's name.
@@ -1990,7 +2111,12 @@ const loadFiles = (
   const facades = new Map<string, string>();
   const prepare = (path: string) => {
     const original = facades.get(path);
-    const builtin = path.startsWith("node:") ? getBuiltinFacade(path, system) : undefined;
+    const builtin =
+      path === EVENT_TARGET_MODULE
+        ? getEventTargetFacade(system)
+        : path.startsWith("node:")
+          ? getBuiltinFacade(path, system)
+          : undefined;
     const text =
       builtin !== undefined
         ? builtin.text
@@ -2227,6 +2353,14 @@ const loadFiles = (
         return [[specifierEntry[0], numbers.get(target) ?? 0] as const];
       }),
     );
+    if (
+      !isFacade &&
+      !numbers.has(EVENT_TARGET_MODULE) &&
+      isNamingEventTarget(sourceFile) &&
+      getEventTargetFacade(system) !== undefined
+    ) {
+      numbers.set(EVENT_TARGET_MODULE, numbers.size + 1);
+    }
     for (const id of isFacade ? [] : getBuiltinModuleIds(sourceFile)) {
       const builtin = getBuiltinModuleFile(id);
       if (
@@ -2366,10 +2500,15 @@ const getHostBuiltinModule = (
     ),
   );
   const numbers = new Map(files.map((file, index) => [file.path, fileIds[index]]));
-  const cases = [...ids].map(
-    (id) =>
-      `id = ${getUnitsOf(id)} -> ${isBuiltinModule(realm, id) ? (numbers.get(getBuiltinModuleFile(id)) ?? -1) : 0}`,
-  );
+  const cases = [
+    ...[...ids].map(
+      (id) =>
+        `id = ${getUnitsOf(id)} -> ${isBuiltinModule(realm, id) ? (numbers.get(getBuiltinModuleFile(id)) ?? -1) : 0}`,
+    ),
+    ...(numbers.has(getBuiltinModuleFile("node:events")) && !ids.has(EVENT_TARGET_ID)
+      ? [`id = ${getUnitsOf(EVENT_TARGET_ID)} -> ${numbers.get(EVENT_TARGET_MODULE) ?? 0}`]
+      : []),
+  ];
   return cases.length === 0
     ? "HostBuiltinModule(id) == -2"
     : `HostBuiltinModule(id) ==\n  CASE ${[...cases, "OTHER -> -2"].join("\n    [] ")}`;
@@ -2683,10 +2822,15 @@ export const compileToJsTla = (
   );
   const hostIndex = files.findIndex((file) => file.kind === "host");
   const hostFile = hostIndex === -1 ? 0 : fileIds[hostIndex];
+  const eventTargetIndex = files.findIndex((file) => file.path === EVENT_TARGET_MODULE);
+  const defineHost =
+    eventTargetIndex === -1
+      ? "DefineHost(s, HostProperties)"
+      : `LET e == DefineHost(s, HostProperties) IN IF IsAbrupt(e) THEN e ELSE SetupEventTarget(e.s, ${fileIds[eventTargetIndex]})`;
   const hostImport =
     hostFile === 0
-      ? "DefineHost(s, HostProperties)"
-      : `LET g == DefineHost(s, HostProperties) IN IF IsAbrupt(g) THEN g ELSE SetupHostImport(g.s, ${hostFile})`;
+      ? defineHost
+      : `LET g == ${defineHost} IN IF IsAbrupt(g) THEN g ELSE SetupHostImport(g.s, ${hostFile})`;
   const runJobs =
     "LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE";
   const getEnd = (tasks: string) =>
