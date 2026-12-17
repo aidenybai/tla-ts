@@ -15,17 +15,17 @@ import {
 import { Logo } from "./logo";
 import { createMazeScene, type PlainBoard } from "./maze-scene";
 
-const LOOP_MS = 22_000;
-const PULL_MS = [1400, 7600];
-const DROP_MS = [7700, 9300];
-const DROP_EACH_MS = 600;
-const GATHER_MS = [9300, 11_700];
-const FLIGHT_MS = 1700;
-const DIVE_MS = [11_700, 14_400];
-const ALONE_MS = [12_300, 13_700];
-const REPLAY_MS = 14_700;
-const MOVE_MS = 120;
-const TITLE_MS = [18_700, 19_400];
+const LOOP_MS = 14_200;
+const PULL_MS = [1200, 5000];
+const DROP_MS = [5100, 6100];
+const DROP_EACH_MS = 450;
+const GATHER_MS = [6100, 7300];
+const FLIGHT_MS = 900;
+const DIVE_MS = [7100, 8500];
+const ALONE_MS = [7400, 8200];
+const REPLAY_MS = 8400;
+const MOVE_MS = 80;
+const TITLE_MS = [11_000, 11_600];
 const PITCH = 9;
 const COLUMNS = 60;
 const ROWS = 36;
@@ -65,8 +65,8 @@ const BOARDS = (() => {
       column,
       row,
       hasBug: CHECKS[which].hasBug,
-      startMs: isFirst ? 300 : 1300 + Math.hypot(column, row) * 95 + random() * 700,
-      stepMs: isFirst ? 150 : 45 + random() * 40,
+      startMs: isFirst ? 300 : 1100 + Math.hypot(column, row) * 55 + random() * 400,
+      stepMs: isFirst ? 150 : 25 + random() * 20,
       thrown: [Math.cos(turn) * throwLength, Math.sin(turn) * throwLength],
       delayMs: random(),
     };
@@ -107,9 +107,9 @@ const PATH = (() => {
 const REPLAYED_MS = REPLAY_MS + (PATH.length - 1) * MOVE_MS;
 const CAPTIONS = [
   { text: "A test checks one case", from: 200, to: 2300 },
-  { text: "TLA-ts checks every case", from: 2700, to: 7500 },
-  { text: "and keeps the ones that break", from: 8300, to: 12_000 },
-  { text: "Bug found with TLA-ts", from: REPLAYED_MS, to: TITLE_MS[0] - 300 },
+  { text: "TLA-ts checks every case", from: 2600, to: 5200 },
+  { text: "and keeps the ones that break", from: 5600, to: 7700 },
+  { text: "Bug found with TLA-ts", from: 8200, to: TITLE_MS[0] - 300 },
 ];
 
 const getReplayStep = (time: number) => {
