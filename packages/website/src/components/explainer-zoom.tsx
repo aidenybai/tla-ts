@@ -15,7 +15,7 @@ import {
 import { Logo } from "./logo";
 import { createMazeScene, type PlainBoard } from "./maze-scene";
 
-const LOOP_MS = 18_400;
+const LOOP_MS = 19_800;
 const PULL_MS = [5000, 10_750];
 const DROP_MS = [10_850, 11_850];
 const DROP_EACH_MS = 450;
