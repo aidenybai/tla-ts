@@ -15,17 +15,17 @@ import {
 import { Logo } from "./logo";
 import { createMazeScene, type PlainBoard } from "./maze-scene";
 
-const LOOP_MS = 14_200;
-const PULL_MS = [1200, 5000];
-const DROP_MS = [5100, 6100];
+const LOOP_MS = 14_000;
+const PULL_MS = [1200, 6300];
+const DROP_MS = [6400, 7400];
 const DROP_EACH_MS = 450;
-const GATHER_MS = [6100, 7300];
+const GATHER_MS = [7200, 8400];
 const FLIGHT_MS = 900;
-const DIVE_MS = [7100, 8500];
-const ALONE_MS = [7400, 8200];
-const REPLAY_MS = 8400;
+const DIVE_MS = [8300, 9600];
+const ALONE_MS = [8600, 9300];
+const REPLAY_MS = 9500;
 const MOVE_MS = 80;
-const TITLE_MS = [11_000, 11_600];
+const TITLE_MS = [10_700, 11_300];
 const PITCH = 9;
 const COLUMNS = 60;
 const ROWS = 36;
@@ -65,8 +65,8 @@ const BOARDS = (() => {
       column,
       row,
       hasBug: CHECKS[which].hasBug,
-      startMs: isFirst ? 300 : 1100 + Math.hypot(column, row) * 55 + random() * 400,
-      stepMs: isFirst ? 150 : 25 + random() * 20,
+      startMs: isFirst ? 300 : 1100 + Math.hypot(column, row) * 70 + random() * 500,
+      stepMs: isFirst ? 150 : 30 + random() * 25,
       thrown: [Math.cos(turn) * throwLength, Math.sin(turn) * throwLength],
       delayMs: random(),
     };
@@ -106,10 +106,10 @@ const PATH = (() => {
 })();
 const REPLAYED_MS = REPLAY_MS + (PATH.length - 1) * MOVE_MS;
 const CAPTIONS = [
-  { text: "A test checks one case", from: 200, to: 2300 },
-  { text: "TLA-ts checks every case", from: 2600, to: 5200 },
-  { text: "and keeps the ones that break", from: 5600, to: 7700 },
-  { text: "Bug found with TLA-ts", from: 8200, to: TITLE_MS[0] - 300 },
+  { text: "Tests cannot find all the bugs", from: 200, to: 2500 },
+  { text: "TLA-ts uses formal verification to check every case", from: 2700, to: 6800 },
+  { text: "keeps the ones that break", from: 7000, to: 8400 },
+  { text: "and shows the exact steps to the bug", from: 8600, to: TITLE_MS[0] - 200 },
 ];
 
 const getReplayStep = (time: number) => {
