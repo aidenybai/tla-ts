@@ -7237,16 +7237,32 @@ export const createUnfingerprintableError = (value: Value) =>
   );
 
 export const fingerprintValue = (value: Value): void => {
-  if (typeof value !== "object" || value.kind === "ModelValue") return;
+  if (typeof value !== "object" || value.kind === "ModelValue" || value.kind === "Interval") return;
   callTracedMethod(value, () => {
     if (value.kind === "InfiniteSet" || value.kind === "SequenceSet") {
       throw createUnfingerprintableError(value);
     }
+    if (value.kind === "Set") value.flags |= VALUE_NORMALIZED;
+    if (
+      (value.kind === "Set" || value.kind === "Function") &&
+      value.hash !== 0 &&
+      value.hash !== UNFINGERPRINTABLE_HASH
+    ) {
+      return;
+    }
+    if (value.kind === "Set") {
+      for (const item of value.elements) fingerprintValue(item);
+      return;
+    }
     if (isSetValue(value)) {
-      for (const item of toFiniteSet(value).elements) fingerprintValue(item);
+      fingerprintValue(isEnumerable(value) ? convertAndCacheSet(value) : toFiniteSet(value));
       return;
     }
     const functionValue = toFiniteFunction(value);
+    if (functionValue !== value) {
+      fingerprintValue(functionValue);
+      return;
+    }
     normalizeUnsortedFunction(functionValue);
     for (const [index, argument] of functionValue.domain.entries()) {
       fingerprintValue(argument);
@@ -7266,21 +7282,22 @@ export const getFingerprintError = (value: Value) => {
   }
 };
 
-export const getFingerprintReceivers = <Input>(
+export const getFingerprintFailure = <Input>(
   fingerprint: (input: Input) => unknown,
   input: Input,
 ) => {
   const outerSets = setTrace.sets;
-  const sets: Value[] = [];
-  setTrace.sets = sets;
+  const receivers: Value[] = [];
+  setTrace.sets = receivers;
   try {
     fingerprint(input);
+    return undefined;
   } catch (error) {
     if (!(error instanceof TlaEvaluationError)) throw error;
+    return { error, receivers };
   } finally {
     setTrace.sets = outerSets;
   }
-  return sets;
 };
 
 export const getNumberHash = (value: number) => finalizeHash(value ^ 0x5bd1e995);

@@ -20,12 +20,7 @@ import {
 } from "./evaluate";
 import { EXIT_STATUS, getExitCode, getMessageExitStatus } from "./exit-codes";
 import { getCodedMessage, getFailureMessage, isEvalException } from "./tlc/messages";
-import {
-  fingerprintValue,
-  getFingerprintError,
-  getFingerprintReceivers,
-  type Value,
-} from "./values";
+import { fingerprintValue, getFingerprintFailure, type Value } from "./values";
 
 export const getTraceFailure = (error: TlaEvaluationError, output: OutputLine[]): TraceFailure => ({
   ...getFailureMessage(
@@ -122,16 +117,11 @@ export const getReplayFailure = (
   }
 };
 
-export const traceFingerprintFailure = <Input>(
+const freezeFingerprintFailure = (
   error: TlaEvaluationError,
-  fingerprint: (input: Input) => unknown,
-  input: Input,
+  receivers: Value[],
   callStack: CallStack,
-  coverage: Coverage | undefined,
 ) => {
-  const depth = callStack.expressions.length;
-  const receivers = runUncounted(coverage, () => getFingerprintReceivers(fingerprint, input));
-  callStack.expressions.length = depth;
   const sources = getValueSources(callStack, receivers);
   if (sources.length > 0 || error instanceof TlaSetBoundError) {
     // TLC's ModelChecker prints the frames an evaluation froze while it fingerprinted the state, in place of the fingerprint trace.
@@ -142,17 +132,26 @@ export const traceFingerprintFailure = <Input>(
   return error;
 };
 
+export const traceFingerprintFailure = <Input>(
+  error: TlaEvaluationError,
+  fingerprint: (input: Input) => unknown,
+  input: Input,
+  callStack: CallStack,
+  coverage: Coverage | undefined,
+) => {
+  const depth = callStack.expressions.length;
+  const failure = runUncounted(coverage, () => getFingerprintFailure(fingerprint, input));
+  callStack.expressions.length = depth;
+  return freezeFingerprintFailure(error, failure?.receivers ?? [], callStack);
+};
+
 export const fingerprintReplayed = (
   fingerprintState: Value[],
   order: readonly number[],
   callStack: CallStack,
-  coverage: Coverage | undefined,
 ) => {
   for (const index of order) {
-    const value = fingerprintState[index];
-    const error = getFingerprintError(value);
-    if (error) {
-      throw traceFingerprintFailure(error, fingerprintValue, value, callStack, coverage);
-    }
+    const failure = getFingerprintFailure(fingerprintValue, fingerprintState[index]);
+    if (failure) throw freezeFingerprintFailure(failure.error, failure.receivers, callStack);
   }
 };
