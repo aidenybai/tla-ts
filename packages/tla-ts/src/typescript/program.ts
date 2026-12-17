@@ -473,7 +473,11 @@ const CORE_PRELUDE_MEMBERS = new Set([
   "warn",
 ]);
 
-const isCoveredByCorePrelude = (sourceFile: ts.SourceFile): boolean => {
+const isCoveredByCorePrelude = (
+  sourceFile: ts.SourceFile,
+  options: ts.CompilerOptions,
+): boolean => {
+  const isProcessUnresolved = options.types?.length === 0;
   const localDecls = new Set<string>();
   let isSupported = true;
   const collectDecls = (node: ts.Node): void => {
@@ -539,6 +543,14 @@ const isCoveredByCorePrelude = (sourceFile: ts.SourceFile): boolean => {
         return;
       }
     } else if (ts.isPropertyAccessExpression(node)) {
+      if (
+        isProcessUnresolved &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === "process" &&
+        !localDecls.has("process")
+      ) {
+        return;
+      }
       const propName = node.name.text;
       if (!localDecls.has(propName) && !CORE_PRELUDE_MEMBERS.has(propName)) {
         isCovered = false;
@@ -1149,7 +1161,7 @@ const tryCreateFastProgram = (
     options: fastOptions,
     host: fastHost,
   });
-  if (isImportCandidate || isCoveredByCorePrelude(rootFile)) return program;
+  if (isImportCandidate || isCoveredByCorePrelude(rootFile, options)) return program;
   return program.getSemanticDiagnostics(rootFile).length === 0 ? program : undefined;
 };
 
@@ -1712,12 +1724,7 @@ const createRootsProgram = (
 ) => {
   const libraries = library.texts;
   const options = project === undefined ? COMPILER_OPTIONS : getProjectOptions(project.options);
-  if (
-    libraries === undefined &&
-    project !== undefined &&
-    roots.length === 1 &&
-    project.projectReferences === undefined
-  ) {
+  if (libraries === undefined && roots.length === 1 && project?.projectReferences === undefined) {
     const root = roots[0];
     const rootText = root === source?.path ? source.text : system.readFile(root);
     if (rootText !== undefined) {
