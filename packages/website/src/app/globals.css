@@ -12,16 +12,85 @@
   ascent-override: 96.83%;
   descent-override: 22.08%;
 }
-/* Arial with the width of Inter's letters and the height of its lines, so that text keeps its rows
-   and its baseline when Inter loads. Liberation Sans and Arimo share Arial's metrics. */
+/* Arial with the width of Inter's letters and the height of its lines, and Times New Roman with
+   those of TeX Gyre Schola, so that text keeps its rows and its baseline when the fonts load. Each
+   weight and the italic have their own width. Liberation and Arimo or Tinos share the metrics. */
 @font-face {
   font-family: "Inter Fallback";
   src:
     local("Arial"), local("Liberation Sans"), local("LiberationSans"), local("Arimo Regular"),
     local("Arimo-Regular");
-  size-adjust: 107.12%;
-  ascent-override: 90.44%;
-  descent-override: 22.52%;
+  font-weight: 100 449;
+  size-adjust: 106.63%;
+  ascent-override: 90.97%;
+  descent-override: 22.51%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Inter Fallback";
+  src:
+    local("Arial"), local("Liberation Sans"), local("LiberationSans"), local("Arimo Regular"),
+    local("Arimo-Regular");
+  font-weight: 450 549;
+  size-adjust: 108.03%;
+  ascent-override: 89.79%;
+  descent-override: 22.22%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Inter Fallback";
+  src:
+    local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"),
+    local("LiberationSans-Bold"), local("Arimo Bold"), local("Arimo-Bold");
+  font-weight: 550 649;
+  size-adjust: 101.37%;
+  ascent-override: 95.69%;
+  descent-override: 23.68%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Inter Fallback";
+  src:
+    local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"),
+    local("LiberationSans-Bold"), local("Arimo Bold"), local("Arimo-Bold");
+  font-weight: 650 900;
+  size-adjust: 102.83%;
+  ascent-override: 94.33%;
+  descent-override: 23.34%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Schola Fallback";
+  src:
+    local("Times New Roman"), local("TimesNewRomanPSMT"), local("Liberation Serif"),
+    local("LiberationSerif"), local("Tinos"), local("Tinos-Regular");
+  font-weight: 100 599;
+  size-adjust: 113.39%;
+  ascent-override: 100.54%;
+  descent-override: 29.1%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Schola Fallback";
+  src:
+    local("Times New Roman Bold"), local("TimesNewRomanPS-BoldMT"), local("Liberation Serif Bold"),
+    local("LiberationSerif-Bold"), local("Tinos Bold"), local("Tinos-Bold");
+  font-weight: 600 900;
+  size-adjust: 120.4%;
+  ascent-override: 97.17%;
+  descent-override: 30.73%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Schola Fallback";
+  src:
+    local("Times New Roman Italic"), local("TimesNewRomanPS-ItalicMT"),
+    local("Liberation Serif Italic"), local("LiberationSerif-Italic"), local("Tinos Italic"),
+    local("Tinos-Italic");
+  font-style: italic;
+  size-adjust: 111.58%;
+  ascent-override: 101.27%;
+  descent-override: 28.68%;
   line-gap-override: 0%;
 }
 @font-face {
@@ -110,7 +179,7 @@
 @theme inline {
   --font-sans:
     "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-serif: "TeX Gyre Schola", "Century Schoolbook", Georgia, serif;
+  --font-serif: "TeX Gyre Schola", "Schola Fallback", Georgia, serif;
   --font-hand: "Caveat", cursive;
   --font-pixel: "Departure Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font-mono:
