@@ -3578,8 +3578,9 @@ const hasLazyElements = (value: Value, isConverted: boolean): boolean => {
   }
 };
 
+// TLC sorts the sets it enumerates unless their parts were normalized, and a typed model value makes that sort throw.
 const isSortedLikeTlc = (value: Value, isConverted: boolean) =>
-  !hasLazyElements(value, isConverted) || isNormalizedLikeTlc(value);
+  !(isTypedModelValueCreated || hasLazyElements(value, isConverted)) || isNormalizedLikeTlc(value);
 
 // TLC's toSetEnum reads whether the sets it combines are normalized before it enumerates them.
 const isConvertedSortedLikeTlc = (value: Value) => {
