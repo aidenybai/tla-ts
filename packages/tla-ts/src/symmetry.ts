@@ -8,6 +8,7 @@ import { parenthesizedRanges } from "./parser";
 import { getKeyName } from "./resolve";
 import {
   convertAndCacheSet,
+  compareReceiver,
   compareValues,
   createChangedFunction,
   createEnumeratedSet,
@@ -346,12 +347,18 @@ export const getRepresentative = (
   order: number[],
 ): Value[] => {
   let smallest = state;
+  // TLC's compareTo adds its receiver's source to an error under it, so a replay that names the sources compares as TLC does.
+  const isTraced = setTrace.sets !== undefined;
   for (const images of permutations) {
     const permuted = state.slice();
     let comparison = 0;
     for (const index of order) {
       permuted[index] = permuteValue(state[index], images);
-      if (comparison === 0) comparison = compareValues(permuted[index], smallest[index]);
+      if (comparison === 0) {
+        comparison = isTraced
+          ? compareReceiver(permuted[index], smallest[index])
+          : compareValues(permuted[index], smallest[index]);
+      }
       if (comparison > 0) break;
     }
     if (comparison < 0) smallest = permuted;
