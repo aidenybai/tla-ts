@@ -20,7 +20,7 @@ const SectionTitle = (props: TitleProps) => {
   const formerId = props.children.toLowerCase().replaceAll(" ", "-");
   return (
     <div className="group relative flex items-center gap-1">
-      <h2 id={id} className="scroll-mt-4 text-[1.1875rem] text-balance text-foreground">
+      <h2 id={id} className="scroll-mt-4 font-serif text-[1.1875rem] text-balance text-foreground">
         {formerId !== id && <span id={formerId} />}
         {props.children
           .split("`")
