@@ -1117,6 +1117,8 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
       }
       const domain = value.domain;
       const range = value.range;
+      const sets = setTrace.sets;
+      sets?.push(value);
       let isInnerSettled = true;
       for (let index = 0; index < domain.length; index++) {
         isInnerSettled = compareWithItself(domain[index], isEquality) && isInnerSettled;
@@ -1124,6 +1126,7 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
       for (let index = 0; index < range.length; index++) {
         isInnerSettled = compareWithItself(range[index], isEquality) && isInnerSettled;
       }
+      sets?.pop();
       if (isInnerSettled) value.flags |= VALUE_SELF_COMPARED;
       return isInnerSettled;
     }
@@ -1134,10 +1137,13 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
       }
       value.flags |= VALUE_NORMALIZED;
       const elements = value.elements;
+      const sets = setTrace.sets;
+      sets?.push(value);
       let isInnerSettled = true;
       for (let index = 0; index < elements.length; index++) {
         isInnerSettled = compareWithItself(elements[index], isEquality) && isInnerSettled;
       }
+      sets?.pop();
       if (isInnerSettled) value.flags |= VALUE_SELF_COMPARED;
       return isInnerSettled;
     }
@@ -2033,9 +2039,7 @@ export const toSetEnumLikeTlc = (value: Value) => toArgumentSet(value, getCharge
 
 const getSetElementsLikeTlc = (left: SetValue | MixedSetValue, right: Value) => {
   const other = isEnumeratedSet(right) ? right : toSetEnumLikeTlc(right);
-  markSortedSet(left);
-  markSortedSet(other);
-  return { elements: toFiniteSet(left).elements, otherElements: toFiniteSet(other).elements };
+  return { elements: getSortedFiniteElements(left), otherElements: getSortedFiniteElements(other) };
 };
 
 const compareSetLikeTlc = (left: ObjectValue, right: Value, isEquality: boolean): number => {
@@ -2268,6 +2272,20 @@ const normalizeDeeplyWithin = (
     pending.push(value);
     return pending;
   }
+  // TLC's deepNormalize adds the source of each value it walks to the fingerprint trace of an error under it.
+  const sets = setTrace.sets;
+  sets?.push(value);
+  const pending = normalizeChildrenWithin(value, depth, deeper, walked);
+  sets?.pop();
+  return pending;
+};
+
+const normalizeChildrenWithin = (
+  value: ObjectValue,
+  depth: number,
+  deeper: Value[] | undefined,
+  walked: (SetValue | FunctionValue)[],
+): Value[] | undefined => {
   let pending = deeper;
   switch (value.kind) {
     case "Set":
@@ -2457,7 +2475,7 @@ export const isReceiverEqual = (left: Value, right: Value) => {
   return isEqual;
 };
 
-const compareReceiver = (left: Value, right: Value) => {
+export const compareReceiver = (left: Value, right: Value) => {
   const sets = setTrace.sets;
   if (sets === undefined) return compareLikeTlc(left, right);
   sets.push(left);
@@ -2933,7 +2951,7 @@ const getPairRange = (pairs: [Value, Value][]) => {
 export const createSortedPairsFunction = (pairs: [Value, Value][]) =>
   createSortedFunction(getPairKeys(pairs), getPairRange(pairs));
 
-const sortWrittenPairsLikeTlc = (pairs: [Value, Value][]) =>
+export const sortWrittenPairsLikeTlc = (pairs: [Value, Value][]) =>
   setWrittenPairsOrder(sortLikeFcnRcdValue(getPairKeys(pairs), getPairRange(pairs)), pairs);
 
 const createUnsortedFunction = (domain: Value[], range: Value[]) => {
@@ -7217,7 +7235,7 @@ export const createUnfingerprintableError = (value: Value) =>
     `TLC has found a state in which the value of a variable contains ${prettyPrint(formatValue(value))}`,
   );
 
-const fingerprintValue = (value: Value): void => {
+export const fingerprintValue = (value: Value): void => {
   if (typeof value !== "object" || value.kind === "ModelValue" || value.kind === "Interval") return;
   callTracedMethod(value, () => {
     if (value.kind === "InfiniteSet" || value.kind === "SequenceSet") {
@@ -7263,12 +7281,15 @@ export const getFingerprintError = (value: Value) => {
   }
 };
 
-export const getFingerprintFailure = (value: Value) => {
+export const getFingerprintFailure = <Input>(
+  fingerprint: (input: Input) => unknown,
+  input: Input,
+) => {
   const outerSets = setTrace.sets;
   const receivers: Value[] = [];
   setTrace.sets = receivers;
   try {
-    fingerprintValue(value);
+    fingerprint(input);
     return undefined;
   } catch (error) {
     if (!(error instanceof TlaEvaluationError)) throw error;
