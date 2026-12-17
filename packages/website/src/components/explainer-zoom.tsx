@@ -15,12 +15,20 @@ import { Logo } from "./logo";
 import { createMazeScene, type PlainBoard } from "./maze-scene";
 
 const LOOP_MS = 20_000;
-const PULL_MS = [1400, 8200];
-const SORT_MS = [8800, 12_400];
-const FLIGHT_MS = 2300;
-const DIVE_MS = [12_600, 16_200];
-const FOUND_MS = [16_000, 16_500];
+const PULL_MS = [1400, 7600];
+const DROP_MS = [7700, 9300];
+const DROP_EACH_MS = 600;
+const GATHER_MS = [9300, 11_700];
+const FLIGHT_MS = 1700;
+const DIVE_MS = [11_700, 14_800];
+const ALONE_MS = [12_300, 13_700];
+const FOUND_MS = [14_500, 15_000];
 const TITLE_MS = [17_600, 18_400];
+const CAPTIONS = [
+  { text: "A test checks one case", from: 200, to: 2300 },
+  { text: "TLA-ts checks every case", from: 2700, to: 7500 },
+  { text: "and keeps the ones that break", from: 8300, to: 12_000 },
+];
 const PITCH = 9;
 const COLUMNS = 60;
 const ROWS = 36;
@@ -32,8 +40,7 @@ const LEAN = vec(0, 0.766, 0.643);
 const HALF_ANGLE = 0.344;
 const DETAIL_DISTANCE = 60;
 const FAR_DISTANCE = 110;
-const BUG_COLUMNS = 6;
-const BLOCK_GAP = 5;
+const BUG_COLUMNS = 15;
 const PACKING = 0.86;
 const PULL_EASE = cubicBezier(0.5, 0, 0.2, 1);
 const DIVE_EASE = cubicBezier(0.65, 0, 0.25, 1);
@@ -64,11 +71,10 @@ const BOARDS = (() => {
       startMs: isFirst ? 300 : 1300 + Math.hypot(column, row) * 95 + random() * 700,
       stepMs: isFirst ? 150 : 45 + random() * 40,
       thrown: [Math.cos(turn) * throwLength, Math.sin(turn) * throwLength],
-      delayMs: random() * (SORT_MS[1] - SORT_MS[0] - FLIGHT_MS),
+      delayMs: random(),
     };
   });
   const bugs = placed.filter((board) => board.hasBug);
-  const passes = placed.filter((board) => !board.hasBug);
   const firstAt = bugs.findIndex((board) => board.column === 0 && board.row === 0);
   const bugRows = Math.ceil(bugs.length / BUG_COLUMNS);
   const middleAt = Math.min(
@@ -76,33 +82,21 @@ const BOARDS = (() => {
     Math.floor(bugRows / 2) * BUG_COLUMNS + Math.floor(BUG_COLUMNS / 2),
   );
   [bugs[firstAt], bugs[middleAt]] = [bugs[middleAt], bugs[firstAt]];
-  const passColumns = COLUMNS - BLOCK_GAP - BUG_COLUMNS;
-  const width = COLUMNS;
-  const sorted = new Map([
-    ...passes.map(
+  const gathered = new Map(
+    bugs.map(
       (board, index) =>
         [
           board,
           [
-            (index % passColumns) - width / 2,
-            Math.floor(index / passColumns) - Math.ceil(passes.length / passColumns) / 2,
+            ((index % BUG_COLUMNS) - Math.floor(BUG_COLUMNS / 2)) * PACKING,
+            (Math.floor(index / BUG_COLUMNS) - Math.floor(bugRows / 2)) * PACKING,
           ],
         ] as const,
     ),
-    ...bugs.map(
-      (board, index) =>
-        [
-          board,
-          [
-            passColumns + BLOCK_GAP + (index % BUG_COLUMNS) - width / 2,
-            Math.floor(index / BUG_COLUMNS) - bugRows / 2,
-          ],
-        ] as const,
-    ),
-  ]);
+  );
   return placed.map((board) => ({
     ...board,
-    sorted: (sorted.get(board) ?? [0, 0]).map((place) => place * PACKING),
+    gathered: gathered.get(board) ?? [board.column, board.row],
   }));
 })();
 
@@ -114,6 +108,7 @@ export const ExplainerZoom = () => {
   const bloomRef = useRef<HTMLCanvasElement>(null);
   const countRef = useRef<HTMLParagraphElement>(null);
   const foundRef = useRef<HTMLDivElement>(null);
+  const captionsRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
   const dancerRef = useRef<HTMLDivElement>(null);
   const scale = useSyncExternalStore(
@@ -127,9 +122,10 @@ export const ExplainerZoom = () => {
     const bloom = bloomRef.current;
     const count = countRef.current;
     const found = foundRef.current;
+    const captions = captionsRef.current;
     const title = titleRef.current;
     const dancer = dancerRef.current;
-    if (!canvas || !bloom || !count || !found || !title || !dancer) return;
+    if (!canvas || !bloom || !count || !found || !captions || !title || !dancer) return;
     const glow = bloom.getContext("2d");
     const root = document.documentElement;
     const wasDark = root.classList.contains("dark");
@@ -147,9 +143,9 @@ export const ExplainerZoom = () => {
       const distance = NEAR * (FAR / NEAR) ** (pulled - dived);
       const reach = distance * HALF_ANGLE;
       const target = vec(
-        0.5 + FIRST.sorted[0] * PITCH * dived,
+        0.5 + FIRST.gathered[0] * PITCH * dived,
         0,
-        0.9 + FIRST.sorted[1] * PITCH * dived + reach * 0.12 * (pulled - dived),
+        0.9 + FIRST.gathered[1] * PITCH * dived + reach * 0.12 * (pulled - dived),
       );
       const isDetailed = distance < DETAIL_DISTANCE;
       const boards: PlainBoard[] = [];
@@ -160,13 +156,30 @@ export const ExplainerZoom = () => {
         const step = getCheckStep(check, time - board.startMs, board.stepMs, false);
         if (time >= board.startMs) states += step.reached;
         if (step.end !== "none") checked += 1;
+        const isFirst = board === FIRST;
+        const dropped = board.hasBug
+          ? isFirst
+            ? 0
+            : ease(ALONE_MS[0], ALONE_MS[1], time - board.delayMs * 300)
+          : ease(
+              0,
+              DROP_EACH_MS,
+              time - DROP_MS[0] - board.delayMs * (DROP_MS[1] - DROP_MS[0] - DROP_EACH_MS),
+            );
+        if (dropped >= 1) continue;
         const flown = FLIGHT_EASE(
-          getClamped(0, FLIGHT_MS, time - SORT_MS[0] - (board === FIRST ? 0 : board.delayMs)),
+          getClamped(
+            0,
+            FLIGHT_MS,
+            time -
+              GATHER_MS[0] -
+              (isFirst ? 0 : board.delayMs * (GATHER_MS[1] - GATHER_MS[0] - FLIGHT_MS)),
+          ),
         );
-        const arc = Math.sin(Math.PI * flown);
+        const arc = board.hasBug ? Math.sin(Math.PI * flown) : 0;
         const column =
-          board.column + (board.sorted[0] - board.column) * flown + board.thrown[0] * arc;
-        const row = board.row + (board.sorted[1] - board.row) * flown + board.thrown[1] * arc;
+          board.column + (board.gathered[0] - board.column) * flown + board.thrown[0] * arc;
+        const row = board.row + (board.gathered[1] - board.row) * flown + board.thrown[1] * arc;
         const across = column * PITCH - target.x;
         const back = row * PITCH - target.z;
         if (Math.abs(across) > reach * aspect * 1.7 + PITCH) continue;
@@ -177,8 +190,8 @@ export const ExplainerZoom = () => {
           column,
           row,
           pours: [1, 0],
-          width: 1,
-          depth: 1,
+          width: 1 - dropped,
+          depth: 1 - dropped,
           way: isDetailed ? step.way : undefined,
           isNear: isDetailed,
           isFar: distance > FAR_DISTANCE,
@@ -200,11 +213,17 @@ export const ExplainerZoom = () => {
       const titled = ease(TITLE_MS[0], TITLE_MS[1], time);
       count.textContent = `${NUMBER_FORMAT.format(checked)} mazes checked · ${NUMBER_FORMAT.format(states)} states`;
       count.style.opacity = String(ease(PULL_MS[0], PULL_MS[0] + 600, time) - titled);
-      const over = scene.projectBoard(FIRST.sorted[0], FIRST.sorted[1]);
+      const over = scene.projectBoard(FIRST.gathered[0], FIRST.gathered[1]);
       found.style.left = `${over.x * STAGE.width}px`;
       found.style.top = `${over.y * STAGE.height - 330}px`;
       found.style.opacity = String(ease(FOUND_MS[0], FOUND_MS[1], time) - titled);
       found.style.scale = String(0.8 + 0.2 * ease(FOUND_MS[0], FOUND_MS[1], time));
+      for (const [index, caption] of [...captions.children].entries())
+        if (caption instanceof HTMLElement)
+          caption.style.opacity = String(
+            ease(CAPTIONS[index].from, CAPTIONS[index].from + 400, time) -
+              ease(CAPTIONS[index].to, CAPTIONS[index].to + 400, time),
+          );
       title.style.opacity = String(titled);
       canvas.style.opacity = String(1 - 0.88 * titled);
       for (const part of dancer.querySelectorAll<SVGElement>("g, path"))
@@ -229,7 +248,7 @@ export const ExplainerZoom = () => {
         <canvas
           ref={canvasRef}
           role="img"
-          aria-label="One maze among thousands that TLA-ts checks, sorted into those that pass and those with a bug."
+          aria-label="One maze among thousands that TLA-ts checks. The ones that pass drop away and the ones with a bug gather."
           className="absolute inset-0 size-full"
         />
         <canvas
@@ -244,6 +263,16 @@ export const ExplainerZoom = () => {
           ref={countRef}
           className="absolute top-10 left-12 font-mono text-2xl text-muted-foreground tabular-nums opacity-0"
         />
+        <div
+          ref={captionsRef}
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-72 bg-linear-to-t from-black via-black/70 to-transparent font-sans text-7xl font-medium tracking-tight text-foreground"
+        >
+          {CAPTIONS.map((caption) => (
+            <p key={caption.text} className="absolute inset-x-0 bottom-16 text-center opacity-0">
+              {caption.text}
+            </p>
+          ))}
+        </div>
         <div
           ref={foundRef}
           className="absolute flex -translate-x-1/2 items-center gap-3 rounded-full bg-destructive px-7 py-3 font-sans text-4xl font-medium whitespace-nowrap text-white opacity-0 shadow-[0_0_36px_oklch(62%_0.24_25/0.8)]"

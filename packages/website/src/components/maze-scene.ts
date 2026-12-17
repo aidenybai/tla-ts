@@ -508,7 +508,7 @@ export const createMazeScene = (canvas: HTMLCanvasElement, isScreen: boolean) =>
         renderer.drawBlended(() => {
           renderer.draw(layout.washes[board.reached - 1], within(base, place(vec(0, 0.012, 0))), {
             tone: board.end === "pass" ? GREEN : board.end === "bug" ? RED : colours.trail,
-            alpha: board.end === "none" ? 0.12 : 0.24,
+            alpha: board.end === "none" ? 0.12 : board.end === "pass" ? 0.5 : 0.9,
             isFlat: true,
           });
         });
