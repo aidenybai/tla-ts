@@ -6353,6 +6353,7 @@ const findKeyIndexLikeTlc = (
       throw createNonIntegerKeyError(argument);
     }
   }
+  if (isTypedModelValueCreated) return findKeyLikeTlc(functionValue, argument);
   const identical = findIdenticalKey(domain, argument);
   if (identical !== -1) {
     if (typeof argument === "object") compareWithItself(argument, true);
