@@ -168,7 +168,10 @@ const BugIndexList = () => {
   });
   if (index.matches.length === 0)
     return (
-      <p role="status" className="rounded-[0.875rem] border px-4 py-2.5 text-sm wrap-anywhere">
+      <p
+        role="status"
+        className="rounded-[0.875rem] border px-4 py-2.5 font-sans text-sm wrap-anywhere"
+      >
         {index.query.trim() === "" ? "No bugs here yet." : `No bugs match “${index.query.trim()}”.`}
       </p>
     );
@@ -183,7 +186,7 @@ const BugIndexList = () => {
   return (
     <div
       ref={listRef}
-      className="relative overflow-hidden rounded-[0.875rem] border text-sm"
+      className="relative overflow-hidden rounded-[0.875rem] border font-sans text-sm"
       style={{ height: virtualizer.getTotalSize() + LIST_BORDER_PX }}
     >
       <ul

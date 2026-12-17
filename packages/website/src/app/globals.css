@@ -568,7 +568,12 @@
   button,
   input,
   select,
-  textarea {
+  textarea,
+  figure,
+  table,
+  nav,
+  aside,
+  footer {
     @apply font-sans;
   }
   [data-tint] {
