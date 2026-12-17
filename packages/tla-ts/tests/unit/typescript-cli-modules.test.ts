@@ -2231,9 +2231,47 @@ if (String(read) !== ${JSON.stringify(expected)} || String(next) !== "() => 1") 
     );
   });
 
+  it.each([
+    ["a cause", "error.ts", 'throw new RangeError("total", { cause: 1 });\n'],
+    [
+      "the code of an ES module with top-level await",
+      "main.mjs",
+      "await 0;\nrequire;\nexport {};\n",
+    ],
+    [
+      "keys after a cause",
+      "keys.mjs",
+      'throw Object.assign(new Error("keys", { cause: "why" }), { code: "E_KEYS", zero: -0, big: 2n, "a-b": null, flag: true, gone: undefined });\n',
+    ],
+    [
+      "a code on an error without frames",
+      "short.cjs",
+      'Error.stackTraceLimit = 0;\nthrow Object.assign(new Error("short"), { code: "E_SHORT" });\n',
+    ],
+    [
+      "a code on an error without frames as long as Node puts on one line",
+      "edge.cjs",
+      `Error.stackTraceLimit = 0;\nthrow Object.assign(new Error("${"x".repeat(44)}"), { code: "E_LONG" });\n`,
+    ],
+    [
+      "a code on an error without frames a character too long for one line",
+      "long.cjs",
+      `Error.stackTraceLimit = 0;\nthrow Object.assign(new Error("${"x".repeat(45)}"), { code: "E_LONG" });\n`,
+    ],
+  ])("prints %s that an uncaught error holds as Node does", (_name, file, source) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, file), source);
+    const node = runNode(directory, file);
+    expect(node.stderr).toMatch(/ \{\n {2}|\{ code/);
+    expect(getExit(runCli(directory, [file]))).toEqual(getExit(node));
+  });
+
   it("stops where a script leaves an error uncaught whose properties Node prints", () => {
     const directory = copyFixtures("passing");
-    writeFileSync(join(directory, "error.ts"), 'throw new RangeError("total", { cause: 1 });\n');
+    writeFileSync(
+      join(directory, "error.ts"),
+      'throw new RangeError("total", { cause: { at: 1 } });\n',
+    );
     const result = runCli(directory, ["error.ts"]);
     expect(result.status).not.toBe(1);
     expect(result.stdout).toContain(
