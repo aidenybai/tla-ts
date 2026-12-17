@@ -1636,11 +1636,13 @@ export const createNativePorts = (program: Program): NativePorts => {
         ["ctor", toTla(intrinsic("FunctionPrototype"))],
       ]);
     }
-    if (!isConstructor(superclass)) return crossing("ThrowTypeError", ["state"], [STATE]);
+    if (!isConstructor(superclass)) {
+      return crossing("ExtendsValueError", ["state", "n"], [STATE, superclass]);
+    }
     const proto = get(superclass, "prototype");
     if (proto === ABRUPT) return ABRUPT;
     if (!(proto instanceof NObj) && proto !== null) {
-      return crossing("ThrowTypeError", ["state"], [STATE]);
+      return crossing("ExtendsPrototypeError", ["state", "n"], [STATE, proto]);
     }
     return createRecord([
       ["proto", toTla(proto)],
@@ -2368,7 +2370,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     const result = callFunction(next, iterator, []);
     if (result === ABRUPT) return ABRUPT;
     if (!(result instanceof NObj)) {
-      crossing("ThrowTypeError", ["state"], [STATE]);
+      crossing("IteratorResultError", ["state", "n"], [STATE, result]);
       return ABRUPT;
     }
     const done = get(result, "done");
@@ -4003,7 +4005,9 @@ export const createNativePorts = (program: Program): NativePorts => {
       } else {
         const result = callFunction(next, iterator, []);
         if (result === ABRUPT) return ABRUPT;
-        if (!(result instanceof NObj)) return crossing("ThrowTypeError", ["state"], [STATE]);
+        if (!(result instanceof NObj)) {
+          return crossing("IteratorResultError", ["state", "n"], [STATE, result]);
+        }
         const done = get(result, "done");
         if (done === ABRUPT) return ABRUPT;
         if (toBoolean(done)) break;
