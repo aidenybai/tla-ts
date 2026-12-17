@@ -4,7 +4,7 @@ import { FRAME_ARG_KINDS, type FrameArg } from "../../js-tla-frames";
 import { mapChildren } from "../../instances";
 import { parseModule } from "../../parser";
 import { printDefinition } from "../../printer";
-import { CODE_KINDS, getCodeStore, walkStoredCode } from "./code-store";
+import { CODE_KINDS, getCodeStore } from "./code-store";
 import { type CodeDefinition, forEachBodyName, materializeDefinition, walkCode } from "./code-tree";
 
 const SUSPENDING = ["YieldThen", "YieldStarThen", "AwaitThen", "ReturnThen", "DisposeThen"];
@@ -102,33 +102,6 @@ const getReferencedNames = (definition: CodeDefinition, loopNames: readonly stri
     }
     return names;
   }
-  const code = definition.code;
-  if (code !== undefined) {
-    const store = getCodeStore();
-    walkStoredCode(
-      store,
-      store.getOperand(code, store.counts[code] - 1),
-      (node) => {
-        if (store.kinds[node] !== CODE_KINDS.Record) return node;
-        const count = store.counts[node];
-        for (let position = 0; position < count - 1; position++) {
-          const field = store.getOperand(node, position);
-          const value = store.getOperand(field, 0);
-          if (
-            store.getName(field) === "id" &&
-            (store.kinds[value] === CODE_KINDS.Number ||
-              store.kinds[value] === CODE_KINDS.Identifier) &&
-            store.getName(store.getOperand(node, position + 1)) === "labels"
-          ) {
-            names.add(getLoopName(store.getName(value), loopNames));
-          }
-        }
-        return node;
-      },
-      (name) => names.add(name),
-    );
-    return names;
-  }
   const tree = definition.tree;
   if (tree === undefined) return names;
   walkCode(
@@ -179,26 +152,216 @@ const renameCalls = (expression: Expression, calls: ReadonlyMap<string, string>)
   return operator === undefined ? mapped : { ...mapped, operator };
 };
 
+const CODE_NAME = /^Code(?:[0-9a-z]{8}_)?\d+$/;
+
+const collectStoredReferencedNames = (
+  store: ReturnType<typeof getCodeStore>,
+  code: number,
+  interestingIds: Uint8Array,
+  idFieldId: number,
+  labelsFieldId: number,
+  loopNames: readonly string[],
+  definitionName: string,
+  readers: Map<string, string[]>,
+  seenTextIds: Int32Array,
+  stamp: number,
+  stack: number[],
+) => {
+  const kinds = store.kinds;
+  const names = store.names;
+  const firsts = store.firsts;
+  const counts = store.counts;
+  const operands = store.operands;
+  const texts = store.texts;
+  let top = 0;
+  stack[top++] = operands[firsts[code] + counts[code] - 1];
+  const recordName = (name: string) => {
+    const existing = readers.get(name);
+    if (existing === undefined) readers.set(name, [definitionName]);
+    else if (existing[existing.length - 1] !== definitionName) existing.push(definitionName);
+  };
+  while (top > 0) {
+    const node = stack[--top];
+    const kind = kinds[node];
+    if (kind === CODE_KINDS.Identifier) {
+      const textId = names[node];
+      if (
+        textId < interestingIds.length &&
+        interestingIds[textId] === 1 &&
+        seenTextIds[textId] !== stamp
+      ) {
+        seenTextIds[textId] = stamp;
+        recordName(texts[textId]);
+      }
+      continue;
+    }
+    if (
+      kind === CODE_KINDS.Number ||
+      kind === CODE_KINDS.String ||
+      kind === CODE_KINDS.Units ||
+      kind === CODE_KINDS.ExceptAt
+    ) {
+      continue;
+    }
+    const first = firsts[node];
+    const count = counts[node];
+    if (kind === CODE_KINDS.Apply) {
+      const textId = names[node];
+      if (
+        textId < interestingIds.length &&
+        interestingIds[textId] === 1 &&
+        seenTextIds[textId] !== stamp
+      ) {
+        seenTextIds[textId] = stamp;
+        recordName(texts[textId]);
+      }
+      for (let slot = first; slot < first + count; slot++) stack[top++] = operands[slot];
+      continue;
+    }
+    if (kind === CODE_KINDS.Record) {
+      for (let slot = first; slot < first + count; slot++) {
+        const field = operands[slot];
+        const value = operands[firsts[field]];
+        stack[top++] = value;
+        if (
+          slot + 1 < first + count &&
+          names[field] === idFieldId &&
+          names[operands[slot + 1]] === labelsFieldId &&
+          (kinds[value] === CODE_KINDS.Number || kinds[value] === CODE_KINDS.Identifier)
+        ) {
+          recordName(getLoopName(texts[names[value]], loopNames));
+        }
+      }
+      continue;
+    }
+    if (kind === CODE_KINDS.Let) {
+      for (let slot = first; slot < first + count - 1; slot++) {
+        const def = operands[slot];
+        stack[top++] = operands[firsts[def] + counts[def] - 1];
+      }
+      stack[top++] = operands[first + count - 1];
+      continue;
+    }
+    if (kind === CODE_KINDS.Except) {
+      stack[top++] = operands[first];
+      for (let slot = first + 1; slot < first + count; slot++) {
+        const update = operands[slot];
+        const updateFirst = firsts[update];
+        const steps = counts[update] - 1;
+        for (let index = updateFirst; index < updateFirst + steps; index++) {
+          const step = operands[index];
+          if (kinds[step] !== CODE_KINDS.FieldStep) {
+            const stepFirst = firsts[step];
+            const stepEnd = stepFirst + counts[step];
+            for (let argument = stepFirst; argument < stepEnd; argument++) {
+              stack[top++] = operands[argument];
+            }
+          }
+        }
+        stack[top++] = operands[updateFirst + steps];
+      }
+      continue;
+    }
+    if (kind === CODE_KINDS.FunctionConstruction || kind === CODE_KINDS.Exists) {
+      for (let slot = first; slot < first + count - 1; slot++) {
+        stack[top++] = operands[firsts[operands[slot]]];
+      }
+      stack[top++] = operands[first + count - 1];
+      continue;
+    }
+    for (let slot = first; slot < first + count; slot++) stack[top++] = operands[slot];
+  }
+};
+
 export const suspendDefinitions = (
   definitions: readonly CodeDefinition[],
   resumable: ReadonlySet<string>,
   loopNames: readonly string[],
   suspendingCalls: ReadonlyMap<string, string>,
 ) => {
-  const readers = new Map<string, string[]>();
-  for (const definition of definitions) {
-    if (/^Code(?:[0-9a-z]{8}_)?\d+$/.test(definition.name)) continue;
-    for (const name of getReferencedNames(definition, loopNames)) {
-      const names = readers.get(name);
-      if (names === undefined) readers.set(name, [definition.name]);
-      else names.push(definition.name);
-    }
-  }
   const suspending = new Set([
     ...SUSPENDING,
     ...suspendingCalls.keys(),
     ...suspendingCalls.values(),
   ]);
+  const store = getCodeStore();
+  let hasStoredSuspendingSeed = false;
+  for (const name of SUSPENDING) {
+    if (store.textIds.has(name)) {
+      hasStoredSuspendingSeed = true;
+      break;
+    }
+  }
+  if (!hasStoredSuspendingSeed) {
+    for (const name of suspendingCalls.keys()) {
+      if (store.textIds.has(name)) {
+        hasStoredSuspendingSeed = true;
+        break;
+      }
+    }
+  }
+  let hasDirectlySuspendingDefinition = false;
+  let hasNonCodeSeed = false;
+  const readers = new Map<string, string[]>();
+  for (let index = 0; index < definitions.length; index++) {
+    const definition = definitions[index];
+    if (suspending.has(definition.name)) hasDirectlySuspendingDefinition = true;
+    if (definition.code !== undefined || CODE_NAME.test(definition.name)) continue;
+    for (const name of getReferencedNames(definition, loopNames)) {
+      if (suspending.has(name)) hasNonCodeSeed = true;
+      const names = readers.get(name);
+      if (names === undefined) readers.set(name, [definition.name]);
+      else names.push(definition.name);
+    }
+  }
+  if (!hasStoredSuspendingSeed && !hasNonCodeSeed && !hasDirectlySuspendingDefinition) {
+    return {
+      definitions: [
+        ...definitions,
+        {
+          name: "ResumeCode",
+          arity: 2,
+          text: 'ResumeCode(args, r) ==\n  Assert(FALSE, "tla-ts can\'t resume a program without a step")',
+        },
+      ],
+      codeArgs: undefined,
+    };
+  }
+  if (hasStoredSuspendingSeed || hasNonCodeSeed) {
+    const textCount = store.texts.length;
+    const interestingIds = new Uint8Array(textCount);
+    for (const name of suspending) {
+      const id = store.textIds.get(name);
+      if (id !== undefined) interestingIds[id] = 1;
+    }
+    for (let index = 0; index < definitions.length; index++) {
+      const id = store.textIds.get(definitions[index].name);
+      if (id !== undefined) interestingIds[id] = 1;
+    }
+    const idFieldId = store.textIds.get("id") ?? -1;
+    const labelsFieldId = store.textIds.get("labels") ?? -1;
+    const seenTextIds = new Int32Array(textCount);
+    const stack: number[] = [];
+    let stamp = 0;
+    for (let index = 0; index < definitions.length; index++) {
+      const definition = definitions[index];
+      if (definition.code === undefined || CODE_NAME.test(definition.name)) continue;
+      stamp++;
+      collectStoredReferencedNames(
+        store,
+        definition.code,
+        interestingIds,
+        idFieldId,
+        labelsFieldId,
+        loopNames,
+        definition.name,
+        readers,
+        seenTextIds,
+        stamp,
+        stack,
+      );
+    }
+  }
   const pending = [...SUSPENDING, ...suspendingCalls.keys()];
   while (pending.length > 0) {
     for (const name of readers.get(pending.pop() ?? "") ?? []) {
