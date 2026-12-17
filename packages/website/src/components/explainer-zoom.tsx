@@ -72,7 +72,7 @@ const getClamped = (from: number, to: number, time: number) =>
 
 const BOARDS = (() => {
   const random = getRandom(7);
-  const placed = Array.from({ length: COLUMNS * ROWS }, (_value, index) => {
+  const scattered = Array.from({ length: COLUMNS * ROWS }, (_value, index) => {
     const column = (index % COLUMNS) - COLUMNS / 2;
     const row = Math.floor(index / COLUMNS) - BACK_ROWS;
     const isFirst = column === 0 && row === 0;
@@ -90,6 +90,12 @@ const BOARDS = (() => {
       delayMs: random(),
     };
   });
+  const spare = scattered.filter((board) => board.hasBug && board.which !== 0);
+  const surplus = new Set(spare.slice(0, (spare.length + 1) % BUG_COLUMNS));
+  const safe = CHECKS.findIndex((check) => !check.hasBug);
+  const placed = scattered.map((board) =>
+    surplus.has(board) ? { ...board, which: safe, hasBug: false } : board,
+  );
   const bugs = placed.filter((board) => board.hasBug);
   const firstAt = bugs.findIndex((board) => board.column === 0 && board.row === 0);
   const bugRows = Math.ceil(bugs.length / BUG_COLUMNS);
@@ -833,15 +839,15 @@ export const ExplainerZoom = () => {
                   <span
                     key={side}
                     className={cn(
-                      "absolute bottom-[330px] flex flex-col gap-9 text-4xl font-normal tracking-normal text-foreground/70",
-                      side === "left" ? "left-28 items-start" : "right-28 items-end",
+                      "absolute bottom-[500px] flex translate-y-1/2 flex-col items-start gap-10 text-[32px] leading-none font-normal tracking-normal text-foreground/60",
+                      side === "left" ? "left-32" : "right-32",
                     )}
                   >
                     {caption.logos
                       .filter((_bug, index) => (index % 2 === 0) === (side === "left"))
                       .map((bug) => (
                         <span key={bug.project} className="flex items-center gap-4">
-                          <ProjectLogo bug={bug} className="size-10" />
+                          <ProjectLogo bug={bug} className="size-9" />
                           {bug.project}
                         </span>
                       ))}
