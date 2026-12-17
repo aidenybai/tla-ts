@@ -121,7 +121,7 @@ const PATH = (() => {
 })();
 const REPLAYED_MS = REPLAY_MS + (PATH.length - 1) * MOVE_MS;
 const CAPTIONS = [
-  { text: "TLA-ts checks every case", from: 2650, to: 6750, isCentered: true },
+  { text: "TLA-ts formally verifies TypeScript", from: 2650, to: 6750, isCentered: true },
   {
     text: "Under the hood, TypeScript compiles to TLA+",
     from: 8550,
