@@ -4277,6 +4277,29 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     ]);
   });
 
+  it("charges the components a filtered product draws before one fails to sort, and keeps the product's frame", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nCONSTANTS A, C, U\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == \\E v \\in {w \\in ({U} \\X {A, C}) : TRUE} : TRUE\n====",
+      config: "CONSTANTS\nA = a_1\nC = c_1\nU = u3\nINIT Init\nNEXT Next\nINVARIANT Inv",
+      coverage: 1,
+    });
+    expect(formatCallStackLines(result)).toEqual([
+      "Line 4, column 9 to line 4, column 13 in M",
+      "Line 6, column 8 to line 6, column 53 in M",
+      "Line 6, column 25 to line 6, column 37 in M",
+      "Line 6, column 32 to line 6, column 37 in M",
+    ]);
+    expect(formatCoverage(result)?.at(-1)).toEqual([
+      "line 6, col 8 to line 6, col 53 of module M: 2",
+      "|line 6, col 17 to line 6, col 46 of module M: 2",
+      "||line 6, col 25 to line 6, col 37 of module M: 2",
+      "|||line 6, col 25 to line 6, col 27 of module M: 2:2",
+      "||||line 6, col 26 to line 6, col 26 of module M: 2",
+      "|||line 6, col 32 to line 6, col 37 of module M: 2",
+    ]);
+  });
+
   it("prints each frame once when a product with a sequence factor fails isEmpty under coverage, as TLC does", async () => {
     const result = await check({
       source:
