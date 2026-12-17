@@ -361,12 +361,12 @@ export const ExplainerZoom = () => {
         >
           <div
             ref={dancerRef}
-            className="flex items-center gap-9 font-serif text-[184px] leading-none tracking-tight [&_g]:[animation-play-state:paused] [&_path]:[animation-play-state:paused] [&_svg]:size-40"
+            className="flex items-center gap-9 font-[Arial,Helvetica,sans-serif] text-[184px] leading-none tracking-tight [&_g]:[animation-play-state:paused] [&_path]:[animation-play-state:paused] [&_svg]:size-40"
           >
             <Logo isDancing />
             TLA-ts
           </div>
-          <p className="flex items-center gap-5 font-serif text-6xl tracking-tight text-muted-foreground">
+          <p className="flex items-center gap-5 font-[Arial,Helvetica,sans-serif] text-6xl tracking-tight text-muted-foreground">
             Formally verify
             <TypeScriptMark className="size-16 text-4xl" />
             <span className="text-foreground">TypeScript</span>
