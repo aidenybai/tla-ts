@@ -21,7 +21,7 @@ export class ResourceLimit {
     this.count += offset;
     if (!this.isCanceled) {
       if (
-        (this.deadline !== Infinity && (this.count & 255) < offset && Date.now() > this.deadline) ||
+        (this.deadline !== Infinity && Date.now() > this.deadline) ||
         (this.signal !== undefined && this.signal.aborted)
       ) {
         this.isCanceled = true;

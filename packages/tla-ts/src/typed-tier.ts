@@ -8192,8 +8192,12 @@ const compileStep = (
           mode,
         );
         const reads = variables.map((name, index) => `${name} = ${intermediate}[${index}]`);
-        return () =>
-          `{ const ${intermediates} = []; { const emit = (successor) => { ${intermediates}.push(successor.slice()); }; ${steps()} } G[0] += ${intermediates}.length; for (let ${position} = 0; ${position} < ${intermediates}.length; ${position}++) { const ${intermediate} = ${intermediates}[${position}]; const ${reads.join(", ")}; ${composed()} } }`;
+        return () => {
+          const emitCollector = program.isScalarEmit
+            ? `(${program.variableTypes.map((_type, index) => `_v${index}`).join(", ")}) => { ${intermediates}.push([${program.variableTypes.map((_type, index) => `_v${index}`).join(", ")}]); }`
+            : `(successor) => { ${intermediates}.push(successor.slice()); }`;
+          return `{ const ${intermediates} = []; { const emit = ${emitCollector}; ${steps()} } G[0] += ${intermediates}.length; for (let ${position} = 0; ${position} < ${intermediates}.length; ${position}++) { const ${intermediate} = ${intermediates}[${position}]; const ${reads.join(", ")}; ${composed()} } }`;
+        };
       }
       // TLC runs the right side of A => B as an action where A holds.
       if (
