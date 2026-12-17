@@ -257,7 +257,7 @@ const CodePanel = (props: CodePanelProps) => (
   </div>
 );
 
-const HALO = { width: 960, height: 540, reach: 84, feather: 26 };
+const HALO = { width: 960, height: 540, reach: 60, feather: 22 };
 
 const createTitleStencil = (captions: HTMLElement) => {
   const mark = captions.querySelector("svg");
@@ -639,7 +639,7 @@ export const ExplainerZoom = () => {
       const spread = 1 + Math.abs(Math.sin((roll * Math.PI) / 180)) * 1.9;
       lens.style.scale = String(spread);
       const named = 1 - ease(CAPTIONS[0].to - 250, CAPTIONS[0].to, time);
-      halo.style.opacity = String(named);
+      halo.style.opacity = String(0.6 * named);
       shade.style.opacity = String(1 - named);
       if (mist && stencil && named > 0) {
         mist.globalCompositeOperation = "source-over";
@@ -747,7 +747,7 @@ export const ExplainerZoom = () => {
             aria-hidden
             width={HALO.width}
             height={HALO.height}
-            className="pointer-events-none absolute inset-0 size-full blur-lg contrast-[1.15] saturate-[1.3]"
+            className="pointer-events-none absolute inset-0 size-full blur-sm contrast-[1.15] saturate-[1.3]"
           />
           <canvas
             ref={focusRef}
@@ -832,7 +832,7 @@ export const ExplainerZoom = () => {
                       className={cn(
                         "relative inline-flex items-center gap-[0.2em] font-serif font-normal [&_svg]:size-[0.72em]",
                         caption.isCentered &&
-                          "[filter:drop-shadow(0_0_6px_rgb(0_0_0/0.9))_drop-shadow(0_6px_28px_rgb(0_0_0/0.85))]",
+                          "[filter:drop-shadow(0_0_4px_rgb(0_0_0/0.6))_drop-shadow(0_4px_16px_rgb(0_0_0/0.5))]",
                       )}
                     >
                       {caption.isCentered && <Logo />}
