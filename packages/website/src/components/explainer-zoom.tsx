@@ -32,6 +32,7 @@ const ROWS = 36;
 const LAYOUTS = 96;
 const GAP_CHANCE = 0.07;
 const NEAR = 19;
+const OPEN = 8.5;
 const FAR = 390;
 const LEAN = vec(0, 0.766, 0.643);
 const HALF_ANGLE = 0.344;
@@ -99,6 +100,7 @@ const BOARDS = (() => {
 
 const FIRST = BOARDS.find((board) => board.which === 0) ?? BOARDS[0];
 const FIRST_TRIED = CHECKS[0].tried;
+const START = FIRST_TRIED[0].square;
 const PATH = (() => {
   const path = [FIRST_TRIED.length - 1];
   while (FIRST_TRIED[path[0]].parent !== -1) path.unshift(FIRST_TRIED[path[0]].parent);
@@ -141,6 +143,8 @@ const NUMBER_FORMAT = new Intl.NumberFormat("en-US");
 export const ExplainerZoom = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bloomRef = useRef<HTMLCanvasElement>(null);
+  const focusRef = useRef<HTMLCanvasElement>(null);
+  const lensRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLParagraphElement>(null);
   const narrationRef = useRef<HTMLAudioElement>(null);
@@ -157,13 +161,27 @@ export const ExplainerZoom = () => {
   useEffect(() => {
     const canvas = canvasRef.current;
     const bloom = bloomRef.current;
+    const focus = focusRef.current;
+    const lens = lensRef.current;
     const tabs = tabsRef.current;
     const hint = hintRef.current;
     const narration = narrationRef.current;
     const captions = captionsRef.current;
     const title = titleRef.current;
     const dancer = dancerRef.current;
-    if (!canvas || !bloom || !tabs || !hint || !narration || !captions || !title || !dancer) return;
+    if (
+      !canvas ||
+      !bloom ||
+      !focus ||
+      !lens ||
+      !tabs ||
+      !hint ||
+      !narration ||
+      !captions ||
+      !title ||
+      !dancer
+    )
+      return;
     const glow = bloom.getContext("2d");
     const root = document.documentElement;
     const wasDark = root.classList.contains("dark");
@@ -193,12 +211,17 @@ export const ExplainerZoom = () => {
         narration.currentTime = time / 1000;
       const pulled = PULL_EASE(getClamped(PULL_MS[0], PULL_MS[1], time));
       const dived = DIVE_EASE(getClamped(DIVE_MS[0], DIVE_MS[1], time));
-      const distance = NEAR * (FAR / NEAR) ** (pulled - dived);
+      const from = dived > 0 ? NEAR : OPEN;
+      const distance = from * (FAR / from) ** (pulled - dived);
+      const macro = dived > 0 ? 0 : 1 - ease(PULL_MS[0], PULL_MS[0] + 1600, time);
       const reach = distance * HALF_ANGLE;
       const target = vec(
-        0.5 + FIRST.gathered[0] * PITCH * dived,
+        0.5 + FIRST.gathered[0] * PITCH * dived + (START.x - 3) * macro,
         0,
-        0.9 + FIRST.gathered[1] * PITCH * dived + reach * 0.12 * (pulled - dived),
+        0.9 +
+          FIRST.gathered[1] * PITCH * dived +
+          reach * 0.12 * (pulled - dived) +
+          (START.y - 3.9) * macro,
       );
       const isDetailed = distance < DETAIL_DISTANCE;
       const boards: PlainBoard[] = [];
@@ -266,6 +289,13 @@ export const ExplainerZoom = () => {
         boards,
         held === null ? now : time,
       );
+      const soft = focus.getContext("2d");
+      soft?.clearRect(0, 0, focus.width, focus.height);
+      soft?.drawImage(canvas, 0, 0, focus.width, focus.height);
+      focus.style.opacity = String(0.35 + 0.65 * (1 - Math.min(1, (distance - OPEN) / 120)));
+      const roll = -7 * (1 - pulled) * (dived > 0 ? 0 : 1) + 3 * dived;
+      lens.style.rotate = `${roll}deg`;
+      lens.style.scale = String(1 + Math.abs(Math.sin((roll * Math.PI) / 180)) * 1.9);
       glow?.clearRect(0, 0, bloom.width, bloom.height);
       glow?.drawImage(canvas, 0, 0, bloom.width, bloom.height);
       const titled = ease(TITLE_MS[0], TITLE_MS[1], time);
@@ -310,19 +340,28 @@ export const ExplainerZoom = () => {
         style={{ width: STAGE.width, height: STAGE.height, zoom: scale }}
         className="relative shrink-0 overflow-hidden bg-black"
       >
-        <canvas
-          ref={canvasRef}
-          role="img"
-          aria-label="One maze among thousands that TLA-ts checks. The ones that pass drop away and the ones with a bug gather."
-          className="absolute inset-0 size-full contrast-[1.15] saturate-[1.3]"
-        />
-        <canvas
-          ref={bloomRef}
-          aria-hidden
-          width={480}
-          height={270}
-          className="pointer-events-none absolute inset-0 size-full mix-blend-screen blur-xl brightness-125 saturate-200 opacity-75"
-        />
+        <div ref={lensRef} className="absolute inset-0">
+          <canvas
+            ref={canvasRef}
+            role="img"
+            aria-label="One maze among thousands that TLA-ts checks. The ones that pass drop away and the ones with a bug gather."
+            className="absolute inset-0 size-full contrast-[1.15] saturate-[1.3]"
+          />
+          <canvas
+            ref={bloomRef}
+            aria-hidden
+            width={480}
+            height={270}
+            className="pointer-events-none absolute inset-0 size-full mix-blend-screen blur-xl brightness-125 saturate-200 opacity-75"
+          />
+          <canvas
+            ref={focusRef}
+            aria-hidden
+            width={960}
+            height={540}
+            className="pointer-events-none absolute inset-0 size-full [mask-image:linear-gradient(to_bottom,black_0%,transparent_36%,transparent_66%,black_100%)] blur-[10px] contrast-[1.15] saturate-[1.3]"
+          />
+        </div>
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_50%,rgb(0_0_0/0.78)_100%)]" />
         <svg
           aria-hidden
