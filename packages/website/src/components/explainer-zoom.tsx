@@ -15,7 +15,7 @@ import {
 import { Logo } from "./logo";
 import { createMazeScene, type PlainBoard } from "./maze-scene";
 
-const LOOP_MS = 20_000;
+const LOOP_MS = 22_000;
 const PULL_MS = [1400, 7600];
 const DROP_MS = [7700, 9300];
 const DROP_EACH_MS = 600;
@@ -25,7 +25,7 @@ const DIVE_MS = [11_700, 14_400];
 const ALONE_MS = [12_300, 13_700];
 const REPLAY_MS = 14_700;
 const MOVE_MS = 120;
-const TITLE_MS = [17_900, 18_600];
+const TITLE_MS = [18_700, 19_400];
 const PITCH = 9;
 const COLUMNS = 60;
 const ROWS = 36;
@@ -141,6 +141,8 @@ export const ExplainerZoom = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bloomRef = useRef<HTMLCanvasElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
+  const hintRef = useRef<HTMLParagraphElement>(null);
+  const narrationRef = useRef<HTMLAudioElement>(null);
   const [tab, setTab] = useState("all");
   const captionsRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
@@ -155,10 +157,12 @@ export const ExplainerZoom = () => {
     const canvas = canvasRef.current;
     const bloom = bloomRef.current;
     const tabs = tabsRef.current;
+    const hint = hintRef.current;
+    const narration = narrationRef.current;
     const captions = captionsRef.current;
     const title = titleRef.current;
     const dancer = dancerRef.current;
-    if (!canvas || !bloom || !tabs || !captions || !title || !dancer) return;
+    if (!canvas || !bloom || !tabs || !hint || !narration || !captions || !title || !dancer) return;
     const glow = bloom.getContext("2d");
     const root = document.documentElement;
     const wasDark = root.classList.contains("dark");
@@ -167,10 +171,25 @@ export const ExplainerZoom = () => {
     if (!scene) return;
     const names = CHECKS.map((check) => scene.addLayout(check.map, check.tried));
     const aspect = STAGE.width / STAGE.height;
-    const startedAt = performance.now();
+    let startedAt = performance.now();
+    const startWithSound = () => {
+      startedAt = performance.now();
+      narration.currentTime = 0;
+      void narration.play();
+      hint.style.opacity = "0";
+      removeEventListener("pointerdown", startWithSound);
+      removeEventListener("keydown", startWithSound);
+    };
+    addEventListener("pointerdown", startWithSound);
+    addEventListener("keydown", startWithSound);
     let frame = requestAnimationFrame(function paint(now) {
       const held = new URLSearchParams(location.search).get("at");
       const time = held === null ? Math.max(0, now - startedAt) % LOOP_MS : Number(held);
+      if (held !== null) {
+        narration.pause();
+        hint.style.opacity = "0";
+      } else if (!narration.paused && Math.abs(narration.currentTime - time / 1000) > 0.3)
+        narration.currentTime = time / 1000;
       const pulled = PULL_EASE(getClamped(PULL_MS[0], PULL_MS[1], time));
       const dived = DIVE_EASE(getClamped(DIVE_MS[0], DIVE_MS[1], time));
       const distance = NEAR * (FAR / NEAR) ** (pulled - dived);
@@ -273,6 +292,9 @@ export const ExplainerZoom = () => {
     });
     return () => {
       cancelAnimationFrame(frame);
+      removeEventListener("pointerdown", startWithSound);
+      removeEventListener("keydown", startWithSound);
+      narration.pause();
       root.classList.toggle("dark", wasDark);
     };
   }, []);
@@ -349,6 +371,17 @@ export const ExplainerZoom = () => {
             <span className="text-foreground">TypeScript</span>
           </p>
         </div>
+        <p
+          ref={hintRef}
+          className="absolute top-8 right-10 font-sans text-2xl text-muted-foreground transition-opacity duration-300 ease-out"
+        >
+          Click for sound
+        </p>
+        <audio
+          ref={narrationRef}
+          src={`${import.meta.env.BASE_URL}zoom-narration.mp3`}
+          preload="auto"
+        />
       </div>
     </main>
   );
