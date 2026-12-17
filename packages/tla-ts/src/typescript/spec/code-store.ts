@@ -184,7 +184,8 @@ export class CodeStore {
     this.size = node + 1;
     this.operandSize = first + count;
     for (let position = 0; position < count; position++) {
-      this.operands[first + position] = toCode(operands[position]);
+      const value = toCode(operands[position]);
+      this.operands[first + position] = value;
     }
     return node;
   }
@@ -458,12 +459,14 @@ export const recordOf = (fields: readonly (readonly [string, Operand])[]) => {
   store.operandSize = first + count;
   for (let index = 0; index < count; index++) {
     const field = fields[index];
-    store.operands[first + index] = store.add1(
+    const value = toCode(field[1]);
+    const fieldNode = store.add1(
       CODE_KINDS.Field,
       INLINE_PLACEMENT,
       store.getTextId(field[0]),
-      toCode(field[1]),
+      value,
     );
+    store.operands[first + index] = fieldNode;
   }
   return node;
 };
