@@ -26,6 +26,7 @@ import {
   isFunctionValue,
   isModelValue,
   isSetValue,
+  normalizeUnsortedFunction,
   toFiniteFunction,
   toFiniteSet,
   type ModelValue,
@@ -286,6 +287,7 @@ export const permuteValue = (value: Value, images: Images): Value => {
   }
   if (kind === "Function" || (kind === "LazyFunction" && isEnumerable(value.domain))) {
     const functionValue = toFiniteFunction(value);
+    normalizeUnsortedFunction(functionValue);
     const domain = permuteElements(functionValue.domain, images);
     const range = permuteElements(functionValue.range, images) ?? functionValue.range;
     if (domain) {
