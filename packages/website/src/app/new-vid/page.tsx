@@ -1,5 +1,5 @@
-import { ExplainerPaths } from "@/components/explainer-paths";
+import { ExplainerBugs } from "@/components/explainer-bugs";
 
-const Page = () => <ExplainerPaths />;
+const Page = () => <ExplainerBugs />;
 
 export default Page;
