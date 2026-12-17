@@ -14,21 +14,17 @@ import {
 import { Logo } from "./logo";
 import { createMazeScene, type PlainBoard } from "./maze-scene";
 
-const LOOP_MS = 20_000;
+const LOOP_MS = 22_000;
 const PULL_MS = [1400, 7600];
 const DROP_MS = [7700, 9300];
 const DROP_EACH_MS = 600;
 const GATHER_MS = [9300, 11_700];
 const FLIGHT_MS = 1700;
-const DIVE_MS = [11_700, 14_800];
+const DIVE_MS = [11_700, 14_400];
 const ALONE_MS = [12_300, 13_700];
-const FOUND_MS = [14_500, 15_000];
-const TITLE_MS = [17_600, 18_400];
-const CAPTIONS = [
-  { text: "A test checks one case", from: 200, to: 2300 },
-  { text: "TLA-ts checks every case", from: 2700, to: 7500 },
-  { text: "and keeps the ones that break", from: 8300, to: 12_000 },
-];
+const REPLAY_MS = 14_700;
+const MOVE_MS = 300;
+const TITLE_MS = [20_000, 20_700];
 const PITCH = 9;
 const COLUMNS = 60;
 const ROWS = 36;
@@ -101,13 +97,44 @@ const BOARDS = (() => {
 })();
 
 const FIRST = BOARDS.find((board) => board.which === 0) ?? BOARDS[0];
+const FIRST_TRIED = CHECKS[0].tried;
+const PATH = (() => {
+  const path = [FIRST_TRIED.length - 1];
+  while (FIRST_TRIED[path[0]].parent !== -1) path.unshift(FIRST_TRIED[path[0]].parent);
+  return path;
+})();
+const REPLAYED_MS = REPLAY_MS + (PATH.length - 1) * MOVE_MS;
+const CAPTIONS = [
+  { text: "A test checks one case", from: 200, to: 2300 },
+  { text: "TLA-ts checks every case", from: 2700, to: 7500 },
+  { text: "and keeps the ones that break", from: 8300, to: 12_000 },
+  { text: `Bug found in ${PATH.length - 1} moves`, from: REPLAYED_MS, to: TITLE_MS[0] - 300 },
+];
+
+const getReplayStep = (time: number) => {
+  const since = Math.max(0, time - REPLAY_MS);
+  const move = Math.min(PATH.length - 2, Math.floor(since / MOVE_MS));
+  const isDone = time >= REPLAYED_MS;
+  const moved = isDone ? 1 : ease(0, MOVE_MS * 0.8, since - move * MOVE_MS);
+  const from = FIRST_TRIED[PATH[move]].square;
+  const to = FIRST_TRIED[PATH[move + 1]].square;
+  return {
+    player: { x: from.x + (to.x - from.x) * moved, y: from.y + (to.y - from.y) * moved },
+    hop: Math.sin(Math.PI * moved) * 0.22,
+    yaw: Math.atan2(to.x - from.x, to.y - from.y),
+    reached: isDone ? FIRST_TRIED.length : 1,
+    way: PATH[move + (moved >= 1 ? 1 : 0)] === 0 ? undefined : PATH[move + (moved >= 1 ? 1 : 0)],
+    end: isDone ? ("bug" as const) : ("none" as const),
+    isHeartTaken: isDone,
+  };
+};
+
 const NUMBER_FORMAT = new Intl.NumberFormat("en-US");
 
 export const ExplainerZoom = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bloomRef = useRef<HTMLCanvasElement>(null);
   const countRef = useRef<HTMLParagraphElement>(null);
-  const foundRef = useRef<HTMLDivElement>(null);
   const captionsRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
   const dancerRef = useRef<HTMLDivElement>(null);
@@ -121,11 +148,10 @@ export const ExplainerZoom = () => {
     const canvas = canvasRef.current;
     const bloom = bloomRef.current;
     const count = countRef.current;
-    const found = foundRef.current;
     const captions = captionsRef.current;
     const title = titleRef.current;
     const dancer = dancerRef.current;
-    if (!canvas || !bloom || !count || !found || !captions || !title || !dancer) return;
+    if (!canvas || !bloom || !count || !captions || !title || !dancer) return;
     const glow = bloom.getContext("2d");
     const root = document.documentElement;
     const wasDark = root.classList.contains("dark");
@@ -153,10 +179,11 @@ export const ExplainerZoom = () => {
       let states = 0;
       for (const board of BOARDS) {
         const check = CHECKS[board.which];
-        const step = getCheckStep(check, time - board.startMs, board.stepMs, false);
-        if (time >= board.startMs) states += step.reached;
-        if (step.end !== "none") checked += 1;
+        const checkStep = getCheckStep(check, time - board.startMs, board.stepMs, false);
+        if (time >= board.startMs) states += checkStep.reached;
+        if (checkStep.end !== "none") checked += 1;
         const isFirst = board === FIRST;
+        const step = isFirst && time >= ALONE_MS[1] ? getReplayStep(time) : checkStep;
         const dropped = board.hasBug
           ? isFirst
             ? 0
@@ -213,11 +240,6 @@ export const ExplainerZoom = () => {
       const titled = ease(TITLE_MS[0], TITLE_MS[1], time);
       count.textContent = `${NUMBER_FORMAT.format(checked)} mazes checked · ${NUMBER_FORMAT.format(states)} states`;
       count.style.opacity = String(ease(PULL_MS[0], PULL_MS[0] + 600, time) - titled);
-      const over = scene.projectBoard(FIRST.gathered[0], FIRST.gathered[1]);
-      found.style.left = `${over.x * STAGE.width}px`;
-      found.style.top = `${over.y * STAGE.height - 330}px`;
-      found.style.opacity = String(ease(FOUND_MS[0], FOUND_MS[1], time) - titled);
-      found.style.scale = String(0.8 + 0.2 * ease(FOUND_MS[0], FOUND_MS[1], time));
       for (const [index, caption] of [...captions.children].entries())
         if (caption instanceof HTMLElement)
           caption.style.opacity = String(
@@ -272,12 +294,6 @@ export const ExplainerZoom = () => {
               {caption.text}
             </p>
           ))}
-        </div>
-        <div
-          ref={foundRef}
-          className="absolute flex -translate-x-1/2 items-center gap-3 rounded-full bg-destructive px-7 py-3 font-sans text-4xl font-medium whitespace-nowrap text-white opacity-0 shadow-[0_0_36px_oklch(62%_0.24_25/0.8)]"
-        >
-          ✕ heartIsSafe violated
         </div>
         <div
           ref={titleRef}
