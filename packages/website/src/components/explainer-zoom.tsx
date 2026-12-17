@@ -122,7 +122,7 @@ const PATH = (() => {
 const REPLAYED_MS = REPLAY_MS + (PATH.length - 1) * MOVE_MS;
 const CAPTIONS = [
   {
-    text: "TLA-ts formally verifies TypeScript",
+    text: "TLA-ts",
     from: 2650,
     to: 6750,
     isCentered: true,
