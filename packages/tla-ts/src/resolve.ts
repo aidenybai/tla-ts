@@ -89,8 +89,16 @@ interface ModuleBindings {
   keys: () => Iterable<string>;
 }
 
+interface MutableModuleBindings extends ModuleBindings {
+  set: (name: string, value: ModuleBinding) => void;
+}
+
+interface SymbolLookup {
+  get: (name: string) => ModuleSymbol | undefined;
+}
+
 interface Unit {
-  imported: Symbols;
+  imported: SymbolLookup;
   linkSymbol: (key: string) => void;
   getInstance: (instance: Instance) => InstancedModule;
   definitions: Map<string, Definition>;
@@ -363,7 +371,7 @@ const bindName = (
     : scope;
 
 const bindModuleName = (
-  bindings: Map<string, ModuleBinding>,
+  bindings: MutableModuleBindings,
   name: string,
   added: Binding,
   unit: Unit,
@@ -2898,7 +2906,7 @@ export const getTheoremGoal = (theorem: Theorem): Goal | undefined =>
 const resolveTheorem = (
   theorem: Theorem,
   unit: Unit,
-  bindings: Map<string, ModuleBinding>,
+  bindings: MutableModuleBindings,
   isDefinitionBody: boolean,
 ) => {
   const scope = isDefinitionBody ? undefined : resolveStatement(theorem.statement, undefined, unit);
@@ -3066,19 +3074,23 @@ const getDeclarationSymbol = (
   range: declaration.location.range,
 });
 
-const createSymbols = (module: Module, unit: ModuleUnit) =>
-  new Map([
-    ...CORE_SYMBOLS,
-    ...unit.imported,
-    ...module.constants.map((constant): [string, ModuleSymbol] => [
-      constant.name,
-      getDeclarationSymbol(constant, "Constant", unit.getKey),
-    ]),
-    ...module.variables.map((variable): [string, ModuleSymbol] => [
-      variable.name,
-      getDeclarationSymbol(variable, "Variable", unit.getKey),
-    ]),
-  ]);
+const createSymbols = (module: Module, unit: ModuleUnit): SymbolLookup => {
+  if (module.constants.length === 0 && module.variables.length === 0) {
+    return {
+      get: (name) => unit.imported.get(name) ?? CORE_SYMBOLS.get(name),
+    };
+  }
+  const own = new Map<string, ModuleSymbol>();
+  for (const constant of module.constants) {
+    own.set(constant.name, getDeclarationSymbol(constant, "Constant", unit.getKey));
+  }
+  for (const variable of module.variables) {
+    own.set(variable.name, getDeclarationSymbol(variable, "Variable", unit.getKey));
+  }
+  return {
+    get: (name) => own.get(name) ?? unit.imported.get(name) ?? CORE_SYMBOLS.get(name),
+  };
+};
 
 const checkSubstitutions = (
   instance: Instance,
@@ -3286,7 +3298,9 @@ export const resolveSubstitutions = (
   instancer: string,
   unit: ModuleUnit,
 ) => {
-  const imported = new Map([...CORE_SYMBOLS, ...symbols]);
+  const imported: SymbolLookup = {
+    get: (name) => symbols.get(name) ?? CORE_SYMBOLS.get(name),
+  };
   const report: ModuleReport = { location: instance.location, errors: [], warnings: [] };
   unit.reports.push(report);
   return checkSubstitutions(
@@ -3295,7 +3309,7 @@ export const resolveSubstitutions = (
     instancer,
     instance.params.reduce<LocalName | undefined>(
       (parent, param) =>
-        imported.has(param.name) || lookupLocal(parent, param.name)
+        symbols.has(param.name) || CORE_SYMBOLS.has(param.name) || lookupLocal(parent, param.name)
           ? parent
           : {
               name: param.name,
@@ -3320,7 +3334,12 @@ export const resolveSubstitutions = (
           const symbol = imported.get(name);
           return symbol && { ...symbol, range: symbol.range, position: MODULE_START };
         },
-        keys: () => imported.keys(),
+        *keys() {
+          for (const key of CORE_SYMBOLS.keys()) {
+            if (!symbols.has(key)) yield key;
+          }
+          yield* symbols.keys();
+        },
       },
       recursive: new Set(),
       errors: report.errors,
@@ -3375,12 +3394,40 @@ export const resolveModule = (
   resolved: ReadonlySet<Definition>,
 ) => {
   const symbols = createSymbols(module, unit);
-  const bindings = new Map<string, ModuleBinding>(
-    [...CORE_SYMBOLS, ...unit.bound].map((entry) => [
-      entry[0],
-      { ...entry[1], range: entry[1].range, position: MODULE_START },
-    ]),
-  );
+  const localBindings = new Map<string, ModuleBinding>();
+  const wrappedBase = new Map<string, ModuleBinding>();
+  const bindings: MutableModuleBindings = {
+    get: (name) => {
+      const local = localBindings.get(name);
+      if (local !== undefined) return local;
+      const wrapped = wrappedBase.get(name);
+      if (wrapped !== undefined) return wrapped;
+      const base = unit.bound.get(name) ?? CORE_SYMBOLS.get(name);
+      if (base === undefined) return undefined;
+      const binding: ModuleBinding = { ...base, range: base.range, position: MODULE_START };
+      wrappedBase.set(name, binding);
+      return binding;
+    },
+    set: (name, value) => {
+      localBindings.set(name, value);
+    },
+    *keys() {
+      const yielded = new Set<string>();
+      for (const key of localBindings.keys()) {
+        yielded.add(key);
+        yield key;
+      }
+      for (const key of unit.bound.keys()) {
+        if (!yielded.has(key)) {
+          yielded.add(key);
+          yield key;
+        }
+      }
+      for (const key of CORE_SYMBOLS.keys()) {
+        if (!yielded.has(key)) yield key;
+      }
+    },
+  };
   const recursive = new Set<Binding>();
   const outerBindings = new Map(
     unit.recursiveCount.declarations
