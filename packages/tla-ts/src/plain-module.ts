@@ -112,12 +112,14 @@ export const resolveAcceptedModule = (
 ): FastResolvedModule | undefined => {
   if (
     module.instances.length > 0 ||
-    module.assumptions.length > 0 ||
     module.theorems.length > 0 ||
     module.uses.length > 0 ||
     module.modules.length > 0
   ) {
     return undefined;
+  }
+  for (let index = 0; index < module.assumptions.length; index++) {
+    if (module.assumptions[index].name !== undefined) return undefined;
   }
   const own = new Set<string>();
   for (let index = 0; index < module.constants.length; index++) {
@@ -322,7 +324,8 @@ export const resolveAcceptedModule = (
         return walkBounds(expression.bounds, expression.body);
       case "FunctionSet":
         return walk(expression.domain) && walk(expression.range);
-      case "Record": {
+      case "Record":
+      case "RecordSet": {
         const fields = expression.fields;
         for (let index = 0; index < fields.length; index++) {
           if (!walk(fields[index].value)) return false;
@@ -451,6 +454,11 @@ export const resolveAcceptedModule = (
     }
     if (!walk(definition.body)) return undefined;
   }
+  for (let index = 0; index < module.assumptions.length; index++) {
+    localNames.length = 0;
+    localKinds.length = 0;
+    if (!walk(module.assumptions[index].expression)) return undefined;
+  }
 
   for (let index = 0; index < localExpressions.length; index++) {
     localExpressions[index].resolution =
@@ -570,6 +578,7 @@ export const resolveAcceptedModule = (
             }
             return;
           case "Record":
+          case "RecordSet":
             for (let index = 0; index < expression.fields.length; index++) {
               walkDef(expression.fields[index].value);
             }
@@ -1097,7 +1106,8 @@ export const checkPlainModule = (
               getNames(expression.bounds),
               isInExcept,
             );
-      case "Record": {
+      case "Record":
+      case "RecordSet": {
         const fields = expression.fields;
         const fieldCount = fields.length;
         for (let index = 1; index < fieldCount; index++) {

@@ -1016,14 +1016,6 @@ export const specialize = (
   const occurrences = new Map<string, number>();
   const declaredNames = new Set<string>();
   const escaping = new Set<string>();
-  const countNames = (node: ts.Node): void => {
-    if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node) || ts.isStringLiteralLike(node)) {
-      occurrences.set(node.text, (occurrences.get(node.text) ?? 0) + 1);
-    }
-    if (ts.isIdentifier(node) && isDeclarationName(node)) declaredNames.add(node.text);
-    if (ts.isIdentifier(node) && !isNamedReference(node)) escaping.add(node.text);
-    ts.forEachChild(node, countNames);
-  };
   const evalFiles = [
     ...evals.sources.flatMap((source) => (source.kind === "parsed" ? [source.sourceFile] : [])),
     ...evals.functions.flatMap((source) =>
@@ -1032,7 +1024,40 @@ export const specialize = (
     ...evals.agents.flatMap((source) => (source.kind === "parsed" ? [source.sourceFile] : [])),
   ];
   const sourceFiles = [...files.map((file) => file.sourceFile), ...evalFiles];
-  for (const sourceFile of sourceFiles) countNames(sourceFile);
+  const sourceSegments = new Map<ts.SourceFile, { start: number; end: number; at: number }[]>();
+  const throwIndexes = new Map<ts.Node, number>();
+  for (let fileIndex = 0; fileIndex < sourceFiles.length; fileIndex++) {
+    const sourceFile = sourceFiles[fileIndex];
+    const ranges: { start: number; end: number }[] = [];
+    let throwCount = 0;
+    const scanFile = (node: ts.Node): void => {
+      if (ts.isIdentifier(node)) {
+        const name = node.text;
+        occurrences.set(name, (occurrences.get(name) ?? 0) + 1);
+        if (isDeclarationName(node)) declaredNames.add(name);
+        if (!isNamedReference(node)) escaping.add(name);
+      } else if (ts.isPrivateIdentifier(node) || ts.isStringLiteralLike(node)) {
+        const text = node.text;
+        occurrences.set(text, (occurrences.get(text) ?? 0) + 1);
+      } else if (ts.isThrowStatement(node)) {
+        throwCount++;
+        throwIndexes.set(node, throwCount);
+      }
+      if (ts.isFunctionLike(node) || ts.isClassLike(node)) ranges.push(getSourceRange(node));
+      ts.forEachChild(node, scanFile);
+    };
+    scanFile(sourceFile);
+    ranges.sort((left, right) => left.start - right.start);
+    const segments: { start: number; end: number; at: number }[] = [];
+    for (let rangeIndex = 0; rangeIndex < ranges.length; rangeIndex++) {
+      const range = ranges[rangeIndex];
+      const last = segments.length > 0 ? segments[segments.length - 1] : undefined;
+      if (last !== undefined && range.start <= last.end) last.end = Math.max(last.end, range.end);
+      else
+        segments.push({ ...range, at: last === undefined ? 0 : last.at + last.end - last.start });
+    }
+    sourceSegments.set(sourceFile, segments);
+  }
   const isProcessNode = isHostProcess(files);
   const fileNumbers = new Map(sourceFiles.map((sourceFile, index) => [sourceFile, index + 1]));
   if (evalFiles.length >= MODULE_ID_BASE) {
@@ -1051,42 +1076,13 @@ export const specialize = (
     const file = fileNumbers.get(sourceFile) ?? 0;
     return file === 0 ? 0 : fileIds[file - 1];
   };
-  const fileStarts = new Map(
-    sourceFiles.map((sourceFile, index) => [
-      sourceFile,
-      sourceFiles.slice(0, index).reduce((start, other) => start + other.text.length, 0),
-    ]),
-  );
+  const fileStarts = new Map<ts.SourceFile, number>();
+  let totalFileLength = 0;
+  for (let fileIndex = 0; fileIndex < sourceFiles.length; fileIndex++) {
+    fileStarts.set(sourceFiles[fileIndex], totalFileLength);
+    totalFileLength += sourceFiles[fileIndex].text.length;
+  }
   const isEvalCode = (node: ts.Node) => (fileNumbers.get(node.getSourceFile()) ?? 0) > files.length;
-  const sourceSegments = new Map(
-    sourceFiles.map((sourceFile) => {
-      const ranges: { start: number; end: number }[] = [];
-      const collect = (node: ts.Node): void => {
-        if (ts.isFunctionLike(node) || ts.isClassLike(node)) ranges.push(getSourceRange(node));
-        ts.forEachChild(node, collect);
-      };
-      collect(sourceFile);
-      const segments: { start: number; end: number; at: number }[] = [];
-      for (const range of ranges.sort((left, right) => left.start - right.start)) {
-        const last = segments.at(-1);
-        if (last !== undefined && range.start <= last.end) last.end = Math.max(last.end, range.end);
-        else
-          segments.push({ ...range, at: last === undefined ? 0 : last.at + last.end - last.start });
-      }
-      return [sourceFile, segments] as const;
-    }),
-  );
-  const throwIndexes = new Map(
-    sourceFiles.flatMap((sourceFile) => {
-      const throws: ts.Node[] = [];
-      const collect = (node: ts.Node): void => {
-        if (ts.isThrowStatement(node)) throws.push(node);
-        ts.forEachChild(node, collect);
-      };
-      collect(sourceFile);
-      return throws.map((node, index) => [node, index + 1] as const);
-    }),
-  );
   const definitions: CodeNode[] = [];
   const definitionFiles: number[] = [];
   let currentFile = 0;

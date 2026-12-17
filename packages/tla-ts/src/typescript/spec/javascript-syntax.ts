@@ -133,32 +133,48 @@ const restoreNames = (sourceFile: ts.SourceFile, respellings: readonly Respellin
 // V8 reads a script's <!--, a non-async await and for (let; as a comment and names, unlike TypeScript.
 const getMisreads = (sourceFile: ts.SourceFile) => {
   const text = sourceFile.text;
+  const hasOpenComment = text.includes("<!--");
+  const hasAwait = /\bawait\b/.test(text);
+  const hasEmptyLet = /\blet\b/.test(text);
+  if (!hasOpenComment && !hasAwait && !hasEmptyLet) return [];
   const found: Respelling[] = [];
-  const visit = (node: ts.Node, isInAsync: boolean): void => {
-    const start = node.getStart(sourceFile);
+  let isInAsync = false;
+  const visit = (node: ts.Node): void => {
     if (
+      hasOpenComment &&
       ts.isBinaryExpression(node) &&
-      node.operatorToken.kind === ts.SyntaxKind.LessThanToken &&
-      text.startsWith("<!--", node.operatorToken.getStart(sourceFile))
+      node.operatorToken.kind === ts.SyntaxKind.LessThanToken
     ) {
       const comment = node.operatorToken.getStart(sourceFile);
-      found.push({ kind: "openComment", start: comment, end: comment + 4 });
-    } else if (ts.isAwaitExpression(node) && !isInAsync && text.startsWith("await", start)) {
-      found.push({ kind: "name", start, end: start + 5, name: "await" });
+      if (text.startsWith("<!--", comment)) {
+        found.push({ kind: "openComment", start: comment, end: comment + 4 });
+      }
+    } else if (hasAwait && ts.isAwaitExpression(node) && !isInAsync) {
+      const start = node.getStart(sourceFile);
+      if (text.startsWith("await", start)) {
+        found.push({ kind: "name", start, end: start + 5, name: "await" });
+      }
     } else if (
+      hasEmptyLet &&
       ts.isVariableDeclarationList(node) &&
       (node.flags & ts.NodeFlags.Let) !== 0 &&
-      node.declarations.length === 0 &&
-      text.startsWith("let", start)
+      node.declarations.length === 0
     ) {
-      found.push({ kind: "name", start, end: start + 3, name: "let" });
+      const start = node.getStart(sourceFile);
+      if (text.startsWith("let", start)) {
+        found.push({ kind: "name", start, end: start + 3, name: "let" });
+      }
     }
-    const isChildInAsync = ts.isFunctionLike(node)
-      ? hasModifier(node, ts.SyntaxKind.AsyncKeyword)
-      : isInAsync;
-    ts.forEachChild(node, (child) => visit(child, isChildInAsync));
+    if (ts.isFunctionLike(node)) {
+      const previous = isInAsync;
+      isInAsync = hasModifier(node, ts.SyntaxKind.AsyncKeyword);
+      ts.forEachChild(node, visit);
+      isInAsync = previous;
+      return;
+    }
+    ts.forEachChild(node, visit);
   };
-  visit(sourceFile, false);
+  visit(sourceFile);
   return found;
 };
 
