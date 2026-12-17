@@ -10,7 +10,6 @@ import {
   MediaPlayChip,
   MediaSeekBar,
 } from "@/components/media-controls";
-import { ToggleGroup } from "@/components/ui/toggle-group";
 import { getHighlightColors } from "@/lib/highlight-colors";
 import { vec } from "@/lib/sandbox-figure";
 import type { Token } from "@/lib/site-data";
@@ -255,19 +254,11 @@ const CodePanel = (props: CodePanelProps) => (
   </div>
 );
 
-const TABS = [
-  { value: "all", label: "All" },
-  { value: "passed", label: "Passed" },
-  { value: "bugs", label: "Bugs" },
-];
-const NUMBER_FORMAT = new Intl.NumberFormat("en-US");
-
 export const ExplainerZoom = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bloomRef = useRef<HTMLCanvasElement>(null);
   const focusRef = useRef<HTMLCanvasElement>(null);
   const lensRef = useRef<HTMLDivElement>(null);
-  const tabsRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLParagraphElement>(null);
   const leaderRef = useRef<HTMLDivElement>(null);
   const panelsRef = useRef<HTMLDivElement>(null);
@@ -291,7 +282,6 @@ export const ExplainerZoom = () => {
     });
   }, []);
   const narrationRef = useRef<HTMLAudioElement>(null);
-  const [tab, setTab] = useState("all");
   const captionsRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
   const dancerRef = useRef<HTMLDivElement>(null);
@@ -306,7 +296,6 @@ export const ExplainerZoom = () => {
     const bloom = bloomRef.current;
     const focus = focusRef.current;
     const lens = lensRef.current;
-    const tabs = tabsRef.current;
     const hint = hintRef.current;
     const leader = leaderRef.current;
     const panels = panelsRef.current;
@@ -320,7 +309,6 @@ export const ExplainerZoom = () => {
       !bloom ||
       !focus ||
       !lens ||
-      !tabs ||
       !hint ||
       !leader ||
       !panels ||
@@ -590,16 +578,6 @@ export const ExplainerZoom = () => {
       glow?.clearRect(0, 0, bloom.width, bloom.height);
       glow?.drawImage(canvas, 0, 0, bloom.width, bloom.height);
       const titled = ease(TITLE_MS[0], TITLE_MS[1], time);
-      for (const [name, value] of [
-        ["all", passed + failed],
-        ["passed", passed],
-        ["bugs", failed],
-      ] as const) {
-        const count = tabs.querySelector(`[data-count="${name}"]`);
-        if (count) count.textContent = NUMBER_FORMAT.format(value);
-      }
-      setTab(time >= DROP_MS[0] ? "bugs" : "all");
-      tabs.style.opacity = String(ease(PULL_MS[0], PULL_MS[0] + 600, time) - titled);
       for (const [index, caption] of [...captions.children].entries())
         if (caption instanceof HTMLElement)
           caption.style.opacity = String(
@@ -730,20 +708,6 @@ export const ExplainerZoom = () => {
           <rect width="100%" height="100%" filter="url(#zoom-grain)" />
         </svg>
         <div
-          ref={tabsRef}
-          style={{ zoom: 1.9 }}
-          className="pointer-events-none absolute inset-x-0 top-0 flex h-28 items-start justify-center bg-linear-to-b from-black via-black/70 to-transparent pt-5 font-sans opacity-0"
-        >
-          <ToggleGroup.Root label="Mazes" variant="pill" value={tab} onValueChange={setTab}>
-            {TABS.map((item) => (
-              <ToggleGroup.Item key={item.value} value={item.value}>
-                {item.label}
-                <span data-count={item.value} className="ml-1 text-faint tabular-nums" />
-              </ToggleGroup.Item>
-            ))}
-          </ToggleGroup.Root>
-        </div>
-        <div
           ref={captionsRef}
           className="pointer-events-none absolute inset-x-0 bottom-0 h-72 bg-linear-to-t from-black via-black/70 to-transparent font-sans text-7xl font-medium tracking-tight text-foreground"
         >
@@ -778,9 +742,12 @@ export const ExplainerZoom = () => {
                   ),
                 )}
               {caption.logos.length > 0 && (
-                <span className="mt-9 flex items-center justify-center gap-11 text-foreground/50">
+                <span className="mt-9 flex items-center justify-center gap-10 text-3xl font-normal tracking-normal text-foreground/60">
                   {caption.logos.map((bug) => (
-                    <ProjectLogo key={bug.project} bug={bug} className="size-10" />
+                    <span key={bug.project} className="flex items-center gap-3">
+                      <ProjectLogo bug={bug} className="size-8" />
+                      {bug.project}
+                    </span>
                   ))}
                 </span>
               )}
