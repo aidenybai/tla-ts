@@ -1635,6 +1635,62 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
     });
   });
 
+  describe("keeps a Map or Set iterator across a step that changes its collection", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-kept-collection-iterator-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (collection: string, change: string, changed: string, kept: string) => `
+      const collection = ${collection};
+      let iterator: IteratorObject<unknown> | undefined = undefined;
+      let isChanged = false;
+      let result = "";
+      export const start = () => {
+        if (iterator !== undefined) return;
+        iterator = collection.values();
+        iterator.next();
+      };
+      export const change = () => {
+        if (iterator === undefined || isChanged || result !== "") return;
+        isChanged = true;
+        ${change};
+      };
+      export const finish = () => {
+        if (iterator === undefined || result !== "") return;
+        result = JSON.stringify(iterator.next().value);
+      };
+      export const isRead = () => result === "" || result === (isChanged ? ${JSON.stringify(changed)} : ${JSON.stringify(kept)});
+    `;
+    const MAP = 'new Map([[1, "a"], [2, "b"], [3, "c"]])';
+    const SET = "new Set([1, 2, 3])";
+    const CASES = [
+      ["map-before", MAP, "collection.delete(1)", '"b"', '"b"'],
+      ["map-at", MAP, "collection.delete(2)", '"c"', '"b"'],
+      ["map-clear", MAP, 'collection.clear(); collection.set(4, "d")', '"d"', '"b"'],
+      ["set-before", SET, "collection.delete(1)", "2", "2"],
+      ["set-at", SET, "collection.delete(2)", "3", "2"],
+      ["set-clear", SET, "collection.clear(); collection.add(4)", "4", "2"],
+    ] as const;
+
+    it.each(CASES)("agrees with Node (%s)", async (name, collection, change, changed, kept) => {
+      const path = join(directory, `${name}.ts`);
+      writeFileSync(path, getSource(collection, change, changed, kept));
+      expect(runStepsInNode(path, ["start", "change", "finish"])).toEqual(
+        Array.from({ length: 4 }, () => ({ isRead: true })),
+      );
+      expectCounts(
+        await checkModel(getSource(collection, change, changed, kept), "spec.ts", "compared"),
+      ).toEqual(["deadlock", 5, 5]);
+    });
+
+    it.each(CASES)(
+      "rejects another result (%s)",
+      async (_name, collection, change, _changed, kept) => {
+        expectCounts(
+          await checkModel(getSource(collection, change, "wrong", kept), "spec.ts", "compared"),
+        ).toEqual(["invariant-violation", 5, 5]);
+      },
+    );
+  });
+
   describe("keeps a time of the host's clock that only a built-in holds across a step", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-kept-time-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));

@@ -500,7 +500,7 @@ const keepSlots = (slots: Slots, page: CanonicalPage, first: number, end: number
   slots.count = end;
 };
 
-const WEAK_CLASSES = new Set(["weakMap", "weakSet", "weakRef"]);
+const WEAK_CLASSES = new Set(["weakMap", "weakSet", "weakRef", "mapIterator", "setIterator"]);
 
 const ENTRY_CLASSES = new Set(["map", "set"]);
 
@@ -1057,6 +1057,8 @@ const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
     fieldRefs(slots, FIELDS.iterated, realm, refs, path, maybeRef);
   } else if (objectClass === "asyncFromSync") {
     fieldRefs(slots, FIELDS.sync, realm, refs, path, iteratorRefs);
+  } else if (objectClass === "mapIterator" || objectClass === "setIterator") {
+    fieldRefs(slots, FIELDS.collection, realm, refs, path, objectRef);
   } else if (objectClass === "regexpStringIterator") {
     fieldRefs(slots, FIELDS.r, realm, refs, path, objectRef);
   } else if (objectClass === "forInIterator") {
@@ -2120,6 +2122,23 @@ const canonicalStateOf = (
     privateMethods: renameElements,
     initializers: renameInitializers,
   };
+  const getDroppedBefore = (iterator: Value) => {
+    const slots = get(iterator, FIELDS.slots);
+    const collection = get(slots, FIELDS.collection);
+    if (getString(collection, FIELDS.type) !== "object") return 0;
+    const entries = getList(
+      get(
+        get(getObject(getNumber(collection, FIELDS.id)), FIELDS.slots),
+        getString(iterator, FIELDS.class) === "mapIterator" ? FIELDS.mapData : FIELDS.setData,
+      ),
+    );
+    const index = getNumber(slots, FIELDS.index);
+    let dropped = 0;
+    for (let position = 0; position < index; position++) {
+      if (isModelValue(entries[position], "Empty")) dropped++;
+    }
+    return dropped;
+  };
   const renameSlots = (object: Value) => {
     const objectClass = getString(object, FIELDS.class);
     const slots = get(object, FIELDS.slots);
@@ -2203,6 +2222,12 @@ const canonicalStateOf = (
         return except(slots, getSuspendedChanges().asyncFromSync);
       case "stringIterator":
         return slots;
+      case "mapIterator":
+      case "setIterator":
+        return except(slots, {
+          collection: renameValue,
+          index: () => getNumber(slots, FIELDS.index) - getDroppedBefore(object),
+        });
       case "regexpStringIterator":
         return except(slots, { r: renameValue });
       case "forInIterator":
@@ -2384,6 +2409,9 @@ const canonicalStateOf = (
     const slots = get(record, FIELDS.slots);
     const isKeyUnmoved = (key: Value) => getWeakKeyNumber(key) === getNumber(key, FIELDS.id);
     const objectClass = getString(record, FIELDS.class);
+    if (objectClass === "mapIterator" || objectClass === "setIterator") {
+      return getDroppedBefore(record) === 0;
+    }
     if (objectClass === "weakRef") return isKeyUnmoved(get(slots, FIELDS.weakRefTarget));
     if (objectClass === "weakSet") {
       return toFiniteSet(get(slots, FIELDS.weakSetData)).elements.every(isKeyUnmoved);

@@ -323,7 +323,7 @@ ClockTrace(s) ==
   ELSE PrintT("tla-ts takes the run where the host's clock gives "
               \o ClockJoin([i \in DOMAIN s.time.taken |-> (IF i = 1 THEN "" ELSE ", ") \o ClockFactText(s.time, s.time.taken[i].fact)]))`;
 
-export const CLOCK_CANONICAL = String.raw`ClockRealm(s) == [objects |-> s.objs.size, environments |-> s.envs.size, clocks |-> TRUE]
+export const CLOCK_CANONICAL = String.raw`ClockRealm(s) == [objects |-> s.objs.size, environments |-> s.envs.size, clocks |-> TRUE, objs |-> s.objs]
 ClockObjectNodes(o, r) ==
   Range(ObjectRefs(o, r))
   \cup (CASE o.class \in {"number", "date"} -> Range(ObjectRef(o.slots.data, r))

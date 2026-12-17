@@ -158,6 +158,7 @@ SlotRefs(o, r) ==
     [] o.class = "proxy" -> MaybeRef(o.slots.target, r) \o MaybeRef(o.slots.handler, r)
     [] o.class = "arrayIterator" -> MaybeRef(o.slots.iterated, r)
     [] o.class = "asyncFromSync" -> IteratorRefs(o.slots.sync, r)
+    [] o.class \in {"mapIterator", "setIterator"} -> ObjectRef(o.slots.collection, r)
     [] o.class = "regexpStringIterator" -> ObjectRef(o.slots.r, r)
     [] o.class = "forInIterator" -> ObjectRef(o.slots.object, r)
     [] o.class = "wrapForValidIterator" -> IteratorRefs(o.slots.iterated, r)
@@ -307,6 +308,13 @@ RenameArg(kind, a, number, r) ==
     [] kind = ${kind("result")} -> [a EXCEPT !.s = Empty, !.c.value = RenameMaybe(@, number, r)]
     [] kind = ${kind("binding")} -> [a EXCEPT !.s = Empty, !.c.value = RenameReference(@, number, r)]
     [] OTHER -> a
+\* The entries that a Map or Set iterator has passed and the canonical form drops, of the collection
+\* in r.objs that it iterates.
+DroppedBefore(it, r) ==
+  IF it.slots.collection = Undefined THEN 0
+  ELSE LET slots == HeapGet(r.objs, it.slots.collection.id).slots
+           list == IF it.class = "mapIterator" THEN slots.mapData ELSE slots.setData
+       IN Cardinality({j \in 1..it.slots.index : list[j] = Empty})
 RenameHelper(h, number, r) ==
   CASE h.kind = "concat" ->
          [h EXCEPT !.items = [i \in DOMAIN @ |-> [method |-> RenameValue(@[i].method, number, r),
@@ -361,6 +369,8 @@ RenameSlots(o, number, r) ==
     [] o.class = "arrayIterator" -> [o.slots EXCEPT !.iterated = RenameMaybe(@, number, r)]
     [] o.class = "asyncFromSync" -> [o.slots EXCEPT !.sync = RenameIterator(@, number, r)]
     [] o.class = "stringIterator" -> o.slots
+    [] o.class \in {"mapIterator", "setIterator"} ->
+         [o.slots EXCEPT !.collection = RenameValue(@, number, r), !.index = @ - DroppedBefore(o, r)]
     [] o.class = "regexpStringIterator" -> [o.slots EXCEPT !.r = RenameValue(@, number, r)]
     [] o.class = "forInIterator" -> [o.slots EXCEPT !.object = RenameValue(@, number, r)]
     [] o.class = "wrapForValidIterator" -> [o.slots EXCEPT !.iterated = RenameIterator(@, number, r)]
@@ -435,7 +445,7 @@ CanonicalStateOf(s, initial, files) ==
   THEN ModelStop("pending work")
   ELSE IF \E k \in DOMAIN s.required : ~s.required[k].loaded THEN ModelStop("a module that require is loading")
   ELSE
-  LET r == [objects |-> initial.objs.size, environments |-> initial.envs.size, clocks |-> FALSE]
+  LET r == [objects |-> initial.objs.size, environments |-> initial.envs.size, clocks |-> FALSE, objs |-> s.objs]
       changed == ChangedRealmObjects(s, initial)
       roots == ConcatMap([e \in 1..r.environments |-> e], LAMBDA e : EnvironmentRefs(HeapGet(s.envs, e), r))
                \o ConcatMap(changed, LAMBDA i : ObjectRefs(HeapGet(s.objs, i), r))
