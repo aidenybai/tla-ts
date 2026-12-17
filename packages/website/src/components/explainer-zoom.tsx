@@ -13,7 +13,8 @@ import {
   TypeScriptMark,
 } from "./explainer";
 import { Logo } from "./logo";
-import { createMazeScene, type PlainBoard } from "./maze-scene";
+import type { PlainBoard } from "./maze-scene";
+import { createMazeWorld } from "./maze-world";
 
 const LOOP_MS = 20_900;
 const PULL_MS = [2200, 7750];
@@ -140,7 +141,6 @@ const NUMBER_FORMAT = new Intl.NumberFormat("en-US");
 
 export const ExplainerZoom = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const bloomRef = useRef<HTMLCanvasElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLParagraphElement>(null);
   const narrationRef = useRef<HTMLAudioElement>(null);
@@ -156,20 +156,17 @@ export const ExplainerZoom = () => {
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    const bloom = bloomRef.current;
     const tabs = tabsRef.current;
     const hint = hintRef.current;
     const narration = narrationRef.current;
     const captions = captionsRef.current;
     const title = titleRef.current;
     const dancer = dancerRef.current;
-    if (!canvas || !bloom || !tabs || !hint || !narration || !captions || !title || !dancer) return;
-    const glow = bloom.getContext("2d");
+    if (!canvas || !tabs || !hint || !narration || !captions || !title || !dancer) return;
     const root = document.documentElement;
     const wasDark = root.classList.contains("dark");
     root.classList.add("dark");
-    const scene = createMazeScene(canvas, false);
-    if (!scene) return;
+    const scene = createMazeWorld(canvas);
     const names = CHECKS.map((check) => scene.addLayout(check.map, check.tried));
     const aspect = STAGE.width / STAGE.height;
     let startedAt = performance.now();
@@ -251,7 +248,7 @@ export const ExplainerZoom = () => {
           isFar: distance > FAR_DISTANCE,
         });
       }
-      scene.drawPlain(
+      scene.draw(
         {
           eye: vec(target.x, LEAN.y * distance, target.z + LEAN.z * distance),
           target,
@@ -262,8 +259,6 @@ export const ExplainerZoom = () => {
         boards,
         held === null ? now : time,
       );
-      glow?.clearRect(0, 0, bloom.width, bloom.height);
-      glow?.drawImage(canvas, 0, 0, bloom.width, bloom.height);
       const titled = ease(TITLE_MS[0], TITLE_MS[1], time);
       for (const [name, value] of [
         ["all", passed + failed],
@@ -278,12 +273,11 @@ export const ExplainerZoom = () => {
       for (const [index, caption] of [...captions.children].entries())
         if (caption instanceof HTMLElement)
           caption.style.opacity = String(
-            ease(CAPTIONS[index].from, CAPTIONS[index].from + 400, time) -
-              ease(CAPTIONS[index].to, CAPTIONS[index].to + 400, time),
+            ease(CAPTIONS[index].from, CAPTIONS[index].from + 250, time) -
+              ease(CAPTIONS[index].to - 250, CAPTIONS[index].to, time),
           );
       title.style.opacity = String(titled);
       canvas.style.opacity = String(1 - 0.97 * titled);
-      bloom.style.opacity = String(1 - 0.9 * titled);
       for (const part of dancer.querySelectorAll<SVGElement>("g, path"))
         part.style.animationDelay = `${-Math.max(0, time - TITLE_MS[0])}ms`;
       canvas.dataset.loop = String(LOOP_MS);
@@ -293,6 +287,7 @@ export const ExplainerZoom = () => {
     });
     return () => {
       cancelAnimationFrame(frame);
+      scene.dispose();
       removeEventListener("pointerdown", startWithSound);
       removeEventListener("keydown", startWithSound);
       narration.pause();
@@ -309,15 +304,10 @@ export const ExplainerZoom = () => {
         <canvas
           ref={canvasRef}
           role="img"
+          width={STAGE.width}
+          height={STAGE.height}
           aria-label="One maze among thousands that TLA-ts checks. The ones that pass drop away and the ones with a bug gather."
           className="absolute inset-0 size-full"
-        />
-        <canvas
-          ref={bloomRef}
-          aria-hidden
-          width={480}
-          height={270}
-          className="pointer-events-none absolute inset-0 size-full mix-blend-screen blur-2xl brightness-150 saturate-150"
         />
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_55%,rgb(0_0_0/0.7)_100%)]" />
         <div
