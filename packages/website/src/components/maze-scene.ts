@@ -79,6 +79,7 @@ export interface PlainCamera {
   reach: number;
   fog: number[];
   genie: Genie | undefined;
+  hasChecks: boolean;
 }
 
 // A state of a board's check: the square it is on, and the state whose move reached it, or -1.
@@ -484,6 +485,14 @@ export const createMazeScene = (canvas: HTMLCanvasElement, isScreen: boolean) =>
     const seconds = now / 1000;
     renderer.begin(camera.eye, camera.target, camera.reach, true, camera.fog);
     if (camera.genie) renderer.pour(camera.genie);
+    if (camera.hasChecks)
+      renderer.drawBlended(() =>
+        renderer.draw(
+          meshes.cube,
+          place(vec(camera.target.x, -0.56, camera.target.z), 0, vec(320, 0.01, 320)),
+          { tone: colours.floor, kind: KIND.checks },
+        ),
+      );
     for (const board of boards) {
       renderer.turn(board.pours);
       const layout = layouts[board.layout];

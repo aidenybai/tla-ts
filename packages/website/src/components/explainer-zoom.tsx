@@ -145,6 +145,7 @@ export const ExplainerZoom = () => {
   const lensRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLParagraphElement>(null);
+  const leaderRef = useRef<HTMLDivElement>(null);
   const narrationRef = useRef<HTMLAudioElement>(null);
   const [tab, setTab] = useState("all");
   const captionsRef = useRef<HTMLDivElement>(null);
@@ -163,6 +164,7 @@ export const ExplainerZoom = () => {
     const lens = lensRef.current;
     const tabs = tabsRef.current;
     const hint = hintRef.current;
+    const leader = leaderRef.current;
     const narration = narrationRef.current;
     const captions = captionsRef.current;
     const title = titleRef.current;
@@ -174,6 +176,7 @@ export const ExplainerZoom = () => {
       !lens ||
       !tabs ||
       !hint ||
+      !leader ||
       !narration ||
       !captions ||
       !title ||
@@ -184,7 +187,7 @@ export const ExplainerZoom = () => {
     const root = document.documentElement;
     const wasDark = root.classList.contains("dark");
     root.classList.add("dark");
-    const scene = createMazeScene(canvas, false);
+    const scene = createMazeScene(canvas, true);
     if (!scene) return;
     const names = CHECKS.map((check) => scene.addLayout(check.map, check.tried));
     const aspect = STAGE.width / STAGE.height;
@@ -223,6 +226,8 @@ export const ExplainerZoom = () => {
       );
       const isDetailed = distance < DETAIL_DISTANCE;
       const boards: PlainBoard[] = [];
+      let firstColumn = 0;
+      let firstRow = 0;
       let passed = 0;
       let failed = 0;
       for (const board of BOARDS) {
@@ -258,6 +263,10 @@ export const ExplainerZoom = () => {
         const column =
           board.column + (board.gathered[0] - board.column) * flown + board.thrown[0] * arc;
         const row = board.row + (board.gathered[1] - board.row) * flown + board.thrown[1] * arc;
+        if (isFirst) {
+          firstColumn = column;
+          firstRow = row;
+        }
         const across = column * PITCH - target.x;
         const back = row * PITCH - target.z;
         if (Math.abs(across) > reach * aspect * 1.7 + PITCH) continue;
@@ -286,9 +295,15 @@ export const ExplainerZoom = () => {
           reach,
           fog: [distance * 2.6, distance * 6],
           genie: undefined,
+          hasChecks: true,
         },
         boards,
         held === null ? now : time,
+      );
+      const heart = scene.projectBoard(firstColumn, firstRow);
+      leader.style.translate = `${heart.x * STAGE.width}px ${heart.y * STAGE.height}px`;
+      leader.style.opacity = String(
+        ease(REPLAYED_MS, REPLAYED_MS + 300, time) - ease(TITLE_MS[0], TITLE_MS[1], time),
       );
       const soft = focus.getContext("2d");
       soft?.clearRect(0, 0, focus.width, focus.height);
@@ -318,7 +333,7 @@ export const ExplainerZoom = () => {
           );
       title.style.opacity = String(titled);
       canvas.style.opacity = String(1 - 0.97 * titled);
-      bloom.style.opacity = String(1 - 0.9 * titled);
+      bloom.style.opacity = String(0.5 * (1 - 0.9 * titled));
       for (const part of dancer.querySelectorAll<SVGElement>("g, path"))
         part.style.animationDelay = `${-Math.max(0, time - TITLE_MS[0])}ms`;
       canvas.dataset.loop = String(LOOP_MS);
@@ -348,12 +363,28 @@ export const ExplainerZoom = () => {
             aria-label="One maze among thousands that TLA-ts checks. The ones that pass drop away and the ones with a bug gather."
             className="absolute inset-0 size-full contrast-[1.15] saturate-[1.3]"
           />
+          <div
+            ref={leaderRef}
+            className="pointer-events-none absolute top-0 left-0 font-sans text-3xl text-[#d6e9ff] opacity-0"
+          >
+            <svg
+              aria-hidden
+              className="absolute bottom-0 left-0 overflow-visible"
+              width="1"
+              height="1"
+            >
+              <path d="M0 0L150 -110H230" fill="none" stroke="#8fc4ff" strokeWidth="1.5" />
+            </svg>
+            <p className="absolute bottom-[90px] left-[244px] whitespace-nowrap">
+              The robot reaches the heart
+            </p>
+          </div>
           <canvas
             ref={bloomRef}
             aria-hidden
             width={480}
             height={270}
-            className="pointer-events-none absolute inset-0 size-full mix-blend-screen blur-xl brightness-125 saturate-200 opacity-75"
+            className="pointer-events-none absolute inset-0 size-full mix-blend-screen blur-xl saturate-150"
           />
           <canvas
             ref={focusRef}

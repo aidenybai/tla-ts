@@ -632,6 +632,7 @@ export const Explainer = () => {
               poured,
               bent: 1 - ease(UNBEND[0], UNBEND[1], warping) ** 2,
             },
+            hasChecks: false,
           },
           boards,
           held === null ? now : time,
@@ -655,6 +656,7 @@ export const Explainer = () => {
             reach: span,
             fog: [far * 1.6, far * 4],
             genie: { ...TREE_GENIE, poured: treePoured, bent: treeBent },
+            hasChecks: false,
           },
           tried.map((state, index): PlainBoard => {
             const from = state.parent === -1 ? state.square : tried[state.parent].square;

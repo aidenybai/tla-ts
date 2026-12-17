@@ -10,14 +10,15 @@ export const KIND = {
   heart: 6,
   shadow: 7,
   wire: 9,
+  checks: 10,
 };
 
 export const isDark = () => document.documentElement.classList.contains("dark");
 
 const THEMES = {
-  light: { void: [1, 1, 1], line: [0.0103, 0.513, 0.9595] },
-  dark: { void: [0.098, 0.098, 0.094], line: [0.3, 0.631, 1.0] },
-  screen: { void: [0.012, 0.024, 0.043], line: [0.42, 0.74, 1.0] },
+  light: { void: [1, 1, 1], line: [0.0103, 0.513, 0.9595], edge: 1.25 },
+  dark: { void: [0.098, 0.098, 0.094], line: [0.3, 0.631, 1.0], edge: 1.25 },
+  screen: { void: [0.012, 0.024, 0.043], line: [0.42, 0.74, 1.0], edge: 0.85 },
 };
 
 export interface Genie {
@@ -82,6 +83,7 @@ uniform float uFlat;
 uniform vec4 uVisor;
 uniform vec3 uCamera;
 uniform vec2 uFog;
+uniform float uEdge;
 out vec4 fragment;
 
 // The void things fade into, and every line's colour, set for the theme.
@@ -148,6 +150,16 @@ void main() {
     fragment = vec4(mix(VOID, LINE, 0.82) * (1.0 - fog), 1.0 - fog);
     return;
   }
+  if (uKind == ${KIND.checks}) {
+    vec2 check = vWorld.xz / 2.25;
+    vec2 wave = abs(fract(check * 0.5) - 0.5) * 2.0;
+    vec2 soft = max(fwidth(check), vec2(1e-5));
+    vec2 side = smoothstep(0.5 - soft, 0.5 + soft, wave);
+    float lit = side.x + side.y - 2.0 * side.x * side.y;
+    float there = 0.03 * lit * (1.0 - smoothstep(14.0, 70.0, distance));
+    fragment = vec4(mix(LINE, vec3(1.0), 0.35) * there, there);
+    return;
+  }
   if (uKind == ${KIND.floor}) {
     // The void's floor: a faint wire grid, fading away.
     float lines = max(grid(vWorld.xz, 2.0) * 0.35, grid(vWorld.xz, 10.0) * 0.5);
@@ -177,7 +189,7 @@ void main() {
     vec2 plane = axis.y > 0.5 ? vWorld.xz : axis.x > 0.5 ? vWorld.zy : vWorld.xy;
     bool isTop = uKind == ${KIND.track} && normal.y > 0.5;
     color = mix(color, LINE, grid(plane, isTop ? 1.0 : 0.5) * (isTop ? 0.07 : 0.16));
-    color = mix(color, LINE, edges(vLocal, 1.25) * 0.85);
+    color = mix(color, LINE, edges(vLocal, uEdge) * 0.85);
   }
   if (uKind == ${KIND.plain}) {
     // Soft-lit, with a faint dark rim so it reads against the light.
@@ -392,6 +404,7 @@ export const createRenderer = (canvas: HTMLCanvasElement, isScreen: boolean) => 
     visor: webgl.getUniformLocation(program, "uVisor"),
     camera: webgl.getUniformLocation(program, "uCamera"),
     fog: webgl.getUniformLocation(program, "uFog"),
+    edge: webgl.getUniformLocation(program, "uEdge"),
     void: webgl.getUniformLocation(program, "uVoid"),
     line: webgl.getUniformLocation(program, "uLine"),
     genie: webgl.getUniformLocation(program, "uGenie"),
@@ -462,6 +475,7 @@ export const createRenderer = (canvas: HTMLCanvasElement, isScreen: boolean) => 
     const theme = isScreen ? THEMES.screen : isDark() ? THEMES.dark : THEMES.light;
     webgl.uniform3fv(uniforms.void, theme.void);
     webgl.uniform3fv(uniforms.line, theme.line);
+    webgl.uniform1f(uniforms.edge, theme.edge);
     webgl.disable(webgl.BLEND);
     webgl.depthMask(true);
     return aspect;
