@@ -801,15 +801,20 @@ const getDefinitionBlocks = (
 ) => {
   const count = definitions.length;
   const store = getCodeStore();
-  const indexes = new Map<string, number>();
+  const textIds = store.textIds;
   const defIndexByTextId = new Int32Array(store.texts.length);
   defIndexByTextId.fill(-1);
+  let fallbackIndexes: Map<string, number> | undefined;
   let minNameLength = Infinity;
   for (let index = 0; index < count; index++) {
     const defName = definitions[index].definition.name;
-    indexes.set(defName, index);
-    const textId = store.textIds.get(defName);
-    if (textId !== undefined && textId < defIndexByTextId.length) defIndexByTextId[textId] = index;
+    const textId = textIds.get(defName);
+    if (textId !== undefined && textId < defIndexByTextId.length) {
+      defIndexByTextId[textId] = index;
+    } else {
+      fallbackIndexes ??= new Map();
+      fallbackIndexes.set(defName, index);
+    }
     if (defName.length < minNameLength) minNameLength = defName.length;
   }
   const readStarts = new Int32Array(count + 1);
@@ -829,8 +834,14 @@ const getDefinitionBlocks = (
       for (let readIndex = 0; readIndex < defReads.length; readIndex++) {
         const name = defReads[readIndex];
         if (name.length < minNameLength) continue;
-        const read = indexes.get(name);
-        if (read !== undefined) reads.push(read);
+        const textId = textIds.get(name);
+        if (textId !== undefined && textId < defIndexByTextId.length) {
+          const read = defIndexByTextId[textId];
+          if (read >= 0) reads.push(read);
+        } else if (fallbackIndexes !== undefined) {
+          const read = fallbackIndexes.get(name);
+          if (read !== undefined) reads.push(read);
+        }
       }
     }
     readStarts[index + 1] = reads.length;
@@ -1180,25 +1191,28 @@ const record = (
   return sourceFile;
 };
 
-const findLineBrokenLets = (node: ts.Node): number[] => {
-  const name = ts.isVariableStatement(node)
-    ? node.declarationList.declarations.at(0)?.name
-    : undefined;
-  const isLineBroken =
-    ts.isVariableStatement(node) &&
-    ts.isWithStatement(node.parent) &&
-    (node.declarationList.flags & ts.NodeFlags.Let) !== 0 &&
-    name !== undefined &&
-    !ts.isArrayBindingPattern(name) &&
-    node
-      .getSourceFile()
-      .text.slice(node.declarationList.getStart() + "let".length, name.getStart())
-      .includes("\n");
+const findLineBrokenLets = (root: ts.Node): number[] => {
+  const sourceFile = root.getSourceFile();
+  if (!/\bwith\b/.test(sourceFile.text)) return [];
   const found: number[] = [];
-  ts.forEachChild(node, (child) => {
-    found.push(...findLineBrokenLets(child));
-  });
-  return isLineBroken ? [node.declarationList.getStart() + "let".length, ...found] : found;
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isVariableStatement(node) &&
+      ts.isWithStatement(node.parent) &&
+      (node.declarationList.flags & ts.NodeFlags.Let) !== 0
+    ) {
+      const name = node.declarationList.declarations.at(0)?.name;
+      if (name !== undefined && !ts.isArrayBindingPattern(name)) {
+        const start = node.declarationList.getStart(sourceFile) + "let".length;
+        if (sourceFile.text.slice(start, name.getStart(sourceFile)).includes("\n")) {
+          found.push(start);
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(root);
+  return found;
 };
 
 const parse = (

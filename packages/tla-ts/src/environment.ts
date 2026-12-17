@@ -1756,14 +1756,23 @@ export const createEnvironment = (
   ]);
   const linkModule = (parsed: Module, scope: ModuleScope): LinkedModule => {
     const firstCheck = instanceChecks.length;
-    const visible: Symbols = new Map(coreOperatorEntries);
+    let visible: Symbols = new Map(coreOperatorEntries);
     if (scope.symbols.size > 0) {
       for (const [name, symbol] of scope.symbols) visible.set(name, symbol);
     }
     const extendsReport: ModuleReport = { location: MODULE_START, errors: [], warnings: [] };
     const reports = [extendsReport];
+    let exported: Symbols = new Map();
     const mergeExtended = (symbols: Symbols) => {
       if (exported.size === 0) {
+        if (scope.symbols.size === 0 && symbols.size > 64) {
+          exported = new Map(symbols);
+          visible = new Map(symbols);
+          for (const [name, symbol] of coreOperatorEntries) {
+            if (!visible.has(name)) visible.set(name, symbol);
+          }
+          return;
+        }
         for (const [name, symbol] of symbols) {
           visible.set(name, symbol);
           exported.set(name, symbol);
@@ -1803,7 +1812,6 @@ export const createEnvironment = (
         });
       }
     };
-    const exported: Symbols = new Map();
     const modules = new Map<string, LinkedModule>();
     const extended: LinkedModule[] = [];
     const getKey = (item: { name: string }) => `${item.name}${KEY_SEPARATOR}${scope.id}`;
@@ -1897,7 +1905,9 @@ export const createEnvironment = (
       definedRecursive.length === 0
         ? new Map<string, Definition[]>()
         : getRecursiveDefinitions(parsed, definedRecursive, parsed.definitions);
-    const hasParsedTheorems = parsed.theorems.length > 0 || parsed.assumptions.length > 0;
+    const hasParsedTheorems =
+      parsed.theorems.length > 0 ||
+      parsed.assumptions.some((assumption) => assumption.name !== undefined);
     // SANY's OpDefNode for a RECURSIVE operator keeps the declared arity.
     const getDefinitionSymbol = (definition: Definition): ModuleSymbol => {
       const declared = firstRecursive.size === 0 ? undefined : firstRecursive.get(definition.name);
