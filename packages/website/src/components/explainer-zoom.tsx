@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { cubicBezier } from "motion";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { compilations } from "virtual:compilations";
 import { examples } from "virtual:site-data";
 import {
@@ -121,10 +121,19 @@ const PATH = (() => {
 })();
 const REPLAYED_MS = REPLAY_MS + (PATH.length - 1) * MOVE_MS;
 const CAPTIONS = [
-  { text: "TLA-ts uses formal verification to check every case", from: 2650, to: 6750 },
-  { text: "keeps the ones that break", from: 6950, to: 8350 },
-  { text: "Under the hood, TypeScript compiles to TLA+", from: 8550, to: 12_100 },
-  { text: "and every reachable state is checked", from: 12_300, to: TITLE_MS[0] - 200 },
+  { text: "TLA-ts checks every case", from: 2650, to: 6750, isCentered: true },
+  {
+    text: "Under the hood, TypeScript compiles to TLA+",
+    from: 8550,
+    to: 12_100,
+    isCentered: false,
+  },
+  {
+    text: "and every reachable state is checked",
+    from: 12_300,
+    to: TITLE_MS[0] - 200,
+    isCentered: false,
+  },
 ];
 
 const getReplayStep = (time: number) => {
@@ -176,19 +185,13 @@ const TLA_STARTS = [
 
 interface CodePanelProps {
   side: "typescript" | "tla";
-  name: string;
-  mark: ReactNode;
   lines: Token[][];
   className: string;
 }
 
 const CodePanel = (props: CodePanelProps) => (
   <div className={cn("absolute w-[550px] font-sans text-[#d6e9ff]", props.className)}>
-    <div className="relative rounded-xl border border-white/10 bg-[#04070c]/85 p-6 shadow-[0_0_60px_rgb(80_150_255/0.18)]">
-      <p className="mb-4 flex items-center gap-3 border-b border-[#8fc4ff]/25 pb-3 text-xl font-medium text-white">
-        {props.mark}
-        {props.name}
-      </p>
+    <div className="relative p-6">
       {props.lines.map((line, index) => {
         const text = line.map((token) => token.content).join("");
         const region = REGIONS.find((candidate) => text.startsWith(candidate[props.side]));
@@ -670,27 +673,13 @@ export const ExplainerZoom = () => {
         </div>
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse,transparent_28%,#0003_70%,#0009)]" />
         <div ref={panelsRef} className="pointer-events-none absolute inset-0 opacity-0">
-          <div className="absolute inset-0 scale-110 bg-black/60" />
+          <div className="absolute inset-0 scale-110 bg-black/75" />
           <CodePanel
             side="typescript"
-            name={MAZE.fileName}
-            mark={<TypeScriptMark className="size-7 text-sm" />}
             lines={TYPESCRIPT_LINES}
-            className="top-[250px] left-[60px]"
+            className="top-[310px] left-[60px]"
           />
-          <CodePanel
-            side="tla"
-            name={MAZE.fileName.replace(/\.ts$/, ".tla")}
-            mark={
-              <img
-                alt=""
-                src={`${import.meta.env.BASE_URL}tla-plus-logo.jpg`}
-                className="h-7 rounded-sm"
-              />
-            }
-            lines={tlaLines}
-            className="top-[250px] left-[1310px]"
-          />
+          <CodePanel side="tla" lines={tlaLines} className="top-[310px] left-[1310px]" />
           <svg
             aria-hidden
             fill="none"
@@ -742,7 +731,12 @@ export const ExplainerZoom = () => {
           {CAPTIONS.map((caption) => (
             <p
               key={caption.text}
-              className="absolute inset-x-0 bottom-16 text-center opacity-0 transition-[translate] duration-200 ease-out group-data-[active=true]/stage:-translate-y-16"
+              className={cn(
+                "absolute inset-x-0 text-center opacity-0",
+                caption.isCentered
+                  ? "bottom-[494px] text-8xl [text-shadow:0_0_40px_black,0_0_12px_black]"
+                  : "bottom-16 transition-[translate] duration-200 ease-out group-data-[active=true]/stage:-translate-y-16",
+              )}
             >
               {caption.text
                 .split(/(TLA-ts)/)
