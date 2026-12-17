@@ -2,7 +2,8 @@ import { cn } from "cn";
 import { cubicBezier } from "motion";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { compilations } from "virtual:compilations";
-import { examples } from "virtual:site-data";
+import { npmBugs } from "virtual:bugs";
+import { examples, featuredBugs } from "virtual:site-data";
 import {
   MediaChip,
   MediaClock,
@@ -23,22 +24,22 @@ import {
   getRandom,
   STAGE,
   subscribeToResize,
-  TypeScriptMark,
 } from "./explainer";
+import { ProjectLogo } from "./found-bugs";
 import { Logo } from "./logo";
 import { createMazeScene, type PlainBoard } from "./maze-scene";
 
-const LOOP_MS = 19_400;
+const LOOP_MS = 22_600;
 const PULL_MS = [700, 6250];
 const DROP_MS = [6350, 7350];
 const DROP_EACH_MS = 450;
 const GATHER_MS = [7150, 8350];
 const FLIGHT_MS = 900;
-const DIVE_MS = [8250, 10_800];
-const ALONE_MS = [8550, 9500];
-const REPLAY_MS = 11_000;
+const DIVE_MS = [11_150, 13_700];
+const ALONE_MS = [11_450, 12_400];
+const REPLAY_MS = 13_900;
 const MOVE_MS = 250;
-const TITLE_MS = [14_750, 15_350];
+const TITLE_MS = [17_650, 18_250];
 const PITCH = 9;
 const COLUMNS = 68;
 const ROWS = 40;
@@ -120,19 +121,37 @@ const PATH = (() => {
   return path;
 })();
 const REPLAYED_MS = REPLAY_MS + (PATH.length - 1) * MOVE_MS;
+const BUGS = [...featuredBugs, ...npmBugs];
 const CAPTIONS = [
-  { text: "TLA-ts formally verifies TypeScript", from: 2650, to: 6750, isCentered: true },
   {
-    text: "Under the hood, TypeScript compiles to TLA+",
-    from: 8550,
-    to: 12_100,
+    text: "TLA-ts formally verifies TypeScript",
+    from: 2650,
+    to: 6750,
+    isCentered: true,
+    logos: [],
+  },
+  {
+    text: `TLA-ts has found ${BUGS.length.toLocaleString("en-US")} bugs in open source projects`,
+    from: 6900,
+    to: 11_250,
     isCentered: false,
+    logos: featuredBugs.filter(
+      (bug, index) => featuredBugs.findIndex((other) => other.project === bug.project) === index,
+    ),
+  },
+  {
+    text: "It turns TypeScript into TLA+",
+    from: 11_450,
+    to: 15_000,
+    isCentered: false,
+    logos: [],
   },
   {
     text: "and every reachable state is checked",
-    from: 12_300,
+    from: 15_200,
     to: TITLE_MS[0] - 200,
     isCentered: false,
+    logos: [],
   },
 ];
 
@@ -154,12 +173,12 @@ const getReplayStep = (time: number) => {
   };
 };
 
-const PANELS_MS = [8800, 13_700];
+const PANELS_MS = [11_700, 16_600];
 const PANELS_IN_MS = 800;
 const PANELS_OUT_MS = 700;
-const SCAN_MS = 9900;
+const SCAN_MS = 12_800;
 const SCAN_EACH_MS = 230;
-const TYPED_MS = 10_150;
+const TYPED_MS = 13_050;
 const TYPED_EACH_MS = 270;
 const NUDGE_MS = 1000;
 const IDLE_MS = 2500;
@@ -190,7 +209,7 @@ interface CodePanelProps {
 }
 
 const CodePanel = (props: CodePanelProps) => (
-  <div className={cn("absolute w-[550px] font-sans text-[#d6e9ff]", props.className)}>
+  <div className={cn("absolute font-sans text-[#d6e9ff]", props.className)}>
     <div className="relative p-6">
       {props.lines.map((line, index) => {
         const text = line.map((token) => token.content).join("");
@@ -201,7 +220,7 @@ const CodePanel = (props: CodePanelProps) => (
             key={`${index} ${text}`}
             data-side={props.side}
             data-line={index}
-            className="-mx-2 block min-h-8 rounded-sm px-2 font-mono text-[17px] leading-8 whitespace-pre"
+            className="-mx-2 block min-h-10 rounded-sm px-2 font-mono text-[22px] leading-10 whitespace-pre"
           >
             {line.map((token, order) => {
               const style = { color: token.style["--token-dark"] };
@@ -677,9 +696,9 @@ export const ExplainerZoom = () => {
           <CodePanel
             side="typescript"
             lines={TYPESCRIPT_LINES}
-            className="top-[310px] left-[60px]"
+            className="top-[270px] left-[20px]"
           />
-          <CodePanel side="tla" lines={tlaLines} className="top-[310px] left-[1310px]" />
+          <CodePanel side="tla" lines={tlaLines} className="top-[270px] right-[20px]" />
           <svg
             aria-hidden
             fill="none"
@@ -734,16 +753,27 @@ export const ExplainerZoom = () => {
               className={cn(
                 "absolute inset-x-0 text-center opacity-0",
                 caption.isCentered
-                  ? "bottom-[494px] text-8xl [text-shadow:0_0_40px_black,0_0_12px_black]"
+                  ? "bottom-[334px] bg-[linear-gradient(to_bottom,transparent,rgb(0_0_0/0.8)_35%,rgb(0_0_0/0.8)_65%,transparent)] py-40 text-8xl font-semibold"
                   : "bottom-16 transition-[translate] duration-200 ease-out group-data-[active=true]/stage:-translate-y-16",
               )}
             >
+              {caption.logos.length > 0 && (
+                <span className="mb-8 flex items-center justify-center gap-12">
+                  {caption.logos.map((bug) => (
+                    <ProjectLogo key={bug.project} bug={bug} className="size-16" />
+                  ))}
+                </span>
+              )}
               {caption.text
                 .split(/(TLA-ts)/)
                 .map((part, index) => ({ part, order: index }))
                 .map((piece) =>
                   piece.order % 2 === 1 ? (
-                    <span key={piece.order} className="font-serif font-normal">
+                    <span
+                      key={piece.order}
+                      className="inline-flex items-center gap-[0.2em] font-serif font-normal [&_svg]:size-[0.72em]"
+                    >
+                      <Logo />
                       {piece.part}
                     </span>
                   ) : (
@@ -765,9 +795,7 @@ export const ExplainerZoom = () => {
             <span className="font-serif">TLA-ts</span>
           </div>
           <p className="flex items-center gap-5 font-[Arial,Helvetica,sans-serif] text-6xl tracking-tight text-muted-foreground">
-            Formally verify
-            <TypeScriptMark className="size-16 text-4xl" />
-            <span className="text-foreground">TypeScript</span>
+            Ask your agent to run it on your project
           </p>
         </div>
         <p
