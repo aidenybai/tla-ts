@@ -156,7 +156,7 @@ void main() {
     vec2 soft = max(fwidth(check), vec2(1e-5));
     vec2 side = smoothstep(0.5 - soft, 0.5 + soft, wave);
     float lit = side.x + side.y - 2.0 * side.x * side.y;
-    float there = 0.055 * lit * (1.0 - smoothstep(14.0, 70.0, distance));
+    float there = 0.032 * lit * (1.0 - smoothstep(14.0, 70.0, distance));
     fragment = vec4(vec3(there), there);
     return;
   }
