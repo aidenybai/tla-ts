@@ -1,6 +1,5 @@
 import type { Expression } from "./ast";
 import type { OutputLine, TraceFailure } from "./check";
-import { runUncounted, type Coverage } from "./coverage";
 import {
   getErrorExitCode,
   isStackOverflow,
@@ -20,7 +19,7 @@ import {
 } from "./evaluate";
 import { EXIT_STATUS, getExitCode, getMessageExitStatus } from "./exit-codes";
 import { getCodedMessage, getFailureMessage, isEvalException } from "./tlc/messages";
-import { getFingerprintError, getFingerprintReceivers, type Value } from "./values";
+import { getFingerprintFailure, type Value } from "./values";
 
 export const getTraceFailure = (error: TlaEvaluationError, output: OutputLine[]): TraceFailure => ({
   ...getFailureMessage(
@@ -121,22 +120,19 @@ export const fingerprintReplayed = (
   fingerprintState: Value[],
   order: readonly number[],
   callStack: CallStack,
-  coverage: Coverage | undefined,
 ) => {
   for (const index of order) {
-    const value = fingerprintState[index];
-    const error = getFingerprintError(value);
-    if (!error) continue;
-    const depth = callStack.expressions.length;
-    const receivers = runUncounted(coverage, () => getFingerprintReceivers(value));
-    callStack.expressions.length = depth;
-    const sources = getValueSources(callStack, receivers);
-    if (sources.length > 0 || error instanceof TlaSetBoundError) {
+    const failure = getFingerprintFailure(fingerprintState[index]);
+    if (!failure) continue;
+    const sources = getValueSources(callStack, failure.receivers);
+    if (sources.length > 0 || failure.error instanceof TlaSetBoundError) {
       // TLC's ModelChecker prints the frames an evaluation froze while it fingerprinted the state, in place of the fingerprint trace.
       if (!callStack.isFrozen) callStack.expressions.length = 0;
       callStack.isFrozen = true;
-      if (sources.length > 0) callStack.fingerprint = { sources, reason: error.message };
+      if (sources.length > 0) {
+        callStack.fingerprint = { sources, reason: failure.error.message };
+      }
     }
-    throw error;
+    throw failure.error;
   }
 };

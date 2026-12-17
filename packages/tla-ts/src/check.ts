@@ -952,7 +952,7 @@ const searchStates = (
           callStack.fingerprint = fingerprint;
         }
         if (!viewTracing.callStack.isFrozen) {
-          fingerprintReplayed(state, search.getTlcOrder(), callStack, coverage);
+          fingerprintReplayed(state, search.getTlcOrder(), callStack);
         }
         throw error;
       }
@@ -963,7 +963,6 @@ const searchStates = (
         fingerprintState,
         fingerprintState.length === 1 ? [0] : search.getTlcOrder(),
         callStack,
-        coverage,
       );
       const hash = getStateHash(fingerprintState);
       const isSeen =

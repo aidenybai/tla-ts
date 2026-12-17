@@ -850,6 +850,45 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    ["{Ku3, Ka2, Kd2} \\X {Ku3, Ka2, Kd2}", ["line 4, col 13 to line 4, col 46 of module M"]],
+    ["[{Kc1, Kc3} -> {Ku3, Ka2, Kd2}]", ["line 4, col 13 to line 4, col 43 of module M"]],
+    [
+      "<<{Ku3, Ka2, Kd2} \\X {Ku3, Ka2, Kd2}>>",
+      [
+        "line 4, col 13 to line 4, col 50 of module M",
+        "line 4, col 15 to line 4, col 48 of module M",
+      ],
+    ],
+    [
+      "[f |-> [{Kc1, Kc3} -> {Ku3, Ka2, Kd2}]]",
+      [
+        "line 4, col 13 to line 4, col 51 of module M",
+        "line 4, col 20 to line 4, col 50 of module M",
+      ],
+    ],
+  ])(
+    "lists the fingerprint trace of x = %s from the pass that sorts its unsorted sets, like TLC",
+    async (init, sources) => {
+      const result = await check({
+        source: `---- MODULE M ----\nCONSTANTS Ka2, Kc1, Kc3, Kd2, Ku3\nVARIABLE x\nInit == x = ${init}\nNext == UNCHANGED x\n====`,
+        config:
+          "CONSTANTS\nKa2 = a_2\nKu3 = u3\nKd2 = d_2\nKc1 = c_1\nKc3 = c_3\nINIT Init\nNEXT Next",
+      });
+      expect([
+        result.failure?.message,
+        formatFingerprintLines(result),
+        formatCallStackLines(result),
+        result.failure?.exitCode,
+      ]).toEqual([
+        "Attempted to compare the differently-typed model values d_2 and a_2",
+        sources,
+        [],
+        75,
+      ]);
+    },
+  );
+
   it.each(["\\E t \\in U : x' = t", "x' = CHOOSE t \\in U : TRUE"])(
     "reports a union of tuples and strings that %s fails to sort like TLC",
     async (next) => {
