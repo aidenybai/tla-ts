@@ -88,7 +88,9 @@ const DocsPages = (props: PagesProps) => {
 };
 
 const DocsTitle = (props: PartProps) => (
-  <h1 className="font-pixel text-[22px]/8 text-foreground">{props.children}</h1>
+  <h1 className="font-serif text-[30px]/9 font-light tracking-[-0.01em] text-foreground">
+    {props.children}
+  </h1>
 );
 
 const DocsSummary = (props: PartProps) => (
