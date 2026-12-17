@@ -1,6 +1,7 @@
 import { cubicBezier } from "motion";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { Code } from "./code";
 import { vec } from "@/lib/sandbox-figure";
 import {
   ease,
@@ -8,9 +9,12 @@ import {
   getCheckStep,
   getMap,
   getRandom,
+  Panel,
+  SNIPPET,
   STAGE,
   subscribeToResize,
   TypeScriptMark,
+  useTla,
 } from "./explainer";
 import { Logo } from "./logo";
 import { createMazeScene, type PlainBoard } from "./maze-scene";
@@ -21,10 +25,12 @@ const DROP_MS = [7850, 8850];
 const DROP_EACH_MS = 450;
 const GATHER_MS = [8650, 9850];
 const FLIGHT_MS = 900;
-const DIVE_MS = [9750, 12_300];
+const DIVE_MS = [9750, 13_400];
+const CODE_MS = [10_050, 13_500];
+const TLA_MS = 11_300;
 const ALONE_MS = [10_050, 11_000];
-const REPLAY_MS = 12_500;
-const MOVE_MS = 250;
+const REPLAY_MS = 13_800;
+const MOVE_MS = 150;
 const TITLE_MS = [16_250, 16_850];
 const PITCH = 9;
 const COLUMNS = 60;
@@ -143,6 +149,8 @@ export const ExplainerZoom = () => {
   const bloomRef = useRef<HTMLCanvasElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLParagraphElement>(null);
+  const codeRef = useRef<HTMLDivElement>(null);
+  const tla = useTla();
   const narrationRef = useRef<HTMLAudioElement>(null);
   const [tab, setTab] = useState("all");
   const captionsRef = useRef<HTMLDivElement>(null);
@@ -159,11 +167,23 @@ export const ExplainerZoom = () => {
     const bloom = bloomRef.current;
     const tabs = tabsRef.current;
     const hint = hintRef.current;
+    const code = codeRef.current;
     const narration = narrationRef.current;
     const captions = captionsRef.current;
     const title = titleRef.current;
     const dancer = dancerRef.current;
-    if (!canvas || !bloom || !tabs || !hint || !narration || !captions || !title || !dancer) return;
+    if (
+      !canvas ||
+      !bloom ||
+      !tabs ||
+      !hint ||
+      !code ||
+      !narration ||
+      !captions ||
+      !title ||
+      !dancer
+    )
+      return;
     const glow = bloom.getContext("2d");
     const root = document.documentElement;
     const wasDark = root.classList.contains("dark");
@@ -281,8 +301,17 @@ export const ExplainerZoom = () => {
             ease(CAPTIONS[index].from, CAPTIONS[index].from + 400, time) -
               ease(CAPTIONS[index].to, CAPTIONS[index].to + 400, time),
           );
+      const coded =
+        ease(CODE_MS[0], CODE_MS[0] + 500, time) - ease(CODE_MS[1], CODE_MS[1] + 400, time);
+      code.style.opacity = String(coded);
+      for (const [index, panel] of [...code.children].entries())
+        if (panel instanceof HTMLElement) {
+          const shown = index === 0 ? 1 : ease(TLA_MS, TLA_MS + 500, time);
+          panel.style.opacity = String(shown);
+          panel.style.translate = `0 ${(1 - shown) * 24}px`;
+        }
       title.style.opacity = String(titled);
-      canvas.style.opacity = String(1 - 0.97 * titled);
+      canvas.style.opacity = String((1 - 0.97 * titled) * (1 - 0.85 * coded));
       bloom.style.opacity = String(1 - 0.9 * titled);
       for (const part of dancer.querySelectorAll<SVGElement>("g, path"))
         part.style.animationDelay = `${-Math.max(0, time - TITLE_MS[0])}ms`;
@@ -333,6 +362,44 @@ export const ExplainerZoom = () => {
               </ToggleGroup.Item>
             ))}
           </ToggleGroup.Root>
+        </div>
+        <div
+          ref={codeRef}
+          className="pointer-events-none absolute inset-0 flex items-start justify-center gap-28 pt-32 text-foreground opacity-0"
+        >
+          <Panel mark={<TypeScriptMark className="size-10 text-xl" />} name="maze.ts">
+            <div
+              style={{ zoom: 1.93, width: 806 / 1.93 }}
+              className="*:rounded-none *:bg-transparent *:p-0 *:shadow-none"
+            >
+              <Code.Root source={SNIPPET}>
+                <Code.Content />
+              </Code.Root>
+            </div>
+          </Panel>
+          <Panel
+            mark={
+              <img
+                src={`${import.meta.env.BASE_URL}tla-plus-logo.jpg`}
+                alt="TLA+"
+                width={415}
+                height={175}
+                className="h-11 w-auto rounded-md"
+              />
+            }
+            name="maze.tla"
+          >
+            <div
+              style={{ zoom: 1.93, width: 806 / 1.93 }}
+              className="*:rounded-none *:bg-transparent *:p-0 *:shadow-none"
+            >
+              {tla && (
+                <Code.Root source={tla}>
+                  <Code.Content />
+                </Code.Root>
+              )}
+            </div>
+          </Panel>
         </div>
         <div
           ref={captionsRef}

@@ -31,7 +31,7 @@ const breakBefore = (line: Token[], text: string, indent: string): Token[][] => 
 
 // The part of the example a small clip has room to show at a size that reads: its move and its
 // check, with the two lines too long for the clip broken where a formatter would break them.
-const SNIPPET = {
+export const SNIPPET = {
   ...EXAMPLE.typescript,
   lines: EXAMPLE.typescript.lines
     .slice(
@@ -257,6 +257,30 @@ const placeBox = (box: Element | undefined, rows: RowsBox, opacity: number) => {
 
 // How many times as fast as its timeline the clip plays, its narration with it.
 const RATE = 1.1;
+// The example's TLA+ loads apart from the page, as the home page's does. The clips show the
+// lines of it that its parts name, with the two definitions broken after their `==`.
+export const useTla = () => {
+  const [tla, setTla] = useState<Source>();
+  useEffect(() => {
+    void compilations[EXAMPLE.fileName]?.().then((compiled) => {
+      const written = compiled.tla.code.split("\n");
+      const lines = TLA_PARTS.flatMap((part, index) => [
+        ...(index === 0 ? [] : [[]]),
+        ...part.flatMap((start) => {
+          const at = written.findIndex((line) => line.startsWith(start));
+          return at === -1
+            ? []
+            : breakBefore(compiled.tla.lines[at], " model'", " ").flatMap((row) =>
+                breakBefore(row, " ApplyTo(NativeCheck", " "),
+              );
+        }),
+      ]);
+      setTla({ code: compiled.tla.code, lines });
+    });
+  }, []);
+  return tla;
+};
+
 interface PanelProps {
   mark: ReactNode;
   name: string;
@@ -264,7 +288,7 @@ interface PanelProps {
 }
 
 // A file of code: its name over its lines.
-const Panel = (props: PanelProps) => (
+export const Panel = (props: PanelProps) => (
   <div className="flex h-[560px] w-[870px] flex-col">
     <div className="flex h-20 shrink-0 items-center gap-4 px-8 font-mono text-3xl text-muted-foreground">
       {props.mark}
@@ -460,26 +484,7 @@ export const Explainer = () => {
   const treeRef = useRef<HTMLDivElement>(null);
   const violationRef = useRef<HTMLDivElement>(null);
   const branchesRef = useRef<SVGSVGElement>(null);
-  // The example's TLA+ loads apart from the page, as the home page's does. The clip shows the
-  // lines of it that its parts name, with the two definitions broken after their `==`.
-  const [tla, setTla] = useState<Source>();
-  useEffect(() => {
-    void compilations[EXAMPLE.fileName]?.().then((compiled) => {
-      const written = compiled.tla.code.split("\n");
-      const lines = TLA_PARTS.flatMap((part, index) => [
-        ...(index === 0 ? [] : [[]]),
-        ...part.flatMap((start) => {
-          const at = written.findIndex((line) => line.startsWith(start));
-          return at === -1
-            ? []
-            : breakBefore(compiled.tla.lines[at], " model'", " ").flatMap((row) =>
-                breakBefore(row, " ApplyTo(NativeCheck", " "),
-              );
-        }),
-      ]);
-      setTla({ code: compiled.tla.code, lines });
-    });
-  }, []);
+  const tla = useTla();
   const scale = useSyncExternalStore(
     subscribeToResize,
     () => Math.min(innerWidth / STAGE.width, innerHeight / STAGE.height),
