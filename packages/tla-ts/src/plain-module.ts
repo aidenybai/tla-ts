@@ -372,33 +372,61 @@ export const resolveAcceptedModule = (
     const code = stored.code;
     const texts = code.texts;
     const textCount = texts.length;
-    const textHasBang = new Uint8Array(textCount);
-    const textIsWide = new Uint8Array(textCount);
-    const textIsDeserializer = new Uint8Array(textCount);
+    const keySuffix = getKey("");
+    const hasKeySuffixBang = keySuffix.includes("!");
+    let hasImportedBang = false;
+    for (const symbol of imported.values()) {
+      if (symbol.key.includes("!")) {
+        hasImportedBang = true;
+        break;
+      }
+    }
+    const isSimpleKey = !hasKeySuffixBang && !hasImportedBang;
+    let hasAnyBang = false;
+    let hasAnyWide = false;
+    let hasAnyDeserializer = false;
+    let textHasBang: Uint8Array | undefined;
+    let textIsWide: Uint8Array | undefined;
+    let textIsDeserializer: Uint8Array | undefined;
     for (let index = 0; index < textCount; index++) {
       const text = texts[index];
       if (text.includes("!")) {
+        hasAnyBang = true;
+        textHasBang ??= new Uint8Array(textCount);
         textHasBang[index] = 1;
-      } else {
+      } else if (!isSimpleKey) {
         const key = own.has(text) ? getKey(text) : imported.get(text)?.key;
-        if (key !== undefined && key.includes("!")) textHasBang[index] = 1;
+        if (key !== undefined && key.includes("!")) {
+          hasAnyBang = true;
+          textHasBang ??= new Uint8Array(textCount);
+          textHasBang[index] = 1;
+        }
       }
-      if (isWideString(text)) textIsWide[index] = 1;
-      if (isDeserializer(text)) textIsDeserializer[index] = 1;
+      if (isWideString(text)) {
+        hasAnyWide = true;
+        textIsWide ??= new Uint8Array(textCount);
+        textIsWide[index] = 1;
+      }
+      if (isDeserializer(text)) {
+        hasAnyDeserializer = true;
+        textIsDeserializer ??= new Uint8Array(textCount);
+        textIsDeserializer[index] = 1;
+      }
     }
+    if (!hasAnyBang && !hasAnyWide && !hasAnyDeserializer) return true;
     const kinds = code.kinds;
     const names = code.names;
     const size = code.size;
     for (let node = 0; node < size; node++) {
       const kind = kinds[node];
       if (kind === CODE_KINDS.String) {
-        if (textIsWide[names[node]] === 1) isWide = true;
+        if (textIsWide !== undefined && textIsWide[names[node]] === 1) isWide = true;
       } else if (kind === CODE_KINDS.Apply) {
         const nameId = names[node];
-        if (textIsDeserializer[nameId] === 1) isWide = true;
-        if (textHasBang[nameId] === 1) return false;
+        if (textIsDeserializer !== undefined && textIsDeserializer[nameId] === 1) isWide = true;
+        if (textHasBang !== undefined && textHasBang[nameId] === 1) return false;
       } else if (kind === CODE_KINDS.Identifier) {
-        if (textHasBang[names[node]] === 1) return false;
+        if (textHasBang !== undefined && textHasBang[names[node]] === 1) return false;
       }
     }
     return true;

@@ -688,6 +688,19 @@ const compareWrittenLikeTlc = (
 
 // Deviation from TLC 1.7.4: compare domains before ranges to avoid false type errors on unequal domains (tlaplus/tlaplus#652).
 const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality: boolean) => {
+  if (left instanceof TextUnits && right instanceof TextUnits) {
+    const leftText = left.text;
+    const rightText = right.text;
+    const length = leftText.length;
+    if (length !== rightText.length) return length - rightText.length;
+    if (leftText === rightText) return 0;
+    if (isEquality) return 1;
+    for (let index = 0; index < length; index++) {
+      const diff = leftText.charCodeAt(index) - rightText.charCodeAt(index);
+      if (diff !== 0) return diff;
+    }
+    return 0;
+  }
   const leftWrittenKeys = left.writtenKeys;
   const rightWrittenKeys = right.writtenKeys;
   if (leftWrittenKeys !== undefined || rightWrittenKeys !== undefined) {
@@ -712,9 +725,16 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality:
       ? compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality)
       : leftDomain.length - rightDomain.length;
   }
-  const leftShape = left.shape > 0 ? left.shape : getShape(left);
-  const isSameRecordShape =
-    leftShape > 0 && leftShape === (right.shape > 0 ? right.shape : getShape(right));
+  const isBothTuples = left.functionClass === "tuple" && right.functionClass === "tuple";
+  let isSameRecordShape = isBothTuples;
+  if (!isBothTuples) {
+    const leftShape =
+      left.shape > 0 ? left.shape : left.functionClass === "record" ? getShape(left) : 0;
+    isSameRecordShape =
+      leftShape > 0 &&
+      leftShape ===
+        (right.shape > 0 ? right.shape : right.functionClass === "record" ? getShape(right) : 0);
+  }
   if (!isSameRecordShape && leftDomain !== rightDomain) {
     for (let index = 0; index < leftDomain.length; index++) {
       const leftKey = leftDomain[index];
@@ -2804,6 +2824,71 @@ export const combineFunctions = (left: FunctionValue, right: FunctionValue): Fun
 };
 
 const combineSortedFunctions = (left: FunctionValue, right: FunctionValue): FunctionValue => {
+  if (
+    left.domain.length === 1 &&
+    right.domain.length > 0 &&
+    hasOrderlessKeys(left) &&
+    hasOrderlessKeys(right)
+  ) {
+    const singleKey = left.domain[0];
+    const singleValue = left.range[0];
+    const rightDomain = right.domain;
+    const rightLength = rightDomain.length;
+    let low = 0;
+    let high = rightLength;
+    let found = -1;
+    let isComparable = true;
+    try {
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        const comparison = compareValues(rightDomain[middle], singleKey);
+        if (comparison === 0) {
+          found = middle;
+          break;
+        }
+        if (comparison < 0) low = middle + 1;
+        else high = middle;
+      }
+    } catch (error) {
+      if (!(error instanceof TlaEvaluationError)) throw error;
+      isComparable = false;
+    }
+    if (isComparable) {
+      if (found === -1) {
+        const inserted = insertSortedEntry(right, low, singleKey, singleValue);
+        if (inserted !== undefined) return inserted;
+      } else {
+        const rightKeys = getWrittenKeys(right);
+        const replacedKey = rightDomain[found];
+        const nextDomain =
+          rightDomain instanceof IntervalElements || replacedKey !== singleKey
+            ? rightDomain.slice()
+            : rightDomain;
+        if (replacedKey !== singleKey) nextDomain[found] = singleKey;
+        const replacedRange = right.range.slice();
+        replacedRange[found] = singleValue;
+        const replaced = createSortedFunction(nextDomain, replacedRange);
+        replaced.flags |= VALUE_KEYS_ORDERLESS;
+        if (rightKeys === rightDomain && found === 0) return replaced;
+        const nextKeys: Value[] = [];
+        nextKeys.length = rightLength;
+        nextKeys[0] = singleKey;
+        let out = 1;
+        for (let index = 0; index < rightLength; index++) {
+          const item = rightKeys[index];
+          if (item !== replacedKey) nextKeys[out++] = item;
+        }
+        let isSortedOrder = true;
+        for (let index = 0; index < rightLength; index++) {
+          if (nextKeys[index] !== nextDomain[index]) {
+            isSortedOrder = false;
+            break;
+          }
+        }
+        return isSortedOrder ? replaced : setWrittenOrder(replaced, nextKeys);
+      }
+    }
+  }
   const leftKeys = getWrittenKeys(left);
   const rightKeys = getWrittenKeys(right);
   const dropped =
@@ -3137,18 +3222,31 @@ const TEXT_UNIT_FIELDS = {
 export const createTuple = (elements: Value[]): FunctionValue =>
   setFunctionClass(createSortedFunction(getIntervalDomain(elements.length), elements), "tuple");
 
-export const stringToUnits = (text: string): FunctionValue =>
-  text.length <= MAX_SHARED_INTERVAL_LENGTH ? createTuple(getCodeUnits(text)) : new TextUnits(text);
+export const stringToUnits = (text: string): FunctionValue => {
+  if (text.length > MAX_SHARED_INTERVAL_LENGTH) return new TextUnits(text);
+  const tuple = createTuple(getCodeUnits(text));
+  tuple.flags |= VALUE_SCALAR_RANGE;
+  return tuple;
+};
 
 export const copySequence = (source: FunctionValue) => {
   if (source instanceof TextUnits) return stringToUnits(source.text);
   const range = source.range;
   if (!isIntervalDomain(source.domain)) return createTuple(range.slice());
 
-  const canShare = (source.flags & VALUE_SCALAR_RANGE) !== 0 || range.every(isScalarValue);
-  if (canShare) source.flags |= VALUE_SCALAR_RANGE;
+  let isScalar = (source.flags & VALUE_SCALAR_RANGE) !== 0;
+  if (!isScalar) {
+    isScalar = true;
+    for (let index = 0; index < range.length; index++) {
+      if (!isScalarValue(range[index])) {
+        isScalar = false;
+        break;
+      }
+    }
+    if (isScalar) source.flags |= VALUE_SCALAR_RANGE;
+  }
   return setFunctionClass(
-    createSortedFunction(source.domain, canShare ? range : range.slice()),
+    createSortedFunction(source.domain, isScalar ? range : range.slice()),
     "tuple",
   );
 };
@@ -5690,17 +5788,22 @@ export const getSequenceLength = (value: Value) => {
 };
 
 export const getSequenceElements = (value: Value): Value[] | undefined => {
-  if (typeof value !== "object" || !isFunctionValue(value)) return undefined;
-  if (value.kind === "LazyFunction") {
-    if (value.boundTupleLengths !== undefined) return undefined;
-    checkTupleDomain(value);
-    // Applying once and keeping the values is the same as TLC's toTuple when nothing observes an application.
-    if (
-      !value.enumerated &&
-      (value.isApplicationObserved || getSequenceDomainLength(value) === undefined)
-    ) {
-      return getAppliedSequenceElements(value);
-    }
+  if (typeof value !== "object") return undefined;
+  if (value.kind === "Function") {
+    if (value.functionClass === "tuple" && value.costModel === undefined) return value.range;
+    if (!isSortedSequenceDomain(value.domain)) return undefined;
+    chargeConversionFromFunction(value);
+    return value.range;
+  }
+  if (value.kind !== "LazyFunction") return undefined;
+  if (value.boundTupleLengths !== undefined) return undefined;
+  checkTupleDomain(value);
+  // Applying once and keeping the values is the same as TLC's toTuple when nothing observes an application.
+  if (
+    !value.enumerated &&
+    (value.isApplicationObserved || getSequenceDomainLength(value) === undefined)
+  ) {
+    return getAppliedSequenceElements(value);
   }
   const functionValue = toFiniteFunction(value);
   if (!isSortedSequenceDomain(functionValue.domain)) return undefined;
@@ -6311,11 +6414,11 @@ const describeExceptKey = (functionValue: FunctionValue, argument: Value) => {
 };
 
 const findIdenticalKey = (domain: Value[], argument: Value) => {
+  const length = domain.length;
   const first = domain[0];
   if (typeof argument === "number" && typeof first === "number") {
     const offset = argument - first;
-    if (domain[offset] === argument) return offset;
-    const length = domain.length;
+    if (offset >= 0 && offset < length && domain[offset] === argument) return offset;
     if (length <= 8) {
       for (let index = 0; index < length; index++) {
         if (domain[index] === argument) return index;
@@ -6334,11 +6437,46 @@ const findIdenticalKey = (domain: Value[], argument: Value) => {
     }
     return -1;
   }
-  const length = domain.length;
   if (length <= 8) {
     for (let index = 0; index < length; index++) {
       if (domain[index] === argument) return index;
     }
+    return -1;
+  }
+  if (typeof argument === "string" && typeof first === "string") {
+    const ranks = stringOrder.ranks;
+    const searchRank = stringOrder.searchRank;
+    if (searchRank === undefined) {
+      const argRank = ranks[argument];
+      let low = 0;
+      let high = length - 1;
+      while (low <= high) {
+        const mid = (low + high) >> 1;
+        const probe = domain[mid];
+        if (typeof probe !== "string") return -1;
+        if (probe === argument) return mid;
+        const probeRank = ranks[probe];
+        let isLess: boolean;
+        if (probeRank !== undefined && argRank !== undefined) isLess = probeRank < argRank;
+        else if (probeRank !== undefined) isLess = true;
+        else if (argRank !== undefined) isLess = false;
+        else isLess = probe < argument;
+        if (isLess) low = mid + 1;
+        else high = mid - 1;
+      }
+      return -1;
+    }
+    let low = 0;
+    let high = length - 1;
+    while (low <= high) {
+      const mid = (low + high) >> 1;
+      const probe = domain[mid];
+      if (typeof probe !== "string") return -1;
+      if (probe === argument) return mid;
+      if (compareStrings(probe, argument) < 0) low = mid + 1;
+      else high = mid - 1;
+    }
+    return -1;
   }
   return -1;
 };

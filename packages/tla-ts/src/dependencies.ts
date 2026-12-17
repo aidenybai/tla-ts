@@ -1302,22 +1302,27 @@ export const createDefinitionFacts = (
         rowFlagsApply[textId] = rowApply;
       };
       const textIds = stored.code.textIds;
+      const keySuffix = accepted === undefined ? "" : accepted.getKey("");
       const hasPreMarkedVars =
-        textIds !== undefined && (accepted === undefined || accepted.getKey("x") === "x");
+        textIds !== undefined &&
+        (accepted === undefined || accepted.getKey("x") === `x${keySuffix}`);
       if (hasPreMarkedVars) {
         const special = new Uint8Array(textCount);
+        const suffixLength = keySuffix.length;
         const markSpecial = (key: string) => {
           const textId = textIds.get(key);
           if (textId !== undefined) special[textId] = 1;
+          if (suffixLength > 0 && key.endsWith(keySuffix)) {
+            const rawId = textIds.get(key.slice(0, -suffixLength));
+            if (rawId !== undefined) special[rawId] = 1;
+          }
         };
         for (const key of environment.builtins.keys()) markSpecial(key);
         if (hasVariables) {
           for (const key of environment.variableIndex.keys()) {
+            markSpecial(key);
             const textId = textIds.get(key);
-            if (textId !== undefined) {
-              special[textId] = 1;
-              isVarId[textId] = 1;
-            }
+            if (textId !== undefined) isVarId[textId] = 1;
           }
         }
         if (hasSubstitutions) {
@@ -1332,10 +1337,10 @@ export const createDefinitionFacts = (
         for (const key of environment.replacedDefinitions.keys()) markSpecial(key);
         if (hasOriginalNames) {
           for (const [key, original] of environment.originalNames) {
+            markSpecial(key);
             const textId = textIds.get(key);
-            if (textId !== undefined) {
-              special[textId] = 1;
-              if (hasVariables && environment.variableIndex.has(original)) isVarId[textId] = 1;
+            if (textId !== undefined && hasVariables && environment.variableIndex.has(original)) {
+              isVarId[textId] = 1;
             }
           }
         }

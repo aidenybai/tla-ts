@@ -410,12 +410,14 @@ class Layout {
   readonly texts: string[] = [];
   readonly isLocating: boolean;
   placements: Int32Array;
-  tokenIds: Int32Array | undefined;
+  readonly seenTokenIds: Uint8Array | undefined;
+  readonly uniqueTexts: string[] | undefined;
   readonly stringTokens: number[] = [];
   readonly stringValues: string[] = [];
   readonly recordFields: string[] = [];
   readonly blankLines: number[] = [];
   readonly blankIndents: number[] = [];
+  tokenCount = 0;
   line = 1;
   column = 1;
   length = 0;
@@ -425,17 +427,21 @@ class Layout {
     module: string,
     isLocating: boolean,
     replayed?: GrowingPositions,
-    isTrackingTokenIds = false,
+    seenTokenCapacity = 0,
+    initialCapacity = 1024,
   ) {
     this.positions = replayed ?? {
       module,
-      lines: new Int32Array(1024),
-      columns: new Int32Array(1024),
-      endColumns: new Int32Array(1024),
+      lines: new Int32Array(initialCapacity),
+      columns: new Int32Array(initialCapacity),
+      endColumns: new Int32Array(initialCapacity),
     };
     this.isLocating = isLocating;
-    this.placements = new Int32Array(isLocating && replayed === undefined ? 1024 : 0);
-    this.tokenIds = isTrackingTokenIds ? new Int32Array(1024) : undefined;
+    this.placements = new Int32Array(
+      isLocating && replayed === undefined && seenTokenCapacity === 0 ? initialCapacity : 0,
+    );
+    this.seenTokenIds = seenTokenCapacity > 0 ? new Uint8Array(seenTokenCapacity) : undefined;
+    this.uniqueTexts = seenTokenCapacity > 0 ? [] : undefined;
   }
 
   replayFrom(token: number) {
@@ -449,8 +455,7 @@ class Layout {
     positions.lines = grow(positions.lines);
     positions.columns = grow(positions.columns);
     positions.endColumns = grow(positions.endColumns);
-    if (this.isLocating) this.placements = grow(this.placements);
-    if (this.tokenIds !== undefined) this.tokenIds = grow(this.tokenIds);
+    if (this.placements.length > 0) this.placements = grow(this.placements);
   }
 
   write(text: string, gap: number) {
@@ -461,8 +466,7 @@ class Layout {
       this.column = positions.endColumns[replayed] + 1;
       return replayed;
     }
-    const texts = this.texts;
-    const index = texts.length;
+    const index = this.tokenCount;
     const positions = this.positions;
     if (index === positions.lines.length) this.growPositions();
     const textLength = text.length;
@@ -480,15 +484,15 @@ class Layout {
     positions.lines[index] = this.line;
     positions.columns[index] = column;
     positions.endColumns[index] = column + textLength - 1;
-    if (this.tokenIds !== undefined) this.tokenIds[index] = -1;
-    texts.push(text);
+    this.tokenCount = index + 1;
+    if (this.uniqueTexts !== undefined) this.uniqueTexts.push(text);
+    else this.texts.push(text);
     this.column = column + textLength;
     return index;
   }
 
   writeId(text: string, gap: number, tokenId: number) {
-    const texts = this.texts;
-    const index = texts.length;
+    const index = this.tokenCount;
     const positions = this.positions;
     if (index === positions.lines.length) this.growPositions();
     const textLength = text.length;
@@ -506,8 +510,16 @@ class Layout {
     positions.lines[index] = this.line;
     positions.columns[index] = column;
     positions.endColumns[index] = column + textLength - 1;
-    if (this.tokenIds !== undefined) this.tokenIds[index] = tokenId;
-    texts.push(text);
+    this.tokenCount = index + 1;
+    const seen = this.seenTokenIds;
+    if (seen !== undefined) {
+      if (seen[tokenId] === 0) {
+        seen[tokenId] = 1;
+        this.uniqueTexts?.push(text);
+      }
+    } else {
+      this.texts.push(text);
+    }
     this.column = column + textLength;
     return index;
   }
@@ -520,7 +532,7 @@ class Layout {
   }
 
   getCount() {
-    return this.cursor >= 0 ? this.cursor : this.texts.length;
+    return this.cursor >= 0 ? this.cursor : this.tokenCount;
   }
 
   getRange(start: number, end: number) {
@@ -2201,7 +2213,35 @@ interface LaidOutTree {
   start: number;
   end: number;
   line: number;
+  uniqueEnd: number;
 }
+
+const tokenizeStringChunk = (
+  chunk: string,
+  startLine: number,
+  tokens: Token[],
+): Token | undefined => {
+  const isFirst = tokens.length === 0;
+  const chunkTokens = tokenize(isFirst ? chunk : `---- MODULE _ ----\n${chunk}`);
+  const endToken = chunkTokens.pop();
+  const startIndex = isFirst ? 0 : 4;
+  const shift = isFirst ? startLine - 1 : startLine - 2;
+  for (let index = startIndex; index < chunkTokens.length; index++) {
+    const token = chunkTokens[index];
+    if (shift !== 0) token.line += shift;
+    tokens.push(token);
+  }
+  if (endToken !== undefined && shift !== 0) endToken.line += shift;
+  return endToken;
+};
+
+const countLines = (text: string) => {
+  let count = 1;
+  for (let index = 0; index < text.length; index++) {
+    if (text.charCodeAt(index) === 10) count += 1;
+  }
+  return count;
+};
 
 const layoutStoredHeadOnly = (store: CodeStore, node: CodeNode, gap: number, layout: Layout) => {
   const placement = store.placements[node];
@@ -2504,20 +2544,15 @@ const layoutStoredExpression = (
 };
 
 // V8 would keep the text's tokens alive in getText's closure context if this were inlined.
-const getModuleTexts = (
-  tokens: Token[],
-  trees: readonly LaidOutTree[],
-  layout: Layout,
-  tokenIdCount = 0,
-) => {
+const getModuleTexts = (tokens: Token[], trees: readonly LaidOutTree[], layout: Layout) => {
   const parsed = new Set<string>();
   const strings = new Set<string>();
   let position = 0;
   let stringPosition = 0;
-  const tokenIds = layout.tokenIds;
-  const seen =
-    tokenIds !== undefined && tokenIdCount > 0 ? new Uint8Array(tokenIdCount) : undefined;
+  let uniquePosition = 0;
+  const uniqueTexts = layout.uniqueTexts;
   const addTokens = (end: number) => {
+    if (end <= position) return;
     const slice = tokens.slice(position, end);
     position = end;
     for (const parsedText of getParsedTexts(slice)) parsed.add(parsedText);
@@ -2526,17 +2561,12 @@ const getModuleTexts = (
   for (const tree of trees) {
     let end = position;
     while (end < tokens.length && tokens[end].line < tree.line) end++;
-    addTokens(end);
-    if (seen !== undefined && tokenIds !== undefined) {
-      const texts = layout.texts;
-      for (let index = tree.start; index < tree.end; index++) {
-        const id = tokenIds[index];
-        if (id >= 0) {
-          if (seen[id] !== 0) continue;
-          seen[id] = 1;
-        }
-        parsed.add(texts[index]);
+    if (end > position) addTokens(end);
+    if (uniqueTexts !== undefined) {
+      for (let index = uniquePosition; index < tree.uniqueEnd; index++) {
+        parsed.add(uniqueTexts[index]);
       }
+      uniquePosition = tree.uniqueEnd;
     } else {
       for (let index = tree.start; index < tree.end; index++) parsed.add(layout.texts[index]);
     }
@@ -2570,12 +2600,12 @@ export const layOutStoredModule = (
   for (let index = 0; index < parts.length; index++) {
     if (typeof parts[index] !== "string") treeCount++;
   }
-  const layout = new Layout(name, true, undefined, true);
+  const asciiBase = TOK_STORE_BASE + store.texts.length;
+  const layout = new Layout(name, true, undefined, asciiBase + 256, Math.max(1024, store.size * 2));
   const bodyStarts = new Int32Array(treeCount);
   const definitionNodes = new Int32Array(treeCount);
   const bodyNodes = new Int32Array(treeCount);
   const storedDefinitions: OperatorDefinition[] = [];
-  const asciiBase = TOK_STORE_BASE + store.texts.length;
   const lazyBodies: LazyBodies = {
     build: (tree) => {
       const replay = new Layout(name, true, layout.positions);
@@ -2591,7 +2621,7 @@ export const layOutStoredModule = (
     },
   };
   let nextTree = 0;
-  return layOutParts(
+  const result = layOutParts(
     name,
     parts,
     (node, currentLayout) => {
@@ -2602,7 +2632,6 @@ export const layOutStoredModule = (
       bodyStarts[tree] = written.bodyStart;
       definitionNodes[tree] = node;
       bodyNodes[tree] = written.bodyNode;
-      currentLayout.placements[written.name] = written.placement;
       const shell = createLazyShell(
         {
           kind: "Operator",
@@ -2621,8 +2650,29 @@ export const layOutStoredModule = (
       return shell;
     },
     layout,
-    asciiBase + 256,
   );
+  return {
+    ...result,
+    getText: () => {
+      const printLayout = new Layout(name, false);
+      let lineCount = 0;
+      return parts
+        .map((part) => {
+          if (typeof part === "string") {
+            lineCount += countLines(part);
+            return part;
+          }
+          const treeLine = lineCount + 1;
+          printLayout.line = treeLine;
+          printLayout.column = 1;
+          const start = printLayout.getCount();
+          writeStoredDefinition(store, part, NO_GAP, printLayout);
+          if (printLayout.line > lineCount) lineCount = printLayout.line;
+          return printLayout.print(start, printLayout.getCount(), treeLine);
+        })
+        .join("\n");
+    },
+  };
 };
 
 export interface ShippedLayout {
@@ -2695,12 +2745,26 @@ export const layOutLazyModule = (
     },
   };
   const layout = new Layout(name, true, positions);
-  const lines: string[] = [];
+  const tokens: Token[] = [];
+  let lineCount = 0;
+  let pendingStrings: string[] = [];
+  let pendingStartLine = 1;
+  let lastEnd: Token | undefined;
+  const flushStrings = () => {
+    if (pendingStrings.length === 0) return;
+    const chunk = pendingStrings.length === 1 ? pendingStrings[0] : pendingStrings.join("\n");
+    lastEnd = tokenizeStringChunk(chunk, pendingStartLine, tokens);
+    pendingStrings = [];
+  };
   for (const part of parts) {
     if (typeof part === "string") {
-      for (const partLine of part.split("\n")) lines.push(partLine);
+      if (pendingStrings.length === 0) pendingStartLine = lineCount + 1;
+      pendingStrings.push(part);
+      lineCount += countLines(part);
       continue;
     }
+    flushStrings();
+    lastEnd = undefined;
     const tree = definitions.length;
     layout.cursor = shipped.trees[3 * tree];
     layout.line = shipped.trees[3 * tree + 2];
@@ -2711,10 +2775,23 @@ export const layOutLazyModule = (
     definitionNodes[tree] = part;
     bodyNodes[tree] = written.bodyNode;
     definitions.push(written.definition);
-    for (let blank = lines.length + 1; blank <= shipped.lines[end - 1]; blank++) lines.push("");
+    const treeEndLine = shipped.lines[end - 1];
+    if (treeEndLine > lineCount) lineCount = treeEndLine;
   }
-  const text = lines.join("\n");
-  const module = parse(text, "tlc", tokenize(text));
+  flushStrings();
+  if (lastEnd !== undefined) {
+    tokens.push(lastEnd);
+  } else {
+    tokens.push({
+      kind: "End",
+      text: "",
+      spelling: undefined,
+      line: Math.max(1, lineCount),
+      column: 1,
+      endColumn: 1,
+    });
+  }
+  const module = parse("", "tlc", tokens);
   const recursive = new Set(getRecursiveNames(module));
   for (const definition of definitions) definition.isRecursive = recursive.has(definition.name);
   return {
@@ -2728,32 +2805,71 @@ const layOutParts = <Tree>(
   parts: readonly (string | Tree)[],
   writeTree: (tree: Tree, layout: Layout) => OperatorDefinition,
   layout = new Layout(name, true),
-  tokenIdCount = 0,
 ) => {
-  const lines: string[] = [];
+  const tokens: Token[] = [];
   const trees: LaidOutTree[] = [];
+  let lineCount = 0;
+  let pendingStrings: string[] = [];
+  let pendingStartLine = 1;
+  let lastEnd: Token | undefined;
+  const flushStrings = () => {
+    if (pendingStrings.length === 0) return;
+    const chunk = pendingStrings.length === 1 ? pendingStrings[0] : pendingStrings.join("\n");
+    lastEnd = tokenizeStringChunk(chunk, pendingStartLine, tokens);
+    pendingStrings = [];
+  };
   for (const part of parts) {
     if (typeof part === "string") {
-      for (const partLine of part.split("\n")) lines.push(partLine);
+      if (pendingStrings.length === 0) pendingStartLine = lineCount + 1;
+      pendingStrings.push(part);
+      lineCount += countLines(part);
       continue;
     }
-    layout.line = lines.length + 1;
+    flushStrings();
+    lastEnd = undefined;
+    const treeLine = lineCount + 1;
+    layout.line = treeLine;
     layout.column = 1;
     const start = layout.getCount();
     const definition = writeTree(part, layout);
-    trees.push({ definition, start, end: layout.getCount(), line: lines.length + 1 });
-    for (let blank = lines.length + 1; blank <= layout.line; blank++) lines.push("");
+    trees.push({
+      definition,
+      start,
+      end: layout.getCount(),
+      line: treeLine,
+      uniqueEnd: layout.uniqueTexts?.length ?? 0,
+    });
+    if (layout.line > lineCount) lineCount = layout.line;
   }
-  const text = lines.join("\n");
-  const tokens = tokenize(text);
-  const module = parse(text, "tlc", tokens);
+  flushStrings();
+  if (lastEnd !== undefined) {
+    tokens.push(lastEnd);
+  } else {
+    tokens.push({
+      kind: "End",
+      text: "",
+      spelling: undefined,
+      line: Math.max(1, lineCount),
+      column: 1,
+      endColumn: 1,
+    });
+  }
+  const module = parse("", "tlc", tokens);
   const recursive = new Set(getRecursiveNames(module));
   for (const tree of trees) {
     tree.definition.isRecursive = recursive.has(tree.definition.name);
   }
-  const texts = getModuleTexts(tokens, trees, layout, tokenIdCount);
+  const texts = getModuleTexts(tokens, trees, layout);
   const definitions = trees.map((tree) => tree.definition);
   const recordFields = [...new Set([...module.recordFields, ...layout.recordFields])].sort();
+  const shippedTrees = new Int32Array(trees.length * 3);
+  for (let index = 0; index < trees.length; index++) {
+    const tree = trees[index];
+    const base = index * 3;
+    shippedTrees[base] = tree.start;
+    shippedTrees[base + 1] = tree.end;
+    shippedTrees[base + 2] = tree.line;
+  }
   return {
     module: mergeDefinitions(module, definitions, recordFields),
     texts,
@@ -2762,7 +2878,7 @@ const layOutParts = <Tree>(
       lines: layout.positions.lines.subarray(0, layout.getCount()),
       columns: layout.positions.columns.subarray(0, layout.getCount()),
       endColumns: layout.positions.endColumns.subarray(0, layout.getCount()),
-      trees: Int32Array.from(trees.flatMap((tree) => [tree.start, tree.end, tree.line])),
+      trees: shippedTrees,
       recordFields,
     },
     length:

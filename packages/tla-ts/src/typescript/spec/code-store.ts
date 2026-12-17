@@ -57,8 +57,21 @@ export class CodeStore {
   readonly texts: string[] = [];
   readonly textIds = new Map<string, number>();
   readonly smallNumIds = new Int32Array(256).fill(-1);
+  readonly ascii1Ids = new Int32Array(128).fill(-1);
 
   getTextId(text: string) {
+    if (text.length === 1) {
+      const code = text.charCodeAt(0);
+      if (code < 128) {
+        const cached = this.ascii1Ids[code];
+        if (cached !== -1) return cached;
+        const id = this.texts.length;
+        this.texts.push(text);
+        this.textIds.set(text, id);
+        this.ascii1Ids[code] = id;
+        return id;
+      }
+    }
     const known = this.textIds.get(text);
     if (known !== undefined) return known;
     const id = this.texts.length;
