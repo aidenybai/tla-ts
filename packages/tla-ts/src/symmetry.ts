@@ -11,6 +11,7 @@ import {
   compareValues,
   createChangedFunction,
   createFunction,
+  createModelValue,
   createSet,
   createSortedFunction,
   createSortedSet,
@@ -18,6 +19,7 @@ import {
   getRepeatedKey,
   isEnumerable,
   isEnumeratedSet,
+  isEqualLikeTlc,
   isFunctionValue,
   isModelValue,
   isSetValue,
@@ -40,8 +42,13 @@ const composePermutations = (first: Images, second: Images) => {
   const names = new Set([...first.keys(), ...second.keys()]);
   for (const name of names) {
     const image = first.get(name);
-    const result = image ? (second.get(image.name) ?? image) : second.get(name);
-    if (result && result.name !== name) composed.set(name, result);
+    const mapped = image && second.get(image.name);
+    if (mapped) {
+      if (!isEqualLikeTlc(createModelValue(name), mapped)) composed.set(name, mapped);
+      continue;
+    }
+    const result = image ?? second.get(name);
+    if (result) composed.set(name, result);
   }
   return composed;
 };
@@ -55,9 +62,9 @@ const toImages = (value: Value) => {
   for (const [index, key] of functionValue.domain.entries()) {
     const image = functionValue.range[index];
     if (!isModelValue(key) || !isModelValue(image)) {
-      throw createSymmetryError("Symmetry function must have model values as domain and range.");
+      throw new TlaEvaluationError("Symmetry function must have model values as domain and range.");
     }
-    if (key.name !== image.name) permutation.set(key.name, image);
+    if (!isEqualLikeTlc(key, image)) permutation.set(key.name, image);
   }
   return permutation;
 };
@@ -134,7 +141,7 @@ export const getSymmetryGroup = (
   if (!isEnumeratedSet(value)) {
     throw createSymmetryError("The symmetry operator must specify a set of functions.");
   }
-  const elements = toFiniteSet(value).elements;
+  const elements = withProcessException(() => toFiniteSet(value).elements);
   // Deviation from TLC: Tool#getSymmetryPerms asks for each value to be a FcnRcdValue, so it rejects a tuple, a record and a function it keeps lazy.
   if (!elements.every(isFunctionValue)) {
     throw createSymmetryError("The symmetry values must be function records.");
@@ -168,23 +175,25 @@ export const getSymmetryGroup = (
     return undefined;
   }
   const group = new Map<string, Images>();
-  for (const permutation of elements.map(toImages)) {
-    if (permutation.size > 0) group.set(getPermutationKey(permutation), permutation);
-  }
-  const generators = [...group.values()];
-  let frontierStart = 0;
-  while (frontierStart < group.size) {
-    const members = [...group.values()];
-    const end = members.length;
-    for (const generator of generators) {
-      for (const member of members.slice(frontierStart, end)) {
-        const composed = composePermutations(generator, member);
-        const innerKey = getPermutationKey(composed);
-        if (composed.size > 0 && !group.has(innerKey)) group.set(innerKey, composed);
-      }
+  withProcessException(() => {
+    for (const permutation of elements.map(toImages)) {
+      if (permutation.size > 0) group.set(getPermutationKey(permutation), permutation);
     }
-    frontierStart = end;
-  }
+    const generators = [...group.values()];
+    let frontierStart = 0;
+    while (frontierStart < group.size) {
+      const members = [...group.values()];
+      const end = members.length;
+      for (const generator of generators) {
+        for (const member of members.slice(frontierStart, end)) {
+          const composed = composePermutations(generator, member);
+          const innerKey = getPermutationKey(composed);
+          if (composed.size > 0 && !group.has(innerKey)) group.set(innerKey, composed);
+        }
+      }
+      frontierStart = end;
+    }
+  });
   const movedNames = new Set(
     [...group.values()].flatMap((images) => [...images.values()].map((image) => image.name)),
   );
