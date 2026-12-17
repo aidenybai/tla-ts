@@ -1819,14 +1819,12 @@ const prepareFile = (
     names,
     kind === "commonjs" ? WRAPPER : undefined,
   );
-  const written = getSpecifiers(
+  const written =
     kind === "commonjs" && !/\.[cm]?ts$/.test(path)
-      ? isReusableTranspiled
-        ? sourceFile
-        : parseFile(path, text)
-      : transpiled.sourceFile,
-    kind,
-  );
+      ? /\b(?:require|import)\b/.test(text)
+        ? getSpecifiers(parseFile(path, text), kind)
+        : new Map<string, ts.StringLiteralLike>()
+      : getSpecifiers(transpiled.sourceFile, kind);
   return { path, text, kind, written, sourceFile };
 };
 

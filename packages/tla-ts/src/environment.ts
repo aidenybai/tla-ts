@@ -1862,7 +1862,7 @@ export const createEnvironment = (
       definedRecursive.length === 0
         ? new Map<string, Definition[]>()
         : getRecursiveDefinitions(parsed, definedRecursive, parsed.definitions);
-    const hasParsedTheorems = parsed.theorems.length > 0;
+    const hasParsedTheorems = parsed.theorems.length > 0 || parsed.assumptions.length > 0;
     // SANY's OpDefNode for a RECURSIVE operator keeps the declared arity.
     const getDefinitionSymbol = (definition: Definition): ModuleSymbol => {
       const declared = firstRecursive.size === 0 ? undefined : firstRecursive.get(definition.name);

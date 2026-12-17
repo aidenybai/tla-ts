@@ -113,7 +113,12 @@ export const createLazyShell = (
   definition.isLocal = shell.isLocal;
   definition.isRecursive = shell.isRecursive;
   definition.location = shell.location;
-  definition[LAZY_META] = { bodies: lazyBodies, tree, body: undefined, names: -1 };
+  Object.defineProperty(definition, LAZY_META, {
+    value: { bodies: lazyBodies, tree, body: undefined, names: -1 },
+    writable: true,
+    enumerable: false,
+    configurable: true,
+  });
   return definition;
 };
 
