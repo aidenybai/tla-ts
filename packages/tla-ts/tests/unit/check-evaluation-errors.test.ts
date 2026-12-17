@@ -4502,6 +4502,27 @@ describe("evaluation errors match TLC", () => {
   });
 
   it.each([
+    [
+      "[[v \\in {Kc2, Ku1} |-> 0] EXCEPT ![Ka1] = 1]",
+      ["error", "Attempted to check equality of the differently-typed model values c_2 and a_1"],
+    ],
+    [
+      "(CHOOSE f \\in [{Kc2, Ku1} -> {0}] : TRUE)[Ka1]",
+      ["error", "Attempted to check equality of the differently-typed model values c_2 and a_1"],
+    ],
+    ["[[v \\in {Ka2, Ku1} |-> 0] EXCEPT ![Ka1] = 1]", ["success", undefined]],
+  ])(
+    "checks the key of %s against each key of the function as TLC's FcnRcdValue#select does",
+    async (value, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nCONSTANTS Ka1, Ku1, Ka2, Kc2\nVARIABLE x\nInit == x = ${value}\nNext == UNCHANGED x\n====`,
+        config: "CONSTANTS\nKa1 = a_1\nKu1 = u1\nKa2 = a_2\nKc2 = c_2\nINIT Init\nNEXT Next",
+      });
+      expect([result.status, result.failure?.message]).toEqual(expected);
+    },
+  );
+
+  it.each([
     ['PrintT("a") /\\ PrintT("b") /\\ x + 1', ['"a"', '"b"']],
     ['Print("p", x + 1)', ['"p"  1']],
   ])("evaluates the invariant %s once when it is not boolean", async (body, texts) => {
