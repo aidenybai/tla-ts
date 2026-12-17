@@ -688,6 +688,40 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
+  describe("runs an angle-bracket type assertion as tsc compiles it in a project", () => {
+    const getRun = (file: "main.ts" | "lib.ts", expected: number) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(directory);
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(
+        join(directory, "tsconfig.json"),
+        '{ "compilerOptions": { "module": "nodenext", "target": "esnext", "strict": true, "outDir": "out" } }\n',
+      );
+      const asserted = `const table = <Record<string, number>>{ a: ${expected} };\n`;
+      writeFileSync(
+        join(directory, "lib.ts"),
+        `${file === "lib.ts" ? asserted : "const table = { a: 1 };\n"}export const a = table.a;\n`,
+      );
+      writeFileSync(
+        join(directory, "main.ts"),
+        `import { a } from "./lib.js";\n${file === "main.ts" ? asserted : "const table = { a };\n"}if (table.a !== 1) {\n    throw new Error("a");\n}\n`,
+      );
+      return runTscOutput(directory);
+    };
+
+    it.each(["main.ts", "lib.ts"] as const)("agrees with Node where %s holds it", (file) => {
+      const [node, cli] = getRun(file, 1);
+      expect(node).toEqual([0, ""]);
+      expect(cli).toEqual(node);
+    });
+
+    it.each(["main.ts", "lib.ts"] as const)("rejects another result where %s holds it", (file) => {
+      const [node, cli] = getRun(file, 2);
+      expect(node[0]).toBe(1);
+      expect(cli).toEqual(node);
+    });
+  });
+
   describe("reports the syntax that Node's stripping rejects as Node does", () => {
     const getRun = (files: Record<string, string>) => {
       const directory = copyFixtures("passing");
@@ -701,6 +735,7 @@ describe("the CLI with TypeScript files", () => {
         "export class Counter {\n  constructor(private readonly start: number) {}\n}\nnew Counter(1);\n",
       ],
       ["an exported enum", "export enum Color { Red, Green }\nexport const red = Color.Red;\n"],
+      ["an angle-bracket type assertion", "const a = <number>1;\nconsole.log(a);\n"],
       ["an exported const enum", "export const enum Color { Red }\n"],
       ["a namespace", "export namespace N { export const a = 1; }\n"],
       ["a module keyword", "module M { export type T = 1; }\nconsole.log(1);\n"],
@@ -2039,6 +2074,72 @@ describe("the CLI with TypeScript files", () => {
     expect(getExit(runCli(directory, ["main.mjs"]))).toEqual(getExit(node));
   });
 
+  it.each([
+    ["a require", "main.mjs", { "main.mjs": "require;\nexport {};\n" }],
+    ["a module in a function", "main.mjs", { "main.mjs": "const read = () => module;\nread();\n" }],
+    [
+      "a ReferenceError an imported module throws",
+      "main.mjs",
+      {
+        "main.mjs": 'import "./dep.mjs";\n',
+        "dep.mjs": 'throw new ReferenceError("__dirname is not defined");\n',
+      },
+    ],
+    [
+      "an exports in a .js file of a module package",
+      "main.js",
+      { "package.json": '{ "type": "module" }\n', "main.js": "exports;\n" },
+    ],
+    [
+      "a ReferenceError the program throws",
+      "main.mjs",
+      { "main.mjs": 'throw new ReferenceError("require is not defined");\n' },
+    ],
+  ])("prints Node's message for %s that an ES module leaves uncaught", (_name, entry, files) => {
+    const directory = copyFixtures("passing");
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+    const node = runNode(directory, entry);
+    expect(node.stderr).toContain(" is not defined in ES module scope");
+    expect(getExit(runCli(directory, [entry]))).toEqual(getExit(node));
+  });
+
+  it.each([
+    [
+      "an import()",
+      "main.mjs",
+      `const messages = [];
+try { await import("./plain.mjs"); } catch (error) { messages.push(error.message, error.code); }
+try { await import("./plain.mjs"); } catch (error) { messages.push(error.message); }
+try { await import("./awaits.mjs"); } catch (error) { messages.push(error.message, error.code); }
+try { exports; } catch (error) { messages.push(String(error)); }
+throw new Error(JSON.stringify(messages));
+`,
+    ],
+    [
+      "a require of an ES module",
+      "main.cjs",
+      `try { require("./plain.mjs"); } catch (error) { throw new Error(JSON.stringify(error.message)); }\n`,
+    ],
+    [
+      "a typeless TypeScript module",
+      "main.ts",
+      `let message = "";
+try { require("missing-package"); } catch (error) { message = String(error); }
+throw new Error(message);
+export {};
+`,
+    ],
+  ])("gives Node's message for a CommonJS global that %s catches", (_name, entry, source) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "package.json"), "{}\n");
+    writeFileSync(join(directory, "plain.mjs"), "require;\nexport {};\n");
+    writeFileSync(join(directory, "awaits.mjs"), "await 0;\nrequire;\nexport {};\n");
+    writeFileSync(join(directory, entry), source);
+    const node = runNode(directory, entry);
+    expect(node.stderr).toContain("is not defined");
+    expect(getWarnedExit(runCli(directory, [entry]))).toEqual(getWarnedExit(node));
+  });
+
   it("reads the right source for functions in separate modules", () => {
     const directory = copyFixtures("passing");
     writeFileSync(join(directory, "word.mjs"), 'export const word = () => "éα😀";\n');
@@ -2165,9 +2266,47 @@ if (String(read) !== ${JSON.stringify(expected)} || String(next) !== "() => 1") 
     );
   });
 
+  it.each([
+    ["a cause", "error.ts", 'throw new RangeError("total", { cause: 1 });\n'],
+    [
+      "the code of an ES module with top-level await",
+      "main.mjs",
+      "await 0;\nrequire;\nexport {};\n",
+    ],
+    [
+      "keys after a cause",
+      "keys.mjs",
+      'throw Object.assign(new Error("keys", { cause: "why" }), { code: "E_KEYS", zero: -0, big: 2n, "a-b": null, flag: true, gone: undefined });\n',
+    ],
+    [
+      "a code on an error without frames",
+      "short.cjs",
+      'Error.stackTraceLimit = 0;\nthrow Object.assign(new Error("short"), { code: "E_SHORT" });\n',
+    ],
+    [
+      "a code on an error without frames as long as Node puts on one line",
+      "edge.cjs",
+      `Error.stackTraceLimit = 0;\nthrow Object.assign(new Error("${"x".repeat(44)}"), { code: "E_LONG" });\n`,
+    ],
+    [
+      "a code on an error without frames a character too long for one line",
+      "long.cjs",
+      `Error.stackTraceLimit = 0;\nthrow Object.assign(new Error("${"x".repeat(45)}"), { code: "E_LONG" });\n`,
+    ],
+  ])("prints %s that an uncaught error holds as Node does", (_name, file, source) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, file), source);
+    const node = runNode(directory, file);
+    expect(node.stderr).toMatch(/ \{\n {2}|\{ code/);
+    expect(getExit(runCli(directory, [file]))).toEqual(getExit(node));
+  });
+
   it("stops where a script leaves an error uncaught whose properties Node prints", () => {
     const directory = copyFixtures("passing");
-    writeFileSync(join(directory, "error.ts"), 'throw new RangeError("total", { cause: 1 });\n');
+    writeFileSync(
+      join(directory, "error.ts"),
+      'throw new RangeError("total", { cause: { at: 1 } });\n',
+    );
     const result = runCli(directory, ["error.ts"]);
     expect(result.status).not.toBe(1);
     expect(result.stdout).toContain(

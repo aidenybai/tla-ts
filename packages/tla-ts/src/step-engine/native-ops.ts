@@ -1636,11 +1636,13 @@ export const createNativePorts = (program: Program): NativePorts => {
         ["ctor", toTla(intrinsic("FunctionPrototype"))],
       ]);
     }
-    if (!isConstructor(superclass)) return crossing("ThrowTypeError", ["state"], [STATE]);
+    if (!isConstructor(superclass)) {
+      return crossing("ExtendsValueError", ["state", "n"], [STATE, superclass]);
+    }
     const proto = get(superclass, "prototype");
     if (proto === ABRUPT) return ABRUPT;
     if (!(proto instanceof NObj) && proto !== null) {
-      return crossing("ThrowTypeError", ["state"], [STATE]);
+      return crossing("ExtendsPrototypeError", ["state", "n"], [STATE, proto]);
     }
     return createRecord([
       ["proto", toTla(proto)],
@@ -2368,7 +2370,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     const result = callFunction(next, iterator, []);
     if (result === ABRUPT) return ABRUPT;
     if (!(result instanceof NObj)) {
-      crossing("ThrowTypeError", ["state"], [STATE]);
+      crossing("IteratorResultError", ["state", "n"], [STATE, result]);
       return ABRUPT;
     }
     const done = get(result, "done");
@@ -3364,7 +3366,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (completion.type !== "return") return ABRUPT;
       if (completion.value instanceof NObj) return completion.value;
       if (isBase) return thisValue;
-      if (completion.value !== undefined) return crossing("ThrowTypeError", ["state"], [STATE]);
+      if (completion.value !== undefined) return crossing("DerivedReturnError", ["state"], [STATE]);
     } else if (isBase) return thisValue;
     return getThisBinding(environment);
   };
@@ -4003,7 +4005,9 @@ export const createNativePorts = (program: Program): NativePorts => {
       } else {
         const result = callFunction(next, iterator, []);
         if (result === ABRUPT) return ABRUPT;
-        if (!(result instanceof NObj)) return crossing("ThrowTypeError", ["state"], [STATE]);
+        if (!(result instanceof NObj)) {
+          return crossing("IteratorResultError", ["state", "n"], [STATE, result]);
+        }
         const done = get(result, "done");
         if (done === ABRUPT) return ABRUPT;
         if (toBoolean(done)) break;
@@ -4251,6 +4255,30 @@ export const createNativePorts = (program: Program): NativePorts => {
     const id = getNumber(environment);
     return new NCtx(id, id, registers.constants.noPrivateEnvironment, null, null);
   });
+  define("ScriptContext", ["state"], "n", () => {
+    const id = getNumber(heap().getField(FIELDS.globalEnv));
+    return new NCtx(id, id, registers.constants.noPrivateEnvironment, null, null);
+  });
+  let hasInitializedActionHelpers = false;
+  let hasActionHelpers = true;
+  const checkHasActionHelpers = () => {
+    if (!hasInitializedActionHelpers) {
+      hasInitializedActionHelpers = true;
+      const renderedComponents = getTlaDefinition(program, "RenderedComponents@ProgramCode");
+      const renderedHooks = getTlaDefinition(program, "RenderedHooks@ProgramCode");
+      hasActionHelpers = !(
+        renderedComponents?.kind === "Operator" &&
+        renderedComponents.params.length === 0 &&
+        renderedComponents.body.kind === "SetEnumeration" &&
+        renderedComponents.body.elements.length === 0 &&
+        renderedHooks?.kind === "Operator" &&
+        renderedHooks.params.length === 0 &&
+        renderedHooks.body.kind === "SetEnumeration" &&
+        renderedHooks.body.elements.length === 0
+      );
+    }
+    return hasActionHelpers;
+  };
   define("CreateArrayFromList", ["state", "n"], "result", (_state: unknown, values: NativeValue) =>
     createArrayFromList(toList(values)),
   );
@@ -4292,7 +4320,9 @@ export const createNativePorts = (program: Program): NativePorts => {
         throw new TlaStepEngineFallback("a model call of module.exports");
       }
       const func = readModelBinding(text);
-      const helper = callTla(program, "ActionHelper@ProgramCode", [name]);
+      const helper = checkHasActionHelpers()
+        ? callTla(program, "ActionHelper@ProgramCode", [name])
+        : registers.constants.emptyTuple;
       const isPlainCall = getList(helper).length === 0;
       const target =
         func === ABRUPT || isPlainCall ? func : readModelBinding(unitsToString(helper));

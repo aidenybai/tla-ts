@@ -33,7 +33,7 @@ const PlaygroundRoot = (props: PartProps) => {
   const isHydrated = useIsHydrated();
   return (
     <playgroundContext.PartsContext value={usePlaygroundState()}>
-      <div className="flex h-dvh flex-col text-prose">
+      <div className="flex h-dvh flex-col font-sans text-prose">
         {!isHydrated && <script dangerouslySetInnerHTML={{ __html: SHARED_SCRIPT }} />}
         {props.children}
       </div>

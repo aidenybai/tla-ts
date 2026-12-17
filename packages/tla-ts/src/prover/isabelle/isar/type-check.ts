@@ -3,7 +3,6 @@ import { bumpString } from "../pure/name";
 import {
   betapplys,
   foldAtyps,
-  foldTypes,
   funT,
   mkAbs,
   mkApp,
@@ -69,18 +68,31 @@ const resolve = (inference: Inference, type: Typ): Typ => {
 
 const normalize = (inference: Inference, type: Typ): Typ => {
   const resolved = resolve(inference, type);
-  return resolved.kind === "Type"
-    ? mkType(
-        resolved.name,
-        resolved.args.map((arg) => normalize(inference, arg)),
-      )
-    : resolved;
+  if (resolved.kind !== "Type" || resolved.maxidx < 0) return resolved;
+  const args = resolved.args;
+  let nextArgs: Typ[] | undefined;
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
+    const nextArg = normalize(inference, arg);
+    if (nextArgs !== undefined) {
+      nextArgs[index] = nextArg;
+    } else if (nextArg !== arg) {
+      nextArgs = args.slice();
+      nextArgs[index] = nextArg;
+    }
+  }
+  return nextArgs === undefined ? resolved : mkType(resolved.name, nextArgs);
 };
 
 const occurs = (inference: Inference, index: number, type: Typ): boolean => {
   const resolved = resolve(inference, type);
   if (resolved.kind === "TVar" && isParam(resolved)) return resolved.index === index;
-  return resolved.kind === "Type" && resolved.args.some((arg) => occurs(inference, index, arg));
+  if (resolved.kind !== "Type" || resolved.maxidx < 0) return false;
+  const args = resolved.args;
+  for (let argIndex = 0; argIndex < args.length; argIndex += 1) {
+    if (occurs(inference, index, args[argIndex])) return true;
+  }
+  return false;
 };
 
 const unify = (inference: Inference, left: Typ, right: Typ) => {
@@ -297,23 +309,43 @@ export const checkProps = (
       mapTypes((type) => normalize(inference, type), term),
     ),
   );
-  const params = expanded.reduce<number[]>(
-    (result, term) =>
-      foldTypes(
-        (type, state: number[]) =>
-          foldAtyps(
-            (atom, current: number[]) =>
-              atom.kind === "TVar" && isParam(atom) && !current.includes(atom.index)
-                ? [...current, atom.index]
-                : current,
-            type,
-            state,
-          ),
-        term,
-        result,
-      ),
-    [],
-  );
+  const params: number[] = [];
+  const seenParams = new Set<number>();
+  const collectTypeParams = (type: Typ): void => {
+    if (type.kind === "TVar") {
+      if (isParam(type) && !seenParams.has(type.index)) {
+        seenParams.add(type.index);
+        params.push(type.index);
+      }
+      return;
+    }
+    if (type.kind === "Type" && type.maxidx >= 0) {
+      const args = type.args;
+      for (let index = 0; index < args.length; index += 1) collectTypeParams(args[index]);
+    }
+  };
+  const collectTermParams = (term: Term): void => {
+    if (term.maxidx < 0) return;
+    switch (term.kind) {
+      case "App":
+        collectTermParams(term.fun);
+        collectTermParams(term.arg);
+        return;
+      case "Abs":
+        collectTypeParams(term.type);
+        collectTermParams(term.body);
+        return;
+      case "Const":
+      case "Free":
+      case "Var":
+        collectTypeParams(term.type);
+        return;
+      case "Bound":
+        return;
+    }
+  };
+  for (let index = 0; index < expanded.length; index += 1) collectTermParams(expanded[index]);
+  if (params.length === 0) return expanded;
   const used = new Set<string>();
   for (const type of options.fixedTypes.values())
     foldAtyps(
@@ -323,17 +355,35 @@ export const checkProps = (
     );
   const fresh = (name: string): string => (used.has(name) ? fresh(bumpString(name)) : name);
   const names = new Map<number, string>();
-  params.reduce((name, param) => {
-    names.set(param, fresh(name));
-    return bumpString(fresh(name));
-  }, "'a");
-  const fixType = (type: Typ): Typ =>
-    type.kind === "Type"
-      ? mkType(type.name, type.args.map(fixType))
-      : type.kind === "TVar" && isParam(type)
-        ? options.isPattern
-          ? mkTVar(names.get(type.index) ?? "'a", 0)
-          : mkTFree(names.get(type.index) ?? "'a")
-        : type;
+  let currentName = "'a";
+  for (let index = 0; index < params.length; index += 1) {
+    const nextName = fresh(currentName);
+    names.set(params[index], nextName);
+    currentName = bumpString(nextName);
+  }
+  const fixType = (type: Typ): Typ => {
+    if (type.kind === "Type") {
+      if (type.maxidx < 0) return type;
+      const args = type.args;
+      let nextArgs: Typ[] | undefined;
+      for (let index = 0; index < args.length; index += 1) {
+        const arg = args[index];
+        const nextArg = fixType(arg);
+        if (nextArgs !== undefined) {
+          nextArgs[index] = nextArg;
+        } else if (nextArg !== arg) {
+          nextArgs = args.slice();
+          nextArgs[index] = nextArg;
+        }
+      }
+      return nextArgs === undefined ? type : mkType(type.name, nextArgs);
+    }
+    if (type.kind === "TVar" && isParam(type)) {
+      return options.isPattern
+        ? mkTVar(names.get(type.index) ?? "'a", 0)
+        : mkTFree(names.get(type.index) ?? "'a");
+    }
+    return type;
+  };
   return expanded.map((term) => mapTypes(fixType, term));
 };
