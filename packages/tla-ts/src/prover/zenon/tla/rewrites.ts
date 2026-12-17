@@ -3,11 +3,11 @@ import {
   FALSE,
   IN_ID,
   isApp,
+  type AppFrameStep,
   type BinderExpr,
   type Expr,
   type Expressions,
   type FrameStep,
-  type PathLambdaHandle,
   TRUE,
 } from "../expr";
 import type { Index } from "../index-table";
@@ -92,9 +92,14 @@ const FCN_HEADS: ReadonlySet<string> = new Set([
 ]);
 const EMPTY_ITEMS: Item[] = [];
 
-const fillPath = (exprs: Expressions, steps: readonly FrameStep[], inner: Expr): Expr => {
+const fillPath = (
+  exprs: Expressions,
+  steps: readonly FrameStep[],
+  depth: number,
+  inner: Expr,
+): Expr => {
   let current = inner;
-  for (let index = steps.length - 1; index >= 0; index--) {
+  for (let index = depth - 1; index >= 0; index--) {
     const step = steps[index];
     if (step.kind === "not") current = exprs.enot(current);
     else if (step.args.length === 2) {
@@ -134,19 +139,32 @@ const filterGoodHeads = (
   return matches;
 };
 
+const materializeCurrentPath = (
+  exprs: Expressions,
+  trieNode: number,
+  steps: readonly FrameStep[],
+  depth: number,
+  holeIndex: number,
+): BinderExpr =>
+  trieNode >= 0
+    ? exprs.materializeTrieNode(trieNode)
+    : exprs.materializePath(steps, depth, holeIndex);
+
 const makeBoolCase = (
   exprs: Expressions,
   formula: Expr,
   steps: readonly FrameStep[],
-  lambdaHandle: PathLambdaHandle,
+  trieNode: number,
+  depth: number,
+  holeIndex: number,
   term: Expr,
   make: MakeRewrite,
   getRule: (prefix: [Expr, Expr, Expr, Expr, Expr, Expr]) => Rule,
 ): Item[] => {
   const trueEquality = equal(exprs, term, TRUE);
-  const whenTrue = fillPath(exprs, steps, TRUE);
+  const whenTrue = fillPath(exprs, steps, depth, TRUE);
   const falseEquality = equal(exprs, term, FALSE);
-  const whenFalse = fillPath(exprs, steps, FALSE);
+  const whenFalse = fillPath(exprs, steps, depth, FALSE);
   return make(
     getRule([
       formula,
@@ -154,7 +172,7 @@ const makeBoolCase = (
       whenTrue,
       falseEquality,
       whenFalse,
-      exprs.materializeLambda(lambdaHandle),
+      materializeCurrentPath(exprs, trieNode, steps, depth, holeIndex),
     ]),
     [],
     [
@@ -165,12 +183,34 @@ const makeBoolCase = (
 };
 
 const STEP_STACK: FrameStep[] = [];
+const APP_STEP_POOL: AppFrameStep[] = [];
+
+const setAppStep = (
+  depth: number,
+  symbol: string,
+  symbolId: number,
+  args: readonly Expr[],
+  position: number,
+) => {
+  let step = APP_STEP_POOL[depth];
+  if (step === undefined) {
+    step = { kind: "app", symbol, symbolId, args, position };
+    APP_STEP_POOL[depth] = step;
+  } else {
+    step.symbol = symbol;
+    step.symbolId = symbolId;
+    step.args = args;
+    step.position = position;
+  }
+  STEP_STACK[depth] = step;
+};
 
 const makeHoleRewrites = (
   exprs: Expressions,
   index: Index,
   steps: FrameStep[],
   trieNode: number,
+  depth: number,
   make: MakeRewrite,
   symbol: string,
   symbolId: number,
@@ -180,15 +220,21 @@ const makeHoleRewrites = (
   position: number,
 ): Item[] => {
   const innerIndex = exprs.reserveVar();
-  steps.push({ kind: "app", symbol, symbolId, args: termArgs, position });
-  const childTrie = exprs.stepPathApp(trieNode, symbolId, termArgs, position, steps, innerIndex);
-  const wrappedHandle =
-    childTrie >= 0 ? exprs.getPathHandle(childTrie) : exprs.registerPathLambda(steps, innerIndex);
-  steps.pop();
+  setAppStep(depth, symbol, symbolId, termArgs, position);
+  const childTrie = exprs.stepPathApp(
+    trieNode,
+    symbolId,
+    termArgs,
+    position,
+    steps,
+    depth + 1,
+    innerIndex,
+  );
+  if (childTrie < 0) exprs.registerPathLambda(steps, innerIndex, depth + 1);
   const rights = filterGoodHeads(index.getEqualRightRaw(subterm), heads);
   const lefts = filterGoodHeads(index.getEqualLeftRaw(subterm), heads);
   if (rights === undefined && lefts === undefined) return EMPTY_ITEMS;
-  const wrapped = exprs.materializeLambda(wrappedHandle);
+  const wrapped = materializeCurrentPath(exprs, childTrie, steps, depth + 1, innerIndex);
   const items: Item[] = [];
   if (rights !== undefined) {
     for (let idx = 0; idx < rights.length; idx++) {
@@ -225,23 +271,23 @@ const getRewrites = (
   formula: Expr,
   steps: FrameStep[],
   trieNode: number,
+  depth: number,
   holeIndex: number,
   term: Expr,
   make: MakeRewrite,
 ): Item[] => {
   const exprs = context.exprs;
   const index = context.index;
-  const lambdaHandle =
-    trieNode >= 0 ? exprs.getPathHandle(trieNode) : exprs.registerPathLambda(steps, holeIndex);
+  if (trieNode < 0) exprs.registerPathLambda(steps, holeIndex, depth);
 
   if (isInTerm && index.isMember(term)) {
-    const replaced = fillPath(exprs, steps, TRUE);
+    const replaced = fillPath(exprs, steps, depth, TRUE);
     return make(
       makeRule("trueistrue", [
         formula,
         term,
         replaced,
-        exprs.materializeLambda(lambdaHandle),
+        materializeCurrentPath(exprs, trieNode, steps, depth, holeIndex),
         term,
       ]),
       [term],
@@ -254,7 +300,7 @@ const getRewrites = (
         const definition = index.getDefinitionById(term.symbolId);
         if (definition !== undefined) {
           if (definition.params.length !== 0) return EMPTY_ITEMS;
-          const unfolded = fillPath(exprs, steps, definition.body);
+          const unfolded = fillPath(exprs, steps, depth, definition.body);
           return make(
             { name: "definition", definition, args: [formula, unfolded] },
             [],
@@ -275,7 +321,7 @@ const getRewrites = (
             definition.body,
           );
           if (body === undefined) throw new TlaZenonError("Zenon: higher-order definition");
-          const unfolded = fillPath(exprs, steps, body);
+          const unfolded = fillPath(exprs, steps, depth, body);
           return make(
             { name: "definition", definition, args: [formula, unfolded] },
             [],
@@ -294,6 +340,7 @@ const getRewrites = (
             const applied = fillPath(
               exprs,
               steps,
+              depth,
               exprs.substituteOne(body.args[0], argument, body.args[1]),
             );
             return make(
@@ -301,7 +348,7 @@ const getRewrites = (
                 formula,
                 outside,
                 applied,
-                exprs.materializeLambda(lambdaHandle),
+                materializeCurrentPath(exprs, trieNode, steps, depth, holeIndex),
                 fcn.args[0],
                 body,
                 argument,
@@ -316,9 +363,9 @@ const getRewrites = (
             const value = fcn.args[2];
             const inDomain = member(exprs, argument, domain(exprs, base));
             const pointEquality = equal(exprs, point, argument);
-            const changed = fillPath(exprs, steps, value);
+            const changed = fillPath(exprs, steps, depth, value);
             const pointInequality = exprs.enot(equal(exprs, point, argument));
-            const unchanged = fillPath(exprs, steps, fapply(exprs, base, argument));
+            const unchanged = fillPath(exprs, steps, depth, fapply(exprs, base, argument));
             const outside = exprs.enot(inDomain);
             return make(
               makeRule("fapplyexcept", [
@@ -330,7 +377,7 @@ const getRewrites = (
                 pointInequality,
                 unchanged,
                 outside,
-                exprs.materializeLambda(lambdaHandle),
+                materializeCurrentPath(exprs, trieNode, steps, depth, holeIndex),
                 base,
                 point,
                 value,
@@ -346,12 +393,12 @@ const getRewrites = (
           }
           if (isApp(fcn, "TLA.tuple") && isInOneTo(argument, fcn.args.length)) {
             const component = fcn.args[(getNaturalConstant(argument) ?? 0) - 1];
-            const replaced = fillPath(exprs, steps, component);
+            const replaced = fillPath(exprs, steps, depth, component);
             return make(
               makeRule("tuple_access", [
                 formula,
                 replaced,
-                exprs.materializeLambda(lambdaHandle),
+                materializeCurrentPath(exprs, trieNode, steps, depth, holeIndex),
                 term,
                 component,
               ]),
@@ -362,12 +409,12 @@ const getRewrites = (
           if (isApp(fcn, "TLA.record")) {
             const field = getPairs(fcn.args).find((pair) => pair[0] === argument);
             if (field === undefined) return EMPTY_ITEMS;
-            const replaced = fillPath(exprs, steps, field[1]);
+            const replaced = fillPath(exprs, steps, depth, field[1]);
             return make(
               makeRule("record_access", [
                 formula,
                 replaced,
-                exprs.materializeLambda(lambdaHandle),
+                materializeCurrentPath(exprs, trieNode, steps, depth, holeIndex),
                 term,
                 field[1],
               ]),
@@ -381,12 +428,12 @@ const getRewrites = (
           if (term.args.length !== 1) return EMPTY_ITEMS;
           const fcn = term.args[0];
           if (isApp(fcn, "TLA.Fcn", 2)) {
-            const replaced = fillPath(exprs, steps, fcn.args[0]);
+            const replaced = fillPath(exprs, steps, depth, fcn.args[0]);
             return make(
               makeRule("domain_fcn", [
                 formula,
                 replaced,
-                exprs.materializeLambda(lambdaHandle),
+                materializeCurrentPath(exprs, trieNode, steps, depth, holeIndex),
                 fcn.args[0],
                 fcn.args[1],
               ]),
@@ -395,12 +442,12 @@ const getRewrites = (
             );
           }
           if (isApp(fcn, "TLA.except", 3)) {
-            const replaced = fillPath(exprs, steps, domain(exprs, fcn.args[0]));
+            const replaced = fillPath(exprs, steps, depth, domain(exprs, fcn.args[0]));
             return make(
               makeRule("domain_except", [
                 formula,
                 replaced,
-                exprs.materializeLambda(lambdaHandle),
+                materializeCurrentPath(exprs, trieNode, steps, depth, holeIndex),
                 fcn.args[0],
                 fcn.args[1],
                 fcn.args[2],
@@ -414,12 +461,12 @@ const getRewrites = (
               "TLA.set",
               getPairs(fcn.args).map((pair) => pair[0]),
             );
-            const replaced = fillPath(exprs, steps, labels);
+            const replaced = fillPath(exprs, steps, depth, labels);
             return make(
               makeRule("record_domain", [
                 formula,
                 replaced,
-                exprs.materializeLambda(lambdaHandle),
+                materializeCurrentPath(exprs, trieNode, steps, depth, holeIndex),
                 term,
                 labels,
               ]),
@@ -432,6 +479,7 @@ const getRewrites = (
             index,
             steps,
             trieNode,
+            depth,
             make,
             "TLA.DOMAIN",
             term.symbolId,
@@ -443,8 +491,16 @@ const getRewrites = (
         }
         case "=": {
           if (isInTerm && term.args.length === 2) {
-            return makeBoolCase(exprs, formula, steps, lambdaHandle, term, make, (prefix) =>
-              makeRule("boolcase_equal", [...prefix, term.args[0], term.args[1]]),
+            return makeBoolCase(
+              exprs,
+              formula,
+              steps,
+              trieNode,
+              depth,
+              holeIndex,
+              term,
+              make,
+              (prefix) => makeRule("boolcase_equal", [...prefix, term.args[0], term.args[1]]),
             );
           }
           return EMPTY_ITEMS;
@@ -455,12 +511,12 @@ const getRewrites = (
           const whenTrue = term.args[1];
           const whenFalse = term.args[2];
           if (condition.kind === "true") {
-            const replaced = fillPath(exprs, steps, whenTrue);
+            const replaced = fillPath(exprs, steps, depth, whenTrue);
             return make(
               makeRule("iftrue", [
                 formula,
                 replaced,
-                exprs.materializeLambda(lambdaHandle),
+                materializeCurrentPath(exprs, trieNode, steps, depth, holeIndex),
                 whenTrue,
                 whenFalse,
               ]),
@@ -469,12 +525,12 @@ const getRewrites = (
             );
           }
           if (condition.kind === "false") {
-            const replaced = fillPath(exprs, steps, whenFalse);
+            const replaced = fillPath(exprs, steps, depth, whenFalse);
             return make(
               makeRule("iffalse", [
                 formula,
                 replaced,
-                exprs.materializeLambda(lambdaHandle),
+                materializeCurrentPath(exprs, trieNode, steps, depth, holeIndex),
                 whenTrue,
                 whenFalse,
               ]),
@@ -482,9 +538,9 @@ const getRewrites = (
               [[replaced]],
             );
           }
-          const thenBranch = fillPath(exprs, steps, whenTrue);
+          const thenBranch = fillPath(exprs, steps, depth, whenTrue);
           const negated = exprs.enot(condition);
-          const elseBranch = fillPath(exprs, steps, whenFalse);
+          const elseBranch = fillPath(exprs, steps, depth, whenFalse);
           return make(
             makeRule("ifthenelse", [
               formula,
@@ -492,7 +548,7 @@ const getRewrites = (
               thenBranch,
               negated,
               elseBranch,
-              exprs.materializeLambda(lambdaHandle),
+              materializeCurrentPath(exprs, trieNode, steps, depth, holeIndex),
               condition,
               whenTrue,
               whenFalse,
@@ -505,10 +561,14 @@ const getRewrites = (
           );
         }
         case "TLA.CASE": {
-          const fill = (inner: Expr) => fillPath(exprs, steps, inner);
+          const fill = (inner: Expr) => fillPath(exprs, steps, depth, inner);
           const branches = getCaseBranches(exprs, fill, term.args, TRUE);
           return make(
-            makeRule("case", [formula, exprs.materializeLambda(lambdaHandle), ...branches.flat()]),
+            makeRule("case", [
+              formula,
+              materializeCurrentPath(exprs, trieNode, steps, depth, holeIndex),
+              ...branches.flat(),
+            ]),
             [formula],
             branches,
           );
@@ -518,12 +578,12 @@ const getRewrites = (
           const sequence = term.args[0];
           if (isApp(sequence, "TLA.tuple")) {
             const length = makeNatural(exprs, sequence.args.length);
-            const replaced = fillPath(exprs, steps, length);
+            const replaced = fillPath(exprs, steps, depth, length);
             return make(
               makeRule("tuple_len", [
                 formula,
                 replaced,
-                exprs.materializeLambda(lambdaHandle),
+                materializeCurrentPath(exprs, trieNode, steps, depth, holeIndex),
                 term,
                 length,
               ]),
@@ -536,6 +596,7 @@ const getRewrites = (
             index,
             steps,
             trieNode,
+            depth,
             make,
             "TLA.Len",
             term.symbolId,
@@ -552,6 +613,7 @@ const getRewrites = (
                 index,
                 steps,
                 trieNode,
+                depth,
                 make,
                 "TLA.isASeq",
                 term.symbolId,
@@ -569,6 +631,7 @@ const getRewrites = (
             index,
             steps,
             trieNode,
+            depth,
             make,
             "TLA.in",
             IN_ID,
@@ -585,6 +648,7 @@ const getRewrites = (
                 index,
                 steps,
                 trieNode,
+                depth,
                 make,
                 "TLA.isAFcn",
                 term.symbolId,
@@ -600,31 +664,31 @@ const getRewrites = (
     }
     case "not":
       return isInTerm
-        ? makeBoolCase(exprs, formula, steps, lambdaHandle, term, make, (prefix) =>
+        ? makeBoolCase(exprs, formula, steps, trieNode, depth, holeIndex, term, make, (prefix) =>
             makeRule("boolcase_not", [...prefix, term.args[0]]),
           )
         : EMPTY_ITEMS;
     case "and":
       return isInTerm
-        ? makeBoolCase(exprs, formula, steps, lambdaHandle, term, make, (prefix) =>
+        ? makeBoolCase(exprs, formula, steps, trieNode, depth, holeIndex, term, make, (prefix) =>
             makeRule("boolcase_and", [...prefix, ...term.args]),
           )
         : EMPTY_ITEMS;
     case "or":
       return isInTerm
-        ? makeBoolCase(exprs, formula, steps, lambdaHandle, term, make, (prefix) =>
+        ? makeBoolCase(exprs, formula, steps, trieNode, depth, holeIndex, term, make, (prefix) =>
             makeRule("boolcase_or", [...prefix, ...term.args]),
           )
         : EMPTY_ITEMS;
     case "imply":
       return isInTerm
-        ? makeBoolCase(exprs, formula, steps, lambdaHandle, term, make, (prefix) =>
+        ? makeBoolCase(exprs, formula, steps, trieNode, depth, holeIndex, term, make, (prefix) =>
             makeRule("boolcase_imply", [...prefix, ...term.args]),
           )
         : EMPTY_ITEMS;
     case "equiv":
       return isInTerm
-        ? makeBoolCase(exprs, formula, steps, lambdaHandle, term, make, (prefix) =>
+        ? makeBoolCase(exprs, formula, steps, trieNode, depth, holeIndex, term, make, (prefix) =>
             makeRule("boolcase_equiv", [...prefix, ...term.args]),
           )
         : EMPTY_ITEMS;
@@ -632,8 +696,17 @@ const getRewrites = (
     case "ex":
       if (isInTerm) {
         const predicate = exprs.elam(term.args[0], term.symbol, term.args[1]);
-        return makeBoolCase(exprs, formula, steps, lambdaHandle, term, make, (prefix) =>
-          makeRule(term.kind === "all" ? "boolcase_all" : "boolcase_ex", [...prefix, predicate]),
+        return makeBoolCase(
+          exprs,
+          formula,
+          steps,
+          trieNode,
+          depth,
+          holeIndex,
+          term,
+          make,
+          (prefix) =>
+            makeRule(term.kind === "all" ? "boolcase_all" : "boolcase_ex", [...prefix, predicate]),
         );
       }
       return EMPTY_ITEMS;
@@ -666,25 +739,38 @@ const findRewrites = (
   formula: Expr,
   steps: FrameStep[],
   trieNode: number,
+  depth: number,
   holeIndex: number,
   term: Expr,
   make: MakeRewrite,
 ): Item[] => {
-  const local = getRewrites(context, isInTerm, formula, steps, trieNode, holeIndex, term, make);
+  const local = getRewrites(
+    context,
+    isInTerm,
+    formula,
+    steps,
+    trieNode,
+    depth,
+    holeIndex,
+    term,
+    make,
+  );
   if (local.length > 0) return local;
   if (term.kind === "app") {
     if (term.symbol === "$notequiv" && term.args.length === 2) return EMPTY_ITEMS;
     const exprs = context.exprs;
     const args = term.args;
     const length = args.length;
+    const nextDepth = depth + 1;
     for (let position = 0; position < length; position++) {
-      steps.push({ kind: "app", symbol: term.symbol, symbolId: term.symbolId, args, position });
+      setAppStep(depth, term.symbol, term.symbolId, args, position);
       const childTrie = exprs.stepPathApp(
         trieNode,
         term.symbolId,
         args,
         position,
         steps,
+        nextDepth,
         holeIndex,
       );
       const found = findRewrites(
@@ -693,30 +779,30 @@ const findRewrites = (
         formula,
         steps,
         childTrie,
+        nextDepth,
         holeIndex,
         args[position],
         make,
       );
-      steps.pop();
       if (found.length > 0) return found;
     }
     return EMPTY_ITEMS;
   }
   if (term.kind === "not") {
-    steps.push(NOT_STEP);
-    const childTrie = context.exprs.stepPathNot(trieNode, steps, holeIndex);
-    const found = findRewrites(
+    steps[depth] = NOT_STEP;
+    const nextDepth = depth + 1;
+    const childTrie = context.exprs.stepPathNot(trieNode, steps, nextDepth, holeIndex);
+    return findRewrites(
       context,
       false,
       formula,
       steps,
       childTrie,
+      nextDepth,
       holeIndex,
       term.args[0],
       make,
     );
-    steps.pop();
-    return found;
   }
   return EMPTY_ITEMS;
 };
@@ -735,6 +821,5 @@ export const getRewriteNodes = (context: TlaContext, formula: Expr, goalness: nu
   };
   const holeIndex = exprs.reserveVar();
   const rootTrie = exprs.getRootPathTrie(holeIndex);
-  STEP_STACK.length = 0;
-  return findRewrites(context, false, formula, STEP_STACK, rootTrie, holeIndex, formula, make);
+  return findRewrites(context, false, formula, STEP_STACK, rootTrie, 0, holeIndex, formula, make);
 };

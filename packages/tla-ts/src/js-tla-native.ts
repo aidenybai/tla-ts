@@ -2,6 +2,7 @@ import type { Expression } from "./ast";
 import { TlaEvalSourceError, TlaEvaluationError, TlaInvariantError } from "./errors";
 import { parse } from "./parser";
 import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-tla-canonical";
+import { createLoweredEngine, isBaseKept } from "./js-tla-lowered";
 import { createNativeCompiler } from "./js-tla-evaluator";
 import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
 import {
@@ -296,6 +297,27 @@ const createJsTlaProgramOperators = (
   learner: HostLearner | undefined,
 ): Builtin[] => {
   const define = createDefine(callReplaced);
+  const lowered = createLoweredEngine();
+  let isComparingLowered = false;
+  const checkLowered = (
+    name: string,
+    args: Value[],
+    context: Context | undefined,
+    nativeResult: Value | undefined,
+  ): Value | undefined => {
+    if (nativeResult === undefined || !canonicalCounts.isDifferential) return nativeResult;
+    if (isComparingLowered) return undefined;
+    isComparingLowered = true;
+    try {
+      const expected = callReplaced(name, args, context);
+      if (!valuesEqual(expected, nativeResult)) {
+        throw new TlaEvaluationError(`${name}'s native result differs from its TLA+ definition's`);
+      }
+    } finally {
+      isComparingLowered = false;
+    }
+    return nativeResult;
+  };
   return [
     ...(IS_STEP_ENGINE_ON ? createStepEngineOperators(callReplaced, definitionNames) : []),
     define("StringUnits", 1, (args) => {
@@ -315,6 +337,41 @@ const createJsTlaProgramOperators = (
         );
       }
       return isKept;
+    }),
+    define("BaseKept", 4, (args, context) => {
+      if (isComparingLowered || context?.environment.callStack !== undefined) return undefined;
+      return checkLowered(
+        "BaseKept",
+        args,
+        context,
+        isBaseKept(args[0], args[1], args[2], args[3]),
+      );
+    }),
+    define("MaterializeValue", 2, (args, context) => {
+      if (isComparingLowered) return undefined;
+      return checkLowered(
+        "MaterializeValue",
+        args,
+        context,
+        lowered.materializeValue(args[0], args[1], context),
+      );
+    }),
+    define("LowerValue", 3, (args, context) => {
+      if (isComparingLowered) return undefined;
+      return checkLowered(
+        "LowerValue",
+        args,
+        context,
+        lowered.lowerValue(args[0], args[1], args[2], context),
+      );
+    }),
+    define("ModelState", 1, (args, context) => {
+      if (isComparingLowered) return undefined;
+      return checkLowered("ModelState", args, context, lowered.modelState(args[0], context));
+    }),
+    define("LowerModel", 1, (args, context) => {
+      if (isComparingLowered) return undefined;
+      return checkLowered("LowerModel", args, context, lowered.lowerModel(args[0], context));
     }),
     define("LearnEval", 2, (args) => {
       throw new TlaEvalSourceError(String(args[1]), args[0]);

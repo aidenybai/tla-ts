@@ -1,4 +1,4 @@
-import type { Definition, Expression } from "../ast";
+import { getChildren, type Definition, type Expression } from "../ast";
 import { getIntegerTuple } from "../codegen";
 import { bindValue, evaluate, type Scope } from "../evaluate";
 import { TlaStepEngineFallback } from "../errors";
@@ -920,6 +920,42 @@ const compileEquand = (unit: Unit, scope: Map<string, Local>, expression: Expres
   return `unwrapRaw(${convert(unit, code, "n")})`;
 };
 
+const hasLocalOrExceptAt = (expression: Expression, shouldCheckExceptAt: boolean): boolean => {
+  const stack: Expression[] = [expression];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (current === undefined) continue;
+    if (current.kind === "ExceptAt" && shouldCheckExceptAt) return true;
+    if (
+      (current.kind === "Identifier" || current.kind === "Apply") &&
+      current.resolution?.kind === "Local"
+    ) {
+      return true;
+    }
+    const children = getChildren(current);
+    for (let index = 0; index < children.length; index++) stack.push(children[index]);
+  }
+  return false;
+};
+
+const referencesOperator = (expression: Expression, key: string): boolean => {
+  const stack: Expression[] = [expression];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (current === undefined) continue;
+    if (current.kind === "Apply" && (current.operator === key || current.writtenKey === key)) {
+      return true;
+    }
+    if (current.kind === "Identifier" && (current.name === key || current.writtenKey === key)) {
+      return true;
+    }
+    if (current.kind === "OperatorReference" && current.operator === key) return true;
+    const children = getChildren(current);
+    for (let index = 0; index < children.length; index++) stack.push(children[index]);
+  }
+  return false;
+};
+
 const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Expression): Code => {
   switch (expression.kind) {
     case "Number":
@@ -948,10 +984,7 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
       return { rep: "n", js: `[${elements.join(", ")}]` };
     }
     case "Record": {
-      if (
-        !JSON.stringify(expression).includes('"Local"') &&
-        !JSON.stringify(expression).includes('"ExceptAt"')
-      ) {
+      if (!hasLocalOrExceptAt(expression, true)) {
         return raw(
           unit,
           evaluate(expression, { ...unit.natives.program.context, scope: undefined }),
@@ -1012,7 +1045,7 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
       return { rep: "raw", js: `L[${slot}]` };
     }
     case "SetEnumeration":
-      if (JSON.stringify(expression).includes('"Local"')) {
+      if (hasLocalOrExceptAt(expression, false)) {
         throw new TlaStepEngineFallback(`a ${expression.kind} of locals`);
       }
       return raw(unit, evaluate(expression, { ...unit.natives.program.context, scope: undefined }));
@@ -1034,21 +1067,20 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
 
 const getLocalNames = (expression: Expression, scope: Map<string, Local>) => {
   const names = new Set<string>();
-  JSON.stringify(expression, (_key, value: unknown) => {
+  const stack: Expression[] = [expression];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (current === undefined) continue;
     if (
-      typeof value === "object" &&
-      value !== null &&
-      "kind" in value &&
-      "name" in value &&
-      "resolution" in value &&
-      value.kind === "Identifier" &&
-      typeof value.name === "string" &&
-      scope.has(value.name)
+      current.kind === "Identifier" &&
+      current.resolution !== undefined &&
+      scope.has(current.name)
     ) {
-      names.add(value.name);
+      names.add(current.name);
     }
-    return value;
-  });
+    const children = getChildren(current);
+    for (let index = 0; index < children.length; index++) stack.push(children[index]);
+  }
   return [...names];
 };
 
@@ -2220,11 +2252,7 @@ export const getFragment = (natives: NativePorts, key: string): Fragment | null 
     if (!(error instanceof TlaStepEngineFallback)) throw error;
     addCount(counts.fallbacks, `native: ${key}: ${error.message}`);
   }
-  if (
-    compiled !== null &&
-    compiled.rep !== rep &&
-    JSON.stringify(definition.body).includes(`"${key}"`)
-  ) {
+  if (compiled !== null && compiled.rep !== rep && referencesOperator(definition.body, key)) {
     compiled = null;
   }
   if (compiled === null) {
