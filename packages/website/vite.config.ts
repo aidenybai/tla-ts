@@ -739,7 +739,7 @@ const fillHead = (html: string, route: string) => {
         ? readChapter(route.slice(BUGS_ROUTE.length + 1), BUGS_URL)
         : readChapter(getDocsSlug(route), DOCS_URL);
   return html
-    .replaceAll(PAGE_TITLE, () => escapeHtml(chapter.title))
+    .replaceAll(PAGE_TITLE, () => escapeHtml(chapter.title.replaceAll("`", "")))
     .replaceAll(PAGE_SUMMARY, () => escapeHtml(chapter.summary.replaceAll("`", "")))
     .replaceAll(PAGE_PATH, () => route);
 };
