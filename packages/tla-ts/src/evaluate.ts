@@ -4301,6 +4301,7 @@ export const getFunctionBuilder = (
   const evaluateBody = getEvaluator(expression.body, environment);
   const coverage = environment.coverage;
   let drawn = 0;
+  let isNormalizing = false;
   const body = coverage
     ? (context: Context) => {
         drawn++;
@@ -4326,7 +4327,9 @@ export const getFunctionBuilder = (
         return createLazy(domain, context);
       }
       const keys = getFunctionDomain(domain, false);
-      return createConstructedFunction(domain, keys, keys.map(evaluateAt));
+      const values = keys.map(evaluateAt);
+      isNormalizing = true;
+      return createConstructedFunction(domain, keys, values);
     }
     const domains = getParameterDomains(bounds, domain);
     if (domains && getParametersSize(domains, context.environment.runtime.version) === undefined) {
@@ -4349,6 +4352,7 @@ export const getFunctionBuilder = (
       pairs.push([key, body(withScope(context, scope))]);
       return false;
     });
+    isNormalizing = true;
     return hasLazyKeys(domain) || hasTypedModelValues()
       ? sortLikeFcnRcdValue(
           pairs.map((pair) => pair[0]),
@@ -4393,21 +4397,24 @@ export const getFunctionBuilder = (
       throw error;
     }
   };
-  // TLC's toFcnRcd charges each domain element it draws, so a body that fails keeps the charges before it.
+  // TLC's toFcnRcd charges each domain element it draws, so a body that fails keeps the charges before it, and it charges the whole function before it normalizes it.
   const buildCharged = (
     domain: Value,
     context: Context,
-    chargeFailure: (drawn: number) => void,
+    chargeFailure: (drawn: number | undefined) => void,
   ) => {
     const outer = drawn;
+    const outerNormalizing = isNormalizing;
     drawn = 0;
+    isNormalizing = false;
     try {
       return build(domain, context);
     } catch (error) {
-      if (drawn > 0) chargeFailure(drawn);
+      if (drawn > 0) chargeFailure(isNormalizing ? undefined : drawn);
       throw error;
     } finally {
       drawn = outer;
+      isNormalizing = outerNormalizing;
     }
   };
   return { build, createLazy, buildCharged };

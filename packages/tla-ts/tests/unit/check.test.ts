@@ -3106,6 +3106,22 @@ ASSUME TLCFP(a) = -887695703
     expect(lines).toEqual([]);
   });
 
+  it("charges the whole function before TLC's toFcnRcd fails to normalize a domain its set literal sorted", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nCONSTANTS C, D, U2, U3\nVARIABLE x\nInit == x = DOMAIN [v \\in {U2, D, U3, C} |-> 0]\nNext == UNCHANGED x\n====",
+      "CONSTANTS\nD = d_3\nU3 = u3\nC = c_2\nU2 = u2\nINIT Init\nNEXT Next",
+    );
+    expect(lines?.[0]).toEqual([
+      "line 4, col 13 to line 4, col 47 of module M: 2",
+      "|line 4, col 20 to line 4, col 47 of module M: 2:8",
+      "||line 4, col 27 to line 4, col 40 of module M: 2:10",
+      "|||line 4, col 28 to line 4, col 29 of module M: 2",
+      "|||line 4, col 32 to line 4, col 32 of module M: 2",
+      "|||line 4, col 35 to line 4, col 36 of module M: 2",
+      "|||line 4, col 39 to line 4, col 39 of module M: 2",
+    ]);
+  });
+
   it("counts the tuple of a selector with two arguments in an EXCEPT that fails, as TLC's Tool#evalAppl does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE f\nG[n \\in {1, 2}] == f[n, n] + 1\nInit == f = [p \\in {1, 2} \\X {1, 2} |-> 0]\nNext == \\E a \\in {1, 2} : a > 0 /\\ f' = [f EXCEPT ![1, 1] = 2, ![a, G] = 1]\n====",
