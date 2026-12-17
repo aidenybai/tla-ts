@@ -2933,12 +2933,12 @@ const getPairRange = (pairs: [Value, Value][]) => {
 export const createSortedPairsFunction = (pairs: [Value, Value][]) =>
   createSortedFunction(getPairKeys(pairs), getPairRange(pairs));
 
-const sortWrittenPairsLikeTlc = (pairs: [Value, Value][]) =>
+export const sortWrittenPairsLikeTlc = (pairs: [Value, Value][]) =>
   setWrittenPairsOrder(sortLikeFcnRcdValue(getPairKeys(pairs), getPairRange(pairs)), pairs);
 
-// TLC's CombineFcn and Bags build the function unnormalized, and tla-ts runs the FcnRcdValue#sort of its first normalize here when a key holds a lazy set, a typed model value can fail a comparison that sort makes, or a key's comparison shows.
+// TLC's CombineFcn and Bags build the function unnormalized, and tla-ts runs the FcnRcdValue#sort of its first normalize here when a key holds a lazy set or a key's comparison shows.
 export const createWrittenFunction = (pairs: [Value, Value][]) =>
-  hasTypedModelValues() || pairs.some((pair) => hasLazyPart(pair[0]))
+  pairs.some((pair) => hasLazyPart(pair[0]))
     ? sortWrittenPairsLikeTlc(pairs)
     : computeLikeTlcOnFailure(
         createSortedWrittenFunction,

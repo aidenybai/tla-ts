@@ -3411,6 +3411,16 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("applies a function BagCup builds from keys TLC can't sort without sorting it, as TLC's FcnRcdValue#select does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC, Bags\nCONSTANTS Ka1, Ka2, Ku1, Kc2\nVARIABLE x\nInit == x = (SetToBag({Ka1, Ku1, Kc2}) (+) SetToBag({Ku1}))[Ku1]\nNext == UNCHANGED x\n====",
+      config:
+        "CONSTANTS\nKa1 = a_1\nKa2 = a_2\nKu1 = u1\nKc2 = c_2\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    });
+    expect([result.status, result.failure?.message]).toEqual(["success", undefined]);
+  });
+
   it("permutes a state before it normalizes the state for the VIEW, as TLC's TLCStateMut#fingerPrint does", async () => {
     const result = await check({
       source:

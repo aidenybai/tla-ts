@@ -16,7 +16,6 @@ import {
   createSet,
   createSortedFunction,
   createSortedSet,
-  createWrittenFunction,
   formatValue,
   getRepeatedKey,
   getWrittenElements,
@@ -28,6 +27,7 @@ import {
   isModelValue,
   isSetValue,
   setTrace,
+  sortWrittenPairsLikeTlc,
   toFiniteFunction,
   toFiniteSet,
   type ModelValue,
@@ -308,7 +308,7 @@ const permuteValueAbove = (value: Value, images: Images, depth: number): Value =
       try {
         // TLC's FcnRcdValue#permute builds a function whose keys moved unnormalized, and sorts it as it compares it.
         const permuted = hasTypedModelValues()
-          ? createWrittenFunction(pairs)
+          ? sortWrittenPairsLikeTlc(pairs)
           : createFunction(pairs);
         if (permuted.domain.length < domain.length) throw createRepeatedKeyError(domain);
         const isSameDomain = permuted.domain.every(
