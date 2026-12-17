@@ -979,14 +979,14 @@ export const Explainer = () => {
           ref={captionRef}
           className="absolute inset-y-0 left-20 flex flex-col items-start justify-center gap-12 text-foreground"
         >
-          <p className="font-serif text-8xl leading-[1.05] tracking-tight">
+          <p className="font-sans text-8xl leading-[1.05] font-medium tracking-tight">
             Check all
             <br />
             edge cases
           </p>
           <div
             ref={checkerRef}
-            className="flex items-center gap-7 font-serif text-8xl [&_svg]:size-24"
+            className="flex items-center gap-7 font-pixel text-8xl [&_svg]:size-24"
           >
             <Logo />
             TLA-ts
@@ -1102,7 +1102,7 @@ export const Explainer = () => {
           ])}
         </div>
         <div ref={treeRef} className="absolute inset-0 text-foreground">
-          <p className="absolute inset-x-0 top-0 bg-linear-to-b from-black via-black/70 to-transparent pt-12 pb-24 text-center font-serif text-7xl tracking-tight">
+          <p className="absolute inset-x-0 top-0 bg-linear-to-b from-black via-black/70 to-transparent pt-12 pb-24 text-center font-sans text-7xl font-medium tracking-tight">
             <span className="font-mono">TLA+</span> checks every state
           </p>
           <svg
@@ -1133,12 +1133,12 @@ export const Explainer = () => {
         >
           <div
             ref={dancerRef}
-            className="flex items-center gap-9 font-serif text-[168px] leading-none [&_g]:[animation-play-state:paused] [&_path]:[animation-play-state:paused] [&_svg]:size-40"
+            className="flex items-center gap-9 font-pixel text-[168px] leading-none [&_g]:[animation-play-state:paused] [&_path]:[animation-play-state:paused] [&_svg]:size-40"
           >
             <Logo isDancing />
             TLA-ts
           </div>
-          <p className="flex items-center gap-5 font-serif text-6xl tracking-tight text-muted-foreground">
+          <p className="flex items-center gap-5 font-sans text-6xl font-medium tracking-tight text-muted-foreground">
             Formally verify
             <TypeScriptMark className="size-16 text-4xl" />
             <span className="text-foreground">TypeScript</span>
