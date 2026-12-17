@@ -919,6 +919,11 @@ const argRefs = (kind: FrameArg, value: Value, realm: Realm, refs: number[], pat
       return fieldRefs(value, FIELDS.c, realm, refs, path, completionRefs);
     case "binding":
       return fieldRefs(value, FIELDS.c, realm, refs, path, resolvedBindingRefs);
+    case "list":
+      return fieldRefs(value, FIELDS.c, realm, refs, path, listCompletionRefs);
+    case "callee":
+      return fieldRefs(value, FIELDS.c, realm, refs, path, calleeCompletionRefs);
+    case "index":
     case "plain":
     case "node":
       return;
@@ -953,6 +958,17 @@ const completionRefs = (completion: Value, realm: Realm, refs: number[], path: P
 
 const resolvedBindingRefs = (completion: Value, realm: Realm, refs: number[], path: Path) =>
   fieldRefs(completion, FIELDS.value, realm, refs, path, referenceRefs);
+
+const listCompletionRefs = (completion: Value, realm: Realm, refs: number[], path: Path) =>
+  fieldRefs(completion, FIELDS.value, realm, refs, path, valueRefs);
+
+const calleeRefs = (callee: Value, realm: Realm, refs: number[], path: Path) => {
+  fieldRefs(callee, FIELDS.f, realm, refs, path, maybeRef);
+  fieldRefs(callee, FIELDS.this, realm, refs, path, maybeRef);
+};
+
+const calleeCompletionRefs = (completion: Value, realm: Realm, refs: number[], path: Path) =>
+  fieldRefs(completion, FIELDS.value, realm, refs, path, calleeRefs);
 
 const requestRefs = (request: Value, realm: Realm, refs: number[], path: Path) => {
   fieldRefs(request, FIELDS.completion, realm, refs, path, completionRefs);
@@ -1423,6 +1439,18 @@ const createSuspendedChanges = (
     s: () => empty,
     c: (completion: Value) => except(completion, referenceValueChanges),
   };
+  const indexChanges = { s: () => empty };
+  const listValueChanges = { value: renameValues };
+  const listChanges = {
+    s: () => empty,
+    c: (completion: Value) => except(completion, listValueChanges),
+  };
+  const calleeFieldChanges = { f: renameMaybe, this: renameMaybe };
+  const calleeValueChanges = { value: (callee: Value) => except(callee, calleeFieldChanges) };
+  const calleeChanges = {
+    s: () => empty,
+    c: (completion: Value) => except(completion, calleeValueChanges),
+  };
   const renameArg = (kind: FrameArg, value: Value) => {
     switch (kind) {
       case "value":
@@ -1449,6 +1477,12 @@ const createSuspendedChanges = (
         return except(value, resultChanges);
       case "binding":
         return except(value, bindingChanges);
+      case "index":
+        return except(value, indexChanges);
+      case "list":
+        return except(value, listChanges);
+      case "callee":
+        return except(value, calleeChanges);
       case "state":
       case "class":
       case "plain":
