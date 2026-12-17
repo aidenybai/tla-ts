@@ -27,13 +27,14 @@ const REPLAY_MS = 11_000;
 const MOVE_MS = 250;
 const TITLE_MS = [14_750, 15_350];
 const PITCH = 9;
-const COLUMNS = 60;
-const ROWS = 36;
+const COLUMNS = 68;
+const ROWS = 40;
+const BACK_ROWS = 25;
 const LAYOUTS = 96;
 const GAP_CHANCE = 0.07;
 const NEAR = 19;
 const OPEN = 15;
-const FAR = 390;
+const FAR = 300;
 const LEAN = vec(0, 0.766, 0.643);
 const HALF_ANGLE = 0.344;
 const DETAIL_DISTANCE = 60;
@@ -56,7 +57,7 @@ const BOARDS = (() => {
   const random = getRandom(7);
   const placed = Array.from({ length: COLUMNS * ROWS }, (_value, index) => {
     const column = (index % COLUMNS) - COLUMNS / 2;
-    const row = Math.floor(index / COLUMNS) - ROWS / 2;
+    const row = Math.floor(index / COLUMNS) - BACK_ROWS;
     const isFirst = column === 0 && row === 0;
     const which = isFirst ? 0 : 1 + Math.floor(random() * (LAYOUTS - 1));
     const turn = random() * Math.PI * 2;
