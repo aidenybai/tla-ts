@@ -753,7 +753,7 @@ export const ExplainerZoom = () => {
               className={cn(
                 "absolute inset-x-0 text-center opacity-0",
                 caption.isCentered
-                  ? "bottom-[370px] mx-auto w-[1100px] bg-[radial-gradient(closest-side,rgb(0_0_0/0.7),rgb(0_0_0/0.45)_60%,transparent)] py-20 text-[180px] leading-none font-semibold"
+                  ? "bottom-[450px] text-[180px] leading-none font-semibold before:absolute before:inset-x-[260px] before:-inset-y-36 before:backdrop-blur-lg before:[mask-image:radial-gradient(closest-side,black_55%,transparent)]"
                   : "bottom-16 transition-[translate] duration-200 ease-out group-data-[active=true]/stage:-translate-y-16",
               )}
             >
@@ -764,7 +764,11 @@ export const ExplainerZoom = () => {
                   piece.order % 2 === 1 ? (
                     <span
                       key={piece.order}
-                      className="inline-flex items-center gap-[0.2em] font-serif font-normal [&_svg]:size-[0.72em]"
+                      className={cn(
+                        "relative inline-flex items-center gap-[0.2em] font-serif font-normal [&_svg]:size-[0.72em]",
+                        caption.isCentered &&
+                          "[filter:drop-shadow(0_0_6px_rgb(0_0_0/0.9))_drop-shadow(0_6px_28px_rgb(0_0_0/0.85))]",
+                      )}
                     >
                       {caption.isCentered && <Logo />}
                       {piece.part}
