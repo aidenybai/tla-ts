@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { cubicBezier } from "motion";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { compilations } from "virtual:compilations";
 import { examples } from "virtual:site-data";
 import { ToggleGroup } from "@/components/ui/toggle-group";
@@ -162,6 +162,7 @@ interface CodePanelProps {
   side: "typescript" | "tla";
   name: string;
   status: string;
+  mark: ReactNode;
   lines: Token[][];
   className: string;
 }
@@ -176,7 +177,10 @@ const CodePanel = (props: CodePanelProps) => (
       <span className="absolute -right-px -bottom-px size-5 rounded-br-xl border-r-2 border-b-2 border-[#8fc4ff]" />
       <div className="[text-shadow:1.5px_0_rgb(255_40_90/0.6),-1.5px_0_rgb(0_210_255/0.6)]">
         <p className="mb-3 flex items-center justify-between text-lg tracking-widest text-white uppercase">
-          {props.name}
+          <span className="flex items-center gap-3">
+            {props.mark}
+            {props.name}
+          </span>
           <span className="flex items-center gap-2">
             {props.status}
             <span
@@ -527,6 +531,7 @@ export const ExplainerZoom = () => {
               side="typescript"
               name={MAZE.fileName}
               status="Play"
+              mark={<TypeScriptMark className="size-7 text-sm [text-shadow:none]" />}
               lines={TYPESCRIPT_LINES}
               className="top-[250px] left-[100px]"
             />
@@ -534,6 +539,13 @@ export const ExplainerZoom = () => {
               side="tla"
               name={MAZE.fileName.replace(/\.ts$/, ".tla")}
               status="Rec"
+              mark={
+                <img
+                  alt=""
+                  src={`${import.meta.env.BASE_URL}tla-plus-logo.jpg`}
+                  className="h-7 rounded-sm"
+                />
+              }
               lines={tlaLines}
               className="top-[250px] left-[1240px]"
             />
