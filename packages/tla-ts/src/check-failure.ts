@@ -20,7 +20,12 @@ import {
 } from "./evaluate";
 import { EXIT_STATUS, getExitCode, getMessageExitStatus } from "./exit-codes";
 import { getCodedMessage, getFailureMessage, isEvalException } from "./tlc/messages";
-import { getFingerprintError, getFingerprintReceivers, type Value } from "./values";
+import {
+  fingerprintValue,
+  getFingerprintError,
+  getFingerprintReceivers,
+  type Value,
+} from "./values";
 
 export const getTraceFailure = (error: TlaEvaluationError, output: OutputLine[]): TraceFailure => ({
   ...getFailureMessage(
@@ -117,6 +122,26 @@ export const getReplayFailure = (
   }
 };
 
+export const traceFingerprintFailure = <Input>(
+  error: TlaEvaluationError,
+  fingerprint: (input: Input) => unknown,
+  input: Input,
+  callStack: CallStack,
+  coverage: Coverage | undefined,
+) => {
+  const depth = callStack.expressions.length;
+  const receivers = runUncounted(coverage, () => getFingerprintReceivers(fingerprint, input));
+  callStack.expressions.length = depth;
+  const sources = getValueSources(callStack, receivers);
+  if (sources.length > 0 || error instanceof TlaSetBoundError) {
+    // TLC's ModelChecker prints the frames an evaluation froze while it fingerprinted the state, in place of the fingerprint trace.
+    if (!callStack.isFrozen) callStack.expressions.length = 0;
+    callStack.isFrozen = true;
+    if (sources.length > 0) callStack.fingerprint = { sources, reason: error.message };
+  }
+  return error;
+};
+
 export const fingerprintReplayed = (
   fingerprintState: Value[],
   order: readonly number[],
@@ -126,16 +151,8 @@ export const fingerprintReplayed = (
   for (const index of order) {
     const value = fingerprintState[index];
     const error = getFingerprintError(value);
-    if (!error) continue;
-    const depth = callStack.expressions.length;
-    const receivers = runUncounted(coverage, () => getFingerprintReceivers(value));
-    callStack.expressions.length = depth;
-    const sources = getValueSources(callStack, receivers);
-    if (sources.length > 0 || error instanceof TlaSetBoundError) {
-      callStack.expressions.length = 0;
-      callStack.isFrozen = true;
-      if (sources.length > 0) callStack.fingerprint = { sources, reason: error.message };
+    if (error) {
+      throw traceFingerprintFailure(error, fingerprintValue, value, callStack, coverage);
     }
-    throw error;
   }
 };

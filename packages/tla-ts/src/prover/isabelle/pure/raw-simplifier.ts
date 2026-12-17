@@ -2,7 +2,7 @@ import { TlaIsabelleError } from "../../../errors";
 import { emptyTEnv, etaContract } from "./envir";
 import { symmetricThm } from "./drule";
 import { destEquals, isEquals, occs, stripImpConcl, stripImpPrems } from "./logic";
-import { emptyNet, insertNet, keyOfTerm, type Net } from "./net";
+import { emptyNet, insertNet, keyOfTerm, type Net, type NetKey } from "./net";
 import { isFirstOrder, isPattern, matches } from "./pattern";
 import { emptyStringTable, type Table } from "./table";
 import { emptyTyEnv } from "./type";
@@ -18,6 +18,7 @@ export interface Rrule {
   readonly extra: boolean;
   readonly fo: boolean;
   readonly perm: boolean;
+  readonly isSimple: boolean;
 }
 
 export interface Procedure {
@@ -199,6 +200,7 @@ const mkRrule2 = (thm: Thm, lhs: Term, elhs: Term, isPermutation: boolean): Rrul
     extra: rewriteRuleExtraVars([], elhs, erhss),
     fo: isFirstOrder(elhs) || !isPattern(elhs),
     perm: isPermutation,
+    isSimple: isEquals(thm.prop),
   };
 };
 
@@ -300,6 +302,19 @@ export const extractSafeRrules = (context: SimpContext, thm: Thm): RawRrule[] =>
   context.simpset.mkRews.mk(thm, context).flatMap((rew) => orientRrule(context, rew));
 
 const eqRrule = (left: Rrule, right: Rrule) => eqThmProp(left.thm, right.thm);
+
+export interface PreparedRrule {
+  readonly rrule: Rrule;
+  readonly keys: readonly NetKey[];
+}
+
+export const prepareRrule = (raw: RawRrule): PreparedRrule => {
+  const rrule = mkRrule2(raw.thm, raw.lhs, raw.elhs, raw.perm);
+  return { rrule, keys: keyOfTerm(rrule.elhs) };
+};
+
+export const insertPreparedRruleNet = (prepared: PreparedRrule, rules: Net<Rrule>): Net<Rrule> =>
+  insertNet(eqRrule, prepared.keys, prepared.rrule, rules) ?? rules;
 
 export const insertRrule = (raw: RawRrule, simpset: Simpset): Simpset => {
   const rrule = mkRrule2(raw.thm, raw.lhs, raw.elhs, raw.perm);

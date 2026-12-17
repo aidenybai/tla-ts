@@ -48,6 +48,7 @@ const TOUR_VIEWS: ModelView[] = [
   "statechart",
   "statechart",
 ];
+const TOUR_STICKER_SRC = `${import.meta.env.BASE_URL}tour-me.webp`;
 const TOUR_PREVIEW_STEPS = new Set([0, 1, 3, 4, 5, 6]);
 const TEST_STEP = 1;
 const TEST_KEYS = 3;
@@ -346,6 +347,7 @@ const ExampleRoot = (props: RootProps) => {
         >
           {props.children}
           <audio ref={voiceRef} src={`${import.meta.env.BASE_URL}tour.mp3`} preload="none" />
+          <link rel="preload" as="image" href={TOUR_STICKER_SRC} fetchPriority="low" />
         </div>
       </div>
     </exampleContext.PartsContext>
@@ -666,7 +668,7 @@ const ExampleTour = () => {
       {
         note: "a little maze game",
         sticker: {
-          src: `${import.meta.env.BASE_URL}tour-me.webp`,
+          src: TOUR_STICKER_SRC,
           width: 360,
           height: 714,
           note: "this is me",

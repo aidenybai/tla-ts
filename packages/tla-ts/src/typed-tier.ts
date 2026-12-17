@@ -262,7 +262,7 @@ interface Compiled {
   emit: () => string;
   isInfallible?: () => boolean;
   emitEqualTo?: (other: string) => string | undefined;
-  recordParts?: () => { prefix: number[]; items: string[] } | undefined;
+  recordParts?: () => { prefix: number[]; items: string[]; itemTypes: Type["kind"][] } | undefined;
 }
 
 const isInfallible = (compiled: Compiled) => compiled.isInfallible?.() === true;
@@ -1081,26 +1081,116 @@ const getMaskElementsCode = (type: Type, plains: Plains, code: string) =>
       ? `H.strBits(R, RI, ${code})`
       : `H.bits(${code})`;
 
+const parseSmallNonNegInt = (code: string, limit: number): number | undefined => {
+  if (!/^\d+$/.test(code)) return undefined;
+  const value = Number(code);
+  return value < limit ? value : undefined;
+};
+
+const isNumericTypeKind = (kind: Type["kind"]) => kind === "Int" || kind === "Str";
+
+const isSimpleIdent = (code: string) => /^[a-zA-Z_$]\w*$/.test(code);
+
+const getIndexRange = (
+  program: Program,
+  expression: string,
+): readonly [number, number] | undefined => {
+  const direct = program.intRanges.get(expression);
+  if (direct !== undefined) return direct;
+  const match = /^\(?([a-zA-Z_$]\w*)\)?(?:\s*-\s*(\d+))?$/.exec(expression);
+  if (match === null) return undefined;
+  const range = program.intRanges.get(match[1]);
+  if (range === undefined) return undefined;
+  const offset = match[2] === undefined ? 0 : Number(match[2]);
+  return [range[0] - offset, range[1] - offset];
+};
+
 const getMaskBitExpr = (program: Program, setType: Type, item: Compiled): string => {
-  if (!isRecMask(setType, program.plains)) return `H.bit(${item.emit()})`;
+  if (!isRecMask(setType, program.plains)) {
+    const code = item.emit();
+    const small = parseSmallNonNegInt(code, MASK_BITS);
+    if (small !== undefined) return String(1 << small);
+    const range = getIndexRange(program, code);
+    if (range !== undefined && range[0] >= 0 && range[1] < MASK_BITS) return `(1 << (${code}))`;
+    return `H.bit(${code})`;
+  }
   const poolIndex = getRecPoolIndex(setType, program.plains);
   const parts = item.recordParts?.();
   if (parts !== undefined) {
     const all = [...parts.prefix.map(String), ...parts.items];
-    if (all.length === 2) return `RP[${poolIndex}].bit2(${all[0]}, ${all[1]})`;
-    if (all.length === 3) return `RP[${poolIndex}].bit3(${all[0]}, ${all[1]}, ${all[2]})`;
+    const allNumeric = [...parts.prefix.map(() => true), ...parts.itemTypes.map(isNumericTypeKind)];
+    if (all.length === 2) {
+      const first = parseSmallNonNegInt(all[0], 4);
+      const second = parseSmallNonNegInt(all[1], 32);
+      if (first !== undefined && second !== undefined) {
+        return `(RP[${poolIndex}].fast2[${(first << 5) | second}] || RP[${poolIndex}].bit2(${first}, ${second}))`;
+      }
+      return `RP[${poolIndex}].bit2(${all[0]}, ${all[1]})`;
+    }
+    if (all.length === 3) {
+      const first = parseSmallNonNegInt(all[0], 4);
+      const third = parseSmallNonNegInt(all[2], 16);
+      if (first !== undefined && third !== undefined) {
+        const second = parseSmallNonNegInt(all[1], 16);
+        if (second !== undefined) {
+          return `(RP[${poolIndex}].fast3[${(first << 8) | (second << 4) | third}] || RP[${poolIndex}].bit3(${first}, ${second}, ${third}))`;
+        }
+        if (allNumeric[1] && isSimpleIdent(all[1])) {
+          const base = (first << 8) | third;
+          const range = program.intRanges.get(all[1]);
+          if (range !== undefined && range[0] >= 0 && range[1] < 16) {
+            return `(RP[${poolIndex}].fast3[${base} | ((${all[1]}) << 4)] || RP[${poolIndex}].bit3(${first}, ${all[1]}, ${third}))`;
+          }
+          return `(((${all[1]}) >>> 0) < 16 ? (RP[${poolIndex}].fast3[${base} | ((${all[1]}) << 4)] || RP[${poolIndex}].bit3(${first}, ${all[1]}, ${third})) : RP[${poolIndex}].bit3(${first}, ${all[1]}, ${third}))`;
+        }
+      }
+      return `RP[${poolIndex}].bit3(${all[0]}, ${all[1]}, ${all[2]})`;
+    }
   }
   return `RP[${poolIndex}].bit(${item.emit()})`;
 };
 
 const getMaskExcludeExpr = (program: Program, setType: Type, item: Compiled): string => {
-  if (!isRecMask(setType, program.plains)) return `H.bit(${item.emit()})`;
+  if (!isRecMask(setType, program.plains)) {
+    const code = item.emit();
+    const small = parseSmallNonNegInt(code, MASK_BITS);
+    if (small !== undefined) return String(1 << small);
+    const range = getIndexRange(program, code);
+    if (range !== undefined && range[0] >= 0 && range[1] < MASK_BITS) return `(1 << (${code}))`;
+    return `H.bit(${code})`;
+  }
   const poolIndex = getRecPoolIndex(setType, program.plains);
   const parts = item.recordParts?.();
   if (parts !== undefined) {
     const all = [...parts.prefix.map(String), ...parts.items];
-    if (all.length === 2) return `RP[${poolIndex}].maskOf2(${all[0]}, ${all[1]})`;
-    if (all.length === 3) return `RP[${poolIndex}].maskOf3(${all[0]}, ${all[1]}, ${all[2]})`;
+    const allNumeric = [...parts.prefix.map(() => true), ...parts.itemTypes.map(isNumericTypeKind)];
+    if (all.length === 2) {
+      const first = parseSmallNonNegInt(all[0], 4);
+      const second = parseSmallNonNegInt(all[1], 32);
+      if (first !== undefined && second !== undefined) {
+        return `RP[${poolIndex}].fast2[${(first << 5) | second}]`;
+      }
+      return `RP[${poolIndex}].maskOf2(${all[0]}, ${all[1]})`;
+    }
+    if (all.length === 3) {
+      const first = parseSmallNonNegInt(all[0], 4);
+      const third = parseSmallNonNegInt(all[2], 16);
+      if (first !== undefined && third !== undefined) {
+        const second = parseSmallNonNegInt(all[1], 16);
+        if (second !== undefined) {
+          return `RP[${poolIndex}].fast3[${(first << 8) | (second << 4) | third}]`;
+        }
+        if (allNumeric[1] && isSimpleIdent(all[1])) {
+          const base = (first << 8) | third;
+          const range = program.intRanges.get(all[1]);
+          if (range !== undefined && range[0] >= 0 && range[1] < 16) {
+            return `RP[${poolIndex}].fast3[${base} | ((${all[1]}) << 4)]`;
+          }
+          return `(((${all[1]}) >>> 0) < 16 ? RP[${poolIndex}].fast3[${base} | ((${all[1]}) << 4)] : RP[${poolIndex}].maskOf3(${first}, ${all[1]}, ${third}))`;
+        }
+      }
+      return `RP[${poolIndex}].maskOf3(${all[0]}, ${all[1]}, ${all[2]})`;
+    }
   }
   return `RP[${poolIndex}].maskOf(${item.emit()})`;
 };
@@ -1111,14 +1201,48 @@ const getMaskHasExpr = (
   setCode: string,
   item: Compiled,
 ): string => {
-  if (!isRecMask(setType, program.plains)) return `H.has(${setCode}, ${item.emit()})`;
+  if (!isRecMask(setType, program.plains)) {
+    const code = item.emit();
+    const small = parseSmallNonNegInt(code, MASK_BITS);
+    if (small !== undefined) return `(((${setCode}) & ${1 << small}) !== 0)`;
+    const range = getIndexRange(program, code);
+    if (range !== undefined && range[0] >= 0 && range[1] < MASK_BITS) {
+      return `(((${setCode}) & (1 << (${code}))) !== 0)`;
+    }
+    return `H.has(${setCode}, ${code})`;
+  }
   const poolIndex = getRecPoolIndex(setType, program.plains);
   const parts = item.recordParts?.();
   if (parts !== undefined) {
     const all = [...parts.prefix.map(String), ...parts.items];
-    if (all.length === 2) return `RP[${poolIndex}].has2(${setCode}, ${all[0]}, ${all[1]})`;
-    if (all.length === 3)
+    const allNumeric = [...parts.prefix.map(() => true), ...parts.itemTypes.map(isNumericTypeKind)];
+    if (all.length === 2) {
+      const first = parseSmallNonNegInt(all[0], 4);
+      const second = parseSmallNonNegInt(all[1], 32);
+      if (first !== undefined && second !== undefined) {
+        return `(((${setCode}) & RP[${poolIndex}].fast2[${(first << 5) | second}]) !== 0)`;
+      }
+      return `RP[${poolIndex}].has2(${setCode}, ${all[0]}, ${all[1]})`;
+    }
+    if (all.length === 3) {
+      const first = parseSmallNonNegInt(all[0], 4);
+      const third = parseSmallNonNegInt(all[2], 16);
+      if (first !== undefined && third !== undefined) {
+        const second = parseSmallNonNegInt(all[1], 16);
+        if (second !== undefined) {
+          return `(((${setCode}) & RP[${poolIndex}].fast3[${(first << 8) | (second << 4) | third}]) !== 0)`;
+        }
+        if (allNumeric[1] && isSimpleIdent(all[1])) {
+          const base = (first << 8) | third;
+          const range = program.intRanges.get(all[1]);
+          if (range !== undefined && range[0] >= 0 && range[1] < 16) {
+            return `(((${setCode}) & RP[${poolIndex}].fast3[${base} | ((${all[1]}) << 4)]) !== 0)`;
+          }
+          return `(((${all[1]}) >>> 0) < 16 ? (((${setCode}) & RP[${poolIndex}].fast3[${base} | ((${all[1]}) << 4)]) !== 0) : RP[${poolIndex}].has3(${setCode}, ${first}, ${all[1]}, ${third}))`;
+        }
+      }
       return `RP[${poolIndex}].has3(${setCode}, ${all[0]}, ${all[1]}, ${all[2]})`;
+    }
   }
   return `RP[${poolIndex}].has(${setCode}, ${item.emit()})`;
 };
@@ -2302,6 +2426,8 @@ interface Program {
   isGuessing: boolean;
   level: { value: number };
   isRunOnce: boolean;
+  intRanges: Map<string, readonly [number, number]>;
+  isScalarEmit: boolean;
 }
 
 interface Recursion {
@@ -3876,7 +4002,10 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
       const end = value.low + getIntervalSize(value.low, value.high);
       return {
         element: createInt(),
-        header: (name) => `for (let ${name} = ${value.low}; ${name} < ${end}; ${name}++)`,
+        header: (name) => {
+          if (value.low < end) program.intRanges.set(name, [value.low, end - 1]);
+          return `for (let ${name} = ${value.low}; ${name} < ${end}; ${name}++)`;
+        },
         isBounded: end - value.low <= getMaximumSetSize(),
         domain: value,
       };
@@ -4206,6 +4335,27 @@ const getByNameScope = (
 };
 
 const getIndexedLoop = (program: Program, name: string, array: string) => {
+  const match = /^K\[(\d+)\]$/.exec(array);
+  if (match !== null) {
+    const constant = program.constants[Number(match[1])];
+    if (Array.isArray(constant) && constant.length > 0) {
+      const first = constant[0];
+      if (typeof first === "number" && Number.isInteger(first)) {
+        let isContiguous = true;
+        for (let offset = 1; offset < constant.length; offset++) {
+          if (constant[offset] !== first + offset) {
+            isContiguous = false;
+            break;
+          }
+        }
+        if (isContiguous) {
+          const last = first + constant.length - 1;
+          program.intRanges.set(name, [first, last]);
+          return `for (let ${name} = ${first}; ${name} <= ${last}; ${name}++)`;
+        }
+      }
+    }
+  }
   const index = getName(program, "i");
   const items = getName(program, "a");
   return `for (let ${index} = 0, ${items} = ${array}, ${name}; ${index} < ${items}.length && ((${name} = ${items}[${index}]), true); ${index}++)`;
@@ -5103,8 +5253,32 @@ const compileMembership = (
         );
         return {
           type: createBool(),
-          emit: () =>
-            `${readSequence(program, element.type, element.emit())}.every((${name}) => ${test.emit()})`,
+          emit: () => {
+            const seqCode = readSequence(program, element.type, element.emit());
+            const testCode = test.emit();
+            const stripped =
+              testCode.startsWith("(") && testCode.endsWith(")") ? testCode.slice(1, -1) : testCode;
+            const eqPrefix = `${name} === `;
+            const clauses = stripped.split(" || ");
+            let constMask = 0;
+            let isSmallConstMask = clauses.length > 0;
+            for (let clauseIndex = 0; clauseIndex < clauses.length; clauseIndex++) {
+              const clause = clauses[clauseIndex];
+              if (!clause.startsWith(eqPrefix)) {
+                isSmallConstMask = false;
+                break;
+              }
+              const literal = clause.slice(eqPrefix.length);
+              const value = parseSmallNonNegInt(literal, MASK_BITS);
+              if (value === undefined) {
+                isSmallConstMask = false;
+                break;
+              }
+              constMask |= 1 << value;
+            }
+            if (isSmallConstMask) return `H.allInMask(${seqCode}, ${constMask})`;
+            return `${seqCode}.every((${name}) => ${testCode})`;
+          },
         };
       });
     }
@@ -5659,11 +5833,32 @@ const compileApplication = (
             const read = pack.isBool
               ? `(((${functionCode.emit()} >>> (${idxCode})) & 1) !== 0)`
               : `((${functionCode.emit()} >>> ${shift}) & ${pack.mask})`;
+            const idxRange = getIndexRange(program, idxCode);
+            if (idxRange !== undefined && idxRange[0] >= 0 && idxRange[1] < pack.len) {
+              return read;
+            }
             return `((((${idxCode}) >>> 0) < ${pack.len}) ? ${read} : H.deopt())`;
           }
+          const fnCode = functionCode.emit();
+          if (!/\bt\b/.test(idxCode) && !/\bt\b/.test(fnCode)) {
+            const tShift =
+              pack.bits === 1
+                ? "t"
+                : pack.bits === 2
+                  ? "(t << 1)"
+                  : pack.bits === 4
+                    ? "(t << 2)"
+                    : pack.bits === 8
+                      ? "(t << 3)"
+                      : `(t * ${pack.bits})`;
+            const read = pack.isBool
+              ? `(((${fnCode} >>> t) & 1) !== 0)`
+              : `((${fnCode} >>> ${tShift}) & ${pack.mask})`;
+            return `(((t = (${idxCode})) >>> 0) < ${pack.len} ? ${read} : H.deopt())`;
+          }
           return pack.isBool
-            ? `H.packGetBool(${functionCode.emit()}, ${idxCode}, ${pack.len})`
-            : `H.packGet(${functionCode.emit()}, ${idxCode}, ${pack.len}, ${pack.bits}, ${pack.mask})`;
+            ? `H.packGetBool(${fnCode}, ${idxCode}, ${pack.len})`
+            : `H.packGet(${fnCode}, ${idxCode}, ${pack.len}, ${pack.bits}, ${pack.mask})`;
         }
         return `((${functionCode.emit()})[${getIndexCode(program, type, argument.emit())}] ?? H.deopt())`;
       },
@@ -5949,10 +6144,20 @@ const compileExcept = (
               /^\d+$/.test(valCode) &&
               valNum >= 0 &&
               valNum <= pack.mask &&
-              bitShift >= 0 &&
               !/\bt\b/.test(idxCode)
             ) {
-              const shiftExpr = bitShift === 0 ? "t" : `(t << ${bitShift})`;
+              const idxRange = getIndexRange(program, idxCode);
+              if (idxRange !== undefined && idxRange[0] >= 0 && idxRange[1] < pack.len) {
+                const directShift =
+                  bitShift === 0
+                    ? `(${idxCode})`
+                    : bitShift > 0
+                      ? `((${idxCode}) << ${bitShift})`
+                      : `((${idxCode}) * ${pack.bits})`;
+                return `((${baseCode} & ~(${pack.mask} << ${directShift})) | (${valNum} << ${directShift}))`;
+              }
+              const shiftExpr =
+                bitShift === 0 ? "t" : bitShift > 0 ? `(t << ${bitShift})` : `(t * ${pack.bits})`;
               return `(((t = (${idxCode})) >>> 0) < ${pack.len} ? ((${baseCode} & ~(${pack.mask} << ${shiftExpr})) | (${valNum} << ${shiftExpr})) : H.deopt())`;
             }
             return `H.packSet(${baseCode}, ${idxCode}, ${valCode}, ${pack.len}, ${pack.bits}, ${pack.mask})`;
@@ -7012,6 +7217,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
           return {
             prefix: isTagged ? [getShapeIndex(record, names)] : [],
             items: values.map((value) => value.emit()),
+            itemTypes: values.map((value) => resolveType(value.type).kind),
           };
         },
       };
@@ -7748,8 +7954,12 @@ const compileStep = (
         ? []
         : [code !== undefined && /^\w+$/.test(code) ? `${code} === v${index}` : "false"],
     );
+    const unchangedExpr = isUnchanged.length === 0 ? "true" : isUnchanged.join(" && ");
+    if (program.isScalarEmit) {
+      return `emit(${codes.map((code) => code ?? "undefined").join(", ")}, ${unchangedExpr});`;
+    }
     const assigns = codes.map((code, index) => `S0[${index}] = ${code ?? "undefined"};`).join(" ");
-    return `${assigns} emit(S0, ${isUnchanged.length === 0 ? "true" : isUnchanged.join(" && ")});`;
+    return `${assigns} emit(S0, ${unchangedExpr});`;
   };
   if (pending.length === 0) {
     // TLC fails on a step that leaves a variable unassigned only where it reaches the step.
@@ -7982,8 +8192,12 @@ const compileStep = (
           mode,
         );
         const reads = variables.map((name, index) => `${name} = ${intermediate}[${index}]`);
-        return () =>
-          `{ const ${intermediates} = []; { const emit = (successor) => { ${intermediates}.push(successor.slice()); }; ${steps()} } G[0] += ${intermediates}.length; for (let ${position} = 0; ${position} < ${intermediates}.length; ${position}++) { const ${intermediate} = ${intermediates}[${position}]; const ${reads.join(", ")}; ${composed()} } }`;
+        return () => {
+          const emitCollector = program.isScalarEmit
+            ? `(${program.variableTypes.map((_type, index) => `_v${index}`).join(", ")}) => { ${intermediates}.push([${program.variableTypes.map((_type, index) => `_v${index}`).join(", ")}]); }`
+            : `(successor) => { ${intermediates}.push(successor.slice()); }`;
+          return `{ const ${intermediates} = []; { const emit = ${emitCollector}; ${steps()} } G[0] += ${intermediates}.length; for (let ${position} = 0; ${position} < ${intermediates}.length; ${position}++) { const ${intermediate} = ${intermediates}[${position}]; const ${reads.join(", ")}; ${composed()} } }`;
+        };
       }
       // TLC runs the right side of A => B as an action where A holds.
       if (
@@ -9931,14 +10145,22 @@ const compileSpec = (
     ? "let a = -2128831035, b = -1756908916;"
     : "let a = 0, b = 0;";
   const hashWriterCode = isAllScalarHash
-    ? `${allInlineScalars
-        .map((scalar) => {
-          const word = getName(program, "w");
-          return `{ const ${word} = ${scalar}; a = Math.imul(a ^ ${word}, 0x85ebca6b); a = (a << 13) | (a >>> 19); b = Math.imul(b ^ ((${word} + 0x9e3779b9) | 0), 0x27d4eb2d); b = (b << 15) | (b >>> 17); }`;
-        })
-        .join(
-          " ",
-        )} a = Math.imul(a ^ (a >>> 16) ^ b, 0xc2b2ae35); a ^= a >>> 16; b = Math.imul(b ^ (b >>> 16) ^ a, 0x165667b1); b ^= b >>> 15;`
+    ? allInlineScalars.length === 1
+      ? `{ const w0 = ${allInlineScalars[0]}; a = Math.imul(a ^ w0, 0x85ebca6b); a ^= a >>> 16; b = Math.imul(b ^ ((w0 + 0x9e3779b9) | 0), 0x27d4eb2d); b ^= b >>> 15; a = Math.imul(a ^ b, 0xc2b2ae35); a ^= a >>> 16; b = Math.imul(b ^ a, 0x165667b1); b ^= b >>> 15; }`
+      : `${allInlineScalars
+          .map((scalar, index) => {
+            if ((index & 1) === 0) {
+              return index === 0
+                ? `a = Math.imul(a ^ (${scalar}), 0x85ebca6b);`
+                : `a = Math.imul(((a << 13) | (a >>> 19)) ^ (${scalar}), 0x85ebca6b);`;
+            }
+            return index === 1
+              ? `b = Math.imul(b ^ (${scalar}), 0x27d4eb2d);`
+              : `b = Math.imul(((b << 15) | (b >>> 17)) ^ (${scalar}), 0x27d4eb2d);`;
+          })
+          .join(
+            " ",
+          )} a ^= a >>> 16; b ^= b >>> 15; a = Math.imul(a ^ b, 0xc2b2ae35); a ^= a >>> 16; b = Math.imul(b ^ a, 0x165667b1); b ^= b >>> 15;`
     : writers
         .map((writer, index) => {
           const firstSeed = mixHash(0x811c9dc5 ^ index);
@@ -10111,6 +10333,34 @@ const compileSpec = (
         if (c < 0) { d.copyWithin(W.start, W.start + m, n); m = n - W.start - m; }
       }
       n = W.start + m;`;
+  const isAllScalarWords =
+    program.variableTypes.length > 0 &&
+    !isStateSliceUsed &&
+    program.variableTypes.every((type) => isIntLikeType(type) || resolveType(type).kind === "Bool");
+  const scalarWordBytes = program.variableTypes.length * 4;
+  const isScalarEmit = isAllScalarWords && program.variableTypes.length <= 8 && !isHashUsingArena;
+  program.isScalarEmit = isScalarEmit;
+  const scalarParams = program.variableTypes.map((_type, index) => `v${index}`).join(", ");
+  const scalarToS0 = program.variableTypes
+    .map((_type, index) => `S0[${index}] = v${index};`)
+    .join(" ");
+  const scalarArenaWrite = (arenaVar: string) =>
+    `if (${arenaVar}.size + ${scalarWordBytes} > ${arenaVar}.data.length) H.addPage(${arenaVar}); const _w = ${arenaVar}.words; const _n = ${arenaVar}.size >>> 2; ${program.variableTypes
+      .map((type, index) => {
+        const expression = resolveType(type).kind === "Bool" ? `(v${index} ? 1 : 0)` : `v${index}`;
+        return `_w[_n + ${index}] = ${expression};`;
+      })
+      .join(" ")} ${arenaVar}.size = (_n + ${program.variableTypes.length}) << 2;`;
+  const scalarBytesWrite = `while (_bytes.size + ${scalarWordBytes} > _bytes.data.length) _growBytes(_bytes); if (_bytes.data !== _wld) { _wld = _bytes.data; _wlw = new Int32Array(_wld.buffer, _wld.byteOffset, _wld.byteLength >>> 2); } const _start = _bytes.size; const _n = _start >>> 2; ${program.variableTypes
+    .map((type, index) => {
+      const expression = resolveType(type).kind === "Bool" ? `(v${index} ? 1 : 0)` : `v${index}`;
+      return `_wlw[_n + ${index}] = ${expression};`;
+    })
+    .join(" ")} _bytes.size = (_n + ${program.variableTypes.length}) << 2;`;
+  const scalarDecodeExpr = (index: number) =>
+    resolveType(program.variableTypes[index]).kind === "Bool"
+      ? `(_lw[_i + ${index}] !== 0)`
+      : `_lw[_i + ${index}]`;
   const initCode = init?.();
   const stepCode = next.map((step, position) => `{ C[0] = ${position}; ${step()} }`).join(" ");
   const nextCode = `${getDeclarations(nextFunctions.names)} ${stepCode}`;
@@ -10153,19 +10403,22 @@ const compileSpec = (
   const isDecodeInPlace = check.liveness === undefined;
   const hasWorkers = check.workers > 1 && check.liveness === undefined;
   const isFastWorkerEmit = !isHashUsingArena && !/\bW\b/.test(stateWriterCode);
-  const decodeBody = isStateSliceUsed
-    ? `Y = d; e++; X[0] = i; ${readers.map((reader, index) => `const value${index} = ${reader}; X[${index + 1}] = i;`).join(" ")} cursor.position = (i + 3) & ~3; ${
+  const decodeBody = isAllScalarWords
+    ? `if (d !== _ld) { _ld = d; _lw = new Int32Array(_ld.buffer, _ld.byteOffset, _ld.byteLength >>> 2); } const _i = i >>> 2; ${
         isDecodeInPlace
-          ? `${readers.map((_value, index) => `E[${index}] = value${index};`).join(" ")} return E;`
-          : `E = [${readers.map((_value, index) => `value${index}`).join(", ")}]; return E;`
+          ? `${program.variableTypes.map((_type, index) => `E[${index}] = ${scalarDecodeExpr(index)};`).join(" ")} cursor.position = (_i + ${program.variableTypes.length}) << 2; return E;`
+          : `const out = [${program.variableTypes.map((_type, index) => scalarDecodeExpr(index)).join(", ")}]; cursor.position = (_i + ${program.variableTypes.length}) << 2; return out;`
       }`
-    : isDecodeInPlace
-      ? `${readers.map((reader, index) => `E[${index}] = ${reader};`).join(" ")} cursor.position = (i + 3) & ~3; return E;`
-      : `const out = [${readers.join(", ")}]; cursor.position = (i + 3) & ~3; return out;`;
-  const workerEmitCode =
-    !hasWorkers || !isFastWorkerEmit
-      ? "undefined"
-      : `(_ctx) => {
+    : isStateSliceUsed
+      ? `Y = d; e++; X[0] = i; ${readers.map((reader, index) => `const value${index} = ${reader}; X[${index + 1}] = i;`).join(" ")} cursor.position = (i + 3) & ~3; ${
+          isDecodeInPlace
+            ? `${readers.map((_value, index) => `E[${index}] = value${index};`).join(" ")} return E;`
+            : `E = [${readers.map((_value, index) => `value${index}`).join(", ")}]; return E;`
+        }`
+      : isDecodeInPlace
+        ? `${readers.map((reader, index) => `E[${index}] = ${reader};`).join(" ")} cursor.position = (i + 3) & ~3; return E;`
+        : `const out = [${readers.join(", ")}]; cursor.position = (i + 3) & ~3; return out;`;
+  const buildWorkerEmitBody = (isScalar: boolean) => `
       const _sent = _ctx.sent;
       const _records = _ctx.records;
       const _bytes = _ctx.bytes;
@@ -10173,25 +10426,26 @@ const compileSpec = (
       const _growRecords = _ctx.growRecords;
       const _growBytes = _ctx.growBytes;
       ${invariantCodes.length === 1 ? "const _inv0 = _invs[0];" : invariantCodes.length === 2 ? "const _inv0 = _invs[0], _inv1 = _invs[1];" : ""}
-      return (state, isUnchanged) => {
+      const _emit = (${isScalar ? `${scalarParams}, isUnchanged` : "state, isUnchanged"}) => {
         if (_ctx.isFailed) return;
         _ctx.successors++;
         if (isUnchanged) return;
-        ${unpack(`${hashWriterCode} ${stateWriterCode}`)}
+        ${isScalar ? "" : unpack(`${hashWriterCode} ${stateWriterCode}`)}
         ${hashInitCode}
         ${hashWriterCode}
-        if (a === 0 && b === 0) {
+        if ((a | b) === 0) {
           if (_sent.hasZero) return;
           _sent.hasZero = true;
         } else {
           const _ch = _ctx.coordHashes;
-          if (_ch !== undefined && a !== 0 && b !== 0) {
+          if (_ch !== undefined && (a | b) !== 0) {
             const _cm = _ctx.coordMask;
             const _cm2 = (_cm << 1) | 1;
             for (let _cb = (a & _cm) << 1; ; _cb = (_cb + 2) & _cm2) {
               const _cl = _ch[_cb];
-              if (_cl === a && _ch[_cb + 1] === b) return;
-              if (_cl === 0 && _ch[_cb + 1] === 0) break;
+              const _chv = _ch[_cb + 1];
+              if (_cl === a && _chv === b) return;
+              if ((_cl | _chv) === 0) break;
             }
           }
           const _slots = _sent.slots;
@@ -10199,8 +10453,9 @@ const compileSpec = (
           const _smask2 = (_smask << 1) | 1;
           for (let _sb = (a & _smask) << 1; ; _sb = (_sb + 2) & _smask2) {
             const _sl = _slots[_sb];
-            if (_sl === a && _slots[_sb + 1] === b) return;
-            if (_sl === 0 && _slots[_sb + 1] === 0) {
+            const _sh = _slots[_sb + 1];
+            if (_sl === a && _sh === b) return;
+            if ((_sl | _sh) === 0) {
               _slots[_sb] = a;
               _slots[_sb + 1] = b;
               if (++_ctx.sentCount * 2 > _smask + 1) _growSent(_sent);
@@ -10211,13 +10466,25 @@ const compileSpec = (
         ${
           invariantCodes.length === 0
             ? ""
-            : invariantCodes.length === 1
-              ? `if (!_inv0(state, _ctx.parent)) { _ctx.isFailed = true; return; }`
-              : invariantCodes.length === 2
-                ? `if (!_inv0(state, _ctx.parent) || !_inv1(state, _ctx.parent)) { _ctx.isFailed = true; return; }`
-                : `for (let _iv = 0; _iv < _invs.length; _iv++) { if (!_invs[_iv](state, _ctx.parent)) { _ctx.isFailed = true; return; } }`
+            : `${isScalar ? `${scalarToS0} const state = S0; ` : ""}${
+                invariantCodes.length === 1
+                  ? `if (!_inv0(state, _ctx.parent)) { _ctx.isFailed = true; return; }`
+                  : invariantCodes.length === 2
+                    ? `if (!_inv0(state, _ctx.parent) || !_inv1(state, _ctx.parent)) { _ctx.isFailed = true; return; }`
+                    : `for (let _iv = 0; _iv < _invs.length; _iv++) { if (!_invs[_iv](state, _ctx.parent)) { _ctx.isFailed = true; return; } }`
+              }`
         }
-        while (_bytes.size + ${RESERVED_BYTES} > _bytes.data.length) _growBytes(_bytes);
+        ${
+          isAllScalarWords
+            ? `${scalarBytesWrite}
+        if (_records.size + 3 > _records.data.length) _growRecords(_records);
+        const _rec = _records.data;
+        const _r = _records.size;
+        _rec[_r] = ${scalarWordBytes};
+        _rec[_r + 1] = a;
+        _rec[_r + 2] = b;
+        _records.size = _r + 3;`
+            : `while (_bytes.size + ${RESERVED_BYTES} > _bytes.data.length) _growBytes(_bytes);
         d = _bytes.data;
         const _start = _bytes.size;
         n = _start;
@@ -10230,10 +10497,111 @@ const compileSpec = (
         _rec[_r] = n - _start;
         _rec[_r + 1] = a;
         _rec[_r + 2] = b;
-        _records.size = _r + 3;
+        _records.size = _r + 3;`
+        }
+      };`;
+  const workerEmitCode =
+    !hasWorkers || !isFastWorkerEmit
+      ? "undefined"
+      : `(_ctx) => {${buildWorkerEmitBody(false)} return _emit; }`;
+  const workerNextCode =
+    !hasWorkers || !isFastWorkerEmit
+      ? "undefined"
+      : `(_ctx) => {${buildWorkerEmitBody(isScalarEmit)} const emit = _emit; return (state) => { ${unpack(nextCode)} ${nextCode} }; }`;
+  const nextMethodCode = isScalarEmit
+    ? `(state, _cb) => { ${unpack(nextCode)} const emit = (${scalarParams}, _u) => { ${scalarToS0} _cb(S0, _u); }; ${nextCode} }`
+    : `(state, emit) => { ${unpack(nextCode)} ${nextCode} }`;
+  const buildFastEmitBody = (isScalar: boolean) => `
+      const _table = _ctx.table;
+      const _arena = _ctx.keys;
+      const _stats = _ctx.statistics;
+      const _exp = _ctx.expansion;
+      ${invariantCodes.length > 0 ? "const _cur = _ctx.expanding; const _viol = _ctx.violations;" : ""}
+      const _grow = _ctx.growTable;
+      let _hashes = _table.hashes;
+      let _mask = _table.mask;
+      ${hasTableIndices ? "let _indices = _table.indices;" : "let _mask2 = (_mask << 1) | 1;"}
+      let _threshold = (_mask + 1) >>> 1;
+      ${invariantCodes.length === 1 ? "const _inv0 = _invs[0];" : invariantCodes.length === 2 ? "const _inv0 = _invs[0], _inv1 = _invs[1];" : ""}
+      const _onNew = (${isScalar ? scalarParams : "state"}, _distinct) => {
+        if (++_stats.distinct > _threshold) {
+          _grow(_table);
+          _hashes = _table.hashes;
+          _mask = _table.mask;
+          ${hasTableIndices ? "_indices = _table.indices;" : "_mask2 = (_mask << 1) | 1;"}
+          _threshold = (_mask + 1) >>> 1;
+        }
+        _exp.newStates++;
+        ${
+          isAllScalarWords
+            ? `_arena.start = _arena.size; ${scalarArenaWrite("_arena")}`
+            : `${isScalar ? "" : unpack(stateWriterCode)}
+        W = _arena;
+        _arena.start = _arena.size;
+        if (_arena.size + ${RESERVED_BYTES} > _arena.data.length) H.addPage(_arena);
+        d = _arena.data;
+        n = _arena.size;
+        ${stateWriterCode}
+        while ((n & 3) !== 0) d[n++] = 0;
+        _arena.size = n;`
+        }
+        ${
+          invariantCodes.length === 0
+            ? ""
+            : `${isScalar ? `${scalarToS0} const state = S0; ` : ""}${
+                invariantCodes.length === 1
+                  ? `if (!_inv0(state, _cur.state)) _viol.push({ state: state.slice(), queued: _distinct - _cur.index - 1, composed: G[0] });`
+                  : invariantCodes.length === 2
+                    ? `if (!_inv0(state, _cur.state) || !_inv1(state, _cur.state)) _viol.push({ state: state.slice(), queued: _distinct - _cur.index - 1, composed: G[0] });`
+                    : `for (let _iv = 0; _iv < _invs.length; _iv++) { if (!_invs[_iv](state, _cur.state)) { _viol.push({ state: state.slice(), queued: _distinct - _cur.index - 1, composed: G[0] }); break; } }`
+              }`
+        }
       };
-    }`;
-  const preamble = `let d, n, i, t, W, Y, E = new Array(${program.variableTypes.length}), e = 0;
+      const _emit = (${isScalar ? `${scalarParams}, isUnchanged` : "state, isUnchanged"}) => {
+        ${invariantCodes.length > 0 ? "if (_viol.length > 0) return;" : ""}
+        _exp.successors++;
+        if (isUnchanged) return;
+        ${isScalar ? "" : unpack(hashWriterCode)}
+        ${hashInitCode}
+        ${hashWriterCode}
+        if ((a | b) === 0) {
+          if (_table.zeroIndex !== -1) return;
+          const _distinct = _stats.distinct;
+          _table.zeroIndex = _distinct;
+          _onNew(${isScalar ? scalarParams : "state"}, _distinct);
+          return;
+        }
+        ${
+          hasTableIndices
+            ? `for (let _slot = a & _mask; ; _slot = (_slot + 1) & _mask) {
+          const _base = _slot << 1;
+          const _storedLow = _hashes[_base];
+          const _storedHigh = _hashes[_base + 1];
+          if (_storedLow === a && _storedHigh === b) return;
+          if ((_storedLow | _storedHigh) === 0) {
+            const _distinct = _stats.distinct;
+            _hashes[_base] = a;
+            _hashes[_base + 1] = b;
+            _indices[_slot] = _distinct;
+            _onNew(${isScalar ? scalarParams : "state"}, _distinct);
+            return;
+          }
+        }`
+            : `for (let _base = (a & _mask) << 1; ; _base = (_base + 2) & _mask2) {
+          const _storedLow = _hashes[_base];
+          const _storedHigh = _hashes[_base + 1];
+          if (_storedLow === a && _storedHigh === b) return;
+          if ((_storedLow | _storedHigh) === 0) {
+            const _distinct = _stats.distinct;
+            _hashes[_base] = a;
+            _hashes[_base + 1] = b;
+            _onNew(${isScalar ? scalarParams : "state"}, _distinct);
+            return;
+          }
+        }`
+        }
+      };`;
+  const preamble = `let d, n, i, t, W, Y, _ld, _lw, _wld, _wlw, E = new Array(${program.variableTypes.length}), e = 0;
   const S0 = new Array(${program.variableTypes.length});
   const U = new Int32Array(2);
   const O = new Int32Array(${2 * program.variableTypes.length});
@@ -10252,7 +10620,7 @@ const compileSpec = (
   const ${liveStep} = ${liveStepCode};
   return {
     init: ${initCode === undefined ? "undefined" : `(emit) => { ${initCode} }`},
-    next: (state, emit) => { ${unpack(nextCode)} ${nextCode} },
+    next: ${nextMethodCode},
     invariants: _invs,
     actionProperties: ${actionPropertyCode},
     liveAtoms: [${liveAtomCodes.join(", ")}],
@@ -10263,15 +10631,19 @@ const compileSpec = (
     constraints: [${constraintCodes.join(", ")}],
     actionConstraints: [${actionConstraintCodes.join(", ")}],
     encode: (state, arena) => {
-      ${unpack(stateWriterCode)}
-      W = arena;
+      ${unpack(isAllScalarWords ? scalarParams : stateWriterCode)}
+      ${
+        isAllScalarWords
+          ? `arena.start = arena.size; ${scalarArenaWrite("arena")}`
+          : `W = arena;
       arena.start = arena.size;
       if (arena.size + ${RESERVED_BYTES} > arena.data.length) H.addPage(arena);
       d = arena.data;
       n = arena.size;
       ${stateWriterCode}
       while ((n & 3) !== 0) d[n++] = 0;
-      arena.size = n;
+      arena.size = n;`
+      }
     },
     hash: (state, arena, hash) => {
       ${unpack(hashWriterCode)}
@@ -10286,87 +10658,8 @@ const compileSpec = (
       hash[0] = a;
       hash[1] = b;
     },
-    createFastEmit: ${
-      isHashUsingArena
-        ? "undefined"
-        : `(_ctx) => {
-      const _table = _ctx.table;
-      const _arena = _ctx.keys;
-      const _stats = _ctx.statistics;
-      const _exp = _ctx.expansion;
-      const _lvl = _ctx.level;
-      ${invariantCodes.length > 0 ? "const _cur = _ctx.expanding; const _viol = _ctx.violations;" : ""}
-      const _grow = _ctx.growTable;
-      ${invariantCodes.length === 1 ? "const _inv0 = _invs[0];" : invariantCodes.length === 2 ? "const _inv0 = _invs[0], _inv1 = _invs[1];" : ""}
-      return (state, isUnchanged) => {
-        ${invariantCodes.length > 0 ? "if (_viol.length > 0) return;" : ""}
-        _exp.successors++;
-        _stats.generated++;
-        if (isUnchanged) return;
-        ${unpack(`${hashWriterCode} ${stateWriterCode}`)}
-        ${hashInitCode}
-        ${hashWriterCode}
-        let _distinct;
-        if (a === 0 && b === 0) {
-          if (_table.zeroIndex !== -1) return;
-          _distinct = _stats.distinct;
-          _table.zeroIndex = _distinct;
-          if (++_stats.distinct * 2 > _table.mask + 1) _grow(_table);
-        } else {
-          const _hashes = _table.hashes;
-          const _mask = _table.mask;
-          ${
-            hasTableIndices
-              ? `const _indices = _table.indices;
-          for (let _slot = a & _mask; ; _slot = (_slot + 1) & _mask) {
-            const _base = _slot << 1;
-            const _storedLow = _hashes[_base];
-            if (_storedLow === a && _hashes[_base + 1] === b) return;
-            if (_storedLow === 0 && _hashes[_base + 1] === 0) {
-              _distinct = _stats.distinct;
-              _hashes[_base] = a;
-              _hashes[_base + 1] = b;
-              _indices[_slot] = _distinct;
-              if (++_stats.distinct * 2 > _mask + 1) _grow(_table);
-              break;
-            }
-          }`
-              : `const _mask2 = (_mask << 1) | 1;
-          for (let _base = (a & _mask) << 1; ; _base = (_base + 2) & _mask2) {
-            const _storedLow = _hashes[_base];
-            if (_storedLow === a && _hashes[_base + 1] === b) return;
-            if (_storedLow === 0 && _hashes[_base + 1] === 0) {
-              _distinct = _stats.distinct;
-              _hashes[_base] = a;
-              _hashes[_base + 1] = b;
-              if (++_stats.distinct * 2 > _mask + 1) _grow(_table);
-              break;
-            }
-          }`
-          }
-        }
-        _exp.newStates++;
-        if (_lvl.depth >= _stats.depth) _stats.depth = _lvl.depth + 1;
-        W = _arena;
-        _arena.start = _arena.size;
-        if (_arena.size + ${RESERVED_BYTES} > _arena.data.length) H.addPage(_arena);
-        d = _arena.data;
-        n = _arena.size;
-        ${stateWriterCode}
-        while ((n & 3) !== 0) d[n++] = 0;
-        _arena.size = n;
-        ${
-          invariantCodes.length === 0
-            ? ""
-            : invariantCodes.length === 1
-              ? `if (!_inv0(state, _cur.state)) _viol.push({ state: state.slice(), queued: _distinct - _cur.index - 1, composed: G[0] });`
-              : invariantCodes.length === 2
-                ? `if (!_inv0(state, _cur.state) || !_inv1(state, _cur.state)) _viol.push({ state: state.slice(), queued: _distinct - _cur.index - 1, composed: G[0] });`
-                : `for (let _iv = 0; _iv < _invs.length; _iv++) { if (!_invs[_iv](state, _cur.state)) { _viol.push({ state: state.slice(), queued: _distinct - _cur.index - 1, composed: G[0] }); break; } }`
-        }
-      };
-    }`
-    },
+    createFastEmit: ${isHashUsingArena ? "undefined" : `(_ctx) => {${buildFastEmitBody(false)} return _emit; }`},
+    createFastNext: ${isHashUsingArena ? "undefined" : `(_ctx) => {${buildFastEmitBody(isScalarEmit)} const emit = _emit; return (state) => { ${unpack(nextCode)} ${nextCode} }; }`},
     decode: (cursor) => {
       d = cursor.data;
       i = cursor.position;
@@ -10401,7 +10694,7 @@ const compileSpec = (
     : isMinimalWorker
       ? `${preamble}
   return {
-    next: (state, emit) => { ${unpack(nextCode)} ${nextCode} },
+    next: ${nextMethodCode},
     invariants: _invs,
     actionProperties: undefined,
     taken: C,
@@ -10409,6 +10702,7 @@ const compileSpec = (
     constraints: [],
     actionConstraints: [],
     createWorkerEmit: ${workerEmitCode},
+    createWorkerNext: ${workerNextCode},
     decode: (cursor) => {
       d = cursor.data;
       i = cursor.position;
@@ -10417,7 +10711,7 @@ const compileSpec = (
   };`
       : `${preamble}
   return {
-    next: (state, emit) => { ${unpack(nextCode)} ${nextCode} },
+    next: ${nextMethodCode},
     invariants: _invs,
     actionProperties: ${actionPropertyCode},
     taken: C,
@@ -10425,15 +10719,19 @@ const compileSpec = (
     constraints: [${constraintCodes.join(", ")}],
     actionConstraints: [${actionConstraintCodes.join(", ")}],
     encode: (state, arena) => {
-      ${unpack(stateWriterCode)}
-      W = arena;
+      ${unpack(isAllScalarWords ? scalarParams : stateWriterCode)}
+      ${
+        isAllScalarWords
+          ? `arena.start = arena.size; ${scalarArenaWrite("arena")}`
+          : `W = arena;
       arena.start = arena.size;
       if (arena.size + ${RESERVED_BYTES} > arena.data.length) H.addPage(arena);
       d = arena.data;
       n = arena.size;
       ${stateWriterCode}
       while ((n & 3) !== 0) d[n++] = 0;
-      arena.size = n;
+      arena.size = n;`
+      }
     },
     hash: (state, arena, hash) => {
       ${unpack(hashWriterCode)}
@@ -10449,6 +10747,7 @@ const compileSpec = (
       hash[1] = b;
     },
     createWorkerEmit: ${workerEmitCode},
+    createWorkerNext: ${workerNextCode},
     decode: (cursor) => {
       d = cursor.data;
       i = cursor.position;
@@ -10590,6 +10889,8 @@ const createProgram = (
     isGuessing: plains.isGuessed,
     level: { value: 1 },
     isRunOnce,
+    intRanges: new Map(),
+    isScalarEmit: false,
   };
 };
 
@@ -11167,13 +11468,12 @@ const search = (
   const fastOnSuccessor = (successor: Plain[], isUnchanged: boolean) => {
     if (violations.length > 0) return;
     expansion.successors++;
-    statistics.generated++;
     if (isUnchanged) return;
     compiled.hash(successor, keys, keyHash);
     const low = keyHash[0];
     const high = keyHash[1];
     let distinct: number;
-    if (low === 0 && high === 0) {
+    if ((low | high) === 0) {
       if (table.zeroIndex !== -1) return;
       distinct = statistics.distinct;
       table.zeroIndex = distinct;
@@ -11184,8 +11484,9 @@ const search = (
       for (let slot = low & mask; ; slot = (slot + 1) & mask) {
         const base = slot << 1;
         const storedLow = hashes[base];
-        if (storedLow === low && hashes[base + 1] === high) return;
-        if (storedLow === 0 && hashes[base + 1] === 0) {
+        const storedHigh = hashes[base + 1];
+        if (storedLow === low && storedHigh === high) return;
+        if ((storedLow | storedHigh) === 0) {
           distinct = statistics.distinct;
           hashes[base] = low;
           hashes[base + 1] = high;
@@ -11196,7 +11497,6 @@ const search = (
       }
     }
     expansion.newStates++;
-    if (level.depth + 1 > statistics.depth) statistics.depth = level.depth + 1;
     compiled.encode(successor, keys);
     const isOk =
       invariantCount === 0
@@ -11212,9 +11512,10 @@ const search = (
       });
     }
   };
-  const stepEmit = useFastSuccessor
-    ? compiled.createFastEmit !== undefined
-      ? compiled.createFastEmit({
+  const fastEmitCtx =
+    useFastSuccessor &&
+    (compiled.createFastNext !== undefined || compiled.createFastEmit !== undefined)
+      ? {
           table,
           keys,
           hasTableIndices,
@@ -11224,7 +11525,15 @@ const search = (
           expanding,
           violations,
           growTable,
-        })
+        }
+      : undefined;
+  const fastNext =
+    fastEmitCtx !== undefined && compiled.createFastNext !== undefined
+      ? compiled.createFastNext(fastEmitCtx)
+      : undefined;
+  const stepEmit = useFastSuccessor
+    ? fastNext === undefined && fastEmitCtx !== undefined && compiled.createFastEmit !== undefined
+      ? compiled.createFastEmit(fastEmitCtx)
       : fastOnSuccessor
     : onSuccessor;
   const isPlainState = (plain: Plain[], values: Value[]) =>
@@ -11387,7 +11696,7 @@ const search = (
           const low = records[record++];
           const high = records[record++];
           let isNew = false;
-          if (low === 0 && high === 0) {
+          if ((low | high) === 0) {
             if (table.zeroIndex === -1) {
               table.zeroIndex = statistics.distinct;
               if (++statistics.distinct * 2 > mask + 1) {
@@ -11401,8 +11710,9 @@ const search = (
           } else if (!hasTableIndices) {
             for (let slotBase = (low & mask) << 1; ; slotBase = (slotBase + 2) & mask2) {
               const storedLow = hashes[slotBase];
-              if (storedLow === low && hashes[slotBase + 1] === high) break;
-              if (storedLow === 0 && hashes[slotBase + 1] === 0) {
+              const storedHigh = hashes[slotBase + 1];
+              if (storedLow === low && storedHigh === high) break;
+              if ((storedLow | storedHigh) === 0) {
                 hashes[slotBase] = low;
                 hashes[slotBase + 1] = high;
                 if (++statistics.distinct * 2 > mask + 1) {
@@ -11552,7 +11862,12 @@ const search = (
       expansion.successors = 0;
       expansion.newStates = 0;
       compiled.composed[0] = 0;
-      nextState(state, stepEmit);
+      if (fastNext !== undefined) fastNext(state);
+      else nextState(state, stepEmit);
+      statistics.generated += expansion.successors;
+      if (expansion.newStates > 0 && level.depth >= statistics.depth) {
+        statistics.depth = level.depth + 1;
+      }
       if (violations.length > 0) {
         statistics.generated += violations[0].composed;
         return getResult(violations[0].queued, {

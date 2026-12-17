@@ -270,6 +270,7 @@ const VALUE_ENUMERATED_WITHIN = 128;
 export const VALUE_LAZY_RANGE = 256;
 const VALUE_NORMALIZE_ON_BUILD = 512;
 const VALUE_MARK_ON_BUILD = 1024;
+const VALUE_UNSORTED = 2048;
 
 export interface SharedParts {
   keys: Value[];
@@ -561,6 +562,23 @@ const describeKind = (value: Value) => {
 export const isTlcInteger = (value: number) =>
   Number.isInteger(value) && value <= MAXIMUM_INTEGER && value >= MINIMUM_INTEGER;
 
+export const normalizeUnsortedFunction = (functionValue: FunctionValue) => {
+  if ((functionValue.flags & VALUE_UNSORTED) === 0) return;
+  const domain = functionValue.domain.slice();
+  const range = functionValue.range.slice();
+  sortPairsLikeFcnRcdValue(domain, range);
+  for (let index = 0; index < domain.length; index++) {
+    functionValue.domain[index] = domain[index];
+    functionValue.range[index] = range[index];
+  }
+  functionValue.flags &= ~VALUE_UNSORTED;
+};
+
+const forgetWrittenOrder = (functionValue: FunctionValue) => {
+  normalizeUnsortedFunction(functionValue);
+  functionValue.writtenKeys = undefined;
+};
+
 const setWrittenOrder = (functionValue: FunctionValue, keys: Value[]) => {
   functionValue.writtenKeys = keys;
   return functionValue;
@@ -633,9 +651,7 @@ export const createWrittenRecord = (
 
 // TLC's SetOfRcdsValue#member, SetOfFcnsValue#member and FcnRcdValue#toRcd normalize the record or function they check in place, and compareTo and equals normalize both sides once they convert the other.
 const forgetOwnWrittenOrder = (value: Value) => {
-  if (typeof value === "object" && value.kind === "Function") {
-    value.writtenKeys = undefined;
-  }
+  if (typeof value === "object" && value.kind === "Function") forgetWrittenOrder(value);
 };
 
 const isRecordDomain = (domain: Value[]) => {
@@ -678,6 +694,8 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality:
     if (literalSort === "building") {
       throw new TlaEvaluationError("The set literal holds a function in written order");
     }
+    normalizeUnsortedFunction(left);
+    normalizeUnsortedFunction(right);
     if (leftWrittenKeys !== undefined) left.writtenKeys = undefined;
     if (rightWrittenKeys !== undefined) right.writtenKeys = undefined;
   }
@@ -970,6 +988,19 @@ const markSorted = (set: SetValue) => {
   if ((set.flags & VALUE_NORMALIZED) !== 0) return;
   set.flags |= VALUE_NORMALIZED;
   if (attempt === "stopping") attemptSortedSets[attemptSortedCount++] = set;
+  if (hasTypedModelValues() && set.elements.length > 1) sortComparedElements(set);
+};
+
+// TLC's ValueVec#sort compares the elements it sorts, and a comparison sorts each set it reaches in place, which decides the order a symmetry permutes a set in.
+const sortComparedElements = (set: SetValue) => {
+  const elements = set.writtenElements ?? set.elements;
+  for (let index = 0; index < elements.length; index++) {
+    const element = elements[index];
+    if (typeof element === "object" && element.kind !== "ModelValue") {
+      sortConvertedLiteral(elements);
+      return;
+    }
+  }
 };
 
 const forgetAttemptSortedSets = (sortedMark: number) => {
@@ -1082,10 +1113,12 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
         if (literalSort === "building") {
           throw new TlaEvaluationError("The set literal holds a function in written order");
         }
-        value.writtenKeys = undefined;
+        forgetWrittenOrder(value);
       }
       const domain = value.domain;
       const range = value.range;
+      const sets = setTrace.sets;
+      sets?.push(value);
       let isInnerSettled = true;
       for (let index = 0; index < domain.length; index++) {
         isInnerSettled = compareWithItself(domain[index], isEquality) && isInnerSettled;
@@ -1093,6 +1126,7 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
       for (let index = 0; index < range.length; index++) {
         isInnerSettled = compareWithItself(range[index], isEquality) && isInnerSettled;
       }
+      sets?.pop();
       if (isInnerSettled) value.flags |= VALUE_SELF_COMPARED;
       return isInnerSettled;
     }
@@ -1103,10 +1137,13 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
       }
       value.flags |= VALUE_NORMALIZED;
       const elements = value.elements;
+      const sets = setTrace.sets;
+      sets?.push(value);
       let isInnerSettled = true;
       for (let index = 0; index < elements.length; index++) {
         isInnerSettled = compareWithItself(elements[index], isEquality) && isInnerSettled;
       }
+      sets?.pop();
       if (isInnerSettled) value.flags |= VALUE_SELF_COMPARED;
       return isInnerSettled;
     }
@@ -2002,9 +2039,7 @@ export const toSetEnumLikeTlc = (value: Value) => toArgumentSet(value, getCharge
 
 const getSetElementsLikeTlc = (left: SetValue | MixedSetValue, right: Value) => {
   const other = isEnumeratedSet(right) ? right : toSetEnumLikeTlc(right);
-  markSortedSet(left);
-  markSortedSet(other);
-  return { elements: toFiniteSet(left).elements, otherElements: toFiniteSet(other).elements };
+  return { elements: getSortedFiniteElements(left), otherElements: getSortedFiniteElements(other) };
 };
 
 const compareSetLikeTlc = (left: ObjectValue, right: Value, isEquality: boolean): number => {
@@ -2184,8 +2219,8 @@ const markNormalizedWithin = (
     }
   }
   if (value.kind === "Function" && (value.flags & VALUE_DEEPLY_NORMALIZED) === 0) {
+    forgetWrittenOrder(value);
     value.flags |= VALUE_DEEPLY_NORMALIZED;
-    value.writtenKeys = undefined;
     if ((value.flags & VALUE_PAGE) !== 0 && value instanceof CanonicalPage) {
       value.flags |= VALUE_MARK_ON_BUILD;
       const records = value.records;
@@ -2237,6 +2272,20 @@ const normalizeDeeplyWithin = (
     pending.push(value);
     return pending;
   }
+  // TLC's deepNormalize adds the source of each value it walks to the fingerprint trace of an error under it.
+  const sets = setTrace.sets;
+  sets?.push(value);
+  const pending = normalizeChildrenWithin(value, depth, deeper, walked);
+  sets?.pop();
+  return pending;
+};
+
+const normalizeChildrenWithin = (
+  value: ObjectValue,
+  depth: number,
+  deeper: Value[] | undefined,
+  walked: (SetValue | FunctionValue)[],
+): Value[] | undefined => {
   let pending = deeper;
   switch (value.kind) {
     case "Set":
@@ -2264,7 +2313,7 @@ const normalizeDeeplyWithin = (
       walked.push(value);
       // TLC normalizes a function's values here, but only sorts its domain, and FcnRcdValue#sort compares its keys only when it holds two unsorted ones.
       const isKeyCompared = value.writtenKeys !== undefined && value.domain.length > 1;
-      value.writtenKeys = undefined;
+      forgetWrittenOrder(value);
       if ((value.flags & VALUE_LAZY_RANGE) !== 0) {
         value.flags |= VALUE_NORMALIZE_ON_BUILD;
         return pending;
@@ -2426,7 +2475,7 @@ export const isReceiverEqual = (left: Value, right: Value) => {
   return isEqual;
 };
 
-const compareReceiver = (left: Value, right: Value) => {
+export const compareReceiver = (left: Value, right: Value) => {
   const sets = setTrace.sets;
   if (sets === undefined) return compareLikeTlc(left, right);
   sets.push(left);
@@ -2684,7 +2733,9 @@ const isOrderlessKey = (key: Value) => !isModelValue(key) && isOrderless(key);
 
 const hasOrderlessKeys = (functionValue: FunctionValue) => {
   if ((functionValue.flags & VALUE_KEYS_ORDERLESS) !== 0) return true;
-  if (!functionValue.domain.every(isOrderless)) return false;
+  if ((functionValue.flags & VALUE_UNSORTED) !== 0 || !functionValue.domain.every(isOrderless)) {
+    return false;
+  }
   functionValue.flags |= VALUE_KEYS_ORDERLESS;
   return true;
 };
@@ -2900,19 +2951,34 @@ const getPairRange = (pairs: [Value, Value][]) => {
 export const createSortedPairsFunction = (pairs: [Value, Value][]) =>
   createSortedFunction(getPairKeys(pairs), getPairRange(pairs));
 
-const sortWrittenPairsLikeTlc = (pairs: [Value, Value][]) =>
+export const sortWrittenPairsLikeTlc = (pairs: [Value, Value][]) =>
   setWrittenPairsOrder(sortLikeFcnRcdValue(getPairKeys(pairs), getPairRange(pairs)), pairs);
 
-// TLC's CombineFcn and Bags build the function unnormalized, and tla-ts runs the FcnRcdValue#sort of its first normalize here when a key holds a lazy set or a key's comparison shows.
+const createUnsortedFunction = (domain: Value[], range: Value[]) => {
+  const functionValue = createSortedFunction(domain, range);
+  functionValue.writtenKeys = domain;
+  functionValue.flags |= VALUE_UNSORTED;
+  return functionValue;
+};
+
+const createUnsortedPairsFunction = (pairs: [Value, Value][]) =>
+  createUnsortedFunction(getPairKeys(pairs), getPairRange(pairs));
+
+const sortWrittenPairsUnlessFailing = (pairs: [Value, Value][]) =>
+  computeLikeTlcOnFailure(sortWrittenPairsLikeTlc, createUnsortedPairsFunction, pairs, undefined);
+
+// Array#sort can skip the pair of typed model values that TLC's FcnRcdValue#sort fails on.
 export const createWrittenFunction = (pairs: [Value, Value][]) =>
   pairs.some((pair) => hasLazyPart(pair[0]))
     ? sortWrittenPairsLikeTlc(pairs)
-    : computeLikeTlcOnFailure(
-        createSortedWrittenFunction,
-        sortWrittenPairsLikeTlc,
-        pairs,
-        undefined,
-      );
+    : isTypedModelValueCreated
+      ? sortWrittenPairsUnlessFailing(pairs)
+      : computeLikeTlcOnFailure(
+          createSortedWrittenFunction,
+          sortWrittenPairsUnlessFailing,
+          pairs,
+          undefined,
+        );
 
 class IntervalElements extends Array<Value> {
   static override get [Symbol.species]() {
@@ -3547,8 +3613,9 @@ const hasLazyElements = (value: Value, isConverted: boolean): boolean => {
   }
 };
 
+// TLC sorts the sets it enumerates unless their parts were normalized, and a typed model value makes that sort throw.
 const isSortedLikeTlc = (value: Value, isConverted: boolean) =>
-  !hasLazyElements(value, isConverted) || isNormalizedLikeTlc(value);
+  !(isTypedModelValueCreated || hasLazyElements(value, isConverted)) || isNormalizedLikeTlc(value);
 
 // TLC's toSetEnum reads whether the sets it combines are normalized before it enumerates them.
 const isConvertedSortedLikeTlc = (value: Value) => {
@@ -5612,6 +5679,7 @@ const getSequenceDomainLength = (value: LazyFunctionValue) => {
 
 export const getSequenceLength = (value: Value) => {
   if (!isFunctionValue(value)) return undefined;
+  if (value instanceof TextUnits) return value.length;
   if (value.kind === "LazyFunction") {
     if (value.boundTupleLengths !== undefined) return undefined;
     checkTupleDomain(value);
@@ -6288,7 +6356,12 @@ const findDomainIndex = (functionValue: FunctionValue, argument: Value) =>
 const findKeyLikeTlc = (functionValue: FunctionValue, argument: Value) => {
   const keys = getWrittenKeys(functionValue);
   const domain = functionValue.domain;
-  if (!isVersion174 && keys === domain && keys.length >= LINEAR_SEARCH_LIMIT) {
+  if (
+    !isVersion174 &&
+    keys === domain &&
+    keys.length >= LINEAR_SEARCH_LIMIT &&
+    (functionValue.flags & VALUE_UNSORTED) === 0
+  ) {
     return findSortedIndex(keys, argument, (key, target) =>
       callTracedMethod(key, () => compareLikeTlc(key, target)),
     );
@@ -6322,6 +6395,9 @@ const findKeyIndexLikeTlc = (
       throw createNonIntegerKeyError(argument);
     }
   }
+  if (isTypedModelValueCreated || (functionValue.flags & VALUE_UNSORTED) !== 0) {
+    return findKeyLikeTlc(functionValue, argument);
+  }
   const identical = findIdenticalKey(domain, argument);
   if (identical !== -1) {
     if (typeof argument === "object") compareWithItself(argument, true);
@@ -6336,7 +6412,8 @@ export const findDomainPosition = (functionValue: FunctionValue, key: Value) => 
     setTrace.sets !== undefined ||
     setTrace.callStack !== undefined ||
     isTypedModelValueCreated ||
-    functionValue instanceof CanonicalPage
+    functionValue instanceof CanonicalPage ||
+    (functionValue.flags & VALUE_UNSORTED) !== 0
   ) {
     return undefined;
   }
@@ -6678,7 +6755,7 @@ export const getDomain = (functionValue: Value): Value => {
 // TLC's FcnRcdValue#getDomain normalizes the function in place, unlike RecordValue#getDomain and the snapshot Bags#BagToSet reads.
 export const getDomainLikeTlc = (functionValue: FunctionValue | LazyFunctionValue) => {
   if (functionValue.kind === "Function" && functionValue.functionClass === undefined) {
-    functionValue.writtenKeys = undefined;
+    forgetWrittenOrder(functionValue);
   }
   return getDomain(functionValue);
 };
@@ -6820,7 +6897,7 @@ const getReadyHash = (value: Value): number => {
     value.hash = hash;
     return hash;
   }
-  if (value.kind !== "Function") return UNREADY_HASH;
+  if (value.kind !== "Function" || (value.flags & VALUE_UNSORTED) !== 0) return UNREADY_HASH;
   if (value.hash !== 0 || (value.flags & VALUE_PAGE) !== 0) return value.hash;
   let hash = FUNCTION_HASH_SEED;
   const shape = value.shape;
@@ -6984,6 +7061,8 @@ export const setFunctionValue = (finite: FunctionValue, position: number, next: 
   if (previous === next && finite.writtenKeys === undefined) return finite;
   const range = finite.range.slice();
   range[position] = next;
+  if ((finite.flags & VALUE_UNSORTED) !== 0)
+    return createUnsortedFunction(finite.domain.slice(), range);
   const updated = setFunctionClass(
     createSortedFunction(finite.domain, range),
     finite.functionClass,
@@ -7157,7 +7236,7 @@ export const createUnfingerprintableError = (value: Value) =>
     `TLC has found a state in which the value of a variable contains ${prettyPrint(formatValue(value))}`,
   );
 
-const fingerprintValue = (value: Value): void => {
+export const fingerprintValue = (value: Value): void => {
   if (typeof value !== "object" || value.kind === "ModelValue") return;
   callTracedMethod(value, () => {
     if (value.kind === "InfiniteSet" || value.kind === "SequenceSet") {
@@ -7168,6 +7247,7 @@ const fingerprintValue = (value: Value): void => {
       return;
     }
     const functionValue = toFiniteFunction(value);
+    normalizeUnsortedFunction(functionValue);
     for (const [index, argument] of functionValue.domain.entries()) {
       fingerprintValue(argument);
       fingerprintValue(functionValue.range[index]);
@@ -7186,12 +7266,15 @@ export const getFingerprintError = (value: Value) => {
   }
 };
 
-export const getFingerprintReceivers = (value: Value) => {
+export const getFingerprintReceivers = <Input>(
+  fingerprint: (input: Input) => unknown,
+  input: Input,
+) => {
   const outerSets = setTrace.sets;
   const sets: Value[] = [];
   setTrace.sets = sets;
   try {
-    fingerprintValue(value);
+    fingerprint(input);
   } catch (error) {
     if (!(error instanceof TlaEvaluationError)) throw error;
   } finally {
@@ -7224,6 +7307,7 @@ export const getValueHash = (value: Value): number => {
     // TLC sorts a set in place as it fingerprints it, also a union that inherited its hash, so every lookup marks it.
     if (value.kind === "Set") value.flags |= VALUE_NORMALIZED;
     if (value.hash === 0) {
+      if ((value.flags & VALUE_UNSORTED) !== 0) return UNFINGERPRINTABLE_HASH;
       value.hash = computeValueHash(value);
       if (value.hash !== UNFINGERPRINTABLE_HASH) value.flags |= VALUE_SELF_COMPARED;
     }
@@ -7702,14 +7786,17 @@ const finishFunctionCopy = (
   isWrittenOrderKept: boolean,
   isCopied: boolean,
 ) => {
-  const writtenKeys = isWrittenOrderKept ? value.writtenKeys : undefined;
   if (!isCopied) {
-    value.writtenKeys = writtenKeys;
+    if (!isWrittenOrderKept) forgetWrittenOrder(value);
     return;
   }
+  const writtenKeys = isWrittenOrderKept ? value.writtenKeys : undefined;
   const copiedRange = copier.copies.splice(copier.copies.length - value.range.length);
   // TLC copies the domain in the order it holds, which stays as written until its first normalize, and sorts the copy again.
-  const isSettled = value.domain.every(isSettledValue);
+  const isSettled =
+    !isTypedModelValueCreated &&
+    (value.flags & VALUE_UNSORTED) === 0 &&
+    value.domain.every(isSettledValue);
   const keys = isSettled ? value.domain : getWrittenKeys(value);
   const positions = keys === value.domain ? undefined : getKeyPositions(value.domain);
   const domain = isSettled ? keys : [...keys];

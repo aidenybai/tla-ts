@@ -353,6 +353,20 @@ const pushValuesDesc = <Key, Value>(node: Node<Key, Value>, out: Value[]): void 
 export const collectTableValuesDesc = <Key, Value>(table: Table<Key, Value>, out: Value[]): void =>
   pushValuesDesc(table.root, out);
 
+const everyNodeValue = <Key, Value>(
+  node: Node<Key, Value>,
+  predicate: (value: Value) => boolean,
+): boolean =>
+  node === undefined ||
+  (everyNodeValue(node.left, predicate) &&
+    predicate(node.value) &&
+    everyNodeValue(node.right, predicate));
+
+export const everyTableValue = <Key, Value>(
+  table: Table<Key, Value>,
+  predicate: (value: Value) => boolean,
+): boolean => everyNodeValue(table.root, predicate);
+
 export const tableEntries = <Key, Value>(table: Table<Key, Value>) =>
   foldNode<Key, Value, [Key, Value][]>(
     (key, value, entries) => {

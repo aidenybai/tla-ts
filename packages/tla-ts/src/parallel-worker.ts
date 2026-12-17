@@ -76,7 +76,7 @@ const runWorker = (
   const remaining = start.remaining;
   const counts = start.counts;
   const generatedStates = search.isSymmetric ? createFingerprintTable() : undefined;
-  const isCanonicalizedFirst = search.isSymmetric;
+  const isCanonicalizedFirst = search.isSymmetric && !search.isFingerprintedFirst;
   const fingerprint = new Int32Array(2);
   let resumeLevel = () => {};
   let receiveLoot = (_states: EncodedStates) => {};

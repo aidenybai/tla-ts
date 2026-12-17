@@ -4430,6 +4430,49 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("adds private elements to a non-extensible object, as ECMA-262 and V8 do", () => {
+    const getSource = (expected: string) => `
+      class Base {
+        constructor(target: object) {
+          return target;
+        }
+      }
+      class Stamped extends Base {
+        #mark = "mark";
+        #method() { return "method"; }
+        get #accessor() { return "accessor"; }
+        static read(value: object) {
+          const stamped = value as Stamped;
+          return [stamped.#mark, stamped.#method(), stamped.#accessor].join("+");
+        }
+      }
+      const frozen = Object.freeze({});
+      new Stamped(frozen);
+      let trapped = 0;
+      const proxy = new Proxy(Object.preventExtensions({}), {
+        isExtensible: (target) => {
+          trapped += 1;
+          return Reflect.isExtensible(target);
+        },
+      });
+      new Stamped(proxy);
+      const result = [Stamped.read(frozen), Stamped.read(proxy), Object.isFrozen(frozen), trapped].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+    const expected = "mark+method+accessor,mark+method+accessor,true,0";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (await checkScript(getSource(expected.replace("true,0", "true,1")))).message,
+      ).toContain(THREW);
+    });
+  });
+
   describe("hoists a block's function to its var scope outside strict mode, as Annex B does", () => {
     const getSource = (expected: string) => `
       const before = typeof hoisted;

@@ -1,7 +1,7 @@
 import { forallIntrVars, compIncr, makeElim, revcutRl } from "./drule";
 import { checkInterrupt, type Limits } from "./interrupt";
 import { stripAssums } from "./logic";
-import { insertTermNet, unifyTermNet, type Net } from "./net";
+import { collectUnifyTermNet, insertTermNet, type Net } from "./net";
 import {
   assumption,
   bicompose,
@@ -142,25 +142,22 @@ export const biresolutionFromNetsTac = <Tagged extends BiresRule>(
   order: (rules: Tagged[]) => BiresRule[],
   isMatch: boolean,
   netpair: NetPair<Tagged>,
-): GoalTactic =>
-  subgoal((goal, index) => {
+): GoalTactic => {
+  const matched: Net<Tagged>[] = [];
+  const work: Net<Tagged>[] = [];
+  return subgoal((goal, index) => {
     const [hyps, concl] = stripAssums(goal);
     const rules: Tagged[] = [];
-    const introMatches = unifyTermNet(netpair.intro, concl);
-    for (let position = 0; position < introMatches.length; position++) {
-      rules.push(introMatches[position]);
-    }
+    collectUnifyTermNet(netpair.intro, concl, rules, matched, work);
     for (let hypIndex = 0; hypIndex < hyps.length; hypIndex++) {
-      const elimMatches = unifyTermNet(netpair.elim, hyps[hypIndex]);
-      for (let position = 0; position < elimMatches.length; position++) {
-        rules.push(elimMatches[position]);
-      }
+      collectUnifyTermNet(netpair.elim, hyps[hypIndex], rules, matched, work);
     }
     return primSeq((state) => {
       checkInterrupt(limits);
       return biresolution(limits, isMatch, order(rules), index, state);
     });
   });
+};
 
 export const biresolveFromNetsTac = (limits: Limits, netpair: NetPair<TaggedRule>) =>
   biresolutionFromNetsTac(limits, orderTagged, false, netpair);

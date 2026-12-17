@@ -1,4 +1,5 @@
 import { FRAME_ARG_KINDS, FRAME_ARGS, type FrameArg } from "../../js-tla-frames";
+import { CLOCK_CANONICAL } from "./clock";
 
 const kind = (name: FrameArg) => FRAME_ARG_KINDS.indexOf(name);
 
@@ -6,8 +7,12 @@ export const CANONICAL_MODULE = String.raw`---- MODULE ESCanonical ----
 EXTENDS ESRuntime
 CodeArgs == <<>>
 \* The objects that a value refers to beyond the r.objects of the realm, and the environments
-\* beyond its r.environments, as negative numbers.
-ObjectRef(v, r) == IF v.type = "object" /\ v.id > r.objects THEN <<v.id>> ELSE <<>>
+\* beyond its r.environments, as negative numbers, or where r.clocks the reads of the host's clock
+\* that a time refers to.
+ObjectRef(v, r) ==
+  IF v.type = "object" /\ v.id > r.objects THEN <<v.id>>
+  ELSE IF r.clocks /\ IsClock(v) THEN SelectSeq(<<v.p, v.n>>, LAMBDA x : x # 0)
+  ELSE <<>>
 MaybeRef(v, r) == IF v = Absent \/ v = Empty THEN <<>> ELSE ObjectRef(v, r)
 EnvironmentRef(e, r) == IF e > r.environments THEN <<-e>> ELSE <<>>
 ModelStop(what) == Assert(FALSE, "tla-ts can't keep " \o what \o " in a model's state yet")
@@ -257,7 +262,10 @@ RECURSIVE CanonicalClosure(_, _, _)
 CanonicalClosure(s, walk, r) ==
   LET more == SelectSeq(WeakEntryRefs(s, walk, r), LAMBDA n : n \notin DOMAIN walk.number)
   IN IF more = <<>> THEN walk ELSE CanonicalClosure(s, CanonicalWalk(s, more, walk, r), r)
-RenameValue(v, number, r) == IF v.type = "object" /\ v.id > r.objects THEN Obj(number[v.id]) ELSE v
+RenameValue(v, number, r) ==
+  IF v.type = "object" /\ v.id > r.objects THEN Obj(number[v.id])
+  ELSE IF r.clocks /\ IsClock(v) THEN [v EXCEPT !.p = number[@], !.n = number[@]]
+  ELSE v
 RenameMaybe(v, number, r) == IF v = Absent \/ v = Empty THEN v ELSE RenameValue(v, number, r)
 RenameEnvironment(e, number, r) == IF e > r.environments THEN number[-e] ELSE e
 RenameValues(seq, number, r) == [i \in DOMAIN seq |-> RenameMaybe(seq[i], number, r)]
@@ -427,7 +435,7 @@ CanonicalStateOf(s, initial, files) ==
   THEN ModelStop("pending work")
   ELSE IF \E k \in DOMAIN s.required : ~s.required[k].loaded THEN ModelStop("a module that require is loading")
   ELSE
-  LET r == [objects |-> initial.objs.size, environments |-> initial.envs.size]
+  LET r == [objects |-> initial.objs.size, environments |-> initial.envs.size, clocks |-> FALSE]
       changed == ChangedRealmObjects(s, initial)
       roots == ConcatMap([e \in 1..r.environments |-> e], LAMBDA e : EnvironmentRefs(HeapGet(s.envs, e), r))
                \o ConcatMap(changed, LAMBDA i : ObjectRefs(HeapGet(s.objs, i), r))
@@ -453,5 +461,6 @@ CanonicalStateOf(s, initial, files) ==
         !.hostImport = RenameMaybe(@, number, r),
         !.hoisted = {<<RenameEnvironment(pair[1], number, r), pair[2]>> : pair \in {p \in @ : p[1] <= r.environments \/ -p[1] \in DOMAIN number}},
         !.out = <<>>]
+${CLOCK_CANONICAL}
 ====
 `;
