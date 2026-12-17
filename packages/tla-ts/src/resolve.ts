@@ -251,8 +251,28 @@ export const compareLocations = (left: SourceLocation, right: SourceLocation) =>
 export const getArity = (definition: Definition) =>
   definition.kind === "Operator" ? definition.params.length : 0;
 
-export const getParamArities = (definition: Definition) =>
-  definition.kind === "Operator" ? definition.params.map((param) => param.arity) : [];
+const ZERO_PARAM_ARITIES: number[][] = [[], [0], [0, 0], [0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0, 0]];
+
+export const getParamArities = (definition: Definition): number[] => {
+  if (definition.kind !== "Operator") return ZERO_PARAM_ARITIES[0];
+  const params = definition.params;
+  const length = params.length;
+  if (length === 0) return ZERO_PARAM_ARITIES[0];
+  if (length <= 5) {
+    let isAllZero = true;
+    for (let index = 0; index < length; index++) {
+      if (params[index].arity !== 0) {
+        isAllZero = false;
+        break;
+      }
+    }
+    if (isAllZero) return ZERO_PARAM_ARITIES[length];
+  }
+  const arities: number[] = [];
+  arities.length = length;
+  for (let index = 0; index < length; index++) arities[index] = params[index].arity;
+  return arities;
+};
 
 export const isInstantiated = (definition: Definition) => definition.name.includes("!");
 
@@ -3298,7 +3318,7 @@ export const resolveSubstitutions = (
       bindings: {
         get: (name): ModuleBinding | undefined => {
           const symbol = imported.get(name);
-          return symbol && { ...symbol, position: MODULE_START };
+          return symbol && { ...symbol, range: symbol.range, position: MODULE_START };
         },
         keys: () => imported.keys(),
       },
@@ -3358,7 +3378,7 @@ export const resolveModule = (
   const bindings = new Map<string, ModuleBinding>(
     [...CORE_SYMBOLS, ...unit.bound].map((entry) => [
       entry[0],
-      { ...entry[1], position: MODULE_START },
+      { ...entry[1], range: entry[1].range, position: MODULE_START },
     ]),
   );
   const recursive = new Set<Binding>();

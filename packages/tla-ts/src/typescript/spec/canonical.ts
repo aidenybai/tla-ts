@@ -1,4 +1,5 @@
 import { FRAME_ARG_KINDS, FRAME_ARGS, type FrameArg } from "../../js-tla-frames";
+import { CLOCK_CANONICAL } from "./clock";
 
 const kind = (name: FrameArg) => FRAME_ARG_KINDS.indexOf(name);
 
@@ -6,8 +7,12 @@ export const CANONICAL_MODULE = String.raw`---- MODULE ESCanonical ----
 EXTENDS ESRuntime
 CodeArgs == <<>>
 \* The objects that a value refers to beyond the r.objects of the realm, and the environments
-\* beyond its r.environments, as negative numbers.
-ObjectRef(v, r) == IF v.type = "object" /\ v.id > r.objects THEN <<v.id>> ELSE <<>>
+\* beyond its r.environments, as negative numbers, or where r.clocks the reads of the host's clock
+\* that a time refers to.
+ObjectRef(v, r) ==
+  IF v.type = "object" /\ v.id > r.objects THEN <<v.id>>
+  ELSE IF r.clocks /\ IsClock(v) THEN SelectSeq(<<v.p, v.n>>, LAMBDA x : x # 0)
+  ELSE <<>>
 MaybeRef(v, r) == IF v = Absent \/ v = Empty THEN <<>> ELSE ObjectRef(v, r)
 EnvironmentRef(e, r) == IF e > r.environments THEN <<-e>> ELSE <<>>
 ModelStop(what) == Assert(FALSE, "tla-ts can't keep " \o what \o " in a model's state yet")
@@ -57,6 +62,13 @@ FrameRefs(f, r) ==
 FramesRefs(frames, r) == ConcatMap(frames, LAMBDA f : FrameRefs(f, r))
 ReactionsRefs(reactions, r) == ConcatMap(reactions, LAMBDA x : CapabilityRefs(x.capability, r) \o MaybeRef(x.handler, r))
 AwaitBuiltins == {<<"Await", "fulfilled">>, <<"Await", "rejected">>}
+\* The objects that an iterator helper refers to: Iterator.concat's [method, iterable] pairs and the
+\* iterator it is on, and otherwise the underlying iterator, the callback, flatMap's inner iterator,
+\* and the values chunks and windows hold.
+HelperRefs(h, r) ==
+  CASE h.kind = "concat" ->
+         ConcatMap(h.items, LAMBDA x : ObjectRef(x.method, r) \o ObjectRef(x.iterable, r)) \o IteratorRefs(h.inner, r)
+    [] OTHER -> IteratorRefs(h.iterated, r) \o MaybeRef(h.fn, r) \o IteratorRefs(h.inner, r) \o ValueRefs(h.buffer, r)
 OwnerRefs(owner, r) == IF owner.kind = "async" THEN CapabilityRefs(owner.capability, r) ELSE ObjectRef(owner.generator, r)
 \* The classes whose slots hold no object or environment, but an ordinary object's initializers. A
 \* RegExp's hold its source, its flags, and its compiled pattern, and an ArrayBuffer's its bytes.
@@ -140,12 +152,17 @@ SlotRefs(o, r) ==
     [] o.class \in ViewClasses -> MaybeRef(o.slots.buffer, r)
     [] o.class \in IntlClasses ->
          ConcatMap(IntlSlots, LAMBDA k : IF k \in DOMAIN o.slots THEN MaybeRef(o.slots[k], r) ELSE <<>>)
-    [] o.class \in {"weakMap", "weakSet", "weakRef"} -> <<>>
+    [] o.class \in {"weakMap", "weakSet", "weakRef", "stringIterator"} -> <<>>
     \* A registry that holds a cell stops, as a step can't tell whether the host collected its target.
     [] o.class = "finalizationRegistry" /\ o.slots.cells = <<>> -> ObjectRef(o.slots.cleanupCallback, r)
     [] o.class = "proxy" -> MaybeRef(o.slots.target, r) \o MaybeRef(o.slots.handler, r)
     [] o.class = "arrayIterator" -> MaybeRef(o.slots.iterated, r)
     [] o.class = "asyncFromSync" -> IteratorRefs(o.slots.sync, r)
+    [] o.class \in {"mapIterator", "setIterator"} -> ObjectRef(o.slots.collection, r)
+    [] o.class = "regexpStringIterator" -> ObjectRef(o.slots.r, r)
+    [] o.class = "forInIterator" -> ObjectRef(o.slots.object, r)
+    [] o.class = "wrapForValidIterator" -> IteratorRefs(o.slots.iterated, r)
+    [] o.class = "iteratorHelper" -> HelperRefs(o.slots, r)
     [] o.class = "promise" ->
          MaybeRef(o.slots.result, r) \o ReactionsRefs(o.slots.fulfillReactions, r) \o ReactionsRefs(o.slots.rejectReactions, r)
     [] o.class \in {"generator", "asyncGenerator"} ->
@@ -246,7 +263,10 @@ RECURSIVE CanonicalClosure(_, _, _)
 CanonicalClosure(s, walk, r) ==
   LET more == SelectSeq(WeakEntryRefs(s, walk, r), LAMBDA n : n \notin DOMAIN walk.number)
   IN IF more = <<>> THEN walk ELSE CanonicalClosure(s, CanonicalWalk(s, more, walk, r), r)
-RenameValue(v, number, r) == IF v.type = "object" /\ v.id > r.objects THEN Obj(number[v.id]) ELSE v
+RenameValue(v, number, r) ==
+  IF v.type = "object" /\ v.id > r.objects THEN Obj(number[v.id])
+  ELSE IF r.clocks /\ IsClock(v) THEN [v EXCEPT !.p = number[@], !.n = number[@]]
+  ELSE v
 RenameMaybe(v, number, r) == IF v = Absent \/ v = Empty THEN v ELSE RenameValue(v, number, r)
 RenameEnvironment(e, number, r) == IF e > r.environments THEN number[-e] ELSE e
 RenameValues(seq, number, r) == [i \in DOMAIN seq |-> RenameMaybe(seq[i], number, r)]
@@ -288,6 +308,21 @@ RenameArg(kind, a, number, r) ==
     [] kind = ${kind("result")} -> [a EXCEPT !.s = Empty, !.c.value = RenameMaybe(@, number, r)]
     [] kind = ${kind("binding")} -> [a EXCEPT !.s = Empty, !.c.value = RenameReference(@, number, r)]
     [] OTHER -> a
+\* The entries that a Map or Set iterator has passed and the canonical form drops, of the collection
+\* in r.objs that it iterates.
+DroppedBefore(it, r) ==
+  IF it.slots.collection = Undefined THEN 0
+  ELSE LET slots == HeapGet(r.objs, it.slots.collection.id).slots
+           list == IF it.class = "mapIterator" THEN slots.mapData ELSE slots.setData
+       IN Cardinality({j \in 1..it.slots.index : list[j] = Empty})
+RenameHelper(h, number, r) ==
+  CASE h.kind = "concat" ->
+         [h EXCEPT !.items = [i \in DOMAIN @ |-> [method |-> RenameValue(@[i].method, number, r),
+                                                 iterable |-> RenameValue(@[i].iterable, number, r)]],
+                   !.inner = RenameIterator(@, number, r)]
+    [] OTHER ->
+         [h EXCEPT !.iterated = RenameIterator(@, number, r), !.fn = RenameMaybe(@, number, r),
+                   !.inner = RenameIterator(@, number, r), !.buffer = RenameValues(@, number, r)]
 RenameFrames(frames, number, r) ==
   [j \in DOMAIN frames |->
      LET f == frames[j]
@@ -333,6 +368,13 @@ RenameSlots(o, number, r) ==
     [] o.class = "proxy" -> [o.slots EXCEPT !.target = RenameMaybe(@, number, r), !.handler = RenameMaybe(@, number, r)]
     [] o.class = "arrayIterator" -> [o.slots EXCEPT !.iterated = RenameMaybe(@, number, r)]
     [] o.class = "asyncFromSync" -> [o.slots EXCEPT !.sync = RenameIterator(@, number, r)]
+    [] o.class = "stringIterator" -> o.slots
+    [] o.class \in {"mapIterator", "setIterator"} ->
+         [o.slots EXCEPT !.collection = RenameValue(@, number, r), !.index = @ - DroppedBefore(o, r)]
+    [] o.class = "regexpStringIterator" -> [o.slots EXCEPT !.r = RenameValue(@, number, r)]
+    [] o.class = "forInIterator" -> [o.slots EXCEPT !.object = RenameValue(@, number, r)]
+    [] o.class = "wrapForValidIterator" -> [o.slots EXCEPT !.iterated = RenameIterator(@, number, r)]
+    [] o.class = "iteratorHelper" -> RenameHelper(o.slots, number, r)
     [] o.class = "promise" ->
          [o.slots EXCEPT !.result = RenameMaybe(@, number, r), !.fulfillReactions = RenameReactions(@, number, r),
                          !.rejectReactions = RenameReactions(@, number, r)]
@@ -403,7 +445,7 @@ CanonicalStateOf(s, initial, files) ==
   THEN ModelStop("pending work")
   ELSE IF \E k \in DOMAIN s.required : ~s.required[k].loaded THEN ModelStop("a module that require is loading")
   ELSE
-  LET r == [objects |-> initial.objs.size, environments |-> initial.envs.size]
+  LET r == [objects |-> initial.objs.size, environments |-> initial.envs.size, clocks |-> FALSE, objs |-> s.objs]
       changed == ChangedRealmObjects(s, initial)
       roots == ConcatMap([e \in 1..r.environments |-> e], LAMBDA e : EnvironmentRefs(HeapGet(s.envs, e), r))
                \o ConcatMap(changed, LAMBDA i : ObjectRefs(HeapGet(s.objs, i), r))
@@ -429,5 +471,6 @@ CanonicalStateOf(s, initial, files) ==
         !.hostImport = RenameMaybe(@, number, r),
         !.hoisted = {<<RenameEnvironment(pair[1], number, r), pair[2]>> : pair \in {p \in @ : p[1] <= r.environments \/ -p[1] \in DOMAIN number}},
         !.out = <<>>]
+${CLOCK_CANONICAL}
 ====
 `;

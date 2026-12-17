@@ -102,10 +102,53 @@ const DEFINITIONS = [
       m == CreateMethodProperty(InstallStack(a.s, a.v), a.v, SV("message"), Str(units))
   IN ThrowValue(m.s, a.v)`,
   `DerivedReturnError(s) == ThrowMessage(s, "TypeError", N("Derived constructors may only return object or undefined"))`,
+  `MessageValue(s, v) ==
+  CASE IsObject(v) -> ObjectDisplay(s, v)
+    [] v.type = "bigint" -> PrimitiveToUnits(v)
+    [] OTHER -> MessageKey(s, v)`,
+  `ClassSfiName(s, f) ==
+  LET o == O(s, f) IN
+  CASE o.class = "function" /\\ "naming" \\in DOMAIN o.slots.body -> o.slots.body.naming.sfi
+    [] o.class = "builtin" /\\ o.slots.data # Empty -> IF IsRuntimeNamedClass(o.slots.data) THEN <<>> ELSE o.slots.initialName
+    [] OTHER -> Empty`,
+  `ClassCallError(s, f) ==
+  CASE ClassSfiName(s, f) = Empty -> ThrowTypeError(s)
+    [] ClassSfiName(s, f) = <<>> -> ThrowMessage(s, "TypeError", N("Class constructors cannot be invoked without 'new'"))
+    [] OTHER -> ThrowMessage(s, "TypeError", N("Class constructor ") \\o ClassSfiName(s, f) \\o N(" cannot be invoked without 'new'"))`,
+  `SuperConstructorText(s, func) ==
+  CASE func = Null -> N("null")
+    [] O(s, func).class = "function" /\\ "naming" \\in DOMAIN O(s, func).slots.body ->
+         IF O(s, func).slots.body.naming.sfi = <<>> THEN N("null") ELSE O(s, func).slots.body.naming.sfi
+    [] O(s, func).class = "builtin" -> IF O(s, func).slots.initialName = <<>> THEN N("null") ELSE O(s, func).slots.initialName
+    [] OTHER -> ObjectDisplay(s, func)`,
+  `NotSuperConstructorError(s, func, f) ==
+  CASE SuperConstructorText(s, func) = Empty \\/ ClassSfiName(s, f) = Empty -> ThrowTypeError(s)
+    [] ClassSfiName(s, f) = <<>> ->
+         ThrowMessage(s, "TypeError", N("Super constructor ") \\o SuperConstructorText(s, func) \\o N(" of anonymous class is not a constructor"))
+    [] OTHER ->
+         ThrowMessage(s, "TypeError", N("Super constructor ") \\o SuperConstructorText(s, func) \\o N(" of ") \\o ClassSfiName(s, f) \\o N(" is not a constructor"))`,
+  `ExtendsValueError(s, v) ==
+  IF MessageValue(s, v) = Empty THEN ThrowTypeError(s)
+  ELSE ThrowMessage(s, "TypeError", N("Class extends value ") \\o MessageValue(s, v) \\o N(" is not a constructor or null"))`,
+  `ExtendsPrototypeError(s, p) ==
+  IF MessageValue(s, p) = Empty THEN ThrowTypeError(s)
+  ELSE ThrowMessage(s, "TypeError", N("Class extends value does not have valid prototype property ") \\o MessageValue(s, p))`,
+  `InOperatorError(s, key, target) ==
+  IF key = Empty \\/ MessageValue(s, target) = Empty THEN ThrowTypeError(s)
+  ELSE ThrowMessage(s, "TypeError", N("Cannot use 'in' operator to search for '") \\o key \\o N("' in ") \\o MessageValue(s, target))`,
+  `IteratorResultError(s, v) ==
+  IF MessageValue(s, v) = Empty THEN ThrowTypeError(s)
+  ELSE ThrowMessage(s, "TypeError", N("Iterator result ") \\o MessageValue(s, v) \\o N(" is not an object"))`,
+  `IsPrivateField(s, p) ==
+  \\E i \\in 1..s.objs.size :
+    LET o == O(s, Obj(i)) IN
+    \\/ \\E j \\in DOMAIN o.privs : o.privs[j].key.id = p.id /\\ o.privs[j].kind = "field"
+    \\/ "fields" \\in DOMAIN o.slots /\\ \\E j \\in DOMAIN o.slots.fields : o.slots.fields[j].key.type = "private" /\\ o.slots.fields[j].key.id = p.id`,
   // A key as V8 writes it in a message, or Empty for one that V8 writes as its object.
   `MessageKey(s, k) ==
   CASE k.type = "symbol" -> SymbolDescriptiveString(s, k).value
     [] k.type \\in {"string", "number", "boolean", "undefined", "null"} /\\ ~IsClock(k) -> PrimitiveToUnits(k)
+    [] k.type = "private" /\\ IsPrivateField(s, k) -> k.description
     [] OTHER -> Empty`,
   `ObjectDisplay(s, o) ==
   CASE O(s, o).class = "array" /\\ O(s, o).proto = Intrinsic(s, "ArrayPrototype") -> N("[object Array]")
@@ -173,10 +216,10 @@ const DEFINITIONS = [
          IF IsAbrupt(first) THEN first ELSE DefineElementsOn(first.s, home, SubSeq(elements, Len(elements) \\div 2 + 1, Len(elements)))`,
   `ClassParents(s, superclass) ==
   IF superclass = Null THEN Ok(s, [proto |-> Null, ctor |-> Intrinsic(s, "FunctionPrototype")])
-  ELSE IF ~IsConstructor(s, superclass) THEN ThrowTypeError(s)
+  ELSE IF ~IsConstructor(s, superclass) THEN ExtendsValueError(s, superclass)
   ELSE LET p == Get(s, superclass, SV("prototype")) IN
        IF IsAbrupt(p) THEN p
-       ELSE IF ~IsObject(Val(p)) /\\ Val(p) # Null THEN ThrowTypeError(p.s)
+       ELSE IF ~IsObject(Val(p)) /\\ Val(p) # Null THEN ExtendsPrototypeError(p.s, Val(p))
        ELSE Ok(p.s, [proto |-> Val(p), ctor |-> superclass])`,
   `CreateMappedArgumentsObjectOf(s, f, names, args, env) ==
   LET base == MakeObject(Intrinsic(s, "ObjectPrototype"), "arguments", [map |-> <<>>, env |-> env])
@@ -965,7 +1008,7 @@ const STACK_DEFINITIONS = [
   ELSE ConstructObjectAt(r.s, constructor, Val(r), constructor, site)`,
   `SuperCallAt(site, thisEnv, func, newTarget, args) ==
   IF IsAbrupt(args) THEN args
-  ELSE IF ~IsConstructor(args.s, func) THEN ThrowTypeError(args.s)
+  ELSE IF ~IsConstructor(args.s, func) THEN NotSuperConstructorError(args.s, func, E(args.s, thisEnv).fn)
   ELSE LET result == ConstructObjectAt(args.s, func, Val(args), newTarget, site) IN
      IF IsAbrupt(result) THEN result ELSE
      LET b == BindThisValue(result.s, thisEnv, Val(result)) IN
@@ -2358,6 +2401,94 @@ const MESSAGE_PATCHES: DefinitionPatch[] = [
     name: "TryPrimitiveMethods",
     from: `IF names = <<>> THEN ThrowTypeError(s)`,
     to: `IF names = <<>> THEN ThrowMessage(s, "TypeError", N("Cannot convert object to primitive value"))`,
+  },
+  {
+    name: "OrdinaryCallRun",
+    from: `LET fo == O(s, f) IN IF fo.slots.classCtor THEN ThrowTypeError(s)`,
+    to: `LET fo == O(s, f) IN IF fo.slots.classCtor THEN ClassCallError(s, f)`,
+  },
+  {
+    name: "DefaultConstructorCall",
+    from: `IF newTarget = Undefined THEN ThrowTypeError(s)`,
+    to: `IF newTarget = Undefined THEN ClassCallError(s, f)`,
+  },
+  {
+    name: "DefaultConstructorCall",
+    from: `IF ~IsConstructor(s, func) THEN ThrowTypeError(s)`,
+    to: `IF ~IsConstructor(s, func) THEN NotSuperConstructorError(s, func, f)`,
+  },
+  {
+    name: "SuperCallThen",
+    from: `ELSE IF ~IsConstructor(args.s, func) THEN ThrowTypeError(args.s)`,
+    to: `ELSE IF ~IsConstructor(args.s, func) THEN NotSuperConstructorError(args.s, func, E(args.s, thisEnv).fn)`,
+  },
+  {
+    name: "ClassHeritageThen",
+    from: `ELSE IF ~IsConstructor(r.s, Val(r)) THEN ThrowTypeError(r.s)`,
+    to: `ELSE IF ~IsConstructor(r.s, Val(r)) THEN ExtendsValueError(r.s, Val(r))`,
+  },
+  {
+    name: "ClassHeritageThen",
+    from: `ELSE IF ~IsObject(Val(p)) /\\ Val(p) # Null THEN ThrowTypeError(p.s)`,
+    to: `ELSE IF ~IsObject(Val(p)) /\\ Val(p) # Null THEN ExtendsPrototypeError(p.s, Val(p))`,
+  },
+  {
+    name: "RelationalRightThen",
+    from: `IF ~IsObject(rv) THEN ThrowTypeError(s1)`,
+    to: `IF ~IsObject(rv) THEN InOperatorError(s1, MessageValue(s1, lv), rv)`,
+  },
+  {
+    name: "PrivateInThen",
+    from: `ELSE IF ~IsObject(Val(r)) THEN ThrowTypeError(r.s)`,
+    to: `ELSE IF ~IsObject(Val(r)) THEN InOperatorError(r.s, <<35>> \\o n.PrivateIdentifier.name, Val(r))`,
+  },
+  {
+    name: "IteratorNext",
+    from: `ELSE IF ~IsObject(Val(r)) THEN ThrowTypeError(r.s)`,
+    to: `ELSE IF ~IsObject(Val(r)) THEN IteratorResultError(r.s, Val(r))`,
+  },
+  {
+    name: "ForInOfNextThen",
+    from: `ELSE IF ~IsObject(Val(r)) THEN ThrowTypeError(r.s)`,
+    to: `ELSE IF ~IsObject(Val(r)) THEN IteratorResultError(r.s, Val(r))`,
+  },
+  {
+    name: "IteratorClose",
+    from: `ELSE IF ~IsObject(Val(inner)) THEN ThrowTypeError(inner.s)`,
+    to: `ELSE IF ~IsObject(Val(inner)) THEN IteratorResultError(inner.s, Val(inner))`,
+  },
+  {
+    name: "PrivateElementAdd",
+    from: `IF PrivateElementFind(s, o, element.key) # Empty THEN ThrowTypeError(s)`,
+    to: `IF PrivateElementFind(s, o, element.key) # Empty /\\ element.kind = "field"
+  THEN ThrowMessage(s, "TypeError", N("Cannot initialize ") \\o element.key.description \\o N(" twice on the same object"))
+  ELSE IF PrivateElementFind(s, o, element.key) # Empty THEN ThrowTypeError(s)`,
+  },
+  {
+    name: "PrivateGet",
+    from: `CASE entry = Empty -> ThrowTypeError(s)`,
+    to: `CASE entry = Empty /\\ IsPrivateField(s, p) ->
+         ThrowMessage(s, "TypeError", N("Cannot read private member ") \\o p.description \\o N(" from an object whose class did not declare it"))
+    [] entry = Empty -> ThrowTypeError(s)`,
+  },
+  {
+    name: "PrivateGet",
+    from: `[] entry.get = Undefined -> ThrowTypeError(s)`,
+    to: `[] entry.get = Undefined -> ThrowMessage(s, "TypeError", <<39>> \\o p.description \\o N("' was defined without a getter"))`,
+  },
+  {
+    name: "PrivateSet",
+    from: `IN CASE entry = Empty -> ThrowTypeError(s)`,
+    to: `IN CASE entry = Empty /\\ IsPrivateField(s, p) ->
+            ThrowMessage(s, "TypeError", N("Cannot write private member ") \\o p.description \\o N(" to an object whose class did not declare it"))
+       [] entry = Empty -> ThrowTypeError(s)`,
+  },
+  {
+    name: "PrivateSet",
+    from: `[] entry.kind = "method" -> ThrowTypeError(s)
+       [] entry.set = Undefined -> ThrowTypeError(s)`,
+    to: `[] entry.kind = "method" -> ThrowMessage(s, "TypeError", N("Private method '") \\o p.description \\o N("' is not writable"))
+       [] entry.set = Undefined -> ThrowMessage(s, "TypeError", <<39>> \\o p.description \\o N("' was defined without a setter"))`,
   },
   {
     name: "ObjectBuiltin",
