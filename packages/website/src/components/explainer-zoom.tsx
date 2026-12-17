@@ -11,6 +11,7 @@ import {
   MediaSeekBar,
 } from "@/components/media-controls";
 import { getHighlightColors } from "@/lib/highlight-colors";
+import { LOGO_PATH } from "@/lib/logo";
 import { vec } from "@/lib/sandbox-figure";
 import type { Token } from "@/lib/site-data";
 import {
@@ -254,10 +255,55 @@ const CodePanel = (props: CodePanelProps) => (
   </div>
 );
 
+const HALO = { width: 960, height: 540, reach: 84, feather: 26 };
+
+const createTitleStencil = (captions: HTMLElement) => {
+  const mark = captions.querySelector("svg");
+  const word = mark?.parentElement?.lastChild;
+  const stencil = document.createElement("canvas");
+  const brush = stencil.getContext("2d");
+  if (!mark || !word || !brush) return undefined;
+  stencil.width = HALO.width;
+  stencil.height = HALO.height;
+  const stage = captions.getBoundingClientRect();
+  const zoom = stage.width / STAGE.width;
+  const range = document.createRange();
+  range.selectNodeContents(word);
+  const letters = range.getBoundingClientRect();
+  const logo = mark.getBoundingClientRect();
+  const style = getComputedStyle(mark.parentElement);
+  brush.scale(HALO.width / STAGE.width, HALO.width / STAGE.width);
+  brush.translate(-stage.left / zoom, STAGE.height - stage.bottom / zoom);
+  brush.fillStyle = "#fff";
+  brush.strokeStyle = "#fff";
+  brush.shadowColor = "#fff";
+  brush.shadowBlur = HALO.feather;
+  brush.lineJoin = "round";
+  brush.lineWidth = HALO.reach;
+  brush.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const text = word.textContent ?? "";
+  const metrics = brush.measureText(text);
+  const baseline =
+    letters.top / zoom +
+    (letters.height / zoom - metrics.fontBoundingBoxAscent - metrics.fontBoundingBoxDescent) / 2 +
+    metrics.fontBoundingBoxAscent;
+  brush.strokeText(text, letters.left / zoom, baseline);
+  brush.fillText(text, letters.left / zoom, baseline);
+  const cell = logo.width / zoom / 9;
+  brush.translate(logo.left / zoom, logo.top / zoom);
+  brush.scale(cell, cell);
+  brush.lineWidth = HALO.reach / cell;
+  const outline = new Path2D(LOGO_PATH);
+  brush.stroke(outline);
+  brush.fill(outline);
+  return stencil;
+};
+
 export const ExplainerZoom = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bloomRef = useRef<HTMLCanvasElement>(null);
   const focusRef = useRef<HTMLCanvasElement>(null);
+  const haloRef = useRef<HTMLCanvasElement>(null);
   const lensRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLParagraphElement>(null);
   const leaderRef = useRef<HTMLDivElement>(null);
@@ -295,6 +341,7 @@ export const ExplainerZoom = () => {
     const canvas = canvasRef.current;
     const bloom = bloomRef.current;
     const focus = focusRef.current;
+    const halo = haloRef.current;
     const lens = lensRef.current;
     const hint = hintRef.current;
     const leader = leaderRef.current;
@@ -308,6 +355,7 @@ export const ExplainerZoom = () => {
       !canvas ||
       !bloom ||
       !focus ||
+      !halo ||
       !lens ||
       !hint ||
       !leader ||
@@ -320,6 +368,11 @@ export const ExplainerZoom = () => {
     )
       return;
     const glow = bloom.getContext("2d");
+    const mist = halo.getContext("2d");
+    let stencil: HTMLCanvasElement | undefined;
+    void document.fonts.ready.then(() => {
+      stencil = createTitleStencil(captions);
+    });
     const root = document.documentElement;
     const wasDark = root.classList.contains("dark");
     root.classList.add("dark");
@@ -574,7 +627,21 @@ export const ExplainerZoom = () => {
       focus.style.opacity = String(0.35 + 0.65 * (1 - Math.min(1, (distance - OPEN) / 120)));
       const roll = -5 * (1 - pulled) * (dived > 0 ? 0 : 1) + 3 * dived;
       lens.style.rotate = `${roll}deg`;
-      lens.style.scale = String(1 + Math.abs(Math.sin((roll * Math.PI) / 180)) * 1.9);
+      const spread = 1 + Math.abs(Math.sin((roll * Math.PI) / 180)) * 1.9;
+      lens.style.scale = String(spread);
+      const named = 1 - ease(CAPTIONS[0].to - 250, CAPTIONS[0].to, time);
+      halo.style.opacity = String(named);
+      if (mist && stencil && named > 0) {
+        mist.globalCompositeOperation = "source-over";
+        mist.fillRect(0, 0, halo.width, halo.height);
+        mist.drawImage(canvas, 0, 0, halo.width, halo.height);
+        mist.globalCompositeOperation = "destination-in";
+        mist.translate(halo.width / 2, halo.height / 2);
+        mist.rotate((-roll * Math.PI) / 180);
+        mist.scale(1 / spread, 1 / spread);
+        mist.drawImage(stencil, -halo.width / 2, -halo.height / 2);
+        mist.resetTransform();
+      }
       glow?.clearRect(0, 0, bloom.width, bloom.height);
       glow?.drawImage(canvas, 0, 0, bloom.width, bloom.height);
       const titled = ease(TITLE_MS[0], TITLE_MS[1], time);
@@ -661,6 +728,13 @@ export const ExplainerZoom = () => {
             className="pointer-events-none absolute inset-0 size-full mix-blend-screen blur-xl saturate-150"
           />
           <canvas
+            ref={haloRef}
+            aria-hidden
+            width={HALO.width}
+            height={HALO.height}
+            className="pointer-events-none absolute inset-0 size-full blur-lg contrast-[1.15] saturate-[1.3]"
+          />
+          <canvas
             ref={focusRef}
             aria-hidden
             width={960}
@@ -717,7 +791,7 @@ export const ExplainerZoom = () => {
               className={cn(
                 "absolute inset-x-0 text-center opacity-0",
                 caption.isCentered
-                  ? "bottom-[450px] text-[180px] leading-none font-semibold before:absolute before:inset-x-[260px] before:-inset-y-36 before:backdrop-blur-lg before:[mask-image:radial-gradient(closest-side,black_55%,transparent)]"
+                  ? "bottom-[450px] text-[180px] leading-none font-semibold"
                   : "bottom-16 transition-[translate] duration-200 ease-out group-data-[active=true]/stage:-translate-y-16",
               )}
             >
