@@ -14,6 +14,7 @@ import {
 } from "./explainer";
 import { Logo } from "./logo";
 import { createMazeScene, type PlainBoard } from "./maze-scene";
+import { getCompass } from "./view-compass";
 
 const LOOP_MS = 19_400;
 const PULL_MS = [700, 6250];
@@ -132,6 +133,8 @@ const getReplayStep = (time: number) => {
   };
 };
 
+const COMPASS_SLOTS = Array.from({ length: 16 }, (_value, index) => index);
+const COMPASS_AXES = ["x", "y", "z"];
 const TABS = [
   { value: "all", label: "All" },
   { value: "passed", label: "Passed" },
@@ -147,6 +150,7 @@ export const ExplainerZoom = () => {
   const tabsRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLParagraphElement>(null);
   const leaderRef = useRef<HTMLDivElement>(null);
+  const compassRef = useRef<HTMLDivElement>(null);
   const narrationRef = useRef<HTMLAudioElement>(null);
   const [tab, setTab] = useState("all");
   const captionsRef = useRef<HTMLDivElement>(null);
@@ -166,6 +170,7 @@ export const ExplainerZoom = () => {
     const tabs = tabsRef.current;
     const hint = hintRef.current;
     const leader = leaderRef.current;
+    const compass = compassRef.current;
     const narration = narrationRef.current;
     const captions = captionsRef.current;
     const title = titleRef.current;
@@ -178,6 +183,7 @@ export const ExplainerZoom = () => {
       !tabs ||
       !hint ||
       !leader ||
+      !compass ||
       !narration ||
       !captions ||
       !title ||
@@ -229,6 +235,7 @@ export const ExplainerZoom = () => {
       const boards: PlainBoard[] = [];
       let firstColumn = 0;
       let firstRow = 0;
+      let firstSquare = { x: 3, y: 3 };
       let passed = 0;
       let failed = 0;
       for (const board of BOARDS) {
@@ -267,6 +274,7 @@ export const ExplainerZoom = () => {
         if (isFirst) {
           firstColumn = column;
           firstRow = row;
+          firstSquare = step.player;
         }
         const across = column * PITCH - target.x;
         const back = row * PITCH - target.z;
@@ -285,13 +293,14 @@ export const ExplainerZoom = () => {
           isFar: distance > FAR_DISTANCE,
         });
       }
+      const eye = vec(
+        target.x + Math.sin(time / 2900) * distance * 0.09,
+        LEAN.y * distance,
+        target.z + LEAN.z * distance,
+      );
       scene.drawPlain(
         {
-          eye: vec(
-            target.x + Math.sin(time / 2900) * distance * 0.09,
-            LEAN.y * distance,
-            target.z + LEAN.z * distance,
-          ),
+          eye,
           target,
           reach,
           fog: [distance * 2.6, distance * 6],
@@ -301,11 +310,28 @@ export const ExplainerZoom = () => {
         boards,
         held === null ? now : time,
       );
-      const heart = scene.projectBoard(firstColumn, firstRow);
-      leader.style.translate = `${heart.x * STAGE.width}px ${heart.y * STAGE.height}px`;
+      const robot = scene.projectSquare(firstColumn, firstRow, firstSquare);
+      leader.style.translate = `${robot.x * STAGE.width}px ${robot.y * STAGE.height}px`;
       leader.style.opacity = String(
-        ease(REPLAYED_MS, REPLAYED_MS + 300, time) - ease(TITLE_MS[0], TITLE_MS[1], time),
+        ease(REPLAY_MS, REPLAY_MS + 300, time) - ease(TITLE_MS[0], TITLE_MS[1], time),
       );
+      const replayed = ease(REPLAYED_MS, REPLAYED_MS + 200, time);
+      for (const note of leader.querySelectorAll<HTMLElement>("[data-note]"))
+        note.style.opacity = String(note.dataset.note === "done" ? replayed : 1 - replayed);
+      for (const spinner of leader.querySelectorAll<SVGElement>("[data-spinner]"))
+        spinner.style.rotate = `${time * 0.46}deg`;
+      const dial = getCompass(eye, target);
+      for (const [index, polygon] of [...compass.querySelectorAll("polygon")].entries()) {
+        const shape = dial.shapes.at(index);
+        polygon.setAttribute("points", shape?.points ?? "");
+        polygon.setAttribute("fill", shape?.fill ?? "none");
+        polygon.setAttribute("opacity", String(shape?.opacity ?? 0));
+      }
+      for (const [index, letter] of [...compass.querySelectorAll("text")].entries()) {
+        letter.setAttribute("x", String(dial.letters[index].at[0]));
+        letter.setAttribute("y", String(dial.letters[index].at[1]));
+      }
+      compass.style.opacity = String(1 - ease(TITLE_MS[0], TITLE_MS[1], time));
       const soft = focus.getContext("2d");
       soft?.clearRect(0, 0, focus.width, focus.height);
       soft?.drawImage(canvas, 0, 0, focus.width, focus.height);
@@ -376,7 +402,26 @@ export const ExplainerZoom = () => {
             >
               <path d="M0 0L150 -110H230" fill="none" stroke="currentColor" strokeWidth="1.5" />
             </svg>
-            <p className="absolute bottom-[90px] left-[244px] whitespace-nowrap">
+            <p
+              data-note="doing"
+              className="absolute bottom-[90px] left-[244px] flex items-center gap-3 whitespace-nowrap"
+            >
+              <svg data-spinner aria-hidden viewBox="0 0 16 16" className="size-6 text-[#8fc4ff]">
+                <path
+                  d="M8 1.5a6.5 6.5 0 1 1-6.1 4.2"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              </svg>
+              Replaying the path…
+            </p>
+            <p
+              data-note="done"
+              className="absolute bottom-[90px] left-[244px] flex items-center gap-3 whitespace-nowrap opacity-0"
+            >
+              <span className="size-3 rounded-full bg-[#ff5a7e]" />
               The robot reaches the heart
             </p>
           </div>
@@ -455,7 +500,7 @@ export const ExplainerZoom = () => {
             className="flex items-center gap-9 font-[Arial,Helvetica,sans-serif] text-[184px] leading-none tracking-tight [&_g]:[animation-play-state:paused] [&_path]:[animation-play-state:paused] [&_svg]:size-40"
           >
             <Logo isDancing />
-            TLA-ts
+            <span className="font-serif">TLA-ts</span>
           </div>
           <p className="flex items-center gap-5 font-[Arial,Helvetica,sans-serif] text-6xl tracking-tight text-muted-foreground">
             Formally verify
@@ -463,9 +508,31 @@ export const ExplainerZoom = () => {
             <span className="text-foreground">TypeScript</span>
           </p>
         </div>
+        <div
+          ref={compassRef}
+          className="pointer-events-none absolute top-6 right-8 flex flex-col items-center font-sans text-lg text-muted-foreground"
+        >
+          <svg aria-hidden viewBox="-6.5 -6.5 13 13" className="size-36">
+            {COMPASS_SLOTS.map((slot) => (
+              <polygon key={slot} />
+            ))}
+            {COMPASS_AXES.map((axis) => (
+              <text
+                key={axis}
+                fontSize="1.3"
+                textAnchor="middle"
+                dominantBaseline="central"
+                fill="currentColor"
+              >
+                {axis}
+              </text>
+            ))}
+          </svg>
+          Persp
+        </div>
         <p
           ref={hintRef}
-          className="absolute top-8 right-10 font-sans text-2xl text-muted-foreground transition-opacity duration-300 ease-out"
+          className="absolute top-8 left-10 font-sans text-2xl text-muted-foreground transition-opacity duration-300 ease-out"
         >
           Click for sound
         </p>

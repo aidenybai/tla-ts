@@ -619,5 +619,10 @@ export const createMazeScene = (canvas: HTMLCanvasElement, isScreen: boolean) =>
   const projectBoard = (column: number, row: number) =>
     renderer.project(vec(column * PLAIN_PITCH + 0.5, 0.6, row * PLAIN_PITCH + 0.5));
 
-  return { draw, pick, addLayout, drawPlain, projectBoard };
+  const projectSquare = (column: number, row: number, square: Square) =>
+    renderer.project(
+      vec(column * PLAIN_PITCH + square.x - 2.5, 0.9, row * PLAIN_PITCH + square.y - 2.5),
+    );
+
+  return { draw, pick, addLayout, drawPlain, projectBoard, projectSquare };
 };
