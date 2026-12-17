@@ -118,6 +118,13 @@ export const createTraceBuilder = (context: TraceContext) => {
   const captureOutput = context.captureOutput;
   const is174 = runtime.version === "1.7.4";
   const isReducing = config.view !== undefined || config.symmetry !== undefined;
+  let isAliasDecoding = false;
+  for (const prepared of options.preparedModules ?? []) {
+    if (prepared.layout === undefined) continue;
+    for (const definition of prepared.module.definitions) {
+      if (definition.name === config.alias) isAliasDecoding = true;
+    }
+  }
   const getFingerprintState = search.getFingerprintState;
   const toRecord = search.toRecord;
 
@@ -774,29 +781,19 @@ export const createTraceBuilder = (context: TraceContext) => {
       ...(viewOutput.length > 0 && { aliasOutput: viewOutput }),
     };
     const alias = config.alias;
-    // TLC's setErrState clears the current state, and printTrace makes none current for an initial state.
-    if (!is174 && (alias === undefined || traceOptions.isPrintedOnly)) {
-      runtime.keepStateObject(state, undefined);
+    if (alias === undefined || (traceOptions.isPrintedOnly && !isAliasDecoding)) {
+      // TLC's setErrState clears the current state, and printTrace makes none current for an initial state.
+      if (!is174) runtime.keepStateObject(state, undefined);
+      return { trace: [step], traceOutput };
     }
-    if (alias === undefined) return { trace: [step], traceOutput };
-    // Deviation from TLC: printTrace prints an initial state that has no successor without its ALIAS, though it prints every other state of a trace with it.
-    const printed = getAliasState(alias, state, state, 1, () => [state]);
-    const aliasOutput = [...printed.lines, ...viewOutput];
-    const aliasedStep = {
-      action: undefined,
-      label: undefined,
-      state: printed.result,
-      ...(aliasOutput.length > 0 && { aliasOutput }),
-    };
-    const postcondition = traceOptions.isPrintedOnly
-      ? undefined
-      : getAliasState(alias, state, state, 1, () => [state]);
-    context.tracedSteps.set(aliasedStep, {
+    const aliased = getAliasState(alias, state, state, 1, () => [state]);
+    const traced = isAliasDecoding ? { ...step, state: aliased.result } : step;
+    context.tracedSteps.set(traced, {
       state: step.state,
       action: undefined,
-      alias: postcondition?.result,
+      alias: aliased.result,
     });
-    return { trace: [aliasedStep], traceOutput: [...traceOutput, ...(postcondition?.lines ?? [])] };
+    return { trace: [traced], traceOutput: [...traceOutput, ...aliased.lines] };
   };
   const getIncompleteStep = (
     incomplete: State,

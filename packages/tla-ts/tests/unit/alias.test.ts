@@ -414,18 +414,16 @@ describe("ALIAS matches TLC", () => {
     ]);
   });
 
-  // Deviation from TLC: TLCTrace#printTrace prints an initial state that has no successor without the alias.
-  it("prints a deadlocked initial state with the alias", async () => {
+  it("prints a deadlocked initial state without the alias, as TLC does", async () => {
     const result = await checkModule("Next == x > 0 /\\ x' = x\nAlias == [y |-> x]", "ALIAS Alias");
-    expect([result.status, result.violation?.trace[0].state]).toEqual(["deadlock", { y: 0 }]);
+    expect([result.status, result.violation?.trace[0].state]).toEqual(["deadlock", { x: 0 }]);
   });
 
-  // Deviation from TLC: TLCTrace#printTrace prints an initial state that has no successor without the alias.
-  it("prints an initial state whose successors fail with the alias", async () => {
+  it("prints an initial state whose successors fail without the alias, as TLC does", async () => {
     const result = await checkModule("Next == x' = 1 \\div x\nAlias == [y |-> x]", "ALIAS Alias");
     expect([result.status, result.failure?.trace.map((step) => step.state)]).toEqual([
       "error",
-      [{ y: 0 }],
+      [{ x: 0 }],
     ]);
   });
 

@@ -992,7 +992,7 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
     });
 
     it("prints the module's variables in the state whose first step stops", async () => {
-      const result = await checkModel(getSource("<=", "{}"), "spec.ts", "compared");
+      const result = await checkModel(getSource("<=", "{}"), "spec.ts", "canonical");
       expect(result.message).toContain(
         "tla-ts can't keep a WeakRef whose target nothing else reaches",
       );
