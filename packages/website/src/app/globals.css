@@ -39,31 +39,31 @@
 @custom-variant tall (@media (min-height: 42rem));
 
 :root {
-  --background: #fcfaf7;
-  --foreground: #28231e;
+  --background: #fff;
+  --foreground: #2c3829;
   --card: #fff;
-  --card-foreground: #28231e;
+  --card-foreground: #2c3829;
   --popover: #fff;
-  --popover-foreground: #28231e;
-  --primary: #28231e;
-  --primary-foreground: #fcfaf7;
-  --secondary: #f3f0eb;
-  --secondary-foreground: #28231e;
-  --muted: #f3f0eb;
-  --muted-foreground: #655f58;
-  --accent: #f8f5f1;
-  --accent-foreground: #28231e;
+  --popover-foreground: #2c3829;
+  --primary: #2c3829;
+  --primary-foreground: #fff;
+  --secondary: #f2f2f2;
+  --secondary-foreground: #2c3829;
+  --muted: #f2f2f2;
+  --muted-foreground: #5d695b;
+  --accent: #f7f7f7;
+  --accent-foreground: #2c3829;
   --destructive: oklch(57.7% 0.245 27.325);
-  --border: rgb(40 35 30 / 0.1);
-  --input: #dcd7d0;
-  --ring: #777067;
+  --border: rgb(0 0 0 / 0.09);
+  --input: #d9d9d9;
+  --ring: #727272;
   --radius: 0.5rem;
-  --prose: #453f39;
-  --faint: #777067;
+  --prose: #2c3829;
+  --faint: #727272;
   --success: #22863a;
-  --crt-case: #f5f2ed;
+  --crt-case: #f5f5f5;
   --crt-case-deep: #e2e1dd;
-  --crt-label: #655f58;
+  --crt-label: #5d695b;
   --crt-light: #34d399;
   --agent: #c15f3c;
   --terminal: #050505;
@@ -76,25 +76,25 @@
 
 .dark {
   --background: #0a0a0a;
-  --foreground: #ededed;
+  --foreground: #e8ede6;
   --card: #111111;
-  --card-foreground: #ededed;
+  --card-foreground: #e8ede6;
   --popover: #171717;
-  --popover-foreground: #ededed;
-  --primary: #ededed;
+  --popover-foreground: #e8ede6;
+  --primary: #e8ede6;
   --primary-foreground: #0a0a0a;
   --secondary: #1a1a1a;
-  --secondary-foreground: #ededed;
+  --secondary-foreground: #e8ede6;
   --muted: #1a1a1a;
-  --muted-foreground: #a1a1a1;
+  --muted-foreground: #a3ae9f;
   --accent: #111111;
-  --accent-foreground: #ededed;
+  --accent-foreground: #e8ede6;
   --destructive: oklch(70.4% 0.191 22.216);
   --border: rgb(255 255 255 / 0.1);
   --input: #2e2e2e;
-  --ring: #858585;
-  --prose: #c2c2c2;
-  --faint: #858585;
+  --ring: #8a8a8a;
+  --prose: #ccd4c9;
+  --faint: #8a8a8a;
   --success: #85e89d;
   --crt-case: #525252;
   --crt-case-deep: #262626;
@@ -110,7 +110,7 @@
 @theme inline {
   --font-sans:
     "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-serif: "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-serif: "TeX Gyre Schola", "Century Schoolbook", Georgia, serif;
   --font-hand: "Caveat", cursive;
   --font-pixel: "Departure Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font-mono:
@@ -550,7 +550,7 @@
     outline-offset: 2px;
   }
   html {
-    @apply bg-background font-sans text-[16px]/[1.6] text-foreground antialiased;
+    @apply bg-background font-serif text-[16px]/[1.6] text-foreground antialiased;
     color-scheme: light;
     scroll-padding-block: 4rem;
     -webkit-tap-highlight-color: transparent;
@@ -564,6 +564,12 @@
   button,
   a {
     touch-action: manipulation;
+  }
+  button,
+  input,
+  select,
+  textarea {
+    @apply font-sans;
   }
   [data-tint] {
     --tint-fill: color-mix(in srgb, var(--tint) 16%, transparent);

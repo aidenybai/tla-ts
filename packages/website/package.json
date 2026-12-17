@@ -13,7 +13,6 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
-    "@fontsource-variable/newsreader": "^5.3.1",
     "@fontsource/caveat": "^5.3.0",
     "@pierre/diffs": "1.6.1",
     "@pierre/highlights": "0.2.0",
