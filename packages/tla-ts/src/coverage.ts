@@ -1705,6 +1705,24 @@ const isChargedUnenumerable = (coverage: Coverage, set: Value): boolean => {
   return true;
 };
 
+const getDrawSize = (component: Value) =>
+  getComponentDrawCount(component) ?? getCardinality(component);
+
+// TLC's SetOfRcdsValue and SetOfTuplesValue enumerators draw the first element of each component until one fails to normalize.
+const chargeNormalizingDraws = (coverage: Coverage, set: Value) => {
+  if (typeof set !== "object" || (set.kind !== "RecordSet" && set.kind !== "ProductSet")) return;
+  for (const component of set.kind === "RecordSet" ? set.sets : set.factors) {
+    const size = computeOnFailure(getDrawSize, () => undefined, component, undefined);
+    if (size === undefined) return chargeNormalizingDraws(coverage, component);
+    createEnumerator(coverage, component, size, false).next();
+  }
+};
+
+const chargeFailedConversion = (coverage: Coverage, set: CostedSetValue) => {
+  chargeNormalizingDraws(coverage, set);
+  return true;
+};
+
 const convertCharged = (
   coverage: Coverage,
   set: CostedSetValue,
@@ -1720,7 +1738,9 @@ const convertCharged = (
     if (node !== undefined) coverage.secondary[node] += converted.elements.length;
     return converted;
   }
-  if (chargeSetEnumeration(coverage, set)) return convert(set, isSortedRead);
+  if (computeOnFailure(chargeSetEnumeration, chargeFailedConversion, coverage, set)) {
+    return convert(set, isSortedRead);
+  }
   isChargedUnenumerable(coverage, set);
   const converted = convert(set, isSortedRead);
   const size = converted.elements.length;
@@ -2031,6 +2051,7 @@ export const getChargedElements = <Elements>(
   } catch (error) {
     if (isChargedUnenumerable(coverage, set)) throw error;
     const isBounded = error instanceof TlaSetBoundError;
+    if (!isBounded) chargeNormalizingDraws(coverage, set);
     const enumerator =
       typeof set !== "object"
         ? undefined

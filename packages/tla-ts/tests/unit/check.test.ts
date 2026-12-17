@@ -4193,6 +4193,74 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it.each([
+    [
+      "\\E v \\in {U} \\X {A, C} : TRUE",
+      [
+        "line 7, col 8 to line 7, col 36 of module M: 2",
+        "|line 7, col 17 to line 7, col 29 of module M: 2",
+        "||line 7, col 17 to line 7, col 19 of module M: 2:2",
+        "|||line 7, col 18 to line 7, col 18 of module M: 2",
+        "||line 7, col 24 to line 7, col 29 of module M: 2",
+      ],
+    ],
+    [
+      "\\E v \\in [a : {U}, b : {A, C}, c : 1..2] : TRUE",
+      [
+        "line 7, col 8 to line 7, col 54 of module M: 2",
+        "|line 7, col 17 to line 7, col 47 of module M: 2",
+        "||line 7, col 22 to line 7, col 24 of module M: 2:2",
+        "|||line 7, col 23 to line 7, col 23 of module M: 2",
+        "||line 7, col 27 to line 7, col 36 of module M: 2",
+        "||line 7, col 39 to line 7, col 46 of module M: 2",
+      ],
+    ],
+    [
+      "\\E v \\in {U} \\X ({1} \\X {A, C}) : TRUE",
+      [
+        "line 7, col 8 to line 7, col 45 of module M: 2",
+        "|line 7, col 17 to line 7, col 38 of module M: 2",
+        "||line 7, col 17 to line 7, col 19 of module M: 2:2",
+        "|||line 7, col 18 to line 7, col 18 of module M: 2",
+        "||line 7, col 25 to line 7, col 37 of module M: 2",
+        "|||line 7, col 25 to line 7, col 27 of module M: 2:2",
+        "|||line 7, col 32 to line 7, col 37 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the first element of each component that %s draws before {A, C} fails to sort, as TLC's SetOfRcdsValue and SetOfTuplesValue enumerators do",
+    async (conjunct, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nCONSTANTS A, C, U\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == ${conjunct}\n====`,
+        "CONSTANTS\nA = a_1\nC = c_1\nU = u3\nINIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it("charges the components a product draws before one fails to sort as a comparison converts it, and keeps the product's frame", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nCONSTANTS A, C, U\nVARIABLE x\nInit == x \\in {{1} \\X {A, C}, {{U} \\X {U}, {2}}}\nNext == UNCHANGED x\n====",
+      config: "CONSTANTS\nA = a_1\nC = c_1\nU = u3\nINIT Init\nNEXT Next",
+      coverage: 1,
+    });
+    expect(formatCallStackLines(result)).toEqual([
+      "Line 4, column 9 to line 4, column 48 in M",
+      "Line 4, column 15 to line 4, column 48 in M",
+      "Line 4, column 31 to line 4, column 47 in M",
+      "Line 4, column 16 to line 4, column 28 in M",
+      "Line 4, column 23 to line 4, column 28 in M",
+    ]);
+    expect(formatCoverage(result)?.[0]).toEqual([
+      "line 4, col 15 to line 4, col 48 of module M: 2",
+      "|line 4, col 16 to line 4, col 28 of module M: 2",
+      "||line 4, col 16 to line 4, col 18 of module M: 2:2",
+      "||line 4, col 23 to line 4, col 28 of module M: 2",
+      "|line 4, col 31 to line 4, col 47 of module M: 2",
+    ]);
+  });
+
   it("prints each frame once when a product with a sequence factor fails isEmpty under coverage, as TLC does", async () => {
     const result = await check({
       source:
