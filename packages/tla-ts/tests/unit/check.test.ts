@@ -3040,6 +3040,72 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it.each([
+    [
+      "{Ku3, Ka2, Kd2} \\X {Ku3, Ka2, Kd2}",
+      [
+        "line 4, col 9 to line 4, col 46 of module M: 2",
+        "|line 4, col 13 to line 4, col 46 of module M: 2:81",
+        "||line 4, col 13 to line 4, col 27 of module M: 2:12",
+        "|||line 4, col 14 to line 4, col 16 of module M: 2",
+        "|||line 4, col 19 to line 4, col 21 of module M: 2",
+        "|||line 4, col 24 to line 4, col 26 of module M: 2",
+        "||line 4, col 32 to line 4, col 46 of module M: 2:39",
+        "|||line 4, col 33 to line 4, col 35 of module M: 2",
+        "|||line 4, col 38 to line 4, col 40 of module M: 2",
+        "|||line 4, col 43 to line 4, col 45 of module M: 2",
+      ],
+    ],
+    [
+      "[{Kc1, Kc3} -> {Ku3, Ka2, Kd2}]",
+      [
+        "line 4, col 9 to line 4, col 43 of module M: 2",
+        "|line 4, col 13 to line 4, col 43 of module M: 2:81",
+        "||line 4, col 14 to line 4, col 23 of module M: 2",
+        "||line 4, col 28 to line 4, col 42 of module M: 2:51",
+        "|||line 4, col 29 to line 4, col 31 of module M: 2",
+        "|||line 4, col 34 to line 4, col 36 of module M: 2",
+        "|||line 4, col 39 to line 4, col 41 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the set x = %s enumerates as TLC prints the initial state it fails to fingerprint",
+    async (init, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nCONSTANTS Ka2, Kc1, Kc3, Kd2, Ku3\nVARIABLE x\nInit == x = ${init}\nNext == UNCHANGED x\n====`,
+        "CONSTANTS\nKa2 = a_2\nKu3 = u3\nKd2 = d_2\nKc1 = c_1\nKc3 = c_3\nINIT Init\nNEXT Next",
+      );
+      expect(lines?.[0]).toEqual(expected);
+    },
+  );
+
+  it("ends the run with TLC's exception where it can't print the initial state it failed on, before it would replay Init", async () => {
+    const lines: string[] = [];
+    const printer: MessagePrinter = {
+      isTool: false,
+      isDiffTrace: false,
+      version: "master",
+      print: (code, level, text) => lines.push(formatMessage(false, code, level, text)),
+      printOutput: (text) => lines.push(text),
+    };
+    const timing: Timing = {
+      startTime: 0,
+      isParsed: true,
+      livenessStartTime: undefined,
+      lastProgress: undefined,
+    };
+    const result = await check({
+      source:
+        "---- MODULE M ----\nCONSTANTS A1, A2, B, C1\nVARIABLE x\nInit == x = {A1, A2, B, C1}\nNext == UNCHANGED x\n====",
+      config: "CONSTANTS\nA1 = a_1\nA2 = a_2\nB = b\nC1 = c_1\nINIT Init\nNEXT Next",
+      coverage: 1,
+    });
+    expect(() => printResult(result, printer, timing)).toThrow(
+      `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values c_1 and a_2`,
+    );
+    expect(lines).toEqual([]);
+  });
+
   it("counts the tuple of a selector with two arguments in an EXCEPT that fails, as TLC's Tool#evalAppl does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE f\nG[n \\in {1, 2}] == f[n, n] + 1\nInit == f = [p \\in {1, 2} \\X {1, 2} |-> 0]\nNext == \\E a \\in {1, 2} : a > 0 /\\ f' = [f EXCEPT ![1, 1] = 2, ![a, G] = 1]\n====",
