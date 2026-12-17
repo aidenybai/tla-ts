@@ -2,7 +2,6 @@ import { cn } from "cn";
 import { cubicBezier } from "motion";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { compilations } from "virtual:compilations";
-import { npmBugs } from "virtual:bugs";
 import { examples, featuredBugs } from "virtual:site-data";
 import {
   MediaChip,
@@ -121,7 +120,6 @@ const PATH = (() => {
   return path;
 })();
 const REPLAYED_MS = REPLAY_MS + (PATH.length - 1) * MOVE_MS;
-const BUGS = [...featuredBugs, ...npmBugs];
 const CAPTIONS = [
   {
     text: "TLA-ts formally verifies TypeScript",
@@ -131,7 +129,7 @@ const CAPTIONS = [
     logos: [],
   },
   {
-    text: `TLA-ts has found ${BUGS.length.toLocaleString("en-US")} bugs in open source projects`,
+    text: "TLA-ts has found 1,000+ bugs in open source projects",
     from: 6900,
     to: 11_250,
     isCentered: false,
