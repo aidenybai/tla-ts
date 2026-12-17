@@ -89,6 +89,10 @@ class ListSeq<Item> implements Seq<Item> {
   }
 }
 
+const isListSeq = <Item>(seq: Seq<Item>): seq is ListSeq<Item> => seq instanceof ListSeq;
+
+const isConsSeq = <Item>(seq: Seq<Item>): seq is ConsSeq<Item> => seq instanceof ConsSeq;
+
 export const seqOfList = <Item>(items: readonly Item[]): Seq<Item> =>
   items.length === 0 ? emptySeq : new ListSeq(items, 0);
 
@@ -185,6 +189,23 @@ class FilterSeq<Item> implements Seq<Item> {
   }
 
   pull(): Cell<Item> {
+    if (isListSeq(this.current)) {
+      const items = this.current.items;
+      const predicate = this.predicate;
+      for (let index = this.current.index; index < items.length; index += 1) {
+        const item = items[index];
+        if (predicate(item)) {
+          const nextIndex = index + 1;
+          return [
+            item,
+            nextIndex < items.length
+              ? new FilterSeq(predicate, new ListSeq(items, nextIndex))
+              : emptySeq,
+          ];
+        }
+      }
+      return undefined;
+    }
     let cell = this.current.pull();
     while (cell !== undefined && !this.predicate(cell[0])) cell = cell[1].pull();
     if (cell === undefined) return undefined;
@@ -204,6 +225,24 @@ class FlatSeq<Item> implements Seq<Item> {
   }
 
   step(): Step<Item> {
+    if (isListSeq(this.seqs)) {
+      const items = this.seqs.items;
+      for (let index = this.seqs.index; index < items.length; index += 1) {
+        const head = items[index];
+        if (head === emptySeq) continue;
+        const nextIndex = index + 1;
+        if (isConsSeq(head) && head.cell[1] === emptySeq) {
+          return [
+            head.cell[0],
+            nextIndex < items.length ? new FlatSeq(new ListSeq(items, nextIndex)) : emptySeq,
+          ];
+        }
+        return nextIndex < items.length
+          ? new AppendSeq(head, new FlatSeq(new ListSeq(items, nextIndex)))
+          : head;
+      }
+      return undefined;
+    }
     let current = this.seqs;
     for (;;) {
       const cell = current.pull();
@@ -214,6 +253,9 @@ class FlatSeq<Item> implements Seq<Item> {
         if (rest === emptySeq) return undefined;
         current = rest;
         continue;
+      }
+      if (isConsSeq(head) && head.cell[1] === emptySeq) {
+        return [head.cell[0], rest === emptySeq ? emptySeq : new FlatSeq(rest)];
       }
       return rest === emptySeq ? head : new AppendSeq(head, new FlatSeq(rest));
     }
@@ -257,8 +299,26 @@ class MapsSeq<Item, Result> implements Seq<Result> {
   }
 
   step(): Step<Result> {
-    let current = this.current;
     const map = this.map;
+    if (isListSeq(this.current)) {
+      const items = this.current.items;
+      for (let index = this.current.index; index < items.length; index += 1) {
+        const mapped = map(items[index]);
+        if (mapped === emptySeq) continue;
+        const nextIndex = index + 1;
+        if (isConsSeq(mapped) && mapped.cell[1] === emptySeq) {
+          return [
+            mapped.cell[0],
+            nextIndex < items.length ? new MapsSeq(map, new ListSeq(items, nextIndex)) : emptySeq,
+          ];
+        }
+        return nextIndex < items.length
+          ? new AppendSeq(mapped, new MapsSeq(map, new ListSeq(items, nextIndex)))
+          : mapped;
+      }
+      return undefined;
+    }
+    let current = this.current;
     for (;;) {
       const cell = current.pull();
       if (cell === undefined) return undefined;
@@ -268,6 +328,9 @@ class MapsSeq<Item, Result> implements Seq<Result> {
         if (rest === emptySeq) return undefined;
         current = rest;
         continue;
+      }
+      if (isConsSeq(mapped) && mapped.cell[1] === emptySeq) {
+        return [mapped.cell[0], rest === emptySeq ? emptySeq : new MapsSeq(map, rest)];
       }
       return rest === emptySeq ? mapped : new AppendSeq(mapped, new MapsSeq(map, rest));
     }

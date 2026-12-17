@@ -105,7 +105,7 @@ interface BugCardsProps {
 }
 
 export const BugCards = (props: BugCardsProps) => (
-  <ul className="overflow-hidden rounded-[0.875rem] border text-sm">
+  <ul className="overflow-hidden rounded-[0.875rem] border font-sans text-sm">
     {props.bugs.map((bug) => (
       <li
         key={bug.slug}

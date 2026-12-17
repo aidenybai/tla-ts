@@ -177,7 +177,7 @@ const CodeContent = () => {
         setHoveredName(event.target.dataset.region ?? code.lineMarks?.at(line - 1)?.at(0)?.name);
       }}
       onPointerLeave={() => setHoveredName(undefined)}
-      className="@container relative w-full min-w-0 font-mono text-code/[1.7] text-foreground"
+      className="@container relative block w-full min-w-0 font-mono text-code/[1.7] text-foreground"
     >
       {rows}
     </code>
@@ -189,7 +189,7 @@ interface HeaderProps {
 }
 
 const CodeHeader = (props: HeaderProps) => (
-  <div className="relative z-10 -mt-4 -mr-4 -ml-4 flex w-[calc(100%+2rem)] shrink-0 items-center gap-1.5 border-b max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] bg-card py-2 pr-2.5 pl-4 text-sm">
+  <div className="relative z-10 -mt-4 -mr-4 -ml-4 flex font-sans w-[calc(100%+2rem)] shrink-0 items-center gap-1.5 border-b max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] bg-card py-2 pr-2.5 pl-4 text-sm">
     {props.children}
   </div>
 );

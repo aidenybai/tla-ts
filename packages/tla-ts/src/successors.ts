@@ -94,6 +94,7 @@ import {
   isFunctionValue,
   isReceiverEqual,
   isTlcEnumerable,
+  markSortedSet,
   someStreamedElement,
   type Value,
 } from "./values";
@@ -756,6 +757,7 @@ const compileMembership = (
       return;
     }
     if (typeof value === "object" && value.kind === "Set") {
+      markSortedSet(value);
       for (let position = 0; position < value.elements.length && !run.isStopped; position++) {
         onComplete(assign(partial, index, value.elements[position]), action);
       }
