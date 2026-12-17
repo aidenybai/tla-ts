@@ -884,7 +884,13 @@ impl Evaluator {
             NodeKind::FieldAccess { record, .. } => (record, None),
             _ => return Ok(None),
         };
-        let Some(function_value) = self.evaluate_plain_function(function, env, state)? else {
+        let function_value = match (argument, &function.kind) {
+            (Some(_), NodeKind::FunctionApplication { .. } | NodeKind::FieldAccess { .. }) => {
+                self.evaluate_kept_lazy(|| self.evaluate_plain_function(function, env, state))?
+            }
+            _ => self.evaluate_plain_function(function, env, state)?,
+        };
+        let Some(function_value) = function_value else {
             return Ok(None);
         };
         let is_application = argument.is_some();
@@ -1076,6 +1082,15 @@ impl Evaluator {
     fn evaluate_with_control(&self, is_keeping_lazy: bool, node: &'static Node, env: &Env, state: &EvalState) -> CheckResult<Value> {
         let is_outer_kept_lazy = self.is_keeping_lazy.replace(is_keeping_lazy);
         let result = self.evaluate(node, env, state);
+        self.is_keeping_lazy.set(is_outer_kept_lazy);
+        result
+    }
+
+    // Tool.java:2331 evaluates the function of an application with KeepLazy, which reaches its domains at Tool.java:2365 and the arguments of the applications inside it.
+    #[inline(always)]
+    pub(super) fn evaluate_kept_lazy<T>(&self, evaluate: impl FnOnce() -> CheckResult<T>) -> CheckResult<T> {
+        let is_outer_kept_lazy = self.is_keeping_lazy.replace(true);
+        let result = evaluate();
         self.is_keeping_lazy.set(is_outer_kept_lazy);
         result
     }
@@ -2091,7 +2106,7 @@ impl Evaluator {
 
     #[cold]
     #[inline(never)]
-    fn add_domain_frame(&self, error: CheckError, function: &'static Node) -> CheckError {
+    pub(super) fn add_domain_frame(&self, error: CheckError, function: &'static Node) -> CheckError {
         let construction = match &function.kind {
             NodeKind::Hoisted { node, .. } => &**node,
             _ => function,
@@ -2359,17 +2374,18 @@ impl Evaluator {
                     return apply_function_like_tlc(&function_value, &argument).cloned();
                 }
                 if let Some((bounds, body, function_env, is_fresh)) = self.get_lazy_function(function, env) {
-                    let sets = self.evaluate_bound_sets(bounds, &function_env, state).map_err(|error| self.add_domain_frame(error, function))?;
+                    let sets = self.evaluate_kept_lazy(|| self.evaluate_bound_sets(bounds, &function_env, state)).map_err(|error| self.add_domain_frame(error, function))?;
                     let argument = self.evaluate(argument, env, state)?;
                     let bound_env = self.bind_lazy_argument(bounds, body, &sets, &argument, &function_env, state, is_fresh, None)?;
                     self.check_stack()?;
-                    return self.evaluate_with_control(true, body, &bound_env, state);
+                    // FcnLambdaValue.java:153 evaluates the body under the application's own control (Tool.java:2336).
+                    return self.evaluate(body, &bound_env, state);
                 }
-                if let Some((bounds, body, function_env, is_fresh)) = self.apply_lazy_function(function, env, state)? {
-                    let sets = self.evaluate_bound_sets(bounds, &function_env, state).map_err(|error| self.add_domain_frame(error, function))?;
+                if let Some((bounds, body, function_env, is_fresh)) = self.evaluate_kept_lazy(|| self.apply_lazy_function(function, env, state))? {
+                    let sets = self.evaluate_kept_lazy(|| self.evaluate_bound_sets(bounds, &function_env, state)).map_err(|error| self.add_domain_frame(error, function))?;
                     let argument = self.evaluate(argument, env, state)?;
                     let bound_env = self.bind_lazy_argument(bounds, body, &sets, &argument, &function_env, state, is_fresh, None)?;
-                    return self.evaluate_with_control(true, body, &bound_env, state);
+                    return self.evaluate(body, &bound_env, state);
                 }
                 let function_value = self.evaluate_with_control(true, function, env, state)?;
                 if !matches!(function_value, Value::Function(_)) {

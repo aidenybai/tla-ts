@@ -2,14 +2,14 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use super::compile::{Callee, Level, Node, NodeKind};
+use super::compile::{Builtin, Callee, DefinitionId, Level, Node, NodeKind};
 use super::errors::{tlc_error, CheckResult};
 use super::eval::{get_binding, get_closure_env, Binding, Env, EvalState, Evaluator};
 use super::fx_hash::FxHashMap;
 use super::liveness::LiveAtoms;
 use super::successors::SpecAction;
 use super::tableau::{ErrorModel, Live, LiveExpression, Solution, Tableau};
-use super::value::{values_equal, Value};
+use super::value::{values_equal, FunctionClass, Value};
 
 pub struct LiveSuccessor {
     pub index: usize,
@@ -34,8 +34,7 @@ struct Expansion {
     is_taken: bool,
     has_failed_step: bool,
     enabled: Vec<u8>,
-    successor: Option<(usize, Rc<[Value]>)>,
-    taken_rows: Vec<u8>,
+    steps: Vec<Vec<Rc<[Value]>>>,
 }
 
 struct EnabledTaker {
@@ -428,7 +427,9 @@ impl LateBranches<'_> {
 
     fn is_late(&mut self, inner: &'static Node, env: Option<&Env>) -> bool {
         if let NodeKind::Junction { is_and: true, operands, .. } = &inner.kind {
-            if operands.iter().skip(1).any(|operand| !self.is_value(operand) && self.is_branching(operand, env, &mut vec![])) {
+            // Tool.java:1006 evaluates the rest of an action once every variable is assigned, so only a branch after a conjunct that can assign differs from Tool#enabled.
+            let first_assigning = operands.iter().position(|operand| !self.evaluator.is_guard(operand, false)).unwrap_or(operands.len());
+            if operands.iter().skip(first_assigning + 1).any(|operand| !self.is_value(operand) && self.is_branching(operand, env, &mut vec![])) {
                 return true;
             }
         }
@@ -452,13 +453,174 @@ fn has_late_branches(evaluator: &Evaluator, action: &SpecAction) -> bool {
 struct StepTakers {
     takers: Vec<Vec<usize>>,
     enabled_takers: HashMap<usize, Vec<EnabledTaker>>,
-    edge_takers: HashMap<usize, Vec<usize>>,
+    edges: EdgeTakers,
+}
+
+struct EdgeTakers {
+    slots: Vec<Option<usize>>,
+    actions: Vec<EdgeAction>,
+    atom_slots: Vec<Vec<usize>>,
+}
+
+#[derive(Clone, Default)]
+struct EdgeAction {
+    variables: Vec<usize>,
+    has_late_guard: bool,
+    is_branching: bool,
+    is_quantified: bool,
+}
+
+impl EdgeAction {
+    fn add_conjunct(&mut self, evaluator: &Evaluator, node: &'static Node, visited: &mut Vec<DefinitionId>) -> Option<()> {
+        let variables = match &node.kind {
+            _ if node.level <= Level::State => {
+                self.has_late_guard |= !self.variables.is_empty();
+                return Some(());
+            }
+            NodeKind::Let { body, .. } => return self.add_conjunct(evaluator, body, visited),
+            NodeKind::Junction { is_and: true, operands, .. } => {
+                for operand in operands.iter() {
+                    self.add_conjunct(evaluator, operand, visited)?;
+                }
+                return Some(());
+            }
+            NodeKind::Definition(id) if !evaluator.definitions[*id].is_function => return self.add_body(evaluator, *id, visited),
+            NodeKind::Call { callee: Callee::Definition(id), args, .. } if args.iter().all(|argument| argument.level <= Level::State) => {
+                return self.add_body(evaluator, *id, visited)
+            }
+            NodeKind::If(nodes) if nodes[0].level <= Level::State => return self.add_branches(evaluator, &[&nodes[1], &nodes[2]], visited),
+            NodeKind::Case { arms, other } if arms.iter().all(|arm| arm.0.level <= Level::State) => {
+                let mut branches: Vec<&'static Node> = arms.iter().map(|arm| &arm.1).collect();
+                branches.extend(other.as_deref());
+                return self.add_branches(evaluator, &branches, visited);
+            }
+            NodeKind::Quantified { is_exists: true, bounds, body }
+                if self.variables.is_empty() && !self.is_quantified && bounds.iter().all(|bound| bound.set.level <= Level::State) =>
+            {
+                self.add_conjunct(evaluator, body, visited)?;
+                self.is_quantified = true;
+                return Some(());
+            }
+            _ if self.is_quantified => return None,
+            NodeKind::Builtin { builtin: Builtin::Equal, args } if args[1].level <= Level::State => {
+                vec![evaluator.get_assignable_index(&args[0], false)?]
+            }
+            NodeKind::Unchanged(inner) => evaluator.get_subscript_variables(inner)?,
+            _ => return None,
+        };
+        for variable in variables {
+            if self.variables.contains(&variable) {
+                return None;
+            }
+            self.variables.push(variable);
+        }
+        Some(())
+    }
+
+    fn add_body(&mut self, evaluator: &Evaluator, id: DefinitionId, visited: &mut Vec<DefinitionId>) -> Option<()> {
+        if visited.contains(&id) {
+            return None;
+        }
+        visited.push(id);
+        let result = self.add_conjunct(evaluator, evaluator.definitions[id].body, visited);
+        visited.pop();
+        result
+    }
+
+    fn add_branches(&mut self, evaluator: &Evaluator, branches: &[&'static Node], visited: &mut Vec<DefinitionId>) -> Option<()> {
+        let mut merged: Option<EdgeAction> = None;
+        for branch in branches {
+            let mut edge_action = self.clone();
+            edge_action.add_conjunct(evaluator, branch, visited)?;
+            match &mut merged {
+                None => merged = Some(edge_action),
+                Some(first) => {
+                    if edge_action.variables.len() != first.variables.len()
+                        || edge_action.variables.iter().any(|variable| !first.variables.contains(variable))
+                    {
+                        return None;
+                    }
+                    first.has_late_guard |= edge_action.has_late_guard;
+                }
+            }
+        }
+        *self = merged?;
+        self.is_branching = true;
+        Some(())
+    }
+}
+
+// Mirrors the order in which TLC's equals methods compare elements, and is None where one of them may throw.
+fn compare_like_tlc(left: &Value, right: &Value) -> Option<bool> {
+    match (left, right) {
+        (Value::Int(left_number), Value::Int(right_number)) => Some(left_number == right_number),
+        (Value::Bool(left_bool), Value::Bool(right_bool)) => Some(left_bool == right_bool),
+        (Value::Str(_), Value::Str(_)) | (Value::Model(_), Value::Model(_)) => values_equal(left, right).ok(),
+        (Value::Set(left_elements), Value::Set(right_elements)) => {
+            if Rc::ptr_eq(left_elements, right_elements) {
+                return Some(true);
+            }
+            if left_elements.len() != right_elements.len() {
+                return Some(false);
+            }
+            for (left_element, right_element) in left_elements.iter().zip(right_elements.iter()) {
+                if !compare_like_tlc(left_element, right_element)? {
+                    return Some(false);
+                }
+            }
+            Some(true)
+        }
+        (Value::Function(left_function), Value::Function(right_function)) => {
+            if Rc::ptr_eq(left_function, right_function) {
+                return Some(true);
+            }
+            let is_same_class = matches!(
+                (&left_function.class, &right_function.class),
+                (None, None)
+                    | (Some(FunctionClass::Tuple), Some(FunctionClass::Tuple))
+                    | (Some(FunctionClass::Record), Some(FunctionClass::Record))
+                    | (Some(FunctionClass::Enumerated), Some(FunctionClass::Enumerated))
+            );
+            if !is_same_class {
+                return None;
+            }
+            if left_function.domain.len() != right_function.domain.len() {
+                return Some(false);
+            }
+            let is_same_domain = Rc::ptr_eq(&left_function.domain, &right_function.domain);
+            for index in 0..left_function.domain.len() {
+                if !(is_same_domain || compare_like_tlc(&left_function.domain[index], &right_function.domain[index])?)
+                    || !compare_like_tlc(&left_function.range[index], &right_function.range[index])?
+                {
+                    return Some(false);
+                }
+            }
+            Some(true)
+        }
+        _ => None,
+    }
+}
+
+fn compare_step(edge_action: &EdgeAction, next: &Rc<[Value]>, step: &Rc<[Value]>) -> Option<bool> {
+    if Rc::ptr_eq(next, step) {
+        return Some(true);
+    }
+    let mut is_equal = true;
+    for variable in &edge_action.variables {
+        let is_variable_equal = compare_like_tlc(&next[*variable], &step[*variable])?;
+        if !is_variable_equal && !edge_action.is_branching {
+            return Some(false);
+        }
+        is_equal &= is_variable_equal;
+    }
+    Some(is_equal)
 }
 
 fn get_step_takers(evaluator: &Evaluator, live_atoms: &[Live], actions: &[SpecAction]) -> StepTakers {
     let mut takers: Vec<Vec<usize>> = live_atoms.iter().map(|_atom| vec![]).collect();
     let mut enabled_takers: HashMap<usize, Vec<EnabledTaker>> = HashMap::new();
-    let mut edge_takers: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut edges = EdgeTakers { slots: vec![None; actions.len()], actions: vec![], atom_slots: live_atoms.iter().map(|_atom| vec![]).collect() };
+    let is_side_effect_free = evaluator.is_side_effect_free();
     for (position, atom) in live_atoms.iter().enumerate() {
         let LiveExpression::Action(action_atom) = &**atom else {
             continue;
@@ -472,10 +634,24 @@ fn get_step_takers(evaluator: &Evaluator, live_atoms: &[Live], actions: &[SpecAc
         if called.is_empty() || called.iter().any(|action| has_late_branches(evaluator, &actions[*action])) {
             continue;
         }
-        for action in &called {
-            edge_takers.entry(*action).or_default().push(position);
+        let edge_actions: Option<Vec<EdgeAction>> = called
+            .iter()
+            .map(|action| {
+                let mut edge_action = EdgeAction::default();
+                edge_action.add_conjunct(evaluator, actions[*action].node, &mut vec![])?;
+                (!edge_action.is_quantified || !edge_action.has_late_guard).then_some(edge_action)
+            })
+            .collect();
+        if let Some(edge_actions) = edge_actions.filter(|_edge_actions| is_side_effect_free) {
+            for (action, edge_action) in called.iter().zip(edge_actions) {
+                let slot = *edges.slots[*action].get_or_insert_with(|| {
+                    edges.actions.push(edge_action);
+                    edges.actions.len() - 1
+                });
+                edges.atom_slots[position].push(slot);
+            }
+            takers[position] = called.clone();
         }
-        takers[position] = called.clone();
         let Some(enabled) = &action_atom.enabled else {
             continue;
         };
@@ -487,7 +663,7 @@ fn get_step_takers(evaluator: &Evaluator, live_atoms: &[Live], actions: &[SpecAc
         }
         takers[enabled_position] = called;
     }
-    StepTakers { takers, enabled_takers, edge_takers }
+    StepTakers { takers, enabled_takers, edges }
 }
 
 pub struct LivenessChecker<'e> {
@@ -495,7 +671,7 @@ pub struct LivenessChecker<'e> {
     live_atoms: Vec<Live>,
     takers: Vec<Vec<usize>>,
     enabled_takers: HashMap<usize, Vec<EnabledTaker>>,
-    edge_takers: HashMap<usize, Vec<usize>>,
+    edges: EdgeTakers,
     expansion: RefCell<Expansion>,
     behaviors: Vec<BehaviorGraph>,
     action_id_count: usize,
@@ -580,7 +756,7 @@ impl<'e> LivenessChecker<'e> {
             None => StepTakers {
                 takers: live_atoms.iter().map(|_atom| vec![]).collect(),
                 enabled_takers: HashMap::new(),
-                edge_takers: HashMap::new(),
+                edges: EdgeTakers { slots: vec![], actions: vec![], atom_slots: vec![] },
             },
         };
         let takers = step_takers.takers;
@@ -666,13 +842,12 @@ impl<'e> LivenessChecker<'e> {
                 is_taken: false,
                 has_failed_step: false,
                 enabled: vec![0; live_atoms.len()],
-                successor: None,
-                taken_rows: vec![],
+                steps: vec![vec![]; step_takers.edges.actions.len()],
             }),
             live_atoms,
             takers,
             enabled_takers: step_takers.enabled_takers,
-            edge_takers: step_takers.edge_takers,
+            edges: step_takers.edges,
             behaviors,
             action_id_count: action_ids.len(),
             atom_count,
@@ -723,6 +898,15 @@ impl<'e> LivenessChecker<'e> {
         expansion.state = Some(state.clone());
         expansion.has_failed_step = false;
         expansion.enabled.fill(0);
+        for steps in &mut expansion.steps {
+            steps.clear();
+        }
+    }
+
+    pub fn record_step(&self, action: usize, step: &Rc<[Value]>) {
+        if let Some(Some(slot)) = self.edges.slots.get(action) {
+            self.expansion.borrow_mut().steps[*slot].push(step.clone());
+        }
     }
 
     pub fn take_step(&self, state: &Rc<[Value]>, next: &Rc<[Value]>, action: usize) {
@@ -748,6 +932,22 @@ impl<'e> LivenessChecker<'e> {
         }
     }
 
+    // LNAction.java:81 evaluates the atom's action on the step, comparing it with each step of the action in the order the action assigns, and is None where a comparison may throw.
+    fn take_edge(&self, position: usize, steps: &[Vec<Rc<[Value]>>], next: &Rc<[Value]>) -> Option<bool> {
+        for slot in &self.edges.atom_slots[position] {
+            let edge_action = &self.edges.actions[*slot];
+            if steps[*slot].is_empty() && edge_action.has_late_guard {
+                return None;
+            }
+            for step in &steps[*slot] {
+                if compare_step(edge_action, next, step)? {
+                    return Some(true);
+                }
+            }
+        }
+        Some(false)
+    }
+
     fn holds(&self, position: usize, state: &Rc<[Value]>, next: &Rc<[Value]>) -> CheckResult<bool> {
         let atom = &self.live_atoms[position];
         {
@@ -756,12 +956,15 @@ impl<'e> LivenessChecker<'e> {
                 && expansion.state.as_ref().is_some_and(|known| Rc::ptr_eq(known, state))
                 && !self.takers[position].is_empty()
             {
-                match (&**atom, &expansion.successor) {
-                    (LiveExpression::Action(action), Some((successor_position, successor))) if Rc::ptr_eq(successor, next) => {
-                        let is_taken = expansion.taken_rows[successor_position * self.live_atoms.len() + position] == 1;
-                        return Ok(is_taken && !self.atoms.is_unchanged_step(action, state, next)?);
+                match &**atom {
+                    LiveExpression::Action(action) => {
+                        if self.atoms.is_unchanged_step(action, state, next)? {
+                            return Ok(false);
+                        }
+                        if let Some(is_taken) = self.take_edge(position, &expansion.steps, next) {
+                            return Ok(is_taken);
+                        }
                     }
-                    (LiveExpression::Action(_), _) => {}
                     _ => return Ok(expansion.enabled[position] == 1),
                 }
             }
@@ -975,7 +1178,7 @@ impl<'e> LivenessChecker<'e> {
         };
     }
 
-    fn insert_successor(&mut self, successors: &[LiveSuccessor], own: &LiveSuccessor, position: usize) -> CheckResult<usize> {
+    fn insert_successor(&mut self, successors: &[LiveSuccessor], own: &LiveSuccessor, position: usize) -> CheckResult<bool> {
         let length = self.successor_slots.len();
         let candidate = if position == successors.len() { own } else { &successors[position] };
         let mut slot = ((candidate.fingerprint as u32) & 0x7fffffff) as usize % length;
@@ -983,34 +1186,15 @@ impl<'e> LivenessChecker<'e> {
             let entry = self.successor_slots[slot];
             if entry == 0 {
                 self.successor_slots[slot] = position as u32 + 1;
-                return Ok(position);
+                return Ok(true);
             }
             let stored_position = entry as usize - 1;
             let stored = if stored_position == successors.len() { own } else { &successors[stored_position] };
             if stored.index == candidate.index && is_same_state(&stored.state, &candidate.state)? {
-                return Ok(stored_position);
+                return Ok(false);
             }
             slot = (slot + 1) % length;
         }
-    }
-
-    fn get_taken_rows(&mut self, own: &LiveSuccessor, successors: &[LiveSuccessor], positions: &[usize]) -> CheckResult<Vec<u8>> {
-        let atom_count = self.live_atoms.len();
-        let mut set_positions = vec![0; successors.len() + 1];
-        for (position, successor_position) in positions.iter().enumerate() {
-            set_positions[*successor_position] = position;
-        }
-        let mut rows = vec![0u8; positions.len() * atom_count];
-        for (entry, successor) in successors.iter().enumerate() {
-            let Some(action) = successor.action.map(|action| action as usize).filter(|action| self.edge_takers.contains_key(action)) else {
-                continue;
-            };
-            let position = set_positions[self.insert_successor(successors, own, entry)?];
-            for atom in &self.edge_takers[&action] {
-                rows[position * atom_count + atom] = 1;
-            }
-        }
-        Ok(rows)
     }
 
     fn get_successor_set(&mut self, own: &LiveSuccessor, successors: &[LiveSuccessor]) -> CheckResult<Vec<usize>> {
@@ -1031,7 +1215,7 @@ impl<'e> LivenessChecker<'e> {
                     }
                 }
             }
-            if self.insert_successor(successors, own, position)? == position {
+            if self.insert_successor(successors, own, position)? {
                 count += 1;
             }
         }
@@ -1343,9 +1527,7 @@ impl<'e> LivenessChecker<'e> {
                 is_expanded && !expansion.has_failed_step && successors.iter().all(|successor| successor.action.is_some());
         }
         let result = self.add_expanded_state(own, successors, search);
-        let mut expansion = self.expansion.borrow_mut();
-        expansion.is_taken = false;
-        expansion.successor = None;
+        self.expansion.borrow_mut().is_taken = false;
         result
     }
 
@@ -1358,11 +1540,6 @@ impl<'e> LivenessChecker<'e> {
         let index = own.index;
         let state = &own.state;
         let positions = self.get_successor_set(own, successors)?;
-        let is_edge_taken = self.expansion.borrow().is_taken && !self.edge_takers.is_empty();
-        if is_edge_taken {
-            let rows = self.get_taken_rows(own, successors, &positions)?;
-            self.expansion.borrow_mut().taken_rows = rows;
-        }
         let set: Vec<&LiveSuccessor> =
             positions.iter().map(|position| if *position == successors.len() { own } else { &successors[*position] }).collect();
         let mut own_position = set.len();
@@ -1388,9 +1565,6 @@ impl<'e> LivenessChecker<'e> {
             let action_count = self.behaviors[behavior].checks.actions.len();
             let mut action_results = vec![0u8; set.len() * action_count];
             for (position, successor) in set.iter().enumerate() {
-                if is_edge_taken {
-                    self.expansion.borrow_mut().successor = Some((position, successor.state.clone()));
-                }
                 self.check_action(
                     behavior,
                     &source,

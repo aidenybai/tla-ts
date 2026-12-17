@@ -852,7 +852,7 @@ impl Checker<'_> {
         if is_in_model {
             let fingerprint = self.get_state_fingerprint(&values)?;
             let found_state = self.find_state(fingerprint);
-            if self.liveness.is_some() {
+            if let Some(liveness) = &self.liveness {
                 let (successor_index, state) = match found_state {
                     StateLookup::Existing(existing) if existing != index => {
                         let stored = &self.states[existing].values;
@@ -865,9 +865,12 @@ impl Checker<'_> {
                     StateLookup::Existing(existing) => (existing, values.clone()),
                     StateLookup::Slot(_) => (self.states.len(), values.clone()),
                 };
+                liveness.borrow().record_step(action_index, &state);
                 expansion.live_successors.push(LiveSuccessor { index: successor_index, state, action: Some(action_index as u32), fingerprint });
             }
             lookup = Some((fingerprint, found_state));
+        } else if let Some(liveness) = &self.liveness {
+            liveness.borrow().record_step(action_index, &values);
         }
         let is_seen = matches!(lookup, Some((_, StateLookup::Existing(_))));
         if matches!(lookup, Some((_, StateLookup::Slot(_)))) {

@@ -795,17 +795,18 @@ impl Evaluator {
                 if !run.is_init {
                     let lazy = match self.get_lazy_function(function, env) {
                         Some(found) => Some(found),
-                        None => self.apply_lazy_function(function, env, &state)?,
+                        None => self.evaluate_kept_lazy(|| self.apply_lazy_function(function, env, &state))?,
                     };
                     if let Some((bounds, body, function_env, is_fresh)) = lazy {
-                        let sets = self.evaluate_bound_sets(bounds, &function_env, &state)?;
+                        let sets = self.evaluate_kept_lazy(|| self.evaluate_bound_sets(bounds, &function_env, &state)).map_err(|error| self.add_domain_frame(error, function))?;
                         let argument = self.evaluate(argument, env, &state)?;
                         let bound_env = self.bind_lazy_argument(bounds, body, &sets, &argument, &function_env, &state, is_fresh, Some(function))?;
                         let runner = self.get_runner(body, false);
                         return self.with_frame(self.run(runner, run, &bound_env, partial, on_complete), body);
                     }
                 }
-                let function_value = self.evaluate(function, env, &state)?;
+                // Tool.java:729 evaluates the function of an initial predicate under Init, and Tool.java:1265 the next state's under KeepLazy.
+                let function_value = if run.is_init { self.evaluate(function, env, &state)? } else { self.evaluate_kept_lazy(|| self.evaluate(function, env, &state))? };
                 if !matches!(function_value, Value::Function(_)) {
                     return Err(tlc_error("TLC's error for applying a non-function in an action"));
                 }
