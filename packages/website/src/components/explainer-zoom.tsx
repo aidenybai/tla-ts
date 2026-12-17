@@ -1,5 +1,8 @@
+import { cn } from "cn";
 import { cubicBezier } from "motion";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { compilations } from "virtual:compilations";
+import { examples } from "virtual:site-data";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { vec } from "@/lib/sandbox-figure";
 import {
@@ -135,6 +138,57 @@ const getReplayStep = (time: number) => {
 
 const COMPASS_SLOTS = Array.from({ length: 16 }, (_value, index) => index);
 const COMPASS_AXES = ["x", "y", "z"];
+const PANELS_MS = [9300, 12_300];
+const SCAN_MS = 9900;
+const SCAN_EACH_MS = 130;
+const TYPED_MS = 10_050;
+const TYPED_EACH_MS = 190;
+const MAZE = examples[0];
+const TYPESCRIPT_LINES = MAZE.typescript.code
+  .slice(MAZE.typescript.code.indexOf("export const move"))
+  .split("\n")
+  .flatMap((line) =>
+    line.endsWith(") return;") ? [line.slice(0, -" return;".length), "    return;"] : [line],
+  );
+const TLA_STARTS = [
+  { start: "---- MODULE", rows: 1 },
+  { start: "VARIABLE", rows: 1 },
+  { start: "move(", rows: 1 },
+  { start: "heartIsSafe ==", rows: 1 },
+  { start: "Init ==", rows: 1 },
+  { start: "Spec ==", rows: 2 },
+];
+
+interface CodePanelProps {
+  side: "typescript" | "tla";
+  name: string;
+  lines: string[];
+  className: string;
+}
+
+const CodePanel = (props: CodePanelProps) => (
+  <div className={cn("absolute w-[550px] font-sans text-[#d6e9ff]", props.className)}>
+    <div className="absolute inset-0 translate-x-[7px] -translate-y-[6px] rounded-xl border border-[#8fc4ff]/35" />
+    <div className="relative rounded-xl border border-[#8fc4ff]/30 bg-linear-to-b from-[#8fc4ff]/10 to-[#8fc4ff]/[0.02] p-6">
+      <span className="absolute -top-px -left-px size-5 rounded-tl-xl border-t-2 border-l-2 border-[#8fc4ff]" />
+      <span className="absolute -top-px -right-px size-5 rounded-tr-xl border-t-2 border-r-2 border-[#8fc4ff]" />
+      <span className="absolute -bottom-px -left-px size-5 rounded-bl-xl border-b-2 border-l-2 border-[#8fc4ff]" />
+      <span className="absolute -right-px -bottom-px size-5 rounded-br-xl border-r-2 border-b-2 border-[#8fc4ff]" />
+      <p className="mb-3 text-xl font-medium text-[#8fc4ff]">{props.name}</p>
+      {props.lines.map((line, index) => (
+        <span
+          key={`${index} ${line}`}
+          data-side={props.side}
+          data-line={index}
+          className="-mx-2 block rounded-sm px-2 font-mono text-[17px] leading-8 whitespace-pre"
+        >
+          {line || " "}
+        </span>
+      ))}
+    </div>
+  </div>
+);
+
 const TABS = [
   { value: "all", label: "All" },
   { value: "passed", label: "Passed" },
@@ -151,6 +205,27 @@ export const ExplainerZoom = () => {
   const hintRef = useRef<HTMLParagraphElement>(null);
   const leaderRef = useRef<HTMLDivElement>(null);
   const compassRef = useRef<HTMLDivElement>(null);
+  const panelsRef = useRef<HTMLDivElement>(null);
+  const [tlaLines, setTlaLines] = useState<string[]>([]);
+  useEffect(() => {
+    void compilations[MAZE.fileName]?.().then((compiled) => {
+      const written = compiled.tla.code.split("\n");
+      setTlaLines(
+        TLA_STARTS.flatMap((part) => {
+          const at = written.findIndex((line) => line.startsWith(part.start));
+          return at === -1
+            ? []
+            : written
+                .slice(at, at + part.rows)
+                .flatMap((line) =>
+                  line.includes("== model'")
+                    ? [line.slice(0, line.indexOf(" model'")), line.slice(line.indexOf(" model'"))]
+                    : [line],
+                );
+        }),
+      );
+    });
+  }, []);
   const narrationRef = useRef<HTMLAudioElement>(null);
   const [tab, setTab] = useState("all");
   const captionsRef = useRef<HTMLDivElement>(null);
@@ -171,6 +246,7 @@ export const ExplainerZoom = () => {
     const hint = hintRef.current;
     const leader = leaderRef.current;
     const compass = compassRef.current;
+    const panels = panelsRef.current;
     const narration = narrationRef.current;
     const captions = captionsRef.current;
     const title = titleRef.current;
@@ -184,6 +260,7 @@ export const ExplainerZoom = () => {
       !hint ||
       !leader ||
       !compass ||
+      !panels ||
       !narration ||
       !captions ||
       !title ||
@@ -320,6 +397,26 @@ export const ExplainerZoom = () => {
         note.style.opacity = String(note.dataset.note === "done" ? replayed : 1 - replayed);
       for (const spinner of leader.querySelectorAll<SVGElement>("[data-spinner]"))
         spinner.style.rotate = `${time * 0.46}deg`;
+      panels.style.opacity = String(
+        ease(PANELS_MS[0], PANELS_MS[0] + 300, time) - ease(PANELS_MS[1] - 300, PANELS_MS[1], time),
+      );
+      for (const line of panels.querySelectorAll<HTMLElement>("[data-line]")) {
+        const index = Number(line.dataset.line);
+        if (line.dataset.side === "typescript") {
+          const scanned = getClamped(0, SCAN_EACH_MS * 2, time - SCAN_MS - index * SCAN_EACH_MS);
+          line.style.backgroundColor = `rgb(143 196 255 / ${0.28 * Math.sin(Math.PI * scanned)})`;
+        } else {
+          const typed = getClamped(0, 320, time - TYPED_MS - index * TYPED_EACH_MS);
+          line.style.clipPath = `inset(0 ${(1 - typed) * 100}% 0 0)`;
+        }
+      }
+      const mazeLeft = scene.projectSquare(firstColumn, firstRow, { x: -0.6, y: 3 });
+      const mazeRight = scene.projectSquare(firstColumn, firstRow, { x: 6.6, y: 3 });
+      for (const tether of panels.querySelectorAll("line")) {
+        const maze = tether.dataset.tether === "typescript" ? mazeLeft : mazeRight;
+        tether.setAttribute("x2", String(maze.x * STAGE.width));
+        tether.setAttribute("y2", String(maze.y * STAGE.height));
+      }
       const dial = getCompass(eye, target);
       for (const [index, polygon] of [...compass.querySelectorAll("polygon")].entries()) {
         const shape = dial.shapes.at(index);
@@ -390,6 +487,30 @@ export const ExplainerZoom = () => {
             aria-label="One maze among thousands that TLA-ts checks. The ones that pass drop away and the ones with a bug gather."
             className="absolute inset-0 size-full contrast-[1.15] saturate-[1.3]"
           />
+          <div ref={panelsRef} className="pointer-events-none absolute inset-0 opacity-0">
+            <svg aria-hidden className="absolute inset-0 size-full text-[#8fc4ff]">
+              <line
+                data-tether="typescript"
+                x1="650"
+                y1="430"
+                stroke="currentColor"
+                strokeWidth="1.5"
+              />
+              <line data-tether="tla" x1="1240" y1="430" stroke="currentColor" strokeWidth="1.5" />
+            </svg>
+            <CodePanel
+              side="typescript"
+              name={MAZE.fileName}
+              lines={TYPESCRIPT_LINES}
+              className="top-[250px] left-[100px]"
+            />
+            <CodePanel
+              side="tla"
+              name={MAZE.fileName.replace(/\.ts$/, ".tla")}
+              lines={tlaLines}
+              className="top-[250px] left-[1240px]"
+            />
+          </div>
           <div
             ref={leaderRef}
             className="pointer-events-none absolute top-0 left-0 font-sans text-3xl text-[#d6e9ff] opacity-0"
