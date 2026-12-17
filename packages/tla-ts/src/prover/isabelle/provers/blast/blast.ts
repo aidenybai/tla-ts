@@ -41,7 +41,7 @@ const initialize = (context: BlastContext): BlastState => {
   for (const name of [GOAL_NAME, FALSE_NAME])
     if (context.consts.has(name))
       throw new TlaIsabelleError("ERROR", `blast: theory contains reserved constant "${name}"`);
-  return { context, nextSkolem: 0, trail: [] };
+  return { context, nextSkolem: 0, trail: [], netMatched: [], netWork: [] };
 };
 
 const discardForalls = (term: Term): Term =>

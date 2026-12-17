@@ -246,23 +246,37 @@ class TokenList {
   }
 }
 
+const TOKEN_KIND_IDS: Record<Token["kind"], number> = {
+  Identifier: 0,
+  Number: 1,
+  Decimal: 2,
+  String: 3,
+  Operator: 4,
+  Keyword: 5,
+  Step: 6,
+  Separator: 7,
+  ModuleEnd: 8,
+  End: 9,
+};
+
 const listTokens = (tokens: Token[]) => {
-  const kinds = new Uint8Array(tokens.length);
+  const length = tokens.length;
+  const kinds = new Uint8Array(length);
   // SANY interns a module's header through MODULE, and each line of dashes or equal signs, as written.
-  const texts = tokens.map((token) =>
-    token.kind === "Separator" || token.kind === "ModuleEnd"
-      ? (token.spelling ?? token.text)
-      : token.text,
-  );
-  const lines = new Int32Array(tokens.length);
-  const columns = new Int32Array(tokens.length);
-  for (let index = 0; index < tokens.length; index++) {
+  const texts: string[] = [];
+  texts.length = length;
+  const lines = new Int32Array(length);
+  const columns = new Int32Array(length);
+  for (let index = 0; index < length; index++) {
     const token = tokens[index];
-    kinds[index] = TOKEN_KINDS.indexOf(token.kind);
+    const kind = token.kind;
+    kinds[index] = TOKEN_KIND_IDS[kind];
+    texts[index] =
+      kind === "Separator" || kind === "ModuleEnd" ? (token.spelling ?? token.text) : token.text;
     lines[index] = token.line;
     columns[index] = token.column;
   }
-  return new TokenList(kinds, texts, lines, columns, 0, tokens.length);
+  return new TokenList(kinds, texts, lines, columns, 0, length);
 };
 
 const getInstancedEntries = (table: SymbolTable) => {

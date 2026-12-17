@@ -1,6 +1,6 @@
 import { TlaIsabelleError } from "../../../../errors";
 import { revcutRl, zeroVarIndexes } from "../../pure/drule";
-import { unifyTermNet } from "../../pure/net";
+import { collectUnifyTermNet, someUnifyTermNet } from "../../pure/net";
 import { seqHead, singleSeq } from "../../pure/seq";
 import { thenGoal, thenTac, type GoalTactic, type Tactic } from "../../pure/tactical";
 import {
@@ -283,9 +283,16 @@ export const hasNetRules = (
   const isIntro = goal !== undefined;
   for (let index = 0; index < netpairs.length; index++) {
     const netpair = netpairs[index];
-    const matched = unifyTermNet(isIntro ? netpair.intro : netpair.elim, pattern);
-    for (let position = 0; position < matched.length; position++) {
-      if (getRuleTemplate(state, matched[position].rule, isIntro).major !== undefined) return true;
+    if (
+      someUnifyTermNet(
+        isIntro ? netpair.intro : netpair.elim,
+        pattern,
+        (item) => getRuleTemplate(state, item.rule, isIntro).major !== undefined,
+        state.netMatched,
+        state.netWork,
+      )
+    ) {
+      return true;
     }
   }
   return false;
@@ -306,8 +313,13 @@ export const netMkRules = (
   const matched: TaggedRule[] = [];
   for (let index = 0; index < netpairs.length; index++) {
     const netpair = netpairs[index];
-    const hits = unifyTermNet(isIntro ? netpair.intro : netpair.elim, pattern);
-    for (let position = 0; position < hits.length; position++) matched.push(hits[position]);
+    collectUnifyTermNet(
+      isIntro ? netpair.intro : netpair.elim,
+      pattern,
+      matched,
+      state.netMatched,
+      state.netWork,
+    );
   }
   if (matched.length === 0) return [];
   const ordered = orderTagged(matched);
