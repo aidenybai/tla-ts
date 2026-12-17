@@ -128,6 +128,20 @@ describe("the Bags module matches TLC", () => {
     expect(result.violation?.message).toBe(message);
   });
 
+  it.each([
+    ["1", 'Attempted to compare integer 1 with non-integer:\n"g"'],
+    ["<<1>>", 'Attempted to compare the function <<1>> with the value:\n"g"'],
+  ])(
+    "searches BagToSet of a record by halves for %s, as TLC's Bags#BagToSet reads the domain of the sorted function it converts the record to",
+    async (element, message) => {
+      const result = await checkBags(
+        `ASSUME PrintT(${element} \\in BagToSet([f |-> 1, g |-> 2, h |-> 3]))`,
+      );
+      expect(result.status).toBe("assumption-violation");
+      expect(result.violation?.message).toBe(message);
+    },
+  );
+
   const FILTER_REASON =
     "Attempted to enumerate { x \\in S : p(x) } when S:\nNat\nis not enumerable";
 

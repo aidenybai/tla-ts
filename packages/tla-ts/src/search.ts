@@ -151,6 +151,7 @@ import {
   getModelValues,
   getSetBound,
   getWrittenPairs,
+  hasTypedModelValues,
   isEqualLikeTlc,
   isFunctionValue,
   isUpdatedElementOf,
@@ -937,6 +938,7 @@ export interface Search {
   getStoredFingerprints: (states: Value[][], fingerprintStates: Value[][]) => BigInt64Array;
   getTlcOrder: () => number[];
   isSymmetric: boolean;
+  isFingerprintedFirst: boolean;
   isViewed: boolean;
   isConstrained: boolean;
   isLookupPure: boolean;
@@ -1615,12 +1617,12 @@ export const createSearch = (
   const getViewValue = (expression: Expression, state: Value[], viewEnvironment = environment) =>
     evaluate(expression, getContext(viewEnvironment, state, undefined));
   const getRepresentativeState = (state: Value[]) => {
-    // TLC's TLCStateMut#fingerPrint deep-normalizes a state before it evaluates the view.
+    const representative =
+      symmetryGroup === undefined ? state : getRepresentative(state, symmetryGroup, getTlcOrder());
+    // TLC's TLCStateMut#fingerPrint deep-normalizes a state after it permutes it and before it evaluates the view.
     if (view !== undefined)
       for (let index = 0; index < state.length; index++) normalizeDeeply(state[index]);
-    return symmetryGroup === undefined
-      ? state
-      : getRepresentative(state, symmetryGroup, getTlcOrder());
+    return representative;
   };
   const getViewState = (state: Value[], viewEnvironment = environment) => {
     const representative = getRepresentativeState(state);
@@ -1791,6 +1793,8 @@ export const createSearch = (
         config.alias === undefined ? undefined : getAliasRecord(config.alias, state, undefined),
     }),
     isSymmetric: symmetryGroup !== undefined,
+    // TLC's TLCStateMut#fingerPrint permutes a state before it sorts it, and typed model values make the order show in which comparison throws.
+    isFingerprintedFirst: symmetryGroup !== undefined && hasTypedModelValues(),
     isViewed: view !== undefined,
     isConstrained: constraints.length > 0 || actionConstraints.length > 0,
     isLookupPure:

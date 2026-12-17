@@ -16,6 +16,7 @@ import {
   createRecord,
   createSet,
   createSortedFunction,
+  createSortedSet,
   createTuple,
   EDGE_STARTS,
   ENTRY_CLASS_BITS,
@@ -57,6 +58,7 @@ interface Realm {
   objects: number;
   environments: number;
   context: Context | undefined;
+  isClockScan: boolean;
 }
 
 const createUnkeptError = (what: string) =>
@@ -574,6 +576,15 @@ const objectRef = (value: Value, realm: Realm, refs: number[], path: Path) => {
   if (getString(value, FIELDS.type) === "object") {
     const id = getNumber(value, FIELDS.id);
     if (id > realm.objects) pushRef(id, refs, path);
+  } else if (
+    realm.isClockScan &&
+    hasField(value, FIELDS.host) &&
+    get(value, FIELDS.host) === "clock"
+  ) {
+    const positive = getNumber(value, FIELDS.p);
+    const negative = getNumber(value, FIELDS.n);
+    if (positive !== 0) pushRef(positive, refs, path);
+    if (negative !== 0) pushRef(negative, refs, path);
   }
 };
 
@@ -1363,7 +1374,12 @@ export const createCanonicalOut = (
 ) =>
   new CanonicalOut(toFiniteFunction(createTuple([])), {
     state: undefined,
-    realm: { objects: numbers[0], environments: numbers[1], context: undefined },
+    realm: {
+      objects: numbers[0],
+      environments: numbers[1],
+      context: undefined,
+      isClockScan: false,
+    },
     objectCount: numbers[2],
     environmentCount: numbers[3],
     weakMaps,
@@ -1585,6 +1601,7 @@ const canonicalStateOf = (
     objects: getNumber(initialObjs, FIELDS.size),
     environments: getNumber(get(initial, FIELDS.envs), FIELDS.size),
     context,
+    isClockScan: false,
   };
   const pages = getList(get(objs, FIELDS.pages));
   const initialPages = getList(get(initialObjs, FIELDS.pages));
@@ -2897,7 +2914,80 @@ const getFingerprint = (value: Value) => {
   return fingerprint.join();
 };
 
+const CLOCK_DATA_CLASSES = new Set(["number", "date"]);
+
+const getClockHolders = (state: Value, initial: Value, context: Context | undefined) => {
+  const objs = get(state, FIELDS.objs);
+  const envs = get(state, FIELDS.envs);
+  const realm: Realm = {
+    objects: getNumber(objs, FIELDS.size),
+    environments: getNumber(envs, FIELDS.size),
+    context,
+    isClockScan: true,
+  };
+  const path: Path = { steps: [], located: undefined };
+  const refs: number[] = [];
+  const isNodeHeld = new Uint8Array(getList(get(get(state, FIELDS.time), FIELDS.nodes)).length + 1);
+  const isHolding = () => {
+    for (let index = 0; index < refs.length; index++) isNodeHeld[refs[index]] = 1;
+    const isHeld = refs.length > 0;
+    refs.length = 0;
+    return isHeld;
+  };
+  const initialObjs = get(initial, FIELDS.objs);
+  const initialSize = getNumber(initialObjs, FIELDS.size);
+  const pages = getList(get(objs, FIELDS.pages));
+  const initialPages = getList(get(initialObjs, FIELDS.pages));
+  const getObject = createHeapReader(objs);
+  const getInitialObject = createHeapReader(initialObjs);
+  const objects: number[] = [];
+  for (let id = 1; id <= realm.objects; id++) {
+    const object = getObject(id);
+    if (
+      id <= initialSize &&
+      (pages[(id - 1) >> PAGE_BITS] === initialPages[(id - 1) >> PAGE_BITS] ||
+        valuesEqual(object, getInitialObject(id)))
+    ) {
+      continue;
+    }
+    objectRefs(object, realm, refs, path);
+    const objectClass = getString(object, FIELDS.class);
+    const slots = get(object, FIELDS.slots);
+    if (CLOCK_DATA_CLASSES.has(objectClass)) objectRef(get(slots, FIELDS.data), realm, refs, path);
+    if (objectClass === "weakMap") {
+      const data = toFiniteFunction(get(slots, FIELDS.weakMapData));
+      for (let index = 0; index < data.range.length; index++) {
+        maybeRef(data.range[index], realm, refs, path);
+      }
+    }
+    if (isHolding()) objects.push(id);
+  }
+  const getEnvironment = createHeapReader(envs);
+  const environments: number[] = [];
+  for (let id = 1; id <= realm.environments; id++) {
+    environmentRefs(getEnvironment(id), realm, refs, path);
+    if (isHolding()) environments.push(id);
+  }
+  const modules = getList(get(state, FIELDS.modules));
+  const moduleHolders: number[] = [];
+  for (let index = 0; index < modules.length; index++) {
+    moduleRefs(modules[index], realm, refs, path);
+    if (isHolding()) moduleHolders.push(index + 1);
+  }
+  const nodes: number[] = [];
+  for (let node = 1; node < isNodeHeld.length; node++) if (isNodeHeld[node] === 1) nodes.push(node);
+  return createRecord([
+    ["envs", createSortedSet(environments)],
+    ["modules", createSortedSet(moduleHolders)],
+    ["nodes", createSortedSet(nodes)],
+    ["objects", createSortedSet(objects)],
+  ]);
+};
+
 export const JS_TLA_CANONICAL_OPERATORS = [
+  defineOperator("ClockHolders", 2, (args, context) =>
+    getClockHolders(getValue(args, 0, "ClockHolders"), getValue(args, 1, "ClockHolders"), context),
+  ),
   defineOperator("CanonicalStateOf", 3, (args, context) => {
     const state = getValue(args, 0, "CanonicalStateOf");
     const initial = getValue(args, 1, "CanonicalStateOf");

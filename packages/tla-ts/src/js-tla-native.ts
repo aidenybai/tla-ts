@@ -2,6 +2,7 @@ import type { Expression } from "./ast";
 import { TlaEvalSourceError, TlaEvaluationError, TlaInvariantError } from "./errors";
 import { parse } from "./parser";
 import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-tla-canonical";
+import { createLoweredEngine, isBaseKept } from "./js-tla-lowered";
 import { createNativeCompiler } from "./js-tla-evaluator";
 import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
 import {
@@ -29,7 +30,6 @@ import {
   createKeyedFunction,
   createRecord,
   createSortedFunction,
-  createSortedSet,
   createTuple,
   findDomainPosition,
   getDomain,
@@ -296,6 +296,27 @@ const createJsTlaProgramOperators = (
   learner: HostLearner | undefined,
 ): Builtin[] => {
   const define = createDefine(callReplaced);
+  const lowered = createLoweredEngine();
+  let isComparingLowered = false;
+  const checkLowered = (
+    name: string,
+    args: Value[],
+    context: Context | undefined,
+    nativeResult: Value | undefined,
+  ): Value | undefined => {
+    if (nativeResult === undefined || !canonicalCounts.isDifferential) return nativeResult;
+    if (isComparingLowered) return undefined;
+    isComparingLowered = true;
+    try {
+      const expected = callReplaced(name, args, context);
+      if (!valuesEqual(expected, nativeResult)) {
+        throw new TlaEvaluationError(`${name}'s native result differs from its TLA+ definition's`);
+      }
+    } finally {
+      isComparingLowered = false;
+    }
+    return nativeResult;
+  };
   return [
     ...(IS_STEP_ENGINE_ON ? createStepEngineOperators(callReplaced, definitionNames) : []),
     define("StringUnits", 1, (args) => {
@@ -315,6 +336,41 @@ const createJsTlaProgramOperators = (
         );
       }
       return isKept;
+    }),
+    define("BaseKept", 4, (args, context) => {
+      if (isComparingLowered || context?.environment.callStack !== undefined) return undefined;
+      return checkLowered(
+        "BaseKept",
+        args,
+        context,
+        isBaseKept(args[0], args[1], args[2], args[3]),
+      );
+    }),
+    define("MaterializeValue", 2, (args, context) => {
+      if (isComparingLowered) return undefined;
+      return checkLowered(
+        "MaterializeValue",
+        args,
+        context,
+        lowered.materializeValue(args[0], args[1], context),
+      );
+    }),
+    define("LowerValue", 3, (args, context) => {
+      if (isComparingLowered) return undefined;
+      return checkLowered(
+        "LowerValue",
+        args,
+        context,
+        lowered.lowerValue(args[0], args[1], args[2], context),
+      );
+    }),
+    define("ModelState", 1, (args, context) => {
+      if (isComparingLowered) return undefined;
+      return checkLowered("ModelState", args, context, lowered.modelState(args[0], context));
+    }),
+    define("LowerModel", 1, (args, context) => {
+      if (isComparingLowered) return undefined;
+      return checkLowered("LowerModel", args, context, lowered.lowerModel(args[0], context));
     }),
     define("LearnEval", 2, (args) => {
       throw new TlaEvalSourceError(String(args[1]), args[0]);
@@ -1078,140 +1134,6 @@ const getBucket = (units: number[]) =>
     : units.length <= 2
       ? 0
       : units.slice(0, -2).reduce((value, unit) => value * 10 + unit - 48, 0);
-
-const PLAIN_CLOCK_CLASSES = new Set([
-  "ordinary",
-  "array",
-  "error",
-  "boolean",
-  "number",
-  "string",
-  "date",
-  "bigint",
-  "symbol",
-  "namespace",
-  "regexp",
-  "arrayBuffer",
-]);
-
-interface ClockScan {
-  live: Set<number>;
-  isHolding: boolean;
-}
-
-const addClockNodes = (value: Value | undefined, scan: ClockScan) => {
-  if (getField(value, FIELDS.host) !== "clock") return;
-  const positive = getField(value, FIELDS.p);
-  const negative = getField(value, FIELDS.n);
-  if (typeof positive === "number" && positive !== 0) scan.live.add(positive);
-  if (typeof negative === "number" && negative !== 0) scan.live.add(negative);
-  scan.isHolding = true;
-};
-
-const addListClocks = (list: Value | undefined, scan: ClockScan) => {
-  const items = getTuple(list);
-  if (items === undefined) return;
-  for (let index = 0; index < items.length; index++) addClockNodes(items[index], scan);
-};
-
-const addElementClocks = (element: Value | undefined, scan: ClockScan) => {
-  addClockNodes(getField(element, FIELDS.value), scan);
-  addClockNodes(getField(element, FIELDS.get), scan);
-  addClockNodes(getField(element, FIELDS.set), scan);
-  if (getField(element, FIELDS.init) === undefined) return;
-  addClockNodes(getField(element, FIELDS.init), scan);
-  addListClocks(getField(element, FIELDS.initializers), scan);
-};
-
-const addElementListClocks = (list: Value | undefined, scan: ClockScan) => {
-  const items = getTuple(list);
-  if (items === undefined) return;
-  for (let index = 0; index < items.length; index++) addElementClocks(items[index], scan);
-};
-
-const addClassClocks = (slots: Value | undefined, scan: ClockScan) => {
-  addElementListClocks(getField(slots, FIELDS.fields), scan);
-  addElementListClocks(getField(slots, FIELDS.privateMethods), scan);
-  addListClocks(getField(slots, FIELDS.initializers), scan);
-};
-
-const addSlotClocks = (
-  objectClass: Value | undefined,
-  slots: Value | undefined,
-  scan: ClockScan,
-) => {
-  if (typeof objectClass !== "string") return;
-  if (PLAIN_CLOCK_CLASSES.has(objectClass)) {
-    if (objectClass === "number" || objectClass === "date")
-      addClockNodes(getField(slots, FIELDS.data), scan);
-    addListClocks(getField(slots, FIELDS.initializers), scan);
-  } else if (objectClass === "function") {
-    addClassClocks(slots, scan);
-  } else if (objectClass === "bound") {
-    addClockNodes(getField(slots, FIELDS.this), scan);
-    addListClocks(getField(slots, FIELDS.args), scan);
-  } else if (objectClass === "map") {
-    const entries = getTuple(getField(slots, FIELDS.mapData)) ?? [];
-    for (let index = 0; index < entries.length; index++) {
-      addClockNodes(getField(entries[index], FIELDS.key), scan);
-      addClockNodes(getField(entries[index], FIELDS.value), scan);
-    }
-  } else if (objectClass === "set") {
-    addListClocks(getField(slots, FIELDS.setData), scan);
-  } else if (objectClass === "promise") {
-    addClockNodes(getField(slots, FIELDS.result), scan);
-  } else if (objectClass === "cell") {
-    addClockNodes(getField(slots, FIELDS.value), scan);
-  } else if (objectClass === "builtin" && getField(slots, FIELDS.fields) !== undefined) {
-    addClassClocks(slots, scan);
-  }
-};
-
-const addObjectClocks = (object: Value | undefined, scan: ClockScan) => {
-  const props = getField(object, FIELDS.props);
-  if (isFunctionValue(props)) {
-    for (let bucket = 0; bucket < props.range.length; bucket++) {
-      const keyed = props.range[bucket];
-      if (!isFunctionValue(keyed)) continue;
-      for (let key = 0; key < keyed.range.length; key++) {
-        addClockNodes(getField(keyed.range[key], FIELDS.value), scan);
-      }
-    }
-  }
-  addElementListClocks(getField(object, FIELDS.privs), scan);
-  addSlotClocks(getField(object, FIELDS.class), getField(object, FIELDS.slots), scan);
-};
-
-const addEnvironmentClocks = (environment: Value | undefined, scan: ClockScan) => {
-  const kind = getField(environment, FIELDS.kind);
-  if (kind === "declarative" || kind === "catch" || kind === "function" || kind === "module") {
-    const bindings = getField(environment, FIELDS.b);
-    if (isFunctionValue(bindings)) {
-      for (let index = 0; index < bindings.range.length; index++) {
-        addClockNodes(getField(bindings.range[index], FIELDS.value), scan);
-      }
-    }
-  }
-  if (kind === "function" || kind === "global")
-    addClockNodes(getField(environment, FIELDS.this), scan);
-};
-
-const getHeapHolders = (
-  heap: Value | undefined,
-  scan: ClockScan,
-  add: (record: Value | undefined, scan: ClockScan) => void,
-) => {
-  const size = getField(heap, FIELDS.size);
-  if (typeof size !== "number") return undefined;
-  const pages = getField(heap, FIELDS.pages);
-  const holders: number[] = [];
-  for (let index = 1; index <= size; index++) {
-    scan.isHolding = false;
-    add(getHeapEntry(pages, index), scan);
-    if (scan.isHolding) holders.push(index);
-  }
-  return holders;
-};
 
 const getConstant = (context: Context | undefined, name: string) =>
   context?.environment.constants.get(`${name}@ESRuntime`);
@@ -2014,27 +1936,6 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
         }
       }
       return createOk(shapes, state, shapes.type(["undefined"]), empty);
-    }),
-    define("ClockHolders", 1, (args) => {
-      const state = getValue(args[0]);
-      const scan: ClockScan = { live: new Set(), isHolding: false };
-      const objects = getHeapHolders(getField(state, FIELDS.objs), scan, addObjectClocks);
-      const environments = getHeapHolders(getField(state, FIELDS.envs), scan, addEnvironmentClocks);
-      if (objects === undefined || environments === undefined) return undefined;
-      const modules = getTuple(getField(state, FIELDS.modules)) ?? [];
-      const moduleHolders: number[] = [];
-      for (let index = 0; index < modules.length; index++) {
-        scan.isHolding = false;
-        addClockNodes(getField(modules[index], FIELDS.value), scan);
-        addClockNodes(getField(modules[index], FIELDS.error), scan);
-        if (scan.isHolding) moduleHolders.push(index + 1);
-      }
-      return createRecord([
-        ["envs", createSortedSet(environments)],
-        ["modules", createSortedSet(moduleHolders)],
-        ["nodes", createSortedSet([...scan.live].sort((left, right) => left - right))],
-        ["objects", createSortedSet(objects)],
-      ]);
     }),
     define("HostValueIn", 1, (args) => {
       const values = getTuple(getValue(args[0]));

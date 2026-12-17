@@ -43,7 +43,9 @@ export class RefVector {
   }
 
   shrink(size: number) {
-    for (const expr of this.items.splice(size)) this.decRef(expr);
+    const items = this.items;
+    for (let index = size; index < items.length; index++) this.decRef(items[index]);
+    if (items.length > size) items.length = size;
   }
 
   resize(size: number) {

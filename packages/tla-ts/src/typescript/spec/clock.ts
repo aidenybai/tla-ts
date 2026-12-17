@@ -292,98 +292,6 @@ ClockArith(s, x, op, y) ==
 ClockThisTime(s, v) ==
   IF IsObject(v) /\ O(s, v).class = "date" THEN Ok(s, O(s, v).slots.data) ELSE ThrowTypeError(s)
 ClockDate(s, v) == IF v.clock = "date" /\ v.n = 0 /\ v.c = BigIntZero THEN Ok(s, v) ELSE ClockStop
-ClockTimes(v) == IF v \in {None, Empty, Absent} THEN {} ELSE IF IsClock(v) THEN {v.p, v.n} \ {0} ELSE {}
-ClockListTimes(seq) == UNION {ClockTimes(seq[i]) : i \in DOMAIN seq}
-ClockElementTimes(e) ==
-  ClockTimes(e.value) \cup ClockTimes(e.get) \cup ClockTimes(e.set)
-  \cup (IF "init" \in DOMAIN e THEN ClockTimes(e.init) \cup ClockListTimes(e.initializers) ELSE {})
-ClockElementsTimes(seq) == UNION {ClockElementTimes(seq[i]) : i \in DOMAIN seq}
-ClockSlotTimes(o) ==
-  CASE o.class \in {"ordinary", "array", "error", "boolean", "number", "string", "date", "bigint", "symbol", "namespace", "regexp", "arrayBuffer"} ->
-         (IF o.class \in {"number", "date"} THEN ClockTimes(o.slots.data) ELSE {})
-         \cup (IF "initializers" \in DOMAIN o.slots THEN ClockListTimes(o.slots.initializers) ELSE {})
-    [] o.class = "function" ->
-         ClockElementsTimes(o.slots.fields) \cup ClockElementsTimes(o.slots.privateMethods)
-         \cup (IF o.slots.initializers = Empty THEN {} ELSE ClockListTimes(o.slots.initializers))
-    [] o.class = "bound" -> ClockTimes(o.slots.this) \cup ClockListTimes(o.slots.args)
-    [] o.class = "map" -> UNION {IF e = Empty THEN {} ELSE ClockTimes(e.key) \cup ClockTimes(e.value) : e \in Range(o.slots.mapData)}
-    [] o.class = "set" -> ClockListTimes(o.slots.setData)
-    [] o.class = "promise" -> ClockTimes(o.slots.result)
-    [] o.class = "cell" /\ "value" \in DOMAIN o.slots -> ClockTimes(o.slots.value)
-    [] o.class = "builtin" /\ "fields" \in DOMAIN o.slots ->
-         ClockElementsTimes(o.slots.fields) \cup ClockElementsTimes(o.slots.privateMethods)
-         \cup (IF o.slots.initializers = Empty THEN {} ELSE ClockListTimes(o.slots.initializers))
-    [] OTHER -> {}
-ClockObjectTimes(o) ==
-  (UNION {UNION {ClockTimes(o.props[b][k].value) : k \in DOMAIN o.props[b]} : b \in DOMAIN o.props})
-  \cup ClockElementsTimes(o.privs) \cup ClockSlotTimes(o)
-ClockEnvironmentTimes(e) ==
-  (IF e.kind \in {"declarative", "catch", "function", "module"} THEN UNION {ClockTimes(e.b[name].value) : name \in DOMAIN e.b} ELSE {})
-  \cup (IF e.kind \in {"function", "global"} THEN ClockTimes(e.this) ELSE {})
-ClockHolders(s) ==
-  LET objects == {i \in 1..s.objs.size : ClockObjectTimes(HeapGet(s.objs, i)) # {}}
-      envs == {i \in 1..s.envs.size : ClockEnvironmentTimes(HeapGet(s.envs, i)) # {}}
-      modules == {i \in DOMAIN s.modules : ClockTimes(s.modules[i].value) \cup ClockTimes(s.modules[i].error) # {}}
-  IN [nodes |-> (UNION {ClockObjectTimes(HeapGet(s.objs, i)) : i \in objects})
-                \cup (UNION {ClockEnvironmentTimes(HeapGet(s.envs, i)) : i \in envs})
-                \cup (UNION {ClockTimes(s.modules[i].value) \cup ClockTimes(s.modules[i].error) : i \in modules}),
-      objects |-> objects, envs |-> envs, modules |-> modules]
-ClockRenamed(v, names) == IF v \in {None, Empty, Absent} THEN v ELSE IF IsClock(v) THEN [v EXCEPT !.p = names[@], !.n = names[@]] ELSE v
-ClockRenamedList(seq, names) == [i \in DOMAIN seq |-> ClockRenamed(seq[i], names)]
-ClockRenamedElement(e, names) ==
-  LET r == [e EXCEPT !.value = ClockRenamed(@, names), !.get = ClockRenamed(@, names), !.set = ClockRenamed(@, names)] IN
-  IF "init" \in DOMAIN e THEN [r EXCEPT !.init = ClockRenamed(@, names), !.initializers = ClockRenamedList(@, names)] ELSE r
-ClockRenamedElements(seq, names) == [i \in DOMAIN seq |-> ClockRenamedElement(seq[i], names)]
-ClockRenamedClass(slots, names) ==
-  [slots EXCEPT !.fields = ClockRenamedElements(@, names), !.privateMethods = ClockRenamedElements(@, names),
-                !.initializers = IF @ = Empty THEN @ ELSE ClockRenamedList(@, names)]
-ClockRenamedSlots(o, names) ==
-  CASE o.class \in {"ordinary", "array", "error", "boolean", "number", "string", "date", "bigint", "symbol", "namespace", "regexp", "arrayBuffer"} ->
-         LET data == IF o.class \in {"number", "date"} THEN [o.slots EXCEPT !.data = ClockRenamed(@, names)] ELSE o.slots IN
-         IF "initializers" \in DOMAIN data THEN [data EXCEPT !.initializers = ClockRenamedList(@, names)] ELSE data
-    [] o.class = "function" -> ClockRenamedClass(o.slots, names)
-    [] o.class = "bound" -> [o.slots EXCEPT !.this = ClockRenamed(@, names), !.args = ClockRenamedList(@, names)]
-    [] o.class = "map" ->
-         [o.slots EXCEPT !.mapData = [i \in DOMAIN @ |-> IF @[i] = Empty THEN Empty ELSE [key |-> ClockRenamed(@[i].key, names), value |-> ClockRenamed(@[i].value, names)]]]
-    [] o.class = "set" -> [o.slots EXCEPT !.setData = ClockRenamedList(@, names)]
-    [] o.class = "promise" -> [o.slots EXCEPT !.result = ClockRenamed(@, names)]
-    [] o.class = "cell" /\ "value" \in DOMAIN o.slots -> [o.slots EXCEPT !.value = ClockRenamed(@, names)]
-    [] o.class = "builtin" /\ "fields" \in DOMAIN o.slots -> ClockRenamedClass(o.slots, names)
-    [] OTHER -> o.slots
-ClockRenamedObject(o, names) ==
-  [o EXCEPT !.props = [b \in DOMAIN @ |-> [k \in DOMAIN @[b] |-> [@[b][k] EXCEPT !.value = ClockRenamed(@, names)]]],
-            !.privs = ClockRenamedElements(@, names), !.slots = ClockRenamedSlots(o, names)]
-ClockRenamedEnvironment(e, names) ==
-  LET bound == IF e.kind \in {"declarative", "catch", "function", "module"}
-               THEN [e EXCEPT !.b = [name \in DOMAIN @ |-> [@[name] EXCEPT !.value = ClockRenamed(@, names)]]] ELSE e
-  IN IF e.kind \in {"function", "global"} THEN [bound EXCEPT !.this = ClockRenamed(@, names)] ELSE bound
-ClockRenamedHeap(h, ids, names, isObject) ==
-  IF ids = <<>> THEN h
-  ELSE ClockRenamedHeap(HeapSet(h, Head(ids), IF isObject THEN ClockRenamedObject(HeapGet(h, Head(ids)), names)
-                                             ELSE ClockRenamedEnvironment(HeapGet(h, Head(ids)), names)),
-                        Tail(ids), names, isObject)
-ClockCanon(s) ==
-  LET t == s.time
-      holders == ClockHolders(s)
-      held == holders.nodes \cup (IF t.last = 0 THEN {} ELSE {t.last})
-      kept == held \cup UNION {UNION {{f.p, f.n} \ {0} : f \in Range(t.nodes[x].terms)} : x \in {y \in held : ClockIsSumNode(t, y)}}
-      order == SortInts(kept)
-      names == [x \in kept \cup {0} |-> IF x = 0 THEN 0 ELSE CHOOSE i \in DOMAIN order : order[i] = x]
-      old == [i \in 0..Len(order) |-> IF i = 0 THEN 0 ELSE order[i]]
-      node(x) ==
-        CASE x.kind = "sum" -> [x EXCEPT !.terms = [i \in DOMAIN @ |-> [@[i] EXCEPT !.p = names[@], !.n = names[@]]]]
-          [] x.kind # "round" -> x
-          [] ({x.p, x.n} \ {0}) \subseteq kept -> [x EXCEPT !.p = names[@], !.n = names[@]]
-          [] OTHER -> [x EXCEPT !.kind = "value", !.p = 0, !.n = 0, !.c = BigIntZero]
-  IN [s EXCEPT !.objs = ClockRenamedHeap(@, SortInts(holders.objects), names, TRUE),
-               !.envs = ClockRenamedHeap(@, SortInts(holders.envs), names, FALSE),
-               !.modules = [i \in DOMAIN @ |-> IF i \in holders.modules THEN [@[i] EXCEPT !.value = ClockRenamed(@, names), !.error = ClockRenamed(@, names)] ELSE @[i]],
-               !.time = [nodes |-> [i \in 1..Len(order) |-> node(t.nodes[order[i]])],
-                         bounds |-> [i \in 0..Len(order) |-> [j \in 0..Len(order) |-> t.bounds[old[i]][old[j]]]],
-                         last |-> names[t.last]]]
-ClockStepEnd(s) ==
-  IF s.time.nodes = <<>> THEN [s EXCEPT !.time = ClockStart]
-  ELSE LET c == ClockCanon(s) IN [c EXCEPT !.time = [ClockStart EXCEPT !.nodes = c.time.nodes, !.bounds = c.time.bounds, !.last = c.time.last]]
 ClockJoin(texts) == IF texts = <<>> THEN "" ELSE Head(texts) \o ClockJoin(Tail(texts))
 ClockNumberText(x) ==
   LET units == NumToString(x) IN
@@ -414,6 +322,53 @@ ClockTrace(s) ==
   IF s.time.taken = <<>> THEN TRUE
   ELSE PrintT("tla-ts takes the run where the host's clock gives "
               \o ClockJoin([i \in DOMAIN s.time.taken |-> (IF i = 1 THEN "" ELSE ", ") \o ClockFactText(s.time, s.time.taken[i].fact)]))`;
+
+export const CLOCK_CANONICAL = String.raw`ClockRealm(s) == [objects |-> s.objs.size, environments |-> s.envs.size, clocks |-> TRUE, objs |-> s.objs]
+ClockObjectNodes(o, r) ==
+  Range(ObjectRefs(o, r))
+  \cup (CASE o.class \in {"number", "date"} -> Range(ObjectRef(o.slots.data, r))
+          [] o.class = "weakMap" -> UNION {Range(MaybeRef(o.slots.weakMapData[k], r)) : k \in DOMAIN o.slots.weakMapData}
+          [] OTHER -> {})
+ClockHolders(s, initial) ==
+  LET r == ClockRealm(s)
+      objects == {i \in Range(ChangedRealmObjects(s, initial)) \cup ((initial.objs.size + 1)..s.objs.size) :
+                    ClockObjectNodes(HeapGet(s.objs, i), r) # {}}
+      envs == {i \in 1..s.envs.size : EnvironmentRefs(HeapGet(s.envs, i), r) # <<>>}
+      modules == {i \in DOMAIN s.modules : ModuleRefs(s.modules[i], r) # <<>>}
+  IN [nodes |-> (UNION {ClockObjectNodes(HeapGet(s.objs, i), r) : i \in objects})
+                \cup (UNION {Range(EnvironmentRefs(HeapGet(s.envs, i), r)) : i \in envs})
+                \cup (UNION {Range(ModuleRefs(s.modules[i], r)) : i \in modules}),
+      objects |-> objects, envs |-> envs, modules |-> modules]
+ClockRenamedObject(o, names, r) ==
+  LET renamed == RenameObject(o, names, r) IN
+  IF o.class \in {"number", "date"} THEN [renamed EXCEPT !.slots.data = RenameValue(@, names, r)] ELSE renamed
+RECURSIVE ClockRenamedObjects(_, _, _, _)
+ClockRenamedObjects(h, ids, names, r) ==
+  IF ids = <<>> THEN h
+  ELSE ClockRenamedObjects(HeapSet(h, Head(ids), ClockRenamedObject(HeapGet(h, Head(ids)), names, r)), Tail(ids), names, r)
+ClockCanon(s) ==
+  LET t == s.time
+      r == ClockRealm(s)
+      holders == ClockHolders(s, InitialState)
+      held == holders.nodes \cup (IF t.last = 0 THEN {} ELSE {t.last})
+      kept == held \cup UNION {UNION {{f.p, f.n} \ {0} : f \in Range(t.nodes[x].terms)} : x \in {y \in held : ClockIsSumNode(t, y)}}
+      order == SortInts(kept)
+      names == [x \in kept \cup {0} |-> IF x = 0 THEN 0 ELSE CHOOSE i \in DOMAIN order : order[i] = x]
+      old == [i \in 0..Len(order) |-> IF i = 0 THEN 0 ELSE order[i]]
+      node(x) ==
+        CASE x.kind = "sum" -> [x EXCEPT !.terms = [i \in DOMAIN @ |-> [@[i] EXCEPT !.p = names[@], !.n = names[@]]]]
+          [] x.kind # "round" -> x
+          [] ({x.p, x.n} \ {0}) \subseteq kept -> [x EXCEPT !.p = names[@], !.n = names[@]]
+          [] OTHER -> [x EXCEPT !.kind = "value", !.p = 0, !.n = 0, !.c = BigIntZero]
+  IN [s EXCEPT !.objs = ClockRenamedObjects(@, SortInts(holders.objects), names, r),
+               !.envs = RenameEnvironmentsIn(@, SortInts(holders.envs), names, r),
+               !.modules = [i \in DOMAIN @ |-> IF i \in holders.modules THEN RenameModule(@[i], names, r) ELSE @[i]],
+               !.time = [nodes |-> [i \in 1..Len(order) |-> node(t.nodes[order[i]])],
+                         bounds |-> [i \in 0..Len(order) |-> [j \in 0..Len(order) |-> t.bounds[old[i]][old[j]]]],
+                         last |-> names[t.last]]]
+ClockStepEnd(s) ==
+  IF s.time.nodes = <<>> THEN [s EXCEPT !.time = ClockStart]
+  ELSE LET c == ClockCanon(s) IN [c EXCEPT !.time = [ClockStart EXCEPT !.nodes = c.time.nodes, !.bounds = c.time.bounds, !.last = c.time.last]]`;
 
 const PATCHES: DefinitionPatch[] = [
   {

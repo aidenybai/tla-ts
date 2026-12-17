@@ -88,9 +88,9 @@ const worker = new Worker(
         isOperators,
       );
       // A raw model's steps end in the state they leave, and a compared model's compute the
-      // canonical form both natively and with ESCanonical's TLA+, as the module ESCanonicalPlain
-      // whose definitions take other names, which tla-ts runs as written, with spec.mutation
-      // replaced in it.
+      // canonical form and the clock's step end both natively and with ESCanonical's TLA+, as
+      // the module ESCanonicalPlain whose definitions take other names, which tla-ts runs as
+      // written, with spec.mutation replaced in it.
       const canonical = compiled.loadModule("ESCanonical");
       const names = [...canonical.matchAll(/^([A-Z]\\w*)(?:\\(.*\\))? ==/gm)].map((match) => match[1]);
       const plain = canonical
@@ -103,7 +103,7 @@ const worker = new Worker(
         spec.mode === "raw"
           ? "StepEnd(s) == ClockStepEnd(" + state + ")"
           : spec.mode === "compared"
-            ? "StepEnd(s) == ClockStepEnd(LET native == CanonicalState(" + state + ") written == PlainCanonicalStateOf(" + state + ", InitialState, HostFileIds) IN IF native = written THEN native ELSE Assert(FALSE, \\"the native canonical form differs\\"))"
+            ? "StepEnd(s) == LET c == (LET native == CanonicalState(" + state + ") written == PlainCanonicalStateOf(" + state + ", InitialState, HostFileIds) IN IF native = written THEN native ELSE Assert(FALSE, \\"the native canonical form differs\\")) native == ClockStepEnd(c) IN IF native = PlainClockStepEnd(c) THEN native ELSE Assert(FALSE, \\"the native clock scan differs\\")"
             : line,
       // A lowered model's steps run on JS.tla and check that each state they lower materializes
       // to the canonical state it lowers, and a native one's that each native call that doesn't
@@ -177,7 +177,7 @@ const worker = new Worker(
         message: result.failure?.message ?? result.violation?.message,
         reused: loaded.canonicalCounts.reused,
         fallbacks: [...loaded.canonicalCounts.fallbacks],
-        trace: result.violation?.trace.map((step) =>
+        trace: (result.violation ?? result.failure)?.trace.map((step) =>
           Object.fromEntries(Object.entries(step.state).map((entry) => [entry[0], loaded.formatValue(entry[1])])),
         ),
         code,
@@ -991,6 +991,14 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
       );
     });
 
+    it("prints the module's variables in the state whose first step stops", async () => {
+      const result = await checkModel(getSource("<=", "{}"), "spec.ts", "canonical");
+      expect(result.message).toContain(
+        "tla-ts can't keep a WeakRef whose target nothing else reaches",
+      );
+      expect(result.trace).toEqual([{ refs: "<<>>", count: "0" }]);
+    });
+
     it.each(["canonical", "compared"] as const)(
       "stops where a registry holds a target after a step, which the host may collect (%s)",
       async (mode) => {
@@ -1681,6 +1689,104 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
         ).toEqual(["invariant-violation", 5, 5]);
       },
     );
+  });
+
+  describe("keeps a time of the host's clock that only a built-in holds across a step", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-kept-time-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const HOLDERS = {
+      weakMap: (read: string) => `
+        const key = {};
+        const times = new WeakMap<object, number>();
+        let result = "";
+        export const start = () => {
+          if (times.has(key)) return;
+          times.set(key, ${read});
+        };
+        export const finish = () => {
+          if (!times.has(key) || result !== "") return;
+          result = String(compare(times.get(key) ?? 0));
+        };
+      `,
+      finally: (read: string) => `
+        let release: (() => void) | undefined = undefined;
+        let result = "";
+        export const start = () => {
+          if (release !== undefined) return;
+          Promise.reject(${read})
+            .finally(
+              () =>
+                new Promise<void>((resolve) => {
+                  release = resolve;
+                }),
+            )
+            .catch((time: number) => {
+              result = String(compare(time));
+            });
+        };
+        export const finish = () => {
+          release?.();
+        };
+      `,
+      any: (read: string) => `
+        let rejectSecond: ((reason: number) => void) | undefined = undefined;
+        let result = "";
+        export const start = () => {
+          if (rejectSecond !== undefined) return;
+          Promise.any([
+            Promise.reject(${read}),
+            new Promise<number>((_resolve, reject) => {
+              rejectSecond = reject;
+            }),
+          ]).catch((error: AggregateError) => {
+            result = String(compare(error.errors[0]));
+          });
+        };
+        export const finish = () => {
+          rejectSecond?.(0);
+        };
+      `,
+    };
+    const getSource = (holder: keyof typeof HOLDERS, read: string, relation: string) =>
+      `const compare = (time: number) => time ${relation} ${read};\n${HOLDERS[holder](read)}\nexport const isTrue = () => result !== "false";\n`;
+    const CASES = [
+      ["weakMap", 3, 4],
+      ["finally", 3, 4],
+      ["any", 3, 4],
+    ] as const;
+
+    it.each(CASES)(
+      "agrees with Node that a time of performance.now comes no later than the next (%s)",
+      async (holder, states) => {
+        const path = join(directory, `${holder}.ts`);
+        writeFileSync(path, getSource(holder, "performance.now()", "<="));
+        expect(runStepsInNode(path, ["start", "finish"])).toEqual(
+          Array.from({ length: 3 }, () => ({ isTrue: true })),
+        );
+        expectCounts(await checkModel(getSource(holder, "performance.now()", "<="))).toEqual([
+          "deadlock",
+          states,
+          states,
+        ]);
+      },
+    );
+
+    it.each(CASES)(
+      "takes the run where a time of Date.now differs from the next (%s)",
+      async (holder, _states, violationStates) => {
+        expectCounts(await checkModel(getSource(holder, "Date.now()", "==="))).toEqual([
+          "invariant-violation",
+          violationStates,
+          violationStates,
+        ]);
+      },
+    );
+
+    it.each(CASES)("scans the times natively as ESCanonical does (%s)", async (holder, states) => {
+      expectCounts(
+        await checkModel(getSource(holder, "performance.now()", "<="), "spec.ts", "compared"),
+      ).toEqual(["deadlock", states, states]);
+    });
   });
 
   describe("runs the step after a job outside the job, as Node does", () => {
