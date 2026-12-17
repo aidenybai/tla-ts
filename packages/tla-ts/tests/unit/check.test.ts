@@ -7067,6 +7067,29 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it.each([
+    [
+      "Permutations({A2, U1, C1})",
+      "Attempted to compare the differently-typed model values c_1 and a_2",
+    ],
+    [
+      "Permutations({A1, U1}) \\cup Permutations({C1, U1})",
+      "Attempted to check equality of the differently-typed model values a_1 and c_1",
+    ],
+    ["{A1 :> C1, C1 :> A1}", "Attempted to compare the differently-typed model values c_1 and a_1"],
+  ])(
+    "reports the error that the symmetry %s raises from its typed model values as an unexpected exception, as Tool#getSymmetryPerms and MVPerm do",
+    async (symmetry, message) => {
+      await expect(
+        check({
+          source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANTS A1, A2, U1, C1\nVARIABLE x\nInit == x \\in {A1, U1}\nNext == UNCHANGED x\nSym == ${symmetry}\n====`,
+          config:
+            "CONSTANTS\nA1 = a_1\nA2 = a_2\nU1 = u1\nC1 = c_1\nINIT Init\nNEXT Next\nSYMMETRY Sym",
+        }),
+      ).rejects.toThrow(new TlaEvaluationError(`${UNEXPECTED_EXCEPTION}${message}`));
+    },
+  );
+
   it.each(["[{a, b} -> {a, b}]", "{f \\in [{a, b} -> {a, b}] : f[a] # f[b]}", "Perms"])(
     "rejects the symmetry %s, a set of functions TLC keeps lazy, as Tool#getSymmetryPerms does",
     async (symmetry) => {
