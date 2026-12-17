@@ -292,12 +292,19 @@ export const FIELDS = {
 
 export const getField = (record: Value | undefined, field: Field): Value | undefined => {
   if (typeof record !== "object" || record.kind !== "Function") return undefined;
-  const shape = record.shape > 0 ? record.shape : getShape(record);
+  let shape = record.shape;
   if (shape > 0) {
     const slot = field.slots[shape];
     return slot >= 0 ? record.range[slot] : undefined;
   }
   if (record.functionClass === "tuple") return undefined;
+  if (record.functionClass === "record") {
+    shape = getShape(record);
+    if (shape > 0) {
+      const slot = field.slots[shape];
+      return slot >= 0 ? record.range[slot] : undefined;
+    }
+  }
   const domain = record.domain;
   for (let index = 0; index < domain.length; index++) {
     if (domain[index] === field.name) return record.range[index];

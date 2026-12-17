@@ -1819,13 +1819,20 @@ const prepareFile = (
     names,
     kind === "commonjs" ? WRAPPER : undefined,
   );
+  const isWrittenWrapped =
+    kind === "commonjs" &&
+    !/\.[cm]?ts$/.test(path) &&
+    isReusableTranspiled &&
+    /\b(?:require|import)\b/.test(text);
   const written =
     kind === "commonjs" && !/\.[cm]?ts$/.test(path)
-      ? /\b(?:require|import)\b/.test(text)
-        ? getSpecifiers(parseFile(path, text), kind)
-        : new Map<string, ts.StringLiteralLike>()
+      ? isWrittenWrapped
+        ? getSpecifiers(sourceFile, kind)
+        : /\b(?:require|import)\b/.test(text)
+          ? getSpecifiers(parseFile(path, text), kind)
+          : new Map<string, ts.StringLiteralLike>()
       : getSpecifiers(transpiled.sourceFile, kind);
-  return { path, text, kind, written, sourceFile };
+  return { path, text, kind, written, sourceFile, isWrittenWrapped };
 };
 
 const getCommonJsLoadFailure = (
@@ -2062,6 +2069,20 @@ const loadFiles = (
     const kind = file.kind;
     const written = file.written;
     const sourceFile = file.sourceFile;
+    const isWrittenWrapped = file.isWrittenWrapped;
+    const wrapperFunction =
+      isWrittenWrapped &&
+      sourceFile.statements.length === 1 &&
+      ts.isExpressionStatement(sourceFile.statements[0]) &&
+      ts.isParenthesizedExpression(sourceFile.statements[0].expression)
+        ? sourceFile.statements[0].expression.expression
+        : undefined;
+    let unwrappedWritten: Map<string, ts.StringLiteralLike> | undefined;
+    const getUnwrappedLiteral = (specifier: string, fallback: ts.StringLiteralLike) => {
+      if (!isWrittenWrapped) return fallback;
+      unwrappedWritten ??= getSpecifiers(parseFile(path, text), kind);
+      return unwrappedWritten.get(specifier) ?? fallback;
+    };
     if (path === entry) rejectEntry(file, nodeParse);
     const failure = path === entry ? undefined : getCommonJsLoadFailure(file, nodeParse);
     if (failure !== undefined)
@@ -2128,7 +2149,18 @@ const loadFiles = (
           return [[specifierEntry[0], numbers.get(builtin) ?? 0] as const];
         }
         if (isFacade) return [];
-        const found = literal === undefined ? undefined : resolve(literal);
+        let found: string | undefined;
+        if (literal !== undefined) {
+          try {
+            found = resolve(literal);
+          } catch (error) {
+            if (isWrittenWrapped && error instanceof TlaTypeScriptError) {
+              found = resolve(getUnwrappedLiteral(specifierEntry[0], literal));
+            } else {
+              throw error;
+            }
+          }
+        }
         const isRequired =
           found === undefined &&
           literal !== undefined &&
@@ -2140,7 +2172,8 @@ const loadFiles = (
         } else if (
           isRequired &&
           /^\.\.?\//.test(literal.text) &&
-          ts.findAncestor(literal, isConditional) === undefined
+          ts.findAncestor(literal, (node) => node !== wrapperFunction && isConditional(node)) ===
+            undefined
         ) {
           throw new TlaTypeScriptError(
             `tla-ts can't load the module ${literal.text}`,

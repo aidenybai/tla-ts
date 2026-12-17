@@ -398,6 +398,41 @@ const getModuleConstantOrder = (module: Module) =>
 const getModuleScope = (module: Module, enclosing: ReadonlyMap<string, Module>) =>
   new Map([...enclosing, ...module.modules.map((inner): [string, Module] => [inner.name, inner])]);
 
+class DefinitionSymbol implements ModuleSymbol {
+  readonly key: string;
+  readonly arity: number;
+  readonly params: number[];
+  readonly kind: SymbolKind;
+  readonly functionArity: number | undefined;
+  private readonly location: SourceLocation;
+  private cachedRange: SourceRange | undefined;
+  private isRangeRead = false;
+
+  constructor(
+    key: string,
+    arity: number,
+    params: number[],
+    kind: SymbolKind,
+    functionArity: number | undefined,
+    location: SourceLocation,
+  ) {
+    this.key = key;
+    this.arity = arity;
+    this.params = params;
+    this.kind = kind;
+    this.functionArity = functionArity;
+    this.location = location;
+  }
+
+  get range(): SourceRange | undefined {
+    if (!this.isRangeRead) {
+      this.cachedRange = this.location.range;
+      this.isRangeRead = true;
+    }
+    return this.cachedRange;
+  }
+}
+
 export const createEnvironment = (
   config: ModelConfig,
   options: EnvironmentOptions,
@@ -1866,18 +1901,16 @@ export const createEnvironment = (
     // SANY's OpDefNode for a RECURSIVE operator keeps the declared arity.
     const getDefinitionSymbol = (definition: Definition): ModuleSymbol => {
       const declared = firstRecursive.size === 0 ? undefined : firstRecursive.get(definition.name);
-      return {
-        key: getKey(definition),
-        arity:
-          declared !== undefined && isBefore(declared.location, definition.location)
-            ? declared.arity
-            : getArity(definition),
-        params: getParamArities(definition),
-        kind:
-          hasParsedTheorems && isTheoremDefinition(parsed, definition) ? "Theorem" : "Definition",
-        range: definition.location.range,
-        functionArity: getFunctionArity(definition),
-      };
+      return new DefinitionSymbol(
+        getKey(definition),
+        declared !== undefined && isBefore(declared.location, definition.location)
+          ? declared.arity
+          : getArity(definition),
+        getParamArities(definition),
+        hasParsedTheorems && isTheoremDefinition(parsed, definition) ? "Theorem" : "Definition",
+        getFunctionArity(definition),
+        definition.location,
+      );
     };
     const getRecursiveSymbol = (declaration: Declaration): ModuleSymbol => ({
       key: getKey(declaration),
@@ -2324,7 +2357,8 @@ export const createEnvironment = (
     for (const definition of unit.definitions.values()) {
       const key = getKey(definition);
       definitions.set(key, definition);
-      parameterized.set(key, !isParameterFree);
+      if (!isParameterFree) parameterized.set(key, true);
+      else if (parameterized.size > 0) parameterized.delete(key);
       // SANY's checks resolved every body of a module they accepted.
       if (
         definition.kind === "Operator" &&
