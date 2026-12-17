@@ -26,7 +26,6 @@ import {
   TypeScriptMark,
 } from "./explainer";
 import { ProjectLogo } from "./found-bugs";
-import { drawExtrudedWord } from "./extruded-word";
 import { Logo } from "./logo";
 import { createMazeScene, type PlainBoard } from "./maze-scene";
 
@@ -125,7 +124,7 @@ const REPLAYED_MS = REPLAY_MS + (PATH.length - 1) * MOVE_MS;
 const CAPTIONS = [
   {
     text: "TLA-ts",
-    from: 2650,
+    from: -250,
     to: 6750,
     isCentered: true,
     logos: [],
@@ -296,7 +295,6 @@ export const ExplainerZoom = () => {
   const captionsRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
   const dancerRef = useRef<HTMLDivElement>(null);
-  const wordsRef = useRef<HTMLCanvasElement>(null);
   const scale = useSyncExternalStore(
     subscribeToResize,
     () => Math.min(innerWidth / STAGE.width, innerHeight / STAGE.height),
@@ -317,7 +315,6 @@ export const ExplainerZoom = () => {
     const captions = captionsRef.current;
     const title = titleRef.current;
     const dancer = dancerRef.current;
-    const words = wordsRef.current;
     if (
       !canvas ||
       !bloom ||
@@ -331,8 +328,7 @@ export const ExplainerZoom = () => {
       !narration ||
       !captions ||
       !title ||
-      !dancer ||
-      !words
+      !dancer
     )
       return;
     const glow = bloom.getContext("2d");
@@ -611,44 +607,6 @@ export const ExplainerZoom = () => {
               ease(CAPTIONS[index].to - 250, CAPTIONS[index].to, time),
           );
       title.style.opacity = String(titled);
-      const pen = words.getContext("2d");
-      const frameBox = words.getBoundingClientRect();
-      const toCanvas = words.width / frameBox.width;
-      pen?.clearRect(0, 0, words.width, words.height);
-      for (const holder of [captions, title]) {
-        const word = holder.querySelector<HTMLElement>("[data-word]");
-        if (!word) continue;
-        const isTitle = holder === title;
-        const alpha = isTitle
-          ? titled
-          : ease(CAPTIONS[0].from, CAPTIONS[0].from + 250, time) -
-            ease(CAPTIONS[0].to - 250, CAPTIONS[0].to, time);
-        if (!pen || alpha <= 0) continue;
-        const box = word.getBoundingClientRect();
-        const style = getComputedStyle(word);
-        const size = Number.parseFloat(style.fontSize);
-        pen.font = `${style.fontWeight} ${size}px ${style.fontFamily}`;
-        const metrics = pen.measureText(word.textContent);
-        const ascent = metrics.fontBoundingBoxAscent;
-        const stageScale = STAGE.width / frameBox.width;
-        drawExtrudedWord(pen, {
-          text: word.textContent.trim(),
-          font: pen.font,
-          size,
-          left: (box.left - frameBox.left) * stageScale,
-          baseline:
-            (box.top - frameBox.top) * stageScale +
-            (box.height * stageScale - ascent - metrics.fontBoundingBoxDescent) / 2 +
-            ascent,
-          scale: toCanvas / stageScale,
-          time,
-          lift: isTitle
-            ? ease(TITLE_MS[1] - 200, TITLE_MS[1] + 900, time)
-            : ease(CAPTIONS[0].from, CAPTIONS[0].from + 1000, time) -
-              ease(CAPTIONS[0].to - 900, CAPTIONS[0].to - 200, time),
-          alpha,
-        });
-      }
       canvas.style.opacity = String(1 - 0.97 * titled);
       bloom.style.opacity = String(0.5 * (1 - 0.9 * titled));
       for (const part of dancer.querySelectorAll<SVGElement>("g, path"))
@@ -795,7 +753,7 @@ export const ExplainerZoom = () => {
               className={cn(
                 "absolute inset-x-0 text-center opacity-0",
                 caption.isCentered
-                  ? "mx-auto w-[760px] bottom-[414px] bg-[radial-gradient(closest-side,rgb(0_0_0/0.7),rgb(0_0_0/0.45)_60%,transparent)] py-20 text-8xl font-semibold"
+                  ? "bottom-[370px] mx-auto w-[1100px] bg-[radial-gradient(closest-side,rgb(0_0_0/0.7),rgb(0_0_0/0.45)_60%,transparent)] py-20 text-[180px] leading-none font-semibold"
                   : "bottom-16 transition-[translate] duration-200 ease-out group-data-[active=true]/stage:-translate-y-16",
               )}
             >
@@ -809,12 +767,7 @@ export const ExplainerZoom = () => {
                       className="inline-flex items-center gap-[0.2em] font-serif font-normal [&_svg]:size-[0.72em]"
                     >
                       {caption.isCentered && <Logo />}
-                      <span
-                        data-word={caption.isCentered ? "caption" : undefined}
-                        className={cn(caption.isCentered && "text-transparent")}
-                      >
-                        {piece.part}
-                      </span>
+                      {piece.part}
                     </span>
                   ) : (
                     piece.part
@@ -839,9 +792,7 @@ export const ExplainerZoom = () => {
             className="flex items-center gap-9 font-[Arial,Helvetica,sans-serif] text-[184px] leading-none tracking-tight [&_g]:[animation-play-state:paused] [&_path]:[animation-play-state:paused] [&_svg]:size-40"
           >
             <Logo isDancing />
-            <span data-word="title" className="font-serif text-transparent">
-              TLA-ts
-            </span>
+            <span className="font-serif">TLA-ts</span>
           </div>
           <p className="flex items-center gap-5 font-[Arial,Helvetica,sans-serif] text-6xl tracking-tight text-muted-foreground">
             Formally verified
@@ -901,13 +852,6 @@ export const ExplainerZoom = () => {
             onSeek={(seconds) => playerRef.current.seek(seconds * 1000)}
           />
         </div>
-        <canvas
-          ref={wordsRef}
-          aria-hidden
-          width={STAGE.width * 2}
-          height={STAGE.height * 2}
-          className="pointer-events-none absolute inset-0 size-full"
-        />
         <audio
           ref={narrationRef}
           src={`${import.meta.env.BASE_URL}zoom-narration.mp3`}
