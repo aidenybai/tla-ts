@@ -18,7 +18,7 @@ export const isDark = () => document.documentElement.classList.contains("dark");
 const THEMES = {
   light: { void: [1, 1, 1], line: [0.0103, 0.513, 0.9595], edge: 1.25 },
   dark: { void: [0.098, 0.098, 0.094], line: [0.3, 0.631, 1.0], edge: 1.25 },
-  screen: { void: [0.012, 0.024, 0.043], line: [0.42, 0.74, 1.0], edge: 0.85 },
+  screen: { void: [0, 0, 0], line: [0.42, 0.74, 1.0], edge: 0.85 },
 };
 
 export interface Genie {
