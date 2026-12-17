@@ -106,8 +106,8 @@ const PATH = (() => {
 })();
 const REPLAYED_MS = REPLAY_MS + (PATH.length - 1) * MOVE_MS;
 const CAPTIONS = [
-  { text: "I’m trying to find bugs in my game", from: 200, to: 2850 },
-  { text: "I use tests, but tests cannot find all the bugs", from: 3050, to: 6950 },
+  { text: "Finding bugs in a game", from: 200, to: 2850 },
+  { text: "Tests cannot find all the bugs", from: 3050, to: 6950 },
   { text: "TLA-ts uses formal verification to check every case", from: 7150, to: 11_250 },
   { text: "keeps the ones that break", from: 11_450, to: 12_850 },
   { text: "and shows the exact steps to the bug", from: 13_050, to: TITLE_MS[0] - 200 },
