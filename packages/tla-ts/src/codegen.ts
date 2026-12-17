@@ -248,10 +248,15 @@ const createGeneratedHelpers = () => ({
 const MAX_PARAMETERS = 10_000;
 
 export const getIntegerTuple = (elements: readonly Expression[]) => {
-  const numbers = elements.flatMap((element) =>
-    element.kind === "Number" && isTlcInteger(element.value) ? [element.value] : [],
-  );
-  return numbers.length === elements.length ? createTuple(numbers) : undefined;
+  const length = elements.length;
+  const numbers: number[] = [];
+  numbers.length = length;
+  for (let index = 0; index < length; index++) {
+    const element = elements[index];
+    if (element.kind !== "Number" || !isTlcInteger(element.value)) return undefined;
+    numbers[index] = element.value;
+  }
+  return createTuple(numbers);
 };
 
 export const getIsCodeGenerationAllowed = () => {

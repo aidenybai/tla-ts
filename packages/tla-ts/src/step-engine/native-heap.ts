@@ -238,6 +238,71 @@ const isRejectedPromise = (record: Value) =>
 
 type Buckets = Map<number, Map<HeapKey, NDesc>>;
 
+const ENV_BUCKET_COUNT = 16;
+const ENV_BUCKET_MASK = 15;
+const ENV_BUCKET_THRESHOLD = 64;
+
+type BindingBuckets = (Map<string, NBinding> | undefined)[];
+type BindingStore = Map<string, NBinding> | BindingBuckets;
+
+const hashBindingBucket = (name: string) => {
+  const length = name.length;
+  if (length === 0) return 0;
+  return (
+    (name.charCodeAt(0) * 31 +
+      name.charCodeAt(length - 1) * 17 +
+      name.charCodeAt(length >> 1) * 7 +
+      length) &
+    ENV_BUCKET_MASK
+  );
+};
+
+const getBindingFromStore = (
+  store: BindingStore | undefined,
+  name: string,
+): NBinding | undefined => {
+  if (store === undefined) return undefined;
+  if (Array.isArray(store)) return store[hashBindingBucket(name)]?.get(name);
+  return store.get(name);
+};
+
+const isBindingStoreEmpty = (store: BindingStore): boolean => {
+  if (!Array.isArray(store)) return store.size === 0;
+  for (let slot = 0; slot < ENV_BUCKET_COUNT; slot++) {
+    const bucket = store[slot];
+    if (bucket !== undefined && bucket.size > 0) return false;
+  }
+  return true;
+};
+
+const forEachBinding = (store: BindingStore, visit: (binding: NBinding, name: string) => void) => {
+  if (!Array.isArray(store)) {
+    for (const [name, binding] of store) visit(binding, name);
+    return;
+  }
+  for (let slot = 0; slot < ENV_BUCKET_COUNT; slot++) {
+    const bucket = store[slot];
+    if (bucket !== undefined) {
+      for (const [name, binding] of bucket) visit(binding, name);
+    }
+  }
+};
+
+const promoteBindings = (map: Map<string, NBinding>): BindingBuckets => {
+  // eslint-disable-next-line unicorn/no-new-array
+  const buckets: BindingBuckets = new Array(ENV_BUCKET_COUNT);
+  for (const [name, binding] of map) {
+    const slot = hashBindingBucket(name);
+    let bucket = buckets[slot];
+    if (bucket === undefined) {
+      bucket = new Map();
+      buckets[slot] = bucket;
+    }
+    bucket.set(name, binding);
+  }
+  return buckets;
+};
+
 type ObjectSlots = Value | NBuffer | NCollection;
 
 const isTlaValue = (slots: ObjectSlots) => typeof slots !== "object" || "kind" in slots;
@@ -530,14 +595,14 @@ const updateEnvironment = (row: EnvironmentRow, base: FunctionValue): Value => {
   if (written !== undefined && isFunctionValue(source)) {
     let bindings: Value = source;
     const added: [Value, Value][] = [];
-    for (const [name, binding] of written) {
+    forEachBinding(written, (binding, name) => {
       const key = stringToUnits(name);
       const value = bindingToTla(binding);
       const found = lookup(source, key);
-      if (found === value) continue;
+      if (found === value) return;
       if (found === undefined) added.push([key, value]);
       else bindings = updateFunction(bindings, [key], 0, () => value);
-    }
+    });
     if (added.length > 0) bindings = combineFunctions(createFunction(added), getFunction(bindings));
     if (bindings !== source) bindingsValue = bindings;
   }
@@ -600,13 +665,13 @@ const buildEnvironment = (row: EnvironmentRow, builtShape: Shape): Value => {
     let bindings = row.bindingsTla === 0 ? registers.constants.emptyTuple : row.bindingsTla;
     const native = row.bindings;
     if (native !== undefined) {
-      if (native.size === 0) {
+      if (isBindingStoreEmpty(native)) {
         bindings = registers.constants.emptyTuple;
       } else {
         const entries: [Value, Value][] = [];
-        for (const [name, binding] of native) {
+        forEachBinding(native, (binding, name) => {
           entries.push([stringToUnits(name), bindingToTla(binding)]);
-        }
+        });
         bindings = createFunction(entries);
       }
     }
@@ -652,8 +717,8 @@ const getEnvironmentParts = (row: EnvironmentRow): SharedParts => {
     items.push(row.bindingsTla === 0 ? registers.constants.emptyTuple : row.bindingsTla);
   }
   if (row.hasBindings && native !== undefined) {
-    for (const binding of native.values()) items.push(bindingToTla(binding));
-    if (native.size === 0) items.push(registers.constants.emptyTuple);
+    forEachBinding(native, (binding) => items.push(bindingToTla(binding)));
+    if (isBindingStoreEmpty(native)) items.push(registers.constants.emptyTuple);
   }
   return { keys: [], items };
 };
@@ -676,7 +741,7 @@ class EnvironmentRow extends LazyRangeFunction implements FunctionValue {
   readonly names: string[];
   readonly values: Value[];
   bindingsTla: Value;
-  bindings: Map<string, NBinding> | undefined;
+  bindings: BindingStore | undefined;
   bindingReads: Map<string, NBinding | null> | undefined;
   readonly hasBindings: boolean;
   made: FunctionValue | undefined = undefined;
@@ -728,7 +793,9 @@ const rebaseEnvironment = (row: EnvironmentRow, made: FunctionValue) => {
   const reads = row.bindingReads;
   if (reads !== undefined) {
     const rebased = new Map<string, NBinding | null>();
-    for (const [name, read] of reads) rebased.set(name, bindings?.get(name) ?? read);
+    for (const [name, read] of reads) {
+      rebased.set(name, getBindingFromStore(bindings, name) ?? read);
+    }
     row.bindingReads = rebased;
   }
   row.base = made;
@@ -793,7 +860,8 @@ export class NativeHeap {
   environmentShape: (Shape | undefined)[] = [];
   environmentValues: Value[][] = [];
   bindingsTla: Value[] = [];
-  bindings: (Map<string, NBinding> | undefined)[] = [];
+  bindings: (BindingStore | undefined)[] = [];
+  sharedBindings: (BindingStore | undefined)[] = [];
   bindingReads: (Map<string, NBinding | null> | undefined)[] = [];
   hasBindings: boolean[] = [];
   environmentChecked: (Int32Array | undefined)[] = [];
@@ -862,6 +930,7 @@ export class NativeHeap {
     reserveIds(this.environmentValues, size);
     reserveIds(this.bindingsTla, size);
     reserveIds(this.bindings, size);
+    reserveIds(this.sharedBindings, size);
     reserveIds(this.bindingReads, size);
     reserveIds(this.hasBindings, size);
     reserveIds(this.isEnvironmentDirty, size);
@@ -1389,6 +1458,7 @@ export class NativeHeap {
     this.bindingsTla[id] = bindings;
     this.hasBindings[id] = bindings !== 0;
     this.bindings[id] = undefined;
+    this.sharedBindings[id] = undefined;
     this.bindingReads[id] = undefined;
     this.isEnvironmentShared[id] = false;
   }
@@ -1404,15 +1474,14 @@ export class NativeHeap {
     this.bindingsTla[id] = row.bindingsTla;
     this.hasBindings[id] = row.hasBindings;
     this.bindings[id] = row.bindings;
+    this.sharedBindings[id] = row.bindings;
     this.bindingReads[id] = row.bindingReads;
     this.isEnvironmentShared[id] = true;
   }
 
-  private ownEnvironment(id: number) {
+  private ownEnvironmentValues(id: number) {
     if (!this.isEnvironmentShared[id]) return;
     this.environmentValues[id] = this.environmentValues[id].slice();
-    const bindings = this.bindings[id];
-    if (bindings !== undefined) this.bindings[id] = new Map(bindings);
     this.isEnvironmentShared[id] = false;
   }
 
@@ -1434,7 +1503,7 @@ export class NativeHeap {
   }
 
   setEnvironmentField(id: number, name: string, value: Value) {
-    this.ownEnvironment(id);
+    this.ownEnvironmentValues(id);
     const index = this.environmentNames[id].indexOf(name);
     if (index === -1) throw new TlaStepEngineFallback(`an environment without ${name}`);
     this.environmentValues[id][index] = value;
@@ -1443,7 +1512,7 @@ export class NativeHeap {
 
   getBinding(id: number, name: string): NBinding | undefined {
     this.checkEnvironment(id);
-    const written = this.bindings[id]?.get(name);
+    const written = getBindingFromStore(this.bindings[id], name);
     if (written !== undefined || this.bindingsTla[id] === 0) return written;
     let reads = this.bindingReads[id];
     if (reads === undefined) {
@@ -1466,19 +1535,54 @@ export class NativeHeap {
 
   setBinding(id: number, name: string, binding: NBinding) {
     this.checkEnvironment(id);
-    this.ownEnvironment(id);
     let written = this.bindings[id];
+    const shared = this.sharedBindings[id];
     if (written === undefined) {
       const source = this.bindingsTla[id];
       if (source !== 0 && !isFunctionValue(source)) {
         throw new TlaStepEngineFallback("lazy bindings");
       }
-      written = new Map();
-      this.bindings[id] = written;
+      const map = new Map<string, NBinding>();
+      map.set(name, binding);
+      this.bindings[id] = map;
       if (!this.hasBindings[id]) this.environmentShape[id] = undefined;
       this.hasBindings[id] = true;
+      this.writeEnvironment(id);
+      return;
     }
-    written.set(name, binding);
+    if (!Array.isArray(written)) {
+      if (written === shared) {
+        if (written.size >= ENV_BUCKET_THRESHOLD) {
+          written = promoteBindings(written);
+          this.bindings[id] = written;
+        } else {
+          written = new Map(written);
+          this.bindings[id] = written;
+        }
+      } else if (written.size >= ENV_BUCKET_THRESHOLD && !written.has(name)) {
+        written = promoteBindings(written);
+        this.bindings[id] = written;
+      }
+      if (!Array.isArray(written)) {
+        written.set(name, binding);
+        this.writeEnvironment(id);
+        return;
+      }
+    }
+    if (written === shared) {
+      written = written.slice();
+      this.bindings[id] = written;
+    }
+    const slot = hashBindingBucket(name);
+    let bucket = written[slot];
+    if (bucket === undefined) {
+      bucket = new Map();
+      written[slot] = bucket;
+    } else if (Array.isArray(shared) && bucket === shared[slot]) {
+      bucket = new Map(bucket);
+      written[slot] = bucket;
+    }
+    bucket.set(name, binding);
     this.writeEnvironment(id);
   }
 
@@ -1504,6 +1608,7 @@ export class NativeHeap {
     this.bindingsTla[id] = 0;
     this.hasBindings[id] = true;
     this.bindings[id] = undefined;
+    this.sharedBindings[id] = undefined;
     this.bindingReads[id] = undefined;
     this.isEnvironmentShared[id] = false;
     this.isEnvironmentDirty[id] = true;
@@ -1537,6 +1642,7 @@ export class NativeHeap {
     const row = new EnvironmentRow(this, id);
     if (STEP_ENGINE_MODE === "differential") checkSharedParts(row, deriveEnvironment);
     this.environmentSource[id] = row;
+    this.sharedBindings[id] = row.bindings;
     this.isEnvironmentShared[id] = true;
     return row;
   }

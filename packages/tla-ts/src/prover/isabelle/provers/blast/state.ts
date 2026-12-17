@@ -1,6 +1,8 @@
 import type { GoalTactic } from "../../pure/tactical";
 import type { Limits } from "../../pure/interrupt";
 import type { List } from "../../pure/list";
+import type { Net } from "../../pure/net";
+import type { TaggedRule } from "../../pure/tactic";
 import type { Thm } from "../../pure/thm";
 import type { Claset } from "../classical";
 import type { RuleTemplate } from "./rules";
@@ -53,6 +55,8 @@ export interface BlastState {
   readonly context: BlastContext;
   nextSkolem: number;
   readonly trail: VarRef[];
+  readonly netMatched: Net<TaggedRule>[];
+  readonly netWork: Net<TaggedRule>[];
 }
 
 export type Choices = List<Choice> | undefined;

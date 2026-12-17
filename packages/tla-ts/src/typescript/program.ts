@@ -894,8 +894,8 @@ const emit = (path: string, text: string, options: ts.CompilerOptions, system: P
   return emitted.outputText;
 };
 
-const NON_ERASABLE_WORDS =
-  /\b(?:enum|namespace|module|public|private|protected|readonly|override)\b/;
+const NON_ERASABLE_TEXT =
+  /\b(?:enum|namespace|module|public|private|protected|readonly|override)\b|(?:^|[!%&(*+,:;=>?[{|}-]|\b(?:return|yield|await|typeof|void|throw|case|in|of))\s*<(?![<=])/m;
 
 const hasClassField = (node: ts.Node): boolean =>
   ts.isPropertyDeclaration(node) || (ts.forEachChild(node, hasClassField) ?? false);
@@ -1043,7 +1043,7 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
   const hasAssignedField =
     !isDefiningFields && /\bclass\b/.test(text) && hasClassField(getParsed());
   if (!isElidable && !hasAssignedField && options.erasableSyntaxOnly === true) return text;
-  const isStrippable = !NON_ERASABLE_WORDS.test(text) || !hasNonErasableSyntax(getParsed());
+  const isStrippable = !NON_ERASABLE_TEXT.test(text) || !hasNonErasableSyntax(getParsed());
   // tsc rejects such syntax in a project that allows only erasable syntax, and Node's stripping rejects it too.
   if (!isStrippable && options.erasableSyntaxOnly === true) return text;
   if (isStrippable && !isElidable && !hasAssignedField) return text;
@@ -1103,6 +1103,59 @@ export const shareParsedFiles = async <Result>(run: () => Promise<Result>) => {
     runFiles = undefined;
     runProjects = undefined;
   }
+};
+
+const isResolvedWithoutTypes = (program: ts.Program, rootFile: ts.SourceFile): boolean => {
+  if (rootFile.typeReferenceDirectives.length > 0) return false;
+  const checker = program.getTypeChecker();
+  let isResolved = true;
+  const visit = (node: ts.Node): void => {
+    if (!isResolved) return;
+    if (ts.isMetaProperty(node)) {
+      isResolved = false;
+      return;
+    }
+    if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier !== undefined &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      if (checker.getSymbolAtLocation(node.moduleSpecifier) === undefined) {
+        isResolved = false;
+        return;
+      }
+    } else if (ts.isPropertyAccessExpression(node)) {
+      if (checker.getSymbolAtLocation(node.name) === undefined) {
+        isResolved = false;
+        return;
+      }
+      visit(node.expression);
+      return;
+    } else if (ts.isIdentifier(node)) {
+      const parent = node.parent;
+      const isSkipped =
+        (ts.isPropertyAssignment(parent) && parent.name === node) ||
+        (ts.isPropertySignature(parent) && parent.name === node) ||
+        (ts.isPropertyDeclaration(parent) && parent.name === node) ||
+        (ts.isMethodDeclaration(parent) && parent.name === node) ||
+        (ts.isMethodSignature(parent) && parent.name === node) ||
+        (ts.isGetAccessorDeclaration(parent) && parent.name === node) ||
+        (ts.isSetAccessorDeclaration(parent) && parent.name === node) ||
+        (ts.isLabeledStatement(parent) && parent.label === node) ||
+        (ts.isBreakOrContinueStatement(parent) && parent.label === node) ||
+        (ts.isJsxAttribute(parent) && parent.name === node) ||
+        (ts.isJsxOpeningElement(parent) && parent.tagName === node) ||
+        (ts.isJsxClosingElement(parent) && parent.tagName === node) ||
+        (ts.isJsxSelfClosingElement(parent) && parent.tagName === node);
+      if (!isSkipped && checker.getSymbolAtLocation(node) === undefined) {
+        isResolved = false;
+        return;
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(rootFile);
+  return isResolved;
 };
 
 const createRootsProgram = (
@@ -1236,11 +1289,39 @@ const createRootsProgram = (
           }
         : undefined,
   };
+  const programOptions: ts.CompilerOptions = {
+    ...options,
+    jsx: ts.JsxEmit.Preserve,
+    jsxImportSource: undefined,
+  };
+  let oldProgram: ts.Program | undefined;
+  if (
+    libraries === undefined &&
+    roots.length === 1 &&
+    (options.types === undefined || options.types.length > 0)
+  ) {
+    const withoutTypes = ts.createProgram({
+      rootNames: [...roots, JSON_DECLARATIONS.path],
+      options: { ...programOptions, types: [] },
+      projectReferences: project?.projectReferences,
+      host: programHost,
+    });
+    const rootFile = withoutTypes.getSourceFile(roots[0]);
+    if (
+      rootFile !== undefined &&
+      (isResolvedWithoutTypes(withoutTypes, rootFile) ||
+        withoutTypes.getSemanticDiagnostics(rootFile).length === 0)
+    ) {
+      return withoutTypes;
+    }
+    oldProgram = withoutTypes;
+  }
   return ts.createProgram({
     rootNames: [...roots, JSON_DECLARATIONS.path],
-    options: { ...options, jsx: ts.JsxEmit.Preserve, jsxImportSource: undefined },
+    options: programOptions,
     projectReferences: project?.projectReferences,
     host: programHost,
+    oldProgram,
   });
 };
 
