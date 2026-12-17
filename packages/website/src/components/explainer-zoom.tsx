@@ -23,6 +23,7 @@ import {
   getRandom,
   STAGE,
   subscribeToResize,
+  TypeScriptMark,
 } from "./explainer";
 import { ProjectLogo } from "./found-bugs";
 import { Logo } from "./logo";
@@ -793,7 +794,9 @@ export const ExplainerZoom = () => {
             <span className="font-serif">TLA-ts</span>
           </div>
           <p className="flex items-center gap-5 font-[Arial,Helvetica,sans-serif] text-6xl tracking-tight text-muted-foreground">
-            Ask your agent to run it on your project
+            Formally verified
+            <TypeScriptMark className="size-16 text-4xl" />
+            <span className="text-foreground">TypeScript</span>
           </p>
         </div>
         <p
