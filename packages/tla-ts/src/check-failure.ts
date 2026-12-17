@@ -134,7 +134,8 @@ export const traceFingerprintFailure = <Input>(
   callStack.expressions.length = depth;
   const sources = getValueSources(callStack, receivers);
   if (sources.length > 0 || error instanceof TlaSetBoundError) {
-    callStack.expressions.length = 0;
+    // TLC's ModelChecker prints the frames an evaluation froze while it fingerprinted the state, in place of the fingerprint trace.
+    if (!callStack.isFrozen) callStack.expressions.length = 0;
     callStack.isFrozen = true;
     if (sources.length > 0) callStack.fingerprint = { sources, reason: error.message };
   }
