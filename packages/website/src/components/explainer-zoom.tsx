@@ -432,7 +432,8 @@ export const ExplainerZoom = () => {
       const pulled = PULL_EASE(getClamped(PULL_MS[0], PULL_MS[1], time));
       const dived = DIVE_EASE(getClamped(DIVE_MS[0], DIVE_MS[1], time));
       const from = dived > 0 ? NEAR : OPEN;
-      const distance = from * (FAR / from) ** (pulled - dived);
+      const closed = ease(GATHER_MS[0], DIVE_MS[0], time);
+      const distance = from * (FAR / from) ** (pulled - dived) * (1 - 0.5 * closed * (1 - dived));
       const reach = distance * HALF_ANGLE;
       const target = vec(
         0.5 + FIRST.gathered[0] * PITCH * dived,
@@ -756,13 +757,6 @@ export const ExplainerZoom = () => {
                   : "bottom-16 transition-[translate] duration-200 ease-out group-data-[active=true]/stage:-translate-y-16",
               )}
             >
-              {caption.logos.length > 0 && (
-                <span className="mb-8 flex items-center justify-center gap-12">
-                  {caption.logos.map((bug) => (
-                    <ProjectLogo key={bug.project} bug={bug} className="size-16" />
-                  ))}
-                </span>
-              )}
               {caption.text
                 .split(/(TLA-ts)/)
                 .map((part, index) => ({ part, order: index }))
@@ -772,13 +766,20 @@ export const ExplainerZoom = () => {
                       key={piece.order}
                       className="inline-flex items-center gap-[0.2em] font-serif font-normal [&_svg]:size-[0.72em]"
                     >
-                      <Logo />
+                      {caption.isCentered && <Logo />}
                       {piece.part}
                     </span>
                   ) : (
                     piece.part
                   ),
                 )}
+              {caption.logos.length > 0 && (
+                <span className="mt-9 flex items-center justify-center gap-11 text-foreground/50">
+                  {caption.logos.map((bug) => (
+                    <ProjectLogo key={bug.project} bug={bug} className="size-10" />
+                  ))}
+                </span>
+              )}
             </p>
           ))}
         </div>
