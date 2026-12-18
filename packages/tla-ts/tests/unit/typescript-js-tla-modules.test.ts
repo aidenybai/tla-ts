@@ -821,6 +821,37 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
     });
   });
 
+  describe("tests instanceof a host constructor with Function.prototype's Symbol.hasInstance", () => {
+    const getInstances = (expected: string) => ({
+      "main.js": getMain(
+        `const log = [];
+        log.push(new Error("x") instanceof AbortSignal, {} instanceof AbortController, [] instanceof TextEncoder);
+        log.push(Object.create(AbortSignal.prototype) instanceof AbortSignal);
+        log.push(AbortSignal[Symbol.hasInstance] === Function.prototype[Symbol.hasInstance]);`,
+        expected,
+      ),
+    });
+
+    it("agrees with Node", async () => {
+      expect(
+        (await checkModules(getInstances("false,false,false,true,true"))).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect((await checkModules(getInstances("false,false,false,false,true"))).message).toContain(
+        THREW,
+      );
+    });
+
+    it("stops at the prototype of a host object", async () => {
+      expect(
+        (await checkModules({ "main.js": "new AbortController().signal instanceof AbortSignal;" }))
+          .message,
+      ).toContain("tla-ts can't run the host's AbortSignal,");
+    });
+  });
+
   describe("makes a ReadableStream of no source, which stops where it's used", () => {
     const getStream = (expected: string) => ({
       "main.js": getMain(
