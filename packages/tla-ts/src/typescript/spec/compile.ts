@@ -484,6 +484,10 @@ export const compactCode = (
   for (const hook of HOOKS.keys()) {
     const id = store.textIds.get(hook);
     if (id !== undefined) hookTextIds[id] = store.getTextId(`Program${hook}`);
+    const progId = store.textIds.get(`Program${hook}`);
+    if (progId !== undefined && progId < initialTextCount && hookTextIds[progId] === -1) {
+      hookTextIds[progId] = -2;
+    }
   }
   const nTextId = store.textIds.get("N") ?? -1;
   const svTextId = store.textIds.get("SV") ?? -1;
@@ -565,11 +569,11 @@ export const compactCode = (
   };
   const foldHook = (node: CodeNode) => record(foldStoredNodeFast(node));
   const foldDefinition = (definition: CodeDefinition): CodeDefinition => {
-    const isHook = HOOKS.has(definition.name);
-    const name = isHook ? `Program${definition.name}` : definition.name;
-    const isHookName = isHook || (name.startsWith("Program") && HOOKS.has(name.slice(7)));
     const code = definition.code;
     if (code === undefined) {
+      const isHook = HOOKS.has(definition.name);
+      const name = isHook ? `Program${definition.name}` : definition.name;
+      const isHookName = isHook || (name.startsWith("Program") && HOOKS.has(name.slice(7)));
       const text = foldNames(
         (definition.text ?? "").replace(HOOK_NAMES, (hook) => `Program${hook}`),
       );
@@ -581,7 +585,12 @@ export const compactCode = (
       }
       return { name, arity: definition.arity, text };
     }
-    if (isHook) store.names[code] = store.getTextId(name);
+    const defNameId = store.names[code];
+    const hookMapped = defNameId < initialTextCount ? hookTextIds[defNameId] : -1;
+    const isHook = hookMapped >= 0;
+    const isHookName = hookMapped !== -1;
+    const name = isHook ? `Program${definition.name}` : definition.name;
+    if (isHook) store.names[code] = hookMapped;
     if (isHookName) {
       walker.walkReplace(code, foldHook);
       return { name, arity: definition.arity, code };

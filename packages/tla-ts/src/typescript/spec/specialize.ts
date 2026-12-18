@@ -540,6 +540,7 @@ interface FileNodePositions {
   closures: number[];
   argumentsOrEval: number[];
   thisNodes: number[];
+  hasWith: boolean;
 }
 
 const hasPositionInRange = (positions: readonly number[], start: number, end: number): boolean => {
@@ -1177,6 +1178,7 @@ export const specialize = (
     const closures: number[] = [];
     const argumentsOrEval: number[] = [];
     const thisNodes: number[] = [];
+    let hasWith = false;
     let throwCount = 0;
     const refNameIds = new Map<string, number>();
     const refNames: string[] = [];
@@ -1274,6 +1276,8 @@ export const specialize = (
       } else if (kind === ts.SyntaxKind.ThrowStatement) {
         throwCount++;
         throwIndexes.set(node, throwCount);
+      } else if (kind === ts.SyntaxKind.WithStatement) {
+        hasWith = true;
       }
       if (isClosureKind(kind)) pushSorted(closures, node.pos);
       const isEnteringBody = node === pendingBodyNode;
@@ -1376,7 +1380,7 @@ export const specialize = (
     sortIfNeeded(closures);
     sortIfNeeded(argumentsOrEval);
     sortIfNeeded(thisNodes);
-    filePositions.set(sourceFile, { closures, argumentsOrEval, thisNodes });
+    filePositions.set(sourceFile, { closures, argumentsOrEval, thisNodes, hasWith });
     ranges.sort((left, right) => left.start - right.start);
     const segments: { start: number; end: number; at: number }[] = [];
     for (let rangeIndex = 0; rangeIndex < ranges.length; rangeIndex++) {
@@ -1419,6 +1423,7 @@ export const specialize = (
   let currentSourceFileNumber = 0;
   let currentFilePositions: FileNodePositions | undefined;
   let currentFileLocalsAnalysis: FileLocalsAnalysis | undefined;
+  let currentFileSourceSegments: readonly { start: number; end: number; at: number }[] | undefined;
   let currentCommonJsWrapperOffset = 0;
   const setCurrentSourceFile = (sourceFile: ts.SourceFile | undefined) => {
     currentSourceFile = sourceFile;
@@ -1426,6 +1431,7 @@ export const specialize = (
       currentSourceFileNumber = 0;
       currentFilePositions = undefined;
       currentFileLocalsAnalysis = undefined;
+      currentFileSourceSegments = undefined;
       currentCommonJsWrapperOffset = 0;
       return;
     }
@@ -1433,6 +1439,7 @@ export const specialize = (
     currentSourceFileNumber = fileNumber;
     currentFilePositions = filePositions.get(sourceFile);
     currentFileLocalsAnalysis = fileLocalsAnalysis.get(sourceFile);
+    currentFileSourceSegments = sourceSegments.get(sourceFile);
     currentCommonJsWrapperOffset =
       fileNumber >= 1 && fileNumber <= files.length && files[fileNumber - 1].kind === "commonjs"
         ? sourceFile.text.indexOf("{ ") + 2
@@ -1598,9 +1605,18 @@ export const specialize = (
   const getSourceText = (node: ts.Node) => {
     const sourceFile = currentSourceFile ?? node.getSourceFile();
     const range = getSourceRange(node, sourceFile);
-    const segment = sourceSegments
-      .get(sourceFile)
-      ?.find((candidate) => candidate.start <= range.start && range.end <= candidate.end);
+    const segments =
+      sourceFile === currentSourceFile ? currentFileSourceSegments : sourceSegments.get(sourceFile);
+    let segment: { start: number; end: number; at: number } | undefined;
+    if (segments !== undefined) {
+      for (let index = 0; index < segments.length; index++) {
+        const candidate = segments[index];
+        if (candidate.start <= range.start && range.end <= candidate.end) {
+          segment = candidate;
+          break;
+        }
+      }
+    }
     if (segment === undefined) {
       throw new TlaTypeScriptError("tla-ts can't find the source text of this code", node);
     }
@@ -2103,7 +2119,11 @@ export const specialize = (
             apply("Abrupt", ["c.s", getCompletion("nullish", "Undefined", "Empty")]),
             rest,
           );
-    if (ts.isIdentifier(callee) && !hasWithAround(node) && !isEvalCode(node)) {
+    if (
+      ts.isIdentifier(callee) &&
+      !(currentFilePositions?.hasWith !== false && hasWithAround(node)) &&
+      !isEvalCode(node)
+    ) {
       const functionNode = value(callee, scope);
       const evaluated = functionNode("s", "ctx");
       const site = getCallSite(node);

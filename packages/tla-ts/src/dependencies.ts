@@ -1433,8 +1433,17 @@ export const createDefinitionFacts = (
                 extraTargets.push(-calleeId - 2);
               }
             }
-            for (let slot = first; slot < first + count; slot++) walkStored(operands[slot]);
+            if (count > 0) {
+              const last = first + count - 1;
+              for (let slot = first; slot < last; slot++) walkStored(operands[slot]);
+              node = operands[last];
+              continue;
+            }
             break;
+          }
+          if (kind === CODE_KINDS.FieldAccess) {
+            node = operands[first];
+            continue;
           }
           if (kind === CODE_KINDS.If) {
             walkStored(operands[first]);
@@ -1504,10 +1513,15 @@ export const createDefinitionFacts = (
             unwindLocals(depthBefore);
             break;
           }
-          for (let slot = first; slot < first + count; slot++) walkStored(operands[slot]);
+          if (count > 0) {
+            const last = first + count - 1;
+            for (let slot = first; slot < last; slot++) walkStored(operands[slot]);
+            node = operands[last];
+            continue;
+          }
           break;
         }
-        unwindLocals(savedLocalDepth);
+        if (localTextDepth !== savedLocalDepth) unwindLocals(savedLocalDepth);
       };
       const defNodes = stored.definitionNodes;
       const bodyNodes = stored.bodyNodes;

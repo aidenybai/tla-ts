@@ -2060,8 +2060,13 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           } else {
             const wk = wordKind[nameId];
             if (wk !== 1 && !(wk === 2 && textFlags[nameId] === 2)) visitFastId(nameId);
-            for (let index = first; index < first + count; index++) walkCollectFastAt(index);
-            tail = -1;
+            if (count > 0) {
+              const last = first + count - 1;
+              for (let index = first; index < last; index++) walkCollectFastAt(index);
+              tail = last;
+            } else {
+              tail = -1;
+            }
           }
           break;
         }
@@ -2123,18 +2128,33 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           break;
         case CODE_KINDS.Tuple:
           cUpperBound += 5 + (count > 1 ? count - 1 : 0);
-          for (let index = first; index < first + count; index++) walkCollectFastAt(index);
-          tail = -1;
+          if (count > 0) {
+            const last = first + count - 1;
+            for (let index = first; index < last; index++) walkCollectFastAt(index);
+            tail = last;
+          } else {
+            tail = -1;
+          }
           break;
         case CODE_KINDS.SetEnumeration:
           cUpperBound += 3 + (count > 1 ? count - 1 : 0);
-          for (let index = first; index < first + count; index++) walkCollectFastAt(index);
-          tail = -1;
+          if (count > 0) {
+            const last = first + count - 1;
+            for (let index = first; index < last; index++) walkCollectFastAt(index);
+            tail = last;
+          } else {
+            tail = -1;
+          }
           break;
         case CODE_KINDS.FunctionApplication:
           cUpperBound += 2 + (count > 2 ? count - 2 : 0);
-          for (let index = first; index < first + count; index++) walkCollectFastAt(index);
-          tail = -1;
+          if (count > 0) {
+            const last = first + count - 1;
+            for (let index = first; index < last; index++) walkCollectFastAt(index);
+            tail = last;
+          } else {
+            tail = -1;
+          }
           break;
         case CODE_KINDS.Record:
           cUpperBound += 3 + (count > 1 ? 2 * (count - 1) : 0);
