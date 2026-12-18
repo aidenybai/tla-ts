@@ -319,7 +319,7 @@ const ArticleParagraph = (props: ParagraphProps) => (
 const ArticleItem = (props: PartProps) => <Justified tag="li">{props.children}</Justified>;
 
 const ArticleAside = (props: PartProps) => (
-  <Justified tag="aside" className="border-l-2 pl-4 font-serif text-muted-foreground">
+  <Justified tag="aside" className="border-l-2 pl-4 text-muted-foreground">
     {props.children}
   </Justified>
 );

@@ -409,8 +409,8 @@ class Layout {
   readonly positions: GrowingPositions;
   readonly texts: string[] = [];
   readonly isLocating: boolean;
+  readonly isSkippingTexts: boolean;
   placements: Int32Array;
-  readonly seenTokenIds: Uint8Array | undefined;
   readonly uniqueTexts: string[] | undefined;
   readonly stringTokens: number[] = [];
   readonly stringValues: string[] = [];
@@ -427,8 +427,9 @@ class Layout {
     module: string,
     isLocating: boolean,
     replayed?: GrowingPositions,
-    seenTokenCapacity = 0,
+    hasUniqueTexts = false,
     initialCapacity = 1024,
+    isSkippingTexts = false,
   ) {
     this.positions = replayed ?? {
       module,
@@ -437,11 +438,13 @@ class Layout {
       endColumns: new Int32Array(initialCapacity),
     };
     this.isLocating = isLocating;
+    this.isSkippingTexts = isSkippingTexts;
     this.placements = new Int32Array(
-      isLocating && replayed === undefined && seenTokenCapacity === 0 ? initialCapacity : 0,
+      isLocating && replayed === undefined && !hasUniqueTexts && !isSkippingTexts
+        ? initialCapacity
+        : 0,
     );
-    this.seenTokenIds = seenTokenCapacity > 0 ? new Uint8Array(seenTokenCapacity) : undefined;
-    this.uniqueTexts = seenTokenCapacity > 0 ? [] : undefined;
+    this.uniqueTexts = hasUniqueTexts ? [] : undefined;
   }
 
   replayFrom(token: number) {
@@ -485,40 +488,9 @@ class Layout {
     positions.columns[index] = column;
     positions.endColumns[index] = column + textLength - 1;
     this.tokenCount = index + 1;
-    if (this.uniqueTexts !== undefined) this.uniqueTexts.push(text);
-    else this.texts.push(text);
-    this.column = column + textLength;
-    return index;
-  }
-
-  writeId(text: string, gap: number, tokenId: number) {
-    const index = this.tokenCount;
-    const positions = this.positions;
-    if (index === positions.lines.length) this.growPositions();
-    const textLength = text.length;
-    let column = this.column;
-    if (gap === SPACE) {
-      column += 1;
-      this.length += 1 + textLength;
-    } else if (gap >= 0) {
-      this.line += 1;
-      column = gap + 1;
-      this.length += gap + 1 + textLength;
-    } else {
-      this.length += textLength;
-    }
-    positions.lines[index] = this.line;
-    positions.columns[index] = column;
-    positions.endColumns[index] = column + textLength - 1;
-    this.tokenCount = index + 1;
-    const seen = this.seenTokenIds;
-    if (seen !== undefined) {
-      if (seen[tokenId] === 0) {
-        seen[tokenId] = 1;
-        this.uniqueTexts?.push(text);
-      }
-    } else {
-      this.texts.push(text);
+    if (!this.isSkippingTexts) {
+      if (this.uniqueTexts !== undefined) this.uniqueTexts.push(text);
+      else this.texts.push(text);
     }
     this.column = column + textLength;
     return index;
@@ -527,8 +499,10 @@ class Layout {
   writeBlankLine(indent: number) {
     this.line += 1;
     this.length += indent + 1;
-    this.blankLines.push(this.line);
-    this.blankIndents.push(indent);
+    if (!this.isSkippingTexts) {
+      this.blankLines.push(this.line);
+      this.blankIndents.push(indent);
+    }
   }
 
   getCount() {
@@ -1082,7 +1056,7 @@ const locateStored = <Located extends { location: SourceLocation }>(
   start: number,
   layout: Layout,
 ): Located => {
-  layout.placements[token] = placement;
+  if (layout.placements.length > 0) layout.placements[token] = placement;
   node.location = layout.getLocation(token, start, layout.getCount() - 1);
   return node;
 };
@@ -1112,8 +1086,10 @@ const writeStoredTokens = (
     case CODE_KINDS.String: {
       const value = store.texts[store.names[node]];
       const token = layout.write(formatString(value), gap);
-      layout.stringTokens.push(token);
-      layout.stringValues.push(value);
+      if (!layout.isSkippingTexts) {
+        layout.stringTokens.push(token);
+        layout.stringValues.push(value);
+      }
       return locateStored(
         { kind: "String", value, location: INLINE },
         placement,
@@ -1264,7 +1240,7 @@ const writeStoredTokens = (
         const code = text.charCodeAt(position);
         const unit = code < 256 ? ASCII_STRINGS[code] : String(code);
         const token = layout.write(unit, position === 0 ? NO_GAP : SPACE);
-        layout.placements[token] = inlineId;
+        if (layout.placements.length > 0) layout.placements[token] = inlineId;
         elements[position] = {
           kind: "Number",
           value: code,
@@ -1315,7 +1291,7 @@ const writeStoredTokens = (
         const field = store.operands[first + index];
         const fieldName = store.texts[store.names[field]];
         const token = layout.write(fieldName, index === 0 ? NO_GAP : SPACE);
-        layout.recordFields.push(fieldName);
+        if (!layout.isSkippingTexts) layout.recordFields.push(fieldName);
         layout.write("|->", SPACE);
         const value = writeStoredExpression(
           store,
@@ -1323,7 +1299,7 @@ const writeStoredTokens = (
           SPACE,
           layout,
         );
-        layout.placements[token] = inlineId;
+        if (layout.placements.length > 0) layout.placements[token] = inlineId;
         fields[index] = {
           name: fieldName,
           value,
@@ -1775,6 +1751,10 @@ export const getStoredLengthUpperBound = (
   const names = store.names;
   const counts = store.counts;
   const texts = store.texts;
+  const textLengths = new Int32Array(texts.length);
+  for (let index = 0; index < texts.length; index++) {
+    textLengths[index] = texts[index].length;
+  }
   while (stackTop > 0) {
     const node = stack[--stackTop];
     const placementId = placements[node];
@@ -1790,22 +1770,48 @@ export const getStoredLengthUpperBound = (
       const first = firsts[node];
       const end = first + count;
       for (let slot = first; slot < end; slot++) {
-        stack[stackTop++] = operands[slot];
+        const child = operands[slot];
+        const childKind = kinds[child];
+        if (childKind <= CODE_KINDS.ExceptAt) {
+          const childPlacement = placements[child];
+          if (childPlacement !== 0) total += PLACEMENT_OVERHEAD[childPlacement];
+          if (childKind === CODE_KINDS.Identifier || childKind === CODE_KINDS.Number) {
+            total += 1 + textLengths[names[child]];
+          } else if (childKind === CODE_KINDS.String) {
+            total += 3 + 2 * textLengths[names[child]];
+          } else {
+            total += 2;
+          }
+        } else if (childKind === CODE_KINDS.Units) {
+          const childPlacement = placements[child];
+          if (childPlacement !== 0) total += PLACEMENT_OVERHEAD[childPlacement];
+          total += 5 + 7 * textLengths[names[child]];
+        } else if (childKind === CODE_KINDS.Parameter) {
+          const childPlacement = placements[child];
+          if (childPlacement !== 0) total += PLACEMENT_OVERHEAD[childPlacement];
+          total += textLengths[names[child]];
+        } else if (childKind === CODE_KINDS.FieldStep) {
+          const childPlacement = placements[child];
+          if (childPlacement !== 0) total += PLACEMENT_OVERHEAD[childPlacement];
+          total += 1 + textLengths[names[child]];
+        } else {
+          stack[stackTop++] = child;
+        }
       }
     }
     switch (kinds[node]) {
       case CODE_KINDS.Number:
       case CODE_KINDS.Identifier:
-        total += 1 + texts[names[node]].length;
+        total += 1 + textLengths[names[node]];
         break;
       case CODE_KINDS.String:
-        total += 3 + 2 * texts[names[node]].length;
+        total += 3 + 2 * textLengths[names[node]];
         break;
       case CODE_KINDS.ExceptAt:
         total += 2;
         break;
       case CODE_KINDS.Apply:
-        total += 3 + texts[names[node]].length + (count > 1 ? count - 1 : 0);
+        total += 3 + textLengths[names[node]] + (count > 1 ? count - 1 : 0);
         break;
       case CODE_KINDS.If:
         total += 13;
@@ -1827,7 +1833,7 @@ export const getStoredLengthUpperBound = (
         total += 5 + (count > 1 ? count - 1 : 0);
         break;
       case CODE_KINDS.Units:
-        total += 5 + 7 * texts[names[node]].length;
+        total += 5 + 7 * textLengths[names[node]];
         break;
       case CODE_KINDS.SetEnumeration:
         total += 3 + (count > 1 ? count - 1 : 0);
@@ -1842,7 +1848,7 @@ export const getStoredLengthUpperBound = (
         total += 2 + (count > 2 ? count - 2 : 0);
         break;
       case CODE_KINDS.FieldAccess:
-        total += 1 + texts[names[node]].length;
+        total += 1 + textLengths[names[node]];
         break;
       case CODE_KINDS.FunctionConstruction:
         total += 7 + (count > 2 ? count - 2 : 0);
@@ -1851,25 +1857,25 @@ export const getStoredLengthUpperBound = (
         total += 5 + (count > 2 ? count - 2 : 0);
         break;
       case CODE_KINDS.Definition:
-        total += 4 + texts[names[node]].length + (count > 1 ? 2 * (count - 1) : 0);
+        total += 4 + textLengths[names[node]] + (count > 1 ? 2 * (count - 1) : 0);
         break;
       case CODE_KINDS.Parameter:
-        total += texts[names[node]].length;
+        total += textLengths[names[node]];
         break;
       case CODE_KINDS.Field:
-        total += 4 + texts[names[node]].length;
+        total += 4 + textLengths[names[node]];
         break;
       case CODE_KINDS.Update:
         total += 5;
         break;
       case CODE_KINDS.FieldStep:
-        total += 1 + texts[names[node]].length;
+        total += 1 + textLengths[names[node]];
         break;
       case CODE_KINDS.IndexStep:
         total += 2 + (count > 1 ? count - 1 : 0);
         break;
       case CODE_KINDS.Bound:
-        total += 5 + texts[names[node]].length;
+        total += 5 + textLengths[names[node]];
         break;
       default:
         return Infinity;
@@ -2243,26 +2249,6 @@ const countLines = (text: string) => {
   return count;
 };
 
-const layoutStoredHeadOnly = (store: CodeStore, node: CodeNode, gap: number, layout: Layout) => {
-  const placement = store.placements[node];
-  const first = store.firsts[node];
-  const params = store.counts[node] - 1;
-  const nameId = store.names[node];
-  layout.writeId(
-    store.texts[nameId],
-    PLACEMENTS[placement].indent === SPACE ? gap : PLACEMENTS[placement].indent,
-    TOK_STORE_BASE + nameId,
-  );
-  for (let position = 0; position < params; position++) {
-    layout.writeId(position === 0 ? "(" : ",", NO_GAP, position === 0 ? TOK_LPAREN : TOK_COMMA);
-    const paramId = store.names[store.operands[first + position]];
-    layout.writeId(store.texts[paramId], position === 0 ? NO_GAP : SPACE, TOK_STORE_BASE + paramId);
-  }
-  if (params > 0) layout.writeId(")", NO_GAP, TOK_RPAREN);
-  layout.writeId("==", SPACE, TOK_EQEQ);
-  return store.operands[first + params];
-};
-
 const OP_INFIX = 1;
 const OP_PREFIX = 2;
 const OP_UMINUS = 4;
@@ -2284,395 +2270,6 @@ const buildOperatorFlags = (store: CodeStore) => {
   const tildeId = textIds.get("~");
   if (tildeId !== undefined && tildeId < flags.length) flags[tildeId] |= OP_TILDE;
   return flags;
-};
-
-const layoutStoredList = (
-  store: CodeStore,
-  start: number,
-  end: number,
-  layout: Layout,
-  asciiBase: number,
-  operatorFlags: Uint8Array,
-) => {
-  for (let slot = start; slot < end; slot++) {
-    if (slot > start) layout.writeId(",", NO_GAP, TOK_COMMA);
-    layoutStoredExpression(
-      store,
-      store.operands[slot],
-      slot === start ? NO_GAP : SPACE,
-      layout,
-      asciiBase,
-      operatorFlags,
-    );
-  }
-};
-
-const layoutStoredBounds = (
-  store: CodeStore,
-  start: number,
-  end: number,
-  layout: Layout,
-  gap: number,
-  asciiBase: number,
-  operatorFlags: Uint8Array,
-) => {
-  for (let slot = start; slot < end; slot++) {
-    if (slot > start) layout.writeId(",", NO_GAP, TOK_COMMA);
-    const bound = store.operands[slot];
-    const boundNameId = store.names[bound];
-    layout.writeId(
-      store.texts[boundNameId],
-      slot === start ? gap : SPACE,
-      TOK_STORE_BASE + boundNameId,
-    );
-    layout.writeId("\\in", SPACE, TOK_IN_SET);
-    layoutStoredExpression(
-      store,
-      store.operands[store.firsts[bound]],
-      SPACE,
-      layout,
-      asciiBase,
-      operatorFlags,
-    );
-  }
-};
-
-const layoutStoredTokens = (
-  store: CodeStore,
-  node: CodeNode,
-  gap: number,
-  layout: Layout,
-  asciiBase: number,
-  operatorFlags: Uint8Array,
-): void => {
-  const first = store.firsts[node];
-  const count = store.counts[node];
-  switch (store.kinds[node]) {
-    case CODE_KINDS.Number:
-    case CODE_KINDS.Identifier: {
-      const nameId = store.names[node];
-      layout.writeId(store.texts[nameId], gap, TOK_STORE_BASE + nameId);
-      return;
-    }
-    case CODE_KINDS.String: {
-      const value = store.texts[store.names[node]];
-      const token = layout.write(formatString(value), gap);
-      layout.stringTokens.push(token);
-      layout.stringValues.push(value);
-      return;
-    }
-    case CODE_KINDS.ExceptAt:
-      layout.writeId("@", gap, TOK_AT);
-      return;
-    case CODE_KINDS.Apply: {
-      const nameId = store.names[node];
-      const operator = store.texts[nameId];
-      const opFlags = nameId < operatorFlags.length ? operatorFlags[nameId] : 0;
-      if (count === 2 && (opFlags & OP_INFIX) !== 0) {
-        layoutStoredExpression(store, store.operands[first], gap, layout, asciiBase, operatorFlags);
-        layout.writeId(operator, SPACE, TOK_STORE_BASE + nameId);
-        layoutStoredExpression(
-          store,
-          store.operands[first + 1],
-          SPACE,
-          layout,
-          asciiBase,
-          operatorFlags,
-        );
-        return;
-      }
-      if (count === 1 && (opFlags & (OP_UMINUS | OP_TILDE)) !== 0) {
-        const isMinus = (opFlags & OP_UMINUS) !== 0;
-        layout.writeId(isMinus ? "-" : "~", gap, isMinus ? TOK_MINUS : TOK_TILDE);
-        layoutStoredExpression(
-          store,
-          store.operands[first],
-          NO_GAP,
-          layout,
-          asciiBase,
-          operatorFlags,
-        );
-        return;
-      }
-      if (count === 1 && (opFlags & OP_PREFIX) !== 0) {
-        layout.writeId(operator, gap, TOK_STORE_BASE + nameId);
-        layoutStoredExpression(
-          store,
-          store.operands[first],
-          SPACE,
-          layout,
-          asciiBase,
-          operatorFlags,
-        );
-        return;
-      }
-      layout.writeId(operator, gap, TOK_STORE_BASE + nameId);
-      layout.writeId("(", NO_GAP, TOK_LPAREN);
-      layoutStoredList(store, first, first + count, layout, asciiBase, operatorFlags);
-      layout.writeId(")", NO_GAP, TOK_RPAREN);
-      return;
-    }
-    case CODE_KINDS.Case: {
-      const innerIndent = PLACEMENTS[store.placements[node]].innerIndent;
-      const hasOther = store.names[node] === 1;
-      layout.writeId("CASE", gap, TOK_CASE);
-      const armCount = (count - (hasOther ? 1 : 0)) >> 1;
-      for (let arm = 0; arm < armCount; arm++) {
-        if (arm > 0) layout.writeId("[]", innerIndent, TOK_BOX);
-        layoutStoredExpression(
-          store,
-          store.operands[first + 2 * arm],
-          SPACE,
-          layout,
-          asciiBase,
-          operatorFlags,
-        );
-        layout.writeId("->", SPACE, TOK_ARROW);
-        layoutStoredExpression(
-          store,
-          store.operands[first + 2 * arm + 1],
-          SPACE,
-          layout,
-          asciiBase,
-          operatorFlags,
-        );
-      }
-      if (hasOther) {
-        layout.writeId("[]", innerIndent, TOK_BOX);
-        layout.writeId("OTHER", SPACE, TOK_OTHER);
-        layout.writeId("->", SPACE, TOK_ARROW);
-        layoutStoredExpression(
-          store,
-          store.operands[first + count - 1],
-          SPACE,
-          layout,
-          asciiBase,
-          operatorFlags,
-        );
-      }
-      return;
-    }
-    case CODE_KINDS.Units: {
-      const text = store.texts[store.names[node]];
-      layout.writeId("<<", gap, TOK_LTUPLE);
-      const length = text.length;
-      for (let position = 0; position < length; position++) {
-        if (position > 0) layout.writeId(",", NO_GAP, TOK_COMMA);
-        const code = text.charCodeAt(position);
-        if (code < 256) {
-          layout.writeId(ASCII_STRINGS[code], position === 0 ? NO_GAP : SPACE, asciiBase + code);
-        } else {
-          layout.write(String(code), position === 0 ? NO_GAP : SPACE);
-        }
-      }
-      layout.writeId(">>", NO_GAP, TOK_RTUPLE);
-      return;
-    }
-    case CODE_KINDS.Tuple:
-      layout.writeId("<<", gap, TOK_LTUPLE);
-      layoutStoredList(store, first, first + count, layout, asciiBase, operatorFlags);
-      layout.writeId(">>", NO_GAP, TOK_RTUPLE);
-      return;
-    case CODE_KINDS.SetEnumeration:
-      layout.writeId("{", gap, TOK_LBRACE);
-      layoutStoredList(store, first, first + count, layout, asciiBase, operatorFlags);
-      layout.writeId("}", NO_GAP, TOK_RBRACE);
-      return;
-    case CODE_KINDS.Record: {
-      layout.writeId("[", gap, TOK_LBRACKET);
-      for (let index = 0; index < count; index++) {
-        if (index > 0) layout.writeId(",", NO_GAP, TOK_COMMA);
-        const field = store.operands[first + index];
-        const fieldNameId = store.names[field];
-        const fieldName = store.texts[fieldNameId];
-        layout.writeId(fieldName, index === 0 ? NO_GAP : SPACE, TOK_STORE_BASE + fieldNameId);
-        layout.recordFields.push(fieldName);
-        layout.writeId("|->", SPACE, TOK_MAPSTO);
-        layoutStoredExpression(
-          store,
-          store.operands[store.firsts[field]],
-          SPACE,
-          layout,
-          asciiBase,
-          operatorFlags,
-        );
-      }
-      layout.writeId("]", NO_GAP, TOK_RBRACKET);
-      return;
-    }
-    case CODE_KINDS.Except: {
-      layout.writeId("[", gap, TOK_LBRACKET);
-      layoutStoredExpression(
-        store,
-        store.operands[first],
-        NO_GAP,
-        layout,
-        asciiBase,
-        operatorFlags,
-      );
-      layout.writeId("EXCEPT", SPACE, TOK_EXCEPT);
-      const updateCount = count - 1;
-      for (let updateIndex = 0; updateIndex < updateCount; updateIndex++) {
-        if (updateIndex > 0) layout.writeId(",", NO_GAP, TOK_COMMA);
-        const update = store.operands[first + 1 + updateIndex];
-        const updateFirst = store.firsts[update];
-        const steps = store.counts[update] - 1;
-        layout.writeId("!", SPACE, TOK_BANG);
-        for (let index = 0; index < steps; index++) {
-          const step = store.operands[updateFirst + index];
-          if (store.kinds[step] === CODE_KINDS.FieldStep) {
-            layout.writeId(".", NO_GAP, TOK_DOT);
-            const stepNameId = store.names[step];
-            layout.writeId(store.texts[stepNameId], NO_GAP, TOK_STORE_BASE + stepNameId);
-            continue;
-          }
-          layout.writeId("[", NO_GAP, TOK_LBRACKET);
-          const stepFirst = store.firsts[step];
-          layoutStoredList(
-            store,
-            stepFirst,
-            stepFirst + store.counts[step],
-            layout,
-            asciiBase,
-            operatorFlags,
-          );
-          layout.writeId("]", NO_GAP, TOK_RBRACKET);
-        }
-        layout.writeId("=", SPACE, TOK_EQ);
-        layoutStoredExpression(
-          store,
-          store.operands[updateFirst + steps],
-          SPACE,
-          layout,
-          asciiBase,
-          operatorFlags,
-        );
-      }
-      layout.writeId("]", NO_GAP, TOK_RBRACKET);
-      return;
-    }
-    case CODE_KINDS.FunctionApplication:
-      layoutStoredExpression(store, store.operands[first], gap, layout, asciiBase, operatorFlags);
-      layout.writeId("[", NO_GAP, TOK_LBRACKET);
-      layoutStoredList(store, first + 1, first + count, layout, asciiBase, operatorFlags);
-      layout.writeId("]", NO_GAP, TOK_RBRACKET);
-      return;
-    case CODE_KINDS.FieldAccess: {
-      layoutStoredExpression(store, store.operands[first], gap, layout, asciiBase, operatorFlags);
-      layout.writeId(".", NO_GAP, TOK_DOT);
-      const fieldId = store.names[node];
-      layout.writeId(store.texts[fieldId], NO_GAP, TOK_STORE_BASE + fieldId);
-      return;
-    }
-    case CODE_KINDS.FunctionConstruction:
-      layout.writeId("[", gap, TOK_LBRACKET);
-      layoutStoredBounds(store, first, first + count - 1, layout, NO_GAP, asciiBase, operatorFlags);
-      layout.writeId("|->", SPACE, TOK_MAPSTO);
-      layoutStoredExpression(
-        store,
-        store.operands[first + count - 1],
-        SPACE,
-        layout,
-        asciiBase,
-        operatorFlags,
-      );
-      layout.writeId("]", NO_GAP, TOK_RBRACKET);
-      return;
-    case CODE_KINDS.Exists:
-      layout.writeId("\\E", gap, TOK_EXISTS);
-      layoutStoredBounds(store, first, first + count - 1, layout, SPACE, asciiBase, operatorFlags);
-      layout.writeId(":", SPACE, TOK_COLON);
-      layoutStoredExpression(
-        store,
-        store.operands[first + count - 1],
-        SPACE,
-        layout,
-        asciiBase,
-        operatorFlags,
-      );
-      return;
-    default:
-      throw new TlaUnsupportedError(`tla-ts can't print a node of kind ${store.kinds[node]}`);
-  }
-};
-
-const layoutStoredExpression = (
-  store: CodeStore,
-  root: CodeNode,
-  rootGap: number,
-  layout: Layout,
-  asciiBase: number,
-  operatorFlags: Uint8Array,
-): void => {
-  let node = root;
-  let gap = rootGap;
-  let openCount = 0;
-  for (;;) {
-    const placementId = store.placements[node];
-    let tokensGap = gap;
-    let innerIndent = SPACE;
-    if (placementId !== 0) {
-      const placement = PLACEMENTS[placementId];
-      const first = placement.indent === SPACE ? gap : placement.indent;
-      if (placement.blankIndent >= 0) layout.writeBlankLine(placement.blankIndent);
-      tokensGap = first;
-      if (placement.isParenthesized) {
-        layout.writeId("(", first, TOK_LPAREN);
-        openCount++;
-        tokensGap = NO_GAP;
-      }
-      innerIndent = placement.innerIndent;
-    }
-    const kind = store.kinds[node];
-    if (kind === CODE_KINDS.Let) {
-      layout.writeId("LET", tokensGap, TOK_LET);
-      const count = store.counts[node];
-      const defCount = count - 1;
-      const letFirst = store.firsts[node];
-      for (let index = 0; index < defCount; index++) {
-        const bodyNode = layoutStoredHeadOnly(
-          store,
-          store.operands[letFirst + index],
-          SPACE,
-          layout,
-        );
-        layoutStoredExpression(store, bodyNode, SPACE, layout, asciiBase, operatorFlags);
-      }
-      layout.writeId("IN", innerIndent, TOK_IN);
-      node = store.operands[letFirst + defCount];
-      gap = SPACE;
-    } else if (kind === CODE_KINDS.If) {
-      layout.writeId("IF", tokensGap, TOK_IF);
-      const ifFirst = store.firsts[node];
-      layoutStoredExpression(
-        store,
-        store.operands[ifFirst],
-        SPACE,
-        layout,
-        asciiBase,
-        operatorFlags,
-      );
-      layout.writeId("THEN", SPACE, TOK_THEN);
-      layoutStoredExpression(
-        store,
-        store.operands[ifFirst + 1],
-        SPACE,
-        layout,
-        asciiBase,
-        operatorFlags,
-      );
-      layout.writeId("ELSE", SPACE, TOK_ELSE);
-      node = store.operands[ifFirst + 2];
-      gap = SPACE;
-    } else {
-      layoutStoredTokens(store, node, tokensGap, layout, asciiBase, operatorFlags);
-      break;
-    }
-  }
-  while (openCount > 0) {
-    layout.writeId(")", NO_GAP, TOK_RPAREN);
-    openCount--;
-  }
 };
 
 // V8 would keep the text's tokens alive in getText's closure context if this were inlined.
@@ -2722,6 +2319,669 @@ export const layOutModule = (name: string, parts: readonly (string | OperatorDef
 
 const NO_OP_BUILT = () => {};
 
+const ASCII_LENGTHS = new Uint8Array(256);
+for (let code = 0; code < 256; code++) {
+  ASCII_LENGTHS[code] = code < 10 ? 1 : code < 100 ? 2 : 3;
+}
+
+const FIXED_TOKEN_TEXTS = [
+  "(",
+  ")",
+  ",",
+  "==",
+  "@",
+  "-",
+  "~",
+  "LET",
+  "IN",
+  "IF",
+  "THEN",
+  "ELSE",
+  "CASE",
+  "[]",
+  "->",
+  "OTHER",
+  "<<",
+  ">>",
+  "{",
+  "}",
+  "[",
+  "]",
+  "|->",
+  "EXCEPT",
+  "!",
+  ".",
+  "=",
+  "\\E",
+  ":",
+  "\\in",
+] as const;
+
+interface StoredTextTracker {
+  seenBits: Uint32Array;
+  fixedTokIds: Int32Array;
+  asciiTokIds: Int32Array;
+  fixedTextToIndex: Map<string, number>;
+  stringPartUnindexed: Set<string>;
+  emittedExtra: Set<string>;
+  seenStrings: Set<string>;
+  parsedTexts: string[];
+  parsedStrings: string[];
+  seenFixedMask: number;
+}
+
+const createStoredLayouter = (
+  store: CodeStore,
+  layout: Layout,
+  operatorFlags: Uint8Array,
+  tracker: StoredTextTracker,
+) => {
+  const kinds = store.kinds;
+  const placements = store.placements;
+  const names = store.names;
+  const firsts = store.firsts;
+  const counts = store.counts;
+  const operands = store.operands;
+  const texts = store.texts;
+  const textCount = texts.length;
+  const textLengths = new Int32Array(textCount);
+  for (let index = 0; index < textCount; index++) textLengths[index] = texts[index].length;
+  const stringFormattedLengths = new Int32Array(textCount);
+  const textIds = store.textIds;
+  const operatorFlagsLength = operatorFlags.length;
+  const positions = layout.positions;
+  let lines = positions.lines;
+  let columns = positions.columns;
+  let endColumns = positions.endColumns;
+  let capacity = lines.length;
+  const seenBits = tracker.seenBits;
+  const fixedTokIds = tracker.fixedTokIds;
+  const asciiTokIds = tracker.asciiTokIds;
+  const stringPartUnindexed = tracker.stringPartUnindexed;
+  const hasUnindexed = stringPartUnindexed.size > 0;
+  const emittedExtra = tracker.emittedExtra;
+  const seenStrings = tracker.seenStrings;
+  const parsedTexts = tracker.parsedTexts;
+  const parsedStrings = tracker.parsedStrings;
+  let seenFixedMask = tracker.seenFixedMask;
+  const seenRecordFields = new Uint32Array((textCount + 31) >>> 5);
+  const recordFields = layout.recordFields;
+  let tokenCount = layout.tokenCount;
+  let line = layout.line;
+  let column = layout.column;
+  let length = layout.length;
+  let hasBodyStart = false;
+  let bodyStartLine = 0;
+  let bodyStartColumn = 0;
+  let bodyStartEndColumn = 0;
+
+  const growTo = (needed: number) => {
+    let next = capacity;
+    while (next < needed) next *= 2;
+    const nextLines = new Int32Array(next);
+    nextLines.set(lines);
+    const nextColumns = new Int32Array(next);
+    nextColumns.set(columns);
+    const nextEndColumns = new Int32Array(next);
+    nextEndColumns.set(endColumns);
+    lines = nextLines;
+    columns = nextColumns;
+    endColumns = nextEndColumns;
+    positions.lines = nextLines;
+    positions.columns = nextColumns;
+    positions.endColumns = nextEndColumns;
+    capacity = next;
+  };
+
+  const markFixed = (text: string, tokenIndex: number, tokenBit: number) => {
+    seenFixedMask |= tokenBit;
+    tracker.seenFixedMask = seenFixedMask;
+    const bitId = fixedTokIds[tokenIndex];
+    const word = bitId >>> 5;
+    const bit = 1 << (bitId & 31);
+    if ((seenBits[word] & bit) === 0) {
+      seenBits[word] |= bit;
+      parsedTexts.push(text);
+    }
+  };
+
+  const markStoreIdSlow = (nameId: number, word: number, bit: number) => {
+    seenBits[word] |= bit;
+    const text = texts[nameId];
+    if (!hasUnindexed || !stringPartUnindexed.has(text)) {
+      parsedTexts.push(text);
+    } else if (!emittedExtra.has(text)) {
+      emittedExtra.add(text);
+      parsedTexts.push(text);
+    }
+  };
+
+  const writeHeadFixed = (text: string, textLength: number, gap: number, tokenIndex: number) => {
+    const index = tokenCount;
+    if (index === capacity) growTo(index + 1);
+    let currentColumn = column;
+    if (gap === SPACE) {
+      currentColumn += 1;
+      length += 1 + textLength;
+    } else if (gap >= 0) {
+      line += 1;
+      currentColumn = gap + 1;
+      length += gap + 1 + textLength;
+    } else {
+      length += textLength;
+    }
+    lines[index] = line;
+    columns[index] = currentColumn;
+    endColumns[index] = currentColumn + textLength - 1;
+    tokenCount = index + 1;
+    column = currentColumn + textLength;
+    const tokenBit = 1 << tokenIndex;
+    if ((seenFixedMask & tokenBit) === 0) markFixed(text, tokenIndex, tokenBit);
+    return index;
+  };
+
+  const writeHeadStoreId = (nameId: number, gap: number) => {
+    const index = tokenCount;
+    if (index === capacity) growTo(index + 1);
+    const textLength = textLengths[nameId];
+    let currentColumn = column;
+    if (gap === SPACE) {
+      currentColumn += 1;
+      length += 1 + textLength;
+    } else if (gap >= 0) {
+      line += 1;
+      currentColumn = gap + 1;
+      length += gap + 1 + textLength;
+    } else {
+      length += textLength;
+    }
+    lines[index] = line;
+    columns[index] = currentColumn;
+    endColumns[index] = currentColumn + textLength - 1;
+    tokenCount = index + 1;
+    column = currentColumn + textLength;
+    const bitId = TOK_STORE_BASE + nameId;
+    const word = bitId >>> 5;
+    const bit = 1 << (bitId & 31);
+    if ((seenBits[word] & bit) === 0) markStoreIdSlow(nameId, word, bit);
+    return index;
+  };
+
+  const writeFixed = (text: string, textLength: number, gap: number, tokenIndex: number) => {
+    let currentColumn = column;
+    if (gap === SPACE) {
+      currentColumn += 1;
+      length += 1 + textLength;
+    } else if (gap >= 0) {
+      line += 1;
+      currentColumn = gap + 1;
+      length += gap + 1 + textLength;
+    } else {
+      length += textLength;
+    }
+    column = currentColumn + textLength;
+    if (!hasBodyStart) {
+      hasBodyStart = true;
+      bodyStartLine = line;
+      bodyStartColumn = currentColumn;
+      bodyStartEndColumn = currentColumn + textLength - 1;
+    }
+    const tokenBit = 1 << tokenIndex;
+    if ((seenFixedMask & tokenBit) === 0) markFixed(text, tokenIndex, tokenBit);
+  };
+
+  const writeStoreId = (nameId: number, gap: number) => {
+    const textLength = textLengths[nameId];
+    let currentColumn = column;
+    if (gap === SPACE) {
+      currentColumn += 1;
+      length += 1 + textLength;
+    } else if (gap >= 0) {
+      line += 1;
+      currentColumn = gap + 1;
+      length += gap + 1 + textLength;
+    } else {
+      length += textLength;
+    }
+    column = currentColumn + textLength;
+    if (!hasBodyStart) {
+      hasBodyStart = true;
+      bodyStartLine = line;
+      bodyStartColumn = currentColumn;
+      bodyStartEndColumn = currentColumn + textLength - 1;
+    }
+    const bitId = TOK_STORE_BASE + nameId;
+    const word = bitId >>> 5;
+    const bit = 1 << (bitId & 31);
+    if ((seenBits[word] & bit) === 0) markStoreIdSlow(nameId, word, bit);
+  };
+
+  const writeStringId = (nameId: number, gap: number) => {
+    let textLength = stringFormattedLengths[nameId];
+    if (textLength === 0) {
+      const value = texts[nameId];
+      const formatted = formatString(value);
+      textLength = formatted.length;
+      stringFormattedLengths[nameId] = textLength;
+      if (!emittedExtra.has(formatted)) {
+        emittedExtra.add(formatted);
+        parsedTexts.push(formatted);
+      }
+      if (!seenStrings.has(value)) {
+        seenStrings.add(value);
+        parsedStrings.push(value);
+      }
+    }
+    let currentColumn = column;
+    if (gap === SPACE) {
+      currentColumn += 1;
+      length += 1 + textLength;
+    } else if (gap >= 0) {
+      line += 1;
+      currentColumn = gap + 1;
+      length += gap + 1 + textLength;
+    } else {
+      length += textLength;
+    }
+    column = currentColumn + textLength;
+    if (!hasBodyStart) {
+      hasBodyStart = true;
+      bodyStartLine = line;
+      bodyStartColumn = currentColumn;
+      bodyStartEndColumn = currentColumn + textLength - 1;
+    }
+  };
+
+  const writeHeadOnly = (node: CodeNode, gap: number) => {
+    const placement = placements[node];
+    const first = firsts[node];
+    const params = counts[node] - 1;
+    const indent = PLACEMENTS[placement].indent;
+    writeStoreId(names[node], indent === SPACE ? gap : indent);
+    for (let position = 0; position < params; position++) {
+      if (position === 0) writeFixed("(", 1, NO_GAP, TOK_LPAREN);
+      else writeFixed(",", 1, NO_GAP, TOK_COMMA);
+      writeStoreId(names[operands[first + position]], position === 0 ? NO_GAP : SPACE);
+    }
+    if (params > 0) writeFixed(")", 1, NO_GAP, TOK_RPAREN);
+    writeFixed("==", 2, SPACE, TOK_EQEQ);
+    return operands[first + params];
+  };
+
+  const writeLayoutList = (start: number, end: number) => {
+    for (let slot = start; slot < end; slot++) {
+      if (slot > start) writeFixed(",", 1, NO_GAP, TOK_COMMA);
+      const item = operands[slot];
+      const itemGap = slot === start ? NO_GAP : SPACE;
+      if (placements[item] === 0) {
+        const itemKind = kinds[item];
+        if (itemKind === CODE_KINDS.Identifier || itemKind === CODE_KINDS.Number) {
+          writeStoreId(names[item], itemGap);
+          continue;
+        }
+        if (itemKind === CODE_KINDS.FieldAccess) {
+          const base = operands[firsts[item]];
+          if (placements[base] === 0 && kinds[base] === CODE_KINDS.Identifier) {
+            writeStoreId(names[base], itemGap);
+            writeFixed(".", 1, NO_GAP, TOK_DOT);
+            writeStoreId(names[item], NO_GAP);
+            continue;
+          }
+        }
+      }
+      writeExpr(item, itemGap);
+    }
+  };
+
+  const writeLayoutBounds = (start: number, end: number, gap: number) => {
+    for (let slot = start; slot < end; slot++) {
+      if (slot > start) writeFixed(",", 1, NO_GAP, TOK_COMMA);
+      const bound = operands[slot];
+      writeStoreId(names[bound], slot === start ? gap : SPACE);
+      writeFixed("\\in", 3, SPACE, TOK_IN_SET);
+      writeExpr(operands[firsts[bound]], SPACE);
+    }
+  };
+
+  const writeLayoutTokens = (node: CodeNode, gap: number): void => {
+    const first = firsts[node];
+    const count = counts[node];
+    switch (kinds[node]) {
+      case CODE_KINDS.Number:
+      case CODE_KINDS.Identifier:
+        writeStoreId(names[node], gap);
+        return;
+      case CODE_KINDS.String:
+        writeStringId(names[node], gap);
+        return;
+      case CODE_KINDS.ExceptAt:
+        writeFixed("@", 1, gap, TOK_AT);
+        return;
+      case CODE_KINDS.Apply: {
+        const nameId = names[node];
+        const opFlags = nameId < operatorFlagsLength ? operatorFlags[nameId] : 0;
+        if (count === 2 && (opFlags & OP_INFIX) !== 0) {
+          writeExpr(operands[first], gap);
+          writeStoreId(nameId, SPACE);
+          writeExpr(operands[first + 1], SPACE);
+          return;
+        }
+        if (count === 1 && (opFlags & (OP_UMINUS | OP_TILDE)) !== 0) {
+          if ((opFlags & OP_UMINUS) !== 0) writeFixed("-", 1, gap, TOK_MINUS);
+          else writeFixed("~", 1, gap, TOK_TILDE);
+          writeExpr(operands[first], NO_GAP);
+          return;
+        }
+        if (count === 1 && (opFlags & OP_PREFIX) !== 0) {
+          writeStoreId(nameId, gap);
+          writeExpr(operands[first], SPACE);
+          return;
+        }
+        writeStoreId(nameId, gap);
+        writeFixed("(", 1, NO_GAP, TOK_LPAREN);
+        writeLayoutList(first, first + count);
+        writeFixed(")", 1, NO_GAP, TOK_RPAREN);
+        return;
+      }
+      case CODE_KINDS.Case: {
+        const innerIndent = PLACEMENTS[placements[node]].innerIndent;
+        const hasOther = names[node] === 1;
+        writeFixed("CASE", 4, gap, TOK_CASE);
+        const armCount = (count - (hasOther ? 1 : 0)) >> 1;
+        for (let arm = 0; arm < armCount; arm++) {
+          if (arm > 0) writeFixed("[]", 2, innerIndent, TOK_BOX);
+          writeExpr(operands[first + 2 * arm], SPACE);
+          writeFixed("->", 2, SPACE, TOK_ARROW);
+          writeExpr(operands[first + 2 * arm + 1], SPACE);
+        }
+        if (hasOther) {
+          writeFixed("[]", 2, innerIndent, TOK_BOX);
+          writeFixed("OTHER", 5, SPACE, TOK_OTHER);
+          writeFixed("->", 2, SPACE, TOK_ARROW);
+          writeExpr(operands[first + count - 1], SPACE);
+        }
+        return;
+      }
+      case CODE_KINDS.Units: {
+        const text = texts[names[node]];
+        const textLength = text.length;
+        writeFixed("<<", 2, gap, TOK_LTUPLE);
+        if (textLength > 0) {
+          const commaBit = 1 << TOK_COMMA;
+          let currentColumn = column;
+          let totalLength = length;
+          for (let position = 0; position < textLength; position++) {
+            if (position > 0) {
+              currentColumn += 2;
+              totalLength += 2;
+              if ((seenFixedMask & commaBit) === 0) markFixed(",", TOK_COMMA, commaBit);
+            }
+            const code = text.charCodeAt(position);
+            if (code < 256) {
+              const digits = ASCII_LENGTHS[code];
+              currentColumn += digits;
+              totalLength += digits;
+              const bitId = asciiTokIds[code];
+              const word = bitId >>> 5;
+              const bit = 1 << (bitId & 31);
+              if ((seenBits[word] & bit) === 0) {
+                seenBits[word] |= bit;
+                parsedTexts.push(ASCII_STRINGS[code]);
+              }
+            } else {
+              const codeText = String(code);
+              const digits = codeText.length;
+              currentColumn += digits;
+              totalLength += digits;
+              const storeId = textIds.get(codeText);
+              if (storeId !== undefined) {
+                const bitId = TOK_STORE_BASE + storeId;
+                const word = bitId >>> 5;
+                const bit = 1 << (bitId & 31);
+                if ((seenBits[word] & bit) === 0) markStoreIdSlow(storeId, word, bit);
+              } else if (!emittedExtra.has(codeText)) {
+                emittedExtra.add(codeText);
+                parsedTexts.push(codeText);
+              }
+            }
+          }
+          column = currentColumn;
+          length = totalLength;
+        }
+        writeFixed(">>", 2, NO_GAP, TOK_RTUPLE);
+        return;
+      }
+      case CODE_KINDS.Tuple:
+        writeFixed("<<", 2, gap, TOK_LTUPLE);
+        writeLayoutList(first, first + count);
+        writeFixed(">>", 2, NO_GAP, TOK_RTUPLE);
+        return;
+      case CODE_KINDS.SetEnumeration:
+        writeFixed("{", 1, gap, TOK_LBRACE);
+        writeLayoutList(first, first + count);
+        writeFixed("}", 1, NO_GAP, TOK_RBRACE);
+        return;
+      case CODE_KINDS.Record: {
+        writeFixed("[", 1, gap, TOK_LBRACKET);
+        for (let index = 0; index < count; index++) {
+          if (index > 0) writeFixed(",", 1, NO_GAP, TOK_COMMA);
+          const field = operands[first + index];
+          const fieldNameId = names[field];
+          writeStoreId(fieldNameId, index === 0 ? NO_GAP : SPACE);
+          const fieldWord = fieldNameId >>> 5;
+          const fieldBit = 1 << (fieldNameId & 31);
+          if ((seenRecordFields[fieldWord] & fieldBit) === 0) {
+            seenRecordFields[fieldWord] |= fieldBit;
+            recordFields.push(texts[fieldNameId]);
+          }
+          writeFixed("|->", 3, SPACE, TOK_MAPSTO);
+          writeExpr(operands[firsts[field]], SPACE);
+        }
+        writeFixed("]", 1, NO_GAP, TOK_RBRACKET);
+        return;
+      }
+      case CODE_KINDS.Except: {
+        writeFixed("[", 1, gap, TOK_LBRACKET);
+        writeExpr(operands[first], NO_GAP);
+        writeFixed("EXCEPT", 6, SPACE, TOK_EXCEPT);
+        const updateCount = count - 1;
+        for (let updateIndex = 0; updateIndex < updateCount; updateIndex++) {
+          if (updateIndex > 0) writeFixed(",", 1, NO_GAP, TOK_COMMA);
+          const update = operands[first + 1 + updateIndex];
+          const updateFirst = firsts[update];
+          const steps = counts[update] - 1;
+          writeFixed("!", 1, SPACE, TOK_BANG);
+          for (let index = 0; index < steps; index++) {
+            const step = operands[updateFirst + index];
+            if (kinds[step] === CODE_KINDS.FieldStep) {
+              writeFixed(".", 1, NO_GAP, TOK_DOT);
+              writeStoreId(names[step], NO_GAP);
+              continue;
+            }
+            writeFixed("[", 1, NO_GAP, TOK_LBRACKET);
+            const stepFirst = firsts[step];
+            writeLayoutList(stepFirst, stepFirst + counts[step]);
+            writeFixed("]", 1, NO_GAP, TOK_RBRACKET);
+          }
+          writeFixed("=", 1, SPACE, TOK_EQ);
+          writeExpr(operands[updateFirst + steps], SPACE);
+        }
+        writeFixed("]", 1, NO_GAP, TOK_RBRACKET);
+        return;
+      }
+      case CODE_KINDS.FunctionApplication:
+        writeExpr(operands[first], gap);
+        writeFixed("[", 1, NO_GAP, TOK_LBRACKET);
+        writeLayoutList(first + 1, first + count);
+        writeFixed("]", 1, NO_GAP, TOK_RBRACKET);
+        return;
+      case CODE_KINDS.FieldAccess:
+        writeExpr(operands[first], gap);
+        writeFixed(".", 1, NO_GAP, TOK_DOT);
+        writeStoreId(names[node], NO_GAP);
+        return;
+      case CODE_KINDS.FunctionConstruction:
+        writeFixed("[", 1, gap, TOK_LBRACKET);
+        writeLayoutBounds(first, first + count - 1, NO_GAP);
+        writeFixed("|->", 3, SPACE, TOK_MAPSTO);
+        writeExpr(operands[first + count - 1], SPACE);
+        writeFixed("]", 1, NO_GAP, TOK_RBRACKET);
+        return;
+      case CODE_KINDS.Exists:
+        writeFixed("\\E", 2, gap, TOK_EXISTS);
+        writeLayoutBounds(first, first + count - 1, SPACE);
+        writeFixed(":", 1, SPACE, TOK_COLON);
+        writeExpr(operands[first + count - 1], SPACE);
+        return;
+      default:
+        throw new TlaUnsupportedError(`tla-ts can't print a node of kind ${kinds[node]}`);
+    }
+  };
+
+  const writeExpr = (root: CodeNode, rootGap: number): void => {
+    let node = root;
+    let gap = rootGap;
+    let openCount = 0;
+    for (;;) {
+      const placementId = placements[node];
+      let tokensGap = gap;
+      let innerIndent = SPACE;
+      if (placementId !== 0) {
+        const placement = PLACEMENTS[placementId];
+        const first = placement.indent === SPACE ? gap : placement.indent;
+        if (placement.blankIndent >= 0) {
+          line += 1;
+          length += placement.blankIndent + 1;
+          layout.blankLines.push(line);
+          layout.blankIndents.push(placement.blankIndent);
+        }
+        tokensGap = first;
+        if (placement.isParenthesized) {
+          writeFixed("(", 1, first, TOK_LPAREN);
+          openCount++;
+          tokensGap = NO_GAP;
+        }
+        innerIndent = placement.innerIndent;
+      }
+      const kind = kinds[node];
+      if (kind === CODE_KINDS.Identifier || kind === CODE_KINDS.Number) {
+        writeStoreId(names[node], tokensGap);
+        break;
+      }
+      if (kind === CODE_KINDS.FieldAccess) {
+        const base = operands[firsts[node]];
+        if (placements[base] === 0 && kinds[base] === CODE_KINDS.Identifier) {
+          writeStoreId(names[base], tokensGap);
+          writeFixed(".", 1, NO_GAP, TOK_DOT);
+          writeStoreId(names[node], NO_GAP);
+          break;
+        }
+      }
+      if (kind === CODE_KINDS.Let) {
+        writeFixed("LET", 3, tokensGap, TOK_LET);
+        const count = counts[node];
+        const defCount = count - 1;
+        const letFirst = firsts[node];
+        for (let index = 0; index < defCount; index++) {
+          const bodyNode = writeHeadOnly(operands[letFirst + index], SPACE);
+          writeExpr(bodyNode, SPACE);
+        }
+        writeFixed("IN", 2, innerIndent, TOK_IN);
+        node = operands[letFirst + defCount];
+        gap = SPACE;
+      } else if (kind === CODE_KINDS.If) {
+        writeFixed("IF", 2, tokensGap, TOK_IF);
+        const ifFirst = firsts[node];
+        writeExpr(operands[ifFirst], SPACE);
+        writeFixed("THEN", 4, SPACE, TOK_THEN);
+        writeExpr(operands[ifFirst + 1], SPACE);
+        writeFixed("ELSE", 4, SPACE, TOK_ELSE);
+        node = operands[ifFirst + 2];
+        gap = SPACE;
+      } else {
+        writeLayoutTokens(node, tokensGap);
+        break;
+      }
+    }
+    while (openCount > 0) {
+      writeFixed(")", 1, NO_GAP, TOK_RPAREN);
+      openCount--;
+    }
+  };
+
+  return (node: CodeNode) => {
+    line = layout.line;
+    column = layout.column;
+    const placement = placements[node];
+    const first = firsts[node];
+    const params = counts[node] - 1;
+    const nameId = names[node];
+    const definitionName = texts[nameId];
+    const indent = PLACEMENTS[placement].indent;
+    const name = writeHeadStoreId(nameId, indent === SPACE ? NO_GAP : indent);
+    const paramList: OperatorDefinition["params"] = [];
+    paramList.length = params;
+    for (let position = 0; position < params; position++) {
+      if (position === 0) writeHeadFixed("(", 1, NO_GAP, TOK_LPAREN);
+      else writeHeadFixed(",", 1, NO_GAP, TOK_COMMA);
+      const paramId = names[operands[first + position]];
+      const token = writeHeadStoreId(paramId, position === 0 ? NO_GAP : SPACE);
+      const paramLocation = new TokenLocation(lines[token], columns[token], positions);
+      paramLocation.setRange(token, token);
+      paramList[position] = {
+        name: texts[paramId],
+        arity: 0,
+        location: paramLocation,
+      };
+    }
+    if (params > 0) writeHeadFixed(")", 1, NO_GAP, TOK_RPAREN);
+    const head = tokenCount - 1;
+    writeHeadFixed("==", 2, SPACE, TOK_EQEQ);
+    const bodyNode = operands[first + params];
+    hasBodyStart = false;
+    writeExpr(bodyNode, SPACE);
+    const bodyStart = tokenCount;
+    const bodyEndColumn = column - 1;
+    if (bodyStartLine === line) {
+      if (tokenCount === capacity) growTo(tokenCount + 1);
+      lines[tokenCount] = bodyStartLine;
+      columns[tokenCount] = bodyStartColumn;
+      endColumns[tokenCount] = bodyEndColumn;
+      tokenCount++;
+    } else {
+      if (tokenCount + 2 > capacity) growTo(tokenCount + 2);
+      lines[tokenCount] = bodyStartLine;
+      columns[tokenCount] = bodyStartColumn;
+      endColumns[tokenCount] = bodyStartEndColumn;
+      lines[tokenCount + 1] = line;
+      columns[tokenCount + 1] = bodyEndColumn;
+      endColumns[tokenCount + 1] = bodyEndColumn;
+      tokenCount += 2;
+    }
+    layout.tokenCount = tokenCount;
+    layout.line = line;
+    layout.column = column;
+    layout.length = length;
+    return {
+      definitionName,
+      params: paramList,
+      name,
+      head,
+      bodyStart,
+      bodyNode,
+      end: tokenCount,
+    };
+  };
+};
+
+interface StringChunkInfo {
+  tokens: Token[];
+  endToken: Token | undefined;
+  parsedTexts: string[];
+  lineCount: number;
+  isFirst: boolean;
+}
+
 export const layOutStoredModule = (
   name: string,
   parts: readonly (string | CodeNode)[],
@@ -2729,20 +2989,120 @@ export const layOutStoredModule = (
 ) => {
   const store = getCodeStore();
   let treeCount = 0;
+  let stringPartsLength = 0;
   for (let index = 0; index < parts.length; index++) {
-    if (typeof parts[index] !== "string") treeCount++;
+    const part = parts[index];
+    if (typeof part === "string") stringPartsLength += part.length;
+    else treeCount++;
   }
   const asciiBase = TOK_STORE_BASE + store.texts.length;
+  const fixedTokIds = new Int32Array(FIXED_TOKEN_TEXTS.length);
+  const fixedTextToIndex = new Map<string, number>();
+  for (let index = 0; index < FIXED_TOKEN_TEXTS.length; index++) {
+    const tokenText = FIXED_TOKEN_TEXTS[index];
+    const storeId = store.textIds.get(tokenText);
+    fixedTokIds[index] = storeId !== undefined ? TOK_STORE_BASE + storeId : index;
+    fixedTextToIndex.set(tokenText, index);
+  }
+  const asciiTokIds = new Int32Array(256);
+  for (let code = 0; code < 256; code++) {
+    const storeId = store.textIds.get(ASCII_STRINGS[code]);
+    asciiTokIds[code] = storeId !== undefined ? TOK_STORE_BASE + storeId : asciiBase + code;
+  }
+  const lookupBitId = (text: string): number => {
+    const storeId = store.textIds.get(text);
+    if (storeId !== undefined) return TOK_STORE_BASE + storeId;
+    const fixedIndex = fixedTextToIndex.get(text);
+    if (fixedIndex !== undefined) return fixedTokIds[fixedIndex];
+    const textLength = text.length;
+    if (textLength >= 1 && textLength <= 3) {
+      const code = Number(text);
+      if (code >= 0 && code < 256 && ASCII_STRINGS[code] === text) return asciiTokIds[code];
+    }
+    return -1;
+  };
+  const stringChunks: StringChunkInfo[] = [];
+  const stringPartUnindexed = new Set<string>();
+  {
+    let pending: string[] = [];
+    let isFirstChunk = true;
+    const collectChunk = () => {
+      if (pending.length === 0) return;
+      const chunk = pending.length === 1 ? pending[0] : pending.join("\n");
+      let chunkLineCount = 0;
+      for (let index = 0; index < pending.length; index++) {
+        chunkLineCount += countLines(pending[index]);
+      }
+      const rawTokens = tokenize(isFirstChunk ? chunk : `---- MODULE _ ----\n${chunk}`);
+      const endToken = rawTokens.pop();
+      const startIndex = isFirstChunk ? 0 : 4;
+      const chunkTokens = startIndex === 0 ? rawTokens : rawTokens.slice(startIndex);
+      const chunkParsed = getParsedTexts(chunkTokens);
+      for (let index = 0; index < chunkParsed.length; index++) {
+        const parsedText = chunkParsed[index];
+        if (lookupBitId(parsedText) === -1) stringPartUnindexed.add(parsedText);
+      }
+      stringChunks.push({
+        tokens: chunkTokens,
+        endToken,
+        parsedTexts: chunkParsed,
+        lineCount: chunkLineCount,
+        isFirst: isFirstChunk,
+      });
+      if (chunkTokens.length > 0) isFirstChunk = false;
+      pending = [];
+    };
+    for (let index = 0; index < parts.length; index++) {
+      const part = parts[index];
+      if (typeof part === "string") pending.push(part);
+      else collectChunk();
+    }
+    collectChunk();
+  }
+  const tracker: StoredTextTracker = {
+    seenBits: new Uint32Array((asciiBase + 256 + 31) >>> 5),
+    fixedTokIds,
+    asciiTokIds,
+    fixedTextToIndex,
+    stringPartUnindexed,
+    emittedExtra: new Set<string>(),
+    seenStrings: new Set<string>(),
+    parsedTexts: [],
+    parsedStrings: [],
+    seenFixedMask: 0,
+  };
+  const addStringPartText = (text: string) => {
+    const bitId = lookupBitId(text);
+    if (bitId >= 0) {
+      const word = bitId >>> 5;
+      const bit = 1 << (bitId & 31);
+      if ((tracker.seenBits[word] & bit) === 0) {
+        tracker.seenBits[word] |= bit;
+        tracker.parsedTexts.push(text);
+      }
+      const fixedIndex = fixedTextToIndex.get(text);
+      if (fixedIndex !== undefined) tracker.seenFixedMask |= 1 << fixedIndex;
+    } else if (!tracker.emittedExtra.has(text)) {
+      tracker.emittedExtra.add(text);
+      tracker.parsedTexts.push(text);
+    }
+  };
   const operatorFlags = buildOperatorFlags(store);
-  const layout = new Layout(name, true, undefined, asciiBase + 256, Math.max(1024, store.size * 2));
+  const layout = new Layout(name, true, undefined, true, Math.max(1024, treeCount * 6));
+  const layOutDefinition = createStoredLayouter(store, layout, operatorFlags, tracker);
   const bodyStarts = new Int32Array(treeCount);
   const definitionNodes = new Int32Array(treeCount);
   const bodyNodes = new Int32Array(treeCount);
+  const shippedTrees = new Int32Array(treeCount * 3);
   const storedDefinitions: OperatorDefinition[] = [];
+  storedDefinitions.length = treeCount;
   const lazyBodies: LazyBodies = {
     build: (tree) => {
-      const replay = new Layout(name, true, layout.positions);
-      replay.replayFrom(bodyStarts[tree]);
+      const eqToken = bodyStarts[tree] - 1;
+      const positions = layout.positions;
+      const replay = new Layout(name, true, undefined, false, 64, true);
+      replay.line = positions.lines[eqToken];
+      replay.column = positions.endColumns[eqToken] + 1;
       return writeStoredExpression(store, bodyNodes[tree], SPACE, replay);
     },
     onBuilt,
@@ -2753,61 +3113,122 @@ export const layOutStoredModule = (
       definitions: storedDefinitions,
     },
   };
+  const tokens: Token[] = [];
+  let lineCount = 0;
+  let nextChunk = 0;
   let nextTree = 0;
-  const result = layOutParts(
-    name,
-    parts,
-    (node, currentLayout) => {
-      const tree = nextTree++;
-      const written = writeStoredHead(store, node, NO_GAP, currentLayout);
-      layoutStoredExpression(
-        store,
-        written.bodyNode,
-        SPACE,
-        currentLayout,
-        asciiBase,
-        operatorFlags,
-      );
-      const end = currentLayout.getCount();
-      bodyStarts[tree] = written.bodyStart;
-      definitionNodes[tree] = node;
-      bodyNodes[tree] = written.bodyNode;
-      const shell = createLazyShell(
-        {
-          kind: "Operator",
-          name: written.definitionName,
-          params: written.params,
-          head: currentLayout.getRange(written.name, written.head),
-          bodyRange: currentLayout.getRange(written.bodyStart, end - 1),
-          isLocal: false,
-          isRecursive: false,
-          location: currentLayout.getLocation(written.name, written.name, end - 1),
-        },
-        lazyBodies,
-        tree,
-      );
-      storedDefinitions[tree] = shell;
-      return shell;
-    },
-    layout,
-  );
+  let isInStringRun = false;
+  let lastEnd: Token | undefined;
+  const flushNextChunk = () => {
+    if (!isInStringRun) return;
+    isInStringRun = false;
+    const chunkInfo = stringChunks[nextChunk++];
+    const startLine = lineCount + 1;
+    const shift = chunkInfo.isFirst ? startLine - 1 : startLine - 2;
+    const chunkTokens = chunkInfo.tokens;
+    for (let index = 0; index < chunkTokens.length; index++) {
+      const token = chunkTokens[index];
+      if (shift !== 0) token.line += shift;
+      tokens.push(token);
+      if (token.kind === "String" && !tracker.seenStrings.has(token.text)) {
+        tracker.seenStrings.add(token.text);
+        tracker.parsedStrings.push(token.text);
+      }
+    }
+    const chunkParsed = chunkInfo.parsedTexts;
+    for (let index = 0; index < chunkParsed.length; index++) {
+      addStringPartText(chunkParsed[index]);
+    }
+    const endToken = chunkInfo.endToken;
+    if (endToken !== undefined && shift !== 0) endToken.line += shift;
+    lastEnd = endToken;
+    lineCount += chunkInfo.lineCount;
+  };
+  for (let index = 0; index < parts.length; index++) {
+    const part = parts[index];
+    if (typeof part === "string") {
+      isInStringRun = true;
+      continue;
+    }
+    flushNextChunk();
+    lastEnd = undefined;
+    const treeLine = lineCount + 1;
+    layout.line = treeLine;
+    layout.column = 1;
+    const start = layout.tokenCount;
+    const tree = nextTree++;
+    const written = layOutDefinition(part);
+    const end = written.end;
+    bodyStarts[tree] = written.bodyStart;
+    definitionNodes[tree] = part;
+    bodyNodes[tree] = written.bodyNode;
+    const base = tree * 3;
+    shippedTrees[base] = start;
+    shippedTrees[base + 1] = end;
+    shippedTrees[base + 2] = treeLine;
+    const shell = createLazyShell(
+      {
+        kind: "Operator",
+        name: written.definitionName,
+        params: written.params,
+        head: layout.getRange(written.name, written.head),
+        bodyRange: layout.getRange(written.bodyStart, end - 1),
+        isLocal: false,
+        isRecursive: false,
+        location: layout.getLocation(written.name, written.name, end - 1),
+      },
+      lazyBodies,
+      tree,
+    );
+    storedDefinitions[tree] = shell;
+    if (layout.line > lineCount) lineCount = layout.line;
+  }
+  flushNextChunk();
+  const finalEndToken: Token = lastEnd ?? {
+    kind: "End",
+    text: "",
+    spelling: undefined,
+    line: Math.max(1, lineCount),
+    column: 1,
+    endColumn: 1,
+  };
+  tokens.push(finalEndToken);
+  for (const parsedText of getParsedTexts([finalEndToken])) {
+    addStringPartText(parsedText);
+  }
+  const module = parse("", "tlc", tokens);
+  const recursive = new Set(getRecursiveNames(module));
+  for (let index = 0; index < storedDefinitions.length; index++) {
+    storedDefinitions[index].isRecursive = recursive.has(storedDefinitions[index].name);
+  }
+  const recordFields = [...new Set([...module.recordFields, ...layout.recordFields])].sort();
   return {
-    ...result,
+    module: mergeDefinitions(module, storedDefinitions, recordFields),
+    texts: { parsed: tracker.parsedTexts, strings: tracker.parsedStrings },
+    trees: storedDefinitions,
+    shipped: {
+      lines: layout.positions.lines.subarray(0, layout.tokenCount),
+      columns: layout.positions.columns.subarray(0, layout.tokenCount),
+      endColumns: layout.positions.endColumns.subarray(0, layout.tokenCount),
+      trees: shippedTrees,
+      recordFields,
+    },
+    length: stringPartsLength + layout.length + parts.length - 1,
     getText: () => {
       const printLayout = new Layout(name, false);
-      let lineCount = 0;
+      let printLineCount = 0;
       return parts
         .map((part) => {
           if (typeof part === "string") {
-            lineCount += countLines(part);
+            printLineCount += countLines(part);
             return part;
           }
-          const treeLine = lineCount + 1;
+          const treeLine = printLineCount + 1;
           printLayout.line = treeLine;
           printLayout.column = 1;
           const start = printLayout.getCount();
           writeStoredDefinition(store, part, NO_GAP, printLayout);
-          if (printLayout.line > lineCount) lineCount = printLayout.line;
+          if (printLayout.line > printLineCount) printLineCount = printLayout.line;
           return printLayout.print(start, printLayout.getCount(), treeLine);
         })
         .join("\n");
@@ -2872,8 +3293,10 @@ export const layOutLazyModule = (
   const definitions: OperatorDefinition[] = [];
   const lazyBodies: LazyBodies = {
     build: (tree) => {
-      const replay = new Layout(name, true, positions);
-      replay.replayFrom(bodyStarts[tree]);
+      const eqToken = bodyStarts[tree] - 1;
+      const replay = new Layout(name, true, undefined, false, 64, true);
+      replay.line = positions.lines[eqToken];
+      replay.column = positions.endColumns[eqToken] + 1;
       return writeStoredExpression(store, bodyNodes[tree], SPACE, replay);
     },
     onBuilt,
@@ -2944,8 +3367,8 @@ const layOutParts = <Tree>(
   name: string,
   parts: readonly (string | Tree)[],
   writeTree: (tree: Tree, layout: Layout) => OperatorDefinition,
-  layout = new Layout(name, true),
 ) => {
+  const layout = new Layout(name, true);
   const tokens: Token[] = [];
   const trees: LaidOutTree[] = [];
   let lineCount = 0;

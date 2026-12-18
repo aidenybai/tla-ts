@@ -158,6 +158,7 @@ import {
   normalizeDeeply,
   setAliasedState,
   setAliasName,
+  resetStringOrder,
   setStringOrder,
   setValueOptions,
   setViewText,
@@ -1116,11 +1117,11 @@ export const createCheckEnvironment = (
     ...getOperatorModules("constraint"),
     ...getOperatorModules("view"),
   ];
-  setStringOrder(
-    options.rankedStrings !== undefined && runtimeModules.length + rootExtendees.length === 0
-      ? options.rankedStrings
-      : order.getStringOrder(config, runtimeModules, rootExtendees),
-  );
+  if (options.rankedStrings !== undefined && runtimeModules.length + rootExtendees.length === 0) {
+    setStringOrder(options.rankedStrings);
+  } else {
+    order.collectStringOrder(config, runtimeModules, rootExtendees, resetStringOrder());
+  }
   setValueOptions(options);
   setFingerprintPolynomial(options.fingerprintPolynomial ?? 0);
   if (options.isStringOrderFrozen) freezeStringOrder();
@@ -1408,7 +1409,10 @@ export const createSearch = (
   moduleOperators: ResolvedModuleOperator[],
   linkTraceOperator?: () => ResolvedModuleOperator,
 ): Search => {
-  const getVariableOrder = () => created.order.getDeclarationOrder("variable");
+  const getVariableOrder = () =>
+    environment.variables.length <= 1
+      ? [...environment.variables]
+      : created.order.getDeclarationOrder("variable");
   const runtimeInvariants = created.specification.runtimeInvariants;
   const instanceActions = created.specification.instanceActions;
   const getOperatorKey = (operator: ResolvedModuleOperator) => {

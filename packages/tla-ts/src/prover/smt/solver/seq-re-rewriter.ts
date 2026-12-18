@@ -421,17 +421,12 @@ export class ReRewriter {
         Math.min(firstRange[0], secondRange[0]),
         Math.max(firstRange[1], secondRange[1]),
       );
-    return this.mergeRegexSets(
-      first,
-      second,
-      this.mkFullSeqOf(first),
-      OP_RE_UNION,
-      (left, right) =>
-        this.isSubset(left, right)
-          ? right
-          : this.isSubset(right, left)
-            ? left
-            : this.mkRe(OP_RE_UNION, [left, right]),
+    return this.mergeRegexSets(first, second, this.mkFullSeqOf(first), OP_RE_UNION, (left, right) =>
+      this.isSubset(left, right)
+        ? right
+        : this.isSubset(right, left)
+          ? left
+          : this.mkRe(OP_RE_UNION, [left, right]),
     );
   }
 

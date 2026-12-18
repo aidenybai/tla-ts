@@ -119,8 +119,8 @@ export const getFreshName = (base: string, index: number) =>
 
 export const createNames = (reserved: ReadonlySet<string>): Names => {
   const nextIndices = new Map<string, number>();
-  const isUsed = (candidate: string) => {
-    const numbered = /^(.+)_([1-9]\d*)$/.exec(candidate);
+  const isUsed = (candidate: string, index: number) => {
+    const numbered = index === 0 ? /^(.+)_([1-9]\d*)$/.exec(candidate) : null;
     return (
       nextIndices.has(candidate) ||
       (numbered !== null && (nextIndices.get(numbered[1]) ?? 0) > Number(numbered[2]))
@@ -128,7 +128,7 @@ export const createNames = (reserved: ReadonlySet<string>): Names => {
   };
   const getIndex = (name: string, index: number): number => {
     const candidate = getNumberedName(name, index);
-    return isUsed(candidate) || RESERVED.has(candidate) || reserved.has(candidate)
+    return isUsed(candidate, index) || RESERVED.has(candidate) || reserved.has(candidate)
       ? getIndex(name, index + 1)
       : index;
   };
