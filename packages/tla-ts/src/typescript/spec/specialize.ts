@@ -71,6 +71,7 @@ import {
 import { type CodeDefinition, printCode } from "./code-tree";
 import { getSourceUnits } from "./units";
 import { getOriginalText } from "./javascript-syntax";
+import { getInferredNames, getLiteralKey, type UnitFunction } from "./inferred-names";
 import {
   type AgentEntry,
   type EvalEntry,
@@ -729,14 +730,6 @@ const isAnonymousFunctionDefinition = (node: ts.Expression): boolean =>
     ? isAnonymousFunctionDefinition(node.expression)
     : isAnonymousFunction(node);
 
-const getLiteralKey = (name: ts.PropertyName) => {
-  if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name))
-    return name.text;
-  if (ts.isNumericLiteral(name)) return String(Number(name.text));
-  if (ts.isBigIntLiteral(name)) return BigInt(name.text.slice(0, -1)).toString();
-  return undefined;
-};
-
 const getDispatch = (
   id: string,
   low: number,
@@ -972,71 +965,6 @@ const isDeclarationName = (node: ts.Identifier) => {
   );
 };
 
-const hasNamingSyntax = (node: ts.Node): boolean =>
-  ts.isFunctionLike(node) ||
-  ts.isClassLike(node) ||
-  ts.isObjectLiteralExpression(node) ||
-  (ts.isBinaryExpression(node) &&
-    node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-    node.operatorToken.kind <= ts.SyntaxKind.LastAssignment) ||
-  ts.forEachChild(node, hasNamingSyntax) === true;
-
-const getTargetNames = (node: ts.Expression): string[] | undefined => {
-  if (ts.isIdentifier(node)) return [node.text];
-  if (node.kind === ts.SyntaxKind.ThisKeyword) return [];
-  if (ts.isPropertyAccessExpression(node) && node.questionDotToken === undefined) {
-    const names = getTargetNames(node.expression);
-    return names === undefined || node.name.text === "prototype"
-      ? names
-      : [...names, node.name.text];
-  }
-  if (ts.isElementAccessExpression(node) && node.questionDotToken === undefined) {
-    const names = getTargetNames(node.expression);
-    const key = node.argumentExpression;
-    const isName =
-      ts.isStringLiteral(key) &&
-      !(/^(0|[1-9]\d*)$/.test(key.text) && Number(key.text) < 4294967295);
-    return names === undefined ? undefined : [...names, isName ? key.text : "<computed>"];
-  }
-  return undefined;
-};
-
-const getInferredName = (node: ts.Node, wrappers: ReadonlySet<ts.Node>): string | undefined => {
-  const value =
-    ts.findAncestor(node, (ancestor) => !ts.isParenthesizedExpression(ancestor.parent)) ?? node;
-  const outer = value.parent;
-  if (ts.isCallExpression(outer)) {
-    const index = outer.arguments.findIndex((argument) => argument === value);
-    return outer.arguments.slice(index + 1).some(hasNamingSyntax) ? undefined : "";
-  }
-  if (
-    !ts.isBinaryExpression(outer) ||
-    outer.right !== value ||
-    !ts.isExpressionStatement(outer.parent) ||
-    ![
-      ts.SyntaxKind.EqualsToken,
-      ts.SyntaxKind.BarBarEqualsToken,
-      ts.SyntaxKind.AmpersandAmpersandEqualsToken,
-      ts.SyntaxKind.QuestionQuestionEqualsToken,
-    ].includes(outer.operatorToken.kind)
-  ) {
-    return undefined;
-  }
-  const enclosing = ts.findAncestor(
-    outer.parent,
-    (ancestor) =>
-      (ts.isFunctionLike(ancestor) && !wrappers.has(ancestor)) ||
-      ts.isClassStaticBlockDeclaration(ancestor),
-  );
-  if (
-    enclosing !== undefined &&
-    (ts.isClassStaticBlockDeclaration(enclosing) || ts.isParenthesizedExpression(enclosing.parent))
-  ) {
-    return undefined;
-  }
-  return getTargetNames(outer.left)?.join(".");
-};
-
 interface LiteralName {
   name: string | undefined;
   isComputed: boolean;
@@ -1086,6 +1014,35 @@ const getContextName = (node: ts.Node): LiteralName => {
   }
   if (ts.isPropertyDeclaration(outer) && outer.initializer === value) return getKeyName(outer.name);
   return named(ts.isExportAssignment(outer) ? "default" : undefined);
+};
+
+const getClassName = (node: ts.ClassLikeDeclaration): LiteralName =>
+  node.name !== undefined || ts.isClassDeclaration(node)
+    ? { name: node.name?.text ?? "default", isComputed: false }
+    : getContextName(node);
+
+const getAccessorName = (node: ts.AccessorDeclaration): LiteralName => {
+  const key = getKeyName(node.name);
+  return {
+    name: `${ts.isGetAccessorDeclaration(node) ? "get" : "set"} ${key.name ?? ""}`,
+    isComputed: key.isComputed,
+  };
+};
+
+const getFunctionName = (node: ts.Node): LiteralName =>
+  ts.isFunctionDeclaration(node) || (ts.isFunctionExpression(node) && node.name !== undefined)
+    ? { name: node.name?.text ?? "default", isComputed: false }
+    : getContextName(node);
+
+const getSharedName = (node: UnitFunction) => {
+  const literal = ts.isConstructorDeclaration(node)
+    ? getClassName(node.parent)
+    : ts.isMethodDeclaration(node)
+      ? getKeyName(node.name)
+      : ts.isAccessor(node)
+        ? getAccessorName(node)
+        : getFunctionName(node);
+  return literal.isComputed ? "" : (literal.name ?? "");
 };
 
 type Flavor = "normal" | "generator" | "async" | "asyncGenerator";
@@ -1152,8 +1109,8 @@ export const specialize = (
   options: SpecializeOptions,
 ): SpecializedProgram => {
   installCodeStore();
+  const inferredNames = getInferredNames(files, getSharedName);
   const keptByWrapper = new Map<ts.Node, ReadonlySet<string>>();
-  const commonJsWrappers = new Set<ts.Node>();
   const occurrences = new Map<string, number>();
   const declaredNames = new Set<string>();
   const escaping = new Set<string>();
@@ -1671,7 +1628,7 @@ export const specialize = (
         ["inferred", "Empty"],
       ]);
     }
-    const inferred = getInferredName(node, commonJsWrappers);
+    const inferred = inferredNames.get(node);
     return recordOf([
       ["naming", string("anonymous")],
       ["sfi", tuple([])],
@@ -1699,22 +1656,9 @@ export const specialize = (
       });
     }
     if (functionNode.kind === "constructor" && ts.isClassLike(node.parent)) {
-      const name = node.parent.name?.text;
-      return getNaming(
-        node.parent,
-        "static",
-        name !== undefined || ts.isClassDeclaration(node.parent)
-          ? { name: name ?? "default", isComputed: false }
-          : getContextName(node.parent),
-      );
+      return getNaming(node.parent, "static", getClassName(node.parent));
     }
-    return getNaming(
-      node,
-      "static",
-      ts.isFunctionDeclaration(node) || (ts.isFunctionExpression(node) && node.name !== undefined)
-        ? { name: node.name?.text ?? "default", isComputed: false }
-        : getContextName(node),
-    );
+    return getNaming(node, "static", getFunctionName(node));
   };
 
   const addDefinition = (definition: CodeNode, file = currentFile) => {
@@ -6320,7 +6264,6 @@ export const specialize = (
       );
     }
     if (number === 1) keptByWrapper.set(wrapper, internalKeys);
-    commonJsWrappers.add(wrapper);
     const code = functionCode(
       { node: wrapper, parameters: wrapper.parameters, body: wrapper.body, kind: "normal" },
       { isStrict: false, isAsyncGenerator: false },
