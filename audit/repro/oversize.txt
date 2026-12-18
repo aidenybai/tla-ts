@@ -1,0 +1,6 @@
+   14ms sending POST /deep with 10485760 bytes
+   34ms data "HTTP/1.1 500 Internal Server Error\r\nVary: rsc, next-router-state-tree, next-rout"
+   34ms sending GET /who
+ 6039ms socket error ECONNRESET, replies 1
+ 6040ms server closed the socket, replies 1
+ 8004ms still open, replies 1

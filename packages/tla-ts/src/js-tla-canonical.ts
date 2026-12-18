@@ -5,7 +5,7 @@ import { EXIT_STATUS } from "./exit-codes";
 import { prettyPrint } from "./pretty-print";
 import { writeStateFingerprint } from "./fingerprints";
 import { FRAME_ARG_KINDS, FRAME_ARGS, type FrameArg } from "./js-tla-frames";
-import { FIELDS, type Field } from "./step-engine/heap";
+import { createField, FIELDS, type Field } from "./step-engine/heap";
 import { STEP_ENGINE_MODE } from "./step-engine/mode";
 import {
   applyFunction,
@@ -29,6 +29,7 @@ import {
   getPageRecord,
   getSequenceElements,
   getShape,
+  ensureValueHashAndFingerprint,
   getValueFingerprint,
   getValueHash,
   isCanonical,
@@ -46,6 +47,7 @@ import {
   toFiniteSet,
   type FunctionValue,
   type Value,
+  VALUE_UNSHARED,
   valuesEqual,
   WEAK_CLASS_BITS,
   WEAK_MAP_BITS,
@@ -81,12 +83,15 @@ const findFieldIndex = (domain: Value[], field: string) => {
   return -1;
 };
 
-const getFieldIndex = (record: FunctionValue, field: Field) =>
-  getShape(record) > 0 ? field.slots[record.shape] : findFieldIndex(record.domain, field.name);
+const getFieldIndex = (record: FunctionValue, field: Field) => {
+  const shape = record.shape > 0 ? record.shape : getShape(record);
+  return shape > 0 ? field.slots[shape] : findFieldIndex(record.domain, field.name);
+};
 
 const get = (record: Value, field: Field) => {
   if (typeof record === "object" && record.kind === "Function") {
-    const index = getFieldIndex(record, field);
+    const shape = record.shape > 0 ? record.shape : getShape(record);
+    const index = shape > 0 ? field.slots[shape] : findFieldIndex(record.domain, field.name);
     if (index !== -1) return record.range[index];
   }
   return applyFunction(record, field.name);
@@ -131,8 +136,14 @@ const isPlainOf = (
   value.writtenKeys === undefined &&
   value.functionClass === functionClass;
 
-const isEveryKept = (changed: Value[], values: Value[]) =>
-  changed.length === values.length && changed.every((inner, index) => inner === values[index]);
+const isEveryKept = (changed: Value[], values: Value[]) => {
+  const length = changed.length;
+  if (length !== values.length) return false;
+  for (let index = 0; index < length; index++) {
+    if (changed[index] !== values[index]) return false;
+  }
+  return true;
+};
 
 const mapRange = (value: Value, change: (inner: Value, key: Value) => Value): FunctionValue => {
   const functionValue = toFiniteFunction(value);
@@ -195,11 +206,13 @@ const createHeapReader = (heap: Value) => {
   const pages = getList(get(heap, FIELDS.pages));
   const pageRecords: Value[][] = [];
   return (index: number) => {
-    const position = Math.floor((index - 1) / PAGE_SIZE);
+    const zeroBased = index - 1;
+    const position = zeroBased >> PAGE_BITS;
+    const slot = zeroBased & (PAGE_SIZE - 1);
     const page = pages[position];
-    if (isCanonicalPage(page)) return getPageRecord(page, (index - 1) % PAGE_SIZE);
+    if (isCanonicalPage(page)) return getPageRecord(page, slot);
     pageRecords[position] ??= getList(page);
-    return pageRecords[position][(index - 1) % PAGE_SIZE];
+    return pageRecords[position][slot];
   };
 };
 
@@ -240,6 +253,15 @@ const getRefBase = (value: Value) => {
   };
 };
 
+const OBJECT_REF_BASE = getRefBase(
+  createRecord([
+    ["type", "object"],
+    ["id", 0],
+  ]),
+);
+const OBJECT_REF_BASE_HASH = OBJECT_REF_BASE.hash;
+const OBJECT_REF_BASE_FINGERPRINT = OBJECT_REF_BASE.fingerprint;
+
 const getCommonSteps = (located: readonly number[], previousAt: number, offset: number) => {
   if (previousAt === -1) return 0;
   const limit = Math.min(located[previousAt + 1], located[offset + 1]) - 1;
@@ -251,6 +273,8 @@ const getCommonSteps = (located: readonly number[], previousAt: number, offset: 
 
 const PLAN_LEVEL = 6;
 const PLAN_LEAF = 8;
+
+const PLAN_HOLDERS: FunctionValue[] = [];
 
 export const createSlotPlan = (source: Value, hash: number, located: readonly number[]) => {
   let size = 2;
@@ -269,20 +293,7 @@ export const createSlotPlan = (source: Value, hash: number, located: readonly nu
   plan[0] = hash;
   plan[1] = getValueFingerprint(source);
   let planAt = 2;
-  const pushEntry = (key: Value, value: Value) => {
-    const keyHash = getValueHash(key);
-    const valueHash = getValueHash(value);
-    const keyFingerprint = getValueFingerprint(key);
-    const valueFingerprint = getValueFingerprint(value);
-    return [
-      keyHash,
-      valueHash,
-      getEntryContribution(keyHash, valueHash),
-      keyFingerprint,
-      valueFingerprint,
-      getEntryFingerprintOf(keyFingerprint, valueFingerprint),
-    ];
-  };
+  if (located.length > 0) PLAN_HOLDERS[0] = toFiniteFunction(source);
   for (
     let offset = 0, previousAt = -1;
     offset < located.length;
@@ -293,34 +304,55 @@ export const createSlotPlan = (source: Value, hash: number, located: readonly nu
     plan[planAt++] = located[offset];
     plan[planAt++] = previousAt === -1 ? 0 : located[previousAt + 1] - 1 - common;
     plan[planAt++] = depth - common;
-    let holder = toFiniteFunction(source);
-    for (let level = 0; level < depth; level++) {
+    let holder = PLAN_HOLDERS[common];
+    for (let level = common; level < depth; level++) {
       const position = located[offset + 2 + level] >> 1;
       const inner = holder.range[position];
-      if (level >= common) {
-        plan.set(pushEntry(holder.domain[position], inner), planAt);
-        planAt += PLAN_LEVEL;
-      }
+      const key = holder.domain[position];
+      const keyHash = ensureValueHashAndFingerprint(key);
+      const valueHash = ensureValueHashAndFingerprint(inner);
+      const keyFingerprint = getValueFingerprint(key);
+      const valueFingerprint = getValueFingerprint(inner);
+      plan[planAt++] = keyHash;
+      plan[planAt++] = valueHash;
+      plan[planAt++] = getEntryContribution(keyHash, valueHash);
+      plan[planAt++] = keyFingerprint;
+      plan[planAt++] = valueFingerprint;
+      plan[planAt++] = getEntryFingerprintOf(keyFingerprint, valueFingerprint);
       holder = toFiniteFunction(inner);
+      PLAN_HOLDERS[level + 1] = holder;
     }
     const position = located[offset + 2 + depth] >> 1;
+    const key = holder.domain[position];
     const leaf = holder.range[position];
-    const entry = pushEntry(holder.domain[position], leaf);
-    const base = typeof leaf === "object" ? getRefBase(leaf) : undefined;
-    plan.set(
-      [
-        entry[0],
-        entry[1],
-        entry[2],
-        base?.hash ?? 0,
-        entry[3],
-        entry[4],
-        entry[5],
-        base?.fingerprint ?? 0,
-      ],
-      planAt,
-    );
-    planAt += PLAN_LEAF;
+    const keyHash = ensureValueHashAndFingerprint(key);
+    const valueHash = ensureValueHashAndFingerprint(leaf);
+    const keyFingerprint = getValueFingerprint(key);
+    const valueFingerprint = getValueFingerprint(leaf);
+    let baseHash = 0;
+    let baseFingerprint = 0;
+    if (typeof leaf === "object") {
+      if (
+        isPlainOf(leaf, "record") &&
+        leaf.domain.length === 2 &&
+        get(leaf, FIELDS.type) === "object"
+      ) {
+        baseHash = OBJECT_REF_BASE_HASH;
+        baseFingerprint = OBJECT_REF_BASE_FINGERPRINT;
+      } else {
+        const base = getRefBase(leaf);
+        baseHash = base.hash;
+        baseFingerprint = base.fingerprint;
+      }
+    }
+    plan[planAt++] = keyHash;
+    plan[planAt++] = valueHash;
+    plan[planAt++] = getEntryContribution(keyHash, valueHash);
+    plan[planAt++] = baseHash;
+    plan[planAt++] = keyFingerprint;
+    plan[planAt++] = valueFingerprint;
+    plan[planAt++] = getEntryFingerprintOf(keyFingerprint, valueFingerprint);
+    plan[planAt++] = baseFingerprint;
     previousAt = offset;
   }
   return plan;
@@ -400,48 +432,64 @@ export const getMadeKey = (
   return values[0];
 };
 
+const MAKE_OPEN_SOURCES: (FunctionValue | undefined)[] = [];
+const MAKE_OPEN_RANGES: (Value[] | undefined)[] = [];
+const MAKE_OPEN_STEPS: number[] = [];
+const MAKE_OPEN_KINDS: number[] = [];
+
 export const makeRecord = (page: CanonicalPage, slot: number): Value => {
   const source = page.sources[slot];
   const located = page.locations[slot];
   if (located === undefined) return source;
   const start = page.edges[EDGE_STARTS + slot];
   const root = toFiniteFunction(source);
-  const openSources = [root];
-  const openRanges = [root.range.slice()];
-  const openSteps: number[] = [];
-  const openKinds = [0];
-  const closeLevel = (level: number) => {
-    const inner = openSources[level];
-    const range = openRanges[level];
-    if (isEveryKept(range, inner.range)) return;
-    openRanges[level - 1][openSteps[level - 1] >> 1] =
-      openKinds[level] === 1 ? createTuple(range) : createChangedFunction(inner, range);
-  };
+  MAKE_OPEN_SOURCES[0] = root;
+  const rootRange = root.range.slice();
+  MAKE_OPEN_RANGES[0] = rootRange;
+  MAKE_OPEN_KINDS[0] = 0;
   let open = 0;
+  let maxOpen = 0;
+  const closeLevel = (level: number) => {
+    const inner = MAKE_OPEN_SOURCES[level] as FunctionValue;
+    const range = MAKE_OPEN_RANGES[level] as Value[];
+    if (isEveryKept(range, inner.range)) return;
+    (MAKE_OPEN_RANGES[level - 1] as Value[])[MAKE_OPEN_STEPS[level - 1] >> 1] =
+      MAKE_OPEN_KINDS[level] === 1 ? createTuple(range) : createChangedFunction(inner, range);
+  };
   for (let offset = 0; offset < located.length; offset += 2 + located[offset + 1]) {
     const target = page.edges[start + located[offset]];
     const depth = located[offset + 1] - 1;
     let common = 0;
-    while (common < open && common < depth && openSteps[common] === located[offset + 2 + common]) {
+    while (
+      common < open &&
+      common < depth &&
+      MAKE_OPEN_STEPS[common] === located[offset + 2 + common]
+    ) {
       common++;
     }
     for (; open > common; open--) closeLevel(open);
     for (; open < depth; open++) {
       const step = located[offset + 2 + open];
-      const inner = toFiniteFunction(openRanges[open][step >> 1]);
-      openSteps[open] = step;
-      openSources[open + 1] = inner;
-      openRanges[open + 1] = inner.range.slice();
-      openKinds[open + 1] = located[offset + 3 + open] & 1;
+      const inner = toFiniteFunction((MAKE_OPEN_RANGES[open] as Value[])[step >> 1]);
+      MAKE_OPEN_STEPS[open] = step;
+      const next = open + 1;
+      MAKE_OPEN_SOURCES[next] = inner;
+      MAKE_OPEN_RANGES[next] = inner.range.slice();
+      MAKE_OPEN_KINDS[next] = located[offset + 3 + open] & 1;
+      if (next > maxOpen) maxOpen = next;
     }
-    const range = openRanges[open];
+    const range = MAKE_OPEN_RANGES[open] as Value[];
     const position = located[offset + 2 + depth] >> 1;
     range[position] = target > 0 ? renameRef(range[position], target) : -target;
   }
   for (; open > 0; open--) closeLevel(open);
-  return isEveryKept(openRanges[0], root.range)
+  for (let level = 0; level <= maxOpen; level++) {
+    MAKE_OPEN_SOURCES[level] = undefined;
+    MAKE_OPEN_RANGES[level] = undefined;
+  }
+  return isEveryKept(rootRange, root.range)
     ? source
-    : markCanonical(createChangedFunction(root, openRanges[0]));
+    : markCanonical(createChangedFunction(root, rootRange));
 };
 
 const getFingerprintOf = (value: Value, hash: number) =>
@@ -609,17 +657,27 @@ const fieldRefs = (
   getRefs: Refs,
 ) => {
   const value = get(record, field);
-  path.steps.push(getFieldIndex(toFiniteFunction(record), field) * 2);
-  getRefs(value, realm, refs, path);
-  path.steps.pop();
+  if (path.located !== undefined) {
+    path.steps.push(getFieldIndex(toFiniteFunction(record), field) * 2);
+    getRefs(value, realm, refs, path);
+    path.steps.pop();
+  } else {
+    getRefs(value, realm, refs, path);
+  }
 };
 
 const tupleRefs = (list: Value, realm: Realm, refs: number[], path: Path, getRefs: Refs) => {
   const elements = getList(list);
-  for (let index = 0; index < elements.length; index++) {
-    path.steps.push(index * 2 + 1);
-    getRefs(elements[index], realm, refs, path);
-    path.steps.pop();
+  if (path.located !== undefined) {
+    for (let index = 0; index < elements.length; index++) {
+      path.steps.push(index * 2 + 1);
+      getRefs(elements[index], realm, refs, path);
+      path.steps.pop();
+    }
+  } else {
+    for (let index = 0; index < elements.length; index++) {
+      getRefs(elements[index], realm, refs, path);
+    }
   }
 };
 
@@ -715,9 +773,23 @@ const COMBINATOR_ELEMENT_BUILTINS = new Set([
   "Promise allSettledKeyedReject",
 ]);
 
-const COMBINATOR_CELL_DOMAINS = new Set(["remaining,values", "keys,remaining,values", "called"]);
-
 const FINALLY_BUILTINS = new Set(["Promise thenFinally", "Promise catchFinally"]);
+
+const ASYNC_RESOURCE_BUILTINS = new Set(["Module asyncResource", "Module asyncResourceGet"]);
+
+const NAMED_BUILTINS = new Set([
+  "Module hostStop",
+  "Module hostMethodGet",
+  "Module hostQuietConstructor",
+  "Module require",
+  "Module streamGet",
+  "RegExp constructor",
+  "Module domGet",
+  "Module domSet",
+  "Module domHas",
+  "Module domExceptionGet",
+  "AsyncFromSync unwrap",
+]);
 
 const FROM_ASYNC_VALUE_SLOTS = [
   FIELDS.promise,
@@ -735,70 +807,70 @@ const FROM_ASYNC_VALUE_SLOTS = [
   FIELDS.onRejected,
 ];
 
-const BUILTIN_SLOTS = ["constructor", "data", "id", "initialName", "realm"];
+const INITIAL_NAME_FIELD = createField("initialName");
+const BUILTIN_SLOT_FIELDS: readonly Field[] = [
+  FIELDS.constructor,
+  FIELDS.data,
+  FIELDS.id,
+  INITIAL_NAME_FIELD,
+  FIELDS.realm,
+];
+const DEFAULT_CONSTRUCTOR_SLOT_FIELDS: readonly Field[] = [
+  ...BUILTIN_SLOT_FIELDS,
+  FIELDS.ctorKind,
+  FIELDS.fields,
+  FIELDS.initializers,
+  FIELDS.privateMethods,
+  FIELDS.sourceText,
+];
 
-const getDomain = (record: Value) =>
-  toFiniteFunction(record)
-    .domain.map((key) => String(key))
-    .sort();
-
-const isObjectDataBuiltin = (slots: Value) =>
-  OBJECT_DATA_BUILTINS.has(getList(get(slots, FIELDS.id)).map(String).join(" "));
-
-const ASYNC_RESOURCE_BUILTINS = new Set(["Module asyncResource", "Module asyncResourceGet"]);
-
-const isAsyncResourceBuiltin = (slots: Value) =>
-  ASYNC_RESOURCE_BUILTINS.has(getList(get(slots, FIELDS.id)).map(String).join(" "));
-
-const isCombinatorElementBuiltin = (slots: Value) =>
-  COMBINATOR_ELEMENT_BUILTINS.has(getList(get(slots, FIELDS.id)).map(String).join(" "));
-
-const isFinallyBuiltin = (slots: Value) =>
-  FINALLY_BUILTINS.has(getList(get(slots, FIELDS.id)).map(String).join(" "));
-
-const isAsyncFromSyncClose = (slots: Value) =>
-  getList(get(slots, FIELDS.id)).map(String).join(" ") === "AsyncFromSync close";
-
-const DEFAULT_CONSTRUCTOR_SLOTS = [
-  ...BUILTIN_SLOTS,
-  "ctorKind",
-  "fields",
-  "initializers",
-  "privateMethods",
-  "sourceText",
-].sort();
-
-const isDefaultConstructor = (slots: Value) => {
-  const id = getList(get(slots, FIELDS.id));
-  return id.length === 2 && id[0] === "Class" && id[1] === "default";
+const hasExactFields = (record: Value, fields: readonly Field[]): boolean => {
+  const fn = toFiniteFunction(record);
+  const length = fields.length;
+  if (fn.domain.length !== length) return false;
+  const shape = fn.shape > 0 ? fn.shape : getShape(fn);
+  if (shape > 0) {
+    for (let index = 0; index < length; index++) {
+      if (fields[index].slots[shape] === -1) return false;
+    }
+    return true;
+  }
+  for (let index = 0; index < length; index++) {
+    if (findFieldIndex(fn.domain, fields[index].name) === -1) return false;
+  }
+  return true;
 };
 
-const NAMED_BUILTINS = new Set([
-  "Module hostStop",
-  "Module hostMethodGet",
-  "Module hostQuietConstructor",
-  "Module require",
-  "Module streamGet",
-  "RegExp constructor",
-  "Module domGet",
-  "Module domSet",
-  "Module domHas",
-  "Module domExceptionGet",
-  "AsyncFromSync unwrap",
-]);
+const BUILTIN_KIND_NONE = 0;
+const BUILTIN_KIND_OBJECT_DATA = 1;
+const BUILTIN_KIND_ASYNC_RESOURCE = 2;
+const BUILTIN_KIND_COMBINATOR_ELEMENT = 3;
+const BUILTIN_KIND_FINALLY = 4;
+const BUILTIN_KIND_ASYNC_FROM_SYNC_CLOSE = 5;
+const BUILTIN_KIND_NAMED = 6;
+const BUILTIN_KIND_AWAIT = 7;
+const BUILTIN_KIND_DEFAULT_CONSTRUCTOR = 8;
 
-const isNamedBuiltin = (slots: Value) =>
-  NAMED_BUILTINS.has(getList(get(slots, FIELDS.id)).map(String).join(" "));
+const BUILTIN_KINDS = new Map<string, number>();
+for (const name of OBJECT_DATA_BUILTINS) BUILTIN_KINDS.set(name, BUILTIN_KIND_OBJECT_DATA);
+for (const name of ASYNC_RESOURCE_BUILTINS) BUILTIN_KINDS.set(name, BUILTIN_KIND_ASYNC_RESOURCE);
+for (const name of COMBINATOR_ELEMENT_BUILTINS) {
+  BUILTIN_KINDS.set(name, BUILTIN_KIND_COMBINATOR_ELEMENT);
+}
+for (const name of FINALLY_BUILTINS) BUILTIN_KINDS.set(name, BUILTIN_KIND_FINALLY);
+BUILTIN_KINDS.set("AsyncFromSync close", BUILTIN_KIND_ASYNC_FROM_SYNC_CLOSE);
+for (const name of NAMED_BUILTINS) BUILTIN_KINDS.set(name, BUILTIN_KIND_NAMED);
+BUILTIN_KINDS.set("Await fulfilled", BUILTIN_KIND_AWAIT);
+BUILTIN_KINDS.set("Await rejected", BUILTIN_KIND_AWAIT);
+BUILTIN_KINDS.set("Class default", BUILTIN_KIND_DEFAULT_CONSTRUCTOR);
 
-const isPlainBuiltin = (slots: Value) =>
-  getDomain(slots).join() === BUILTIN_SLOTS.join() &&
-  (isObjectDataBuiltin(slots) ||
-    isAsyncResourceBuiltin(slots) ||
-    isCombinatorElementBuiltin(slots) ||
-    isFinallyBuiltin(slots) ||
-    isAsyncFromSyncClose(slots) ||
-    isNamedBuiltin(slots) ||
-    isModelValue(get(slots, FIELDS.data), "Empty"));
+const getBuiltinKind = (slots: Value): number => {
+  const id = getList(get(slots, FIELDS.id));
+  if (id.length === 2) {
+    return BUILTIN_KINDS.get(`${String(id[0])} ${String(id[1])}`) ?? BUILTIN_KIND_NONE;
+  }
+  return BUILTIN_KINDS.get(id.map(String).join(" ")) ?? BUILTIN_KIND_NONE;
+};
 
 const classElementRefs = (slots: Value, realm: Realm, refs: number[], path: Path) => {
   fieldRefs(slots, FIELDS.fields, realm, refs, path, elementListRefs);
@@ -820,11 +892,6 @@ const mapDataRefs = (list: Value, realm: Realm, refs: number[], path: Path) =>
 const asyncResourceRefs = (data: Value, realm: Realm, refs: number[], path: Path) => {
   fieldRefs(data, FIELDS.run, realm, refs, path, objectRef);
   fieldRefs(data, FIELDS.destroy, realm, refs, path, objectRef);
-};
-
-const isAwaitBuiltin = (slots: Value) => {
-  const id = getList(get(slots, FIELDS.id));
-  return id.length === 2 && id[0] === "Await" && (id[1] === "fulfilled" || id[1] === "rejected");
 };
 
 const getCodeArgKinds = (realm: Realm, id: Value) => {
@@ -1040,10 +1107,22 @@ const finallyRefs = (data: Value, realm: Realm, refs: number[], path: Path) => {
 
 const CLASSES_WITHOUT_REFS = new Set(["weakMap", "weakSet", "weakRef", "stringIterator"]);
 
+const CELL_PROMISE_FIELDS: readonly Field[] = [FIELDS.promise];
+const CELL_REJECT_RESOLVE_FIELDS: readonly Field[] = [FIELDS.reject, FIELDS.resolve];
+const CELL_VALUE_FIELDS: readonly Field[] = [FIELDS.value];
+const CELL_REMAINING_VALUES_FIELDS: readonly Field[] = [FIELDS.remaining, FIELDS.values];
+const CELL_KEYS_REMAINING_VALUES_FIELDS: readonly Field[] = [
+  FIELDS.keys,
+  FIELDS.remaining,
+  FIELDS.values,
+];
+const CELL_CALLED_FIELDS: readonly Field[] = [FIELDS.called];
+
 const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
   const objectClass = getString(object, FIELDS.class);
   const slots = get(object, FIELDS.slots);
-  path.steps.push(getFieldIndex(toFiniteFunction(object), FIELDS.slots) * 2);
+  const trackPath = path.located !== undefined;
+  if (trackPath) path.steps.push(getFieldIndex(toFiniteFunction(object), FIELDS.slots) * 2);
   if (PLAIN_CLASSES.has(objectClass)) {
     if (hasField(slots, FIELDS.initializers)) {
       fieldRefs(slots, FIELDS.initializers, realm, refs, path, valueRefs);
@@ -1093,14 +1172,19 @@ const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
     fieldRefs(slots, FIELDS.ctx, realm, refs, path, contextRefs);
     fieldRefs(slots, FIELDS.frames, realm, refs, path, framesRefs);
     fieldRefs(slots, FIELDS.queue, realm, refs, path, requestListRefs);
-  } else if (objectClass === "cell" && getDomain(slots).join() === "promise") {
+  } else if (objectClass === "cell" && hasExactFields(slots, CELL_PROMISE_FIELDS)) {
     fieldRefs(slots, FIELDS.promise, realm, refs, path, maybeRef);
-  } else if (objectClass === "cell" && getDomain(slots).join() === "reject,resolve") {
+  } else if (objectClass === "cell" && hasExactFields(slots, CELL_REJECT_RESOLVE_FIELDS)) {
     fieldRefs(slots, FIELDS.resolve, realm, refs, path, maybeRef);
     fieldRefs(slots, FIELDS.reject, realm, refs, path, maybeRef);
-  } else if (objectClass === "cell" && getDomain(slots).join() === "value") {
+  } else if (objectClass === "cell" && hasExactFields(slots, CELL_VALUE_FIELDS)) {
     fieldRefs(slots, FIELDS.value, realm, refs, path, maybeRef);
-  } else if (objectClass === "cell" && COMBINATOR_CELL_DOMAINS.has(getDomain(slots).join())) {
+  } else if (
+    objectClass === "cell" &&
+    (hasExactFields(slots, CELL_REMAINING_VALUES_FIELDS) ||
+      hasExactFields(slots, CELL_KEYS_REMAINING_VALUES_FIELDS) ||
+      hasExactFields(slots, CELL_CALLED_FIELDS))
+  ) {
     if (hasField(slots, FIELDS.values))
       fieldRefs(slots, FIELDS.values, realm, refs, path, valueRefs);
   } else if (objectClass === "cell" && hasField(slots, FIELDS.onFulfilled)) {
@@ -1112,41 +1196,49 @@ const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
     getList(get(slots, FIELDS.cells)).length === 0
   ) {
     fieldRefs(slots, FIELDS.cleanupCallback, realm, refs, path, objectRef);
-  } else if (objectClass === "builtin" && isPlainBuiltin(slots)) {
-    if (isObjectDataBuiltin(slots)) fieldRefs(slots, FIELDS.data, realm, refs, path, objectRef);
-    if (isAsyncResourceBuiltin(slots)) {
-      fieldRefs(slots, FIELDS.data, realm, refs, path, asyncResourceRefs);
+  } else if (objectClass === "builtin") {
+    const builtinKind = getBuiltinKind(slots);
+    if (hasExactFields(slots, BUILTIN_SLOT_FIELDS)) {
+      if (builtinKind === BUILTIN_KIND_OBJECT_DATA) {
+        fieldRefs(slots, FIELDS.data, realm, refs, path, objectRef);
+      } else if (builtinKind === BUILTIN_KIND_ASYNC_RESOURCE) {
+        fieldRefs(slots, FIELDS.data, realm, refs, path, asyncResourceRefs);
+      } else if (builtinKind === BUILTIN_KIND_COMBINATOR_ELEMENT) {
+        fieldRefs(slots, FIELDS.data, realm, refs, path, combinatorElementRefs);
+      } else if (builtinKind === BUILTIN_KIND_FINALLY) {
+        fieldRefs(slots, FIELDS.data, realm, refs, path, finallyRefs);
+      } else if (builtinKind === BUILTIN_KIND_ASYNC_FROM_SYNC_CLOSE) {
+        fieldRefs(slots, FIELDS.data, realm, refs, path, iteratorRefs);
+      } else if (builtinKind === BUILTIN_KIND_AWAIT) {
+        fieldRefs(slots, FIELDS.data, realm, refs, path, awaitRefs);
+      } else if (
+        builtinKind !== BUILTIN_KIND_NAMED &&
+        !isModelValue(get(slots, FIELDS.data), "Empty")
+      ) {
+        throw createUnkeptError(`an object of class ${objectClass}`);
+      }
+    } else if (
+      builtinKind === BUILTIN_KIND_DEFAULT_CONSTRUCTOR &&
+      hasExactFields(slots, DEFAULT_CONSTRUCTOR_SLOT_FIELDS)
+    ) {
+      classElementRefs(slots, realm, refs, path);
+    } else {
+      throw createUnkeptError(`an object of class ${objectClass}`);
     }
-    if (isCombinatorElementBuiltin(slots)) {
-      fieldRefs(slots, FIELDS.data, realm, refs, path, combinatorElementRefs);
-    }
-    if (isFinallyBuiltin(slots)) fieldRefs(slots, FIELDS.data, realm, refs, path, finallyRefs);
-    if (isAsyncFromSyncClose(slots)) fieldRefs(slots, FIELDS.data, realm, refs, path, iteratorRefs);
-  } else if (
-    objectClass === "builtin" &&
-    isAwaitBuiltin(slots) &&
-    getDomain(slots).join() === BUILTIN_SLOTS.join()
-  ) {
-    fieldRefs(slots, FIELDS.data, realm, refs, path, awaitRefs);
-  } else if (
-    objectClass === "builtin" &&
-    isDefaultConstructor(slots) &&
-    getDomain(slots).join() === DEFAULT_CONSTRUCTOR_SLOTS.join()
-  ) {
-    classElementRefs(slots, realm, refs, path);
   } else if (!CLASSES_WITHOUT_REFS.has(objectClass)) {
     throw createUnkeptError(`an object of class ${objectClass}`);
   }
-  path.steps.pop();
+  if (trackPath) path.steps.pop();
 };
 
-const getIndex = (key: Value) =>
-  getList(get(key, FIELDS.value)).reduce<number>(
-    (total, unit) => total * 10 + Number(unit) - 48,
-    0,
-  );
-
-const KEY_TYPES = ["string", "symbol"];
+const getIndex = (key: Value) => {
+  const units = getList(get(key, FIELDS.value));
+  let total = 0;
+  for (let index = 0; index < units.length; index++) {
+    total = total * 10 + Number(units[index]) - 48;
+  }
+  return total;
+};
 
 const descriptorRefs = (descriptor: Value, realm: Realm, refs: number[], path: Path) => {
   fieldRefs(descriptor, FIELDS.value, realm, refs, path, maybeRef);
@@ -1162,9 +1254,13 @@ const positionRefs = (
   path: Path,
   getRefs: Refs,
 ) => {
-  path.steps.push(position * 2);
-  getRefs(holder.range[position], realm, refs, path);
-  path.steps.pop();
+  if (path.located !== undefined) {
+    path.steps.push(position * 2);
+    getRefs(holder.range[position], realm, refs, path);
+    path.steps.pop();
+  } else {
+    getRefs(holder.range[position], realm, refs, path);
+  }
 };
 
 const bucketRefs = (value: Value, realm: Realm, refs: number[], path: Path) => {
@@ -1191,7 +1287,8 @@ const bucketRefs = (value: Value, realm: Realm, refs: number[], path: Path) => {
 const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
   fieldRefs(object, FIELDS.proto, realm, refs, path, maybeRef);
   const props = toFiniteFunction(get(object, FIELDS.props));
-  path.steps.push(getFieldIndex(toFiniteFunction(object), FIELDS.props) * 2);
+  const trackPath = path.located !== undefined;
+  if (trackPath) path.steps.push(getFieldIndex(toFiniteFunction(object), FIELDS.props) * 2);
   let namedPosition = -1;
   let isAscending = true;
   let previousBucket = -Infinity;
@@ -1217,17 +1314,35 @@ const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => 
       positionRefs(props, entry.position, realm, refs, path, bucketRefs);
   }
   const keys = getList(get(object, FIELDS.keys));
-  for (const type of KEY_TYPES) {
-    for (let index = 0; index < keys.length; index++) {
-      if (getString(keys[index], FIELDS.type) !== type) continue;
-      if (namedPosition === -1) throw new TlaEvaluationError("A key has no bucket");
-      const named = toFiniteFunction(props.range[namedPosition]);
-      path.steps.push(namedPosition * 2);
-      positionRefs(named, getKeyPosition(named, keys[index]), realm, refs, path, descriptorRefs);
-      path.steps.pop();
+  const keyCount = keys.length;
+  if (keyCount > 0) {
+    let named: FunctionValue | undefined;
+    let hasSymbol = false;
+    if (namedPosition !== -1) {
+      named = toFiniteFunction(props.range[namedPosition]);
+      if (trackPath) path.steps.push(namedPosition * 2);
     }
+    for (let index = 0; index < keyCount; index++) {
+      const key = keys[index];
+      const keyType = getString(key, FIELDS.type);
+      if (keyType === "string") {
+        if (named === undefined) throw new TlaEvaluationError("A key has no bucket");
+        positionRefs(named, getKeyPosition(named, key), realm, refs, path, descriptorRefs);
+      } else if (keyType === "symbol") {
+        hasSymbol = true;
+      }
+    }
+    if (hasSymbol) {
+      for (let index = 0; index < keyCount; index++) {
+        const key = keys[index];
+        if (getString(key, FIELDS.type) !== "symbol") continue;
+        if (named === undefined) throw new TlaEvaluationError("A key has no bucket");
+        positionRefs(named, getKeyPosition(named, key), realm, refs, path, descriptorRefs);
+      }
+    }
+    if (named !== undefined && trackPath) path.steps.pop();
   }
-  path.steps.pop();
+  if (trackPath) path.steps.pop();
   fieldRefs(object, FIELDS.privs, realm, refs, path, elementListRefs);
   slotRefs(object, realm, refs, path);
 };
@@ -1374,7 +1489,7 @@ export class CanonicalOut implements FunctionValue {
     this.fingerprint = empty.fingerprint;
     this.functionClass = empty.functionClass;
     this.shape = empty.shape;
-    this.flags = empty.flags;
+    this.flags = empty.flags | VALUE_UNSHARED;
     this.log = log;
   }
 }
@@ -2286,32 +2401,39 @@ const canonicalStateOf = (
         if (hasField(slots, FIELDS.values)) return except(slots, { values: renameValues });
         if (hasField(slots, FIELDS.onFulfilled)) return except(slots, fromAsyncChanges);
         return hasField(slots, FIELDS.called) ? slots : mapRange(slots, renameMaybe);
-      case "builtin":
-        return isDefaultConstructor(slots) && hasField(slots, FIELDS.fields)
-          ? except(slots, {
-              fields: renameElements,
-              privateMethods: renameElements,
-              initializers: renameInitializers,
-            })
-          : isObjectDataBuiltin(slots)
-            ? except(slots, { data: renameValue })
-            : isAsyncResourceBuiltin(slots)
-              ? except(slots, {
-                  data: (data) => except(data, { run: renameValue, destroy: renameValue }),
-                })
-              : isAwaitBuiltin(slots)
-                ? except(slots, {
-                    data: (data) => except(data, getSuspendedChanges().awaitData),
-                  })
-                : isCombinatorElementBuiltin(slots)
-                  ? except(slots, {
-                      data: (data) => except(data, getSuspendedChanges().combinatorElementData),
-                    })
-                  : isFinallyBuiltin(slots)
-                    ? except(slots, { data: (data) => except(data, finallyChanges) })
-                    : isAsyncFromSyncClose(slots)
-                      ? except(slots, getSuspendedChanges().asyncFromSyncClose)
-                      : slots;
+      case "builtin": {
+        const builtinKind = getBuiltinKind(slots);
+        if (builtinKind === BUILTIN_KIND_DEFAULT_CONSTRUCTOR && hasField(slots, FIELDS.fields)) {
+          return except(slots, {
+            fields: renameElements,
+            privateMethods: renameElements,
+            initializers: renameInitializers,
+          });
+        }
+        if (builtinKind === BUILTIN_KIND_OBJECT_DATA) return except(slots, { data: renameValue });
+        if (builtinKind === BUILTIN_KIND_ASYNC_RESOURCE) {
+          return except(slots, {
+            data: (data) => except(data, { run: renameValue, destroy: renameValue }),
+          });
+        }
+        if (builtinKind === BUILTIN_KIND_AWAIT) {
+          return except(slots, {
+            data: (data) => except(data, getSuspendedChanges().awaitData),
+          });
+        }
+        if (builtinKind === BUILTIN_KIND_COMBINATOR_ELEMENT) {
+          return except(slots, {
+            data: (data) => except(data, getSuspendedChanges().combinatorElementData),
+          });
+        }
+        if (builtinKind === BUILTIN_KIND_FINALLY) {
+          return except(slots, { data: (data) => except(data, finallyChanges) });
+        }
+        if (builtinKind === BUILTIN_KIND_ASYNC_FROM_SYNC_CLOSE) {
+          return except(slots, getSuspendedChanges().asyncFromSyncClose);
+        }
+        return slots;
+      }
       default:
         return except(slots, { target: renameMaybe, handler: renameMaybe });
     }
@@ -2401,7 +2523,7 @@ const canonicalStateOf = (
   ) => {
     if (page === undefined) {
       const record = getRecord(node);
-      const hash = getValueHash(record);
+      const hash = ensureValueHashAndFingerprint(record);
       pushSlot(slots, record, record, undefined, hash, getFingerprintOf(record, hash), isInPlace);
       return;
     }
@@ -2422,7 +2544,7 @@ const canonicalStateOf = (
     plan: Int32Array | undefined,
     slots: Slots,
   ) => {
-    const hash = plan === undefined ? getValueHash(source) : plan[0];
+    const hash = plan === undefined ? ensureValueHashAndFingerprint(source) : plan[0];
     if (located === undefined || isUnfingerprintableHash(hash)) {
       pushSlot(slots, undefined, source, plan, hash, getFingerprintOf(source, hash), false);
       return;
@@ -2531,7 +2653,7 @@ const canonicalStateOf = (
     isEveryPositionKept = true;
     const renamed = markCanonical(renameRecord(record));
     if (!isEveryPositionKept) walkedLocations.set(node, undefined);
-    const hash = getValueHash(renamed);
+    const hash = ensureValueHashAndFingerprint(renamed);
     pushSlot(slots, renamed, renamed, undefined, hash, getFingerprintOf(renamed, hash), false);
   };
   const isPageInPlace = (walk: HeapWalk, first: number, count: number, previous: CanonicalPage) => {
@@ -2950,7 +3072,206 @@ const getFingerprint = (value: Value) => {
 
 const CLOCK_DATA_CLASSES = new Set(["number", "date"]);
 
+const HOST_SLOTS = FIELDS.host.slots;
+const VALUE_SLOTS = FIELDS.value.slots;
+const GET_SLOTS = FIELDS.get.slots;
+const SET_SLOTS = FIELDS.set.slots;
+
+const clockRef = (value: Value, refs: number[]) => {
+  if (typeof value !== "object" || value.kind !== "Function") return;
+  const shape = value.shape;
+  let hostIndex: number;
+  if (shape > 0) {
+    hostIndex = HOST_SLOTS[shape];
+  } else if (value.functionClass === "tuple") {
+    return;
+  } else {
+    const resolvedShape = getShape(value);
+    hostIndex =
+      resolvedShape > 0 ? HOST_SLOTS[resolvedShape] : findFieldIndex(value.domain, "host");
+  }
+  if (hostIndex === -1 || value.range[hostIndex] !== "clock") return;
+  const positive = getNumber(value, FIELDS.p);
+  const negative = getNumber(value, FIELDS.n);
+  if (positive !== 0) refs.push(positive);
+  if (negative !== 0) refs.push(negative);
+};
+
+const isSameCanonicalSlot = (left: CanonicalPage, right: CanonicalPage, slot: number) => {
+  if (left.records[slot] !== undefined && left.records[slot] === right.records[slot]) return true;
+  if (
+    left.sources[slot] !== right.sources[slot] ||
+    left.locations[slot] !== right.locations[slot] ||
+    left.hashes[slot] !== right.hashes[slot] ||
+    left.fingerprints[slot] !== right.fingerprints[slot]
+  ) {
+    return false;
+  }
+  const leftStart = left.edges[EDGE_STARTS + slot];
+  const leftEnd = left.edges[EDGE_STARTS + slot + 1];
+  const rightStart = right.edges[EDGE_STARTS + slot];
+  if (leftEnd - leftStart !== right.edges[EDGE_STARTS + slot + 1] - rightStart) return false;
+  for (let offset = 0; offset < leftEnd - leftStart; offset++) {
+    if (left.edges[leftStart + offset] !== right.edges[rightStart + offset]) return false;
+  }
+  return true;
+};
+
+const clockObjectRefs = (
+  object: Value,
+  realm: Realm,
+  refs: number[],
+  path: Path,
+  isInitial: boolean,
+): boolean => {
+  clockRef(get(object, FIELDS.proto), refs);
+  const props = toFiniteFunction(get(object, FIELDS.props));
+  const propsRange = props.range;
+  for (let bucketIndex = 0; bucketIndex < propsRange.length; bucketIndex++) {
+    const bucket = toFiniteFunction(propsRange[bucketIndex]);
+    const bucketRange = bucket.range;
+    for (let propIndex = 0; propIndex < bucketRange.length; propIndex++) {
+      const descriptor = bucketRange[propIndex];
+      if (typeof descriptor === "object" && descriptor.kind === "Function") {
+        const descShape = descriptor.shape > 0 ? descriptor.shape : getShape(descriptor);
+        if (descShape > 0) {
+          const descRange = descriptor.range;
+          const valueIndex = VALUE_SLOTS[descShape];
+          if (valueIndex !== -1) {
+            const v = descRange[valueIndex];
+            if (
+              typeof v === "object" &&
+              v.kind === "Function" &&
+              (v.shape === 0 || HOST_SLOTS[v.shape] !== -1)
+            ) {
+              clockRef(v, refs);
+            }
+          }
+          const getterIndex = GET_SLOTS[descShape];
+          if (getterIndex !== -1) {
+            const v = descRange[getterIndex];
+            if (
+              typeof v === "object" &&
+              v.kind === "Function" &&
+              (v.shape === 0 || HOST_SLOTS[v.shape] !== -1)
+            ) {
+              clockRef(v, refs);
+            }
+          }
+          const setIndex = SET_SLOTS[descShape];
+          if (setIndex !== -1) {
+            const v = descRange[setIndex];
+            if (
+              typeof v === "object" &&
+              v.kind === "Function" &&
+              (v.shape === 0 || HOST_SLOTS[v.shape] !== -1)
+            ) {
+              clockRef(v, refs);
+            }
+          }
+        } else {
+          const valueIndex = findFieldIndex(descriptor.domain, "value");
+          if (valueIndex !== -1) clockRef(descriptor.range[valueIndex], refs);
+          const getterIndex = findFieldIndex(descriptor.domain, "get");
+          if (getterIndex !== -1) clockRef(descriptor.range[getterIndex], refs);
+          const setIndex = findFieldIndex(descriptor.domain, "set");
+          if (setIndex !== -1) clockRef(descriptor.range[setIndex], refs);
+        }
+      } else {
+        descriptorRefs(descriptor, realm, refs, path);
+      }
+    }
+  }
+  const privs = get(object, FIELDS.privs);
+  if (getList(privs).length > 0) elementListRefs(privs, realm, refs, path);
+  const objectClass = getString(object, FIELDS.class);
+  const slots = get(object, FIELDS.slots);
+  if (PLAIN_CLASSES.has(objectClass)) {
+    if (hasField(slots, FIELDS.initializers)) {
+      const initializers = getList(get(slots, FIELDS.initializers));
+      for (let index = 0; index < initializers.length; index++) clockRef(initializers[index], refs);
+    }
+    if (CLOCK_DATA_CLASSES.has(objectClass)) clockRef(get(slots, FIELDS.data), refs);
+    return true;
+  }
+  if (objectClass === "function") {
+    clockRef(get(slots, FIELDS.home), refs);
+    const fields = get(slots, FIELDS.fields);
+    if (getList(fields).length > 0) elementListRefs(fields, realm, refs, path);
+    const privateMethods = get(slots, FIELDS.privateMethods);
+    if (getList(privateMethods).length > 0) elementListRefs(privateMethods, realm, refs, path);
+    const initializers = get(slots, FIELDS.initializers);
+    if (!isModelValue(initializers, "Empty")) {
+      const list = getList(initializers);
+      for (let index = 0; index < list.length; index++) clockRef(list[index], refs);
+    }
+    return true;
+  }
+  if (objectClass === "weakMap") {
+    const data = toFiniteFunction(get(slots, FIELDS.weakMapData));
+    const range = data.range;
+    for (let index = 0; index < range.length; index++) clockRef(range[index], refs);
+    return true;
+  }
+  if (objectClass === "proxy") {
+    clockRef(get(slots, FIELDS.target), refs);
+    clockRef(get(slots, FIELDS.handler), refs);
+    return true;
+  }
+  if (isInitial) return false;
+  slotRefs(object, realm, refs, path);
+  return true;
+};
+
+const clockEnvironmentRefs = (environment: Value, refs: number[]) => {
+  const kind = getString(environment, FIELDS.kind);
+  if (kind === "declarative" || kind === "catch" || kind === "module" || kind === "function") {
+    const bindings = toFiniteFunction(get(environment, FIELDS.b));
+    const range = bindings.range;
+    for (let index = 0; index < range.length; index++) {
+      const binding = range[index];
+      if (typeof binding === "object" && binding.kind === "Function") {
+        const bindShape = binding.shape > 0 ? binding.shape : getShape(binding);
+        const valueIndex =
+          bindShape > 0 ? VALUE_SLOTS[bindShape] : findFieldIndex(binding.domain, "value");
+        if (valueIndex !== -1) {
+          const v = binding.range[valueIndex];
+          if (
+            typeof v === "object" &&
+            v.kind === "Function" &&
+            (v.shape === 0 || HOST_SLOTS[v.shape] !== -1)
+          ) {
+            clockRef(v, refs);
+          }
+        }
+      } else {
+        clockRef(get(binding, FIELDS.value), refs);
+      }
+    }
+    if (kind === "function") {
+      clockRef(get(environment, FIELDS.this), refs);
+      clockRef(get(environment, FIELDS.fn), refs);
+      clockRef(get(environment, FIELDS.newTarget), refs);
+    }
+  } else if (kind === "object") {
+    clockRef(get(environment, FIELDS.obj), refs);
+  } else if (kind === "global") {
+    clockRef(get(environment, FIELDS.this), refs);
+  } else {
+    throw createUnkeptError(`an environment of kind ${kind}`);
+  }
+};
+
 const getClockHolders = (state: Value, initial: Value, context: Context | undefined) => {
+  const timeNodes = getList(get(get(state, FIELDS.time), FIELDS.nodes));
+  if (timeNodes.length === 0) {
+    return createRecord([
+      ["envs", createSortedSet([])],
+      ["modules", createSortedSet([])],
+      ["nodes", createSortedSet([])],
+      ["objects", createSortedSet([])],
+    ]);
+  }
   const objs = get(state, FIELDS.objs);
   const envs = get(state, FIELDS.envs);
   const realm: Realm = {
@@ -2961,7 +3282,7 @@ const getClockHolders = (state: Value, initial: Value, context: Context | undefi
   };
   const path: Path = { steps: [], located: undefined };
   const refs: number[] = [];
-  const isNodeHeld = new Uint8Array(getList(get(get(state, FIELDS.time), FIELDS.nodes)).length + 1);
+  const isNodeHeld = new Uint8Array(timeNodes.length + 1);
   const isHolding = () => {
     for (let index = 0; index < refs.length; index++) isNodeHeld[refs[index]] = 1;
     const isHeld = refs.length > 0;
@@ -2972,35 +3293,129 @@ const getClockHolders = (state: Value, initial: Value, context: Context | undefi
   const initialSize = getNumber(initialObjs, FIELDS.size);
   const pages = getList(get(objs, FIELDS.pages));
   const initialPages = getList(get(initialObjs, FIELDS.pages));
-  const getObject = createHeapReader(objs);
   const getInitialObject = createHeapReader(initialObjs);
   const objects: number[] = [];
-  for (let id = 1; id <= realm.objects; id++) {
-    const object = getObject(id);
-    if (
-      id <= initialSize &&
-      (pages[(id - 1) >> PAGE_BITS] === initialPages[(id - 1) >> PAGE_BITS] ||
-        valuesEqual(object, getInitialObject(id)))
-    ) {
-      continue;
-    }
-    objectRefs(object, realm, refs, path);
-    const objectClass = getString(object, FIELDS.class);
-    const slots = get(object, FIELDS.slots);
-    if (CLOCK_DATA_CLASSES.has(objectClass)) objectRef(get(slots, FIELDS.data), realm, refs, path);
-    if (objectClass === "weakMap") {
-      const data = toFiniteFunction(get(slots, FIELDS.weakMapData));
-      for (let index = 0; index < data.range.length; index++) {
-        maybeRef(data.range[index], realm, refs, path);
+  const objectPageCount = Math.ceil(realm.objects / PAGE_SIZE);
+  for (let pageIndex = 0; pageIndex < objectPageCount; pageIndex++) {
+    const page = pages[pageIndex];
+    const startId = pageIndex * PAGE_SIZE + 1;
+    const endId = Math.min(realm.objects, startId + PAGE_SIZE - 1);
+    const initialPage = initialPages[pageIndex];
+    if (endId <= initialSize && page === initialPage) continue;
+    if (isCanonicalPage(page)) {
+      const initialCanon =
+        initialPage !== undefined && isCanonicalPage(initialPage) ? initialPage : undefined;
+      for (let id = startId; id <= endId; id++) {
+        const slot = id - startId;
+        const isInitial = id <= initialSize;
+        if (isInitial) {
+          if (page === initialPage) continue;
+          if (initialCanon !== undefined && isSameCanonicalSlot(page, initialCanon, slot)) continue;
+        }
+        const candidate = page.records[slot] ?? page.sources[slot];
+        const isHandled = clockObjectRefs(candidate, realm, refs, path, isInitial);
+        if (!isHandled) {
+          const actual = getPageRecord(page, slot);
+          if (valuesEqual(actual, getInitialObject(id))) {
+            refs.length = 0;
+            continue;
+          }
+          slotRefs(actual, realm, refs, path);
+        }
+        if (refs.length === 0) continue;
+        if (
+          isInitial &&
+          isHandled &&
+          valuesEqual(getPageRecord(page, slot), getInitialObject(id))
+        ) {
+          refs.length = 0;
+          continue;
+        }
+        isHolding();
+        objects.push(id);
+      }
+    } else {
+      const pageList = getList(page);
+      const initialPageList =
+        initialPage !== undefined && !isCanonicalPage(initialPage)
+          ? getList(initialPage)
+          : undefined;
+      for (let id = startId; id <= endId; id++) {
+        const slot = id - startId;
+        const isInitial = id <= initialSize;
+        if (isInitial && page === initialPage) continue;
+        const candidate = pageList[slot];
+        if (isInitial && initialPageList !== undefined && candidate === initialPageList[slot]) {
+          continue;
+        }
+        const isHandled = clockObjectRefs(candidate, realm, refs, path, isInitial);
+        if (!isHandled) {
+          if (valuesEqual(candidate, getInitialObject(id))) {
+            refs.length = 0;
+            continue;
+          }
+          slotRefs(candidate, realm, refs, path);
+        }
+        if (refs.length === 0) continue;
+        if (isInitial && isHandled && valuesEqual(candidate, getInitialObject(id))) {
+          refs.length = 0;
+          continue;
+        }
+        isHolding();
+        objects.push(id);
       }
     }
-    if (isHolding()) objects.push(id);
   }
-  const getEnvironment = createHeapReader(envs);
+  const initialTimeNodes = getList(get(get(initial, FIELDS.time), FIELDS.nodes));
+  const shouldSkipInitialEnvs = initialTimeNodes.length === 0;
+  const initialEnvs = get(initial, FIELDS.envs);
+  const initialEnvSize = getNumber(initialEnvs, FIELDS.size);
+  const envPages = getList(get(envs, FIELDS.pages));
+  const initialEnvPages = getList(get(initialEnvs, FIELDS.pages));
   const environments: number[] = [];
-  for (let id = 1; id <= realm.environments; id++) {
-    environmentRefs(getEnvironment(id), realm, refs, path);
-    if (isHolding()) environments.push(id);
+  const envPageCount = Math.ceil(realm.environments / PAGE_SIZE);
+  for (let pageIndex = 0; pageIndex < envPageCount; pageIndex++) {
+    const page = envPages[pageIndex];
+    const startId = pageIndex * PAGE_SIZE + 1;
+    const endId = Math.min(realm.environments, startId + PAGE_SIZE - 1);
+    const initialPage = initialEnvPages[pageIndex];
+    if (shouldSkipInitialEnvs && endId <= initialEnvSize && page === initialPage) continue;
+    if (isCanonicalPage(page)) {
+      const initialCanon =
+        shouldSkipInitialEnvs && initialPage !== undefined && isCanonicalPage(initialPage)
+          ? initialPage
+          : undefined;
+      for (let id = startId; id <= endId; id++) {
+        const slot = id - startId;
+        if (shouldSkipInitialEnvs && id <= initialEnvSize) {
+          if (page === initialPage) continue;
+          if (initialCanon !== undefined && isSameCanonicalSlot(page, initialCanon, slot)) continue;
+        }
+        clockEnvironmentRefs(page.records[slot] ?? page.sources[slot], refs);
+        if (isHolding()) environments.push(id);
+      }
+    } else {
+      const pageList = getList(page);
+      const initialPageList =
+        shouldSkipInitialEnvs && initialPage !== undefined && !isCanonicalPage(initialPage)
+          ? getList(initialPage)
+          : undefined;
+      for (let id = startId; id <= endId; id++) {
+        const slot = id - startId;
+        if (shouldSkipInitialEnvs && id <= initialEnvSize && page === initialPage) continue;
+        const candidate = pageList[slot];
+        if (
+          shouldSkipInitialEnvs &&
+          id <= initialEnvSize &&
+          initialPageList !== undefined &&
+          candidate === initialPageList[slot]
+        ) {
+          continue;
+        }
+        clockEnvironmentRefs(candidate, refs);
+        if (isHolding()) environments.push(id);
+      }
+    }
   }
   const modules = getList(get(state, FIELDS.modules));
   const moduleHolders: number[] = [];

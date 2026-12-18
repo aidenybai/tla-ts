@@ -587,15 +587,162 @@ const isExplicitlyTypedFunction = (
   node: ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression,
 ) => node.type !== undefined && node.parameters.every((parameter) => parameter.type !== undefined);
 
+const isSafeObjectPropsType = (node: ts.TypeNode): boolean => {
+  if (ts.isParenthesizedTypeNode(node)) return isSafeObjectPropsType(node.type);
+  if (ts.isTypeLiteralNode(node)) {
+    return node.members.every((member) => !ts.isCallSignatureDeclaration(member));
+  }
+  if (ts.isUnionTypeNode(node) || ts.isIntersectionTypeNode(node)) {
+    return node.types.every(
+      (member) =>
+        member.kind === ts.SyntaxKind.UndefinedKeyword ||
+        (ts.isLiteralTypeNode(member) && member.literal.kind === ts.SyntaxKind.NullKeyword) ||
+        isSafeObjectPropsType(member),
+    );
+  }
+  return false;
+};
+
+const isJsxNode = (node: ts.Expression): boolean => {
+  const inner = ts.isParenthesizedExpression(node) ? node.expression : node;
+  return (
+    ts.isJsxElement(inner) ||
+    ts.isJsxSelfClosingElement(inner) ||
+    ts.isJsxFragment(inner) ||
+    (ts.isConditionalExpression(inner) &&
+      (isJsxNode(inner.whenTrue) || isJsxNode(inner.whenFalse))) ||
+    (ts.isBinaryExpression(inner) &&
+      (inner.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+        inner.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
+        inner.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) &&
+      (isJsxNode(inner.left) || isJsxNode(inner.right)))
+  );
+};
+
+const isSafeReactReturnExpression = (node: ts.Expression): boolean => {
+  const inner = ts.isParenthesizedExpression(node) ? node.expression : node;
+  if (
+    ts.isJsxElement(inner) ||
+    ts.isJsxSelfClosingElement(inner) ||
+    ts.isJsxFragment(inner) ||
+    inner.kind === ts.SyntaxKind.NullKeyword ||
+    inner.kind === ts.SyntaxKind.TrueKeyword ||
+    inner.kind === ts.SyntaxKind.FalseKeyword ||
+    ts.isStringLiteral(inner) ||
+    ts.isNoSubstitutionTemplateLiteral(inner) ||
+    ts.isNumericLiteral(inner) ||
+    (ts.isIdentifier(inner) && inner.text === "undefined")
+  ) {
+    return true;
+  }
+  if (ts.isConditionalExpression(inner)) {
+    return (
+      isSafeReactReturnExpression(inner.whenTrue) && isSafeReactReturnExpression(inner.whenFalse)
+    );
+  }
+  if (
+    ts.isBinaryExpression(inner) &&
+    (inner.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+      inner.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
+      inner.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken)
+  ) {
+    return (
+      (inner.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+        isSafeReactReturnExpression(inner.right)) ||
+      (isSafeReactReturnExpression(inner.left) && isSafeReactReturnExpression(inner.right))
+    );
+  }
+  return false;
+};
+
+const isUnambiguousJsxBody = (body: ts.ConciseBody): boolean => {
+  if (!ts.isBlock(body)) return isJsxNode(body) && isSafeReactReturnExpression(body);
+  let hasJsx = false;
+  let isSafe = true;
+  const visit = (node: ts.Node): void => {
+    if (!isSafe) return;
+    if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
+    if (ts.isReturnStatement(node)) {
+      const expression = node.expression;
+      if (expression !== undefined) {
+        if (!isSafeReactReturnExpression(expression)) {
+          isSafe = false;
+          return;
+        }
+        if (isJsxNode(expression)) hasJsx = true;
+      }
+      return;
+    }
+    if (node.kind <= ts.SyntaxKind.LastToken) return;
+    ts.forEachChild(node, visit);
+  };
+  for (const statement of body.statements) visit(statement);
+  return isSafe && hasJsx;
+};
+
+const isSafeReactComponentFunction = (
+  node: ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression,
+  isTsx: boolean,
+): boolean => {
+  if (!isTsx || node.type !== undefined) return false;
+  if (hasModifierKind(node, ts.SyntaxKind.AsyncKeyword)) return false;
+  if ("asteriskToken" in node && node.asteriskToken !== undefined) return false;
+  if (node.parameters.length > 1) return false;
+  if (node.parameters.length === 1) {
+    const param = node.parameters[0];
+    if (param.dotDotDotToken !== undefined || param.type === undefined) return false;
+    if (!isSafeObjectPropsType(param.type)) return false;
+  }
+  return node.body !== undefined && isUnambiguousJsxBody(node.body);
+};
+
+const hasCountedMutation = (body: ts.ConciseBody): boolean => {
+  let hasMutation = false;
+  const visit = (node: ts.Node): void => {
+    if (hasMutation || node.kind <= ts.SyntaxKind.LastToken) return;
+    if (
+      ts.isForInStatement(node) ||
+      ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+        (node.operator === ts.SyntaxKind.PlusPlusToken ||
+          node.operator === ts.SyntaxKind.MinusMinusToken)) ||
+      (ts.isBinaryExpression(node) &&
+        (node.operatorToken.kind === ts.SyntaxKind.PlusEqualsToken ||
+          node.operatorToken.kind === ts.SyntaxKind.MinusEqualsToken))
+    ) {
+      hasMutation = true;
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(body);
+  return hasMutation;
+};
+
+const isSymmetricTypeAlias = (statement: ts.TypeAliasDeclaration): boolean =>
+  ts.isUnionTypeNode(statement.type) &&
+  statement.type.types.length > 0 &&
+  statement.type.types.every(
+    (member) => ts.isLiteralTypeNode(member) && ts.isStringLiteral(member.literal),
+  );
+
 const canUseCorePreludeWithImports = (sourceFile: ts.SourceFile): boolean => {
   if (sourceFile.typeReferenceDirectives.length > 0) return false;
+  const isTsx = /\.[jt]sx$/.test(sourceFile.fileName);
   const importedNames = new Set<string>();
   const localDecls = new Set<string>();
   const exportedNames = new Set<string>();
   const exportedNodes: ts.Node[] = [];
+  const relaxedExportedNodes: {
+    names: string[];
+    annotationNodes: ts.Node[];
+    node: ts.Node;
+    isComponent: boolean;
+  }[] = [];
   const typeNodes: ts.Node[] = [];
   const explicitDecls: { names: string[]; annotationNodes: ts.Node[] }[] = [];
   const unannotatedDecls: { names: string[]; node: ts.Node }[] = [];
+  let hasSymmetricCandidate = false;
+  let hasComponentExport = false;
 
   for (const statement of sourceFile.statements) {
     if (ts.isImportDeclaration(statement)) {
@@ -660,6 +807,9 @@ const canUseCorePreludeWithImports = (sourceFile: ts.SourceFile): boolean => {
       ts.isInterfaceDeclaration(statement) ||
       ts.isEnumDeclaration(statement)
     ) {
+      if (ts.isTypeAliasDeclaration(statement) && isSymmetricTypeAlias(statement)) {
+        hasSymmetricCandidate = true;
+      }
       localDecls.add(statement.name.text);
       typeNodes.push(statement);
       continue;
@@ -671,7 +821,35 @@ const canUseCorePreludeWithImports = (sourceFile: ts.SourceFile): boolean => {
       if (isExported) {
         if (/^use[A-Z0-9]/.test(name)) return false;
         exportedNames.add(name);
-        exportedNodes.push(statement);
+        if (
+          isExplicitlyTypedFunction(statement) &&
+          statement.parameters.length === 0 &&
+          !hasCountedMutation(statement.body)
+        ) {
+          relaxedExportedNodes.push({
+            names: [name],
+            annotationNodes: statement.type === undefined ? [] : [statement.type],
+            node: statement,
+            isComponent: false,
+          });
+        } else if (isSafeReactComponentFunction(statement, isTsx)) {
+          hasComponentExport = true;
+          const param = statement.parameters[0];
+          relaxedExportedNodes.push({
+            names: [name],
+            annotationNodes:
+              param === undefined
+                ? []
+                : [
+                    ...(param.type === undefined ? [] : [param.type]),
+                    ...(param.initializer === undefined ? [] : [param.initializer]),
+                  ],
+            node: statement,
+            isComponent: true,
+          });
+        } else {
+          exportedNodes.push(statement);
+        }
       } else if (isExplicitlyTypedFunction(statement)) {
         explicitDecls.push({
           names: [name],
@@ -696,7 +874,44 @@ const canUseCorePreludeWithImports = (sourceFile: ts.SourceFile): boolean => {
         if (isExported) {
           if (/^use[A-Z0-9]/.test(name)) return false;
           exportedNames.add(name);
-          exportedNodes.push(declaration);
+          const init = declaration.initializer;
+          if (
+            declaration.type === undefined &&
+            init !== undefined &&
+            (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) &&
+            isExplicitlyTypedFunction(init) &&
+            init.parameters.length === 0 &&
+            !hasCountedMutation(init.body)
+          ) {
+            relaxedExportedNodes.push({
+              names: [name],
+              annotationNodes: init.type === undefined ? [] : [init.type],
+              node: declaration,
+              isComponent: false,
+            });
+          } else if (
+            declaration.type === undefined &&
+            init !== undefined &&
+            (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) &&
+            isSafeReactComponentFunction(init, isTsx)
+          ) {
+            hasComponentExport = true;
+            const param = init.parameters[0];
+            relaxedExportedNodes.push({
+              names: [name],
+              annotationNodes:
+                param === undefined
+                  ? []
+                  : [
+                      ...(param.type === undefined ? [] : [param.type]),
+                      ...(param.initializer === undefined ? [] : [param.initializer]),
+                    ],
+              node: declaration,
+              isComponent: true,
+            });
+          } else {
+            exportedNodes.push(declaration);
+          }
         } else if (declaration.type !== undefined) {
           explicitDecls.push({ names: [name], annotationNodes: [declaration.type] });
         } else if (
@@ -725,7 +940,7 @@ const canUseCorePreludeWithImports = (sourceFile: ts.SourceFile): boolean => {
     unannotatedDecls.push({ names: [], node: statement });
   }
 
-  if (exportedNames.size === 0 || importedNames.size === 0) return false;
+  if (exportedNames.size === 0 || (importedNames.size === 0 && !hasComponentExport)) return false;
   for (const name of exportedNames) {
     if (!localDecls.has(name)) return false;
   }
@@ -833,6 +1048,16 @@ const canUseCorePreludeWithImports = (sourceFile: ts.SourceFile): boolean => {
   };
 
   const forbidden = new Set<string>(importedNames);
+  if (hasSymmetricCandidate) {
+    for (const entry of relaxedExportedNodes) exportedNodes.push(entry.node);
+  } else {
+    for (const entry of relaxedExportedNodes) {
+      if (entry.isComponent) {
+        for (const name of entry.names) forbidden.add(name);
+      }
+      explicitDecls.push({ names: entry.names, annotationNodes: entry.annotationNodes });
+    }
+  }
   let isChanged = true;
   while (isChanged) {
     isChanged = false;
@@ -1000,6 +1225,26 @@ export const createLibrary = (texts: ReadonlyMap<string, string>): Library => ({
 let defaultLibrary: Library | undefined;
 const getDefaultLibrary = () => (defaultLibrary ??= { files: new Map(), texts: undefined });
 
+export const getDomDeclarationText = (library: Library = getDefaultLibrary()) => {
+  const host =
+    library.texts !== undefined
+      ? createLibraryHost(library.texts)
+      : ts.sys === undefined
+        ? undefined
+        : ts.createCompilerHost(COMPILER_OPTIONS);
+  const location = host?.getDefaultLibLocation?.() ?? "";
+  const fileName = location === "" ? "lib.dom.d.ts" : `${location}/lib.dom.d.ts`;
+  const known = library.files.get(fileName);
+  if (known !== undefined) return known.text;
+  const text = host?.readFile(fileName);
+  if (text === undefined) {
+    throw new TlaTypeScriptError(
+      "tla-ts can't read the declaration file lib.dom.d.ts, which lists what its DOM model leaves out, as the host gives no text of it",
+    );
+  }
+  return text;
+};
+
 export const getDomDeclarations = (library: Library = getDefaultLibrary()) => {
   const host =
     library.texts !== undefined
@@ -1008,15 +1253,16 @@ export const getDomDeclarations = (library: Library = getDefaultLibrary()) => {
         ? undefined
         : ts.createCompilerHost(COMPILER_OPTIONS);
   const location = host?.getDefaultLibLocation?.() ?? "";
-  const file = host?.getSourceFile(
-    location === "" ? "lib.dom.d.ts" : `${location}/lib.dom.d.ts`,
-    ts.ScriptTarget.ESNext,
-  );
+  const fileName = location === "" ? "lib.dom.d.ts" : `${location}/lib.dom.d.ts`;
+  const known = library.files.get(fileName);
+  if (known !== undefined) return known;
+  const file = host?.getSourceFile(fileName, LIBRARY_PARSE_OPTIONS);
   if (file === undefined) {
     throw new TlaTypeScriptError(
       "tla-ts can't read the declaration file lib.dom.d.ts, which lists what its DOM model leaves out, as the host gives no text of it",
     );
   }
+  library.files.set(fileName, file);
   return file;
 };
 

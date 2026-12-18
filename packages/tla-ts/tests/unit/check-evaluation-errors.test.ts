@@ -460,6 +460,90 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
+      '[[a |-> 0, b |-> n] EXCEPT !["a"] = @]',
+      "g",
+      [
+        "Line 5, column 9 to line 5, column 75 in M",
+        "Line 5, column 9 to line 5, column 29 in M",
+        "Line 5, column 9 to line 5, column 13 in M",
+        "Line 5, column 18 to line 5, column 29 in M",
+        "Line 5, column 34 to line 5, column 75 in M",
+        "Line 7, column 8 to line 7, column 25 in M",
+        "Line 7, column 14 to line 7, column 25 in M",
+        "Line 7, column 14 to line 7, column 16 in M",
+      ],
+    ],
+    [
+      "[[a |-> [c |-> n, d |-> 0], b |-> n] EXCEPT !.a.c = @]",
+      "g.a",
+      [
+        "Line 5, column 9 to line 5, column 91 in M",
+        "Line 5, column 9 to line 5, column 29 in M",
+        "Line 5, column 9 to line 5, column 13 in M",
+        "Line 5, column 18 to line 5, column 29 in M",
+        "Line 5, column 34 to line 5, column 91 in M",
+        "Line 7, column 8 to line 7, column 29 in M",
+        "Line 7, column 16 to line 7, column 29 in M",
+        "Line 7, column 16 to line 7, column 20 in M",
+      ],
+    ],
+    [
+      "[[a |-> [c |-> n, d |-> 0], b |-> n] EXCEPT !.b = 1, !.a.c = @]",
+      "g.a",
+      [
+        "Line 5, column 9 to line 5, column 100 in M",
+        "Line 5, column 9 to line 5, column 29 in M",
+        "Line 5, column 9 to line 5, column 13 in M",
+        "Line 5, column 18 to line 5, column 29 in M",
+        "Line 5, column 34 to line 5, column 100 in M",
+        "Line 7, column 8 to line 7, column 29 in M",
+        "Line 7, column 16 to line 7, column 29 in M",
+        "Line 7, column 16 to line 7, column 20 in M",
+      ],
+    ],
+    [
+      "[[a |-> [c |-> n, d |-> 0], b |-> n] EXCEPT !.a = @]",
+      "g.a",
+      [
+        "Line 5, column 9 to line 5, column 89 in M",
+        "Line 5, column 9 to line 5, column 29 in M",
+        "Line 5, column 9 to line 5, column 13 in M",
+        "Line 5, column 18 to line 5, column 29 in M",
+        "Line 5, column 34 to line 5, column 89 in M",
+        "Line 7, column 8 to line 7, column 29 in M",
+        "Line 7, column 16 to line 7, column 29 in M",
+        "Line 7, column 16 to line 7, column 20 in M",
+        "Line 5, column 46 to line 5, column 63 in M",
+      ],
+    ],
+    [
+      "[[a |-> [c |-> n, d |-> 0], b |-> n] EXCEPT !.a.z = 1]",
+      "g.a",
+      [
+        "Line 5, column 9 to line 5, column 91 in M",
+        "Line 5, column 9 to line 5, column 29 in M",
+        "Line 5, column 9 to line 5, column 13 in M",
+        "Line 5, column 18 to line 5, column 29 in M",
+        "Line 5, column 34 to line 5, column 91 in M",
+        "Line 7, column 8 to line 7, column 29 in M",
+        "Line 7, column 16 to line 7, column 29 in M",
+        "Line 7, column 16 to line 7, column 20 in M",
+        "Line 5, column 46 to line 5, column 63 in M",
+      ],
+    ],
+  ])(
+    "gives no source to the records on a path that %s finds, as TLC's takeExcept builds new ones",
+    async (except, checked, frames) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS q\nVARIABLES g, f, n\nInit == n = 0 /\\ f = (q :> n) /\\ g = ${except}\nNext == UNCHANGED <<f, g, n>>\nInv == ${checked} \\in {${checked}} \\cup {f}\n====`,
+        config: "CONSTANTS q = q\nINIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(formatCallStackLines(result)).toEqual(frames);
+    },
+  );
+
+  it.each([
+    [
       "{{Ku2, Kc1, Ku1}, [f |-> {v \\in ({Ku2, Ka1} \\X {Ka1, Ku2}) : v \\in {Ka1}}]}",
       [
         "Line 5, column 9 to line 5, column 98 in M",

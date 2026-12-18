@@ -14,17 +14,29 @@ const JUNCTION_PRECEDENCE = 3;
 
 const PRODUCT = { low: 10, high: 13 };
 
-const ESCAPES = new Map([
-  ["\\", "\\\\"],
-  ['"', '\\"'],
-  ["\n", "\\n"],
-  ["\t", "\\t"],
-  ["\r", "\\r"],
-  ["\f", "\\f"],
-]);
-
-export const formatString = (value: string) =>
-  `"${value.replace(/[\\"\n\t\r\f]/g, (character) => ESCAPES.get(character) ?? character)}"`;
+export const formatString = (value: string) => {
+  const length = value.length;
+  let start = 0;
+  let escaped = "";
+  for (let index = 0; index < length; index++) {
+    const code = value.charCodeAt(index);
+    let replacement: string | undefined;
+    if (code <= 34) {
+      if (code === 34) replacement = '\\"';
+      else if (code === 10) replacement = "\\n";
+      else if (code === 9) replacement = "\\t";
+      else if (code === 13) replacement = "\\r";
+      else if (code === 12) replacement = "\\f";
+    } else if (code === 92) {
+      replacement = "\\\\";
+    }
+    if (replacement !== undefined) {
+      escaped += value.slice(start, index) + replacement;
+      start = index + 1;
+    }
+  }
+  return start === 0 ? `"${value}"` : `"${escaped}${value.slice(start)}"`;
+};
 
 const join = (parts: (string | string[])[], separator = "") => {
   const lines = [""];

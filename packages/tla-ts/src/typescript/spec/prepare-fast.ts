@@ -15,6 +15,11 @@ import {
   type EncodedGraph,
   type LazyCell,
 } from "../../graph-codec";
+import {
+  type DeferredBodyGroup,
+  markDeferredBodyBuilt,
+  registerDeferredBody,
+} from "../../lazy-body";
 import { createModuleView, LAZY_LEVELS } from "../../module-view";
 import { foldNames, type Family, getJsTlaDirectoryHash, HOOKS } from "./library";
 import { CLOCK_STOP, getClockRuns } from "./clock";
@@ -49,6 +54,8 @@ export interface JsTlaRuntime {
 export interface PreparedHost {
   textsHash: string;
   realmKey: string;
+  nodeVersion?: string;
+  moduleGlobalRecords?: Record<string, string | null>;
   realmQuery: RealmQuery;
   families: Family[];
   gates: Gate[];
@@ -381,10 +388,14 @@ export const readPreparedModules = (
   const letOwners: LetOwners = new WeakMap();
   const letFree = new WeakSet<object>();
   const deferredObjects = new Set<object>();
+  const deferredBodyGroup: DeferredBodyGroup = {};
   const graph = decodeGraph(encoded, PLAIN_VALUE_REVIVER, {
     onDeferred: (object, key) => {
-      if (key === "body" && !letFree.has(object) && isDecodedDefinition(object)) {
-        noteLetOwners(object, letOwners);
+      if (key === "body" && isDecodedDefinition(object)) {
+        markDeferredBodyBuilt(object);
+        if (!letFree.has(object)) {
+          noteLetOwners(object, letOwners);
+        }
       }
     },
     deferredObjects,
@@ -398,17 +409,25 @@ export const readPreparedModules = (
       const letStarts = facts.letStarts;
       for (let index = 0; index < definitions.length; index++) {
         const definition = definitions[index];
+        const isDeferred = deferredObjects.has(definition);
+        if (isDeferred && Object.getOwnPropertyDescriptor(definition, "body")?.get !== undefined) {
+          registerDeferredBody(definition, deferredBodyGroup);
+        }
         const slot = slots.get(definition.name);
         if (slot !== undefined && letStarts[slot + 1] === letStarts[slot]) {
           letFree.add(definition);
-        } else if (!deferredObjects.has(definition)) {
+        } else if (!isDeferred) {
           noteLetOwners(definition, letOwners);
         }
       }
     } else {
       for (let index = 0; index < definitions.length; index++) {
         const definition = definitions[index];
-        if (!deferredObjects.has(definition)) noteLetOwners(definition, letOwners);
+        const isDeferred = deferredObjects.has(definition);
+        if (isDeferred && Object.getOwnPropertyDescriptor(definition, "body")?.get !== undefined) {
+          registerDeferredBody(definition, deferredBodyGroup);
+        }
+        if (!isDeferred) noteLetOwners(definition, letOwners);
       }
     }
   }
@@ -657,11 +676,25 @@ export const readPreparedHost = (
   };
 };
 
+export const applyPreparedModuleGlobals = (realm: HostRealm, prepared: PreparedHost) => {
+  const records = prepared.moduleGlobalRecords;
+  if (records === undefined || prepared.nodeVersion !== globalThis.process?.versions.node) return;
+  const globals = realm.moduleGlobals;
+  for (let index = 0; index < globals.length; index++) {
+    const name = globals[index].name;
+    if (name !== "localStorage" && Object.hasOwn(records, name)) {
+      const value = records[name];
+      globals[index] = { name, record: value === null ? undefined : value };
+    }
+  }
+};
+
 export const tryPrepareFastRuntime = (directory: string): JsTlaRuntime | undefined => {
   const loaded = readPreparedHost(false);
   const prepared = loaded?.prepared;
   if (prepared?.textsHash !== getJsTlaDirectoryHash(directory)) return undefined;
   const realm = recordNodeRealm(prepared.realmQuery);
   if (getRuntimeRealmKey(realm) !== prepared.realmKey) return undefined;
+  applyPreparedModuleGlobals(realm, prepared);
   return createJsTlaRuntime(readPrepared(prepared, loaded?.oobTexts), realm);
 };

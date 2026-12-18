@@ -264,48 +264,65 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
 };
 
 const getKeptUnits = (tables: ViewTables, names: readonly string[], leaves: readonly string[]) => {
-  const isLeaf = new Uint8Array(tables.nameIds.size);
+  const nameIds = tables.nameIds;
+  const nameCount = nameIds.size;
+  const isLeaf = new Uint8Array(nameCount);
   for (let index = 0; index < leaves.length; index++) {
-    const id = tables.nameIds.get(leaves[index]);
+    const id = nameIds.get(leaves[index]);
     if (id !== undefined) isLeaf[id] = 1;
   }
-  const keptNames = new Uint8Array(tables.nameIds.size);
-  const pending: number[] = [];
-  const keepName = (id: number) => {
-    if (keptNames[id] === 1) return;
-    keptNames[id] = 1;
-    if (isLeaf[id] === 0) pending.push(id);
-  };
+  const keptNames = new Uint8Array(nameCount);
+  const pending = new Int32Array(nameCount);
+  let pendingTop = 0;
   for (let index = 0; index < names.length; index++) {
-    const id = tables.nameIds.get(names[index]);
-    if (id !== undefined) keepName(id);
+    const id = nameIds.get(names[index]);
+    if (id !== undefined && keptNames[id] === 0) {
+      keptNames[id] = 1;
+      if (isLeaf[id] === 0) pending[pendingTop++] = id;
+    }
   }
-  for (let index = 0; index < tables.rootReadIds.length; index++) {
-    keepName(tables.rootReadIds[index]);
+  const rootReadIds = tables.rootReadIds;
+  for (let index = 0; index < rootReadIds.length; index++) {
+    const id = rootReadIds[index];
+    if (keptNames[id] === 0) {
+      keptNames[id] = 1;
+      if (isLeaf[id] === 0) pending[pendingTop++] = id;
+    }
   }
-  const keptUnits = new Uint8Array(tables.unitNameOffsets.length - 1);
-  for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
-    const end = tables.nameUnitOffsets[name + 1];
-    for (let position = tables.nameUnitOffsets[name]; position < end; position++) {
-      const unit = tables.nameUnitData[position];
+  const nameUnitOffsets = tables.nameUnitOffsets;
+  const nameUnitData = tables.nameUnitData;
+  const unitReadOffsets = tables.unitReadOffsets;
+  const unitReadData = tables.unitReadData;
+  const unitNameOffsets = tables.unitNameOffsets;
+  const unitNameData = tables.unitNameData;
+  const keptUnits = new Uint8Array(unitNameOffsets.length - 1);
+  while (pendingTop > 0) {
+    const name = pending[--pendingTop];
+    const end = nameUnitOffsets[name + 1];
+    for (let position = nameUnitOffsets[name]; position < end; position++) {
+      const unit = nameUnitData[position];
       if (keptUnits[unit] === 1) continue;
       keptUnits[unit] = 1;
-      const readEnd = tables.unitReadOffsets[unit + 1];
-      for (let read = tables.unitReadOffsets[unit]; read < readEnd; read++) {
-        keepName(tables.unitReadData[read]);
+      const readEnd = unitReadOffsets[unit + 1];
+      for (let read = unitReadOffsets[unit]; read < readEnd; read++) {
+        const readId = unitReadData[read];
+        if (keptNames[readId] === 0) {
+          keptNames[readId] = 1;
+          if (isLeaf[readId] === 0) pending[pendingTop++] = readId;
+        }
       }
     }
   }
   for (let unit = 0; unit < keptUnits.length; unit++) {
     if (keptUnits[unit] === 1) continue;
-    const start = tables.unitNameOffsets[unit];
-    const end = tables.unitNameOffsets[unit + 1];
+    const start = unitNameOffsets[unit];
+    const end = unitNameOffsets[unit + 1];
     if (start === end) {
       keptUnits[unit] = 1;
       continue;
     }
     for (let position = start; position < end; position++) {
-      if (keptNames[tables.unitNameData[position]] === 1) {
+      if (keptNames[unitNameData[position]] === 1) {
         keptUnits[unit] = 1;
         break;
       }

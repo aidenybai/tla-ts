@@ -1,0 +1,8 @@
+duplicate attribute
+  xml     => <r a="1" a="2"/>
+  errors  => []
+  opentag => {"name":"r","attributes":{"a":"1"},"isSelfClosing":true}
+duplicate namespace declaration
+  xml     => <r xmlns:p="u" xmlns:p="v"/>
+  errors  => []
+  opentag => {"name":"r","attributes":{"xmlns:p":{"name":"xmlns:p","value":"u","prefix":"xmlns","local":"p","uri":"http://www.w3.org/2000/xmlns/"}},"ns":{"p":"u"},"prefix":"","local":"r","uri":"","isSelfClosing":true}

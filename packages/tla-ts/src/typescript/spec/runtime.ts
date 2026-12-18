@@ -640,10 +640,7 @@ const DEFINITIONS = [
   `TextEncode(s, input) ==
   LET str == ToStr(s, input) IN
   IF IsAbrupt(str) THEN str ELSE
-  LET bytes == Utf8Bytes(Val(str).value, 1, <<>>)
-      array == CreateArrayFromList(str.s, [i \\in 1..Len(bytes) |-> IntV(bytes[i])])
-  IN IF IsAbrupt(array) THEN array
-     ELSE Construct(array.s, Intrinsic(array.s, "Uint8Array"), <<Val(array)>>, Intrinsic(array.s, "Uint8Array"))`,
+  Uint8ArrayOf(str.s, Utf8Bytes(Val(str).value, 1, <<>>))`,
   `Utf8Bytes(u, k, acc) ==
   IF k > Len(u) THEN acc ELSE
   IF u[k] >= 55296 /\\ u[k] <= 56319 /\\ k < Len(u) /\\ u[k + 1] >= 56320 /\\ u[k + 1] <= 57343

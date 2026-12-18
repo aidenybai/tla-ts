@@ -2903,6 +2903,98 @@ export const step = (n: 0 | 1) => {
   });
 });
 
+describe("replaces through a RegExp flag getter the script redefined", () => {
+  const getSource = (owner: string, flag: string, expected: string) => `
+    var rx = /a/g;
+    Object.defineProperty(${owner}, "${flag}", {
+      get() {
+        RegExp.prototype.exec = () => null;
+      },
+    });
+    var replaced = rx[Symbol.replace]("abba", "c");
+    if (replaced !== "${expected}") throw new Error("replaced " + replaced);
+  `;
+
+  it.each([
+    ["RegExp.prototype", "unicode"],
+    ["rx", "multiline"],
+  ])("runs the getter of %s.%s as JS.tla does", async (owner, flag) => {
+    const source = getSource(owner, flag, "abba");
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const source = getSource("RegExp.prototype", "unicode", "cbbc");
+    expect(() => runInNewContext(source)).toThrow("replaced abba");
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("error");
+    expect(native.message).toBe((await checkTest262Script(source, "off")).message);
+  });
+
+  it("replaces with a RegExp whose flag getters are the builtins without crossing into JS.tla", async () => {
+    const source = `
+      var replaced = /a/g[Symbol.replace]("abba", "c") + "abba".replace(/b/gu, "d");
+      if (replaced !== "cbbcadda") throw new Error("replaced " + replaced);
+    `;
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["RegExpBuiltin"])).toEqual([]);
+  });
+});
+
+describe("concatenates an array a getter changes during the copy as JS.tla does", () => {
+  const getSource = (change: string, expected: string) => `
+    var later = [1, 2];
+    var first = [];
+    Object.defineProperty(first, "0", {
+      get() {
+        ${change};
+        return "x";
+      },
+    });
+    var joined = JSON.stringify(first.concat(later));
+    if (joined !== '${expected}') throw new Error("joined " + joined);
+  `;
+
+  it.each([
+    ["later.length = 0", '["x"]'],
+    ["Object.defineProperty(later, Symbol.isConcatSpreadable, { value: false })", '["x",[1,2]]'],
+    [
+      "Object.defineProperty(later, Symbol.isConcatSpreadable, { get: () => false })",
+      '["x",[1,2]]',
+    ],
+  ])("reads the later array's spreadability and length after %s", async (change, expected) => {
+    const source = getSource(change, expected);
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const source = getSource("later.length = 0", '["x",null,null]');
+    expect(() => runInNewContext(source)).toThrow('joined ["x"]');
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("error");
+    expect(native.message).toBe((await checkTest262Script(source, "off")).message);
+  });
+
+  it("concatenates plain arrays without crossing into ArrayBuiltin", async () => {
+    const source = `
+      var joined = [1, [2]].concat([3], 4, [[5]]);
+      if (joined.length !== 5 || joined[4][0] !== 5) throw new Error("joined " + joined.length);
+    `;
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["ArrayBuiltin"])).toEqual([]);
+  });
+});
+
 describe("calls a built-in with a value from Math.random as JS.tla does", () => {
   const source = `const draws = [0];
 export const step = (n: 0 | 1) => {

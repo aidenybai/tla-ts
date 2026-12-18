@@ -6,14 +6,14 @@ import { TlaTypeScriptError } from "../../errors";
 import { ExportTables } from "../../export-tables";
 import { printDefinition } from "../../printer";
 import { getCommonJsExports, hasModifier, isCast } from "../context";
-import { getCompiledText, getDomDeclarations, parseFile, type Library } from "../program";
+import { getCompiledText, getDomDeclarationText, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
 import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
 import { getClockRuns } from "./clock";
 import { getNativeFunctions, isIndexKey } from "./native";
 import { NATIVE_MODULE } from "./native-module";
 import type { LiteralValue } from "./call-sites";
-import { type CodeDefinition, printCode } from "./code-tree";
+import { printCode } from "./code-tree";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
 import {
   frameModel,
@@ -28,7 +28,14 @@ import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
 import type { ServiceVariables } from "./linearize";
 import { getIoDriverCode, IO_CALLS, IO_DRIVER, IO_LOAD, IO_STEPS } from "./io";
-import { DRIVER, DRIVER_CODE, DRIVER_IMPORT, getDomDefinitions, getReactProject } from "./react";
+import {
+  DRIVER,
+  DRIVER_CODE,
+  DRIVER_IMPORT,
+  type DomTables,
+  getDomTablesFromText,
+  getReactProject,
+} from "./react";
 import { getModuleFormat } from "./resolve";
 import { stripTypes } from "./strip-types";
 import { getHostSystem, type ProgramSystem } from "../system";
@@ -664,7 +671,7 @@ interface ModelPlan {
   isStrict: boolean;
   entries: ReadonlySet<string>;
   reads: string;
-  domDefinitions: readonly CodeDefinition[] | undefined;
+  domTables: DomTables | undefined;
   getSteps: () => string;
   extensions: readonly string[];
   assumptions: readonly string[];
@@ -2613,6 +2620,11 @@ const planModel = (
       .filter((name) => !checkStepNames.has(name))
       .map((name) => `~${assumedNames.get(name) ?? name}`),
   ];
+  const hasModelStepStart = steps.some((step) => step.startsWith("ModelStepStart =="));
+  const resolvedInitialSteps =
+    choose.length === 0 && lowered === undefined && hasModelStepStart
+      ? ["InitialSet == {ModelStartState}", `Init == ${variable} \\in InitialSet${idleInit}`]
+      : initialSteps;
   steps.push(
     ...(isStateless
       ? [
@@ -2623,8 +2635,11 @@ const planModel = (
       : lowered !== undefined
         ? [...loweredInitialSteps, ...initialSteps.slice(2)]
         : isMounting
-          ? [...initialSteps.slice(0, -1), `Init == ${variable} \\in ${mounts.join(" \\cup ")}`]
-          : initialSteps),
+          ? [
+              ...resolvedInitialSteps.slice(0, -1),
+              `Init == ${variable} \\in ${mounts.join(" \\cup ")}`,
+            ]
+          : resolvedInitialSteps),
   );
   if (next?.kind === "Operator" && rewrittenNext !== undefined) {
     steps.push(
@@ -2779,10 +2794,18 @@ const planModel = (
         : ["ModelLoad(s) == Completed(ApplyTo(RunProgram, s)).s"]),
       `ModelStart(s) ==\n  LET started == ModelLoad(s) IN\n  IF IsExiting(started) THEN Assert(FALSE, "tla-ts can't check a model that calls process.exit as it loads") ELSE started`,
     ];
+    const modelStartState =
+      isStateless ||
+      hasModelStepStart ||
+      lowered !== undefined ||
+      steps.some((step) => step.includes("ModelStartState"))
+        ? [
+            lowered === undefined
+              ? "ModelStartState == ApplyTo(StartState, InitialState)"
+              : "ModelStartState == ModelRun",
+          ]
+        : [];
     const modelTail = [
-      lowered === undefined
-        ? "ModelStartState == ApplyTo(StartState, InitialState)"
-        : "ModelStartState == ModelRun",
       ...(options.isService === true
         ? [
             `IoStops(e) == ${isStrict ? "TRUE" : "IsFault(e, {})"}`,
@@ -2811,6 +2834,7 @@ const planModel = (
       ...modelHeader,
       ...modelLoad,
       ...loweredTail,
+      ...modelStartState,
       ...modelTail,
       ...assumptions,
     ];
@@ -2836,9 +2860,9 @@ const planModel = (
             "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
             ...(native?.definitions ?? []),
           ]),
-      modelTail[0],
+      ...modelStartState,
       filteredStepOf,
-      ...modelTail.slice(1),
+      ...modelTail,
     ].join("\n");
   };
   const assumptions = [
@@ -2916,7 +2940,7 @@ const planModel = (
     isStrict: !isDriven && !isModule && !isCommonJs,
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
-    domDefinitions: isDriven ? getDomDefinitions(getDomDeclarations(options.library)) : undefined,
+    domTables: isDriven ? getDomTablesFromText(getDomDeclarationText(options.library)) : undefined,
     getSteps: getModelSteps,
     extensions: lowered === undefined ? ["ESCanonical"] : ["ESCanonical", "ESNative"],
     assumptions,
@@ -2958,7 +2982,7 @@ export const compileModelToJsTla = (
         reads: plan.reads,
         extensions: plan.extensions,
         assumptions: plan.assumptions,
-        domDefinitions: plan.domDefinitions,
+        domTables: plan.domTables,
         isService: options.isService,
       },
       system,

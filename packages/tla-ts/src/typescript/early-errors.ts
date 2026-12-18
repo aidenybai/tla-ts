@@ -107,6 +107,12 @@ require("node:worker_threads").parentPort.on("message", (request) => {
 const isScriptFile = (sourceFile: ts.SourceFile) =>
   sourceFile.impliedNodeFormat !== ts.ModuleKind.ESNext && !ts.isExternalModule(sourceFile);
 
+const VM_ACCEPTED_SCRIPTS = new WeakSet<ts.SourceFile>();
+
+export const markVmAcceptedScript = (sourceFile: ts.SourceFile) => {
+  VM_ACCEPTED_SCRIPTS.add(sourceFile);
+};
+
 // Bun's vm parses with JavaScriptCore, so under Bun a Node on the path parses the file.
 const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceFile)) => {
   const host = globalThis.process;
@@ -114,6 +120,7 @@ const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceF
   if (vm === undefined) return undefined;
   const isBun = host.versions.bun !== undefined;
   if (isScript && !isBun) {
+    if (VM_ACCEPTED_SCRIPTS.has(sourceFile)) return { error: undefined };
     try {
       new vm.Script(sourceFile.text, { filename: sourceFile.fileName });
       return { error: undefined };
@@ -185,12 +192,27 @@ export const createModulesParser = () => {
   };
 };
 
+const PORTED_PARSE_MAX_LENGTH = 65_536;
+
 export const getNodeParses = (
   sourceFiles: readonly ts.SourceFile[],
   parser: ReturnType<typeof createModulesParser>,
 ) => {
   const host = globalThis.process;
-  const modules = sourceFiles.filter((sourceFile) => !isScriptFile(sourceFile));
+  const modules: ts.SourceFile[] = [];
+  const portedAccepted = new Set<ts.SourceFile>();
+  for (let index = 0; index < sourceFiles.length; index++) {
+    const sourceFile = sourceFiles[index];
+    if (isScriptFile(sourceFile)) continue;
+    if (
+      sourceFile.text.length <= PORTED_PARSE_MAX_LENGTH &&
+      !hasPortedEarlyError(sourceFile.text)
+    ) {
+      portedAccepted.add(sourceFile);
+    } else {
+      modules.push(sourceFile);
+    }
+  }
   const texts = modules.map((module) => module.text);
   const run =
     parser !== undefined || host?.getBuiltinModule?.("node:vm") === undefined || texts.length === 0
@@ -208,7 +230,7 @@ export const getNodeParses = (
         ? []
         : JSON.parse(run.stdout);
   return sourceFiles.map((sourceFile) =>
-    accepted[modules.indexOf(sourceFile)] === true
+    portedAccepted.has(sourceFile) || accepted[modules.indexOf(sourceFile)] === true
       ? { error: undefined }
       : getNodeParse(sourceFile),
   );
@@ -250,6 +272,31 @@ export const isScriptRejected = (source: string) => {
   );
 };
 
+const CALL_ASSIGNMENT_CANDIDATE =
+  /\+\+|--|\)(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*)*(?:(?:[+\-*/%&|^]|<<|>>|>>>|\*\*|&&|\|\||\?\?)?=(?![=>])|\b(?:in|of)\b)/g;
+
+const findCallAssignmentPositions = (text: string): number[] => {
+  CALL_ASSIGNMENT_CANDIDATE.lastIndex = 0;
+  const positions: number[] = [];
+  for (;;) {
+    const match = CALL_ASSIGNMENT_CANDIDATE.exec(text);
+    if (match === null) break;
+    positions.push(match.index);
+  }
+  return positions;
+};
+
+const hasPositionInRange = (positions: readonly number[], start: number, end: number): boolean => {
+  let low = 0;
+  let high = positions.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (positions[mid] < start) low = mid + 1;
+    else high = mid;
+  }
+  return low < positions.length && positions[low] < end;
+};
+
 export const rejectEarlyErrors = (
   sourceFile: ts.SourceFile,
   parse = getNodeParse(sourceFile),
@@ -261,17 +308,76 @@ export const rejectEarlyErrors = (
     const lineStarts = sourceFile.getLineStarts();
     throw createRejection(error.message, getNodeAt(sourceFile, lineStarts[error.line - 1] ?? 0));
   }
+  const text = sourceFile.text;
+  const hasWith = /\bwith\b/.test(text);
+  const canPrune = !hasWith && !text.includes("<!--") && !text.includes("-->");
+  const isTopStrict = isModule || hasUseStrict(sourceFile.statements);
+  if (!isTopStrict && !hasWith && !text.includes("use strict") && !/\bclass\b/.test(text)) {
+    return;
+  }
+  const candidatePositions = canPrune ? findCallAssignmentPositions(text) : undefined;
+  if (candidatePositions !== undefined && candidatePositions.length === 0) return;
+  const checkCallAssignment = (node: ts.Node, kind: ts.SyntaxKind) => {
+    if (kind === ts.SyntaxKind.BinaryExpression) {
+      const binary = node as ts.BinaryExpression;
+      const opKind = binary.operatorToken.kind;
+      if (
+        opKind >= ts.SyntaxKind.FirstAssignment &&
+        opKind <= ts.SyntaxKind.LastAssignment &&
+        (binary.left.kind === ts.SyntaxKind.CallExpression ||
+          binary.left.kind === ts.SyntaxKind.ParenthesizedExpression)
+      ) {
+        rejectCallAssignment(binary);
+      }
+      return;
+    }
+    if (
+      kind === ts.SyntaxKind.PrefixUnaryExpression ||
+      kind === ts.SyntaxKind.PostfixUnaryExpression
+    ) {
+      const op = (node as ts.PrefixUnaryExpression | ts.PostfixUnaryExpression).operator;
+      if (op === ts.SyntaxKind.PlusPlusToken || op === ts.SyntaxKind.MinusMinusToken) {
+        rejectCallAssignment(node);
+      }
+      return;
+    }
+    if (kind === ts.SyntaxKind.ForInStatement || kind === ts.SyntaxKind.ForOfStatement) {
+      rejectCallAssignment(node);
+    }
+  };
   const visitStrict = (node: ts.Node): void => {
-    rejectLexicalWithBody(node);
-    rejectCallAssignment(node);
+    const kind = node.kind;
+    if (kind <= ts.SyntaxKind.LastToken) return;
+    if (
+      candidatePositions !== undefined &&
+      node.pos >= 0 &&
+      !hasPositionInRange(candidatePositions, node.pos, node.end)
+    ) {
+      return;
+    }
+    if (hasWith && kind === ts.SyntaxKind.VariableStatement) rejectLexicalWithBody(node);
+    checkCallAssignment(node, kind);
     ts.forEachChild(node, visitStrict);
   };
   const visitSloppy = (node: ts.Node): void => {
+    const kind = node.kind;
+    if (kind <= ts.SyntaxKind.LastToken) return;
+    if (
+      candidatePositions !== undefined &&
+      node.pos >= 0 &&
+      !hasPositionInRange(candidatePositions, node.pos, node.end)
+    ) {
+      return;
+    }
     if (isStrictScope(node)) return visitStrict(node);
-    rejectLexicalWithBody(node);
+    if (hasWith && kind === ts.SyntaxKind.VariableStatement) rejectLexicalWithBody(node);
     ts.forEachChild(node, visitSloppy);
   };
-  (isModule || hasUseStrict(sourceFile.statements) ? visitStrict : visitSloppy)(sourceFile);
+  if (isTopStrict) {
+    visitStrict(sourceFile);
+  } else {
+    visitSloppy(sourceFile);
+  }
 };
 
 export const rejectScriptEarlyErrors = (sourceFile: ts.SourceFile) =>
