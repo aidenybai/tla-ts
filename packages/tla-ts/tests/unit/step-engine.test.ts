@@ -3074,7 +3074,7 @@ export const click = (n: 0 | 1) => {
 describe("replays a failure in JS.tla", () => {
   const source = `"use strict";
 function make() {
-  return setTimeout(function () {}, 5);
+  return setTimeout(function () {}, 2147483648);
 }
 var count = 0;
 /** @param {0 | 1} n */
