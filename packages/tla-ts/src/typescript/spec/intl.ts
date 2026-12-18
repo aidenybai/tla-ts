@@ -1666,7 +1666,7 @@ export const getIntlAnswer = (key: Value, timeZone: string) => {
 };
 
 export const getHostIntl = (
-  sourceFiles: readonly ts.SourceFile[],
+  sourceFiles: readonly ts.SourceFile[] | (() => readonly ts.SourceFile[]),
   words: ReadonlySet<string>,
   learned: readonly Value[],
   timeZone: string,
@@ -1684,7 +1684,11 @@ export const getHostIntl = (
   ].some((word) => words.has(word));
   const isLocaleRead = ["Intl", "toLocaleString", "localeCompare"].some((word) => words.has(word));
   const literals = getLiterals(
-    services.length === 0 && !isNamed && !isLocaleRead ? [] : sourceFiles,
+    services.length === 0 && !isNamed && !isLocaleRead
+      ? []
+      : typeof sourceFiles === "function"
+        ? sourceFiles()
+        : sourceFiles,
   );
   const defaultLocales = new Map<string, Set<string>>();
   for (const service of services) {

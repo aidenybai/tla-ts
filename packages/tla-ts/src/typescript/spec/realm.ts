@@ -85,6 +85,7 @@ const MODELED_GLOBALS = new Set([
   "atob",
   "btoa",
   "Headers",
+  "Buffer",
 ]);
 
 const QUIET_CONSTRUCTORS = new Set([
