@@ -821,6 +821,37 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
     });
   });
 
+  describe("tests instanceof a host constructor with Function.prototype's Symbol.hasInstance", () => {
+    const getInstances = (expected: string) => ({
+      "main.js": getMain(
+        `const log = [];
+        log.push(new Error("x") instanceof AbortSignal, {} instanceof AbortController, [] instanceof TextEncoder);
+        log.push(Object.create(AbortSignal.prototype) instanceof AbortSignal);
+        log.push(AbortSignal[Symbol.hasInstance] === Function.prototype[Symbol.hasInstance]);`,
+        expected,
+      ),
+    });
+
+    it("agrees with Node", async () => {
+      expect(
+        (await checkModules(getInstances("false,false,false,true,true"))).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect((await checkModules(getInstances("false,false,false,false,true"))).message).toContain(
+        THREW,
+      );
+    });
+
+    it("stops at the prototype of a host object", async () => {
+      expect(
+        (await checkModules({ "main.js": "new AbortController().signal instanceof AbortSignal;" }))
+          .message,
+      ).toContain("tla-ts can't run the host's AbortSignal,");
+    });
+  });
+
   describe("makes a ReadableStream of no source, which stops where it's used", () => {
     const getStream = (expected: string) => ({
       "main.js": getMain(
@@ -1904,6 +1935,112 @@ describe("gives a module a Timeout of setTimeout, which stops where its code use
   });
 });
 
+describe("runs AsyncLocalStorage's stores through jobs and tasks, as Node does", () => {
+  const getFiles = (expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": `import { AsyncLocalStorage, AsyncResource } from "node:async_hooks";
+      const log = [];
+      const storage = new AsyncLocalStorage();
+      const named = new AsyncLocalStorage({ defaultValue: "default", name: 7 });
+      const at = (label) => log.push(\`\${label}:\${storage.getStore()}\`);
+      log.push(storage.name, named.name, named.getStore(), storage.run.length, storage.exit.length, AsyncLocalStorage.bind.length);
+      log.push(storage.run("a", (x, y) => \`\${x}\${y}\${storage.getStore()}\${named.getStore()}\`, "x", "y"), storage.exit(() => storage.getStore()));
+      at("after run");
+      let resolveLater;
+      const later = new Promise((resolve) => { resolveLater = resolve; });
+      storage.run("then", () => {
+        later.then(() => at("then"));
+        queueMicrotask(() => at("microtask"));
+        setTimeout(() => at("timeout"));
+      });
+      storage.run("resolve", () => resolveLater());
+      storage.run("thenable", () => Promise.resolve({ then(resolve) { at("thenable"); resolve(); } }).then(() => at("after thenable")));
+      storage.run("async", async () => {
+        await null;
+        at("await");
+        storage.enterWith("entered");
+        await new Promise((resolve) => setTimeout(resolve));
+        at("await timer");
+      });
+      storage.run("shared", () => { later.then(() => at("disabled")); storage.disable(); at("disable"); });
+      const snapshot = storage.run("snapshot", () => AsyncLocalStorage.snapshot());
+      const bound = storage.run("bound", () => AsyncLocalStorage.bind(function (x) { return \`\${x}\${this}\${storage.getStore()}\`; }));
+      const resource = storage.run("resource", () => new AsyncResource("R"));
+      log.push(snapshot.name, snapshot.length, snapshot((x) => x + storage.getStore(), "s:"), bound.length, bound.call("T", "b:"));
+      log.push(resource.runInAsyncScope((x) => x + storage.getStore(), null, "r:"));
+      storage.run("outer", () => { named.enterWith("n"); storage.disable(); at("inner"); });
+      log.push(named.getStore());
+      at("top");
+      storage.enterWith("top");
+      setTimeout(() => setTimeout(() => { at("last"); if (log.join() !== "${expected}") throw new Error(log.join()); }));`,
+  });
+  const LOG =
+    ",7,default,2,1,1,xyadefault,,after run:undefined,disable:undefined,bound,1,s:snapshot,1,b:Tbound,r:resource,inner:undefined,n,top:undefined,microtask:then,then:then,thenable:thenable,await:async,disabled:undefined,after thenable:thenable,timeout:then,await timer:entered,last:top";
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(getFiles(LOG.replace("then:then", "then:resolve")), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  describe("delivers a MessagePort's message in the store of the channel's start", () => {
+    const getChannel = (expected: string) => ({
+      "package.json": '{ "type": "module" }',
+      "main.js": `import { AsyncLocalStorage } from "node:async_hooks";
+        const storage = new AsyncLocalStorage();
+        const channel = storage.run("channel", () => new MessageChannel());
+        storage.run("listen", () => {
+          channel.port1.onmessage = (event) => {
+            channel.port1.close();
+            if (\`\${event.data}:\${storage.getStore()}\` !== "${expected}") throw new Error(storage.getStore());
+          };
+        });
+        storage.run("post", () => channel.port2.postMessage("message"));`,
+    });
+
+    it("agrees with Node", async () => {
+      const result = await checkEntry(getChannel("message:channel"), "main.js");
+      expect([result.node, result.message]).toEqual([0, undefined]);
+    });
+
+    it("rejects another result", async () => {
+      const result = await checkEntry(getChannel("message:listen"), "main.js");
+      expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+    });
+  });
+
+  it.each([
+    [
+      "new AsyncLocalStorage(null)",
+      "tla-ts can't run Node's ERR_INVALID_ARG_TYPE, which it doesn't model yet",
+    ],
+    [
+      "new AsyncLocalStorage().run(1, 2)",
+      "tla-ts can't throw V8's TypeError for a callback of AsyncLocalStorage's run that isn't a function",
+    ],
+    [
+      "AsyncLocalStorage.bind(1)",
+      "tla-ts can't throw Node's error for an argument of AsyncLocalStorage.bind that isn't a function",
+    ],
+    [
+      "AsyncLocalStorage.snapshot()(1)",
+      "tla-ts can't throw V8's TypeError for a callback of AsyncLocalStorage.snapshot's function that isn't a function",
+    ],
+  ])("stops at %s", async (use, message) => {
+    expect(
+      (
+        await checkModules({
+          "main.js": `import { AsyncLocalStorage } from "node:async_hooks";\n${use};`,
+        })
+      ).message,
+    ).toContain(message);
+  });
+});
+
 describe("runs queueMicrotask's callback in the queue of jobs, as Node does", () => {
   const getFiles = (expected: string) => ({
     "package.json": '{ "type": "module" }',
@@ -2452,6 +2589,53 @@ describe("decodes and encodes base64 with atob and btoa, as Node does", () => {
   });
 });
 
+describe("encodes a binary string in base64 with node:buffer's Buffer, as @lit-labs/ssr-client's digest does", () => {
+  const getFiles = (expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": `import { Buffer } from "buffer";
+      const log = [];
+      const digestSize = 2;
+      const digestForTemplateResult = (strings) => {
+        const hashes = new Uint32Array(digestSize).fill(5381);
+        for (const s of strings) {
+          for (let i = 0; i < s.length; i++) {
+            hashes[i % digestSize] = (hashes[i % digestSize] * 33) ^ s.charCodeAt(i);
+          }
+        }
+        const str = String.fromCharCode(...new Uint8Array(hashes.buffer));
+        return Buffer.from(str, "binary").toString("base64");
+      };
+      log.push(digestForTemplateResult(["<h1 title=", ">", "</h1>"]), digestForTemplateResult(["<li>", "</li>"]), digestForTemplateResult([""]));
+      log.push(Buffer === globalThis.Buffer, typeof Buffer, typeof Buffer.from, Buffer.from.name, Buffer.from.length);
+      log.push(Buffer.from("", "binary").toString("base64"), Buffer.from("\\u20ac\\u00ffab", "binary").toString("base64"));
+      if (log.join() !== "${expected}") throw new Error(log.join());`,
+  });
+  const LOG = "+aGzHSt8/rg=,PuAyB/F8cHw=,BRUAAAUVAAA=,true,function,function,from,3,,rP9hYg==";
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(getFiles(LOG.replace("rP9hYg==", "rP9hYw==")), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it.each([
+    'Buffer.from("a")',
+    'Buffer.from("a", "hex")',
+    "Buffer.alloc(1)",
+    'Buffer.from("a", "binary").toString("hex")',
+    'Buffer.from("a", "binary").length',
+    'Buffer.from("a", "binary").toString.call({}, "base64")',
+  ])("stops at %s", async (use) => {
+    expect((await checkModules({ "main.js": `${use};` })).message).toContain(
+      "tla-ts can't run the host's Buffer",
+    );
+  });
+});
+
 describe("gives a module the part of Node's console that writes primitives and makes tasks", () => {
   const getFiles = (expected: string) => ({
     "main.js": getMain(
@@ -2661,11 +2845,15 @@ describe("compiles CommonJS modules as Node loads them", () => {
     )("stops at a use of %s: %s", async (name, use) => {
       expect(
         (await checkModules(getFiles(`const ${name} = require("${name}"); ${use};`, ""))).message,
-      ).toContain(`tla-ts can't run the host's ${name}`);
+      ).toContain(
+        name === "stream"
+          ? "tla-ts can't run Node's stream, which it doesn't model yet"
+          : `tla-ts can't run the host's ${name}`,
+      );
     });
   });
 
-  describe("makes an AsyncLocalStorage of no arguments, which stops where the code uses it", () => {
+  describe("makes an AsyncLocalStorage, which stops where the code uses more than its methods", () => {
     const main = `const Storage = require("async_hooks").AsyncLocalStorage;
       const storage = new Storage();
       log.push(typeof Storage, typeof storage, Storage === require("node:async_hooks").AsyncLocalStorage, storage !== new Storage());`;
@@ -2683,11 +2871,9 @@ describe("compiles CommonJS modules as Node loads them", () => {
     });
 
     it.each([
-      "storage.getStore()",
-      "storage.run(1, () => 1)",
-      "storage.enterWith(1)",
-      "storage.exit(() => 1)",
-      "storage.disable()",
+      "storage.withScope(1)",
+      "storage.getStore.call({})",
+      "Storage.snapshot().prototype",
       "Object.keys(storage)",
       "Object.getPrototypeOf(storage)",
       "JSON.stringify(storage)",
@@ -2697,8 +2883,6 @@ describe("compiles CommonJS modules as Node loads them", () => {
       "storage instanceof Object",
       "Storage.prototype",
       "Storage.name",
-      "new Storage({})",
-      "new Storage(undefined)",
       "Reflect.construct(Storage, [], Object)",
       "new (class extends Storage {})()",
       "Storage()",

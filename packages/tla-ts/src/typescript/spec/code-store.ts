@@ -142,13 +142,26 @@ const STATIC_TEXTS: readonly string[] = [
   "ResultThen",
 ];
 
+const HAS_TEXT_NAME_KIND = new Uint8Array(24);
+HAS_TEXT_NAME_KIND[CODE_KINDS.Number] = 1;
+HAS_TEXT_NAME_KIND[CODE_KINDS.String] = 1;
+HAS_TEXT_NAME_KIND[CODE_KINDS.Identifier] = 1;
+HAS_TEXT_NAME_KIND[CODE_KINDS.Apply] = 1;
+HAS_TEXT_NAME_KIND[CODE_KINDS.FieldAccess] = 1;
+HAS_TEXT_NAME_KIND[CODE_KINDS.Definition] = 1;
+HAS_TEXT_NAME_KIND[CODE_KINDS.Parameter] = 1;
+HAS_TEXT_NAME_KIND[CODE_KINDS.Field] = 1;
+HAS_TEXT_NAME_KIND[CODE_KINDS.FieldStep] = 1;
+HAS_TEXT_NAME_KIND[CODE_KINDS.Bound] = 1;
+HAS_TEXT_NAME_KIND[CODE_KINDS.Units] = 1;
+
 export class CodeStore {
-  kinds: Uint8Array = new Uint8Array(1 << 16);
-  placements: Uint16Array = new Uint16Array(1 << 16);
-  names: Int32Array = new Int32Array(1 << 16);
-  firsts: Int32Array = new Int32Array(1 << 16);
-  counts: Int32Array = new Int32Array(1 << 16);
-  operands: Int32Array = new Int32Array(1 << 17);
+  kinds: Uint8Array;
+  placements: Uint16Array;
+  names: Int32Array;
+  firsts: Int32Array;
+  counts: Int32Array;
+  operands: Int32Array;
   size = 0;
   operandSize = 0;
   readonly texts: string[] = [];
@@ -157,7 +170,13 @@ export class CodeStore {
   readonly ascii1Ids = new Int32Array(128).fill(-1);
   readonly isPreinterned: boolean;
 
-  constructor(shouldPreintern = true) {
+  constructor(shouldPreintern = true, initialCapacity = 1 << 16) {
+    this.kinds = new Uint8Array(initialCapacity);
+    this.placements = new Uint16Array(initialCapacity);
+    this.names = new Int32Array(initialCapacity);
+    this.firsts = new Int32Array(initialCapacity);
+    this.counts = new Int32Array(initialCapacity);
+    this.operands = new Int32Array(initialCapacity * 2);
     this.isPreinterned = shouldPreintern;
     if (shouldPreintern) {
       for (let index = 0; index < STATIC_TEXTS.length; index++) {
@@ -347,6 +366,81 @@ export class CodeStore {
     };
   }
 
+  blitRows(rows: CodeRows, uniqueTextFlags?: Uint8Array): number {
+    const nodeCount = rows.kinds.length;
+    const opCount = rows.operands.length;
+    const srcTexts = rows.texts;
+    const srcTextCount = srcTexts.length;
+    const textMap = new Int32Array(srcTextCount);
+    const staticCount = STATIC_TEXTS.length;
+    let startText = 0;
+    if (
+      this.isPreinterned &&
+      srcTextCount >= staticCount &&
+      srcTexts[0] === STATIC_TEXTS[0] &&
+      srcTexts[staticCount - 1] === STATIC_TEXTS[staticCount - 1]
+    ) {
+      for (let i = 0; i < staticCount; i++) textMap[i] = i;
+      startText = staticCount;
+    }
+    const dstTexts = this.texts;
+    if (uniqueTextFlags !== undefined && uniqueTextFlags.length === srcTextCount) {
+      for (let i = startText; i < srcTextCount; i++) {
+        const text = srcTexts[i];
+        if (uniqueTextFlags[i] === 1 || text.length >= 4096) {
+          const id = dstTexts.length;
+          dstTexts.push(text);
+          textMap[i] = id;
+        } else {
+          textMap[i] = this.getTextId(text);
+        }
+      }
+    } else {
+      for (let i = startText; i < srcTextCount; i++) {
+        const text = srcTexts[i];
+        textMap[i] = text.length >= 4096 ? this.addUniqueTextId(text) : this.getTextId(text);
+      }
+    }
+    const nodeOffset = this.size;
+    const opOffset = this.operandSize;
+    if (nodeOffset + nodeCount > this.kinds.length) this.growNodes(nodeOffset + nodeCount - 1);
+    if (opOffset + opCount > this.operands.length) {
+      this.operands = grow(this.operands, opOffset + opCount, createInts);
+    }
+    this.kinds.set(rows.kinds, nodeOffset);
+    this.placements.set(rows.placements, nodeOffset);
+    this.counts.set(rows.counts, nodeOffset);
+    const dstNames = this.names;
+    const srcNames = rows.names;
+    const srcKinds = rows.kinds;
+    const hasText = HAS_TEXT_NAME_KIND;
+    for (let i = 0; i < nodeCount; i++) {
+      const name = srcNames[i];
+      dstNames[nodeOffset + i] = hasText[srcKinds[i]] === 1 ? textMap[name] : name;
+    }
+    if (opOffset === 0) {
+      this.firsts.set(rows.firsts, nodeOffset);
+    } else {
+      const dstFirsts = this.firsts;
+      const srcFirsts = rows.firsts;
+      for (let i = 0; i < nodeCount; i++) {
+        dstFirsts[nodeOffset + i] = srcFirsts[i] + opOffset;
+      }
+    }
+    if (nodeOffset === 0) {
+      this.operands.set(rows.operands, opOffset);
+    } else {
+      const dstOps = this.operands;
+      const srcOps = rows.operands;
+      for (let i = 0; i < opCount; i++) {
+        dstOps[opOffset + i] = srcOps[i] + nodeOffset;
+      }
+    }
+    this.size = nodeOffset + nodeCount;
+    this.operandSize = opOffset + opCount;
+    return nodeOffset;
+  }
+
   place(node: CodeNode, placement: number) {
     const copy = this.add0(this.kinds[node], placement, this.names[node]);
     this.firsts[copy] = this.firsts[node];
@@ -378,6 +472,12 @@ export class CodeStore {
 let store = new CodeStore();
 
 export const getCodeStore = () => store;
+
+export const swapCodeStore = (next: CodeStore) => {
+  const previous = store;
+  store = next;
+  return previous;
+};
 
 export const installCodeStore = (rows?: CodeRows) => {
   store = new CodeStore(rows === undefined);

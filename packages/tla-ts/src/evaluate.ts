@@ -107,6 +107,7 @@ import {
   describeMissingArgument,
   compareValues,
   copyExceptPath,
+  combineFunctions,
   createFunction,
   addBoundedElement,
   createNonIntegerKeyError,
@@ -164,6 +165,7 @@ import {
   isTlcInteger,
   sortLikeFcnRcdValue,
   stringToUnits,
+  TextUnits,
   toBoundTuple,
   toFiniteFunction,
   toFiniteSet,
@@ -1611,7 +1613,7 @@ const evaluateStoredConstant = (
   };
 
   const evalNode = (node: number, depth: number): Value | undefined => {
-    if (depth > 16) return undefined;
+    if (depth > 64) return undefined;
     const kind = kinds[node];
     if (kind === CODE_KINDS.Units) {
       return stringToUnits(texts[names[node]]);
@@ -1647,27 +1649,87 @@ const evaluateStoredConstant = (
     }
     if (kind === CODE_KINDS.Apply) {
       const count = counts[node];
-      if (count !== 1) return undefined;
       const nameId = names[node];
       const rawName = texts[nameId];
-      if (rawName === "-.") {
-        const arg = operands[firsts[node]];
-        if (kinds[arg] !== CODE_KINDS.Number) return undefined;
-        const numeric = -Number(texts[names[arg]]);
-        return isTlcInteger(numeric) ? numeric : undefined;
+      if (count === 1) {
+        if (rawName === "-.") {
+          const arg = operands[firsts[node]];
+          if (kinds[arg] !== CODE_KINDS.Number) return undefined;
+          const numeric = -Number(texts[names[arg]]);
+          return isTlcInteger(numeric) ? numeric : undefined;
+        }
+        if (rawName === "StringUnits") {
+          const key = resolveKey(nameId, rawName);
+          if (hasConstants && environment.constants.has(key)) return undefined;
+          const target = hasSubstitutions ? (environment.substitutions.get(key) ?? key) : key;
+          if (environment.builtins.get(target)?.name !== "StringUnits") return undefined;
+          const arg = operands[firsts[node]];
+          if (kinds[arg] !== CODE_KINDS.String) return undefined;
+          const text = texts[names[arg]];
+          for (let index = 0; index < text.length; index++) {
+            if (!isStringUnitsChar(text.charCodeAt(index))) return undefined;
+          }
+          return stringToUnits(text);
+        }
+        return undefined;
       }
-      if (rawName === "StringUnits") {
+      if (count === 2) {
+        if (rawName === "+") {
+          const key = resolveKey(nameId, rawName);
+          if (hasConstants && environment.constants.has(key)) return undefined;
+          const target = hasSubstitutions ? (environment.substitutions.get(key) ?? key) : key;
+          if (environment.builtins.get(target)?.name !== "+") return undefined;
+          const first = firsts[node];
+          const left = evalNode(operands[first], depth + 1);
+          if (typeof left !== "number") return undefined;
+          const right = evalNode(operands[first + 1], depth + 1);
+          if (typeof right !== "number") return undefined;
+          const sum = left + right;
+          return isTlcInteger(sum) ? sum : undefined;
+        }
+        if (rawName === ":>") {
+          const key = resolveKey(nameId, rawName);
+          if (hasConstants && environment.constants.has(key)) return undefined;
+          const target = hasSubstitutions ? (environment.substitutions.get(key) ?? key) : key;
+          if (environment.builtins.get(target)?.name !== ":>") return undefined;
+          const first = firsts[node];
+          const domainKey = evalNode(operands[first], depth + 1);
+          if (domainKey === undefined) return undefined;
+          const rangeVal = evalNode(operands[first + 1], depth + 1);
+          if (rangeVal === undefined) return undefined;
+          isDeep = true;
+          return createFunction([[domainKey, rangeVal]]);
+        }
+        if (rawName === "@@") {
+          const key = resolveKey(nameId, rawName);
+          if (hasConstants && environment.constants.has(key)) return undefined;
+          const target = hasSubstitutions ? (environment.substitutions.get(key) ?? key) : key;
+          if (environment.builtins.get(target)?.name !== "@@") return undefined;
+          const first = firsts[node];
+          const left = evalNode(operands[first], depth + 1);
+          if (left === undefined || !isFunctionValue(left)) return undefined;
+          const right = evalNode(operands[first + 1], depth + 1);
+          if (right === undefined || !isFunctionValue(right)) return undefined;
+          isDeep = true;
+          return combineFunctions(toFunctionRecord(left), toFunctionRecord(right));
+        }
+        return undefined;
+      }
+      if (count === 3 && rawName === "SubSeq") {
         const key = resolveKey(nameId, rawName);
         if (hasConstants && environment.constants.has(key)) return undefined;
         const target = hasSubstitutions ? (environment.substitutions.get(key) ?? key) : key;
-        if (environment.builtins.get(target)?.name !== "StringUnits") return undefined;
-        const arg = operands[firsts[node]];
-        if (kinds[arg] !== CODE_KINDS.String) return undefined;
-        const text = texts[names[arg]];
-        for (let index = 0; index < text.length; index++) {
-          if (!isStringUnitsChar(text.charCodeAt(index))) return undefined;
-        }
-        return stringToUnits(text);
+        if (environment.builtins.get(target)?.name !== "SubSeq") return undefined;
+        const first = firsts[node];
+        const seq = evalNode(operands[first], depth + 1);
+        if (typeof seq !== "object" || !(seq instanceof TextUnits)) return undefined;
+        const start = evalNode(operands[first + 1], depth + 1);
+        const end = evalNode(operands[first + 2], depth + 1);
+        if (typeof start !== "number" || typeof end !== "number") return undefined;
+        if (start < 0 || end < 0) return undefined;
+        if (start > end) return createTuple([]);
+        if (start < 1 || end > seq.length) return undefined;
+        return stringToUnits(seq.text.slice(start - 1, end));
       }
       return undefined;
     }

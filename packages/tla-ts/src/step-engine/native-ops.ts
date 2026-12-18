@@ -468,6 +468,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     program,
     ports,
     fragments: new Map(),
+    templates: new Map(),
     calls: [],
     callKeys: [],
     bodies: [],
@@ -4671,6 +4672,7 @@ export const createNativePorts = (program: Program): NativePorts => {
             createRecord([
               ["kind", "microtask"],
               ["callback", toTla(values[0])],
+              ["contextFrame", heap().getField(FIELDS.contextFrame)],
             ]),
           ]),
         );

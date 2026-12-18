@@ -2,6 +2,9 @@ import ts from "@typescript/typescript6";
 import { isImportOrExport } from "./context";
 import type { ProgramSystem } from "./system";
 
+const SK = ts.SyntaxKind;
+const forEachChild = ts.forEachChild;
+
 // The modules that Node builds in, which a specifier names before any package does.
 const NODE_MODULES = new Set([
   "_http_agent",
@@ -317,12 +320,12 @@ export const isProcessDeclared = (file: ts.SourceFile) => {
       }
       if (positions[low] >= end) return false;
     }
-    if (node.kind === ts.SyntaxKind.Identifier) {
+    if (node.kind === SK.Identifier) {
       const ident = node as ts.Identifier;
       return ident.text === "process" && isBindingName(ident);
     }
-    if (node.kind <= ts.SyntaxKind.LastToken) return false;
-    return ts.forEachChild(node, visit) ?? false;
+    if (node.kind <= SK.LastToken) return false;
+    return forEachChild(node, visit) ?? false;
   };
   return visit(file);
 };
@@ -336,9 +339,9 @@ const getConstant = (
     return getConstant(node.expression, isInnerProcessDeclared, system);
   }
   if (ts.isStringLiteralLike(node)) return { value: node.text };
-  if (node.kind === ts.SyntaxKind.TrueKeyword) return { value: true };
-  if (node.kind === ts.SyntaxKind.FalseKeyword) return { value: false };
-  if (node.kind === ts.SyntaxKind.NullKeyword) return { value: null };
+  if (node.kind === SK.TrueKeyword) return { value: true };
+  if (node.kind === SK.FalseKeyword) return { value: false };
+  if (node.kind === SK.NullKeyword) return { value: null };
   if (
     !isInnerProcessDeclared &&
     ts.isPropertyAccessExpression(node) &&
@@ -349,7 +352,7 @@ const getConstant = (
   ) {
     return { value: system.getEnvironmentVariable(node.name.text) };
   }
-  if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken) {
+  if (ts.isPrefixUnaryExpression(node) && node.operator === SK.ExclamationToken) {
     const operand = getConstant(node.operand, isInnerProcessDeclared, system);
     return operand === undefined ? undefined : { value: !operand.value };
   }
@@ -358,13 +361,13 @@ const getConstant = (
   const right = getConstant(node.right, isInnerProcessDeclared, system);
   if (left === undefined || right === undefined) return undefined;
   const kind = node.operatorToken.kind;
-  return kind === ts.SyntaxKind.EqualsEqualsEqualsToken
+  return kind === SK.EqualsEqualsEqualsToken
     ? { value: left.value === right.value }
-    : kind === ts.SyntaxKind.ExclamationEqualsEqualsToken
+    : kind === SK.ExclamationEqualsEqualsToken
       ? { value: left.value !== right.value }
-      : kind === ts.SyntaxKind.AmpersandAmpersandToken
+      : kind === SK.AmpersandAmpersandToken
         ? { value: left.value && right.value }
-        : kind === ts.SyntaxKind.BarBarToken
+        : kind === SK.BarBarToken
           ? { value: left.value || right.value }
           : undefined;
 };
@@ -387,10 +390,9 @@ export const isDeadCode = (
         ? getTruth(parent.condition) === (node === parent.whenFalse)
         : ts.isBinaryExpression(parent) &&
           node === parent.right &&
-          ((parent.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+          ((parent.operatorToken.kind === SK.AmpersandAmpersandToken &&
             getTruth(parent.left) === false) ||
-            (parent.operatorToken.kind === ts.SyntaxKind.BarBarToken &&
-              getTruth(parent.left) === true));
+            (parent.operatorToken.kind === SK.BarBarToken && getTruth(parent.left) === true));
   return isSkipped || isDeadCode(parent, isInnerProcessDeclared, system);
 };
 
@@ -452,10 +454,10 @@ export const findPackageDirectory = (system: ProgramSystem, path: string): strin
 
 const hasModuleSyntax = (node: ts.Node): boolean =>
   isImportOrExport(node) ||
-  (ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword) ||
+  (ts.isMetaProperty(node) && node.keywordToken === SK.ImportKeyword) ||
   ts.isAwaitExpression(node) ||
   (ts.isForOfStatement(node) && node.awaitModifier !== undefined) ||
-  (!ts.isFunctionLike(node) && (ts.forEachChild(node, hasModuleSyntax) ?? false));
+  (!ts.isFunctionLike(node) && (forEachChild(node, hasModuleSyntax) ?? false));
 
 export const createJavaScriptFile = (
   fileName: string,
