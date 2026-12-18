@@ -571,6 +571,7 @@ const DEFINITIONS = [
                  [] p.kind \\in {"process", "global"} -> Ok(target.s, Val(target))
                  [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate", "atob", "btoa"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
                  [] p.kind = "MessageChannel" -> MessageChannelConstructor(target.s)
+                 [] p.kind = "URL" -> URLConstructor(target.s)
                  [] p.kind = "performance" ->
                       StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "performanceGet"],
                                                                      [trap |-> SV("set"), method |-> "performanceSet"]>>)
@@ -947,6 +948,79 @@ const DEFINITIONS = [
       withStorage == CreateDataProperty(storageProxy.s, Val(hooks), SV("AsyncLocalStorage"), Val(storageProxy))
       hooksProxy == StoppingProxy(withStorage.s, Val(hooks), N("async_hooks"), <<[trap |-> SV("get"), method |-> "asyncHooksGet"]>>)
   IN HoldModule(hooksProxy.s, 0, Val(hooksProxy))`,
+  `URLConstructor(s) ==
+  LET f == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "hostStop">>, 1, N("URL"), TRUE, N("URL"), s.realmId))
+  IN StoppingProxy(f.s, f.v, N("URL"), <<[trap |-> SV("get"), method |-> "hostMethodGet", data |-> N("URL")],
+                                       [trap |-> SV("construct"), method |-> "urlConstruct"]>>)`,
+  `URLMethods(s) ==
+  IF HiddenGet(s, s.hostHandler, SV("urlMethods")) # Absent THEN s ELSE
+  LET methods == OrdinaryObjectCreate(s, Null)
+      toString == CreateBuiltinFunction(methods.s, <<"Module", "urlHref">>, 0, N("toString"), Empty)
+      toJSON == CreateBuiltinFunction(toString.s, <<"Module", "urlHref">>, 0, N("toJSON"), Empty)
+      filled == HiddenFields(toJSON.s, Val(methods), <<<<SV("toString"), Val(toString)>>, <<SV("toJSON"), Val(toJSON)>>>>)
+  IN HiddenSet(filled, s.hostHandler, SV("urlMethods"), Val(methods))`,
+  `URLObject(s, parts) ==
+  LET target == Alloc(URLMethods(s), MakeObject(Null, "ordinary", [hostName |-> N("URL")]))
+      held == HiddenFields(target.s, target.v, <<<<SV("href"), Str(parts.href)>>, <<SV("origin"), Str(parts.origin)>>,
+                                                 <<SV("protocol"), Str(parts.protocol)>>, <<SV("host"), Str(parts.host)>>,
+                                                 <<SV("hostname"), Str(parts.hostname)>>, <<SV("port"), Str(parts.port)>>,
+                                                 <<SV("pathname"), Str(parts.pathname)>>, <<SV("search"), Str(parts.search)>>,
+                                                 <<SV("hash"), Str(parts.hash)>>>>)
+  IN StoppingProxy(held, target.v, N("URL"), <<[trap |-> SV("get"), method |-> "urlGet"]>>)`,
+  `FirstIndexIn(units, set) ==
+  LET found == {i \\in DOMAIN units : units[i] \\in set} IN IF found = {} THEN Len(units) + 1 ELSE CHOOSE i \\in found : \\A j \\in found : i <= j`,
+  `UrlUnitsIn(units, excluded) == \\A i \\in DOMAIN units : units[i] \\in 33..126 /\\ units[i] \\notin excluded`,
+  `UrlDotSegments ==
+  {N("."), N(".."), N("%2e"), N("%2E"), N(".%2e"), N(".%2E"), N("%2e."), N("%2E."), N("%2e%2e"), N("%2e%2E"), N("%2E%2e"), N("%2E%2E")}`,
+  `UrlParts(units) ==
+  LET schemeLength == CASE Len(units) >= 7 /\\ SubSeq(units, 1, 7) = N("http://") -> 7
+                        [] Len(units) >= 8 /\\ SubSeq(units, 1, 8) = N("https://") -> 8
+                        [] OTHER -> 0
+      rest == SubSeq(units, schemeLength + 1, Len(units))
+      pathAt == FirstIndexIn(rest, {35, 47, 63, 92})
+      authority == SubSeq(rest, 1, pathAt - 1)
+      colon == FirstIndexIn(authority, {58})
+      host == SubSeq(authority, 1, colon - 1)
+      port == SubSeq(authority, colon + 1, Len(authority))
+      tail == SubSeq(rest, pathAt, Len(rest))
+      hashAt == FirstIndexIn(tail, {35})
+      beforeHash == SubSeq(tail, 1, hashAt - 1)
+      queryAt == FirstIndexIn(beforeHash, {63})
+      path == SubSeq(beforeHash, 1, queryAt - 1)
+      query == SubSeq(beforeHash, queryAt + 1, Len(beforeHash))
+      fragment == SubSeq(tail, hashAt + 1, Len(tail))
+      dots == {i \\in DOMAIN host : host[i] = 46}
+      last == IF dots = {} THEN 1 ELSE (CHOOSE i \\in dots : \\A j \\in dots : i >= j) + 1
+      slashes == {i \\in DOMAIN path : path[i] = 47}
+      segment(i) == LET after == {j \\in slashes : j > i}
+                    IN SubSeq(path, i + 1, IF after = {} THEN Len(path) ELSE (CHOOSE j \\in after : \\A k \\in after : j <= k) - 1)
+      isHost == /\\ host # <<>>
+                /\\ \\A i \\in DOMAIN host : host[i] \\in 97..122 \\/ host[i] \\in 48..57 \\/ host[i] \\in {45, 46}
+                /\\ host[1] # 46
+                /\\ host[Len(host)] # 46
+                /\\ \\A i \\in dots : i + 1 \\notin dots
+                /\\ host[last] \\in 97..122
+                /\\ \\A i \\in DOMAIN host : (i = 1 \\/ host[i - 1] = 46) => ~(Len(host) >= i + 3 /\\ SubSeq(host, i, i + 3) = N("xn--"))
+      isPort == \\/ colon > Len(authority)
+                \\/ /\\ port # <<>>
+                   /\\ \\A i \\in DOMAIN port : port[i] \\in 48..57
+                   /\\ port[1] # 48
+                   /\\ (Len(port) < 5 \\/ (Len(port) = 5 /\\ ~CodeUnitLess(N("65535"), port)))
+                   /\\ port # IF schemeLength = 7 THEN N("80") ELSE N("443")
+  IN IF \\/ schemeLength = 0
+        \\/ pathAt > Len(rest)
+        \\/ rest[pathAt] # 47
+        \\/ \\E i \\in DOMAIN authority : authority[i] = 64
+        \\/ ~isHost
+        \\/ ~isPort
+        \\/ ~UrlUnitsIn(path, {34, 35, 60, 62, 63, 92, 94, 96, 123, 125})
+        \\/ \\E i \\in slashes : segment(i) \\in UrlDotSegments
+        \\/ ~UrlUnitsIn(query, {34, 35, 39, 60, 62, 92})
+        \\/ ~UrlUnitsIn(fragment, {34, 60, 62, 96})
+     THEN Empty
+     ELSE [href |-> units, origin |-> SubSeq(units, 1, schemeLength) \\o authority, protocol |-> SubSeq(units, 1, schemeLength - 2),
+           host |-> authority, hostname |-> host, port |-> port, pathname |-> path,
+           search |-> IF query = <<>> THEN <<>> ELSE <<63>> \\o query, hash |-> IF fragment = <<>> THEN <<>> ELSE <<35>> \\o fragment]`,
   `BuiltinModule(s, k, name, allowed, isFunction) ==
   IF k \\in DOMAIN s.required THEN Get(s, s.required[k].module, SV("exports")) ELSE
   LET target == IF isFunction
@@ -1933,6 +2007,30 @@ const HOST_PATCHES = [
                                   SV("group"), SV("groupCollapsed"), SV("groupEnd"), SV("createTask")}
          THEN Assert(FALSE, "tla-ts can't use the host's console other than to write primitives and createTask")
          ELSE Get(s, Arg(args, 1), Arg(args, 2))
+    [] m = "urlConstruct" ->
+         LET list == CreateListFromArrayLike(s, Arg(args, 2), "all")
+             input == Arg(Val(list), 1)
+             text == IF IsString(input) THEN Ok(list.s, input) ELSE ToStr(list.s, input)
+             parts == UrlParts(Val(text).value)
+         IN CASE IsAbrupt(list) -> list
+              [] ~IsHostView(list.s, Arg(args, 3), Arg(args, 1)) -> HostStop(N("URL"))
+              [] Val(list) = <<>> -> Assert(FALSE, "tla-ts can't run Node's ERR_MISSING_ARGS, which it doesn't model yet")
+              [] IsAbrupt(text) -> text
+              [] Arg(Val(list), 2) # Undefined -> HostStop(N("URL"))
+              [] parts = Empty -> Assert(FALSE, "tla-ts can't parse a URL that Node's parser would change or reject")
+              [] OTHER -> URLObject(text.s, parts)
+    [] m = "urlGet" ->
+         CASE ~IsHostView(s, Arg(args, 3), Arg(args, 1)) -> HostStop(N("URL"))
+           [] Arg(args, 2) \\in {SV("href"), SV("origin"), SV("protocol"), SV("host"), SV("hostname"), SV("port"), SV("pathname"), SV("search"), SV("hash")} ->
+                Ok(s, HiddenGet(s, Arg(args, 1), Arg(args, 2)))
+           [] Arg(args, 2) \\in {SV("username"), SV("password")} -> Ok(s, Str(<<>>))
+           [] Arg(args, 2) \\in {SV("toString"), SV("toJSON")} -> Ok(s, HiddenGet(s, HiddenGet(s, s.hostHandler, SV("urlMethods")), Arg(args, 2)))
+           [] Arg(args, 2) = SymToStringTag -> Ok(s, SV("URL"))
+           [] Arg(args, 2) = SymToPrimitive \\/ (~IsSymbol(Arg(args, 2)) /\\ Arg(args, 2) \\notin {SV("constructor"), SV("searchParams")}) ->
+                GetV(s, Intrinsic(s, "ObjectPrototype"), Arg(args, 2), Arg(args, 3))
+           [] OTHER -> HostStop(N("URL"))
+    [] m = "urlHref" ->
+         IF ~IsHostObject(s, this, N("URL")) THEN HostStop(N("URL")) ELSE Ok(s, HiddenGet(s, O(s, this).slots.target, SV("href")))
     [] m = "messageChannelConstruct" ->
          IF ~IsHostView(s, Arg(args, 3), Arg(args, 1)) THEN HostStop(N("MessageChannel")) ELSE MessageChannelObject(s, data)
     [] m = "messageChannelGet" ->
