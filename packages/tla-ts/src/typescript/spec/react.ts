@@ -396,13 +396,11 @@ export const getDomTablesFromText = (text: string): DomTables => {
             } else if (nextCode !== 91) {
               memberName = word;
             }
-          } else if (
-            !(
-              word === "new" &&
-              cursor < limit &&
-              (text.charCodeAt(cursor) === 40 || text.charCodeAt(cursor) === 60)
-            )
-          ) {
+          } else if (!(
+            word === "new" &&
+            cursor < limit &&
+            (text.charCodeAt(cursor) === 40 || text.charCodeAt(cursor) === 60)
+          )) {
             memberName = word;
           }
         }

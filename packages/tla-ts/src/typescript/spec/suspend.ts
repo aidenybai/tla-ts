@@ -304,6 +304,14 @@ export const suspendDefinitions = (
         break;
       }
     }
+    if (!hasStoredSuspendingSeed && suspendingCalls.size > 0) {
+      for (let index = 0; index < definitions.length; index++) {
+        if (suspendingCalls.has(definitions[index].name)) {
+          hasStoredSuspendingSeed = true;
+          break;
+        }
+      }
+    }
   }
   let hasDirectlySuspendingDefinition = false;
   let hasNonCodeSeed = false;
@@ -332,6 +340,12 @@ export const suspendDefinitions = (
       codeArgs: undefined,
     };
   }
+  for (let index = 0; index < definitions.length; index++) {
+    const definition = definitions[index];
+    if (definition.code !== undefined && !store.textIds.has(definition.name)) {
+      store.textIds.set(definition.name, store.names[definition.code]);
+    }
+  }
   if (hasStoredSuspendingSeed || hasNonCodeSeed) {
     const textCount = store.texts.length;
     const interestingIds = new Uint8Array(textCount);
@@ -340,7 +354,11 @@ export const suspendDefinitions = (
       if (id !== undefined) interestingIds[id] = 1;
     }
     for (let index = 0; index < definitions.length; index++) {
-      const id = store.textIds.get(definitions[index].name);
+      const definition = definitions[index];
+      const id =
+        definition.code !== undefined
+          ? store.names[definition.code]
+          : store.textIds.get(definition.name);
       if (id !== undefined) interestingIds[id] = 1;
     }
     const idFieldId = store.textIds.get("id") ?? -1;

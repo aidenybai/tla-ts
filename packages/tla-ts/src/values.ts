@@ -271,6 +271,7 @@ export const VALUE_LAZY_RANGE = 256;
 const VALUE_NORMALIZE_ON_BUILD = 512;
 const VALUE_MARK_ON_BUILD = 1024;
 const VALUE_UNSORTED = 2048;
+export const VALUE_UNSHARED = 4096;
 
 export interface SharedParts {
   keys: Value[];
@@ -394,7 +395,7 @@ export const getPageHash = (page: CanonicalPage) => {
     const slotHash =
       record !== undefined && isWrittenSlot(page, slot) ? getValueHash(record) : page.hashes[slot];
     if (slotHash === UNFINGERPRINTABLE_HASH) return UNFINGERPRINTABLE_HASH;
-    hash = (hash + getEntryContribution(getNumberHash(slot + 1), slotHash)) | 0;
+    hash = (hash + finalizeHash((TUPLE_KEY_HASH_MULS[slot] + slotHash) | 0)) | 0;
   }
   return hash;
 };
@@ -1366,7 +1367,9 @@ export const createSortedFunction = (domain: Value[], range: Value[]): FunctionV
 
 const shapeNames: string[][] = [[]];
 const shapeKeyHashes: Int32Array[] = [new Int32Array(0)];
+const shapeKeyHashMuls: Int32Array[] = [new Int32Array(0)];
 const shapeKeyFingerprints: Int32Array[] = [new Int32Array(0)];
+const shapeKeyFingerprintMuls: Int32Array[] = [new Int32Array(0)];
 const shapeIds = new Map<string, number>();
 const fieldSlots = new Map<string, number[]>();
 
@@ -1381,17 +1384,25 @@ export const getRecordShape = (names: Value[]) => {
   if (new Set(names).size !== length) return 0;
   const fields: string[] = [];
   const hashes = new Int32Array(length);
+  const hashMuls = new Int32Array(length);
   const fingerprints = new Int32Array(length);
+  const fingerprintMuls = new Int32Array(length);
   for (let index = 0; index < length; index++) {
     const field = String(names[index]);
     fields.push(field);
-    hashes[index] = hashString(field);
-    fingerprints[index] = fingerprintString(field);
+    const fieldHash = hashString(field);
+    const fieldFingerprint = fingerprintString(field);
+    hashes[index] = fieldHash;
+    hashMuls[index] = Math.imul(fieldHash, 0x27d4eb2d);
+    fingerprints[index] = fieldFingerprint;
+    fingerprintMuls[index] = Math.imul(fieldFingerprint, 0x165667b1);
   }
   const shape = shapeNames.length;
   shapeNames.push(fields);
   shapeKeyHashes[shape] = hashes;
+  shapeKeyHashMuls[shape] = hashMuls;
   shapeKeyFingerprints[shape] = fingerprints;
+  shapeKeyFingerprintMuls[shape] = fingerprintMuls;
   shapeIds.set(key, shape);
   for (const [field, slots] of fieldSlots) slots[shape] = fields.indexOf(field);
   return shape;
@@ -1764,7 +1775,15 @@ const hasUnhashedLazyPart = (value: Value): boolean => {
       }
       return false;
     case "Function":
-      if (value.hash !== 0) return false;
+      if (value.hash !== 0 || value instanceof TextUnits) return false;
+      if (value instanceof CanonicalPage) {
+        const records = value.records;
+        for (let index = 0; index < records.length; index++) {
+          const record = records[index];
+          if (record !== undefined && hasUnhashedLazyPart(record)) return true;
+        }
+        return false;
+      }
       for (let index = 0; index < value.domain.length; index++) {
         if (hasUnhashedLazyPart(value.domain[index]) || hasUnhashedLazyPart(value.range[index])) {
           return true;
@@ -1792,7 +1811,11 @@ export const createCanonicalizer = (isViewed = false, kept = { count: 0 }) => {
     slots[slot + 1] = position + 1;
   };
   const canonicalize = (value: Value): Value => {
-    if (typeof value !== "object" || (value.kind !== "Set" && value.kind !== "Function")) {
+    if (
+      typeof value !== "object" ||
+      (value.kind !== "Set" && value.kind !== "Function") ||
+      (value.flags & VALUE_UNSHARED) !== 0
+    ) {
       return value;
     }
     const hash = getValueHash(value);
@@ -1806,14 +1829,26 @@ export const createCanonicalizer = (isViewed = false, kept = { count: 0 }) => {
       const stored = values[slots[slot + 1] - 1];
       if (stored === value || isInterchangeableValue(stored, value)) return stored;
     }
-    if (value.kind === "Set") canonicalizeElements(value.elements, canonicalize);
-    else {
-      canonicalizeElements(value.domain, canonicalize);
+    if (value.kind === "Set") {
+      canonicalizeElements(value.elements, canonicalize);
+      kept.count += value.elements.length;
+    } else if (value instanceof TextUnits) {
+      kept.count += value.length * 2;
+    } else if (value instanceof CanonicalPage) {
+      const records = value.records;
+      for (let index = 0; index < records.length; index++) {
+        const record = records[index];
+        if (record !== undefined) records[index] = canonicalize(record);
+      }
+      kept.count += records.length * 2;
+    } else {
+      if (value.shape === 0 && value.functionClass !== "tuple") {
+        canonicalizeElements(value.domain, canonicalize);
+      }
       canonicalizeElements(value.range, canonicalize);
+      kept.count += value.domain.length + value.range.length;
     }
     values.push(value);
-    kept.count +=
-      value.kind === "Set" ? value.elements.length : value.domain.length + value.range.length;
     if (values.length * 4 > slots.length) {
       const oldSlots = slots;
       slots = new Int32Array(oldSlots.length * 2);
@@ -2234,8 +2269,12 @@ const markNormalizedWithin = (
   let pending = deeper;
   if (value.kind === "Set" && (value.flags & VALUE_DEEPLY_NORMALIZED) === 0) {
     value.flags |= VALUE_NORMALIZED | VALUE_DEEPLY_NORMALIZED;
-    for (let index = 0; index < value.elements.length; index++) {
-      pending = markNormalizedWithin(value.elements[index], depth + 1, pending);
+    const elements = value.elements;
+    for (let index = 0; index < elements.length; index++) {
+      const element = elements[index];
+      if (typeof element === "object") {
+        pending = markNormalizedWithin(element, depth + 1, pending);
+      }
     }
   }
   if (value.kind === "Function" && (value.flags & VALUE_DEEPLY_NORMALIZED) === 0) {
@@ -2246,7 +2285,9 @@ const markNormalizedWithin = (
       const records = value.records;
       for (let index = 0; index < records.length; index++) {
         const record = records[index];
-        if (record !== undefined) pending = markNormalizedWithin(record, depth + 1, pending);
+        if (record !== undefined && typeof record === "object") {
+          pending = markNormalizedWithin(record, depth + 1, pending);
+        }
       }
       return pending;
     }
@@ -2258,16 +2299,26 @@ const markNormalizedWithin = (
       value.flags |= VALUE_MARK_ON_BUILD;
       if ((value.flags & VALUE_NORMALIZE_ON_BUILD) !== 0) normalizeParts(parts);
       for (let index = 0; index < parts.keys.length; index++) {
-        pending = markNormalizedWithin(parts.keys[index], depth + 1, pending);
+        const key = parts.keys[index];
+        if (typeof key === "object") pending = markNormalizedWithin(key, depth + 1, pending);
       }
       for (let index = 0; index < parts.items.length; index++) {
-        pending = markNormalizedWithin(parts.items[index], depth + 1, pending);
+        const item = parts.items[index];
+        if (typeof item === "object") pending = markNormalizedWithin(item, depth + 1, pending);
       }
       return pending;
     }
-    for (let index = 0; index < value.domain.length; index++) {
-      pending = markNormalizedWithin(value.domain[index], depth + 1, pending);
-      pending = markNormalizedWithin(value.range[index], depth + 1, pending);
+    if (value.shape === 0 && value.functionClass !== "tuple") {
+      const domain = value.domain;
+      for (let index = 0; index < domain.length; index++) {
+        const key = domain[index];
+        if (typeof key === "object") pending = markNormalizedWithin(key, depth + 1, pending);
+      }
+    }
+    const range = value.range;
+    for (let index = 0; index < range.length; index++) {
+      const item = range[index];
+      if (typeof item === "object") pending = markNormalizedWithin(item, depth + 1, pending);
     }
   }
   return pending;
@@ -2349,10 +2400,16 @@ const normalizeChildrenWithin = (
         }
         return pending;
       }
-      for (let index = 0; index < value.domain.length; index++) {
-        const key = value.domain[index];
-        const item = value.range[index];
-        if (isKeyCompared && !isScalarValue(key)) markNormalized(key);
+      if (isKeyCompared) {
+        const domain = value.domain;
+        for (let index = 0; index < domain.length; index++) {
+          const key = domain[index];
+          if (!isScalarValue(key)) markNormalized(key);
+        }
+      }
+      const range = value.range;
+      for (let index = 0; index < range.length; index++) {
+        const item = range[index];
         if (!isScalarValue(item)) {
           pending = normalizeDeeplyWithin(item, depth + 1, pending, walked);
         }
@@ -3190,6 +3247,7 @@ export class TextUnits extends SortedFunction {
     super(empty, empty);
     this.#text = text;
     this.functionClass = "tuple";
+    this.flags = VALUE_SELF_COMPARED | VALUE_DEEPLY_NORMALIZED | VALUE_ENUMERATED_WITHIN;
     Object.defineProperties(this, TEXT_UNIT_FIELDS);
   }
 
@@ -7302,20 +7360,16 @@ const computeValueHash = (value: SetValue | FunctionValue) => {
     const text = value.text;
     const length = text.length;
     let hash = FUNCTION_HASH_SEED;
-    if (length <= TUPLE_KEY_LIMIT) {
-      for (let index = 0; index < length; index++) {
-        hash =
-          (hash +
-            getEntryContribution(TUPLE_KEY_HASHES[index], getNumberHash(text.charCodeAt(index)))) |
-          0;
-      }
-    } else {
-      for (let index = 0; index < length; index++) {
-        hash =
-          (hash +
-            getEntryContribution(getNumberHash(index + 1), getNumberHash(text.charCodeAt(index)))) |
-          0;
-      }
+    const tableLimit = length < TUPLE_KEY_LIMIT ? length : TUPLE_KEY_LIMIT;
+    for (let index = 0; index < tableLimit; index++) {
+      const code = text.charCodeAt(index);
+      const charHash = code < 256 ? BYTE_HASHES[code] : finalizeHash(code ^ 0x5bd1e995);
+      hash = (hash + finalizeHash((TUPLE_KEY_HASH_MULS[index] + charHash) | 0)) | 0;
+    }
+    for (let index = tableLimit; index < length; index++) {
+      const code = text.charCodeAt(index);
+      const charHash = code < 256 ? BYTE_HASHES[code] : finalizeHash(code ^ 0x5bd1e995);
+      hash = (hash + getEntryContribution(finalizeHash((index + 1) ^ 0x5bd1e995), charHash)) | 0;
     }
     return hash;
   }
@@ -7335,17 +7389,17 @@ const computeValueHash = (value: SetValue | FunctionValue) => {
   const range = value.range;
   const length = domain.length;
   if (shape > 0) {
-    const keyHashes = shapeKeyHashes[shape];
+    const keyHashMuls = shapeKeyHashMuls[shape];
     for (let index = 0; index < length; index++) {
       const itemHash = getValueHash(range[index]);
       if (itemHash === UNFINGERPRINTABLE_HASH) return UNFINGERPRINTABLE_HASH;
-      hash = (hash + getEntryContribution(keyHashes[index], itemHash)) | 0;
+      hash = (hash + finalizeHash((keyHashMuls[index] + itemHash) | 0)) | 0;
     }
   } else if (value.functionClass === "tuple" && length <= TUPLE_KEY_LIMIT) {
     for (let index = 0; index < length; index++) {
       const itemHash = getValueHash(range[index]);
       if (itemHash === UNFINGERPRINTABLE_HASH) return UNFINGERPRINTABLE_HASH;
-      hash = (hash + getEntryContribution(TUPLE_KEY_HASHES[index], itemHash)) | 0;
+      hash = (hash + finalizeHash((TUPLE_KEY_HASH_MULS[index] + itemHash) | 0)) | 0;
     }
   } else {
     for (let index = 0; index < length; index++) {
@@ -7456,11 +7510,19 @@ export const getFingerprintFailure = <Input>(
   }
 };
 
-export const getNumberHash = (value: number) => finalizeHash(value ^ 0x5bd1e995);
+const BYTE_HASHES = Int32Array.from({ length: 256 }, (_unused, code) =>
+  finalizeHash(code ^ 0x5bd1e995),
+);
 
-const TUPLE_KEY_LIMIT = 1024;
+export const getNumberHash = (value: number) =>
+  value >= 0 && value < 256 ? BYTE_HASHES[value] : finalizeHash(value ^ 0x5bd1e995);
+
+const TUPLE_KEY_LIMIT = 8192;
 const TUPLE_KEY_HASHES = Int32Array.from({ length: TUPLE_KEY_LIMIT }, (_unused, index) =>
   finalizeHash((index + 1) ^ 0x5bd1e995),
+);
+const TUPLE_KEY_HASH_MULS = Int32Array.from({ length: TUPLE_KEY_LIMIT }, (_unused, index) =>
+  Math.imul(TUPLE_KEY_HASHES[index], 0x27d4eb2d),
 );
 
 const hasEnumerableParameters = (value: LazyFunctionValue) => {
@@ -7503,8 +7565,15 @@ const finalizeFingerprint = (hash: number) => {
   return second ^ (second >>> 15);
 };
 
+const BYTE_FINGERPRINTS = Int32Array.from({ length: 256 }, (_unused, code) =>
+  finalizeFingerprint(code ^ 0x68e31da4),
+);
+
 const TUPLE_KEY_FINGERPRINTS = Int32Array.from({ length: TUPLE_KEY_LIMIT }, (_unused, index) =>
   finalizeFingerprint((index + 1) ^ 0x68e31da4),
+);
+const TUPLE_KEY_FINGERPRINT_MULS = Int32Array.from({ length: TUPLE_KEY_LIMIT }, (_unused, index) =>
+  Math.imul(TUPLE_KEY_FINGERPRINTS[index], 0x165667b1),
 );
 
 const fingerprintString = (value: string) => {
@@ -7536,7 +7605,9 @@ const getPageFingerprint = (page: CanonicalPage) => {
         ? getValueFingerprint(getPageRecord(page, slot))
         : page.fingerprints[slot];
     fingerprint =
-      (fingerprint + getEntryFingerprintOf(getValueFingerprint(slot + 1), recordFingerprint)) | 0;
+      (fingerprint +
+        finalizeFingerprint((TUPLE_KEY_FINGERPRINT_MULS[slot] + recordFingerprint) | 0)) |
+      0;
   }
   return fingerprint;
 };
@@ -7547,26 +7618,24 @@ const computeValueFingerprint = (value: SetValue | FunctionValue) => {
     const text = value.text;
     const length = text.length;
     let fingerprint = FUNCTION_FINGERPRINT_SEED;
-    if (length <= TUPLE_KEY_LIMIT) {
-      for (let index = 0; index < length; index++) {
-        fingerprint =
-          (fingerprint +
-            getEntryFingerprintOf(
-              TUPLE_KEY_FINGERPRINTS[index],
-              finalizeFingerprint(text.charCodeAt(index) ^ 0x68e31da4),
-            )) |
-          0;
-      }
-    } else {
-      for (let index = 0; index < length; index++) {
-        fingerprint =
-          (fingerprint +
-            getEntryFingerprintOf(
-              finalizeFingerprint((index + 1) ^ 0x68e31da4),
-              finalizeFingerprint(text.charCodeAt(index) ^ 0x68e31da4),
-            )) |
-          0;
-      }
+    const tableLimit = length < TUPLE_KEY_LIMIT ? length : TUPLE_KEY_LIMIT;
+    for (let index = 0; index < tableLimit; index++) {
+      const code = text.charCodeAt(index);
+      const charFingerprint =
+        code < 256 ? BYTE_FINGERPRINTS[code] : finalizeFingerprint(code ^ 0x68e31da4);
+      fingerprint =
+        (fingerprint +
+          finalizeFingerprint((TUPLE_KEY_FINGERPRINT_MULS[index] + charFingerprint) | 0)) |
+        0;
+    }
+    for (let index = tableLimit; index < length; index++) {
+      const code = text.charCodeAt(index);
+      const charFingerprint =
+        code < 256 ? BYTE_FINGERPRINTS[code] : finalizeFingerprint(code ^ 0x68e31da4);
+      fingerprint =
+        (fingerprint +
+          getEntryFingerprintOf(finalizeFingerprint((index + 1) ^ 0x68e31da4), charFingerprint)) |
+        0;
     }
     return fingerprint;
   }
@@ -7584,18 +7653,22 @@ const computeValueFingerprint = (value: SetValue | FunctionValue) => {
   const range = value.range;
   const length = domain.length;
   if (shape > 0) {
-    const keyFingerprints = shapeKeyFingerprints[shape];
+    const keyFingerprintMuls = shapeKeyFingerprintMuls[shape];
     for (let index = 0; index < length; index++) {
       fingerprint =
         (fingerprint +
-          getEntryFingerprintOf(keyFingerprints[index], getValueFingerprint(range[index]))) |
+          finalizeFingerprint(
+            (keyFingerprintMuls[index] + getValueFingerprint(range[index])) | 0,
+          )) |
         0;
     }
   } else if (value.functionClass === "tuple" && length <= TUPLE_KEY_LIMIT) {
     for (let index = 0; index < length; index++) {
       fingerprint =
         (fingerprint +
-          getEntryFingerprintOf(TUPLE_KEY_FINGERPRINTS[index], getValueFingerprint(range[index]))) |
+          finalizeFingerprint(
+            (TUPLE_KEY_FINGERPRINT_MULS[index] + getValueFingerprint(range[index])) | 0,
+          )) |
         0;
     }
   } else {
@@ -7628,7 +7701,11 @@ const getIntervalFingerprint = (value: IntervalValue) => {
 };
 
 export const getValueFingerprint = (value: Value): number => {
-  if (typeof value === "number") return finalizeFingerprint(value ^ 0x68e31da4);
+  if (typeof value === "number") {
+    return value >= 0 && value < 256
+      ? BYTE_FINGERPRINTS[value]
+      : finalizeFingerprint(value ^ 0x68e31da4);
+  }
   if (typeof value === "boolean") return value ? 0x3b9aca07 : 0x1f123bb5;
   if (typeof value === "string") return fingerprintString(value);
   if (value.kind === "Set" || value.kind === "Function") {
@@ -7641,6 +7718,143 @@ export const getValueFingerprint = (value: Value): number => {
   return isEnumerable(value)
     ? getValueFingerprint(toFiniteSet(value))
     : fingerprintString(getValueKey(value));
+};
+
+const computeHashAndFingerprint = (value: SetValue | FunctionValue): number => {
+  if (value instanceof CanonicalPage) {
+    const hash = getPageHash(value);
+    value.hash = hash;
+    if (hash !== UNFINGERPRINTABLE_HASH) {
+      value.flags |= VALUE_SELF_COMPARED;
+      if (value.fingerprint === 0) value.fingerprint = getPageFingerprint(value);
+    }
+    return hash;
+  }
+  if (value instanceof TextUnits) {
+    const text = value.text;
+    const length = text.length;
+    let hash = FUNCTION_HASH_SEED;
+    let fingerprint = FUNCTION_FINGERPRINT_SEED;
+    const tableLimit = length < TUPLE_KEY_LIMIT ? length : TUPLE_KEY_LIMIT;
+    for (let index = 0; index < tableLimit; index++) {
+      const code = text.charCodeAt(index);
+      const charHash = code < 256 ? BYTE_HASHES[code] : finalizeHash(code ^ 0x5bd1e995);
+      const charFingerprint =
+        code < 256 ? BYTE_FINGERPRINTS[code] : finalizeFingerprint(code ^ 0x68e31da4);
+      hash = (hash + finalizeHash((TUPLE_KEY_HASH_MULS[index] + charHash) | 0)) | 0;
+      fingerprint =
+        (fingerprint +
+          finalizeFingerprint((TUPLE_KEY_FINGERPRINT_MULS[index] + charFingerprint) | 0)) |
+        0;
+    }
+    for (let index = tableLimit; index < length; index++) {
+      const code = text.charCodeAt(index);
+      const charHash = code < 256 ? BYTE_HASHES[code] : finalizeHash(code ^ 0x5bd1e995);
+      const charFingerprint =
+        code < 256 ? BYTE_FINGERPRINTS[code] : finalizeFingerprint(code ^ 0x68e31da4);
+      hash = (hash + getEntryContribution(finalizeHash((index + 1) ^ 0x5bd1e995), charHash)) | 0;
+      fingerprint =
+        (fingerprint +
+          getEntryFingerprintOf(finalizeFingerprint((index + 1) ^ 0x68e31da4), charFingerprint)) |
+        0;
+    }
+    value.hash = hash;
+    value.fingerprint = fingerprint;
+    return hash;
+  }
+  if (value.kind === "Set") {
+    const elements = value.elements;
+    let hash = SET_HASH_SEED;
+    let fingerprint = SET_FINGERPRINT_SEED;
+    for (let index = 0; index < elements.length; index++) {
+      const element = elements[index];
+      const elementHash = ensureValueHashAndFingerprint(element);
+      if (elementHash === UNFINGERPRINTABLE_HASH) {
+        value.hash = UNFINGERPRINTABLE_HASH;
+        return UNFINGERPRINTABLE_HASH;
+      }
+      hash = (hash + getElementContribution(elementHash)) | 0;
+      fingerprint = (fingerprint + getElementFingerprint(element)) | 0;
+    }
+    value.hash = hash;
+    value.fingerprint = fingerprint;
+    value.flags |= VALUE_SELF_COMPARED;
+    return hash;
+  }
+  let hash = FUNCTION_HASH_SEED;
+  let fingerprint = FUNCTION_FINGERPRINT_SEED;
+  const shape = value.shape;
+  const domain = value.domain;
+  const range = value.range;
+  const length = domain.length;
+  if (shape > 0) {
+    const keyHashMuls = shapeKeyHashMuls[shape];
+    const keyFingerprintMuls = shapeKeyFingerprintMuls[shape];
+    for (let index = 0; index < length; index++) {
+      const item = range[index];
+      const itemHash = ensureValueHashAndFingerprint(item);
+      if (itemHash === UNFINGERPRINTABLE_HASH) {
+        value.hash = UNFINGERPRINTABLE_HASH;
+        return UNFINGERPRINTABLE_HASH;
+      }
+      hash = (hash + finalizeHash((keyHashMuls[index] + itemHash) | 0)) | 0;
+      fingerprint =
+        (fingerprint +
+          finalizeFingerprint((keyFingerprintMuls[index] + getValueFingerprint(item)) | 0)) |
+        0;
+    }
+  } else if (value.functionClass === "tuple" && length <= TUPLE_KEY_LIMIT) {
+    for (let index = 0; index < length; index++) {
+      const item = range[index];
+      const itemHash = ensureValueHashAndFingerprint(item);
+      if (itemHash === UNFINGERPRINTABLE_HASH) {
+        value.hash = UNFINGERPRINTABLE_HASH;
+        return UNFINGERPRINTABLE_HASH;
+      }
+      hash = (hash + finalizeHash((TUPLE_KEY_HASH_MULS[index] + itemHash) | 0)) | 0;
+      fingerprint =
+        (fingerprint +
+          finalizeFingerprint(
+            (TUPLE_KEY_FINGERPRINT_MULS[index] + getValueFingerprint(item)) | 0,
+          )) |
+        0;
+    }
+  } else {
+    for (let index = 0; index < length; index++) {
+      const key = domain[index];
+      const item = range[index];
+      const keyHash = ensureValueHashAndFingerprint(key);
+      const itemHash = ensureValueHashAndFingerprint(item);
+      if (keyHash === UNFINGERPRINTABLE_HASH || itemHash === UNFINGERPRINTABLE_HASH) {
+        value.hash = UNFINGERPRINTABLE_HASH;
+        return UNFINGERPRINTABLE_HASH;
+      }
+      hash = (hash + getEntryContribution(keyHash, itemHash)) | 0;
+      fingerprint =
+        (fingerprint + getEntryFingerprintOf(getValueFingerprint(key), getValueFingerprint(item))) |
+        0;
+    }
+  }
+  value.hash = hash;
+  value.fingerprint = fingerprint;
+  value.flags |= VALUE_SELF_COMPARED;
+  return hash;
+};
+
+export const ensureValueHashAndFingerprint = (value: Value): number => {
+  if (typeof value !== "object") return getValueHash(value);
+  if (value.kind === "Set" || value.kind === "Function") {
+    if (value.kind === "Set") value.flags |= VALUE_NORMALIZED;
+    if (value.hash === 0) {
+      if ((value.flags & VALUE_UNSORTED) !== 0) return UNFINGERPRINTABLE_HASH;
+      return computeHashAndFingerprint(value);
+    }
+    if (value.hash !== UNFINGERPRINTABLE_HASH && value.fingerprint === 0) {
+      value.fingerprint = computeValueFingerprint(value);
+    }
+    return value.hash;
+  }
+  return getValueHash(value);
 };
 
 export const getValueKey = (value: Value): string => {

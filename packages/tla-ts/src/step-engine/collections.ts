@@ -4,10 +4,11 @@ import { FIELDS, getFieldOf, getList, type Field } from "./heap";
 import { fromTla, isEmptyModel, isPlain, toTla, type NativeValue } from "./native-values";
 
 export class NCollection {
-  private readonly slots: Value;
+  private slots: Value;
   private readonly field: Field;
   private readonly positions = new Map<NativeValue, number>();
   private entries: Value[];
+  private isCopied = false;
 
   private constructor(slots: Value, field: Field) {
     this.slots = slots;
@@ -84,14 +85,17 @@ export class NCollection {
   }
 
   private getWritableEntries() {
-    if (this.entries === getList(getFieldOf(this.slots, this.field))) {
+    if (!this.isCopied) {
       this.entries = this.entries.slice();
+      this.isCopied = true;
     }
     return this.entries;
   }
 
   toTla() {
-    if (this.entries === getList(getFieldOf(this.slots, this.field))) return this.slots;
-    return updateFunction(this.slots, [this.field.name], 0, () => createTuple(this.entries));
+    if (!this.isCopied) return this.slots;
+    this.slots = updateFunction(this.slots, [this.field.name], 0, () => createTuple(this.entries));
+    this.isCopied = false;
+    return this.slots;
   }
 }

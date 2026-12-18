@@ -273,6 +273,16 @@ const ARRAY_ITERATOR_NEXT = createTuple(["ArrayIterator", "next"]);
 const REGEXP_EXEC = createTuple(["RegExp", "exec"]);
 const REGEXP_REPLACE = createTuple(["RegExp", "replace"]);
 const REGEXP_FLAGS = createTuple(["RegExp", "flags"]);
+const REGEXP_FLAG_GETTERS = [
+  "hasIndices",
+  "global",
+  "ignoreCase",
+  "multiline",
+  "dotAll",
+  "unicode",
+  "unicodeSets",
+  "sticky",
+].map((flagName) => ({ flagName, id: createTuple(["RegExp", flagName]) }));
 const FUNCTION_HAS_INSTANCE = createTuple(["Function", "hasInstance"]);
 const MODULE_REQUIRE_ID = createTuple(["Module", "require"]);
 const MODULE_HOST_STOP_ID = createTuple(["Module", "hostStop"]);
@@ -3523,6 +3533,11 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   const toCodeUnitSequence = (text: string) =>
     text.length === 0 ? registers.constants.emptyTuple : stringToUnits(text);
+  const isBuiltinGetter = (descriptor: NDesc | undefined, id: Value) =>
+    descriptor !== undefined &&
+    descriptor.get instanceof NObj &&
+    heap().getClass(descriptor.get.id) === "builtin" &&
+    valuesEqual(getFieldOf(heap().getSlots(descriptor.get.id), FIELDS.id), id);
   const regExpBuiltinExec = (target: NativeValue, input: NativeValue): Result | typeof NONE => {
     if (!(target instanceof NObj) || heap().getClass(target.id) !== "regexp") return NONE;
     if (typeof input !== "string") return NONE;
@@ -3701,9 +3716,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (heap().getProto(target.id) !== regExpProto) return NONE;
     if (
       heap().getOwn(target.id, "exec") !== undefined ||
-      heap().getOwn(target.id, "flags") !== undefined ||
-      heap().getOwn(target.id, "global") !== undefined ||
-      heap().getOwn(target.id, "unicode") !== undefined
+      heap().getOwn(target.id, "flags") !== undefined
     ) {
       return NONE;
     }
@@ -3715,14 +3728,15 @@ export const createNativePorts = (program: Program): NativePorts => {
     ) {
       return NONE;
     }
-    const flagsDesc = heap().getOwn(regExpProto.id, "flags");
-    if (
-      flagsDesc === undefined ||
-      !(flagsDesc.get instanceof NObj) ||
-      heap().getClass(flagsDesc.get.id) !== "builtin" ||
-      !valuesEqual(getFieldOf(heap().getSlots(flagsDesc.get.id), FIELDS.id), REGEXP_FLAGS)
-    ) {
-      return NONE;
+    if (!isBuiltinGetter(heap().getOwn(regExpProto.id, "flags"), REGEXP_FLAGS)) return NONE;
+    for (let index = 0; index < REGEXP_FLAG_GETTERS.length; index++) {
+      const getter = REGEXP_FLAG_GETTERS[index];
+      if (
+        heap().getOwn(target.id, getter.flagName) !== undefined ||
+        !isBuiltinGetter(heap().getOwn(regExpProto.id, getter.flagName), getter.id)
+      ) {
+        return NONE;
+      }
     }
     const ownLastIndex = heap().getOwn(target.id, "lastIndex");
     if (

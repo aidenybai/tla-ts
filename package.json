@@ -22,7 +22,7 @@
     "@changesets/cli": "^2.30.0",
     "@shadcn/lint": "^0.2.5",
     "@tla-ts/lint-plugin": "workspace:*",
-    "vite-plus": "1.4.0"
+    "vite-plus": "1.11.0"
   },
   "packageManager": "pnpm@10.12.1",
   "pnpm": {

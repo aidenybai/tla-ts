@@ -838,42 +838,18 @@ interface SccOrder {
   componentCount: number;
 }
 
-interface SccScratch {
-  index: Int32Array;
-  lowLink: Int32Array;
-  stack: Int32Array;
-  frameNodes: Int32Array;
-  framePositions: Int32Array;
-  component: Int32Array;
-  nodes: Int32Array;
-  componentStarts: Int32Array;
-}
-
-const createSccScratch = (count: number): SccScratch => ({
-  index: new Int32Array(count),
-  lowLink: new Int32Array(count),
-  stack: new Int32Array(count),
-  frameNodes: new Int32Array(count),
-  framePositions: new Int32Array(count),
-  component: new Int32Array(count),
-  nodes: new Int32Array(count),
-  componentStarts: new Int32Array(count + 1),
-});
-
-const computeSccOrder = (edges: EdgeLists, scratch?: SccScratch, reuseOutput = false): SccOrder => {
+const computeSccOrder = (edges: EdgeLists): SccOrder => {
   const count = edges.starts.length - 1;
   const starts = edges.starts;
   const targets = edges.targets;
-  const index = scratch ? scratch.index.fill(-1) : new Int32Array(count).fill(-1);
-  const lowLink = scratch ? scratch.lowLink : new Int32Array(count);
-  const component =
-    scratch && reuseOutput ? scratch.component.fill(-1) : new Int32Array(count).fill(-1);
-  const stack = scratch ? scratch.stack : new Int32Array(count);
-  const frameNodes = scratch ? scratch.frameNodes : new Int32Array(count);
-  const framePositions = scratch ? scratch.framePositions : new Int32Array(count);
-  const nodes = scratch && reuseOutput ? scratch.nodes : new Int32Array(count);
-  const componentStarts =
-    scratch && reuseOutput ? scratch.componentStarts : new Int32Array(count + 1);
+  const index = new Int32Array(count).fill(-1);
+  const lowLink = new Int32Array(count);
+  const component = new Int32Array(count).fill(-1);
+  const stack = new Int32Array(count);
+  const frameNodes = new Int32Array(count);
+  const framePositions = new Int32Array(count);
+  const nodes = new Int32Array(count);
+  const componentStarts = new Int32Array(count + 1);
   let stackTop = 0;
   let frameTop = 0;
   let nextIndex = 0;
@@ -965,43 +941,6 @@ const closeMultiWord = (
       closed[memberBase] |= closed[firstBase] & mask;
       for (let word = 1; word < words; word++)
         closed[memberBase + word] |= closed[firstBase + word];
-    }
-  }
-  return closed;
-};
-
-const closeSingleWord = (
-  local: Uint32Array,
-  words: number,
-  edges: EdgeLists,
-  scc: SccOrder,
-  mask: number,
-) => {
-  const count = edges.starts.length - 1;
-  const closed = new Uint32Array(count);
-  for (let id = 0; id < count; id++) closed[id] = local[id * words];
-  const starts = edges.starts;
-  const targets = edges.targets;
-  const component = scc.component;
-  const nodes = scc.nodes;
-  const componentStarts = scc.componentStarts;
-  for (let comp = 0; comp < scc.componentCount; comp++) {
-    const start = componentStarts[comp];
-    const end = componentStarts[comp + 1];
-    const first = nodes[start];
-    let bits = closed[first];
-    for (let position = start; position < end; position++) {
-      const member = nodes[position];
-      if (member !== first) bits |= closed[member] & mask;
-      for (let edge = starts[member]; edge < starts[member + 1]; edge++) {
-        const callee = targets[edge];
-        if (callee >= 0 && component[callee] !== comp) bits |= closed[callee] & mask;
-      }
-    }
-    closed[first] = bits;
-    const masked = bits & mask;
-    for (let position = start + 1; position < end; position++) {
-      closed[nodes[position]] |= masked;
     }
   }
   return closed;
@@ -1996,131 +1935,167 @@ export const createDefinitionFacts = (
       break;
     }
   }
-  let shownExceptCache: Uint32Array | null | undefined;
+  let shownExcept:
+    | {
+        state: Uint8Array;
+        visitedBits: Uint32Array;
+        parents: Int32Array;
+        extraRows: Uint32Array;
+        extraEdges: Map<number, number[]>;
+      }
+    | null
+    | undefined;
+  const initShownExcept = () => {
+    for (let index = 0; index < definitionCount; index++) {
+      if ((local[index * words] & HAS_EXCEPT_READY) === 0) return null;
+    }
+    const extraRows = new Uint32Array(extraReplaced.length);
+    const extraEdges = new Map<number, number[]>();
+    const addExtraEdge = (caller: number, target: number) => {
+      const list = extraEdges.get(caller);
+      if (list === undefined) extraEdges.set(caller, [target]);
+      else list.push(target);
+    };
+    for (let index = 0; index < extraCallers.length; index++) {
+      addExtraEdge(extraCallers[index], extraTargets[index]);
+    }
+    const hasSubstitutions = environment.substitutions.size > 0;
+    for (let index = 0; index < extraReplaced.length; index++) {
+      const replaced = extraReplaced[index];
+      const entry = preparedTable?.entries.get(replaced);
+      const callerId = definitionCount + index;
+      if (entry !== undefined && preparedTable !== undefined) {
+        const packIndex = entry >>> PACK_SLOT_BITS;
+        const slot = entry & PACK_SLOT_MASK;
+        const pack = preparedTable.packs[packIndex];
+        const rowFlags = pack.rows[slot * pack.words];
+        if ((rowFlags & HAS_EXCEPT_READY) === 0) return null;
+        extraRows[index] = rowFlags;
+        const resolvedIds = resolvedPacks[packIndex].calleeIds;
+        const edgeStart = pack.edgeStarts[slot];
+        const edgeEnd = pack.edgeStarts[slot + 1];
+        const packEdgeNameIds = pack.edgeNameIds;
+        for (let edgeIndex = edgeStart; edgeIndex < edgeEnd; edgeIndex++) {
+          const resolved = resolvedIds[packEdgeNameIds[edgeIndex]];
+          const targetId = resolved >= 0 ? resolved : resolved <= -2 ? -resolved - 2 : -1;
+          if (targetId !== -1) addExtraEdge(callerId, targetId);
+        }
+      } else {
+        const collected = collectLocalFacts(
+          getFactExpressions(replaced, environment),
+          environment,
+          words,
+        );
+        extraRows[index] = collected.row[0];
+        for (let edge = 0; edge < collected.callees.length; edge++) {
+          const targetId = ids.get(collected.callees[edge]);
+          if (targetId !== undefined) addExtraEdge(callerId, targetId);
+        }
+        for (let edge = 0; edge < collected.replacedReferences.length; edge++) {
+          const name = collected.replacedReferences[edge].name;
+          const target = hasSubstitutions ? (environment.substitutions.get(name) ?? name) : name;
+          const callee = environment.replacedDefinitions.get(target);
+          const targetId = callee === undefined ? undefined : extraIds.get(callee);
+          if (targetId !== undefined) addExtraEdge(callerId, targetId);
+        }
+      }
+    }
+    const totalCount = definitionCount + extraReplaced.length;
+    return {
+      state: new Uint8Array(totalCount),
+      visitedBits: new Uint32Array((totalCount + 31) >>> 5),
+      parents: new Int32Array(totalCount),
+      extraRows,
+      extraEdges,
+    };
+  };
   const getShownExcept = (definition: Definition): boolean | undefined => {
     if (shared !== undefined) return undefined;
     const id = ids.get(definition);
     if (id === undefined) return undefined;
-    if (shownExceptCache === undefined) {
-      let isEveryReady = true;
-      for (let index = 0; index < definitions.length; index++) {
-        if ((local[index * words] & HAS_EXCEPT_READY) === 0) {
-          isEveryReady = false;
-          break;
-        }
-      }
-      const totalCount = definitions.length + extraReplaced.length;
-      const extraRows = new Uint32Array(extraReplaced.length);
-      const extraEdgeCounts = new Int32Array(totalCount);
-      for (let index = 0; index < extraCallers.length; index++) {
-        extraEdgeCounts[extraCallers[index]]++;
-      }
-      const extraOutCallers: number[] = [];
-      const extraOutTargets: number[] = [];
-      const hasSubstitutions = environment.substitutions.size > 0;
-      for (let index = 0; index < extraReplaced.length && isEveryReady; index++) {
-        const replaced = extraReplaced[index];
-        const entry = preparedTable?.entries.get(replaced);
-        const callerId = definitions.length + index;
-        if (entry !== undefined && preparedTable !== undefined) {
-          const packIndex = entry >>> PACK_SLOT_BITS;
-          const slot = entry & PACK_SLOT_MASK;
-          const pack = preparedTable.packs[packIndex];
-          const rowFlags = pack.rows[slot * pack.words];
-          if ((rowFlags & HAS_EXCEPT_READY) === 0) {
-            isEveryReady = false;
+    if (shownExcept === undefined) shownExcept = initShownExcept();
+    if (shownExcept === null) return undefined;
+    const state = shownExcept.state;
+    const visitedBits = shownExcept.visitedBits;
+    const parents = shownExcept.parents;
+    const extraRows = shownExcept.extraRows;
+    const extraEdges = shownExcept.extraEdges;
+    const hasLocalShownExcept = (nodeId: number) =>
+      nodeId < definitionCount
+        ? (local[nodeId * words] & SHOWN_EXCEPT_MASK) !== 0
+        : (extraRows[nodeId - definitionCount] & SHOWN_EXCEPT_MASK) !== 0;
+    const cached = state[id];
+    if (cached !== 0) return cached === 2;
+    if (hasLocalShownExcept(id)) {
+      state[id] = 2;
+      return true;
+    }
+    const queue = [id];
+    visitedBits[id >>> 5] |= 1 << (id & 31);
+    parents[id] = -1;
+    let foundNode = -1;
+    for (let head = 0; head < queue.length && foundNode === -1; head++) {
+      const node = queue[head];
+      if (node < definitionCount) {
+        const start = edgeStarts[node];
+        const end = edgeStarts[node + 1];
+        for (let edge = start; edge < end; edge++) {
+          const target = callees[edge];
+          if (target < 0) continue;
+          const targetState = state[target];
+          if (targetState === 2 || (targetState === 0 && hasLocalShownExcept(target))) {
+            state[target] = 2;
+            foundNode = node;
             break;
           }
-          extraRows[index] = rowFlags;
-          const resolvedIds = resolvedPacks[packIndex].calleeIds;
-          const edgeStart = pack.edgeStarts[slot];
-          const edgeEnd = pack.edgeStarts[slot + 1];
-          const packEdgeNameIds = pack.edgeNameIds;
-          for (let edgeIndex = edgeStart; edgeIndex < edgeEnd; edgeIndex++) {
-            const resolved = resolvedIds[packEdgeNameIds[edgeIndex]];
-            const targetId = resolved >= 0 ? resolved : resolved <= -2 ? -resolved - 2 : -1;
-            if (targetId !== -1) {
-              extraOutCallers.push(callerId);
-              extraOutTargets.push(targetId);
-              extraEdgeCounts[callerId]++;
-            }
-          }
-        } else {
-          const collected = collectLocalFacts(
-            getFactExpressions(replaced, environment),
-            environment,
-            words,
-          );
-          extraRows[index] = collected.row[0];
-          for (let edge = 0; edge < collected.callees.length; edge++) {
-            const targetId = ids.get(collected.callees[edge]);
-            if (targetId !== undefined) {
-              extraOutCallers.push(callerId);
-              extraOutTargets.push(targetId);
-              extraEdgeCounts[callerId]++;
-            }
-          }
-          for (let edge = 0; edge < collected.replacedReferences.length; edge++) {
-            const name = collected.replacedReferences[edge].name;
-            const target = hasSubstitutions ? (environment.substitutions.get(name) ?? name) : name;
-            const callee = environment.replacedDefinitions.get(target);
-            const targetId = callee === undefined ? undefined : extraIds.get(callee);
-            if (targetId !== undefined) {
-              extraOutCallers.push(callerId);
-              extraOutTargets.push(targetId);
-              extraEdgeCounts[callerId]++;
-            }
+          if (targetState === 1) continue;
+          const wordIndex = target >>> 5;
+          const bit = 1 << (target & 31);
+          if ((visitedBits[wordIndex] & bit) === 0) {
+            visitedBits[wordIndex] |= bit;
+            parents[target] = node;
+            queue.push(target);
           }
         }
       }
-      if (!isEveryReady) {
-        shownExceptCache = null;
-      } else {
-        const starts = new Int32Array(totalCount + 1);
-        for (let index = 0; index < totalCount; index++) {
-          const baseCount =
-            index < definitions.length ? edgeStarts[index + 1] - edgeStarts[index] : 0;
-          starts[index + 1] = starts[index] + baseCount + extraEdgeCounts[index];
-        }
-        const targets = new Int32Array(starts[totalCount]);
-        const cursors = starts.slice(0, totalCount);
-        for (let index = 0; index < definitions.length; index++) {
-          const start = edgeStarts[index];
-          const end = edgeStarts[index + 1];
-          let cursor = cursors[index];
-          for (let edge = start; edge < end; edge++) {
-            targets[cursor++] = callees[edge];
+      if (foundNode !== -1) break;
+      const extras = extraEdges.get(node);
+      if (extras !== undefined) {
+        for (let edge = 0; edge < extras.length; edge++) {
+          const target = extras[edge];
+          if (target < 0) continue;
+          const targetState = state[target];
+          if (targetState === 2 || (targetState === 0 && hasLocalShownExcept(target))) {
+            state[target] = 2;
+            foundNode = node;
+            break;
           }
-          cursors[index] = cursor;
+          if (targetState === 1) continue;
+          const wordIndex = target >>> 5;
+          const bit = 1 << (target & 31);
+          if ((visitedBits[wordIndex] & bit) === 0) {
+            visitedBits[wordIndex] |= bit;
+            parents[target] = node;
+            queue.push(target);
+          }
         }
-        for (let index = 0; index < extraCallers.length; index++) {
-          const caller = extraCallers[index];
-          targets[cursors[caller]++] = extraTargets[index];
-        }
-        for (let index = 0; index < extraOutCallers.length; index++) {
-          const caller = extraOutCallers[index];
-          targets[cursors[caller]++] = extraOutTargets[index];
-        }
-        const exceptLocal = new Uint32Array(totalCount);
-        for (let index = 0; index < definitions.length; index++) {
-          exceptLocal[index] = local[index * words] & SHOWN_EXCEPT_MASK;
-        }
-        for (let index = 0; index < extraReplaced.length; index++) {
-          exceptLocal[definitions.length + index] = extraRows[index] & SHOWN_EXCEPT_MASK;
-        }
-        const allEdges: EdgeLists = { starts, targets };
-        const scratch = createSccScratch(totalCount);
-        shownExceptCache = closeSingleWord(
-          exceptLocal,
-          1,
-          allEdges,
-          computeSccOrder(allEdges, scratch, true),
-          SHOWN_EXCEPT_MASK,
-        );
       }
     }
-    if (shownExceptCache === null) return undefined;
-    return (shownExceptCache[id] & SHOWN_EXCEPT_MASK) !== 0;
+    if (foundNode !== -1) {
+      for (let current = foundNode; current !== -1; current = parents[current]) {
+        state[current] = 2;
+      }
+      for (let index = 0; index < queue.length; index++) {
+        visitedBits[queue[index] >>> 5] = 0;
+      }
+      return true;
+    }
+    for (let index = 0; index < queue.length; index++) {
+      const visited = queue[index];
+      state[visited] = 1;
+      visitedBits[visited >>> 5] = 0;
+    }
+    return false;
   };
   const effects = closeSingleWordReverse(localImpurity, 1, EFFECT_MASK, 0, OVERRIDDEN_EDGE);
   const varying = collectReachedBodies(definitions, assumptions, environment, {
