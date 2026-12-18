@@ -747,10 +747,7 @@ const hasImportsTarget = (value: unknown): boolean =>
     ? value.startsWith("#")
     : typeof value === "object" && value !== null && Object.values(value).some(hasImportsTarget);
 
-const MODULE_SYNTAX_WORD = /\b(?:import|export)\b/;
-
 export const hasModuleSyntax = (path: string, text: string) =>
-  MODULE_SYNTAX_WORD.test(text) &&
   containsModuleSyntax(
     path,
     /\.[cm]?ts$/.test(path)
