@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { cubicBezier } from "motion";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { npmBugs } from "virtual:bugs";
 import { compilations } from "virtual:compilations";
 import { examples, featuredBugs } from "virtual:site-data";
 import {
@@ -140,9 +141,12 @@ const CAPTIONS = [
     from: 6900,
     to: 11_250,
     isCentered: false,
-    logos: featuredBugs.filter(
-      (bug, index) => featuredBugs.findIndex((other) => other.project === bug.project) === index,
-    ),
+    logos: [
+      ...featuredBugs.filter(
+        (bug, index) => featuredBugs.findIndex((other) => other.project === bug.project) === index,
+      ),
+      ...npmBugs.filter((bug) => bug.project === "Zod").slice(0, 1),
+    ],
   },
   {
     text: "It turns your existing app code into TLA+",
