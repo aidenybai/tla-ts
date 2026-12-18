@@ -38,6 +38,10 @@
       "destination": "/new-vid.html"
     },
     {
+      "source": "/teaser",
+      "destination": "/teaser.html"
+    },
+    {
       "source": "/blog",
       "destination": "/blog.html"
     },

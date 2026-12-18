@@ -41,6 +41,9 @@ const ALONE_MS = [11_450, 12_400];
 const REPLAY_MS = 13_900;
 const MOVE_MS = 250;
 const TITLE_MS = [17_650, 18_250];
+const TEASER_MS = 5000;
+const TEASER_PULLED_MS = 3600;
+const TEASER_TITLE_MS = [3500, 4100];
 const PITCH = 9;
 const COLUMNS = 68;
 const ROWS = 40;
@@ -302,7 +305,12 @@ const createTitleStencil = (captions: HTMLElement) => {
   return stencil;
 };
 
-export const ExplainerZoom = () => {
+interface ZoomProps {
+  /** Plays a five-second cut: the pull back over the mazes, then the name. */
+  isTeaser: boolean;
+}
+
+export const ExplainerZoom = (props: ZoomProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bloomRef = useRef<HTMLCanvasElement>(null);
   const focusRef = useRef<HTMLCanvasElement>(null);
@@ -393,10 +401,12 @@ export const ExplainerZoom = () => {
     let isClockPaused = false;
     let hasSound = false;
     const query = new URLSearchParams(location.search);
-    const hasControls = query.get("controls") !== "0" && query.get("at") === null;
+    const isTeaser = props.isTeaser;
+    const loop = isTeaser ? TEASER_MS : LOOP_MS;
+    const hasControls = !isTeaser && query.get("controls") !== "0" && query.get("at") === null;
     controls.hidden = !hasControls;
     const seek = (to: number) => {
-      const next = ((to % LOOP_MS) + LOOP_MS) % LOOP_MS;
+      const next = ((to % loop) + loop) % loop;
       if (pausedAt === undefined) startedAt = performance.now() - next;
       else pausedAt = next;
       if (hasSound) narration.currentTime = next / 1000;
@@ -446,8 +456,10 @@ export const ExplainerZoom = () => {
       removeEventListener("pointerdown", startWithSound);
       removeEventListener("keydown", startWithSound);
     };
-    addEventListener("pointerdown", startWithSound);
-    addEventListener("keydown", startWithSound);
+    if (!isTeaser) {
+      addEventListener("pointerdown", startWithSound);
+      addEventListener("keydown", startWithSound);
+    }
     let frame = requestAnimationFrame(function paint(now) {
       const held = new URLSearchParams(location.search).get("at");
       if (held !== null) {
@@ -459,9 +471,12 @@ export const ExplainerZoom = () => {
         const drift = (ahead % LOOP_MS) - LOOP_MS / 2;
         if (Math.abs(drift) > 80) startedAt -= drift;
       }
-      const time =
-        held === null ? (pausedAt ?? Math.max(0, now - startedAt) % LOOP_MS) : Number(held);
-      shownAt = time;
+      const played =
+        held === null ? (pausedAt ?? Math.max(0, now - startedAt) % loop) : Number(held);
+      shownAt = played;
+      const time = isTeaser
+        ? Math.min(PULL_MS[1], (played * PULL_MS[1]) / TEASER_PULLED_MS)
+        : played;
       const isActive = String(pausedAt !== undefined || now - movedAt < IDLE_MS);
       controls.dataset.active = isActive;
       if (controls.parentElement?.parentElement)
@@ -470,11 +485,11 @@ export const ExplainerZoom = () => {
         );
       if (
         hasControls &&
-        (Math.abs(time - clockAt) >= 100 || (pausedAt !== undefined) !== isClockPaused)
+        (Math.abs(played - clockAt) >= 100 || (pausedAt !== undefined) !== isClockPaused)
       ) {
-        clockAt = time;
+        clockAt = played;
         isClockPaused = pausedAt !== undefined;
-        setClock({ time, isPaused: isClockPaused });
+        setClock({ time: played, isPaused: isClockPaused });
       }
       const pulled = PULL_EASE(getClamped(PULL_MS[0], PULL_MS[1], time));
       const dived = DIVE_EASE(getClamped(DIVE_MS[0], DIVE_MS[1], time));
@@ -651,7 +666,9 @@ export const ExplainerZoom = () => {
       }
       glow?.clearRect(0, 0, bloom.width, bloom.height);
       glow?.drawImage(canvas, 0, 0, bloom.width, bloom.height);
-      const titled = ease(TITLE_MS[0], TITLE_MS[1], time);
+      const titled = isTeaser
+        ? ease(TEASER_TITLE_MS[0], TEASER_TITLE_MS[1], played)
+        : ease(TITLE_MS[0], TITLE_MS[1], time);
       for (const [index, caption] of [...captions.children].entries())
         if (caption instanceof HTMLElement)
           caption.style.opacity = String(
@@ -662,8 +679,8 @@ export const ExplainerZoom = () => {
       canvas.style.opacity = String(1 - 0.97 * titled);
       bloom.style.opacity = String(0.5 * (1 - 0.9 * titled));
       for (const part of dancer.querySelectorAll<SVGElement>("g, path"))
-        part.style.animationDelay = `${-Math.max(0, time - TITLE_MS[0])}ms`;
-      canvas.dataset.loop = String(LOOP_MS);
+        part.style.animationDelay = `${-Math.max(0, isTeaser ? played - TEASER_TITLE_MS[0] : time - TITLE_MS[0])}ms`;
+      canvas.dataset.loop = String(loop);
       canvas.dataset.rate = "1";
       canvas.dataset.ready = "";
       frame = requestAnimationFrame(paint);
@@ -677,7 +694,7 @@ export const ExplainerZoom = () => {
       narration.pause();
       root.classList.toggle("dark", wasDark);
     };
-  }, []);
+  }, [props.isTeaser]);
 
   return (
     <main className="group/stage dark fixed inset-0 flex cursor-none items-center data-[active=true]:cursor-auto justify-center overflow-hidden bg-black">
@@ -736,6 +753,7 @@ export const ExplainerZoom = () => {
           />
           <canvas
             ref={haloRef}
+            hidden={props.isTeaser}
             aria-hidden
             width={HALO.width}
             height={HALO.height}
@@ -790,10 +808,12 @@ export const ExplainerZoom = () => {
         </svg>
         <div
           ref={shadeRef}
+          hidden={props.isTeaser}
           className="pointer-events-none absolute inset-x-0 bottom-0 h-72 bg-linear-to-t from-black via-black/70 to-transparent opacity-0"
         />
         <div
           ref={captionsRef}
+          hidden={props.isTeaser}
           className="pointer-events-none absolute inset-x-0 bottom-0 h-72 font-sans text-7xl font-medium tracking-tight text-foreground"
         >
           {CAPTIONS.map((caption) => (
@@ -859,7 +879,12 @@ export const ExplainerZoom = () => {
             <Logo isDancing />
             <span className="font-serif">TLA-ts</span>
           </div>
-          <p className="flex items-center gap-5 font-[Arial,Helvetica,sans-serif] text-6xl tracking-tight text-muted-foreground">
+          <p
+            className={cn(
+              "flex items-center gap-5 font-[Arial,Helvetica,sans-serif] text-6xl tracking-tight text-muted-foreground",
+              props.isTeaser && "hidden",
+            )}
+          >
             Formally verified
             <TypeScriptMark className="size-16 text-4xl" />
             <span className="text-foreground">TypeScript</span>
@@ -867,7 +892,10 @@ export const ExplainerZoom = () => {
         </div>
         <p
           ref={hintRef}
-          className="absolute top-8 left-10 font-sans text-2xl text-muted-foreground transition-opacity duration-300 ease-out"
+          className={cn(
+            "absolute top-8 left-10 font-sans text-2xl text-muted-foreground transition-opacity duration-300 ease-out",
+            props.isTeaser && "hidden",
+          )}
         >
           Click for sound
         </p>
