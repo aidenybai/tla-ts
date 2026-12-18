@@ -15,6 +15,7 @@ import {
   markVmAcceptedScript,
   rejectEarlyErrors,
   rejectScriptEarlyErrors,
+  WITH_STATEMENT_CANDIDATE,
 } from "../early-errors";
 import { isDeadCode, isProcessDeclared } from "../common-js";
 import {
@@ -1487,8 +1488,6 @@ const record = (
   if (wrapper !== undefined) names.wrapped.set(sourceFile.fileName, wrapper[0].length);
   return sourceFile;
 };
-
-const WITH_STATEMENT_CANDIDATE = /\bwith(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*)*\(/;
 
 const findLineBrokenLets = (root: ts.Node): number[] => {
   const sourceFile = root.getSourceFile();

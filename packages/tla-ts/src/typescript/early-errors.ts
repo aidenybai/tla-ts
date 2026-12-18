@@ -294,10 +294,14 @@ export const isScriptRejected = (source: string) => {
   );
 };
 
-const WITH_STATEMENT_CANDIDATE = /\bwith(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*)*\(/;
+const TRIVIA = String.raw`(?:\s|\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/|\/\/[^\n\r\u2028\u2029]*(?![^\n\r\u2028\u2029]))*`;
 
-const CALL_ASSIGNMENT_CANDIDATE =
-  /\+\+|--|\)(?:\s|\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/|\/\/[^\n\r\u2028\u2029]*(?![^\n\r\u2028\u2029]))*(?:(?:[+\-*/%&|^]|<<|>>|>>>|\*\*|&&|\|\||\?\?)?=(?![=>])|\b(?:in|of)\b)/g;
+export const WITH_STATEMENT_CANDIDATE = new RegExp(String.raw`\bwith${TRIVIA}\(`);
+
+const CALL_ASSIGNMENT_CANDIDATE = new RegExp(
+  String.raw`\+\+|--|\)${TRIVIA}(?:(?:[+\-*/%&|^]|<<|>>|>>>|\*\*|&&|\|\||\?\?)?=(?![=>])|\b(?:in|of)\b)`,
+  "g",
+);
 
 const findCallAssignmentPositions = (text: string): number[] => {
   CALL_ASSIGNMENT_CANDIDATE.lastIndex = 0;
