@@ -2186,6 +2186,211 @@ describe("runs Node's Headers, which keeps a sorted list of fields", () => {
   });
 });
 
+describe("runs Node's Response with a string body, as Hono's c.text and c.json build it", () => {
+  const getFiles = (expected: unknown[]) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": `const log = [];
+      const attempt = (f) => {
+        try { log.push(f()); } catch (error) { log.push(\`\${error.constructor.name}:\${error.message}\`); }
+      };
+      const settle = (promise) => promise.then((value) => log.push(value), (error) => log.push(\`\${error.constructor.name}:\${error.message}\`));
+      const show = (h) => [...h].map((pair) => pair.join("=")).join("&");
+      const describe = (r) => [r.status, r.ok, r.statusText, r.type, r.url, r.redirected, r.bodyUsed, show(r.headers)].join("|");
+      log.push(typeof Response, Response.name, Response.length);
+      const hello = new Response("Hello Hono!");
+      log.push(describe(hello), hello.headers === hello.headers, Object.prototype.toString.call(hello), String(hello));
+      log.push(await hello.text(), hello.bodyUsed, (await hello) === hello);
+      log.push(hello instanceof Promise, hello instanceof Object, Object.getPrototypeOf(Object.getPrototypeOf(hello)) === Object.prototype);
+      const book = new Response(JSON.stringify({ title: "SICP", year: 1985 }), { status: undefined, headers: { "Content-Type": "application/json" } });
+      log.push(describe(book), JSON.stringify(await book.json()));
+      const missing = new Response(JSON.stringify({ error: "not found" }), { status: 404, headers: { "Content-Type": "application/json" } });
+      log.push(describe(missing), (await missing.json()).error);
+      const headers = new Headers();
+      headers.set("Content-Type", "application/json");
+      headers.set("Location", "/books/2");
+      headers.append("Set-Cookie", "a=1");
+      headers.append("Set-Cookie", "b=2");
+      const created = new Response('{"id":"2"}', { status: 201, headers });
+      headers.set("x-later", "1");
+      created.headers.append("x-added", "2");
+      log.push(describe(created), created.headers === headers, show(headers));
+      const redirect = new Response(null, { status: 302, headers: { Location: "/" } });
+      log.push(describe(redirect), redirect.body, await redirect.text(), await redirect.text(), redirect.bodyUsed);
+      const empty = new Response();
+      log.push(describe(empty), empty.body, describe(new Response(undefined, null)));
+      const seen = [];
+      const init = {};
+      for (const key of ["status", "statusText", "headers", "body"]) {
+        Object.defineProperty(init, key, { get() { seen.push(key); return undefined; } });
+      }
+      new Response("x", init);
+      log.push(seen.join());
+      log.push(describe(new Response("x", { status: 299, statusText: "\\tFine\\x80", headers: { "content-type": "a/b" } })));
+      log.push(describe(new Response("x", { status: 300, statusText: 42 })), describe(new Response(null, { status: 204 })));
+      log.push(await new Response("\\uFEFF\\uFEFF\\uFEFFhi").text(), (await new Response("a\\uD800b").text()).charCodeAt(1));
+      log.push(JSON.stringify(await new Response("\\uFEFF[1]").json()), await new Response("").text());
+      for (const f of [
+        () => new Response("x", { status: 99 }),
+        () => new Response("x", { status: 600 }),
+        () => new Response("x", { status: 99, headers: { "bad name": "v" } }),
+        () => new Response("x", { status: 99, headers: { ok: Symbol() } }),
+        () => new Response("x", { statusText: "a\\nb", headers: { "bad name": "v" } }),
+        () => new Response("x", { headers: { "bad name": "v" } }),
+        () => new Response("x", { statusText: "\\u0100" }),
+        () => new Response("x", { statusText: Symbol() }),
+        () => new Response("x", { headers: null }),
+        () => new Response("x", { headers: "a" }),
+        () => new Response("x", { headers: { ok: { toString() { throw new RangeError("inner"); } } } }),
+        () => new Response("", { status: 204 }),
+        () => new Response("x", { status: 205 }),
+        () => new Response("x", { status: 304 }),
+      ]) attempt(f);
+      await settle(new Response("hi").json());
+      await settle(new Response().json());
+      const read = new Response("x");
+      const first = read.text();
+      log.push(read.bodyUsed);
+      await settle(read.text());
+      await settle(first);
+      const parse = JSON.parse;
+      JSON.parse = function (text) { return \`\${this === JSON}:\${text}\`; };
+      await settle(new Response("1").json());
+      JSON.parse = parse;
+      const order = [];
+      const chain = (name, length) => {
+        let index = 0;
+        const step = () => {
+          order.push(\`\${name}\${++index}\`);
+          if (index < length) queueMicrotask(step);
+        };
+        queueMicrotask(step);
+      };
+      const watch = (promise, name) => promise.then((value) => order.push(\`\${name}=\${value}\`), (error) => order.push(\`\${name}!\${error.message}\`));
+      const measure = async (setup) => {
+        order.length = 0;
+        await setup();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        log.push(order.join(" "));
+      };
+      await measure(() => { chain("c", 6); watch(new Response("a").text(), "p"); });
+      await measure(() => { watch(new Response("a").text(), "p"); chain("c", 6); });
+      await measure(async () => { const r = new Response("a"); await null; chain("c", 6); watch(r.text(), "p"); });
+      await measure(async () => { const r = new Response("a"); await null; watch(r.text(), "p"); chain("c", 6); });
+      await measure(() => { const r = new Response("a"); queueMicrotask(() => watch(r.text(), "p")); chain("c", 6); });
+      await measure(() => { chain("c", 6); const r = new Response("{"); watch(r.json(), "p"); watch(r.text(), "q"); });
+      await measure(() => { chain("c", 4); watch(new Response(null).text(), "p"); watch(new Response().json(), "q"); });
+      await measure(async () => { const r = new Response(""); await null; chain("c", 6); watch(r.text(), "p"); });
+      if (JSON.stringify(log) !== ${JSON.stringify(JSON.stringify(expected))}) throw new Error(JSON.stringify(log));`,
+  });
+  const LOG = [
+    "function",
+    "Response",
+    0,
+    "200|true||default||false|false|content-type=text/plain;charset=UTF-8",
+    true,
+    "[object Response]",
+    "[object Response]",
+    "Hello Hono!",
+    true,
+    true,
+    false,
+    true,
+    true,
+    "200|true||default||false|false|content-type=application/json",
+    '{"title":"SICP","year":1985}',
+    "404|false||default||false|false|content-type=application/json",
+    "not found",
+    "201|true||default||false|false|content-type=application/json&location=/books/2&set-cookie=a=1&set-cookie=b=2&x-added=2",
+    false,
+    "content-type=application/json&location=/books/2&set-cookie=a=1&set-cookie=b=2&x-later=1",
+    "302|false||default||false|false|location=/",
+    null,
+    "",
+    "",
+    false,
+    "200|true||default||false|false|",
+    null,
+    "200|true||default||false|false|",
+    "headers,status,statusText",
+    "299|true|\tFine\u0080|default||false|false|content-type=a/b",
+    "300|false|42|default||false|false|content-type=text/plain;charset=UTF-8",
+    "204|true||default||false|false|",
+    "\ufeffhi",
+    65533,
+    "[1]",
+    "",
+    'RangeError:init["status"] must be in the range of 200 to 599, inclusive.',
+    'RangeError:init["status"] must be in the range of 200 to 599, inclusive.',
+    'RangeError:init["status"] must be in the range of 200 to 599, inclusive.',
+    'TypeError:undefined: undefined.headers["ok"] is a symbol, which cannot be converted to a ByteString.',
+    "TypeError:Invalid statusText",
+    'TypeError:Headers.append: "bad name" is an invalid header name.',
+    "TypeError:Cannot convert argument to a ByteString because the character at index 0 has a value of 256 which is greater than 255.",
+    "TypeError:undefined: undefined.statusText is a symbol, which cannot be converted to a ByteString.",
+    "TypeError:Headers constructor: Argument 1 could not be converted to one of: sequence<sequence<ByteString>>, record<ByteString, ByteString>.",
+    "TypeError:Headers constructor: Argument 1 could not be converted to one of: sequence<sequence<ByteString>>, record<ByteString, ByteString>.",
+    "RangeError:inner",
+    "TypeError:Response constructor: Invalid response status code 204",
+    "TypeError:Response constructor: Invalid response status code 205",
+    "TypeError:Response constructor: Invalid response status code 304",
+    "SyntaxError:Unexpected token 'h', \"hi\" is not valid JSON",
+    "SyntaxError:Unexpected end of JSON input",
+    true,
+    "TypeError:Body is unusable: Body has already been read",
+    "x",
+    "true:1",
+    "c1 c2 c3 c4 p=a c5 c6",
+    "c1 c2 c3 p=a c4 c5 c6",
+    "c1 c2 c3 p=a c4 c5 c6",
+    "c1 c2 p=a c3 c4 c5 c6",
+    "c1 c2 c3 p=a c4 c5 c6",
+    "c1 q!Body is unusable: Body has already been read c2 c3 c4 p!Expected property name or '}' in JSON at position 1 (line 1 column 2) c5 c6",
+    "c1 p= q!Unexpected end of JSON input c2 c3 c4",
+    "c1 c2 c3 p= c4 c5 c6",
+  ];
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(
+      getFiles(
+        LOG.map((value) => (value === "c1 c2 c3 c4 p=a c5 c6" ? "c1 c2 c3 p=a c4 c5 c6" : value)),
+      ),
+      "main.js",
+    );
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it.each([
+    ["new Response(new Uint8Array(1))", "tla-ts can't run the host's Response"],
+    ['new Response("x", 5)', "tla-ts can't run the host's Response"],
+    [
+      'new Response("x", { status: "201" })',
+      "tla-ts can't convert a Response status other than an integer from 0 to 65535",
+    ],
+    [
+      'new Response("x", { status: 200.5 })',
+      "tla-ts can't convert a Response status other than an integer from 0 to 65535",
+    ],
+    ['new Response("x", { headers: [["a", "b"]] })', "tla-ts can't run the host's Headers"],
+    ["Response()", "tla-ts can't run the host's Response"],
+    ["Response.json({})", "tla-ts can't run the host's Response"],
+    ['new Response("x").body', "tla-ts can't run the host's Response"],
+    ["new Response().clone()", "tla-ts can't run the host's Response"],
+    ["Object.getPrototypeOf(new Response()).constructor", "tla-ts can't run the host's Response"],
+    ["new Response().text.call({})", "tla-ts can't run the host's Response"],
+    [
+      'JSON.parse = 1; await new Response("1").json()',
+      "tla-ts can't run Node's Response.json without a JSON.parse function",
+    ],
+  ])("stops at %s", async (use, message) => {
+    expect((await checkModules({ "main.js": `${use};` })).message).toContain(message);
+  });
+});
+
 describe("decodes and encodes base64 with atob and btoa, as Node does", () => {
   const getFiles = (expected: string) => ({
     "package.json": '{ "type": "module" }',
