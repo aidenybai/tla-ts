@@ -1,0 +1,12 @@
+create probe user -> 200 id=4dd77367-923b-4e60-aac4-9820516e8969
+no cookie -> 401 INVALID_CREDENTIALS
+cookie token=8 -> 401 INVALID_CREDENTIALS
+cookie token=j:8 -> 200 id=4dd77367-923b-4e60-aac4-9820516e8969 email=numeric-token-probe@example.com
+PATCH /users/me with j:8 -> 200 title=numeric-cookie-probe
+probe login attempts=5 refresh_token numeric prefix=8
+string refresh_token "8" -> 401 INVALID_CREDENTIALS
+number refresh_token 8 -> 200 id=4dd77367-923b-4e60-aac4-9820516e8969 admin_access=true
+GET /users/me with minted access_token -> 200 id=4dd77367-923b-4e60-aac4-9820516e8969 email=numeric-token-probe@example.com
+PATCH /users/me with minted token -> 200 title=numeric-refresh-probe
+matched probe user -> true
+cleanup probe user -> 204

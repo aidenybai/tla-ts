@@ -1,0 +1,30 @@
+VITE_VERSION 8.4.4
+before 200
+OPEN
+MSG {"type":"connected"}
+ERR
+CLOSE 1006 
+after 000
+--- stderr ---
+3:50:33 AM [vite] (client) Re-optimizing dependencies because vite config has changed
+
+  VITE v8.4.4  ready in 574 ms
+
+  ➜  Local:   http://127.0.0.1:5193/
+file:///…/vite/dist/node/chunks/node.js:38111
+		this.hot.on("vite:invalidate", ({ path, message, firstInvalidatedBy }, client) => {
+		                                  ^
+
+TypeError: Cannot destructure property 'path' of 'object null' as it is null.
+    at file:///…/vite/dist/node/chunks/node.js:38111:37
+    at emitCustomEvent (file:///…/vite/dist/node/chunks/node.js:25920:37)
+    at WebSocket.<anonymous> (file:///…/vite/dist/node/chunks/node.js:25930:4)
+    at WebSocket.emit (node:events:514:20)
+    at Receiver.receiverOnMessage (file:///…/vite/dist/node/chunks/node.js:25130:20)
+    at Receiver.emit (node:events:514:20)
+    at Receiver.dataMessage (file:///…/vite/dist/node/chunks/node.js:23274:11)
+    at Receiver.getData (file:///…/vite/dist/node/chunks/node.js:23208:9)
+    at Receiver.startLoop (file:///…/vite/dist/node/chunks/node.js:23024:12)
+    at Receiver._write (file:///…/vite/dist/node/chunks/node.js:22956:9)
+
+Node.js v26.15.1

@@ -79,4 +79,6 @@ export const BUG_CATEGORIES = new Map<string, BugCategory>([
   ["micromark-emphasis-quadratic", "security"],
   ["micromark-list-quadratic", "security"],
   ["cheerio-many-attributes", "security"],
+  ["directus-numeric-token", "security"],
+  ["vite-ws-invalidate-crash", "security"],
 ]);

@@ -254,3 +254,46 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   `parse5@7.3.0`: each attribute name scans all previous attributes, doing 127,992,000
   comparisons on one tag with 16,000 unique attributes; `parse5@8.1.1` uses a `Set` threshold.
   Evidence: `audit/repro/cheerio-many-attributes.txt`.
+
+## Directus — 2026-12-18
+
+- **`packages/website/bugs/directus-numeric-token.md`** — `directus@12.7.0`, `@directus/api@42.0.0`:
+  non-string `refresh_token` and `access_token` values reach varchar token comparisons. On
+  MySQL/MariaDB the column is cast to a number, so `{"refresh_token": 8}` resolves a session token
+  with numeric prefix `8` and `Cookie: directus_session_token=j:8` resolves an active user whose
+  static token starts with `8`. Local lab: `audit/repro/directus-numeric-token.txt` (401 baseline,
+  401 literal string, 200 with numeric cookie, `PATCH /users/me` 200, numeric refresh mints
+  `admin_access: true` token and write). Live read-only probe:
+  `audit/repro/directus-live-probe.txt` (three production MySQL/MariaDB Directus sites return 401
+  with no cookie and literal digit, 200 with `j:<digit>`). Upstream fix
+  `d38c97570757332dfcbab4260a9c399e484ceb23` merged 2026-12-16, unreleased; npm latest is 12.7.0.
+  CVSS 3.1 `AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H` = 9.8 (`S:U` caps at 9.8).
+- Negative: the same numeric refresh payload against a live PostgreSQL Directus
+  (`https://data.heqing.art`) returned `401` after creating a test account, not `200`; the
+  precondition is MySQL/MariaDB string-to-number comparison. `/users/me` with cookie `j:0`
+  returns `401` because `0` is falsy in `extractToken`; an empty or null/0 refresh token is `400`
+  `INVALID_PAYLOAD`. Object/array refresh tokens return `500` on MySQL/MariaDB and `401` on
+  PostgreSQL/SQLite; used only as a read-only database detector, not as the exploit.
+- Side effect: one live test account on `data.heqing.art` (`security-check-2bee9bf7@example.com`)
+  and two unverified registrations on MySQL Directus sites (`entorch.api.hit-services.net`,
+  `www.api.milleniumds.ma`); registration emails did not arrive at the disposable inbox, so no
+  refresh rotation was attempted on those accounts.
+
+## Vite — 2026-12-18
+
+- **`packages/website/bugs/vite-ws-invalidate-crash.md`** — `vite@8.4.4` dev server:
+  `packages/vite/src/node/server/ws.ts:307-316` parses a custom WebSocket frame and forwards
+  `parsed.data` to listeners without validation. The `vite:invalidate` listener destructures the
+  payload (`environment.ts:184-196`) and the `vite:invoke` listener reads `payload.id`
+  (`hmr.ts:320-321`). A non-browser client connects with no `Origin` and no token, sends
+  `{"type":"custom","event":"vite:invalidate","data":null}`, and the process exits on an uncaught
+  `TypeError`; `vite:invoke` with `data: null` exits on an unhandled promise rejection. Evidence:
+  `audit/repro/vite-ws-invalidate.txt` (200 before, 000 after, exact stack) and
+  `audit/repro/vite-ws-invoke.txt`. Code is unchanged on `vitejs/vite` `main` as of 2026-12-18;
+  no matching GitHub issue or existing website bug. OSV lists `GHSA-p9ff-h696-f583` for arbitrary
+  file read via `vite:invoke` missing `server.fs` checks (fixed in 8.0.5), but that fix does not
+  validate the payload shape, and 8.4.4 still crashes on `data: null`. CVSS 3.1 for a network-exposed dev
+  server `AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H` = 7.5. Negative: preview mode has no WebSocket
+  server or custom-event handler (`preview.ts` only mounts sirv); a browser cross-origin client
+  sends `Origin` and needs the HMR token, so the unauthenticated frame comes from a non-browser
+  network client or same-origin script.

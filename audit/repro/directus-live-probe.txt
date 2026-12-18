@@ -1,0 +1,12 @@
+https://cms-staging.serviceevisa.com  prefix=7
+  no cookie        401 {"errors":[{"message":"Invalid user credentials.","extensions":{"code":"INVALID_CREDENTIALS"}}]}
+  cookie token=7  401 {"errors":[{"message":"Invalid user credentials.","extensions":{"code":"INVALID_CREDENTIALS"}}]}
+  cookie j:7     200 {"data":{"id":"d23b646c-e635-4e35-96b1-b0bb5da07319","status":"active","role":"962769c9-f8da-43e8-aa58-ee670ce86d6f"}}
+https://hudsci.trackvision.ai  prefix=4
+  no cookie        401 {"errors":[{"message":"Invalid user credentials.","extensions":{"code":"INVALID_CREDENTIALS"}}]}
+  cookie token=4  401 {"errors":[{"message":"Invalid user credentials.","extensions":{"code":"INVALID_CREDENTIALS"}}]}
+  cookie j:4     200 {"data":{"id":"ac0beb29-0cab-4af6-b394-bb861e752402","status":"active","role":"ad0c43e1-d483-41ba-b362-9a52257c2341"}}
+https://studio.contactphoto.com  prefix=1
+  no cookie        401 {"errors":[{"message":"Invalid user credentials.","extensions":{"code":"INVALID_CREDENTIALS"}}]}
+  cookie token=1  401 {"errors":[{"message":"Invalid user credentials.","extensions":{"code":"INVALID_CREDENTIALS"}}]}
+  cookie j:1     200 {"data":{"id":"6c98e8a7-d82c-4a47-8732-91ea7572f677","status":"active","role":"8324adcf-e7b3-4ffd-b42d-ad103c3285e1"}}
