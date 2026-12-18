@@ -6,9 +6,58 @@ export interface Locals {
   top: ReadonlyMap<string, number>;
 }
 
+export interface FunctionLocalsInfo {
+  hasBarrier: boolean;
+  hasArguments: boolean;
+  directNested: ts.Node[];
+}
+
+export interface FileLocalsAnalysis {
+  refNames: readonly string[];
+  captured: ReadonlyMap<ts.Node, readonly number[]>;
+  bodies: ReadonlyMap<ts.Node, FunctionLocalsInfo>;
+}
+
 const isNested = (node: ts.Node) => ts.isFunctionLike(node) || ts.isClassLike(node);
 
-const isType = (node: ts.Node) => ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node);
+export const isLocalsTypeNode = (node: ts.Node) =>
+  ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node);
+
+export const isLocalsBarrierNode = (node: ts.Node): boolean => {
+  const kind = node.kind;
+  if (
+    kind === ts.SyntaxKind.WithStatement ||
+    kind === ts.SyntaxKind.ObjectBindingPattern ||
+    kind === ts.SyntaxKind.ArrayBindingPattern ||
+    kind === ts.SyntaxKind.EnumDeclaration ||
+    kind === ts.SyntaxKind.ModuleDeclaration
+  ) {
+    return true;
+  }
+  if (ts.isDeleteExpression(node)) {
+    return ts.isIdentifier(node.expression);
+  }
+  if (ts.isBinaryExpression(node)) {
+    return (
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      (node.left.kind === ts.SyntaxKind.ObjectLiteralExpression ||
+        node.left.kind === ts.SyntaxKind.ArrayLiteralExpression)
+    );
+  }
+  if (ts.isForInStatement(node) || ts.isForOfStatement(node)) {
+    const initializer = node.initializer;
+    return (
+      initializer.kind === ts.SyntaxKind.ObjectLiteralExpression ||
+      initializer.kind === ts.SyntaxKind.ArrayLiteralExpression ||
+      (ts.isVariableDeclarationList(initializer) && initializer.declarations.length === 0)
+    );
+  }
+  if (kind === ts.SyntaxKind.VariableDeclarationList) {
+    const blockScoped = node.flags & ts.NodeFlags.BlockScoped;
+    return blockScoped === ts.NodeFlags.Using || blockScoped === ts.NodeFlags.AwaitUsing;
+  }
+  return false;
+};
 
 export const isReference = (node: ts.Identifier) => {
   const parent = node.parent;
@@ -46,7 +95,7 @@ const collectCaptured = (root: ts.Node, names: Set<string>): void => {
       if (isReference(node)) names.add(node.text);
       return;
     }
-    if (node.kind <= ts.SyntaxKind.LastToken || isType(node)) return;
+    if (node.kind <= ts.SyntaxKind.LastToken || isLocalsTypeNode(node)) return;
     ts.forEachChild(node, visit);
   };
   visit(root);
@@ -74,41 +123,8 @@ const scanReachingAndNested = (
       nestedNodes.push(node);
       return undefined;
     }
-    if (isType(node)) return undefined;
-    if (
-      kind === ts.SyntaxKind.WithStatement ||
-      kind === ts.SyntaxKind.ObjectBindingPattern ||
-      kind === ts.SyntaxKind.ArrayBindingPattern ||
-      kind === ts.SyntaxKind.EnumDeclaration ||
-      kind === ts.SyntaxKind.ModuleDeclaration
-    ) {
-      return true;
-    }
-    if (ts.isDeleteExpression(node)) {
-      if (ts.isIdentifier(node.expression)) return true;
-    } else if (ts.isBinaryExpression(node)) {
-      if (
-        node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-        (node.left.kind === ts.SyntaxKind.ObjectLiteralExpression ||
-          node.left.kind === ts.SyntaxKind.ArrayLiteralExpression)
-      ) {
-        return true;
-      }
-    } else if (ts.isForInStatement(node) || ts.isForOfStatement(node)) {
-      const initializer = node.initializer;
-      if (
-        initializer.kind === ts.SyntaxKind.ObjectLiteralExpression ||
-        initializer.kind === ts.SyntaxKind.ArrayLiteralExpression ||
-        (ts.isVariableDeclarationList(initializer) && initializer.declarations.length === 0)
-      ) {
-        return true;
-      }
-    } else if (kind === ts.SyntaxKind.VariableDeclarationList) {
-      const blockScoped = node.flags & ts.NodeFlags.BlockScoped;
-      if (blockScoped === ts.NodeFlags.Using || blockScoped === ts.NodeFlags.AwaitUsing) {
-        return true;
-      }
-    }
+    if (isLocalsTypeNode(node)) return undefined;
+    if (isLocalsBarrierNode(node)) return true;
     return ts.forEachChild(node, visit);
   };
   return visit(root) === true;
@@ -126,6 +142,7 @@ export const getLocals = (
   top: Declared[],
   getBlockDeclarations: (statements: readonly ts.Statement[]) => Declared[],
   kept: ReadonlySet<string> = new Set(),
+  precomputed?: FileLocalsAnalysis,
 ): Locals | undefined => {
   let isArgumentsBound = ts.isArrowFunction(node);
   if (!isArgumentsBound) {
@@ -144,10 +161,38 @@ export const getLocals = (
     hasComplexParameter = true;
     if (scanReachingAndNested(parameter, isArgumentsBound, nestedNodes)) return undefined;
   }
-  if (scanReachingAndNested(body, isArgumentsBound, nestedNodes)) return undefined;
+  const bodyInfo = precomputed?.bodies.get(node);
   const captured = new Set<string>(kept);
-  for (let index = 0; index < nestedNodes.length; index++) {
-    collectCaptured(nestedNodes[index], captured);
+  if (bodyInfo !== undefined) {
+    if (bodyInfo.hasBarrier || (!isArgumentsBound && bodyInfo.hasArguments)) return undefined;
+    const directNested = bodyInfo.directNested;
+    const refNames = precomputed?.refNames;
+    const precomputedCaptured = precomputed?.captured;
+    for (let index = 0; index < directNested.length; index++) {
+      const ids = precomputedCaptured?.get(directNested[index]);
+      if (ids !== undefined && refNames !== undefined) {
+        for (let refIndex = 0; refIndex < ids.length; refIndex++) {
+          captured.add(refNames[ids[refIndex]]);
+        }
+      } else {
+        collectCaptured(directNested[index], captured);
+      }
+    }
+    for (let index = 0; index < nestedNodes.length; index++) {
+      const ids = precomputedCaptured?.get(nestedNodes[index]);
+      if (ids !== undefined && refNames !== undefined) {
+        for (let refIndex = 0; refIndex < ids.length; refIndex++) {
+          captured.add(refNames[ids[refIndex]]);
+        }
+      } else {
+        collectCaptured(nestedNodes[index], captured);
+      }
+    }
+  } else {
+    if (scanReachingAndNested(body, isArgumentsBound, nestedNodes)) return undefined;
+    for (let index = 0; index < nestedNodes.length; index++) {
+      collectCaptured(nestedNodes[index], captured);
+    }
   }
   if (hasComplexParameter) {
     for (let index = 0; index < parameters.length; index++) {
@@ -222,7 +267,7 @@ export const getLocals = (
       }
       return;
     }
-    if (child.kind <= ts.SyntaxKind.LastToken || isType(child)) return;
+    if (child.kind <= ts.SyntaxKind.LastToken || isLocalsTypeNode(child)) return;
     if (isNested(child)) {
       if (ts.isFunctionDeclaration(child) && ts.isIfStatement(child.parent) && child.name) {
         const declared = getBlockDeclarations([child]);

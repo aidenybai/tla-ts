@@ -2,10 +2,20 @@ import ts from "@typescript/typescript6";
 import { hasModifier } from "../context";
 import { TlaTypeScriptError } from "../../errors";
 import { isProcessDeclared } from "../common-js";
-import { getLocals, getOuterParts, isReference, type Locals } from "./locals";
+import {
+  type FileLocalsAnalysis,
+  type FunctionLocalsInfo,
+  getLocals,
+  getOuterParts,
+  isLocalsBarrierNode,
+  isLocalsTypeNode,
+  isReference,
+  type Locals,
+} from "./locals";
 import { getModuleId, MODULE_ID_BASE } from "./module-order";
 import type { ResolutionFailure } from "./resolve";
 import {
+  addUniqueTextId,
   afterBlankLine,
   apply,
   applyStatic1,
@@ -16,6 +26,7 @@ import {
   codeUnits,
   type CodeNode,
   defineOperator,
+  defineOperator2Ids,
   dot,
   except,
   exceptAt,
@@ -41,9 +52,11 @@ import {
   subscript,
   TEXT_ASSERT,
   TEXT_COMPLETION,
+  TEXT_CTX,
   TEXT_IS_ABRUPT,
   TEXT_IS_NULLISH,
   TEXT_NOT,
+  TEXT_S,
   TEXT_STR,
   TEXT_TO_BOOLEAN,
   toCode,
@@ -1142,6 +1155,7 @@ export const specialize = (
   const sourceFiles = [...files.map((file) => file.sourceFile), ...evalFiles];
   const sourceSegments = new Map<ts.SourceFile, { start: number; end: number; at: number }[]>();
   const filePositions = new Map<ts.SourceFile, FileNodePositions>();
+  const fileLocalsAnalysis = new Map<ts.SourceFile, FileLocalsAnalysis>();
   const throwIndexes = new Map<ts.Node, number>();
   const pushSorted = (list: number[], value: number) => {
     if (value >= 0) list.push(value);
@@ -1153,6 +1167,49 @@ export const specialize = (
     const argumentsOrEval: number[] = [];
     const thisNodes: number[] = [];
     let throwCount = 0;
+    const refNameIds = new Map<string, number>();
+    const refNames: string[] = [];
+    const capturedPool: number[] = [];
+    const capturedByNode = new Map<ts.Node, readonly number[]>();
+    const bodiesByNode = new Map<ts.Node, FunctionLocalsInfo>();
+    let seenRefGen = new Int32Array(256);
+    let refGen = 0;
+    let nestedDepth = 0;
+    let typeDepth = 0;
+    let activeBody: FunctionLocalsInfo | undefined;
+    let pendingBodyNode: ts.Node | undefined;
+    let pendingBodyInfo: FunctionLocalsInfo | undefined;
+    const recordRef = (name: string) => {
+      let id = refNameIds.get(name);
+      if (id === undefined) {
+        id = refNames.length;
+        refNames.push(name);
+        refNameIds.set(name, id);
+      }
+      capturedPool.push(id);
+    };
+    const compactCaptured = (poolStart: number): readonly number[] => {
+      const poolEnd = capturedPool.length;
+      if (poolStart === poolEnd) return [];
+      if (seenRefGen.length < refNames.length) {
+        let nextLength = seenRefGen.length;
+        while (nextLength < refNames.length) nextLength *= 2;
+        seenRefGen = new Int32Array(nextLength);
+      }
+      refGen++;
+      const unique: number[] = [];
+      let writePos = poolStart;
+      for (let index = poolStart; index < poolEnd; index++) {
+        const id = capturedPool[index];
+        if (seenRefGen[id] !== refGen) {
+          seenRefGen[id] = refGen;
+          capturedPool[writePos++] = id;
+          unique.push(id);
+        }
+      }
+      capturedPool.length = writePos;
+      return unique;
+    };
     const scanFile = (node: ts.Node): void => {
       const kind = node.kind;
       if (ts.isIdentifier(node)) {
@@ -1161,6 +1218,11 @@ export const specialize = (
         if (isDeclarationName(node)) declaredNames.add(name);
         if (!isNamedReference(node)) escaping.add(name);
         if (name === "arguments" || name === "eval") pushSorted(argumentsOrEval, node.pos);
+        const bodyTarget = node === pendingBodyNode ? pendingBodyInfo : activeBody;
+        if (typeDepth === 0 && (nestedDepth > 0 || bodyTarget !== undefined) && isReference(node)) {
+          if (nestedDepth > 0) recordRef(name);
+          if (bodyTarget !== undefined && name === "arguments") bodyTarget.hasArguments = true;
+        }
         return;
       }
       if (ts.isPrivateIdentifier(node) || ts.isStringLiteralLike(node)) {
@@ -1180,10 +1242,76 @@ export const specialize = (
         throwIndexes.set(node, throwCount);
       }
       if (isClosureKind(kind)) pushSorted(closures, node.pos);
-      if (ts.isFunctionLike(node) || ts.isClassLike(node)) ranges.push(getSourceRange(node));
+      const isEnteringBody = node === pendingBodyNode;
+      const savedActiveBody = activeBody;
+      const savedPendingNode = pendingBodyNode;
+      const savedPendingInfo = pendingBodyInfo;
+      if (isEnteringBody) {
+        activeBody = pendingBodyInfo;
+        pendingBodyNode = undefined;
+        pendingBodyInfo = undefined;
+      }
+      const isFunctionOrClass = ts.isFunctionLike(node) || ts.isClassLike(node);
+      if (isFunctionOrClass) {
+        ranges.push(getSourceRange(node));
+        if (typeDepth === 0) {
+          if (activeBody !== undefined) activeBody.directNested.push(node);
+          const poolStart = capturedPool.length;
+          const fnBody =
+            ts.isFunctionDeclaration(node) ||
+            ts.isFunctionExpression(node) ||
+            ts.isArrowFunction(node) ||
+            ts.isMethodDeclaration(node) ||
+            ts.isAccessor(node) ||
+            ts.isConstructorDeclaration(node)
+              ? node.body
+              : undefined;
+          let fnBodyInfo: FunctionLocalsInfo | undefined;
+          if (fnBody !== undefined) {
+            fnBodyInfo = { hasBarrier: false, hasArguments: false, directNested: [] };
+            bodiesByNode.set(node, fnBodyInfo);
+          }
+          const previousActive = activeBody;
+          activeBody = undefined;
+          pendingBodyNode = fnBody;
+          pendingBodyInfo = fnBodyInfo;
+          nestedDepth++;
+          ts.forEachChild(node, scanFile);
+          nestedDepth--;
+          capturedByNode.set(node, compactCaptured(poolStart));
+          activeBody = isEnteringBody ? savedActiveBody : previousActive;
+          pendingBodyNode = savedPendingNode;
+          pendingBodyInfo = savedPendingInfo;
+          return;
+        }
+      }
+      if (typeDepth === 0 && isLocalsTypeNode(node)) {
+        typeDepth++;
+        ts.forEachChild(node, scanFile);
+        typeDepth--;
+        if (isEnteringBody) {
+          activeBody = savedActiveBody;
+          pendingBodyNode = savedPendingNode;
+          pendingBodyInfo = savedPendingInfo;
+        }
+        return;
+      }
+      if (typeDepth === 0 && activeBody !== undefined && !activeBody.hasBarrier) {
+        if (isLocalsBarrierNode(node)) activeBody.hasBarrier = true;
+      }
       ts.forEachChild(node, scanFile);
+      if (isEnteringBody) {
+        activeBody = savedActiveBody;
+        pendingBodyNode = savedPendingNode;
+        pendingBodyInfo = savedPendingInfo;
+      }
     };
     scanFile(sourceFile);
+    fileLocalsAnalysis.set(sourceFile, {
+      refNames,
+      captured: capturedByNode,
+      bodies: bodiesByNode,
+    });
     const sortIfNeeded = (list: number[]) => {
       for (let index = 1; index < list.length; index++) {
         if (list[index] < list[index - 1]) {
@@ -1480,8 +1608,11 @@ export const specialize = (
     return name;
   };
   const defineCode = (prefix: string, body: Operand): Code => {
-    const name = define(prefix, ["s", "ctx"], body);
-    return (state, context) => apply(name, [state, context]);
+    counts[currentFile] += 1;
+    const name = `${prefix}${getSuffix(currentFile, counts[currentFile])}`;
+    const nameId = addUniqueTextId(name);
+    addDefinition(defineOperator2Ids(nameId, TEXT_S, TEXT_CTX, onLine(toCode(body), 2)));
+    return (state, context) => applyStatic2(nameId, state, context);
   };
 
   const createLexicalDeclarations = (
@@ -3392,6 +3523,7 @@ export const specialize = (
             ],
             (items) => getLexicalDeclarations(items, true),
             keptByWrapper.get(node),
+            fileLocalsAnalysis.get(node.getSourceFile()),
           );
     const countReads =
       argumentsNeeded && isFrameable && body !== undefined

@@ -339,6 +339,12 @@ export class CodeStore {
     return id;
   }
 
+  addUniqueTextId(text: string) {
+    const id = this.texts.length;
+    this.texts.push(text);
+    return id;
+  }
+
   getSmallNumId(value: number) {
     const known = this.smallNumIds[value];
     if (known !== -1) return known;
@@ -642,6 +648,11 @@ export const codeUnits = (text: string) =>
     ? store.add0(CODE_KINDS.Tuple, INLINE_PLACEMENT, 0)
     : store.add0(CODE_KINDS.Units, INLINE_PLACEMENT, store.getTextId(text));
 
+export const codeUnitsId = (textId: number) =>
+  store.texts[textId].length === 0
+    ? store.add0(CODE_KINDS.Tuple, INLINE_PLACEMENT, 0)
+    : store.add0(CODE_KINDS.Units, INLINE_PLACEMENT, textId);
+
 export const tuple = (elements: readonly Operand[]) => {
   const length = elements.length;
   if (length === 0) return store.add0(CODE_KINDS.Tuple, INLINE_PLACEMENT, 0);
@@ -881,6 +892,26 @@ export const exists = (bounds: readonly CodeNode[], body: Operand) =>
   bounds.length === 1
     ? store.add2(CODE_KINDS.Exists, INLINE_PLACEMENT, 0, bounds[0], toCode(body))
     : store.add(CODE_KINDS.Exists, INLINE_PLACEMENT, 0, [...bounds, toCode(body)]);
+
+export const addUniqueTextId = (text: string) => store.addUniqueTextId(text);
+
+export const defineOperator0Id = (nameId: number, body: Operand) =>
+  store.add1(CODE_KINDS.Definition, INLINE_PLACEMENT, nameId, toCode(body));
+
+export const defineOperator2Ids = (
+  nameId: number,
+  firstParamId: number,
+  secondParamId: number,
+  body: Operand,
+) =>
+  store.add3(
+    CODE_KINDS.Definition,
+    INLINE_PLACEMENT,
+    nameId,
+    store.add0(CODE_KINDS.Parameter, INLINE_PLACEMENT, firstParamId),
+    store.add0(CODE_KINDS.Parameter, INLINE_PLACEMENT, secondParamId),
+    toCode(body),
+  );
 
 export const defineOperator = (name: string, params: readonly string[], body: Operand) => {
   const count = params.length;
@@ -1539,8 +1570,17 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
 };
 
 export class Shapes {
-  items = new Int32Array(1 << 16);
+  items: Int32Array;
   length = 0;
+  hash = 0x811c9dc5;
+
+  constructor(initialCapacity = 1 << 16) {
+    this.items = new Int32Array(initialCapacity);
+  }
+
+  beginShape() {
+    this.hash = 0x811c9dc5;
+  }
 
   ensure(needed: number) {
     if (needed > this.items.length) this.items = grow(this.items, needed, createInts);
@@ -1551,6 +1591,7 @@ export class Shapes {
       this.items = grow(this.items, this.length + 1, createInts);
     this.items[this.length] = item;
     this.length += 1;
+    this.hash = Math.imul(this.hash ^ item, 0x01000193);
   }
 
   getHash(start: number) {
@@ -1581,14 +1622,21 @@ export class StoredShapes extends Shapes {
     this.ensure(this.length + params + 2);
     const items = this.items;
     let out = this.length;
-    items[out++] = codeStore.placements[definition];
+    let hash = this.hash;
+    const placement = codeStore.placements[definition];
+    items[out++] = placement;
+    hash = Math.imul(hash ^ placement, 0x01000193);
     items[out++] = params;
+    hash = Math.imul(hash ^ params, 0x01000193);
     const names = codeStore.names;
     const operands = codeStore.operands;
     for (let param = 0; param < params; param++) {
-      items[out++] = names[operands[first + param]];
+      const paramName = names[operands[first + param]];
+      items[out++] = paramName;
+      hash = Math.imul(hash ^ paramName, 0x01000193);
     }
     this.length = out;
+    this.hash = hash;
   }
 
   addNode(codeStore: CodeStore, node: CodeNode) {
@@ -1598,57 +1646,79 @@ export class StoredShapes extends Shapes {
     this.ensure(this.length + 3);
     const items = this.items;
     let out = this.length;
-    items[out++] = kind | (codeStore.placements[node] << 8);
+    const tag = kind | (codeStore.placements[node] << 8);
+    items[out++] = tag;
+    let hash = Math.imul(this.hash ^ tag, 0x01000193);
     switch (kind) {
       case CODE_KINDS.Number:
       case CODE_KINDS.String:
       case CODE_KINDS.Identifier:
       case CODE_KINDS.FieldAccess:
-      case CODE_KINDS.Units:
-        items[out++] = codeStore.names[node];
+      case CODE_KINDS.Units: {
+        const nameId = codeStore.names[node];
+        items[out++] = nameId;
         this.length = out;
-        return;
-      case CODE_KINDS.Apply:
-        items[out++] = codeStore.names[node];
-        items[out++] = count;
-        this.length = out;
-        return;
-      case CODE_KINDS.Case: {
-        const hasOther = codeStore.names[node];
-        items[out++] = (count - hasOther) / 2;
-        items[out++] = hasOther;
-        this.length = out;
+        this.hash = Math.imul(hash ^ nameId, 0x01000193);
         return;
       }
-      case CODE_KINDS.Let:
-        items[out++] = count - 1;
+      case CODE_KINDS.Apply: {
+        const nameId = codeStore.names[node];
+        items[out++] = nameId;
+        items[out++] = count;
         this.length = out;
-        for (let slot = first; slot < first + count - 1; slot++) {
+        hash = Math.imul(hash ^ nameId, 0x01000193);
+        this.hash = Math.imul(hash ^ count, 0x01000193);
+        return;
+      }
+      case CODE_KINDS.Case: {
+        const hasOther = codeStore.names[node];
+        const arms = (count - hasOther) / 2;
+        items[out++] = arms;
+        items[out++] = hasOther;
+        this.length = out;
+        hash = Math.imul(hash ^ arms, 0x01000193);
+        this.hash = Math.imul(hash ^ hasOther, 0x01000193);
+        return;
+      }
+      case CODE_KINDS.Let: {
+        const defCount = count - 1;
+        items[out++] = defCount;
+        this.length = out;
+        this.hash = Math.imul(hash ^ defCount, 0x01000193);
+        for (let slot = first; slot < first + defCount; slot++) {
           const definition = codeStore.operands[slot];
           this.add(codeStore.names[definition]);
           this.addHead(codeStore, definition);
         }
         return;
+      }
       case CODE_KINDS.Tuple:
       case CODE_KINDS.SetEnumeration:
         items[out++] = count;
         this.length = out;
+        this.hash = Math.imul(hash ^ count, 0x01000193);
         return;
       case CODE_KINDS.Record: {
         this.ensure(out + count + 1);
-        const recItems = this.items;
-        recItems[out++] = count;
+        const recordItems = this.items;
+        recordItems[out++] = count;
+        hash = Math.imul(hash ^ count, 0x01000193);
         const names = codeStore.names;
         const operands = codeStore.operands;
         for (let slot = first; slot < first + count; slot++) {
-          recItems[out++] = names[operands[slot]];
+          const fieldName = names[operands[slot]];
+          recordItems[out++] = fieldName;
+          hash = Math.imul(hash ^ fieldName, 0x01000193);
         }
         this.length = out;
+        this.hash = hash;
         return;
       }
-      case CODE_KINDS.Except:
-        items[out++] = count - 1;
+      case CODE_KINDS.Except: {
+        const updateCount = count - 1;
+        items[out++] = updateCount;
         this.length = out;
+        this.hash = Math.imul(hash ^ updateCount, 0x01000193);
         for (let slot = first + 1; slot < first + count; slot++) {
           const update = codeStore.operands[slot];
           const steps = codeStore.counts[update] - 1;
@@ -1662,26 +1732,37 @@ export class StoredShapes extends Shapes {
           }
         }
         return;
-      case CODE_KINDS.FunctionApplication:
-        items[out++] = count - 1;
+      }
+      case CODE_KINDS.FunctionApplication: {
+        const argCount = count - 1;
+        items[out++] = argCount;
         this.length = out;
+        this.hash = Math.imul(hash ^ argCount, 0x01000193);
         return;
+      }
       case CODE_KINDS.FunctionConstruction:
       case CODE_KINDS.Exists: {
-        this.ensure(out + (count - 1) * 2 + 1);
+        const boundCount = count - 1;
+        this.ensure(out + boundCount * 2 + 1);
         const boundItems = this.items;
-        boundItems[out++] = count - 1;
+        boundItems[out++] = boundCount;
+        hash = Math.imul(hash ^ boundCount, 0x01000193);
         const names = codeStore.names;
         const operands = codeStore.operands;
-        for (let slot = first; slot < first + count - 1; slot++) {
+        for (let slot = first; slot < first + boundCount; slot++) {
+          const boundName = names[operands[slot]];
           boundItems[out++] = -1;
-          boundItems[out++] = names[operands[slot]];
+          hash = Math.imul(hash ^ -1, 0x01000193);
+          boundItems[out++] = boundName;
+          hash = Math.imul(hash ^ boundName, 0x01000193);
         }
         this.length = out;
+        this.hash = hash;
         return;
       }
       default:
         this.length = out;
+        this.hash = hash;
         return;
     }
   }

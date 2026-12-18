@@ -29,6 +29,7 @@ import {
   getPageRecord,
   getSequenceElements,
   getShape,
+  ensureValueHashAndFingerprint,
   getValueFingerprint,
   getValueHash,
   isCanonical,
@@ -270,8 +271,8 @@ export const createSlotPlan = (source: Value, hash: number, located: readonly nu
   plan[1] = getValueFingerprint(source);
   let planAt = 2;
   const pushEntry = (key: Value, value: Value) => {
-    const keyHash = getValueHash(key);
-    const valueHash = getValueHash(value);
+    const keyHash = ensureValueHashAndFingerprint(key);
+    const valueHash = ensureValueHashAndFingerprint(value);
     const keyFingerprint = getValueFingerprint(key);
     const valueFingerprint = getValueFingerprint(value);
     return [
@@ -2415,7 +2416,7 @@ const canonicalStateOf = (
   ) => {
     if (page === undefined) {
       const record = getRecord(node);
-      const hash = getValueHash(record);
+      const hash = ensureValueHashAndFingerprint(record);
       pushSlot(slots, record, record, undefined, hash, getFingerprintOf(record, hash), isInPlace);
       return;
     }
@@ -2436,7 +2437,7 @@ const canonicalStateOf = (
     plan: Int32Array | undefined,
     slots: Slots,
   ) => {
-    const hash = plan === undefined ? getValueHash(source) : plan[0];
+    const hash = plan === undefined ? ensureValueHashAndFingerprint(source) : plan[0];
     if (located === undefined || isUnfingerprintableHash(hash)) {
       pushSlot(slots, undefined, source, plan, hash, getFingerprintOf(source, hash), false);
       return;
@@ -2545,7 +2546,7 @@ const canonicalStateOf = (
     isEveryPositionKept = true;
     const renamed = markCanonical(renameRecord(record));
     if (!isEveryPositionKept) walkedLocations.set(node, undefined);
-    const hash = getValueHash(renamed);
+    const hash = ensureValueHashAndFingerprint(renamed);
     pushSlot(slots, renamed, renamed, undefined, hash, getFingerprintOf(renamed, hash), false);
   };
   const isPageInPlace = (walk: HeapWalk, first: number, count: number, previous: CanonicalPage) => {
