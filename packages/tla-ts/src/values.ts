@@ -694,20 +694,102 @@ const compareFunctions = (
   right: FunctionValue,
   isEquality: boolean,
 ): number => {
-  if (
-    (left.flags & right.flags & VALUE_TEXT_UNITS) !== 0 &&
-    left instanceof TextUnits &&
-    right instanceof TextUnits
-  ) {
+  const sharedFlags = left.flags & right.flags;
+  if ((sharedFlags & VALUE_TEXT_UNITS) !== 0) {
     const leftText = (left as TextUnits).text;
     const rightText = (right as TextUnits).text;
     const length = leftText.length;
     if (length !== rightText.length) return length - rightText.length;
     if (leftText === rightText) return 0;
     if (isEquality) return 1;
-    for (let index = 0; index < length; index++) {
-      const diff = leftText.charCodeAt(index) - rightText.charCodeAt(index);
-      if (diff !== 0) return diff;
+    return leftText < rightText ? -1 : 1;
+  }
+  if ((sharedFlags & VALUE_PAGE) !== 0) {
+    const leftPage = left as CanonicalPage;
+    const rightPage = right as CanonicalPage;
+    const length = leftPage.records.length;
+    if (length !== rightPage.records.length) return length - rightPage.records.length;
+    const leftWritten = leftPage.writtenSlots;
+    const rightWritten = rightPage.writtenSlots;
+    if ((leftPage.origin ?? leftPage) === (rightPage.origin ?? rightPage)) {
+      if (leftWritten === undefined && rightWritten === undefined) return 0;
+      const wordCount = (length + 31) >>> 5;
+      for (let word = 0; word < wordCount; word++) {
+        let mask = (leftWritten?.[word] ?? 0) | (rightWritten?.[word] ?? 0);
+        while (mask !== 0) {
+          const bit = mask & -mask;
+          const slot = (word << 5) + 31 - Math.clz32(bit);
+          mask ^= bit;
+          if (slot >= length) break;
+          const leftValue = getPageRecord(leftPage, slot);
+          const rightValue = getPageRecord(rightPage, slot);
+          if (leftValue === rightValue) {
+            if (
+              typeof leftValue === "object" &&
+              leftValue.kind !== "ModelValue" &&
+              !(
+                (leftValue.kind === "Function" || leftValue.kind === "Set") &&
+                (leftValue.flags & VALUE_SELF_COMPARED) !== 0
+              )
+            ) {
+              compareWithItself(leftValue, isEquality);
+            }
+            continue;
+          }
+          const valueComparison = isEquality
+            ? valuesEqual(leftValue, rightValue)
+              ? 0
+              : 1
+            : compareValues(leftValue, rightValue);
+          if (valueComparison !== 0) return valueComparison;
+        }
+      }
+      return 0;
+    }
+    if (
+      leftWritten === undefined &&
+      rightWritten === undefined &&
+      areSameIntegers(leftPage.edges, rightPage.edges) &&
+      areSameReferences(leftPage.sources, rightPage.sources)
+    ) {
+      return 0;
+    }
+    const isSameRealm =
+      leftPage.edges[0] === rightPage.edges[0] && leftPage.edges[1] === rightPage.edges[1];
+    for (let slot = 0; slot < length; slot++) {
+      const leftRec = leftPage.records[slot];
+      const rightRec = rightPage.records[slot];
+      if (leftRec !== undefined && leftRec === rightRec) {
+        if (
+          typeof leftRec === "object" &&
+          leftRec.kind !== "ModelValue" &&
+          !(
+            (leftRec.kind === "Function" || leftRec.kind === "Set") &&
+            (leftRec.flags & VALUE_SELF_COMPARED) !== 0
+          )
+        ) {
+          compareWithItself(leftRec, isEquality);
+        }
+        continue;
+      }
+      if (
+        isSameRealm &&
+        leftPage.sources[slot] === rightPage.sources[slot] &&
+        !isWrittenSlot(leftPage, slot) &&
+        !isWrittenSlot(rightPage, slot) &&
+        areSameEdges(leftPage.edges, rightPage.edges, slot)
+      ) {
+        continue;
+      }
+      const leftValue = leftRec ?? makePageRecord(leftPage, slot);
+      const rightValue = rightRec ?? makePageRecord(rightPage, slot);
+      if (leftValue === rightValue) continue;
+      const valueComparison = isEquality
+        ? valuesEqual(leftValue, rightValue)
+          ? 0
+          : 1
+        : compareValues(leftValue, rightValue);
+      if (valueComparison !== 0) return valueComparison;
     }
     return 0;
   }
@@ -7894,17 +7976,18 @@ export const getValueFingerprint = (value: Value): number => {
 };
 
 const computeHashAndFingerprint = (value: SetValue | FunctionValue): number => {
-  if ((value.flags & VALUE_PAGE) !== 0 && value instanceof CanonicalPage) {
-    const hash = getPageHash(value);
-    value.hash = hash;
+  if ((value.flags & VALUE_PAGE) !== 0) {
+    const page = value as CanonicalPage;
+    const hash = getPageHash(page);
+    page.hash = hash;
     if (hash !== UNFINGERPRINTABLE_HASH) {
-      value.flags |= VALUE_SELF_COMPARED;
-      if (value.fingerprint === 0) value.fingerprint = getPageFingerprint(value);
+      page.flags |= VALUE_SELF_COMPARED;
+      if (page.fingerprint === 0) page.fingerprint = getPageFingerprint(page);
     }
     return hash;
   }
-  if ((value.flags & VALUE_TEXT_UNITS) !== 0 && value instanceof TextUnits) {
-    const text = value.text;
+  if ((value.flags & VALUE_TEXT_UNITS) !== 0) {
+    const text = (value as TextUnits).text;
     const length = text.length;
     let hash = FUNCTION_HASH_SEED;
     let fingerprint = FUNCTION_FINGERPRINT_SEED;
