@@ -1155,8 +1155,7 @@ export const createDefinitionFacts = (
       const texts = code.texts;
       const textCount = texts.length;
       const accepted = stored.accepted;
-      const resolved = new Uint8Array(textCount);
-      const isVarId = new Uint8Array(textCount);
+      const textMeta = new Uint8Array(textCount);
       const calleeIds = new Int32Array(textCount);
       const calleeFlagsIdent = new Uint8Array(textCount);
       const calleeFlagsApply = new Uint8Array(textCount);
@@ -1167,7 +1166,7 @@ export const createDefinitionFacts = (
       const varIndex = new Int32Array(textCount);
       const localRefCounts = new Uint16Array(textCount);
       const resolve = (textId: number) => {
-        resolved[textId] = 1;
+        let meta = 1;
         calleeIds[textId] = -1;
         varIndex[textId] = -1;
         const rawName = texts[textId];
@@ -1177,7 +1176,7 @@ export const createDefinitionFacts = (
             hasOriginalNames ? (environment.originalNames.get(rawName) ?? rawName) : rawName,
           )
         ) {
-          isVarId[textId] = 1;
+          meta |= 2;
         }
         const isOwn =
           accepted !== undefined &&
@@ -1280,6 +1279,16 @@ export const createDefinitionFacts = (
         }
         rowFlagsIdent[textId] = rowIdent;
         rowFlagsApply[textId] = rowApply;
+        if (
+          rowIdent !== 0 ||
+          rowApply !== 0 ||
+          effectFlags[textId] !== 0 ||
+          isTlcGet[textId] !== 0 ||
+          varIndex[textId] >= 0
+        ) {
+          meta |= 4;
+        }
+        textMeta[textId] = meta;
       };
       const textIds = stored.code.textIds;
       const keySuffix = accepted === undefined ? "" : accepted.getKey("");
@@ -1302,7 +1311,7 @@ export const createDefinitionFacts = (
           for (const key of environment.variableIndex.keys()) {
             markSpecial(key);
             const textId = textIds.get(key);
-            if (textId !== undefined) isVarId[textId] = 1;
+            if (textId !== undefined) textMeta[textId] |= 2;
           }
         }
         if (hasSubstitutions) {
@@ -1320,7 +1329,7 @@ export const createDefinitionFacts = (
             markSpecial(key);
             const textId = textIds.get(key);
             if (textId !== undefined && hasVariables && environment.variableIndex.has(original)) {
-              isVarId[textId] = 1;
+              textMeta[textId] |= 2;
             }
           }
         }
@@ -1330,13 +1339,13 @@ export const createDefinitionFacts = (
         const defTotal = definitions.length;
         for (let tree = 0; tree < ownDefs.length; tree++) {
           const textId = names[ownNodes[tree]];
-          if (special[textId] === 1 || resolved[textId] === 1) continue;
+          if (special[textId] === 1 || (textMeta[textId] & 1) !== 0) continue;
           const def = ownDefs[tree];
           const seqId = baseDefId >= 0 ? baseDefId + tree : -1;
           const calleeId =
             seqId >= 0 && seqId < defTotal && definitions[seqId] === def ? seqId : ids.get(def);
           if (calleeId === undefined) continue;
-          resolved[textId] = 1;
+          textMeta[textId] |= 1;
           calleeIds[textId] = calleeId;
           varIndex[textId] = -1;
           calleeFlagsApply[textId] = LEVEL_EDGE | BOUND_EDGE;
@@ -1378,20 +1387,30 @@ export const createDefinitionFacts = (
           if (kind === CODE_KINDS.Identifier) {
             const textId = names[node];
             if (localRefCounts[textId] > 0) {
-              if (!hasPreMarkedVars && hasVariables && resolved[textId] === 0) resolve(textId);
-              if (isVarId[textId] === 1) row0 |= ABOVE_CONSTANT_BOUND | VARIABLE_LEVEL_FLAGS;
+              let meta = textMeta[textId];
+              if (!hasPreMarkedVars && hasVariables && (meta & 1) === 0) {
+                resolve(textId);
+                meta = textMeta[textId];
+              }
+              if ((meta & 2) !== 0) row0 |= ABOVE_CONSTANT_BOUND | VARIABLE_LEVEL_FLAGS;
               break;
             }
-            if (resolved[textId] === 0) resolve(textId);
-            row0 |= rowFlagsIdent[textId];
-            let eff = effectFlags[textId];
-            if (isTlcGet[textId] === 1) eff |= REPEATED_EFFECT;
-            if (eff !== 0) {
-              row0 |= eff;
-              if (owner !== -1) lets.effects[owner] |= eff;
+            let meta = textMeta[textId];
+            if ((meta & 1) === 0) {
+              resolve(textId);
+              meta = textMeta[textId];
             }
-            const varIdx = varIndex[textId];
-            if (varIdx >= 0) local[localOffset + 1 + (varIdx >>> 5)] |= 1 << (varIdx & 31);
+            if ((meta & 4) !== 0) {
+              row0 |= rowFlagsIdent[textId];
+              let eff = effectFlags[textId];
+              if (isTlcGet[textId] === 1) eff |= REPEATED_EFFECT;
+              if (eff !== 0) {
+                row0 |= eff;
+                if (owner !== -1) lets.effects[owner] |= eff;
+              }
+              const varIdx = varIndex[textId];
+              if (varIdx >= 0) local[localOffset + 1 + (varIdx >>> 5)] |= 1 << (varIdx & 31);
+            }
             const calleeId = calleeIds[textId];
             if (calleeId >= 0) {
               pushEdge(calleeId, calleeFlagsIdent[textId], owner);
@@ -1406,25 +1425,35 @@ export const createDefinitionFacts = (
           if (kind === CODE_KINDS.Apply) {
             const textId = names[node];
             if (localRefCounts[textId] > 0) {
-              if (!hasPreMarkedVars && hasVariables && resolved[textId] === 0) resolve(textId);
-              if (isVarId[textId] === 1) row0 |= ABOVE_CONSTANT_BOUND | VARIABLE_LEVEL_FLAGS;
+              let meta = textMeta[textId];
+              if (!hasPreMarkedVars && hasVariables && (meta & 1) === 0) {
+                resolve(textId);
+                meta = textMeta[textId];
+              }
+              if ((meta & 2) !== 0) row0 |= ABOVE_CONSTANT_BOUND | VARIABLE_LEVEL_FLAGS;
             } else {
-              if (resolved[textId] === 0) resolve(textId);
-              row0 |= rowFlagsApply[textId];
-              let eff = effectFlags[textId];
-              if (isTlcGet[textId] === 1) {
-                const isLevelRead =
-                  count === 1 &&
-                  kinds[operands[first]] === CODE_KINDS.String &&
-                  texts[names[operands[first]]] === "level";
-                eff |= isLevelRead ? LEVEL_READ : REPEATED_EFFECT;
+              let meta = textMeta[textId];
+              if ((meta & 1) === 0) {
+                resolve(textId);
+                meta = textMeta[textId];
               }
-              if (eff !== 0) {
-                row0 |= eff;
-                if (owner !== -1) lets.effects[owner] |= eff;
+              if ((meta & 4) !== 0) {
+                row0 |= rowFlagsApply[textId];
+                let eff = effectFlags[textId];
+                if (isTlcGet[textId] === 1) {
+                  const isLevelRead =
+                    count === 1 &&
+                    kinds[operands[first]] === CODE_KINDS.String &&
+                    texts[names[operands[first]]] === "level";
+                  eff |= isLevelRead ? LEVEL_READ : REPEATED_EFFECT;
+                }
+                if (eff !== 0) {
+                  row0 |= eff;
+                  if (owner !== -1) lets.effects[owner] |= eff;
+                }
+                const varIdx = varIndex[textId];
+                if (varIdx >= 0) local[localOffset + 1 + (varIdx >>> 5)] |= 1 << (varIdx & 31);
               }
-              const varIdx = varIndex[textId];
-              if (varIdx >= 0) local[localOffset + 1 + (varIdx >>> 5)] |= 1 << (varIdx & 31);
               const calleeId = calleeIds[textId];
               if (calleeId >= 0) {
                 pushEdge(calleeId, calleeFlagsApply[textId], owner);

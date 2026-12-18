@@ -310,7 +310,7 @@ export const rejectEarlyErrors = (
   }
   const text = sourceFile.text;
   const hasWith = /\bwith\b/.test(text);
-  const canPrune = !hasWith && !text.includes("<!--") && !text.includes("-->");
+  const canPrune = !hasWith;
   const isTopStrict = isModule || hasUseStrict(sourceFile.statements);
   if (!isTopStrict && !hasWith && !text.includes("use strict") && !/\bclass\b/.test(text)) {
     return;

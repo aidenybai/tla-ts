@@ -512,6 +512,9 @@ export const numeral = (value: number): CodeNode =>
 export const string = (value: string) =>
   store.add0(CODE_KINDS.String, INLINE_PLACEMENT, store.getTextId(value));
 
+export const stringUnique = (value: string) =>
+  store.add0(CODE_KINDS.String, INLINE_PLACEMENT, store.addUniqueTextId(value));
+
 export const applyStatic1 = (nameId: number, first: Operand) =>
   store.add1(CODE_KINDS.Apply, INLINE_PLACEMENT, nameId, toCode(first));
 

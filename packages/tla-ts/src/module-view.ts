@@ -68,6 +68,9 @@ const packIntArrays = (lists: readonly number[][]) => {
 
 export interface ViewTables {
   nameIds: Map<string, number>;
+  prefixBits: Uint32Array;
+  minNameLen: number;
+  maxNameLen: number;
   nameUnitOffsets: Int32Array;
   nameUnitData: Int32Array;
   unitNameOffsets: Int32Array;
@@ -167,6 +170,9 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
   const unitStarts = Int32Array.from(units, (entry) => entry[0]);
   const unitNames = units.map((entry) => entry[1]);
   const nameIds = new Map<string, number>();
+  const prefixBits = new Uint32Array(128);
+  let minNameLen = Infinity;
+  let maxNameLen = 0;
   const nameUnits: number[][] = [];
   for (let position = 0; position < unitNames.length; position++) {
     for (const name of unitNames[position]) {
@@ -174,6 +180,17 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
       if (id === undefined) {
         nameIds.set(name, nameUnits.length);
         nameUnits.push([position]);
+        const len = name.length;
+        if (len < minNameLen) minNameLen = len;
+        if (len > maxNameLen) maxNameLen = len;
+        if (len > 0) {
+          const c0 = name.charCodeAt(0);
+          const c1 = len > 1 ? name.charCodeAt(1) : 0;
+          if (c0 < 128 && c1 < 128) {
+            const bitIndex = ((c0 & 63) << 6) | (c1 & 63);
+            prefixBits[bitIndex >>> 5] |= 1 << (bitIndex & 31);
+          }
+        }
       } else nameUnits[id].push(position);
     }
   }
@@ -248,6 +265,9 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
   const packedUnitReads = packIntArrays(unitReadIds);
   return {
     nameIds,
+    prefixBits,
+    minNameLen,
+    maxNameLen,
     nameUnitOffsets: packedNameUnits.offsets,
     nameUnitData: packedNameUnits.data,
     unitNameOffsets: packedUnitNames.offsets,
@@ -274,8 +294,20 @@ const getKeptUnits = (tables: ViewTables, names: readonly string[], leaves: read
   const keptNames = new Uint8Array(nameCount);
   const pending = new Int32Array(nameCount);
   let pendingTop = 0;
+  const prefixBits = tables.prefixBits;
+  const minNameLen = tables.minNameLen;
+  const maxNameLen = tables.maxNameLen;
   for (let index = 0; index < names.length; index++) {
-    const id = nameIds.get(names[index]);
+    const name = names[index];
+    const len = name.length;
+    if (len < minNameLen || len > maxNameLen) continue;
+    const c0 = name.charCodeAt(0);
+    const c1 = len > 1 ? name.charCodeAt(1) : 0;
+    if (c0 < 128 && c1 < 128) {
+      const bitIndex = ((c0 & 63) << 6) | (c1 & 63);
+      if ((prefixBits[bitIndex >>> 5] & (1 << (bitIndex & 31))) === 0) continue;
+    }
+    const id = nameIds.get(name);
     if (id !== undefined && keptNames[id] === 0) {
       keptNames[id] = 1;
       if (isLeaf[id] === 0) pending[pendingTop++] = id;
