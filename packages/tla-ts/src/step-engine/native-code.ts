@@ -950,6 +950,14 @@ const concatSequences = (program: Program, left: NativeValue, right: NativeValue
   return createTuple(elements);
 };
 
+const fastTlaAdd = (program: Program, left: Slot, right: Slot): Value => {
+  if (typeof left === "number" && typeof right === "number") {
+    const sum = left + right;
+    if ((sum | 0) === sum) return sum;
+  }
+  return callTla(program, "+", [toValue(left), toValue(right)]);
+};
+
 const SEQUENCE_OPERATORS = new Map([
   ["Len", "H.getSequenceLength"],
   ["Head", "H.getSequenceHead"],
@@ -3036,6 +3044,22 @@ const compileApply = (
       return compileCrossing(unit, scope, expression);
     }
   }
+  if (
+    key === "+" &&
+    args.length === 2 &&
+    getTlaDefinition(unit.natives.program, key) === undefined
+  ) {
+    const left = compileExpression(unit, scope, args[0]);
+    const right = compileExpression(unit, scope, args[1]);
+    if (typeof left.constant === "number" && typeof right.constant === "number") {
+      const sum = left.constant + right.constant;
+      if ((sum | 0) === sum) return raw(unit, sum);
+    }
+    return {
+      rep: "raw",
+      js: `H.add(${addReference(unit, unit.natives.program)},${convert(unit, left, "raw")},${convert(unit, right, "raw")})`,
+    };
+  }
   const sequenceOperator = SEQUENCE_OPERATORS.get(key);
   if (sequenceOperator !== undefined && getTlaDefinition(unit.natives.program, key) === undefined) {
     let argsJs = "";
@@ -3747,6 +3771,7 @@ const HELPERS = {
   te: throwError,
   rc: getResultCompletion,
   uc: fastUpdateEmptyCompletion,
+  add: fastTlaAdd,
   registers,
   NCompletion,
   NCtx,
@@ -3904,6 +3929,7 @@ const SC_OP_NEQ = 40;
 const SC_OP_NOT = 41;
 const SC_OP_IN = 42;
 const SC_OP_ASSERT = 43;
+const SC_OP_ADD = 44;
 const SC_OP_PORT = 100;
 const SC_OP_PROG = 101;
 const SC_OP_SEQ = 102;
@@ -3923,6 +3949,7 @@ const SC_EXTRA_OPS = new Map<string, number>([
   ["~", SC_OP_NOT],
   ["\\in", SC_OP_IN],
   ["Assert", SC_OP_ASSERT],
+  ["+", SC_OP_ADD],
 ]);
 
 interface StoredCompilerState {
@@ -6026,6 +6053,21 @@ const compileStoredApply = (sc: StoredCompilerState, unit: Unit, node: number): 
         if (fragment !== null) return compileFragCall(fragment);
       }
       return compileStoredCrossing(sc, unit, node, key);
+    }
+    case SC_OP_ADD: {
+      if (count === 2 && getTlaDefinition(unit.natives.program, "+") === undefined) {
+        const left = compileStoredExpression(sc, unit, operands[first]);
+        const right = compileStoredExpression(sc, unit, operands[first + 1]);
+        if (typeof left.constant === "number" && typeof right.constant === "number") {
+          const sum = left.constant + right.constant;
+          if ((sum | 0) === sum) return raw(unit, sum);
+        }
+        return {
+          rep: "raw",
+          js: `H.add(${addReference(unit, unit.natives.program)},${convert(unit, left, "raw")},${convert(unit, right, "raw")})`,
+        };
+      }
+      break;
     }
     case SC_OP_SEQ: {
       const seqOp = sc.seqById.get(textId)!;
