@@ -131,4 +131,6 @@ export const BUG_CATEGORIES = new Map<string, BugCategory>([
   ["better-auth-host-header-reset-poisoning", "security"],
   ["iodine-ide-unauth-ws-terminal-rce", "security"],
   ["n8n-instance-ai-sandbox-key-exfil", "security"],
+  ["eta-symlink-views-bypass", "security"],
+  ["mjml-modifier-css-breakout", "security"],
 ]);

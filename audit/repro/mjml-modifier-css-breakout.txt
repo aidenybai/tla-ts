@@ -1,0 +1,22 @@
+mjml=6.0.0-alpha.1 listening=http://172.31.2.11:33232
+validation=default options (validationLevel soft)
+case=baseline
+request=GET /render?dark=%23222222
+status=200
+styleLine="  .mj-dark-1 { background-color: #222222 !important; }"
+valueInterpolatedRaw=true
+case=css injection
+request=GET /render?dark=red%3B%20color%3A%20blue
+status=200
+styleLine="  .mj-dark-1 { background-color: red; color: blue !important; }"
+valueInterpolatedRaw=true
+case=html breakout
+request=GET /render?dark=red%3C%2Fstyle%3E%3Cb%20id%3Dmjml-injected%3EMJML_INJECTED_MARKER%3C%2Fb%3E%3Cstyle%3E
+status=200
+styleLine="  .mj-dark-1 { background-color: red</style><b id=mjml-injected>MJML_INJECTED_MARKER</b><style> !important; }"
+valueInterpolatedRaw=true
+case=script breakout
+request=GET /render?dark=red%3C%2Fstyle%3E%3Cscript%3Edocument.documentElement.dataset.mjmlXss%3D'MJML_XSS_MARKER'%3C%2Fscript%3E%3Cstyle%3E
+status=200
+styleLine="  .mj-dark-1 { background-color: red</style><script>document.documentElement.dataset.mjmlXss='MJML_XSS_MARKER'</script><style> !important; }"
+valueInterpolatedRaw=true

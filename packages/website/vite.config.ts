@@ -476,6 +476,16 @@ const FEATURED_BUGS = [
     project: "n8n",
     name: "n8n",
   },
+  {
+    slug: "eta-symlink-views-bypass",
+    project: "Eta",
+    name: "eta",
+  },
+  {
+    slug: "mjml-modifier-css-breakout",
+    project: "MJML",
+    name: "mjml",
+  },
 ];
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),

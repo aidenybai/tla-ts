@@ -1304,3 +1304,40 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   `X-Api-Key: SUPER_SECRET_SANDBOX_KEY_LIVE_PROOF_33230`
   (`audit/repro/n8n-instance-ai-sandbox-key-exfil.mjs` / `.txt`). Honest 5.1
   `PR:H C:H`, 7.3 with `S:C`; authenticated secret exfiltration, not RCE.
+
+## Eta and MJML — 2026-12-18
+
+- **`packages/website/bugs/eta-symlink-views-bypass.md`** —
+  `eta@4.6.1` (latest npm, published 2026-12-01, OSV `{}`):
+  `dist/index.cjs:87-124` checks template containment with lexical
+  `dirIsChild()` (`path.relative`) only and `readFile()` follows symlinks, so
+  a symlink under `views` pointing outside lets a lexically inside template
+  name read outside files. Upstream issue #375 and PR #381 (real-path
+  containment) open/unmerged, absent from every npm release. Independent live
+  proof: fresh exact install on `172.31.2.11:33231`; `../outside/secret.txt`
+  returned 500, `shared/secret.txt` through `views/shared -> ../outside`
+  returned HTTP 200 marker (`audit/repro/eta-symlink-views-bypass.mjs` /
+  `.txt`). Honest 5.9 `AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N`; 5.3 if
+  authenticated; needs template-name sink plus pre-existing symlink.
+- **`packages/website/bugs/mjml-modifier-css-breakout.md`** —
+  `mjml@6.0.0-alpha.1` (npm `experimental`, published 2026-10-09; stable
+  `5.4.1` unaffected; OSV `{}` for `mjml` and `mjml-core`):
+  `mjml-section/lib/index.js:138-143,717` passes
+  `background-color--dark` raw through `colorSchemeDarkMode.js:47-69` to
+  `modifierEngine.js:53-62,183-196,267-298`, which interpolates it into
+  `.mj-dark-1 { ... }` inside `<style>`. Default/soft/skip validation modes
+  emit HTTP 200 HTML with a `</style><script>` breakout; strict throws.
+  Upstream PR `mjmlio/mjml#3183` (2026-12-18) open/unmerged. Independent live
+  proof on `172.31.2.11:33232`: baseline control, CSS injection, HTML breakout
+  and script breakout responses (`audit/repro/mjml-modifier-css-breakout.mjs`
+  / `.txt`). Honest 5.4 `PR:L UI:R S:C`; 6.1 unauthenticated preview;
+  experimental prerelease caveat and `support-dark-mode="true"` precondition.
+- **Template/render lane (`/tmp/opencode/lane-tpl2/REPORT.md`) — 2026-12-18** —
+  negatives: `sanitize-html@2.19.0`, `markdown-it@15.1.0`, `marked@18.4.2`
+  (known quadratic DoS already in ledger), `juice@12.2.9`,
+  `web-resource-inliner@9.0.0`, `email-templates@13.0.1` (absolute paths by
+  design), `markdown-to-jsx@9.12.0`, `md-to-pdf@5.2.5`,
+  `@react-email/render@2.3.2`, `react-email@6.11.21`, `html-to-text@10.0.1`,
+  `inline-css@4.0.3`, `art-template@4.13.4`, `twing@7.3.1`, `velocityjs@2.1.7`,
+  `llmd@0.7.3`, `mjml-server@1.0.5`, `mjml@5.4.1` / `mjml-parser-xml@5.4.1`;
+  all OSV exact `{}` and no new unpatched issue confirmed.

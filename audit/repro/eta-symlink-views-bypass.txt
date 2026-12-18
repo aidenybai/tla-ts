@@ -1,0 +1,11 @@
+eta=4.6.1 listening=http://172.31.2.11:33231
+symlink=views/shared -> ../outside (outside/secret.txt outside the views root)
+request=GET /render?template=inside.eta
+status=200
+body="SAFE_INSIDE_TEMPLATE"
+request=GET /render?template=..%2Foutside%2Fsecret.txt
+status=500
+body="Template '../outside/secret.txt' is not in the views directory"
+request=GET /render?template=shared%2Fsecret.txt
+status=200
+body="ETA_SYMLINK_SECRET_INDEPENDENT_9b71"
