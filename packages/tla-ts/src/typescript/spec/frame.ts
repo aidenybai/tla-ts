@@ -761,8 +761,11 @@ const TYPE_KINDS = [
   { flag: ts.TypeFlags.NonPrimitive, kinds: ["object", "function"] },
 ];
 
+const getKindSet = (kinds: readonly string[]) =>
+  `{${kinds.map((kind) => JSON.stringify(kind)).join(", ")}}`;
+
 const getKindTerm = (kinds: readonly string[]) =>
-  `[kind |-> "kind", kinds |-> {${kinds.map((kind) => JSON.stringify(kind)).join(", ")}}]`;
+  `[kind |-> "kind", kinds |-> ${getKindSet(kinds)}]`;
 
 interface NodePrinter {
   printNode(hint: ts.EmitHint, node: ts.Node, sourceFile: ts.SourceFile | undefined): string;
@@ -2982,7 +2985,21 @@ export const frameModel = (
           ? keyDomain
           : getInfinite(type, "a callback's table takes only primitives as its first argument");
       });
-      const isPredicate = checker.getTypePredicateOfSignature(callback) !== undefined;
+      const predicate = checker.getTypePredicateOfSignature(callback);
+      if (predicate?.kind === ts.TypePredicateKind.Identifier && predicate.parameterIndex === 0) {
+        const guard = getTypeTerm(getListed(predicate.type), []);
+        return mapRungs(mask, [keys], (index, group): Domain | Infinite => {
+          const keyDomain = keys[index];
+          if (isUnlisted(keyDomain)) return keyDomain;
+          addAssumed(group, "type predicates as the type tests they declare");
+          const table = getBoundName("table");
+          return {
+            text: `{[guard |-> ${table}] : ${table} \\in [(${keyDomain.text}) -> {${guard}}]}`,
+            size: 1,
+          };
+        });
+      }
+      const isPredicate = predicate !== undefined;
       const valuesMask = getRungMask(mask, (index) => !isUnlisted(keys[index]) || !isPredicate);
       const listedValues =
         valuesMask === 0 ? NOT_LISTED : findSizedDomain(callback.getReturnType(), valuesMask);
@@ -3230,6 +3247,17 @@ export const frameModel = (
   const getReturnType = (definition: Exported) =>
     definition.signature?.value.getReturnType() ??
     checker.getSignatureFromDeclaration(definition.node)?.getReturnType();
+  const primitiveTypes = [
+    { kind: "boolean", type: checker.getBooleanType() },
+    { kind: "number", type: checker.getNumberType() },
+    { kind: "string", type: checker.getStringType() },
+    { kind: "bigint", type: checker.getBigIntType() },
+    { kind: "symbol", type: checker.getESSymbolType() },
+  ];
+  const getPrimitiveKinds = (type: ts.Type) =>
+    primitiveTypes.flatMap((primitive) =>
+      checker.isTypeAssignableTo(primitive.type, type) ? [primitive.kind] : [],
+    );
   const getTypeTerm = (type: ts.Type, outer: readonly ts.Type[]): string => {
     const getInner = (inner: ts.Type) => getTypeTerm(inner, [...outer, type]);
     const getTerms = (kind: string, types: readonly ts.Type[]) => {
@@ -3274,13 +3302,13 @@ export const frameModel = (
         (declaration) => declaration.getSourceFile().isDeclarationFile,
       )
     ) {
-      return getKindTerm(["object", "function"]);
+      return getKindTerm(["object", "function", ...getPrimitiveKinds(type)]);
     }
     if (outer.some((innerType) => innerType.getSymbol() === symbol)) return ANY_TERM;
     const properties = type
       .getProperties()
       .filter((property) => !property.name.startsWith("__@") && !property.name.startsWith("#"));
-    return `[kind |-> "object", keys |-> <<${properties.map((property) => `Str(${getUnitsOf(property.name)})`).join(", ")}>>, types |-> <<${properties.map((property) => getInner(checker.getTypeOfSymbol(property))).join(", ")}>>]`;
+    return `[kind |-> "object", keys |-> <<${properties.map((property) => `Str(${getUnitsOf(property.name)})`).join(", ")}>>, types |-> <<${properties.map((property) => getInner(checker.getTypeOfSymbol(property))).join(", ")}>>, primitives |-> ${getKindSet(getPrimitiveKinds(type))}]`;
   };
   const getReturnTerm = (definition: Exported) => {
     const returned = getReturnType(definition);
