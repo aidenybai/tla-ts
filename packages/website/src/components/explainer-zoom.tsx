@@ -145,7 +145,7 @@ const CAPTIONS = [
     ),
   },
   {
-    text: "Fix bugs in your codebase",
+    text: "It turns your existing app code into TLA+",
     from: 11_450,
     to: TITLE_MS[0] - 200,
     isCentered: false,
