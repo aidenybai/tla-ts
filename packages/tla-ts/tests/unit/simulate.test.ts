@@ -40,6 +40,14 @@ it("sorts the records of the initial states, which TLC's simulator normalizes", 
   ]);
 });
 
+it("leaves the record that keys a function of one initial state as written, which TLC's FcnRcdValue#deepNormalize doesn't sort", () => {
+  const body =
+    "Init == p = 0 /\\ q = ([q |-> 0, p |-> 0] :> 1)\nNext == p' = p + 1 /\\ UNCHANGED q\nInv == p < 2";
+  expect(getPrintedRecords(body, SAFETY_CONFIG)).toEqual([
+    ["([q |-> 0, p |-> 0] :> 1)", "([p |-> 0, q |-> 0] :> 1)", "([p |-> 0, q |-> 0] :> 1)"],
+  ]);
+});
+
 it.each(["[a : {0}, b : {1}]", '[{"a", "b"} -> {1}]'])(
   "sorts a record an invariant checks against %s, which TLC's member sorts in place",
   (set) => {
@@ -594,6 +602,29 @@ it("reports each property it fails to evaluate on the lasso before the propertie
   ]);
 });
 
+it("sorts the set a filter reads in place each time Next runs, as TLC's SetEnumValue enumerator does", () => {
+  const reported: string[] = [];
+  simulate({
+    source:
+      "---- MODULE M ----\nVARIABLE m\nInit == m = {}\nNext == <<1, {s \\in m : TRUE}>> \\notin m /\\ m' = {<<1, 0>>}\n====",
+    config: "INIT Init\nNEXT Next",
+    seed: 4n,
+    traceDepth: 3,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onSimulation: (output) => {
+      if (output.kind === "message" && output.level === MESSAGE_LEVEL.error)
+        reported.push(output.message);
+    },
+    onProgress: () => {},
+  });
+  expect(reported[0]).toBe(
+    "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to compare the set {<<1, 0>>} with the value:\n0",
+  );
+});
+
 it("draws another element when a constraint drops the successor it drew, as TLC's Tool#getNextStates checks the states its INextStateFunctor keeps", () => {
   const traces: string[][] = [];
   const status = simulate({
@@ -846,12 +877,49 @@ it("drops a step under -difftrace whose VIEW repeats the last one's, as TLC's Si
   ]);
 });
 
-it("evaluates the VIEW of both states once per -difftrace comparison, as TLC's Simulator#printBehavior does", () => {
+const getPrintedViewOutputs = (definitions: string, config: string, isDiffTrace: boolean) => {
   const printed: string[] = [];
+  const outputs: unknown[][] = [];
   const status = simulate({
+    source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\n${definitions}\nView == IF PrintT(<<"view", x, TLCGet("level")>>) THEN x ELSE x\n====`,
+    config,
+    seed: 4n,
+    traceDepth: 6,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    isDiffTrace,
+    onSimulation: (output) => {
+      if (output.kind === "behavior") {
+        outputs.push(...output.trace.map((step) => step.aliasOutput ?? []));
+      }
+    },
+    onPrint: (text) => printed.push(text),
+  });
+  return [status, printed, outputs];
+};
+
+it("evaluates the VIEW of both states once per -difftrace comparison, then of the state it prints, before the state, as TLC's Simulator#printBehavior does", () => {
+  expect(
+    getPrintedViewOutputs("Next == x' = x + 1\nInv == x < 2", `${SAFETY_CONFIG}\nVIEW View`, true),
+  ).toEqual([
+    12,
+    [],
+    [
+      ['<<"view", 0, 1>>'],
+      ['<<"view", 1, 2>>', '<<"view", 0, 1>>', '<<"view", 1, 2>>'],
+      ['<<"view", 2, 3>>', '<<"view", 1, 2>>', '<<"view", 2, 3>>'],
+    ],
+  ]);
+});
+
+it("prints what the VIEW prints in the -difftrace comparison that fails, after the states before it, as TLC's Simulator#printBehavior does", () => {
+  const lines: string[] = [];
+  simulate({
     source:
-      '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x\' = x + 1\nInv == x < 2\nView == IF PrintT(<<"view", x>>) THEN x ELSE x\n====',
-    config: "INIT Init\nNEXT Next\nINVARIANT Inv\nVIEW View",
+      '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x\' = x + 1\nInv == x < 3\nView == IF PrintT(<<"view", x>>) THEN (IF x < 2 THEN x ELSE x = "s") ELSE x\n====',
+    config: `${SAFETY_CONFIG}\nVIEW View`,
     seed: 4n,
     traceDepth: 6,
     traceCount: 1n,
@@ -859,14 +927,58 @@ it("evaluates the VIEW of both states once per -difftrace comparison, as TLC's S
     isGenerating: false,
     scheduler: "random",
     isDiffTrace: true,
-    onSimulation: () => {},
-    onPrint: (text) => printed.push(text),
+    onSimulation: (output) =>
+      printSimulation(
+        {
+          isTool: false,
+          isDiffTrace: true,
+          version: "master",
+          print: (code, level, text) => lines.push(formatMessage(false, code, level, text)),
+          printOutput: (text) => lines.push(text),
+        },
+        output,
+        0,
+      ),
   });
-  expect([status, printed]).toEqual([
-    12,
-    ['<<"view", 1>>', '<<"view", 0>>', '<<"view", 2>>', '<<"view", 1>>'],
+  expect(lines.slice(lines.indexOf("Error: The behavior up to this point is:") + 1)).toEqual([
+    '<<"view", 0>>',
+    "State 1: <Init line 4, col 9 to line 4, col 13 of module M>\nx = 0\n",
+    '<<"view", 1>>',
+    '<<"view", 0>>',
+    '<<"view", 1>>',
+    "State 2: <Next line 5, col 9 to line 5, col 18 of module M>\nx = 1\n",
+    '<<"view", 2>>',
+    'Error: TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to check equality of integer 2 with non-integer:\n"s"',
   ]);
 });
+
+it.each([
+  [
+    "Next == x' = x + 1\nInv == x < 2",
+    `${SAFETY_CONFIG}\nVIEW View`,
+    [['<<"view", 0, 1>>'], ['<<"view", 1, 2>>'], ['<<"view", 2, 3>>']],
+  ],
+  ["Next == x' = 1 \\div 0\nInv == TRUE", `${SAFETY_CONFIG}\nVIEW View`, [['<<"view", 0, 1>>']]],
+  [
+    'Next == x\' = x + 1\nInv == x < 2\nAlias == [x |-> x + 10, p |-> PrintT(<<"alias", x>>)]',
+    `${SAFETY_CONFIG}\nVIEW View\nALIAS Alias`,
+    [
+      ['<<"alias", 0>>', '<<"view", 10, 1>>'],
+      ['<<"alias", 1>>', '<<"view", 11, 1>>'],
+      ['<<"alias", 2>>', '<<"view", 12, 1>>'],
+    ],
+  ],
+  [
+    "Next == x' = x + 1\nInv == x < 2\nAlias == [y |-> x]",
+    `${SAFETY_CONFIG}\nVIEW View\nALIAS Alias`,
+    [[], [], []],
+  ],
+])(
+  "evaluates the VIEW of each state it prints for %s, after the ALIAS and at level 1 on the alias's state, as TLC's StatePrinter fingerprints it",
+  (definitions, config, outputs) => {
+    expect(getPrintedViewOutputs(definitions, config, false)[2]).toEqual(outputs);
+  },
+);
 
 const FAILING_VIEW =
   "Next == y' = y + 1 /\\ z' = z\nInv == y < 3\nView == IF y < 2 THEN y ELSE y = \"s\"";
@@ -1919,3 +2031,63 @@ it("rebuilds the trace of a deep violation in one pass, as TLC's simulator does"
   });
   expect(lengths).toEqual([150001]);
 });
+
+// Deviation from TLC: its record holds the aril 0, so TLC ranks "0" where tla-ts ranks the aril it reports.
+it("ranks the mode, seed, aril and scheduler of the config record TLC's Simulator creates", () => {
+  const printed: string[] = [];
+  simulate({
+    source:
+      '---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC\nVARIABLE x\nASSUME PrintT({ToString(1 + 6), ToString(1 + 4), ToString(1 + 2)})\nASSUME PrintT({"-79925955" \\o "1", "-79925955" \\o "65342442794"})\nASSUME PrintT({"bf" \\o "x", "bf" \\o "s", "simulat" \\o "f", "simulat" \\o "e", "rando" \\o "n", "rando" \\o "m"})\nInit == x = 0 /\\ PrintT(TLCGet("config").aril)\nNext == UNCHANGED x\n====',
+    config: "INIT Init\nNEXT Next",
+    seed: 5n,
+    traceDepth: 2,
+    traceCount: 1n,
+    aril: 3n,
+    isGenerating: false,
+    scheduler: "random",
+    onPrint: (text) => printed.push(text),
+    onSimulation: () => {},
+  });
+  expect(printed).toEqual([
+    '{"5", "3", "7"}',
+    '{"-799259551", "-7992595565342442794"}',
+    '{"simulate", "random", "bfx", "bfs", "simulatf", "randon"}',
+    '"3"',
+  ]);
+});
+
+it.each([
+  [
+    "x = 0 /\\ \\A i \\in {1, 2, 3} : IF i = 1 THEN y = 0 ELSE {i}",
+    "@!@!@STARTMSG 2247:0 @!@!@\nIn computing initial states, TLC expected a boolean expression,\nbut instead found {3}.\nline 4, col 39 to line 4, col 66 of module M\n@!@!@ENDMSG 2247 @!@!@",
+  ],
+  [
+    "y = 0 /\\ {y} /\\ x = 0",
+    "In computing initial states, TLC expected a boolean expression,\nbut instead found {0}.\nline 4, col 18 to line 4, col 20 of module M",
+  ],
+  [
+    "y = 0 /\\ x = 0 /\\ {y}",
+    "@!@!@STARTMSG 2247:0 @!@!@\nIn computing initial states, TLC expected a boolean expression,\nbut instead found {0}.\nline 4, col 27 to line 4, col 29 of module M\n@!@!@ENDMSG 2247 @!@!@",
+  ],
+])(
+  "frames the non-boolean initial predicate %s in -tool mode only where TLC's simulator evaluates it with every variable assigned",
+  (init, toolMessage) => {
+    const messages: string[] = [];
+    simulate({
+      source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == ${init}\nNext == UNCHANGED <<x, y>>\n====`,
+      config: "INIT Init\nNEXT Next",
+      seed: 0n,
+      traceDepth: 2,
+      traceCount: 1n,
+      aril: 0n,
+      isGenerating: false,
+      scheduler: "random",
+      onSimulation: (output) => {
+        if (output.kind === "message" && output.code === 1000) messages.push(output.toolMessage);
+      },
+    });
+    expect(messages).toEqual([
+      `TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: ${toolMessage}`,
+    ]);
+  },
+);

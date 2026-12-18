@@ -7,6 +7,28 @@ import { copyFixtures, getExit, runCli, runNode } from "./typescript-cli-harness
 import { DIST_CLI } from "./cli-harness";
 
 describe("the CLI with TypeScript files", () => {
+  it("loads the compiler once with require in the checking worker", () => {
+    const directory = copyFixtures("passing");
+    const hook = `import { registerHooks } from "node:module";
+import { isMainThread } from "node:worker_threads";
+registerHooks({
+  resolve: (specifier, context, next) => {
+    if (specifier === "@typescript/typescript6") {
+      const mode = [...context.conditions].includes("require") ? "require" : "import";
+      console.error(isMainThread ? "main" : "worker", mode);
+    }
+    return next(specifier, context);
+  },
+});`;
+    const result = spawnSync(
+      process.execPath,
+      ["--import", `data:text/javascript,${encodeURIComponent(hook)}`, DIST_CLI, "counter.ts"],
+      { cwd: directory, encoding: "utf8" },
+    );
+    expect(getExit(result)).toEqual([0, "worker require\n"]);
+    expect(result.stdout).toContain("4 distinct states found");
+  });
+
   describe.each([
     ["a declaration", "export default function(value: 0 | 1) { BODY }"],
     ["an arrow", "export default (value: 0 | 1) => { BODY };"],
@@ -635,6 +657,16 @@ describe("the CLI with TypeScript files", () => {
       'const parse = async (text: string) => JSON.parse(text);\nparse("tru");\n',
       'const parse = async (text: string) => JSON.parse(text);\nparse("tru").catch(() => {});\n',
     ],
+    [
+      "an error whose JSON.parse message holds a carriage return",
+      'JSON.parse("[1,\\r\\n x]");\n',
+      'JSON.parse("[1,\\r\\n 2]");\n',
+    ],
+    [
+      "an error whose JSON.parse message holds a form feed",
+      'JSON.parse("[\\f]");\n',
+      'JSON.parse("[1]");\n',
+    ],
   ])(
     "exits with Node's code and stderr where a script leaves %s uncaught",
     (_value, script, caught) => {
@@ -664,6 +696,37 @@ export const measure = (box: Box) => {
   return size;
 };
 `;
+
+    it.each(["none", "stack", "unpack"])(
+      "keeps the result of each call on the same pair of boxes when %s throws",
+      (throwing) => {
+        const directory = copyFixtures("passing");
+        const getCall = (name: string) =>
+          `export const ${name} = (left: Box, right: Box) => {\n  if (${name === throwing} && left.v === 1 && right.v === 0) throw new Error("${name} " + left.label + right.label);\n  return left.v + right.v;\n};\n`;
+        writeFileSync(
+          join(directory, "model.ts"),
+          getSource(4) + ["stack", "carry", "unpack"].map(getCall).join(""),
+        );
+        writeFileSync(
+          join(directory, "calls.ts"),
+          'import { Box, stack, carry, unpack } from "./model.ts";\nconst left = new Box(1);\nconst right = new Box(0);\nconsole.log(stack(left, right), carry(left, right), unpack(left, right));\n',
+        );
+        const node = runNode(directory, "calls.ts");
+        const result = runCli(directory, ["-strictThrows", "model.ts"]);
+        if (throwing === "none") {
+          expect(node.status).toBe(0);
+          expect(node.stdout).toBe("1 1 1\n");
+          expect(result.status).toBe(0);
+          expect(result.stdout).toContain("No error has been found.");
+          return;
+        }
+        expect(node.status).toBe(1);
+        expect(node.stderr).toContain(`Error: ${throwing} b1b0`);
+        expect(result.status).toBe(10);
+        expect(result.stdout).toContain(`"${throwing} throws: ${throwing} b1b0"`);
+      },
+    );
+
     const runMode = (directory: string, mode: string) =>
       spawnSync(process.execPath, [DIST_CLI, "-strictThrows", "model.ts"], {
         cwd: directory,
@@ -950,6 +1013,23 @@ export const measure = (box: Box) => {
       );
     });
 
+    it("finds no call of a re-exported function at a local function's offsets", () => {
+      const directory = writePackage('shout("hi")');
+      writeFileSync(
+        join(directory, "lib.ts"),
+        'export const shout = (text: any) => text.toUpperCase();\nexport { quiet } from "./quiet.ts";\n',
+      );
+      writeFileSync(
+        join(directory, "quiet.ts"),
+        "export const quiet = (text: any) => text.toLowerCase();\n",
+      );
+      const result = runCli(directory, ["lib.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        "tla-ts calls no quiet: its parameter text is any, whose values tla-ts can't list\n",
+      );
+    });
+
     it("names an array of any as the kind of a rest parameter that it can't list", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
@@ -1130,5 +1210,102 @@ export const measure = (box: Box) => {
       `tla-ts calls no padded: its parameter r takes values it can't list: { "007": "x"; } isn't finite: TLA+ can't name the field 007\n`,
     );
     expect(result.stdout).toContain('"check throws: -2147483647"\n');
+  });
+
+  describe("checks a directory as one service", () => {
+    const getTraceOutput = (stdout: string) =>
+      stdout.replaceAll(/ line \d+, col \d+ to line \d+, col \d+ of module ProgramCode/g, "");
+    const trace = `State 1: <Initial predicate>
+/\\ openRequests = <<>>
+/\\ running = <<>>
+/\\ returned = <<>>
+
+State 2: <runs_cancel("a")>
+/\\ openRequests = <<"select a">>
+/\\ running = <<"runs.cancel(\\"a\\")">>
+/\\ returned = <<>>
+
+State 3: <runs_complete("a")>
+/\\ openRequests = <<"select a", "update a completed">>
+/\\ running = <<"runs.cancel(\\"a\\")", "runs.complete(\\"a\\")">>
+/\\ returned = <<>>
+
+State 4: <CompleteRequest>
+/\\ openRequests = <<"update a completed", "update a cancelling">>
+/\\ running = <<"runs.cancel(\\"a\\")", "runs.complete(\\"a\\")">>
+/\\ returned = <<>>
+
+State 5: <CompleteRequest>
+/\\ openRequests = <<"update a cancelling">>
+/\\ running = <<"runs.cancel(\\"a\\")">>
+/\\ returned = <<"runs.complete(\\"a\\") returns undefined">>
+
+State 6: <CompleteRequest>
+/\\ openRequests = <<>>
+/\\ running = <<>>
+/\\ returned = <<"runs.cancel(\\"a\\") returns undefined">>
+`;
+
+    it("reports the trace where cancel reads running, complete writes completed, then cancel writes cancelling, as no order of the calls gives its results", () => {
+      const result = runCli(copyFixtures("service"), ["src"]);
+      expect(result.status).toBe(12);
+      expect(getTraceOutput(result.stdout)).toContain(`Error: Invariant Linearizable is violated.
+Error: The behavior up to this point is:
+${trace}
+No order of the calls after state 1, run one at a time, gives these results and ends in state 6:
+runs.complete("a") returns undefined
+runs.cancel("a") returns undefined
+1346 states generated, 275 distinct states found, 0 states left on queue.`);
+    });
+
+    it("reports a service's own invariant before the calls' order", () => {
+      const directory = copyFixtures("service");
+      const runs = join(directory, "src", "runs.ts");
+      writeFileSync(
+        runs,
+        `${readFileSync(runs, "utf8").replace("import { select, update }", "import { isCompletedKept, select, update }")}
+export const staysCompleted = () => isCompletedKept();
+`,
+      );
+      const result = runCli(directory, ["src"]);
+      expect(result.status).toBe(12);
+      expect(getTraceOutput(result.stdout))
+        .toContain(`Error: Invariant runs.staysCompleted is violated.
+Error: The behavior up to this point is:
+${trace}
+156 states generated, 86 distinct states found, 47 states left on queue.`);
+    });
+
+    it.each([["-simulate"], ["-dfid", "3"]])(
+      "stops where %j would check part of the state graph",
+      (...flags) => {
+        expect(getExit(runCli(copyFixtures("service"), [...flags, "src"]))).toEqual([
+          255,
+          "TlaTypeScriptError: tla-ts can't check a service's calls in simulation or depth-first search: it compares them with the whole state graph\n",
+        ]);
+      },
+    );
+
+    it.each([
+      [["a/b.ts", "a_b.ts"], "tla-ts can't name both a/b.ts and a_b.ts a_b in a service's entry"],
+      [
+        ["run-list.ts"],
+        "tla-ts can't name the module run-list.ts in a service's entry: run-list isn't an identifier",
+      ],
+      [
+        ["tla-ts-service.ts"],
+        "tla-ts can't check src as a service: it holds a file named tla-ts-service.ts, the name of the entry that tla-ts makes",
+      ],
+    ])("stops where the files %j can't make its entry", (files, message) => {
+      const directory = copyFixtures("service");
+      for (const file of files) {
+        mkdirSync(join(directory, "src", file, ".."), { recursive: true });
+        writeFileSync(join(directory, "src", file), "export const step = async () => {};\n");
+      }
+      expect(getExit(runCli(directory, ["src"]))).toEqual([
+        255,
+        `TlaTypeScriptError: ${message}\n`,
+      ]);
+    });
   });
 });

@@ -1,4 +1,9 @@
-import { isVirtualMachineError, TlaEvaluationError, TlaStackOverflowError } from "./errors";
+import {
+  isVirtualMachineError,
+  TlaEvaluationError,
+  TlaSetBoundError,
+  TlaStackOverflowError,
+} from "./errors";
 import { isExpressionImpure, isImpureDefinition } from "./dependencies";
 import {
   getValueSources,
@@ -28,7 +33,7 @@ import {
   type Tableau,
 } from "./tableau";
 import { findCallActions, type SpecAction } from "./spec-description";
-import { hasLateBranches } from "./successors";
+import { isEnabledUnlikeSteps, isMembershipStep } from "./successors";
 import type { GraphState, LivenessWriter } from "./state-graph";
 import { isEvalException } from "./tlc/messages";
 import { findTraceLasso, type TraceLasso } from "./trace-liveness";
@@ -76,6 +81,9 @@ interface Expansion {
   isTaken: boolean;
   hasFailedStep: boolean;
   enabled: Uint8Array;
+  stepCounts: Map<SpecAction, number>;
+  firstSteps: Map<SpecAction, number>;
+  indexes: Map<Value[], number>;
 }
 
 interface EnabledTaker {
@@ -211,9 +219,10 @@ const isCycleConstrained = (solution: Solution) =>
   solution.models.some((model) => !isEmptyModel(model));
 
 // TLC's SetOfStates#put0 skips a state that TLCStateMut#equals fails to compare with a TLCRuntimeException.
-const isSkippedComparison = (error: unknown) =>
+export const isSkippedComparison = (error: unknown) =>
   error instanceof TlaEvaluationError &&
   !(error instanceof TlaStackOverflowError) &&
+  !(error instanceof TlaSetBoundError) &&
   !isVirtualMachineError(error) &&
   !isEvalException(error);
 
@@ -561,8 +570,9 @@ export const getStepTakers = (
   liveAtoms: LiveAtom[],
   actions: SpecAction[] | undefined,
   environment: Environment,
-): [SpecAction[][], Map<SpecAction, EnabledTaker[]>] => {
+): [SpecAction[][], Map<SpecAction, EnabledTaker[]>, (SpecAction | undefined)[]] => {
   const takers = liveAtoms.map((): SpecAction[] => []);
+  const firstTakers = liveAtoms.map((): SpecAction | undefined => undefined);
   const enabledTakers = new Map<SpecAction, EnabledTaker[]>();
   for (const atom of liveAtoms) {
     const enabled = atom.kind === "Action" ? atom.enabled : undefined;
@@ -583,18 +593,21 @@ export const getStepTakers = (
     const enabledPosition = liveAtoms.indexOf(enabled);
     if (
       enabledPosition === -1 ||
-      called.some((action) => hasLateBranches(action.expression, environment))
+      called.some((action) => isEnabledUnlikeSteps(action.expression, environment))
     ) {
       continue;
     }
     takers[enabledPosition] = called;
+    if (called.length > 0 && isMembershipStep(called[0].expression, environment)) {
+      firstTakers[liveAtoms.indexOf(atom)] = called[0];
+    }
     for (const action of called)
       enabledTakers.set(action, [
         ...(enabledTakers.get(action) ?? []),
         { position: enabledPosition, atom },
       ]);
   }
-  return [takers, enabledTakers];
+  return [takers, enabledTakers, firstTakers];
 };
 
 export const createLivenessChecker = (
@@ -611,18 +624,23 @@ export const createLivenessChecker = (
   const solutions = getSolutions(formula);
   const tracing: Tracing = { atoms: getInterpretedAtoms(environment), replay: undefined };
   const liveAtoms = getLiveAtoms(solutions);
-  const [takers, enabledTakers] = getStepTakers(liveAtoms, actions, environment);
+  const [takers, enabledTakers, firstTakers] = getStepTakers(liveAtoms, actions, environment);
+  const firstActions = new Set(firstTakers.filter((action) => action !== undefined));
   const expansion: Expansion = {
     state: undefined,
     isTaken: false,
     hasFailedStep: false,
     enabled: new Uint8Array(liveAtoms.length),
+    stepCounts: new Map(),
+    firstSteps: new Map(),
+    indexes: new Map(),
   };
   const startExpansion = (state: Value[]) => {
     if (expansion.state === state) return;
     expansion.state = state;
     expansion.hasFailedStep = false;
     expansion.enabled.fill(0);
+    expansion.stepCounts.clear();
   };
   const graph = createLiveGraph(
     solutions,
@@ -631,6 +649,18 @@ export const createLivenessChecker = (
         const atom = liveAtoms[position];
         if (expansion.isTaken && state === expansion.state && takers[position].length > 0) {
           return expansion.enabled[position] === 1;
+        }
+        const first = firstTakers[position];
+        // TLC's LNAction.eval tests the step against the action's set again, which compares only equal values when the set held just this step.
+        if (
+          first &&
+          atom.kind === "Action" &&
+          expansion.isTaken &&
+          state === expansion.state &&
+          expansion.stepCounts.get(first) === 1 &&
+          expansion.firstSteps.get(first) === expansion.indexes.get(next)
+        ) {
+          return !isUnchangedStep(atom, state, next, environment);
         }
         return atom.kind === "Action"
           ? tracing.atoms.holdsAction(atom, state, next)
@@ -674,16 +704,29 @@ export const createLivenessChecker = (
         replay === undefined &&
         !expansion.hasFailedStep &&
         successors.every((successor) => successor.action !== undefined);
+      if (expansion.isTaken && firstActions.size > 0) {
+        for (const successor of successors) {
+          expansion.indexes.set(successor.state, successor.index);
+          if (successor.action && firstActions.has(successor.action)) {
+            expansion.firstSteps.set(successor.action, successor.index);
+          }
+        }
+      }
       const result = traceWith(replay, () =>
         graph.addState(index, state, successors, replay !== undefined),
       );
       expansion.isTaken = false;
+      expansion.firstSteps.clear();
+      expansion.indexes.clear();
       return result;
     },
     isTakingSteps: takers.some((taken) => taken.length > 0),
     takeStep: (state, next, action) => {
       startExpansion(state);
       if (expansion.hasFailedStep) return;
+      if (firstActions.has(action)) {
+        expansion.stepCounts.set(action, (expansion.stepCounts.get(action) ?? 0) + 1);
+      }
       try {
         for (const taker of enabledTakers.get(action) ?? []) {
           if (!isUnchangedStep(taker.atom, state, next, environment)) {
@@ -1097,6 +1140,7 @@ export const createLiveGraph = <State>(
     targets: number[],
     actionResults: Uint8Array,
     actions: number[],
+    selfPosition?: number,
   ) => {
     const start = behavior.edgeTargets.length;
     const actionCount = behavior.solution.actionChecks.length;
@@ -1114,9 +1158,12 @@ export const createLiveGraph = <State>(
     }
     behavior.edgeStarts[node] = start;
     behavior.edgeCounts[node] = targets.length;
-    const self = targets.indexOf(node);
+    const self = selfPosition ?? targets.indexOf(node);
     behavior.selfEdges[node] = self === -1 ? NO_NODE : start + self;
   };
+
+  let plainSeenStamps = new Int32Array(0);
+  let plainSeenStamp = 0;
 
   // TLC iterates in the slot order of a SetOfStates, a hash set whose capacity grows with use.
   let successorSlots = new Int32Array(0);
@@ -1191,6 +1238,17 @@ export const createLiveGraph = <State>(
     const actionCount = behavior.checks.actions.length;
     const actions: number[] = [];
     const successors: number[] = [];
+    let seenSuccessors: Set<number> | undefined;
+    let selfPosition = -1;
+    const hasSuccessor = (target: number) =>
+      seenSuccessors !== undefined ? seenSuccessors.has(target) : successors.includes(target);
+    const pushSuccessor = (target: number, action: number) => {
+      if (target === node && selfPosition === -1) selfPosition = successors.length;
+      successors.push(target);
+      actions.push(action);
+      if (seenSuccessors !== undefined) seenSuccessors.add(target);
+      else if (successors.length === 16) seenSuccessors = new Set(successors);
+    };
     const selfResults = new Uint8Array(actionCount);
     if (tableauNode.successors.length > 0) {
       checkAction(behavior, source, row, offset, state, createEdgeRows(1), 0, selfResults, 0);
@@ -1220,10 +1278,9 @@ export const createLiveGraph = <State>(
         return;
       }
       const existing = getNodeId(behavior, index, next);
-      if (existing !== undefined && successors.includes(existing)) continue;
+      if (existing !== undefined && hasSuccessor(existing)) continue;
       const target = existing ?? recordNode(behavior, index, next);
-      successors.push(target);
-      actions.push(0);
+      pushSuccessor(target, 0);
       if (existing === undefined) expandLate(behavior, tableau, source, target, row, offset);
     }
     const actionBatches = [selfResults];
@@ -1252,10 +1309,9 @@ export const createLiveGraph = <State>(
         for (const next of tableauNode.successors) {
           if (!isConsistent(behavior, next, source, successor.state, successorRow, 0)) continue;
           const existing = getNodeId(behavior, successor.index, next);
-          if (existing !== undefined && successors.includes(existing)) continue;
+          if (existing !== undefined && hasSuccessor(existing)) continue;
           const target = existing ?? recordNode(behavior, successor.index, next);
-          successors.push(target);
-          actions.push(stepCount + position);
+          pushSuccessor(target, stepCount + position);
           if (existing === undefined && isDone) {
             expandLate(
               behavior,
@@ -1290,7 +1346,7 @@ export const createLiveGraph = <State>(
           true,
         );
       }
-      writeNode(behavior, node, successors, actionResults, actions);
+      writeNode(behavior, node, successors, actionResults, actions, selfPosition);
     }
   };
 
@@ -1326,6 +1382,8 @@ export const createLiveGraph = <State>(
       const mark = lateWrites.length;
       const successors: number[] = [];
       const actions: number[] = [];
+      let seenSuccessors: Set<number> | undefined;
+      let selfPosition = -1;
       for (let position = 0; position < set.length; position++) {
         const successor = set[position];
 
@@ -1333,10 +1391,19 @@ export const createLiveGraph = <State>(
         for (const next of tableau.nodes[behavior.nodeTableaux[node]].successors) {
           if (consistency[next * set.length + position] === 0) continue;
           const existing = getNodeId(behavior, successor.index, next);
-          if (existing !== undefined && successors.includes(existing)) continue;
+          if (
+            existing !== undefined &&
+            (seenSuccessors !== undefined
+              ? seenSuccessors.has(existing)
+              : successors.includes(existing))
+          )
+            continue;
           const target = existing ?? recordNode(behavior, successor.index, next);
+          if (target === node && selfPosition === -1) selfPosition = successors.length;
           successors.push(target);
           actions.push(position);
+          if (seenSuccessors !== undefined) seenSuccessors.add(target);
+          else if (successors.length === 16) seenSuccessors = new Set(successors);
           if (existing === undefined && isDone) {
             expandLate(
               behavior,
@@ -1367,7 +1434,7 @@ export const createLiveGraph = <State>(
           false,
         );
       }
-      writeNode(behavior, node, successors, actionResults, actions);
+      writeNode(behavior, node, successors, actionResults, actions, selfPosition);
     }
     return behavior.errorNode === undefined
       ? undefined
@@ -1384,15 +1451,29 @@ export const createLiveGraph = <State>(
     setStateResults(behavior, index);
     const successors: number[] = [];
     const actions: number[] = [];
+    let selfPosition = -1;
+    if (++plainSeenStamp === 0x7fffffff) {
+      plainSeenStamps.fill(0);
+      plainSeenStamp = 1;
+    }
+    const stamp = plainSeenStamp;
     for (let position = 0; position < set.length; position++) {
-      const successor = set[position];
-
-      if (isWritten(behavior, successor.index) && successors.includes(successor.index)) continue;
-      successors.push(successor.index);
+      const target = set[position].index;
+      if (target >= plainSeenStamps.length) {
+        let size = Math.max(1024, plainSeenStamps.length * 2);
+        while (size <= target) size *= 2;
+        const grown = new Int32Array(size);
+        grown.set(plainSeenStamps);
+        plainSeenStamps = grown;
+      }
+      if (isWritten(behavior, target) && plainSeenStamps[target] === stamp) continue;
+      plainSeenStamps[target] = stamp;
+      if (target === index && selfPosition === -1) selfPosition = successors.length;
+      successors.push(target);
       actions.push(position);
     }
     if (!isWritten(behavior, index)) behavior.stateCount++;
-    writeNode(behavior, index, successors, actionResults, actions);
+    writeNode(behavior, index, successors, actionResults, actions, selfPosition);
   };
 
   const getPath = (behavior: BehaviorGraph<State>, target: number) => {
@@ -1737,7 +1818,14 @@ export const createLiveGraph = <State>(
       }
     },
     addState: (index, state, successors, isRerun) => {
-      const set = getSuccessorSet(index, state, successors);
+      const source = { index, state, level: search.getLevel(index) };
+      setSource(source);
+      let set: LiveSuccessor<State>[];
+      try {
+        set = getSuccessorSet(index, state, successors);
+      } finally {
+        setSource(undefined);
+      }
       let ownPosition = set.length;
       // TLC's Worker keeps a step that Next takes back to the state at one level more than the state.
       for (let position = 0; position < set.length; position++) {
@@ -1753,7 +1841,6 @@ export const createLiveGraph = <State>(
       const rows = createRows(ownPosition === set.length ? set.length + 1 : set.length);
       const offset = ownPosition * stateAtoms.size;
       const edges = createEdgeRows(set.length);
-      const source = { index, state, level: search.getLevel(index) };
       for (const behavior of behaviors) {
         const actionCount = behavior.checks.actions.length;
         const actionResults = new Uint8Array(set.length * actionCount);

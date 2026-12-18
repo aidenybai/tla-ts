@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { getModifier, hasModifier } from "../context";
 import { TlaStrippingError, TlaTypeScriptError } from "../../errors";
 
 interface Token {
@@ -26,10 +27,6 @@ const isKept = (unit: number) =>
 const NEW_LINE = /[\n\r\u2028\u2029]/;
 
 const SPACE_UNIT = 0x20;
-const BOM_UNIT = 0xfeff;
-
-// Node's swc writes white space of the same UTF-8 length as the character that it replaces.
-const getBlank = (point: number) => (point < 0x80 ? SPACE_UNIT : point < 0x800 ? 0xa0 : 0x2002);
 
 const UNITS_CHUNK = 16_384;
 
@@ -46,9 +43,6 @@ const getUnitsText = (units: Uint16Array, start: number, end: number) => {
   }
   return parts.join("");
 };
-
-const getUtf8Length = (point: number) =>
-  point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
 
 const PRECEDENCES = new Map([
   [SyntaxKind.AsteriskAsteriskToken, 15],
@@ -158,15 +152,6 @@ const isWord = (kind: ts.SyntaxKind) =>
   kind === SyntaxKind.Identifier ||
   (kind >= SyntaxKind.FirstKeyword && kind <= SyntaxKind.LastKeyword);
 
-const hasModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
-  ts.canHaveModifiers(node) &&
-  (ts.getModifiers(node)?.some((modifier) => modifier.kind === kind) ?? false);
-
-const getModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
-  ts.canHaveModifiers(node)
-    ? ts.getModifiers(node)?.find((modifier) => modifier.kind === kind)
-    : undefined;
-
 const isDeclare = (node: ts.Node): boolean => {
   if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) return true;
   if (ts.isModuleDeclaration(node)) {
@@ -189,9 +174,173 @@ const isUninstantiated = (node: ts.Node): boolean => {
     : isUninstantiated(node.body);
 };
 
+const UNSUPPORTED = "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX";
+const INVALID = "ERR_INVALID_TYPESCRIPT_SYNTAX";
+const PARAMETER_MODIFIER_WORD = /\b(?:public|private|protected|readonly|override)\b/;
+const PARAMETER_MODIFIER_WORDS = new RegExp(PARAMETER_MODIFIER_WORD.source, "g");
+
+const hasStartWithin = (starts: readonly number[], start: number, end: number) => {
+  let low = 0;
+  let high = starts.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (starts[middle] < start) low = middle + 1;
+    else high = middle;
+  }
+  return low < starts.length && starts[low] < end;
+};
+
+const getInvalidParameter = (node: ts.ParameterDeclaration) => {
+  const isConstructor = ts.isConstructorDeclaration(node.parent);
+  if (node.dotDotDotToken !== undefined) {
+    if (!isConstructor) {
+      throw new TlaTypeScriptError(
+        "tla-ts can't report a rest parameter property outside a constructor",
+        node,
+      );
+    }
+    return new TlaStrippingError(
+      INVALID,
+      "Unexpected token `...`. Expected yield, an identifier, [ or {",
+      node,
+      node.dotDotDotToken.getStart(),
+      node.dotDotDotToken.end,
+    );
+  }
+  if (isConstructor && !ts.isIdentifier(node.name) && node.initializer === undefined) {
+    return new TlaStrippingError(
+      INVALID,
+      "Typescript parameter property must be an identifier or assignment pattern",
+      node,
+      node.name.getStart(),
+      node.end,
+    );
+  }
+  if (isConstructor && node.parent.body !== undefined) return undefined;
+  return new TlaStrippingError(
+    INVALID,
+    "A parameter property is only allowed in a constructor implementation",
+    node,
+    node.getStart(),
+    node.end,
+  );
+};
+
+const getInvalidBody = (body: ts.Statement | undefined) =>
+  body !== undefined &&
+  (ts.isFunctionDeclaration(body) || ts.isClassDeclaration(body)) &&
+  body.modifiers === undefined
+    ? new TlaStrippingError(
+        INVALID,
+        "Declaration is not allowed",
+        body,
+        body.getStart(),
+        body.getStart() + (ts.isFunctionDeclaration(body) ? "function" : "class").length,
+      )
+    : undefined;
+
+const hasParameterModifier = (node: ts.ParameterDeclaration) => {
+  const modifiers = node.modifiers;
+  if (modifiers === undefined) return false;
+  for (let index = 0; index < modifiers.length; index++) {
+    if (modifiers[index].kind !== SyntaxKind.Decorator) return true;
+  }
+  return false;
+};
+
+const getParseError = (node: ts.Node) => {
+  switch (node.kind) {
+    case SyntaxKind.Parameter:
+      return ts.isParameter(node) && hasParameterModifier(node)
+        ? getInvalidParameter(node)
+        : undefined;
+    case SyntaxKind.WithStatement:
+      return new TlaStrippingError(
+        INVALID,
+        "The 'with' statement is not supported. All symbols in a 'with' block will have type 'any'.",
+        node,
+        node.getStart(),
+        node.getStart() + "with".length,
+      );
+    case SyntaxKind.IfStatement:
+      return ts.isIfStatement(node)
+        ? (getInvalidBody(node.thenStatement) ?? getInvalidBody(node.elseStatement))
+        : undefined;
+    case SyntaxKind.ForStatement:
+    case SyntaxKind.ForInStatement:
+    case SyntaxKind.ForOfStatement:
+    case SyntaxKind.WhileStatement:
+    case SyntaxKind.DoStatement:
+      return ts.isIterationStatement(node, false) ? getInvalidBody(node.statement) : undefined;
+    default:
+      return undefined;
+  }
+};
+
+// Node's parser parses an arrow with a return type speculatively anywhere inside a conditional expression's branch (swc expr.rs:2647).
+const isInConditionalBranch = (node: ts.Node) => {
+  for (let child = node, parent = node.parent; parent !== undefined; parent = parent.parent) {
+    if (ts.isConditionalExpression(parent) && child !== parent.condition) return true;
+    child = parent;
+  }
+  return false;
+};
+
+// Node's parser drops parse errors in the code it parses speculatively (swc typescript.rs:826, mod.rs:462 at amaro v1.1.11).
+const getSpeculativeRegion = (node: ts.Node) => {
+  for (let child = node, parent = node.parent; parent !== undefined; parent = parent.parent) {
+    if (ts.isArrowFunction(parent) && parent.typeParameters !== undefined) return "a generic arrow";
+    if (ts.isArrowFunction(parent) && parent.type !== undefined && child === parent.type)
+      return "an arrow's return type";
+    if (
+      ts.isArrowFunction(parent) &&
+      parent.type !== undefined &&
+      child === parent.body &&
+      isInConditionalBranch(parent)
+    )
+      return "an arrow with a return type in a conditional expression";
+    if (
+      (ts.isCallExpression(parent) ||
+        ts.isNewExpression(parent) ||
+        ts.isTaggedTemplateExpression(parent) ||
+        ts.isExpressionWithTypeArguments(parent)) &&
+      parent.typeArguments?.some((argument) => argument === child)
+    )
+      return "type arguments";
+    if (ts.isInferTypeNode(parent)) return "an infer type";
+    if (
+      (ts.isInterfaceDeclaration(parent) ||
+        ts.isTypeAliasDeclaration(parent) ||
+        ts.isEnumDeclaration(parent) ||
+        ts.isModuleDeclaration(parent) ||
+        (ts.isClassDeclaration(parent) && hasModifier(parent, SyntaxKind.AbstractKeyword))) &&
+      hasModifier(parent, SyntaxKind.ExportKeyword) &&
+      !hasModifier(parent, SyntaxKind.DeclareKeyword) &&
+      !hasModifier(parent, SyntaxKind.DefaultKeyword)
+    )
+      return "an exported TypeScript declaration";
+    child = parent;
+  }
+  return undefined;
+};
+
+const getSyntaxName = (node: ts.Node) =>
+  ts.isParameter(node)
+    ? "a parameter property"
+    : ts.isWithStatement(node)
+      ? "a `with` statement"
+      : "a declaration as a statement body";
+
+const findParseError = (node: ts.Node): TlaStrippingError | undefined => {
+  const error = getParseError(node);
+  if (error !== undefined && getSpeculativeRegion(node) === undefined) return error;
+  return ts.forEachChild(node, findParseError);
+};
+
 export const hasNonErasableSyntax = (node: ts.Node): boolean =>
   !isDeclare(node) &&
   (ts.isEnumDeclaration(node) ||
+    ts.isTypeAssertionExpression(node) ||
     (ts.isModuleDeclaration(node) && !isUninstantiated(node)) ||
     (ts.isParameter(node) &&
       ts.isConstructorDeclaration(node.parent) &&
@@ -206,13 +355,36 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
   const scanner = ts.createScanner(ts.ScriptTarget.ESNext, true, ts.LanguageVariant.Standard, text);
 
   // Node's SyntaxError at syntax it rejects, which points at the span from start to end.
+  // Node's parser rejects invalid syntax anywhere in the file before its stripping rejects anything.
   const createStrippingError = (
     code: string,
     message: string,
     node: ts.Node,
     start = node.getStart(sourceFile),
     end = node.end,
-  ) => new TlaStrippingError(code, message, node, start, end);
+  ) => findParseError(sourceFile) ?? new TlaStrippingError(code, message, node, start, end);
+
+  let speculative: ts.Node | undefined;
+  const checkParseError = (node: ts.Node, isErased: boolean) => {
+    const error = getParseError(node);
+    if (error === undefined) return;
+    if (getSpeculativeRegion(node) === undefined) throw findParseError(sourceFile) ?? error;
+    if (!isErased) speculative ??= node;
+  };
+  const checkErased = (
+    node: ts.Node,
+    modifierStarts: readonly number[],
+    start: number,
+    end: number,
+  ): boolean => {
+    if (node.pos >= end) return true;
+    if (node.end <= start || !hasStartWithin(modifierStarts, Math.max(node.pos, start), node.end)) {
+      return false;
+    }
+    checkParseError(node, true);
+    ts.forEachChild(node, (child) => checkErased(child, modifierStarts, start, end));
+    return false;
+  };
 
   const rejectGetterParameters = (node: ts.FunctionLikeDeclaration) => {
     const extra = ts.isGetAccessor(node)
@@ -261,7 +433,27 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     return previous.getChildCount(sourceFile) === 0 ? previous : previous.getLastToken(sourceFile);
   };
 
-  const replace = (start: number, end: number) => replacements.push([start, end]);
+  const replace = (start: number, end: number) => {
+    const erased = text.slice(start, end);
+    if (erased.includes("(") && PARAMETER_MODIFIER_WORD.test(erased)) {
+      const modifierStarts = Array.from(
+        erased.matchAll(PARAMETER_MODIFIER_WORDS),
+        (match) => start + match.index,
+      );
+      const statements = sourceFile.statements;
+      let low = 0;
+      let high = statements.length;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (statements[middle].end <= start) low = middle + 1;
+        else high = middle;
+      }
+      for (let index = low; index < statements.length && statements[index].pos < end; index++) {
+        checkErased(statements[index], modifierStarts, start, end);
+      }
+    }
+    replacements.push([start, end]);
+  };
   const replaceNode = (node: ts.Node) => replace(node.getStart(sourceFile), node.end);
 
   const fixAsi = (node: ts.Node) => {
@@ -354,16 +546,18 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         ? node.operatorToken.kind
         : undefined;
 
-  const isRegrouping = (node: ts.AsExpression | ts.SatisfiesExpression) => {
+  const getRegroupingOperator = (node: ts.AsExpression | ts.SatisfiesExpression) => {
     const next = getNextToken(node.end);
     const nextPrecedence = next === undefined ? undefined : PRECEDENCES.get(next.kind);
     const base = getBaseOperator(node.expression);
-    if (nextPrecedence === undefined || base === undefined || next === undefined) return false;
+    if (nextPrecedence === undefined || base === undefined || next === undefined) return undefined;
     const basePrecedence = PRECEDENCES.get(base) ?? 0;
-    if (nextPrecedence !== basePrecedence) return nextPrecedence > basePrecedence;
-    return (
-      base === SyntaxKind.AsteriskAsteriskToken || next.kind === SyntaxKind.AsteriskAsteriskToken
-    );
+    const isRegrouping =
+      nextPrecedence !== basePrecedence
+        ? nextPrecedence > basePrecedence
+        : base === SyntaxKind.AsteriskAsteriskToken ||
+          next.kind === SyntaxKind.AsteriskAsteriskToken;
+    return isRegrouping ? next : undefined;
   };
 
   const visitParameters = (parameters: ts.NodeArray<ts.ParameterDeclaration>) => {
@@ -419,9 +613,11 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       }
       for (const parameter of node.parameters) {
         if (ts.getModifiers(parameter)?.length) {
-          throw new TlaTypeScriptError(
+          throw createStrippingError(
+            UNSUPPORTED,
             "TypeScript parameter property is not supported in strip-only mode",
             parameter,
+            parameter.name.getStart(sourceFile),
           );
         }
       }
@@ -537,6 +733,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       return;
     }
     if (ts.isParameter(node)) {
+      checkParseError(node, false);
       visitDecorators(node);
       visit(node.name);
       replaceToken(node.questionToken);
@@ -567,9 +764,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
           replace(parenStart, paren.end);
           const point = text.codePointAt(node.type.end - 1) ?? 0;
           const last = point >= 0xdc00 && point < 0xe000 ? node.type.end - 2 : node.type.end - 1;
-          const length = getUtf8Length(text.codePointAt(last) ?? 0);
-          overwrites.set(last, `)${" ".repeat(length - 1)}`);
-          if (last === node.type.end - 2) overwrites.set(node.type.end - 1, "");
+          overwrites.set(last, ")");
         }
       }
       for (const item of node.parameters) visit(item);
@@ -658,9 +853,12 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         return;
       }
       throw createStrippingError(
-        "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX",
+        UNSUPPORTED,
         "TypeScript enum is not supported in strip-only mode",
         node,
+        (
+          getModifier(node, SyntaxKind.ConstKeyword) ?? getChildToken(node, SyntaxKind.EnumKeyword)
+        ).getStart(sourceFile),
       );
     }
     if (ts.isModuleDeclaration(node)) {
@@ -669,9 +867,11 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         fixAsi(node);
         return;
       }
-      throw new TlaTypeScriptError(
+      throw createStrippingError(
+        UNSUPPORTED,
         "TypeScript namespace declaration is not supported in strip-only mode",
         node,
+        getChildToken(node, SyntaxKind.NamespaceKeyword).getStart(sourceFile),
       );
     }
     if (ts.isImportDeclaration(node)) {
@@ -700,7 +900,8 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     }
     if (ts.isExportAssignment(node)) {
       if (node.isExportEquals === true) {
-        throw new TlaTypeScriptError(
+        throw createStrippingError(
+          UNSUPPORTED,
           "TypeScript export assignment is not supported in strip-only mode",
           node,
         );
@@ -714,16 +915,21 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         fixAsi(node);
         return;
       }
-      throw new TlaTypeScriptError(
+      throw createStrippingError(
+        UNSUPPORTED,
         "TypeScript import equals declaration is not supported in strip-only mode",
         node,
       );
     }
     if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) {
-      if (isRegrouping(node)) {
-        throw new TlaTypeScriptError(
-          "Type assertions that would change binary expression grouping are not supported in strip-only mode.",
+      const regrouping = getRegroupingOperator(node);
+      if (regrouping !== undefined) {
+        throw createStrippingError(
+          INVALID,
+          "An unparenthesized `as` or `satisfies` expression cannot be followed by an operator that would bind differently after type erasure",
           node,
+          regrouping.start,
+          regrouping.end,
         );
       }
       replace(node.expression.end, node.end);
@@ -741,7 +947,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     }
     if (ts.isTypeAssertionExpression(node)) {
       throw createStrippingError(
-        "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX",
+        UNSUPPORTED,
         "The angle-bracket syntax for type assertions, `<T>expr`, is not supported in type strip mode. Instead, use the 'as' syntax: `expr as T`.",
         node,
       );
@@ -771,32 +977,11 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       return;
     }
     if (ts.isIfStatement(node)) {
-      for (const clause of [node.thenStatement, node.elseStatement]) {
-        if (clause !== undefined && ts.isFunctionDeclaration(clause)) {
-          const keyword = getChildToken(clause, SyntaxKind.FunctionKeyword);
-          throw createStrippingError(
-            "ERR_INVALID_TYPESCRIPT_SYNTAX",
-            "Declaration is not allowed",
-            clause,
-            keyword.getStart(sourceFile),
-            keyword.end,
-          );
-        }
-      }
+      checkParseError(node, false);
       visit(node.expression);
       visitBody(node.thenStatement);
       if (node.elseStatement !== undefined) visitBody(node.elseStatement);
       return;
-    }
-    if (ts.isWithStatement(node)) {
-      const keyword = getChildToken(node, SyntaxKind.WithKeyword);
-      throw createStrippingError(
-        "ERR_INVALID_TYPESCRIPT_SYNTAX",
-        "The 'with' statement is not supported. All symbols in a 'with' block will have type 'any'.",
-        node,
-        keyword.getStart(sourceFile),
-        keyword.end,
-      );
     }
     if (
       ts.isForStatement(node) ||
@@ -805,6 +990,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       ts.isWhileStatement(node) ||
       ts.isDoStatement(node)
     ) {
+      checkParseError(node, false);
       ts.forEachChild(node, (child) => (child === node.statement ? undefined : visit(child)));
       visitBody(node.statement);
       return;
@@ -814,6 +1000,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       visit(node.block);
       return;
     }
+    checkParseError(node, false);
     visitChildren(node);
   };
 
@@ -840,9 +1027,12 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
             child.kind === SyntaxKind.ModuleKeyword || child.kind === SyntaxKind.NamespaceKeyword,
         );
       if (keyword?.kind === SyntaxKind.ModuleKeyword) {
-        throw new TlaTypeScriptError(
+        throw createStrippingError(
+          UNSUPPORTED,
           "`module` keyword is not supported. Use `namespace` instead.",
           statement,
+          keyword.getStart(sourceFile),
+          statement.name.end,
         );
       }
     }
@@ -850,19 +1040,18 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
 
   checkModules(sourceFile.statements);
   for (const item of sourceFile.statements) visit(item);
+  if (speculative !== undefined) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't tell how Node treats ${getSyntaxName(speculative)} inside ${getSpeculativeRegion(speculative)}`,
+      speculative,
+    );
+  }
   if (replacements.length === 0 && overwrites.size === 0) return text;
   const units = new Uint16Array(text.length);
   for (let index = 0; index < text.length; index++) units[index] = text.charCodeAt(index);
   for (const entry of replacements) {
     for (let index = entry[0]; index < entry[1]; index += 1) {
-      const point = text.codePointAt(index) ?? 0;
-      if (point > 0xffff) {
-        units[index] = SPACE_UNIT;
-        units[index + 1] = BOM_UNIT;
-        index += 1;
-      } else if (!isKept(point)) {
-        units[index] = getBlank(point);
-      }
+      if (!isKept(units[index])) units[index] = SPACE_UNIT;
     }
   }
   const parts: string[] = [];

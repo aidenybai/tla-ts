@@ -6,9 +6,8 @@ import {
   type Expression,
   type QuantifierExpression,
 } from "./ast";
-import { getReadVariables } from "./dependencies";
+import { getReadVariables, isActionLevel } from "./dependencies";
 import {
-  TlaEvaluationError,
   TlaIllegalStateError,
   TlaIncompleteSuccessorError,
   TlaUnassignedError,
@@ -25,6 +24,8 @@ import {
   expectBooleanBody,
   forEachBinding,
   forEachBoundElement,
+  getBoundElements,
+  getBoundScopes,
   getBodyLiteral,
   getCalledBody,
   getLazyFunction,
@@ -37,12 +38,15 @@ import {
   getMissingArgumentDescriber,
   getQuantifierElements,
   getReevaluatedDefinitions,
-  getStartupValue,
+  hasStartupValue,
+  getStaticVariableIndex,
   getSubstituteClosure,
   getUnassignedVariables,
   getUncachedDefinitions,
   getUnchangedVariables,
+  toEnabledUnchangedOrder,
   getZeroArityBody,
+  hasCachedValue,
   isActionCompositionEnabled,
   isUnchangedState,
   lookupScope,
@@ -59,7 +63,6 @@ import {
   type UnchangedVariable,
   isComplete,
 } from "./evaluate";
-import { describeLocation } from "./describe-expression";
 import { forEachChild } from "./instances";
 import { createRandomInterval, getRandomSubset, nextPrime, type JavaRandom } from "./tlc/random";
 import {
@@ -91,6 +94,7 @@ import {
   isFunctionValue,
   isReceiverEqual,
   isTlcEnumerable,
+  markSortedSet,
   someStreamedElement,
   type Value,
 } from "./values";
@@ -131,9 +135,9 @@ export type Runner = (
 ) => void;
 
 type Conjunct = { expression: Expression } & (
-  | { kind: "Guard" }
-  | { kind: "Assign"; index: number; value: Expression }
-  | { kind: "Unchanged"; variables: UnchangedVariable[] }
+  | { kind: "Guard"; isAction: boolean }
+  | { kind: "Assign"; index: number; value: Expression; isAction: boolean }
+  | { kind: "Unchanged"; variables: UnchangedVariable[]; enabledVariables: UnchangedVariable[] }
   | { kind: "Branch"; runner: Runner }
 );
 
@@ -216,26 +220,14 @@ const getRunner = (expression: Expression, environment: Environment, isInit: boo
   return runner;
 };
 
-const getStaticVariableIndex = (
-  expression: Expression,
-  environment: Environment,
-  isPrimed: boolean,
-  visited = new Set<Definition>(),
-): number | undefined => {
-  if (expression.kind === "Prime" && isPrimed) {
-    return getStaticVariableIndex(expression.expression, environment, false, visited);
-  }
-  if (expression.kind !== "Identifier" || isLocallyResolved(expression)) return undefined;
-  const index = environment.variableIndex.get(expression.name);
-  if (index !== undefined) return isPrimed ? undefined : index;
-  const definition = getZeroArityBody(expression.name, environment);
-  if (!definition || visited.has(definition)) return undefined;
-  visited.add(definition);
-  return getStaticVariableIndex(definition.body, environment, isPrimed, visited);
-};
-
 const getAssignableIndex = (target: Expression, environment: Environment, isInit: boolean) =>
   getStaticVariableIndex(target, environment, !isInit);
+
+export const isMembershipStep = (expression: Expression, environment: Environment) =>
+  expression.kind === "Apply" &&
+  expression.operator === "\\in" &&
+  getAssignableIndex(expression.args[0], environment, false) !== undefined &&
+  !isActionLevel(expression.args[1], environment);
 
 const getRuntimeVariableIndex = (
   expression: Expression,
@@ -246,6 +238,9 @@ const getRuntimeVariableIndex = (
 ): number | undefined => {
   if (expression.kind === "Prime" && isPrimed) {
     return getRuntimeVariableIndex(expression.expression, scope, partial, run, false);
+  }
+  if (expression.kind === "Label") {
+    return getRuntimeVariableIndex(expression.body, scope, partial, run, isPrimed);
   }
   if (expression.kind === "Let") {
     const letScope = bindDefinitions(expression.definitions, getContext(run, scope, partial));
@@ -370,7 +365,7 @@ export const hasBranches = (
   return getChildren(expression).some((child) => hasBranches(child, environment, visited));
 };
 
-export const hasLateBranches = (expression: Expression, environment: Environment) => {
+export const isEnabledUnlikeSteps = (expression: Expression, environment: Environment) => {
   const isValue = (operand: Expression) =>
     (operand.kind === "Apply" &&
       operand.operator === "=" &&
@@ -445,8 +440,63 @@ export const hasLateBranches = (expression: Expression, environment: Environment
     const innerLocals = getLocals(inner, locals);
     return getParts(inner).some((part) => isBranching(part, innerLocals, seen));
   };
+  const assigned = new Set<number>();
+  const addAssigned = (
+    inner: Expression,
+    locals: Map<string, Definition>,
+    seen: Set<Definition>,
+  ): void => {
+    const isAssignment = inner.kind === "Apply" && isAssignmentOperator(inner.operator);
+    const index = isAssignment ? getAssignableIndex(inner.args[0], environment, false) : undefined;
+    if (index !== undefined) {
+      assigned.add(index);
+      return;
+    }
+    const isUnresolvedAssignment = isAssignment && isPossiblyAssignable(inner.args[0], false);
+    if (isUnresolvedAssignment) {
+      for (const variableIndex of environment.variableIndex.values()) assigned.add(variableIndex);
+    }
+    const called = getCalled(inner, locals);
+    if (called && !seen.has(called)) {
+      seen.add(called);
+      addAssigned(called.body, getCalledLocals(inner, locals), seen);
+    }
+    const innerLocals = getLocals(inner, locals);
+    for (const part of inner.kind === "And" ? inner.operands : getParts(inner)) {
+      addAssigned(part, innerLocals, seen);
+    }
+  };
+  addAssigned(expression, new Map(), new Set());
+  const getAssignedUnchanged = (unchanged: Expression, isEnabled: boolean) =>
+    getUnchangedVariables(unchanged, environment, isEnabled)?.filter((variable) =>
+      assigned.has(variable.index),
+    ) ?? [];
+  // TLC's Tool#enabledUnchanged warns about the first changed variable in its own order, which can differ from the step's.
+  const isWarningUnlike = (unchanged: Expression) => {
+    const enabledOrder = getAssignedUnchanged(unchanged, true);
+    return getAssignedUnchanged(unchanged, false).some(
+      (variable, position) => variable.expression !== enabledOrder[position]?.expression,
+    );
+  };
   const visited = new Set<Definition>();
-  const isLate = (inner: Expression, locals: Map<string, Definition>): boolean => {
+  const isUnlike = (inner: Expression, locals: Map<string, Definition>): boolean => {
+    const unchanged =
+      inner.kind === "Unchanged"
+        ? inner.expression
+        : inner.kind === "BoxAction"
+          ? inner.subscript
+          : undefined;
+    // TLC's Tool#enabledUnchanged checks a tuple's elements in its own order, so ENABLED can fail on one the step never reaches.
+    if (unchanged && getUnchangedVariables(unchanged, environment) === undefined) return true;
+    if (unchanged && isWarningUnlike(unchanged)) return true;
+    if (
+      inner.kind === "And" &&
+      inner.operands.some(
+        (operand) => operand.kind === "Unchanged" && isWarningUnlike(operand.expression),
+      )
+    ) {
+      return true;
+    }
     if (
       inner.kind === "And" &&
       inner.operands
@@ -458,12 +508,22 @@ export const hasLateBranches = (expression: Expression, environment: Environment
     const called = getCalled(inner, locals);
     if (called && !visited.has(called)) {
       visited.add(called);
-      if (isLate(called.body, getCalledLocals(inner, locals))) return true;
+      if (isUnlike(called.body, getCalledLocals(inner, locals))) return true;
     }
     const innerLocals = getLocals(inner, locals);
-    return getParts(inner).some((part) => isLate(part, innerLocals));
+    return getParts(inner).some((part) => isUnlike(part, innerLocals));
   };
-  return isLate(expression, new Map());
+  return isUnlike(expression, new Map());
+};
+
+const isStateOnlyExpression = (
+  expression: Expression,
+  environment: Environment,
+  isInit: boolean,
+) => {
+  if (isInit || isActionLevel(expression, environment)) return false;
+  const readLocals = getReadLocals(expression, NO_NAMES);
+  return readLocals !== undefined && readLocals.length === 0;
 };
 
 const toConjunct = (
@@ -471,17 +531,35 @@ const toConjunct = (
   environment: Environment,
   isInit: boolean,
 ): Conjunct => {
+  if (expression.kind === "EnabledVariable") {
+    return toConjunct(expression.substitution, environment, isInit);
+  }
   if (expression.kind === "Apply" && expression.operator === "=") {
     const index = getAssignableIndex(expression.args[0], environment, isInit);
     if (index !== undefined) {
-      return { kind: "Assign", expression, index, value: expression.args[1] };
+      return {
+        kind: "Assign",
+        expression,
+        index,
+        value: expression.args[1],
+        isAction: !isStateOnlyExpression(expression.args[1], environment, isInit),
+      };
     }
   }
   if (!isInit && expression.kind === "Unchanged") {
     const variables = getUnchangedVariables(expression.expression, environment);
-    if (variables) return { kind: "Unchanged", expression, variables };
+    const enabledVariables = getUnchangedVariables(expression.expression, environment, true);
+    if (variables && enabledVariables) {
+      return { kind: "Unchanged", expression, variables, enabledVariables };
+    }
   }
-  if (isGuard(expression, environment, isInit)) return { kind: "Guard", expression };
+  if (isGuard(expression, environment, isInit)) {
+    return {
+      kind: "Guard",
+      expression,
+      isAction: !isStateOnlyExpression(expression, environment, isInit),
+    };
+  }
   return { kind: "Branch", expression, runner: getRunner(expression, environment, isInit) };
 };
 
@@ -504,12 +582,17 @@ const getHoistedGuards = (expression: QuantifierExpression, environment: Environ
   return { names, guards: operands.slice(0, count), rest: operands.slice(count) };
 };
 
+const isSharedState = (current: State, partial: State, context: Context | undefined) =>
+  current === partial || context !== undefined;
+
 const compileConjunction = (
   operands: Expression[],
   environment: Environment,
   isInit: boolean,
 ): Runner => {
   const conjuncts = operands.map((operand) => toConjunct(operand, environment, isInit));
+  // TLC's Tool#getNextStatesAllAssigned passes each element of an UNCHANGED tuple to processUnchanged, which warns, instead of evaluating it.
+  const isUnchangedElements = operands.some((operand) => isUnchangedWrapper(operand, environment));
   const evaluators: (Evaluator | undefined)[] = [];
   const restEvaluators: (Evaluator | undefined)[] = [];
   const runFrom = (
@@ -522,7 +605,8 @@ const compileConjunction = (
   ): void => {
     let current = partial;
     let context: Context | undefined;
-    const isShortcut = isAssignedShortcut(run);
+    let stateOnlyContext: Context | undefined;
+    const isShortcut = !isUnchangedElements && isAssignedShortcut(run);
     for (let index = start; index < conjuncts.length; index++) {
       if (index > 0 && isShortcut && isComplete(current)) {
         context ??= getContext(run, scope, current);
@@ -548,18 +632,34 @@ const compileConjunction = (
         return;
       }
       const conjunct = conjuncts[index];
-      if (conjunct.kind === "Guard") {
-        context ??= getContext(run, scope, current);
-        const value = evaluateCached(evaluators, index, conjunct.expression, context);
-        if (!holdsValue(run, conjunct.expression, value)) return;
-        continue;
-      }
-      if (conjunct.kind === "Assign") {
-        context ??= getContext(run, scope, current);
-        const value = evaluateCached(evaluators, index, conjunct.value, context);
+      if (conjunct.kind === "Guard" || conjunct.kind === "Assign") {
+        let evaluationContext: Context;
+        if (conjunct.isAction) {
+          context ??= getContext(run, scope, current);
+          evaluationContext = context;
+        } else {
+          stateOnlyContext ??= {
+            environment: run.environment,
+            scope,
+            state: run.current,
+            next: undefined,
+            isNaming: true,
+          };
+          evaluationContext = stateOnlyContext;
+        }
+        if (conjunct.kind === "Guard") {
+          const value = evaluateCached(evaluators, index, conjunct.expression, evaluationContext);
+          if (!holdsValue(run, conjunct.expression, value)) return;
+          continue;
+        }
+        const value = evaluateCached(evaluators, index, conjunct.value, evaluationContext);
         const assigned = current[conjunct.index];
         if (assigned === undefined) {
-          current = assign(current, conjunct.index, value);
+          if (isSharedState(current, partial, context)) {
+            current = assign(current, conjunct.index, value);
+          } else {
+            current[conjunct.index] = value;
+          }
           context = undefined;
         } else if (!isEqualLikeTlc(assigned, value)) {
           return;
@@ -569,8 +669,8 @@ const compileConjunction = (
       if (conjunct.kind === "Unchanged") {
         const state = run.current;
         if (!state) return;
-        let unchanged: State | undefined;
-        for (const variable of conjunct.variables) {
+        let unchanged = isSharedState(current, partial, context) ? undefined : current;
+        for (const variable of run.isEnabled ? conjunct.enabledVariables : conjunct.variables) {
           const value =
             state[variable.index] ?? evaluate(variable.expression, getContext(run, scope, current));
           const assigned = (unchanged ?? current)[variable.index];
@@ -582,7 +682,7 @@ const compileConjunction = (
             return;
           }
         }
-        if (unchanged) {
+        if (unchanged !== undefined) {
           current = unchanged;
           context = undefined;
         }
@@ -657,6 +757,7 @@ const compileMembership = (
       return;
     }
     if (typeof value === "object" && value.kind === "Set") {
+      markSortedSet(value);
       for (let position = 0; position < value.elements.length && !run.isStopped; position++) {
         onComplete(assign(partial, index, value.elements[position]), action);
       }
@@ -675,20 +776,37 @@ const compileMembership = (
   };
 };
 
-const getUnchangedWrapper = (expression: Expression, environment: Environment): Expression => {
-  const cached = environment.unchangedWrappers.get(expression);
+const getUnchangedWrapper = (
+  expression: Expression,
+  environment: Environment,
+  isEnabled: boolean,
+): Expression => {
+  const wrappers =
+    isEnabled && expression.kind === "Tuple"
+      ? environment.enabledUnchangedWrappers
+      : environment.unchangedWrappers;
+  const cached = wrappers.get(expression);
   if (cached) return cached;
   const wrapper: Expression =
     expression.kind === "Tuple"
       ? {
           kind: "And",
-          operands: expression.elements.map((element) => getUnchangedWrapper(element, environment)),
+          operands: (isEnabled
+            ? toEnabledUnchangedOrder(expression.elements)
+            : expression.elements
+          ).map((element) => getUnchangedWrapper(element, environment, isEnabled)),
           location: expression.location,
         }
       : { kind: "Unchanged", expression, location: expression.location };
-  environment.unchangedWrappers.set(expression, wrapper);
+  wrappers.set(expression, wrapper);
   return wrapper;
 };
+
+const isUnchangedWrapper = (expression: Expression, environment: Environment): boolean =>
+  expression.kind === "And"
+    ? expression.operands.some((operand) => isUnchangedWrapper(operand, environment))
+    : expression.kind === "Unchanged" &&
+      environment.unchangedWrappers.get(expression.expression) === expression;
 
 const compileDynamicAssignment = (
   expression: Expression & { kind: "Apply" },
@@ -762,14 +880,11 @@ const compileEnabledUnchanged = (
   return (run, scope, partial, action, isFixed, onComplete) => {
     const index = getRuntimeVariableIndex(expression, scope, partial, run, false);
     if (index === undefined && definition) {
-      getRunner(getUnchangedWrapper(definition.body, environment), environment, false)(
-        run,
-        undefined,
-        partial,
-        action,
-        isFixed,
-        onComplete,
-      );
+      getRunner(
+        getUnchangedWrapper(definition.body, environment, run.isEnabled),
+        environment,
+        false,
+      )(run, undefined, partial, action, isFixed, onComplete);
       return;
     }
     if (index === undefined) {
@@ -791,10 +906,23 @@ const compileEnabledUnchanged = (
 };
 
 const compileUnchanged = (expression: Expression, environment: Environment): Runner => {
-  const unchanged = getUnchangedWrapper(expression, environment);
-  if (getUnchangedVariables(expression, environment))
-    return compileConjunction([unchanged], environment, false);
-  if (expression.kind === "Tuple") return getRunner(unchanged, environment, false);
+  const unchanged = getUnchangedWrapper(expression, environment, false);
+  const isVariables = getUnchangedVariables(expression, environment) !== undefined;
+  if (isVariables || expression.kind === "Tuple") {
+    const compileWrapper = (wrapper: Expression) =>
+      isVariables
+        ? compileConjunction([wrapper], environment, false)
+        : getRunner(wrapper, environment, false);
+    const runner = compileWrapper(unchanged);
+    if (expression.kind !== "Tuple") return runner;
+    const enabled = compileWrapper(getUnchangedWrapper(expression, environment, true));
+    return (run, scope, partial, action, isFixed, onComplete) =>
+      (run.isEnabled ? enabled : runner)(run, scope, partial, action, isFixed, onComplete);
+  }
+  const definition =
+    expression.kind === "Identifier" && !isLocallyResolved(expression)
+      ? getZeroArityBody(expression.name, environment)
+      : undefined;
   const runner: Runner = (run, scope, partial, action, isFixed, onComplete) => {
     const index = getRuntimeVariableIndex(expression, scope, partial, run, false);
     if (index !== undefined) {
@@ -816,19 +944,16 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
     const binding =
       expression.kind === "Identifier" ? lookupScope(scope, expression.name) : undefined;
     if (binding?.kind === "Thunk" && !binding.isReleased) {
-      getRunner(getUnchangedWrapper(binding.expression, environment), environment, false)(
-        run,
-        binding.scope,
-        partial,
-        action,
-        isFixed,
-        onComplete,
-      );
+      getRunner(
+        getUnchangedWrapper(binding.expression, environment, run.isEnabled),
+        environment,
+        false,
+      )(run, binding.scope, partial, action, isFixed, onComplete);
       return;
     }
     const local = binding?.kind === "Operator" ? binding.operator : undefined;
     if (local?.kind === "Closure" && local.params.length === 0) {
-      getRunner(getUnchangedWrapper(local.body, environment), environment, false)(
+      getRunner(getUnchangedWrapper(local.body, environment, run.isEnabled), environment, false)(
         run,
         local.scope,
         partial,
@@ -838,11 +963,24 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
       );
       return;
     }
+    // Deviation from TLC: Tool#processUnchanged takes the SubstInNode of an instance's definition for an expression and fails on an unassigned variable.
+    if (!binding && definition && !hasStartupValue(definition, environment)) {
+      getRunner(
+        getUnchangedWrapper(definition.body, environment, run.isEnabled),
+        environment,
+        false,
+      )(run, undefined, partial, action, isFixed, onComplete);
+      return;
+    }
     const context = getContext(run, scope, partial);
     if (expression.kind === "Apply" && expression.resolution?.isSubstitute) {
       const substitute = getSubstituteClosure(expression, scope);
       if (substitute) {
-        getRunner(getUnchangedWrapper(substitute.body, environment), environment, false)(
+        getRunner(
+          getUnchangedWrapper(substitute.body, environment, run.isEnabled),
+          environment,
+          false,
+        )(
           run,
           bindOperatorArguments(substitute, expression.args, context),
           partial,
@@ -861,14 +999,11 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
       return;
     }
     const application = bindUnchangedApplication(expression, context, isHeld);
-    getRunner(getUnchangedWrapper(application.body, environment), environment, false)(
-      run,
-      application.scope,
-      partial,
-      action,
-      isFixed,
-      onComplete,
-    );
+    getRunner(
+      getUnchangedWrapper(application.body, environment, run.isEnabled),
+      environment,
+      false,
+    )(run, application.scope, partial, action, isFixed, onComplete);
   };
   return environment.enabledSubstitutions.has(expression)
     ? compileEnabledUnchanged(expression, environment, runner)
@@ -956,15 +1091,23 @@ const compileIdentifier = (
     isInit && !isLocallyResolved(expression)
       ? environment.variableIndex.get(expression.name)
       : undefined;
+  const isDefinitionReference = expression.resolution?.isDefinition === true;
   let bodyRunner: Runner | undefined;
   let calledRunner: Runner | undefined;
   return (run, scope, partial, action, isFixed, onComplete) => {
     const binding = lookupScope(scope, expression.name);
-    // TLC's getNextStates takes a LET definition's literal body as a value, where enabled enters it.
+    // TLC's getNextStates takes a LET definition's literal body and an argument's LazyValue#getCachedValue as a value, where enabled enters both.
+    const isCached =
+      binding?.kind === "Thunk" &&
+      !binding.isReleased &&
+      !isDefinitionReference &&
+      !run.isEnabled &&
+      hasCachedValue(binding, getContext(run, scope, partial));
     if (
       binding?.kind === "Thunk" &&
       !binding.isReleased &&
-      (run.isEnabled || getBodyLiteral(binding.expression, environment) === undefined)
+      (run.isEnabled ||
+        (!isCached && getBodyLiteral(binding.expression, environment) === undefined))
     ) {
       getRunner(binding.expression, environment, isInit)(
         run,
@@ -995,7 +1138,8 @@ const compileIdentifier = (
       binding?.kind === "Value"
         ? binding.value
         : binding?.kind === "Thunk"
-          ? getBodyLiteral(binding.expression, environment)
+          ? (getBodyLiteral(binding.expression, environment) ??
+            (isCached ? binding.cache : undefined))
           : undefined;
     if (boundValue !== undefined && typeof boundValue !== "boolean") {
       throw createBoundValueError(run, expression, boundValue);
@@ -1003,8 +1147,7 @@ const compileIdentifier = (
     if (
       binding ||
       !definition ||
-      (expression.location.range &&
-        (hasLiteralBody || getStartupValue(definition, environment) !== undefined))
+      (expression.location.range && (hasLiteralBody || hasStartupValue(definition, environment)))
     ) {
       if (!binding && variableIndex !== undefined && partial[variableIndex] === undefined) {
         throw createUnassignedConjunctError(run, expression, variableIndex);
@@ -1220,6 +1363,8 @@ const compileRandomAction = (expression: Expression, environment: Environment) =
     : runners.reduce((left, right) => compileRandomChoice([left, right]));
 };
 
+const getForallIndex = (index: number, count: number) => (index === 0 ? 0 : count - index);
+
 const compileAction = (
   expression: Expression,
   environment: Environment,
@@ -1237,7 +1382,6 @@ const compileAction = (
       if (expression.bounds.length === 1 && bound.pattern.kind === "Name") {
         const name = bound.pattern.name;
         return (run, scope, partial, action, isFixed, onComplete) => {
-          // Deviation from TLC: Tool#contexts walks a bound through IntervalValue#toSetEnum and runs out of memory on a large interval.
           const elements = getQuantifierElements(
             evaluate(bound.set, getContext(run, scope, partial)),
             bound.set,
@@ -1260,11 +1404,7 @@ const compileAction = (
       if (hoisted) {
         const rest = compileConjunction(hoisted.rest, environment, isInit);
         return (run, scope, partial, action, isFixed, onComplete) => {
-          const context = getContext(run, scope, partial);
-          // Deviation from TLC: Tool#contexts walks a bound through IntervalValue#toSetEnum and runs out of memory on a large interval.
-          const sets = mapBoundSets(expression.bounds, (set) =>
-            getQuantifierElements(evaluate(set, context), set, environment.runtime.version),
-          );
+          const sets = getBoundElements(expression.bounds, getContext(run, scope, partial));
           if (sets.some((elements) => getElementCount(elements) === 0)) return;
           const visit = (index: number, boundScope: Scope | undefined): void => {
             if (index < 0) {
@@ -1329,7 +1469,6 @@ const compileAction = (
           (name) => lookupScope(scope, name)?.kind === "Value",
         );
         if (isBoundToValues && boundName !== undefined) {
-          // Deviation from TLC: Tool#contexts walks a bound through IntervalValue#toSetEnum and runs out of memory on a large interval.
           const elements = getQuantifierElements(
             evaluate(bound.set, getContext(run, scope, partial)),
             bound.set,
@@ -1338,42 +1477,48 @@ const compileAction = (
           const count = getElementCount(elements);
           // Deviation from TLC: Tool#getNextStates recurses once per element of an action's \A, so TLC overflows its stack on \A i \in 1 .. 20000 : i > 0.
           for (let index = 0; index < count; index++) {
-            const element = getElementAt(elements, index === 0 ? 0 : count - index);
+            const element = getElementAt(elements, getForallIndex(index, count));
             const boundScope = bindValue(scope, boundName, element);
             if (!holdsElement(run, boundScope, partial, action)) return;
           }
           onComplete(partial, action);
           return;
         }
-        const boundScopes: (Scope | undefined)[] = [];
-        forEachBinding(expression.bounds, getContext(run, scope, partial), (boundScope) => {
-          boundScopes.push(boundScope);
-          return false;
-        });
-        const scopes = [...boundScopes.slice(0, 1), ...boundScopes.slice(1).reverse()];
+        const bindings = getBoundScopes(
+          expression.bounds,
+          getBoundElements(expression.bounds, getContext(run, scope, partial)),
+          scope,
+        );
+        const getBoundScope = (index: number) =>
+          bindings.getScopeAt(getForallIndex(index, bindings.count));
         if (isBoundToValues) {
-          const isSatisfied = scopes.every((boundScope) =>
-            holdsElement(run, boundScope, partial, action),
-          );
-          if (isSatisfied) onComplete(partial, action);
+          for (let index = 0; index < bindings.count; index++) {
+            if (!holdsElement(run, getBoundScope(index), partial, action)) return;
+          }
+          onComplete(partial, action);
           return;
         }
         const visit = (index: number, nextPartial: State, nextAction: string | undefined): void => {
-          if (index === scopes.length) {
+          if (index === bindings.count) {
             onComplete(nextPartial, nextAction);
             return;
           }
           if (index > 0 && run.isInit && isComplete(nextPartial)) {
-            const isSatisfied = scopes
-              .slice(index)
-              .every((boundScope) =>
-                holds(run, expression.body, getContext(run, boundScope, nextPartial)),
-              );
-            if (isSatisfied) onComplete(nextPartial, nextAction);
+            for (let rest = index; rest < bindings.count; rest++) {
+              const restContext = getContext(run, getBoundScope(rest), nextPartial);
+              const value = evaluate(expression.body, restContext);
+              if (!holdsValue(run, expression.body, value, false)) return;
+            }
+            onComplete(nextPartial, nextAction);
             return;
           }
-          body(run, scopes[index], nextPartial, nextAction, true, (afterPartial, afterAction) =>
-            visit(index + 1, afterPartial, afterAction),
+          body(
+            run,
+            getBoundScope(index),
+            nextPartial,
+            nextAction,
+            true,
+            (afterPartial, afterAction) => visit(index + 1, afterPartial, afterAction),
           );
         };
         visit(0, partial, action);
@@ -1439,14 +1584,9 @@ const compileAction = (
         );
     }
     case "Unchanged":
-      if (isInit) {
-        return () => {
-          throw new TlaEvaluationError(
-            `UNCHANGED appears in an initial predicate at ${describeLocation(expression)}`,
-          );
-        };
-      }
-      return compileUnchanged(expression.expression, environment);
+      return isInit
+        ? compileGuard(expression)
+        : compileUnchanged(expression.expression, environment);
     case "AngleAction": {
       const body = getChildRunner(expression.action);
       const subscript = expression.subscript;
@@ -1479,12 +1619,21 @@ const compileAction = (
           if (!isHeld) onComplete(nextPartial, nextAction);
         });
     }
-    case "BoxAction":
-      return compileDisjunction(
-        [expression.action, getUnchangedWrapper(expression.subscript, environment)],
+    case "BoxAction": {
+      const runner = compileDisjunction(
+        [expression.action, getUnchangedWrapper(expression.subscript, environment, false)],
         environment,
         isInit,
       );
+      if (expression.subscript.kind !== "Tuple") return runner;
+      const enabled = compileDisjunction(
+        [expression.action, getUnchangedWrapper(expression.subscript, environment, true)],
+        environment,
+        isInit,
+      );
+      return (run, scope, partial, action, isFixed, onComplete) =>
+        (run.isEnabled ? enabled : runner)(run, scope, partial, action, isFixed, onComplete);
+    }
     case "Label":
       return getChildRunner(expression.body);
     case "Selection":
@@ -1529,6 +1678,8 @@ const compileAction = (
       }
       return compileCall(expression, environment, isInit);
     }
+    case "EnabledVariable":
+      return getChildRunner(expression.substitution);
     default:
       return compileGuard(expression);
   }

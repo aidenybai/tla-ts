@@ -1,8 +1,9 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../errors";
-import { createJavaScriptFile, isJavaScriptFile, resolveModule } from "./common-js";
+import { createJavaScriptFile, resolveModule } from "./common-js";
+import { isJavaScriptFile } from "./context";
 import { hasNonErasableSyntax } from "./spec/strip-types";
-import { getHostSystem, type ProgramSystem } from "./system";
+import { createSingleFileReadDirectory, getHostSystem, type ProgramSystem } from "./system";
 
 const COMPILER_OPTIONS: ts.CompilerOptions = {
   strict: true,
@@ -57,6 +58,1099 @@ const isTypeImport = (literal: ts.StringLiteralLike) => {
 const JSON_DECLARATIONS = {
   path: "/tla-ts/json.d.ts",
   text: 'declare module "*.json" { const value: any; export = value; }',
+};
+
+const CORE_PRELUDE = {
+  path: "/tla-ts/core.d.ts",
+  text: `interface Object {}
+interface ObjectConstructor {
+  keys(o: object): string[];
+  values<T>(o: { [s: string]: T } | ArrayLike<T>): T[];
+  entries<T>(o: { [s: string]: T } | ArrayLike<T>): [string, T][];
+  fromEntries<T = any>(entries: Iterable<readonly [PropertyKey, T]>): { [k: string]: T };
+  assign<T extends {}, U>(target: T, source: U): T & U;
+  assign(target: object, ...sources: any[]): any;
+  is(value1: any, value2: any): boolean;
+  freeze<T>(o: T): Readonly<T>;
+  hasOwn(o: object, v: PropertyKey): boolean;
+}
+declare var Object: ObjectConstructor;
+interface Function {}
+interface Boolean {}
+interface BooleanConstructor { (value?: any): boolean; }
+declare var Boolean: BooleanConstructor;
+interface Number { toString(radix?: number): string; toFixed(fractionDigits?: number): string; }
+interface NumberConstructor {
+  (value?: any): number;
+  isFinite(number: unknown): boolean;
+  isInteger(number: unknown): boolean;
+  isNaN(number: unknown): boolean;
+  readonly MAX_SAFE_INTEGER: number;
+  readonly MIN_SAFE_INTEGER: number;
+  readonly MAX_VALUE: number;
+  readonly MIN_VALUE: number;
+  readonly POSITIVE_INFINITY: number;
+  readonly NEGATIVE_INFINITY: number;
+  readonly NaN: number;
+}
+declare var Number: NumberConstructor;
+interface String {
+  readonly length: number;
+  [index: number]: string;
+  charAt(pos: number): string;
+  charCodeAt(index: number): number;
+  slice(start?: number, end?: number): string;
+  substring(start: number, end?: number): string;
+  indexOf(searchString: string, position?: number): number;
+  lastIndexOf(searchString: string, position?: number): number;
+  includes(searchString: string, position?: number): boolean;
+  startsWith(searchString: string, position?: number): boolean;
+  endsWith(searchString: string, endPosition?: number): boolean;
+  split(splitter: string | RegExp, limit?: number): string[];
+  trim(): string;
+  toLowerCase(): string;
+  toUpperCase(): string;
+  replace(searchValue: string | RegExp, replaceValue: string): string;
+  replaceAll(searchValue: string | RegExp, replaceValue: string): string;
+  repeat(count: number): string;
+  padStart(maxLength: number, fillString?: string): string;
+  padEnd(maxLength: number, fillString?: string): string;
+}
+interface StringConstructor { (value?: any): string; fromCharCode(...codes: number[]): string; }
+declare var String: StringConstructor;
+interface RegExp { test(string: string): boolean; exec(string: string): RegExpExecArray | null; }
+interface RegExpExecArray extends Array<string> { index: number; input: string; }
+interface Symbol { readonly description: string | undefined; }
+interface SymbolConstructor { (description?: string | number): symbol; readonly iterator: unique symbol; }
+declare var Symbol: SymbolConstructor;
+interface BigInt {}
+interface IArguments { [index: number]: any; length: number; }
+interface ArrayLike<T> { readonly length: number; readonly [n: number]: T; }
+interface IteratorYieldResult<TYield> { done?: false; value: TYield; }
+interface IteratorReturnResult<TReturn> { done: true; value: TReturn; }
+type IteratorResult<T, TReturn = any> = IteratorYieldResult<T> | IteratorReturnResult<TReturn>;
+interface Iterator<T, TReturn = any, TNext = any> { next(...[value]: [] | [TNext]): IteratorResult<T, TReturn>; }
+interface Iterable<T> { [Symbol.iterator](): Iterator<T>; }
+interface IterableIterator<T> extends Iterator<T> { [Symbol.iterator](): IterableIterator<T>; }
+interface Array<T> extends Iterable<T> {
+  length: number;
+  [n: number]: T;
+  push(...items: T[]): number;
+  pop(): T | undefined;
+  shift(): T | undefined;
+  unshift(...items: T[]): number;
+  slice(start?: number, end?: number): T[];
+  splice(start: number, deleteCount?: number, ...items: T[]): T[];
+  concat(...items: (T | ReadonlyArray<T>)[]): T[];
+  join(separator?: string): string;
+  reverse(): T[];
+  sort(compareFn?: (a: T, b: T) => number): this;
+  indexOf(searchElement: T, fromIndex?: number): number;
+  lastIndexOf(searchElement: T, fromIndex?: number): number;
+  includes(searchElement: T, fromIndex?: number): boolean;
+  every<S extends T>(predicate: (value: T, index: number, array: T[]) => value is S): this is S[];
+  every(predicate: (value: T, index: number, array: T[]) => unknown): boolean;
+  some(predicate: (value: T, index: number, array: T[]) => unknown): boolean;
+  forEach(callbackfn: (value: T, index: number, array: T[]) => void): void;
+  map<U>(callbackfn: (value: T, index: number, array: T[]) => U): U[];
+  filter<S extends T>(predicate: (value: T, index: number, array: T[]) => value is S): S[];
+  filter(predicate: (value: T, index: number, array: T[]) => unknown): T[];
+  reduce(callbackfn: (previousValue: T, currentValue: T, currentIndex: number, array: T[]) => T): T;
+  reduce(callbackfn: (previousValue: T, currentValue: T, currentIndex: number, array: T[]) => T, initialValue: T): T;
+  reduce<U>(callbackfn: (previousValue: U, currentValue: T, currentIndex: number, array: T[]) => U, initialValue: U): U;
+  find<S extends T>(predicate: (value: T, index: number, obj: T[]) => value is S): S | undefined;
+  find(predicate: (value: T, index: number, obj: T[]) => unknown): T | undefined;
+  findIndex(predicate: (value: T, index: number, obj: T[]) => unknown): number;
+  flatMap<U>(callback: (value: T, index: number, array: T[]) => U | readonly U[]): U[];
+  fill(value: T, start?: number, end?: number): this;
+  at(index: number): T | undefined;
+  entries(): IterableIterator<[number, T]>;
+  keys(): IterableIterator<number>;
+  values(): IterableIterator<T>;
+}
+interface ReadonlyArray<T> extends Iterable<T> {
+  readonly length: number;
+  readonly [n: number]: T;
+  slice(start?: number, end?: number): T[];
+  concat(...items: (T | ReadonlyArray<T>)[]): T[];
+  join(separator?: string): string;
+  indexOf(searchElement: T, fromIndex?: number): number;
+  includes(searchElement: T, fromIndex?: number): boolean;
+  every(predicate: (value: T, index: number, array: readonly T[]) => unknown): boolean;
+  some(predicate: (value: T, index: number, array: readonly T[]) => unknown): boolean;
+  forEach(callbackfn: (value: T, index: number, array: readonly T[]) => void): void;
+  map<U>(callbackfn: (value: T, index: number, array: readonly T[]) => U): U[];
+  filter<S extends T>(predicate: (value: T, index: number, array: readonly T[]) => value is S): S[];
+  filter(predicate: (value: T, index: number, array: readonly T[]) => unknown): T[];
+  reduce<U>(callbackfn: (previousValue: U, currentValue: T, currentIndex: number, array: readonly T[]) => U, initialValue: U): U;
+  find(predicate: (value: T, index: number, obj: readonly T[]) => unknown): T | undefined;
+  findIndex(predicate: (value: T, index: number, obj: readonly T[]) => unknown): number;
+  at(index: number): T | undefined;
+}
+interface ArrayConstructor {
+  new <T = any>(arrayLength?: number): T[];
+  new <T>(...items: T[]): T[];
+  isArray(arg: any): arg is any[];
+  from<T>(iterable: Iterable<T> | ArrayLike<T>): T[];
+  from<T, U>(iterable: Iterable<T> | ArrayLike<T>, mapfn: (v: T, k: number) => U): U[];
+}
+declare var Array: ArrayConstructor;
+interface Map<K, V> extends Iterable<[K, V]> {
+  readonly size: number;
+  clear(): void;
+  delete(key: K): boolean;
+  forEach(callbackfn: (value: V, key: K, map: Map<K, V>) => void): void;
+  get(key: K): V | undefined;
+  has(key: K): boolean;
+  set(key: K, value: V): this;
+  entries(): IterableIterator<[K, V]>;
+  keys(): IterableIterator<K>;
+  values(): IterableIterator<V>;
+}
+interface ReadonlyMap<K, V> extends Iterable<[K, V]> {
+  readonly size: number;
+  get(key: K): V | undefined;
+  has(key: K): boolean;
+  entries(): IterableIterator<[K, V]>;
+  keys(): IterableIterator<K>;
+  values(): IterableIterator<V>;
+}
+interface MapConstructor {
+  new <K = any, V = any>(entries?: readonly (readonly [K, V])[] | null): Map<K, V>;
+  new <K = any, V = any>(iterable?: Iterable<readonly [K, V]> | null): Map<K, V>;
+}
+declare var Map: MapConstructor;
+interface Set<T> extends Iterable<T> {
+  readonly size: number;
+  add(value: T): this;
+  clear(): void;
+  delete(value: T): boolean;
+  forEach(callbackfn: (value: T, value2: T, set: Set<T>) => void): void;
+  has(value: T): boolean;
+  entries(): IterableIterator<[T, T]>;
+  keys(): IterableIterator<T>;
+  values(): IterableIterator<T>;
+}
+interface ReadonlySet<T> extends Iterable<T> {
+  readonly size: number;
+  has(value: T): boolean;
+  entries(): IterableIterator<[T, T]>;
+  keys(): IterableIterator<T>;
+  values(): IterableIterator<T>;
+}
+interface SetConstructor {
+  new <T = any>(values?: readonly T[] | null): Set<T>;
+  new <T = any>(iterable?: Iterable<T> | null): Set<T>;
+}
+declare var Set: SetConstructor;
+interface Promise<T> { then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null): Promise<TResult1 | TResult2>; }
+interface PromiseLike<T> { then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null): PromiseLike<TResult1 | TResult2>; }
+interface Error { name: string; message: string; stack?: string; }
+interface ErrorConstructor { new (message?: string): Error; (message?: string): Error; }
+declare var Error: ErrorConstructor;
+interface Math {
+  abs(x: number): number;
+  ceil(x: number): number;
+  clz32(x: number): number;
+  floor(x: number): number;
+  imul(x: number, y: number): number;
+  max(...values: number[]): number;
+  min(...values: number[]): number;
+  pow(x: number, y: number): number;
+  round(x: number): number;
+  sign(x: number): number;
+  sqrt(x: number): number;
+  trunc(x: number): number;
+}
+declare var Math: Math;
+interface JSON { parse(text: string): any; stringify(value: any): string; }
+declare var JSON: JSON;
+interface Console { log(...data: any[]): void; error(...data: any[]): void; warn(...data: any[]): void; }
+declare var console: Console;
+declare var undefined: undefined;
+declare var NaN: number;
+declare var Infinity: number;
+declare function isNaN(number: number): boolean;
+declare function isFinite(number: number): boolean;
+declare function parseInt(string: string, radix?: number): number;
+declare function parseFloat(string: string): number;
+type PropertyKey = string | number | symbol;
+type Partial<T> = { [P in keyof T]?: T[P] };
+type Required<T> = { [P in keyof T]-?: T[P] };
+type Readonly<T> = { readonly [P in keyof T]: T[P] };
+type Pick<T, K extends keyof T> = { [P in K]: T[P] };
+type Record<K extends keyof any, T> = { [P in K]: T };
+type Exclude<T, U> = T extends U ? never : T;
+type Extract<T, U> = T extends U ? T : never;
+type Omit<T, K extends keyof any> = Pick<T, Exclude<keyof T, K>>;
+type NonNullable<T> = T & {};
+type Parameters<T extends (...args: any) => any> = T extends (...args: infer P) => any ? P : never;
+type ReturnType<T extends (...args: any) => any> = T extends (...args: any) => infer R ? R : any;
+type Awaited<T> = T extends null | undefined ? T : T extends object & { then(onfulfilled: infer F, ...args: infer _): any } ? F extends (value: infer V, ...args: infer _) => any ? Awaited<V> : never : T;
+`,
+};
+
+const FAST_PRELUDE_DISQUALIFIER =
+  /\/\/\/\s*<reference\b|\bimport\b|\bexport\b[^;\n]*\bfrom\b|\bdeclare\s+(?:global|module)\b/;
+
+const CORE_PRELUDE_GLOBALS = new Set([
+  "Object",
+  "Boolean",
+  "Number",
+  "String",
+  "Symbol",
+  "Array",
+  "Map",
+  "Set",
+  "Error",
+  "Math",
+  "JSON",
+  "console",
+  "undefined",
+  "NaN",
+  "Infinity",
+  "isNaN",
+  "isFinite",
+  "parseInt",
+  "parseFloat",
+  "arguments",
+  "Promise",
+]);
+
+const CORE_PRELUDE_TYPES = new Set([
+  "Object",
+  "ObjectConstructor",
+  "Function",
+  "Boolean",
+  "BooleanConstructor",
+  "Number",
+  "NumberConstructor",
+  "String",
+  "StringConstructor",
+  "RegExp",
+  "RegExpExecArray",
+  "Symbol",
+  "SymbolConstructor",
+  "BigInt",
+  "IArguments",
+  "ArrayLike",
+  "IteratorYieldResult",
+  "IteratorReturnResult",
+  "IteratorResult",
+  "Iterator",
+  "Iterable",
+  "IterableIterator",
+  "Array",
+  "ReadonlyArray",
+  "ArrayConstructor",
+  "Map",
+  "ReadonlyMap",
+  "MapConstructor",
+  "Set",
+  "ReadonlySet",
+  "SetConstructor",
+  "Promise",
+  "PromiseLike",
+  "Error",
+  "ErrorConstructor",
+  "Math",
+  "JSON",
+  "Console",
+  "PropertyKey",
+  "Partial",
+  "Required",
+  "Readonly",
+  "Pick",
+  "Record",
+  "Exclude",
+  "Extract",
+  "Omit",
+  "NonNullable",
+  "Parameters",
+  "ReturnType",
+  "Awaited",
+]);
+
+const CORE_PRELUDE_MEMBERS = new Set([
+  "keys",
+  "values",
+  "entries",
+  "fromEntries",
+  "assign",
+  "is",
+  "freeze",
+  "hasOwn",
+  "toString",
+  "toFixed",
+  "isFinite",
+  "isInteger",
+  "isNaN",
+  "MAX_SAFE_INTEGER",
+  "MIN_SAFE_INTEGER",
+  "MAX_VALUE",
+  "MIN_VALUE",
+  "POSITIVE_INFINITY",
+  "NEGATIVE_INFINITY",
+  "NaN",
+  "length",
+  "charAt",
+  "charCodeAt",
+  "slice",
+  "substring",
+  "indexOf",
+  "lastIndexOf",
+  "includes",
+  "startsWith",
+  "endsWith",
+  "split",
+  "trim",
+  "toLowerCase",
+  "toUpperCase",
+  "replace",
+  "replaceAll",
+  "repeat",
+  "padStart",
+  "padEnd",
+  "fromCharCode",
+  "test",
+  "exec",
+  "index",
+  "input",
+  "description",
+  "iterator",
+  "done",
+  "value",
+  "next",
+  "push",
+  "pop",
+  "shift",
+  "unshift",
+  "splice",
+  "concat",
+  "join",
+  "reverse",
+  "sort",
+  "every",
+  "some",
+  "forEach",
+  "map",
+  "filter",
+  "reduce",
+  "find",
+  "findIndex",
+  "flatMap",
+  "fill",
+  "at",
+  "isArray",
+  "from",
+  "size",
+  "clear",
+  "delete",
+  "get",
+  "has",
+  "set",
+  "add",
+  "then",
+  "name",
+  "message",
+  "stack",
+  "abs",
+  "ceil",
+  "clz32",
+  "floor",
+  "imul",
+  "max",
+  "min",
+  "pow",
+  "round",
+  "sign",
+  "sqrt",
+  "trunc",
+  "parse",
+  "stringify",
+  "log",
+  "error",
+  "warn",
+]);
+
+const isCoveredByCorePrelude = (sourceFile: ts.SourceFile): boolean => {
+  const localDecls = new Set<string>();
+  let isSupported = true;
+  const collectDecls = (node: ts.Node): void => {
+    if (!isSupported) return;
+    if (ts.isFunctionLike(node) && "asteriskToken" in node && node.asteriskToken !== undefined) {
+      isSupported = false;
+      return;
+    }
+    if (ts.isForOfStatement(node) && node.awaitModifier !== undefined) {
+      isSupported = false;
+      return;
+    }
+    if (ts.isVariableDeclarationList(node) && (node.flags & ts.NodeFlags.Using) !== 0) {
+      isSupported = false;
+      return;
+    }
+    if (ts.isDecorator(node) || ts.isMetaProperty(node)) {
+      isSupported = false;
+      return;
+    }
+    if (
+      ts.isVariableDeclaration(node) ||
+      ts.isParameter(node) ||
+      ts.isBindingElement(node) ||
+      ts.isFunctionDeclaration(node) ||
+      ts.isFunctionExpression(node) ||
+      ts.isClassDeclaration(node) ||
+      ts.isClassExpression(node) ||
+      ts.isInterfaceDeclaration(node) ||
+      ts.isTypeAliasDeclaration(node) ||
+      ts.isTypeParameterDeclaration(node) ||
+      ts.isEnumDeclaration(node) ||
+      ts.isEnumMember(node) ||
+      ts.isPropertyDeclaration(node) ||
+      ts.isPropertySignature(node) ||
+      ts.isPropertyAssignment(node) ||
+      ts.isShorthandPropertyAssignment(node) ||
+      ts.isMethodDeclaration(node) ||
+      ts.isMethodSignature(node) ||
+      ts.isGetAccessorDeclaration(node) ||
+      ts.isSetAccessorDeclaration(node)
+    ) {
+      const name = node.name;
+      if (name !== undefined && ts.isIdentifier(name)) localDecls.add(name.text);
+    } else if (ts.isLabeledStatement(node)) {
+      localDecls.add(node.label.text);
+    }
+    ts.forEachChild(node, collectDecls);
+  };
+  collectDecls(sourceFile);
+  if (!isSupported) return false;
+  let isCovered = true;
+  const checkRefs = (node: ts.Node): void => {
+    if (!isCovered) return;
+    if (ts.isTypeReferenceNode(node)) {
+      const typeName = node.typeName;
+      if (ts.isQualifiedName(typeName)) {
+        isCovered = false;
+        return;
+      }
+      if (!localDecls.has(typeName.text) && !CORE_PRELUDE_TYPES.has(typeName.text)) {
+        isCovered = false;
+        return;
+      }
+    } else if (ts.isPropertyAccessExpression(node)) {
+      const propName = node.name.text;
+      if (!localDecls.has(propName) && !CORE_PRELUDE_MEMBERS.has(propName)) {
+        isCovered = false;
+        return;
+      }
+      checkRefs(node.expression);
+      return;
+    } else if (ts.isIdentifier(node)) {
+      const parent = node.parent;
+      const isDeclOrLabel =
+        (ts.isPropertyAssignment(parent) && parent.name === node) ||
+        (ts.isPropertySignature(parent) && parent.name === node) ||
+        (ts.isPropertyDeclaration(parent) && parent.name === node) ||
+        (ts.isMethodDeclaration(parent) && parent.name === node) ||
+        (ts.isMethodSignature(parent) && parent.name === node) ||
+        (ts.isGetAccessorDeclaration(parent) && parent.name === node) ||
+        (ts.isSetAccessorDeclaration(parent) && parent.name === node) ||
+        (ts.isLabeledStatement(parent) && parent.label === node) ||
+        (ts.isBreakOrContinueStatement(parent) && parent.label === node) ||
+        (ts.isTypeReferenceNode(parent) && parent.typeName === node);
+      if (!isDeclOrLabel && !localDecls.has(node.text) && !CORE_PRELUDE_GLOBALS.has(node.text)) {
+        isCovered = false;
+        return;
+      }
+    }
+    ts.forEachChild(node, checkRefs);
+  };
+  checkRefs(sourceFile);
+  return isCovered;
+};
+
+const FAST_IMPORT_DISQUALIFIER =
+  /\/\/\/\s*<reference\b|\bexport\b[^;\n]*\bfrom\b|\bdeclare\s+(?:global|module)\b|\bimport\s*\(/;
+
+const hasModifierKind = (node: ts.Node, kind: ts.SyntaxKind) => {
+  if (!ts.canHaveModifiers(node)) return false;
+  const modifiers = ts.getModifiers(node);
+  if (modifiers === undefined) return false;
+  for (let index = 0; index < modifiers.length; index++) {
+    if (modifiers[index].kind === kind) return true;
+  }
+  return false;
+};
+
+const isExplicitlyTypedFunction = (
+  node: ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression,
+) => node.type !== undefined && node.parameters.every((parameter) => parameter.type !== undefined);
+
+const isSafeObjectPropsType = (node: ts.TypeNode): boolean => {
+  if (ts.isParenthesizedTypeNode(node)) return isSafeObjectPropsType(node.type);
+  if (ts.isTypeLiteralNode(node)) {
+    return node.members.every((member) => !ts.isCallSignatureDeclaration(member));
+  }
+  if (ts.isUnionTypeNode(node) || ts.isIntersectionTypeNode(node)) {
+    return node.types.every(
+      (member) =>
+        member.kind === ts.SyntaxKind.UndefinedKeyword ||
+        (ts.isLiteralTypeNode(member) && member.literal.kind === ts.SyntaxKind.NullKeyword) ||
+        isSafeObjectPropsType(member),
+    );
+  }
+  return false;
+};
+
+const isJsxNode = (node: ts.Expression): boolean => {
+  const inner = ts.isParenthesizedExpression(node) ? node.expression : node;
+  return (
+    ts.isJsxElement(inner) ||
+    ts.isJsxSelfClosingElement(inner) ||
+    ts.isJsxFragment(inner) ||
+    (ts.isConditionalExpression(inner) &&
+      (isJsxNode(inner.whenTrue) || isJsxNode(inner.whenFalse))) ||
+    (ts.isBinaryExpression(inner) &&
+      (inner.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+        inner.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
+        inner.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) &&
+      (isJsxNode(inner.left) || isJsxNode(inner.right)))
+  );
+};
+
+const isSafeReactReturnExpression = (node: ts.Expression): boolean => {
+  const inner = ts.isParenthesizedExpression(node) ? node.expression : node;
+  if (
+    ts.isJsxElement(inner) ||
+    ts.isJsxSelfClosingElement(inner) ||
+    ts.isJsxFragment(inner) ||
+    inner.kind === ts.SyntaxKind.NullKeyword ||
+    inner.kind === ts.SyntaxKind.TrueKeyword ||
+    inner.kind === ts.SyntaxKind.FalseKeyword ||
+    ts.isStringLiteral(inner) ||
+    ts.isNoSubstitutionTemplateLiteral(inner) ||
+    ts.isNumericLiteral(inner) ||
+    (ts.isIdentifier(inner) && inner.text === "undefined")
+  ) {
+    return true;
+  }
+  if (ts.isConditionalExpression(inner)) {
+    return (
+      isSafeReactReturnExpression(inner.whenTrue) && isSafeReactReturnExpression(inner.whenFalse)
+    );
+  }
+  if (
+    ts.isBinaryExpression(inner) &&
+    (inner.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+      inner.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
+      inner.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken)
+  ) {
+    return (
+      (inner.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+        isSafeReactReturnExpression(inner.right)) ||
+      (isSafeReactReturnExpression(inner.left) && isSafeReactReturnExpression(inner.right))
+    );
+  }
+  return false;
+};
+
+const isUnambiguousJsxBody = (body: ts.ConciseBody): boolean => {
+  if (!ts.isBlock(body)) return isJsxNode(body) && isSafeReactReturnExpression(body);
+  let hasJsx = false;
+  let isSafe = true;
+  const visit = (node: ts.Node): void => {
+    if (!isSafe) return;
+    if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
+    if (ts.isReturnStatement(node)) {
+      const expression = node.expression;
+      if (expression !== undefined) {
+        if (!isSafeReactReturnExpression(expression)) {
+          isSafe = false;
+          return;
+        }
+        if (isJsxNode(expression)) hasJsx = true;
+      }
+      return;
+    }
+    if (node.kind <= ts.SyntaxKind.LastToken) return;
+    ts.forEachChild(node, visit);
+  };
+  for (const statement of body.statements) visit(statement);
+  return isSafe && hasJsx;
+};
+
+const isSafeReactComponentFunction = (
+  node: ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression,
+  isTsx: boolean,
+): boolean => {
+  if (!isTsx || node.type !== undefined) return false;
+  if (hasModifierKind(node, ts.SyntaxKind.AsyncKeyword)) return false;
+  if ("asteriskToken" in node && node.asteriskToken !== undefined) return false;
+  if (node.parameters.length > 1) return false;
+  if (node.parameters.length === 1) {
+    const param = node.parameters[0];
+    if (param.dotDotDotToken !== undefined || param.type === undefined) return false;
+    if (!isSafeObjectPropsType(param.type)) return false;
+  }
+  return node.body !== undefined && isUnambiguousJsxBody(node.body);
+};
+
+const hasCountedMutation = (body: ts.ConciseBody): boolean => {
+  let hasMutation = false;
+  const visit = (node: ts.Node): void => {
+    if (hasMutation || node.kind <= ts.SyntaxKind.LastToken) return;
+    if (
+      ts.isForInStatement(node) ||
+      ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+        (node.operator === ts.SyntaxKind.PlusPlusToken ||
+          node.operator === ts.SyntaxKind.MinusMinusToken)) ||
+      (ts.isBinaryExpression(node) &&
+        (node.operatorToken.kind === ts.SyntaxKind.PlusEqualsToken ||
+          node.operatorToken.kind === ts.SyntaxKind.MinusEqualsToken))
+    ) {
+      hasMutation = true;
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(body);
+  return hasMutation;
+};
+
+const isSymmetricTypeAlias = (statement: ts.TypeAliasDeclaration): boolean =>
+  ts.isUnionTypeNode(statement.type) &&
+  statement.type.types.length > 0 &&
+  statement.type.types.every(
+    (member) => ts.isLiteralTypeNode(member) && ts.isStringLiteral(member.literal),
+  );
+
+const canUseCorePreludeWithImports = (sourceFile: ts.SourceFile): boolean => {
+  if (sourceFile.typeReferenceDirectives.length > 0) return false;
+  const isTsx = /\.[jt]sx$/.test(sourceFile.fileName);
+  const importedNames = new Set<string>();
+  const localDecls = new Set<string>();
+  const exportedNames = new Set<string>();
+  const exportedNodes: ts.Node[] = [];
+  const relaxedExportedNodes: {
+    names: string[];
+    annotationNodes: ts.Node[];
+    node: ts.Node;
+    isComponent: boolean;
+  }[] = [];
+  const typeNodes: ts.Node[] = [];
+  const explicitDecls: { names: string[]; annotationNodes: ts.Node[] }[] = [];
+  const unannotatedDecls: { names: string[]; node: ts.Node }[] = [];
+  let hasSymmetricCandidate = false;
+  let hasComponentExport = false;
+
+  for (const statement of sourceFile.statements) {
+    if (ts.isImportDeclaration(statement)) {
+      const specifier = statement.moduleSpecifier;
+      const clause = statement.importClause;
+      if (
+        !ts.isStringLiteral(specifier) ||
+        /^\.\.?\//.test(specifier.text) ||
+        specifier.text.endsWith(".json") ||
+        clause === undefined ||
+        clause.isTypeOnly
+      ) {
+        return false;
+      }
+      if (clause.name !== undefined) {
+        if (CORE_PRELUDE_GLOBALS.has(clause.name.text)) return false;
+        importedNames.add(clause.name.text);
+      }
+      const bindings = clause.namedBindings;
+      if (bindings !== undefined) {
+        if (ts.isNamespaceImport(bindings)) {
+          if (CORE_PRELUDE_GLOBALS.has(bindings.name.text)) return false;
+          importedNames.add(bindings.name.text);
+        } else {
+          for (const element of bindings.elements) {
+            if (element.isTypeOnly) return false;
+            if (CORE_PRELUDE_GLOBALS.has(element.name.text)) return false;
+            importedNames.add(element.name.text);
+          }
+        }
+      }
+      continue;
+    }
+    if (
+      ts.isImportEqualsDeclaration(statement) ||
+      ts.isExportAssignment(statement) ||
+      ts.isModuleDeclaration(statement) ||
+      hasModifierKind(statement, ts.SyntaxKind.DefaultKeyword)
+    ) {
+      return false;
+    }
+    if (ts.isExportDeclaration(statement)) {
+      if (
+        statement.isTypeOnly ||
+        statement.moduleSpecifier !== undefined ||
+        statement.exportClause === undefined ||
+        !ts.isNamedExports(statement.exportClause)
+      ) {
+        return false;
+      }
+      for (const element of statement.exportClause.elements) {
+        if (element.isTypeOnly) return false;
+        const target = (element.propertyName ?? element.name).text;
+        if (importedNames.has(target)) return false;
+        exportedNames.add(target);
+      }
+      continue;
+    }
+    const isExported = hasModifierKind(statement, ts.SyntaxKind.ExportKeyword);
+    if (
+      ts.isTypeAliasDeclaration(statement) ||
+      ts.isInterfaceDeclaration(statement) ||
+      ts.isEnumDeclaration(statement)
+    ) {
+      if (ts.isTypeAliasDeclaration(statement) && isSymmetricTypeAlias(statement)) {
+        hasSymmetricCandidate = true;
+      }
+      localDecls.add(statement.name.text);
+      typeNodes.push(statement);
+      continue;
+    }
+    if (ts.isFunctionDeclaration(statement)) {
+      if (statement.name === undefined || statement.body === undefined) return false;
+      const name = statement.name.text;
+      localDecls.add(name);
+      if (isExported) {
+        if (/^use[A-Z0-9]/.test(name)) return false;
+        exportedNames.add(name);
+        if (
+          isExplicitlyTypedFunction(statement) &&
+          statement.parameters.length === 0 &&
+          !hasCountedMutation(statement.body)
+        ) {
+          relaxedExportedNodes.push({
+            names: [name],
+            annotationNodes: statement.type === undefined ? [] : [statement.type],
+            node: statement,
+            isComponent: false,
+          });
+        } else if (isSafeReactComponentFunction(statement, isTsx)) {
+          hasComponentExport = true;
+          const param = statement.parameters[0];
+          relaxedExportedNodes.push({
+            names: [name],
+            annotationNodes:
+              param === undefined
+                ? []
+                : [
+                    ...(param.type === undefined ? [] : [param.type]),
+                    ...(param.initializer === undefined ? [] : [param.initializer]),
+                  ],
+            node: statement,
+            isComponent: true,
+          });
+        } else {
+          exportedNodes.push(statement);
+        }
+      } else if (isExplicitlyTypedFunction(statement)) {
+        explicitDecls.push({
+          names: [name],
+          annotationNodes: [
+            ...statement.parameters.flatMap((parameter) =>
+              parameter.type === undefined ? [] : [parameter.type],
+            ),
+            ...(statement.type === undefined ? [] : [statement.type]),
+          ],
+        });
+      } else {
+        unannotatedDecls.push({ names: [name], node: statement });
+      }
+      continue;
+    }
+    if (ts.isVariableStatement(statement)) {
+      if (hasModifierKind(statement, ts.SyntaxKind.DeclareKeyword)) return false;
+      for (const declaration of statement.declarationList.declarations) {
+        if (!ts.isIdentifier(declaration.name)) return false;
+        const name = declaration.name.text;
+        localDecls.add(name);
+        if (isExported) {
+          if (/^use[A-Z0-9]/.test(name)) return false;
+          exportedNames.add(name);
+          const init = declaration.initializer;
+          if (
+            declaration.type === undefined &&
+            init !== undefined &&
+            (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) &&
+            isExplicitlyTypedFunction(init) &&
+            init.parameters.length === 0 &&
+            !hasCountedMutation(init.body)
+          ) {
+            relaxedExportedNodes.push({
+              names: [name],
+              annotationNodes: init.type === undefined ? [] : [init.type],
+              node: declaration,
+              isComponent: false,
+            });
+          } else if (
+            declaration.type === undefined &&
+            init !== undefined &&
+            (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) &&
+            isSafeReactComponentFunction(init, isTsx)
+          ) {
+            hasComponentExport = true;
+            const param = init.parameters[0];
+            relaxedExportedNodes.push({
+              names: [name],
+              annotationNodes:
+                param === undefined
+                  ? []
+                  : [
+                      ...(param.type === undefined ? [] : [param.type]),
+                      ...(param.initializer === undefined ? [] : [param.initializer]),
+                    ],
+              node: declaration,
+              isComponent: true,
+            });
+          } else {
+            exportedNodes.push(declaration);
+          }
+        } else if (declaration.type !== undefined) {
+          explicitDecls.push({ names: [name], annotationNodes: [declaration.type] });
+        } else if (
+          declaration.initializer !== undefined &&
+          (ts.isArrowFunction(declaration.initializer) ||
+            ts.isFunctionExpression(declaration.initializer)) &&
+          isExplicitlyTypedFunction(declaration.initializer)
+        ) {
+          const initializerFunction = declaration.initializer;
+          explicitDecls.push({
+            names: [name],
+            annotationNodes: [
+              ...initializerFunction.parameters.flatMap((parameter) =>
+                parameter.type === undefined ? [] : [parameter.type],
+              ),
+              ...(initializerFunction.type === undefined ? [] : [initializerFunction.type]),
+            ],
+          });
+        } else {
+          unannotatedDecls.push({ names: [name], node: declaration });
+        }
+      }
+      continue;
+    }
+    if (ts.isClassDeclaration(statement)) return false;
+    unannotatedDecls.push({ names: [], node: statement });
+  }
+
+  if (exportedNames.size === 0 || (importedNames.size === 0 && !hasComponentExport)) return false;
+  for (const name of exportedNames) {
+    if (!localDecls.has(name)) return false;
+  }
+
+  const isNodeCovered = (rootNode: ts.Node, forbidden: ReadonlySet<string>): boolean => {
+    const innerDecls = new Set<string>(localDecls);
+    let isSupported = true;
+    const collectInner = (node: ts.Node): void => {
+      if (!isSupported) return;
+      if (
+        ts.isJsxElement(node) ||
+        ts.isJsxSelfClosingElement(node) ||
+        ts.isJsxFragment(node) ||
+        ts.isDecorator(node) ||
+        ts.isMetaProperty(node) ||
+        ts.isImportTypeNode(node)
+      ) {
+        isSupported = false;
+        return;
+      }
+      if (ts.isFunctionLike(node) && "asteriskToken" in node && node.asteriskToken !== undefined) {
+        isSupported = false;
+        return;
+      }
+      if (ts.isForOfStatement(node) && node.awaitModifier !== undefined) {
+        isSupported = false;
+        return;
+      }
+      if (ts.isVariableDeclarationList(node) && (node.flags & ts.NodeFlags.Using) !== 0) {
+        isSupported = false;
+        return;
+      }
+      if (
+        ts.isVariableDeclaration(node) ||
+        ts.isParameter(node) ||
+        ts.isBindingElement(node) ||
+        ts.isFunctionDeclaration(node) ||
+        ts.isFunctionExpression(node) ||
+        ts.isTypeParameterDeclaration(node) ||
+        ts.isPropertySignature(node) ||
+        ts.isPropertyAssignment(node) ||
+        ts.isShorthandPropertyAssignment(node) ||
+        ts.isMethodDeclaration(node) ||
+        ts.isMethodSignature(node)
+      ) {
+        if (node.name !== undefined && ts.isIdentifier(node.name)) innerDecls.add(node.name.text);
+      } else if (ts.isLabeledStatement(node)) {
+        innerDecls.add(node.label.text);
+      }
+      ts.forEachChild(node, collectInner);
+    };
+    collectInner(rootNode);
+    if (!isSupported) return false;
+    let isCovered = true;
+    const check = (node: ts.Node): void => {
+      if (!isCovered) return;
+      if (ts.isTypeReferenceNode(node)) {
+        const typeName = node.typeName;
+        if (ts.isQualifiedName(typeName)) {
+          isCovered = false;
+          return;
+        }
+        if (
+          forbidden.has(typeName.text) ||
+          (!innerDecls.has(typeName.text) && !CORE_PRELUDE_TYPES.has(typeName.text))
+        ) {
+          isCovered = false;
+          return;
+        }
+      } else if (ts.isPropertyAccessExpression(node)) {
+        const propName = node.name.text;
+        if (!innerDecls.has(propName) && !CORE_PRELUDE_MEMBERS.has(propName)) {
+          isCovered = false;
+          return;
+        }
+        check(node.expression);
+        return;
+      } else if (ts.isIdentifier(node)) {
+        const parent = node.parent;
+        const isDeclOrLabel =
+          (ts.isPropertyAssignment(parent) && parent.name === node) ||
+          (ts.isPropertySignature(parent) && parent.name === node) ||
+          (ts.isPropertyDeclaration(parent) && parent.name === node) ||
+          (ts.isMethodDeclaration(parent) && parent.name === node) ||
+          (ts.isMethodSignature(parent) && parent.name === node) ||
+          (ts.isGetAccessorDeclaration(parent) && parent.name === node) ||
+          (ts.isSetAccessorDeclaration(parent) && parent.name === node) ||
+          (ts.isLabeledStatement(parent) && parent.label === node) ||
+          (ts.isBreakOrContinueStatement(parent) && parent.label === node) ||
+          (ts.isTypeReferenceNode(parent) && parent.typeName === node);
+        if (!isDeclOrLabel) {
+          if (
+            forbidden.has(node.text) ||
+            (!innerDecls.has(node.text) && !CORE_PRELUDE_GLOBALS.has(node.text))
+          ) {
+            isCovered = false;
+            return;
+          }
+        }
+      }
+      ts.forEachChild(node, check);
+    };
+    check(rootNode);
+    return isCovered;
+  };
+
+  const forbidden = new Set<string>(importedNames);
+  if (hasSymmetricCandidate) {
+    for (const entry of relaxedExportedNodes) exportedNodes.push(entry.node);
+  } else {
+    for (const entry of relaxedExportedNodes) {
+      if (entry.isComponent) {
+        for (const name of entry.names) forbidden.add(name);
+      }
+      explicitDecls.push({ names: entry.names, annotationNodes: entry.annotationNodes });
+    }
+  }
+  let isChanged = true;
+  while (isChanged) {
+    isChanged = false;
+    for (const entry of unannotatedDecls) {
+      if (entry.names.length > 0 && forbidden.has(entry.names[0])) continue;
+      if (!isNodeCovered(entry.node, forbidden)) {
+        if (entry.names.length === 0) return false;
+        for (const name of entry.names) {
+          if (exportedNames.has(name)) return false;
+          if (!forbidden.has(name)) {
+            forbidden.add(name);
+            isChanged = true;
+          }
+        }
+      }
+    }
+  }
+
+  for (const node of typeNodes) {
+    if (!isNodeCovered(node, forbidden)) return false;
+  }
+  for (const entry of explicitDecls) {
+    for (const node of entry.annotationNodes) {
+      if (!isNodeCovered(node, forbidden)) return false;
+    }
+  }
+  for (const node of exportedNodes) {
+    if (!isNodeCovered(node, forbidden)) return false;
+  }
+  for (const entry of unannotatedDecls) {
+    if (entry.names.some((name) => exportedNames.has(name))) {
+      if (!isNodeCovered(entry.node, forbidden)) return false;
+    }
+  }
+  return true;
+};
+
+const tryCreateFastProgram = (
+  root: string,
+  rootText: string,
+  options: ts.CompilerOptions,
+  system: ProgramSystem,
+): ts.Program | undefined => {
+  if (options.noLib === true) return undefined;
+  const isSimpleCandidate = !/\.[jt]sx$/.test(root) && !FAST_PRELUDE_DISQUALIFIER.test(rootText);
+  const isImportCandidate =
+    !isSimpleCandidate && /\.[cm]?tsx?$/.test(root) && !FAST_IMPORT_DISQUALIFIER.test(rootText);
+  if (!isSimpleCandidate && !isImportCandidate) return undefined;
+  const rootFile = createFile(
+    root,
+    rootText,
+    { languageVersion: ts.ScriptTarget.ESNext, jsDocParsingMode: ts.JSDocParsingMode.ParseAll },
+    system,
+  );
+  if (isImportCandidate && !canUseCorePreludeWithImports(rootFile)) return undefined;
+  const preludeFile = ts.createSourceFile(
+    CORE_PRELUDE.path,
+    CORE_PRELUDE.text,
+    LIBRARY_PARSE_OPTIONS,
+    true,
+  );
+  const fastOptions: ts.CompilerOptions = {
+    ...options,
+    noLib: true,
+    lib: undefined,
+    types: [],
+    jsx: ts.JsxEmit.Preserve,
+    jsxImportSource: undefined,
+  };
+  const fastHost: ts.CompilerHost = {
+    getSourceFile: (fileName) => {
+      if (fileName === root) return rootFile;
+      if (fileName === CORE_PRELUDE.path) return preludeFile;
+      return undefined;
+    },
+    getDefaultLibFileName: () => CORE_PRELUDE.path,
+    getDefaultLibLocation: () => "",
+    writeFile: () => undefined,
+    getCurrentDirectory: () => "",
+    getCanonicalFileName: (fileName) => fileName,
+    useCaseSensitiveFileNames: () => true,
+    getNewLine: () => "\n",
+    fileExists: (fileName) => fileName === root || fileName === CORE_PRELUDE.path,
+    readFile: (fileName) =>
+      fileName === root ? rootText : fileName === CORE_PRELUDE.path ? CORE_PRELUDE.text : undefined,
+  };
+  const program = ts.createProgram({
+    rootNames: [root, CORE_PRELUDE.path],
+    options: fastOptions,
+    host: fastHost,
+  });
+  if (isImportCandidate || isCoveredByCorePrelude(rootFile)) return program;
+  return program.getSemanticDiagnostics(rootFile).length === 0 ? program : undefined;
 };
 
 // The extension of a file that Node loads as JavaScript or JSON.
@@ -114,49 +1208,42 @@ const checkLibraries = (options: ts.CompilerOptions, libraries: ReadonlyMap<stri
 };
 
 export interface Library {
-  files: ReadonlyMap<string, ts.SourceFile>;
+  files: Map<string, ts.SourceFile>;
   texts: ReadonlyMap<string, string> | undefined;
 }
 
-const LIBRARY_ROOT = "/library.ts";
-
-const parseLibrary = (
-  host: ts.CompilerHost,
-  texts: ReadonlyMap<string, string> | undefined,
-): Library => {
-  const program = ts.createProgram({
-    rootNames: [LIBRARY_ROOT],
-    options: COMPILER_OPTIONS,
-    host: {
-      ...host,
-      jsDocParsingMode: ts.JSDocParsingMode.ParseForTypeInfo,
-      getSourceFile: (fileName, languageVersion) =>
-        fileName === LIBRARY_ROOT
-          ? ts.createSourceFile(fileName, "", languageVersion)
-          : host.getSourceFile(fileName, languageVersion),
-      fileExists: (fileName) => fileName === LIBRARY_ROOT || host.fileExists(fileName),
-    },
-  });
-  return {
-    files: new Map(
-      program
-        .getSourceFiles()
-        .filter((file) => file.fileName !== LIBRARY_ROOT)
-        .map((file) => [file.fileName, file]),
-    ),
-    texts,
-  };
+const LIBRARY_PARSE_OPTIONS: ts.CreateSourceFileOptions = {
+  languageVersion: ts.ScriptTarget.ESNext,
+  jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
 };
 
-export const createLibrary = (texts: ReadonlyMap<string, string>) =>
-  parseLibrary(createLibraryHost(texts), texts);
+export const createLibrary = (texts: ReadonlyMap<string, string>): Library => ({
+  files: new Map(),
+  texts,
+});
 
 let defaultLibrary: Library | undefined;
-const getDefaultLibrary = () =>
-  (defaultLibrary ??=
-    ts.sys === undefined
-      ? { files: new Map(), texts: undefined }
-      : parseLibrary(ts.createCompilerHost(COMPILER_OPTIONS), undefined));
+const getDefaultLibrary = () => (defaultLibrary ??= { files: new Map(), texts: undefined });
+
+export const getDomDeclarationText = (library: Library = getDefaultLibrary()) => {
+  const host =
+    library.texts !== undefined
+      ? createLibraryHost(library.texts)
+      : ts.sys === undefined
+        ? undefined
+        : ts.createCompilerHost(COMPILER_OPTIONS);
+  const location = host?.getDefaultLibLocation?.() ?? "";
+  const fileName = location === "" ? "lib.dom.d.ts" : `${location}/lib.dom.d.ts`;
+  const known = library.files.get(fileName);
+  if (known !== undefined) return known.text;
+  const text = host?.readFile(fileName);
+  if (text === undefined) {
+    throw new TlaTypeScriptError(
+      "tla-ts can't read the declaration file lib.dom.d.ts, which lists what its DOM model leaves out, as the host gives no text of it",
+    );
+  }
+  return text;
+};
 
 export const getDomDeclarations = (library: Library = getDefaultLibrary()) => {
   const host =
@@ -166,15 +1253,16 @@ export const getDomDeclarations = (library: Library = getDefaultLibrary()) => {
         ? undefined
         : ts.createCompilerHost(COMPILER_OPTIONS);
   const location = host?.getDefaultLibLocation?.() ?? "";
-  const file = host?.getSourceFile(
-    location === "" ? "lib.dom.d.ts" : `${location}/lib.dom.d.ts`,
-    ts.ScriptTarget.ESNext,
-  );
+  const fileName = location === "" ? "lib.dom.d.ts" : `${location}/lib.dom.d.ts`;
+  const known = library.files.get(fileName);
+  if (known !== undefined) return known;
+  const file = host?.getSourceFile(fileName, LIBRARY_PARSE_OPTIONS);
   if (file === undefined) {
     throw new TlaTypeScriptError(
       "tla-ts can't read the declaration file lib.dom.d.ts, which lists what its DOM model leaves out, as the host gives no text of it",
     );
   }
+  library.files.set(fileName, file);
   return file;
 };
 
@@ -225,12 +1313,15 @@ const resolveLiteral = (
   return { resolvedModule: { resolvedFileName: found, extension, isExternalLibraryImport: false } };
 };
 
-const parseProject = (configPath: string, system: ProgramSystem) => {
+const parseProject = (configPath: string, targetFile: string, system: ProgramSystem) => {
   const project = ts.getParsedCommandLineOfConfigFile(
     configPath,
     {},
     {
       ...system,
+      readDirectory: system.isHost
+        ? createSingleFileReadDirectory(targetFile, system)
+        : system.readDirectory,
       onUnRecoverableConfigFileDiagnostic: (error) => {
         throw new TlaTypeScriptError(
           ts.flattenDiagnosticMessageText(error.messageText, "\n"),
@@ -242,18 +1333,20 @@ const parseProject = (configPath: string, system: ProgramSystem) => {
   );
   if (project === undefined) return undefined;
   const parsed = { project, fileNames: new Set(project.fileNames) };
-  system.projects.set(configPath, parsed);
+  system.projects.set(system.isHost ? `${configPath}\0${targetFile}` : configPath, parsed);
   return parsed;
 };
 
-const getProject = (path: string, system: ProgramSystem) => {
+export const getProject = (path: string, system: ProgramSystem) => {
   if (!system.fileExists(path)) return undefined;
   const file = system.resolvePath(path).replaceAll("\\", "/");
   const configPath = ts.findConfigFile(file.slice(0, file.lastIndexOf("/")), system.fileExists);
+  const key =
+    configPath === undefined ? undefined : system.isHost ? `${configPath}\0${file}` : configPath;
   const parsed =
-    configPath === undefined
+    configPath === undefined || key === undefined
       ? undefined
-      : (system.projects.get(configPath) ?? parseProject(configPath, system));
+      : (system.projects.get(key) ?? parseProject(configPath, file, system));
   if (parsed === undefined || !parsed.fileNames.has(file)) return undefined;
   const project = parsed.project;
   const error = ts.getConfigFileParsingDiagnostics(project)[0];
@@ -267,7 +1360,7 @@ const getProject = (path: string, system: ProgramSystem) => {
   return project;
 };
 
-const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => ({
+export const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => ({
   ...options,
   strict: true,
   strictNullChecks: true,
@@ -286,22 +1379,18 @@ const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => (
   ignoreDeprecations: "6.0",
 });
 
-export const getProjectCompilerOptions = (path: string, system: ProgramSystem) => {
-  const project = getProject(path, system);
-  return project === undefined ? undefined : getProjectOptions(project.options);
-};
-
 export const getTypedFile = (
   literal: ts.StringLiteralLike,
   entry: string,
   system: ProgramSystem,
 ): string | undefined => {
   if (isTypeImport(literal)) return undefined;
+  const project = getProject(entry, system);
   const module = resolveLiteral(
     literal,
     literal.getSourceFile().fileName,
     literal.getSourceFile(),
-    getProjectCompilerOptions(entry, system) ?? COMPILER_OPTIONS,
+    project === undefined ? COMPILER_OPTIONS : getProjectOptions(project.options),
     system,
     undefined,
     system,
@@ -350,8 +1439,11 @@ const emit = (path: string, text: string, options: ts.CompilerOptions, system: P
   return emitted.outputText;
 };
 
-const NON_ERASABLE_WORDS =
-  /\b(?:enum|namespace|module|public|private|protected|readonly|override)\b/;
+const NON_ERASABLE_TEXT =
+  /\b(?:enum|namespace|module|public|private|protected|readonly|override)\b|(?:^|[!%&(*+,:;=>?[{|}-]|\b(?:return|yield|await|typeof|void|throw|case|in|of))\s*<(?![<=])/m;
+
+const hasClassField = (node: ts.Node): boolean =>
+  ts.isPropertyDeclaration(node) || (ts.forEachChild(node, hasClassField) ?? false);
 
 const getModuleNodes = (statement: ts.Statement): ts.Node[] => {
   const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
@@ -377,8 +1469,9 @@ const isStrippedModuleStatement = (statement: ts.Statement) =>
 const isTypeOnlySpecifier = (node: ts.Node) =>
   (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) && node.isTypeOnly;
 
-const hasCrossFileExport = (path: string, text: string) => {
-  const statements = parseFile(path, text).statements.filter(isStrippedModuleStatement);
+const hasCrossFileExport = (sourceFile: ts.SourceFile) => {
+  const statements = sourceFile.statements.filter(isStrippedModuleStatement);
+  if (statements.length === 0) return false;
   const imported = new Set(
     statements
       .filter(ts.isImportDeclaration)
@@ -445,7 +1538,19 @@ const emitInProject = (path: string, options: ts.CompilerOptions, system: Progra
 
 const getKey = (node: ts.Node) => `${node.kind}@${node.pos}`;
 
-const isElided = (path: string, text: string) => {
+const isElided = (sourceFile: ts.SourceFile, path: string, text: string) => {
+  const candidates = sourceFile.statements.filter(
+    (statement) =>
+      isStrippedModuleStatement(statement) &&
+      !(
+        ts.isExportDeclaration(statement) &&
+        statement.moduleSpecifier === undefined &&
+        statement.exportClause !== undefined &&
+        ts.isNamedExports(statement.exportClause) &&
+        statement.exportClause.elements.length === 0
+      ),
+  );
+  if (candidates.length === 0) return false;
   const kept = new Set<string>();
   ts.transpileModule(text, {
     fileName: path,
@@ -461,18 +1566,7 @@ const isElided = (path: string, text: string) => {
       ],
     },
   });
-  return parseFile(path, text)
-    .statements.filter(
-      (statement) =>
-        isStrippedModuleStatement(statement) &&
-        !(
-          ts.isExportDeclaration(statement) &&
-          statement.moduleSpecifier === undefined &&
-          statement.exportClause !== undefined &&
-          ts.isNamedExports(statement.exportClause) &&
-          statement.exportClause.elements.length === 0
-        ),
-    )
+  return candidates
     .flatMap(getModuleNodes)
     .some((node) => !isTypeOnlySpecifier(node) && !kept.has(getKey(node)));
 };
@@ -486,20 +1580,26 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
     ts.getImpliedNodeFormatForFile(system.resolvePath(path), undefined, system, {
       module: ts.ModuleKind.NodeNext,
     }) !== ts.ModuleKind.CommonJS;
-  if (!isElidable && options.erasableSyntaxOnly === true) return text;
-  const isStrippable =
-    !NON_ERASABLE_WORDS.test(text) || !hasNonErasableSyntax(parseFile(path, text));
+  let parsed: ts.SourceFile | undefined;
+  const getParsed = () => (parsed ??= parseFile(path, text));
+  const isDefiningFields =
+    options.useDefineForClassFields ??
+    (options.target ?? ts.ScriptTarget.LatestStandard) >= ts.ScriptTarget.ES2022;
+  const hasAssignedField =
+    !isDefiningFields && /\bclass\b/.test(text) && hasClassField(getParsed());
+  if (!isElidable && !hasAssignedField && options.erasableSyntaxOnly === true) return text;
+  const isStrippable = !NON_ERASABLE_TEXT.test(text) || !hasNonErasableSyntax(getParsed());
   // tsc rejects such syntax in a project that allows only erasable syntax, and Node's stripping rejects it too.
   if (!isStrippable && options.erasableSyntaxOnly === true) return text;
-  if (isStrippable && !isElidable) return text;
+  if (isStrippable && !isElidable && !hasAssignedField) return text;
   if (
     options.isolatedModules !== true &&
     options.verbatimModuleSyntax !== true &&
-    hasCrossFileExport(path, text)
+    hasCrossFileExport(getParsed())
   ) {
     return emitInProject(path, options, system);
   }
-  return isStrippable && !isElided(path, text)
+  return isStrippable && !hasAssignedField && !isElided(getParsed(), path, text)
     ? text
     : emit(
         path,
@@ -508,7 +1608,7 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
           target: ts.ScriptTarget.ESNext,
           module: ts.ModuleKind.Preserve,
           verbatimModuleSyntax: options.verbatimModuleSyntax,
-          useDefineForClassFields: options.useDefineForClassFields,
+          useDefineForClassFields: isDefiningFields,
           experimentalDecorators: options.experimentalDecorators,
         },
         system,
@@ -550,6 +1650,59 @@ export const shareParsedFiles = async <Result>(run: () => Promise<Result>) => {
   }
 };
 
+const isResolvedWithoutTypes = (program: ts.Program, rootFile: ts.SourceFile): boolean => {
+  if (rootFile.typeReferenceDirectives.length > 0) return false;
+  const checker = program.getTypeChecker();
+  let isResolved = true;
+  const visit = (node: ts.Node): void => {
+    if (!isResolved) return;
+    if (ts.isMetaProperty(node)) {
+      isResolved = false;
+      return;
+    }
+    if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier !== undefined &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      if (checker.getSymbolAtLocation(node.moduleSpecifier) === undefined) {
+        isResolved = false;
+        return;
+      }
+    } else if (ts.isPropertyAccessExpression(node)) {
+      if (checker.getSymbolAtLocation(node.name) === undefined) {
+        isResolved = false;
+        return;
+      }
+      visit(node.expression);
+      return;
+    } else if (ts.isIdentifier(node)) {
+      const parent = node.parent;
+      const isSkipped =
+        (ts.isPropertyAssignment(parent) && parent.name === node) ||
+        (ts.isPropertySignature(parent) && parent.name === node) ||
+        (ts.isPropertyDeclaration(parent) && parent.name === node) ||
+        (ts.isMethodDeclaration(parent) && parent.name === node) ||
+        (ts.isMethodSignature(parent) && parent.name === node) ||
+        (ts.isGetAccessorDeclaration(parent) && parent.name === node) ||
+        (ts.isSetAccessorDeclaration(parent) && parent.name === node) ||
+        (ts.isLabeledStatement(parent) && parent.label === node) ||
+        (ts.isBreakOrContinueStatement(parent) && parent.label === node) ||
+        (ts.isJsxAttribute(parent) && parent.name === node) ||
+        (ts.isJsxOpeningElement(parent) && parent.tagName === node) ||
+        (ts.isJsxClosingElement(parent) && parent.tagName === node) ||
+        (ts.isJsxSelfClosingElement(parent) && parent.tagName === node);
+      if (!isSkipped && checker.getSymbolAtLocation(node) === undefined) {
+        isResolved = false;
+        return;
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(rootFile);
+  return isResolved;
+};
+
 const createRootsProgram = (
   roots: readonly string[],
   project: ts.ParsedCommandLine | undefined,
@@ -559,6 +1712,19 @@ const createRootsProgram = (
 ) => {
   const libraries = library.texts;
   const options = project === undefined ? COMPILER_OPTIONS : getProjectOptions(project.options);
+  if (
+    libraries === undefined &&
+    project !== undefined &&
+    roots.length === 1 &&
+    project.projectReferences === undefined
+  ) {
+    const root = roots[0];
+    const rootText = root === source?.path ? source.text : system.readFile(root);
+    if (rootText !== undefined) {
+      const fast = tryCreateFastProgram(root, rootText, options, system);
+      if (fast !== undefined) return fast;
+    }
+  }
   if (libraries === undefined && ts.sys === undefined) {
     throw new TlaTypeScriptError(
       "tla-ts can't read TypeScript's declaration files without a file system, so a host without one passes their texts",
@@ -602,8 +1768,14 @@ const createRootsProgram = (
     if (fileName === source?.path)
       return createFile(fileName, source.text, languageVersion, system);
     const declared = library.files.get(fileName);
-    if (declared !== undefined || /\.d\.(?:[^/]*\.)?[cm]?ts$/.test(fileName)) {
-      return declared ?? host.getSourceFile(fileName, languageVersion);
+    if (declared !== undefined) return declared;
+    if (isLibraryFile(fileName)) {
+      const file = libraryHost.getSourceFile(fileName, LIBRARY_PARSE_OPTIONS);
+      if (file !== undefined) library.files.set(fileName, file);
+      return file;
+    }
+    if (/\.d\.(?:[^/]*\.)?[cm]?ts$/.test(fileName)) {
+      return host.getSourceFile(fileName, LIBRARY_PARSE_OPTIONS);
     }
     const text = host.readFile(fileName);
     return text === undefined ? undefined : createFile(fileName, text, languageVersion, system);
@@ -662,11 +1834,39 @@ const createRootsProgram = (
           }
         : undefined,
   };
+  const programOptions: ts.CompilerOptions = {
+    ...options,
+    jsx: ts.JsxEmit.Preserve,
+    jsxImportSource: undefined,
+  };
+  let oldProgram: ts.Program | undefined;
+  if (
+    libraries === undefined &&
+    roots.length === 1 &&
+    (options.types === undefined || options.types.length > 0)
+  ) {
+    const withoutTypes = ts.createProgram({
+      rootNames: [...roots, JSON_DECLARATIONS.path],
+      options: { ...programOptions, types: [] },
+      projectReferences: project?.projectReferences,
+      host: programHost,
+    });
+    const rootFile = withoutTypes.getSourceFile(roots[0]);
+    if (
+      rootFile !== undefined &&
+      (isResolvedWithoutTypes(withoutTypes, rootFile) ||
+        withoutTypes.getSemanticDiagnostics(rootFile).length === 0)
+    ) {
+      return withoutTypes;
+    }
+    oldProgram = withoutTypes;
+  }
   return ts.createProgram({
     rootNames: [...roots, JSON_DECLARATIONS.path],
-    options: { ...options, jsx: ts.JsxEmit.Preserve, jsxImportSource: undefined },
+    options: programOptions,
     projectReferences: project?.projectReferences,
     host: programHost,
+    oldProgram,
   });
 };
 

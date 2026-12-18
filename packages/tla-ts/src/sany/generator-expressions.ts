@@ -1,4 +1,4 @@
-import type { Bound, Expression } from "../ast";
+import { hasSameSetAsPrevious, type Bound, type Expression } from "../ast";
 import { TlaSyntaxError } from "../errors";
 import { createLevelFields } from "./builtins";
 import {
@@ -135,11 +135,10 @@ const checkRecursion = (generation: ModuleGeneration, node: ExprNode) => {
 };
 
 const getBoundGroups = (bounds: Bound[]) =>
-  bounds.reduce<Bound[][]>((groups, bound) => {
+  bounds.reduce<Bound[][]>((groups, bound, index) => {
     const last = groups[groups.length - 1];
     const isSameGroup =
-      last !== undefined &&
-      last[0].set === bound.set &&
+      hasSameSetAsPrevious(bounds, index) &&
       bound.pattern.kind === "Name" &&
       last[0].pattern.kind === "Name";
     if (isSameGroup) last.push(bound);
@@ -266,7 +265,7 @@ export const generateArgument = (
   generation: ModuleGeneration,
   operator: SymbolNode,
   index: number,
-  argument: Expression,
+  written: Expression,
   operatorLocation: SanyLocation,
 ): ExprOrOpArgNode => {
   const params =
@@ -276,7 +275,11 @@ export const generateArgument = (
       : undefined;
   if (params !== undefined && params.length <= index) return createNullNode(generation);
   const expectedArity = params?.[index]?.arity ?? 0;
-  if (expectedArity === 0) return generateExpression(generation, argument);
+  if (expectedArity === 0) return generateExpression(generation, written);
+  const argument: Expression =
+    written.kind === "ExceptAt"
+      ? { kind: "Identifier", name: "@", location: written.location }
+      : written;
   const span = getExpressionSpan(generation.file, argument);
   const location = getSpanLocation(generation.file, span);
   const position = `${index + 1} (counting from 1)`;

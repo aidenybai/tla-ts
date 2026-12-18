@@ -5,6 +5,7 @@ import {
   getChildren,
   getDefinitionExpressions,
   getFunctionConstruction,
+  getRecursiveDeclarations,
   isAssumeProve,
   isNewDeclaration,
   type ApplyExpression,
@@ -779,11 +780,17 @@ const getQualifiedSelectors = (
   args: Expression[],
   counts: number[] | undefined,
   lookup: Lookup,
+  getStandardDefinition: Lookup,
 ) => {
   if (!name.includes("!")) return undefined;
   const parts = name.split("!");
   const prefixCount =
-    parts.findIndex((_part, index) => lookup(parts.slice(0, index + 1).join("!"))) + 1;
+    parts.findIndex((_part, index) => {
+      const prefix = parts.slice(0, index + 1).join("!");
+      return (
+        lookup(prefix) ?? (index < parts.length - 1 ? getStandardDefinition(prefix) : undefined)
+      );
+    }) + 1;
   if (prefixCount === 0 || prefixCount === parts.length) return undefined;
   return getNameSelectors(name, args, counts);
 };
@@ -967,9 +974,15 @@ const resolveSubexpressions = (
     mapped.kind === "Subexpression"
       ? mapped.selectors
       : mapped.kind === "Identifier"
-        ? getQualifiedSelectors(mapped.name, [], undefined, lookup)
+        ? getQualifiedSelectors(mapped.name, [], undefined, lookup, getStandardDefinition)
         : mapped.kind === "Apply"
-          ? getQualifiedSelectors(mapped.operator, mapped.args, mapped.argumentCounts, lookup)
+          ? getQualifiedSelectors(
+              mapped.operator,
+              mapped.args,
+              mapped.argumentCounts,
+              lookup,
+              getStandardDefinition,
+            )
           : undefined;
   const first = selectors?.[0];
   const setGeneratedArguments = (count: number) => {
@@ -1108,18 +1121,10 @@ export const createModuleSubexpressions = (
     ];
   });
   const own = new Set([...module.definitions, ...clauses]);
-  setDeclaredArities(
-    module.units.flatMap((unit) => (unit.kind === "Recursive" ? unit.declarations : [])),
-    module.definitions,
-    records,
-  );
-  const recursive = new Map(
-    module.units.flatMap((unit): [string, SourceLocation][] =>
-      unit.kind === "Recursive"
-        ? unit.declarations.map((declaration) => [declaration.name, declaration.location])
-        : [],
-    ),
-  );
+  const declarations = getRecursiveDeclarations(module);
+  setDeclaredArities(declarations, module.definitions, records);
+  const recursive = new Map<string, SourceLocation>();
+  for (const declaration of declarations) recursive.set(declaration.name, declaration.location);
   const isDeclaredBefore = (definition: Definition, location: SourceLocation) => {
     const declared = recursive.get(definition.name);
     return (

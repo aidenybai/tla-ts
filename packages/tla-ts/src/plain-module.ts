@@ -8,11 +8,8 @@ import {
 import { forEachChild } from "./instances";
 import {
   addArgumentParam,
-  AND_LEVELS,
-  APPLY_LEVELS,
   type ArgumentParams,
   BOUNDED_CHOOSE_LEVELS,
-  CASE_LEVELS,
   EXCEPT_LEVELS,
   EXISTS_LEVELS,
   FCN_CONSTRUCTOR_LEVELS,
@@ -20,17 +17,12 @@ import {
   getArgumentKey,
   getMaxLevel,
   getWeight,
-  IF_LEVELS,
   NO_REQUIRED_LEIBNIZ_ARGS,
   type OperatorLevels,
-  OR_LEVELS,
   PAIR_LEVELS,
   parseArgumentKey,
   putArgConstraint,
-  RCD_CONSTRUCTOR_LEVELS,
-  SELECT_LEVELS,
   SEQ_LEVELS,
-  SET_ENUMERATE_LEVELS,
   SET_OF_ALL_LEVELS,
   SUBSET_OF_LEVELS,
   TEMPORAL_LEVEL,
@@ -38,8 +30,14 @@ import {
   UNBOUNDED_CHOOSE_LEVELS,
 } from "./levels";
 import { isDeserializer, isWideString, shareNumbers } from "./dependencies";
-import { CORE_SYMBOLS, LOCAL_RESOLUTION, type Symbols } from "./resolve";
-import { deferNames } from "./lazy-body";
+import { CORE_SYMBOLS, DEFINITION_RESOLUTION, LOCAL_RESOLUTION, type Symbols } from "./resolve";
+import {
+  deferNames,
+  getLazyStoredBody,
+  type AcceptedResolver,
+  type LazyStoredCode,
+} from "./lazy-body";
+import { CODE_KINDS } from "./typescript/spec/code-store";
 
 export interface PlainContext {
   imported: Symbols;
@@ -65,6 +63,8 @@ const EMPTY_DATA: PlainData = { params: 0, all: 0, nonLeibniz: 0, applied: NO_AP
 
 const NO_ARGUMENTS: Expression[] = [];
 
+const NO_RANGES: PlainData[] = [];
+
 const NO_PARAMS: ReadonlySet<string> = new Set();
 
 const NO_INDEXES: ReadonlySet<number> = new Set();
@@ -76,6 +76,9 @@ const toNames = (names: string[]) => (names.length === 0 ? NO_PARAMS : new Set(n
 const MAX_PARAMS = 30;
 
 const PLAIN_KINDS = new Set(["Definition", "Builtin", "Constant"]);
+
+const WHITESPACE = /\s/;
+const QUALIFIED_BANG = /^[A-Za-z0-9_]+!/;
 
 const hasFormal = (callee: OperatorLevels, name: string) => {
   for (let index = 0; index < callee.formals.length; index++) {
@@ -100,6 +103,609 @@ export interface PlainRecord {
   isWide: boolean;
   hasQualifiedKey: boolean;
 }
+
+export interface FastResolvedModule {
+  isWide: boolean;
+}
+
+export const resolveAcceptedModule = (
+  module: Module,
+  imported: Symbols,
+  getKey: (name: string) => string,
+): FastResolvedModule | undefined => {
+  if (
+    module.instances.length > 0 ||
+    module.theorems.length > 0 ||
+    module.uses.length > 0 ||
+    module.modules.length > 0
+  ) {
+    return undefined;
+  }
+  for (let index = 0; index < module.assumptions.length; index++) {
+    if (module.assumptions[index].name !== undefined) return undefined;
+  }
+  const baseOwn = new Set<string>();
+  for (let index = 0; index < module.constants.length; index++) {
+    const name = module.constants[index].name;
+    if (imported.has(name)) return undefined;
+    baseOwn.add(name);
+  }
+  for (let index = 0; index < module.variables.length; index++) {
+    if (imported.has(module.variables[index].name)) return undefined;
+  }
+  for (let index = 0; index < module.units.length; index++) {
+    const unit = module.units[index];
+    if (unit.kind === "Recursive") {
+      for (let declIndex = 0; declIndex < unit.declarations.length; declIndex++) {
+        baseOwn.add(unit.declarations[declIndex].name);
+      }
+    }
+  }
+  let fullOwn: Set<string> | undefined;
+  const getFullOwn = (): Set<string> => {
+    if (fullOwn !== undefined) return fullOwn;
+    fullOwn = new Set(baseOwn);
+    for (let index = 0; index < module.definitions.length; index++) {
+      fullOwn.add(module.definitions[index].name);
+    }
+    return fullOwn;
+  };
+  let lazyOwnTextIds: Uint8Array | undefined;
+  let lazyExtraOwn: Set<string> | undefined;
+  let lazyTextIds: ReadonlyMap<string, number> | undefined;
+  const isOwnName = (name: string): boolean => {
+    if (fullOwn !== undefined) return fullOwn.has(name);
+    if (lazyOwnTextIds !== undefined) {
+      if (lazyExtraOwn !== undefined && lazyExtraOwn.has(name)) return true;
+      const id = lazyTextIds?.get(name);
+      if (id !== undefined && id < lazyOwnTextIds.length && lazyOwnTextIds[id] === 1) return true;
+      return getFullOwn().has(name);
+    }
+    return getFullOwn().has(name);
+  };
+  const localNames: string[] = [];
+  const localKinds: number[] = [];
+  const renameExpressions: (Expression & { kind: "Identifier" | "Apply" | "OperatorReference" })[] =
+    [];
+  const renameKeys: string[] = [];
+  const localExpressions: (Expression & { kind: "Identifier" | "Apply" })[] = [];
+  const localResolutions: number[] = [];
+  let isWide = false;
+
+  const pushPattern = (pattern: Bound["pattern"]) => {
+    if (pattern.kind === "Name") {
+      localNames.push(pattern.name);
+      localKinds.push(0);
+    } else {
+      const patternNames = pattern.names;
+      for (let index = 0; index < patternNames.length; index++) {
+        localNames.push(patternNames[index]);
+        localKinds.push(0);
+      }
+    }
+  };
+
+  const resolveName = (
+    expression: Expression & { kind: "Identifier" | "Apply" | "OperatorReference" },
+    name: string,
+  ): boolean => {
+    for (let index = localNames.length - 1; index >= 0; index--) {
+      if (localNames[index] === name) {
+        if (expression.kind !== "OperatorReference") {
+          localExpressions.push(expression);
+          localResolutions.push(localKinds[index]);
+        }
+        return true;
+      }
+    }
+    if (name.includes("!")) return false;
+    const key = isOwnName(name) ? getKey(name) : imported.get(name)?.key;
+    if (key !== undefined && key !== name) {
+      if (key.includes("!")) return false;
+      renameExpressions.push(expression);
+      renameKeys.push(key);
+    }
+    return true;
+  };
+
+  const walkList = (expressions: Expression[]): boolean => {
+    for (let index = 0; index < expressions.length; index++) {
+      if (!walk(expressions[index])) return false;
+    }
+    return true;
+  };
+
+  const walkBounds = (bounds: Bound[], body: Expression): boolean => {
+    for (let index = 0; index < bounds.length; index++) {
+      if (!walk(bounds[index].set)) return false;
+    }
+    const depth = localNames.length;
+    for (let index = 0; index < bounds.length; index++) {
+      pushPattern(bounds[index].pattern);
+    }
+    const isOk = walk(body);
+    localNames.length = depth;
+    localKinds.length = depth;
+    return isOk;
+  };
+
+  const walk = (expression: Expression): boolean => {
+    switch (expression.kind) {
+      case "Number":
+      case "Decimal":
+      case "ExceptAt":
+        return true;
+      case "String":
+        if (isWideString(expression.value)) isWide = true;
+        return true;
+      case "Identifier":
+        return resolveName(expression, expression.name);
+      case "Apply":
+        if (isDeserializer(expression.operator)) isWide = true;
+        if (!resolveName(expression, expression.operator)) return false;
+        return walkList(expression.args);
+      case "OperatorReference":
+        return resolveName(expression, expression.operator);
+      case "And":
+      case "Or":
+        return walkList(expression.operands);
+      case "Prime":
+      case "Unchanged":
+      case "Enabled":
+      case "Always":
+      case "Eventually":
+        return walk(expression.expression);
+      case "If":
+        return (
+          walk(expression.condition) && walk(expression.consequent) && walk(expression.alternative)
+        );
+      case "Case": {
+        const arms = expression.arms;
+        for (let index = 0; index < arms.length; index++) {
+          if (!walk(arms[index].condition) || !walk(arms[index].body)) return false;
+        }
+        return expression.other === undefined || walk(expression.other);
+      }
+      case "Let": {
+        if (expression.recursive !== undefined || expression.instances !== undefined) return false;
+        const depth = localNames.length;
+        const innerDefs = expression.definitions;
+        for (let index = 0; index < innerDefs.length; index++) {
+          const inner = innerDefs[index];
+          if (inner.kind !== "Operator" || inner.isRecursive) {
+            localNames.length = depth;
+            localKinds.length = depth;
+            return false;
+          }
+          const innerDepth = localNames.length;
+          for (let paramIndex = 0; paramIndex < inner.params.length; paramIndex++) {
+            localNames.push(inner.params[paramIndex].name);
+            localKinds.push(0);
+          }
+          const isInnerOk = walk(inner.body);
+          localNames.length = innerDepth;
+          localKinds.length = innerDepth;
+          if (!isInnerOk) {
+            localNames.length = depth;
+            localKinds.length = depth;
+            return false;
+          }
+          localNames.push(inner.name);
+          localKinds.push(1);
+        }
+        const isBodyOk = walk(expression.body);
+        localNames.length = depth;
+        localKinds.length = depth;
+        return isBodyOk;
+      }
+      case "Lambda": {
+        const depth = localNames.length;
+        for (let index = 0; index < expression.params.length; index++) {
+          localNames.push(expression.params[index]);
+          localKinds.push(0);
+        }
+        const isOk = walk(expression.body);
+        localNames.length = depth;
+        localKinds.length = depth;
+        return isOk;
+      }
+      case "Forall":
+      case "Exists":
+        return walkBounds(expression.bounds, expression.body);
+      case "UnboundedQuantifier": {
+        const depth = localNames.length;
+        for (let index = 0; index < expression.names.length; index++) {
+          localNames.push(expression.names[index]);
+          localKinds.push(0);
+        }
+        const isOk = walk(expression.body);
+        localNames.length = depth;
+        localKinds.length = depth;
+        return isOk;
+      }
+      case "Choose": {
+        if (expression.set !== undefined && !walk(expression.set)) return false;
+        const depth = localNames.length;
+        pushPattern(expression.pattern);
+        const isOk = walk(expression.body);
+        localNames.length = depth;
+        localKinds.length = depth;
+        return isOk;
+      }
+      case "SetEnumeration":
+      case "Tuple":
+        return walkList(expression.elements);
+      case "SetFilter":
+        return walkBounds([expression.bound], expression.predicate);
+      case "SetMap":
+        return walkBounds(expression.bounds, expression.expression);
+      case "FunctionConstruction":
+        if (isRecursiveConstruction(expression)) return false;
+        return walkBounds(expression.bounds, expression.body);
+      case "FunctionSet":
+        return walk(expression.domain) && walk(expression.range);
+      case "Record":
+      case "RecordSet": {
+        const fields = expression.fields;
+        for (let index = 0; index < fields.length; index++) {
+          if (!walk(fields[index].value)) return false;
+        }
+        return true;
+      }
+      case "Except": {
+        if (!walk(expression.function)) return false;
+        const updates = expression.updates;
+        for (let index = 0; index < updates.length; index++) {
+          const update = updates[index];
+          const path = update.path;
+          for (let stepIndex = 0; stepIndex < path.length; stepIndex++) {
+            const step = path[stepIndex];
+            if (step.kind === "Index" && !walkList(step.args)) return false;
+          }
+          if (!walk(update.value)) return false;
+        }
+        return true;
+      }
+      case "FunctionApplication":
+        return walk(expression.function) && walkList(expression.args);
+      case "Bracket":
+        return walkList(expression.args);
+      case "FieldAccess":
+        return walk(expression.record);
+      case "Product":
+        return walkList(expression.factors);
+      case "BoxAction":
+      case "AngleAction":
+        return walk(expression.action) && walk(expression.subscript);
+      case "WeakFairness":
+      case "StrongFairness":
+        return (
+          walk(expression.subscript) &&
+          walk(expression.action) &&
+          (expression.enabled === undefined || walk(expression.enabled))
+        );
+      default:
+        return false;
+    }
+  };
+
+  let lazyStored: LazyStoredCode | undefined;
+  let isLazySupported = true;
+  const checkLazyStored = (stored: LazyStoredCode): boolean => {
+    const code = stored.code;
+    const texts = code.texts;
+    const textCount = texts.length;
+    const ownTextIds = new Uint8Array(textCount);
+    const defNodes = stored.definitionNodes;
+    const codeNames = code.names;
+    for (let index = 0; index < defNodes.length; index++) {
+      ownTextIds[codeNames[defNodes[index]]] = 1;
+    }
+    const extraOwn = new Set<string>(baseOwn);
+    const storedDefs = stored.definitions;
+    if (storedDefs.length !== module.definitions.length) {
+      let storedIndex = 0;
+      for (let index = 0; index < module.definitions.length; index++) {
+        const def = module.definitions[index];
+        if (storedIndex < storedDefs.length && storedDefs[storedIndex] === def) {
+          storedIndex++;
+        } else {
+          extraOwn.add(def.name);
+        }
+      }
+    }
+    if (code.textIds !== undefined && extraOwn.size > 0) {
+      for (const name of extraOwn) {
+        const id = code.textIds.get(name);
+        if (id !== undefined && id < textCount) {
+          ownTextIds[id] = 1;
+          extraOwn.delete(name);
+        }
+      }
+    }
+    lazyOwnTextIds = ownTextIds;
+    lazyExtraOwn = extraOwn;
+    lazyTextIds = code.textIds;
+    const keySuffix = getKey("");
+    const hasKeySuffixBang = keySuffix.includes("!");
+    let hasImportedBang = false;
+    const hasQualifiedKeyFn = Reflect.get(imported, "hasQualifiedKey");
+    if (typeof hasQualifiedKeyFn === "function") {
+      hasImportedBang = Reflect.apply(hasQualifiedKeyFn, imported, []) === true;
+    } else {
+      for (const symbol of imported.values()) {
+        if (symbol.key.includes("!")) {
+          hasImportedBang = true;
+          break;
+        }
+      }
+    }
+    const isSimpleKey = !hasKeySuffixBang && !hasImportedBang;
+    let hasAnyBang = false;
+    let hasAnyWide = false;
+    let hasAnyDeserializer = false;
+    let textHasBang: Uint8Array | undefined;
+    let textIsWide: Uint8Array | undefined;
+    let textIsDeserializer: Uint8Array | undefined;
+    for (let index = 0; index < textCount; index++) {
+      const text = texts[index];
+      const len = text.length;
+      const bang = text.indexOf("!");
+      if (bang > 0 && bang + 1 < len && QUALIFIED_BANG.test(text) && !WHITESPACE.test(text)) {
+        hasAnyBang = true;
+        textHasBang ??= new Uint8Array(textCount);
+        textHasBang[index] = 1;
+      } else if (!isSimpleKey) {
+        const isOwn = ownTextIds[index] === 1 || (extraOwn.size > 0 && extraOwn.has(text));
+        const key = isOwn ? getKey(text) : imported.get(text)?.key;
+        if (key !== undefined && key.includes("!")) {
+          hasAnyBang = true;
+          textHasBang ??= new Uint8Array(textCount);
+          textHasBang[index] = 1;
+        }
+      }
+      if (isWideString(text)) {
+        hasAnyWide = true;
+        textIsWide ??= new Uint8Array(textCount);
+        textIsWide[index] = 1;
+      }
+      if ((len === 15 || len === 17) && isDeserializer(text)) {
+        hasAnyDeserializer = true;
+        textIsDeserializer ??= new Uint8Array(textCount);
+        textIsDeserializer[index] = 1;
+      }
+    }
+    if (!hasAnyBang && !hasAnyWide && !hasAnyDeserializer) return true;
+    const kinds = code.kinds;
+    const names = code.names;
+    const size = code.size;
+    if (textHasBang === undefined) {
+      for (let node = 0; node < size; node++) {
+        const kind = kinds[node];
+        if (kind === CODE_KINDS.String) {
+          if (textIsWide !== undefined && textIsWide[names[node]] === 1) {
+            isWide = true;
+            break;
+          }
+        } else if (kind === CODE_KINDS.Apply) {
+          if (textIsDeserializer !== undefined && textIsDeserializer[names[node]] === 1) {
+            isWide = true;
+            break;
+          }
+        }
+      }
+      return true;
+    }
+    for (let node = 0; node < size; node++) {
+      const kind = kinds[node];
+      if (kind === CODE_KINDS.Apply) {
+        const nameId = names[node];
+        if (textHasBang[nameId] === 1) return false;
+        if (textIsDeserializer !== undefined && textIsDeserializer[nameId] === 1) {
+          isWide = true;
+        }
+      } else if (kind === CODE_KINDS.Identifier) {
+        if (textHasBang[names[node]] === 1) return false;
+      } else if (kind === CODE_KINDS.String) {
+        if (textIsWide !== undefined && textIsWide[names[node]] === 1) {
+          isWide = true;
+        }
+      }
+    }
+    return true;
+  };
+
+  for (let index = 0; index < module.definitions.length; index++) {
+    const definition = module.definitions[index];
+    if (definition.kind !== "Operator") return undefined;
+    const lazy = getLazyStoredBody(definition);
+    if (lazy !== undefined) {
+      if (lazyStored === undefined) {
+        lazyStored = lazy.stored;
+        isLazySupported = checkLazyStored(lazyStored);
+      }
+      if (isLazySupported && lazy.stored === lazyStored) continue;
+    }
+    localNames.length = 0;
+    localKinds.length = 0;
+    for (let paramIndex = 0; paramIndex < definition.params.length; paramIndex++) {
+      localNames.push(definition.params[paramIndex].name);
+      localKinds.push(0);
+    }
+    if (!walk(definition.body)) return undefined;
+  }
+  for (let index = 0; index < module.assumptions.length; index++) {
+    localNames.length = 0;
+    localKinds.length = 0;
+    if (!walk(module.assumptions[index].expression)) return undefined;
+  }
+
+  for (let index = 0; index < localExpressions.length; index++) {
+    localExpressions[index].resolution =
+      localResolutions[index] === 1 ? DEFINITION_RESOLUTION : LOCAL_RESOLUTION;
+  }
+  for (let index = 0; index < renameExpressions.length; index++) {
+    const expression = renameExpressions[index];
+    const key = renameKeys[index];
+    if (expression.kind === "Identifier") expression.name = key;
+    else expression.operator = key;
+  }
+  if (lazyStored !== undefined && isLazySupported) {
+    const importedSnapshot = new Map(imported);
+    const resolveDefinition: AcceptedResolver["resolveDefinition"] = (definition) => {
+      const defLocalNames: string[] = [];
+      const defLocalKinds: number[] = [];
+      const pushDefPattern = (pattern: Bound["pattern"]) => {
+        if (pattern.kind === "Name") {
+          defLocalNames.push(pattern.name);
+          defLocalKinds.push(0);
+        } else {
+          for (let index = 0; index < pattern.names.length; index++) {
+            defLocalNames.push(pattern.names[index]);
+            defLocalKinds.push(0);
+          }
+        }
+      };
+      const resolveDefName = (
+        expression: Expression & { kind: "Identifier" | "Apply" | "OperatorReference" },
+        name: string,
+      ) => {
+        for (let index = defLocalNames.length - 1; index >= 0; index--) {
+          if (defLocalNames[index] === name) {
+            if (expression.kind !== "OperatorReference") {
+              expression.resolution =
+                defLocalKinds[index] === 1 ? DEFINITION_RESOLUTION : LOCAL_RESOLUTION;
+            }
+            return;
+          }
+        }
+        const key = isOwnName(name) ? getKey(name) : importedSnapshot.get(name)?.key;
+        if (key !== undefined && key !== name) {
+          if (expression.kind === "Identifier") expression.name = key;
+          else expression.operator = key;
+        }
+      };
+      const walkDef = (expression: Expression): void => {
+        switch (expression.kind) {
+          case "Number":
+          case "String":
+          case "Decimal":
+          case "ExceptAt":
+            return;
+          case "Identifier":
+            resolveDefName(expression, expression.name);
+            return;
+          case "Apply":
+            resolveDefName(expression, expression.operator);
+            for (let index = 0; index < expression.args.length; index++) {
+              walkDef(expression.args[index]);
+            }
+            return;
+          case "OperatorReference":
+            resolveDefName(expression, expression.operator);
+            return;
+          case "If":
+            walkDef(expression.condition);
+            walkDef(expression.consequent);
+            walkDef(expression.alternative);
+            return;
+          case "Case":
+            for (let index = 0; index < expression.arms.length; index++) {
+              walkDef(expression.arms[index].condition);
+              walkDef(expression.arms[index].body);
+            }
+            if (expression.other !== undefined) walkDef(expression.other);
+            return;
+          case "Let": {
+            const depth = defLocalNames.length;
+            const innerDefs = expression.definitions;
+            for (let index = 0; index < innerDefs.length; index++) {
+              const inner = innerDefs[index];
+              if (inner.kind === "Operator") {
+                const innerDepth = defLocalNames.length;
+                for (let paramIndex = 0; paramIndex < inner.params.length; paramIndex++) {
+                  defLocalNames.push(inner.params[paramIndex].name);
+                  defLocalKinds.push(0);
+                }
+                walkDef(inner.body);
+                defLocalNames.length = innerDepth;
+                defLocalKinds.length = innerDepth;
+                defLocalNames.push(inner.name);
+                defLocalKinds.push(1);
+              }
+            }
+            walkDef(expression.body);
+            defLocalNames.length = depth;
+            defLocalKinds.length = depth;
+            return;
+          }
+          case "Exists":
+          case "FunctionConstruction": {
+            const bounds = expression.bounds;
+            for (let index = 0; index < bounds.length; index++) walkDef(bounds[index].set);
+            const depth = defLocalNames.length;
+            for (let index = 0; index < bounds.length; index++)
+              pushDefPattern(bounds[index].pattern);
+            walkDef(expression.body);
+            defLocalNames.length = depth;
+            defLocalKinds.length = depth;
+            return;
+          }
+          case "Tuple":
+          case "SetEnumeration":
+            for (let index = 0; index < expression.elements.length; index++) {
+              walkDef(expression.elements[index]);
+            }
+            return;
+          case "Record":
+          case "RecordSet":
+            for (let index = 0; index < expression.fields.length; index++) {
+              walkDef(expression.fields[index].value);
+            }
+            return;
+          case "Except":
+            walkDef(expression.function);
+            for (let index = 0; index < expression.updates.length; index++) {
+              const update = expression.updates[index];
+              for (let stepIndex = 0; stepIndex < update.path.length; stepIndex++) {
+                const step = update.path[stepIndex];
+                if (step.kind === "Index") {
+                  for (let argIndex = 0; argIndex < step.args.length; argIndex++) {
+                    walkDef(step.args[argIndex]);
+                  }
+                }
+              }
+              walkDef(update.value);
+            }
+            return;
+          case "FunctionApplication":
+            walkDef(expression.function);
+            for (let index = 0; index < expression.args.length; index++) {
+              walkDef(expression.args[index]);
+            }
+            return;
+          case "FieldAccess":
+            walkDef(expression.record);
+            return;
+        }
+      };
+      for (let paramIndex = 0; paramIndex < definition.params.length; paramIndex++) {
+        defLocalNames.push(definition.params[paramIndex].name);
+        defLocalKinds.push(0);
+      }
+      walkDef(definition.body);
+    };
+    lazyStored.accepted = {
+      own: { has: isOwnName },
+      ownTextIds: lazyOwnTextIds,
+      extraOwn: lazyExtraOwn,
+      imported: importedSnapshot,
+      getKey,
+      resolveDefinition,
+    };
+  }
+  return { isWide };
+};
 
 export const checkPlainModule = (
   module: Module,
@@ -139,8 +745,13 @@ export const checkPlainModule = (
   let constrained = 0;
   let argConstraints = new Map<string, number>();
   let argParams: ArgumentParams = new Map();
-  const isNameFree = (name: string) =>
-    !own.has(name) && !context.imported.has(name) && locals.every((local) => local.name !== name);
+  const isNameFree = (name: string) => {
+    if (own.has(name) || context.imported.has(name)) return false;
+    for (let index = 0; index < locals.length; index++) {
+      if (locals[index].name === name) return false;
+    }
+    return true;
+  };
   // Binds a name, or fails where it's bound already, as SANY reports.
   const bind = (name: string, data: PlainData) => {
     if (!isNameFree(name)) return false;
@@ -225,30 +836,44 @@ export const checkPlainModule = (
     operands: PlainData[],
     ranges: PlainData[],
   ): PlainData | undefined => {
-    const calleeParams = getCalleeParams(callee);
-    const all = getBits(callee.allParams);
-    const nonLeibniz = getBits(callee.nonLeibnizParams);
-    let calleeApplied = 0;
-    if (callee.appliedParams !== undefined && callee.appliedParams.size > 0) {
-      for (const param of callee.appliedParams) {
-        if (hasFormal(callee, param)) continue;
-        const bit = getBit(param);
-        if (bit === undefined) return undefined;
-        calleeApplied |= 1 << bit;
+    let params = 0;
+    let allParams = 0;
+    let nonLeibnizParams = 0;
+    let applied = 0;
+    let isApplied = false;
+    const isSimpleCallee =
+      callee.params.size === 0 &&
+      callee.constraints.size === 0 &&
+      callee.allParams.size === 0 &&
+      callee.nonLeibnizParams.size === 0 &&
+      callee.appliedParams === undefined;
+    if (!isSimpleCallee) {
+      const calleeParams = getCalleeParams(callee);
+      const all = getBits(callee.allParams);
+      const nonLeibniz = getBits(callee.nonLeibnizParams);
+      let calleeApplied = 0;
+      if (callee.appliedParams !== undefined && callee.appliedParams.size > 0) {
+        for (const param of callee.appliedParams) {
+          if (hasFormal(callee, param)) continue;
+          const bit = getBit(param);
+          if (bit === undefined) return undefined;
+          calleeApplied |= 1 << bit;
+        }
       }
+      if (calleeParams === undefined || all === undefined || nonLeibniz === undefined) {
+        return undefined;
+      }
+      params = calleeParams;
+      allParams = all;
+      nonLeibnizParams = nonLeibniz;
+      applied = callee.appliedParams === undefined ? calleeParams : calleeApplied;
+      isApplied = callee.appliedParams !== undefined;
     }
-    if (calleeParams === undefined || all === undefined || nonLeibniz === undefined) {
-      return undefined;
-    }
-    let params = calleeParams;
-    let allParams = all;
-    let nonLeibnizParams = nonLeibniz;
-    let applied = callee.appliedParams === undefined ? calleeParams : calleeApplied;
-    let isApplied = callee.appliedParams !== undefined;
     for (let index = 0; index < operands.length; index++) {
       const operand = operands[index];
+      if (operand === EMPTY_DATA) continue;
       if (getWeight(callee, index) === 1) params |= operand.params;
-      constrain(operand.params, getMaxLevel(callee, index));
+      if (operand.params !== 0) constrain(operand.params, getMaxLevel(callee, index));
       allParams |= operand.all;
       nonLeibnizParams |= operand.nonLeibniz;
       const formal = callee.formals[index];
@@ -262,6 +887,7 @@ export const checkPlainModule = (
     }
     for (let index = 0; index < ranges.length; index++) {
       const range = ranges[index];
+      if (range === EMPTY_DATA) continue;
       params |= range.params;
       allParams |= range.all;
       nonLeibnizParams |= range.nonLeibniz;
@@ -290,8 +916,90 @@ export const checkPlainModule = (
     return operands;
   };
   const walkAll = (expressions: Expression[], callee: OperatorLevels, isInExcept: boolean) => {
+    if (expressions.length === 0) return apply(callee, NO_RANGES, NO_RANGES);
     const operands = walkEach(expressions, isInExcept);
-    return operands && apply(callee, operands, []);
+    return operands && apply(callee, operands, NO_RANGES);
+  };
+  const walkSimpleList = (
+    expressions: Expression[],
+    maxLevel: number,
+    isInExcept: boolean,
+  ): PlainData | undefined => {
+    let params = 0;
+    let allParams = 0;
+    let nonLeibnizParams = 0;
+    let applied = 0;
+    let isApplied = false;
+    for (let index = 0; index < expressions.length; index++) {
+      const operand = walk(expressions[index], isInExcept);
+      if (operand === undefined) return undefined;
+      if (operand === EMPTY_DATA) continue;
+      const operandParams = operand.params;
+      if (operandParams !== 0) {
+        params |= operandParams;
+        constrain(operandParams, maxLevel);
+      }
+      allParams |= operand.all;
+      nonLeibnizParams |= operand.nonLeibniz;
+      if (operand.applied !== NO_APPLIED) {
+        applied |= operand.applied;
+        isApplied = true;
+      } else {
+        applied |= operandParams;
+      }
+    }
+    return params === 0 && allParams === 0 && nonLeibnizParams === 0 && !isApplied
+      ? EMPTY_DATA
+      : {
+          params,
+          all: allParams,
+          nonLeibniz: nonLeibnizParams,
+          applied: isApplied ? applied : NO_APPLIED,
+        };
+  };
+  const mergePair = (first: PlainData, second: PlainData, maxLevel: number): PlainData => {
+    if (first === EMPTY_DATA && second === EMPTY_DATA) return EMPTY_DATA;
+    let params = 0;
+    let allParams = 0;
+    let nonLeibnizParams = 0;
+    let applied = 0;
+    let isApplied = false;
+    if (first !== EMPTY_DATA) {
+      if (first.params !== 0) {
+        params |= first.params;
+        constrain(first.params, maxLevel);
+      }
+      allParams |= first.all;
+      nonLeibnizParams |= first.nonLeibniz;
+      if (first.applied !== NO_APPLIED) {
+        applied |= first.applied;
+        isApplied = true;
+      } else {
+        applied |= first.params;
+      }
+    }
+    if (second !== EMPTY_DATA) {
+      if (second.params !== 0) {
+        params |= second.params;
+        constrain(second.params, maxLevel);
+      }
+      allParams |= second.all;
+      nonLeibnizParams |= second.nonLeibniz;
+      if (second.applied !== NO_APPLIED) {
+        applied |= second.applied;
+        isApplied = true;
+      } else {
+        applied |= second.params;
+      }
+    }
+    return params === 0 && allParams === 0 && nonLeibnizParams === 0 && !isApplied
+      ? EMPTY_DATA
+      : {
+          params,
+          all: allParams,
+          nonLeibniz: nonLeibnizParams,
+          applied: isApplied ? applied : NO_APPLIED,
+        };
   };
   const walkBound = (
     callee: OperatorLevels,
@@ -343,26 +1051,88 @@ export const checkPlainModule = (
       }
       case "And":
       case "Or":
-        return walkAll(
-          expression.operands,
-          expression.kind === "And" ? AND_LEVELS : OR_LEVELS,
-          isInExcept,
-        );
-      case "If":
-        return walkAll(
-          [expression.condition, expression.consequent, expression.alternative],
-          IF_LEVELS,
-          isInExcept,
-        );
-      case "Case":
-        return walkAll(
-          [
-            ...expression.arms.flatMap((arm) => [arm.condition, arm.body]),
-            ...(expression.other ? [expression.other] : []),
-          ],
-          CASE_LEVELS,
-          isInExcept,
-        );
+        return walkSimpleList(expression.operands, 3, isInExcept);
+      case "If": {
+        const condition = walk(expression.condition, isInExcept);
+        if (condition === undefined) return undefined;
+        const consequent = walk(expression.consequent, isInExcept);
+        if (consequent === undefined) return undefined;
+        const alternative = walk(expression.alternative, isInExcept);
+        if (alternative === undefined) return undefined;
+        if (condition === EMPTY_DATA && consequent === EMPTY_DATA && alternative === EMPTY_DATA) {
+          return EMPTY_DATA;
+        }
+        return mergePair(mergePair(condition, consequent, 3), alternative, 3);
+      }
+      case "Case": {
+        let params = 0;
+        let allParams = 0;
+        let nonLeibnizParams = 0;
+        let applied = 0;
+        let isApplied = false;
+        const arms = expression.arms;
+        for (let index = 0; index < arms.length; index++) {
+          const arm = arms[index];
+          const condition = walk(arm.condition, isInExcept);
+          if (condition === undefined) return undefined;
+          if (condition !== EMPTY_DATA) {
+            if (condition.params !== 0) {
+              params |= condition.params;
+              constrain(condition.params, 3);
+            }
+            allParams |= condition.all;
+            nonLeibnizParams |= condition.nonLeibniz;
+            if (condition.applied !== NO_APPLIED) {
+              applied |= condition.applied;
+              isApplied = true;
+            } else {
+              applied |= condition.params;
+            }
+          }
+          const body = walk(arm.body, isInExcept);
+          if (body === undefined) return undefined;
+          if (body !== EMPTY_DATA) {
+            if (body.params !== 0) {
+              params |= body.params;
+              constrain(body.params, 3);
+            }
+            allParams |= body.all;
+            nonLeibnizParams |= body.nonLeibniz;
+            if (body.applied !== NO_APPLIED) {
+              applied |= body.applied;
+              isApplied = true;
+            } else {
+              applied |= body.params;
+            }
+          }
+        }
+        if (expression.other !== undefined) {
+          const other = walk(expression.other, isInExcept);
+          if (other === undefined) return undefined;
+          if (other !== EMPTY_DATA) {
+            if (other.params !== 0) {
+              params |= other.params;
+              constrain(other.params, 3);
+            }
+            allParams |= other.all;
+            nonLeibnizParams |= other.nonLeibniz;
+            if (other.applied !== NO_APPLIED) {
+              applied |= other.applied;
+              isApplied = true;
+            } else {
+              applied |= other.params;
+            }
+          }
+        }
+        return params === 0 && allParams === 0 && nonLeibnizParams === 0 && !isApplied
+          ? EMPTY_DATA
+          : {
+              params,
+              all: allParams,
+              nonLeibniz: nonLeibnizParams,
+              applied: isApplied ? applied : NO_APPLIED,
+            };
+      }
       case "Let": {
         if (expression.recursive !== undefined || expression.instances !== undefined) {
           return undefined;
@@ -395,9 +1165,8 @@ export const checkPlainModule = (
           isInExcept,
         );
       case "SetEnumeration":
-        return walkAll(expression.elements, SET_ENUMERATE_LEVELS, isInExcept);
       case "Tuple":
-        return walkAll(expression.elements, TUPLE_LEVELS, isInExcept);
+        return walkSimpleList(expression.elements, 2, isInExcept);
       case "SetFilter":
         return walkBound(
           SUBSET_OF_LEVELS,
@@ -425,18 +1194,47 @@ export const checkPlainModule = (
               isInExcept,
             );
       case "Record":
-        if (
-          expression.fields.some((field, index) =>
-            expression.fields.slice(0, index).some((earlier) => earlier.name === field.name),
-          )
-        ) {
-          return undefined;
+      case "RecordSet": {
+        const fields = expression.fields;
+        const fieldCount = fields.length;
+        for (let index = 1; index < fieldCount; index++) {
+          const fieldName = fields[index].name;
+          for (let earlier = 0; earlier < index; earlier++) {
+            if (fields[earlier].name === fieldName) return undefined;
+          }
         }
-        return walkAll(
-          expression.fields.map((field) => field.value),
-          RCD_CONSTRUCTOR_LEVELS,
-          isInExcept,
-        );
+        let params = 0;
+        let allParams = 0;
+        let nonLeibnizParams = 0;
+        let applied = 0;
+        let isApplied = false;
+        for (let index = 0; index < fieldCount; index++) {
+          const operand = walk(fields[index].value, isInExcept);
+          if (operand === undefined) return undefined;
+          if (operand === EMPTY_DATA) continue;
+          const operandParams = operand.params;
+          if (operandParams !== 0) {
+            params |= operandParams;
+            constrain(operandParams, 3);
+          }
+          allParams |= operand.all;
+          nonLeibnizParams |= operand.nonLeibniz;
+          if (operand.applied !== NO_APPLIED) {
+            applied |= operand.applied;
+            isApplied = true;
+          } else {
+            applied |= operandParams;
+          }
+        }
+        return params === 0 && allParams === 0 && nonLeibnizParams === 0 && !isApplied
+          ? EMPTY_DATA
+          : {
+              params,
+              all: allParams,
+              nonLeibniz: nonLeibnizParams,
+              applied: isApplied ? applied : NO_APPLIED,
+            };
+      }
       case "Except": {
         const applied = walk(expression.function, isInExcept);
         if (applied === undefined) return undefined;
@@ -476,15 +1274,20 @@ export const checkPlainModule = (
       case "FunctionApplication": {
         if (expression.args.length === 0) return undefined;
         const applied = walk(expression.function, isInExcept);
+        if (applied === undefined) return undefined;
         const args =
           expression.args.length === 1
             ? walk(expression.args[0], isInExcept)
-            : walkAll(expression.args, TUPLE_LEVELS, isInExcept);
-        return applied && args && apply(APPLY_LEVELS, [applied, args], []);
+            : walkSimpleList(expression.args, 2, isInExcept);
+        if (args === undefined) return undefined;
+        return mergePair(applied, args, 2);
       }
       case "FieldAccess": {
         const record = walk(expression.record, isInExcept);
-        return record && apply(SELECT_LEVELS, [record, EMPTY_DATA], []);
+        if (record === undefined) return undefined;
+        if (record === EMPTY_DATA) return EMPTY_DATA;
+        if (record.params !== 0) constrain(record.params, 2);
+        return record;
       }
       default:
         return undefined;

@@ -261,10 +261,12 @@ FunctionDeclarationInstantiation(s, f, ctx, args) ==
         THEN Assert(FALSE, "tla-ts can't tell which arguments binding a block function named arguments sets where a parameter has an expression")
         ELSE Ok(s6, bodyCtx)
 
-Dedupe(seq) ==
+DedupeAfter(seq, seen) ==
   IF seq = <<>> THEN <<>>
-  ELSE LET rest == Dedupe(Tail(seq)) IN
-       IF Head(seq) \in Range(rest) THEN <<Head(seq)>> \o Remove(rest, Head(seq)) ELSE <<Head(seq)>> \o rest
+  ELSE IF Head(seq) \in seen THEN DedupeAfter(Tail(seq), seen)
+  ELSE <<Head(seq)>> \o DedupeAfter(Tail(seq), seen \cup {Head(seq)})
+
+Dedupe(seq) == DedupeAfter(seq, {})
 
 \* The function declarations among a body's var scoped declarations, the last of each name, in
 \* the order of the last ones reversed, as step 15 of §10.2.11 lists them.

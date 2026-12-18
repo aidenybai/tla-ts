@@ -31,6 +31,49 @@ const formatTrace = (trace: TraceStep[] | undefined) =>
   );
 
 describe("ALIAS matches TLC", () => {
+  // Deviation from TLC: StatePrinter fingerprints each state it prints, so TLC's trace stops at y = 1 \ 0 with "Attempted to enumerate S \ T".
+  it("prints an alias that binds a variable to a value that can't be fingerprinted", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == x' = x + 1 /\\ y' = y\nAlias == [x |-> x, y |-> IF x = 1 THEN 1 \\ 0 ELSE 0]\nInv == x < 2\n====",
+      config: "INIT Init\nNEXT Next\nALIAS Alias\nINVARIANT Inv",
+    });
+    expect(formatTrace(result.violation?.trace)).toEqual([
+      ["x = 0", "y = 0"],
+      ["x = 1", "y = 1 \\ 0"],
+      ["x = 2", "y = 0"],
+    ]);
+  });
+
+  it.each([
+    ["[b |-> 7, a |-> n]", ["[b |-> 7, a |-> 0]", "[b |-> 7, a |-> 1]", "[b |-> 7, a |-> 2]"]],
+    [
+      "<<[b |-> 7, a |-> n]>>",
+      ["<<[b |-> 7, a |-> 0]>>", "<<[b |-> 7, a |-> 1]>>", "<<[b |-> 7, a |-> 2]>>"],
+    ],
+  ])(
+    "prints the record an alias field named like a variable builds in %s in its written order, as TLC formats each state before it fingerprints it",
+    async (field, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES s, n\nInit == s = [a |-> 0, b |-> 0] /\\ n = 0\nNext == n < 2 /\\ n' = n + 1 /\\ s' = [b |-> n, a |-> n]\nInv == n < 2\nAlias == [s |-> ${field}, n |-> n]\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv\nALIAS Alias",
+      });
+      expect(result.violation?.trace.map((step) => formatValue(step.state.s))).toEqual(expected);
+    },
+  );
+
+  it("prints a record that each aliased state shares in its written order until a state's fingerprint sorts it, as TLC does", async () => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLES s, n\nInit == s = [a |-> 0, b |-> 0] /\\ n = 0 /\\ TLCSet(1, [b |-> 7, a |-> 8])\nNext == n < 2 /\\ n' = n + 1 /\\ s' = [b |-> n, a |-> n]\nInv == n < 2\nAlias == [s |-> TLCGet(1), n |-> n]\n====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv\nALIAS Alias",
+    });
+    expect(result.violation?.trace.map((step) => formatValue(step.state.s))).toEqual([
+      "[b |-> 7, a |-> 8]",
+      "[b |-> 7, a |-> 8]",
+      "[a |-> 8, b |-> 7]",
+    ]);
+  });
+
   it("prints the alias of each state in a safety trace", async () => {
     const result = await checkAlias("Alias");
     expect(result.status).toBe("invariant-violation");

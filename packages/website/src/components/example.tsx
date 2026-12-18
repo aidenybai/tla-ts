@@ -24,27 +24,22 @@ import type { RunResult } from "@/lib/run-worker";
 import type { SearchState } from "@/lib/search";
 import type { Source } from "@/lib/site-data";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { useRun } from "@/hooks/use-run";
+import { useRun, type RunState } from "@/hooks/use-run";
 import { useSearchPath } from "@/hooks/use-search-path";
 import { placeStart, useStartScrub } from "@/hooks/use-start-scrub";
 import { AgentSession } from "./agent-session";
 import { Maze, type MazeCall } from "./maze";
 import { DIRECTIONS, getNextSquare, MAZE_HEART, type Square } from "./maze-scene";
-import { Code } from "./code";
+import { Code, type ModelView } from "./code";
 import type { TourStep } from "./tour";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/components/ui/link";
 import { Spinner } from "@/components/ui/spinner";
-import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Verdict } from "./verdict";
-
-const VIEWS = ["typescript", "tla", "statechart"] as const;
-
-type View = (typeof VIEWS)[number];
 
 const FLIGHT_MS = 520;
 const MAZE_START: Square = { x: 0, y: 6 };
-const TOUR_VIEWS: View[] = [
+const TOUR_VIEWS: ModelView[] = [
   "typescript",
   "typescript",
   "statechart",
@@ -53,6 +48,7 @@ const TOUR_VIEWS: View[] = [
   "statechart",
   "statechart",
 ];
+const TOUR_STICKER_SRC = `${import.meta.env.BASE_URL}tour-me.webp`;
 const TOUR_PREVIEW_STEPS = new Set([0, 1, 3, 4, 5, 6]);
 const TEST_STEP = 1;
 const TEST_KEYS = 3;
@@ -117,11 +113,9 @@ interface ExampleState {
   call: MazeCall | undefined;
   setCall: (call: MazeCall) => void;
   tla: Source | undefined;
-  view: View;
-  setView: (view: View) => void;
-  isRunning: boolean;
-  /** The check's own state, which the tour holds back from the result until its search step. */
-  runState: "idle" | "running" | "done";
+  view: ModelView;
+  setView: (view: ModelView) => void;
+  runState: RunState;
   hasRun: boolean;
   isBugFound: boolean;
   findBug: () => void;
@@ -156,7 +150,7 @@ const ExampleRoot = (props: RootProps) => {
     [start],
   );
   const [call, setCall] = useState<MazeCall>();
-  const [view, setView] = useState<View>("typescript");
+  const [view, setView] = useState<ModelView>("typescript");
   const [hasRun, setHasRun] = useState(false);
   const [isBugFound, setIsBugFound] = useState(false);
   const [isPreviewHidden, setIsPreviewHidden] = useState(false);
@@ -171,7 +165,8 @@ const ExampleRoot = (props: RootProps) => {
   const fromRectRef = useRef<DOMRect>(undefined);
   const flightRef = useRef<Animation>(undefined);
   const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const isBusy = runner.isRunning || isRunWaiting;
+  const runState = isRunWaiting ? "running" : runner.state;
+  const isBusy = runState === "running";
   const isResultHeld = isFull && (tourStep ?? 0) < FIRST_RESULT_STEP;
   const isRunning = isBusy && !isResultHeld;
   const result = isBusy || isResultHeld ? undefined : runner.result;
@@ -206,8 +201,8 @@ const ExampleRoot = (props: RootProps) => {
       return setIsPreviewHidden(false);
     }
     const nextView = TOUR_VIEWS[step];
-    if (nextView === "tla" && runner.result === undefined && !isBusy) run();
-    else if (nextView === "statechart" && runner.result === undefined && !isBusy) {
+    if (nextView === "tla" && runState === "idle") run();
+    else if (nextView === "statechart" && runState === "idle") {
       setView("statechart");
       run();
     } else setView(nextView);
@@ -308,8 +303,7 @@ const ExampleRoot = (props: RootProps) => {
           setView(next);
           if (next === "statechart" && runner.result === undefined && !isRunning) run();
         },
-        isRunning,
-        runState: isBusy ? "running" : runner.result === undefined ? "idle" : "done",
+        runState,
         hasRun,
         isBugFound,
         findBug: () => setIsBugFound(true),
@@ -353,6 +347,7 @@ const ExampleRoot = (props: RootProps) => {
         >
           {props.children}
           <audio ref={voiceRef} src={`${import.meta.env.BASE_URL}tour.mp3`} preload="none" />
+          <link rel="preload" as="image" href={TOUR_STICKER_SRC} fetchPriority="low" />
         </div>
       </div>
     </exampleContext.PartsContext>
@@ -515,25 +510,16 @@ const ExampleSource = (props: SourceProps) => {
         morphKey={isCompiled ? undefined : example.fileName}
       >
         <Code.Header>
-          <output className="flex min-w-0 flex-1 items-center gap-x-1.5 gap-y-1 max-sm:flex-wrap max-sm:text-xs">
-            <ToggleGroup.Root
-              label="View"
-              variant="pill"
-              value={state.view}
-              onValueChange={(value) =>
-                state.setView(VIEWS.find((view) => view === value) ?? "typescript")
-              }
-              className="mr-1 -ml-1.5"
-            >
-              <ToggleGroup.Item value="typescript">TypeScript</ToggleGroup.Item>
-              <ToggleGroup.Item value="tla">TLA+</ToggleGroup.Item>
-              <ToggleGroup.Item value="statechart">Statechart</ToggleGroup.Item>
-            </ToggleGroup.Root>
-            {state.result && !state.isBugHeld && <Verdict result={state.result} />}
+          <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:contents max-sm:text-xs">
+            <Code.Views view={state.view} setView={state.setView} />
+            {state.result && !state.isBugHeld && (
+              <span className="min-w-0 max-sm:col-span-2 max-sm:row-start-2 max-sm:pl-1">
+                <Verdict result={state.result} />
+              </span>
+            )}
           </output>
           <Code.Run
-            isRunning={state.runState === "running"}
-            isDone={state.runState === "done"}
+            state={state.runState}
             isSuggested={state.isBugFound && !state.hasRun}
             onRun={state.press}
           />
@@ -571,8 +557,9 @@ const ExampleSource = (props: SourceProps) => {
           <div
             ref={scrollRef}
             className={cn(
-              "-mx-4 -mt-2 -mb-4 w-[calc(100%+2rem)] overflow-x-hidden overflow-y-auto [scrollbar-width:none] mask-[linear-gradient(to_bottom,black_calc(100%-24px),transparent)] px-4 pt-3 pb-6",
+              "-mx-4 -mt-2 -mb-4 w-[calc(100%+2rem)] overflow-x-hidden overflow-y-auto [scrollbar-width:none] mask-[linear-gradient(to_bottom,black_calc(100%-24px),transparent)] px-4 pt-3 pb-6 transition-opacity duration-200 ease-out",
               heightClassName,
+              state.tourStep === 0 && "max-sm:opacity-0",
               state.isFull
                 ? "sm:short:w-[calc(100%-12.5rem)] sm:tall:w-[calc(100%-19rem)]"
                 : props.children !== undefined && (state.isPreviewHidden ? "sm:pr-30" : "sm:pr-56"),
@@ -602,7 +589,7 @@ const ExamplePreview = () => {
     <div
       data-tour-preview
       className={cn(
-        "z-10 overflow-hidden rounded-xl bg-linear-to-b from-crt-case to-crt-case-deep shadow-raised ring-1 ring-black/50 transition-[width] dark:ring-white/10 duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:overflow-visible max-sm:rounded-none max-sm:border-b max-sm:bg-none max-sm:pb-4 max-sm:shadow-none max-sm:ring-0 motion-reduce:transition-none sm:absolute sm:top-[3.75rem] sm:right-3",
+        "z-10 overflow-hidden rounded-xl bg-linear-to-b from-crt-case to-crt-case-deep shadow-raised ring-1 ring-black/15 transition-[width] dark:ring-white/10 duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:overflow-visible max-sm:rounded-none max-sm:border-b max-sm:bg-none max-sm:pb-4 max-sm:shadow-none max-sm:ring-0 motion-reduce:transition-none sm:absolute sm:top-[3.75rem] sm:right-3",
         isHidden ? "sm:w-26" : "sm:w-52",
         state.isFull && "sm:short:[zoom:0.85] sm:tall:[zoom:1.5]",
       )}
@@ -612,17 +599,17 @@ const ExamplePreview = () => {
         aria-expanded={!isHidden}
         onClick={() => state.setIsPreviewHidden(!isHidden)}
         className={cn(
-          "group/preview w-full justify-between gap-3 rounded-none text-xs focus-visible:-outline-offset-2 sm:hover:before:bg-transparent sm:focus-visible:outline-white motion-safe:not-disabled:active:not-[[aria-haspopup]]:before:scale-100! max-sm:hidden",
+          "group/preview w-full justify-between gap-3 rounded-none text-xs focus-visible:-outline-offset-2 sm:hover:before:bg-transparent motion-safe:not-disabled:active:not-[[aria-haspopup]]:before:scale-100! max-sm:hidden",
           isHidden && "sm:static sm:after:absolute sm:after:inset-0 sm:after:z-10 sm:after:block",
         )}
       >
-        <span className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-white">
+        <span className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-foreground">
           Preview
         </span>
         {isHidden ? (
-          <IconArrowsExpand className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-white" />
+          <IconArrowsExpand className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-foreground" />
         ) : (
-          <IconMinus className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-white" />
+          <IconMinus className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-foreground" />
         )}
       </Button>
       <div
@@ -681,7 +668,7 @@ const ExampleTour = () => {
       {
         note: "a little maze game",
         sticker: {
-          src: `${import.meta.env.BASE_URL}tour-me.webp`,
+          src: TOUR_STICKER_SRC,
           width: 360,
           height: 714,
           note: "this is me",

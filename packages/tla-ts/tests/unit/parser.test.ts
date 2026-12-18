@@ -46,6 +46,16 @@ describe("parseModule records ranges like SANY", () => {
     );
   });
 
+  it("counts tab stops inside and after a multiline comment", () => {
+    const module = parseModule(
+      "---- MODULE TabStops ----\n\tStart\t==\tTRUE\n(*\t\n\t*)\tEnd\t== FALSE\n====",
+    );
+    expect(module.definitions.map((definition) => describeRange(definition.location))).toEqual([
+      "line 2, col 9 to line 2, col 28 of module TabStops",
+      "line 4, col 17 to line 4, col 32 of module TabStops",
+    ]);
+  });
+
   it("covers a definition from its name to the end of its body", () => {
     expect(describeRange(definitions.get("AndError")?.location ?? { line: 0, column: 0 })).toBe(
       "line 9, col 1 to line 10, col 16 of module Ranges",
@@ -64,6 +74,16 @@ describe("parseModule records ranges like SANY", () => {
 });
 
 describe("parseModule reads operators like SANY", () => {
+  it.each([
+    '"ASSUME" TRUE',
+    '"USE" TRUE',
+    '"VARIABLE" x',
+    'x "^+" == TRUE',
+    'F == TRUE\nTHEOREM F!":" OBVIOUS',
+  ])("rejects a string in place of syntax in %j", (body) => {
+    expect(() => parseModule(`---- MODULE M ----\n${body}\n====`)).toThrow(TlaSyntaxError);
+  });
+
   it.each(["-.(1)", "+(1, 2)", "+ (1, 2)"])(
     "reads %s as an argument that applies the operator",
     (argument) => {
@@ -84,6 +104,23 @@ describe("parseModule reads operators like SANY", () => {
     ).toEqual(["\\", "\\in", "\\cap"]);
   });
 
+  it("reads \\intersectT as intersection with T, even though \\in is also an operator", () => {
+    const module = parseModule("---- MODULE M ----\nF(S, T) == S \\intersectT\n====");
+    expect(module.definitions[0].body).toMatchObject({
+      kind: "Apply",
+      operator: "\\cap",
+      args: [{ name: "S" }, { name: "T" }],
+    });
+  });
+
+  it("keeps the digits and underscores before the first letter in an identifier", () => {
+    const module = parseModule("---- MODULE M ----\nF(1_A, _1x_0) == <<1_A, _1x_0>>\n====");
+    expect(module.definitions[0].body).toMatchObject({
+      kind: "Tuple",
+      elements: [{ name: "1_A" }, { name: "_1x_0" }],
+    });
+  });
+
   const INNER = "---- MODULE Inner ----\nVARIABLE x\nFoo == x\n====\nM(x) == INSTANCE Inner";
 
   it.each(["7 * -2", "7 \\div -2", "2 ^ -1", "<<1>> \\o -1"])(
@@ -92,6 +129,39 @@ describe("parseModule reads operators like SANY", () => {
       expect(() => parseModule(`---- MODULE M ----\nA == ${expression}\n====`)).toThrow(
         TlaSyntaxError,
       );
+    },
+  );
+
+  it.each([
+    "p[i \\in 1]",
+    "p[i, j \\in 1]",
+    "p[TRUE \\in 1]",
+    "p[<<1, 2>> \\in 1]",
+    "[<<i + 1>> \\in {} -> 3]",
+    "p[i \\in 1 |-> 2]",
+    "p[i, j \\in 1 |-> 2]",
+    "p'[<<i, j>> \\in 1 |-> 2]",
+  ])(
+    "rejects %s, whose bound SANY's SBracketCases takes for a function constructor's",
+    (expression) => {
+      expect(() =>
+        parseModule(`---- MODULE M ----\nCONSTANTS p, i, j\nA == ${expression}\n====`),
+      ).toThrow(TlaSyntaxError);
+    },
+  );
+
+  it.each([
+    "p[(i \\in 1)]",
+    "p[1, i \\in 1]",
+    "p[i + 1 \\in 1]",
+    "p[<<i, @>> \\in 1]",
+    "[<<>> \\in {} |-> 3]",
+  ])(
+    "reads %s, which SANY's SBracketCases doesn't take for a function constructor",
+    (expression) => {
+      expect(() =>
+        parseModule(`---- MODULE M ----\nCONSTANTS p, i, j\nA == ${expression}\n====`),
+      ).not.toThrow();
     },
   );
 
@@ -289,6 +359,15 @@ ASSUME Apply(Labeled!lab)
         kind: "Record",
         fields: [{ name }, { name: "b" }],
       });
+    },
+  );
+
+  it.each(["! = 1", "!.a = 0, ! = 1", "!.[1] = 0"])(
+    "requires a field or index after every EXCEPT bang in %s",
+    (update) => {
+      expect(() =>
+        parseModule(`---- MODULE M ----\nA == [[a |-> 1] EXCEPT ${update}]\n====`),
+      ).toThrow(TlaSyntaxError);
     },
   );
 

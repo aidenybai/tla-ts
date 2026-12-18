@@ -12,6 +12,121 @@ describe("the CLI checks a spec like TLC 1.7.4 when its jar is on the class path
   const check174 = (name: string) =>
     cli.runCliWith("tlc-174", ["-cp", JAR_174, ...tlcArgs, "-lncheck", "final", `${name}.tla`]);
 
+  const simulate174 = (directory: string, name: string, depth: string, ...args: string[]) =>
+    cli.runCliWith(directory, [
+      "-cp",
+      JAR_174,
+      ...tlcArgs,
+      "-seed",
+      "0",
+      "-simulate",
+      "num=1",
+      "-depth",
+      depth,
+      ...args,
+      `${name}.tla`,
+    ]);
+
+  it("checks and writes only the states visited within the simulation depth", () => {
+    const result = cli.runCliWith("tlc-174", [
+      "-cp",
+      JAR_174,
+      ...tlcArgs,
+      "-seed",
+      "0",
+      "-simulate",
+      "num=1,file=Path",
+      "-depth",
+      "2",
+      "Cycle.tla",
+    ]);
+    expect(result.status).toBe(0);
+    expect(readFileSync(join(cli.fixtures, "tlc-174", "Path_0_0"), "utf8")).toBe(
+      "---------------- MODULE Path_0_0 -----------------\n" +
+        "STATE_1 == \nx = 0\n\n\nSTATE_2 == \nx = 1\n\n\n" +
+        "=================================================\n",
+    );
+  });
+
+  it("checks the initial state at depth zero, where TLC 1.7.4 reads past the empty trace", () => {
+    const result = simulate174("trace-spec", "Stuttering", "0");
+    expect(result.status).toBe(13);
+    expect(result.stdout).toContain("2: Stuttering\n");
+  });
+
+  it("ends a trace outside a constraint without reporting a deadlock", () => {
+    const result = simulate174("tlc-174", "Bounded", "6");
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      "3 states generated, -1 distinct states found, -1 states left on queue.",
+    );
+  });
+
+  it("checks invariants on every candidate and constraints on the states drawn by the worker", () => {
+    const result = simulate174("tlc-constraint-order", "Order", "1");
+    expect(result.status).toBe(0);
+    expect(getToolSequence(result.stdout).filter((line) => line.startsWith("<<"))).toEqual([
+      '<<"invariant", 0, 0>>',
+      '<<"invariant", 1, 0>>',
+      '<<"constraint", 0, 1>>',
+      '<<"invariant", 0, 1>>',
+      '<<"property", 0, 0>>',
+      '<<"invariant", 1, 1>>',
+      '<<"property", 0, 1>>',
+      '<<"constraint", 0, 1>>',
+      '<<"action constraint", 0, 0, 1>>',
+    ]);
+  });
+
+  it.each(["Climb", "Cycle"])("starts a simulated %s trace with the initial predicate", (name) => {
+    const result = simulate174("tlc-174", name, "6");
+    expect(result.stdout).toContain(
+      "@!@!@STARTMSG 2217:4 @!@!@\n1: <Initial predicate>\nx = 0\n\n@!@!@ENDMSG 2217 @!@!@\n",
+    );
+  });
+
+  it("counts generated successors once in simulation coverage", () => {
+    const result = simulate174("tlc-174", "Climb", "1", "-coverage", "1");
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("<Step line 5, col 1 to line 5, col 7 of module Climb>: 0:1\n");
+  });
+
+  it("ends a successful simulation with one progress message and no trace statistics", () => {
+    const args = ["-seed", "0", "-simulate", "num=1", "-depth", "1", "Climb.tla"];
+    const result = cli.runCliWith("tlc-174", ["-cp", JAR_174, ...tlcArgs, ...args]);
+    expect(result.status).toBe(0);
+    expect(getToolSequence(result.stdout)).toEqual([
+      "2262",
+      "2188",
+      "2220",
+      "2219",
+      "2185",
+      "2269",
+      "2209",
+      "2186",
+    ]);
+    expect(result.stdout).toContain("Progress(-1) at ");
+    const text = cli.runCliWith("tlc-174", ["-cp", JAR_174, "tlc2.TLC", "-fp", "0", ...args]);
+    expect(text.status).toBe(0);
+    expect(text.stdout).toContain("Progress: 2 states checked.\nFinished in ");
+  });
+
+  it("prints a depth-first invariant trace with the same state messages as a runtime error", () => {
+    const result = cli.runCliWith("tool-output", [
+      "-cp",
+      JAR_174,
+      ...tlcArgs,
+      "-dfid",
+      "6",
+      "-difftrace",
+      "Steps.tla",
+    ]);
+    expect(result.status).toBe(12);
+    expect(result.stdout).toContain(
+      "@!@!@STARTMSG 2216:4 @!@!@\n2:\nx = 1\n\n@!@!@ENDMSG 2216 @!@!@\n",
+    );
+  });
+
   it("reports the depth and outdegree after an invariant violation, labels actions without their parameters, and doesn't warn about a constant invariant", () => {
     const result = check174("Climb");
     expect(result.status).toBe(12);

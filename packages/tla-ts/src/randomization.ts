@@ -3,7 +3,12 @@ import { TlaEvaluationError } from "./errors";
 import type { Builtin } from "./evaluate";
 import { parseJavaDouble } from "./java-string";
 import type { CheckerRuntime } from "./runtime";
-import { getEnumeratedFactors, getRandomSubset, type JavaRandom } from "./tlc/random";
+import {
+  getEnumeratedFactors,
+  getNormalizedElements,
+  getRandomSubset,
+  type JavaRandom,
+} from "./tlc/random";
 import {
   createSet,
   getCardinality,
@@ -13,6 +18,8 @@ import {
   isSetValue,
   getMaximumSetSize,
   getSetBoundMessage,
+  markNormalized,
+  MAXIMUM_JAVA_ARRAY_LENGTH,
   toFiniteSet,
   type Value,
 } from "./values";
@@ -29,9 +36,12 @@ const getCount = (value: Value, position: string, name: string) => {
 
 const tossSubsets = (elements: Value[], picks: number, probability: number, random: JavaRandom) =>
   createSet(
-    Array.from({ length: picks }, () =>
-      createSet(elements.filter(() => random.nextDouble() < probability)),
-    ),
+    Array.from({ length: picks }, () => {
+      const subset = createSet(elements.filter(() => random.nextDouble() < probability));
+      // TLC's getRandomSetOfSubsets adds each subset to a HashSet, whose hashCode fingerprints it and so sorts every set it holds.
+      markNormalized(subset);
+      return subset;
+    }),
   );
 
 const getRandomSetOfSubsets = (args: Value[], runtime: CheckerRuntime) => {
@@ -42,7 +52,7 @@ const getRandomSetOfSubsets = (args: Value[], runtime: CheckerRuntime) => {
   if (!isTlcEnumerable(set) || !isFiniteSet(set)) {
     throw createModuleArgumentError("third", name, "finite set", set);
   }
-  const elements = toFiniteSet(set).elements;
+  const elements = getNormalizedElements(set);
   if (elements.length < 31 && picks > 2 ** elements.length) {
     throw createModuleArgumentError(
       "first",
@@ -106,6 +116,8 @@ export const createRandomSubsetSet = (runtime: CheckerRuntime) =>
     return tossSubsets(toFiniteSet(set).elements, picks, probability, runtime.getRandom());
   });
 
+const ALLOCATING_FIRST_KINDS = new Set(["Interval", "FunctionSet", "RecordSet", "ProductSet"]);
+
 export const createRandomizationOperators = (runtime: CheckerRuntime): Builtin[] => [
   overrideWithJava(
     defineOperator("RandomSubset", 2, (args) => {
@@ -124,6 +136,11 @@ export const createRandomizationOperators = (runtime: CheckerRuntime): Builtin[]
         if (size > getMaximumSetSize()) {
           throw new TlaEvaluationError(getSetBoundMessage());
         }
+      }
+      // TLC's getRandomSubset allocates new ValueVec(k) after toSetEnum, or first for an interval or a SetOfFcnsOrRcdsValue, and the JVM refuses an array past 2^31 - 3.
+      if (runtime.version === "master" && count > MAXIMUM_JAVA_ARRAY_LENGTH) {
+        if (typeof set !== "object" || !ALLOCATING_FIRST_KINDS.has(set.kind)) toFiniteSet(set);
+        throw new TlaEvaluationError("Requested array size exceeds VM limit");
       }
       return createSet(getRandomSubset(count, set, runtime.getRandom(), runtime.version));
     }),

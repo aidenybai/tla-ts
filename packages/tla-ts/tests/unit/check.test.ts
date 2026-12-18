@@ -25,6 +25,7 @@ import {
   checkSteps,
   FIXTURES,
   formatCallStackLines,
+  formatFingerprintLines,
 } from "./check-harness";
 
 const DIST = join(import.meta.dirname, "../../dist/index.js");
@@ -84,6 +85,9 @@ const checkThroughInstance = (
 
 const COUNTER_MODULE =
   "---- MODULE C ----\nEXTENDS Naturals\nVARIABLE v\nStart == v = 0\nStartIn == v \\in {0, 1}\nInc == v' = (v + 1) % 3\nIncIn == v' \\in {(v + 1) % 3}\nStay == UNCHANGED v\nStayAll == UNCHANGED <<v>>\n====";
+
+const OPERATOR_CONSTANT_MODULE =
+  "---- MODULE A ----\nEXTENDS Naturals\nCONSTANTS F(_), K\nVARIABLE v\nApply(Op(_), x) == Op(x)\nLim == Apply(F, K)\nInit == v = 0\nNext == v < Lim /\\ v' = v + 1\n====";
 
 const getLetInstanceCoverage = (variable: string, init: string, next: string) =>
   check({
@@ -158,6 +162,24 @@ describe("check matches TLC", () => {
       expect(result.status).toBe(status);
     },
   );
+
+  it.each([
+    [
+      "x' = x /\\ LET S == UNION {s \\in SUBSET (1..2) : 1 \\div (2-Cardinality(s)) >= 0} IN PrintT(({} \\X S) = {})",
+      "success",
+      ["TRUE"],
+    ],
+    ["x' = x /\\ PrintT((UNION {s \\in SUBSET {x} : PrintT(s)}) = Nat)", "error", ["{}", "{0}"]],
+  ])("compares sets without walking the union first in %s", async (next, status, expected) => {
+    const prints: string[] = [];
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe(status);
+    expect(prints).toEqual(expected);
+  });
 
   it.each([
     ["1.7.4", ["1", "3", "0", "1", "2"], 11],
@@ -1181,6 +1203,180 @@ IsTwo == x \\in {2, 3}
     },
   );
 
+  it("reports a non-boolean operator argument at the parameter its IF already evaluated, as TLC's LazyValue does", async () => {
+    const result = await check({
+      source: [
+        "---- MODULE M ----",
+        "EXTENDS Integers",
+        "VARIABLE x",
+        "Guard(v) == IF v >= 2 THEN v ELSE TRUE",
+        "Init == x = 2",
+        "Next == Guard(x) /\\ x' = x + 1",
+        "====",
+      ].join("\n"),
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.status, result.failure?.message]).toEqual([
+      "error",
+      `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found 2.\nline 4, col 28 to line 4, col 28 of module M`,
+    ]);
+  });
+
+  it("keeps assignments after a disjunction local to each branch", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source: [
+        "---- MODULE M ----",
+        "EXTENDS Naturals, TLC",
+        "VARIABLES x, y, z, w",
+        "Init == x = 0 /\\ y = 0 /\\ z = 0 /\\ w = 0",
+        "Next == /\\ x = 0 /\\ x' = 1",
+        "        /\\ (TLCSet(1, 1) \\/ TLCSet(1, 2))",
+        "        /\\ y' = TLCGet(1) /\\ z' = z",
+        "        /\\ x' > x /\\ UNCHANGED z /\\ w' = y'",
+        "        /\\ PrintT(<<x', y', z', w'>>)",
+        "====",
+      ].join("\n"),
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      onPrint: (text) => prints.push(text),
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "success",
+      3,
+      3,
+    ]);
+    expect(prints).toEqual(["<<1, 1, 0, 1>>", "<<1, 2, 0, 2>>"]);
+  });
+
+  it("enters an operator argument whose value was cached under other primed variables, as TLC's LazyValue does", async () => {
+    const result = await check({
+      source: [
+        "---- MODULE M ----",
+        "EXTENDS Integers",
+        "VARIABLES x, y",
+        "Op(b) == \\/ (x' = 1 /\\ (IF b > 0 THEN FALSE ELSE FALSE)) \\/ (b /\\ x' = 2)",
+        "Init == x = 0 /\\ y = 0",
+        "Next == Op(x + 1) /\\ y' = y",
+        "====",
+      ].join("\n"),
+      config: "INIT Init\nNEXT Next",
+    });
+    const range = result.failure?.callStack?.at(-1)?.location.range;
+    expect([
+      result.failure?.message,
+      range && `${range.start.line}:${range.start.column}-${range.end.line}:${range.end.column}`,
+    ]).toEqual([
+      `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found 1.\nline 6, col 12 to line 6, col 16 of module M`,
+      "6:12-6:16",
+    ]);
+  });
+
+  it.each([
+    ["Op(b) == IF b THEN b ELSE TRUE", "Op(PrintT(x)) /\\ x' = (x + 1) % 2", ["0", "1"]],
+    ["Op(b) == (IF b THEN TRUE ELSE TRUE) /\\ x' = (x + 1) % 2 /\\ b", "Op(PrintT(x))", ["0", "1"]],
+    [
+      "Op(b) == \\/ (x' = 1 /\\ (IF b THEN FALSE ELSE FALSE)) \\/ (b /\\ x' = (x + 1) % 2)",
+      "Op(PrintT(x))",
+      ["0", "0", "1", "1"],
+    ],
+    ["Op(b) == b /\\ b", "Op(PrintT(x)) /\\ x' = (x + 1) % 2", ["0", "0", "1", "1"]],
+    [
+      "Op == TRUE",
+      "(LET b == PrintT(x) IN IF b THEN b ELSE TRUE) /\\ x' = (x + 1) % 2",
+      ["0", "0", "1", "1"],
+    ],
+  ])(
+    "evaluates an operator argument again in an action only when TLC's LazyValue has no value for the states: %s",
+    async (definition, next, printed) => {
+      const prints: string[] = [];
+      await check({
+        source: [
+          "---- MODULE M ----",
+          "EXTENDS Integers, TLC",
+          "VARIABLES x, y",
+          definition,
+          "Init == x = 0 /\\ y = 0",
+          `Next == ${next} /\\ y' = y`,
+          "====",
+        ].join("\n"),
+        config: "INIT Init\nNEXT Next",
+        onPrint: (text) => prints.push(text),
+      });
+      expect(prints).toEqual(printed);
+    },
+  );
+
+  const NEXT_FOUND = `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found`;
+  const INIT_FOUND =
+    "In computing initial states, TLC expected a boolean expression,\nbut instead found";
+  it.each([
+    ["x = 0", "G(x)", "TRUE", `${NEXT_FOUND} 2.\nline 4, col 24 to line 4, col 24`, 75],
+    ["x = 0", "G(H(x))", "TRUE", `${NEXT_FOUND} 2.\nline 4, col 24 to line 4, col 24`, 75],
+    ["x = 0", "G(1 + 1)", "TRUE", `${NEXT_FOUND} 2.\nline 4, col 24 to line 4, col 24`, 75],
+    [
+      "x = 0",
+      "(LET a == x IN G(a))",
+      "TRUE",
+      `${NEXT_FOUND} 2.\nline 4, col 24 to line 4, col 24`,
+      75,
+    ],
+    [
+      "x = 0",
+      "(LET a == x IN IF a >= 2 THEN a ELSE TRUE)",
+      "TRUE",
+      `${NEXT_FOUND} 2.\nline 8, col 42 to line 8, col 42`,
+      75,
+    ],
+    [
+      "x = 0",
+      "(LET F(w) == w < 2 \\/ (w >= 2 /\\ H(w)) IN F(x))",
+      "TRUE",
+      `${NEXT_FOUND} 2.\nline 8, col 67 to line 8, col 67`,
+      75,
+    ],
+    [
+      "x = 0",
+      "(LET F(w) == w[1] /\\ w IN LET f == [i \\in 1..2 |-> TRUE] IN F(f))",
+      "TRUE",
+      `${NEXT_FOUND} <<TRUE, TRUE>>.\nline 8, col 53 to line 8, col 53`,
+      75,
+    ],
+    ["x = 0", "(x < 2 \\/ H(x))", "TRUE", `${NEXT_FOUND} 0.\nline 8, col 44 to line 8, col 44`, 75],
+    [
+      "x \\in 0..3 /\\ G(x)",
+      "TRUE",
+      "TRUE",
+      `${INIT_FOUND} 2.\nline 4, col 24 to line 4, col 24`,
+      75,
+    ],
+    [
+      "x \\in 0..3 /\\ K(x)",
+      "TRUE",
+      "TRUE",
+      `${INIT_FOUND} 2.\nline 6, col 19 to line 6, col 19`,
+      75,
+    ],
+    [
+      "x = 0",
+      "TRUE",
+      "ENABLED (x' = x /\\ G(x))",
+      "Evaluating invariant Inv failed.\nIn computing ENABLED, TLC expected a boolean expression,\nbut instead found 2.\nline 9, col 29 to line 9, col 29",
+      76,
+    ],
+  ])(
+    "takes an operator argument's cached value in Init == %s, Next == %s and Inv == %s, as TLC's getNextStates and getInitStates call LazyValue#getCachedValue, where enabled enters the argument",
+    async (init, next, inv, message, exitCode) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, n\nG(v) == IF v >= 2 THEN v ELSE TRUE\nH(v) == v\nK(v) == v >= 2 /\\ v\nInit == ${init} /\\ n = 0\nNext == x < 3 /\\ x' = x + 1 /\\ ${next} /\\ n' = n\nInv == ${inv}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      });
+      expect([result.failure?.message, result.failure?.exitCode]).toEqual([
+        `${message} of module M`,
+        exitCode,
+      ]);
+    },
+  );
+
   it.each([
     [
       "x = 0",
@@ -1233,6 +1429,22 @@ IsTwo == x \\in {2, 3}
         2,
         2,
       ]);
+    },
+  );
+
+  it.each([
+    ["\\A n \\in 1..2147483647 : flags[n] # now \\/ flags[n] = 0", 2147483647],
+    ["\\E n \\in 1..2147483647 : flags[n] = 0 /\\ (now > 1 \\/ n < 2)", 3],
+  ])(
+    "reports the first failing binding of an action's %s without listing its bindings",
+    async (quantifier, argument) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES now, flags\nInit == now = 0 /\\ flags = [n \\in 1..2 |-> 0]\nNext == /\\ now < 3\n        /\\ ${quantifier}\n        /\\ now' = now + 1\n        /\\ UNCHANGED flags\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      });
+      expect(result.failure?.message).toBe(
+        `${UNEXPECTED_EXCEPTION}Attempted to apply function:\n<<0, 0>>\nto argument ${argument}, which is not in the domain of the function.`,
+      );
     },
   );
 
@@ -1474,6 +1686,113 @@ IsTwo == x \\in {2, 3}
       ]);
     },
   );
+
+  it.each([
+    ["on the interpreter", undefined],
+    ["under coverage", 1],
+  ] as const)(
+    "checks the remaining bindings of Init in TLC order for each complete state %s",
+    async (_mode, coverage) => {
+      const prints: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----
+EXTENDS Naturals, TLC
+VARIABLE x
+Init == \\A i,j \\in (IF PrintT("range") THEN 1..2 ELSE {}) : PrintT(<<i,j>>) /\\ x \\in 1..2
+Next == x' = x
+====`,
+        config: "INIT Init\nNEXT Next",
+        maxSetSize: 1000000,
+        coverage,
+        onPrint: (line) => prints.push(line),
+      });
+      expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+        "success",
+        4,
+        2,
+      ]);
+      expect(prints).toEqual([
+        '"range"',
+        "<<1, 1>>",
+        "<<2, 2>>",
+        "<<1, 2>>",
+        "<<2, 1>>",
+        "<<2, 2>>",
+        "<<1, 2>>",
+        "<<2, 1>>",
+      ]);
+    },
+  );
+
+  it("stops at the first witness of ENABLED before binding a malformed tuple under coverage", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == ENABLED (\\E <<i,j>> \\in {<<1,2>>, <<2,3,4>>} : PrintT(<<i,j>>) /\\ x' = x) /\\ x' = x\n====",
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+      onPrint: (line) => prints.push(line),
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "success",
+      2,
+      1,
+    ]);
+    expect(prints).toEqual(["<<1, 2>>"]);
+  });
+
+  it.each([
+    ["during replay", undefined],
+    ["under coverage", 1],
+  ] as const)(
+    "reports the assertion before binding a malformed tuple %s",
+    async (_mode, coverage) => {
+      const result = await check({
+        source:
+          '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ (\\E <<i,j>> \\in {<<1,2>>, <<2,3,4>>} : PrintT(<<i,j>>) /\\ Assert(FALSE,"body") /\\ x\' = x)\n====',
+        config: "INIT Init\nNEXT Next",
+        coverage,
+      });
+      expect(result.failure).toMatchObject({
+        message:
+          'The first argument of Assert evaluated to FALSE; the second argument was:\n"body"',
+        exitCode: 14,
+      });
+    },
+  );
+
+  it.each([
+    ["during replay", undefined],
+    ["under coverage", 1],
+  ] as const)(
+    "checks every tuple before the first body of an action's \\A %s",
+    async (_mode, coverage) => {
+      const prints: string[] = [];
+      const result = await check({
+        source:
+          '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == \\A <<i,j>> \\in {<<1,2>>, <<2,3,4>>} : PrintT(<<i,j>>) /\\ Assert(FALSE,"body") /\\ x\' = x\n====',
+        config: "INIT Init\nNEXT Next",
+        coverage,
+        onPrint: (line) => prints.push(line),
+      });
+      expect(result.failure?.message).toBe(
+        `${UNEXPECTED_EXCEPTION}Argument mismatch in operator application.line 5, col 14 to line 5, col 14 of module M`,
+      );
+      expect(prints).toEqual([]);
+    },
+  );
+
+  it("charges each draw of a malformed tuple before reporting the mismatch", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == \\A <<i,j>> \\in {<<1,2>>, <<2>>} : PrintT(<<i,j>>) /\\ x' = x\n====",
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+    });
+    expect(formatCoverage(result)?.at(-1)).toContain(
+      "line 5, col 24 to line 5, col 39 of module M: 2:2",
+    );
+  });
 
   it("walks the subsets of a large power set backwards for an action's \\A on the interpreter, in TLC's order", async () => {
     const result = await check({
@@ -1816,6 +2135,20 @@ Words == {${words}}
     },
   );
 
+  it("merges strings from a JSON reader substituted inside a prepared module", async () => {
+    const text = '---- MODULE Reader ----\nFoo(path) == <<"a">>\nS == Foo("f.json")\n====';
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Json, Reader\nVARIABLE x\nInit == x \\in {S[i] : i \\in DOMAIN S}\nNext == UNCHANGED x\n====",
+      config: "CONSTANT Foo <- JsonDeserialize\nINIT Init\nNEXT Next",
+      preparedModules: [
+        { name: "Reader", text, tokens: [], module: parseModule(text), levels: undefined },
+      ],
+      readFile: createFileReader(new Map([["f.json", '["ā", "ȁ"]']])),
+    });
+    expect([result.generatedStates, result.distinctStates]).toEqual([3, 1]);
+  });
+
   it("computes TLCFP with TLC's fingerprint", async () => {
     const result = await check({
       source: `---- MODULE M ----
@@ -1858,6 +2191,22 @@ ASSUME TLCFP(a) = -887695703
     expect(printed).toEqual([
       '<<{"state", "action"}, {"location", "name"}>>',
       '{"tag", "duration", "tags"}',
+    ]);
+  });
+
+  it("ranks the seed and fingerprint polynomial of the config record TLC creates with the checker", async () => {
+    const printed: string[] = [];
+    await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC\nVARIABLE x\nASSUME PrintT({ToString(1 + 6), ToString(1 + 4), ToString(1 + 2)})\nASSUME PrintT({"-79925955" \\o "1", "-79925955" \\o "65342442794"})\nASSUME PrintT({"bf" \\o "x", "bf" \\o "s", "simulat" \\o "f", "simulat" \\o "e", "rando" \\o "n", "rando" \\o "m"})\nInit == x = 0\nNext == UNCHANGED x\n====',
+      config: "INIT Init\nNEXT Next",
+      seed: 5n,
+      onPrint: (text) => printed.push(text),
+    });
+    expect(printed).toEqual([
+      '{"5", "7", "3"}',
+      '{"-7992595565342442794", "-799259551"}',
+      '{"bfs", "bfx", "simulatf", "simulate", "randon", "random"}',
     ]);
   });
 
@@ -2155,6 +2504,27 @@ ASSUME TLCFP(a) = -887695703
     });
     expect(printed).toEqual(["<<0>>", "<<10>>", "<<0>>", "<<11>>"]);
   });
+
+  it.each([
+    ['JsonDeserialize("r.json")', 34],
+    ['ndJsonDeserialize("r.ndjson")[1]', 41],
+  ])(
+    "prints a record %s reads in the order its JSON object lists the fields, as TLC's Json#getRecordValue builds it",
+    async (record, end) => {
+      const files = new Map([
+        ["r.json", '{"Round":1,"b":"a"}'],
+        ["r.ndjson", '{"Round":1,"b":"a"}\n'],
+      ]);
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Json, Sequences\nX == [b |-> 0]\nASSUME ${record}.a = 1\n====`,
+        config: "",
+        readFile: createFileReader(files),
+      });
+      expect(result.violation?.message).toBe(
+        `Attempted to select nonexistent field "a" from the record\n[Round |-> 1, b |-> "a"]\nline 4, col 8 to line 4, col ${end} of module M`,
+      );
+    },
+  );
 
   it("replaces malformed UTF-8 in a Json file as Java's FileReader does", async () => {
     const encoder = new TextEncoder();
@@ -2593,6 +2963,185 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each([
+    ["CONSTRAINT", 3, 1],
+    ["ACTION_CONSTRAINT", 4, 2],
+  ])(
+    "covers an operator named as a %s that an invariant also uses, which TLC's CostModelCreator leaves undefined",
+    async (kind, checks, fallbacks) => {
+      const lines = await getCoverageLines(
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nSmall == x < 2\nInit == x = 0\nNext == x < 3 /\\ x' = x + 1\nInv == Small \\/ x >= 0\n====",
+        `INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n${kind} Small\nINVARIANT Inv`,
+      );
+      expect(lines?.slice(2)).toEqual([
+        [
+          `line 7, col 8 to line 7, col 22 of module M: ${checks}`,
+          `|line 7, col 8 to line 7, col 12 of module M: ${checks}`,
+          `|line 7, col 17 to line 7, col 22 of module M: ${fallbacks}`,
+        ],
+        ["line 4, col 10 to line 4, col 14 of module M: 3"],
+      ]);
+    },
+  );
+
+  it("covers an operator that is both an action constraint and a state constraint once for each, where TLC's CostModelCreator crashes", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 3\nBelow == x < 2\n====",
+      "INIT Init\nNEXT Next\nACTION_CONSTRAINT Below\nCONSTRAINT Below",
+    );
+    expect(lines?.slice(2)).toEqual([
+      ["line 6, col 10 to line 6, col 14 of module M: 1"],
+      ["line 6, col 10 to line 6, col 14 of module M: 3"],
+    ]);
+  });
+
+  it("evaluates an invariant whose value isn't a boolean once under coverage, as TLC's Tool#isValid does", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 3 /\\ x' = x + 1\nInv == IF x = 2 THEN Print(x, x) ELSE TRUE\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      coverage: 1,
+      onPrint: (text) => prints.push(text),
+    });
+    expect([result.status, prints]).toEqual(["error", ["2  2"]]);
+  });
+
+  it("charges the domain element drawn before a body fails while TLC's toFcnRcd prints the function", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nStep[i \\in {1, 2}] == x' = x + i\nInit == x = 0\nNext == x < 2 /\\ Step[0]\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 6, col 9 to line 6, col 13 of module M: 2",
+      "line 6, col 18 to line 6, col 21 of module M: 2",
+      "|line 4, col 1 to line 4, col 32 of module M: 2",
+      "||line 4, col 23 to line 4, col 32 of module M: 1",
+      "||line 4, col 12 to line 4, col 17 of module M: 2:2",
+    ]);
+  });
+
+  it("charges the domain elements drawn up to the one whose body fails while TLC's toFcnRcd prints the function", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nF[i \\in {1, 2, 3}] == IF i = 3 THEN x' ELSE i\nInit == x = 0\nNext == x < 2 /\\ x' = F[0]\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 6, col 9 to line 6, col 13 of module M: 2",
+      "line 6, col 18 to line 6, col 26 of module M: 0",
+      "|line 6, col 23 to line 6, col 26 of module M: 2",
+      "||line 6, col 23 to line 6, col 23 of module M: 2",
+      "|||line 4, col 1 to line 4, col 45 of module M: 2",
+      "||||line 4, col 23 to line 4, col 45 of module M: 3",
+      "|||||line 4, col 26 to line 4, col 30 of module M: 3",
+      "|||||line 4, col 37 to line 4, col 38 of module M: 1",
+      "|||||line 4, col 45 to line 4, col 45 of module M: 2",
+      "||||line 4, col 9 to line 4, col 17 of module M: 2:6",
+    ]);
+  });
+
+  it.each([
+    [
+      "{Ku3, Ka2, Kd2} \\X {Ku3, Ka2, Kd2}",
+      [
+        "line 4, col 9 to line 4, col 46 of module M: 2",
+        "|line 4, col 13 to line 4, col 46 of module M: 2:81",
+        "||line 4, col 13 to line 4, col 27 of module M: 2:12",
+        "|||line 4, col 14 to line 4, col 16 of module M: 2",
+        "|||line 4, col 19 to line 4, col 21 of module M: 2",
+        "|||line 4, col 24 to line 4, col 26 of module M: 2",
+        "||line 4, col 32 to line 4, col 46 of module M: 2:39",
+        "|||line 4, col 33 to line 4, col 35 of module M: 2",
+        "|||line 4, col 38 to line 4, col 40 of module M: 2",
+        "|||line 4, col 43 to line 4, col 45 of module M: 2",
+      ],
+    ],
+    [
+      "[{Kc1, Kc3} -> {Ku3, Ka2, Kd2}]",
+      [
+        "line 4, col 9 to line 4, col 43 of module M: 2",
+        "|line 4, col 13 to line 4, col 43 of module M: 2:81",
+        "||line 4, col 14 to line 4, col 23 of module M: 2",
+        "||line 4, col 28 to line 4, col 42 of module M: 2:51",
+        "|||line 4, col 29 to line 4, col 31 of module M: 2",
+        "|||line 4, col 34 to line 4, col 36 of module M: 2",
+        "|||line 4, col 39 to line 4, col 41 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the set x = %s enumerates as TLC prints the initial state it fails to fingerprint",
+    async (init, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nCONSTANTS Ka2, Kc1, Kc3, Kd2, Ku3\nVARIABLE x\nInit == x = ${init}\nNext == UNCHANGED x\n====`,
+        "CONSTANTS\nKa2 = a_2\nKu3 = u3\nKd2 = d_2\nKc1 = c_1\nKc3 = c_3\nINIT Init\nNEXT Next",
+      );
+      expect(lines?.[0]).toEqual(expected);
+    },
+  );
+
+  it("ends the run with TLC's exception where it can't print the initial state it failed on, before it would replay Init", async () => {
+    const lines: string[] = [];
+    const printer: MessagePrinter = {
+      isTool: false,
+      isDiffTrace: false,
+      version: "master",
+      print: (code, level, text) => lines.push(formatMessage(false, code, level, text)),
+      printOutput: (text) => lines.push(text),
+    };
+    const timing: Timing = {
+      startTime: 0,
+      isParsed: true,
+      livenessStartTime: undefined,
+      lastProgress: undefined,
+    };
+    const result = await check({
+      source:
+        "---- MODULE M ----\nCONSTANTS A1, A2, B, C1\nVARIABLE x\nInit == x = {A1, A2, B, C1}\nNext == UNCHANGED x\n====",
+      config: "CONSTANTS\nA1 = a_1\nA2 = a_2\nB = b\nC1 = c_1\nINIT Init\nNEXT Next",
+      coverage: 1,
+    });
+    expect(() => printResult(result, printer, timing)).toThrow(
+      `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values c_1 and a_2`,
+    );
+    expect(lines).toEqual([]);
+  });
+
+  it("charges the whole function before TLC's toFcnRcd fails to normalize a domain its set literal sorted", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nCONSTANTS C, D, U2, U3\nVARIABLE x\nInit == x = DOMAIN [v \\in {U2, D, U3, C} |-> 0]\nNext == UNCHANGED x\n====",
+      "CONSTANTS\nD = d_3\nU3 = u3\nC = c_2\nU2 = u2\nINIT Init\nNEXT Next",
+    );
+    expect(lines?.[0]).toEqual([
+      "line 4, col 13 to line 4, col 47 of module M: 2",
+      "|line 4, col 20 to line 4, col 47 of module M: 2:8",
+      "||line 4, col 27 to line 4, col 40 of module M: 2:10",
+      "|||line 4, col 28 to line 4, col 29 of module M: 2",
+      "|||line 4, col 32 to line 4, col 32 of module M: 2",
+      "|||line 4, col 35 to line 4, col 36 of module M: 2",
+      "|||line 4, col 39 to line 4, col 39 of module M: 2",
+    ]);
+  });
+
+  it("counts the tuple of a selector with two arguments in an EXCEPT that fails, as TLC's Tool#evalAppl does", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE f\nG[n \\in {1, 2}] == f[n, n] + 1\nInit == f = [p \\in {1, 2} \\X {1, 2} |-> 0]\nNext == \\E a \\in {1, 2} : a > 0 /\\ f' = [f EXCEPT ![1, 1] = 2, ![a, G] = 1]\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.[1]).toEqual([
+      "line 6, col 27 to line 6, col 31 of module M: 2",
+      "line 6, col 36 to line 6, col 75 of module M: 0",
+      "|line 6, col 41 to line 6, col 75 of module M: 2",
+      "||line 6, col 42 to line 6, col 42 of module M: 2",
+      "||line 6, col 51 to line 6, col 61 of module M: 2",
+      "||line 6, col 65 to line 6, col 70 of module M: 2",
+      "|||line 6, col 66 to line 6, col 66 of module M: 2",
+      "|||line 6, col 69 to line 6, col 69 of module M: 2",
+      "||||line 4, col 1 to line 4, col 30 of module M: 2:4",
+      "|||||line 4, col 20 to line 4, col 30 of module M: 4",
+      "|||||line 4, col 9 to line 4, col 14 of module M: 2:6",
+    ]);
+  });
+
   it("counts each application of a recursive function a tuple is compared with, as TLC's TupleValue#equals does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ LET g[i \\in 1..2] == IF i = 1 THEN 1 ELSE g[i - 1] + 1 IN <<1, 2>> = g /\\ <<1, 2>> = g\nInv == TRUE\n====",
@@ -2769,6 +3318,282 @@ ASSUME TLCFP(a) = -887695703
 
   it.each([
     [
+      "{A1, A2, B, C1}",
+      ["error", "Attempted to compare the differently-typed model values c_1 and a_2"],
+    ],
+    [
+      "{S[i] : i \\in DOMAIN S}",
+      ["error", "Attempted to compare the differently-typed model values c_1 and a_2"],
+    ],
+    [
+      "{{A1}, {A2}, {B}, {C1}}",
+      ["error", "Attempted to compare the differently-typed model values c_1 and a_2"],
+    ],
+    [
+      "{A1, A2, B, 1}",
+      ["error", "Attempted to compare the typed model value a_2 and the non-model value\n1"],
+    ],
+    ["{A1, B, C1}", ["success", undefined]],
+  ])(
+    "compares the elements of %s in sorted order as TLC's ValueVec#sort does, past each one's neighbor",
+    async (set, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nCONSTANTS A1, A2, B, C1\nVARIABLE x\nS == <<A1, A2, B, C1>>\nInit == x = ${set}\nNext == UNCHANGED x\n====`,
+        config: "CONSTANTS\nA1 = a_1\nA2 = a_2\nB = b\nC1 = c_1\nINIT Init\nNEXT Next",
+      });
+      expect([result.status, result.failure?.message]).toEqual(expected);
+    },
+  );
+
+  it("checks each element of the right operand of a union against the left one as TLC's SetEnumValue#cup does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nCONSTANTS A1, A2, B, C1\nVARIABLE x\nInit == x = {A1, A2} \\cup {B, C1}\nNext == UNCHANGED x\n====",
+      config: "CONSTANTS\nA1 = a_1\nA2 = a_2\nB = b\nC1 = c_1\nINIT Init\nNEXT Next",
+    });
+    expect([result.status, result.failure?.message]).toEqual([
+      "error",
+      "Attempted to check equality of the differently-typed model values a_1 and c_1",
+    ]);
+  });
+
+  it("compares the elements of a set of more than 32 elements as TLC's ValueVec#sort does, past each one's neighbor", async () => {
+    const untyped = Array.from({ length: 30 }, (_value, index) => `U${index + 3}`);
+    const result = await check({
+      source: `---- MODULE M ----\nCONSTANTS A1, U1, A2, U2, C1, ${untyped.join(", ")}\nVARIABLE x\nInit == x = {C1, U2, A2, A1, U1, ${untyped.join(", ")}}\nNext == UNCHANGED x\n====`,
+      config: `CONSTANTS\nA1 = a_1\nU1 = u1\nA2 = a_2\nU2 = u2\nC1 = c_1\n${untyped.map((name) => `${name} = ${name.toLowerCase()}\n`).join("")}INIT Init\nNEXT Next`,
+    });
+    expect([result.status, result.failure?.message]).toEqual([
+      "error",
+      "Attempted to compare the differently-typed model values a_2 and c_1",
+    ]);
+  });
+
+  it.each([
+    ["x = [{Kc1, Kc3} -> {Ku3, Ka2, Kd2}]", "error"],
+    ["x = {Ku3, Ka2, Kd2} \\X {Ku3, Ka2, Kd2}", "error"],
+    ["LET S == [{Kc1, Kc3} -> {Ku3, Ka2, Kd2}] IN \\E f \\in S : x = S", "error"],
+    ["x = [{Kc3} -> {Ku3, Ka2, Kd2}]", "success"],
+  ])(
+    "sorts the elements that %s enumerates from unsorted sets, as TLC's convertAndCache does",
+    async (init, status) => {
+      const result = await check({
+        source: `---- MODULE M ----\nCONSTANTS Ka2, Kc1, Kc3, Kd2, Ku3\nVARIABLE x\nInit == ${init}\nNext == UNCHANGED x\n====`,
+        config:
+          "CONSTANTS\nKa2 = a_2\nKu3 = u3\nKd2 = d_2\nKc1 = c_1\nKc3 = c_3\nINIT Init\nNEXT Next",
+      });
+      expect([result.status, result.failure?.message]).toEqual([
+        status,
+        status === "error"
+          ? "Attempted to compare the differently-typed model values d_2 and a_2"
+          : undefined,
+      ]);
+    },
+  );
+
+  it.each([
+    ["{Ku2, Kc1, Ka3, Kc2}", "x' = 0", ["success", undefined, 2]],
+    ["{<<Ku2>>, <<Kc1>>, <<Ka3>>, <<Kc2>>}", "x' = 0", ["success", undefined, 2]],
+    [
+      "{Ku2, Kc1, Ka3, Kc2}",
+      "UNCHANGED x",
+      [
+        "error",
+        `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values a_1 and c_1`,
+        1,
+      ],
+    ],
+  ])(
+    "permutes %s before it sorts it when Next is %s, as TLC's TLCStateMut#fingerPrint does",
+    async (set, next, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANTS Ka1, Ka3, Kc1, Kc2, Ku2\nVARIABLE x\nSym == Permutations({Ka1, Ka3})\nInit == x = ${set}\nNext == ${next}\n====`,
+        config:
+          "CONSTANTS\nKc2 = c_2\nKc1 = c_1\nKu2 = u2\nKa3 = a_3\nKa1 = a_1\nINIT Init\nNEXT Next\nSYMMETRY Sym",
+      });
+      expect([result.status, result.failure?.message, result.distinctStates]).toEqual(expected);
+    },
+  );
+
+  it.each([
+    ["{{Kd1, Ku1, Ku2}, {Ka1}}", "d_1 and a_3"],
+    ["{{Kd1, Ku1, Ku2}}", "a_3 and d_1"],
+  ])(
+    "permutes the set x' takes from %s in the order TLC's SetEnumValue#elements leaves it in",
+    async (set, models) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS Ka1, Ka3, Kd1, Ku1, Ku2\nVARIABLES x, y\nSym == Permutations({Ka3, Ku2})\nInit == x = Ka3 /\\ y = 0\nNext == y < 1 /\\ y' = y + 1 /\\ x' \\in ${set}\n====`,
+        config:
+          "CONSTANTS\nKa3 = a_3\nKu2 = u2\nKd1 = d_1\nKu1 = u1\nKa1 = a_1\nINIT Init\nNEXT Next\nSYMMETRY Sym",
+      });
+      expect(result.failure?.message).toBe(
+        `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values ${models}`,
+      );
+    },
+  );
+
+  it.each([
+    [
+      "PrintT(SetToBag({A1, U1, C1}))",
+      [
+        "error",
+        "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.PrintT(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compare the differently-typed model values a_1 and c_1",
+      ],
+    ],
+    [
+      "PrintT(<<SetToBag({A1, U1, C1})>>)",
+      [
+        "error",
+        "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.PrintT(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compare the differently-typed model values a_1 and c_1",
+      ],
+    ],
+    [
+      "Print(SetToBag({A1, U1, C1}), TRUE)",
+      [
+        "error",
+        "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.Print(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compare the differently-typed model values a_1 and c_1",
+      ],
+    ],
+    ["PrintT(SetToBag({A1, U1, A2}))", ["success", undefined]],
+  ])(
+    "sorts the keys of the copy that %s prints again, as TLC's FcnRcdValue#deepCopy leaves them unsorted",
+    async (print, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC, Bags\nCONSTANTS A1, A2, U1, C1\nVARIABLE x\nInit == ${print} /\\ x = 0\nNext == UNCHANGED x\n====`,
+        config: "CONSTANTS\nA1 = a_1\nA2 = a_2\nU1 = u1\nC1 = c_1\nINIT Init\nNEXT Next",
+      });
+      expect([result.status, result.failure?.message]).toEqual(expected);
+    },
+  );
+
+  it.each([
+    ["{Kc2, Ka3, Kc1, Ku2}", "a_1 and c_2"],
+    ["{{Ka3, Kc1}, {Ku2}}", "c_1 and a_1"],
+  ])(
+    "permutes the set %s that Next builds in the order it holds it, as TLC's SetEnumValue#permute does",
+    async (set, models) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANTS Ka1, Ka3, Kc1, Kc2, Ku2\nVARIABLE x\nSym == Permutations({Ka1, Ka3})\nInit == x = 0\nNext == x' = ${set}\n====`,
+        config:
+          "CONSTANTS\nKc2 = c_2\nKc1 = c_1\nKu2 = u2\nKa3 = a_3\nKa1 = a_1\nINIT Init\nNEXT Next\nSYMMETRY Sym",
+      });
+      expect([result.status, result.failure?.message, result.distinctStates]).toEqual([
+        "error",
+        `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values ${models}`,
+        1,
+      ]);
+    },
+  );
+
+  it.each([
+    ["Init == x = [v \\in {Ku3, Kc1} |-> v]\nNext == UNCHANGED x", ""],
+    ["Init == x = 0\nNext == x' = (Ku3 :> 1) @@ (Kc1 :> 2)", UNEXPECTED_EXCEPTION],
+  ])(
+    "sorts a function whose keys a symmetry moved as TLC's FcnRcdValue#sort compares them, for %s",
+    async (definitions, prefix) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANTS Ka1, Kc1, Ku1, Ku2, Ku3\nVARIABLE x\nSym == Permutations({Ka1, Ku3})\n${definitions}\n====`,
+        config:
+          "CONSTANTS\nKu3 = u3\nKu1 = u1\nKu2 = u2\nKc1 = c_1\nKa1 = a_1\nINIT Init\nNEXT Next\nSYMMETRY Sym\nCHECK_DEADLOCK FALSE",
+      });
+      expect(result.failure?.message).toBe(
+        `${prefix}Attempted to compare the differently-typed model values a_1 and c_1`,
+      );
+    },
+  );
+
+  it("compares the first key of a permuted function with each other key, as TLC's FcnRcdValue#sort does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS Ka1, Kc1, Ku1, Ku2\nVARIABLES x, y\nSym == Permutations({Kc1, Ku1})\nInit == x = 0 /\\ y = 0\nNext == y < 1 /\\ y' = y + 1 /\\ x' = [v \\in {Ku2, Ku1, Ka1} |-> 0]\n====",
+      config:
+        "CONSTANTS\nKa1 = a_1\nKu2 = u2\nKu1 = u1\nKc1 = c_1\nINIT Init\nNEXT Next\nSYMMETRY Sym\nCHECK_DEADLOCK FALSE",
+    });
+    expect([result.status, result.failure?.message]).toEqual([
+      "error",
+      `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values a_1 and c_1`,
+    ]);
+  });
+
+  it("applies a function BagCup builds from keys TLC can't sort without sorting it, as TLC's FcnRcdValue#select does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC, Bags\nCONSTANTS Ka1, Ka2, Ku1, Kc2\nVARIABLE x\nInit == x = (SetToBag({Ka1, Ku1, Kc2}) (+) SetToBag({Ku1}))[Ku1]\nNext == UNCHANGED x\n====",
+      config:
+        "CONSTANTS\nKa1 = a_1\nKa2 = a_2\nKu1 = u1\nKc2 = c_2\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    });
+    expect([result.status, result.failure?.message]).toEqual(["success", undefined]);
+  });
+
+  it("permutes a state before it normalizes the state for the VIEW, as TLC's TLCStateMut#fingerPrint does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS TLC\nCONSTANTS Ka1, Ka2, Ka3, Kc1, Ku1\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == y' = 1 /\\ x' = {Ku1, Kc1}\nSym == Permutations({Ka3, Ku1})\nView == x\n====",
+      config:
+        "CONSTANTS\nKa1 = a_1\nKc1 = c_1\nKa2 = a_2\nKu1 = u1\nKa3 = a_3\nINIT Init\nNEXT Next\nSYMMETRY Sym\nVIEW View\nCHECK_DEADLOCK FALSE",
+    });
+    expect(result.failure?.message).toBe(
+      `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values c_1 and a_3`,
+    );
+  });
+
+  it.each([
+    [
+      "is initial and deadlocks",
+      "x = {Ku2, Kc1, Ka3, Kc2} /\\ y = 0",
+      "FALSE /\\ UNCHANGED <<x, y>>",
+      "y < 9",
+      [],
+    ],
+    [
+      "is initial and its successor violates Inv",
+      "x = {Ku2, Kc1, Ka3, Kc2} /\\ y = 0",
+      "y' = y + 1 /\\ x' = {}",
+      "y < 1",
+      [],
+    ],
+    [
+      "is initial and its successor leaves y undefined",
+      "x = {Ku2, Kc1, Ka3, Kc2} /\\ y = 0",
+      "x' = x",
+      "y < 9",
+      [],
+    ],
+    [
+      "is second and its successor violates Inv",
+      "x = {} /\\ y = 0",
+      "y' = y + 1 /\\ x' = IF y = 0 THEN {Ku2, Kc1, Ka3, Kc2} ELSE {}",
+      "y < 2",
+      ["/\\ x = {}\n/\\ y = 0\n"],
+    ],
+    [
+      "is second and its successor leaves y undefined",
+      "x = {} /\\ y = 0",
+      "IF y = 0 THEN y' = 1 /\\ x' = {Ku2, Kc1, Ka3, Kc2} ELSE x' = {}",
+      "y < 9",
+      ["/\\ x = {}\n/\\ y = 0\n"],
+    ],
+  ])(
+    "stops the trace at the state whose set fails to sort when it %s, as TLC's TLCTrace#printTrace fingerprints that state before it prints it",
+    async (_description, init, next, invariant, printed) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS Ka1, Ka3, Kc1, Kc2, Ku2\nVARIABLES x, y\nSym == Permutations({Ka1, Ka3})\nInv == ${invariant}\nInit == ${init}\nNext == ${next}\n====`,
+        config:
+          "CONSTANTS\nKc2 = c_2\nKc1 = c_1\nKu2 = u2\nKa3 = a_3\nKa1 = a_1\nINIT Init\nNEXT Next\nSYMMETRY Sym\nINVARIANT Inv",
+      });
+      const behavior = result.violation ?? result.failure;
+      expect([
+        behavior?.trace.map((step) => formatState(step.state)),
+        behavior?.traceFailure?.message,
+      ]).toEqual([
+        printed,
+        `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values a_1 and c_1`,
+      ]);
+    },
+  );
+
+  it.each([
+    [
       "tests inequality",
       "\\E t \\in {<<k>> : k \\in Keys} : t # x",
       [
@@ -2860,6 +3685,22 @@ ASSUME TLCFP(a) = -887695703
     expect(formatValue(trace[trace.length - 1].state.f)).toBe("<<<<3, 0>>, <<0, 0>>>>");
     expect([result.generatedStates, result.distinctStates, result.depth]).toEqual([22, 16, 4]);
   });
+
+  it.each(["f[1]", "Bound"])(
+    "rechecks unchanged entries when %s shrinks the allowed range",
+    async (limit) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE f\nInit == f = <<2, 2>>\nNext == f' = [f EXCEPT ![1] = 1]\nBound == f[1]\nTypeOK == f \\in [1..2 -> 0..${limit}]\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT TypeOK",
+      });
+      expect(result.violation?.name).toBe("TypeOK");
+      expect(result.violation?.trace.map((step) => formatValue(step.state.f))).toEqual([
+        "<<2, 2>>",
+        "<<1, 2>>",
+      ]);
+      expect([result.generatedStates, result.distinctStates, result.depth]).toEqual([2, 2, 2]);
+    },
+  );
 
   it("labels each step with the action TLC splits the next-state relation into", async () => {
     const getLabels = async (definitions: string, config = "INIT Init\nNEXT Next") => {
@@ -3020,6 +3861,30 @@ ASSUME TLCFP(a) = -887695703
     expect([result.generatedStates, result.distinctStates, result.depth]).toEqual([42, 10, 7]);
   });
 
+  it.each([
+    ["x' = x /\\ PrintT(ToString(Permutations({})))", '"{<<>>}"'],
+    [
+      "x' = x /\\ PrintT(ToString(Permutations({3,1,2,3})))",
+      '"{<<1, 2, 3>>, <<1, 3, 2>>, <<2, 1, 3>>, <<2, 3, 1>>, <<3, 1, 2>>, <<3, 2, 1>>}"',
+    ],
+    ["x' = x /\\ PrintT(Cardinality(Permutations(1..4)))", "24"],
+    [
+      "x' = x /\\ PrintT(CHOOSE p \\in Permutations(1..4) : p[1] = 3 /\\ p[2] = 2)",
+      "<<3, 2, 1, 4>>",
+    ],
+    ["x' = x /\\ LET S == {{}, {Any}} IN PrintT(IsFiniteSet(Permutations(S)))", "TRUE"],
+  ])("keeps the order and evaluation of Permutations in %s", async (next, expected) => {
+    const prints: string[] = [];
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      maxSetSize: 12,
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe("success");
+    expect(prints).toEqual([expected]);
+  });
+
   it("reduces a set of records that a permutation partly moves", async () => {
     const result = await checkFixture("symmetry", "SymmetricMessages");
     expect(result.status).toBe("success");
@@ -3035,6 +3900,62 @@ ASSUME TLCFP(a) = -887695703
     expect(result.status).toBe("error");
     expect(result.failure?.message).toContain(message);
     expect([result.generatedStates, result.distinctStates]).toEqual([1, 1]);
+  });
+
+  it("leaves the source and its full subsequence unchanged after EXCEPT", async () => {
+    const result = await checkModule(
+      String.raw`Source == <<[value |-> 2], [value |-> 4]>>
+Inv ==
+  LET copy == SubSeq(Source, 1, Len(Source) + x)
+      changed == [copy EXCEPT ![2].value = @ + 1]
+  IN /\ <<Source[2].value, copy[2].value, changed[2].value>> = <<4, 4, 5>>
+     /\ Head(Tail(copy)) = [value |-> 4]
+     /\ DOMAIN copy = 1..2
+     /\ SubSeq(changed, 1, Len(changed)) = changed`,
+      "INVARIANT Inv",
+    );
+    expect(result.status).toBe("success");
+  });
+
+  it("keeps a full scalar slice after later steps change its source", async () => {
+    const result = await check({
+      source: String.raw`---- MODULE SliceUpdate ----
+EXTENDS Naturals, Sequences
+VARIABLES source, saved
+Init == source = <<2, 4>> /\ saved = <<>>
+Next ==
+  \/ /\ saved = <<>>
+     /\ saved' = SubSeq(source, 1, Len(source))
+     /\ UNCHANGED source
+  \/ /\ saved # <<>>
+     /\ source[1] < 5
+     /\ source' = [source EXCEPT ![1] = @ + 1]
+     /\ UNCHANGED saved
+  \/ /\ source[1] = 5
+     /\ UNCHANGED <<source, saved>>
+Inv == saved = <<>> \/ (saved = <<2, 4>> /\ Append(saved, source[1]) = <<2, 4, source[1]>>)
+====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    });
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(5);
+  });
+
+  it("returns a tuple for a full subsequence of a function", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source: String.raw`---- MODULE M ----
+EXTENDS Naturals, Sequences, TLC
+VARIABLE x
+Init == x = 1
+Next == x' = x
+ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2 |-> i], 1, 2)>>)
+====`,
+      config: "INIT Init\nNEXT Next",
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe("success");
+    expect(prints).toEqual(["<<1..2, 1..2>>"]);
   });
 
   describe("evaluates a tuple of more values than a function takes parameters", () => {
@@ -3127,6 +4048,285 @@ ASSUME TLCFP(a) = -887695703
       ]);
     },
   );
+
+  it.each([
+    [
+      "converts",
+      "Cardinality(TLCEval([1..2 -> {1, 2}])) = 4",
+      [
+        "line 7, col 8 to line 7, col 58 of module G: 2",
+        "|line 7, col 8 to line 7, col 12 of module G: 2",
+        "|line 7, col 17 to line 7, col 58 of module G: 2",
+        "||line 7, col 17 to line 7, col 54 of module G: 2",
+        "|||line 7, col 29 to line 7, col 53 of module G: 2",
+        "||||line 7, col 37 to line 7, col 52 of module G: 1:12",
+        "|||||line 7, col 38 to line 7, col 41 of module G: 1",
+        "|||||line 7, col 46 to line 7, col 51 of module G: 1:10",
+      ],
+    ],
+    [
+      "enumerates again",
+      "Cardinality(C(TLCEval(SUBSET {1}), 1)) = 3",
+      [
+        "line 7, col 8 to line 7, col 58 of module G: 2",
+        "|line 7, col 8 to line 7, col 12 of module G: 2",
+        "|line 7, col 17 to line 7, col 58 of module G: 2",
+        "||line 7, col 17 to line 7, col 54 of module G: 2",
+        "|||line 7, col 29 to line 7, col 53 of module G: 2",
+        "||||line 3, col 12 to line 3, col 43 of module G: 2",
+        "|||||line 3, col 18 to line 3, col 43 of module G: 2:20",
+        "||||||line 3, col 19 to line 3, col 29 of module G: 4:20",
+        "|||||||line 3, col 20 to line 3, col 23 of module G: 4",
+        "|||||||line 3, col 28 to line 3, col 28 of module G: 4",
+        "||||||line 3, col 39 to line 3, col 42 of module G: 2",
+        "||||line 7, col 31 to line 7, col 49 of module G: 2",
+        "|||||line 7, col 39 to line 7, col 48 of module G: 1:8",
+        "||||||line 7, col 46 to line 7, col 48 of module G: 1",
+      ],
+    ],
+  ])(
+    "charges the lazy set that TLCEval %s as TLC's toSetEnum does",
+    async (_name, conjunct, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE G ----\nEXTENDS TLC, Naturals, FiniteSets\nC(S, n) == UNION {[1..m -> S] : m \\in 0..n}\nVARIABLE v\nInit == v \\in 1..2\nNext == v' = 3 - v\nInv == v > 0 /\\ ${conjunct}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "RandomElement",
+      "RandomElement(SUBSET (1..5)) # 7",
+      [
+        "line 6, col 8 to line 6, col 48 of module G: 2",
+        "|line 6, col 8 to line 6, col 12 of module G: 2",
+        "|line 6, col 17 to line 6, col 48 of module G: 2",
+        "||line 6, col 17 to line 6, col 44 of module G: 2",
+        "|||line 6, col 31 to line 6, col 43 of module G: 2:64",
+        "||||line 6, col 39 to line 6, col 42 of module G: 2",
+      ],
+    ],
+    [
+      "Permutations",
+      "Permutations(SUBSET {1}) # {}",
+      [
+        "line 6, col 8 to line 6, col 45 of module G: 2",
+        "|line 6, col 8 to line 6, col 12 of module G: 2",
+        "|line 6, col 17 to line 6, col 45 of module G: 2",
+        "||line 6, col 17 to line 6, col 40 of module G: 2",
+        "|||line 6, col 30 to line 6, col 39 of module G: 2:4",
+        "||||line 6, col 37 to line 6, col 39 of module G: 2",
+        "||line 6, col 44 to line 6, col 45 of module G: 2",
+      ],
+    ],
+    [
+      "SetToBag",
+      "SetToBag(SUBSET {1, 2}) # <<>>",
+      [
+        "line 6, col 8 to line 6, col 46 of module G: 2",
+        "|line 6, col 8 to line 6, col 12 of module G: 2",
+        "|line 6, col 17 to line 6, col 46 of module G: 2",
+        "||line 6, col 17 to line 6, col 39 of module G: 2",
+        "|||line 6, col 26 to line 6, col 38 of module G: 2:8",
+        "||||line 6, col 33 to line 6, col 38 of module G: 2",
+        "||line 6, col 43 to line 6, col 46 of module G: 2",
+      ],
+    ],
+  ])(
+    "charges the SUBSET that %s converts as TLC's toSetEnum does",
+    async (_name, conjunct, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE G ----\nEXTENDS TLC, Naturals, Bags\nVARIABLE v\nInit == v \\in 1..2\nNext == v' = 3 - v\nInv == v > 0 /\\ ${conjunct}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "x = [a : {1, 2}, b : Nat]",
+      [
+        "line 6, col 8 to line 6, col 32 of module G: 2",
+        "|line 6, col 8 to line 6, col 8 of module G: 2",
+        "|line 6, col 12 to line 6, col 32 of module G: 2",
+        "||line 6, col 13 to line 6, col 22 of module G: 2:2",
+        "||line 6, col 25 to line 6, col 31 of module G: 2",
+      ],
+    ],
+    [
+      "{1, 2} \\X Nat = x",
+      [
+        "line 6, col 8 to line 6, col 24 of module G: 2",
+        "|line 6, col 8 to line 6, col 20 of module G: 2",
+        "||line 6, col 8 to line 6, col 13 of module G: 2:2",
+        "||line 6, col 18 to line 6, col 20 of module G: 2",
+        "|line 6, col 24 to line 6, col 24 of module G: 2",
+      ],
+    ],
+    [
+      "[a : {1, 2}, b : [c : {1, 2}, d : Nat]] = x",
+      [
+        "line 6, col 8 to line 6, col 50 of module G: 2",
+        "|line 6, col 8 to line 6, col 46 of module G: 2",
+        "||line 6, col 9 to line 6, col 18 of module G: 2:2",
+        "||line 6, col 25 to line 6, col 45 of module G: 2",
+        "|||line 6, col 26 to line 6, col 35 of module G: 2:2",
+        "|||line 6, col 38 to line 6, col 44 of module G: 2",
+        "|line 6, col 50 to line 6, col 50 of module G: 2",
+      ],
+    ],
+    [
+      "\\A r \\in [a : {1, 2}, b : Nat] : TRUE",
+      [
+        "line 6, col 8 to line 6, col 44 of module G: 2",
+        "|line 6, col 17 to line 6, col 37 of module G: 2",
+        "||line 6, col 18 to line 6, col 27 of module G: 2:2",
+        "||line 6, col 30 to line 6, col 36 of module G: 2",
+      ],
+    ],
+    [
+      "{r \\in {1, 2} \\X Nat : TRUE} = x",
+      [
+        "line 6, col 8 to line 6, col 39 of module G: 2",
+        "|line 6, col 8 to line 6, col 35 of module G: 2",
+        "||line 6, col 15 to line 6, col 27 of module G: 2",
+        "|||line 6, col 15 to line 6, col 20 of module G: 2:2",
+        "|||line 6, col 25 to line 6, col 27 of module G: 2",
+        "|line 6, col 39 to line 6, col 39 of module G: 2",
+      ],
+    ],
+  ])(
+    "charges the first element of each component that %s draws before Nat, as TLC's SetOfRcdsValue and SetOfTuplesValue enumerators do",
+    async (conjunct, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE G ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = {}\nNext == UNCHANGED x\nInv == ${conjunct}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "\\E v \\in {U} \\X {A, C} : TRUE",
+      [
+        "line 7, col 8 to line 7, col 36 of module M: 2",
+        "|line 7, col 17 to line 7, col 29 of module M: 2",
+        "||line 7, col 17 to line 7, col 19 of module M: 2:2",
+        "|||line 7, col 18 to line 7, col 18 of module M: 2",
+        "||line 7, col 24 to line 7, col 29 of module M: 2",
+      ],
+    ],
+    [
+      "\\E v \\in [a : {U}, b : {A, C}, c : 1..2] : TRUE",
+      [
+        "line 7, col 8 to line 7, col 54 of module M: 2",
+        "|line 7, col 17 to line 7, col 47 of module M: 2",
+        "||line 7, col 22 to line 7, col 24 of module M: 2:2",
+        "|||line 7, col 23 to line 7, col 23 of module M: 2",
+        "||line 7, col 27 to line 7, col 36 of module M: 2",
+        "||line 7, col 39 to line 7, col 46 of module M: 2",
+      ],
+    ],
+    [
+      "\\E v \\in {U} \\X ({1} \\X {A, C}) : TRUE",
+      [
+        "line 7, col 8 to line 7, col 45 of module M: 2",
+        "|line 7, col 17 to line 7, col 38 of module M: 2",
+        "||line 7, col 17 to line 7, col 19 of module M: 2:2",
+        "|||line 7, col 18 to line 7, col 18 of module M: 2",
+        "||line 7, col 25 to line 7, col 37 of module M: 2",
+        "|||line 7, col 25 to line 7, col 27 of module M: 2:2",
+        "|||line 7, col 32 to line 7, col 37 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the first element of each component that %s draws before {A, C} fails to sort, as TLC's SetOfRcdsValue and SetOfTuplesValue enumerators do",
+    async (conjunct, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nCONSTANTS A, C, U\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == ${conjunct}\n====`,
+        "CONSTANTS\nA = a_1\nC = c_1\nU = u3\nINIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it("charges the components a product draws before one fails to sort as a comparison converts it, and keeps the product's frame", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nCONSTANTS A, C, U\nVARIABLE x\nInit == x \\in {{1} \\X {A, C}, {{U} \\X {U}, {2}}}\nNext == UNCHANGED x\n====",
+      config: "CONSTANTS\nA = a_1\nC = c_1\nU = u3\nINIT Init\nNEXT Next",
+      coverage: 1,
+    });
+    expect(formatCallStackLines(result)).toEqual([
+      "Line 4, column 9 to line 4, column 48 in M",
+      "Line 4, column 15 to line 4, column 48 in M",
+      "Line 4, column 31 to line 4, column 47 in M",
+      "Line 4, column 16 to line 4, column 28 in M",
+      "Line 4, column 23 to line 4, column 28 in M",
+    ]);
+    expect(formatCoverage(result)?.[0]).toEqual([
+      "line 4, col 15 to line 4, col 48 of module M: 2",
+      "|line 4, col 16 to line 4, col 28 of module M: 2",
+      "||line 4, col 16 to line 4, col 18 of module M: 2:2",
+      "||line 4, col 23 to line 4, col 28 of module M: 2",
+      "|line 4, col 31 to line 4, col 47 of module M: 2",
+    ]);
+  });
+
+  it("charges the components a filtered product draws before one fails to sort, and keeps the product's frame", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nCONSTANTS A, C, U\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == \\E v \\in {w \\in ({U} \\X {A, C}) : TRUE} : TRUE\n====",
+      config: "CONSTANTS\nA = a_1\nC = c_1\nU = u3\nINIT Init\nNEXT Next\nINVARIANT Inv",
+      coverage: 1,
+    });
+    expect(formatCallStackLines(result)).toEqual([
+      "Line 4, column 9 to line 4, column 13 in M",
+      "Line 6, column 8 to line 6, column 53 in M",
+      "Line 6, column 25 to line 6, column 37 in M",
+      "Line 6, column 32 to line 6, column 37 in M",
+    ]);
+    expect(formatCoverage(result)?.at(-1)).toEqual([
+      "line 6, col 8 to line 6, col 53 of module M: 2",
+      "|line 6, col 17 to line 6, col 46 of module M: 2",
+      "||line 6, col 25 to line 6, col 37 of module M: 2",
+      "|||line 6, col 25 to line 6, col 27 of module M: 2:2",
+      "||||line 6, col 26 to line 6, col 26 of module M: 2",
+      "|||line 6, col 32 to line 6, col 37 of module M: 2",
+    ]);
+  });
+
+  it("prints each frame once when a product with a sequence factor fails isEmpty under coverage, as TLC does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Sequences\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == \\E <<a, b>> \\in (<<>> \\o <<3, 1, 2>>) \\X {1} : TRUE\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      coverage: 1,
+    });
+    expect(formatCallStackLines(result)).toEqual([
+      "Line 4, column 9 to line 4, column 13 in M",
+      "Line 6, column 8 to line 6, column 58 in M",
+      "Line 6, column 24 to line 6, column 51 in M",
+      "Line 6, column 33 to line 6, column 43 in M",
+    ]);
+  });
+
+  it("charges a product set once when symmetry permutes it, as TLC's SetOfTuplesValue#permute converts and caches it", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS N\nVARIABLES y\nInit == y = N \\X (1..2)\nNext == UNCHANGED y\nSym == Permutations(N)\n====",
+      "CONSTANTS N = {n1, n2, n3}\nSYMMETRY Sym\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    );
+    expect(lines?.[0]).toEqual([
+      "line 5, col 9 to line 5, col 23 of module M: 1",
+      "|line 5, col 13 to line 5, col 23 of module M: 1:18",
+      "||line 5, col 13 to line 5, col 13 of module M: 1",
+      "||line 5, col 19 to line 5, col 22 of module M: 1",
+    ]);
+  });
 
   it.each([
     ["fairness", "WF_vars(Add) /\\ WF_vars(Look)", "<>(x = 2)"],
@@ -3340,6 +4540,27 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each([
+    ["TRUE", 40, "Shouldn't call isEmpty() on value TRUE"],
+    [
+      "Nat",
+      39,
+      "Attempted to enumerate a set of the form [D -> R],but the domain D:\nNat\ncannot be enumerated.",
+    ],
+  ])(
+    "fails to enumerate a filtered set of functions from %s under coverage as TLC's SetOfFcnsValue#elements does",
+    async (functionDomain, column, reason) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == \\E g \\in {h \\in [${functionDomain} -> {7, 8}] : TRUE} : x' = g\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+      });
+      expect([result.failure?.fingerprint?.reason, formatFingerprintLines(result)?.at(-1)]).toEqual(
+        [reason, `line 5, col 25 to line 5, col ${column} of module M`],
+      );
+    },
+  );
+
   it("reports the coverage of a substitute an instance names through its constant into the application, as TLC's CostModelCreator follows no OpArgNode to it", async () => {
     const result = await check({
       source:
@@ -3443,6 +4664,22 @@ ASSUME TLCFP(a) = -887695703
       await expect(
         check({ source: getSubstituteSource(definitions), config: `${config}\nCONSTANT N <- D` }),
       ).rejects.toThrow(new TlaConfigError("The spec is trivially false because FALSE is false."));
+    },
+  );
+
+  it.each([
+    ["Spec == <<>> /\\ Init /\\ [][Next]_x", "$Tuple"],
+    ["Spec == Init /\\ [][Next]_x /\\ {}", "$SetEnumerate"],
+    ["E == {} /\\ []TRUE\nSpec == Init /\\ E /\\ [][Next]_x", "$SetEnumerate"],
+  ])(
+    "rejects %j for the arity of %s, as SpecProcessor#processConfigSpec does",
+    async (spec, operator) => {
+      await expect(
+        check({
+          source: `---- MODULE T ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 2 /\\ x' = x + 1\n${spec}\n====`,
+          config: "SPECIFICATION Spec",
+        }),
+      ).rejects.toThrow(new TlaConfigError(`The operator ${operator} cannot take any argument.`));
     },
   );
 
@@ -5070,6 +6307,57 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each([
+    ["Nat", "", "public static tlc2.value.impl.Value tlc2.module.Naturals.Nat()"],
+    ["JavaTime", "", "public static tlc2.value.impl.Value tlc2.module.TLC.JavaTime()"],
+    ["Big", "Big == Nat", ""],
+  ])(
+    "names the Java method a spec conjunct %s equals, as TLC's SpecProcessor prints its MethodValue",
+    async (conjunct, definition, signature) => {
+      await expect(
+        check({
+          source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\n${definition}\nSpec == ${conjunct} /\\ [][x' = x]_x\n====`,
+          config: "SPECIFICATION Spec",
+        }),
+      ).rejects.toThrow(
+        new TlaConfigError(
+          `The operator ${conjunct}, which equals ${signature === "" ? "Nat" : `<Java Method: ${signature}>`},\ncannot be used as a spec`,
+        ),
+      );
+    },
+  );
+
+  it.each([
+    [
+      "Trace",
+      "spec",
+      "Spec == x = 0 /\\ Trace /\\ [][x' = x]_x",
+      "SPECIFICATION Spec",
+      "public static tlc2.value.impl.TupleValue tlc2.module.TLCExt.getTrace(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel) throws java.io.IOException",
+    ],
+    [
+      "CounterExample",
+      "property",
+      "Spec == x = 0 /\\ [][x' = x]_x\nProp == []TRUE /\\ CounterExample",
+      "SPECIFICATION Spec\nPROPERTY Prop",
+      "public static tlc2.value.impl.Value tlc2.module.TLCExt.error(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel) throws java.io.IOException",
+    ],
+  ])(
+    "names the Java method a %s conjunct of a %s equals, though the operator reads the behavior",
+    async (conjunct, usage, definitions, config, signature) => {
+      await expect(
+        check({
+          source: `---- MODULE M ----\nEXTENDS Naturals, TLCExt\nVARIABLE x\n${definitions}\n====`,
+          config,
+        }),
+      ).rejects.toThrow(
+        new TlaConfigError(
+          `The operator ${conjunct}, which equals <Java Method: ${signature}>,\ncannot be used as a ${usage}`,
+        ),
+      );
+    },
+  );
+
   it("rejects constant conjuncts of the specification and properties that aren't TRUE", async () => {
     const checkSpec = (definitions: string, config: string) =>
       check({
@@ -6100,6 +7388,29 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each([
+    [
+      "Permutations({A2, U1, C1})",
+      "Attempted to compare the differently-typed model values c_1 and a_2",
+    ],
+    [
+      "Permutations({A1, U1}) \\cup Permutations({C1, U1})",
+      "Attempted to check equality of the differently-typed model values a_1 and c_1",
+    ],
+    ["{A1 :> C1, C1 :> A1}", "Attempted to compare the differently-typed model values c_1 and a_1"],
+  ])(
+    "reports the error that the symmetry %s raises from its typed model values as an unexpected exception, as Tool#getSymmetryPerms and MVPerm do",
+    async (symmetry, message) => {
+      await expect(
+        check({
+          source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANTS A1, A2, U1, C1\nVARIABLE x\nInit == x \\in {A1, U1}\nNext == UNCHANGED x\nSym == ${symmetry}\n====`,
+          config:
+            "CONSTANTS\nA1 = a_1\nA2 = a_2\nU1 = u1\nC1 = c_1\nINIT Init\nNEXT Next\nSYMMETRY Sym",
+        }),
+      ).rejects.toThrow(new TlaEvaluationError(`${UNEXPECTED_EXCEPTION}${message}`));
+    },
+  );
+
   it.each(["[{a, b} -> {a, b}]", "{f \\in [{a, b} -> {a, b}] : f[a] # f[b]}", "Perms"])(
     "rejects the symmetry %s, a set of functions TLC keeps lazy, as Tool#getSymmetryPerms does",
     async (symmetry) => {
@@ -6577,6 +7888,56 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("draws the initial states of an interval one at a time under coverage, as TLC's IntervalValue#elements does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in 1..2147483647\nNext == x' = x\nPositive == x > 1\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Positive",
+      coverage: 1,
+    });
+    expect([
+      result.status,
+      result.violation?.name,
+      result.violation?.trace.map((step) => formatValue(step.state.x)),
+    ]).toEqual(["invariant-violation", "Positive", ["1"]]);
+  });
+
+  it("checks every binding of a quantified invariant under coverage", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 3\nSafe == \\A i \\in 0..2 : [](x <= i)\n====",
+      config: "INIT Init\nNEXT Next\nPROPERTY Safe",
+      coverage: 1,
+    });
+    expect([result.status, result.violation?.trace.map((step) => step.state.x)]).toEqual([
+      "invariant-violation",
+      [0, 1],
+    ]);
+    expect(
+      result.coverage?.relations
+        .filter((relation) => relation.kind === "invariant")
+        .map((relation) => relation.expressions[0].count),
+    ).toEqual([2, 1, 1]);
+  });
+
+  it.each([undefined, 1])(
+    "reports both names of a substituted invariant in order with -continue and coverage %s",
+    async (coverage) => {
+      const names: string[] = [];
+      await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 3\nInv == x > 0\nBad == x = 2\n====",
+        config: "INIT Init\nNEXT Next\nCONSTANT Bad <- Inv\nINVARIANT Inv Bad",
+        isContinued: true,
+        coverage,
+        onProgress: (progress) => {
+          if (progress.kind === "violation") names.push(progress.violation.name);
+        },
+      });
+      expect(names).toEqual(["Inv", "Bad"]);
+    },
+  );
+
   it("counts the coverage of each invariant it checks in an initial state under -continue", async () => {
     const result = await check({
       source:
@@ -6801,6 +8162,58 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each([
+    [
+      "x \\in 0..2 /\\ CASE x = 0 -> y = 1 [] x = 1 -> y \\in {2, 3} [] OTHER -> y = x + 1",
+      "line 5, col 23 to line 5, col 88 of module M: 17:3",
+    ],
+    [
+      "x \\in 0..2 /\\ CASE F(x) = 1 -> y = 1 [] OTHER -> y = F(x)",
+      "line 5, col 23 to line 5, col 65 of module M: 26",
+    ],
+    [
+      "x \\in 0..1 /\\ (CASE x = 0 -> y = 1 [] OTHER -> (\\E k \\in {1, 2} : y = k + x))",
+      "line 5, col 24 to line 5, col 84 of module M: 14:3",
+    ],
+  ])(
+    "counts the guards and arms of a CASE in Init == %s at the CASE, as TLC's getInitStatesAppl evaluates them in the CASE's cost model and reports their costs there",
+    async (init, line) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nF(a) == a + 1\nInit == ${init}\nNext == UNCHANGED <<x, y>>\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.[0]).toEqual(["line 5, col 9 to line 5, col 18 of module M: 1", line]);
+    },
+  );
+
+  it.each([
+    [
+      "CASE x = 0 -> (x' = 1 /\\ y' = y) [] x = 1 -> (x' = 0 /\\ y' = 1)",
+      [
+        "line 5, col 14 to line 5, col 18 of module M: 4",
+        "line 5, col 24 to line 5, col 39 of module M: 2",
+        "line 5, col 45 to line 5, col 71 of module M: 2",
+      ],
+    ],
+    [
+      "CASE (x = 0) -> x' = 1 /\\ y' = y [] (x = 1) -> x' = 0 /\\ y' = 1",
+      [
+        "line 5, col 15 to line 5, col 19 of module M: 4",
+        "line 5, col 25 to line 5, col 40 of module M: 2",
+        "line 5, col 45 to line 5, col 71 of module M: 2",
+      ],
+    ],
+  ])(
+    "locates the arm of Next == %s from its first token to its last, parentheses included, as SANY locates a CASE's $Pair",
+    async (next, lines) => {
+      const coverage = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x \\in 0..1 /\\ y = 0\nNext == ${next}\n====`,
+        "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      );
+      expect(coverage?.[1]).toEqual(lines);
+    },
+  );
+
   it("counts a CASE guard under ENABLED at the CASE without TLC's warnings that its lookups failed", async () => {
     const warnings: CheckProgress[] = [];
     const result = await check({
@@ -6952,6 +8365,15 @@ ASSUME TLCFP(a) = -887695703
     ],
   ])("counts the coverage of TLC's replay of %s", async (_name, definitions, config, expected) => {
     expect(await getCoverageCounts(definitions, config)).toEqual(expected);
+  });
+
+  it("counts no successor of an action whose rebuild fails, as TLC's Tool#getNextStates counts them once it has them all", async () => {
+    expect(
+      await getCoverageCounts(
+        "Init == x = 0\nNext == x >= 0 /\\ (x' = x + 1 \\/ (x = 1 /\\ x' = 5 /\\ 1))\nInv == x < 2",
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      ),
+    ).toEqual(["3:3 3", "2:4 3 6 5 6 5 0", "3"]);
   });
 
   it("rebuilds the initial state of a counterexample that stutters there, as TLC's LiveWorker does", async () => {
@@ -7404,6 +8826,55 @@ ASSUME TLCFP(a) = -887695703
         "line 13, col 33 to line 13, col 52 of module M: 14",
       ],
       ["line 14, col 8 to line 15, col 27 of module M: 15"],
+    ]);
+  });
+
+  it.each([
+    ["a LAMBDA", "LAMBDA x : x + 1", 50],
+    ["a definition", "Succ", 38],
+  ])(
+    "counts %s an instance substitutes for an operator constant into the application of the parameter it is passed as, as TLC's CostModelCreator connects no body to it",
+    async (_title, substitute, end) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nCONSTANTS K\nVARIABLE w\nSucc(x) == x + 1\nI == INSTANCE A WITH v <- w, F <- ${substitute}\nInit == I!Init\nNext == I!Next\n====`,
+        config: "CONSTANTS K = 2\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        coverage: 1,
+        loadModule: (name) => (name === "A" ? OPERATOR_CONSTANT_MODULE : undefined),
+      });
+      expect(formatCoverage(result)?.at(-1)).toEqual([
+        `line 6, col 1 to line 6, col ${end} of module M: 4`,
+        "line 6, col 27 to line 6, col 27 of module M: 7",
+        "line 8, col 9 to line 8, col 15 of module A: 3",
+        "|line 8, col 9 to line 8, col 9 of module A: 4",
+        "|line 8, col 13 to line 8, col 15 of module A: 4",
+        "||line 6, col 8 to line 6, col 18 of module A: 4",
+        "|||line 5, col 20 to line 5, col 24 of module A: 12",
+        "||||line 5, col 23 to line 5, col 23 of module A: 4",
+        "|||line 6, col 17 to line 6, col 17 of module A: 4",
+        "line 8, col 20 to line 8, col 29 of module A: 3",
+      ]);
+    },
+  );
+
+  it("counts the LAMBDA a LET instance substitutes for an operator constant into the application of the parameter it is passed as, as TLC's CostModelCreator connects no body to it", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nCONSTANTS K\nVARIABLE w\nInit == w = 0\nNext == \\E c \\in 0..1 : LET J == INSTANCE A WITH v <- w, F <- LAMBDA x : x + c IN J!Next\n====",
+      config: "CONSTANTS K = 2\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      coverage: 1,
+      loadModule: (name) => (name === "A" ? OPERATOR_CONSTANT_MODULE : undefined),
+    });
+    expect(formatCoverage(result)?.at(-1)).toEqual([
+      "line 6, col 29 to line 6, col 78 of module M: 8",
+      "line 6, col 55 to line 6, col 55 of module M: 13",
+      "line 8, col 9 to line 8, col 15 of module A: 5",
+      "|line 8, col 9 to line 8, col 9 of module A: 8",
+      "|line 8, col 13 to line 8, col 15 of module A: 8",
+      "||line 6, col 8 to line 6, col 18 of module A: 8",
+      "|||line 5, col 20 to line 5, col 24 of module A: 32",
+      "||||line 5, col 23 to line 5, col 23 of module A: 8",
+      "|||line 6, col 17 to line 6, col 17 of module A: 8",
+      "line 8, col 20 to line 8, col 29 of module A: 5",
     ]);
   });
 
@@ -9968,6 +11439,43 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it("collapses expressions with the same count and different costs in TLC 1.7.4", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (CHOOSE f \\in [{1,2} -> {x,x+1}] : f[1]=x)[1]\n====",
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+      version: "1.7.4",
+    });
+    expect(formatCoverage(result)?.at(-1)).toEqual([
+      "line 5, col 9 to line 5, col 58 of module M: 1",
+    ]);
+  });
+
+  it.each([
+    ["1.7.4", 8, 42],
+    ["master", 17, 50],
+  ] as const)(
+    "charges each draw from a quantifier bound in TLC %s order",
+    async (version, functionCost, tupleCost) => {
+      const getNext = async (next: string) =>
+        formatCoverage(
+          await check({
+            source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+            config: "INIT Init\nNEXT Next",
+            coverage: 1,
+            version,
+          }),
+        )?.at(-1);
+      expect(await getNext("(\\A f \\in [{1,2} -> {x,x+1}] : f[1] = f[1]) /\\ x' = x")).toContain(
+        `line 5, col 19 to line 5, col 36 of module M: 1:${functionCost}`,
+      );
+      expect(await getNext("(\\A f,g \\in {x,x+1} \\X {0,1} : f=f /\\ g=g) /\\ x' = x")).toContain(
+        `line 5, col 21 to line 5, col 36 of module M: 1:${tupleCost}`,
+      );
+    },
+  );
+
   it.each([
     [
       "\\E over filters that share an element",
@@ -10102,6 +11610,377 @@ ASSUME TLCFP(a) = -887695703
     "charges S \\cup T as TLC's enumerator drains it under -coverage, for %s",
     async (_site, next, expected) => {
       expect(await getNextCoverageLines(next)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "x' = [e \\in {1, 2, 3} |-> IF e = 2 THEN e + {} ELSE e]",
+      [
+        "line 5, col 9 to line 5, col 62 of module M: 0",
+        "|line 5, col 14 to line 5, col 62 of module M: 2",
+        "||line 5, col 35 to line 5, col 61 of module M: 4",
+        "|||line 5, col 38 to line 5, col 42 of module M: 4",
+        "|||line 5, col 49 to line 5, col 54 of module M: 2",
+        "|||line 5, col 61 to line 5, col 61 of module M: 2",
+        "||line 5, col 21 to line 5, col 29 of module M: 2:4",
+      ],
+    ],
+    [
+      "x' = [e \\in {1, 2, 3}, f \\in {1, 2} |-> IF e = 2 /\\ f = 2 THEN e + {} ELSE e]",
+      [
+        "line 5, col 9 to line 5, col 85 of module M: 0",
+        "|line 5, col 14 to line 5, col 85 of module M: 2",
+        "||line 5, col 49 to line 5, col 84 of module M: 10",
+        "|||line 5, col 52 to line 5, col 65 of module M: 10",
+        "||||line 5, col 52 to line 5, col 56 of module M: 10",
+        "||||line 5, col 61 to line 5, col 65 of module M: 4",
+        "|||line 5, col 72 to line 5, col 77 of module M: 2",
+        "|||line 5, col 84 to line 5, col 84 of module M: 8",
+        "||line 5, col 21 to line 5, col 29 of module M: 2:14",
+        "||line 5, col 38 to line 5, col 43 of module M: 2:4",
+      ],
+    ],
+    [
+      "x' = [e \\in {k \\in 1..4 : k > 1} |-> IF e = 3 THEN e + {} ELSE e]",
+      [
+        "line 5, col 9 to line 5, col 73 of module M: 0",
+        "|line 5, col 14 to line 5, col 73 of module M: 2",
+        "||line 5, col 46 to line 5, col 72 of module M: 4",
+        "|||line 5, col 49 to line 5, col 53 of module M: 4",
+        "|||line 5, col 60 to line 5, col 65 of module M: 2",
+        "|||line 5, col 72 to line 5, col 72 of module M: 2",
+        "||line 5, col 21 to line 5, col 40 of module M: 2:4",
+        "|||line 5, col 35 to line 5, col 39 of module M: 8",
+        "|||line 5, col 28 to line 5, col 31 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the domain elements TLC's toFcnRcd draws before %s fails under -coverage",
+    async (next, expected) => {
+      expect(await getNextCoverageLines(next)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "x' = (((SUBSET (1..8)) \\cup {{}}) = {})",
+      [
+        "line 5, col 9 to line 5, col 47 of module M: 0",
+        "|line 5, col 15 to line 5, col 46 of module M: 2",
+        "||line 5, col 16 to line 5, col 40 of module M: 2",
+        "|||line 5, col 17 to line 5, col 29 of module M: 2",
+        "|||line 5, col 37 to line 5, col 40 of module M: 2:52",
+        "||||line 5, col 38 to line 5, col 39 of module M: 2",
+        "||line 5, col 45 to line 5, col 46 of module M: 2",
+      ],
+    ],
+    [
+      "x' = ((UNION {SUBSET (1..8)}) = {})",
+      [
+        "line 5, col 9 to line 5, col 43 of module M: 0",
+        "|line 5, col 15 to line 5, col 42 of module M: 2",
+        "||line 5, col 16 to line 5, col 36 of module M: 2",
+        "|||line 5, col 22 to line 5, col 36 of module M: 2:28",
+        "||||line 5, col 23 to line 5, col 35 of module M: 2",
+        "||line 5, col 41 to line 5, col 42 of module M: 2",
+      ],
+    ],
+    [
+      "x' = (((SUBSET {0}) \\cup {0}) = {})",
+      [
+        "line 5, col 9 to line 5, col 43 of module M: 0",
+        "|line 5, col 15 to line 5, col 42 of module M: 2",
+        "||line 5, col 16 to line 5, col 36 of module M: 2",
+        "|||line 5, col 17 to line 5, col 26 of module M: 2",
+        "|||line 5, col 34 to line 5, col 36 of module M: 2:22",
+        "||line 5, col 41 to line 5, col 42 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the union draws before %s fails to grow or normalize the set under -maxSetSize",
+    async (next, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\nInv == TRUE\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        maxSetSize: 12,
+        coverage: 1,
+      });
+      expect(result.status).toBe("error");
+      expect(formatCoverage(result)?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "s \\in SUBSET (0..1) /\\ s \\subseteq {{0, 1}, {2}}",
+      [
+        "line 4, col 9 to line 4, col 27 of module M: 2",
+        "|line 4, col 15 to line 4, col 27 of module M: 2:4",
+        "||line 4, col 23 to line 4, col 26 of module M: 2",
+        "line 4, col 32 to line 4, col 56 of module M: 4",
+      ],
+    ],
+    [
+      "s \\in {{0}} /\\ s \\subseteq {{0, 1}}",
+      [
+        "line 4, col 9 to line 4, col 19 of module M: 2:2",
+        "line 4, col 24 to line 4, col 43 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the element whose membership fails in %s under -coverage, as TLC's enumerator does",
+    async (init, expected) => {
+      const relations = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE s\nInit == ${init}\nNext == UNCHANGED s\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(relations?.[0]).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [true, "3:9", "3:6"],
+    [false, "3:6", "3:4"],
+  ])(
+    "charges the lazy set of the violating state TLC's Tool#getState rebuilds and prints under -coverage, with isLazyValueExpanded %j",
+    async (isLazyValueExpanded, product, factor) => {
+      const result = await check({
+        source:
+          '---- MODULE M ----\nVARIABLE s\nInit == s = {}\nNext == s\' = {1} \\X {"a"}\nInv == s = {}\n====',
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        coverage: 1,
+        isLazyValueExpanded,
+      });
+      expect(formatCoverage(result)?.[1]).toEqual([
+        "line 4, col 9 to line 4, col 25 of module M: 2",
+        `|line 4, col 14 to line 4, col 25 of module M: ${product}`,
+        `||line 4, col 14 to line 4, col 16 of module M: ${factor}`,
+        `||line 4, col 21 to line 4, col 25 of module M: ${product}`,
+      ]);
+    },
+  );
+
+  it("leaves the assignments inside a RECURSIVE operator unprimed under -coverage, as TLC's Spec#getPrimedLocs does", async () => {
+    const relations = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nRECURSIVE Stay(_)\nStay(n) == IF n = 0 THEN x' = x ELSE Stay(n - 1)\nInit == x = 0\nNext == x' = (x + 1) % 4 \\/ Stay(2)\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(relations?.[1]).toEqual([
+      "line 5, col 15 to line 5, col 19 of module M: 4",
+      "line 5, col 15 to line 5, col 19 of module M: 8",
+      "line 5, col 26 to line 5, col 31 of module M: 4",
+      "line 5, col 38 to line 5, col 48 of module M: 4",
+      "line 5, col 43 to line 5, col 47 of module M: 4",
+    ]);
+  });
+
+  it("normalizes the sets of the successors it compares as it rebuilds a deadlock's trace under -coverage, as TLC's Tool#getState does", async () => {
+    const relations = await getCoverageLines(
+      "---- MODULE M ----\nCONSTANT NIL\nVARIABLES p, a\nInit == p = 0 /\\ a = {NIL}\nNext == \\/ p = 0 /\\ p' = 1 /\\ a' = a \\cup {<<1>>}\n        \\/ p = 0 /\\ p' = 2 /\\ a' = a\n        \\/ p = 1 /\\ p' = 3 /\\ a' = a\n====",
+      "CONSTANT NIL = nil\nINIT Init\nNEXT Next",
+    );
+    expect(relations?.[1]).toEqual([
+      "line 5, col 12 to line 5, col 16 of module M: 8",
+      "|line 5, col 12 to line 5, col 12 of module M: 5",
+      "line 5, col 21 to line 5, col 26 of module M: 3",
+      "line 5, col 31 to line 5, col 49 of module M: 3",
+      "|line 5, col 36 to line 5, col 49 of module M: 3",
+      "||line 5, col 36 to line 5, col 36 of module M: 3",
+      "||line 5, col 43 to line 5, col 49 of module M: 3:6",
+    ]);
+  });
+
+  it.each([
+    [
+      "F[p \\in (0 .. 1) \\X (0 .. 1)] == x",
+      "x' = F[F]",
+      [
+        "line 6, col 9 to line 6, col 17 of module M: 0",
+        "|line 6, col 14 to line 6, col 17 of module M: 2",
+        "||line 6, col 14 to line 6, col 14 of module M: 2",
+        "|||line 4, col 1 to line 4, col 34 of module M: 2",
+        "||||line 4, col 9 to line 4, col 28 of module M: 2:24",
+        "|||||line 4, col 10 to line 4, col 15 of module M: 2",
+        "|||||line 4, col 22 to line 4, col 27 of module M: 2",
+        "||line 6, col 16 to line 6, col 16 of module M: 2",
+        "|||line 4, col 1 to line 4, col 34 of module M: 2:4",
+        "||||line 4, col 34 to line 4, col 34 of module M: 4",
+        "||||line 4, col 9 to line 4, col 28 of module M: 2:40",
+        "|||||line 4, col 10 to line 4, col 15 of module M: 2",
+        "|||||line 4, col 22 to line 4, col 27 of module M: 2",
+      ],
+    ],
+    [
+      "F[p \\in [a : {1, 2}]] == x",
+      "x' = IF <<1>> = F THEN 1 ELSE 2",
+      [
+        "line 6, col 9 to line 6, col 39 of module M: 2",
+        "|line 6, col 14 to line 6, col 39 of module M: 2",
+        "||line 6, col 17 to line 6, col 25 of module M: 2",
+        "|||line 6, col 17 to line 6, col 21 of module M: 2:2",
+        "|||line 6, col 25 to line 6, col 25 of module M: 2",
+        "||||line 4, col 1 to line 4, col 26 of module M: 2:4",
+        "|||||line 4, col 26 to line 4, col 26 of module M: 4",
+        "|||||line 4, col 9 to line 4, col 20 of module M: 2:12",
+      ],
+    ],
+    [
+      "F[p \\in SUBSET {1, 2}] == x",
+      "x' = IF <<1>> = F THEN 1 ELSE 2",
+      [
+        "line 6, col 9 to line 6, col 39 of module M: 2",
+        "|line 6, col 14 to line 6, col 39 of module M: 2",
+        "||line 6, col 17 to line 6, col 25 of module M: 2",
+        "|||line 6, col 17 to line 6, col 21 of module M: 2:2",
+        "|||line 6, col 25 to line 6, col 25 of module M: 2",
+        "||||line 4, col 1 to line 4, col 27 of module M: 2:8",
+        "|||||line 4, col 27 to line 4, col 27 of module M: 8",
+        "|||||line 4, col 9 to line 4, col 21 of module M: 2:8",
+        "||||||line 4, col 16 to line 4, col 21 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the domain of %s as TLC's FcnLambdaValue#toTuple converts it in %s",
+    async (definition, next, expected) => {
+      const relations = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\n${definition}\nInit == x = 0\nNext == ${next}\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(relations?.[1]).toEqual(expected);
+    },
+  );
+
+  it("normalizes the sets of the successors it compares with an incomplete successor under -coverage, as TLC's Tool#getState does", async () => {
+    const relations = await getCoverageLines(
+      "---- MODULE M ----\nCONSTANT NIL\nVARIABLES p, a, q\nInit == p = 0 /\\ a = {NIL} /\\ q = 0\nNext == \\/ p' = 1 /\\ a' = {NIL, <<1>>} /\\ q' = 0\n        \\/ p' = 2 /\\ a' = {NIL, <<2>>}\n====",
+      "CONSTANT NIL = nil\nINIT Init\nNEXT Next",
+    );
+    expect(relations?.slice(1)).toEqual([
+      [
+        "line 5, col 12 to line 5, col 17 of module M: 2",
+        "line 5, col 22 to line 5, col 38 of module M: 2",
+        "|line 5, col 27 to line 5, col 38 of module M: 2",
+        "||line 5, col 28 to line 5, col 30 of module M: 2",
+        "||line 5, col 33 to line 5, col 37 of module M: 2:2",
+        "line 5, col 43 to line 5, col 48 of module M: 2",
+      ],
+      [
+        "line 6, col 12 to line 6, col 17 of module M: 1",
+        "line 6, col 22 to line 6, col 38 of module M: 1",
+        "|line 6, col 27 to line 6, col 38 of module M: 2",
+        "||line 6, col 28 to line 6, col 30 of module M: 2",
+        "||line 6, col 33 to line 6, col 37 of module M: 2:2",
+      ],
+    ]);
+  });
+
+  it.each([
+    [
+      "x' \\in ({1} \\X {2}) \\ {0}",
+      [
+        "line 4, col 9 to line 4, col 33 of module M: 0",
+        "|line 4, col 16 to line 4, col 33 of module M: 2",
+        "||line 4, col 17 to line 4, col 26 of module M: 2:4",
+        "|||line 4, col 17 to line 4, col 19 of module M: 2:4",
+        "|||line 4, col 24 to line 4, col 26 of module M: 2:6",
+        "||line 4, col 31 to line 4, col 33 of module M: 2",
+      ],
+    ],
+    [
+      "\\E e \\in [a : {1}] \\ {0} : x' = e",
+      [
+        "line 4, col 36 to line 4, col 41 of module M: 0",
+        "line 4, col 18 to line 4, col 32 of module M: 2",
+        "|line 4, col 18 to line 4, col 26 of module M: 2:2",
+        "||line 4, col 19 to line 4, col 25 of module M: 2:4",
+        "|line 4, col 30 to line 4, col 32 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the draws of %s up to the comparison that fails under -coverage, as TLC's SetDiffValue enumerator does",
+    async (next, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it("wraps a failure to size S \\ T in Cardinality's Java method under -coverage and charges its draws, as TLC's MethodValue#eval does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS FiniteSets\nVARIABLE x\nInit == x = 0\nNext == x' = Cardinality(({1} \\X {2}) \\ {0})\n====",
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+    });
+    expect(result.failure?.message).toBe(
+      "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.IntValue tlc2.module.FiniteSets.Cardinality(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to check equality of integer 0 with non-integer:\n<<1, 2>>",
+    );
+    expect(formatCoverage(result)?.at(-1)).toEqual([
+      "line 5, col 9 to line 5, col 44 of module M: 0",
+      "|line 5, col 14 to line 5, col 44 of module M: 2",
+      "||line 5, col 26 to line 5, col 43 of module M: 2",
+      "|||line 5, col 27 to line 5, col 36 of module M: 2:4",
+      "||||line 5, col 27 to line 5, col 29 of module M: 2:4",
+      "||||line 5, col 34 to line 5, col 36 of module M: 2:6",
+      "|||line 5, col 41 to line 5, col 43 of module M: 2",
+    ]);
+  });
+
+  it("charges IsFiniteSet of Seq(S) the isFinite and isEmpty checks of S, as TLC's Sequences#isFinite does", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS FiniteSets, Sequences\nVARIABLE x\nInit == x = FALSE\nNext == x' = IsFiniteSet(Seq(UNION {SUBSET {1}, {{2}}}))\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 5, col 9 to line 5, col 56 of module M: 1",
+      "|line 5, col 14 to line 5, col 56 of module M: 1",
+      "||line 5, col 26 to line 5, col 55 of module M: 1",
+      "|||line 5, col 30 to line 5, col 54 of module M: 1",
+      "||||line 5, col 36 to line 5, col 54 of module M: 1:5",
+      "|||||line 5, col 37 to line 5, col 46 of module M: 1:2",
+      "||||||line 5, col 44 to line 5, col 46 of module M: 1",
+      "|||||line 5, col 49 to line 5, col 53 of module M: 1:1",
+      "||||||line 5, col 50 to line 5, col 52 of module M: 1",
+    ]);
+  });
+
+  it.each([
+    [
+      "[a : 1..20, b : 1..10]",
+      [
+        "line 4, col 18 to line 4, col 56 of module M: 2",
+        "|line 4, col 27 to line 4, col 48 of module M: 2:124",
+        "||line 4, col 28 to line 4, col 36 of module M: 2",
+        "||line 4, col 39 to line 4, col 47 of module M: 2",
+      ],
+    ],
+    [
+      "({1, 2} \\X (1..20)) \\cap ({1, 2} \\X (1..20))",
+      [
+        "line 4, col 18 to line 4, col 78 of module M: 2",
+        "|line 4, col 27 to line 4, col 70 of module M: 2",
+        "||line 4, col 28 to line 4, col 44 of module M: 2:124",
+        "|||line 4, col 28 to line 4, col 33 of module M: 2:4",
+        "|||line 4, col 39 to line 4, col 43 of module M: 2",
+        "||line 4, col 53 to line 4, col 69 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the draws of %s up to -maxSetSize under -coverage, where TLC's ValueVec stops",
+    async (set, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0 /\\ \\E e \\in ${set} : FALSE\nNext == UNCHANGED x\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+        maxSetSize: 30,
+      });
+      expect(result.failure?.message).toBe(
+        "Attempted to construct a set with too many elements (>30).",
+      );
+      expect(formatCoverage(result)?.[0]).toEqual(expected);
     },
   );
 
@@ -11017,12 +12896,512 @@ ASSUME TLCFP(a) = -887695703
         "||||line 5, col 93 to line 5, col 100 of module M: 2",
       ],
     ],
+    [
+      "a union of a set of subsets",
+      "x' = [j \\in UNION {SUBSET {0}} |-> 0]",
+      [
+        "line 5, col 9 to line 5, col 45 of module M: 2",
+        "|line 5, col 14 to line 5, col 45 of module M: 2:4",
+        "||line 5, col 21 to line 5, col 38 of module M: 2",
+        "|||line 5, col 27 to line 5, col 38 of module M: 2:18",
+        "||||line 5, col 28 to line 5, col 37 of module M: 2",
+      ],
+    ],
+    [
+      "a binary union with a repeated element",
+      "x' = [j \\in (SUBSET {0}) \\cup {{}} |-> 0]",
+      [
+        "line 5, col 9 to line 5, col 49 of module M: 2",
+        "|line 5, col 14 to line 5, col 49 of module M: 2:4",
+        "||line 5, col 21 to line 5, col 42 of module M: 2",
+        "|||line 5, col 22 to line 5, col 31 of module M: 2",
+        "|||line 5, col 39 to line 5, col 42 of module M: 2:28",
+        "||||line 5, col 40 to line 5, col 41 of module M: 2",
+      ],
+    ],
+    [
+      "two parameters over one union",
+      "x' = LET D == UNION {SUBSET {0}} IN [j, k \\in D |-> 0]",
+      [
+        "line 5, col 9 to line 5, col 62 of module M: 2",
+        "|line 5, col 23 to line 5, col 40 of module M: 2",
+        "||line 5, col 29 to line 5, col 40 of module M: 2:32",
+        "|||line 5, col 30 to line 5, col 39 of module M: 2",
+        "|line 5, col 45 to line 5, col 62 of module M: 2:8",
+        "||line 5, col 55 to line 5, col 55 of module M: 2",
+      ],
+    ],
   ])(
     "charges a function's domain as TLC's FcnLambdaValue#toFcnRcd converts it under -coverage, for %s",
     async (_site, next, expected) => {
       expect(await getNextCoverageLines(next)).toEqual(expected);
     },
   );
+
+  it.each([
+    [
+      "x' = Cardinality(UNION {SUBSET (1..31)})",
+      [
+        "line 5, col 9 to line 5, col 48 of module M: 0",
+        "|line 5, col 14 to line 5, col 48 of module M: 2",
+        "||line 5, col 26 to line 5, col 47 of module M: 2",
+        "|||line 5, col 32 to line 5, col 47 of module M: 2:28",
+        "||||line 5, col 33 to line 5, col 46 of module M: 2",
+      ],
+    ],
+    [
+      "x' = Cardinality((SUBSET (1..31)) \\cup {{}})",
+      [
+        "line 5, col 9 to line 5, col 52 of module M: 0",
+        "|line 5, col 14 to line 5, col 52 of module M: 2",
+        "||line 5, col 26 to line 5, col 51 of module M: 2",
+        "|||line 5, col 27 to line 5, col 40 of module M: 2",
+        "|||line 5, col 48 to line 5, col 51 of module M: 2:52",
+        "||||line 5, col 49 to line 5, col 50 of module M: 2",
+      ],
+    ],
+    [
+      "x' = Cardinality({{}} \\cup (SUBSET (1..31)))",
+      [
+        "line 5, col 9 to line 5, col 52 of module M: 0",
+        "|line 5, col 14 to line 5, col 52 of module M: 2",
+        "||line 5, col 26 to line 5, col 51 of module M: 2",
+        "|||line 5, col 26 to line 5, col 29 of module M: 2:52",
+        "||||line 5, col 27 to line 5, col 28 of module M: 2",
+        "|||line 5, col 37 to line 5, col 50 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the union in %s through the rejected insertion without sizing the power set",
+    async (next, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\nInv == TRUE\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        maxSetSize: 12,
+        coverage: 1,
+      });
+      expect(result.failure?.message).toContain(
+        "Attempted to construct a set with too many elements (>12).",
+      );
+      expect(formatCoverage(result)?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    ["x' = x /\\ LET S == {s \\in SUBSET (1..31) : TRUE} IN PrintT((S \\X {}) = {})", "success"],
+    ["x' = x /\\ LET S == {s \\in SUBSET (1..31) : TRUE} IN PrintT((S \\X {x}) # {})", "error"],
+    [
+      "x' = x /\\ LET S == UNION {s \\in SUBSET (1..31) : TRUE} IN PrintT((S \\X {}) = {})",
+      "success",
+    ],
+  ])("charges a filter without sizing the entire power set in %s", async (next, status) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+      maxSetSize: 12,
+    });
+    expect(result.status).toBe(status);
+    if (status === "error")
+      expect(result.failure?.message).toContain(
+        "Attempted to construct a set with too many elements (>12).",
+      );
+  });
+
+  it.each([
+    ["1.7.4", ["{}", "{0}", "101", "{}", "{0}", "TRUE"]],
+    ["master", ["{}", "{0}", "{}", "{0}", "101", "{}", "{0}", "{}", "{0}", "TRUE"]],
+  ] as const)(
+    "opens each function domain once per enumeration on TLC %s",
+    async (version, expected) => {
+      const prints: string[] = [];
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ LET S == [(UNION {s \\in SUBSET {x} : PrintT(s)}) -> {x}] IN PrintT(IsFiniteSet(Permutations(S)) /\\ PrintT(101) /\\ IsFiniteSet(Permutations(S)))\n====",
+        config: "INIT Init\nNEXT Next",
+        version,
+        onPrint: (text) => prints.push(text),
+      });
+      expect(result.status).toBe("success");
+      expect(prints).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "x' = x /\\ PrintT(Cardinality((UNION {s \\in SUBSET {x} : PrintT(<<1,s>>)}) \\cup (UNION {s \\in SUBSET {x+1} : PrintT(<<2,s>>)})))",
+      "success",
+      ["<<1, {}>>", "<<2, {}>>", "<<1, {0}>>", "<<2, {1}>>", "2"],
+    ],
+    [
+      "x' = x /\\ PrintT(Cardinality((UNION {s \\in SUBSET {x} : PrintT(<<1,s>>)}) \\cup (UNION {s \\in SUBSET {x+1} : 1 \\div x > 0})))",
+      "error",
+      ["<<1, {}>>"],
+    ],
+  ])("opens each outer filter before drawing the union in %s", async (next, status, expected) => {
+    const prints: string[] = [];
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe(status);
+    expect(prints).toEqual(expected);
+  });
+
+  it.each([
+    [
+      "1.7.4",
+      "x' = x /\\ LET S == UNION {s \\in SUBSET {x} : PrintT(s)} IN PrintT(((1..2) \\X S) # {})",
+      ["{}", "{0}", "{}", "{0}", "{}", "{0}", "TRUE"],
+    ],
+    [
+      "master",
+      "x' = x /\\ LET S == UNION {s \\in SUBSET {x} : PrintT(s)} IN PrintT(((1..2) \\X S) # {})",
+      ["{}", "{0}", "{}", "{0}", "{}", "{0}", "{}", "{0}", "TRUE"],
+    ],
+    [
+      "1.7.4",
+      "x' = x /\\ LET S == UNION {s \\in SUBSET {x} : PrintT(s)} IN PrintT((S \\X (1..2)) # {})",
+      ["{}", "{0}", "TRUE"],
+    ],
+    [
+      "master",
+      "x' = x /\\ LET S == UNION {s \\in SUBSET {x} : PrintT(s)} IN PrintT((S \\X (1..2)) # {})",
+      ["{}", "{0}", "{}", "{0}", "TRUE"],
+    ],
+    [
+      "1.7.4",
+      "x' = x /\\ LET S == UNION {s \\in SUBSET (1..2) : 1 \\div (2-Cardinality(s)) >= 0} IN PrintT((S \\X {}) = {})",
+      ["TRUE"],
+    ],
+    [
+      "master",
+      "x' = x /\\ LET S == UNION {s \\in SUBSET (1..2) : 1 \\div (2-Cardinality(s)) >= 0} IN PrintT((S \\X {}) = {})",
+      ["TRUE"],
+    ],
+  ] as const)("draws only the sets needed by TLC %s for %s", async (version, next, expected) => {
+    const prints: string[] = [];
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      version,
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe("success");
+    expect(prints).toEqual(expected);
+  });
+
+  it.each([
+    [
+      "x' = x /\\ PrintT(RandomElement([1..2 -> (UNION {s \\in SUBSET {x} : PrintT(s)})]))",
+      "<<0, 0>>",
+    ],
+    [
+      "x' = x /\\ PrintT(RandomElement([1..2 -> ((UNION {s \\in SUBSET {x} : PrintT(s)}) \\ {1})]))",
+      "<<0, 0>>",
+    ],
+    [
+      "x' = x /\\ PrintT(RandomElement([1..2 -> (UNION {UNION {s \\in SUBSET {x} : PrintT(s)}})]))",
+      "<<0, 0>>",
+    ],
+    [
+      "x' = x /\\ LET S == UNION {s \\in SUBSET {x} : PrintT(s)} IN PrintT(<<IsFiniteSet(Permutations(S)),IsFiniteSet(Permutations(S))>>)",
+      "<<TRUE, TRUE>>",
+    ],
+  ])("repeats the filter on the outer set of UNION for each draw in %s", async (next, output) => {
+    const prints: string[] = [];
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      seed: 0n,
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe("success");
+    expect(prints).toEqual(["{}", "{0}", "{}", "{0}", output]);
+  });
+
+  it.each([
+    [
+      "x' = x /\\ LET S == SUBSET {x,1} IN PrintT(<<IsFiniteSet(Permutations(S)),IsFiniteSet(Permutations(S))>>)",
+      [0, 8, 0, 0],
+    ],
+    [
+      "x' = x /\\ LET S == {x,1} \\X {1} IN PrintT(<<IsABag(SetToBag(S)),IsABag(SetToBag(S))>>)",
+      [0, 12, 6, 0, 10, 0],
+    ],
+    [
+      "x' = x /\\ LET S == SUBSET {x,1} IN PrintT(<<RandomElement(S),RandomElement(S)>>)",
+      [0, 8, 0, 0],
+    ],
+    [
+      "x' = x /\\ LET S == [{x,1} -> {1,2}] IN PrintT(<<RandomElement([S -> {1}]),RandomElement([S -> {1}])>>)",
+      [0, 24, 0, 20, 0],
+    ],
+    [
+      "x' = x /\\ LET S == [{x,1} -> {1,2}] IN PrintT(<<BagUnion(S),BagUnion(S)>>)",
+      [0, 24, 0, 20, 0],
+    ],
+  ])("charges each conversion of a built-in set argument in %s", async (next, expected) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC, Bags\nVARIABLE x\nInit == x = 0\nNext == ${next}\nInv == TRUE\n====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      coverage: 1,
+      seed: 0n,
+    });
+    expect(result.status).toBe("success");
+    expect(
+      result.coverage?.relations.at(-1)?.expressions.map((expression) => expression.cost),
+    ).toEqual(expected);
+  });
+
+  it("charges the tuple in a permutation domain only as TLC orders the set", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nCONSTANTS a,b,c\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ LET S == {a, <<x>>} IN PrintT(Cardinality(Permutations(S)))\nInv == TRUE\n====",
+      "CONSTANTS a = a b = b c = c\nINIT Init\nNEXT Next\nINVARIANT Inv",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 6, col 9 to line 6, col 14 of module M: 1",
+      "line 6, col 28 to line 6, col 37 of module M: 1",
+      "|line 6, col 29 to line 6, col 29 of module M: 1",
+      "|line 6, col 32 to line 6, col 36 of module M: 1:2",
+      "||line 6, col 34 to line 6, col 34 of module M: 1",
+      "line 6, col 42 to line 6, col 77 of module M: 1",
+    ]);
+  });
+
+  it.each([
+    ["x' = IsFiniteSet(TLCEval(((x..50000) \\X (1..50000))))", [0, 0, 0, 52, 0, 0]],
+    ["x' = IsFiniteSet(TLCEval(([1..32 -> {x,1}])))", [0, 0, 0, 832, 0, 130, 0]],
+    ["x' = IsFiniteSet(TLCEval(([a:x..50000,b:1..50000])))", [0, 0, 0, 52, 0, 0]],
+    ["x' = IsFiniteSet(TLCEval(((x..7) \\X (1..8))))", [0, 0, 0, 52, 0, 0]],
+    ["x' = IsFiniteSet(TLCEval(([x..3 -> {x,1}])))", [0, 0, 0, 104, 0, 74, 0]],
+    [
+      "x' = IsFiniteSet(TLCEval(((x..2) \\X ((1..50000) \\X (1..50000)))))",
+      [0, 0, 0, 52, 0, 56, 0, 0],
+    ],
+    ["x' = IsFiniteSet(TLCEval((x..1) \\X (SUBSET (1..31))))", [0, 0, 0, 52, 0, 0]],
+    ["x' = IsFiniteSet(TLCEval([a: SUBSET (x..31), b:{x}]))", [0, 0, 0, 52, 0, 54, 0]],
+  ])("charges the product in %s through the first rejected insertion", async (next, expected) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\nInv == TRUE\n====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      maxSetSize: 12,
+      coverage: 1,
+    });
+    expect(result.failure?.message).toContain(
+      "Attempted to construct a set with too many elements (>12).",
+    );
+    expect(
+      result.coverage?.relations.at(-1)?.expressions.map((expression) => expression.cost),
+    ).toEqual(expected);
+  });
+
+  it("stops at the first infinite parameter before charging a later union under -coverage", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = ([i \\in Nat, j \\in UNION {SUBSET (1..8)} |-> 0] @@ (1 :> 5))\nInv == TRUE\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      maxSetSize: 12,
+      coverage: 1,
+    });
+    expect(result.failure?.message).toBe(
+      `${UNEXPECTED_EXCEPTION}Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.CombineFcn(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compute the number of elements in the overridden value Nat.`,
+    );
+  });
+
+  it("keeps the union in the fingerprint trace when sizing the second parameter fails", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = [i \\in {1}, j \\in (SUBSET (1..8)) \\cup {{}} |-> 0]\nInv == TRUE\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      maxSetSize: 12,
+      coverage: 1,
+    });
+    expect(result.failure?.fingerprint?.reason).toBe(
+      "Attempted to construct a set with too many elements (>12).",
+    );
+    expect(result.failure?.fingerprint?.sources.map((source) => source.kind)).toEqual(["Apply"]);
+  });
+
+  it.each([
+    [
+      "x' = x /\\ PrintT(ToString(LET S == {g \\in SUBSET {x} : g # {x}} IN [j \\in S \\cap S |-> j]))",
+      "|||line 5, col 51 to line 5, col 60 of module M: 1:1",
+    ],
+    [
+      "x' = x /\\ PrintT(LET S == {g \\in SUBSET {x} : g # {x}} IN Cardinality(S \\cap S))",
+      "||line 5, col 42 to line 5, col 51 of module M: 1:1",
+    ],
+    [
+      "x' = x /\\ PrintT(Cardinality(((SUBSET {0,1}) \\ (SUBSET {1})) \\X {0,1}))",
+      "||||line 5, col 40 to line 5, col 51 of module M: 1:7",
+    ],
+    [
+      "x' = x /\\ PrintT(Cardinality(((SUBSET {0,1}) \\cap (SUBSET {0})) \\cup (SUBSET {0})))",
+      "||||line 5, col 40 to line 5, col 51 of module M: 1:6",
+    ],
+  ])("counts the base set as TLC sizes the selection in %s", async (next, expected) => {
+    expect(await getNextCoverageLines(next)).toContain(expected);
+  });
+
+  it.each([
+    [
+      "x' = x /\\ PrintT(((SUBSET {0,1}) \\cap (SUBSET {0})) \\subseteq {})",
+      "|||line 5, col 28 to line 5, col 39 of module M: 1:1",
+    ],
+    [
+      "x' = x /\\ PrintT(((SUBSET {0,1}) \\cap (SUBSET {0})) \\subseteq SUBSET {0,1})",
+      "|||line 5, col 28 to line 5, col 39 of module M: 1:9",
+    ],
+    [
+      "x' = x /\\ PrintT(({v \\in SUBSET {0,1} : PrintT(v)} \\ (SUBSET {1})) \\subseteq {})",
+      "||||line 5, col 34 to line 5, col 45 of module M: 1:2",
+    ],
+    [
+      "x' = x /\\ PrintT(((SUBSET {0,1}) \\ (SUBSET {0,1})) \\subseteq {})",
+      "|||line 5, col 28 to line 5, col 39 of module M: 1:8",
+    ],
+  ])(
+    "charges the subset test through the first missing element or the last draw in %s",
+    async (next, expected) => {
+      expect(await getNextCoverageLines(next)).toContain(expected);
+    },
+  );
+
+  it("counts both passes when ToString prints the same difference twice", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ LET S == ({v \\in SUBSET {0,1} : PrintT(v)}) \\ SUBSET {0} IN PrintT(<<ToString(S), ToString(S)>>)\nInv == TRUE\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      coverage: 1,
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe("success");
+    expect(prints).toEqual([
+      "{}",
+      "{0}",
+      "{1}",
+      "{0, 1}",
+      "{}",
+      "{0}",
+      "{1}",
+      "{0, 1}",
+      '<<"{{1}, {0, 1}}", "{{1}, {0, 1}}">>',
+    ]);
+    expect(formatCoverage(result)?.at(-1)).toContain(
+      "||line 5, col 36 to line 5, col 47 of module M: 1:12",
+    );
+  });
+
+  it("prints the domains of a function even when its first parameter is infinite", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ PrintT(ToString([i \\in Nat, j \\in UNION {SUBSET (1..8)} |-> 0]))\nInv == TRUE\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      maxSetSize: 12,
+      coverage: 1,
+    });
+    expect(result.failure?.message).toBe(
+      `${UNEXPECTED_EXCEPTION}Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.ToString(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to construct a set with too many elements (>12).`,
+    );
+  });
+
+  it.each(["UNION {SUBSET (1..8)}", "(SUBSET (1..8)) \\cup {{}}"])(
+    "reports the infinite parameter before forcing %s to fingerprint the next state",
+    async (later) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = [i \\in Nat, j \\in ${later} |-> 0]\nInv == TRUE\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        maxSetSize: 12,
+        coverage: 1,
+      });
+      expect(result.failure?.message).toBe(
+        `${UNEXPECTED_EXCEPTION}Attempted to compute the number of elements in the overridden value Nat.`,
+      );
+    },
+  );
+
+  it.each([
+    [
+      "x=0 /\\ PrintT(Cardinality(DOMAIN ([j \\in ((SUBSET {F}) \\ (SUBSET {<<x>>})) |-> 0] @@ <<>>))) /\\ x'=1",
+      ["1", "0"],
+    ],
+    [
+      "x=0 /\\ PrintT((\\E j \\in ((SUBSET {F}) \\ (SUBSET {<<x>>})) : TRUE)) /\\ x'=1",
+      ["1", "FALSE"],
+    ],
+    [
+      "x=0 /\\ PrintT(Cardinality(DOMAIN ([j \\in ((SUBSET {F}) \\cap (SUBSET {<<x>>})) |-> 0] @@ <<>>))) /\\ x'=1",
+      ["1", "2"],
+    ],
+    [
+      "x=0 /\\ PrintT((\\E j \\in ((SUBSET {F}) \\cap (SUBSET {<<x>>})) : TRUE)) /\\ x'=1",
+      ["1", "TRUE"],
+    ],
+    ["x=0 /\\ PrintT(Cardinality((SUBSET {F}) \\ (SUBSET {<<x>>}))) /\\ x'=1", ["1", "0"]],
+    ["x=0 /\\ PrintT(ToString((SUBSET {F}) \\ (SUBSET {<<x>>}))) /\\ x'=1", ["1", '"{}"']],
+    ["x=0 /\\ PrintT(Cardinality((SUBSET {F}) \\cap (SUBSET {<<x>>}))) /\\ x'=1", ["1", "2"]],
+    [
+      "x=0 /\\ PrintT(Cardinality(DOMAIN ([j \\in (UNION {((SUBSET {F}) \\cap (SUBSET {<<x>>}))}) |-> 0] @@ <<>>))) /\\ x'=1",
+      ["1", "2"],
+    ],
+    [
+      "x=0 /\\ (\\E j \\in {z \\in SUBSET (((SUBSET {F}) \\cap (SUBSET {<<x>>})) \\X {u \\in SUBSET {x} : u = {}}) : TRUE} : TRUE) /\\ x'=1",
+      ["1"],
+    ],
+    [
+      "x=0 /\\ (\\E D \\in {(SUBSET {F}) \\ (SUBSET {<<x>>})} : PrintT(<<Cardinality(D), Cardinality(D \\X {0})>>)) /\\ x'=1",
+      ["1", "<<0, 0>>"],
+    ],
+    [
+      "x=0 /\\ PrintT(Cardinality(((SUBSET {F}) \\ (SUBSET {<<x>>})) \\X {0,1})) /\\ x'=1",
+      ["1", "0"],
+    ],
+  ])("runs the function once during membership in %s under -coverage", async (next, expected) => {
+    const prints: string[] = [];
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nF[i \\in 1..1] == IF i=0 THEN F[i] ELSE IF PrintT(i) THEN x ELSE x\nInit == x = 0\nNext == ${next}\nInv == TRUE\n====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      coverage: 1,
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe("success");
+    expect(prints).toEqual(expected);
+  });
+
+  it.each([
+    [
+      "x' = (\\E j \\in ((UNION {SUBSET {0}}) \\ (SUBSET {0})) : PrintT(j))",
+      [
+        "line 5, col 9 to line 5, col 73 of module M: 2",
+        "|line 5, col 15 to line 5, col 72 of module M: 2",
+        "||line 5, col 25 to line 5, col 59 of module M: 2",
+        "|||line 5, col 26 to line 5, col 43 of module M: 2",
+        "||||line 5, col 32 to line 5, col 43 of module M: 2:8",
+        "|||||line 5, col 33 to line 5, col 42 of module M: 2:6",
+        "||||||line 5, col 40 to line 5, col 42 of module M: 2",
+        "|||line 5, col 49 to line 5, col 58 of module M: 2",
+      ],
+    ],
+    [
+      "x' = {j : j \\in ((UNION {SUBSET {0}}) \\cap (SUBSET {0}))}",
+      [
+        "line 5, col 9 to line 5, col 65 of module M: 2",
+        "|line 5, col 14 to line 5, col 65 of module M: 2",
+        "||line 5, col 15 to line 5, col 15 of module M: 4",
+        "||line 5, col 26 to line 5, col 63 of module M: 2",
+        "|||line 5, col 27 to line 5, col 44 of module M: 2",
+        "||||line 5, col 33 to line 5, col 44 of module M: 2:8",
+        "|||||line 5, col 34 to line 5, col 43 of module M: 2:6",
+        "||||||line 5, col 41 to line 5, col 43 of module M: 2",
+        "|||line 5, col 53 to line 5, col 62 of module M: 2",
+      ],
+    ],
+  ])("counts draws from both levels of UNION in %s under -coverage", async (next, expected) => {
+    expect(await getNextCoverageLines(next)).toEqual(expected);
+  });
 
   it.each([
     [
@@ -12940,6 +15319,36 @@ ASSUME TLCFP(a) = -887695703
 
   it.each([
     [
+      "SUBSET {1, 2}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 1",
+        "line 5, col 19 to line 5, col 48 of module M: 1",
+        "|line 5, col 19 to line 5, col 24 of module M: 1",
+        "|line 5, col 28 to line 5, col 48 of module M: 1:2",
+        "||line 5, col 29 to line 5, col 30 of module M: 1",
+        "||line 5, col 35 to line 5, col 47 of module M: 1",
+      ],
+    ],
+    [
+      "{e \\in SUBSET {1, 2} : TRUE}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 1",
+        "line 5, col 19 to line 5, col 63 of module M: 1",
+        "|line 5, col 19 to line 5, col 24 of module M: 1",
+        "|line 5, col 28 to line 5, col 63 of module M: 1:2",
+        "||line 5, col 29 to line 5, col 30 of module M: 1",
+        "||line 5, col 35 to line 5, col 62 of module M: 1",
+      ],
+    ],
+  ])(
+    "charges once the function set a tuple is compared with when its range is %s, as TLC does",
+    async (range, rows) => {
+      expect(await getNextCoverageLines(`x' = x /\\ {<<>>} = [{} -> ${range}]`)).toEqual(rows);
+    },
+  );
+
+  it.each([
+    [
       "<<G>> = 1",
       [
         "line 6, col 9 to line 6, col 14 of module M: 0",
@@ -13073,6 +15482,19 @@ ASSUME TLCFP(a) = -887695703
       expect(await getNextCoverageLines(`x' = x /\\ ${body}`)).toEqual(rows);
     },
   );
+
+  it("charges no range of an empty-domain function set that a comparison converts, as TLC does", async () => {
+    expect(
+      await getNextCoverageLines("x' = x /\\ {<<>>} = [{} -> UNION {SUBSET {1}, {{2}}}]"),
+    ).toEqual([
+      "line 5, col 9 to line 5, col 14 of module M: 1",
+      "line 5, col 19 to line 5, col 60 of module M: 1",
+      "|line 5, col 19 to line 5, col 24 of module M: 1",
+      "|line 5, col 28 to line 5, col 60 of module M: 1:2",
+      "||line 5, col 29 to line 5, col 30 of module M: 1",
+      "||line 5, col 35 to line 5, col 59 of module M: 1",
+    ]);
+  });
 
   it("charges each draw of a filter from a converted Cartesian product, as TLC's SetOfTuplesValue enumerates the SetEnumValue it keeps", async () => {
     expect(
@@ -13307,6 +15729,73 @@ ASSUME TLCFP(a) = -887695703
       expect(await getNextCoverageLines(next)).toEqual(rows);
     },
   );
+
+  it.each([
+    [
+      "RandomSetOfSubsets of a set of records its sizes and conversion",
+      "x' = RandomSetOfSubsets(2, 1, [a : {1, 2}, b : {0, 1}])",
+      [
+        "line 5, col 9 to line 5, col 13 of module M: 7",
+        "|line 5, col 9 to line 5, col 9 of module M: 4",
+        "line 5, col 18 to line 5, col 23 of module M: 3",
+        "line 5, col 28 to line 5, col 82 of module M: 3",
+        "|line 5, col 33 to line 5, col 82 of module M: 3",
+        "||line 5, col 58 to line 5, col 81 of module M: 3:36",
+        "|||line 5, col 59 to line 5, col 68 of module M: 3:9",
+        "|||line 5, col 71 to line 5, col 80 of module M: 3:21",
+      ],
+    ],
+    [
+      "RandomSetOfSubsets of SUBSET S its conversion",
+      "x' = RandomSetOfSubsets(2, 1, SUBSET {1, 2})",
+      [
+        "line 5, col 9 to line 5, col 13 of module M: 7",
+        "|line 5, col 9 to line 5, col 9 of module M: 4",
+        "line 5, col 18 to line 5, col 23 of module M: 3",
+        "line 5, col 28 to line 5, col 71 of module M: 3",
+        "|line 5, col 33 to line 5, col 71 of module M: 3",
+        "||line 5, col 58 to line 5, col 70 of module M: 3:12",
+        "|||line 5, col 65 to line 5, col 70 of module M: 3",
+      ],
+    ],
+    [
+      "RandomSetOfSubsets of a union the sets its isFinite check enumerates",
+      "x' = RandomSetOfSubsets(2, 1, UNION {SUBSET {1}, {{2}}})",
+      [
+        "line 5, col 9 to line 5, col 13 of module M: 7",
+        "|line 5, col 9 to line 5, col 9 of module M: 4",
+        "line 5, col 18 to line 5, col 23 of module M: 3",
+        "line 5, col 28 to line 5, col 83 of module M: 3",
+        "|line 5, col 33 to line 5, col 83 of module M: 3",
+        "||line 5, col 58 to line 5, col 82 of module M: 3",
+        "|||line 5, col 64 to line 5, col 82 of module M: 3:39",
+        "||||line 5, col 65 to line 5, col 74 of module M: 3:6",
+        "|||||line 5, col 72 to line 5, col 74 of module M: 3",
+        "||||line 5, col 77 to line 5, col 81 of module M: 3:6",
+        "|||||line 5, col 78 to line 5, col 80 of module M: 3",
+      ],
+    ],
+    [
+      "a set filter the elements that RandomSubset converts it to",
+      "x' = RandomSubset(2, {e \\in SUBSET {1, 2} : e # {1}})",
+      [
+        "line 5, col 9 to line 5, col 13 of module M: 7",
+        "|line 5, col 9 to line 5, col 9 of module M: 4",
+        "line 5, col 18 to line 5, col 23 of module M: 3",
+        "line 5, col 28 to line 5, col 80 of module M: 3",
+        "|line 5, col 33 to line 5, col 80 of module M: 3",
+        "||line 5, col 49 to line 5, col 79 of module M: 3:21",
+        "|||line 5, col 72 to line 5, col 78 of module M: 12",
+        "|||line 5, col 56 to line 5, col 68 of module M: 3",
+      ],
+    ],
+  ])("charges %s, as TLC does", async (_name, conjunct, rows) => {
+    const lines = await getCoverageLines(
+      `---- MODULE M ----\nEXTENDS Integers, FiniteSets, Randomization\nVARIABLES x, n\nInit == x = {} /\\ n = 0\nNext == n = 0 /\\ n' = 1 /\\ ${conjunct}\nInv == TRUE\n====`,
+      "INIT Init\nNEXT Next\nINVARIANT Inv",
+    );
+    expect(lines?.at(-1)).toEqual(rows);
+  });
 
   it.each([
     [
@@ -15716,6 +18205,429 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each([
+    [
+      "x \\in RandomSubset(3, [S -> T])",
+      [
+        "line 6, col 9 to line 6, col 39 of module M: 3",
+        "|line 6, col 15 to line 6, col 39 of module M: 1",
+        "||line 6, col 31 to line 6, col 38 of module M: 1:7",
+        "|||line 6, col 32 to line 6, col 32 of module M: 1",
+        "|||line 6, col 37 to line 6, col 37 of module M: 1",
+      ],
+    ],
+    [
+      "x \\in RandomSubset(20, [S -> T])",
+      [
+        "line 6, col 9 to line 6, col 40 of module M: 8",
+        "|line 6, col 15 to line 6, col 40 of module M: 1",
+        "||line 6, col 32 to line 6, col 39 of module M: 1:29",
+        "|||line 6, col 33 to line 6, col 33 of module M: 1",
+        "|||line 6, col 38 to line 6, col 38 of module M: 1",
+      ],
+    ],
+    [
+      "x \\in RandomSubset(3, SUBSET S)",
+      [
+        "line 6, col 9 to line 6, col 39 of module M: 3",
+        "|line 6, col 15 to line 6, col 39 of module M: 1",
+        "||line 6, col 31 to line 6, col 38 of module M: 1:12",
+        "|||line 6, col 38 to line 6, col 38 of module M: 1",
+      ],
+    ],
+    [
+      "x \\in RandomSubset(3, {S})",
+      [
+        "line 6, col 9 to line 6, col 34 of module M: 1",
+        "|line 6, col 15 to line 6, col 34 of module M: 1",
+        "||line 6, col 31 to line 6, col 33 of module M: 1:2",
+        "|||line 6, col 32 to line 6, col 32 of module M: 1",
+      ],
+    ],
+    [
+      "x \\in RandomSubset(3, [S -> {}])",
+      [
+        "line 6, col 15 to line 6, col 40 of module M: 1",
+        "|line 6, col 31 to line 6, col 39 of module M: 1:1",
+        "||line 6, col 32 to line 6, col 32 of module M: 1",
+        "||line 6, col 37 to line 6, col 38 of module M: 1",
+      ],
+    ],
+    [
+      "x \\in RandomSubset(2, [1..2 -> SUBSET T])",
+      [
+        "line 6, col 9 to line 6, col 49 of module M: 2",
+        "|line 6, col 15 to line 6, col 49 of module M: 1",
+        "||line 6, col 31 to line 6, col 48 of module M: 1:5",
+        "|||line 6, col 32 to line 6, col 35 of module M: 1",
+        "|||line 6, col 40 to line 6, col 47 of module M: 1:4",
+        "||||line 6, col 47 to line 6, col 47 of module M: 1",
+      ],
+    ],
+    [
+      "x = RandomSubset(3, S \\X T)",
+      [
+        "line 6, col 9 to line 6, col 35 of module M: 1",
+        "|line 6, col 13 to line 6, col 35 of module M: 1",
+        "||line 6, col 29 to line 6, col 34 of module M: 1:3",
+        "|||line 6, col 29 to line 6, col 29 of module M: 1",
+        "|||line 6, col 34 to line 6, col 34 of module M: 1",
+      ],
+    ],
+  ])(
+    "charges the set RandomSubset draws from in %s as TLC's getRandomSubset and the SetEnumValue it returns do",
+    async (init, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers, Randomization\nVARIABLE x\nS == {1, 2, 3}\nT == 1..2\nInit == ${init}\nNext == UNCHANGED x\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.[0]).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "x = IsFiniteSet(UNION {S, T})",
+      [
+        "line 6, col 9 to line 6, col 37 of module M: 1",
+        "|line 6, col 13 to line 6, col 37 of module M: 1",
+        "||line 6, col 25 to line 6, col 36 of module M: 1",
+        "|||line 6, col 31 to line 6, col 36 of module M: 1:3",
+        "||||line 6, col 32 to line 6, col 32 of module M: 1",
+        "||||line 6, col 35 to line 6, col 35 of module M: 1",
+      ],
+    ],
+    [
+      "x = IsFiniteSet([S -> UNION {T}])",
+      [
+        "line 6, col 9 to line 6, col 41 of module M: 1",
+        "|line 6, col 13 to line 6, col 41 of module M: 1",
+        "||line 6, col 25 to line 6, col 40 of module M: 1",
+        "|||line 6, col 26 to line 6, col 26 of module M: 1",
+        "|||line 6, col 31 to line 6, col 39 of module M: 1",
+        "||||line 6, col 37 to line 6, col 39 of module M: 1:4",
+        "|||||line 6, col 38 to line 6, col 38 of module M: 1",
+      ],
+    ],
+    [
+      "x \\in RandomSubset(3, UNION {S, T})",
+      [
+        "line 6, col 9 to line 6, col 43 of module M: 3",
+        "|line 6, col 15 to line 6, col 43 of module M: 1",
+        "||line 6, col 31 to line 6, col 42 of module M: 1",
+        "|||line 6, col 37 to line 6, col 42 of module M: 1:21",
+        "||||line 6, col 38 to line 6, col 38 of module M: 1",
+        "||||line 6, col 41 to line 6, col 41 of module M: 1",
+      ],
+    ],
+    [
+      "x \\in RandomSubset(2, [S -> UNION {T}])",
+      [
+        "line 6, col 9 to line 6, col 47 of module M: 2",
+        "|line 6, col 15 to line 6, col 47 of module M: 1",
+        "||line 6, col 31 to line 6, col 46 of module M: 1:5",
+        "|||line 6, col 32 to line 6, col 32 of module M: 1",
+        "|||line 6, col 37 to line 6, col 45 of module M: 1",
+        "||||line 6, col 43 to line 6, col 45 of module M: 1:15",
+        "|||||line 6, col 44 to line 6, col 44 of module M: 1",
+      ],
+    ],
+  ])(
+    "charges the sets UNION ranges over in %s as TLC's isFinite enumerates them",
+    async (init, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers, Randomization, FiniteSets\nVARIABLE x\nS == {1, 2, 3}\nT == 1..2\nInit == ${init}\nNext == UNCHANGED x\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.[0]).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "x \\cup ({2} \\X {1})",
+      [
+        [
+          "line 4, col 9 to line 4, col 22 of module M: 1",
+          "|line 4, col 13 to line 4, col 22 of module M: 1:17",
+          "||line 4, col 14 to line 4, col 21 of module M: 1",
+        ],
+        [
+          "line 5, col 9 to line 5, col 32 of module M: 2",
+          "|line 5, col 14 to line 5, col 32 of module M: 2:7",
+          "||line 5, col 14 to line 5, col 14 of module M: 2",
+          "||line 5, col 22 to line 5, col 31 of module M: 2:4",
+          "|||line 5, col 22 to line 5, col 24 of module M: 2:4",
+          "|||line 5, col 29 to line 5, col 31 of module M: 2:6",
+        ],
+        ["line 6, col 8 to line 6, col 32 of module M: 2"],
+      ],
+    ],
+    [
+      "UNION {x, {2} \\X {1}}",
+      [
+        [
+          "line 4, col 9 to line 4, col 22 of module M: 1",
+          "|line 4, col 13 to line 4, col 22 of module M: 1:4",
+          "||line 4, col 14 to line 4, col 21 of module M: 1",
+        ],
+        [
+          "line 5, col 9 to line 5, col 34 of module M: 2",
+          "|line 5, col 14 to line 5, col 34 of module M: 2",
+          "||line 5, col 20 to line 5, col 34 of module M: 2:24",
+          "|||line 5, col 21 to line 5, col 21 of module M: 2",
+          "|||line 5, col 24 to line 5, col 33 of module M: 2:10",
+          "||||line 5, col 24 to line 5, col 26 of module M: 2:4",
+          "||||line 5, col 31 to line 5, col 33 of module M: 2:6",
+        ],
+        ["line 6, col 8 to line 6, col 32 of module M: 2"],
+      ],
+    ],
+    [
+      "{e \\in x \\cup ({2} \\X {1}) : TRUE}",
+      [
+        [
+          "line 4, col 9 to line 4, col 22 of module M: 1",
+          "|line 4, col 13 to line 4, col 22 of module M: 1:8",
+          "||line 4, col 14 to line 4, col 21 of module M: 1",
+        ],
+        [
+          "line 5, col 9 to line 5, col 47 of module M: 2",
+          "|line 5, col 14 to line 5, col 47 of module M: 2:17",
+          "||line 5, col 43 to line 5, col 46 of module M: 5",
+          "||line 5, col 21 to line 5, col 39 of module M: 2:4",
+          "|||line 5, col 21 to line 5, col 21 of module M: 2",
+          "|||line 5, col 29 to line 5, col 38 of module M: 2:4",
+          "||||line 5, col 29 to line 5, col 31 of module M: 2:4",
+          "||||line 5, col 36 to line 5, col 38 of module M: 2:6",
+        ],
+        ["line 6, col 8 to line 6, col 32 of module M: 2"],
+      ],
+    ],
+  ])(
+    "charges the lazy set %s that a state holds as TLC's isSubsetEq enumerates it",
+    async (next, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = {<<1, 1>>}\nNext == x' = ${next}\nInv == x \\subseteq (1..3) \\X {1}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "x \\cup {TRUE}",
+      [
+        "line 5, col 9 to line 5, col 26 of module M: 0",
+        "|line 5, col 14 to line 5, col 26 of module M: 2",
+        "||line 5, col 14 to line 5, col 14 of module M: 2",
+        "||line 5, col 21 to line 5, col 26 of module M: 2:2",
+        "|||line 5, col 22 to line 5, col 25 of module M: 2",
+      ],
+    ],
+    [
+      "x \\cup {<<1>>}",
+      [
+        "line 5, col 9 to line 5, col 27 of module M: 0",
+        "|line 5, col 14 to line 5, col 27 of module M: 2",
+        "||line 5, col 14 to line 5, col 14 of module M: 2",
+        "||line 5, col 21 to line 5, col 27 of module M: 2:2",
+      ],
+    ],
+    [
+      "x \\cup {0, 1, TRUE}",
+      [
+        "line 5, col 9 to line 5, col 32 of module M: 0",
+        "|line 5, col 14 to line 5, col 32 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the elements that %s draws up to the one whose membership test fails, as TLC's SetEnumValue#cup does",
+    async (union, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = {1}\nNext == x' = ${union}\n====`,
+        "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "\\cup",
+      "Ap2(\\cup, {y * 2 : y \\in 1..x}, {1, 2}) # {}",
+      [
+        "line 7, col 8 to line 7, col 51 of module M: 2",
+        "|line 7, col 8 to line 7, col 46 of module M: 2",
+        "||line 4, col 24 to line 4, col 31 of module M: 2",
+        "||line 7, col 18 to line 7, col 37 of module M: 2",
+        "|||line 7, col 19 to line 7, col 23 of module M: 3",
+        "|||line 7, col 33 to line 7, col 36 of module M: 2",
+        "||line 7, col 40 to line 7, col 45 of module M: 2:6",
+        "|line 7, col 50 to line 7, col 51 of module M: 2",
+      ],
+    ],
+    [
+      "\\subseteq",
+      "Ap2(\\subseteq, {y * 2 : y \\in 1..x}, 1..10)",
+      [
+        "line 7, col 8 to line 7, col 50 of module M: 2",
+        "|line 4, col 24 to line 4, col 31 of module M: 2",
+        "|line 7, col 23 to line 7, col 42 of module M: 2:5",
+        "||line 7, col 24 to line 7, col 28 of module M: 3",
+        "||line 7, col 38 to line 7, col 41 of module M: 2",
+        "|line 7, col 45 to line 7, col 49 of module M: 2",
+      ],
+    ],
+    [
+      "\\cap",
+      "Ap2(\\cap, {1, 2}, {y * 2 : y \\in 1..x}) \\subseteq 1..9",
+      [
+        "line 7, col 8 to line 7, col 61 of module M: 2",
+        "|line 7, col 8 to line 7, col 46 of module M: 2",
+        "||line 4, col 24 to line 4, col 31 of module M: 2",
+        "||line 7, col 18 to line 7, col 23 of module M: 2:4",
+        "||line 7, col 26 to line 7, col 45 of module M: 2",
+        "|||line 7, col 27 to line 7, col 31 of module M: 3",
+        "|||line 7, col 41 to line 7, col 44 of module M: 2",
+        "|line 7, col 58 to line 7, col 61 of module M: 2",
+      ],
+    ],
+    [
+      "\\",
+      "Ap2(\\, {1, 2}, {y * 2 : y \\in 1..x}) \\subseteq 1..9",
+      [
+        "line 7, col 8 to line 7, col 58 of module M: 2",
+        "|line 7, col 8 to line 7, col 43 of module M: 2",
+        "||line 4, col 24 to line 4, col 31 of module M: 2",
+        "||line 7, col 15 to line 7, col 20 of module M: 2:4",
+        "||line 7, col 23 to line 7, col 42 of module M: 2",
+        "|||line 7, col 24 to line 7, col 28 of module M: 3",
+        "|||line 7, col 38 to line 7, col 41 of module M: 2",
+        "|line 7, col 55 to line 7, col 58 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges %s passed as an operator argument under coverage as TLC does inline",
+    async (_name, invariant, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nAp2(op(_, _), a, b) == op(a, b)\nInit == x \\in 1..2\nNext == x' = 3 - x\nInv == ${invariant}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "Ap1(DOMAIN, x) # {}",
+      "Attempted to apply the operator DOMAIN to a non-function\n(an integer)\nline 3, col 18 to line 3, col 22 of module M",
+      undefined,
+    ],
+    [
+      "Ap2(\\subseteq, x, {1})",
+      "Attempted to evaluate an expression of form S \\subseteq T, but S was not enumerable.\nline 4, col 24 to line 4, col 31 of module M",
+      undefined,
+    ],
+    [
+      "Ap2(\\cup, x, {1}) # {}",
+      "Attempted to enumerate S \\cup T when S:\n{1}\nand T:\n1\nare not both enumerable",
+      "4:24-4:31",
+    ],
+    [
+      "Ap1(SUBSET, x) # {}",
+      "Attempted to compute the number of elements in the integer 1.",
+      "3:18-3:22",
+    ],
+  ])(
+    "fails %s on a built-in passed as an operator argument as TLC does inline",
+    async (invariant, message, fingerprinted) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nAp1(op(_), a) == op(a)\nAp2(op(_, _), a, b) == op(a, b)\nVARIABLE x\nInit == x \\in 1..2\nNext == x' = 3 - x\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect([
+        result.failure?.message,
+        result.failure?.fingerprint?.sources.map((source) => {
+          const range = source.location.range;
+          return (
+            range &&
+            `${range.start.line}:${range.start.column}-${range.end.line}:${range.end.column}`
+          );
+        }),
+      ]).toEqual([message, fingerprinted === undefined ? undefined : [fingerprinted]]);
+    },
+  );
+
+  it("charges SUBSET passed as an operator argument under coverage as TLC does inline", async () => {
+    const invariant = "Ap1(SUBSET, {x}) # {}";
+    const lines = await getCoverageLines(
+      `---- MODULE M ----\nEXTENDS Naturals\nAp1(op(_), a) == op(a)\nAp2(op(_, _), a, b) == op(a, b)\nVARIABLE x\nInit == x \\in 1..2\nNext == x' = 3 - x\nInv == ${invariant}\n====`,
+      "INIT Init\nNEXT Next\nINVARIANT Inv",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 8, col 8 to line 8, col 28 of module M: 2",
+      "|line 8, col 8 to line 8, col 23 of module M: 2",
+      "||line 3, col 18 to line 3, col 22 of module M: 2:4",
+      "|||line 3, col 21 to line 3, col 21 of module M: 2",
+      "||line 8, col 20 to line 8, col 22 of module M: 2",
+      "|line 8, col 27 to line 8, col 28 of module M: 2",
+    ]);
+  });
+
+  it.each([
+    [
+      "SUBSET x \\subseteq SUBSET {1, 2}",
+      [
+        [
+          "line 4, col 9 to line 4, col 15 of module M: 1",
+          "|line 4, col 13 to line 4, col 15 of module M: 1:2",
+        ],
+        ["line 5, col 9 to line 5, col 19 of module M: 1"],
+        ["line 6, col 8 to line 6, col 39 of module M: 1"],
+      ],
+    ],
+    [
+      "SUBSET SUBSET x \\subseteq SUBSET SUBSET {1}",
+      [
+        [
+          "line 4, col 9 to line 4, col 15 of module M: 1",
+          "|line 4, col 13 to line 4, col 15 of module M: 1:2",
+        ],
+        ["line 5, col 9 to line 5, col 19 of module M: 1"],
+        ["line 6, col 8 to line 6, col 50 of module M: 1"],
+      ],
+    ],
+    [
+      "SUBSET {e \\in x : e > 0} \\subseteq SUBSET x",
+      [
+        [
+          "line 4, col 9 to line 4, col 15 of module M: 1",
+          "|line 4, col 13 to line 4, col 15 of module M: 1:2",
+        ],
+        ["line 5, col 9 to line 5, col 19 of module M: 1"],
+        [
+          "line 6, col 8 to line 6, col 50 of module M: 1",
+          "|line 6, col 8 to line 6, col 31 of module M: 1",
+          "||line 6, col 15 to line 6, col 31 of module M: 1:2",
+          "|||line 6, col 26 to line 6, col 30 of module M: 1",
+          "|||line 6, col 22 to line 6, col 22 of module M: 1",
+          "|line 6, col 43 to line 6, col 50 of module M: 1",
+        ],
+      ],
+    ],
+  ])(
+    "charges the base of the left SUBSET in %s as TLC's SubsetValue#isSubsetEq compares the bases",
+    async (inv, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = {1}\nNext == UNCHANGED x\nInv == ${inv}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines).toEqual(expected);
+    },
+  );
+
   it("charges the domain of the copy EXCEPT makes of a recursive function when TLC fingerprints a state holding it, as FcnParams#elements charges each bound set", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\ng[n \\in {0, 1, 2}] == IF n = 0 THEN x ELSE g[n - 1] + 1\nInit == x = 0 /\\ y = <<>>\nNext == x < 2 /\\ x' = x + 1 /\\ y' = <<[g EXCEPT ![1] = 7]>>\n====",
@@ -16607,6 +19519,170 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("orders the definitions of a LET instance by the hash table of SANY's LetInNode, which holds no substitutions or called copies", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE w\nInit == w = 0\nNext == w' = (w + 1) % 3\nSpec == Init /\\ [][Next]_w\nInv == LET J == INSTANCE A WITH v <- w IN J!P /\\ (J!X \\/ TRUE)\n====",
+      config: "SPECIFICATION Spec\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      coverage: 1,
+      loadModule: (name) =>
+        name === "A"
+          ? "---- MODULE A ----\nEXTENDS Naturals\nVARIABLE v\nX == v < 2\nP == v < 5\nAct == v < 1 /\\ v' = v + 1\n===="
+          : undefined,
+    });
+    expect(formatCoverage(result)?.at(-1)).toEqual([
+      "line 5, col 6 to line 5, col 10 of module A: 3",
+      "line 4, col 6 to line 4, col 10 of module A: 3",
+      "line 7, col 43 to line 7, col 62 of module M: 3",
+      "|line 7, col 43 to line 7, col 45 of module M: 3",
+      "|line 7, col 51 to line 7, col 61 of module M: 3",
+      "||line 7, col 51 to line 7, col 53 of module M: 3",
+      "|||line 7, col 38 to line 7, col 38 of module M: 6",
+      "||line 7, col 58 to line 7, col 61 of module M: 1",
+    ]);
+  });
+
+  it("orders the definitions of a LET instance among all the keys of SANY's LetInNode, which include the instance's name and canonical operator names", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE w\nInit == w = 0\nNext == w' = (w + 1) % 3\nSpec == Init /\\ [][Next]_w\nCheck == LET J == INSTANCE A WITH v <- w IN J!Inv /\\ J!TypeOK\n====",
+      config: "SPECIFICATION Spec\nINVARIANT Check\nCHECK_DEADLOCK FALSE",
+      coverage: 1,
+      loadModule: (name) =>
+        name === "A"
+          ? "---- MODULE A ----\nEXTENDS Naturals\nVARIABLE v\nInit == v = 0\nNext == v' = v + 1\nTypeOK == v \\in Nat\nInv == v < 5\nSafe == v <= 3\n===="
+          : undefined,
+    });
+    expect(formatCoverage(result)?.at(-1)).toEqual([
+      "line 6, col 11 to line 6, col 19 of module A: 3",
+      "line 7, col 8 to line 7, col 12 of module A: 3",
+      "line 7, col 45 to line 7, col 61 of module M: 3",
+      "|line 7, col 45 to line 7, col 49 of module M: 3",
+      "|line 7, col 54 to line 7, col 61 of module M: 3",
+      "||line 7, col 40 to line 7, col 40 of module M: 6",
+    ]);
+  });
+
+  it.each([
+    [
+      "an invariant",
+      "Inv == (LET J == INSTANCE A WITH v <- w IN J!P) /\\ (LET J == INSTANCE A WITH v <- w IN J!X \\/ TRUE)",
+      "INVARIANT Inv",
+      [
+        "line 7, col 8 to line 7, col 99 of module M: 3",
+        "|line 5, col 6 to line 5, col 10 of module A: 3",
+        "|line 4, col 6 to line 4, col 10 of module A: 3",
+        "|line 7, col 44 to line 7, col 46 of module M: 3",
+        "|line 7, col 88 to line 7, col 98 of module M: 3",
+        "||line 7, col 88 to line 7, col 90 of module M: 3",
+        "||line 7, col 95 to line 7, col 98 of module M: 1",
+      ],
+    ],
+    [
+      "an action property",
+      "AProp == [][(LET J == INSTANCE A WITH v <- w IN J!Act) \\/ LET J == INSTANCE A WITH v <- w IN J!X]_w",
+      "PROPERTY AProp",
+      [
+        "line 7, col 12 to line 7, col 99 of module M: 3",
+        "|line 7, col 13 to line 7, col 96 of module M: 3",
+        "||line 6, col 8 to line 6, col 26 of module A: 3",
+        "|||line 6, col 8 to line 6, col 12 of module A: 3",
+        "|||line 6, col 17 to line 6, col 26 of module A: 1",
+        "||line 4, col 6 to line 4, col 10 of module A: 2",
+        "||line 7, col 49 to line 7, col 53 of module M: 3",
+        "|||line 7, col 44 to line 7, col 44 of module M: 4",
+        "||line 7, col 94 to line 7, col 96 of module M: 2",
+        "|line 7, col 99 to line 7, col 99 of module M: 2",
+      ],
+    ],
+  ])(
+    "counts a definition that two LET instances of one module in %s share at the first one's line, as TLC keys CostModelNode children by SemanticNode",
+    async (_kind, definition, config, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE w\nInit == w = 0\nNext == w' = (w + 1) % 3\nSpec == Init /\\ [][Next]_w\n${definition}\n====`,
+        config: `SPECIFICATION Spec\n${config}\nCHECK_DEADLOCK FALSE`,
+        coverage: 1,
+        loadModule: (name) =>
+          name === "A"
+            ? "---- MODULE A ----\nEXTENDS Naturals\nVARIABLE v\nX == v < 2\nP == v < 5\nAct == v < 1 /\\ v' = v + 1\n===="
+            : undefined,
+      });
+      expect(formatCoverage(result)?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "v <- w, c <- 1 + 0",
+      [
+        "line 5, col 39 to line 5, col 39 of module M: 5",
+        "line 5, col 47 to line 5, col 51 of module M: 2",
+      ],
+    ],
+    [
+      "c <- 1 + 0, v <- w",
+      [
+        "line 5, col 39 to line 5, col 43 of module M: 2",
+        "line 5, col 51 to line 5, col 51 of module M: 5",
+      ],
+    ],
+  ])(
+    "lists the substitutions of a LET instance WITH %s in the order it writes them, as SANY appends explicit substitutions",
+    async (substitutions, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE w\nInit == w = 0\nNext == LET J == INSTANCE A WITH ${substitutions} IN J!Next\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        coverage: 1,
+        loadModule: (name) =>
+          name === "A"
+            ? "---- MODULE A ----\nEXTENDS Naturals\nCONSTANT c\nVARIABLE v\nNext == v < 2 /\\ v' = v + c\n===="
+            : undefined,
+      });
+      expect(formatCoverage(result)?.at(-1)).toEqual([
+        ...expected,
+        "line 5, col 9 to line 5, col 13 of module A: 2",
+        "|line 5, col 9 to line 5, col 9 of module A: 3",
+        "line 5, col 18 to line 5, col 27 of module A: 2",
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      "an operator",
+      "LET q == v < 5 IN q /\\ q",
+      [
+        "line 4, col 15 to line 4, col 19 of module A: 3",
+        "line 4, col 24 to line 4, col 29 of module A: 3",
+        "line 6, col 43 to line 6, col 45 of module M: 3",
+      ],
+    ],
+    [
+      "a function",
+      "LET f[i \\in 0..1] == i + v IN f[1] > 0 \\/ v = 0",
+      [
+        "line 4, col 10 to line 4, col 31 of module A: 3",
+        "line 4, col 36 to line 4, col 52 of module A: 3",
+        "line 6, col 43 to line 6, col 45 of module M: 3",
+      ],
+    ],
+  ])(
+    "counts %s a LET defines in a definition of a LET instance, as TLC's CostModelCreator walks the LetInNode of the instanced body",
+    async (_title, body, expected) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE w\nInit == w = 0\nNext == w < 2 /\\ w' = w + 1\nInv == LET J == INSTANCE A WITH v <- w IN J!Z\n====",
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        coverage: 1,
+        loadModule: (name) =>
+          name === "A"
+            ? `---- MODULE A ----\nEXTENDS Naturals\nVARIABLE v\nZ == ${body}\n====`
+            : undefined,
+      });
+      expect(formatCoverage(result)?.at(-1)).toEqual(expected);
+    },
+  );
+
   it.each([
     [
       "an invariant",
@@ -17379,6 +20455,117 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each([
+    ["TRUE", "(x < 2 /\\ x' = x + 1) \\/ (Reset /\\ x' = x)", ["success", 6, 3]],
+    ["FALSE", "(x < 2 /\\ x' = x + 1) \\/ (Reset /\\ x' = x)", ["deadlock", 3, 3]],
+    ["TRUE", "x < 2 /\\ Reset", ["error", 2, 1]],
+  ])(
+    "evaluates an action the configuration assigns %s as that value in Next == %s, as TLC's defns holds it",
+    async (value, next, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nReset == x' = 0\nInit == x = 0\nNext == ${next}\n====`,
+        config: `INIT Init\nNEXT Next\nCONSTANT Reset = ${value}`,
+      });
+      expect([result.status, result.generatedStates, result.distinctStates]).toEqual(expected);
+    },
+  );
+
+  it.each([
+    ["Reset(1)", "7, col 16 to line 7, col 23", "7 16 7 23"],
+    ["\\E n \\in 1..2 : Reset(n)", "7, col 32 to line 7, col 39", "7 32 7 39"],
+  ])(
+    "names the action of a call in Next == Stp \\/ %s to a definition the configuration overrides with a value after the definition, as TLC's Tool#getActionsAppl does",
+    async (next, range, position) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nStp == x < 2 /\\ x' = x + 1\nReset(n) == x' = 0\nInit == x = 0\nNext == Stp \\/ ${next}\n====`,
+        config: "INIT Init\nNEXT Next\nCONSTANT Reset <- TRUE",
+        coverage: 1,
+      });
+      expect([
+        result.failure?.message,
+        result.failure?.trace.map((step) => step.label),
+        result.coverage?.relations.flatMap((relation) =>
+          relation.kind === "next"
+            ? [`<${relation.label}>: ${relation.distinct}:${relation.generated}`]
+            : [],
+        ),
+      ]).toEqual([
+        "Successor state is not completely specified by action Reset of the next-state relation. The following variable is not defined: x.\n",
+        [undefined, `Reset line ${range} of module M`],
+        [
+          "<Stp line 4, col 1 to line 4, col 3 of module M>: 1:2",
+          `<Reset line 5, col 1 to line 5, col 8 of module M (${position})>: 0:2`,
+        ],
+      ]);
+    },
+  );
+
+  it.each([
+    ["TRUE", "TRUE"],
+    ["FALSE", "FALSE"],
+    ["BOOLEAN", "{FALSE, TRUE}"],
+  ])(
+    "skips the arguments of a call to a definition the configuration overrides with %s, as TLC's Tool#evalAppl does",
+    async (target, printed) => {
+      const prints: string[] = [];
+      const result = await check({
+        source:
+          '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nOp(n) == n > 0\nInit == x = 0\nNext == x\' = 1 - x\nASSUME PrintT(Op(PrintT("arg")))\n====',
+        config: `CONSTANT Op <- ${target}\nINIT Init\nNEXT Next`,
+        onPrint: (text) => prints.push(text),
+      });
+      expect([result.status, prints]).toEqual(["success", [printed]]);
+    },
+  );
+
+  it("charges no call of an action the configuration overrides with FALSE, as TLC's Tool#getNextStatesAppl skips its arguments", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nStep(n) == x' = x + n\nReset(n) == x' = 0\nNext == (\\E n \\in 1..2 : x < 4 /\\ Step(n)) \\/ (\\E n \\in 1..2 : Reset(n))\n====",
+      "CONSTANT Reset <- FALSE\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    );
+    expect(lines).toEqual([
+      ["line 4, col 9 to line 4, col 13 of module M: 1"],
+      [
+        "line 7, col 26 to line 7, col 30 of module M: 8",
+        "|line 7, col 26 to line 7, col 26 of module M: 12",
+        "line 7, col 35 to line 7, col 41 of module M: 8",
+      ],
+      [],
+    ]);
+  });
+
+  it("checks the elements after the first of an UNCHANGED tuple last to first under ENABLED, as TLC's enabledUnchanged does", async () => {
+    const result = await check({
+      source: [
+        "---- MODULE M ----",
+        "EXTENDS Naturals",
+        "VARIABLES a, b, c, d",
+        "vars == <<a, b, c, d>>",
+        "Init == a = 0 /\\ b = 0 /\\ c = 0 /\\ d = 0",
+        "A == UNCHANGED <<a, b, c>>",
+        "Next == A",
+        "Spec == Init /\\ [][Next]_vars /\\ WF_vars(A)",
+        "Prop == <>(a = 1)",
+        "====",
+      ].join("\n"),
+      config: "SPECIFICATION Spec\nPROPERTY Prop",
+    });
+    expect([result.failure?.message, formatCallStackLines(result)]).toEqual([
+      "Successor state is not completely specified by the next-state action. The following variable is not defined: d.\n",
+      [
+        "Line 8, column 42 to line 8, column 42 in M",
+        "Line 6, column 6 to line 6, column 26 in M",
+        "Line 6, column 16 to line 6, column 26 in M",
+        "Line 6, column 18 to line 6, column 18 in M",
+        "Line 6, column 24 to line 6, column 24 in M",
+        "Line 6, column 21 to line 6, column 21 in M",
+        "Line 8, column 37 to line 8, column 40 in M",
+        "Line 4, column 9 to line 4, column 22 in M",
+        "Line 4, column 20 to line 4, column 20 in M",
+      ],
+    ]);
+  });
+
   it("labels the coverage of a built-in's action that is a definition's whole body with the disjunct, as TLC's ActionWrapper compares the built-in's own body", async () => {
     const result = await check({
       source:
@@ -17404,6 +20591,45 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it.each([
+    [
+      "Op(1)",
+      5,
+      [
+        "<Stp line 5, col 1 to line 5, col 3 of module M>: 2:2",
+        "<Op line 6, col 1 to line 6, col 5 of module M (8 9 8 13)>: 0:2",
+      ],
+    ],
+    ["\\E i \\in {1} : Stp \\/ C", 3, ["<Next line 8, col 1 to line 8, col 4 of module M>: 2:2"]],
+    [
+      "LET y == C IN Stp \\/ y",
+      3,
+      [
+        "<Stp line 5, col 1 to line 5, col 3 of module M>: 2:2",
+        "<y line 8, col 13 to line 8, col 13 of module M (8 30 8 30)>: 0:0",
+      ],
+    ],
+  ])(
+    "splits Next == %s where a declared constant stands as an action, as TLC's Tool#getActionsAppl catches the ClassCastException",
+    async (next, generatedStates, relations) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nCONSTANT C\nVARIABLE x, b\nStp == x < 2 /\\ x' = x + 1 /\\ b' = b\nOp(i) == Stp \\/ C\nInit == x = 0 /\\ b = TRUE\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next\nCONSTANT C = FALSE\nCHECK_DEADLOCK FALSE",
+        coverage: 1,
+      });
+      expect([
+        result.status,
+        result.generatedStates,
+        result.distinctStates,
+        result.coverage?.relations.flatMap((relation) =>
+          relation.kind === "next"
+            ? [`<${relation.label}>: ${relation.distinct}:${relation.generated}`]
+            : [],
+        ),
+      ]).toEqual(["success", generatedStates, 3, relations]);
+    },
+  );
+
   it("reports a variable that stands as the whole next-state relation, where TLC's Tool#getActionsAppl throws a ClassCastException", async () => {
     await expect(
       check({
@@ -17415,6 +20641,25 @@ ASSUME TLCFP(a) = -887695703
         `${UNEXPECTED_EXCEPTION}The next state relation is not a boolean expression.\nline 5, col 9 to line 5, col 9 of module M`,
       ),
     );
+  });
+
+  it("checks a parameter that the specification binds to the next-state relation as one action, where TLC's Tool#getActionsAppl throws a ClassCastException", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nInc == x < 2 /\\ x' = x + 1 /\\ y' = y\nFlip == y' = 1 - y /\\ x' = x\nReset == x = 2 /\\ x' = 0 /\\ y' = y\nNext == Inc \\/ Flip \\/ Reset\nS(i, n) == i /\\ [][n]_<<x, y>> /\\ WF_<<x, y>>(Inc) /\\ WF_<<x, y>>(Reset)\nSpec == S(Init, Next)\nProp == []<>(x = 0)\n====",
+      config: "SPECIFICATION Spec\nPROPERTY Prop",
+      coverage: 1,
+    });
+    expect([
+      result.status,
+      result.generatedStates,
+      result.distinctStates,
+      result.coverage?.relations.flatMap((relation) =>
+        relation.kind === "next"
+          ? [`<${relation.label}>: ${relation.distinct}:${relation.generated}`]
+          : [],
+      ),
+    ]).toEqual(["success", 13, 6, ["<Action line 9, col 20 to line 9, col 20 of module M>: 5:12"]]);
   });
 
   it("makes one action of an \\E over an interval too large to list, as TLC's Tool#getActionsAppl catches the OutOfMemoryError of toSetEnum", async () => {
@@ -17628,6 +20873,38 @@ ASSUME TLCFP(a) = -887695703
         ["7:9-7:13", ...positions],
       ];
       expect([await getFailure(undefined), await getFailure(1)]).toEqual([expected, expected]);
+    },
+  );
+
+  it.each([
+    ["WF_x(x)", ["7:22-7:22", "9:33-9:38"]],
+    [
+      "WF_x(Step /\\ x)",
+      ["7:22-7:30", "7:22-7:25", "6:13-6:31", "6:13-6:17", "6:22-6:31", "7:30-7:30", "9:33-9:38"],
+    ],
+  ])(
+    "reports the substitution of an instance variable that ENABLED %s finds non-boolean, as TLC's enabled enters it",
+    async (fairness, positions) => {
+      const result = await check({
+        source: `---- MODULE W ----\nEXTENDS Naturals\nVARIABLE outerX\n---- MODULE Inner ----\n    VARIABLE x\n    Step == x < 3 /\\ x' = x + 1\n    Fairness == ${fairness}\n====\nSvc == INSTANCE Inner WITH x <- outerX\nInit == outerX = 0\nNext == Svc!Step \\/ (~ENABLED Svc!Step /\\ UNCHANGED outerX)\nSpec == Init /\\ [][Next]_outerX /\\ Svc!Fairness\nProp == <>(outerX = 3)\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Prop",
+      });
+      expect([
+        result.failure?.message.split("\n").slice(-3),
+        result.failure?.liveCallStack?.flatMap((expression, index, expressions) => {
+          const range = expression.location.range;
+          return range && expression !== expressions[index - 1]
+            ? [`${range.start.line}:${range.start.column}-${range.end.line}:${range.end.column}`]
+            : [];
+        }),
+      ]).toEqual([
+        [
+          ": In computing ENABLED, TLC expected a boolean expression,",
+          "but instead found 0.",
+          "line 9, col 33 to line 9, col 38 of module W",
+        ],
+        positions,
+      ]);
     },
   );
 
@@ -19122,6 +22399,42 @@ describe("f @@ g matches TLC", () => {
       status: "assumption-violation",
       printed: [],
       message: `Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.CombineFcn(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\n${reason}`,
+    });
+  });
+
+  it.each([
+    ["([a |-> 1] :> 1 @@ (3 :> 1 @@ 4 :> 1) :> 2)[[a |-> 1]]", "1"],
+    ["LET f == [a |-> 1] :> 2 @@ <<1, 2>> :> 1 IN f[[a |-> 1]] + 1", "3"],
+    ["LET f == [a |-> 1] :> 2 @@ <<1, 2>> :> 1 IN [f EXCEPT ![[a |-> 1]] = 3][[a |-> 1]]", "3"],
+  ])(
+    "applies %s to the function @@ builds without sorting it, as TLC's FcnRcdValue#select does",
+    async (expression, expected) => {
+      expect(await getPrinted(expression)).toEqual({
+        status: "success",
+        printed: [expected],
+        message: undefined,
+      });
+    },
+  );
+
+  it.each([
+    [
+      "([a |-> 1] :> 2 @@ <<1, 2>> :> 1)[<<1, 2>>]",
+      "Attempted to check equality of record:\n[a |-> 1]\nwith non-record\n<<1, 2>>",
+    ],
+    [
+      "LET f == [a |-> 1] :> 2 @@ <<1, 2>> :> 1 IN DOMAIN f",
+      "Attempted to compare record:\n[a |-> 1]\nwith non-record\n<<1, 2>>",
+    ],
+    [
+      "[a |-> 1] :> 2 @@ <<1, 2>> :> 1",
+      "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.PrintT(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compare record:\n[a |-> 1]\nwith non-record\n<<1, 2>>",
+    ],
+  ])("fails on %s where TLC first sorts the function @@ builds", async (expression, message) => {
+    expect(await getPrinted(expression)).toEqual({
+      status: "assumption-violation",
+      printed: [],
+      message,
     });
   });
 });
@@ -20685,6 +23998,21 @@ describe("initial predicate and next-state relation match TLC", () => {
     });
     expect(result.violation?.name).toBe("Small");
   });
+
+  it.each([
+    ["[]Inv", "Inv <- Bad"],
+    ["[]Inv", "Inv <- [M] Bad"],
+    ["[]Inv /\\ [](x < 9)", "Inv <- Bad"],
+  ])(
+    "names the invariant property %s asserts by the operator under the box, not by its override in %s, as TLC does",
+    async (property, override) => {
+      const result = await checkBody(
+        `EXTENDS Integers\nVARIABLE x\nInv == x < 3\nBad == x > 5\nSpec == x = 0 /\\ [][x' = x + 1 /\\ x < 3]_x\nProperty == ${property}`,
+        `CONSTANT ${override}\nSPECIFICATION Spec\nPROPERTY Property\nCHECK_DEADLOCK FALSE`,
+      );
+      expect(result.violation?.name).toBe("Inv");
+    },
+  );
 
   it("rejects a property that quantifies over no elements as a tautology", async () => {
     await expect(

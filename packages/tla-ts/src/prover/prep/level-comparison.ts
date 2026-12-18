@@ -467,19 +467,21 @@ const compare = (
           recurse(left.subscript, right.subscript) &&
           recurse(left.action, right.action)
         );
-      // Like E_eq, tlapm compares only the first arms.
-      case "Case": {
-        if (right.kind !== "Case") return false;
-        const leftArm = left.arms[0];
-        const rightArm = right.arms[0];
-        const isSameArm =
-          leftArm && rightArm
-            ? recurse(leftArm.condition, rightArm.condition) && recurse(leftArm.body, rightArm.body)
-            : !leftArm && !rightArm;
-        if (!isSameArm) return false;
-        if (left.other && right.other) return recurse(left.other, right.other);
-        return !left.other && !right.other;
-      }
+      // Deviation from tlapm: LevelComparison can prove a false goal if it ignores later CASE arms.
+      case "Case":
+        return (
+          right.kind === "Case" &&
+          isPairwise(
+            left.arms,
+            right.arms,
+            (leftArm, rightArm) =>
+              recurse(leftArm.condition, rightArm.condition) &&
+              recurse(leftArm.body, rightArm.body),
+          ) &&
+          (left.other && right.other
+            ? recurse(left.other, right.other)
+            : !left.other && !right.other)
+        );
       case "String":
         return right.kind === "String" && left.value === right.value;
       case "Num":

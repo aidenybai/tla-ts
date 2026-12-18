@@ -1,4 +1,4 @@
-import { toEnumeratedSet } from "../builtins";
+import { getSetArgumentElements } from "../builtins";
 import { TlaEvaluationError } from "../errors";
 import { prettyPrint } from "../pretty-print";
 import type { TlcVersion } from "./version";
@@ -10,10 +10,13 @@ import {
   getFunctionDomain,
   getIntervalSize,
   type IntervalValue,
+  isCartesianProduct,
   isEmptySet,
   isOverriddenSet,
   isTlcEnumerable,
+  markSortedSet,
   MAXIMUM_INTEGER,
+  normalizeShallowly,
   toFiniteSet,
   type Value,
 } from "../values";
@@ -226,7 +229,8 @@ const createSubsetEnumeratorMaster = (
   let index = BigInt(random.nextInt(size));
   const increment = BigInt(nextPrime(random));
   return {
-    count,
+    // TLC's generator has full period, so its first size draws are each index once, and any more repeat them.
+    count: Math.min(count, size),
     nextIndex: () => {
       do {
         index = (generator.multiplier * index + increment) % generator.modulus;
@@ -288,12 +292,21 @@ interface Product {
   create: (elements: Value[]) => Value;
 }
 
+// TLC's SetEnumValue#size and SetEnumValue#elements(k) sort the set in place before they read it.
+export const getNormalizedElements = (set: Value) => {
+  markSortedSet(set);
+  return toFiniteSet(set).elements;
+};
+
 const getProduct = (set: Value): Product | undefined => {
   if (typeof set !== "object") return undefined;
   if (set.kind === "FunctionSet") {
     // Deviation from TLC: SetOfFcnsValue#FcnProduct normalizes the null that toSetEnum gives for a domain such as Nat and throws a NullPointerException, where tla-ts enumerates [D -> R] and reports the domain as that enumeration does.
     if (isOverriddenSet(set.domain)) return undefined;
     const domain = getFunctionDomain(set.domain);
+    // TLC's FcnProduct sorts the domain, and SetOfFcnsValue#size sorts the range once the domain is nonempty.
+    markSortedSet(set.domain);
+    if (domain.length > 0) markSortedSet(set.range);
     const range = isTlcEnumerable(set.range) ? toFiniteSet(set.range).elements : [];
     return {
       lists: domain.map(() => range),
@@ -302,14 +315,14 @@ const getProduct = (set: Value): Product | undefined => {
   }
   if (set.kind === "RecordSet") {
     return {
-      lists: set.sets.map((field) => toFiniteSet(field).elements),
+      lists: set.sets.map(getNormalizedElements),
       create: (elements) =>
         createRecord(set.names.map((name, index): [string, Value] => [name, elements[index]])),
     };
   }
   if (set.kind === "ProductSet") {
     return {
-      lists: set.factors.map((factor) => toFiniteSet(factor).elements),
+      lists: set.factors.map(getNormalizedElements),
       create: createTuple,
     };
   }
@@ -327,7 +340,14 @@ export const getRandomSubset = (
   random: JavaRandom,
   version: TlcVersion,
 ): Value[] => {
-  if (isEmptySet(set)) return [];
+  // TLC's SetOfFcnsOrRcdsValue#elements asks isEmpty first, so an empty set of functions, records or tuples skips a constituent it can't enumerate, while other sets convert without the probe.
+  if (
+    typeof set === "object" &&
+    (set.kind === "FunctionSet" || set.kind === "RecordSet" || set.kind === "ProductSet") &&
+    isEmptySet(set)
+  ) {
+    return [];
+  }
   if (typeof set === "object" && set.kind === "Interval") {
     return getSubsetIndices(
       createSubsetEnumerator(count, Math.max(0, set.high - set.low + 1), random, version),
@@ -342,7 +362,7 @@ export const getRandomSubset = (
         : getSubsetIndices(createSubsetEnumerator(count, Number(size), random, version));
     return indices.map((index) => product.create(getProductElements(product.lists, index)));
   }
-  const elements = toFiniteSet(set).elements;
+  const elements = getNormalizedElements(set);
   return getSubsetIndices(createSubsetEnumerator(count, elements.length, random, version)).map(
     (index) => elements[Number(index)],
   );
@@ -372,27 +392,30 @@ export const createRandomInterval = (
 };
 
 export const getRandomElement = (set: Value, random: JavaRandom): Value => {
-  if (typeof set === "object" && set.kind === "FunctionSet") {
-    // TLC builds the chosen function without the interval its domain came from.
-    const domain = [...toEnumeratedSet(set.domain, "RandomElement", "a finite set", set).elements];
-    return createSortedFunction(
-      domain,
-      domain.map(() => getRandomElement(set.range, random)),
-    );
-  }
-  if (typeof set === "object" && set.kind === "RecordSet") {
-    return createRecord(
-      set.names.map((name, index): [string, Value] => [
-        name,
-        getRandomElement(set.sets[index], random),
-      ]),
-    );
-  }
-  if (typeof set === "object" && set.kind === "ProductSet") {
+  if (typeof set === "object" && isCartesianProduct(set)) {
+    normalizeShallowly(set);
+    if (set.kind === "FunctionSet") {
+      // TLC builds the chosen function without the interval its domain came from.
+      const domain = Array.from(
+        getSetArgumentElements(set.domain, "RandomElement", "a finite set", set),
+      );
+      return createSortedFunction(
+        domain,
+        domain.map(() => getRandomElement(set.range, random)),
+      );
+    }
+    if (set.kind === "RecordSet") {
+      return createRecord(
+        set.names.map((name, index): [string, Value] => [
+          name,
+          getRandomElement(set.sets[index], random),
+        ]),
+      );
+    }
     return createTuple(set.factors.map((factor) => getRandomElement(factor, random)));
   }
   if (typeof set === "object" && set.kind === "Interval") {
-    const size = Math.max(0, set.high - set.low + 1);
+    const size = getIntervalSize(set.low, set.high);
     const offset = Math.floor(random.nextDouble() * size);
     if (offset >= size) {
       throw new TlaEvaluationError(
@@ -401,7 +424,7 @@ export const getRandomElement = (set: Value, random: JavaRandom): Value => {
     }
     return set.low + offset;
   }
-  const elements = toEnumeratedSet(set, "RandomElement", "a finite set").elements;
+  const elements = getSetArgumentElements(set, "RandomElement", "a finite set");
   const index = Math.floor(random.nextDouble() * elements.length);
   if (index >= elements.length) {
     throw new TlaEvaluationError(`Index ${index} out of bounds for length ${elements.length}`);

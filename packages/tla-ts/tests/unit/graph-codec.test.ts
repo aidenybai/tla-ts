@@ -46,6 +46,11 @@ describe("graphs", () => {
     expect(Object.keys(decoded[0])).toEqual(["__proto__", "constructor"]);
   });
 
+  it("read back objects whose keys join to the same text", () => {
+    const graph = [{}, { "": 1 }, { "a\u0000b": 2 }, { a: 3, b: 4 }];
+    expect(decodeGraph(encodeGraph(graph))).toStrictEqual(graph);
+  });
+
   it("read back typed arrays", () => {
     const graph = [Int32Array.of(-1, 2), Uint32Array.of(2 ** 32 - 1), Uint8Array.of(0, 255)];
     expect(decodeGraph(JSON.parse(JSON.stringify(encodeGraph(graph))))).toStrictEqual(graph);
@@ -60,6 +65,17 @@ describe("graphs", () => {
     expect(decoded).toStrictEqual(graph);
     expect(decoded[1]).toBe(decoded[2]);
     expect(decoded[1].buffer).toBe(decoded[0].buffer);
+  });
+
+  it("propagate a failed property read on a typed array", () => {
+    const failure = new Error("positions unavailable");
+    const lines = Object.defineProperty(Int32Array.of(1), "source", {
+      enumerable: true,
+      get() {
+        throw failure;
+      },
+    });
+    expect(() => encodeGraph({ lines })).toThrow(failure);
   });
 
   it("read back a deferred value as its property is first read, sharing what the rest holds", () => {
@@ -123,6 +139,10 @@ describe("graphs", () => {
   it("reject what JSON can't hold", () => {
     expect(() => encodeGraph({ value: Number.NaN })).toThrow(TlaGraphError);
     expect(() => encodeGraph({ value: new Date(0) })).toThrow(TlaGraphError);
+  });
+
+  it("reject a negative zero instead of storing zero", () => {
+    expect(() => encodeGraph({ value: -0 })).toThrow("A graph can't hold the number -0");
   });
 });
 

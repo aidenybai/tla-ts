@@ -10,7 +10,6 @@ import { TlaCorruptTraceError, TlaEvaluationError } from "../errors";
 import type { Builtin } from "../evaluate";
 import { getPath, type FileSystem } from "../json";
 import {
-  compareValues,
   createFunction,
   createRecord,
   createSet,
@@ -19,6 +18,7 @@ import {
   formatValue,
   getFunctionClass,
   getModelValues,
+  getRepeatedKey,
   isSetValue,
   rankString,
   toFiniteFunction,
@@ -242,32 +242,6 @@ const serializeValue = (value: Value, variableNames: string[]) => {
 // Deviation from TLC: GZIPInputStream and BufferedDataInputStream throw an EOFException without a message, so TLC prints its stack trace.
 const createCutShortError = (path: string) =>
   new TlaCorruptTraceError(`The trace file ${path} is cut short.`);
-
-// TLC insertion-sorts the keys and reports a repeated one at the position where it finds it.
-const getRepeatedKey = (written: Value[]) => {
-  const keys = [...written];
-  for (let index = 1; index < keys.length; index++) {
-    const comparison = compareValues(keys[0], keys[index]);
-    if (comparison === 0) return keys[index];
-    if (comparison > 0) {
-      const first = keys[0];
-      keys[0] = keys[index];
-      keys[index] = first;
-    }
-  }
-  for (let index = 2; index < keys.length; index++) {
-    const key = keys[index];
-    let position = index;
-    let comparison = -1;
-    while (position > 0 && (comparison = compareValues(key, keys[position - 1])) < 0) {
-      keys[position] = keys[position - 1];
-      position--;
-    }
-    if (comparison === 0) return keys[index];
-    keys[position] = key;
-  }
-  return undefined;
-};
 
 const readUShort = (bytes: Uint8Array, position: number) =>
   bytes[position] | (bytes[position + 1] << 8);

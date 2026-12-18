@@ -831,14 +831,12 @@ export const runSmtlibScript = (
       });
       print(getVerdict(solved.result));
     } catch (error) {
-      if (
-        !(
-          error instanceof SmtCanceledError ||
-          error instanceof SmtDefaultError ||
-          error instanceof SmtTacticError ||
-          isStackOverflow(error)
-        )
-      )
+      if (!(
+        error instanceof SmtCanceledError ||
+        error instanceof SmtDefaultError ||
+        error instanceof SmtTacticError ||
+        isStackOverflow(error)
+      ))
         throw error;
       const context = isKernelChecking ? state.kernel?.context : undefined;
       const reasonUnknown = isKernelChecking

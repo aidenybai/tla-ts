@@ -1,11 +1,11 @@
 import ts from "@typescript/typescript6";
 import type { CompiledSpec, CompileOptions } from "../../compile";
-import { isEsModule, isScript } from "../context";
+import { isEsModule } from "../context";
 import { createLibrary, type Library } from "../program";
 import { createMemorySystem, getHostSystem, type ProgramSystem } from "../system";
 import { getClockRuns } from "./clock";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
-import { type ExportCounts, getExportCounts } from "./frame";
+import { type ExportCounts, getScriptEntry } from "./frame";
 import { foldNames } from "./library";
 import { compileModelToJsTla } from "./model";
 import type { JsTlaRuntime } from "./prepare";
@@ -73,18 +73,17 @@ export const compileJsTla = (
         }));
   const fileName = options.fileName ?? "spec.ts";
   const sourceFile = ts.createSourceFile(fileName, options.source, ts.ScriptTarget.ESNext, true);
-  const model = isScript(sourceFile)
-    ? undefined
-    : compileModelToJsTla(options.source, fileName, runtime, { library, system, heldExports });
-  const isScriptFile = model === undefined || model.isScript;
-  const spec =
-    model !== undefined && !model.isScript
-      ? model
-      : compileToJsTla(options.source, fileName, runtime, {
-          isModule: !system.isHost || isEsModule(sourceFile),
-          model: { steps: SCRIPT_STEPS, entries: [] },
-          system,
-        });
+  const model =
+    getScriptEntry(sourceFile) ??
+    compileModelToJsTla(options.source, fileName, runtime, { library, system, heldExports });
+  const isScriptFile = model.isScript;
+  const spec = isScriptFile
+    ? compileToJsTla(options.source, fileName, runtime, {
+        isModule: !system.isHost || isEsModule(sourceFile),
+        model: { steps: SCRIPT_STEPS, entries: [] },
+        system,
+      })
+    : model;
   const getCompiled = (compiled: JsTlaSpec): CompiledSpec => ({
     name: compiled.name,
     source: compiled.source,
@@ -102,9 +101,9 @@ export const compileJsTla = (
   return {
     ...getCompiled(spec),
     codeLength: spec.codeLength,
-    exportCounts: getExportCounts(sourceFile, model),
-    exportTables: model?.isScript === false ? model.exportTables : undefined,
-    notes: model?.notes ?? [],
+    exportCounts: model.exportCounts,
+    exportTables: isScriptFile ? undefined : model.exportTables,
+    notes: model.notes,
     regions: spec.regions.flatMap((region) => {
       const declaration = sourceFile.statements.find((statement) =>
         ts.isVariableStatement(statement)

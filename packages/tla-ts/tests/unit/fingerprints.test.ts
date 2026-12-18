@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
+import { isWideDefinition } from "../../src/dependencies";
+import { parseModule } from "../../src/parser";
 import { getTlcFingerprint, getTlcFingerprints } from "../../src/tlc/fingerprint";
 import {
   createModelValue,
@@ -7,6 +9,18 @@ import {
   createTuple,
   type Value,
 } from "../../src/values";
+
+it("finds wide strings behind deeply nested subexpression selections", () => {
+  const definition = parseModule('---- MODULE M ----\nS == "ā"\n====').definitions[0];
+  for (let depth = 0; depth < 20_000; depth++) {
+    definition.body = {
+      kind: "Selection",
+      expression: definition.body,
+      location: definition.location,
+    };
+  }
+  expect(isWideDefinition(definition, new Set())).toBe(true);
+});
 
 describe("the fingerprints of stored states", () => {
   it("match TLC's fingerprint of each state in the variable order", () => {

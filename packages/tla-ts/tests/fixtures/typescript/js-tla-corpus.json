@@ -17388,13 +17388,13 @@
       "runs": [
         {
           "name": "agrees with Node on entry.cjs",
-          "stop": "tla-ts can't read the message that Node writes for an error it throws"
+          "stop": "exports is not defined"
         },
         {
           "name": "rejects another outcome of entry.cjs",
           "replace": ["ly,", "ly,late"],
           "thrown": "seen early,,1,true,string,true,true",
-          "stop": "tla-ts can't read the message that Node writes for an error it throws"
+          "stop": "exports is not defined"
         }
       ]
     },
@@ -21824,13 +21824,13 @@
       "runs": [
         {
           "name": "agrees with Node on for-in-key.cjs",
-          "stop": "tla-ts can't read the message that Node writes for an error it throws"
+          "stop": "require is not defined"
         },
         {
           "name": "rejects another outcome of for-in-key.cjs",
           "replace": ["=2", "=3"],
           "thrown": "seen a=1+b=2;children",
-          "stop": "tla-ts can't read the message that Node writes for an error it throws"
+          "stop": "require is not defined"
         }
       ]
     },

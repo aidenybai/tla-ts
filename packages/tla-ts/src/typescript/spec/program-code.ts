@@ -1,4 +1,5 @@
 import type { Module, OperatorDefinition } from "../../ast";
+import { type LetOwners, noteLetOwners } from "../../dependencies";
 import type { ModuleTexts, PreparedModule } from "../../tlc/order";
 import { layOutStoredModule } from "./code-tree";
 import { type CodeNode, getCodeStore } from "./code-store";
@@ -8,7 +9,7 @@ const getProgramCode = (
   module: Module,
   texts: ModuleTexts,
   getText: () => string,
-  facts: Pick<PreparedModule, "hasLetInstances" | "checkedLiterals" | "layout">,
+  facts: Pick<PreparedModule, "hasLetInstances" | "checkedLiterals" | "layout" | "letOwners">,
 ) => {
   const programCode: PreparedModule = {
     name: "ProgramCode",
@@ -36,12 +37,16 @@ export const getCodeFacts = (
 });
 
 export const layOutProgramCode = (parts: readonly (string | CodeNode)[]) => {
-  const laidOut = layOutStoredModule("ProgramCode", parts);
+  const letOwners: LetOwners = new WeakMap();
+  const laidOut = layOutStoredModule("ProgramCode", parts, (definition) => {
+    noteLetOwners(definition, letOwners);
+  });
   return {
     laidOut,
     ...getProgramCode(laidOut.module, laidOut.texts, laidOut.getText, {
       ...getCodeFacts(parts, laidOut.trees),
       layout: { rows: getCodeStore().getRows(), parts, shipped: laidOut.shipped },
+      letOwners,
     }),
   };
 };

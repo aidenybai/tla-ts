@@ -1,0 +1,8 @@
+let pr = null; // the fetch in flight, a plain variable
+
+function read() {
+  const v = value();
+  const err = error();
+  if (err !== undefined && !pr) throw err;
+  return v;
+}

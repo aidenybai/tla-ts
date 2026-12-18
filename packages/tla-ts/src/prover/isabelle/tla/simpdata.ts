@@ -32,18 +32,28 @@ import {
 import { aconv, eqTerm, headOf, type Term } from "../pure/term";
 import { catchThm, conclOf, rs, type Thm } from "../pure/thm";
 import { trade } from "../pure/variable";
-import { getFact } from "./classical-setup";
-import type { TlaLogic } from "./logic";
+import { getFact, type LogicFacts } from "./classical-setup";
+
+export interface SimpLogicData extends LogicFacts {
+  readonly simps: readonly Thm[];
+  readonly congs: readonly {
+    readonly isConst: boolean;
+    readonly name: string;
+    readonly rule: Thm;
+  }[];
+  readonly weakCongs: readonly { readonly isConst: boolean; readonly name: string }[];
+  readonly simprocs: readonly { readonly name: string; readonly lhss: readonly Term[] }[];
+}
 
 const isConstApp = (name: string, arity: number, term: Term): boolean =>
   arity === 0
     ? term.kind === "Const" && term.name === name
     : term.kind === "App" && isConstApp(name, arity - 1, term.fun);
 
-const getPredicateFact = (logic: TlaLogic, name: string) =>
+const getPredicateFact = (logic: LogicFacts, name: string) =>
   getFact(logic, `PredicateLogic.${name}`);
 
-const getRewriting = (logic: TlaLogic) => {
+const getRewriting = (logic: LogicFacts) => {
   const eqReflection = getPredicateFact(logic, "eq_reflection");
   const eqTrueI = getPredicateFact(logic, "eqTrueI");
   const neqToEqFalse = rs(getPredicateFact(logic, "neq_conv_eq_False"), eqReflection);
@@ -117,7 +127,7 @@ const getRewriting = (logic: TlaLogic) => {
   };
 };
 
-const getSolvers = (logic: TlaLogic): { unsafe: Solver; safe: Solver } => {
+const getSolvers = (logic: LogicFacts): { unsafe: Solver; safe: Solver } => {
   const solutions = [
     reflexiveThm,
     getPredicateFact(logic, "trueI"),
@@ -167,7 +177,7 @@ const getSolvers = (logic: TlaLogic): { unsafe: Solver; safe: Solver } => {
   };
 };
 
-const getNeqProc = (logic: TlaLogic) => {
+const getNeqProc = (logic: LogicFacts) => {
   const eqReflection = getPredicateFact(logic, "eq_reflection");
   const neqToEqFalse = rs(
     rs(getPredicateFact(logic, "not_sym"), getPredicateFact(logic, "neq_conv_eq_False")),
@@ -178,40 +188,53 @@ const getNeqProc = (logic: TlaLogic) => {
     const prop = thm.prop;
     if (prop.kind !== "App" || prop.arg.kind !== "App") return false;
     const body = prop.arg;
-    if (body.arg.kind === "App" && body.arg.fun.kind === "App") {
+    const bodyFun = body.fun;
+    if (bodyFun.kind === "Const") {
+      if (bodyFun.name !== "PredicateLogic.not") return false;
       const negated = body.arg;
       return (
-        isConstApp("PredicateLogic.not", 0, body.fun) &&
+        negated.kind === "App" &&
         negated.fun.kind === "App" &&
         eqTerm(negated.fun.fun, eq) &&
         aconv(negated.arg, lhs) &&
         aconv(negated.fun.arg, rhs)
       );
     }
-    if (body.fun.kind !== "App") return false;
-    const equation = body.fun.arg;
+    if (bodyFun.kind !== "App") return false;
+    const bodyArg = body.arg;
+    if (bodyArg.kind !== "Const" || bodyArg.name !== "PredicateLogic.FALSE") return false;
+    const bodyFunFun = bodyFun.fun;
+    if (bodyFunFun.kind !== "Const" || bodyFunFun.name !== "PredicateLogic.eq") return false;
+    const equation = bodyFun.arg;
     return (
-      isConstApp("PredicateLogic.eq", 0, body.fun.fun) &&
       equation.kind === "App" &&
       equation.fun.kind === "App" &&
-      isConstApp("PredicateLogic.eq", 0, equation.fun.fun) &&
-      isConstApp("PredicateLogic.FALSE", 0, body.arg) &&
+      equation.fun.fun.kind === "Const" &&
+      equation.fun.fun.name === "PredicateLogic.eq" &&
       aconv(equation.arg, lhs) &&
       aconv(equation.fun.arg, rhs)
     );
   };
   return (context: SimpContext, term: Term): Thm | undefined => {
+    const prems = context.simpset.prems;
+    if (prems.length === 0) return undefined;
     if (term.kind !== "App" || term.fun.kind !== "App") return undefined;
     const eq = term.fun.fun;
     const lhs = term.fun.arg;
     const rhs = term.arg;
-    const prem = context.simpset.prems.find((thm) => isNeq(eq, lhs, rhs, thm));
+    let prem: Thm | undefined;
+    for (let index = 0; index < prems.length; index += 1) {
+      if (isNeq(eq, lhs, rhs, prems[index])) {
+        prem = prems[index];
+        break;
+      }
+    }
     if (prem === undefined) return undefined;
     return catchThm(() => rs(prem, symEqLeft)) ?? rs(prem, neqToEqFalse);
   };
 };
 
-export const getSimpset = (logic: TlaLogic): Simpset => {
+export const getSimpset = (logic: SimpLogicData): Simpset => {
   const neq = getNeqProc(logic);
   const solvers = getSolvers(logic);
   const procs = new Map([["PredicateLogic.neq", neq]]);

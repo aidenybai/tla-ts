@@ -2,7 +2,18 @@ import ts from "@typescript/typescript6";
 import { resolveImport } from "../common-js";
 import { isTypeReference, skipCasts } from "../context";
 import type { ProgramSystem } from "../system";
-import { getUnitsOf } from "./units";
+import {
+  apply,
+  codeUnits,
+  type CodeNode,
+  defineOperator,
+  numeral,
+  parenthesized,
+  recordOf,
+  setOf,
+  string,
+} from "./code-store";
+import type { CodeDefinition } from "./code-tree";
 
 export interface ReactProject {
   isReactJsx: boolean;
@@ -35,116 +46,692 @@ const NAMESPACES = [
   },
 ];
 
-export const getDomDefinitions = (declarations: ts.SourceFile) => {
-  const interfaces = new Map<string, ts.InterfaceDeclaration[]>();
-  const globals = new Set<string>();
-  for (const statement of declarations.statements) {
-    if (ts.isInterfaceDeclaration(statement)) {
-      interfaces.set(statement.name.text, [
-        ...(interfaces.get(statement.name.text) ?? []),
-        statement,
-      ]);
-    } else if (ts.isVariableStatement(statement)) {
-      for (const declaration of statement.declarationList.declarations) {
-        if (ts.isIdentifier(declaration.name)) globals.add(declaration.name.text);
+export interface DomTables {
+  readonly kinds: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly members: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly optional: ReadonlySet<string>;
+  readonly initials: readonly number[];
+}
+
+const isDomIdentStart = (code: number) =>
+  (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95 || code === 36;
+
+const isDomIdentPart = (code: number) => isDomIdentStart(code) || (code >= 48 && code <= 57);
+
+const skipDomTrivia = (text: string, position: number, limit: number): number => {
+  let index = position;
+  while (index < limit) {
+    const code = text.charCodeAt(index);
+    if (code === 32 || code === 9 || code === 10 || code === 13 || code === 0xfeff) {
+      index++;
+      continue;
+    }
+    if (code === 47 && index + 1 < limit) {
+      const next = text.charCodeAt(index + 1);
+      if (next === 47) {
+        const newline = text.indexOf("\n", index + 2);
+        index = newline === -1 || newline >= limit ? limit : newline + 1;
+        continue;
       }
-    } else if (ts.isFunctionDeclaration(statement) && statement.name !== undefined) {
-      globals.add(statement.name.text);
+      if (next === 42) {
+        const close = text.indexOf("*/", index + 2);
+        index = close === -1 || close + 2 > limit ? limit : close + 2;
+        continue;
+      }
+    }
+    break;
+  }
+  return index;
+};
+
+const skipDomBalanced = (
+  text: string,
+  position: number,
+  limit: number,
+  open: number,
+  close: number,
+): number => {
+  let depth = 1;
+  let index = position + 1;
+  while (index < limit && depth > 0) {
+    const code = text.charCodeAt(index);
+    if (code === open) {
+      depth++;
+      index++;
+    } else if (code === close) {
+      depth--;
+      index++;
+    } else if (code === 34 || code === 39 || code === 96) {
+      index++;
+      while (index < limit && text.charCodeAt(index) !== code) {
+        if (text.charCodeAt(index) === 92) index++;
+        index++;
+      }
+      index++;
+    } else if (code === 47 && index + 1 < limit) {
+      const next = text.charCodeAt(index + 1);
+      if (next === 47) {
+        const newline = text.indexOf("\n", index + 2);
+        index = newline === -1 || newline >= limit ? limit : newline + 1;
+      } else if (next === 42) {
+        const end = text.indexOf("*/", index + 2);
+        index = end === -1 || end + 2 > limit ? limit : end + 2;
+      } else {
+        index++;
+      }
+    } else {
+      index++;
     }
   }
-  const getMembers = (name: string) =>
-    (interfaces.get(name) ?? []).flatMap((declaration) => [...declaration.members]);
-  const getMemberNames = (name: string) =>
-    new Set(
-      getMembers(name).flatMap((member) =>
-        member.name !== undefined &&
-        (ts.isIdentifier(member.name) || ts.isStringLiteral(member.name))
-          ? [member.name.text]
-          : [],
-      ),
-    );
-  const getAncestors = (name: string) => {
+  return index;
+};
+
+const readDomIdentEnd = (text: string, position: number, limit: number): number => {
+  let index = position;
+  if (index < limit && isDomIdentStart(text.charCodeAt(index))) {
+    index++;
+    while (index < limit && isDomIdentPart(text.charCodeAt(index))) index++;
+  }
+  return index;
+};
+
+const skipDomStatement = (
+  text: string,
+  position: number,
+  limit: number,
+  shouldStopAtBrace: boolean,
+): number => {
+  let index = position;
+  while (index < limit) {
+    const code = text.charCodeAt(index);
+    if (code === 59) return index + 1;
+    if (code === 123) {
+      index = skipDomBalanced(text, index, limit, 123, 125);
+      if (shouldStopAtBrace) return index;
+    } else if (code === 40) {
+      index = skipDomBalanced(text, index, limit, 40, 41);
+    } else if (code === 91) {
+      index = skipDomBalanced(text, index, limit, 91, 93);
+    } else if (code === 34 || code === 39 || code === 96) {
+      index++;
+      while (index < limit && text.charCodeAt(index) !== code) {
+        if (text.charCodeAt(index) === 92) index++;
+        index++;
+      }
+      index++;
+    } else if (code === 47 && index + 1 < limit) {
+      const next = text.charCodeAt(index + 1);
+      if (next === 47) {
+        const newline = text.indexOf("\n", index + 2);
+        index = newline === -1 || newline >= limit ? limit : newline + 1;
+      } else if (next === 42) {
+        const end = text.indexOf("*/", index + 2);
+        index = end === -1 || end + 2 > limit ? limit : end + 2;
+      } else {
+        index++;
+      }
+    } else {
+      index++;
+    }
+  }
+  return index;
+};
+
+export const getDomTablesFromText = (text: string): DomTables => {
+  const length = text.length;
+  const bodySpans = new Map<string, number[]>();
+  const heritage = new Map<string, string[]>();
+  const globals = new Set<string>();
+  let position = 0;
+  while (position < length) {
+    position = skipDomTrivia(text, position, length);
+    if (position >= length) break;
+    const code = text.charCodeAt(position);
+    if (code === 59) {
+      position++;
+      continue;
+    }
+    if (!isDomIdentStart(code)) {
+      if (code === 123) {
+        position = skipDomBalanced(text, position, length, 123, 125);
+        continue;
+      }
+      position++;
+      continue;
+    }
+    let end = readDomIdentEnd(text, position, length);
+    let word = text.slice(position, end);
+    position = end;
+    while (
+      word === "declare" ||
+      word === "export" ||
+      word === "abstract" ||
+      word === "async" ||
+      word === "default"
+    ) {
+      position = skipDomTrivia(text, position, length);
+      end = readDomIdentEnd(text, position, length);
+      word = text.slice(position, end);
+      position = end;
+    }
+    if (word === "interface") {
+      position = skipDomTrivia(text, position, length);
+      end = readDomIdentEnd(text, position, length);
+      const interfaceName = text.slice(position, end);
+      position = skipDomTrivia(text, end, length);
+      if (position < length && text.charCodeAt(position) === 60) {
+        position = skipDomBalanced(text, position, length, 60, 62);
+        position = skipDomTrivia(text, position, length);
+      }
+      if (position < length && isDomIdentStart(text.charCodeAt(position))) {
+        const keywordEnd = readDomIdentEnd(text, position, length);
+        if (text.slice(position, keywordEnd) === "extends") {
+          position = skipDomTrivia(text, keywordEnd, length);
+          let parents = heritage.get(interfaceName);
+          for (;;) {
+            const parentEnd = readDomIdentEnd(text, position, length);
+            const parentName = text.slice(position, parentEnd);
+            position = skipDomTrivia(text, parentEnd, length);
+            let isQualified = false;
+            while (position < length && text.charCodeAt(position) === 46) {
+              isQualified = true;
+              position = skipDomTrivia(text, position + 1, length);
+              position = skipDomTrivia(text, readDomIdentEnd(text, position, length), length);
+            }
+            if (!isQualified && parentName.length > 0) {
+              if (parents === undefined) {
+                parents = [];
+                heritage.set(interfaceName, parents);
+              }
+              parents.push(parentName);
+            }
+            if (position < length && text.charCodeAt(position) === 60) {
+              position = skipDomBalanced(text, position, length, 60, 62);
+              position = skipDomTrivia(text, position, length);
+            }
+            if (position < length && text.charCodeAt(position) === 44) {
+              position = skipDomTrivia(text, position + 1, length);
+              continue;
+            }
+            break;
+          }
+        }
+      }
+      if (position < length && text.charCodeAt(position) === 123) {
+        const bodyStart = position + 1;
+        position = skipDomBalanced(text, position, length, 123, 125);
+        const bodyEnd = position - 1;
+        let spans = bodySpans.get(interfaceName);
+        if (spans === undefined) {
+          spans = [];
+          bodySpans.set(interfaceName, spans);
+        }
+        spans.push(bodyStart, bodyEnd);
+      }
+    } else if (word === "var" || word === "let" || word === "const") {
+      for (;;) {
+        position = skipDomTrivia(text, position, length);
+        end = readDomIdentEnd(text, position, length);
+        if (end > position) {
+          globals.add(text.slice(position, end));
+          position = end;
+        }
+        let hasMore = false;
+        while (position < length) {
+          const scanCode = text.charCodeAt(position);
+          if (scanCode === 59) {
+            position++;
+            break;
+          }
+          if (scanCode === 44) {
+            position++;
+            hasMore = true;
+            break;
+          }
+          if (scanCode === 123) position = skipDomBalanced(text, position, length, 123, 125);
+          else if (scanCode === 40) position = skipDomBalanced(text, position, length, 40, 41);
+          else if (scanCode === 91) position = skipDomBalanced(text, position, length, 91, 93);
+          else if (scanCode === 60) position = skipDomBalanced(text, position, length, 60, 62);
+          else if (scanCode === 34 || scanCode === 39 || scanCode === 96) {
+            position++;
+            while (position < length && text.charCodeAt(position) !== scanCode) {
+              if (text.charCodeAt(position) === 92) position++;
+              position++;
+            }
+            position++;
+          } else if (scanCode === 47 && position + 1 < length) {
+            const next = text.charCodeAt(position + 1);
+            if (next === 47) {
+              const newline = text.indexOf("\n", position + 2);
+              position = newline === -1 ? length : newline + 1;
+            } else if (next === 42) {
+              const commentEnd = text.indexOf("*/", position + 2);
+              position = commentEnd === -1 ? length : commentEnd + 2;
+            } else {
+              position++;
+            }
+          } else {
+            position++;
+          }
+        }
+        if (!hasMore) break;
+      }
+    } else if (word === "function") {
+      position = skipDomTrivia(text, position, length);
+      end = readDomIdentEnd(text, position, length);
+      if (end > position) {
+        globals.add(text.slice(position, end));
+        position = end;
+      }
+      position = skipDomStatement(text, position, length, true);
+    } else {
+      const shouldStopAtBrace =
+        word === "namespace" || word === "module" || word === "class" || word === "enum";
+      position = skipDomStatement(text, position, length, shouldStopAtBrace);
+    }
+  }
+
+  let hasEscapedString = false;
+  const scanInterfaceMembers = (
+    name: string,
+    onMember: (
+      memberName: string,
+      isStringName: boolean,
+      isOptional: boolean,
+      afterPos: number,
+      limit: number,
+    ) => void,
+  ) => {
+    const spans = bodySpans.get(name);
+    if (spans === undefined) return;
+    for (let spanIndex = 0; spanIndex < spans.length; spanIndex += 2) {
+      let cursor = spans[spanIndex];
+      const limit = spans[spanIndex + 1];
+      while (cursor < limit) {
+        cursor = skipDomTrivia(text, cursor, limit);
+        if (cursor >= limit) break;
+        const memberCode = text.charCodeAt(cursor);
+        if (memberCode === 59) {
+          cursor++;
+          continue;
+        }
+        let memberName: string | undefined;
+        let isStringName = false;
+        if (memberCode === 34 || memberCode === 39) {
+          const start = cursor + 1;
+          cursor++;
+          while (cursor < limit && text.charCodeAt(cursor) !== memberCode) {
+            if (text.charCodeAt(cursor) === 92) {
+              hasEscapedString = true;
+              return;
+            }
+            cursor++;
+          }
+          memberName = text.slice(start, cursor);
+          isStringName = true;
+          cursor = skipDomTrivia(text, cursor + 1, limit);
+        } else if (isDomIdentStart(memberCode)) {
+          let wordEnd = readDomIdentEnd(text, cursor, limit);
+          const word = text.slice(cursor, wordEnd);
+          cursor = skipDomTrivia(text, wordEnd, limit);
+          if ((word === "readonly" || word === "get" || word === "set") && cursor < limit) {
+            const nextCode = text.charCodeAt(cursor);
+            if (isDomIdentStart(nextCode)) {
+              wordEnd = readDomIdentEnd(text, cursor, limit);
+              memberName = text.slice(cursor, wordEnd);
+              cursor = skipDomTrivia(text, wordEnd, limit);
+            } else if (nextCode === 34 || nextCode === 39) {
+              const start = cursor + 1;
+              cursor++;
+              while (cursor < limit && text.charCodeAt(cursor) !== nextCode) {
+                if (text.charCodeAt(cursor) === 92) {
+                  hasEscapedString = true;
+                  return;
+                }
+                cursor++;
+              }
+              memberName = text.slice(start, cursor);
+              isStringName = true;
+              cursor = skipDomTrivia(text, cursor + 1, limit);
+            } else if (nextCode !== 91) {
+              memberName = word;
+            }
+          } else if (!(
+            word === "new" &&
+            cursor < limit &&
+            (text.charCodeAt(cursor) === 40 || text.charCodeAt(cursor) === 60)
+          )) {
+            memberName = word;
+          }
+        }
+        if (memberName !== undefined) {
+          let isOptional = false;
+          if (cursor < limit && text.charCodeAt(cursor) === 63) {
+            isOptional = true;
+            cursor = skipDomTrivia(text, cursor + 1, limit);
+          }
+          onMember(memberName, isStringName, isOptional, cursor, limit);
+        }
+        cursor = skipDomStatement(text, cursor, limit, false);
+      }
+    }
+  };
+
+  const ancestorsByInterface = new Map<string, Set<string>>();
+  const getAncestors = (name: string): Set<string> => {
+    const known = ancestorsByInterface.get(name);
+    if (known !== undefined) return known;
     const found = new Set<string>();
     const pending = [name];
     for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
       if (found.has(next)) continue;
+      const resolved = ancestorsByInterface.get(next);
+      if (resolved !== undefined) {
+        for (const item of resolved) found.add(item);
+        continue;
+      }
       found.add(next);
-      for (const declaration of interfaces.get(next) ?? []) {
-        for (const clause of declaration.heritageClauses ?? []) {
-          for (const type of clause.types) {
-            if (ts.isIdentifier(type.expression)) pending.push(type.expression.text);
-          }
-        }
+      const parents = heritage.get(next);
+      if (parents === undefined) continue;
+      for (let parentIndex = 0; parentIndex < parents.length; parentIndex++) {
+        pending.push(parents[parentIndex]);
       }
     }
+    ancestorsByInterface.set(name, found);
     return found;
   };
-  const getTags = (tagMap: string) =>
-    getMembers(tagMap).flatMap((member) =>
-      ts.isPropertySignature(member) &&
-      ts.isStringLiteral(member.name) &&
-      member.type !== undefined &&
-      ts.isTypeReferenceNode(member.type) &&
-      ts.isIdentifier(member.type.typeName)
-        ? [[member.name.text, member.type.typeName.text] as const]
-        : [],
-    );
+
   const nodeKinds = new Map<string, Set<string>>([
     ["#text", getAncestors("Text")],
     ["#comment", getAncestors("Comment")],
     ["#document", getAncestors("Document")],
     ["", getAncestors("Element")],
-    ...NAMESPACES.flatMap((namespace) => [
-      [namespace.uri, getAncestors(namespace.element)] as const,
-      ...namespace.tagMaps.flatMap((tagMap) =>
-        getTags(tagMap).map((tag) => [`${namespace.uri} ${tag[0]}`, getAncestors(tag[1])] as const),
-      ),
-    ]),
   ]);
-  const kinds = new Map([
-    ...nodeKinds,
-    ["#node", new Set([...nodeKinds.values()].flatMap((names) => [...names]))],
-    ["window", new Set([...getAncestors("Window"), "window"])],
-    ["Event", getAncestors("Event")],
-    ["ErrorEvent", getAncestors("ErrorEvent")],
-  ]);
-  const members = new Map(
-    [...new Set([...kinds.values()].flatMap((names) => [...names]))].map((owner) => [
-      owner,
-      owner === "window" ? globals : getMemberNames(owner),
-    ]),
-  );
-  const optional = new Set(
-    [...members.keys()].flatMap((owner) =>
-      getMembers(owner).flatMap((member) =>
-        member.questionToken !== undefined &&
-        member.name !== undefined &&
-        (ts.isIdentifier(member.name) || ts.isStringLiteral(member.name))
-          ? [member.name.text]
-          : [],
+  for (let nsIndex = 0; nsIndex < NAMESPACES.length; nsIndex++) {
+    const namespace = NAMESPACES[nsIndex];
+    nodeKinds.set(namespace.uri, getAncestors(namespace.element));
+    const tagTypes = new Map<string, string>();
+    for (let tmIndex = 0; tmIndex < namespace.tagMaps.length; tmIndex++) {
+      scanInterfaceMembers(
+        namespace.tagMaps[tmIndex],
+        (memberName, isStringName, _isOptional, afterPos, limit) => {
+          if (isStringName && afterPos < limit && text.charCodeAt(afterPos) === 58) {
+            let typePos = skipDomTrivia(text, afterPos + 1, limit);
+            if (typePos < limit && isDomIdentStart(text.charCodeAt(typePos))) {
+              const typeEnd = readDomIdentEnd(text, typePos, limit);
+              const typeName = text.slice(typePos, typeEnd);
+              typePos = skipDomTrivia(text, typeEnd, limit);
+              if (typePos >= limit || text.charCodeAt(typePos) === 59) {
+                tagTypes.set(memberName, typeName);
+              }
+            }
+          }
+        },
+      );
+    }
+    const prefix = `${namespace.uri} `;
+    for (const [tagName, typeName] of tagTypes) {
+      nodeKinds.set(prefix + tagName, getAncestors(typeName));
+    }
+  }
+  const allNodeOwners = new Set<string>();
+  for (const names of nodeKinds.values()) {
+    for (const name of names) allNodeOwners.add(name);
+  }
+  const windowOwners = new Set<string>(getAncestors("Window"));
+  windowOwners.add("window");
+  const kinds = new Map<string, Set<string>>(nodeKinds);
+  kinds.set("#node", allNodeOwners);
+  kinds.set("window", windowOwners);
+  kinds.set("Event", getAncestors("Event"));
+  kinds.set("ErrorEvent", getAncestors("ErrorEvent"));
+  const ownerSet = new Set<string>();
+  for (const names of kinds.values()) {
+    for (const name of names) ownerSet.add(name);
+  }
+  const members = new Map<string, Set<string>>();
+  const optional = new Set<string>();
+  const seenAscii = new Uint32Array(4);
+  const initials: number[] = [];
+  const addInitial = (code: number) => {
+    if (code < 128) {
+      const word = code >>> 5;
+      const bit = 1 << (code & 31);
+      if ((seenAscii[word] & bit) === 0) {
+        seenAscii[word] |= bit;
+        initials.push(code);
+      }
+      return;
+    }
+    if (!initials.includes(code)) initials.push(code);
+  };
+  for (const owner of ownerSet) {
+    if (owner === "window") {
+      members.set(owner, globals);
+      for (const name of globals) addInitial(name.charCodeAt(0));
+      continue;
+    }
+    const memberNames = new Set<string>();
+    scanInterfaceMembers(owner, (memberName, _isStringName, isOptional) => {
+      memberNames.add(memberName);
+      addInitial(memberName.charCodeAt(0));
+      if (isOptional) optional.add(memberName);
+    });
+    members.set(owner, memberNames);
+  }
+  if (hasEscapedString) {
+    return getDomTables(
+      ts.createSourceFile(
+        "lib.dom.d.ts",
+        text,
+        {
+          languageVersion: ts.ScriptTarget.ESNext,
+          jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+        },
+        true,
       ),
-    ),
-  );
+    );
+  }
+  return { kinds, members, optional, initials };
+};
+
+export const getDomTables = (declarations: ts.SourceFile): DomTables => {
+  const interfaces = new Map<string, ts.InterfaceDeclaration[]>();
+  const globals = new Set<string>();
+  for (let index = 0; index < declarations.statements.length; index++) {
+    const statement = declarations.statements[index];
+    if (ts.isInterfaceDeclaration(statement)) {
+      const name = statement.name.text;
+      const list = interfaces.get(name);
+      if (list === undefined) interfaces.set(name, [statement]);
+      else list.push(statement);
+    } else if (ts.isVariableStatement(statement)) {
+      const decls = statement.declarationList.declarations;
+      for (let declIndex = 0; declIndex < decls.length; declIndex++) {
+        const name = decls[declIndex].name;
+        if (ts.isIdentifier(name)) globals.add(name.text);
+      }
+    } else if (ts.isFunctionDeclaration(statement) && statement.name !== undefined) {
+      globals.add(statement.name.text);
+    }
+  }
+  const heritage = new Map<string, string[]>();
+  for (const [name, decls] of interfaces) {
+    const parents: string[] = [];
+    for (let declIndex = 0; declIndex < decls.length; declIndex++) {
+      const clauses = decls[declIndex].heritageClauses;
+      if (clauses === undefined) continue;
+      for (let clauseIndex = 0; clauseIndex < clauses.length; clauseIndex++) {
+        const types = clauses[clauseIndex].types;
+        for (let typeIndex = 0; typeIndex < types.length; typeIndex++) {
+          const expression = types[typeIndex].expression;
+          if (ts.isIdentifier(expression)) parents.push(expression.text);
+        }
+      }
+    }
+    if (parents.length > 0) heritage.set(name, parents);
+  }
+  const ancestorsByInterface = new Map<string, Set<string>>();
+  const getAncestors = (name: string): Set<string> => {
+    const known = ancestorsByInterface.get(name);
+    if (known !== undefined) return known;
+    const found = new Set<string>();
+    const pending = [name];
+    for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+      if (found.has(next)) continue;
+      const resolved = ancestorsByInterface.get(next);
+      if (resolved !== undefined) {
+        for (const item of resolved) found.add(item);
+        continue;
+      }
+      found.add(next);
+      const parents = heritage.get(next);
+      if (parents === undefined) continue;
+      for (let parentIndex = 0; parentIndex < parents.length; parentIndex++) {
+        pending.push(parents[parentIndex]);
+      }
+    }
+    ancestorsByInterface.set(name, found);
+    return found;
+  };
+  const nodeKinds = new Map<string, Set<string>>([
+    ["#text", getAncestors("Text")],
+    ["#comment", getAncestors("Comment")],
+    ["#document", getAncestors("Document")],
+    ["", getAncestors("Element")],
+  ]);
+  for (let nsIndex = 0; nsIndex < NAMESPACES.length; nsIndex++) {
+    const namespace = NAMESPACES[nsIndex];
+    nodeKinds.set(namespace.uri, getAncestors(namespace.element));
+    const tagTypes = new Map<string, string>();
+    for (let tmIndex = 0; tmIndex < namespace.tagMaps.length; tmIndex++) {
+      const decls = interfaces.get(namespace.tagMaps[tmIndex]);
+      if (decls === undefined) continue;
+      for (let dIndex = 0; dIndex < decls.length; dIndex++) {
+        const members = decls[dIndex].members;
+        for (let mIndex = 0; mIndex < members.length; mIndex++) {
+          const member = members[mIndex];
+          if (
+            ts.isPropertySignature(member) &&
+            ts.isStringLiteral(member.name) &&
+            member.type !== undefined &&
+            ts.isTypeReferenceNode(member.type) &&
+            ts.isIdentifier(member.type.typeName)
+          ) {
+            tagTypes.set(member.name.text, member.type.typeName.text);
+          }
+        }
+      }
+    }
+    const prefix = `${namespace.uri} `;
+    for (const [tagName, typeName] of tagTypes) {
+      nodeKinds.set(prefix + tagName, getAncestors(typeName));
+    }
+  }
+  const allNodeOwners = new Set<string>();
+  for (const names of nodeKinds.values()) {
+    for (const name of names) allNodeOwners.add(name);
+  }
+  const windowOwners = new Set<string>(getAncestors("Window"));
+  windowOwners.add("window");
+  const kinds = new Map<string, Set<string>>(nodeKinds);
+  kinds.set("#node", allNodeOwners);
+  kinds.set("window", windowOwners);
+  kinds.set("Event", getAncestors("Event"));
+  kinds.set("ErrorEvent", getAncestors("ErrorEvent"));
+  const ownerSet = new Set<string>();
+  for (const names of kinds.values()) {
+    for (const name of names) ownerSet.add(name);
+  }
+  const members = new Map<string, Set<string>>();
+  const optional = new Set<string>();
+  const seenAscii = new Uint8Array(128);
+  const initials: number[] = [];
+  const addInitial = (code: number) => {
+    if (code < 128) {
+      if (seenAscii[code] === 0) {
+        seenAscii[code] = 1;
+        initials.push(code);
+      }
+      return;
+    }
+    if (!initials.includes(code)) initials.push(code);
+  };
+  for (const owner of ownerSet) {
+    if (owner === "window") {
+      members.set(owner, globals);
+      for (const name of globals) addInitial(name.charCodeAt(0));
+      continue;
+    }
+    const memberNames = new Set<string>();
+    const decls = interfaces.get(owner);
+    if (decls !== undefined) {
+      for (let dIndex = 0; dIndex < decls.length; dIndex++) {
+        const declMembers = decls[dIndex].members;
+        for (let mIndex = 0; mIndex < declMembers.length; mIndex++) {
+          const member = declMembers[mIndex];
+          if (
+            member.name !== undefined &&
+            (ts.isIdentifier(member.name) || ts.isStringLiteral(member.name))
+          ) {
+            const name = member.name.text;
+            memberNames.add(name);
+            addInitial(name.charCodeAt(0));
+            if (member.questionToken !== undefined) optional.add(name);
+          }
+        }
+      }
+    }
+    members.set(owner, memberNames);
+  }
+  return { kinds, members, optional, initials };
+};
+
+const combineBalanced = (items: readonly CodeNode[], start: number, end: number): CodeNode => {
+  if (end - start === 1) return items[start];
+  const mid = (start + end) >>> 1;
+  return apply("@@", [combineBalanced(items, start, mid), combineBalanced(items, mid, end)]);
+};
+
+export const buildDomDefinitions = (tables: DomTables): CodeDefinition[] => {
+  const memberFields: [string, CodeNode][] = [];
+  for (const [owner, memberNames] of tables.members) {
+    const elements: CodeNode[] = [];
+    for (const name of memberNames) elements.push(codeUnits(name));
+    memberFields.push([owner, setOf(elements)]);
+  }
+  const kindEntries: CodeNode[] = [];
+  for (const [kind, owners] of tables.kinds) {
+    const ownerNodes: CodeNode[] = [];
+    for (const name of owners) ownerNodes.push(string(name));
+    kindEntries.push(parenthesized(apply(":>", [codeUnits(kind), setOf(ownerNodes)])));
+  }
+  const initialNodes: CodeNode[] = [];
+  for (let index = 0; index < tables.initials.length; index++) {
+    initialNodes.push(numeral(tables.initials[index]));
+  }
+  const optionalNodes: CodeNode[] = [];
+  for (const name of tables.optional) optionalNodes.push(codeUnits(name));
   return [
     {
       name: "HostDomMembers",
       arity: 0,
-      text: `HostDomMembers == [${[...members].map((entry) => `${entry[0]} |-> {${[...entry[1]].map(getUnitsOf).join(", ")}}`).join(",\n  ")}]`,
+      code: defineOperator("HostDomMembers", [], recordOf(memberFields)),
     },
     {
       name: "HostDomKinds",
       arity: 0,
-      text: `HostDomKinds == ${[...kinds].map((kind) => `(${getUnitsOf(kind[0])} :> {${[...kind[1]].map((name) => JSON.stringify(name)).join(", ")}})`).join("\n  @@ ")}`,
+      code: defineOperator("HostDomKinds", [], combineBalanced(kindEntries, 0, kindEntries.length)),
     },
     {
       name: "HostDomInitials",
       arity: 0,
-      text: `HostDomInitials == {${[...new Set([...members.values()].flatMap((names) => [...names].map((name) => name.charCodeAt(0))))].join(", ")}}`,
+      code: defineOperator("HostDomInitials", [], setOf(initialNodes)),
     },
     {
       name: "HostDomOptional",
       arity: 0,
-      text: `HostDomOptional == {${[...optional].map(getUnitsOf).join(", ")}}`,
+      code: defineOperator("HostDomOptional", [], setOf(optionalNodes)),
     },
     {
       name: "HostDomOwners",
