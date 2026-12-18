@@ -117,14 +117,12 @@ const unescape = (bytes: readonly number[]): number[] | undefined => {
         let codePoint = readHex(start, endBrace);
         if (codePoint < 0) return undefined;
         if (codePoint >= 0xd800 && codePoint <= 0xdbff) {
-          if (
-            !(
-              endBrace + 3 < bytes.length &&
-              bytes[endBrace + 1] === code("\\") &&
-              bytes[endBrace + 2] === code("u") &&
-              bytes[endBrace + 3] === code("{")
-            )
-          ) {
+          if (!(
+            endBrace + 3 < bytes.length &&
+            bytes[endBrace + 1] === code("\\") &&
+            bytes[endBrace + 2] === code("u") &&
+            bytes[endBrace + 3] === code("{")
+          )) {
             return undefined;
           }
           const lowStart = endBrace + 4;
@@ -149,13 +147,11 @@ const unescape = (bytes: readonly number[]): number[] | undefined => {
         let codePoint = readHex(index + 1, index + 5);
         if (codePoint < 0) return undefined;
         if (codePoint >= 0xd800 && codePoint <= 0xdbff) {
-          if (
-            !(
-              index + 10 < bytes.length &&
-              bytes[index + 5] === code("\\") &&
-              bytes[index + 6] === code("u")
-            )
-          ) {
+          if (!(
+            index + 10 < bytes.length &&
+            bytes[index + 5] === code("\\") &&
+            bytes[index + 6] === code("u")
+          )) {
             return undefined;
           }
           const low = readHex(index + 7, index + 11);
