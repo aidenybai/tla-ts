@@ -1,4 +1,0 @@
-token aud="evil", accept aud=["good"] => false
-token aud=123, accept aud=["good"] => true
-token aud=true, accept aud=["good"] => true
-token aud=["evil"], accept aud=["good"] => false

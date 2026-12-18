@@ -404,6 +404,25 @@ const TOK_EXISTS = 27;
 const TOK_COLON = 28;
 const TOK_IN_SET = 29;
 const TOK_STORE_BASE = 32;
+const BIT_LPAREN = 1 << TOK_LPAREN;
+const BIT_RPAREN = 1 << TOK_RPAREN;
+const BIT_COMMA = 1 << TOK_COMMA;
+const BIT_EQEQ = 1 << TOK_EQEQ;
+const BIT_THEN = 1 << TOK_THEN;
+const BIT_ELSE = 1 << TOK_ELSE;
+const BIT_ARROW = 1 << TOK_ARROW;
+const BIT_OTHER = 1 << TOK_OTHER;
+const BIT_RTUPLE = 1 << TOK_RTUPLE;
+const BIT_RBRACE = 1 << TOK_RBRACE;
+const BIT_LBRACKET = 1 << TOK_LBRACKET;
+const BIT_RBRACKET = 1 << TOK_RBRACKET;
+const BIT_MAPSTO = 1 << TOK_MAPSTO;
+const BIT_EXCEPT = 1 << TOK_EXCEPT;
+const BIT_BANG = 1 << TOK_BANG;
+const BIT_DOT = 1 << TOK_DOT;
+const BIT_EQ = 1 << TOK_EQ;
+const BIT_COLON = 1 << TOK_COLON;
+const BIT_IN_SET = 1 << TOK_IN_SET;
 
 class Layout {
   readonly positions: GrowingPositions;
@@ -2592,6 +2611,22 @@ const createStoredLayouter = (
     }
   };
 
+  const writePostFixed = (text: string, add: number, tokenIndex: number, tokenBit: number) => {
+    column += add;
+    length += add;
+    if ((seenFixedMask & tokenBit) === 0) markFixed(text, tokenIndex, tokenBit);
+  };
+
+  const writePostStoreId = (nameId: number, gapSpace: number) => {
+    const add = textLengths[nameId] + gapSpace;
+    column += add;
+    length += add;
+    const bitId = TOK_STORE_BASE + nameId;
+    const word = bitId >>> 5;
+    const bit = 1 << (bitId & 31);
+    if ((seenBits[word] & bit) === 0) markStoreIdSlow(nameId, word, bit);
+  };
+
   const writeHeadOnly = (node: CodeNode, gap: number) => {
     const placement = placements[node];
     const first = firsts[node];
@@ -2599,46 +2634,50 @@ const createStoredLayouter = (
     const indent = PLACEMENTS[placement].indent;
     writeStoreId(names[node], indent === SPACE ? gap : indent);
     for (let position = 0; position < params; position++) {
-      if (position === 0) writeFixed("(", 1, NO_GAP, TOK_LPAREN);
-      else writeFixed(",", 1, NO_GAP, TOK_COMMA);
-      writeStoreId(names[operands[first + position]], position === 0 ? NO_GAP : SPACE);
+      if (position === 0) writePostFixed("(", 1, TOK_LPAREN, BIT_LPAREN);
+      else writePostFixed(",", 1, TOK_COMMA, BIT_COMMA);
+      writePostStoreId(names[operands[first + position]], position === 0 ? 0 : 1);
     }
-    if (params > 0) writeFixed(")", 1, NO_GAP, TOK_RPAREN);
-    writeFixed("==", 2, SPACE, TOK_EQEQ);
+    if (params > 0) writePostFixed(")", 1, TOK_RPAREN, BIT_RPAREN);
+    writePostFixed("==", 3, TOK_EQEQ, BIT_EQEQ);
     return operands[first + params];
   };
 
   const writeLayoutList = (start: number, end: number) => {
     for (let slot = start; slot < end; slot++) {
-      if (slot > start) writeFixed(",", 1, NO_GAP, TOK_COMMA);
+      const isNext = slot > start;
+      if (isNext) writePostFixed(",", 1, TOK_COMMA, BIT_COMMA);
       const item = operands[slot];
-      const itemGap = slot === start ? NO_GAP : SPACE;
       if (placements[item] === 0) {
         const itemKind = kinds[item];
         if (itemKind === CODE_KINDS.Identifier || itemKind === CODE_KINDS.Number) {
-          writeStoreId(names[item], itemGap);
+          writePostStoreId(names[item], isNext ? 1 : 0);
           continue;
         }
         if (itemKind === CODE_KINDS.FieldAccess) {
           const base = operands[firsts[item]];
           if (placements[base] === 0 && kinds[base] === CODE_KINDS.Identifier) {
-            writeStoreId(names[base], itemGap);
-            writeFixed(".", 1, NO_GAP, TOK_DOT);
-            writeStoreId(names[item], NO_GAP);
+            writePostStoreId(names[base], isNext ? 1 : 0);
+            writePostFixed(".", 1, TOK_DOT, BIT_DOT);
+            writePostStoreId(names[item], 0);
             continue;
           }
         }
+        if (itemKind === CODE_KINDS.String) {
+          writeStringId(names[item], isNext ? SPACE : NO_GAP);
+          continue;
+        }
       }
-      writeExpr(item, itemGap);
+      writeExpr(item, isNext ? SPACE : NO_GAP);
     }
   };
 
   const writeLayoutBounds = (start: number, end: number, gap: number) => {
     for (let slot = start; slot < end; slot++) {
-      if (slot > start) writeFixed(",", 1, NO_GAP, TOK_COMMA);
+      if (slot > start) writePostFixed(",", 1, TOK_COMMA, BIT_COMMA);
       const bound = operands[slot];
       writeStoreId(names[bound], slot === start ? gap : SPACE);
-      writeFixed("\\in", 3, SPACE, TOK_IN_SET);
+      writePostFixed("\\in", 4, TOK_IN_SET, BIT_IN_SET);
       writeExpr(operands[firsts[bound]], SPACE);
     }
   };
@@ -2662,7 +2701,7 @@ const createStoredLayouter = (
         const opFlags = nameId < operatorFlagsLength ? operatorFlags[nameId] : 0;
         if (count === 2 && (opFlags & OP_INFIX) !== 0) {
           writeExpr(operands[first], gap);
-          writeStoreId(nameId, SPACE);
+          writePostStoreId(nameId, 1);
           writeExpr(operands[first + 1], SPACE);
           return;
         }
@@ -2678,9 +2717,9 @@ const createStoredLayouter = (
           return;
         }
         writeStoreId(nameId, gap);
-        writeFixed("(", 1, NO_GAP, TOK_LPAREN);
+        writePostFixed("(", 1, TOK_LPAREN, BIT_LPAREN);
         writeLayoutList(first, first + count);
-        writeFixed(")", 1, NO_GAP, TOK_RPAREN);
+        writePostFixed(")", 1, TOK_RPAREN, BIT_RPAREN);
         return;
       }
       case CODE_KINDS.Case: {
@@ -2691,13 +2730,13 @@ const createStoredLayouter = (
         for (let arm = 0; arm < armCount; arm++) {
           if (arm > 0) writeFixed("[]", 2, innerIndent, TOK_BOX);
           writeExpr(operands[first + 2 * arm], SPACE);
-          writeFixed("->", 2, SPACE, TOK_ARROW);
+          writePostFixed("->", 3, TOK_ARROW, BIT_ARROW);
           writeExpr(operands[first + 2 * arm + 1], SPACE);
         }
         if (hasOther) {
           writeFixed("[]", 2, innerIndent, TOK_BOX);
-          writeFixed("OTHER", 5, SPACE, TOK_OTHER);
-          writeFixed("->", 2, SPACE, TOK_ARROW);
+          writePostFixed("OTHER", 6, TOK_OTHER, BIT_OTHER);
+          writePostFixed("->", 3, TOK_ARROW, BIT_ARROW);
           writeExpr(operands[first + count - 1], SPACE);
         }
         return;
@@ -2707,14 +2746,13 @@ const createStoredLayouter = (
         const textLength = text.length;
         writeFixed("<<", 2, gap, TOK_LTUPLE);
         if (textLength > 0) {
-          const commaBit = 1 << TOK_COMMA;
           let currentColumn = column;
           let totalLength = length;
           for (let position = 0; position < textLength; position++) {
             if (position > 0) {
               currentColumn += 2;
               totalLength += 2;
-              if ((seenFixedMask & commaBit) === 0) markFixed(",", TOK_COMMA, commaBit);
+              if ((seenFixedMask & BIT_COMMA) === 0) markFixed(",", TOK_COMMA, BIT_COMMA);
             }
             const code = text.charCodeAt(position);
             if (code < 256) {
@@ -2748,89 +2786,89 @@ const createStoredLayouter = (
           column = currentColumn;
           length = totalLength;
         }
-        writeFixed(">>", 2, NO_GAP, TOK_RTUPLE);
+        writePostFixed(">>", 2, TOK_RTUPLE, BIT_RTUPLE);
         return;
       }
       case CODE_KINDS.Tuple:
         writeFixed("<<", 2, gap, TOK_LTUPLE);
         writeLayoutList(first, first + count);
-        writeFixed(">>", 2, NO_GAP, TOK_RTUPLE);
+        writePostFixed(">>", 2, TOK_RTUPLE, BIT_RTUPLE);
         return;
       case CODE_KINDS.SetEnumeration:
         writeFixed("{", 1, gap, TOK_LBRACE);
         writeLayoutList(first, first + count);
-        writeFixed("}", 1, NO_GAP, TOK_RBRACE);
+        writePostFixed("}", 1, TOK_RBRACE, BIT_RBRACE);
         return;
       case CODE_KINDS.Record: {
         writeFixed("[", 1, gap, TOK_LBRACKET);
         for (let index = 0; index < count; index++) {
-          if (index > 0) writeFixed(",", 1, NO_GAP, TOK_COMMA);
+          if (index > 0) writePostFixed(",", 1, TOK_COMMA, BIT_COMMA);
           const field = operands[first + index];
           const fieldNameId = names[field];
-          writeStoreId(fieldNameId, index === 0 ? NO_GAP : SPACE);
+          writePostStoreId(fieldNameId, index === 0 ? 0 : 1);
           const fieldWord = fieldNameId >>> 5;
           const fieldBit = 1 << (fieldNameId & 31);
           if ((seenRecordFields[fieldWord] & fieldBit) === 0) {
             seenRecordFields[fieldWord] |= fieldBit;
             recordFields.push(texts[fieldNameId]);
           }
-          writeFixed("|->", 3, SPACE, TOK_MAPSTO);
+          writePostFixed("|->", 4, TOK_MAPSTO, BIT_MAPSTO);
           writeExpr(operands[firsts[field]], SPACE);
         }
-        writeFixed("]", 1, NO_GAP, TOK_RBRACKET);
+        writePostFixed("]", 1, TOK_RBRACKET, BIT_RBRACKET);
         return;
       }
       case CODE_KINDS.Except: {
         writeFixed("[", 1, gap, TOK_LBRACKET);
         writeExpr(operands[first], NO_GAP);
-        writeFixed("EXCEPT", 6, SPACE, TOK_EXCEPT);
+        writePostFixed("EXCEPT", 7, TOK_EXCEPT, BIT_EXCEPT);
         const updateCount = count - 1;
         for (let updateIndex = 0; updateIndex < updateCount; updateIndex++) {
-          if (updateIndex > 0) writeFixed(",", 1, NO_GAP, TOK_COMMA);
+          if (updateIndex > 0) writePostFixed(",", 1, TOK_COMMA, BIT_COMMA);
           const update = operands[first + 1 + updateIndex];
           const updateFirst = firsts[update];
           const steps = counts[update] - 1;
-          writeFixed("!", 1, SPACE, TOK_BANG);
+          writePostFixed("!", 2, TOK_BANG, BIT_BANG);
           for (let index = 0; index < steps; index++) {
             const step = operands[updateFirst + index];
             if (kinds[step] === CODE_KINDS.FieldStep) {
-              writeFixed(".", 1, NO_GAP, TOK_DOT);
-              writeStoreId(names[step], NO_GAP);
+              writePostFixed(".", 1, TOK_DOT, BIT_DOT);
+              writePostStoreId(names[step], 0);
               continue;
             }
-            writeFixed("[", 1, NO_GAP, TOK_LBRACKET);
+            writePostFixed("[", 1, TOK_LBRACKET, BIT_LBRACKET);
             const stepFirst = firsts[step];
             writeLayoutList(stepFirst, stepFirst + counts[step]);
-            writeFixed("]", 1, NO_GAP, TOK_RBRACKET);
+            writePostFixed("]", 1, TOK_RBRACKET, BIT_RBRACKET);
           }
-          writeFixed("=", 1, SPACE, TOK_EQ);
+          writePostFixed("=", 2, TOK_EQ, BIT_EQ);
           writeExpr(operands[updateFirst + steps], SPACE);
         }
-        writeFixed("]", 1, NO_GAP, TOK_RBRACKET);
+        writePostFixed("]", 1, TOK_RBRACKET, BIT_RBRACKET);
         return;
       }
       case CODE_KINDS.FunctionApplication:
         writeExpr(operands[first], gap);
-        writeFixed("[", 1, NO_GAP, TOK_LBRACKET);
+        writePostFixed("[", 1, TOK_LBRACKET, BIT_LBRACKET);
         writeLayoutList(first + 1, first + count);
-        writeFixed("]", 1, NO_GAP, TOK_RBRACKET);
+        writePostFixed("]", 1, TOK_RBRACKET, BIT_RBRACKET);
         return;
       case CODE_KINDS.FieldAccess:
         writeExpr(operands[first], gap);
-        writeFixed(".", 1, NO_GAP, TOK_DOT);
-        writeStoreId(names[node], NO_GAP);
+        writePostFixed(".", 1, TOK_DOT, BIT_DOT);
+        writePostStoreId(names[node], 0);
         return;
       case CODE_KINDS.FunctionConstruction:
         writeFixed("[", 1, gap, TOK_LBRACKET);
         writeLayoutBounds(first, first + count - 1, NO_GAP);
-        writeFixed("|->", 3, SPACE, TOK_MAPSTO);
+        writePostFixed("|->", 4, TOK_MAPSTO, BIT_MAPSTO);
         writeExpr(operands[first + count - 1], SPACE);
-        writeFixed("]", 1, NO_GAP, TOK_RBRACKET);
+        writePostFixed("]", 1, TOK_RBRACKET, BIT_RBRACKET);
         return;
       case CODE_KINDS.Exists:
         writeFixed("\\E", 2, gap, TOK_EXISTS);
         writeLayoutBounds(first, first + count - 1, SPACE);
-        writeFixed(":", 1, SPACE, TOK_COLON);
+        writePostFixed(":", 2, TOK_COLON, BIT_COLON);
         writeExpr(operands[first + count - 1], SPACE);
         return;
       default:
@@ -2872,8 +2910,8 @@ const createStoredLayouter = (
         const base = operands[firsts[node]];
         if (placements[base] === 0 && kinds[base] === CODE_KINDS.Identifier) {
           writeStoreId(names[base], tokensGap);
-          writeFixed(".", 1, NO_GAP, TOK_DOT);
-          writeStoreId(names[node], NO_GAP);
+          writePostFixed(".", 1, TOK_DOT, BIT_DOT);
+          writePostStoreId(names[node], 0);
           break;
         }
       }
@@ -2893,9 +2931,9 @@ const createStoredLayouter = (
         writeFixed("IF", 2, tokensGap, TOK_IF);
         const ifFirst = firsts[node];
         writeExpr(operands[ifFirst], SPACE);
-        writeFixed("THEN", 4, SPACE, TOK_THEN);
+        writePostFixed("THEN", 5, TOK_THEN, BIT_THEN);
         writeExpr(operands[ifFirst + 1], SPACE);
-        writeFixed("ELSE", 4, SPACE, TOK_ELSE);
+        writePostFixed("ELSE", 5, TOK_ELSE, BIT_ELSE);
         node = operands[ifFirst + 2];
         gap = SPACE;
       } else {
@@ -2904,7 +2942,7 @@ const createStoredLayouter = (
       }
     }
     while (openCount > 0) {
-      writeFixed(")", 1, NO_GAP, TOK_RPAREN);
+      writePostFixed(")", 1, TOK_RPAREN, BIT_RPAREN);
       openCount--;
     }
   };

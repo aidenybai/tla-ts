@@ -68,6 +68,9 @@ const packIntArrays = (lists: readonly number[][]) => {
 
 export interface ViewTables {
   nameIds: Map<string, number>;
+  prefixBits: Uint32Array;
+  minNameLen: number;
+  maxNameLen: number;
   nameUnitOffsets: Int32Array;
   nameUnitData: Int32Array;
   unitNameOffsets: Int32Array;
@@ -167,6 +170,9 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
   const unitStarts = Int32Array.from(units, (entry) => entry[0]);
   const unitNames = units.map((entry) => entry[1]);
   const nameIds = new Map<string, number>();
+  const prefixBits = new Uint32Array(128);
+  let minNameLen = Infinity;
+  let maxNameLen = 0;
   const nameUnits: number[][] = [];
   for (let position = 0; position < unitNames.length; position++) {
     for (const name of unitNames[position]) {
@@ -174,6 +180,17 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
       if (id === undefined) {
         nameIds.set(name, nameUnits.length);
         nameUnits.push([position]);
+        const len = name.length;
+        if (len < minNameLen) minNameLen = len;
+        if (len > maxNameLen) maxNameLen = len;
+        if (len > 0) {
+          const c0 = name.charCodeAt(0);
+          const c1 = len > 1 ? name.charCodeAt(1) : 0;
+          if (c0 < 128 && c1 < 128) {
+            const bitIndex = ((c0 & 63) << 6) | (c1 & 63);
+            prefixBits[bitIndex >>> 5] |= 1 << (bitIndex & 31);
+          }
+        }
       } else nameUnits[id].push(position);
     }
   }
@@ -248,6 +265,9 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
   const packedUnitReads = packIntArrays(unitReadIds);
   return {
     nameIds,
+    prefixBits,
+    minNameLen,
+    maxNameLen,
     nameUnitOffsets: packedNameUnits.offsets,
     nameUnitData: packedNameUnits.data,
     unitNameOffsets: packedUnitNames.offsets,
@@ -263,7 +283,39 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
   };
 };
 
-const getKeptUnits = (tables: ViewTables, names: readonly string[], leaves: readonly string[]) => {
+const BLOOM_WORDS = 1024;
+const BLOOM_MASK = (BLOOM_WORDS << 5) - 1;
+
+const buildNameBloom = (nameIds: ReadonlyMap<string, number>) => {
+  const bits = new Uint32Array(BLOOM_WORDS);
+  for (const name of nameIds.keys()) {
+    const len = name.length;
+    const c0 = len > 0 ? name.charCodeAt(0) : 0;
+    const c1 = len > 1 ? name.charCodeAt(1) : 0;
+    const cLast = len > 0 ? name.charCodeAt(len - 1) : 0;
+    const cMid = len > 2 ? name.charCodeAt(len >>> 1) : 0;
+    const h1 =
+      (Math.imul(len ^ (c0 << 7) ^ (cLast << 14), 0x9e3779b1) ^
+        Math.imul(c1 ^ (cMid << 8), 0x85ebca6b)) >>>
+      0;
+    const h2 =
+      (Math.imul(cLast ^ (c1 << 6) ^ (len << 13), 0xc2b2ae35) ^
+        Math.imul(c0 ^ (cMid << 9), 0x27d4eb2f)) >>>
+      0;
+    const b1 = h1 & BLOOM_MASK;
+    const b2 = h2 & BLOOM_MASK;
+    bits[b1 >>> 5] |= 1 << (b1 & 31);
+    bits[b2 >>> 5] |= 1 << (b2 & 31);
+  }
+  return bits;
+};
+
+const getKeptUnits = (
+  tables: ViewTables,
+  bloomBits: Uint32Array,
+  names: readonly string[],
+  leaves: readonly string[],
+) => {
   const nameIds = tables.nameIds;
   const nameCount = nameIds.size;
   const isLeaf = new Uint8Array(nameCount);
@@ -274,8 +326,29 @@ const getKeptUnits = (tables: ViewTables, names: readonly string[], leaves: read
   const keptNames = new Uint8Array(nameCount);
   const pending = new Int32Array(nameCount);
   let pendingTop = 0;
+  const minNameLen = tables.minNameLen;
+  const maxNameLen = tables.maxNameLen;
   for (let index = 0; index < names.length; index++) {
-    const id = nameIds.get(names[index]);
+    const name = names[index];
+    const len = name.length;
+    if (len < minNameLen || len > maxNameLen) continue;
+    const c0 = name.charCodeAt(0);
+    const c1 = len > 1 ? name.charCodeAt(1) : 0;
+    const cLast = name.charCodeAt(len - 1);
+    const cMid = len > 2 ? name.charCodeAt(len >>> 1) : 0;
+    const h1 =
+      (Math.imul(len ^ (c0 << 7) ^ (cLast << 14), 0x9e3779b1) ^
+        Math.imul(c1 ^ (cMid << 8), 0x85ebca6b)) >>>
+      0;
+    const b1 = h1 & BLOOM_MASK;
+    if ((bloomBits[b1 >>> 5] & (1 << (b1 & 31))) === 0) continue;
+    const h2 =
+      (Math.imul(cLast ^ (c1 << 6) ^ (len << 13), 0xc2b2ae35) ^
+        Math.imul(c0 ^ (cMid << 9), 0x27d4eb2f)) >>>
+      0;
+    const b2 = h2 & BLOOM_MASK;
+    if ((bloomBits[b2 >>> 5] & (1 << (b2 & 31))) === 0) continue;
+    const id = nameIds.get(name);
     if (id !== undefined && keptNames[id] === 0) {
       keptNames[id] = 1;
       if (isLeaf[id] === 0) pending[pendingTop++] = id;
@@ -426,8 +499,14 @@ export const createModuleView = (prepared: PreparedModule) => {
     sourceLevels !== undefined && Reflect.get(sourceLevels, LAZY_LEVELS) === true;
   const hasLetInstances = prepared.hasLetInstances;
   const hasRuntimeVariables = prepared.hasRuntimeVariables;
+  let bloomBits: Uint32Array | undefined;
   return (names: readonly string[], leaves: readonly string[] = []): PreparedModule => {
-    const keptUnits = getKeptUnits(tables, names, leaves);
+    const keptUnits = getKeptUnits(
+      tables,
+      (bloomBits ??= buildNameBloom(tables.nameIds)),
+      names,
+      leaves,
+    );
     const isKept = (location: SourceLocation) => keptUnits[lineUnits[location.line - 1]] === 1;
     const tokens: Token[] = [];
     if (hasTokens) {

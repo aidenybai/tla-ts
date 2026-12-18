@@ -1,5 +1,6 @@
 import { IconLink } from "@pierre/icons";
 import type { ReactNode } from "react";
+import { TitleText } from "@/components/ui/title-text";
 import { getSectionId } from "@/lib/section-id";
 
 interface RootProps {
@@ -22,18 +23,7 @@ const SectionTitle = (props: TitleProps) => {
     <div className="group relative flex items-center gap-1">
       <h2 id={id} className="scroll-mt-4 font-serif text-[1.1875rem] text-balance text-foreground">
         {formerId !== id && <span id={formerId} />}
-        {props.children
-          .split("`")
-          .map((part, index) => ({ part, order: index }))
-          .map((piece) =>
-            piece.order % 2 === 1 ? (
-              <code key={piece.order} className="font-mono text-[0.9em]">
-                {piece.part}
-              </code>
-            ) : (
-              piece.part
-            ),
-          )}
+        <TitleText text={props.children} />
         {props.count !== undefined && (
           <span className="font-normal text-faint tabular-nums"> {props.count}</span>
         )}

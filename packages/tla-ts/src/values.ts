@@ -694,20 +694,102 @@ const compareFunctions = (
   right: FunctionValue,
   isEquality: boolean,
 ): number => {
-  if (
-    (left.flags & right.flags & VALUE_TEXT_UNITS) !== 0 &&
-    left instanceof TextUnits &&
-    right instanceof TextUnits
-  ) {
+  const sharedFlags = left.flags & right.flags;
+  if ((sharedFlags & VALUE_TEXT_UNITS) !== 0) {
     const leftText = (left as TextUnits).text;
     const rightText = (right as TextUnits).text;
     const length = leftText.length;
     if (length !== rightText.length) return length - rightText.length;
     if (leftText === rightText) return 0;
     if (isEquality) return 1;
-    for (let index = 0; index < length; index++) {
-      const diff = leftText.charCodeAt(index) - rightText.charCodeAt(index);
-      if (diff !== 0) return diff;
+    return leftText < rightText ? -1 : 1;
+  }
+  if ((sharedFlags & VALUE_PAGE) !== 0) {
+    const leftPage = left as CanonicalPage;
+    const rightPage = right as CanonicalPage;
+    const length = leftPage.records.length;
+    if (length !== rightPage.records.length) return length - rightPage.records.length;
+    const leftWritten = leftPage.writtenSlots;
+    const rightWritten = rightPage.writtenSlots;
+    if ((leftPage.origin ?? leftPage) === (rightPage.origin ?? rightPage)) {
+      if (leftWritten === undefined && rightWritten === undefined) return 0;
+      const wordCount = (length + 31) >>> 5;
+      for (let word = 0; word < wordCount; word++) {
+        let mask = (leftWritten?.[word] ?? 0) | (rightWritten?.[word] ?? 0);
+        while (mask !== 0) {
+          const bit = mask & -mask;
+          const slot = (word << 5) + 31 - Math.clz32(bit);
+          mask ^= bit;
+          if (slot >= length) break;
+          const leftValue = getPageRecord(leftPage, slot);
+          const rightValue = getPageRecord(rightPage, slot);
+          if (leftValue === rightValue) {
+            if (
+              typeof leftValue === "object" &&
+              leftValue.kind !== "ModelValue" &&
+              !(
+                (leftValue.kind === "Function" || leftValue.kind === "Set") &&
+                (leftValue.flags & VALUE_SELF_COMPARED) !== 0
+              )
+            ) {
+              compareWithItself(leftValue, isEquality);
+            }
+            continue;
+          }
+          const valueComparison = isEquality
+            ? valuesEqual(leftValue, rightValue)
+              ? 0
+              : 1
+            : compareValues(leftValue, rightValue);
+          if (valueComparison !== 0) return valueComparison;
+        }
+      }
+      return 0;
+    }
+    if (
+      leftWritten === undefined &&
+      rightWritten === undefined &&
+      areSameIntegers(leftPage.edges, rightPage.edges) &&
+      areSameReferences(leftPage.sources, rightPage.sources)
+    ) {
+      return 0;
+    }
+    const isSameRealm =
+      leftPage.edges[0] === rightPage.edges[0] && leftPage.edges[1] === rightPage.edges[1];
+    for (let slot = 0; slot < length; slot++) {
+      const leftRec = leftPage.records[slot];
+      const rightRec = rightPage.records[slot];
+      if (leftRec !== undefined && leftRec === rightRec) {
+        if (
+          typeof leftRec === "object" &&
+          leftRec.kind !== "ModelValue" &&
+          !(
+            (leftRec.kind === "Function" || leftRec.kind === "Set") &&
+            (leftRec.flags & VALUE_SELF_COMPARED) !== 0
+          )
+        ) {
+          compareWithItself(leftRec, isEquality);
+        }
+        continue;
+      }
+      if (
+        isSameRealm &&
+        leftPage.sources[slot] === rightPage.sources[slot] &&
+        !isWrittenSlot(leftPage, slot) &&
+        !isWrittenSlot(rightPage, slot) &&
+        areSameEdges(leftPage.edges, rightPage.edges, slot)
+      ) {
+        continue;
+      }
+      const leftValue = leftRec ?? makePageRecord(leftPage, slot);
+      const rightValue = rightRec ?? makePageRecord(rightPage, slot);
+      if (leftValue === rightValue) continue;
+      const valueComparison = isEquality
+        ? valuesEqual(leftValue, rightValue)
+          ? 0
+          : 1
+        : compareValues(leftValue, rightValue);
+      if (valueComparison !== 0) return valueComparison;
     }
     return 0;
   }
@@ -1426,37 +1508,66 @@ class SortedFunction implements FunctionValue {
 export const createSortedFunction = (domain: Value[], range: Value[]): FunctionValue =>
   new SortedFunction(domain, range);
 
+interface ShapeTrieNode {
+  shape: number;
+  next: Map<string, ShapeTrieNode> | undefined;
+}
+
 const shapeNames: string[][] = [[]];
 const shapeKeyHashes: Int32Array[] = [new Int32Array(0)];
 const shapeKeyHashMuls: Int32Array[] = [new Int32Array(0)];
 const shapeKeyFingerprints: Int32Array[] = [new Int32Array(0)];
 const shapeKeyFingerprintMuls: Int32Array[] = [new Int32Array(0)];
-const shapeIds = new Map<string, number>();
+const shapeTrieRoot: ShapeTrieNode = { shape: 0, next: undefined };
 const fieldSlots = new Map<string, number[]>();
 
 export const getRecordShape = (names: Value[]) => {
   const length = names.length;
-  for (let index = 0; index < length; index++) {
-    if (typeof names[index] !== "string") return 0;
+  let node = shapeTrieRoot;
+  let index = 0;
+  for (; index < length; index++) {
+    const field = names[index];
+    if (typeof field !== "string") return 0;
+    const next = node.next?.get(field);
+    if (next === undefined) break;
+    node = next;
   }
-  const key = length === 2 ? `${String(names[0])}\u0000${String(names[1])}` : names.join("\u0000");
-  const known = shapeIds.get(key);
-  if (known !== undefined) return known;
-  if (new Set(names).size !== length) return 0;
+  if (index === length && node.shape > 0) return node.shape;
+  for (let rest = index; rest < length; rest++) {
+    if (typeof names[rest] !== "string") return 0;
+  }
+  if (length > 1) {
+    if (length === 2) {
+      if (names[0] === names[1]) return 0;
+    } else if (new Set(names).size !== length) {
+      return 0;
+    }
+  }
+  for (; index < length; index++) {
+    const field = names[index] as string;
+    let map = node.next;
+    if (map === undefined) {
+      map = new Map();
+      node.next = map;
+    }
+    const child: ShapeTrieNode = { shape: 0, next: undefined };
+    map.set(field, child);
+    node = child;
+  }
   const fields: string[] = [];
   const hashes = new Int32Array(length);
   const hashMuls = new Int32Array(length);
   const fingerprints = new Int32Array(length);
   const fingerprintMuls = new Int32Array(length);
-  for (let index = 0; index < length; index++) {
-    const field = String(names[index]);
+  for (let slot = 0; slot < length; slot++) {
+    const field = names[slot] as string;
     fields.push(field);
     const fieldHash = hashString(field);
     const fieldFingerprint = fingerprintString(field);
-    hashes[index] = fieldHash;
-    hashMuls[index] = Math.imul(fieldHash, 0x27d4eb2d);
-    fingerprints[index] = fieldFingerprint;
-    fingerprintMuls[index] = Math.imul(fieldFingerprint, 0x165667b1);
+    hashes[slot] = fieldHash;
+    hashMuls[slot] = Math.imul(fieldHash, 0x27d4eb2d);
+    fingerprints[slot] = fieldFingerprint;
+    fingerprintMuls[slot] = Math.imul(fieldFingerprint, 0x165667b1);
   }
   const shape = shapeNames.length;
   shapeNames.push(fields);
@@ -1464,7 +1575,7 @@ export const getRecordShape = (names: Value[]) => {
   shapeKeyHashMuls[shape] = hashMuls;
   shapeKeyFingerprints[shape] = fingerprints;
   shapeKeyFingerprintMuls[shape] = fingerprintMuls;
-  shapeIds.set(key, shape);
+  node.shape = shape;
   for (const [field, slots] of fieldSlots) slots[shape] = fields.indexOf(field);
   return shape;
 };
@@ -7892,17 +8003,18 @@ export const getValueFingerprint = (value: Value): number => {
 };
 
 const computeHashAndFingerprint = (value: SetValue | FunctionValue): number => {
-  if ((value.flags & VALUE_PAGE) !== 0 && value instanceof CanonicalPage) {
-    const hash = getPageHash(value);
-    value.hash = hash;
+  if ((value.flags & VALUE_PAGE) !== 0) {
+    const page = value as CanonicalPage;
+    const hash = getPageHash(page);
+    page.hash = hash;
     if (hash !== UNFINGERPRINTABLE_HASH) {
-      value.flags |= VALUE_SELF_COMPARED;
-      if (value.fingerprint === 0) value.fingerprint = getPageFingerprint(value);
+      page.flags |= VALUE_SELF_COMPARED;
+      if (page.fingerprint === 0) page.fingerprint = getPageFingerprint(page);
     }
     return hash;
   }
-  if ((value.flags & VALUE_TEXT_UNITS) !== 0 && value instanceof TextUnits) {
-    const text = value.text;
+  if ((value.flags & VALUE_TEXT_UNITS) !== 0) {
+    const text = (value as TextUnits).text;
     const length = text.length;
     let hash = FUNCTION_HASH_SEED;
     let fingerprint = FUNCTION_FINGERPRINT_SEED;

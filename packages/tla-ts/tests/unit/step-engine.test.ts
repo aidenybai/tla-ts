@@ -2995,6 +2995,20 @@ describe("concatenates an array a getter changes during the copy as JS.tla does"
   });
 });
 
+describe("gives a sticky RegExp replace past the substitution limit back to JS.tla", () => {
+  const source = `
+    var replaced = ("a" + "b".repeat(2100000)).replace(/a/y, "$'$'");
+    if (replaced.length !== 6300000) throw new Error("replaced " + replaced.length);
+  `;
+
+  it("stops where JS.tla stops instead of matching again past the moved lastIndex", async () => {
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("error");
+    expect(native.message).toContain("tla-ts can't model a replacement longer than tla-ts holds");
+  });
+});
+
 describe("calls a built-in with a value from Math.random as JS.tla does", () => {
   const source = `const draws = [0];
 export const step = (n: 0 | 1) => {

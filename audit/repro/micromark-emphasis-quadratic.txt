@@ -1,3 +1,0 @@
-emphasis markers=1000: 67.4 ms, output=8508 bytes
-emphasis markers=2000: 169.0 ms, output=17008 bytes
-emphasis markers=4000: 701.0 ms, output=34008 bytes

@@ -11,6 +11,7 @@ import { BugCards, BugSource, topBugs } from "@/components/found-bugs";
 import { bugSectionsContext } from "@/lib/bug-sections";
 import type { ContentSection } from "@/lib/site-data";
 import { BUGS_ROUTE, getCurrentRoute, type PageProps } from "@/router";
+import { TitleText } from "@/components/ui/title-text";
 
 const listings = [...featuredBugs, ...npmBugs];
 const route = import.meta.env.SSR ? undefined : getCurrentRoute();
@@ -35,7 +36,9 @@ const Page = (props: PageProps) => {
         {study ? (
           <>
             <BugSource bug={study} />
-            <Docs.Title>{study.title}</Docs.Title>
+            <Docs.Title>
+              <TitleText text={study.title} />
+            </Docs.Title>
             <Docs.Summary>
               <ContentBlocks blocks={[{ kind: "paragraph", text: study.summary }]} />
             </Docs.Summary>
