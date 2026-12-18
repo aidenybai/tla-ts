@@ -4123,18 +4123,49 @@ export const specialize = (
     const isFramed =
       slotCount > 0 &&
       [...parameterNames, ...varScoped.names, ...lexicalNames].every((name) => isLocal(name));
-    const getFrame = () =>
-      tuple(
-        Array.from({ length: slotCount }, (_value, index) => {
-          const name = [...(locals?.top ?? [])].find((entry) => entry[1] === index + 1)?.[0];
-          const parameter = name === undefined ? -1 : parameterNames.indexOf(name);
-          if (isFramed && parameter !== -1) return apply("Arg", ["args", numeral(parameter + 1)]);
-          if (isCounted && name === "arguments") return apply("IntV", [apply("Len", ["args"])]);
-          return name !== undefined && varScoped.names.includes(name) && parameter === -1
-            ? "Undefined"
-            : "Empty";
-        }),
-      );
+    const getFrame = () => {
+      const slotNames: (string | undefined)[] = [];
+      slotNames.length = slotCount;
+      if (locals !== undefined) {
+        for (const [entryName, slot] of locals.top) {
+          if (slot >= 1 && slot <= slotCount && slotNames[slot - 1] === undefined) {
+            slotNames[slot - 1] = entryName;
+          }
+        }
+      }
+      let paramIndexes: Map<string, number> | undefined;
+      if (parameterNames.length > 4) {
+        paramIndexes = new Map();
+        for (let idx = 0; idx < parameterNames.length; idx++) {
+          const paramName = parameterNames[idx];
+          if (!paramIndexes.has(paramName)) paramIndexes.set(paramName, idx);
+        }
+      }
+      const varScopedSet = varScoped.names.length > 4 ? new Set(varScoped.names) : undefined;
+      const items: Operand[] = [];
+      items.length = slotCount;
+      for (let index = 0; index < slotCount; index++) {
+        const name = slotNames[index];
+        const parameter =
+          name === undefined
+            ? -1
+            : paramIndexes !== undefined
+              ? (paramIndexes.get(name) ?? -1)
+              : parameterNames.indexOf(name);
+        if (isFramed && parameter !== -1) {
+          items[index] = apply("Arg", ["args", numeral(parameter + 1)]);
+        } else if (isCounted && name === "arguments") {
+          items[index] = apply("IntV", [apply("Len", ["args"])]);
+        } else {
+          const isVar =
+            name !== undefined &&
+            parameter === -1 &&
+            (varScopedSet !== undefined ? varScopedSet.has(name) : varScoped.names.includes(name));
+          items[index] = isVar ? "Undefined" : "Empty";
+        }
+      }
+      return tuple(items);
+    };
     const getFramedSteps = () => {
       const steps: Step[] = [letStep(["bodyCtx", except("ctx", [[[pathTo("var")], "ctx.lex"]])])];
       if (functions.length > 0) {

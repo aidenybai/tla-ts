@@ -1,5 +1,0 @@
-input          => <a href="http://x/' onmouseover='alert(1)">x</a>
-default        => <a href="http://x/' onmouseover='alert(1)">x</a>
-single-quoted  => <a href='http://x/' onmouseover='alert(1)'>x</a>
-parsed href    => http://x/
-parsed handler => alert(1)

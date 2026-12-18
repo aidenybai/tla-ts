@@ -30,6 +30,7 @@ import {
   getTypelessManifest,
   getTypeModuleManifest,
   hasModuleSyntax,
+  isLinkedSyncEntry,
   isTypelessModule,
   type ResolutionFailure,
 } from "./resolve";
@@ -491,22 +492,42 @@ export const compactCode = (
   }
   const nTextId = store.textIds.get("N") ?? -1;
   const svTextId = store.textIds.get("SV") ?? -1;
-  const merged = new Map<string, string>();
+  let textMerged: Map<string, string> | undefined;
+  let hasMerged = false;
   let mergedIds = new Int32Array(Math.max(256, store.texts.length));
   mergedIds.fill(-1);
-  const recordMerged = (fromName: string, toName: string, fromId?: number, toId?: number) => {
-    merged.set(fromName, toName);
-    const resolvedFrom = fromId ?? store.textIds.get(fromName);
-    if (resolvedFrom === undefined) return;
-    if (resolvedFrom >= mergedIds.length) {
+  const recordMergedId = (fromId: number, toId: number) => {
+    hasMerged = true;
+    if (fromId >= mergedIds.length) {
       let nextLength = mergedIds.length;
-      while (nextLength <= resolvedFrom) nextLength *= 2;
+      while (nextLength <= fromId) nextLength *= 2;
       const grown = new Int32Array(nextLength);
       grown.fill(-1);
       grown.set(mergedIds);
       mergedIds = grown;
     }
-    mergedIds[resolvedFrom] = toId ?? store.getTextId(toName);
+    mergedIds[fromId] = toId;
+  };
+  const recordMergedText = (fromName: string, toName: string) => {
+    hasMerged = true;
+    textMerged ??= new Map();
+    textMerged.set(fromName, toName);
+    const resolvedFrom = store.textIds.get(fromName);
+    if (resolvedFrom !== undefined) {
+      recordMergedId(resolvedFrom, store.getTextId(toName));
+    }
+  };
+  const lookupMergedName = (name: string): string | undefined => {
+    if (textMerged !== undefined) {
+      const direct = textMerged.get(name);
+      if (direct !== undefined) return direct;
+    }
+    const id = store.textIds.get(name);
+    if (id !== undefined && id < mergedIds.length) {
+      const mapped = mergedIds[id];
+      if (mapped >= 0) return store.texts[mapped];
+    }
+    return undefined;
   };
   const firsts = new Map<string, string>();
   const shapes = new StoredShapes(Math.max(1 << 16, store.size * 2));
@@ -533,7 +554,9 @@ export const compactCode = (
     }
   };
   const rename = (text: string) =>
-    text.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g, (name) => merged.get(name) ?? name);
+    hasMerged
+      ? text.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g, (name) => lookupMergedName(name) ?? name)
+      : text;
   const foldStoredNodeFast = (node: CodeNode): CodeNode => {
     const kind = store.kinds[node];
     if (kind === CODE_KINDS.Identifier) {
@@ -581,7 +604,7 @@ export const compactCode = (
         const key = `${definition.arity} ${rename(text).slice(name.length)}`;
         const first = firsts.get(key);
         if (first === undefined) firsts.set(key, name);
-        else recordMerged(name, first);
+        else recordMergedText(name, first);
       }
       return { name, arity: definition.arity, text };
     }
@@ -603,7 +626,7 @@ export const compactCode = (
       hookTextIds,
       nTextId,
       svTextId,
-      merged.size > 0 ? mergedIds : undefined,
+      hasMerged ? mergedIds : undefined,
       shapes,
       sequenceNodes,
     );
@@ -627,7 +650,7 @@ export const compactCode = (
       slot = (slot + 1) & shapeTableMask;
     }
     if (foundName !== undefined) {
-      recordMerged(name, foundName, store.names[code], foundNameId);
+      recordMergedId(store.names[code], foundNameId);
       shapes.length = start;
     } else {
       if (shapeCount * 2 >= shapeTableSize) {
@@ -658,7 +681,7 @@ export const compactCode = (
       const id = store.names[code];
       return id < mergedIds.length && mergedIds[id] >= 0;
     }
-    return merged.has(definition.name);
+    return textMerged !== undefined && textMerged.has(definition.name);
   };
   const unitsNames = createUnitsNames();
   const sequences: UnitsSequence[] = [];
@@ -692,7 +715,7 @@ export const compactCode = (
     store.names[node] = sequence.nameId;
     store.counts[node] = 0;
   };
-  const renameIds = merged.size > 0 ? mergedIds : undefined;
+  const renameIds = hasMerged ? mergedIds : undefined;
   if (isRowsMoved) store.moveRows();
   const kept: NamedDefinition[] = [];
   if (isRowsMoved) {
@@ -1640,12 +1663,12 @@ const getLinking = (
   return { failure: visit(1), loaded };
 };
 
-// Node warns once for each package.json, where it first loads a module of it.
-const getTypelessModules = (linking: Linking) => {
+// Node warns once per package.json where it first loads one of its modules, not where a sync link fails.
+const getTypelessModules = (linking: Linking, isLinkedSync: boolean) => {
   const placed = new Map<string, TypelessModule>();
   const isPlaced =
     linking.failure === "linked" ||
-    (typeof linking.failure === "object" && linking.failure.stderr !== undefined);
+    (!isLinkedSync && typeof linking.failure === "object" && linking.failure.stderr !== undefined);
   for (const file of isPlaced ? linking.loaded : []) {
     if (file.warning?.kind === "typeless" && !placed.has(file.warning.manifest)) {
       placed.set(file.warning.manifest, { path: file.path, manifest: file.warning.manifest });
@@ -2012,6 +2035,7 @@ const getPathFacade = (system: ProgramSystem) => {
       (name) =>
         ![
           "internal/constants",
+          "internal/errors",
           "internal/validators",
           "internal/util",
           "internal/fs/glob",
@@ -2024,6 +2048,7 @@ const getPathFacade = (system: ProgramSystem) => {
     "path",
     source,
     `  "internal/constants": { ${constants.map((name) => `${name}: ${CHARACTER_CODES.get(name)}`).join(", ")} },
+  "internal/errors": { codes: { ERR_INVALID_ARG_TYPE: stop } },
   "internal/validators": ${VALIDATORS},
   "internal/util": { isWindows: false, getLazy: () => stop },`,
   );
@@ -3228,7 +3253,7 @@ export const compileToJsTla = (
         ? pruned.value.files
         : load(false).files;
     const linking = getLinking(loaded, system, runtime.realm);
-    const typeless = getTypelessModules(linking);
+    const typeless = getTypelessModules(linking, isLinkedSyncEntry(fileName, system));
     const failure = linking.failure;
     if (typeof failure === "object" && failure.stderr !== undefined) {
       throw new TlaLinkError(

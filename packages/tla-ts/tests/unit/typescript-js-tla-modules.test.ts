@@ -350,7 +350,7 @@ if (self[key] === 1) throw new Error("observed");
           await checkModules(
             getImporting(
               imports,
-              "body@6,job@7,static@9,cjs rejected@11:cjs bad,fresh@12:f,cjs@12:1,rejected@12:bad,deep@14",
+              "body@2,job@3,static@7,fresh@7:f,deep@7,cjs@7:1,rejected@7:bad,cjs rejected@7:cjs bad",
             ),
           )
         ).message,
@@ -363,7 +363,7 @@ if (self[key] === 1) throw new Error("observed");
           await checkModules(
             getImporting(
               imports,
-              "body@6,job@7,static@9,fresh@12:f,cjs@12:1,cjs rejected@12:cjs bad,rejected@12:bad,deep@14",
+              "body@2,job@3,static@7,fresh@7:f,deep@7,cjs@7:1,cjs rejected@7:cjs bad,rejected@7:bad",
             ),
           )
         ).message,
@@ -418,7 +418,7 @@ if (self[key] === 1) throw new Error("observed");
       expect(
         (
           await checkModules(
-            getFiles("SyntaxError/SyntaxError,SyntaxError@6,SyntaxError@6,SyntaxError@11"),
+            getFiles("SyntaxError/SyntaxError,SyntaxError@6,SyntaxError@6,SyntaxError@7"),
           )
         ).message,
       ).toBeUndefined();
@@ -428,7 +428,7 @@ if (self[key] === 1) throw new Error("observed");
       expect(
         (
           await checkModules(
-            getFiles("SyntaxError/SyntaxError,SyntaxError@6,SyntaxError@6,SyntaxError@12"),
+            getFiles("SyntaxError/SyntaxError,SyntaxError@6,SyntaxError@6,SyntaxError@8"),
           )
         ).message,
       ).toContain(THREW);
@@ -562,7 +562,7 @@ if (self[key] === 1) throw new Error("observed");
 
     it("agrees with Node", async () => {
       const result = await checkEntry(
-        getFiles("missing@6:object,package@6:object,present@12"),
+        getFiles("missing@6:object,package@6:object,present@7"),
         "main.js",
       );
       expect([result.node, result.message]).toEqual([0, undefined]);
@@ -570,7 +570,7 @@ if (self[key] === 1) throw new Error("observed");
 
     it("rejects another result", async () => {
       const result = await checkEntry(
-        getFiles("missing@7:object,package@7:object,present@12"),
+        getFiles("missing@7:object,package@7:object,present@7"),
         "main.js",
       );
       expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
@@ -578,7 +578,7 @@ if (self[key] === 1) throw new Error("observed");
 
     it("stops where the program reads the error", async () => {
       const result = await checkEntry(
-        getFiles("missing@6:ERR_MODULE_NOT_FOUND,package@6:object,present@12", "error.code"),
+        getFiles("missing@6:ERR_MODULE_NOT_FOUND,package@6:object,present@7", "error.code"),
         "main.js",
       );
       expect([result.node, result.message]).toEqual([
@@ -609,7 +609,7 @@ if (self[key] === 1) throw new Error("observed");
     const candidates = ["a_FIXTURE.js", "b_FIXTURE.js"];
 
     it("agrees with Node", async () => {
-      const result = await checkCandidates(getFiles("missing@6:object,b@12:b,a@12:a"), candidates);
+      const result = await checkCandidates(getFiles("missing@6:object,b@7:b,a@7:a"), candidates);
       expect([result.node, result.message]).toEqual([0, undefined]);
     });
 
@@ -642,7 +642,7 @@ if (self[key] === 1) throw new Error("observed");
     });
 
     it("rejects another result", async () => {
-      const result = await checkCandidates(getFiles("missing@6:object,b@12:a,a@12:b"), candidates);
+      const result = await checkCandidates(getFiles("missing@6:object,b@7:a,a@7:b"), candidates);
       expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
     });
 

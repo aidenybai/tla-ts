@@ -1,5 +1,0 @@
-value "a,b"           => "cn=a\\2cb"
-value "a\\2cb"        => "cn=a\\2cb"
-same serialization    => true
-reparse "cn=a\\2cb"   => "a,b"
-reparse "cn=a\\5c2cb" => "a\\2cb"

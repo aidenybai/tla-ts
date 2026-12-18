@@ -2718,12 +2718,30 @@ export const createEnvironment = (
       const slots = acceptedFacts.definitionSlots;
       const isWide = acceptedFacts.isWide;
       const moduleDefinitions = module.definitions;
-      for (let index = 0; index < moduleDefinitions.length; index++) {
-        const definition = moduleDefinitions[index];
-        const slot = slots.get(definition.name);
-        if (slot !== undefined) {
-          preparedFactEntries.set(definition, packBits | slot);
-          if (isWide[slot] === 0) narrowDefinitionSet.add(definition);
+      let isAllNarrow = scope.id === parsed.name && moduleDefinitions.length > 512;
+      if (isAllNarrow) {
+        for (let index = 0; index < isWide.length; index++) {
+          if (isWide[index] !== 0) {
+            isAllNarrow = false;
+            break;
+          }
+        }
+      }
+      if (isAllNarrow) {
+        narrowModules.add(parsed.name);
+        for (let index = 0; index < moduleDefinitions.length; index++) {
+          const definition = moduleDefinitions[index];
+          const slot = slots.get(definition.name);
+          if (slot !== undefined) preparedFactEntries.set(definition, packBits | slot);
+        }
+      } else {
+        for (let index = 0; index < moduleDefinitions.length; index++) {
+          const definition = moduleDefinitions[index];
+          const slot = slots.get(definition.name);
+          if (slot !== undefined) {
+            preparedFactEntries.set(definition, packBits | slot);
+            if (isWide[slot] === 0) narrowDefinitionSet.add(definition);
+          }
         }
       }
     }
@@ -2774,44 +2792,58 @@ export const createEnvironment = (
           positions: undefined,
         });
       }
-      for (let position = 0; position < moduleDefinitions.length; position++) {
-        const definition = moduleDefinitions[position];
-        if (!isDefining(definition)) {
-          isAllSimpleOperator = false;
-          continue;
-        }
-        const defName = definition.name;
-        const key = `${defName}${keySuffix}`;
-        definitions.set(key, definition);
-        if (acceptedLevels !== undefined && !isUsingLevelTable) {
-          lazyPreparedLevels.set(key, [acceptedLevels, position]);
-        }
-        if (hasParameterized) {
-          if (!isParameterFree) parameterized.set(key, true);
-          else if (parameterizedSuffixes.has(keySuffix)) parameterized.set(key, false);
-          else parameterized.delete(key);
-        }
-        if (
-          definition.kind === "Operator" &&
-          accepted === undefined &&
-          fastResolved === undefined &&
-          getBuiltBody(definition) !== undefined &&
-          isUnresolved(definition.body)
-        ) {
-          unresolvedBodyKeys.add(key);
-        }
-        if (isAllSimpleOperator) {
-          if (definition.isLocal || definition.kind !== "Operator") {
+      const setLazyLevels = acceptedLevels !== undefined && !isUsingLevelTable;
+      const checkUnresolved = accepted === undefined && fastResolved === undefined;
+      if (isUsingLazySymbols && !hasParameterized && !setLazyLevels && !checkUnresolved) {
+        for (let position = 0; position < moduleDefinitions.length; position++) {
+          const definition = moduleDefinitions[position];
+          if (definition.kind !== "Operator" || definition.isLocal) {
             isAllSimpleOperator = false;
+            if (!isDefining(definition)) continue;
           } else if (definition.params.length === 0) {
             lazyZeroArityDefinitions.push(definition);
           }
+          definitions.set(`${definition.name}${keySuffix}`, definition);
         }
-        if (!isUsingLazySymbols) {
-          const symbol = getDefinitionSymbol(definition, key);
-          visible.set(defName, symbol);
-          if (!definition.isLocal) exported.set(defName, symbol);
-          if (symbol.kind === "Theorem" && symbol.range) theorems.set(key, symbol.range);
+      } else {
+        for (let position = 0; position < moduleDefinitions.length; position++) {
+          const definition = moduleDefinitions[position];
+          if (!isDefining(definition)) {
+            isAllSimpleOperator = false;
+            continue;
+          }
+          const defName = definition.name;
+          const key = `${defName}${keySuffix}`;
+          definitions.set(key, definition);
+          if (setLazyLevels) {
+            lazyPreparedLevels.set(key, [acceptedLevels, position]);
+          }
+          if (hasParameterized) {
+            if (!isParameterFree) parameterized.set(key, true);
+            else if (parameterizedSuffixes.has(keySuffix)) parameterized.set(key, false);
+            else parameterized.delete(key);
+          }
+          if (
+            checkUnresolved &&
+            definition.kind === "Operator" &&
+            getBuiltBody(definition) !== undefined &&
+            isUnresolved(definition.body)
+          ) {
+            unresolvedBodyKeys.add(key);
+          }
+          if (isAllSimpleOperator) {
+            if (definition.isLocal || definition.kind !== "Operator") {
+              isAllSimpleOperator = false;
+            } else if (definition.params.length === 0) {
+              lazyZeroArityDefinitions.push(definition);
+            }
+          }
+          if (!isUsingLazySymbols) {
+            const symbol = getDefinitionSymbol(definition, key);
+            visible.set(defName, symbol);
+            if (!definition.isLocal) exported.set(defName, symbol);
+            if (symbol.kind === "Theorem" && symbol.range) theorems.set(key, symbol.range);
+          }
         }
       }
       if (isAllSimpleOperator) {
@@ -3561,6 +3593,8 @@ export const createEnvironment = (
                 upperLazies.length === 0 &&
                 upperOwns.length === 1 &&
                 upperOwns[0] === coreOperatorMap;
+              const singleUpperOwn =
+                upperLazies.length === 0 && upperOwns.length === 1 ? upperOwns[0] : undefined;
               for (let index = 0; index < defs.length; index++) {
                 const def = defs[index];
                 if (hasUpper) {
@@ -3576,6 +3610,8 @@ export const createEnvironment = (
                     ) {
                       continue;
                     }
+                  } else if (singleUpperOwn !== undefined) {
+                    if (singleUpperOwn.has(def.name)) continue;
                   } else if (isShadowedByUpper(def.name)) {
                     continue;
                   }

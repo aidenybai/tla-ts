@@ -273,7 +273,7 @@ export const isScriptRejected = (source: string) => {
 };
 
 const CALL_ASSIGNMENT_CANDIDATE =
-  /\+\+|--|\)(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*)*(?:(?:[+\-*/%&|^]|<<|>>|>>>|\*\*|&&|\|\||\?\?)?=(?![=>])|\b(?:in|of)\b)/g;
+  /\+\+|--|\)(?:\s|\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/|\/\/[^\n\r\u2028\u2029]*(?![^\n\r\u2028\u2029]))*(?:(?:[+\-*/%&|^]|<<|>>|>>>|\*\*|&&|\|\||\?\?)?=(?![=>])|\b(?:in|of)\b)/g;
 
 const findCallAssignmentPositions = (text: string): number[] => {
   CALL_ASSIGNMENT_CANDIDATE.lastIndex = 0;
@@ -310,7 +310,7 @@ export const rejectEarlyErrors = (
   }
   const text = sourceFile.text;
   const hasWith = /\bwith\b/.test(text);
-  const canPrune = !hasWith && !text.includes("<!--") && !text.includes("-->");
+  const canPrune = !hasWith;
   const isTopStrict = isModule || hasUseStrict(sourceFile.statements);
   if (!isTopStrict && !hasWith && !text.includes("use strict") && !/\bclass\b/.test(text)) {
     return;
