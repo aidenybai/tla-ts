@@ -179,7 +179,7 @@ const getNodeLocation = (id: string, number: number, column: number) => {
     : `node:${id}:${number}\n${line}\n${line.slice(0, column - 1).replace(/[^\t]/g, " ")}^`;
 };
 
-const getEntrySource = (error: Error) => {
+const getThrowSource = (error: Error) => {
   if (/\nDid you mean to import [^\n]*\?$/.test(error.message)) {
     const id = "internal/modules/run_main";
     const code = getNodeCode(id) ?? "";
@@ -198,6 +198,20 @@ const getEntrySource = (error: Error) => {
   return frame === null ? undefined : getNodeLocation(frame[1], Number(frame[2]), Number(frame[3]));
 };
 
+const getRethrowSource = () => {
+  const id = "internal/modules/esm/resolve";
+  const code = getNodeCode(id) ?? "";
+  const start = code.indexOf("\nfunction defaultResolve(");
+  const rethrow = start === -1 ? null : /^( *)throw error;$/m.exec(code.slice(start));
+  return rethrow === null
+    ? undefined
+    : getNodeLocation(
+        id,
+        code.slice(0, start + rethrow.index).split("\n").length,
+        rethrow[1].length + 1,
+      );
+};
+
 const isNodeErrorShape = (error: Error) => {
   const prototype: unknown = Object.getPrototypeOf(error);
   const base: unknown = typeof prototype === "object" ? Object.getPrototypeOf(prototype) : null;
@@ -213,9 +227,9 @@ const isNodeErrorShape = (error: Error) => {
   );
 };
 
-const getFailure = (error: Error, code: string): ResolutionFailure => {
+const getFailure = (error: Error, code: string, isLinkedSync: boolean): ResolutionFailure => {
   const util = process.getBuiltinModule("node:util");
-  const source = getEntrySource(error);
+  const source = isLinkedSync ? getRethrowSource() : getThrowSource(error);
   const inspected = util.inspect(error, {
     colors: false,
     customInspect: false,
@@ -239,6 +253,7 @@ const resolveWithNode = (
   specifier: string,
   containingFile: string,
   isRequire: boolean,
+  isLinkedSync: boolean,
 ) => {
   const url = process.getBuiltinModule("node:url");
   try {
@@ -281,7 +296,7 @@ const resolveWithNode = (
         : DETERMINED_ERRORS.has(code) &&
             isNodeErrorShape(error) &&
             !isCaseDependentFailure(specifier, containingFile, Reflect.get(error, "url"))
-          ? getFailure(error, code)
+          ? getFailure(error, code, isLinkedSync)
           : undefined,
     };
   }
@@ -602,6 +617,15 @@ interface ModuleResolution {
   cache: ts.ModuleResolutionCache;
 }
 
+// Node 26.15 loads an entry that it runs as an ES module, and links its graph, synchronously.
+export const isLinkedSyncEntry = (entry: string, system: ProgramSystem) => {
+  const absolute = system.resolvePath(entry);
+  return (
+    /\.m[jt]s$/.test(absolute) ||
+    (!/\.c[jt]s$/.test(absolute) && getPackageType(absolute, system) === "module")
+  );
+};
+
 export const createModuleResolver = (entry: string, system: ProgramSystem) => {
   const entryProject = getProject(entry, system);
   const resolutions = new Map<ts.ParsedCommandLine | undefined, ModuleResolution>();
@@ -623,6 +647,7 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
     return resolution;
   };
   const module = system.isHost ? getNodeModule() : undefined;
+  const isLinkedSync = isLinkedSyncEntry(entry, system);
   return (literal: ts.StringLiteralLike, isRequire: boolean) => {
     const specifier = literal.text;
     const containingFile = literal.getSourceFile().fileName;
@@ -661,7 +686,7 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
     const withNode =
       module === undefined
         ? undefined
-        : resolveWithNode(module, specifier, containingFile, isRequire);
+        : resolveWithNode(module, specifier, containingFile, isRequire, isLinkedSync);
     if (
       !isRequire &&
       options.moduleResolution === ts.ModuleResolutionKind.Bundler &&

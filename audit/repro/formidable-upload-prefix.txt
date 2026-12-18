@@ -1,2 +1,0 @@
-server response: {"filepath":"/uploads-evil/pwn.txt"}
-escaped exists: true content: escaped

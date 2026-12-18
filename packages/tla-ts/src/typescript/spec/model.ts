@@ -750,19 +750,7 @@ const planModel = (
     };
   }
   const stripped = /\.[cm]?ts$/.test(fileName) ? stripTypes(file) : text;
-  const getStrippedSpan = (node: ts.Node) => {
-    if (stripped.length !== text.length) {
-      throw new TlaTypeScriptError(
-        "tla-ts can't find where Node's stripping leaves the code it rewrites",
-        node,
-      );
-    }
-    return { start: node.getStart(), end: node.end };
-  };
-  const getStrippedText = (node: ts.Node) => {
-    const span = getStrippedSpan(node);
-    return stripped.slice(span.start, span.end);
-  };
+  const getStrippedText = (node: ts.Node) => stripped.slice(node.getStart(), node.end);
   const isModule =
     file.statements.some(
       (statement) =>
@@ -2738,7 +2726,8 @@ const planModel = (
         throw new TlaTypeScriptError(`tla-ts can't find the declaration of ${choice.name}`);
       }
       return {
-        ...getStrippedSpan(declaration),
+        start: declaration.getStart(),
+        end: declaration.end,
         text: `${bindings.get(choice.name) ?? choice.name} = globalThis.${INITIAL}?.[${index}]`,
       };
     })

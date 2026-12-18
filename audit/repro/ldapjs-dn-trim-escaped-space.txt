@@ -1,5 +1,0 @@
-cn=\20admin    => "admin"
-cn=admin      => "admin"
-equals        => true
-cn=admin\20   => "admin"
-cn=\0aadmin\0a => "admin"

@@ -414,7 +414,9 @@ const DEFINITIONS = [
   IF Slots(promise.s, Val(promise)).state = "rejected" THEN ExplainCommonJSGlobalLikeNotDefinedError(ThrowRejection(promise.s, Val(promise)), m)
   ELSE Ok(promise.s, Empty)`,
   `ExplainEntry(r, file) ==
-  IF <<r.s.realmId, file>> \\in DOMAIN r.s.moduleIds THEN ExplainCommonJSGlobalLikeNotDefinedError(r, r.s.moduleIds[<<r.s.realmId, file>>]) ELSE r`,
+  IF <<r.s.realmId, file>> \\notin DOMAIN r.s.moduleIds THEN r ELSE
+  LET m == r.s.moduleIds[<<r.s.realmId, file>>] IN
+  IF ModuleAt(r.s, m).status = "evaluated" /\\ ~IsAsyncGraph(r.s, <<m>>, {}) THEN ExplainCommonJSGlobalLikeNotDefinedError(r, m) ELSE r`,
   `ExplainCommonJSGlobalLikeNotDefinedError(r, m) ==
   IF r.c.type # "throw" THEN r ELSE
   LET explained == ExplainNotDefined(r.s, r.c.value, m) IN
@@ -427,16 +429,6 @@ const DEFINITIONS = [
       globals == {g \\in {N("require"), N("module"), N("exports"), N("__filename"), N("__dirname")} :
                     ~IsAbrupt(message) /\\ IsString(Val(message)) /\\ Val(message).value = g \\o N(" is not defined")}
   IN IF IsAbrupt(message) \\/ globals = {} THEN message ELSE
-  LET g == CHOOSE g \\in globals : TRUE IN
-  IF ModuleAt(s, m).hasTLA THEN
-    LET set == PutValue(message.s, Reference(e, SV("message"), TRUE, Empty),
-                        Str(N("Cannot determine intended module format because both '") \\o g \\o N("' and top-level await are present. If the code is intended to be CommonJS, wrap await in an async function. If the code is intended to be an ES module, ") \\o
-                            (CASE g = N("require") -> N("replace require() with import")
-                               [] g \\in {N("module"), N("exports")} -> N("use export instead of module.exports/exports")
-                               [] g = N("__filename") -> N("use import.meta.filename instead")
-                               [] g = N("__dirname") -> N("use import.meta.dirname instead")) \\o N(".")))
-    IN IF IsAbrupt(set) THEN set ELSE PutValue(set.s, Reference(e, SV("code"), TRUE, Empty), SV("ERR_AMBIGUOUS_MODULE_SYNTAX"))
-  ELSE
   LET scoped == AppendToMessage(message.s, e, N(" in ES module scope"))
       read == IF IsAbrupt(scoped) THEN scoped ELSE GetValue(scoped.s, Reference(e, SV("message"), TRUE, Empty))
       text == CASE IsAbrupt(read) -> read
@@ -460,7 +452,7 @@ const DEFINITIONS = [
   ELSE rec.hasTLA \\/ IsAsyncGraph(s, Tail(modules) \\o MapSeq(rec.requests, LAMBDA r : rec.loaded[r]), seen \\cup {m})`,
   `SetupHostImport(s, id) ==
   LET f == CodeFunctionCreate(s, Intrinsic(s, "FunctionPrototype"), ModuleNode(id).code, FALSE, s.globalEnv, NoPrivateEnvironment)
-      fns == HostImportFunctions(f.s, <<"hostLoad", "hostDependencies", "hostIsInstantiated", "hostInstantiate", "hostEvaluate", "hostNamespace", "hostFailure", "hostUntrace", "hostExplain">>, <<>>)
+      fns == HostImportFunctions(f.s, <<"hostLoad", "hostDependencies", "hostStatus", "hostError", "hostInstantiate", "hostHasAsyncGraph", "hostEvaluate", "hostEvaluateSync", "hostNamespace", "hostFailure", "hostUntrace", "hostExplain">>, <<>>)
       r == Call(fns.s, f.v, Undefined, fns.v)
   IN IF IsAbrupt(r) THEN r ELSE Ok([r.s EXCEPT !.hostImport = Val(r)], Empty)`,
   `SetupEventTarget(s, id) ==
@@ -2109,11 +2101,23 @@ const HOST_PATCHES = [
     [] m = "hostDependencies" ->
          LET rec == ModuleAt(s, NumToSmallInt(Arg(args, 1).value)) IN
          CreateArrayFromList(s, IF rec.kind = "source" THEN MapSeq(rec.requests, LAMBDA r : IntV(rec.loaded[r])) ELSE <<>>)
-    [] m = "hostIsInstantiated" ->
+    \\* V8's status of the module, as Node's ModuleWrap reads it.
+    [] m = "hostStatus" ->
          LET rec == ModuleAt(s, NumToSmallInt(Arg(args, 1).value)) IN
-         Ok(s, Bool(IF rec.kind = "source" THEN rec.status \\in {"linked", "evaluating", "evaluating-async", "evaluated"} ELSE rec.env # 0))
+         Ok(s, CASE rec.kind # "source" -> IF rec.env # 0 THEN SV("instantiated") ELSE SV("uninstantiated")
+                 [] rec.status = "evaluated" /\\ rec.error # Empty -> SV("errored")
+                 [] rec.status \\in {"evaluating", "evaluating-async", "evaluated"} -> SV("evaluated")
+                 [] rec.status = "linked" -> SV("instantiated")
+                 [] OTHER -> SV("uninstantiated"))
+    [] m = "hostError" -> Ok(s, ModuleAt(s, NumToSmallInt(Arg(args, 1).value)).error)
     [] m = "hostInstantiate" -> ResultThen(Undefined, ModuleLink(s, NumToSmallInt(Arg(args, 1).value)))
+    [] m = "hostHasAsyncGraph" -> Ok(s, Bool(IsAsyncGraph(s, <<NumToSmallInt(Arg(args, 1).value)>>, {})))
     [] m = "hostEvaluate" -> ModuleEvaluate(s, NumToSmallInt(Arg(args, 1).value))
+    [] m = "hostEvaluateSync" ->
+         LET promise == ModuleEvaluate(s, NumToSmallInt(Arg(args, 1).value)) IN
+         CASE IsAbrupt(promise) -> promise
+           [] Slots(promise.s, Val(promise)).state = "rejected" -> ThrowRejection(promise.s, Val(promise))
+           [] OTHER -> Ok(promise.s, Undefined)
     [] m = "hostExplain" -> Ok(ExplainCommonJSGlobalLikeNotDefinedError(ThrowValue(s, Arg(args, 1)), NumToSmallInt(Arg(args, 2).value)).s, Undefined)
     [] m = "hostNamespace" -> GetModuleNamespace(s, NumToSmallInt(Arg(args, 1).value), FALSE)
     [] m = "processGet" ->
