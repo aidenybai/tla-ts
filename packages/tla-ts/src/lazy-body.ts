@@ -47,7 +47,9 @@ export interface StoredCodeView {
 }
 
 export interface AcceptedResolver {
-  readonly own: ReadonlySet<string>;
+  readonly own: Pick<ReadonlySet<string>, "has">;
+  readonly ownTextIds?: Uint8Array;
+  readonly extraOwn?: ReadonlySet<string>;
   readonly imported: ReadonlyMap<string, { readonly key: string }>;
   readonly getKey: (name: string) => string;
   readonly resolveDefinition: (definition: OperatorDefinition) => void;
@@ -59,6 +61,7 @@ export interface LazyStoredCode {
   readonly bodyNodes: Int32Array;
   readonly definitions: readonly OperatorDefinition[];
   accepted?: AcceptedResolver;
+  resolvedKeys?: (string | undefined)[];
 }
 
 export interface DeferredBodyGroup {

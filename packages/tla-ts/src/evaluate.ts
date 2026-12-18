@@ -1565,6 +1565,161 @@ export interface StartupModule {
   getOrderedDefinitions?: () => StartupDefinition[];
 }
 
+const isStringUnitsChar = (code: number) =>
+  (code >= 32 && code <= 126) || code === 9 || code === 10 || code === 12 || code === 13;
+
+const evaluateStoredConstant = (
+  definition: Definition,
+  lazyStored: NonNullable<ReturnType<typeof getLazyStoredBody>>,
+  environment: Environment,
+): { value: Value; isDeep: boolean } | undefined => {
+  const stored = lazyStored.stored;
+  const code = stored.code;
+  const accepted = stored.accepted;
+  const kinds = code.kinds;
+  const names = code.names;
+  const firsts = code.firsts;
+  const counts = code.counts;
+  const operands = code.operands;
+  const texts = code.texts;
+  const hasSubstitutions = environment.substitutions.size > 0;
+  const hasConstants = environment.constants.size > 0;
+  let resolvedKeys = stored.resolvedKeys;
+  if (resolvedKeys === undefined && accepted !== undefined) {
+    // eslint-disable-next-line unicorn/no-new-array
+    resolvedKeys = new Array<string | undefined>(texts.length);
+    stored.resolvedKeys = resolvedKeys;
+  }
+  let isDeep = false;
+
+  const resolveKey = (nameId: number, rawName: string): string => {
+    if (accepted === undefined) return rawName;
+    const cached = resolvedKeys![nameId];
+    if (cached !== undefined) return cached;
+    const isOwn =
+      accepted.ownTextIds !== undefined
+        ? accepted.ownTextIds[nameId] === 1 ||
+          (accepted.extraOwn !== undefined &&
+            accepted.extraOwn.size > 0 &&
+            accepted.extraOwn.has(rawName))
+        : accepted.own.has(rawName);
+    const resolved = isOwn
+      ? accepted.getKey(rawName)
+      : (accepted.imported.get(rawName)?.key ?? rawName);
+    resolvedKeys![nameId] = resolved;
+    return resolved;
+  };
+
+  const evalNode = (node: number, depth: number): Value | undefined => {
+    if (depth > 16) return undefined;
+    const kind = kinds[node];
+    if (kind === CODE_KINDS.Units) {
+      return stringToUnits(texts[names[node]]);
+    }
+    if (kind === CODE_KINDS.String) {
+      return texts[names[node]];
+    }
+    if (kind === CODE_KINDS.Number) {
+      const numeric = Number(texts[names[node]]);
+      return isTlcInteger(numeric) ? numeric : undefined;
+    }
+    if (kind === CODE_KINDS.Identifier) {
+      const nameId = names[node];
+      const rawName = texts[nameId];
+      if (rawName === "TRUE") return true;
+      if (rawName === "FALSE") return false;
+      const key = resolveKey(nameId, rawName);
+      if (hasConstants) {
+        const constant = environment.constants.get(key);
+        if (constant !== undefined) return constant;
+      }
+      const target = hasSubstitutions ? (environment.substitutions.get(key) ?? key) : key;
+      const def = environment.definitions.get(target);
+      if (
+        def !== undefined &&
+        def !== definition &&
+        def.kind === "Operator" &&
+        def.params.length === 0
+      ) {
+        return getStartupValue(def, environment);
+      }
+      return undefined;
+    }
+    if (kind === CODE_KINDS.Apply) {
+      const count = counts[node];
+      if (count !== 1) return undefined;
+      const nameId = names[node];
+      const rawName = texts[nameId];
+      if (rawName === "-.") {
+        const arg = operands[firsts[node]];
+        if (kinds[arg] !== CODE_KINDS.Number) return undefined;
+        const numeric = -Number(texts[names[arg]]);
+        return isTlcInteger(numeric) ? numeric : undefined;
+      }
+      if (rawName === "StringUnits") {
+        const key = resolveKey(nameId, rawName);
+        if (hasConstants && environment.constants.has(key)) return undefined;
+        const target = hasSubstitutions ? (environment.substitutions.get(key) ?? key) : key;
+        if (environment.builtins.get(target)?.name !== "StringUnits") return undefined;
+        const arg = operands[firsts[node]];
+        if (kinds[arg] !== CODE_KINDS.String) return undefined;
+        const text = texts[names[arg]];
+        for (let index = 0; index < text.length; index++) {
+          if (!isStringUnitsChar(text.charCodeAt(index))) return undefined;
+        }
+        return stringToUnits(text);
+      }
+      return undefined;
+    }
+    if (kind === CODE_KINDS.Tuple) {
+      const first = firsts[node];
+      const count = counts[node];
+      // eslint-disable-next-line unicorn/no-new-array
+      const elements = new Array<Value>(count);
+      for (let index = 0; index < count; index++) {
+        const element = evalNode(operands[first + index], depth + 1);
+        if (element === undefined) return undefined;
+        if (typeof element === "object") isDeep = true;
+        elements[index] = element;
+      }
+      return createTuple(elements);
+    }
+    if (kind === CODE_KINDS.SetEnumeration) {
+      const first = firsts[node];
+      const count = counts[node];
+      if (count === 0) return EMPTY_SET;
+      // eslint-disable-next-line unicorn/no-new-array
+      const elements = new Array<Value>(count);
+      for (let index = 0; index < count; index++) {
+        const element = evalNode(operands[first + index], depth + 1);
+        if (element === undefined) return undefined;
+        if (typeof element === "object") isDeep = true;
+        elements[index] = element;
+      }
+      return createEnumeratedSet(elements);
+    }
+    if (kind === CODE_KINDS.Record) {
+      const first = firsts[node];
+      const count = counts[node];
+      // eslint-disable-next-line unicorn/no-new-array
+      const entries = new Array<[string, Value]>(count);
+      for (let index = 0; index < count; index++) {
+        const fieldNode = operands[first + index];
+        const fieldName = texts[names[fieldNode]];
+        const fieldValue = evalNode(operands[firsts[fieldNode]], depth + 1);
+        if (fieldValue === undefined) return undefined;
+        if (typeof fieldValue === "object") isDeep = true;
+        entries[index] = [fieldName, fieldValue];
+      }
+      return createRecord(entries);
+    }
+    return undefined;
+  };
+
+  const value = evalNode(stored.bodyNodes[lazyStored.tree], 0);
+  return value === undefined ? undefined : { value, isDeep };
+};
+
 const evaluateAtStartup = (
   definition: Definition,
   definitionId: number,
@@ -1578,41 +1733,11 @@ const evaluateAtStartup = (
   ) {
     const lazyStored = getLazyStoredBody(definition);
     if (lazyStored !== undefined) {
-      const code = lazyStored.stored.code;
-      const bodyNode = lazyStored.stored.bodyNodes[lazyStored.tree];
-      const kind = code.kinds[bodyNode];
-      let directValue: Value | undefined;
-      if (kind === CODE_KINDS.Units) {
-        directValue = stringToUnits(code.texts[code.names[bodyNode]]);
-      } else if (kind === CODE_KINDS.String) {
-        directValue = code.texts[code.names[bodyNode]];
-      } else if (kind === CODE_KINDS.Number) {
-        const numeric = Number(code.texts[code.names[bodyNode]]);
-        if (isTlcInteger(numeric)) directValue = numeric;
-      } else if (kind === CODE_KINDS.Tuple) {
-        const first = code.firsts[bodyNode];
-        const count = code.counts[bodyNode];
-        const elements: Value[] = [];
-        elements.length = count;
-        let isAllNumbers = true;
-        for (let index = 0; index < count; index++) {
-          const element = code.operands[first + index];
-          if (code.kinds[element] !== CODE_KINDS.Number) {
-            isAllNumbers = false;
-            break;
-          }
-          const numeric = Number(code.texts[code.names[element]]);
-          if (!isTlcInteger(numeric)) {
-            isAllNumbers = false;
-            break;
-          }
-          elements[index] = numeric;
-        }
-        if (isAllNumbers) directValue = createTuple(elements);
-      }
-      if (directValue !== undefined) {
-        markNormalized(directValue);
-        environment.startupValues[definitionId] = directValue;
+      const direct = evaluateStoredConstant(definition, lazyStored, environment);
+      if (direct !== undefined) {
+        if (direct.isDeep) normalizeDeeply(direct.value);
+        markNormalized(direct.value);
+        environment.startupValues[definitionId] = direct.value;
         environment.preparedStartup[definitionId] = undefined;
         environment.releaseExportInput?.(definition);
         return;

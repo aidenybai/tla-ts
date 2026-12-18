@@ -107,6 +107,12 @@ require("node:worker_threads").parentPort.on("message", (request) => {
 const isScriptFile = (sourceFile: ts.SourceFile) =>
   sourceFile.impliedNodeFormat !== ts.ModuleKind.ESNext && !ts.isExternalModule(sourceFile);
 
+const VM_ACCEPTED_SCRIPTS = new WeakSet<ts.SourceFile>();
+
+export const markVmAcceptedScript = (sourceFile: ts.SourceFile) => {
+  VM_ACCEPTED_SCRIPTS.add(sourceFile);
+};
+
 // Bun's vm parses with JavaScriptCore, so under Bun a Node on the path parses the file.
 const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceFile)) => {
   const host = globalThis.process;
@@ -114,6 +120,7 @@ const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceF
   if (vm === undefined) return undefined;
   const isBun = host.versions.bun !== undefined;
   if (isScript && !isBun) {
+    if (VM_ACCEPTED_SCRIPTS.has(sourceFile)) return { error: undefined };
     try {
       new vm.Script(sourceFile.text, { filename: sourceFile.fileName });
       return { error: undefined };
@@ -185,12 +192,27 @@ export const createModulesParser = () => {
   };
 };
 
+const PORTED_PARSE_MAX_LENGTH = 65_536;
+
 export const getNodeParses = (
   sourceFiles: readonly ts.SourceFile[],
   parser: ReturnType<typeof createModulesParser>,
 ) => {
   const host = globalThis.process;
-  const modules = sourceFiles.filter((sourceFile) => !isScriptFile(sourceFile));
+  const modules: ts.SourceFile[] = [];
+  const portedAccepted = new Set<ts.SourceFile>();
+  for (let index = 0; index < sourceFiles.length; index++) {
+    const sourceFile = sourceFiles[index];
+    if (isScriptFile(sourceFile)) continue;
+    if (
+      sourceFile.text.length <= PORTED_PARSE_MAX_LENGTH &&
+      !hasPortedEarlyError(sourceFile.text)
+    ) {
+      portedAccepted.add(sourceFile);
+    } else {
+      modules.push(sourceFile);
+    }
+  }
   const texts = modules.map((module) => module.text);
   const run =
     parser !== undefined || host?.getBuiltinModule?.("node:vm") === undefined || texts.length === 0
@@ -208,7 +230,7 @@ export const getNodeParses = (
         ? []
         : JSON.parse(run.stdout);
   return sourceFiles.map((sourceFile) =>
-    accepted[modules.indexOf(sourceFile)] === true
+    portedAccepted.has(sourceFile) || accepted[modules.indexOf(sourceFile)] === true
       ? { error: undefined }
       : getNodeParse(sourceFile),
   );
