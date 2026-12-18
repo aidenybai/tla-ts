@@ -1651,6 +1651,30 @@ interface SpecifierEntry {
   requireCall: ts.CallExpression | undefined;
 }
 
+const SPECIFIER_CALL_PATTERN =
+  /\b(?:require|import)\b|\\u(?:\{[0-9a-fA-F]+\}|[0-9a-fA-F]{4})[A-Za-z0-9_$\\]*\s*\(/g;
+const IMPORT_WORD_PATTERN = /\bimport\b/g;
+
+const findMatchPositions = (text: string, pattern: RegExp): number[] => {
+  pattern.lastIndex = 0;
+  const positions: number[] = [];
+  for (let match = pattern.exec(text); match !== null; match = pattern.exec(text)) {
+    positions.push(match.index);
+  }
+  return positions;
+};
+
+const hasPositionInRange = (positions: readonly number[], start: number, end: number): boolean => {
+  let low = 0;
+  let high = positions.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (positions[mid] < start) low = mid + 1;
+    else high = mid;
+  }
+  return low < positions.length && positions[low] < end;
+};
+
 const collectSpecifierEntries = (
   sourceFile: ts.SourceFile,
   kind: ProgramFile["kind"],
@@ -1676,20 +1700,25 @@ const collectSpecifierEntries = (
       return { map, entries };
     }
   } else if (kind === "commonjs") {
-    if (!text.includes("require") && !hasImportText) return { map, entries };
+    if (!text.includes("require") && !hasImportText && !text.includes("\\u")) {
+      return { map, entries };
+    }
   } else if (!hasImportText) {
     return { map, entries };
   }
   const isModuleKind = kind === "module";
   const isCommonJsKind = kind === "commonjs";
+  const callPositions = findMatchPositions(
+    text,
+    isCommonJsKind ? SPECIFIER_CALL_PATTERN : IMPORT_WORD_PATTERN,
+  );
   const visit = (node: ts.Node): void => {
     const nodeKind = node.kind;
     if (nodeKind <= ts.SyntaxKind.LastToken) return;
+    if (node.pos >= 0 && !hasPositionInRange(callPositions, node.pos, node.end)) return;
     let literal: ts.Expression | undefined;
     let requireCall: ts.CallExpression | undefined;
-    if (isModuleKind && (ts.isImportDeclaration(node) || ts.isExportDeclaration(node))) {
-      literal = node.moduleSpecifier;
-    } else if (ts.isCallExpression(node)) {
+    if (ts.isCallExpression(node)) {
       if (hasImportText && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
         literal = node.arguments[0];
       } else if (
@@ -1708,7 +1737,23 @@ const collectSpecifierEntries = (
     }
     ts.forEachChild(node, visit);
   };
-  visit(sourceFile);
+  if (isModuleKind) {
+    const statements = sourceFile.statements;
+    for (let index = 0; index < statements.length; index++) {
+      const statement = statements[index];
+      if (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) {
+        const literal = statement.moduleSpecifier;
+        if (literal !== undefined && ts.isStringLiteralLike(literal)) {
+          map.set(literal.text, literal);
+          entries.push({ specifier: literal.text, literal, requireCall: undefined });
+        }
+      } else if (callPositions.length > 0) {
+        visit(statement);
+      }
+    }
+  } else if (callPositions.length > 0) {
+    visit(sourceFile);
+  }
   return { map, entries };
 };
 
@@ -2875,9 +2920,15 @@ const loadFiles = (
   }
   // A program that calls import() runs Node's code for it.
   const isImporting = files.some((file) => {
-    if (!file.sourceFile.text.includes("import")) return false;
-    const visit = (node: ts.Node): boolean =>
-      isImportCall(node) || (ts.forEachChild(node, visit) ?? false);
+    const text = file.sourceFile.text;
+    if (!text.includes("import")) return false;
+    const positions = findMatchPositions(text, IMPORT_WORD_PATTERN);
+    if (positions.length === 0) return false;
+    const visit = (node: ts.Node): boolean => {
+      if (node.kind <= ts.SyntaxKind.LastToken) return false;
+      if (node.pos >= 0 && !hasPositionInRange(positions, node.pos, node.end)) return false;
+      return isImportCall(node) || (ts.forEachChild(node, visit) ?? false);
+    };
     return visit(file.sourceFile);
   });
   for (let index = 0; index < files.length; index++) {
