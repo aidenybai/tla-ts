@@ -7688,7 +7688,7 @@ const BYTE_HASHES = Int32Array.from({ length: 256 }, (_unused, code) =>
 export const getNumberHash = (value: number) =>
   value >= 0 && value < 256 ? BYTE_HASHES[value] : finalizeHash(value ^ 0x5bd1e995);
 
-const TUPLE_KEY_LIMIT = 8192;
+const TUPLE_KEY_LIMIT = 1024;
 const TUPLE_KEY_HASHES = Int32Array.from({ length: TUPLE_KEY_LIMIT }, (_unused, index) =>
   finalizeHash((index + 1) ^ 0x5bd1e995),
 );
