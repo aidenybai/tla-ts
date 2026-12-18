@@ -1943,6 +1943,79 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     });
   });
 
+  describe("fails where a function returns a value outside its declared return type", () => {
+    const getReturned = (directory: string, file: string, call: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import * as module from "./${file}"; console.log(JSON.stringify(module.${call}) ?? "undefined");`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout.trim();
+
+    it.each([
+      [
+        "first.ts",
+        "export const first = (xs: string[]): string => xs[0];\n",
+        "first([])",
+        "undefined",
+        '"first returns undefined, outside its return type string"\n[function |-> "first", arguments |-> <<<<>>>>]',
+      ],
+      [
+        "point.ts",
+        "export interface Point { x: number; y: number }\nexport const point = (x: number): Point => ({ x }) as Point;\n",
+        "point(-3)",
+        '{"x":-3}',
+        '"point returns an object, outside its return type Point"\n[function |-> "point", arguments |-> <<-3>>]',
+      ],
+      [
+        "pick.ts",
+        'export const pick = (x: string): "a" | "b" => x as "a" | "b";\n',
+        'pick("")',
+        '""',
+        '"pick returns \\"\\", outside its return type \\"a\\" | \\"b\\""\n[function |-> "pick", arguments |-> <<"">>]',
+      ],
+      [
+        "first.js",
+        "/** @param {string[]} xs @returns {string} */\nexport const first = (xs) => xs[0];\n",
+        "first([])",
+        "undefined",
+        '"first returns undefined, outside its return type string"\n[function |-> "first", arguments |-> <<<<>>>>]',
+      ],
+    ])("agrees with Node on %s", (file, source, call, returned, shown) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, file), source);
+      expect(getReturned(directory, file, call)).toBe(returned);
+      const result = runCli(directory, [file]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(shown);
+    });
+
+    it("passes a function whose declared return type allows what it returns", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "kept.ts"),
+        `export class Counter {
+  count = 0;
+  get double(): number { return this.count * 2; }
+}
+export type Tree = { value: number; children: Tree[] };
+export const maybe = (xs: string[]): string | undefined => xs[0];
+export const counter = (count: number): Counter => Object.assign(new Counter(), { count });
+export const leaf = (value: number): Tree => ({ value, children: [{ value, children: [] }] });
+export const pair = (x: string): [string, ...number[]] => [x, x.length];
+export const table = (x: string): Map<string, number> => new Map([[x, 1]]);
+export const same = <T>(x: T): T => x;
+`,
+      );
+      const result = runCli(directory, ["kept.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+  });
+
   describe("checks a module without state whose function changes only its argument, without a deadlock", () => {
     const getModel = (length: number) =>
       `export const push = (items: number[], item: 0 | 1): void => {\n  items.push(item);\n  const last = (items.length === ${length} && item === 1 ? undefined : { item }) as { item: number };\n  last.item += 1;\n};\n`;
