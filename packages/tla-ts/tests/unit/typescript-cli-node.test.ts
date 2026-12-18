@@ -542,7 +542,45 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(1);
     });
 
+    describe("extends a class of node:stream as inferno-server does", () => {
+      const getStream = (check: string) =>
+        `import stream, { Readable, Stream } from "stream";\nimport { pipeline } from "node:stream/promises";\nclass RenderQueueStream extends Readable {\n  constructor() {\n    super();\n    this.collector = [Infinity];\n  }\n  _read() {}\n}\nconst facts = [typeof Readable, Object.getPrototypeOf(RenderQueueStream) === Readable, Object.getPrototypeOf(RenderQueueStream.prototype) === Readable.prototype, Stream === stream, stream.promises.pipeline === pipeline, typeof RenderQueueStream.prototype._read].join();\n${check}\n`;
+      const getRequired = (check: string) =>
+        `var stream = require("stream");\nclass RenderStream extends stream.Readable {\n  _read() {}\n}\nconst facts = [typeof stream, stream === require("node:stream"), stream.Stream === stream, Object.getPrototypeOf(RenderStream.prototype) === stream.Readable.prototype].join();\n${check}\n`;
+
+      it("agrees with Node", () => {
+        const directory = writeFacts("stream.mjs", getStream, false);
+        expect(runNode(directory, "stream.mjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["stream.mjs"]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts("stream.mjs", getStream, true);
+        const result = runCli(directory, ["stream.mjs"]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, "stream.mjs")));
+        expect(result.status).toBe(1);
+      });
+
+      it("agrees with Node where a CommonJS module requires it", () => {
+        const directory = writeFacts("stream.cjs", getRequired, false);
+        expect(runNode(directory, "stream.cjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["stream.cjs"]))).toEqual([0, ""]);
+        const wrong = writeFacts("stream.cjs", getRequired, true);
+        const result = runCli(wrong, ["stream.cjs"]);
+        expect(getExit(result)).toEqual(getExit(runNode(wrong, "stream.cjs")));
+        expect(result.status).toBe(1);
+      });
+    });
+
     it.each([
+      [
+        'import { Readable } from "node:stream";\nclass RenderStream extends Readable {}\nnew RenderStream();\n',
+        "tla-ts can't run Node's stream.Readable, which it doesn't model yet",
+      ],
+      [
+        'import { Readable } from "node:stream";\nclass RenderStream extends Readable {}\nRenderStream.prototype.push;\n',
+        "tla-ts can't run Node's stream.Readable, which it doesn't model yet",
+      ],
       [
         'import { getHeapStatistics } from "node:v8";\ngetHeapStatistics();\n',
         "tla-ts can't run Node's v8.getHeapStatistics, which reads or changes the host",
