@@ -2303,5 +2303,290 @@
     "name": "ulid-accepts-a-timestamp-past-the-range",
     "repository": "https://github.com/ulid/javascript.git",
     "commit": "11c2067821ee19e4dc787ca4e0125a025485edc6"
+  },
+  {
+    "name": "accept-language-parser",
+    "repository": "https://github.com/opentable/accept-language-parser.git",
+    "commit": "3a1133a42889482e768f01d0b4e4384bb14aa762"
+  },
+  {
+    "name": "fast-querystring",
+    "repository": "https://github.com/anonrig/fast-querystring.git",
+    "commit": "ecf9c8a2d1aa34a0aef903e4a568d4dc6544e5fd"
+  },
+  {
+    "name": "front-matter",
+    "repository": "https://github.com/jxson/front-matter.git",
+    "commit": "af61f89f5aa17cc848ba5a6796e1221c7c26cf96"
+  },
+  {
+    "name": "glob-to-regexp",
+    "repository": "https://github.com/fitzgen/glob-to-regexp.git",
+    "commit": "2abf65a834259c6504ed3b80e85f893f8cd99127"
+  },
+  {
+    "name": "globrex",
+    "repository": "https://github.com/terkelg/globrex.git",
+    "commit": "9f6521b4a97664b2270b01de1f44a371a425e298"
+  },
+  {
+    "name": "gray-matter",
+    "repository": "https://github.com/jonschlinkert/gray-matter.git",
+    "commit": "e54a33b394e14a1808b88f939507f374552906e4"
+  },
+  {
+    "name": "hjson",
+    "repository": "https://github.com/hjson/hjson-js.git",
+    "commit": "be47262264c76e3658f0c6242be33ad2b8a4444c"
+  },
+  {
+    "name": "iso8601-duration",
+    "repository": "https://github.com/tolu/ISO8601-duration.git",
+    "commit": "78354359466aba871e1e1e04cb1f184074f8fc21"
+  },
+  {
+    "name": "json-bigint",
+    "repository": "https://github.com/sidorares/json-bigint.git",
+    "commit": "390482a8b6b460f98c61c3b65915dbd91fc8e7b2"
+  },
+  {
+    "name": "jsonpointer",
+    "repository": "https://github.com/janl/node-jsonpointer.git",
+    "commit": "4a253c0d8f0d4d7f4c01f566bf8bf16f775dcdca"
+  },
+  {
+    "name": "parse-link-header",
+    "repository": "https://github.com/thlorenz/parse-link-header.git",
+    "commit": "a7d59b6b44819a261c936b2374b792aa10ce3f2e"
+  },
+  {
+    "name": "properties-parser",
+    "repository": "https://github.com/xavi-/node-properties-parser.git",
+    "commit": "948cfe3108a516db58d8c2c63635a7c74a0f5926"
+  },
+  {
+    "name": "accounting",
+    "repository": "https://github.com/openexchangerates/accounting.js.git",
+    "commit": "9b73d760f20fb5bd87a570f7b7ecf9af9cf5b76c"
+  },
+  {
+    "name": "big-rational",
+    "repository": "https://github.com/peterolson/BigRational.js.git",
+    "commit": "a5f89e27df2fa53d4a8eb0d3927a435cc41f6edf"
+  },
+  {
+    "name": "bytes-iec",
+    "repository": "https://github.com/Saevon/bytes.js.git",
+    "commit": "4aace8ab8164f8ed9ca84cf3613a113b50f7f997"
+  },
+  {
+    "name": "filesize-parser",
+    "repository": "https://github.com/patrickkettner/filesize-parser.git",
+    "commit": "a18552db4c6ed19214828e3ba7087d4750844283"
+  },
+  {
+    "name": "js-quantities",
+    "repository": "https://github.com/gentooboontoo/js-quantities.git",
+    "commit": "4a6666d1048766d2fefcf0c11f16f6f51132993a"
+  },
+  {
+    "name": "numbro",
+    "repository": "https://github.com/BenjaminVanRyseghem/numbro.git",
+    "commit": "0e58867a98bc84cb309c772cbd1d642c047c8405"
+  },
+  {
+    "name": "romans",
+    "repository": "https://github.com/qbunt/romans.git",
+    "commit": "0a006956879d8a805571016d70a40164c71aaa1f"
+  },
+  {
+    "name": "tinyduration",
+    "repository": "https://github.com/MelleB/tinyduration.git",
+    "commit": "7662842254abd0bed44d74f3f5189b156a671e22"
+  },
+  {
+    "name": "ansi-to-html",
+    "repository": "https://github.com/rburns/ansi-to-html.git",
+    "commit": "52ccc4fc83110208e390ee9d0d7b3e44352c9323"
+  },
+  {
+    "name": "cssesc",
+    "repository": "https://github.com/mathiasbynens/cssesc.git",
+    "commit": "cb894eb42f27c8d3cd793f16afe35b3ab38000a1"
+  },
+  {
+    "name": "inflected",
+    "repository": "https://github.com/martinandert/inflected.git",
+    "commit": "57f0b4b5bae67a0996f280fba25090d1d7b17cb9"
+  },
+  {
+    "name": "jsesc",
+    "repository": "https://github.com/mathiasbynens/jsesc.git",
+    "commit": "819f534875fd87c9033bb72148ab6a6ad1219ca0"
+  },
+  {
+    "name": "printf",
+    "repository": "https://github.com/adaltas/node-printf.git",
+    "commit": "5d11e642922fe1a125a141d4becfee00f29c67ce"
+  },
+  {
+    "name": "speakingurl",
+    "repository": "https://github.com/pid/speakingurl.git",
+    "commit": "d4b7a23985308d0c1f32eaa242f9ff99c5567a04"
+  },
+  {
+    "name": "sprintf-js",
+    "repository": "https://github.com/alexei/sprintf.js.git",
+    "commit": "3a0d8c26d291b5bd9f1974877ecc50739921d6f5"
+  },
+  {
+    "name": "underscore.string",
+    "repository": "https://github.com/esamattis/underscore.string.git",
+    "commit": "a1bc91a5891010c96b73dfebdbf4b23263166382"
+  },
+  {
+    "name": "voca",
+    "repository": "https://github.com/panzerdp/voca.git",
+    "commit": "64dabcd3eb5e6f0917ee83fb4e7a15cfb9c2e7fa"
+  },
+  {
+    "name": "word-wrap",
+    "repository": "https://github.com/jonschlinkert/word-wrap.git",
+    "commit": "207044ebda1dd3809d15b6000a48409266536771"
+  },
+  {
+    "name": "dot-object",
+    "repository": "https://github.com/rhalff/dot-object.git",
+    "commit": "a95a7fc88c55a82bae785c0dd1791d5e40156957"
+  },
+  {
+    "name": "dset",
+    "repository": "https://github.com/lukeed/dset.git",
+    "commit": "05b1ec0f8cebe3b5d5667285bc7da90f38a7215e"
+  },
+  {
+    "name": "fast-json-patch",
+    "repository": "https://github.com/Starcounter-Jack/JSON-Patch.git",
+    "commit": "647fe6d716393aa6945240496d83277e8dd24abd"
+  },
+  {
+    "name": "@fastify/deepmerge",
+    "repository": "https://github.com/fastify/deepmerge.git",
+    "commit": "df35b3343f71031f4766bd437f8242af1792175d"
+  },
+  {
+    "name": "fastpriorityqueue",
+    "repository": "https://github.com/lemire/FastPriorityQueue.js.git",
+    "commit": "b4167c2033eedd01597682cd8a138c861782219f"
+  },
+  {
+    "name": "heap",
+    "repository": "https://github.com/qiao/heap.js.git",
+    "commit": "21701c0b9c22039de6f948ed5f6d44e53ae79231"
+  },
+  {
+    "name": "just-compare",
+    "repository": "https://github.com/angus-c/just.git",
+    "commit": "d8c5dd18941062d8db7e9310ecc8f53fd607df54"
+  },
+  {
+    "name": "just-diff-apply",
+    "repository": "https://github.com/angus-c/just.git",
+    "commit": "d8c5dd18941062d8db7e9310ecc8f53fd607df54"
+  },
+  {
+    "name": "just-diff",
+    "repository": "https://github.com/angus-c/just.git",
+    "commit": "d8c5dd18941062d8db7e9310ecc8f53fd607df54"
+  },
+  {
+    "name": "just-flatten-it",
+    "repository": "https://github.com/angus-c/just.git",
+    "commit": "d8c5dd18941062d8db7e9310ecc8f53fd607df54"
+  },
+  {
+    "name": "microdiff",
+    "repository": "https://github.com/AsyncBanana/microdiff.git",
+    "commit": "0949d1c556d45fda23f567f33f91cb838b88bfb2"
+  },
+  {
+    "name": "natural-compare-lite",
+    "repository": "https://github.com/litejs/natural-compare-lite.git",
+    "commit": "a8e1e32c85713ba7d079445207a808ce6f4852f9"
+  },
+  {
+    "name": "natural-orderby",
+    "repository": "https://github.com/yobacca/natural-orderby.git",
+    "commit": "0d4f0d30d7d50a3fded04b28af8b7eea4619d273"
+  },
+  {
+    "name": "yallist",
+    "repository": "https://github.com/isaacs/yallist.git",
+    "commit": "a082c2dd872bb3cd8fb92359ed66605064957cd4"
+  },
+  {
+    "name": "date-format",
+    "repository": "https://github.com/nomiddlename/date-format.git",
+    "commit": "2bacc2fce473e39be33d40d4b18bc7ea18fe35d3"
+  },
+  {
+    "name": "rrule",
+    "repository": "https://github.com/jkbrzt/rrule.git",
+    "commit": "9f2061febeeb363d03352efe33d30c33073a0242"
+  },
+  {
+    "name": "strftime",
+    "repository": "https://github.com/samsonjs/strftime.git",
+    "commit": "8db2211a2f700e7a99933959da88df0ea72b9851"
+  },
+  {
+    "name": "card-validator",
+    "repository": "https://github.com/braintree/card-validator.git",
+    "commit": "13349415e31d53e72029db96cc279570612ffd42"
+  },
+  {
+    "name": "cbor",
+    "repository": "https://github.com/hildjj/node-cbor.git",
+    "commit": "ac9404b46c1d67e1a8e22c9db3777ca659dd11a3"
+  },
+  {
+    "name": "email-addresses",
+    "repository": "https://github.com/jackbearheart/email-addresses.git",
+    "commit": "35e28805503ed71899a4bea09bde41cb86380e43"
+  },
+  {
+    "name": "fast-text-encoding",
+    "repository": "https://github.com/samthor/fast-text-encoding.git",
+    "commit": "60d0a6cc787da13c2799c11cae48eba037f74548"
+  },
+  {
+    "name": "ip-cidr",
+    "repository": "https://github.com/ortexx/ip-cidr.git",
+    "commit": "703dbceff6221a490ed7737485938515a6f5e70e"
+  },
+  {
+    "name": "is-my-json-valid",
+    "repository": "https://github.com/mafintosh/is-my-json-valid.git",
+    "commit": "58d30cbf99a22d8a3ff36771bc8e588e68f3847e"
+  },
+  {
+    "name": "jsonschema",
+    "repository": "https://github.com/tdegrunt/jsonschema.git",
+    "commit": "332c93de002638da1bfd13c979ce2ac09443010a"
+  },
+  {
+    "name": "notepack.io",
+    "repository": "https://github.com/darrachequesne/notepack.git",
+    "commit": "bd1ef52da707c83139e54089f0306c74dddb4b58"
+  },
+  {
+    "name": "quoted-printable",
+    "repository": "https://github.com/mathiasbynens/quoted-printable.git",
+    "commit": "7d490479723245f61c816c584fac41ba8e9cbdb5"
+  },
+  {
+    "name": "uri-js",
+    "repository": "https://github.com/garycourt/uri-js.git",
+    "commit": "9a328873a21262651c3790505b24c9e318a0e12d"
   }
 ]
