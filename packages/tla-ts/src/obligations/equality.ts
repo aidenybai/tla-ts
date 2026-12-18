@@ -91,7 +91,6 @@ export const isEqualHyp = (left: Hyp, right: Hyp): boolean => {
 const isEqualSequent = (left: Sequent, right: Sequent) =>
   isEqualList(left.context, right.context, isEqualHyp) && isEqualExpr(left.active, right.active);
 
-// tlapm's E_eq compares only the first CASE arm.
 export const isEqualExpr = (left: Expr, right: Expr): boolean => {
   if (left.kind === "Parens") return isEqualExpr(left.expression, right);
   if (right.kind === "Parens") return isEqualExpr(left, right.expression);
@@ -237,15 +236,19 @@ export const isEqualExpr = (left: Expr, right: Expr): boolean => {
         isEqualExpr(left.subscript, right.subscript) &&
         isEqualExpr(left.action, right.action)
       );
-    case "Case": {
-      if (right.kind !== "Case") return false;
-      const isArmsEqual =
-        left.arms.length === 0 || right.arms.length === 0
-          ? left.arms.length === right.arms.length
-          : isEqualExpr(left.arms[0].condition, right.arms[0].condition) &&
-            isEqualExpr(left.arms[0].body, right.arms[0].body);
-      return isArmsEqual && isEqualOptional(left.other, right.other);
-    }
+    // Deviation from tlapm: comparing only the first CASE arm can discharge a false obligation.
+    case "Case":
+      return (
+        right.kind === "Case" &&
+        isEqualList(
+          left.arms,
+          right.arms,
+          (leftArm, rightArm) =>
+            isEqualExpr(leftArm.condition, rightArm.condition) &&
+            isEqualExpr(leftArm.body, rightArm.body),
+        ) &&
+        isEqualOptional(left.other, right.other)
+      );
     case "String":
       return right.kind === "String" && left.value === right.value;
     case "Num":

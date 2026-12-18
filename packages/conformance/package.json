@@ -9,7 +9,8 @@
     "fetch-npm": "bun scripts/run.ts fetch-npm",
     "conformance:npm": "bun scripts/run.ts npm-conformance",
     "check:npm-studies": "bun scripts/run.ts check-npm-studies",
-    "check:performance": "bun scripts/run.ts check-performance",
+    "check:performance": "bun scripts/run.ts check-measurements performance",
+    "check:correctness": "bun scripts/run.ts check-measurements correctness",
     "record": "bun scripts/run.ts record",
     "test": "vp test",
     "typecheck": "tsc --noEmit",
@@ -22,6 +23,6 @@
     "@types/node": "^22",
     "@typescript/typescript6": "6.0.2",
     "js-yaml": "^4.1.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   }
 }

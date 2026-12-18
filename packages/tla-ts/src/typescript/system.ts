@@ -20,6 +20,39 @@ const matchFiles: (
   realpath: (path: string) => string,
 ) => string[] = Reflect.get(ts, "matchFiles");
 
+export const createSingleFileReadDirectory = (
+  targetFile: string,
+  system: ProgramSystem,
+): ProgramSystem["readDirectory"] => {
+  const normTarget = targetFile.replaceAll("\\", "/");
+  const compareTarget = system.useCaseSensitiveFileNames ? normTarget : normTarget.toLowerCase();
+  const emptyEntries: DirectoryEntries = { files: [], directories: [] };
+  const getFileSystemEntries = (dirPath: string): DirectoryEntries => {
+    const raw = dirPath.replaceAll("\\", "/");
+    const norm = raw.length > 1 && raw.endsWith("/") ? raw.slice(0, -1) : raw;
+    const compareDir = system.useCaseSensitiveFileNames ? norm : norm.toLowerCase();
+    const prefix = compareDir === "/" ? "/" : `${compareDir}/`;
+    if (!compareTarget.startsWith(prefix)) return emptyEntries;
+    const rest = normTarget.slice(prefix.length);
+    const slash = rest.indexOf("/");
+    return slash === -1
+      ? { files: [rest], directories: [] }
+      : { files: [], directories: [rest.slice(0, slash)] };
+  };
+  return (rootDir, extensions, excludes, includes, depth) =>
+    matchFiles(
+      rootDir,
+      extensions,
+      excludes,
+      includes,
+      system.useCaseSensitiveFileNames,
+      system.getCurrentDirectory(),
+      depth,
+      getFileSystemEntries,
+      system.realpath,
+    );
+};
+
 interface HostStream {
   isTTY: boolean;
   columns: number | undefined;

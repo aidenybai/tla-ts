@@ -395,28 +395,24 @@ const isSafeZenonString = (value: string): boolean => {
 const isSafeZenonIdent = (value: string): boolean => {
   if (value.length === 0 || ZENON_DOTTED_KEYWORDS.has(value)) return false;
   const first = value.charCodeAt(0);
-  if (
-    !(
-      (first >= 65 && first <= 90) ||
-      (first >= 97 && first <= 122) ||
-      (first >= 48 && first <= 57) ||
-      first === 95
-    )
-  ) {
+  if (!(
+    (first >= 65 && first <= 90) ||
+    (first >= 97 && first <= 122) ||
+    (first >= 48 && first <= 57) ||
+    first === 95
+  )) {
     return false;
   }
   for (let index = 1; index < value.length; index++) {
     const code = value.charCodeAt(index);
-    if (
-      !(
-        (code >= 65 && code <= 90) ||
-        (code >= 97 && code <= 122) ||
-        (code >= 48 && code <= 57) ||
-        code === 95 ||
-        code === 39 ||
-        code === 46
-      )
-    ) {
+    if (!(
+      (code >= 65 && code <= 90) ||
+      (code >= 97 && code <= 122) ||
+      (code >= 48 && code <= 57) ||
+      code === 95 ||
+      code === 39 ||
+      code === 46
+    )) {
       return false;
     }
   }

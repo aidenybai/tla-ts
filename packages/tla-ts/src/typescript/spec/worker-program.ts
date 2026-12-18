@@ -1,7 +1,7 @@
 import { type LetOwners, type LocalFacts, noteLetOwners, shareNumbers } from "../../dependencies";
 import { TlaError, TlaGraphError } from "../../errors";
 import { decodeGraph, encodeGraph, type EncodedGraph } from "../../graph-codec";
-import { getBuiltBody } from "../../lazy-body";
+import { getBuiltBody, getDeferredBodyCheck } from "../../lazy-body";
 import { type PlainRecord, replayDefinitionNames } from "../../plain-module";
 import type { PreparedModule } from "../../tlc/order";
 import { type CodeRows, installCodeStore, shareCodeRows } from "./code-store";
@@ -72,7 +72,7 @@ export const encodeWorkerModules = (
 ): (() => WorkerProgram) => {
   const modules = preparedModules.map(getWorkerModule);
   const programs = preparedModules.filter((_prepared, index) => modules[index].kind === "program");
-  const definitions = new Set<object>(programs.flatMap((prepared) => prepared.module.definitions));
+  const isDeferred = getDeferredBodyCheck(programs);
   const graph = encodeGraph(
     programs.map((prepared): ProgramModule => ({
       name: prepared.name,
@@ -82,7 +82,7 @@ export const encodeWorkerModules = (
       hasLetInstances: prepared.hasLetInstances,
       checkedLiterals: prepared.checkedLiterals,
     })),
-    (holder, key) => key === "body" && definitions.has(holder),
+    isDeferred,
   );
   return () => ({ modules: modules.map(shareWorkerModule), graph });
 };

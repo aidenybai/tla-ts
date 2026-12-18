@@ -1,4 +1,5 @@
 import { getPresent } from "../../get-present";
+import { decodeCodeUnits, getSequenceElements, type Value } from "../../values";
 import {
   apply,
   boundIn,
@@ -10,6 +11,7 @@ import {
   numeral,
   parenthesized,
   string,
+  stringUnique,
   subscript,
   tuple,
   type CodeNode,
@@ -78,7 +80,7 @@ export const getPatchedUnits = (text: string) => {
     patches.push([position + 1, character.charCodeAt(0)]);
     return "?";
   });
-  const units = apply("StringUnits", [string(plain)]);
+  const units = apply("StringUnits", [plain.length >= 256 ? stringUnique(plain) : string(plain)]);
   return patches.length === 0
     ? units
     : letIn(
@@ -94,6 +96,9 @@ export const getPatchedUnits = (text: string) => {
       );
 };
 
+export const getUnitsText = (value: Value): string =>
+  decodeCodeUnits(Array.from(getSequenceElements(value) ?? [], Number));
+
 const HEX = "0123456789abcdef";
 
 const getHexUnits = (text: string) => {
@@ -104,14 +109,17 @@ const getHexUnits = (text: string) => {
       digits[index * 4 + digit] = HEX.charCodeAt((unit >>> (12 - digit * 4)) & 15);
     }
   }
-  return apply("HexUnits", [string(new TextDecoder().decode(digits))]);
+  const decoded = new TextDecoder().decode(digits);
+  return apply("HexUnits", [decoded.length >= 256 ? stringUnique(decoded) : string(decoded)]);
 };
 
 export const getEncodedUnits = (text: string) =>
   text.length < 4096 && !isTlaString(text) ? codeUnits(text) : getSourceUnits(text);
 
 export const getSourceUnits = (text: string) => {
-  if (isTlaString(text)) return apply("StringUnits", [string(text)]);
+  if (isTlaString(text)) {
+    return apply("StringUnits", [text.length >= 256 ? stringUnique(text) : string(text)]);
+  }
   if (text.length < 4096) return getHexUnits(text);
   const runs = getUnitRuns(text);
   if (runs !== undefined) return runs;

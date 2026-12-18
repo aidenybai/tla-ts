@@ -101,10 +101,54 @@ const DEFINITIONS = [
   LET a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty, engine |-> kind]))
       m == CreateMethodProperty(InstallStack(a.s, a.v), a.v, SV("message"), Str(units))
   IN ThrowValue(m.s, a.v)`,
+  `DerivedReturnError(s) == ThrowMessage(s, "TypeError", N("Derived constructors may only return object or undefined"))`,
+  `MessageValue(s, v) ==
+  CASE IsObject(v) -> ObjectDisplay(s, v)
+    [] v.type = "bigint" -> PrimitiveToUnits(v)
+    [] OTHER -> MessageKey(s, v)`,
+  `ClassSfiName(s, f) ==
+  LET o == O(s, f) IN
+  CASE o.class = "function" /\\ "naming" \\in DOMAIN o.slots.body -> o.slots.body.naming.sfi
+    [] o.class = "builtin" /\\ o.slots.data # Empty -> IF IsRuntimeNamedClass(o.slots.data) THEN <<>> ELSE o.slots.initialName
+    [] OTHER -> Empty`,
+  `ClassCallError(s, f) ==
+  CASE ClassSfiName(s, f) = Empty -> ThrowTypeError(s)
+    [] ClassSfiName(s, f) = <<>> -> ThrowMessage(s, "TypeError", N("Class constructors cannot be invoked without 'new'"))
+    [] OTHER -> ThrowMessage(s, "TypeError", N("Class constructor ") \\o ClassSfiName(s, f) \\o N(" cannot be invoked without 'new'"))`,
+  `SuperConstructorText(s, func) ==
+  CASE func = Null -> N("null")
+    [] O(s, func).class = "function" /\\ "naming" \\in DOMAIN O(s, func).slots.body ->
+         IF O(s, func).slots.body.naming.sfi = <<>> THEN N("null") ELSE O(s, func).slots.body.naming.sfi
+    [] O(s, func).class = "builtin" -> IF O(s, func).slots.initialName = <<>> THEN N("null") ELSE O(s, func).slots.initialName
+    [] OTHER -> ObjectDisplay(s, func)`,
+  `NotSuperConstructorError(s, func, f) ==
+  CASE SuperConstructorText(s, func) = Empty \\/ ClassSfiName(s, f) = Empty -> ThrowTypeError(s)
+    [] ClassSfiName(s, f) = <<>> ->
+         ThrowMessage(s, "TypeError", N("Super constructor ") \\o SuperConstructorText(s, func) \\o N(" of anonymous class is not a constructor"))
+    [] OTHER ->
+         ThrowMessage(s, "TypeError", N("Super constructor ") \\o SuperConstructorText(s, func) \\o N(" of ") \\o ClassSfiName(s, f) \\o N(" is not a constructor"))`,
+  `ExtendsValueError(s, v) ==
+  IF MessageValue(s, v) = Empty THEN ThrowTypeError(s)
+  ELSE ThrowMessage(s, "TypeError", N("Class extends value ") \\o MessageValue(s, v) \\o N(" is not a constructor or null"))`,
+  `ExtendsPrototypeError(s, p) ==
+  IF MessageValue(s, p) = Empty THEN ThrowTypeError(s)
+  ELSE ThrowMessage(s, "TypeError", N("Class extends value does not have valid prototype property ") \\o MessageValue(s, p))`,
+  `InOperatorError(s, key, target) ==
+  IF key = Empty \\/ MessageValue(s, target) = Empty THEN ThrowTypeError(s)
+  ELSE ThrowMessage(s, "TypeError", N("Cannot use 'in' operator to search for '") \\o key \\o N("' in ") \\o MessageValue(s, target))`,
+  `IteratorResultError(s, v) ==
+  IF MessageValue(s, v) = Empty THEN ThrowTypeError(s)
+  ELSE ThrowMessage(s, "TypeError", N("Iterator result ") \\o MessageValue(s, v) \\o N(" is not an object"))`,
+  `IsPrivateField(s, p) ==
+  \\E i \\in 1..s.objs.size :
+    LET o == O(s, Obj(i)) IN
+    \\/ \\E j \\in DOMAIN o.privs : o.privs[j].key.id = p.id /\\ o.privs[j].kind = "field"
+    \\/ "fields" \\in DOMAIN o.slots /\\ \\E j \\in DOMAIN o.slots.fields : o.slots.fields[j].key.type = "private" /\\ o.slots.fields[j].key.id = p.id`,
   // A key as V8 writes it in a message, or Empty for one that V8 writes as its object.
   `MessageKey(s, k) ==
   CASE k.type = "symbol" -> SymbolDescriptiveString(s, k).value
     [] k.type \\in {"string", "number", "boolean", "undefined", "null"} /\\ ~IsClock(k) -> PrimitiveToUnits(k)
+    [] k.type = "private" /\\ IsPrivateField(s, k) -> k.description
     [] OTHER -> Empty`,
   `ObjectDisplay(s, o) ==
   CASE O(s, o).class = "array" /\\ O(s, o).proto = Intrinsic(s, "ArrayPrototype") -> N("[object Array]")
@@ -172,10 +216,10 @@ const DEFINITIONS = [
          IF IsAbrupt(first) THEN first ELSE DefineElementsOn(first.s, home, SubSeq(elements, Len(elements) \\div 2 + 1, Len(elements)))`,
   `ClassParents(s, superclass) ==
   IF superclass = Null THEN Ok(s, [proto |-> Null, ctor |-> Intrinsic(s, "FunctionPrototype")])
-  ELSE IF ~IsConstructor(s, superclass) THEN ThrowTypeError(s)
+  ELSE IF ~IsConstructor(s, superclass) THEN ExtendsValueError(s, superclass)
   ELSE LET p == Get(s, superclass, SV("prototype")) IN
        IF IsAbrupt(p) THEN p
-       ELSE IF ~IsObject(Val(p)) /\\ Val(p) # Null THEN ThrowTypeError(p.s)
+       ELSE IF ~IsObject(Val(p)) /\\ Val(p) # Null THEN ExtendsPrototypeError(p.s, Val(p))
        ELSE Ok(p.s, [proto |-> Val(p), ctor |-> superclass])`,
   `CreateMappedArgumentsObjectOf(s, f, names, args, env) ==
   LET base == MakeObject(Intrinsic(s, "ObjectPrototype"), "arguments", [map |-> <<>>, env |-> env])
@@ -367,8 +411,40 @@ const DEFINITIONS = [
   IF IsAbrupt(link) THEN link
   ELSE IF IsAsyncGraph(link.s, <<m>>, {}) THEN Assert(FALSE, "tla-ts can't require an ES module that awaits at its top level, where Node throws") ELSE
   LET promise == ModuleEvaluate(link.s, m) IN
-  IF Slots(promise.s, Val(promise)).state = "rejected" THEN ThrowRejection(promise.s, Val(promise))
+  IF Slots(promise.s, Val(promise)).state = "rejected" THEN ExplainCommonJSGlobalLikeNotDefinedError(ThrowRejection(promise.s, Val(promise)), m)
   ELSE Ok(promise.s, Empty)`,
+  `ExplainEntry(r, file) ==
+  IF <<r.s.realmId, file>> \\notin DOMAIN r.s.moduleIds THEN r ELSE
+  LET m == r.s.moduleIds[<<r.s.realmId, file>>] IN
+  IF ModuleAt(r.s, m).status = "evaluated" /\\ ~IsAsyncGraph(r.s, <<m>>, {}) THEN ExplainCommonJSGlobalLikeNotDefinedError(r, m) ELSE r`,
+  `ExplainCommonJSGlobalLikeNotDefinedError(r, m) ==
+  IF r.c.type # "throw" THEN r ELSE
+  LET explained == ExplainNotDefined(r.s, r.c.value, m) IN
+  IF IsAbrupt(explained) THEN Assert(FALSE, "tla-ts can't throw the error that Node's module loader throws where it can't explain a ReferenceError")
+  ELSE [r EXCEPT !.s = explained.s]`,
+  `ExplainNotDefined(s, e, m) ==
+  LET name == IF IsNullish(e) THEN Ok(s, Undefined) ELSE GetValue(s, Reference(e, SV("name"), TRUE, Empty)) IN
+  IF IsAbrupt(name) \\/ ~IsString(Val(name)) \\/ Val(name).value # N("ReferenceError") THEN name ELSE
+  LET message == GetValue(name.s, Reference(e, SV("message"), TRUE, Empty))
+      globals == {g \\in {N("require"), N("module"), N("exports"), N("__filename"), N("__dirname")} :
+                    ~IsAbrupt(message) /\\ IsString(Val(message)) /\\ Val(message).value = g \\o N(" is not defined")}
+  IN IF IsAbrupt(message) \\/ globals = {} THEN message ELSE
+  LET scoped == AppendToMessage(message.s, e, N(" in ES module scope"))
+      read == IF IsAbrupt(scoped) THEN scoped ELSE GetValue(scoped.s, Reference(e, SV("message"), TRUE, Empty))
+      text == CASE IsAbrupt(read) -> read
+                [] IsNullish(Val(read)) -> ThrowTypeError(read.s)
+                [] OTHER -> ToStr(read.s, Val(read))
+      advised == CASE IsAbrupt(text) -> text
+                   [] Len(Val(text).value) >= 8 /\\ SubSeq(Val(text).value, 1, 8) = N("require ") -> AppendToMessage(text.s, e, N(", you can use import instead"))
+                   [] OTHER -> text
+      json == IF ModuleAt(s, m).node = None THEN Empty ELSE HostModulePackageJson(ModuleAt(s, m).node.file)
+  IN IF IsAbrupt(advised) \\/ json = Empty THEN advised
+     ELSE AppendToMessage(advised.s, e, N("\\nThis file is being treated as an ES module because it has a '.js' file extension and '") \\o json \\o
+                                         N("' contains \\"type\\": \\"module\\". To treat it as a CommonJS script, rename it to use the '.cjs' file extension."))`,
+  `AppendToMessage(s, e, units) ==
+  LET old == GetValue(s, Reference(e, SV("message"), TRUE, Empty))
+      new == IF IsAbrupt(old) THEN old ELSE ApplyStringOrNumericBinaryOperator(old.s, Val(old), "+", Str(units))
+  IN IF IsAbrupt(new) THEN new ELSE PutValue(new.s, Reference(e, SV("message"), TRUE, Empty), Val(new))`,
   `IsAsyncGraph(s, modules, seen) ==
   IF modules = <<>> THEN FALSE ELSE
   LET m == Head(modules) rec == ModuleAt(s, m) IN
@@ -376,9 +452,18 @@ const DEFINITIONS = [
   ELSE rec.hasTLA \\/ IsAsyncGraph(s, Tail(modules) \\o MapSeq(rec.requests, LAMBDA r : rec.loaded[r]), seen \\cup {m})`,
   `SetupHostImport(s, id) ==
   LET f == CodeFunctionCreate(s, Intrinsic(s, "FunctionPrototype"), ModuleNode(id).code, FALSE, s.globalEnv, NoPrivateEnvironment)
-      fns == HostImportFunctions(f.s, <<"hostLoad", "hostDependencies", "hostIsInstantiated", "hostInstantiate", "hostEvaluate", "hostNamespace", "hostFailure", "hostUntrace">>, <<>>)
+      fns == HostImportFunctions(f.s, <<"hostLoad", "hostDependencies", "hostStatus", "hostError", "hostInstantiate", "hostHasAsyncGraph", "hostEvaluate", "hostEvaluateSync", "hostNamespace", "hostFailure", "hostUntrace", "hostExplain">>, <<>>)
       r == Call(fns.s, f.v, Undefined, fns.v)
   IN IF IsAbrupt(r) THEN r ELSE Ok([r.s EXCEPT !.hostImport = Val(r)], Empty)`,
+  `SetupEventTarget(s, id) ==
+  LET exports == RequireFile(s, id, 0) IN
+  IF IsAbrupt(exports) THEN exports ELSE SetEventTargetGlobals(exports.s, Val(exports), <<SV("EventTarget"), SV("Event"), SV("CustomEvent")>>)`,
+  `SetEventTargetGlobals(s, exports, names) ==
+  IF names = <<>> THEN Ok(s, Empty) ELSE
+  LET value == Get(s, exports, Head(names))
+      d == IF IsAbrupt(value) THEN value
+           ELSE DefinePropertyOrThrow(value.s, Intrinsic(s, "GlobalObject"), Head(names), DataDesc(Val(value), TRUE, FALSE, TRUE))
+  IN IF IsAbrupt(d) THEN d ELSE SetEventTargetGlobals(d.s, exports, Tail(names))`,
   `HostImportFunctions(s, methods, acc) ==
   IF methods = <<>> THEN [s |-> s, v |-> acc] ELSE
   LET f == CreateBuiltinFunction(s, <<"Module", Head(methods)>>, 0, <<>>, Empty) IN
@@ -476,7 +561,7 @@ const DEFINITIONS = [
                  [] p.kind \\in {"undefined", "accessor"} -> Ok(target.s, Undefined)
                  [] p.kind = "console" -> StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "consoleGet"]>>)
                  [] p.kind \\in {"process", "global"} -> Ok(target.s, Val(target))
-                 [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
+                 [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate", "atob", "btoa"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
                  [] p.kind = "MessageChannel" -> MessageChannelConstructor(target.s)
                  [] p.kind = "performance" ->
                       StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "performanceGet"],
@@ -547,10 +632,7 @@ const DEFINITIONS = [
   `TextEncode(s, input) ==
   LET str == ToStr(s, input) IN
   IF IsAbrupt(str) THEN str ELSE
-  LET bytes == Utf8Bytes(Val(str).value, 1, <<>>)
-      array == CreateArrayFromList(str.s, [i \\in 1..Len(bytes) |-> IntV(bytes[i])])
-  IN IF IsAbrupt(array) THEN array
-     ELSE Construct(array.s, Intrinsic(array.s, "Uint8Array"), <<Val(array)>>, Intrinsic(array.s, "Uint8Array"))`,
+  Uint8ArrayOf(str.s, Utf8Bytes(Val(str).value, 1, <<>>))`,
   `Utf8Bytes(u, k, acc) ==
   IF k > Len(u) THEN acc ELSE
   IF u[k] >= 55296 /\\ u[k] <= 56319 /\\ k < Len(u) /\\ u[k + 1] >= 56320 /\\ u[k + 1] <= 57343
@@ -583,7 +665,7 @@ const DEFINITIONS = [
   LET target == Alloc(SignalMethods(s), MakeObject(Null, "ordinary", [hostName |-> N("AbortSignal")]))
       filled == HiddenFields(target.s, target.v, <<<<SV("aborted"), aborted>>, <<SV("reason"), reason>>, <<SV("events"), Undefined>>,
                                                        <<SV("dependents"), Undefined>>>>)
-  IN StoppingProxy(filled, target.v, N("AbortSignal"), <<[trap |-> SV("get"), method |-> "abortSignalGet"]>>)`,
+  IN StoppingProxy(filled, target.v, N("AbortSignal"), <<[trap |-> SV("get"), method |-> "abortSignalGet"], [trap |-> SV("has"), method |-> "abortSignalHas"]>>)`,
   `HiddenGet(s, o, key) == OwnDataValue(O(s, o), key)`,
   `HiddenSet(s, o, key, value) == CreateDataProperty(s, o, key, value).s`,
   `HiddenFields(s, o, pairs) ==
@@ -660,6 +742,44 @@ const DEFINITIONS = [
   `DOMExceptionObject(s, fields) ==
   LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("DOMException")]))
   IN StoppingProxy(target.s, target.v, N("DOMException"), <<[trap |-> SV("get"), method |-> "domExceptionGet", data |-> fields]>>)`,
+  `ThrowInvalidCharacter(s, message) ==
+  LET e == DOMExceptionObject(s, [name |-> SV("InvalidCharacterError"), message |-> Str(message), code |-> IntV(5)])
+  IN ThrowValue(e.s, Val(e))`,
+  `Base64Digit(u) ==
+  CASE u >= 65 /\\ u <= 90 -> u - 65
+    [] u >= 97 /\\ u <= 122 -> u - 71
+    [] u >= 48 /\\ u <= 57 -> u + 4
+    [] u = 43 -> 62
+    [] u = 47 -> 63
+    [] OTHER -> -1`,
+  `Base64Unit(v) == CASE v < 26 -> v + 65 [] v < 52 -> v + 71 [] v < 62 -> v - 4 [] v = 62 -> 43 [] OTHER -> 47`,
+  // Node's atob reports a lone last digit as not correctly encoded ahead of padding that doesn't fit.
+  `Atob(s, units) ==
+  LET data == SelectSeq(units, LAMBDA u : u \\notin {9, 10, 12, 13, 32})
+      padding == CASE Len(data) >= 2 /\\ data[Len(data)] = 61 /\\ data[Len(data) - 1] = 61 -> 2
+                   [] Len(data) >= 1 /\\ data[Len(data)] = 61 -> 1
+                   [] OTHER -> 0
+      digits == [i \\in 1..Len(data) - padding |-> Base64Digit(data[i])]
+      n == Len(digits)
+      D(i) == digits[i]
+  IN IF \\E i \\in 1..n : digits[i] < 0 THEN ThrowInvalidCharacter(s, N("Invalid character"))
+     ELSE IF n % 4 = 1 THEN ThrowInvalidCharacter(s, N("The string to be decoded is not correctly encoded."))
+     ELSE IF padding > 0 /\\ (n + padding) % 4 # 0 THEN ThrowInvalidCharacter(s, N("Invalid character"))
+     ELSE Ok(s, Str([j \\in 1..(n \\div 4) * 3 + (CASE n % 4 = 2 -> 1 [] n % 4 = 3 -> 2 [] OTHER -> 0) |->
+                       LET k == 4 * ((j - 1) \\div 3) IN
+                       CASE (j - 1) % 3 = 0 -> D(k + 1) * 4 + D(k + 2) \\div 16
+                         [] (j - 1) % 3 = 1 -> (D(k + 2) % 16) * 16 + D(k + 3) \\div 4
+                         [] OTHER -> (D(k + 3) % 4) * 64 + D(k + 4)]))`,
+  `Btoa(s, units) ==
+  LET n == Len(units)
+      B(i) == IF i <= n THEN units[i] ELSE 0
+  IN IF \\E i \\in 1..n : units[i] > 255 THEN ThrowInvalidCharacter(s, N("Invalid character"))
+     ELSE Ok(s, Str([j \\in 1..4 * ((n + 2) \\div 3) |->
+                       LET k == 3 * ((j - 1) \\div 4) IN
+                       CASE (j - 1) % 4 = 0 -> Base64Unit(B(k + 1) \\div 4)
+                         [] (j - 1) % 4 = 1 -> Base64Unit((B(k + 1) % 4) * 16 + B(k + 2) \\div 16)
+                         [] (j - 1) % 4 = 2 -> IF k + 2 > n THEN 61 ELSE Base64Unit((B(k + 2) % 16) * 4 + B(k + 3) \\div 64)
+                         [] OTHER -> IF k + 3 > n THEN 61 ELSE Base64Unit(B(k + 3) % 64)]))`,
   // Node marks every dependent signal aborted before it runs the listeners of any of them.
   `AbortSignalWith(s, signal, reason) ==
   LET marked == SetPortField(SetPortField(s, signal, SV("aborted"), True), signal, SV("reason"), reason)
@@ -924,7 +1044,7 @@ const STACK_DEFINITIONS = [
   ELSE ConstructObjectAt(r.s, constructor, Val(r), constructor, site)`,
   `SuperCallAt(site, thisEnv, func, newTarget, args) ==
   IF IsAbrupt(args) THEN args
-  ELSE IF ~IsConstructor(args.s, func) THEN ThrowTypeError(args.s)
+  ELSE IF ~IsConstructor(args.s, func) THEN NotSuperConstructorError(args.s, func, E(args.s, thisEnv).fn)
   ELSE LET result == ConstructObjectAt(args.s, func, Val(args), newTarget, site) IN
      IF IsAbrupt(result) THEN result ELSE
      LET b == BindThisValue(result.s, thisEnv, Val(result)) IN
@@ -1771,6 +1891,12 @@ const HOST_PATCHES = [
          IF IsAbrupt(list) THEN list
          ELSE IF ~IsCallable(list.s, Arg(Val(list), 1)) THEN HostStop(N("queueMicrotask"))
          ELSE Ok(EnqueueJob(list.s, [kind |-> "microtask", callback |-> Arg(Val(list), 1)]), Undefined)
+    [] m \\in {"atob", "btoa"} ->
+         LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
+         IF IsAbrupt(list) THEN list
+         ELSE IF Val(list) = <<>> THEN Assert(FALSE, "tla-ts can't run Node's ERR_MISSING_ARGS, which it doesn't model yet") ELSE
+         LET str == ToStr(list.s, Arg(Val(list), 1)) IN
+         IF IsAbrupt(str) THEN str ELSE IF m = "atob" THEN Atob(str.s, Val(str).value) ELSE Btoa(str.s, Val(str).value)
     [] m = "setImmediate" ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
          IF IsAbrupt(list) THEN list
@@ -1839,6 +1965,7 @@ const HOST_PATCHES = [
            [] Arg(args, 2) \\in {SV("throwIfAborted"), SV("addEventListener"), SV("removeEventListener")} ->
                 Ok(s, HiddenGet(s, HiddenGet(s, s.hostHandler, SV("signalMethods")), Arg(args, 2)))
            [] OTHER -> HostStop(N("AbortSignal"))
+    [] m = "abortSignalHas" -> IF Arg(args, 2) # SV("aborted") THEN HostStop(N("AbortSignal")) ELSE Ok(s, True)
     [] m = "domExceptionGet" ->
          CASE ~IsHostView(s, Arg(args, 3), Arg(args, 1)) -> HostStop(N("DOMException"))
            [] Arg(args, 2) = SV("name") -> Ok(s, data.name)
@@ -1952,11 +2079,24 @@ const HOST_PATCHES = [
     [] m = "hostDependencies" ->
          LET rec == ModuleAt(s, NumToSmallInt(Arg(args, 1).value)) IN
          CreateArrayFromList(s, IF rec.kind = "source" THEN MapSeq(rec.requests, LAMBDA r : IntV(rec.loaded[r])) ELSE <<>>)
-    [] m = "hostIsInstantiated" ->
+    \\* V8's status of the module, as Node's ModuleWrap reads it.
+    [] m = "hostStatus" ->
          LET rec == ModuleAt(s, NumToSmallInt(Arg(args, 1).value)) IN
-         Ok(s, Bool(IF rec.kind = "source" THEN rec.status \\in {"linked", "evaluating", "evaluating-async", "evaluated"} ELSE rec.env # 0))
+         Ok(s, CASE rec.kind # "source" -> IF rec.env # 0 THEN SV("instantiated") ELSE SV("uninstantiated")
+                 [] rec.status = "evaluated" /\\ rec.error # Empty -> SV("errored")
+                 [] rec.status \\in {"evaluating", "evaluating-async", "evaluated"} -> SV("evaluated")
+                 [] rec.status = "linked" -> SV("instantiated")
+                 [] OTHER -> SV("uninstantiated"))
+    [] m = "hostError" -> Ok(s, ModuleAt(s, NumToSmallInt(Arg(args, 1).value)).error)
     [] m = "hostInstantiate" -> ResultThen(Undefined, ModuleLink(s, NumToSmallInt(Arg(args, 1).value)))
+    [] m = "hostHasAsyncGraph" -> Ok(s, Bool(IsAsyncGraph(s, <<NumToSmallInt(Arg(args, 1).value)>>, {})))
     [] m = "hostEvaluate" -> ModuleEvaluate(s, NumToSmallInt(Arg(args, 1).value))
+    [] m = "hostEvaluateSync" ->
+         LET promise == ModuleEvaluate(s, NumToSmallInt(Arg(args, 1).value)) IN
+         CASE IsAbrupt(promise) -> promise
+           [] Slots(promise.s, Val(promise)).state = "rejected" -> ThrowRejection(promise.s, Val(promise))
+           [] OTHER -> Ok(promise.s, Undefined)
+    [] m = "hostExplain" -> Ok(ExplainCommonJSGlobalLikeNotDefinedError(ThrowValue(s, Arg(args, 1)), NumToSmallInt(Arg(args, 2).value)).s, Undefined)
     [] m = "hostNamespace" -> GetModuleNamespace(s, NumToSmallInt(Arg(args, 1).value), FALSE)
     [] m = "processGet" ->
          IF Arg(args, 2) = SymToStringTag THEN Ok(s, Str(N("process")))
@@ -1984,6 +2124,8 @@ const HOST_PATCHES = [
          THEN Assert(FALSE, "tla-ts can't run Node's " \\o UnitsText(SubSeq(Arg(Val(list), 1).value, 13, Len(Arg(Val(list), 1).value))) \\o ", which reads or changes the host")
          ELSE IF IsString(Arg(Val(list), 1)) /\\ Len(Arg(Val(list), 1).value) > 17 /\\ SubSeq(Arg(Val(list), 1).value, 1, 17) = N("tla-ts:unmodeled:")
          THEN Assert(FALSE, "tla-ts can't run Node's " \\o UnitsText(SubSeq(Arg(Val(list), 1).value, 18, Len(Arg(Val(list), 1).value))) \\o ", which it doesn't model yet")
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:listener")
+         THEN Assert(FALSE, "tla-ts can't run an error that an EventTarget's listener throws or rejects with, which Node throws again in a later tick")
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:leave")
          THEN Assert(FALSE, "tla-ts can't run this part of Node's built-in module, which reads Node's internals")
          ELSE IF Arg(Val(list), 1) \\in {SV("node:util"), SV("util")} THEN UtilModule(list.s)
@@ -2276,6 +2418,136 @@ const MESSAGE_PATCHES: DefinitionPatch[] = [
     isEvery: true,
   },
   {
+    name: "GetThisBinding",
+    from: `IF env.thisStatus = "uninitialized" THEN ThrowError(s, "ReferenceError")`,
+    to: `IF env.thisStatus = "uninitialized" THEN ThrowMessage(s, "ReferenceError", N("Must call super constructor in derived class before accessing 'this' or returning from derived constructor"))`,
+  },
+  {
+    name: "BindThisValue",
+    from: `IF env.thisStatus = "initialized" THEN ThrowError(s, "ReferenceError")`,
+    to: `IF env.thisStatus = "initialized" THEN ThrowMessage(s, "ReferenceError", N("Super constructor may only be called once"))`,
+  },
+  {
+    name: "OrdinaryConstruct",
+    from: `ELSE IF r.c.value # Undefined THEN ThrowTypeError(r.s)`,
+    to: `ELSE IF r.c.value # Undefined THEN DerivedReturnError(r.s)`,
+  },
+  {
+    name: "InstanceofOperator",
+    from: `IF ~IsObject(target) THEN ThrowTypeError(s)`,
+    to: `IF ~IsObject(target) THEN ThrowMessage(s, "TypeError", N("Right-hand side of 'instanceof' is not an object"))`,
+  },
+  {
+    name: "InstanceofOperator",
+    from: `ELSE IF ~IsCallable(h.s, target) THEN ThrowTypeError(h.s)`,
+    to: `ELSE IF ~IsCallable(h.s, target) THEN ThrowMessage(h.s, "TypeError", N("Right-hand side of 'instanceof' is not callable"))`,
+  },
+  {
+    name: "OrdinaryHasInstance",
+    from: `ELSE IF ~IsObject(Val(p)) THEN ThrowTypeError(p.s)`,
+    to: `ELSE IF ~IsObject(Val(p)) /\\ (Val(p).type = "bigint" \\/ MessageKey(p.s, Val(p)) # Empty)
+  THEN ThrowMessage(p.s, "TypeError", N("Function has non-object prototype '") \\o (IF Val(p).type = "bigint" THEN PrimitiveToUnits(Val(p)) ELSE MessageKey(p.s, Val(p))) \\o N("' in instanceof check"))
+  ELSE IF ~IsObject(Val(p)) THEN ThrowTypeError(p.s)`,
+  },
+  {
+    name: "ToPrimitive",
+    from: `ELSE IF IsObject(Val(r)) THEN ThrowTypeError(r.s)`,
+    to: `ELSE IF IsObject(Val(r)) THEN ThrowMessage(r.s, "TypeError", N("Cannot convert object to primitive value"))`,
+  },
+  {
+    name: "TryPrimitiveMethods",
+    from: `IF names = <<>> THEN ThrowTypeError(s)`,
+    to: `IF names = <<>> THEN ThrowMessage(s, "TypeError", N("Cannot convert object to primitive value"))`,
+  },
+  {
+    name: "OrdinaryCallRun",
+    from: `LET fo == O(s, f) IN IF fo.slots.classCtor THEN ThrowTypeError(s)`,
+    to: `LET fo == O(s, f) IN IF fo.slots.classCtor THEN ClassCallError(s, f)`,
+  },
+  {
+    name: "DefaultConstructorCall",
+    from: `IF newTarget = Undefined THEN ThrowTypeError(s)`,
+    to: `IF newTarget = Undefined THEN ClassCallError(s, f)`,
+  },
+  {
+    name: "DefaultConstructorCall",
+    from: `IF ~IsConstructor(s, func) THEN ThrowTypeError(s)`,
+    to: `IF ~IsConstructor(s, func) THEN NotSuperConstructorError(s, func, f)`,
+  },
+  {
+    name: "SuperCallThen",
+    from: `ELSE IF ~IsConstructor(args.s, func) THEN ThrowTypeError(args.s)`,
+    to: `ELSE IF ~IsConstructor(args.s, func) THEN NotSuperConstructorError(args.s, func, E(args.s, thisEnv).fn)`,
+  },
+  {
+    name: "ClassHeritageThen",
+    from: `ELSE IF ~IsConstructor(r.s, Val(r)) THEN ThrowTypeError(r.s)`,
+    to: `ELSE IF ~IsConstructor(r.s, Val(r)) THEN ExtendsValueError(r.s, Val(r))`,
+  },
+  {
+    name: "ClassHeritageThen",
+    from: `ELSE IF ~IsObject(Val(p)) /\\ Val(p) # Null THEN ThrowTypeError(p.s)`,
+    to: `ELSE IF ~IsObject(Val(p)) /\\ Val(p) # Null THEN ExtendsPrototypeError(p.s, Val(p))`,
+  },
+  {
+    name: "RelationalRightThen",
+    from: `IF ~IsObject(rv) THEN ThrowTypeError(s1)`,
+    to: `IF ~IsObject(rv) THEN InOperatorError(s1, MessageValue(s1, lv), rv)`,
+  },
+  {
+    name: "PrivateInThen",
+    from: `ELSE IF ~IsObject(Val(r)) THEN ThrowTypeError(r.s)`,
+    to: `ELSE IF ~IsObject(Val(r)) THEN InOperatorError(r.s, <<35>> \\o n.PrivateIdentifier.name, Val(r))`,
+  },
+  {
+    name: "IteratorNext",
+    from: `ELSE IF ~IsObject(Val(r)) THEN ThrowTypeError(r.s)`,
+    to: `ELSE IF ~IsObject(Val(r)) THEN IteratorResultError(r.s, Val(r))`,
+  },
+  {
+    name: "ForInOfNextThen",
+    from: `ELSE IF ~IsObject(Val(r)) THEN ThrowTypeError(r.s)`,
+    to: `ELSE IF ~IsObject(Val(r)) THEN IteratorResultError(r.s, Val(r))`,
+  },
+  {
+    name: "IteratorClose",
+    from: `ELSE IF ~IsObject(Val(inner)) THEN ThrowTypeError(inner.s)`,
+    to: `ELSE IF ~IsObject(Val(inner)) THEN IteratorResultError(inner.s, Val(inner))`,
+  },
+  {
+    name: "PrivateElementAdd",
+    from: `IF PrivateElementFind(s, o, element.key) # Empty THEN ThrowTypeError(s)`,
+    to: `IF PrivateElementFind(s, o, element.key) # Empty /\\ element.kind = "field"
+  THEN ThrowMessage(s, "TypeError", N("Cannot initialize ") \\o element.key.description \\o N(" twice on the same object"))
+  ELSE IF PrivateElementFind(s, o, element.key) # Empty THEN ThrowTypeError(s)`,
+  },
+  {
+    name: "PrivateGet",
+    from: `CASE entry = Empty -> ThrowTypeError(s)`,
+    to: `CASE entry = Empty /\\ IsPrivateField(s, p) ->
+         ThrowMessage(s, "TypeError", N("Cannot read private member ") \\o p.description \\o N(" from an object whose class did not declare it"))
+    [] entry = Empty -> ThrowTypeError(s)`,
+  },
+  {
+    name: "PrivateGet",
+    from: `[] entry.get = Undefined -> ThrowTypeError(s)`,
+    to: `[] entry.get = Undefined -> ThrowMessage(s, "TypeError", <<39>> \\o p.description \\o N("' was defined without a getter"))`,
+  },
+  {
+    name: "PrivateSet",
+    from: `IN CASE entry = Empty -> ThrowTypeError(s)`,
+    to: `IN CASE entry = Empty /\\ IsPrivateField(s, p) ->
+            ThrowMessage(s, "TypeError", N("Cannot write private member ") \\o p.description \\o N(" to an object whose class did not declare it"))
+       [] entry = Empty -> ThrowTypeError(s)`,
+  },
+  {
+    name: "PrivateSet",
+    from: `[] entry.kind = "method" -> ThrowTypeError(s)
+       [] entry.set = Undefined -> ThrowTypeError(s)`,
+    to: `[] entry.kind = "method" -> ThrowMessage(s, "TypeError", N("Private method '") \\o p.description \\o N("' is not writable"))
+       [] entry.set = Undefined -> ThrowMessage(s, "TypeError", <<39>> \\o p.description \\o N("' was defined without a setter"))`,
+  },
+  {
     name: "ObjectBuiltin",
     from: `[] m = "setPrototypeOf" ->
          IF IsNullish(a1) THEN ThrowTypeError(s)`,
@@ -2366,21 +2638,13 @@ export const getMessageDefinitions = (
   realm: RuntimeRealm,
 ): GeneratedDefinition[] => {
   const changed = getPatchedDefinitions(library, overrides, MESSAGE_PATCHES);
-  const hostNames = [
-    ...realm.moduleGlobals.map((global) => global.name),
-    "require",
-    "module",
-    "exports",
-    "__filename",
-    "__dirname",
-  ];
   return [
     ...changed,
     {
       name: "NotDefined",
       arity: 3,
       text: `NotDefined(s, name, pos) ==
-  IF name \\in {${hostNames.map(getUnitsOf).join(", ")}} THEN ThrowError(s, "ReferenceError")
+  IF name \\in {${realm.moduleGlobals.map((global) => getUnitsOf(global.name)).join(", ")}} THEN ThrowError(s, "ReferenceError")
   ELSE ThrowMessageAt(s, "ReferenceError", name \\o N(" is not defined"), pos)`,
     },
   ];

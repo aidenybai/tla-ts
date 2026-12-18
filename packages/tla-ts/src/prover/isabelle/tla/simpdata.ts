@@ -188,34 +188,47 @@ const getNeqProc = (logic: LogicFacts) => {
     const prop = thm.prop;
     if (prop.kind !== "App" || prop.arg.kind !== "App") return false;
     const body = prop.arg;
-    if (body.arg.kind === "App" && body.arg.fun.kind === "App") {
+    const bodyFun = body.fun;
+    if (bodyFun.kind === "Const") {
+      if (bodyFun.name !== "PredicateLogic.not") return false;
       const negated = body.arg;
       return (
-        isConstApp("PredicateLogic.not", 0, body.fun) &&
+        negated.kind === "App" &&
         negated.fun.kind === "App" &&
         eqTerm(negated.fun.fun, eq) &&
         aconv(negated.arg, lhs) &&
         aconv(negated.fun.arg, rhs)
       );
     }
-    if (body.fun.kind !== "App") return false;
-    const equation = body.fun.arg;
+    if (bodyFun.kind !== "App") return false;
+    const bodyArg = body.arg;
+    if (bodyArg.kind !== "Const" || bodyArg.name !== "PredicateLogic.FALSE") return false;
+    const bodyFunFun = bodyFun.fun;
+    if (bodyFunFun.kind !== "Const" || bodyFunFun.name !== "PredicateLogic.eq") return false;
+    const equation = bodyFun.arg;
     return (
-      isConstApp("PredicateLogic.eq", 0, body.fun.fun) &&
       equation.kind === "App" &&
       equation.fun.kind === "App" &&
-      isConstApp("PredicateLogic.eq", 0, equation.fun.fun) &&
-      isConstApp("PredicateLogic.FALSE", 0, body.arg) &&
+      equation.fun.fun.kind === "Const" &&
+      equation.fun.fun.name === "PredicateLogic.eq" &&
       aconv(equation.arg, lhs) &&
       aconv(equation.fun.arg, rhs)
     );
   };
   return (context: SimpContext, term: Term): Thm | undefined => {
+    const prems = context.simpset.prems;
+    if (prems.length === 0) return undefined;
     if (term.kind !== "App" || term.fun.kind !== "App") return undefined;
     const eq = term.fun.fun;
     const lhs = term.fun.arg;
     const rhs = term.arg;
-    const prem = context.simpset.prems.find((thm) => isNeq(eq, lhs, rhs, thm));
+    let prem: Thm | undefined;
+    for (let index = 0; index < prems.length; index += 1) {
+      if (isNeq(eq, lhs, rhs, prems[index])) {
+        prem = prems[index];
+        break;
+      }
+    }
     if (prem === undefined) return undefined;
     return catchThm(() => rs(prem, symEqLeft)) ?? rs(prem, neqToEqFalse);
   };

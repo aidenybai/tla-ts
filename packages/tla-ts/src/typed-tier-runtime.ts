@@ -1,3 +1,5 @@
+import { advancePermutation } from "./permutation";
+
 export type Plain = number | boolean | Plain[];
 
 export interface Cursor {
@@ -32,7 +34,6 @@ export interface RecPoolData {
   runTables: Int32Array[];
   count: number;
   maxLen: number;
-  frozen: boolean;
 }
 
 export interface KeyPosition {
@@ -51,7 +52,6 @@ export interface CodeInputs {
   bitmaps: Uint8Array[];
   ranks: Int32Array;
   rankOrder: Int32Array;
-  recPools: RecPoolData[];
   indexes: Int32Array[];
   lookups: Map<number, KeyPosition[]>[];
   atoms: Int32Array[];
@@ -83,7 +83,6 @@ export interface FingerprinterCode {
   zeroRuns: Int32Array[];
   ranks: Int32Array;
   rankOrder: Int32Array;
-  recPools: RecPoolData[];
 }
 
 export interface StateTable {
@@ -115,7 +114,6 @@ export interface WorkerEmitContext {
   bytes: { data: Uint8Array<SharedArrayBuffer>; size: number };
   parent: Plain[];
   successors: number;
-  sentStates: number;
   isFailed: boolean;
   growSent: (table: HashSetTable) => void;
   growRecords: (words: { data: Int32Array<SharedArrayBuffer>; size: number }) => void;
@@ -139,9 +137,11 @@ export interface CompiledSpec {
   encode: (state: Plain[], arena: Arena) => void;
   hash: (state: Plain[], arena: Arena, hash: Int32Array) => void;
   createFastEmit?: (context: FastEmitContext) => (successor: Plain[], isUnchanged: boolean) => void;
+  createFastNext?: (context: FastEmitContext) => (state: Plain[]) => void;
   createWorkerEmit?: (
     context: WorkerEmitContext,
   ) => (successor: Plain[], isUnchanged: boolean) => void;
+  createWorkerNext?: (context: WorkerEmitContext) => (state: Plain[]) => void;
   decode: (cursor: Cursor) => Plain[];
   writeKey: (state: Plain[], arena: Arena) => void;
   // The smallest image of a state, in the order TLC compares states in.
@@ -165,7 +165,6 @@ export interface TypedChunk {
   count: number;
   depth: number;
   bytes: Uint8Array<SharedArrayBuffer>;
-  byteLength: number;
   coordHashes?: Int32Array<SharedArrayBuffer>;
   coordMask?: number;
   recycledRecords?: Int32Array<SharedArrayBuffer>;
@@ -174,12 +173,9 @@ export interface TypedChunk {
 
 export interface TypedChunkResult {
   first: number;
-  worker: number;
   isFailed: boolean;
   records: Int32Array<SharedArrayBuffer>;
-  recordLength: number;
   bytes: Uint8Array<SharedArrayBuffer>;
-  byteLength: number;
   inputBytes: Uint8Array<SharedArrayBuffer>;
 }
 
@@ -363,11 +359,11 @@ export class RecPool {
       this.ranks = data.ranks;
       this.slots = data.slots;
       this.fpExt = data.fpExt;
-      this.runLengths = data.runLengths.slice();
-      this.runTables = data.runTables.slice();
+      this.runLengths = data.runLengths;
+      this.runTables = data.runTables;
       this.count = data.count;
       this.maxLen = data.maxLen;
-      this.frozen = data.frozen;
+      this.frozen = true;
       this.#rebuildRanks(false);
       for (let id = 0; id < this.count; id++) {
         const record = this.records[id];
@@ -424,26 +420,25 @@ export class RecPool {
     }
   }
 
-  toData(frozen: boolean): RecPoolData {
+  getWorkerData(): RecPoolData {
     if (this.readValue !== undefined && this.fpDirty) this.ensureChunkTables();
     return {
-      records: this.records.slice(),
-      keys: this.keys.slice(),
-      lens: this.lens.slice(),
-      order: this.order.slice(),
-      ranks: this.ranks.slice(),
-      slots: this.slots.slice(),
-      fpExt: this.fpExt.slice(),
+      records: this.records,
+      keys: this.keys,
+      lens: this.lens,
+      order: this.order,
+      ranks: this.ranks,
+      slots: this.slots,
+      fpExt: this.fpExt,
       fpChunkMode: this.fpChunkMode,
-      fullLen: this.fullLen.slice(),
-      fullExt: this.fullExt.slice(),
-      nibLen: this.nibLen.slice(),
-      nibExt: this.nibExt.slice(),
-      runLengths: this.runLengths.slice(),
-      runTables: this.runTables.slice(),
+      fullLen: this.fullLen,
+      fullExt: this.fullExt,
+      nibLen: this.nibLen,
+      nibExt: this.nibExt,
+      runLengths: this.runLengths,
+      runTables: this.runTables,
       count: this.count,
       maxLen: this.maxLen,
-      frozen,
     };
   }
 
@@ -642,12 +637,9 @@ export class RecPool {
     }
   }
 
-  ensureFingerprints(
-    readValue: (plain: Plain) => unknown,
-    runs: Set<number>,
-    longest: { value: number },
-  ) {
+  ensureFingerprints(readValue: (plain: Plain) => unknown, runs: Set<number>) {
     this.readValue = readValue;
+    let longest = 0;
     for (let id = 0; id < this.count; id++) {
       if (this.fpExt[id * 3] === 0 && activeGetExtension !== undefined) {
         const ext = activeGetExtension(readValue(this.records[id]));
@@ -657,10 +649,11 @@ export class RecPool {
       }
       const byteLen = this.fpExt[id * 3];
       runs.add(byteLen);
-      if (byteLen > longest.value) longest.value = byteLen;
+      if (byteLen > longest) longest = byteLen;
     }
     this.#rebuildRanks(true);
     this.fpDirty = true;
+    return longest;
   }
 
   #insert(record: Plain[], hash: number): number {
@@ -1208,36 +1201,12 @@ const getArrangementRank = (arrangement: Int32Array, starts: Int32Array) => {
   return rank;
 };
 
-const reverse = (values: Int32Array, start: number, end: number) => {
-  for (let left = start, right = end - 1; left < right; left++, right--) {
-    const value = values[left];
-    values[left] = values[right];
-    values[right] = value;
-  }
-};
-
-const permute = (order: Int32Array, start: number, end: number) => {
-  let pivot = end - 2;
-  while (pivot >= start && order[pivot] > order[pivot + 1]) pivot--;
-  if (pivot < start) {
-    reverse(order, start, end);
-    return false;
-  }
-  let successor = end - 1;
-  while (order[successor] < order[pivot]) successor--;
-  const atom = order[pivot];
-  order[pivot] = order[successor];
-  order[successor] = atom;
-  reverse(order, pivot + 1, end);
-  return true;
-};
-
 const permuteTies = (sums: Int32Array, order: Int32Array, starts: Int32Array) => {
   for (let orbit = starts.length - 2; orbit >= 0; orbit--) {
     for (let end = starts[orbit + 1]; end > starts[orbit];) {
       let start = end - 1;
       while (start > starts[orbit] && sums[order[start - 1]] === sums[order[end - 1]]) start--;
-      if (end - start > 1 && permute(order, start, end)) return true;
+      if (end - start > 1 && advancePermutation(order, start, end)) return true;
       end = start;
     }
   }
@@ -1688,7 +1657,7 @@ export const HELPERS = {
 export const runSource = <Result = CompiledSpec>(
   code: SpecCode,
   level: { value: number },
-  liveRecPools?: RecPool[],
+  recPools: RecPool[],
 ): Result =>
   new Function("K", "S", "B", "R", "RI", "RP", "D", "L", "A", "Q", "Z", "M", "H", "J", code.source)(
     code.inputs.constants,
@@ -1696,7 +1665,7 @@ export const runSource = <Result = CompiledSpec>(
     code.inputs.bitmaps,
     code.inputs.ranks,
     code.inputs.rankOrder,
-    liveRecPools ?? code.inputs.recPools.map((data) => new RecPool(data.maxLen, undefined, data)),
+    recPools,
     code.inputs.indexes,
     code.inputs.lookups,
     code.inputs.atoms,
@@ -1711,7 +1680,7 @@ export const runFingerprinter = (
   code: FingerprinterCode,
   fallbacks: ((plain: Plain) => void)[],
   words: Int32Array,
-  liveRecPools?: RecPool[],
+  recPools: RecPool[],
 ): ((state: Plain[]) => void) =>
   new Function(
     "H0",
@@ -1749,7 +1718,7 @@ export const runFingerprinter = (
     code.zeroRuns,
     code.ranks,
     code.rankOrder,
-    liveRecPools ?? code.recPools.map((data) => new RecPool(data.maxLen, undefined, data)),
+    recPools,
   );
 
 export const isInModel = (compiled: CompiledSpec, state: Plain[], parent?: Plain[]) => {
@@ -1819,18 +1788,18 @@ const growSharedBytes = (bytes: { data: Uint8Array<SharedArrayBuffer>; size: num
   bytes.data = grown;
 };
 
-export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition = 0) => {
+export const createChunkExpander = (worker: TypedWorkerProgram) => {
   if (worker.maximumSetSize !== undefined) activeMaximumSetSize = worker.maximumSetSize;
   const level = { value: 1 };
-  const compiled: CompiledSpec = runSource(worker.code, level);
+  const recPools: RecPool[] = [];
+  const compiled: CompiledSpec = runSource(worker.code, level, recPools);
   const words = new Int32Array(2);
-  const fingerprint = worker.fingerprinter && runFingerprinter(worker.fingerprinter, [], words);
+  const fingerprint =
+    worker.fingerprinter && runFingerprinter(worker.fingerprinter, [], words, recPools);
   const scratch = createArena();
   const hash = new Int32Array(2);
-  const freeRecords: Int32Array<SharedArrayBuffer>[] = [];
-  const freeBytes: Uint8Array<SharedArrayBuffer>[] = [];
-  const records = { data: new Int32Array(new SharedArrayBuffer(1 << 17)), size: 0 };
-  const bytes = { data: new Uint8Array(new SharedArrayBuffer(1 << 19)), size: 0 };
+  const records = { data: new Int32Array(new SharedArrayBuffer(0)), size: 0 };
+  const bytes = { data: new Uint8Array(new SharedArrayBuffer(0)), size: 0 };
   const sent: HashSetTable = {
     slots: new Int32Array(2 << 14),
     mask: (1 << 14) - 1,
@@ -1850,14 +1819,22 @@ export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition =
     bytes,
     parent: [],
     successors: 0,
-    sentStates: 0,
     isFailed: false,
     growSent: growHashSetTable,
     growRecords: growSharedWords,
     growBytes: growSharedBytes,
   };
+  const createWorkerNext = compiled.createWorkerNext;
+  const fastWorkerNext =
+    worker.isEncoded &&
+    !hasModelConstraints &&
+    !hasActionProperties &&
+    createWorkerNext !== undefined
+      ? createWorkerNext(workerCtx)
+      : undefined;
   const createWorkerEmit = compiled.createWorkerEmit;
   const fastWorkerEmit =
+    fastWorkerNext === undefined &&
     worker.isEncoded &&
     !hasModelConstraints &&
     !hasActionProperties &&
@@ -1941,7 +1918,6 @@ export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition =
     }
     bytes.size = baseOffset + length;
     scratch.size = startOffset;
-    workerCtx.sentStates++;
     if (records.size + 3 > records.data.length) growSharedWords(records);
     const rec = records.data;
     const r = records.size;
@@ -1951,12 +1927,10 @@ export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition =
     records.size = r + 3;
   };
   const stepEmit = fastWorkerEmit ?? emit;
-  return (chunk: TypedChunk): TypedChunkResult => {
-    if (chunk.recycledRecords !== undefined) freeRecords.push(chunk.recycledRecords);
-    if (chunk.recycledBytes !== undefined) freeBytes.push(chunk.recycledBytes);
-    records.data = freeRecords.pop() ?? new Int32Array(new SharedArrayBuffer(1 << 17));
+  const expand = (chunk: TypedChunk): TypedChunkResult => {
+    records.data = chunk.recycledRecords ?? new Int32Array(new SharedArrayBuffer(1 << 17));
     records.size = 0;
-    bytes.data = freeBytes.pop() ?? new Uint8Array(new SharedArrayBuffer(1 << 19));
+    bytes.data = chunk.recycledBytes ?? new Uint8Array(new SharedArrayBuffer(1 << 19));
     bytes.size = 0;
     workerCtx.coordHashes = chunk.coordHashes;
     workerCtx.coordMask = chunk.coordMask ?? 0;
@@ -1973,31 +1947,32 @@ export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition =
           : undefined;
         compiled.composed[0] = 0;
         workerCtx.successors = 0;
-        workerCtx.sentStates = 0;
         if (records.size + 4 > records.data.length) growSharedWords(records);
         const head = records.size;
         records.data[head] = words[0];
         records.data[head + 1] = words[1];
-        records.data[head + 2] = 0;
-        records.data[head + 3] = 0;
         records.size = head + 4;
-        compiled.next(state, stepEmit);
+        if (fastWorkerNext !== undefined) fastWorkerNext(state);
+        else compiled.next(state, stepEmit);
         if (workerCtx.successors === 0 && worker.isDeadlockChecked) workerCtx.isFailed = true;
         records.data[head + 2] = compiled.composed[0] + workerCtx.successors;
-        records.data[head + 3] = workerCtx.sentStates;
+        records.data[head + 3] = (records.size - head - 4) / 3;
       }
     } catch {
       workerCtx.isFailed = true;
     }
     return {
       first: chunk.first,
-      worker: workerPosition,
       isFailed: workerCtx.isFailed,
       records: records.data,
-      recordLength: records.size,
       bytes: bytes.data,
-      byteLength: bytes.size,
       inputBytes: chunk.bytes,
     };
+  };
+  return {
+    expand,
+    loadRecords: (pools: RecPoolData[]) => {
+      for (const data of pools) recPools.push(new RecPool(data.maxLen, undefined, data));
+    },
   };
 };

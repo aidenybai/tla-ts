@@ -1,5 +1,6 @@
 import { getBuiltBody } from "./lazy-body";
 import {
+  hasSameSetAsPrevious,
   isRecursiveConstruction,
   type AssumeProve,
   type Bound,
@@ -1338,7 +1339,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     bound = getBoundNames(bounds),
   ) => {
     const operands = toOperands(expressions, bindFormals(scope, toFormals(bound)));
-    const groups = bounds.filter((range, index) => range.set !== bounds[index - 1]?.set);
+    const groups = bounds.filter((_bound, index) => !hasSameSetAsPrevious(bounds, index));
     const ranges = groups.map((range) => analyze(range.set, scope));
     const data = applyDefined(operator, operands, ranges, bound);
     for (let index = 0; index < ranges.length; index++) {

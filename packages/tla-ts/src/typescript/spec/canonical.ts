@@ -1,4 +1,5 @@
 import { FRAME_ARG_KINDS, FRAME_ARGS, type FrameArg } from "../../js-tla-frames";
+import { CLOCK_CANONICAL } from "./clock";
 
 const kind = (name: FrameArg) => FRAME_ARG_KINDS.indexOf(name);
 
@@ -6,8 +7,12 @@ export const CANONICAL_MODULE = String.raw`---- MODULE ESCanonical ----
 EXTENDS ESRuntime
 CodeArgs == <<>>
 \* The objects that a value refers to beyond the r.objects of the realm, and the environments
-\* beyond its r.environments, as negative numbers.
-ObjectRef(v, r) == IF v.type = "object" /\ v.id > r.objects THEN <<v.id>> ELSE <<>>
+\* beyond its r.environments, as negative numbers, or where r.clocks the reads of the host's clock
+\* that a time refers to.
+ObjectRef(v, r) ==
+  IF v.type = "object" /\ v.id > r.objects THEN <<v.id>>
+  ELSE IF r.clocks /\ IsClock(v) THEN SelectSeq(<<v.p, v.n>>, LAMBDA x : x # 0)
+  ELSE <<>>
 MaybeRef(v, r) == IF v = Absent \/ v = Empty THEN <<>> ELSE ObjectRef(v, r)
 EnvironmentRef(e, r) == IF e > r.environments THEN <<-e>> ELSE <<>>
 ModelStop(what) == Assert(FALSE, "tla-ts can't keep " \o what \o " in a model's state yet")
@@ -45,6 +50,9 @@ ArgRefs(kind, a, r) ==
     [] kind = ${kind("class")} -> ModelStop("a suspended class definition")
     [] kind = ${kind("result")} -> MaybeRef(a.c.value, r)
     [] kind = ${kind("binding")} -> ReferenceRefs(a.c.value, r)
+    [] kind = ${kind("index")} -> <<>>
+    [] kind = ${kind("list")} -> ValueRefs(a.c.value, r)
+    [] kind = ${kind("callee")} -> MaybeRef(a.c.value.f, r) \o MaybeRef(a.c.value.this, r)
     [] OTHER -> <<>>
 FrameArgKinds ==
   [${[...FRAME_ARGS].map((entry) => `${entry[0]} |-> <<${entry[1].map(kind).join(", ")}>>`).join(", ")}]
@@ -57,6 +65,13 @@ FrameRefs(f, r) ==
 FramesRefs(frames, r) == ConcatMap(frames, LAMBDA f : FrameRefs(f, r))
 ReactionsRefs(reactions, r) == ConcatMap(reactions, LAMBDA x : CapabilityRefs(x.capability, r) \o MaybeRef(x.handler, r))
 AwaitBuiltins == {<<"Await", "fulfilled">>, <<"Await", "rejected">>}
+\* The objects that an iterator helper refers to: Iterator.concat's [method, iterable] pairs and the
+\* iterator it is on, and otherwise the underlying iterator, the callback, flatMap's inner iterator,
+\* and the values chunks and windows hold.
+HelperRefs(h, r) ==
+  CASE h.kind = "concat" ->
+         ConcatMap(h.items, LAMBDA x : ObjectRef(x.method, r) \o ObjectRef(x.iterable, r)) \o IteratorRefs(h.inner, r)
+    [] OTHER -> IteratorRefs(h.iterated, r) \o MaybeRef(h.fn, r) \o IteratorRefs(h.inner, r) \o ValueRefs(h.buffer, r)
 OwnerRefs(owner, r) == IF owner.kind = "async" THEN CapabilityRefs(owner.capability, r) ELSE ObjectRef(owner.generator, r)
 \* The classes whose slots hold no object or environment, but an ordinary object's initializers. A
 \* RegExp's hold its source, its flags, and its compiled pattern, and an ArrayBuffer's its bytes.
@@ -72,34 +87,59 @@ IntlClasses ==
    "intlSegments", "intlSegmentIterator"}
 IntlSlots == <<"boundFormat", "boundCompare", "segmenter">>
 \* The built-in functions whose data is a value: the cell of a promise's resolving functions or
-\* capability, and the host's: console.createTask's function that runs a task, the getter of a
-\* global's value, and the traps of the proxies that stand for process.hrtime, an AsyncResource, and
-\* a TextEncoder, of the value each one reads, the call of performance.now, of performance, the
-\* calls of a replaceable accessor's getter and setter, of the cell that holds its value, the
-\* construct of a MessageChannel and the reads of its ports, of the object of its ports' methods, and
+\* capability, the value or reason that a finally passes on, the proxy that Proxy.revocable's revoke
+\* revokes, the cell of Array.fromAsync's steps, the generator whose return awaits, and the host's:
+\* console.createTask's function that runs a task, the getter of a global's value, and the traps of
+\* the proxies that stand for process.hrtime and a TextEncoder, of the value each one reads, the call
+\* of performance.now, of performance, the calls of a replaceable accessor's getter and setter, of the
+\* cell that holds its value, the construct of a MessageChannel and the reads of its ports, of the
+\* object of its ports' methods, the trap of a MessageEvent, of its data, and
 \* process.getBuiltinModule, of the process.
 ObjectDataBuiltins ==
   {<<"Promise", "resolveFunction">>, <<"Promise", "rejectFunction">>, <<"Promise", "capabilityExecutor">>,
+   <<"Promise", "valueThunk">>, <<"Promise", "thrower">>, <<"Proxy", "revoke">>,
+   <<"Array", "fromAsyncFulfilled">>, <<"Array", "fromAsyncRejected">>,
+   <<"AsyncGenerator", "returnFulfilled">>, <<"AsyncGenerator", "returnRejected">>, <<"Module", "messageEventGet">>,
    <<"Module", "createTask">>, <<"Module", "hostGlobal">>,
-   <<"Module", "hrtimeGet">>, <<"Module", "asyncResourceGet">>, <<"Module", "textEncoderGet">>, <<"Module", "performanceNow">>,
+   <<"Module", "hrtimeGet">>, <<"Module", "textEncoderGet">>, <<"Module", "performanceNow">>,
    <<"Module", "replaceableGet">>, <<"Module", "replaceableSet">>,
    <<"Module", "messageChannelConstruct">>, <<"Module", "messagePortGet">>,
    <<"Intl", "DateTimeFormat.boundFormat">>, <<"Intl", "NumberFormat.boundFormat">>, <<"Intl", "Collator.boundCompare">>, <<"Module", "getBuiltinModule">>}
-\* The host's AsyncResource constructor, whose data is a record of the functions run and destroy.
-AsyncResourceBuiltin == <<"Module", "asyncResource">>
+\* The host's AsyncResource constructor and the get trap of each AsyncResource, whose data is a
+\* record of the functions run and destroy.
+AsyncResourceBuiltins == {<<"Module", "asyncResource">>, <<"Module", "asyncResourceGet">>}
+\* A finally's thenFinally and catchFinally, whose data is a record of onFinally and the constructor.
+FinallyBuiltins == {<<"Promise", "thenFinally">>, <<"Promise", "catchFinally">>}
+\* The function that closes a sync iterator where a value it gives an async one rejects, whose data
+\* is the iterator's record.
+AsyncFromSyncClose == <<"AsyncFromSync", "close">>
 BuiltinSlots == {"id", "constructor", "data", "realm", "initialName"}
 \* The built-in functions whose data refers to nothing: the host's that stop, and the reads of a
 \* host method's name and length, whose data is a name,
 \* a CommonJS module's require, whose data is its file's number, the reads of process.stdin,
 \* process.stdout and process.stderr, whose data is the stream's name, and the RegExp constructor, whose
-\* data is the strings of its last match, as RegExp.$1 reads, and the DOM model's traps, whose data
-\* names the objects they trap for.
+\* data is the strings of its last match, as RegExp.$1 reads, the DOM model's traps, whose data
+\* names the objects they trap for, a DOMException's trap, whose data is its name, message, and code,
+\* and the function that unwraps a sync iterator's value for an async one, whose data is whether the
+\* iterator is done.
 NamedBuiltins ==
   {<<"Module", "hostStop">>, <<"Module", "hostMethodGet">>, <<"Module", "hostQuietConstructor">>, <<"Module", "require">>,
    <<"Module", "streamGet">>, <<"RegExp", "constructor">>, <<"Module", "domGet">>, <<"Module", "domSet">>,
-   <<"Module", "domHas">>}
+   <<"Module", "domHas">>, <<"Module", "domExceptionGet">>, <<"AsyncFromSync", "unwrap">>}
 \* The slots of a class's default constructor, a built-in that holds the class's elements.
 DefaultConstructorSlots == BuiltinSlots \cup {"ctorKind", "sourceText", "privateMethods", "fields", "initializers"}
+\* The element functions of Promise.all and its siblings, whose data is the combinator's record and
+\* the cell of whether the element settled.
+CombinatorElementBuiltins ==
+  {<<"Promise", "allResolve">>, <<"Promise", "allSettledResolve">>, <<"Promise", "allSettledReject">>,
+   <<"Promise", "anyReject">>, <<"Promise", "allKeyedResolve">>, <<"Promise", "allSettledKeyedResolve">>,
+   <<"Promise", "allSettledKeyedReject">>}
+CombinatorRefs(comb, r) ==
+  ObjectRef(comb.c, r) \o CapabilityRefs(comb.cap, r) \o ObjectRef(comb.resolve, r) \o ObjectRef(comb.cell, r)
+\* The slots of Array.fromAsync's cell that hold values, in the order of the walk.
+FromAsyncValueSlots ==
+  <<"promise", "mapper", "thisArg", "awaited", "value", "mapped", "error", "a", "iterator", "next", "arrayLike",
+    "onFulfilled", "onRejected">>
 SlotRefs(o, r) ==
   CASE o.class \in PlainClasses ->
          IF "initializers" \in DOMAIN o.slots THEN ValueRefs(o.slots.initializers, r) ELSE <<>>
@@ -115,10 +155,17 @@ SlotRefs(o, r) ==
     [] o.class \in ViewClasses -> MaybeRef(o.slots.buffer, r)
     [] o.class \in IntlClasses ->
          ConcatMap(IntlSlots, LAMBDA k : IF k \in DOMAIN o.slots THEN MaybeRef(o.slots[k], r) ELSE <<>>)
-    [] o.class \in {"weakMap", "weakSet", "weakRef"} -> <<>>
+    [] o.class \in {"weakMap", "weakSet", "weakRef", "stringIterator"} -> <<>>
     \* A registry that holds a cell stops, as a step can't tell whether the host collected its target.
     [] o.class = "finalizationRegistry" /\ o.slots.cells = <<>> -> ObjectRef(o.slots.cleanupCallback, r)
     [] o.class = "proxy" -> MaybeRef(o.slots.target, r) \o MaybeRef(o.slots.handler, r)
+    [] o.class = "arrayIterator" -> MaybeRef(o.slots.iterated, r)
+    [] o.class = "asyncFromSync" -> IteratorRefs(o.slots.sync, r)
+    [] o.class \in {"mapIterator", "setIterator"} -> ObjectRef(o.slots.collection, r)
+    [] o.class = "regexpStringIterator" -> ObjectRef(o.slots.r, r)
+    [] o.class = "forInIterator" -> ObjectRef(o.slots.object, r)
+    [] o.class = "wrapForValidIterator" -> IteratorRefs(o.slots.iterated, r)
+    [] o.class = "iteratorHelper" -> HelperRefs(o.slots, r)
     [] o.class = "promise" ->
          MaybeRef(o.slots.result, r) \o ReactionsRefs(o.slots.fulfillReactions, r) \o ReactionsRefs(o.slots.rejectReactions, r)
     [] o.class \in {"generator", "asyncGenerator"} ->
@@ -127,11 +174,21 @@ SlotRefs(o, r) ==
     [] o.class = "cell" /\ DOMAIN o.slots = {"promise"} -> MaybeRef(o.slots.promise, r)
     [] o.class = "cell" /\ DOMAIN o.slots = {"resolve", "reject"} -> MaybeRef(o.slots.resolve, r) \o MaybeRef(o.slots.reject, r)
     [] o.class = "cell" /\ DOMAIN o.slots = {"value"} -> MaybeRef(o.slots.value, r)
+    \* A combinator's cell of its values, and of a keyed combinator's keys, which are strings and symbols.
+    [] o.class = "cell" /\ DOMAIN o.slots \in {{"values", "remaining"}, {"values", "keys", "remaining"}} -> ValueRefs(o.slots.values, r)
+    [] o.class = "cell" /\ DOMAIN o.slots = {"called"} -> <<>>
+    [] o.class = "cell" /\ "onFulfilled" \in DOMAIN o.slots ->
+         ConcatMap(SelectSeq(FromAsyncValueSlots, LAMBDA k : k \in DOMAIN o.slots), LAMBDA k : MaybeRef(o.slots[k], r))
     [] o.class = "builtin" /\ DOMAIN o.slots = BuiltinSlots /\ o.slots.id \in ObjectDataBuiltins -> ObjectRef(o.slots.data, r)
-    [] o.class = "builtin" /\ DOMAIN o.slots = BuiltinSlots /\ o.slots.id = AsyncResourceBuiltin ->
+    [] o.class = "builtin" /\ DOMAIN o.slots = BuiltinSlots /\ o.slots.id \in AsyncResourceBuiltins ->
          ObjectRef(o.slots.data.run, r) \o ObjectRef(o.slots.data.destroy, r)
     [] o.class = "builtin" /\ DOMAIN o.slots = BuiltinSlots /\ o.slots.id \in AwaitBuiltins ->
          OwnerRefs(o.slots.data.owner, r) \o FramesRefs(o.slots.data.frames, r)
+    [] o.class = "builtin" /\ DOMAIN o.slots = BuiltinSlots /\ o.slots.id \in CombinatorElementBuiltins ->
+         CombinatorRefs(o.slots.data.comb, r) \o ObjectRef(o.slots.data.called, r)
+    [] o.class = "builtin" /\ DOMAIN o.slots = BuiltinSlots /\ o.slots.id \in FinallyBuiltins ->
+         ObjectRef(o.slots.data.onFinally, r) \o ObjectRef(o.slots.data.c, r)
+    [] o.class = "builtin" /\ DOMAIN o.slots = BuiltinSlots /\ o.slots.id = AsyncFromSyncClose -> IteratorRefs(o.slots.data, r)
     [] o.class = "builtin" /\ DOMAIN o.slots = BuiltinSlots /\ (o.slots.data = Empty \/ o.slots.id \in NamedBuiltins) -> <<>>
     [] o.class = "builtin" /\ DOMAIN o.slots = DefaultConstructorSlots /\ o.slots.id = <<"Class", "default">> ->
          ConcatMap(o.slots.fields, LAMBDA e : ElementRefs(e, r))
@@ -209,7 +266,10 @@ RECURSIVE CanonicalClosure(_, _, _)
 CanonicalClosure(s, walk, r) ==
   LET more == SelectSeq(WeakEntryRefs(s, walk, r), LAMBDA n : n \notin DOMAIN walk.number)
   IN IF more = <<>> THEN walk ELSE CanonicalClosure(s, CanonicalWalk(s, more, walk, r), r)
-RenameValue(v, number, r) == IF v.type = "object" /\ v.id > r.objects THEN Obj(number[v.id]) ELSE v
+RenameValue(v, number, r) ==
+  IF v.type = "object" /\ v.id > r.objects THEN Obj(number[v.id])
+  ELSE IF r.clocks /\ IsClock(v) THEN [v EXCEPT !.p = number[@], !.n = number[@]]
+  ELSE v
 RenameMaybe(v, number, r) == IF v = Absent \/ v = Empty THEN v ELSE RenameValue(v, number, r)
 RenameEnvironment(e, number, r) == IF e > r.environments THEN number[-e] ELSE e
 RenameValues(seq, number, r) == [i \in DOMAIN seq |-> RenameMaybe(seq[i], number, r)]
@@ -250,7 +310,26 @@ RenameArg(kind, a, number, r) ==
          [i \in DOMAIN a |-> [a[i] EXCEPT !.value = RenameMaybe(@, number, r), !.method = RenameMaybe(@, number, r)]]
     [] kind = ${kind("result")} -> [a EXCEPT !.s = Empty, !.c.value = RenameMaybe(@, number, r)]
     [] kind = ${kind("binding")} -> [a EXCEPT !.s = Empty, !.c.value = RenameReference(@, number, r)]
+    [] kind = ${kind("index")} -> [a EXCEPT !.s = Empty]
+    [] kind = ${kind("list")} -> [a EXCEPT !.s = Empty, !.c.value = RenameValues(@, number, r)]
+    [] kind = ${kind("callee")} ->
+         [a EXCEPT !.s = Empty, !.c.value.f = RenameMaybe(@, number, r), !.c.value.this = RenameMaybe(@, number, r)]
     [] OTHER -> a
+\* The entries that a Map or Set iterator has passed and the canonical form drops, of the collection
+\* in r.objs that it iterates.
+DroppedBefore(it, r) ==
+  IF it.slots.collection = Undefined THEN 0
+  ELSE LET slots == HeapGet(r.objs, it.slots.collection.id).slots
+           list == IF it.class = "mapIterator" THEN slots.mapData ELSE slots.setData
+       IN Cardinality({j \in 1..it.slots.index : list[j] = Empty})
+RenameHelper(h, number, r) ==
+  CASE h.kind = "concat" ->
+         [h EXCEPT !.items = [i \in DOMAIN @ |-> [method |-> RenameValue(@[i].method, number, r),
+                                                 iterable |-> RenameValue(@[i].iterable, number, r)]],
+                   !.inner = RenameIterator(@, number, r)]
+    [] OTHER ->
+         [h EXCEPT !.iterated = RenameIterator(@, number, r), !.fn = RenameMaybe(@, number, r),
+                   !.inner = RenameIterator(@, number, r), !.buffer = RenameValues(@, number, r)]
 RenameFrames(frames, number, r) ==
   [j \in DOMAIN frames |->
      LET f == frames[j]
@@ -294,6 +373,15 @@ RenameSlots(o, number, r) ==
          [o.slots EXCEPT !.weakSetData =
             {RenameValue(x, number, r) : x \in {k \in @ : IsWeakKeyReached(k, number, r)}}]
     [] o.class = "proxy" -> [o.slots EXCEPT !.target = RenameMaybe(@, number, r), !.handler = RenameMaybe(@, number, r)]
+    [] o.class = "arrayIterator" -> [o.slots EXCEPT !.iterated = RenameMaybe(@, number, r)]
+    [] o.class = "asyncFromSync" -> [o.slots EXCEPT !.sync = RenameIterator(@, number, r)]
+    [] o.class = "stringIterator" -> o.slots
+    [] o.class \in {"mapIterator", "setIterator"} ->
+         [o.slots EXCEPT !.collection = RenameValue(@, number, r), !.index = @ - DroppedBefore(o, r)]
+    [] o.class = "regexpStringIterator" -> [o.slots EXCEPT !.r = RenameValue(@, number, r)]
+    [] o.class = "forInIterator" -> [o.slots EXCEPT !.object = RenameValue(@, number, r)]
+    [] o.class = "wrapForValidIterator" -> [o.slots EXCEPT !.iterated = RenameIterator(@, number, r)]
+    [] o.class = "iteratorHelper" -> RenameHelper(o.slots, number, r)
     [] o.class = "promise" ->
          [o.slots EXCEPT !.result = RenameMaybe(@, number, r), !.fulfillReactions = RenameReactions(@, number, r),
                          !.rejectReactions = RenameReactions(@, number, r)]
@@ -305,18 +393,29 @@ RenameSlots(o, number, r) ==
     [] o.class = "cell" ->
          CASE DOMAIN o.slots = {"promise"} -> [o.slots EXCEPT !.promise = RenameMaybe(@, number, r)]
            [] DOMAIN o.slots = {"value"} -> [o.slots EXCEPT !.value = RenameMaybe(@, number, r)]
+           [] "values" \in DOMAIN o.slots -> [o.slots EXCEPT !.values = RenameValues(@, number, r)]
+           [] DOMAIN o.slots = {"called"} -> o.slots
+           [] "onFulfilled" \in DOMAIN o.slots ->
+                [k \in DOMAIN o.slots |-> IF k \in Range(FromAsyncValueSlots) THEN RenameMaybe(o.slots[k], number, r) ELSE o.slots[k]]
            [] OTHER -> [o.slots EXCEPT !.resolve = RenameMaybe(@, number, r), !.reject = RenameMaybe(@, number, r)]
     [] o.class = "builtin" /\ o.slots.id = <<"Class", "default">> /\ "fields" \in DOMAIN o.slots ->
          [o.slots EXCEPT !.fields = RenameElements(@, number, r), !.privateMethods = RenameElements(@, number, r),
                          !.initializers = IF @ = Empty THEN @ ELSE RenameValues(@, number, r)]
     [] o.class = "builtin" ->
          CASE o.slots.id \in ObjectDataBuiltins -> [o.slots EXCEPT !.data = RenameValue(@, number, r)]
-           [] o.slots.id = AsyncResourceBuiltin ->
+           [] o.slots.id \in AsyncResourceBuiltins ->
                 [o.slots EXCEPT !.data.run = RenameValue(@, number, r), !.data.destroy = RenameValue(@, number, r)]
            [] o.slots.id \in AwaitBuiltins ->
                 [o.slots EXCEPT !.data.owner = IF @.kind = "async" THEN [@ EXCEPT !.capability = RenameCapability(@, number, r)]
                                                ELSE [@ EXCEPT !.generator = RenameValue(@, number, r)],
                                 !.data.frames = RenameFrames(@, number, r)]
+           [] o.slots.id \in CombinatorElementBuiltins ->
+                [o.slots EXCEPT !.data.comb = [@ EXCEPT !.c = RenameValue(@, number, r), !.cap = RenameCapability(@, number, r),
+                                                        !.resolve = RenameValue(@, number, r), !.cell = RenameValue(@, number, r)],
+                                !.data.called = RenameValue(@, number, r)]
+           [] o.slots.id \in FinallyBuiltins ->
+                [o.slots EXCEPT !.data.onFinally = RenameValue(@, number, r), !.data.c = RenameValue(@, number, r)]
+           [] o.slots.id = AsyncFromSyncClose -> [o.slots EXCEPT !.data = RenameIterator(@, number, r)]
            [] OTHER -> o.slots
 RenameObject(o, number, r) ==
   [o EXCEPT !.proto = RenameMaybe(@, number, r),
@@ -353,7 +452,7 @@ CanonicalStateOf(s, initial, files) ==
   THEN ModelStop("pending work")
   ELSE IF \E k \in DOMAIN s.required : ~s.required[k].loaded THEN ModelStop("a module that require is loading")
   ELSE
-  LET r == [objects |-> initial.objs.size, environments |-> initial.envs.size]
+  LET r == [objects |-> initial.objs.size, environments |-> initial.envs.size, clocks |-> FALSE, objs |-> s.objs]
       changed == ChangedRealmObjects(s, initial)
       roots == ConcatMap([e \in 1..r.environments |-> e], LAMBDA e : EnvironmentRefs(HeapGet(s.envs, e), r))
                \o ConcatMap(changed, LAMBDA i : ObjectRefs(HeapGet(s.objs, i), r))
@@ -379,5 +478,6 @@ CanonicalStateOf(s, initial, files) ==
         !.hostImport = RenameMaybe(@, number, r),
         !.hoisted = {<<RenameEnvironment(pair[1], number, r), pair[2]>> : pair \in {p \in @ : p[1] <= r.environments \/ -p[1] \in DOMAIN number}},
         !.out = <<>>]
+${CLOCK_CANONICAL}
 ====
 `;

@@ -6,25 +6,85 @@ export interface Locals {
   top: ReadonlyMap<string, number>;
 }
 
+export interface FunctionLocalsInfo {
+  hasBarrier: boolean;
+  hasArguments: boolean;
+  directNested: ts.Node[];
+}
+
+export interface FileLocalsAnalysis {
+  refNames: readonly string[];
+  captured: ReadonlyMap<ts.Node, readonly number[]>;
+  bodies: ReadonlyMap<ts.Node, FunctionLocalsInfo>;
+}
+
 const isNested = (node: ts.Node) => ts.isFunctionLike(node) || ts.isClassLike(node);
 
-const isType = (node: ts.Node) => ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node);
+export const isLocalsTypeNode = (node: ts.Node) =>
+  ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node);
+
+export const isLocalsBarrierNode = (node: ts.Node): boolean => {
+  const kind = node.kind;
+  if (
+    kind === ts.SyntaxKind.WithStatement ||
+    kind === ts.SyntaxKind.ObjectBindingPattern ||
+    kind === ts.SyntaxKind.ArrayBindingPattern ||
+    kind === ts.SyntaxKind.EnumDeclaration ||
+    kind === ts.SyntaxKind.ModuleDeclaration
+  ) {
+    return true;
+  }
+  if (ts.isDeleteExpression(node)) {
+    return ts.isIdentifier(node.expression);
+  }
+  if (ts.isBinaryExpression(node)) {
+    return (
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      (node.left.kind === ts.SyntaxKind.ObjectLiteralExpression ||
+        node.left.kind === ts.SyntaxKind.ArrayLiteralExpression)
+    );
+  }
+  if (ts.isForInStatement(node) || ts.isForOfStatement(node)) {
+    const initializer = node.initializer;
+    return (
+      initializer.kind === ts.SyntaxKind.ObjectLiteralExpression ||
+      initializer.kind === ts.SyntaxKind.ArrayLiteralExpression ||
+      (ts.isVariableDeclarationList(initializer) && initializer.declarations.length === 0)
+    );
+  }
+  if (kind === ts.SyntaxKind.VariableDeclarationList) {
+    const blockScoped = node.flags & ts.NodeFlags.BlockScoped;
+    return blockScoped === ts.NodeFlags.Using || blockScoped === ts.NodeFlags.AwaitUsing;
+  }
+  return false;
+};
 
 export const isReference = (node: ts.Identifier) => {
   const parent = node.parent;
-  return !(
-    (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
-    (ts.isPropertyAssignment(parent) && parent.name === node) ||
-    ((ts.isLabeledStatement(parent) || ts.isBreakOrContinueStatement(parent)) &&
-      parent.label === node) ||
-    ts.isMetaProperty(parent) ||
-    ((ts.isVariableDeclaration(parent) ||
-      ts.isParameter(parent) ||
-      ts.isFunctionDeclaration(parent) ||
-      ts.isClassDeclaration(parent) ||
-      ts.isBindingElement(parent)) &&
-      parent.name === node)
-  );
+  const pKind = parent.kind;
+  if (pKind === ts.SyntaxKind.PropertyAccessExpression) {
+    return (parent as ts.PropertyAccessExpression).name !== node;
+  }
+  if (pKind === ts.SyntaxKind.PropertyAssignment) {
+    return (parent as ts.PropertyAssignment).name !== node;
+  }
+  if (
+    pKind === ts.SyntaxKind.VariableDeclaration ||
+    pKind === ts.SyntaxKind.Parameter ||
+    pKind === ts.SyntaxKind.FunctionDeclaration ||
+    pKind === ts.SyntaxKind.ClassDeclaration ||
+    pKind === ts.SyntaxKind.BindingElement
+  ) {
+    return (parent as ts.NamedDeclaration).name !== node;
+  }
+  if (
+    pKind === ts.SyntaxKind.LabeledStatement ||
+    pKind === ts.SyntaxKind.BreakStatement ||
+    pKind === ts.SyntaxKind.ContinueStatement
+  ) {
+    return (parent as ts.LabeledStatement | ts.BreakOrContinueStatement).label !== node;
+  }
+  return pKind !== ts.SyntaxKind.MetaProperty;
 };
 
 const getComputedName = (node: ts.ClassElement | ts.SignatureDeclaration) =>
@@ -40,48 +100,45 @@ export const getOuterParts = (node: ts.Node): readonly ts.Node[] | undefined => 
     : undefined;
 };
 
-const getCaptured = (node: ts.Node, names = new Set<string>(), isInside = false): Set<string> => {
-  if (ts.isIdentifier(node)) {
-    if (isInside && isReference(node)) names.add(node.text);
-  } else if (!isType(node)) {
-    ts.forEachChild(node, (child) => {
-      getCaptured(child, names, isInside || isNested(node));
-    });
-  }
-  return names;
+const collectCaptured = (root: ts.Node, names: Set<string>): void => {
+  const visit = (node: ts.Node): void => {
+    if (ts.isIdentifier(node)) {
+      if (isReference(node)) names.add(node.text);
+      return;
+    }
+    if (node.kind <= ts.SyntaxKind.LastToken || isLocalsTypeNode(node)) return;
+    ts.forEachChild(node, visit);
+  };
+  visit(root);
 };
 
-const isReaching = (node: ts.Node, isArgumentsBound: boolean): boolean => {
-  if (isNested(node) || isType(node)) return false;
-  if (
-    ts.isWithStatement(node) ||
-    ts.isObjectBindingPattern(node) ||
-    ts.isArrayBindingPattern(node) ||
-    (ts.isDeleteExpression(node) && ts.isIdentifier(node.expression)) ||
-    (!isArgumentsBound &&
-      ts.isIdentifier(node) &&
-      node.text === "arguments" &&
-      isReference(node)) ||
-    (ts.isBinaryExpression(node) &&
-      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-      (ts.isObjectLiteralExpression(node.left) || ts.isArrayLiteralExpression(node.left))) ||
-    ((ts.isForInStatement(node) || ts.isForOfStatement(node)) &&
-      (ts.isObjectLiteralExpression(node.initializer) ||
-        ts.isArrayLiteralExpression(node.initializer) ||
-        (ts.isVariableDeclarationList(node.initializer) &&
-          node.initializer.declarations.length === 0))) ||
-    ts.isEnumDeclaration(node) ||
-    ts.isModuleDeclaration(node) ||
-    (ts.isVariableDeclarationList(node) &&
-      ((node.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.Using ||
-        (node.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.AwaitUsing))
-  ) {
-    return true;
-  }
-  return (
-    ts.forEachChild(node, (child) => (isReaching(child, isArgumentsBound) ? true : undefined)) ??
-    false
-  );
+const scanReachingAndNested = (
+  root: ts.Node,
+  isArgumentsBound: boolean,
+  nestedNodes: ts.Node[],
+): boolean => {
+  const visit = (node: ts.Node): boolean | undefined => {
+    const kind = node.kind;
+    if (kind <= ts.SyntaxKind.LastToken) {
+      if (
+        !isArgumentsBound &&
+        ts.isIdentifier(node) &&
+        node.text === "arguments" &&
+        isReference(node)
+      ) {
+        return true;
+      }
+      return undefined;
+    }
+    if (isNested(node)) {
+      nestedNodes.push(node);
+      return undefined;
+    }
+    if (isLocalsTypeNode(node)) return undefined;
+    if (isLocalsBarrierNode(node)) return true;
+    return ts.forEachChild(node, visit);
+  };
+  return visit(root) === true;
 };
 
 interface Declared {
@@ -96,97 +153,250 @@ export const getLocals = (
   top: Declared[],
   getBlockDeclarations: (statements: readonly ts.Statement[]) => Declared[],
   kept: ReadonlySet<string> = new Set(),
+  precomputed?: FileLocalsAnalysis,
 ): Locals | undefined => {
-  const isArgumentsBound =
-    ts.isArrowFunction(node) || top.some((declared) => declared.names.includes("arguments"));
-  if (
-    parameters.some((parameter) => isReaching(parameter, isArgumentsBound)) ||
-    isReaching(body, isArgumentsBound)
-  ) {
-    return undefined;
+  let isArgumentsBound = ts.isArrowFunction(node);
+  if (!isArgumentsBound) {
+    for (let index = 0; index < top.length; index++) {
+      if (top[index].names.includes("arguments")) {
+        isArgumentsBound = true;
+        break;
+      }
+    }
   }
-  const captured = getCaptured(body);
-  for (const parameter of parameters) getCaptured(parameter, captured, true);
-  for (const name of kept) captured.add(name);
+  const nestedNodes: ts.Node[] = [];
+  let hasComplexParameter = false;
+  for (let index = 0; index < parameters.length; index++) {
+    const parameter = parameters[index];
+    if (ts.isIdentifier(parameter.name) && parameter.initializer === undefined) continue;
+    hasComplexParameter = true;
+    if (scanReachingAndNested(parameter, isArgumentsBound, nestedNodes)) return undefined;
+  }
+  const bodyInfo = precomputed?.bodies.get(node);
+  const captured = new Set<string>(kept);
+  if (bodyInfo !== undefined) {
+    if (bodyInfo.hasBarrier || (!isArgumentsBound && bodyInfo.hasArguments)) return undefined;
+    const directNested = bodyInfo.directNested;
+    const refNames = precomputed?.refNames;
+    const precomputedCaptured = precomputed?.captured;
+    for (let index = 0; index < directNested.length; index++) {
+      const ids = precomputedCaptured?.get(directNested[index]);
+      if (ids !== undefined && refNames !== undefined) {
+        for (let refIndex = 0; refIndex < ids.length; refIndex++) {
+          captured.add(refNames[ids[refIndex]]);
+        }
+      } else {
+        collectCaptured(directNested[index], captured);
+      }
+    }
+    for (let index = 0; index < nestedNodes.length; index++) {
+      const ids = precomputedCaptured?.get(nestedNodes[index]);
+      if (ids !== undefined && refNames !== undefined) {
+        for (let refIndex = 0; refIndex < ids.length; refIndex++) {
+          captured.add(refNames[ids[refIndex]]);
+        }
+      } else {
+        collectCaptured(nestedNodes[index], captured);
+      }
+    }
+  } else {
+    if (scanReachingAndNested(body, isArgumentsBound, nestedNodes)) return undefined;
+    for (let index = 0; index < nestedNodes.length; index++) {
+      collectCaptured(nestedNodes[index], captured);
+    }
+  }
+  if (hasComplexParameter) {
+    for (let index = 0; index < parameters.length; index++) {
+      const parameter = parameters[index];
+      if (ts.isIdentifier(parameter.name) && parameter.initializer === undefined) continue;
+      collectCaptured(parameter, captured);
+    }
+  }
   const slots = new Map<ts.Node, number>();
   const constant: boolean[] = [];
-  const scopes: Map<string, number>[] = [];
-  const declare = (declared: Declared[]) =>
-    new Map(
-      declared.flatMap((declaration) =>
-        declaration.names.map((name) => {
-          if (captured.has(name)) return [name, 0] as const;
-          constant.push(declaration.isConst);
-          return [name, constant.length] as const;
-        }),
-      ),
-    );
-  const resolve = (name: string) => scopes.findLast((scope) => scope.has(name))?.get(name) ?? 0;
-  const inScope = (declared: Declared[], visit: () => void) => {
-    scopes.push(declare(declared));
-    visit();
-    scopes.pop();
+  const slotByName = new Map<string, number>();
+  const savedNames: string[] = [];
+  const savedSlots: number[] = [];
+  const pushScope = (declared: Declared[]) => {
+    const mark = savedNames.length;
+    for (let index = 0; index < declared.length; index++) {
+      const declaration = declared[index];
+      const names = declaration.names;
+      const isConst = declaration.isConst;
+      for (let nameIndex = 0; nameIndex < names.length; nameIndex++) {
+        const name = names[nameIndex];
+        const previous = slotByName.get(name);
+        savedNames.push(name);
+        savedSlots.push(previous === undefined ? -1 : previous);
+        if (captured.has(name)) {
+          slotByName.set(name, 0);
+        } else {
+          constant.push(isConst);
+          slotByName.set(name, constant.length);
+        }
+      }
+    }
+    return mark;
   };
+  const popScope = (mark: number) => {
+    for (let index = savedNames.length - 1; index >= mark; index--) {
+      const previous = savedSlots[index];
+      if (previous === -1) slotByName.delete(savedNames[index]);
+      else slotByName.set(savedNames[index], previous);
+    }
+    savedNames.length = mark;
+    savedSlots.length = mark;
+  };
+  const topScope = new Map<string, number>();
+  for (let index = 0; index < top.length; index++) {
+    const declaration = top[index];
+    const names = declaration.names;
+    const isConst = declaration.isConst;
+    for (let nameIndex = 0; nameIndex < names.length; nameIndex++) {
+      const name = names[nameIndex];
+      let slot = 0;
+      if (!captured.has(name)) {
+        constant.push(isConst);
+        slot = constant.length;
+      }
+      topScope.set(name, slot);
+      slotByName.set(name, slot);
+    }
+  }
+  const isJsFile = /\.[cm]?js$/.test(node.getSourceFile().fileName);
   const visit = (child: ts.Node): void => {
-    if (isType(child)) return;
-    if (ts.isIdentifier(child)) {
-      const slot = resolve(child.text);
-      const parent = child.parent;
-      const isDeclaration =
-        (ts.isVariableDeclaration(parent) ||
-          ts.isParameter(parent) ||
-          ts.isFunctionDeclaration(parent) ||
-          ts.isClassDeclaration(parent)) &&
-        parent.name === child;
-      if (slot !== 0 && (isDeclaration || isReference(child))) slots.set(child, slot);
+    const kind = child.kind;
+    if (kind === ts.SyntaxKind.Identifier) {
+      if (slotByName.size === 0) return;
+      const idNode = child as ts.Identifier;
+      const slot = slotByName.get(idNode.text);
+      if (slot !== undefined && slot !== 0) {
+        const parent = idNode.parent;
+        const pKind = parent.kind;
+        const isDeclaration =
+          (pKind === ts.SyntaxKind.VariableDeclaration ||
+            pKind === ts.SyntaxKind.Parameter ||
+            pKind === ts.SyntaxKind.FunctionDeclaration ||
+            pKind === ts.SyntaxKind.ClassDeclaration) &&
+          (parent as ts.NamedDeclaration).name === idNode;
+        if (isDeclaration || isReference(idNode)) slots.set(idNode, slot);
+      }
       return;
     }
-    if (isNested(child)) {
-      if (ts.isFunctionDeclaration(child) && ts.isIfStatement(child.parent) && child.name) {
-        const name = child.name;
-        inScope(getBlockDeclarations([child]), () => visit(name));
+    if (kind <= ts.SyntaxKind.LastToken || (!isJsFile && isLocalsTypeNode(child))) return;
+    if (
+      kind === ts.SyntaxKind.FunctionDeclaration ||
+      kind === ts.SyntaxKind.FunctionExpression ||
+      kind === ts.SyntaxKind.ArrowFunction ||
+      kind === ts.SyntaxKind.MethodDeclaration ||
+      kind === ts.SyntaxKind.GetAccessor ||
+      kind === ts.SyntaxKind.SetAccessor ||
+      kind === ts.SyntaxKind.Constructor ||
+      kind === ts.SyntaxKind.ClassDeclaration ||
+      kind === ts.SyntaxKind.ClassExpression
+    ) {
+      if (
+        kind === ts.SyntaxKind.FunctionDeclaration &&
+        child.parent.kind === ts.SyntaxKind.IfStatement &&
+        (child as ts.FunctionDeclaration).name
+      ) {
+        const decl = child as ts.FunctionDeclaration;
+        const declared = getBlockDeclarations([decl]);
+        const mark = pushScope(declared);
+        visit(decl.name!);
+        popScope(mark);
         return;
       }
-      if ((ts.isFunctionDeclaration(child) || ts.isClassDeclaration(child)) && child.name) {
-        visit(child.name);
+      if (
+        (kind === ts.SyntaxKind.FunctionDeclaration || kind === ts.SyntaxKind.ClassDeclaration) &&
+        (child as ts.FunctionDeclaration | ts.ClassDeclaration).name
+      ) {
+        visit((child as ts.FunctionDeclaration | ts.ClassDeclaration).name!);
       }
       return;
     }
-    if (ts.isBlock(child) || ts.isModuleBlock(child)) {
-      inScope(getBlockDeclarations(child.statements), () => ts.forEachChild(child, visit));
+    if (kind === ts.SyntaxKind.Block || kind === ts.SyntaxKind.ModuleBlock) {
+      const block = child as ts.Block | ts.ModuleBlock;
+      const declared = getBlockDeclarations(block.statements);
+      if (declared.length === 0) {
+        ts.forEachChild(block, visit);
+      } else {
+        const mark = pushScope(declared);
+        ts.forEachChild(block, visit);
+        popScope(mark);
+      }
       return;
     }
-    if (ts.isCaseBlock(child)) {
-      inScope(getBlockDeclarations(child.clauses.flatMap((clause) => [...clause.statements])), () =>
-        ts.forEachChild(child, visit),
-      );
+    if (kind === ts.SyntaxKind.CaseBlock) {
+      const caseBlock = child as ts.CaseBlock;
+      const statements: ts.Statement[] = [];
+      for (let index = 0; index < caseBlock.clauses.length; index++) {
+        const clauseStatements = caseBlock.clauses[index].statements;
+        for (let stmtIndex = 0; stmtIndex < clauseStatements.length; stmtIndex++) {
+          statements.push(clauseStatements[stmtIndex]);
+        }
+      }
+      const declared = getBlockDeclarations(statements);
+      if (declared.length === 0) {
+        ts.forEachChild(caseBlock, visit);
+      } else {
+        const mark = pushScope(declared);
+        ts.forEachChild(caseBlock, visit);
+        popScope(mark);
+      }
       return;
     }
     if (
-      (ts.isForStatement(child) || ts.isForInStatement(child) || ts.isForOfStatement(child)) &&
-      child.initializer !== undefined &&
-      ts.isVariableDeclarationList(child.initializer) &&
-      (child.initializer.flags & ts.NodeFlags.BlockScoped) !== 0
+      (kind === ts.SyntaxKind.ForStatement ||
+        kind === ts.SyntaxKind.ForInStatement ||
+        kind === ts.SyntaxKind.ForOfStatement) &&
+      (child as ts.ForStatement | ts.ForInStatement | ts.ForOfStatement).initializer !==
+        undefined &&
+      (child as ts.ForStatement | ts.ForInStatement | ts.ForOfStatement).initializer!.kind ===
+        ts.SyntaxKind.VariableDeclarationList
     ) {
-      const names = child.initializer.declarations.flatMap((declaration) =>
-        ts.isIdentifier(declaration.name) ? [declaration.name.text] : [],
-      );
-      const isConst = (child.initializer.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.Const;
-      inScope([{ names, isConst }], () => ts.forEachChild(child, visit));
-      return;
+      const init = (child as ts.ForStatement | ts.ForInStatement | ts.ForOfStatement)
+        .initializer as ts.VariableDeclarationList;
+      if ((init.flags & ts.NodeFlags.BlockScoped) !== 0) {
+        const names: string[] = [];
+        const declarations = init.declarations;
+        for (let index = 0; index < declarations.length; index++) {
+          const declName = declarations[index].name;
+          if (ts.isIdentifier(declName)) names.push(declName.text);
+        }
+        if (names.length === 0) {
+          ts.forEachChild(child, visit);
+        } else {
+          const isConst = (init.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.Const;
+          const mark = pushScope([{ names, isConst }]);
+          ts.forEachChild(child, visit);
+          popScope(mark);
+        }
+        return;
+      }
     }
-    if (ts.isCatchClause(child) && child.variableDeclaration !== undefined) {
-      const name = child.variableDeclaration.name;
-      inScope([{ names: ts.isIdentifier(name) ? [name.text] : [], isConst: false }], () =>
-        ts.forEachChild(child, visit),
-      );
-      return;
+    if (kind === ts.SyntaxKind.CatchClause) {
+      const catchVar = (child as ts.CatchClause).variableDeclaration;
+      if (catchVar !== undefined) {
+        const catchName = catchVar.name;
+        if (ts.isIdentifier(catchName)) {
+          const mark = pushScope([{ names: [catchName.text], isConst: false }]);
+          ts.forEachChild(child, visit);
+          popScope(mark);
+        } else {
+          ts.forEachChild(child, visit);
+        }
+        return;
+      }
     }
     ts.forEachChild(child, visit);
   };
-  scopes.push(declare(top));
-  for (const item of parameters) visit(item);
-  if (ts.isBlock(body)) for (const item of body.statements) visit(item);
-  else visit(body);
-  return { slots, constant, top: scopes[0] };
+  for (let index = 0; index < parameters.length; index++) visit(parameters[index]);
+  if (ts.isBlock(body)) {
+    const statements = body.statements;
+    for (let index = 0; index < statements.length; index++) visit(statements[index]);
+  } else {
+    visit(body);
+  }
+  return { slots, constant, top: topScope };
 };

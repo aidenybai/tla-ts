@@ -285,6 +285,7 @@ const MACHINE_DEPENDENT = [
   "zenon/test/test73.znn",
   "test/bugs/everythingisafcn_test.tla",
   "test/fast/basic/cvc3_false_test.tla",
+  "test/medium/regression/select_bug_test.tla",
   "test/regression_tests/function_except_tuple_soundness_gh201_test.tla",
 ];
 const pendingTests = candidates.filter((pending) => {

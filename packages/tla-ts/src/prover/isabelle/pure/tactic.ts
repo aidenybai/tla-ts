@@ -1,7 +1,7 @@
 import { forallIntrVars, compIncr, makeElim, revcutRl } from "./drule";
 import { checkInterrupt, type Limits } from "./interrupt";
 import { stripAssums } from "./logic";
-import { insertTermNet, unifyTermNet, type Net } from "./net";
+import { collectUnifyTermNet, insertTermNet, type Net } from "./net";
 import {
   assumption,
   bicompose,
@@ -115,29 +115,6 @@ export const insertTaggedBrl = <Tagged extends BiresRule>(
 
 const compareTag = (left: { tag: number }, right: { tag: number }) => left.tag - right.tag;
 
-export const orderList = <Item>(items: readonly { tag: number; item: Item }[]): Item[] => {
-  const count = items.length;
-  if (count === 0) return [];
-  if (count === 1) return [items[0].item];
-  const sorted = items.slice();
-  if (count <= 16) {
-    for (let index = 1; index < count; index += 1) {
-      const entry = sorted[index];
-      let position = index;
-      for (; position > 0 && sorted[position - 1].tag > entry.tag; position -= 1)
-        sorted[position] = sorted[position - 1];
-      sorted[position] = entry;
-    }
-  } else {
-    sorted.sort(compareTag);
-  }
-  const result: Item[] = [];
-  for (let index = 0; index < count; index += 1)
-    if (index + 1 === count || sorted[index + 1].tag !== sorted[index].tag)
-      result.push(sorted[index].item);
-  return result;
-};
-
 export const orderTagged = (rules: readonly TaggedRule[]): TaggedRule[] => {
   const count = rules.length;
   if (count <= 1) return count === 0 ? [] : [rules[0]];
@@ -165,25 +142,22 @@ export const biresolutionFromNetsTac = <Tagged extends BiresRule>(
   order: (rules: Tagged[]) => BiresRule[],
   isMatch: boolean,
   netpair: NetPair<Tagged>,
-): GoalTactic =>
-  subgoal((goal, index) => {
+): GoalTactic => {
+  const matched: Net<Tagged>[] = [];
+  const work: Net<Tagged>[] = [];
+  return subgoal((goal, index) => {
     const [hyps, concl] = stripAssums(goal);
     const rules: Tagged[] = [];
-    const introMatches = unifyTermNet(netpair.intro, concl);
-    for (let position = 0; position < introMatches.length; position++) {
-      rules.push(introMatches[position]);
-    }
+    collectUnifyTermNet(netpair.intro, concl, rules, matched, work);
     for (let hypIndex = 0; hypIndex < hyps.length; hypIndex++) {
-      const elimMatches = unifyTermNet(netpair.elim, hyps[hypIndex]);
-      for (let position = 0; position < elimMatches.length; position++) {
-        rules.push(elimMatches[position]);
-      }
+      collectUnifyTermNet(netpair.elim, hyps[hypIndex], rules, matched, work);
     }
     return primSeq((state) => {
       checkInterrupt(limits);
       return biresolution(limits, isMatch, order(rules), index, state);
     });
   });
+};
 
 export const biresolveFromNetsTac = (limits: Limits, netpair: NetPair<TaggedRule>) =>
   biresolutionFromNetsTac(limits, orderTagged, false, netpair);

@@ -4,15 +4,18 @@ import {
   createFunction,
   createTuple,
   finishLazyRange,
+  getFieldSlots,
   getPageRecord,
   getShape,
   isCanonicalPage,
   LazyRangeFunction,
   REJECTION_BITS,
+  setRecordFields,
   stringToUnits,
   truncatePage,
   updateFunction,
   VALUE_LAZY_RANGE,
+  valuesEqual,
   writePageRecords,
   type FunctionValue,
   type SharedParts,
@@ -111,7 +114,7 @@ export class NFrame {
 }
 
 export const getFrameTla = (frame: NFrame | Value): Value => {
-  if (!(frame instanceof NFrame)) return frame;
+  if (typeof frame !== "object" || frame === null || !(frame instanceof NFrame)) return frame;
   frame.tla ??= registers.constants.makeFrame([
     toTla(frame.func),
     toTla(frame.args),
@@ -124,13 +127,30 @@ export const getFrameTla = (frame: NFrame | Value): Value => {
 };
 
 const bindingFromTla = (record: Value) => {
-  const binding = new NBinding(
-    fromTla(getFieldOf(record, FIELDS.value)),
-    getField(record, FIELDS.mutable) === true,
-    getField(record, FIELDS.init) === true,
-    getField(record, FIELDS.strict) === true,
-    getField(record, FIELDS.deletable) === true,
-  );
+  const constants = registers.constants;
+  let binding: NBinding;
+  if (
+    typeof record === "object" &&
+    record.kind === "Function" &&
+    record.shape === constants.makeBinding.shape
+  ) {
+    const range = record.range;
+    binding = new NBinding(
+      fromTla(range[constants.bindingSlotValue]),
+      range[constants.bindingSlotMutable] === true,
+      range[constants.bindingSlotInit] === true,
+      range[constants.bindingSlotStrict] === true,
+      range[constants.bindingSlotDeletable] === true,
+    );
+  } else {
+    binding = new NBinding(
+      fromTla(getFieldOf(record, FIELDS.value)),
+      getField(record, FIELDS.mutable) === true,
+      getField(record, FIELDS.init) === true,
+      getField(record, FIELDS.strict) === true,
+      getField(record, FIELDS.deletable) === true,
+    );
+  }
   binding.tla = record;
   return binding;
 };
@@ -158,20 +178,91 @@ type HeapKey = NKey | NRandomKey;
 
 const compareIndexKeys = (left: string, right: string) => Number(left) - Number(right);
 
-const isNativeKey = (key: HeapKey): key is NKey => !(key instanceof NRandomKey);
+const isNativeKey = (key: HeapKey): key is NKey =>
+  typeof key === "string" || !(key instanceof NRandomKey);
 
-const getHeapKey = (value: Value): HeapKey =>
-  isFunctionValue(value) && getField(value, FIELDS.host) !== undefined
-    ? new NRandomKey(value)
-    : keyFromTla(value);
+const getKeyTla = (key: HeapKey) =>
+  typeof key === "string" ? keyToTla(key) : key instanceof NRandomKey ? key.value : key.tla;
 
-const getKeyTla = (key: HeapKey) => (key instanceof NRandomKey ? key.value : keyToTla(key));
+export const isRandomStringKey = (value: NativeValue): value is Value => {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("kind" in value) ||
+    value.kind !== "Function" ||
+    getField(value, FIELDS.type) !== "string" ||
+    getField(value, FIELDS.host) !== "random"
+  ) {
+    return false;
+  }
+  const partsField = getField(value, FIELDS.parts);
+  if (partsField === undefined) return false;
+  const parts = getList(partsField);
+  for (let index = 0; index < parts.length; index++) {
+    const units = getField(parts[index], FIELDS.units);
+    if (units === undefined) continue;
+    const list = getList(units);
+    for (let position = 0; position < list.length; position++) {
+      const code = getNumber(list[position]);
+      if (code < 48 || code > 57) return true;
+    }
+  }
+  return false;
+};
+
+const isUnitsDifferingLists = (
+  left: Value[] | string,
+  right: Value[] | string,
+  isWholeLeft: boolean,
+  isWholeRight: boolean,
+  isFromEnd: boolean,
+) => {
+  const leftLength = left.length;
+  const rightLength = right.length;
+  const shared = Math.min(leftLength, rightLength);
+  for (let index = 0; index < shared; index++) {
+    const leftUnit =
+      typeof left === "string"
+        ? left.charCodeAt(isFromEnd ? leftLength - 1 - index : index)
+        : getNumber(left[isFromEnd ? leftLength - 1 - index : index]);
+    const rightUnit =
+      typeof right === "string"
+        ? right.charCodeAt(isFromEnd ? rightLength - 1 - index : index)
+        : getNumber(right[isFromEnd ? rightLength - 1 - index : index]);
+    if (leftUnit !== rightUnit) return true;
+  }
+  return (isWholeLeft && leftLength < rightLength) || (isWholeRight && rightLength < leftLength);
+};
+
+const isRandomDistinct = (left: Value, right: Value | string): boolean => {
+  const leftParts = getList(getFieldOf(left, FIELDS.parts));
+  const leftLead = getPartUnits(leftParts[0]);
+  const leftTrail = getPartUnits(leftParts[leftParts.length - 1]);
+  if (typeof right === "string") {
+    return (
+      isUnitsDifferingLists(leftLead, right, false, true, false) ||
+      isUnitsDifferingLists(leftTrail, right, false, true, true)
+    );
+  }
+  const rightParts = getList(getFieldOf(right, FIELDS.parts));
+  const rightLead = getPartUnits(rightParts[0]);
+  const rightTrail = getPartUnits(rightParts[rightParts.length - 1]);
+  return (
+    isUnitsDifferingLists(leftLead, rightLead, false, false, false) ||
+    isUnitsDifferingLists(leftTrail, rightTrail, false, false, true)
+  );
+};
 
 const isSameKeys = (keys: HeapKey[], source: Value[]) =>
   keys.length === source.length &&
   keys.every((key, index) => {
     const other = fromTla(source[index]);
-    return key instanceof NRandomKey ? key.value === other : key === other;
+    return key instanceof NRandomKey
+      ? typeof other === "object" &&
+          other !== null &&
+          "kind" in other &&
+          valuesEqual(key.value, other)
+      : key === other;
   });
 
 const isUnitsDiffering = (units: Value[], key: string, isFromEnd: boolean) => {
@@ -215,7 +306,73 @@ const isRejection = (slots: Value | undefined) =>
 const isRejectedPromise = (record: Value) =>
   getObjectClass(record) === "promise" && isRejection(getObjectSlots(record));
 
-type Buckets = Map<number, Map<HeapKey, NDesc>>;
+type NamedBucket = Map<HeapKey, NDesc>;
+type Buckets = Map<number, NamedBucket>;
+
+const ENV_BUCKET_COUNT = 16;
+const ENV_BUCKET_MASK = 15;
+const ENV_BUCKET_THRESHOLD = 64;
+
+type BindingBuckets = (Map<string, NBinding> | undefined)[];
+type BindingStore = Map<string, NBinding> | BindingBuckets;
+
+const hashBindingBucket = (name: string) => {
+  const length = name.length;
+  if (length === 0) return 0;
+  return (
+    (name.charCodeAt(0) * 31 +
+      name.charCodeAt(length - 1) * 17 +
+      name.charCodeAt(length >> 1) * 7 +
+      length) &
+    ENV_BUCKET_MASK
+  );
+};
+
+const getBindingFromStore = (
+  store: BindingStore | undefined,
+  name: string,
+): NBinding | undefined => {
+  if (store === undefined) return undefined;
+  if (Array.isArray(store)) return store[hashBindingBucket(name)]?.get(name);
+  return store.get(name);
+};
+
+const isBindingStoreEmpty = (store: BindingStore): boolean => {
+  if (!Array.isArray(store)) return store.size === 0;
+  for (let slot = 0; slot < ENV_BUCKET_COUNT; slot++) {
+    const bucket = store[slot];
+    if (bucket !== undefined && bucket.size > 0) return false;
+  }
+  return true;
+};
+
+const forEachBinding = (store: BindingStore, visit: (binding: NBinding, name: string) => void) => {
+  if (!Array.isArray(store)) {
+    for (const [name, binding] of store) visit(binding, name);
+    return;
+  }
+  for (let slot = 0; slot < ENV_BUCKET_COUNT; slot++) {
+    const bucket = store[slot];
+    if (bucket !== undefined) {
+      for (const [name, binding] of bucket) visit(binding, name);
+    }
+  }
+};
+
+const promoteBindings = (map: Map<string, NBinding>): BindingBuckets => {
+  // eslint-disable-next-line unicorn/no-new-array
+  const buckets: BindingBuckets = new Array(ENV_BUCKET_COUNT);
+  for (const [name, binding] of map) {
+    const slot = hashBindingBucket(name);
+    let bucket = buckets[slot];
+    if (bucket === undefined) {
+      bucket = new Map();
+      buckets[slot] = bucket;
+    }
+    bucket.set(name, binding);
+  }
+  return buckets;
+};
 
 type ObjectSlots = Value | NBuffer | NCollection;
 
@@ -293,7 +450,7 @@ const updateObject = (row: ObjectRow, base: FunctionValue): Value => {
   if (keys !== undefined && !isSameKeys(keys, getList(row.keysTla))) {
     set(["keys"], createTuple(keys.map(getKeyTla)));
   }
-  for (const [bucket, written] of row.buckets ?? []) {
+  const applyBucketUpdate = (bucket: number, written: NamedBucket) => {
     const source = lookup(row.propsTla, bucket);
     const entries: [Value, Value][] = [];
     for (const [key, descriptor] of written) entries.push([getKeyTla(key), toTla(descriptor)]);
@@ -302,7 +459,7 @@ const updateObject = (row: ObjectRow, base: FunctionValue): Value => {
       record = updateFunction(record, ["props"], 0, (props) =>
         combineFunctions(createFunction([[bucket, added]]), getFunction(props)),
       );
-      continue;
+      return;
     }
     if (!isFunctionValue(source)) throw new TlaStepEngineFallback("a lazy bucket");
     let bucketValue: Value = source;
@@ -327,29 +484,43 @@ const updateObject = (row: ObjectRow, base: FunctionValue): Value => {
         bucketValue = combineFunctions(createFunction(added), getFunction(bucketValue));
     }
     if (bucketValue !== source) set(["props", bucket], bucketValue);
-  }
+  };
+  if (row.namedBucket !== undefined) applyBucketUpdate(NAMED, row.namedBucket);
+  for (const [bucket, written] of row.buckets ?? []) applyBucketUpdate(bucket, written);
   return record;
 };
 
 const buildObject = (row: ObjectRow): Value => {
   const emptyTuple = registers.constants.emptyTuple;
   let props = row.propsTla;
+  const namedBucket = row.namedBucket;
   const buckets = row.buckets;
-  if (buckets !== undefined) {
+  if (namedBucket !== undefined || buckets !== undefined) {
     const pairs: [Value, Value][] = [];
     const source = row.propsTla;
     if (isFunctionValue(source)) {
       for (let index = 0; index < source.domain.length; index++) {
         const bucket = source.domain[index];
-        if (typeof bucket !== "number" || !buckets.has(bucket)) {
+        if (
+          typeof bucket !== "number" ||
+          (bucket === NAMED ? namedBucket === undefined : buckets?.has(bucket) !== true)
+        ) {
           pairs.push([source.domain[index], source.range[index]]);
         }
       }
     }
-    for (const [bucket, written] of buckets) {
+    if (namedBucket !== undefined) {
       const entries: [Value, Value][] = [];
-      for (const [key, descriptor] of written) entries.push([getKeyTla(key), toTla(descriptor)]);
-      pairs.push([bucket, entries.length === 0 ? emptyTuple : createFunction(entries)]);
+      for (const [key, descriptor] of namedBucket)
+        entries.push([getKeyTla(key), toTla(descriptor)]);
+      pairs.push([NAMED, entries.length === 0 ? emptyTuple : createFunction(entries)]);
+    }
+    if (buckets !== undefined) {
+      for (const [bucket, written] of buckets) {
+        const entries: [Value, Value][] = [];
+        for (const [key, descriptor] of written) entries.push([getKeyTla(key), toTla(descriptor)]);
+        pairs.push([bucket, entries.length === 0 ? emptyTuple : createFunction(entries)]);
+      }
     }
     props = pairs.length === 0 ? emptyTuple : createFunction(pairs);
   }
@@ -375,27 +546,40 @@ const getObjectParts = (row: ObjectRow): SharedParts => {
   const keys: Value[] = [];
   const items: Value[] = [];
   const emptyTuple = registers.constants.emptyTuple;
+  const namedBucket = row.namedBucket;
   const buckets = row.buckets;
-  if (buckets === undefined) items.push(row.propsTla);
+  if (namedBucket === undefined && buckets === undefined) items.push(row.propsTla);
   else {
     const source = row.propsTla;
-    let pairCount = buckets.size;
+    let pairCount = (namedBucket === undefined ? 0 : 1) + (buckets?.size ?? 0);
     if (isFunctionValue(source)) {
       for (let index = 0; index < source.domain.length; index++) {
         const bucket = source.domain[index];
-        if (typeof bucket !== "number" || !buckets.has(bucket)) {
+        if (
+          typeof bucket !== "number" ||
+          (bucket === NAMED ? namedBucket === undefined : buckets?.has(bucket) !== true)
+        ) {
           keys.push(bucket);
           items.push(source.range[index]);
           pairCount++;
         }
       }
     }
-    for (const written of buckets.values()) {
-      for (const [key, descriptor] of written) {
+    if (namedBucket !== undefined) {
+      for (const [key, descriptor] of namedBucket) {
         keys.push(getKeyTla(key));
         items.push(toTla(descriptor));
       }
-      if (written.size === 0) items.push(emptyTuple);
+      if (namedBucket.size === 0) items.push(emptyTuple);
+    }
+    if (buckets !== undefined) {
+      for (const written of buckets.values()) {
+        for (const [key, descriptor] of written) {
+          keys.push(getKeyTla(key));
+          items.push(toTla(descriptor));
+        }
+        if (written.size === 0) items.push(emptyTuple);
+      }
     }
     if (pairCount === 0) items.push(emptyTuple);
   }
@@ -429,6 +613,7 @@ class ObjectRow extends LazyRangeFunction implements FunctionValue {
   readonly privs: Value;
   propsTla: Value;
   keysTla: Value;
+  namedBucket: NamedBucket | undefined;
   buckets: Buckets | undefined;
   keys: HeapKey[] | undefined;
   reads: Map<NKey, NDesc | null> | undefined;
@@ -455,6 +640,7 @@ class ObjectRow extends LazyRangeFunction implements FunctionValue {
     this.privs = heap.privs[id];
     this.propsTla = heap.propsTla[id];
     this.keysTla = heap.keysTla[id];
+    this.namedBucket = heap.namedBuckets[id];
     this.buckets = heap.buckets[id];
     this.keys = heap.keys[id];
     this.reads = heap.reads[id];
@@ -475,12 +661,14 @@ class ObjectRow extends LazyRangeFunction implements FunctionValue {
 }
 
 const rebaseObject = (row: ObjectRow, made: FunctionValue) => {
+  const namedBucket = row.namedBucket;
   const buckets = row.buckets;
   const reads = row.reads;
   if (reads !== undefined) {
     const rebased = new Map<NKey, NDesc | null>();
     for (const [key, read] of reads) {
-      const written = buckets?.get(typeof key === "string" ? getBucket(key) : NAMED);
+      const bucket = typeof key === "string" ? getBucket(key) : NAMED;
+      const written = bucket === NAMED ? namedBucket : buckets?.get(bucket);
       const descriptor = written === undefined ? read : written.get(key);
       if (descriptor !== undefined) rebased.set(key, descriptor);
     }
@@ -489,6 +677,7 @@ const rebaseObject = (row: ObjectRow, made: FunctionValue) => {
   row.base = made;
   row.propsTla = getFieldOf(made, FIELDS.props);
   row.keysTla = getFieldOf(made, FIELDS.keys);
+  row.namedBucket = undefined;
   row.buckets = undefined;
   row.keys = undefined;
 };
@@ -502,6 +691,57 @@ export const getObjectSlots = (record: Value | undefined) =>
 const hasBindingsField = (base: FunctionValue) => getField(base, FIELDS.b) !== undefined;
 
 const updateEnvironment = (row: EnvironmentRow, base: FunctionValue): Value => {
+  const shape = base.writtenKeys === undefined ? getShape(base) : 0;
+  let bindingsValue: Value | undefined;
+  const written = row.bindings;
+  const source = row.bindingsTla;
+  if (written !== undefined && isFunctionValue(source)) {
+    let bindings: Value = source;
+    const added: [Value, Value][] = [];
+    forEachBinding(written, (binding, name) => {
+      const key = stringToUnits(name);
+      const value = bindingToTla(binding);
+      const found = lookup(source, key);
+      if (found === value) return;
+      if (found === undefined) added.push([key, value]);
+      else bindings = updateFunction(bindings, [key], 0, () => value);
+    });
+    if (added.length > 0) bindings = combineFunctions(createFunction(added), getFunction(bindings));
+    if (bindings !== source) bindingsValue = bindings;
+  }
+  if (shape > 0) {
+    const baseRange = base.range;
+    let range: Value[] | undefined;
+    const kindSlot = FIELDS.kind.slots[shape];
+    if (kindSlot !== -1 && baseRange[kindSlot] !== row.environmentKind) {
+      range = baseRange.slice();
+      range[kindSlot] = row.environmentKind;
+    }
+    const outerSlot = FIELDS.outer.slots[shape];
+    if (outerSlot !== -1 && (range ?? baseRange)[outerSlot] !== row.outer) {
+      range ??= baseRange.slice();
+      range[outerSlot] = row.outer;
+    }
+    const names = row.names;
+    const values = row.values;
+    for (let index = 0; index < names.length; index++) {
+      const name = names[index];
+      if (name === "kind" || name === "outer") continue;
+      const slot = getFieldSlots(name)[shape];
+      if (slot !== -1 && (range ?? baseRange)[slot] !== values[index]) {
+        range ??= baseRange.slice();
+        range[slot] = values[index];
+      }
+    }
+    if (bindingsValue !== undefined) {
+      const bindingsSlot = FIELDS.b.slots[shape];
+      if (bindingsSlot !== -1 && (range ?? baseRange)[bindingsSlot] !== bindingsValue) {
+        range ??= baseRange.slice();
+        range[bindingsSlot] = bindingsValue;
+      }
+    }
+    return range === undefined ? base : setRecordFields(base, range);
+  }
   let record: Value = base;
   const set = (path: Value[], value: Value) => {
     record = updateFunction(record, path, 0, () => value);
@@ -516,41 +756,51 @@ const updateEnvironment = (row: EnvironmentRow, base: FunctionValue): Value => {
       set([names[index]], values[index]);
     }
   }
-  const written = row.bindings;
-  const source = row.bindingsTla;
-  if (written !== undefined && isFunctionValue(source)) {
-    let bindings: Value = source;
-    const added: [Value, Value][] = [];
-    for (const [name, binding] of written) {
-      const key = stringToUnits(name);
-      const value = bindingToTla(binding);
-      const found = lookup(source, key);
-      if (found === value) continue;
-      if (found === undefined) added.push([key, value]);
-      else bindings = updateFunction(bindings, [key], 0, () => value);
-    }
-    if (added.length > 0) bindings = combineFunctions(createFunction(added), getFunction(bindings));
-    if (bindings !== source) set(["b"], bindings);
-  }
+  if (bindingsValue !== undefined) set(["b"], bindingsValue);
   return record;
 };
 
 const buildEnvironment = (row: EnvironmentRow, builtShape: Shape): Value => {
-  const values = row.values.slice();
-  values[row.names.indexOf("kind")] = row.environmentKind;
-  const outerIndex = row.names.indexOf("outer");
-  values[outerIndex] = row.outer;
+  const names = row.names;
+  const sourceValues = row.values;
+  const count = names.length;
   if (row.hasBindings) {
     let bindings = row.bindingsTla === 0 ? registers.constants.emptyTuple : row.bindingsTla;
     const native = row.bindings;
     if (native !== undefined) {
-      const entries: [Value, Value][] = [];
-      for (const [name, binding] of native) {
-        entries.push([stringToUnits(name), bindingToTla(binding)]);
+      if (isBindingStoreEmpty(native)) {
+        bindings = registers.constants.emptyTuple;
+      } else {
+        const entries: [Value, Value][] = [];
+        forEachBinding(native, (binding, name) => {
+          entries.push([stringToUnits(name), bindingToTla(binding)]);
+        });
+        bindings = createFunction(entries);
       }
-      bindings = entries.length === 0 ? registers.constants.emptyTuple : createFunction(entries);
     }
-    values.splice(outerIndex + 1, 0, bindings);
+    if (count === 2 && names[0] === "kind" && names[1] === "outer") {
+      return builtShape([row.environmentKind, row.outer, bindings]);
+    }
+    const values: Value[] = [];
+    for (let index = 0; index < count; index++) {
+      const name = names[index];
+      if (name === "kind") {
+        values.push(row.environmentKind);
+      } else if (name === "outer") {
+        values.push(row.outer);
+        values.push(bindings);
+      } else {
+        values.push(sourceValues[index]);
+      }
+    }
+    return builtShape(values);
+  }
+  const values: Value[] = [];
+  for (let index = 0; index < count; index++) {
+    const name = names[index];
+    values.push(
+      name === "kind" ? row.environmentKind : name === "outer" ? row.outer : sourceValues[index],
+    );
   }
   return builtShape(values);
 };
@@ -570,8 +820,8 @@ const getEnvironmentParts = (row: EnvironmentRow): SharedParts => {
     items.push(row.bindingsTla === 0 ? registers.constants.emptyTuple : row.bindingsTla);
   }
   if (row.hasBindings && native !== undefined) {
-    for (const binding of native.values()) items.push(bindingToTla(binding));
-    if (native.size === 0) items.push(registers.constants.emptyTuple);
+    forEachBinding(native, (binding) => items.push(bindingToTla(binding)));
+    if (isBindingStoreEmpty(native)) items.push(registers.constants.emptyTuple);
   }
   return { keys: [], items };
 };
@@ -594,7 +844,7 @@ class EnvironmentRow extends LazyRangeFunction implements FunctionValue {
   readonly names: string[];
   readonly values: Value[];
   bindingsTla: Value;
-  bindings: Map<string, NBinding> | undefined;
+  bindings: BindingStore | undefined;
   bindingReads: Map<string, NBinding | null> | undefined;
   readonly hasBindings: boolean;
   made: FunctionValue | undefined = undefined;
@@ -646,7 +896,9 @@ const rebaseEnvironment = (row: EnvironmentRow, made: FunctionValue) => {
   const reads = row.bindingReads;
   if (reads !== undefined) {
     const rebased = new Map<string, NBinding | null>();
-    for (const [name, read] of reads) rebased.set(name, bindings?.get(name) ?? read);
+    for (const [name, read] of reads) {
+      rebased.set(name, getBindingFromStore(bindings, name) ?? read);
+    }
     row.bindingReads = rebased;
   }
   row.base = made;
@@ -668,6 +920,8 @@ export class NativeHeap {
   baseEnvironmentSize = 0;
   objectSize = 0;
   environmentSize = 0;
+  private objectReserved = -1;
+  private environmentReserved = -1;
   envsHeld = 0;
   isWritten = false;
   objectMark = 0;
@@ -675,6 +929,7 @@ export class NativeHeap {
   realmId: Value = 0;
   fields = new Map<string, Value>();
   completion = new NCompletion("normal", undefined, 0);
+  readonly iterateCompletion = new NCompletion("iterate", undefined, 0, undefined);
   frame: NativeValue[] | undefined = undefined;
   frameTla: Value | undefined = undefined;
   callers: NFrame | Value = 0;
@@ -688,10 +943,13 @@ export class NativeHeap {
   proto: NativeValue[] = [];
   ext: boolean[] = [];
   isRandomKeyed: boolean[] = [];
+  private randomKeyPool: NRandomKey[] = [];
   slots: ObjectSlots[] = [];
   privs: Value[] = [];
   propsTla: Value[] = [];
   keysTla: Value[] = [];
+  namedBuckets: (NamedBucket | undefined)[] = [];
+  sharedNamedBuckets: (NamedBucket | undefined)[] = [];
   buckets: (Buckets | undefined)[] = [];
   sharedBuckets: (Buckets | undefined)[] = [];
   reads: (Map<NKey, NDesc | null> | undefined)[] = [];
@@ -708,7 +966,8 @@ export class NativeHeap {
   environmentShape: (Shape | undefined)[] = [];
   environmentValues: Value[][] = [];
   bindingsTla: Value[] = [];
-  bindings: (Map<string, NBinding> | undefined)[] = [];
+  bindings: (BindingStore | undefined)[] = [];
+  sharedBindings: (BindingStore | undefined)[] = [];
   bindingReads: (Map<string, NBinding | null> | undefined)[] = [];
   hasBindings: boolean[] = [];
   environmentChecked: (Int32Array | undefined)[] = [];
@@ -717,6 +976,10 @@ export class NativeHeap {
   isEnvironmentShared: boolean[] = [];
   objectPageSeen: (Value | undefined)[] = [];
   environmentPageSeen: (Value | undefined)[] = [];
+  objectValidEpoch: Int32Array = new Int32Array(256);
+  envValidEpoch: Int32Array = new Int32Array(256);
+  objectEpoch = 1;
+  envEpoch = 1;
   private intrinsicRealm: Value | undefined;
   private intrinsicIds: Map<string, number> | undefined;
 
@@ -739,13 +1002,44 @@ export class NativeHeap {
     this.objectMark = getNumber(getField(mark, FIELDS.objects));
     this.environmentMark = getNumber(getField(mark, FIELDS.environments));
     this.realmId = getFieldOf(state, FIELDS.realmId);
-    this.fields.clear();
-    this.reserveObjects();
-    this.reserveEnvironments();
+    if (this.fields.size > 0) this.fields.clear();
+    if (this.objectEpoch === 0x7fffffff) {
+      this.objectValidEpoch.fill(0);
+      this.objectEpoch = 1;
+    } else {
+      this.objectEpoch++;
+    }
+    if (this.envEpoch === 0x7fffffff) {
+      this.envValidEpoch.fill(0);
+      this.envEpoch = 1;
+    } else {
+      this.envEpoch++;
+    }
+    if (this.objectSize > this.objectReserved) this.reserveObjects();
+    if (this.environmentSize > this.environmentReserved) this.reserveEnvironments();
+  }
+
+  private ensureObjectEpochCapacity(id: number) {
+    if (id < this.objectValidEpoch.length) return;
+    let nextLen = Math.max(256, this.objectValidEpoch.length);
+    while (nextLen <= id) nextLen *= 2;
+    const grown = new Int32Array(nextLen);
+    grown.set(this.objectValidEpoch);
+    this.objectValidEpoch = grown;
+  }
+
+  private ensureEnvEpochCapacity(id: number) {
+    if (id < this.envValidEpoch.length) return;
+    let nextLen = Math.max(256, this.envValidEpoch.length);
+    while (nextLen <= id) nextLen *= 2;
+    const grown = new Int32Array(nextLen);
+    grown.set(this.envValidEpoch);
+    this.envValidEpoch = grown;
   }
 
   private reserveObjects() {
     const size = this.objectSize;
+    this.objectReserved = size;
     reserveIds(this.refs, size);
     reserveIds(this.objectSource, size);
     reserveIds(this.objectBase, size);
@@ -757,15 +1051,19 @@ export class NativeHeap {
     reserveIds(this.privs, size);
     reserveIds(this.propsTla, size);
     reserveIds(this.keysTla, size);
+    reserveIds(this.namedBuckets, size);
+    reserveIds(this.sharedNamedBuckets, size);
     reserveIds(this.buckets, size);
     reserveIds(this.sharedBuckets, size);
     reserveIds(this.reads, size);
     reserveIds(this.keys, size);
     reserveIds(this.isObjectDirty, size);
+    this.ensureObjectEpochCapacity(size);
   }
 
   private reserveEnvironments() {
     const size = this.environmentSize;
+    this.environmentReserved = size;
     reserveIds(this.environmentSource, size);
     reserveIds(this.environmentBase, size);
     reserveIds(this.kind, size);
@@ -775,13 +1073,20 @@ export class NativeHeap {
     reserveIds(this.environmentValues, size);
     reserveIds(this.bindingsTla, size);
     reserveIds(this.bindings, size);
+    reserveIds(this.sharedBindings, size);
     reserveIds(this.bindingReads, size);
     reserveIds(this.hasBindings, size);
     reserveIds(this.isEnvironmentDirty, size);
     reserveIds(this.isEnvironmentShared, size);
+    this.ensureEnvEpochCapacity(size);
   }
 
   private checkObject(id: number) {
+    if (this.objectValidEpoch[id] === this.objectEpoch) return;
+    this.checkObjectSlow(id);
+  }
+
+  private checkObjectSlow(id: number) {
     const page = (id - 1) >> PAGE_BITS;
     if (this.objectPageSeen[page] !== this.objectPages[page]) this.seeObjectPage(page);
     const checked = this.objectChecked[page];
@@ -791,6 +1096,8 @@ export class NativeHeap {
       this.validateObject(id, this.objectPages[page], slot);
     }
     if (this.objectClass[id] === undefined) this.fault(id);
+    if (id >= this.objectValidEpoch.length) this.ensureObjectEpochCapacity(id);
+    this.objectValidEpoch[id] = this.objectEpoch;
   }
 
   private seeObjectPage(page: number) {
@@ -814,6 +1121,11 @@ export class NativeHeap {
   }
 
   private checkEnvironment(id: number) {
+    if (this.envValidEpoch[id] === this.envEpoch) return;
+    this.checkEnvironmentSlow(id);
+  }
+
+  private checkEnvironmentSlow(id: number) {
     const page = (id - 1) >> PAGE_BITS;
     if (this.environmentPageSeen[page] !== this.environmentPages[page]) {
       this.seeEnvironmentPage(page);
@@ -825,6 +1137,8 @@ export class NativeHeap {
       this.validateEnvironment(id, this.environmentPages[page], slot);
     }
     if (this.kind[id] === undefined) this.faultEnvironment(id);
+    if (id >= this.envValidEpoch.length) this.ensureEnvEpochCapacity(id);
+    this.envValidEpoch[id] = this.envEpoch;
   }
 
   private seeEnvironmentPage(page: number) {
@@ -924,6 +1238,8 @@ export class NativeHeap {
     this.privs[id] = getFieldOf(record, FIELDS.privs);
     this.propsTla[id] = getFieldOf(record, FIELDS.props);
     this.keysTla[id] = getFieldOf(record, FIELDS.keys);
+    this.namedBuckets[id] = undefined;
+    this.sharedNamedBuckets[id] = undefined;
     this.buckets[id] = undefined;
     this.sharedBuckets[id] = undefined;
     this.reads[id] = undefined;
@@ -941,6 +1257,8 @@ export class NativeHeap {
     this.privs[id] = row.privs;
     this.propsTla[id] = row.propsTla;
     this.keysTla[id] = row.keysTla;
+    this.namedBuckets[id] = row.namedBucket;
+    this.sharedNamedBuckets[id] = row.namedBucket;
     this.buckets[id] = row.buckets;
     this.reads[id] = row.reads;
     this.keys[id] = row.keys;
@@ -1062,9 +1380,22 @@ export class NativeHeap {
   }
 
   getOwn(id: number, key: NKey): NDesc | undefined {
-    this.checkObject(id);
-    const bucket = typeof key === "string" ? getBucket(key) : NAMED;
-    const written = this.buckets[id]?.get(bucket);
+    if (this.objectValidEpoch[id] !== this.objectEpoch) this.checkObjectSlow(id);
+    let bucket: number;
+    let written: NamedBucket | undefined;
+    if (typeof key === "string") {
+      const first = key.charCodeAt(0);
+      if (!(first >= 48 && first <= 57)) {
+        bucket = NAMED;
+        written = this.namedBuckets[id];
+      } else {
+        bucket = getBucket(key);
+        written = bucket === NAMED ? this.namedBuckets[id] : this.buckets[id]?.get(bucket);
+      }
+    } else {
+      bucket = NAMED;
+      written = this.namedBuckets[id];
+    }
     if (written !== undefined) {
       const descriptor = written.get(key);
       if (descriptor === undefined && this.isRandomKeyed[id]) this.checkRandomKeys(id, key, bucket);
@@ -1105,7 +1436,106 @@ export class NativeHeap {
     }
   }
 
+  private getCanonicalRandomKey(value: Value): NRandomKey {
+    const pool = this.randomKeyPool;
+    for (let index = 0; index < pool.length; index++) {
+      if (valuesEqual(pool[index].value, value)) return pool[index];
+    }
+    const created = new NRandomKey(value);
+    pool.push(created);
+    return created;
+  }
+
+  private getOwnedHeapKey(value: Value): HeapKey {
+    return isFunctionValue(value) && getField(value, FIELDS.host) !== undefined
+      ? this.getCanonicalRandomKey(value)
+      : keyFromTla(value);
+  }
+
+  getOwnRandom(id: number, key: Value): NDesc | undefined | null {
+    this.checkObject(id);
+    const written = this.namedBuckets[id];
+    if (written !== undefined) {
+      const canonical = this.getCanonicalRandomKey(key);
+      const descriptor = written.get(canonical);
+      if (descriptor !== undefined) return descriptor;
+      for (const own of written.keys()) {
+        if (typeof own === "string") {
+          if (!isRandomDistinct(key, own)) return null;
+        } else if (own instanceof NRandomKey) {
+          if (!isRandomDistinct(key, own.value)) return null;
+        }
+      }
+      return undefined;
+    }
+    const props = lookup(this.propsTla[id], NAMED);
+    if (props === undefined) return undefined;
+    const found = lookup(props, key);
+    if (found !== undefined) return descriptorFromTla(found);
+    const keys = this.readKeys(id);
+    for (let index = 0; index < keys.length; index++) {
+      const own = keys[index];
+      if (typeof own === "string") {
+        if (!isRandomDistinct(key, own)) return null;
+      } else if (own instanceof NRandomKey) {
+        if (!isRandomDistinct(key, own.value)) return null;
+      }
+    }
+    return undefined;
+  }
+
+  putOwnRandom(id: number, key: Value, descriptor: NDesc): boolean {
+    this.checkObject(id);
+    const canonical = this.getCanonicalRandomKey(key);
+    const written = this.getWrittenNamedBucket(id);
+    if (!written.has(canonical)) {
+      for (const own of written.keys()) {
+        if (typeof own === "string") {
+          if (!isRandomDistinct(key, own)) return false;
+        } else if (own instanceof NRandomKey) {
+          if (!isRandomDistinct(key, own.value)) return false;
+        }
+      }
+      this.readKeys(id).push(canonical);
+    }
+    written.set(canonical, descriptor);
+    if (!this.isRandomKeyed[id]) {
+      this.isRandomKeyed[id] = true;
+      this.objectBase[id] = undefined;
+    }
+    this.writeObject(id);
+    return true;
+  }
+
+  private getWrittenNamedBucket(id: number): NamedBucket {
+    const found = this.namedBuckets[id];
+    if (found !== undefined) {
+      if (found !== this.sharedNamedBuckets[id]) return found;
+      const copy = new Map(found);
+      this.namedBuckets[id] = copy;
+      this.keys[id] = this.keys[id]?.slice();
+      return copy;
+    }
+    const written = new Map<HeapKey, NDesc>();
+    const source = this.propsTla[id];
+    if (!isFunctionValue(source)) throw new TlaStepEngineFallback("a lazy function");
+    const props = lookup(source, NAMED);
+    if (props !== undefined) {
+      if (!isFunctionValue(props)) throw new TlaStepEngineFallback("a lazy bucket");
+      for (let index = 0; index < props.domain.length; index++) {
+        written.set(
+          this.getOwnedHeapKey(props.domain[index]),
+          descriptorFromTla(props.range[index]),
+        );
+      }
+    }
+    this.namedBuckets[id] = written;
+    this.keys[id] = this.keys[id]?.slice();
+    return written;
+  }
+
   private getWrittenBucket(id: number, bucket: number) {
+    if (bucket === NAMED) return this.getWrittenNamedBucket(id);
     const shared = this.sharedBuckets[id];
     let buckets = this.buckets[id];
     if (buckets === undefined || buckets === shared) {
@@ -1127,7 +1557,10 @@ export class NativeHeap {
     if (props !== undefined) {
       if (!isFunctionValue(props)) throw new TlaStepEngineFallback("a lazy bucket");
       for (let index = 0; index < props.domain.length; index++) {
-        written.set(getHeapKey(props.domain[index]), descriptorFromTla(props.range[index]));
+        written.set(
+          this.getOwnedHeapKey(props.domain[index]),
+          descriptorFromTla(props.range[index]),
+        );
       }
     }
     buckets.set(bucket, written);
@@ -1184,25 +1617,57 @@ export class NativeHeap {
     this.checkObject(id);
     let keys = this.keys[id];
     if (keys === undefined) {
-      keys = getList(this.keysTla[id]).map(getHeapKey);
+      const list = getList(this.keysTla[id]);
+      keys = [];
+      keys.length = list.length;
+      for (let index = 0; index < list.length; index++)
+        keys[index] = this.getOwnedHeapKey(list[index]);
       this.keys[id] = keys;
     }
     return keys;
   }
 
   putOwn(id: number, key: NKey, descriptor: NDesc) {
-    this.checkObject(id);
-    const bucket = typeof key === "string" ? getBucket(key) : NAMED;
-    const written = this.getWrittenBucket(id, bucket);
-    if (!written.has(key) && bucket === NAMED) this.readKeys(id).push(key);
+    if (this.objectValidEpoch[id] !== this.objectEpoch) this.checkObjectSlow(id);
+    let bucket: number;
+    let written: NamedBucket;
+    if (typeof key === "string") {
+      const first = key.charCodeAt(0);
+      if (!(first >= 48 && first <= 57)) {
+        bucket = NAMED;
+        written = this.getWrittenNamedBucket(id);
+      } else {
+        bucket = getBucket(key);
+        written =
+          bucket === NAMED ? this.getWrittenNamedBucket(id) : this.getWrittenBucket(id, bucket);
+      }
+    } else {
+      bucket = NAMED;
+      written = this.getWrittenNamedBucket(id);
+    }
+    if (bucket === NAMED && !written.has(key)) this.readKeys(id).push(key);
     written.set(key, descriptor);
     this.writeObject(id);
   }
 
   dropOwn(id: number, key: NKey) {
-    this.checkObject(id);
-    const bucket = typeof key === "string" ? getBucket(key) : NAMED;
-    const written = this.getWrittenBucket(id, bucket);
+    if (this.objectValidEpoch[id] !== this.objectEpoch) this.checkObjectSlow(id);
+    let bucket: number;
+    let written: NamedBucket;
+    if (typeof key === "string") {
+      const first = key.charCodeAt(0);
+      if (!(first >= 48 && first <= 57)) {
+        bucket = NAMED;
+        written = this.getWrittenNamedBucket(id);
+      } else {
+        bucket = getBucket(key);
+        written =
+          bucket === NAMED ? this.getWrittenNamedBucket(id) : this.getWrittenBucket(id, bucket);
+      }
+    } else {
+      bucket = NAMED;
+      written = this.getWrittenNamedBucket(id);
+    }
     if (written.delete(key) && bucket === NAMED) {
       const keys = this.readKeys(id);
       keys.splice(keys.indexOf(key), 1);
@@ -1243,11 +1708,15 @@ export class NativeHeap {
     this.privs[id] = emptyTuple;
     this.propsTla[id] = emptyTuple;
     this.keysTla[id] = emptyTuple;
+    this.namedBuckets[id] = undefined;
+    this.sharedNamedBuckets[id] = undefined;
     this.buckets[id] = undefined;
     this.sharedBuckets[id] = undefined;
     this.reads[id] = undefined;
     this.keys[id] = undefined;
     this.isObjectDirty[id] = true;
+    if (id >= this.objectValidEpoch.length) this.ensureObjectEpochCapacity(id);
+    this.objectValidEpoch[id] = this.objectEpoch;
     this.dirtyObjects.push(id);
     this.envsHeld = this.environmentSize;
     return id;
@@ -1302,6 +1771,7 @@ export class NativeHeap {
     this.bindingsTla[id] = bindings;
     this.hasBindings[id] = bindings !== 0;
     this.bindings[id] = undefined;
+    this.sharedBindings[id] = undefined;
     this.bindingReads[id] = undefined;
     this.isEnvironmentShared[id] = false;
   }
@@ -1317,15 +1787,14 @@ export class NativeHeap {
     this.bindingsTla[id] = row.bindingsTla;
     this.hasBindings[id] = row.hasBindings;
     this.bindings[id] = row.bindings;
+    this.sharedBindings[id] = row.bindings;
     this.bindingReads[id] = row.bindingReads;
     this.isEnvironmentShared[id] = true;
   }
 
-  private ownEnvironment(id: number) {
+  private ownEnvironmentValues(id: number) {
     if (!this.isEnvironmentShared[id]) return;
     this.environmentValues[id] = this.environmentValues[id].slice();
-    const bindings = this.bindings[id];
-    if (bindings !== undefined) this.bindings[id] = new Map(bindings);
     this.isEnvironmentShared[id] = false;
   }
 
@@ -1347,7 +1816,7 @@ export class NativeHeap {
   }
 
   setEnvironmentField(id: number, name: string, value: Value) {
-    this.ownEnvironment(id);
+    this.ownEnvironmentValues(id);
     const index = this.environmentNames[id].indexOf(name);
     if (index === -1) throw new TlaStepEngineFallback(`an environment without ${name}`);
     this.environmentValues[id][index] = value;
@@ -1356,7 +1825,7 @@ export class NativeHeap {
 
   getBinding(id: number, name: string): NBinding | undefined {
     this.checkEnvironment(id);
-    const written = this.bindings[id]?.get(name);
+    const written = getBindingFromStore(this.bindings[id], name);
     if (written !== undefined || this.bindingsTla[id] === 0) return written;
     let reads = this.bindingReads[id];
     if (reads === undefined) {
@@ -1379,19 +1848,54 @@ export class NativeHeap {
 
   setBinding(id: number, name: string, binding: NBinding) {
     this.checkEnvironment(id);
-    this.ownEnvironment(id);
     let written = this.bindings[id];
+    const shared = this.sharedBindings[id];
     if (written === undefined) {
       const source = this.bindingsTla[id];
       if (source !== 0 && !isFunctionValue(source)) {
         throw new TlaStepEngineFallback("lazy bindings");
       }
-      written = new Map();
-      this.bindings[id] = written;
+      const map = new Map<string, NBinding>();
+      map.set(name, binding);
+      this.bindings[id] = map;
       if (!this.hasBindings[id]) this.environmentShape[id] = undefined;
       this.hasBindings[id] = true;
+      this.writeEnvironment(id);
+      return;
     }
-    written.set(name, binding);
+    if (!Array.isArray(written)) {
+      if (written === shared) {
+        if (written.size >= ENV_BUCKET_THRESHOLD) {
+          written = promoteBindings(written);
+          this.bindings[id] = written;
+        } else {
+          written = new Map(written);
+          this.bindings[id] = written;
+        }
+      } else if (written.size >= ENV_BUCKET_THRESHOLD && !written.has(name)) {
+        written = promoteBindings(written);
+        this.bindings[id] = written;
+      }
+      if (!Array.isArray(written)) {
+        written.set(name, binding);
+        this.writeEnvironment(id);
+        return;
+      }
+    }
+    if (written === shared) {
+      written = written.slice();
+      this.bindings[id] = written;
+    }
+    const slot = hashBindingBucket(name);
+    let bucket = written[slot];
+    if (bucket === undefined) {
+      bucket = new Map();
+      written[slot] = bucket;
+    } else if (Array.isArray(shared) && bucket === shared[slot]) {
+      bucket = new Map(bucket);
+      written[slot] = bucket;
+    }
+    bucket.set(name, binding);
     this.writeEnvironment(id);
   }
 
@@ -1417,9 +1921,12 @@ export class NativeHeap {
     this.bindingsTla[id] = 0;
     this.hasBindings[id] = true;
     this.bindings[id] = undefined;
+    this.sharedBindings[id] = undefined;
     this.bindingReads[id] = undefined;
     this.isEnvironmentShared[id] = false;
     this.isEnvironmentDirty[id] = true;
+    if (id >= this.envValidEpoch.length) this.ensureEnvEpochCapacity(id);
+    this.envValidEpoch[id] = this.envEpoch;
     this.dirtyEnvironments.push(id);
     return id;
   }
@@ -1428,6 +1935,7 @@ export class NativeHeap {
     for (let id = size + 1; id <= this.environmentSize; id++) {
       this.kind[id] = undefined;
       this.isEnvironmentDirty[id] = false;
+      if (id < this.envValidEpoch.length) this.envValidEpoch[id] = 0;
     }
     this.environmentSize = size;
   }
@@ -1442,6 +1950,7 @@ export class NativeHeap {
     const row = new ObjectRow(this, id);
     if (STEP_ENGINE_MODE === "differential") checkSharedParts(row, deriveObject);
     this.objectSource[id] = row;
+    this.sharedNamedBuckets[id] = row.namedBucket;
     this.sharedBuckets[id] = row.buckets;
     return row;
   }
@@ -1450,6 +1959,7 @@ export class NativeHeap {
     const row = new EnvironmentRow(this, id);
     if (STEP_ENGINE_MODE === "differential") checkSharedParts(row, deriveEnvironment);
     this.environmentSource[id] = row;
+    this.sharedBindings[id] = row.bindings;
     this.isEnvironmentShared[id] = true;
     return row;
   }
@@ -1461,7 +1971,7 @@ export class NativeHeap {
       this.baseObjectSize,
       this.objectSize,
       this.dirtyObjects,
-      (id) => this.publishObject(id),
+      true,
     );
     const environmentHeap = this.materializeHeap(
       getFieldOf(this.state, FIELDS.envs),
@@ -1469,26 +1979,47 @@ export class NativeHeap {
       this.baseEnvironmentSize,
       this.environmentSize,
       this.dirtyEnvironments,
-      (id) => this.publishEnvironment(id),
+      false,
     );
     this.state = this.getStateWith(objectHeap, environmentHeap);
     this.objectPages = getList(getFieldOf(objectHeap, FIELDS.pages));
     this.environmentPages = getList(getFieldOf(environmentHeap, FIELDS.pages));
     this.baseObjectSize = this.objectSize;
     this.baseEnvironmentSize = this.environmentSize;
-    for (const id of this.dirtyObjects) {
-      this.isObjectDirty[id] = false;
-      this.objectPageSeen[(id - 1) >> PAGE_BITS] = undefined;
+    const dirtyObjects = this.dirtyObjects;
+    if (dirtyObjects.length > 0) {
+      for (let index = 0; index < dirtyObjects.length; index++) {
+        const id = dirtyObjects[index];
+        this.isObjectDirty[id] = false;
+        this.objectPageSeen[(id - 1) >> PAGE_BITS] = undefined;
+      }
+      if (this.objectEpoch === 0x7fffffff) {
+        this.objectValidEpoch.fill(0);
+        this.objectEpoch = 1;
+      } else {
+        this.objectEpoch++;
+      }
     }
-    for (const id of this.dirtyEnvironments) {
-      this.isEnvironmentDirty[id] = false;
-      this.environmentPageSeen[(id - 1) >> PAGE_BITS] = undefined;
+    const dirtyEnvironments = this.dirtyEnvironments;
+    if (dirtyEnvironments.length > 0) {
+      for (let index = 0; index < dirtyEnvironments.length; index++) {
+        const id = dirtyEnvironments[index];
+        this.isEnvironmentDirty[id] = false;
+        this.environmentPageSeen[(id - 1) >> PAGE_BITS] = undefined;
+      }
+      if (this.envEpoch === 0x7fffffff) {
+        this.envValidEpoch.fill(0);
+        this.envEpoch = 1;
+      } else {
+        this.envEpoch++;
+      }
     }
-    this.dirtyObjects = [];
-    this.dirtyEnvironments = [];
-    for (const ref of this.madeRefs) ref.tla = undefined;
-    this.madeRefs = [];
-    this.fields.clear();
+    dirtyObjects.length = 0;
+    dirtyEnvironments.length = 0;
+    const madeRefs = this.madeRefs;
+    for (let index = 0; index < madeRefs.length; index++) madeRefs[index].tla = undefined;
+    madeRefs.length = 0;
+    if (this.fields.size > 0) this.fields.clear();
     return this.state;
   }
 
@@ -1500,7 +2031,64 @@ export class NativeHeap {
   }
 
   private getStateWith(objectHeap: Value, environmentHeap: Value): FunctionValue {
-    let state: Value = this.state;
+    const base = this.state;
+    const shape = base.writtenKeys === undefined ? getShape(base) : 0;
+    if (shape > 0) {
+      const baseRange = base.range;
+      let range: Value[] | undefined;
+      const objsSlot = FIELDS.objs.slots[shape];
+      if (objsSlot !== -1 && baseRange[objsSlot] !== objectHeap) {
+        range = baseRange.slice();
+        range[objsSlot] = objectHeap;
+      }
+      const envsSlot = FIELDS.envs.slots[shape];
+      if (envsSlot !== -1 && (range ?? baseRange)[envsSlot] !== environmentHeap) {
+        range ??= baseRange.slice();
+        range[envsSlot] = environmentHeap;
+      }
+      const envsHeldSlot = FIELDS.envsHeld.slots[shape];
+      if (envsHeldSlot !== -1 && (range ?? baseRange)[envsHeldSlot] !== this.envsHeld) {
+        range ??= baseRange.slice();
+        range[envsHeldSlot] = this.envsHeld;
+      }
+      const writtenSlot = FIELDS.written.slots[shape];
+      if (writtenSlot !== -1 && (range ?? baseRange)[writtenSlot] !== this.isWritten) {
+        range ??= baseRange.slice();
+        range[writtenSlot] = this.isWritten;
+      }
+      const realmSlot = FIELDS.realmId.slots[shape];
+      if (realmSlot !== -1 && (range ?? baseRange)[realmSlot] !== this.realmId) {
+        range ??= baseRange.slice();
+        range[realmSlot] = this.realmId;
+      }
+      if (this.frame !== undefined) {
+        this.frameTla ??= createTuple(this.frame.map(toTla));
+        const frameSlot = FIELDS.frame.slots[shape];
+        if (frameSlot !== -1 && (range ?? baseRange)[frameSlot] !== this.frameTla) {
+          range ??= baseRange.slice();
+          range[frameSlot] = this.frameTla;
+        }
+      }
+      if (this.isCallersRead) {
+        const callersTla = getFrameTla(this.callers);
+        const callersSlot = FIELDS.callers.slots[shape];
+        if (callersSlot !== -1 && (range ?? baseRange)[callersSlot] !== callersTla) {
+          range ??= baseRange.slice();
+          range[callersSlot] = callersTla;
+        }
+      }
+      if (this.fields.size > 0) {
+        for (const [name, value] of this.fields) {
+          const slot = getFieldSlots(name)[shape];
+          if (slot !== -1 && (range ?? baseRange)[slot] !== value) {
+            range ??= baseRange.slice();
+            range[slot] = value;
+          }
+        }
+      }
+      return range === undefined ? base : setRecordFields(base, range);
+    }
+    let state: Value = base;
     const set = (field: Field, value: Value) => {
       if (getFieldOf(state, field) !== value) {
         state = updateFunction(state, [field.name], 0, () => value);
@@ -1545,8 +2133,8 @@ export class NativeHeap {
       this.kind[id] = undefined;
       this.isEnvironmentDirty[id] = false;
     }
-    this.dirtyObjects = [];
-    this.dirtyEnvironments = [];
+    this.dirtyObjects.length = 0;
+    this.dirtyEnvironments.length = 0;
     this.completion = new NCompletion("normal", undefined, 0);
     this.frame = undefined;
     this.frameTla = undefined;
@@ -1559,9 +2147,13 @@ export class NativeHeap {
     this.objectClass = [];
     this.kind = [];
     this.isObjectDirty = [];
+    this.objectValidEpoch = new Int32Array(0);
+    this.envValidEpoch = new Int32Array(0);
     this.isEnvironmentDirty = [];
-    this.dirtyObjects = [];
-    this.dirtyEnvironments = [];
+    this.objectReserved = -1;
+    this.environmentReserved = -1;
+    this.dirtyObjects.length = 0;
+    this.dirtyEnvironments.length = 0;
     this.frame = undefined;
     this.frameTla = undefined;
     this.isCallersRead = false;
@@ -1575,11 +2167,16 @@ export class NativeHeap {
     baseSize: number,
     size: number,
     dirty: number[],
-    makeRecord: (id: number) => Value,
+    isObjects: boolean,
   ): Value {
-    const ids = dirty.filter((id) => id <= size);
+    if (dirty.length === 0 && size === baseSize) return heap;
+    const ids: number[] = [];
+    for (let index = 0; index < dirty.length; index++) {
+      const id = dirty[index];
+      if (id <= size) ids.push(id);
+    }
     if (size === baseSize && ids.length === 0) return heap;
-    ids.sort((left, right) => left - right);
+    if (ids.length > 1) ids.sort((left, right) => left - right);
     const pageCount = (size + PAGE_SIZE - 1) >> PAGE_BITS;
     const out: Value[] = pages.slice(0, pageCount);
     const tail = Math.min(size, baseSize) >> PAGE_BITS;
@@ -1606,14 +2203,20 @@ export class NativeHeap {
         const slot = ids[cursor] - 1 - first;
         if (slot < pageLength) {
           slots.push(slot);
-          records.push(makeRecord(ids[cursor]));
+          records.push(
+            isObjects ? this.publishObject(ids[cursor]) : this.publishEnvironment(ids[cursor]),
+          );
         }
         cursor++;
       }
       if (page !== undefined && isCanonicalPage(page)) {
         for (let slot = pageLength; slot < length; slot++) {
           slots.push(slot);
-          records.push(makeRecord(first + slot + 1));
+          records.push(
+            isObjects
+              ? this.publishObject(first + slot + 1)
+              : this.publishEnvironment(first + slot + 1),
+          );
         }
         if (slots.length > 0) page = writePageRecords(page, slots, records);
       } else {
@@ -1625,7 +2228,11 @@ export class NativeHeap {
         if (pageLength < length) {
           const appended: Value[] = [];
           for (let slot = pageLength; slot < length; slot++) {
-            appended.push(makeRecord(first + slot + 1));
+            appended.push(
+              isObjects
+                ? this.publishObject(first + slot + 1)
+                : this.publishEnvironment(first + slot + 1),
+            );
           }
           page = createTuple(page === undefined ? appended : getList(page).concat(appended));
         }

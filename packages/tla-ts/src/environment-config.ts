@@ -60,7 +60,7 @@ interface ConfigTable extends ConfigName {
 
 interface LinkedSpecification {
   root: LinkedModule;
-  rootKeys: Map<string, string>;
+  rootKeys: Pick<ReadonlyMap<string, string>, "get" | "has">;
   moduleSymbols: Map<string, Symbols>;
   definitions: Map<string, Definition>;
   assumptions: Assumption[];
@@ -83,7 +83,6 @@ interface AppliedConfig {
 const toValue = (value: ConfigValue): Value => {
   switch (value.kind) {
     case "Number":
-      // Deviation from TLC: ModelConfig#parseValue lets Integer.parseInt fail on a number too big, where tla-ts reports it as TLC reports such a number in a module.
       if (!isTlcInteger(value.value)) {
         throw setExitCode(
           new TlaModuleError(`TLC can't handle a number this big.\n${value.value}`),
@@ -351,40 +350,89 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
     );
   const overrides = getOverrides(undefined);
   if (overrides.size > 0) {
-    for (const name of linked.order.getDeclarationOrder("constant")) {
-      const target = overrides.get(name);
-      if (target !== undefined) checkTarget(name, target, overrides, undefined);
-    }
-    const rootDefinitions = linked.order
-      .getDefinitionOrder(undefined)
-      .filter((name) => linked.root.visible.get(name)?.kind === "Definition");
-    for (const name of rootDefinitions) {
-      const target = overrides.get(name);
-      if (target !== undefined) {
-        checkTarget(name, target, overrides, linked.root.visible.get(name)?.arity);
+    let hasRootOverrideIssue = false;
+    for (const [name, target] of overrides) {
+      const isDeclaredConstant = declaredConstants.has(name);
+      const visibleSymbol = linked.root.visible.get(name);
+      const isVisibleDefinition = visibleSymbol?.kind === "Definition";
+      if (!isDeclaredConstant && !isVisibleDefinition) {
+        hasRootOverrideIssue = true;
+        break;
+      }
+      if (
+        overrides.has(target) ||
+        !isDefined(target) ||
+        (linked.root.visible.get(target)?.kind === "Theorem" && !linked.builtins.has(target))
+      ) {
+        hasRootOverrideIssue = true;
+        break;
+      }
+      const targetArity = getTargetArity(target);
+      const arity = isDeclaredConstant ? undefined : visibleSymbol?.arity;
+      if (arity !== undefined && targetArity !== undefined && targetArity !== arity) {
+        hasRootOverrideIssue = true;
+        break;
       }
     }
-    const missing = getHashtableOrder([...overrides.keys()]).find(
-      (name) => !declaredConstants.has(name) && !rootDefinitions.includes(name),
-    );
-    if (missing !== undefined) throw createMissingError(missing);
+    if (hasRootOverrideIssue) {
+      for (const name of linked.order.getDeclarationOrder("constant")) {
+        const target = overrides.get(name);
+        if (target !== undefined) checkTarget(name, target, overrides, undefined);
+      }
+      const rootDefinitions = linked.order
+        .getDefinitionOrder(undefined)
+        .filter((name) => linked.root.visible.get(name)?.kind === "Definition");
+      for (const name of rootDefinitions) {
+        const target = overrides.get(name);
+        if (target !== undefined) {
+          checkTarget(name, target, overrides, linked.root.visible.get(name)?.arity);
+        }
+      }
+      const missing = getHashtableOrder([...overrides.keys()]).find(
+        (name) => !declaredConstants.has(name) && !rootDefinitions.includes(name),
+      );
+      if (missing !== undefined) throw createMissingError(missing);
+    }
   }
   for (const module of Array.from(linked.moduleSymbols.keys())) {
     const moduleOverrides = getOverrides(module);
     if (moduleOverrides.size === 0) continue;
-    const definitions = linked.order
-      .getDefinitionOrder(module === linked.root.module.name ? undefined : module)
-      .filter((name) => getScopedSymbol({ name, module }) !== undefined);
-    for (const name of definitions) {
-      const target = moduleOverrides.get(name);
-      if (target !== undefined) {
-        checkTarget(name, target, moduleOverrides, getScopedSymbol({ name, module })?.arity);
+    let hasModuleOverrideIssue = false;
+    for (const [name, target] of moduleOverrides) {
+      const scoped = getScopedSymbol({ name, module });
+      if (scoped === undefined) {
+        hasModuleOverrideIssue = true;
+        break;
+      }
+      if (
+        moduleOverrides.has(target) ||
+        !isDefined(target) ||
+        (linked.root.visible.get(target)?.kind === "Theorem" && !linked.builtins.has(target))
+      ) {
+        hasModuleOverrideIssue = true;
+        break;
+      }
+      const targetArity = getTargetArity(target);
+      if (targetArity !== undefined && targetArity !== scoped.arity) {
+        hasModuleOverrideIssue = true;
+        break;
       }
     }
-    const moduleMissing = getHashtableOrder([...moduleOverrides.keys()]).find(
-      (name) => !definitions.includes(name),
-    );
-    if (moduleMissing !== undefined) throw createMissingError(moduleMissing);
+    if (hasModuleOverrideIssue) {
+      const definitions = linked.order
+        .getDefinitionOrder(module === linked.root.module.name ? undefined : module)
+        .filter((name) => getScopedSymbol({ name, module }) !== undefined);
+      for (const name of definitions) {
+        const target = moduleOverrides.get(name);
+        if (target !== undefined) {
+          checkTarget(name, target, moduleOverrides, getScopedSymbol({ name, module })?.arity);
+        }
+      }
+      const moduleMissing = getHashtableOrder([...moduleOverrides.keys()]).find(
+        (name) => !definitions.includes(name),
+      );
+      if (moduleMissing !== undefined) throw createMissingError(moduleMissing);
+    }
   }
   const unknownModule = getHashtableOrder(
     config.substitutions.flatMap((substitution) => substitution.module ?? []),

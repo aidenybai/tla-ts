@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { getModifier, hasModifier } from "../context";
 import { TlaStrippingError, TlaTypeScriptError } from "../../errors";
 
 interface Token {
@@ -26,10 +27,6 @@ const isKept = (unit: number) =>
 const NEW_LINE = /[\n\r\u2028\u2029]/;
 
 const SPACE_UNIT = 0x20;
-const BOM_UNIT = 0xfeff;
-
-// Node's swc writes white space of the same UTF-8 length as the character that it replaces.
-const getBlank = (point: number) => (point < 0x80 ? SPACE_UNIT : point < 0x800 ? 0xa0 : 0x2002);
 
 const UNITS_CHUNK = 16_384;
 
@@ -46,9 +43,6 @@ const getUnitsText = (units: Uint16Array, start: number, end: number) => {
   }
   return parts.join("");
 };
-
-const getUtf8Length = (point: number) =>
-  point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
 
 const PRECEDENCES = new Map([
   [SyntaxKind.AsteriskAsteriskToken, 15],
@@ -157,15 +151,6 @@ const VISITED_KINDS = new Set([
 const isWord = (kind: ts.SyntaxKind) =>
   kind === SyntaxKind.Identifier ||
   (kind >= SyntaxKind.FirstKeyword && kind <= SyntaxKind.LastKeyword);
-
-const hasModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
-  ts.canHaveModifiers(node) &&
-  (ts.getModifiers(node)?.some((modifier) => modifier.kind === kind) ?? false);
-
-const getModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
-  ts.canHaveModifiers(node)
-    ? ts.getModifiers(node)?.find((modifier) => modifier.kind === kind)
-    : undefined;
 
 const isDeclare = (node: ts.Node): boolean => {
   if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) return true;
@@ -355,6 +340,7 @@ const findParseError = (node: ts.Node): TlaStrippingError | undefined => {
 export const hasNonErasableSyntax = (node: ts.Node): boolean =>
   !isDeclare(node) &&
   (ts.isEnumDeclaration(node) ||
+    ts.isTypeAssertionExpression(node) ||
     (ts.isModuleDeclaration(node) && !isUninstantiated(node)) ||
     (ts.isParameter(node) &&
       ts.isConstructorDeclaration(node.parent) &&
@@ -560,16 +546,18 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         ? node.operatorToken.kind
         : undefined;
 
-  const isRegrouping = (node: ts.AsExpression | ts.SatisfiesExpression) => {
+  const getRegroupingOperator = (node: ts.AsExpression | ts.SatisfiesExpression) => {
     const next = getNextToken(node.end);
     const nextPrecedence = next === undefined ? undefined : PRECEDENCES.get(next.kind);
     const base = getBaseOperator(node.expression);
-    if (nextPrecedence === undefined || base === undefined || next === undefined) return false;
+    if (nextPrecedence === undefined || base === undefined || next === undefined) return undefined;
     const basePrecedence = PRECEDENCES.get(base) ?? 0;
-    if (nextPrecedence !== basePrecedence) return nextPrecedence > basePrecedence;
-    return (
-      base === SyntaxKind.AsteriskAsteriskToken || next.kind === SyntaxKind.AsteriskAsteriskToken
-    );
+    const isRegrouping =
+      nextPrecedence !== basePrecedence
+        ? nextPrecedence > basePrecedence
+        : base === SyntaxKind.AsteriskAsteriskToken ||
+          next.kind === SyntaxKind.AsteriskAsteriskToken;
+    return isRegrouping ? next : undefined;
   };
 
   const visitParameters = (parameters: ts.NodeArray<ts.ParameterDeclaration>) => {
@@ -776,9 +764,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
           replace(parenStart, paren.end);
           const point = text.codePointAt(node.type.end - 1) ?? 0;
           const last = point >= 0xdc00 && point < 0xe000 ? node.type.end - 2 : node.type.end - 1;
-          const length = getUtf8Length(text.codePointAt(last) ?? 0);
-          overwrites.set(last, `)${" ".repeat(length - 1)}`);
-          if (last === node.type.end - 2) overwrites.set(node.type.end - 1, "");
+          overwrites.set(last, ")");
         }
       }
       for (const item of node.parameters) visit(item);
@@ -936,11 +922,14 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       );
     }
     if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) {
-      if (isRegrouping(node)) {
+      const regrouping = getRegroupingOperator(node);
+      if (regrouping !== undefined) {
         throw createStrippingError(
-          UNSUPPORTED,
-          "Type assertions that would change binary expression grouping are not supported in strip-only mode.",
+          INVALID,
+          "An unparenthesized `as` or `satisfies` expression cannot be followed by an operator that would bind differently after type erasure",
           node,
+          regrouping.start,
+          regrouping.end,
         );
       }
       replace(node.expression.end, node.end);
@@ -1062,14 +1051,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
   for (let index = 0; index < text.length; index++) units[index] = text.charCodeAt(index);
   for (const entry of replacements) {
     for (let index = entry[0]; index < entry[1]; index += 1) {
-      const point = text.codePointAt(index) ?? 0;
-      if (point > 0xffff) {
-        units[index] = SPACE_UNIT;
-        units[index + 1] = BOM_UNIT;
-        index += 1;
-      } else if (!isKept(point)) {
-        units[index] = getBlank(point);
-      }
+      if (!isKept(units[index])) units[index] = SPACE_UNIT;
     }
   }
   const parts: string[] = [];

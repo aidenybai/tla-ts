@@ -1,11 +1,12 @@
-import { INPUT_SIZES, type PerformanceStudy } from "../../conformance/performance/model";
-import { checkOriginalWork } from "../../conformance/performance/proof";
-import { PERFORMANCE_STUDIES } from "../../conformance/performance/studies";
+import { INPUTS, MEASURED_STUDIES } from "../../conformance/measurements/model";
+import { checkOriginal } from "../../conformance/measurements/proof";
 import extraRepositories from "../../conformance/npm-extra-repositories.json";
 import corpus from "../../conformance/npm-repositories.json";
 import { NPM_STUDIES } from "../../conformance/npm-studies";
 import { NPM_FUZZ_STUDIES } from "../../conformance/fuzz-studies";
+import packages from "./npm-packages.json";
 import popularity from "./popularity.json";
+import { PROJECT_NAMES } from "./project-names";
 import { FIXED_PACKAGES, FIXED_SLUGS } from "./fixed-bugs";
 import { TlaConfigError } from "../../tla-ts/src/errors";
 
@@ -22,9 +23,9 @@ const getPopularity = (study: { name: string; project: string }) =>
   POPULARITY[study.name] ?? POPULARITY[study.project] ?? { downloads: 0, stars: 0 };
 
 const measuredStudies = await Promise.all(
-  PERFORMANCE_STUDIES.map(async (study) => ({
+  MEASURED_STUDIES.map(async (study) => ({
     ...study,
-    failure: await checkOriginalWork(study),
+    failure: await checkOriginal(study),
   })),
 );
 
@@ -35,17 +36,33 @@ const studies = [...NPM_STUDIES, ...NPM_FUZZ_STUDIES, ...measuredStudies].sort(
     left.project.localeCompare(right.project),
 );
 
-const getPerformanceBody = (
-  study: PerformanceStudy,
+const getMeasuredBody = (
+  study: (typeof measuredStudies)[number],
   source: string,
   commit: string,
-  trace: string,
 ) => {
+  const inputs = INPUTS[study.kind];
   const rows = study.samples.flatMap((sample, index) =>
-    [4, 16, 64].includes(INPUT_SIZES[index])
-      ? [`| ${INPUT_SIZES[index]} | ${sample[0]} | ${sample[1]} |`]
+    study.kind === "correctness" || [4, 16, 64].includes(inputs[index])
+      ? [`| ${inputs[index]} | ${sample[0]} | ${sample[1]} |`]
       : [],
   );
+  const first = study.failure.first;
+  const pair = study.samples[inputs.indexOf(first)];
+  const step =
+    study.kind === "performance"
+      ? `Each \`${study.action}\` step adds the costs in \`PerItem\` to the two running counts. The proposed total sets the budget.`
+      : `The \`${study.action}\` step selects an input and compares its recorded result with \`Expected(n)\`. The two sequences hold the results from Node before and after the proposed patch.`;
+  const failure =
+    study.kind === "performance"
+      ? `At \`n = ${first}\`, the original count is ${pair[0]} against a budget of ${pair[1]}.`
+      : `The first counterexample uses \`n = ${first}\`. The original result is ${pair[0]}. The model expects ${pair[1]}.`;
+  const proof =
+    study.kind === "performance"
+      ? `With \`UsePatch = TRUE\`, TLA-ts finds no budget violation. At all ${inputs.length} sizes, \`CountsMatch\` checks that both totals agree with the measurements and the formulas.
+
+The \`LessWork\` proof covers the two formulas for every integer \`n >= ${study.minimum}\`. Both versions returned the same results in Node on the tested inputs.`
+      : `With \`UsePatch = TRUE\`, all ${inputs.length + 1} states pass \`ResultMatches\`. TLA-ts proves \`Correct\` for the proposed results at every input from 1 through ${inputs.length}.`;
   return `
 ## The bug
 
@@ -61,7 +78,7 @@ ${rows.join("\n")}
 
 ${study.calculation}
 
-Each \`${study.action}\` step adds the costs in \`PerItem\` to the two running counts. The proposed total sets the budget.
+${step}
 
 \`\`\`ts
 ${study.example}
@@ -69,20 +86,18 @@ ${study.example}
 
 ## What TLA-ts found
 
-At \`n = ${INPUT_SIZES[0]}\`, the original count is ${study.samples[0][0]} against a budget of ${study.samples[0][1]}.
+${failure}
 
 \`\`\`text
-${trace}
+${study.failure.trace}
 \`\`\`
 
-With \`UsePatch = TRUE\`, TLA-ts finds no budget violation. At all ${INPUT_SIZES.length} sizes, \`CountsMatch\` checks that both totals agree with the measurements and the formulas.
-
-The \`LessWork\` proof covers the two formulas for every integer \`n >= ${study.minimum}\`. Both versions returned the same results in Node on the tested inputs.
+${proof}
 
 Run the comparison and proof from the tla-ts repository. The command applies the patch to a temporary copy.
 
 \`\`\`sh
-pnpm --filter @tla-ts/conformance check:performance ${study.slug}
+pnpm --filter @tla-ts/conformance check:${study.kind} ${study.slug}
 \`\`\`
 
 ## The fix
@@ -94,19 +109,30 @@ ${study.patch}\`\`\`
 `;
 };
 
+const PACKAGES: Record<string, string | undefined> = packages;
+
+const capitalize = (text: string) => {
+  const word = /^[a-z]+(?=[ ,])/.exec(text)?.[0];
+  return word === undefined || text.includes(`\`${word}\``) || text.includes(`${word}(`)
+    ? text
+    : `${word[0].toUpperCase()}${text.slice(1)}`;
+};
+
 const getStudyBody = (study: (typeof studies)[number], revision: string, commit: string) => {
   const source = `${revision}/${study.file}#L${study.line}`;
-  if ("failure" in study) return getPerformanceBody(study, source, commit, study.failure.trace);
+  if ("failure" in study) return getMeasuredBody(study, source, commit);
   const entry = study.entry ?? study.file;
-  const release = `https://www.npmjs.com/package/${study.name}/v/${study.version}`;
+  const packageName = PACKAGES[study.name] ?? study.name;
+  const release = `https://www.npmjs.com/package/${packageName}/v/${study.version}`;
+  const reproduction = `Running [${packageName}@${study.version}](${release}) in Node gave the same result.`;
   return `
 ## The bug
 
-${study.example} Running [${study.name}@${study.version}](${release}) in Node gave the same result.
+${study.example.includes("\n") && !study.example.includes("\`\`\`") ? `\`\`\`text\n${study.example}\n\`\`\`\n\n${reproduction}` : `${capitalize(study.example)} ${reproduction}`}
 
 ## The model
 
-${study.property}${study.bundle ? ` The check uses a ${study.bundle === "node" ? "Node" : "browser"} bundle of [${entry}](${revision}/${entry}).` : ""}
+${capitalize(study.property)}${study.bundle ? ` The check uses a ${study.bundle === "node" ? "Node" : "browser"} bundle of [${entry}](${revision}/${entry}).` : ""}
 ${
   study.record
     ? `
@@ -137,7 +163,7 @@ After the fix, the same model checks ${study.states === 1 ? "one distinct state"
 
 ## The fix
 
-${study.cause}
+${capitalize(study.cause)}
 
 \`\`\`diff
 ${study.patch}\`\`\`
@@ -152,12 +178,13 @@ export const NPM_BUGS = new Map(
     return [
       study.slug ?? study.name,
       {
-        project: study.project,
+        project: PROJECT_NAMES.get(study.project) ?? study.project,
         file: study.file,
         isFixed: FIXED_PACKAGES.has(study.name) || FIXED_SLUGS.has(study.slug ?? study.name),
-        title: study.title,
-        summary: study.summary,
+        title: capitalize(study.title),
+        summary: capitalize(study.summary),
         ...getPopularity(study),
+        category: "failure" in study ? study.kind : undefined,
         proof: "failure" in study ? study.failure.source : undefined,
         body: getStudyBody(study, revision, pin.commit),
       },

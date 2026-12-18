@@ -84,6 +84,31 @@ describe("printing matches TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "F /= 4",
+      "Attempted to check equality of the function (<<0, 0>> :> 0 @@ <<0, 1>> :> 0 @@ <<1, 0>> :> 1 @@ <<1, 1>> :> 1) with the value:\n4",
+    ],
+    [
+      "{4, F} /= {}",
+      "Attempted to compare the function (<<0, 0>> :> 0 @@ <<0, 1>> :> 0 @@ <<1, 0>> :> 1 @@ <<1, 1>> :> 1) with the value:\n4",
+    ],
+    [
+      "{F, 4} /= {}",
+      "Attempted to compare integer 4 with non-integer:\n[<<x, y>> \\in (0..1 \\X 0..1) |-> <expression line 4, col 37 to line 4, col 41 of module M>]",
+    ],
+  ])(
+    "prints the function in the failed comparison of %s with -terse as TLC does",
+    async (invariant, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE n\nF[<<x, y>> \\in (0..1) \\X (0..1)] == x + n\nInit == n = 0\nNext == n' = n\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        isLazyValueExpanded: false,
+      });
+      expect(result.failure?.message).toBe(message);
+    },
+  );
+
   it.each(["PrintT(SUBSET Nat)", "Print([Nat -> {1}], TRUE)", 'ToString(Nat \\X {1}) = ""'])(
     "fails to print a set that it can't enumerate in %s",
     async (expression) => {
@@ -172,6 +197,24 @@ describe("printing matches TLC", () => {
       expect((await checkPrinting(`ASSUME ${expression}`)).printed).toEqual(printed);
     },
   );
+
+  it("evaluates each written domain once and enumerates it independently for each name", async () => {
+    const outcome = await checkPrinting(
+      'ASSUME \\A i,j \\in Print("D", 1..2), k \\in Print("D", 1..2) : PrintT(<<i,j,k>>)',
+    );
+    expect(outcome.printed).toEqual([
+      '"D"  1..2',
+      '"D"  1..2',
+      "<<1, 1, 1>>",
+      "<<2, 1, 1>>",
+      "<<1, 2, 1>>",
+      "<<2, 2, 1>>",
+      "<<1, 1, 2>>",
+      "<<2, 1, 2>>",
+      "<<1, 2, 2>>",
+      "<<2, 2, 2>>",
+    ]);
+  });
 
   it("evaluates each bound set of a function constructor once", async () => {
     expect(
@@ -1201,6 +1244,42 @@ describe("printing matches TLC", () => {
       '"{<<[b |-> 2, a |-> 1], [a |-> 3, b |-> 4]>>}"',
       '"{<<[b |-> 2, a |-> 5], [b |-> 4, a |-> 3]>>}"',
     ]);
+  });
+
+  it.each([
+    "Permutations(S) # {}",
+    "RandomElement(S) \\in Nat",
+    "RandomElement([S -> {1}]) # <<>>",
+    "RandomElement([{} -> S]) = <<>>",
+    "RandomElement([a : S]).a \\in Nat",
+    "RandomElement({1} \\X S)[2] \\in Nat",
+    "SetToBag(S) # <<>>",
+    "RandomSubset(1, S) # {}",
+    "RandomSubset(0, S) = {}",
+    "RandomSubset(1, [S -> {1}]) # {}",
+    "RandomSubset(1, [a : S]) # {}",
+    "RandomSubset(1, {1} \\X S) # {}",
+    "RandomSetOfSubsets(1, 1, S) # {}",
+    "RandomSetOfSubsets(1, 1, {S}) # {}",
+  ])(
+    'searches S == {2, 0} for "b" by halves after %s, as the TLC, Bags and Randomization operators normalize the set they enumerate',
+    async (expression) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC, Bags, Randomization\nASSUME LET S == {2, 0} IN (${expression}) /\\ "b" \\in S\n====`,
+        config: "",
+      });
+      expect(result.violation?.message).toBe(sortedSearch);
+    },
+  );
+
+  it('searches a set of bags for "b" by halves after BagUnion, as Bags#BagUnion normalizes it', async () => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS TLC, Bags\nASSUME LET T == {(2 :> 1), (1 :> 1)} IN (BagUnion(T) # <<>>) /\\ "b" \\in T\n====`,
+      config: "",
+    });
+    expect(result.violation?.message).toBe(
+      'Attempted to compare string "b" with non-string:\n(2 :> 1)',
+    );
   });
 
   it.each([

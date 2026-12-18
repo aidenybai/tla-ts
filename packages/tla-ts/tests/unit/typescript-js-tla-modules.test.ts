@@ -350,7 +350,7 @@ if (self[key] === 1) throw new Error("observed");
           await checkModules(
             getImporting(
               imports,
-              "body@6,job@7,static@9,cjs rejected@11:cjs bad,fresh@12:f,cjs@12:1,rejected@12:bad,deep@14",
+              "body@2,job@3,static@7,fresh@7:f,deep@7,cjs@7:1,rejected@7:bad,cjs rejected@7:cjs bad",
             ),
           )
         ).message,
@@ -363,7 +363,7 @@ if (self[key] === 1) throw new Error("observed");
           await checkModules(
             getImporting(
               imports,
-              "body@6,job@7,static@9,fresh@12:f,cjs@12:1,cjs rejected@12:cjs bad,rejected@12:bad,deep@14",
+              "body@2,job@3,static@7,fresh@7:f,deep@7,cjs@7:1,cjs rejected@7:cjs bad,rejected@7:bad",
             ),
           )
         ).message,
@@ -418,7 +418,7 @@ if (self[key] === 1) throw new Error("observed");
       expect(
         (
           await checkModules(
-            getFiles("SyntaxError/SyntaxError,SyntaxError@6,SyntaxError@6,SyntaxError@11"),
+            getFiles("SyntaxError/SyntaxError,SyntaxError@6,SyntaxError@6,SyntaxError@7"),
           )
         ).message,
       ).toBeUndefined();
@@ -428,7 +428,7 @@ if (self[key] === 1) throw new Error("observed");
       expect(
         (
           await checkModules(
-            getFiles("SyntaxError/SyntaxError,SyntaxError@6,SyntaxError@6,SyntaxError@12"),
+            getFiles("SyntaxError/SyntaxError,SyntaxError@6,SyntaxError@6,SyntaxError@8"),
           )
         ).message,
       ).toContain(THREW);
@@ -562,7 +562,7 @@ if (self[key] === 1) throw new Error("observed");
 
     it("agrees with Node", async () => {
       const result = await checkEntry(
-        getFiles("missing@6:object,package@6:object,present@12"),
+        getFiles("missing@6:object,package@6:object,present@7"),
         "main.js",
       );
       expect([result.node, result.message]).toEqual([0, undefined]);
@@ -570,7 +570,7 @@ if (self[key] === 1) throw new Error("observed");
 
     it("rejects another result", async () => {
       const result = await checkEntry(
-        getFiles("missing@7:object,package@7:object,present@12"),
+        getFiles("missing@7:object,package@7:object,present@7"),
         "main.js",
       );
       expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
@@ -578,7 +578,7 @@ if (self[key] === 1) throw new Error("observed");
 
     it("stops where the program reads the error", async () => {
       const result = await checkEntry(
-        getFiles("missing@6:ERR_MODULE_NOT_FOUND,package@6:object,present@12", "error.code"),
+        getFiles("missing@6:ERR_MODULE_NOT_FOUND,package@6:object,present@7", "error.code"),
         "main.js",
       );
       expect([result.node, result.message]).toEqual([
@@ -609,7 +609,7 @@ if (self[key] === 1) throw new Error("observed");
     const candidates = ["a_FIXTURE.js", "b_FIXTURE.js"];
 
     it("agrees with Node", async () => {
-      const result = await checkCandidates(getFiles("missing@6:object,b@12:b,a@12:a"), candidates);
+      const result = await checkCandidates(getFiles("missing@6:object,b@7:b,a@7:a"), candidates);
       expect([result.node, result.message]).toEqual([0, undefined]);
     });
 
@@ -642,7 +642,7 @@ if (self[key] === 1) throw new Error("observed");
     });
 
     it("rejects another result", async () => {
-      const result = await checkCandidates(getFiles("missing@6:object,b@12:a,a@12:b"), candidates);
+      const result = await checkCandidates(getFiles("missing@6:object,b@7:a,a@7:b"), candidates);
       expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
     });
 
@@ -1203,9 +1203,9 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
   describe("defines a class that extends a global of the host, as the AI SDK extends TransformStream, and stops where the class uses the host's", () => {
     const getTargetFiles = (expected: string) => ({
       "main.js": getMain(
-        `class Target extends EventTarget { ping() { return 1; } }
+        `class Target extends TransformStream { ping() { return 1; } }
       const log = [];
-      log.push(typeof Target, Target.name, Object.getPrototypeOf(Target) === EventTarget, Object.getPrototypeOf(Target.prototype) === EventTarget.prototype, typeof EventTarget.prototype, Target.prototype.ping());`,
+      log.push(typeof Target, Target.name, Object.getPrototypeOf(Target) === TransformStream, Object.getPrototypeOf(Target.prototype) === TransformStream.prototype, typeof TransformStream.prototype, Target.prototype.ping());`,
         expected,
       ),
     });
@@ -1225,12 +1225,131 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
     it.each([
       "new Target();",
       "Target.prototype.addEventListener;",
-      "Object.getPrototypeOf(EventTarget.prototype);",
+      "Object.getPrototypeOf(TransformStream.prototype);",
       "Target.from;",
     ])("stops at %s", async (use) => {
       expect(
-        (await checkModules({ "main.js": `class Target extends EventTarget {}\n${use}` })).message,
-      ).toContain("tla-ts can't run the host's EventTarget");
+        (await checkModules({ "main.js": `class Target extends TransformStream {}\n${use}` }))
+          .message,
+      ).toContain("tla-ts can't run the host's TransformStream");
+    });
+  });
+
+  describe("runs Node's EventTarget, Event and CustomEvent as Node does", () => {
+    const getTargetFiles = (expected: string) => ({
+      "main.js": getMain(
+        `const log = [];
+        class Queue extends EventTarget {
+          #size = 0;
+          count = 1;
+          add() { this.#size += 1; this.dispatchEvent(new CustomEvent("add", { detail: this.#size })); }
+        }
+        const queue = new Queue();
+        log.push(Reflect.ownKeys(queue).map(String).join("|"), Object.keys(queue).join("|"));
+        const second = () => log.push("second");
+        const first = (event) => { log.push("first:" + event.detail); queue.removeEventListener("add", second); };
+        queue.addEventListener("add", first);
+        queue.addEventListener("add", first);
+        queue.addEventListener("add", second);
+        queue.addEventListener("add", { handleEvent(event) { log.push("handle:" + (this !== queue) + event.detail); } });
+        queue.add();
+        queue.add();
+        const controller = new AbortController();
+        queue.addEventListener("tick", () => log.push("tick"), { signal: controller.signal });
+        queue.dispatchEvent(new Event("tick"));
+        controller.abort();
+        queue.dispatchEvent(new Event("tick"));
+        queue.addEventListener("late", () => log.push("late"), { signal: controller.signal });
+        log.push(queue.dispatchEvent(new Event("late")));
+        const cancel = new Event("cancel", { cancelable: true });
+        queue.addEventListener("cancel", (event) => { event.preventDefault(); log.push(event.defaultPrevented, event.currentTarget === queue, event.eventPhase); });
+        log.push(queue.dispatchEvent(cancel), cancel.defaultPrevented, cancel.target === queue, cancel.currentTarget, cancel.eventPhase);
+        queue.addEventListener("stop", (event) => { log.push("a"); event.stopImmediatePropagation(); });
+        queue.addEventListener("stop", () => log.push("b"));
+        queue.dispatchEvent(new Event("stop"));
+        queue.addEventListener("capture", second, true);
+        queue.addEventListener("capture", second);
+        queue.dispatchEvent(new Event("capture"));
+        queue.removeEventListener("capture", second, { capture: true });
+        queue.dispatchEvent(new Event("capture"));
+        queue.addEventListener("again", function () { log.push(this === queue); queue.addEventListener("again", () => log.push("added")); }, { once: true });
+        queue.dispatchEvent(new Event("again"));
+        queue.dispatchEvent(new Event("again"));
+        log.push(new CustomEvent("x").detail, typeof new Event("x").timeStamp, Object.prototype.toString.call(queue), Event.AT_TARGET, "aborted" in controller.signal);`,
+        expected,
+      ),
+    });
+    const TARGET_LOG =
+      "count|Symbol(kEvents)|Symbol(events.maxEventTargetListeners)|Symbol(events.maxEventTargetListenersWarned)|Symbol(kHandlers),count,first:1,handle:true1,first:2,handle:true2,tick,true,true,true,2,false,true,true,,0,a,second,second,second,true,added,,number,[object EventTarget],2,true";
+
+    it("agrees with Node", async () => {
+      expect((await checkModules(getTargetFiles(TARGET_LOG))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (await checkModules(getTargetFiles(TARGET_LOG.replace("tick,true", "tick,tick,true"))))
+          .message,
+      ).toContain(THREW);
+    });
+
+    it("shares node:events's symbols, so once resolves past stopImmediatePropagation", async () => {
+      expect(
+        (
+          await checkModules({
+            "main.js": `import { once, getEventListeners, listenerCount, setMaxListeners, getMaxListeners } from "node:events";
+const log = [];
+const target = new EventTarget();
+const listener = () => {};
+target.addEventListener("x", listener);
+log.push(getEventListeners(target, "x")[0] === listener, listenerCount(target, "x"), getMaxListeners(target));
+setMaxListeners(20, target);
+log.push(getMaxListeners(target));
+target.addEventListener("y", (event) => event.stopImmediatePropagation());
+const waiting = once(target, "y");
+target.dispatchEvent(new Event("y"));
+const args = await waiting;
+log.push(args[0].type);
+if (log.join() !== "true,1,10,20,y") throw new Error(log.join());
+`,
+          })
+        ).message,
+      ).toBeUndefined();
+    });
+
+    it.each([
+      [
+        'const t = new EventTarget(); t.addEventListener("x", () => { throw new Error("boom"); }); t.dispatchEvent(new Event("x"));',
+        "tla-ts can't run an error that an EventTarget's listener throws or rejects with, which Node throws again in a later tick",
+      ],
+      [
+        'const t = new EventTarget(); t.addEventListener("x", async () => { throw 1; }); t.dispatchEvent(new Event("x"));',
+        "tla-ts can't run an error that an EventTarget's listener throws or rejects with, which Node throws again in a later tick",
+      ],
+      [
+        'const t = new EventTarget(); for (let i = 0; i < 11; i++) t.addEventListener("x", () => {});',
+        "tla-ts can't run Node's util.inspect, which it doesn't model yet",
+      ],
+      [
+        'new EventTarget().addEventListener("x", null);',
+        "tla-ts can't run Node's process.emitWarning, which reads or changes the host",
+      ],
+      ["new Event();", "tla-ts can't run Node's ERR_MISSING_ARGS, which it doesn't model yet"],
+      [
+        "new EventTarget().dispatchEvent({});",
+        "tla-ts can't run Node's ERR_INVALID_ARG_TYPE, which it doesn't model yet",
+      ],
+      [
+        'const e = new Event("x"); const t = new EventTarget(); t.addEventListener("x", () => t.dispatchEvent(e)); t.dispatchEvent(e);',
+        "tla-ts can't run Node's ERR_EVENT_RECURSION, which it doesn't model yet",
+      ],
+      [
+        'EventTarget.prototype.addEventListener.call(new AbortController().signal, "abort", () => {});',
+        "tla-ts can't run the host's AbortSignal",
+      ],
+      ['"reason" in new AbortController().signal;', "tla-ts can't run the host's AbortSignal"],
+    ])("stops at %s", async (use, message) => {
+      expect((await checkModules({ "main.js": use })).message).toContain(message);
     });
   });
 
@@ -1892,6 +2011,67 @@ describe("runs setImmediate's callbacks in order, as Node does", () => {
     expect((await checkModules({ "main.js": `${use};` })).message).toContain(
       `tla-ts can't run the host's ${name}`,
     );
+  });
+});
+
+describe("decodes and encodes base64 with atob and btoa, as Node does", () => {
+  const getFiles = (expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": `const log = [];
+      log.push(atob.name, atob.length, btoa.name, btoa.length, typeof atob);
+      const attempt = (f) => {
+        try { log.push(f()); } catch (error) { log.push(\`\${error.name}:\${error.message}:\${error.code}\`); }
+      };
+      const getCodes = (text) => text.split("").map((unit) => unit.charCodeAt(0)).join(" ");
+      for (const input of ["", "YQ", "YQ==", " Y Q = = ", "\\tYW\\nJj\\f\\r", "YQ= =", "YWJjZA", "+/8=", "ABD", "Zm9",
+        "YQ=", "YQ===", "Y", "YWJjZ=", "YWJjZ==", "AAAAA===", "=", "==", "a===", "-_", "YQ!", "YQ\\u20ac", "\\u00a0YQ", "Y\\vQ",
+        undefined, null, 123, ["YQ", "=="]]) {
+        attempt(() => getCodes(atob(input)));
+      }
+      for (const input of ["", "a", "ab", "abc", "abcd", "\\u00ff\\u0000\\u0080", "\\u20ac", "\\ud800", 0, { toString: () => "hi" }]) {
+        attempt(() => btoa(input));
+      }
+      const bytes = Array.from({ length: 300 }, (_value, index) => String.fromCharCode((index * 7) % 256)).join("");
+      log.push(atob(btoa(bytes)) === bytes, btoa(bytes).length);
+      attempt(() => atob(Symbol()));
+      if (log.join() !== "${expected}") throw new Error(log.join());`,
+  });
+  const INVALID = "InvalidCharacterError:Invalid character:5";
+  const REMAINDER = "InvalidCharacterError:The string to be decoded is not correctly encoded.:5";
+  const LOG = [
+    "atob,1,btoa,1,function,,97,97,97,97 98 99,97,97 98 99 100,251 255,0 16,102 111",
+    INVALID,
+    INVALID,
+    REMAINDER,
+    REMAINDER,
+    REMAINDER,
+    ...Array.from({ length: 9 }, () => INVALID),
+    REMAINDER,
+    "158 233 101,215 109",
+    INVALID,
+    ",YQ==,YWI=,YWJj,YWJjZA==,/wCA",
+    INVALID,
+    INVALID,
+    "MA==,aGk=,true,400,TypeError:Cannot convert a Symbol value to a string:undefined",
+  ].join();
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(getFiles(LOG.replace("251 255", "251 254")), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it.each([
+    ["atob()", "tla-ts can't run Node's ERR_MISSING_ARGS, which it doesn't model yet"],
+    ["btoa()", "tla-ts can't run Node's ERR_MISSING_ARGS, which it doesn't model yet"],
+    ['new atob("YQ==")', "tla-ts can't run the host's atob"],
+    ["btoa.prototype", "tla-ts can't run the host's btoa"],
+  ])("stops at %s", async (use, message) => {
+    expect((await checkModules({ "main.js": `${use};` })).message).toContain(message);
   });
 });
 

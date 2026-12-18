@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { clearCrashNote, jsTlaWorkerContext } from "@/lib/js-tla-worker";
 import type { RunRequest, RunResult } from "@/lib/run-worker";
 
+export type RunState = "idle" | "running" | "done";
+
 export const useRun = () => {
   const worker = jsTlaWorkerContext.useParts();
   const [result, setResult] = useState<RunResult | undefined>(undefined);
@@ -25,5 +27,6 @@ export const useRun = () => {
     });
   };
 
-  return { result, isRunning, run, stop, show: setResult, reset: () => setResult(undefined) };
+  const state: RunState = isRunning ? "running" : result === undefined ? "idle" : "done";
+  return { result, state, run, stop, show: setResult, reset: () => setResult(undefined) };
 };

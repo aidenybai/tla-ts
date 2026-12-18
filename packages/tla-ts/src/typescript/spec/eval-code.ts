@@ -1,14 +1,9 @@
 import ts from "@typescript/typescript6";
 import { TlaInvariantError } from "../../errors";
-import {
-  applyFunction,
-  getNormalizedSetElements,
-  getSequenceElements,
-  type Value,
-} from "../../values";
+import { applyFunction, getNormalizedSetElements, type Value } from "../../values";
 import type { CodeDefinition } from "./code-tree";
 import { getOuterParts, isReference } from "./locals";
-import { getUnitsOf } from "./units";
+import { getUnitsOf, getUnitsText } from "./units";
 
 export interface EvalKey {
   source: string;
@@ -182,13 +177,15 @@ const hasImportCall = (node: ts.Node): boolean =>
 const isMethodLike = (node: ts.Node) =>
   ts.isMethodDeclaration(node) || ts.isAccessor(node) || ts.isConstructorDeclaration(node);
 
+const findArgumentsChild = (child: ts.Node): true | undefined =>
+  getContainsArguments(child) ? true : undefined;
+
 export const getContainsArguments = (node: ts.Node): boolean => {
   if (ts.isIdentifier(node)) return node.text === "arguments" && isReference(node);
+  if (node.kind <= ts.SyntaxKind.LastToken) return false;
   const outer = getOuterParts(node);
   if (outer !== undefined) return outer.some(getContainsArguments);
-  return (
-    ts.forEachChild(node, (child) => (getContainsArguments(child) ? true : undefined)) ?? false
-  );
+  return ts.forEachChild(node, findArgumentsChild) ?? false;
 };
 
 const getEvalKey = (call: ts.CallExpression, source: string, outer: EvalScope): EvalKey => {
@@ -232,11 +229,6 @@ const getEvalKey = (call: ts.CallExpression, source: string, outer: EvalScope): 
 };
 
 const getKeyText = (key: EvalKey | FunctionKey) => JSON.stringify(key);
-
-const getUnitsText = (value: Value) =>
-  Array.from(getSequenceElements(value) ?? [], (unit) => String.fromCharCode(Number(unit))).join(
-    "",
-  );
 
 const FUNCTION_GOALS: readonly FunctionKind[] = ["normal", "generator", "async", "asyncGenerator"];
 
@@ -294,41 +286,68 @@ export const getEvalSources = (
   const ancestors = new Set<ts.Node>();
   let hasCalls = learned.length > 0;
   const visitFile = (sourceFile: ts.SourceFile, outer: EvalScope) => {
-    const aliases = sourceFile.text.includes("eval")
-      ? getEvalAliases(sourceFile)
-      : new Set<string>();
+    const text = sourceFile.text;
+    const hasEvalText = /\beval\b|\\u/.test(text);
+    const hasFunctionText =
+      /\b(?:Function|GeneratorFunction|AsyncFunction|AsyncGeneratorFunction)\b|\\u/.test(text);
+    if (!hasEvalText && !hasFunctionText) return;
+    const aliases = hasEvalText ? getEvalAliases(sourceFile) : new Set<string>();
     const visit = (node: ts.Node): void => {
-      if (ts.isCallExpression(node) && isDirectEval(node)) {
-        hasCalls = true;
-        for (let ancestor: ts.Node = node; !ts.isSourceFile(ancestor); ancestor = ancestor.parent) {
-          ancestors.add(ancestor);
+      const kind = node.kind;
+      if (kind <= ts.SyntaxKind.LastToken) return;
+      if (ts.isCallExpression(node)) {
+        if (hasEvalText) {
+          if (isDirectEval(node)) {
+            hasCalls = true;
+            for (
+              let ancestor: ts.Node = node;
+              !ts.isSourceFile(ancestor);
+              ancestor = ancestor.parent
+            ) {
+              ancestors.add(ancestor);
+            }
+            const source =
+              node.arguments.length === 0 ? undefined : getConstantString(node.arguments[0]);
+            if (source !== undefined) addSource(getEvalKey(node, source, outer));
+          } else {
+            const name = getCalleeName(node.expression);
+            if (
+              name === "eval" ||
+              (ts.isIdentifier(node.expression) && aliases.has(node.expression.text))
+            ) {
+              hasCalls = true;
+              const source =
+                node.arguments.length === 0 ? undefined : getConstantString(node.arguments[0]);
+              if (source !== undefined) addSource({ source, ...GLOBAL_SCOPE });
+            }
+          }
         }
-        const source =
-          node.arguments.length === 0 ? undefined : getConstantString(node.arguments[0]);
-        if (source !== undefined) addSource(getEvalKey(node, source, outer));
-      } else if (ts.isCallExpression(node)) {
-        const name = getCalleeName(node.expression);
-        if (
-          name === "eval" ||
-          (ts.isIdentifier(node.expression) && aliases.has(node.expression.text))
-        ) {
+        if (hasFunctionText) {
+          const call = getFunctionCall(node);
+          if (call !== undefined) {
+            hasCalls = true;
+            const strings = call.args.map(getConstantString);
+            if (strings.every((part) => part !== undefined)) {
+              addFunction({
+                kind: call.kind,
+                params: strings.slice(0, -1).join(","),
+                body: strings.at(-1) ?? "",
+              });
+            }
+          }
+        }
+      } else if (hasFunctionText && ts.isNewExpression(node)) {
+        const call = getFunctionCall(node);
+        if (call !== undefined) {
           hasCalls = true;
-          const source =
-            node.arguments.length === 0 ? undefined : getConstantString(node.arguments[0]);
-          if (source !== undefined) addSource({ source, ...GLOBAL_SCOPE });
-        }
-      }
-      const call =
-        ts.isCallExpression(node) || ts.isNewExpression(node) ? getFunctionCall(node) : undefined;
-      if (call !== undefined) {
-        hasCalls = true;
-        const strings = call.args.map(getConstantString);
-        if (strings.every((text) => text !== undefined)) {
-          addFunction({
-            kind: call.kind,
-            params: strings.slice(0, -1).join(","),
-            body: strings.at(-1) ?? "",
-          });
+          const strings = call.args.map(getConstantString);
+          if (strings.every((part) => part !== undefined)) {
+            addFunction({
+              kind: call.kind,
+              params: strings.slice(0, -1).join(","),
+              body: strings.at(-1) ?? "",
+            });
+          }
         }
       }
       ts.forEachChild(node, visit);
@@ -367,7 +386,13 @@ export const getEvalSources = (
     });
   };
   for (const file of files) {
-    if (!/eval|Function/.test(file.sourceFile.text)) continue;
+    if (
+      !/\b(?:eval|Function|GeneratorFunction|AsyncFunction|AsyncGeneratorFunction)\b|\\u/.test(
+        file.sourceFile.text,
+      )
+    ) {
+      continue;
+    }
     visitFile(file.sourceFile, {
       isStrict: file.kind === "module" || hasUseStrict(file.sourceFile.statements),
       isInFunction: file.kind === "commonjs",
