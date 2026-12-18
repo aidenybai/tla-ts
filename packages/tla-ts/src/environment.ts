@@ -1,4 +1,4 @@
-import { getBodyModule, getBuiltBody } from "./lazy-body";
+import { getBodyModule, getBuiltBody, getStoredBody } from "./lazy-body";
 import {
   getArgumentName,
   getChildren,
@@ -764,6 +764,12 @@ export const createEnvironment = (
   };
   const parameterized = new Map<string, boolean>();
   const parameterizedSuffixes = new Set<string>();
+  const parameterizedKeySuffixes = new Set<string>();
+  const setParameterized = (key: string, value: boolean) => {
+    parameterized.set(key, value);
+    const sep = key.indexOf(KEY_SEPARATOR);
+    if (sep !== -1) parameterizedKeySuffixes.add(key.slice(sep));
+  };
   const isKeyParameterized = (key: string): boolean => {
     const own = parameterized.get(key);
     if (own !== undefined) return own;
@@ -1099,16 +1105,40 @@ export const createEnvironment = (
   };
   // The definitions of each prepared module whose literals a compile found TLC's integers in.
   const checkedLiterals = new Map<Module, ReadonlySet<Definition>>();
+  const storedLiteralsChecked = new Set<Module>();
   const rejectModuleLiterals = (module: Module, enclosing: ReadonlyMap<string, Module>): void => {
     const scope = getModuleScope(module, enclosing);
     const checked = checkedLiterals.get(module);
-    rejectDefinitionLiterals(
-      getModuleConstantOrder(module).filter(
-        (unit) => unit.kind === "Instance" || checked?.has(unit) !== true,
-      ),
-      scope,
-      false,
-    );
+    const isAllStoredChecked = storedLiteralsChecked.has(module);
+    if (isAllStoredChecked) {
+      const uncheckedDefs: Definition[] = [];
+      const units = module.units;
+      for (let i = 0; i < units.length; i++) {
+        const unit = units[i];
+        if (
+          unit.kind === "Definition" &&
+          (unit.definition.kind !== "Operator" || getStoredBody(unit.definition) === undefined) &&
+          checked?.has(unit.definition) !== true
+        ) {
+          uncheckedDefs.push(unit.definition);
+        }
+      }
+      if (uncheckedDefs.length > 0 || module.instances.length > 0) {
+        rejectDefinitionLiterals(
+          getConstantOrder(uncheckedDefs, module.instances, getRecursiveDeclarations(module)),
+          scope,
+          false,
+        );
+      }
+    } else {
+      rejectDefinitionLiterals(
+        getModuleConstantOrder(module).filter(
+          (unit) => unit.kind === "Instance" || checked?.has(unit) !== true,
+        ),
+        scope,
+        false,
+      );
+    }
     for (const inner of module.modules) rejectModuleLiterals(inner, scope);
     rejectLiterals(
       [
@@ -1131,8 +1161,13 @@ export const createEnvironment = (
     }
     // A prepared module that SANY's checks didn't accept links as a module read from its text does.
     if (prepared !== undefined) {
-      if (!isCodeTreesChecked && prepared.checkedLiterals !== undefined) {
-        checkedLiterals.set(prepared.module, prepared.checkedLiterals);
+      if (!isCodeTreesChecked) {
+        if (prepared.checkedLiterals !== undefined) {
+          checkedLiterals.set(prepared.module, prepared.checkedLiterals);
+        }
+        if (prepared.isStoredLiteralsChecked === true) {
+          storedLiteralsChecked.add(prepared.module);
+        }
       }
       return prepared.module;
     }
@@ -1541,7 +1576,7 @@ export const createEnvironment = (
         if (instance.name !== undefined) {
           instanceNames.set(key, `${instance.name}!${instanceNames.get(source) ?? name}`);
         }
-        parameterized.set(key, !isParameterFree);
+        setParameterized(key, !isParameterFree);
         copySources.set(key, {
           source,
           prefix: instance.params.length,
@@ -1568,7 +1603,7 @@ export const createEnvironment = (
     };
     const addAliasCopy = (key: string) => {
       const copy = createName(`${key}@${module.name}`);
-      parameterized.set(copy, !isParameterFree);
+      setParameterized(copy, !isParameterFree);
       unlinkedDefinitions.set(copy, () => {
         unlinkedDefinitions.delete(copy);
         instantiation.getQualifiedKey(key, copy);
@@ -1582,7 +1617,7 @@ export const createEnvironment = (
         (instance.name !== undefined || isKeyParameterized(key))
       ) {
         const theoremKey = createName(key);
-        parameterized.set(theoremKey, !isParameterFree);
+        setParameterized(theoremKey, !isParameterFree);
         unlinkedDefinitions.set(theoremKey, () => {
           unlinkedDefinitions.delete(theoremKey);
           if (instance.name === undefined) instantiation.getKey(key, theoremKey);
@@ -2561,7 +2596,7 @@ export const createEnvironment = (
               !hasSymbolBefore(instance.name)
             ) {
               const symbol = getInstanceSymbol(instance, instance.name);
-              parameterized.set(symbol.key, !isParameterFree);
+              setParameterized(symbol.key, !isParameterFree);
               exported.set(instance.name, symbol);
             }
             if (instance.name !== undefined) {
@@ -2774,7 +2809,7 @@ export const createEnvironment = (
       if (useParameterizedSuffix) parameterizedSuffixes.add(keySuffix);
       const hasParameterized =
         (!isParameterFree && !useParameterizedSuffix) ||
-        parameterized.size > 0 ||
+        parameterizedKeySuffixes.has(keySuffix) ||
         (isParameterFree && parameterizedSuffixes.has(keySuffix));
       const isUsingLazySymbols =
         moduleDefinitions.length > 4096 &&
@@ -2819,8 +2854,8 @@ export const createEnvironment = (
             lazyPreparedLevels.set(key, [acceptedLevels, position]);
           }
           if (hasParameterized) {
-            if (!isParameterFree) parameterized.set(key, true);
-            else if (parameterizedSuffixes.has(keySuffix)) parameterized.set(key, false);
+            if (!isParameterFree) setParameterized(key, true);
+            else if (parameterizedSuffixes.has(keySuffix)) setParameterized(key, false);
             else parameterized.delete(key);
           }
           if (
@@ -2885,9 +2920,9 @@ export const createEnvironment = (
       for (const definition of ownDefinitions.values()) {
         const key = `${definition.name}${keySuffix}`;
         definitions.set(key, definition);
-        if (!isParameterFree) parameterized.set(key, true);
-        else if (parameterizedSuffixes.has(keySuffix)) parameterized.set(key, false);
-        else if (parameterized.size > 0) parameterized.delete(key);
+        if (!isParameterFree) setParameterized(key, true);
+        else if (parameterizedSuffixes.has(keySuffix)) setParameterized(key, false);
+        else if (parameterizedKeySuffixes.has(keySuffix)) parameterized.delete(key);
         // SANY's checks resolved every body of a module they accepted.
         if (
           definition.kind === "Operator" &&
@@ -2915,14 +2950,14 @@ export const createEnvironment = (
         : undefined;
     for (const declaration of resolved.boundRecursive) {
       const symbol = getRecursiveSymbol(declaration);
-      parameterized.set(symbol.key, !isParameterFree);
+      setParameterized(symbol.key, !isParameterFree);
       unresolvedBodyKeys.add(symbol.key);
       visible.set(declaration.name, symbol);
       exported.set(declaration.name, symbol);
     }
     for (const theorem of resolved.boundTheorems) {
       const key = getKey(theorem);
-      parameterized.set(key, !isParameterFree);
+      setParameterized(key, !isParameterFree);
       const body = getSubexpressions().getAssumeProve(theorem.name);
       const statement = theorem.goal.statement;
       if (body && statement.kind === "AssumeProve") {

@@ -1,0 +1,825 @@
+import type { CodeRows } from "./code-store";
+import type { ResolutionFailure } from "./resolve";
+
+export const UNIT_FORMAT_VERSION = 4;
+const UNIT_MAGIC = 0x31554c54; // "TLU1" little-endian
+const META_MAGIC = 0x314d4c54; // "TLM1" little-endian
+
+export interface ParsedFileSpecifier {
+  readonly text: string;
+  readonly isRequire: boolean;
+}
+
+export interface ParsedFileMeta {
+  readonly resolvedKind: "commonjs" | "module";
+  readonly hasModuleSyntax: boolean;
+  readonly isPruned: boolean;
+  readonly transpiledTextLength: number;
+  readonly specifiers: readonly ParsedFileSpecifier[];
+  readonly isProcessDeclared: boolean;
+  readonly hasEvalOrFunction: boolean;
+  readonly hasTimeZoneWord: boolean;
+  readonly hasProcessWord: boolean;
+  readonly hasTimerValue: boolean;
+  readonly builtinModuleIds: readonly string[];
+  readonly isNamingEventTarget: boolean;
+  readonly hasCjsAnalysis: boolean;
+  readonly cjsExports: readonly string[];
+  readonly cjsReexports: readonly string[];
+  readonly envReads: readonly (readonly [string, string | undefined])[];
+}
+
+export interface CompiledFileUnit {
+  readonly rows: CodeRows;
+  readonly uniqueTextFlags: Uint8Array;
+  readonly definitions: Int32Array;
+  readonly sourceTextDef: number;
+  readonly codeDefs: Int32Array;
+  readonly loopBodies: Int32Array;
+  readonly bodyNodes: Int32Array;
+  readonly instantiationNodes: Int32Array;
+  readonly runtimeNamedClasses: Int32Array;
+  readonly emptyFunctionCodeLocalNumbers: Int32Array;
+  readonly templatesCount: number;
+  readonly usesSiteBase: boolean;
+  readonly moduleDeclarationsName: string;
+  readonly isAsync: boolean;
+  readonly usesDynamicImport: boolean;
+  readonly words: readonly string[];
+  readonly identifiers: readonly string[];
+  readonly scanNames: readonly string[];
+  readonly scanOcc: Int32Array;
+  readonly scanFlags: Uint8Array;
+  readonly usedDeclaredNames: readonly string[];
+  readonly usedUndeclaredNames: readonly string[];
+  readonly checkedEscapingTrue: readonly string[];
+  readonly checkedEscapingFalse: readonly string[];
+  readonly checkedOccSingle: readonly string[];
+  readonly checkedOccMulti: readonly string[];
+  readonly envReads: readonly (readonly [string, string | undefined])[];
+}
+
+interface NodeBuiltins {
+  crypto: typeof import("node:crypto");
+  fs: typeof import("node:fs");
+  os: typeof import("node:os");
+  path: typeof import("node:path");
+}
+
+let cachedBuiltins: NodeBuiltins | null | undefined;
+
+const getNodeBuiltins = (): NodeBuiltins | undefined => {
+  if (cachedBuiltins !== undefined) return cachedBuiltins ?? undefined;
+  const getBuiltin = (
+    globalThis.process as
+      | (NodeJS.Process & { getBuiltinModule?: (id: string) => unknown })
+      | undefined
+  )?.getBuiltinModule;
+  if (typeof getBuiltin !== "function") {
+    cachedBuiltins = null;
+    return undefined;
+  }
+  try {
+    const crypto = getBuiltin("node:crypto") as typeof import("node:crypto") | undefined;
+    const fs = getBuiltin("node:fs") as typeof import("node:fs") | undefined;
+    const os = getBuiltin("node:os") as typeof import("node:os") | undefined;
+    const path = getBuiltin("node:path") as typeof import("node:path") | undefined;
+    if (crypto === undefined || fs === undefined || os === undefined || path === undefined) {
+      cachedBuiltins = null;
+      return undefined;
+    }
+    cachedBuiltins = { crypto, fs, os, path };
+    return cachedBuiltins;
+  } catch {
+    cachedBuiltins = null;
+    return undefined;
+  }
+};
+
+export const areModuleUnitsEnabled = (): boolean =>
+  globalThis.process?.env?.TLA_TS_NO_MODULE_UNITS !== "1";
+
+const getUnitDir = (builtins: NodeBuiltins): string => {
+  const override = globalThis.process?.env?.TLA_TS_UNIT_DIR;
+  if (override !== undefined && override !== "") return override;
+  return builtins.path.join(builtins.os.tmpdir(), "tla-ts-units", `v${UNIT_FORMAT_VERSION}`);
+};
+
+let ensuredDir: string | undefined;
+
+const ensureDir = (builtins: NodeBuiltins, dir: string): boolean => {
+  if (ensuredDir === dir) return true;
+  try {
+    builtins.fs.mkdirSync(dir, { recursive: true });
+    ensuredDir = dir;
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export const hashString = (text: string): string => {
+  const builtins = getNodeBuiltins();
+  if (builtins !== undefined) {
+    return builtins.crypto.createHash("sha256").update(text).digest("hex");
+  }
+  // Fallback 128-bit FNV-1a pair for non-Node environments.
+  let h1 = 0xcbf29ce484222325n;
+  let h2 = 0x84222325cbf29ce4n;
+  const prime = 0x100000001b3n;
+  const mask = 0xffffffffffffffffn;
+  for (let i = 0; i < text.length; i++) {
+    const c = BigInt(text.charCodeAt(i));
+    h1 = ((h1 ^ c) * prime) & mask;
+    h2 = ((h2 ^ (c + BigInt(i))) * prime) & mask;
+  }
+  return `${h1.toString(16).padStart(16, "0")}${h2.toString(16).padStart(16, "0")}`;
+};
+
+const globalsHashCache = new WeakMap<ReadonlySet<string>, string>();
+
+export const getGlobalsHash = (globals: ReadonlySet<string>): string => {
+  const found = globalsHashCache.get(globals);
+  if (found !== undefined) return found;
+  const hash = hashString([...globals].toSorted().join("\0"));
+  globalsHashCache.set(globals, hash);
+  return hash;
+};
+
+export const computeFileMetaKey = (
+  formatHint: "commonjs" | "module" | "auto",
+  path: string,
+  rawTextHash: string,
+  nodeEnv: string,
+): string =>
+  hashString(`meta\0${UNIT_FORMAT_VERSION}\0${formatHint}\0${path}\0${rawTextHash}\0${nodeEnv}`);
+
+export interface UnitKeyInput {
+  readonly moduleKey: string;
+  readonly kind: "commonjs" | "module" | "json";
+  readonly path: string;
+  readonly rawTextHash: string;
+  readonly isRejected: boolean;
+  readonly hasFrameLocals: boolean;
+  readonly isProcessNode: boolean;
+  readonly nodeEnv: string;
+  readonly globalsHash: string;
+  readonly targets: readonly (readonly [string, number])[];
+  readonly facadeModuleId: number;
+  readonly names: readonly string[];
+  readonly failures: readonly (readonly [string, ResolutionFailure])[];
+  readonly exportNames: readonly string[];
+  readonly missingRequires: readonly string[];
+  readonly jsonValid: boolean;
+}
+
+export const computeUnitKey = (input: UnitKeyInput): string => {
+  const parts: string[] = [
+    "unit",
+    String(UNIT_FORMAT_VERSION),
+    input.moduleKey,
+    input.kind,
+    input.path,
+    input.rawTextHash,
+    input.isRejected ? "1" : "0",
+    input.hasFrameLocals ? "1" : "0",
+    input.isProcessNode ? "1" : "0",
+    input.nodeEnv,
+    input.globalsHash,
+    String(input.facadeModuleId),
+    input.jsonValid ? "1" : "0",
+    String(input.targets.length),
+  ];
+  for (let i = 0; i < input.targets.length; i++) {
+    parts.push(input.targets[i][0], String(input.targets[i][1]));
+  }
+  parts.push(String(input.names.length));
+  for (let i = 0; i < input.names.length; i++) parts.push(input.names[i]);
+  parts.push(String(input.failures.length));
+  for (let i = 0; i < input.failures.length; i++) {
+    const [spec, f] = input.failures[i];
+    parts.push(spec, f.name, f.code, f.message, f.url ?? "");
+  }
+  parts.push(String(input.exportNames.length));
+  for (let i = 0; i < input.exportNames.length; i++) parts.push(input.exportNames[i]);
+  parts.push(String(input.missingRequires.length));
+  for (let i = 0; i < input.missingRequires.length; i++) parts.push(input.missingRequires[i]);
+  return hashString(parts.join("\0"));
+};
+
+// ---- Flat binary encoding / decoding ----
+
+const align4 = (n: number) => (n + 3) & ~3;
+
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
+
+const encodeUtf8 = (text: string): Uint8Array =>
+  typeof Buffer !== "undefined" ? Buffer.from(text, "utf8") : textEncoder.encode(text);
+
+const decodeUtf8 = (buf: Uint8Array, offset: number, length: number): string =>
+  typeof Buffer !== "undefined"
+    ? Buffer.from(buf.buffer, buf.byteOffset + offset, length).toString("utf8")
+    : textDecoder.decode(buf.subarray(offset, offset + length));
+
+const decodeUtf16Le = (buf: Uint8Array, offset: number, length: number): string => {
+  if (typeof Buffer !== "undefined") {
+    return Buffer.from(buf.buffer, buf.byteOffset + offset, length).toString("utf16le");
+  }
+  const codes = new Uint16Array(length >> 1);
+  for (let i = 0; i < codes.length; i++) {
+    codes[i] = buf[offset + i * 2] | (buf[offset + i * 2 + 1] << 8);
+  }
+  const chunks: string[] = [];
+  for (let i = 0; i < codes.length; i += 32768) {
+    chunks.push(String.fromCharCode(...codes.subarray(i, i + 32768)));
+  }
+  return chunks.join("");
+};
+
+const encodeStringGroups = (
+  groups: readonly (readonly string[])[],
+): { isUtf16: boolean; blob: Uint8Array; lengths: Int32Array; groupCounts: Int32Array } => {
+  let totalStrings = 0;
+  for (let g = 0; g < groups.length; g++) totalStrings += groups[g].length;
+  const groupCounts = new Int32Array(groups.length);
+  const lengths = new Int32Array(totalStrings);
+  const all: string[] = [];
+  let idx = 0;
+  for (let g = 0; g < groups.length; g++) {
+    const group = groups[g];
+    groupCounts[g] = group.length;
+    for (let i = 0; i < group.length; i++) {
+      const s = group[i];
+      lengths[idx++] = s.length;
+      all.push(s);
+    }
+  }
+  const big = all.join("");
+  const isUtf16 = !big.isWellFormed();
+  let blob: Uint8Array;
+  if (isUtf16) {
+    const out = new Uint8Array(big.length * 2);
+    for (let i = 0; i < big.length; i++) {
+      const code = big.charCodeAt(i);
+      out[i * 2] = code & 0xff;
+      out[i * 2 + 1] = code >> 8;
+    }
+    blob = out;
+  } else {
+    blob = encodeUtf8(big);
+  }
+  return { isUtf16, blob, lengths, groupCounts };
+};
+
+const decodeStringGroups = (
+  buf: Uint8Array,
+  offset: number,
+  groupCount: number,
+  totalStrings: number,
+  blobByteLength: number,
+  isUtf16: boolean,
+): { groups: string[][]; nextOffset: number } => {
+  let pos = align4(offset);
+  const groupCounts = readInt32Slice(buf, pos, groupCount);
+  pos += groupCount * 4;
+  const lengths = readInt32Slice(buf, pos, totalStrings);
+  pos += totalStrings * 4;
+  const big = isUtf16
+    ? decodeUtf16Le(buf, pos, blobByteLength)
+    : decodeUtf8(buf, pos, blobByteLength);
+  pos = align4(pos + blobByteLength);
+  const groups: string[][] = new Array(groupCount);
+  let lenIdx = 0;
+  let strPos = 0;
+  for (let g = 0; g < groupCount; g++) {
+    const count = groupCounts[g];
+    const arr: string[] = new Array(count);
+    for (let i = 0; i < count; i++) {
+      const len = lengths[lenIdx++];
+      arr[i] = big.slice(strPos, strPos + len);
+      strPos += len;
+    }
+    groups[g] = arr;
+  }
+  return { groups, nextOffset: pos };
+};
+
+const readUint8Slice = (buf: Uint8Array, offset: number, length: number): Uint8Array =>
+  buf.subarray(offset, offset + length);
+
+const readUint16Slice = (buf: Uint8Array, offset: number, length: number): Uint16Array => {
+  const byteOffset = buf.byteOffset + offset;
+  if ((byteOffset & 1) === 0) return new Uint16Array(buf.buffer, byteOffset, length);
+  const copy = new Uint8Array(length * 2);
+  copy.set(buf.subarray(offset, offset + length * 2));
+  return new Uint16Array(copy.buffer);
+};
+
+const readInt32Slice = (buf: Uint8Array, offset: number, length: number): Int32Array => {
+  const byteOffset = buf.byteOffset + offset;
+  if ((byteOffset & 3) === 0) return new Int32Array(buf.buffer, byteOffset, length);
+  const copy = new Uint8Array(length * 4);
+  copy.set(buf.subarray(offset, offset + length * 4));
+  return new Int32Array(copy.buffer);
+};
+
+export const encodeCompiledFileUnit = (unit: CompiledFileUnit): Uint8Array => {
+  const envNames: string[] = [];
+  const envValues: string[] = [];
+  const envPresent = new Uint8Array(unit.envReads.length);
+  for (let i = 0; i < unit.envReads.length; i++) {
+    envNames.push(unit.envReads[i][0]);
+    const val = unit.envReads[i][1];
+    if (val !== undefined) {
+      envPresent[i] = 1;
+      envValues.push(val);
+    } else {
+      envValues.push("");
+    }
+  }
+  const stringGroups: readonly (readonly string[])[] = [
+    unit.rows.texts,
+    unit.words,
+    unit.identifiers,
+    unit.scanNames,
+    unit.usedDeclaredNames,
+    unit.usedUndeclaredNames,
+    unit.checkedEscapingTrue,
+    unit.checkedEscapingFalse,
+    unit.checkedOccSingle,
+    unit.checkedOccMulti,
+    envNames,
+    envValues,
+    [unit.moduleDeclarationsName],
+  ];
+  const encodedStrings = encodeStringGroups(stringGroups);
+  const nodeCount = unit.rows.kinds.length;
+  const opCount = unit.rows.operands.length;
+
+  // Header: 20 x int32 = 80 bytes
+  const headerBytes = 20 * 4;
+  let totalBytes = headerBytes;
+  totalBytes = align4(totalBytes + nodeCount); // kinds
+  totalBytes = align4(totalBytes + nodeCount * 2); // placements
+  totalBytes += nodeCount * 4 * 3; // names, firsts, counts
+  totalBytes += opCount * 4; // operands
+  totalBytes += unit.definitions.length * 4;
+  totalBytes += unit.codeDefs.length * 4;
+  totalBytes += unit.loopBodies.length * 4;
+  totalBytes += unit.bodyNodes.length * 4;
+  totalBytes += unit.instantiationNodes.length * 4;
+  totalBytes += unit.runtimeNamedClasses.length * 4;
+  totalBytes += unit.emptyFunctionCodeLocalNumbers.length * 4;
+  totalBytes += unit.scanOcc.length * 4;
+  totalBytes = align4(totalBytes + unit.scanFlags.length);
+  totalBytes = align4(totalBytes + unit.uniqueTextFlags.length);
+  totalBytes = align4(totalBytes + envPresent.length);
+  totalBytes += encodedStrings.groupCounts.length * 4;
+  totalBytes += encodedStrings.lengths.length * 4;
+  totalBytes = align4(totalBytes + encodedStrings.blob.byteLength);
+
+  const out = new Uint8Array(totalBytes);
+  const header = new Int32Array(out.buffer, out.byteOffset, 20);
+  const flags =
+    (unit.usesSiteBase ? 1 : 0) |
+    (unit.isAsync ? 2 : 0) |
+    (unit.usesDynamicImport ? 4 : 0) |
+    (encodedStrings.isUtf16 ? 8 : 0) |
+    (unit.rows.hasNonTlcNumber ? 16 : 0);
+  header[0] = UNIT_MAGIC;
+  header[1] = UNIT_FORMAT_VERSION;
+  header[2] = flags;
+  header[3] = nodeCount;
+  header[4] = opCount;
+  header[5] = unit.definitions.length;
+  header[6] = unit.sourceTextDef;
+  header[7] = unit.codeDefs.length;
+  header[8] = unit.loopBodies.length;
+  header[9] = unit.bodyNodes.length;
+  header[10] = unit.instantiationNodes.length;
+  header[11] = unit.runtimeNamedClasses.length;
+  header[12] = unit.emptyFunctionCodeLocalNumbers.length;
+  header[13] = unit.templatesCount;
+  header[14] = unit.scanOcc.length;
+  header[15] = envPresent.length;
+  header[16] = unit.uniqueTextFlags.length;
+  header[17] = encodedStrings.lengths.length;
+  header[18] = encodedStrings.blob.byteLength;
+  header[19] = totalBytes;
+
+  let pos = headerBytes;
+  const writeU8 = (arr: Uint8Array) => {
+    out.set(arr, pos);
+    pos = align4(pos + arr.byteLength);
+  };
+  const writeU16 = (arr: Uint16Array) => {
+    out.set(new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength), pos);
+    pos = align4(pos + arr.byteLength);
+  };
+  const writeI32 = (arr: Int32Array) => {
+    out.set(new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength), pos);
+    pos += arr.byteLength;
+  };
+
+  writeU8(unit.rows.kinds);
+  writeU16(unit.rows.placements);
+  writeI32(unit.rows.names);
+  writeI32(unit.rows.firsts);
+  writeI32(unit.rows.counts);
+  writeI32(unit.rows.operands);
+  writeI32(unit.definitions);
+  writeI32(unit.codeDefs);
+  writeI32(unit.loopBodies);
+  writeI32(unit.bodyNodes);
+  writeI32(unit.instantiationNodes);
+  writeI32(unit.runtimeNamedClasses);
+  writeI32(unit.emptyFunctionCodeLocalNumbers);
+  writeI32(unit.scanOcc);
+  writeU8(unit.scanFlags);
+  writeU8(unit.uniqueTextFlags);
+  writeU8(envPresent);
+  writeI32(encodedStrings.groupCounts);
+  writeI32(encodedStrings.lengths);
+  writeU8(encodedStrings.blob);
+
+  return out;
+};
+
+export const decodeCompiledFileUnit = (buf: Uint8Array): CompiledFileUnit | undefined => {
+  if (buf.byteLength < 80) return undefined;
+  const header = readInt32Slice(buf, 0, 20);
+  if (header[0] !== UNIT_MAGIC || header[1] !== UNIT_FORMAT_VERSION) return undefined;
+  if (header[19] !== buf.byteLength) return undefined;
+  const flags = header[2];
+  const nodeCount = header[3];
+  const opCount = header[4];
+  const defsLen = header[5];
+  const sourceTextDef = header[6];
+  const codeDefsLen = header[7];
+  const loopBodiesLen = header[8];
+  const bodyNodesLen = header[9];
+  const instNodesLen = header[10];
+  const runtimeClassesLen = header[11];
+  const emptyFuncsLen = header[12];
+  const templatesCount = header[13];
+  const scanLen = header[14];
+  const envLen = header[15];
+  const uniqueFlagsLen = header[16];
+  const groupCount = 13;
+  const totalStrings = header[17];
+  const blobByteLength = header[18];
+
+  let pos = 80;
+  const kinds = readUint8Slice(buf, pos, nodeCount);
+  pos = align4(pos + nodeCount);
+  const placements = readUint16Slice(buf, pos, nodeCount);
+  pos = align4(pos + nodeCount * 2);
+  const names = readInt32Slice(buf, pos, nodeCount);
+  pos += nodeCount * 4;
+  const firsts = readInt32Slice(buf, pos, nodeCount);
+  pos += nodeCount * 4;
+  const counts = readInt32Slice(buf, pos, nodeCount);
+  pos += nodeCount * 4;
+  const operands = readInt32Slice(buf, pos, opCount);
+  pos += opCount * 4;
+  const definitions = readInt32Slice(buf, pos, defsLen);
+  pos += defsLen * 4;
+  const codeDefs = readInt32Slice(buf, pos, codeDefsLen);
+  pos += codeDefsLen * 4;
+  const loopBodies = readInt32Slice(buf, pos, loopBodiesLen);
+  pos += loopBodiesLen * 4;
+  const bodyNodes = readInt32Slice(buf, pos, bodyNodesLen);
+  pos += bodyNodesLen * 4;
+  const instantiationNodes = readInt32Slice(buf, pos, instNodesLen);
+  pos += instNodesLen * 4;
+  const runtimeNamedClasses = readInt32Slice(buf, pos, runtimeClassesLen);
+  pos += runtimeClassesLen * 4;
+  const emptyFunctionCodeLocalNumbers = readInt32Slice(buf, pos, emptyFuncsLen);
+  pos += emptyFuncsLen * 4;
+  const scanOcc = readInt32Slice(buf, pos, scanLen);
+  pos += scanLen * 4;
+  const scanFlags = readUint8Slice(buf, pos, scanLen);
+  pos = align4(pos + scanLen);
+  const uniqueTextFlags = readUint8Slice(buf, pos, uniqueFlagsLen);
+  pos = align4(pos + uniqueFlagsLen);
+  const envPresent = readUint8Slice(buf, pos, envLen);
+  pos = align4(pos + envLen);
+
+  const decoded = decodeStringGroups(
+    buf,
+    pos,
+    groupCount,
+    totalStrings,
+    blobByteLength,
+    (flags & 8) !== 0,
+  );
+  if (decoded.nextOffset !== buf.byteLength || decoded.groups.length !== 13) return undefined;
+  const [
+    texts,
+    words,
+    identifiers,
+    scanNames,
+    usedDeclaredNames,
+    usedUndeclaredNames,
+    checkedEscapingTrue,
+    checkedEscapingFalse,
+    checkedOccSingle,
+    checkedOccMulti,
+    envNames,
+    envValues,
+    moduleDeclArr,
+  ] = decoded.groups;
+
+  const envReads: [string, string | undefined][] = new Array(envLen);
+  for (let i = 0; i < envLen; i++) {
+    envReads[i] = [envNames[i], envPresent[i] === 1 ? envValues[i] : undefined];
+  }
+
+  return {
+    rows: {
+      kinds,
+      placements,
+      names,
+      firsts,
+      counts,
+      operands,
+      texts,
+      hasNonTlcNumber: (flags & 16) !== 0,
+    },
+    uniqueTextFlags,
+    definitions,
+    sourceTextDef,
+    codeDefs,
+    loopBodies,
+    bodyNodes,
+    instantiationNodes,
+    runtimeNamedClasses,
+    emptyFunctionCodeLocalNumbers,
+    templatesCount,
+    usesSiteBase: (flags & 1) !== 0,
+    isAsync: (flags & 2) !== 0,
+    usesDynamicImport: (flags & 4) !== 0,
+    moduleDeclarationsName: moduleDeclArr[0] ?? "",
+    words,
+    identifiers,
+    scanNames,
+    scanOcc,
+    scanFlags,
+    usedDeclaredNames,
+    usedUndeclaredNames,
+    checkedEscapingTrue,
+    checkedEscapingFalse,
+    checkedOccSingle,
+    checkedOccMulti,
+    envReads,
+  };
+};
+
+export const encodeParsedFileMeta = (meta: ParsedFileMeta): Uint8Array => {
+  const specTexts = meta.specifiers.map((s) => s.text);
+  const specFlags = new Uint8Array(meta.specifiers.length);
+  for (let i = 0; i < meta.specifiers.length; i++) {
+    specFlags[i] = meta.specifiers[i].isRequire ? 1 : 0;
+  }
+  const envNames: string[] = [];
+  const envValues: string[] = [];
+  const envPresent = new Uint8Array(meta.envReads.length);
+  for (let i = 0; i < meta.envReads.length; i++) {
+    envNames.push(meta.envReads[i][0]);
+    const val = meta.envReads[i][1];
+    envPresent[i] = val === undefined ? 0 : 1;
+    envValues.push(val ?? "");
+  }
+  const encoded = encodeStringGroups([
+    specTexts,
+    meta.builtinModuleIds,
+    meta.cjsExports,
+    meta.cjsReexports,
+    envNames,
+    envValues,
+  ]);
+  const headerBytes = 10 * 4;
+  let totalBytes = headerBytes;
+  totalBytes = align4(totalBytes + specFlags.length);
+  totalBytes = align4(totalBytes + envPresent.length);
+  totalBytes += encoded.groupCounts.length * 4;
+  totalBytes += encoded.lengths.length * 4;
+  totalBytes = align4(totalBytes + encoded.blob.byteLength);
+
+  const out = new Uint8Array(totalBytes);
+  const header = new Int32Array(out.buffer, out.byteOffset, 10);
+  const flags =
+    (meta.isProcessDeclared ? 1 : 0) |
+    (meta.hasEvalOrFunction ? 2 : 0) |
+    (meta.hasTimeZoneWord ? 4 : 0) |
+    (meta.hasProcessWord ? 8 : 0) |
+    (meta.hasTimerValue ? 16 : 0) |
+    (meta.isNamingEventTarget ? 32 : 0) |
+    (encoded.isUtf16 ? 64 : 0) |
+    (meta.hasCjsAnalysis ? 128 : 0) |
+    (meta.resolvedKind === "module" ? 256 : 0) |
+    (meta.hasModuleSyntax ? 512 : 0) |
+    (meta.isPruned ? 1024 : 0);
+  header[0] = META_MAGIC;
+  header[1] = UNIT_FORMAT_VERSION;
+  header[2] = flags;
+  header[3] = meta.transpiledTextLength;
+  header[4] = specFlags.length;
+  header[5] = encoded.groupCounts.length;
+  header[6] = encoded.lengths.length;
+  header[7] = encoded.blob.byteLength;
+  header[8] = totalBytes;
+  header[9] = envPresent.length;
+
+  let pos = headerBytes;
+  out.set(specFlags, pos);
+  pos = align4(pos + specFlags.length);
+  out.set(envPresent, pos);
+  pos = align4(pos + envPresent.length);
+  out.set(
+    new Uint8Array(
+      encoded.groupCounts.buffer,
+      encoded.groupCounts.byteOffset,
+      encoded.groupCounts.byteLength,
+    ),
+    pos,
+  );
+  pos += encoded.groupCounts.byteLength;
+  out.set(
+    new Uint8Array(encoded.lengths.buffer, encoded.lengths.byteOffset, encoded.lengths.byteLength),
+    pos,
+  );
+  pos += encoded.lengths.byteLength;
+  out.set(encoded.blob, pos);
+  return out;
+};
+
+export const decodeParsedFileMeta = (buf: Uint8Array): ParsedFileMeta | undefined => {
+  if (buf.byteLength < 40) return undefined;
+  const header = readInt32Slice(buf, 0, 10);
+  if (header[0] !== META_MAGIC || header[1] !== UNIT_FORMAT_VERSION) return undefined;
+  if (header[8] !== buf.byteLength) return undefined;
+  const flags = header[2];
+  const transpiledTextLength = header[3];
+  const specLen = header[4];
+  const groupCount = header[5];
+  const totalStrings = header[6];
+  const blobByteLength = header[7];
+  const envLen = header[9];
+
+  let pos = 40;
+  const specFlags = readUint8Slice(buf, pos, specLen);
+  pos = align4(pos + specLen);
+  const envPresent = readUint8Slice(buf, pos, envLen);
+  pos = align4(pos + envLen);
+  const decoded = decodeStringGroups(
+    buf,
+    pos,
+    groupCount,
+    totalStrings,
+    blobByteLength,
+    (flags & 64) !== 0,
+  );
+  if (decoded.nextOffset !== buf.byteLength || decoded.groups.length !== 6) return undefined;
+  const [specTexts, builtinModuleIds, cjsExports, cjsReexports, envNames, envValues] =
+    decoded.groups;
+  if (envNames.length !== envLen || envValues.length !== envLen) return undefined;
+  const specifiers: ParsedFileSpecifier[] = new Array(specLen);
+  for (let i = 0; i < specLen; i++) {
+    specifiers[i] = { text: specTexts[i], isRequire: specFlags[i] === 1 };
+  }
+  const envReads: (readonly [string, string | undefined])[] = new Array(envLen);
+  for (let i = 0; i < envLen; i++) {
+    envReads[i] = [envNames[i], envPresent[i] === 1 ? envValues[i] : undefined];
+  }
+  return {
+    resolvedKind: (flags & 256) !== 0 ? "module" : "commonjs",
+    hasModuleSyntax: (flags & 512) !== 0,
+    isPruned: (flags & 1024) !== 0,
+    transpiledTextLength,
+    specifiers,
+    isProcessDeclared: (flags & 1) !== 0,
+    hasEvalOrFunction: (flags & 2) !== 0,
+    hasTimeZoneWord: (flags & 4) !== 0,
+    hasProcessWord: (flags & 8) !== 0,
+    hasTimerValue: (flags & 16) !== 0,
+    isNamingEventTarget: (flags & 32) !== 0,
+    hasCjsAnalysis: (flags & 128) !== 0,
+    builtinModuleIds,
+    cjsExports,
+    cjsReexports,
+    envReads,
+  };
+};
+
+// ---- Immutable content-addressed memory + disk store ----
+
+const MAX_MEMORY_UNITS = 64;
+const MAX_MEMORY_META = 256;
+const memoryUnits = new Map<string, WeakRef<CompiledFileUnit>>();
+const memoryMeta = new Map<string, ParsedFileMeta>();
+
+const writeAtomic = (builtins: NodeBuiltins, filePath: string, data: Uint8Array) => {
+  const tmpPath = `${filePath}.${globalThis.process?.pid ?? 0}.${Math.random().toString(36).slice(2)}.tmp`;
+  try {
+    builtins.fs.writeFileSync(tmpPath, data);
+    builtins.fs.renameSync(tmpPath, filePath);
+  } catch {
+    try {
+      builtins.fs.unlinkSync(tmpPath);
+    } catch {
+      // Ignore cleanup errors.
+    }
+  }
+};
+
+export const loadCompiledFileUnit = (key: string): CompiledFileUnit | undefined => {
+  if (!areModuleUnitsEnabled()) return undefined;
+  const inMemory = memoryUnits.get(key)?.deref();
+  if (inMemory !== undefined) return inMemory;
+  if (memoryUnits.has(key)) memoryUnits.delete(key);
+  const builtins = getNodeBuiltins();
+  if (builtins === undefined) return undefined;
+  const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tlu`);
+  try {
+    const raw = builtins.fs.readFileSync(filePath);
+    const unit = decodeCompiledFileUnit(raw);
+    if (unit === undefined) return undefined;
+    if (memoryUnits.size >= MAX_MEMORY_UNITS) {
+      const oldest = memoryUnits.keys().next().value;
+      if (oldest !== undefined) memoryUnits.delete(oldest);
+    }
+    memoryUnits.set(key, new WeakRef(unit));
+    return unit;
+  } catch {
+    return undefined;
+  }
+};
+
+export const saveCompiledFileUnit = (key: string, unit: CompiledFileUnit): void => {
+  if (!areModuleUnitsEnabled()) return;
+  if (memoryUnits.size >= MAX_MEMORY_UNITS) {
+    const oldest = memoryUnits.keys().next().value;
+    if (oldest !== undefined) memoryUnits.delete(oldest);
+  }
+  memoryUnits.set(key, new WeakRef(unit));
+  const builtins = getNodeBuiltins();
+  if (builtins === undefined) return;
+  const dir = getUnitDir(builtins);
+  if (!ensureDir(builtins, dir)) return;
+  const filePath = builtins.path.join(dir, `${key}.tlu`);
+  try {
+    if (builtins.fs.existsSync(filePath)) return;
+    writeAtomic(builtins, filePath, encodeCompiledFileUnit(unit));
+  } catch {
+    // Content-addressed store is best-effort; ignore disk errors.
+  }
+};
+
+export const loadParsedFileMeta = (key: string): ParsedFileMeta | undefined => {
+  if (!areModuleUnitsEnabled()) return undefined;
+  const inMemory = memoryMeta.get(key);
+  if (inMemory !== undefined) return inMemory;
+  const builtins = getNodeBuiltins();
+  if (builtins === undefined) return undefined;
+  const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tlm`);
+  try {
+    const raw = builtins.fs.readFileSync(filePath);
+    const meta = decodeParsedFileMeta(raw);
+    if (meta === undefined) return undefined;
+    if (memoryMeta.size >= MAX_MEMORY_META) {
+      const oldest = memoryMeta.keys().next().value;
+      if (oldest !== undefined) memoryMeta.delete(oldest);
+    }
+    memoryMeta.set(key, meta);
+    return meta;
+  } catch {
+    return undefined;
+  }
+};
+
+export const saveParsedFileMeta = (key: string, meta: ParsedFileMeta): void => {
+  if (!areModuleUnitsEnabled()) return;
+  if (memoryMeta.size >= MAX_MEMORY_META) {
+    const oldest = memoryMeta.keys().next().value;
+    if (oldest !== undefined) memoryMeta.delete(oldest);
+  }
+  memoryMeta.set(key, meta);
+  const builtins = getNodeBuiltins();
+  if (builtins === undefined) return;
+  const dir = getUnitDir(builtins);
+  if (!ensureDir(builtins, dir)) return;
+  const filePath = builtins.path.join(dir, `${key}.tlm`);
+  try {
+    if (builtins.fs.existsSync(filePath)) return;
+    writeAtomic(builtins, filePath, encodeParsedFileMeta(meta));
+  } catch {
+    // Best-effort immutable store.
+  }
+};
+
+export const clearMemoryModuleUnits = (): void => {
+  memoryUnits.clear();
+  memoryMeta.clear();
+};

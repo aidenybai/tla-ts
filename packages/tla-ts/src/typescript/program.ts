@@ -5,6 +5,82 @@ import { isJavaScriptFile } from "./context";
 import { hasNonErasableSyntax } from "./spec/strip-types";
 import { createSingleFileReadDirectory, getHostSystem, type ProgramSystem } from "./system";
 
+const {
+  isArrowFunction,
+  isBinaryExpression,
+  isBindingElement,
+  isBlock,
+  isBreakOrContinueStatement,
+  isCallSignatureDeclaration,
+  isClassDeclaration,
+  isClassExpression,
+  isClassLike,
+  isConditionalExpression,
+  isDecorator,
+  isEnumDeclaration,
+  isEnumMember,
+  isExportAssignment,
+  isExportDeclaration,
+  isExportSpecifier,
+  isForInStatement,
+  isForOfStatement,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isFunctionLike,
+  isGetAccessorDeclaration,
+  isIdentifier,
+  isImportDeclaration,
+  isImportEqualsDeclaration,
+  isImportSpecifier,
+  isImportTypeNode,
+  isInterfaceDeclaration,
+  isIntersectionTypeNode,
+  isJsxAttribute,
+  isJsxClosingElement,
+  isJsxElement,
+  isJsxFragment,
+  isJsxOpeningElement,
+  isJsxSelfClosingElement,
+  isLabeledStatement,
+  isLiteralTypeNode,
+  isMetaProperty,
+  isMethodDeclaration,
+  isMethodSignature,
+  isModuleDeclaration,
+  isNamedExports,
+  isNamedImports,
+  isNamespaceExport,
+  isNamespaceImport,
+  isNoSubstitutionTemplateLiteral,
+  isNumericLiteral,
+  isParameter,
+  isParenthesizedExpression,
+  isParenthesizedTypeNode,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+  isPropertyAssignment,
+  isPropertyDeclaration,
+  isPropertySignature,
+  isQualifiedName,
+  isReturnStatement,
+  isSetAccessorDeclaration,
+  isShorthandPropertyAssignment,
+  isStringLiteral,
+  isTypeAliasDeclaration,
+  isTypeLiteralNode,
+  isTypeParameterDeclaration,
+  isTypeReferenceNode,
+  isUnionTypeNode,
+  isVariableDeclaration,
+  isVariableDeclarationList,
+  isVariableStatement,
+} = ts;
+
+const SK = ts.SyntaxKind;
+const NF = ts.NodeFlags;
+const forEachChild = ts.forEachChild;
+
 const COMPILER_OPTIONS: ts.CompilerOptions = {
   strict: true,
   noEmit: true,
@@ -40,16 +116,16 @@ interface SourceRedirectingHost {
 
 const isTypeImport = (literal: ts.StringLiteralLike) => {
   const parent = literal.parent;
-  const clause = ts.isImportDeclaration(parent) ? parent.importClause : undefined;
+  const clause = isImportDeclaration(parent) ? parent.importClause : undefined;
   const bindings = clause?.namedBindings;
   return (
-    (ts.isLiteralTypeNode(parent) && ts.isImportTypeNode(parent.parent)) ||
-    (ts.isExportDeclaration(parent) && parent.isTypeOnly) ||
+    (isLiteralTypeNode(parent) && isImportTypeNode(parent.parent)) ||
+    (isExportDeclaration(parent) && parent.isTypeOnly) ||
     (clause !== undefined &&
       (clause.isTypeOnly ||
         (clause.name === undefined &&
           bindings !== undefined &&
-          ts.isNamedImports(bindings) &&
+          isNamedImports(bindings) &&
           bindings.elements.length > 0 &&
           bindings.elements.every((element) => element.isTypeOnly))))
   );
@@ -484,59 +560,59 @@ const isCoveredByCorePrelude = (
   let isSupported = true;
   const collectDecls = (node: ts.Node): void => {
     if (!isSupported) return;
-    if (ts.isFunctionLike(node) && "asteriskToken" in node && node.asteriskToken !== undefined) {
+    if (isFunctionLike(node) && "asteriskToken" in node && node.asteriskToken !== undefined) {
       isSupported = false;
       return;
     }
-    if (ts.isForOfStatement(node) && node.awaitModifier !== undefined) {
+    if (isForOfStatement(node) && node.awaitModifier !== undefined) {
       isSupported = false;
       return;
     }
-    if (ts.isVariableDeclarationList(node) && (node.flags & ts.NodeFlags.Using) !== 0) {
+    if (isVariableDeclarationList(node) && (node.flags & NF.Using) !== 0) {
       isSupported = false;
       return;
     }
-    if (ts.isDecorator(node) || ts.isMetaProperty(node)) {
+    if (isDecorator(node) || isMetaProperty(node)) {
       isSupported = false;
       return;
     }
     if (
-      ts.isVariableDeclaration(node) ||
-      ts.isParameter(node) ||
-      ts.isBindingElement(node) ||
-      ts.isFunctionDeclaration(node) ||
-      ts.isFunctionExpression(node) ||
-      ts.isClassDeclaration(node) ||
-      ts.isClassExpression(node) ||
-      ts.isInterfaceDeclaration(node) ||
-      ts.isTypeAliasDeclaration(node) ||
-      ts.isTypeParameterDeclaration(node) ||
-      ts.isEnumDeclaration(node) ||
-      ts.isEnumMember(node) ||
-      ts.isPropertyDeclaration(node) ||
-      ts.isPropertySignature(node) ||
-      ts.isPropertyAssignment(node) ||
-      ts.isShorthandPropertyAssignment(node) ||
-      ts.isMethodDeclaration(node) ||
-      ts.isMethodSignature(node) ||
-      ts.isGetAccessorDeclaration(node) ||
-      ts.isSetAccessorDeclaration(node)
+      isVariableDeclaration(node) ||
+      isParameter(node) ||
+      isBindingElement(node) ||
+      isFunctionDeclaration(node) ||
+      isFunctionExpression(node) ||
+      isClassDeclaration(node) ||
+      isClassExpression(node) ||
+      isInterfaceDeclaration(node) ||
+      isTypeAliasDeclaration(node) ||
+      isTypeParameterDeclaration(node) ||
+      isEnumDeclaration(node) ||
+      isEnumMember(node) ||
+      isPropertyDeclaration(node) ||
+      isPropertySignature(node) ||
+      isPropertyAssignment(node) ||
+      isShorthandPropertyAssignment(node) ||
+      isMethodDeclaration(node) ||
+      isMethodSignature(node) ||
+      isGetAccessorDeclaration(node) ||
+      isSetAccessorDeclaration(node)
     ) {
       const name = node.name;
-      if (name !== undefined && ts.isIdentifier(name)) localDecls.add(name.text);
-    } else if (ts.isLabeledStatement(node)) {
+      if (name !== undefined && isIdentifier(name)) localDecls.add(name.text);
+    } else if (isLabeledStatement(node)) {
       localDecls.add(node.label.text);
     }
-    ts.forEachChild(node, collectDecls);
+    forEachChild(node, collectDecls);
   };
   collectDecls(sourceFile);
   if (!isSupported) return false;
   let isCovered = true;
   const checkRefs = (node: ts.Node): void => {
     if (!isCovered) return;
-    if (ts.isTypeReferenceNode(node)) {
+    if (isTypeReferenceNode(node)) {
       const typeName = node.typeName;
-      if (ts.isQualifiedName(typeName)) {
+      if (isQualifiedName(typeName)) {
         isCovered = false;
         return;
       }
@@ -544,10 +620,10 @@ const isCoveredByCorePrelude = (
         isCovered = false;
         return;
       }
-    } else if (ts.isPropertyAccessExpression(node)) {
+    } else if (isPropertyAccessExpression(node)) {
       if (
         isProcessUnresolved &&
-        ts.isIdentifier(node.expression) &&
+        isIdentifier(node.expression) &&
         node.expression.text === "process" &&
         !localDecls.has("process")
       ) {
@@ -560,25 +636,25 @@ const isCoveredByCorePrelude = (
       }
       checkRefs(node.expression);
       return;
-    } else if (ts.isIdentifier(node)) {
+    } else if (isIdentifier(node)) {
       const parent = node.parent;
       const isDeclOrLabel =
-        (ts.isPropertyAssignment(parent) && parent.name === node) ||
-        (ts.isPropertySignature(parent) && parent.name === node) ||
-        (ts.isPropertyDeclaration(parent) && parent.name === node) ||
-        (ts.isMethodDeclaration(parent) && parent.name === node) ||
-        (ts.isMethodSignature(parent) && parent.name === node) ||
-        (ts.isGetAccessorDeclaration(parent) && parent.name === node) ||
-        (ts.isSetAccessorDeclaration(parent) && parent.name === node) ||
-        (ts.isLabeledStatement(parent) && parent.label === node) ||
-        (ts.isBreakOrContinueStatement(parent) && parent.label === node) ||
-        (ts.isTypeReferenceNode(parent) && parent.typeName === node);
+        (isPropertyAssignment(parent) && parent.name === node) ||
+        (isPropertySignature(parent) && parent.name === node) ||
+        (isPropertyDeclaration(parent) && parent.name === node) ||
+        (isMethodDeclaration(parent) && parent.name === node) ||
+        (isMethodSignature(parent) && parent.name === node) ||
+        (isGetAccessorDeclaration(parent) && parent.name === node) ||
+        (isSetAccessorDeclaration(parent) && parent.name === node) ||
+        (isLabeledStatement(parent) && parent.label === node) ||
+        (isBreakOrContinueStatement(parent) && parent.label === node) ||
+        (isTypeReferenceNode(parent) && parent.typeName === node);
       if (!isDeclOrLabel && !localDecls.has(node.text) && !CORE_PRELUDE_GLOBALS.has(node.text)) {
         isCovered = false;
         return;
       }
     }
-    ts.forEachChild(node, checkRefs);
+    forEachChild(node, checkRefs);
   };
   checkRefs(sourceFile);
   return isCovered;
@@ -602,15 +678,15 @@ const isExplicitlyTypedFunction = (
 ) => node.type !== undefined && node.parameters.every((parameter) => parameter.type !== undefined);
 
 const isSafeObjectPropsType = (node: ts.TypeNode): boolean => {
-  if (ts.isParenthesizedTypeNode(node)) return isSafeObjectPropsType(node.type);
-  if (ts.isTypeLiteralNode(node)) {
-    return node.members.every((member) => !ts.isCallSignatureDeclaration(member));
+  if (isParenthesizedTypeNode(node)) return isSafeObjectPropsType(node.type);
+  if (isTypeLiteralNode(node)) {
+    return node.members.every((member) => !isCallSignatureDeclaration(member));
   }
-  if (ts.isUnionTypeNode(node) || ts.isIntersectionTypeNode(node)) {
+  if (isUnionTypeNode(node) || isIntersectionTypeNode(node)) {
     return node.types.every(
       (member) =>
-        member.kind === ts.SyntaxKind.UndefinedKeyword ||
-        (ts.isLiteralTypeNode(member) && member.literal.kind === ts.SyntaxKind.NullKeyword) ||
+        member.kind === SK.UndefinedKeyword ||
+        (isLiteralTypeNode(member) && member.literal.kind === SK.NullKeyword) ||
         isSafeObjectPropsType(member),
     );
   }
@@ -618,50 +694,49 @@ const isSafeObjectPropsType = (node: ts.TypeNode): boolean => {
 };
 
 const isJsxNode = (node: ts.Expression): boolean => {
-  const inner = ts.isParenthesizedExpression(node) ? node.expression : node;
+  const inner = isParenthesizedExpression(node) ? node.expression : node;
   return (
-    ts.isJsxElement(inner) ||
-    ts.isJsxSelfClosingElement(inner) ||
-    ts.isJsxFragment(inner) ||
-    (ts.isConditionalExpression(inner) &&
-      (isJsxNode(inner.whenTrue) || isJsxNode(inner.whenFalse))) ||
-    (ts.isBinaryExpression(inner) &&
-      (inner.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
-        inner.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
-        inner.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) &&
+    isJsxElement(inner) ||
+    isJsxSelfClosingElement(inner) ||
+    isJsxFragment(inner) ||
+    (isConditionalExpression(inner) && (isJsxNode(inner.whenTrue) || isJsxNode(inner.whenFalse))) ||
+    (isBinaryExpression(inner) &&
+      (inner.operatorToken.kind === SK.AmpersandAmpersandToken ||
+        inner.operatorToken.kind === SK.BarBarToken ||
+        inner.operatorToken.kind === SK.QuestionQuestionToken) &&
       (isJsxNode(inner.left) || isJsxNode(inner.right)))
   );
 };
 
 const isSafeReactReturnExpression = (node: ts.Expression): boolean => {
-  const inner = ts.isParenthesizedExpression(node) ? node.expression : node;
+  const inner = isParenthesizedExpression(node) ? node.expression : node;
   if (
-    ts.isJsxElement(inner) ||
-    ts.isJsxSelfClosingElement(inner) ||
-    ts.isJsxFragment(inner) ||
-    inner.kind === ts.SyntaxKind.NullKeyword ||
-    inner.kind === ts.SyntaxKind.TrueKeyword ||
-    inner.kind === ts.SyntaxKind.FalseKeyword ||
-    ts.isStringLiteral(inner) ||
-    ts.isNoSubstitutionTemplateLiteral(inner) ||
-    ts.isNumericLiteral(inner) ||
-    (ts.isIdentifier(inner) && inner.text === "undefined")
+    isJsxElement(inner) ||
+    isJsxSelfClosingElement(inner) ||
+    isJsxFragment(inner) ||
+    inner.kind === SK.NullKeyword ||
+    inner.kind === SK.TrueKeyword ||
+    inner.kind === SK.FalseKeyword ||
+    isStringLiteral(inner) ||
+    isNoSubstitutionTemplateLiteral(inner) ||
+    isNumericLiteral(inner) ||
+    (isIdentifier(inner) && inner.text === "undefined")
   ) {
     return true;
   }
-  if (ts.isConditionalExpression(inner)) {
+  if (isConditionalExpression(inner)) {
     return (
       isSafeReactReturnExpression(inner.whenTrue) && isSafeReactReturnExpression(inner.whenFalse)
     );
   }
   if (
-    ts.isBinaryExpression(inner) &&
-    (inner.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
-      inner.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
-      inner.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken)
+    isBinaryExpression(inner) &&
+    (inner.operatorToken.kind === SK.AmpersandAmpersandToken ||
+      inner.operatorToken.kind === SK.BarBarToken ||
+      inner.operatorToken.kind === SK.QuestionQuestionToken)
   ) {
     return (
-      (inner.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+      (inner.operatorToken.kind === SK.AmpersandAmpersandToken &&
         isSafeReactReturnExpression(inner.right)) ||
       (isSafeReactReturnExpression(inner.left) && isSafeReactReturnExpression(inner.right))
     );
@@ -670,13 +745,13 @@ const isSafeReactReturnExpression = (node: ts.Expression): boolean => {
 };
 
 const isUnambiguousJsxBody = (body: ts.ConciseBody): boolean => {
-  if (!ts.isBlock(body)) return isJsxNode(body) && isSafeReactReturnExpression(body);
+  if (!isBlock(body)) return isJsxNode(body) && isSafeReactReturnExpression(body);
   let hasJsx = false;
   let isSafe = true;
   const visit = (node: ts.Node): void => {
     if (!isSafe) return;
-    if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
-    if (ts.isReturnStatement(node)) {
+    if (isFunctionLike(node) || isClassLike(node)) return;
+    if (isReturnStatement(node)) {
       const expression = node.expression;
       if (expression !== undefined) {
         if (!isSafeReactReturnExpression(expression)) {
@@ -687,8 +762,8 @@ const isUnambiguousJsxBody = (body: ts.ConciseBody): boolean => {
       }
       return;
     }
-    if (node.kind <= ts.SyntaxKind.LastToken) return;
-    ts.forEachChild(node, visit);
+    if (node.kind <= SK.LastToken) return;
+    forEachChild(node, visit);
   };
   for (const statement of body.statements) visit(statement);
   return isSafe && hasJsx;
@@ -699,7 +774,7 @@ const isSafeReactComponentFunction = (
   isTsx: boolean,
 ): boolean => {
   if (!isTsx || node.type !== undefined) return false;
-  if (hasModifierKind(node, ts.SyntaxKind.AsyncKeyword)) return false;
+  if (hasModifierKind(node, SK.AsyncKeyword)) return false;
   if ("asteriskToken" in node && node.asteriskToken !== undefined) return false;
   if (node.parameters.length > 1) return false;
   if (node.parameters.length === 1) {
@@ -713,30 +788,29 @@ const isSafeReactComponentFunction = (
 const hasCountedMutation = (body: ts.ConciseBody): boolean => {
   let hasMutation = false;
   const visit = (node: ts.Node): void => {
-    if (hasMutation || node.kind <= ts.SyntaxKind.LastToken) return;
+    if (hasMutation || node.kind <= SK.LastToken) return;
     if (
-      ts.isForInStatement(node) ||
-      ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
-        (node.operator === ts.SyntaxKind.PlusPlusToken ||
-          node.operator === ts.SyntaxKind.MinusMinusToken)) ||
-      (ts.isBinaryExpression(node) &&
-        (node.operatorToken.kind === ts.SyntaxKind.PlusEqualsToken ||
-          node.operatorToken.kind === ts.SyntaxKind.MinusEqualsToken))
+      isForInStatement(node) ||
+      ((isPrefixUnaryExpression(node) || isPostfixUnaryExpression(node)) &&
+        (node.operator === SK.PlusPlusToken || node.operator === SK.MinusMinusToken)) ||
+      (isBinaryExpression(node) &&
+        (node.operatorToken.kind === SK.PlusEqualsToken ||
+          node.operatorToken.kind === SK.MinusEqualsToken))
     ) {
       hasMutation = true;
       return;
     }
-    ts.forEachChild(node, visit);
+    forEachChild(node, visit);
   };
   visit(body);
   return hasMutation;
 };
 
 const isSymmetricTypeAlias = (statement: ts.TypeAliasDeclaration): boolean =>
-  ts.isUnionTypeNode(statement.type) &&
+  isUnionTypeNode(statement.type) &&
   statement.type.types.length > 0 &&
   statement.type.types.every(
-    (member) => ts.isLiteralTypeNode(member) && ts.isStringLiteral(member.literal),
+    (member) => isLiteralTypeNode(member) && isStringLiteral(member.literal),
   );
 
 const canUseCorePreludeWithImports = (sourceFile: ts.SourceFile): boolean => {
@@ -759,11 +833,11 @@ const canUseCorePreludeWithImports = (sourceFile: ts.SourceFile): boolean => {
   let hasComponentExport = false;
 
   for (const statement of sourceFile.statements) {
-    if (ts.isImportDeclaration(statement)) {
+    if (isImportDeclaration(statement)) {
       const specifier = statement.moduleSpecifier;
       const clause = statement.importClause;
       if (
-        !ts.isStringLiteral(specifier) ||
+        !isStringLiteral(specifier) ||
         /^\.\.?\//.test(specifier.text) ||
         specifier.text.endsWith(".json") ||
         clause === undefined ||
@@ -777,7 +851,7 @@ const canUseCorePreludeWithImports = (sourceFile: ts.SourceFile): boolean => {
       }
       const bindings = clause.namedBindings;
       if (bindings !== undefined) {
-        if (ts.isNamespaceImport(bindings)) {
+        if (isNamespaceImport(bindings)) {
           if (CORE_PRELUDE_GLOBALS.has(bindings.name.text)) return false;
           importedNames.add(bindings.name.text);
         } else {
@@ -791,19 +865,19 @@ const canUseCorePreludeWithImports = (sourceFile: ts.SourceFile): boolean => {
       continue;
     }
     if (
-      ts.isImportEqualsDeclaration(statement) ||
-      ts.isExportAssignment(statement) ||
-      ts.isModuleDeclaration(statement) ||
-      hasModifierKind(statement, ts.SyntaxKind.DefaultKeyword)
+      isImportEqualsDeclaration(statement) ||
+      isExportAssignment(statement) ||
+      isModuleDeclaration(statement) ||
+      hasModifierKind(statement, SK.DefaultKeyword)
     ) {
       return false;
     }
-    if (ts.isExportDeclaration(statement)) {
+    if (isExportDeclaration(statement)) {
       if (
         statement.isTypeOnly ||
         statement.moduleSpecifier !== undefined ||
         statement.exportClause === undefined ||
-        !ts.isNamedExports(statement.exportClause)
+        !isNamedExports(statement.exportClause)
       ) {
         return false;
       }
@@ -815,20 +889,20 @@ const canUseCorePreludeWithImports = (sourceFile: ts.SourceFile): boolean => {
       }
       continue;
     }
-    const isExported = hasModifierKind(statement, ts.SyntaxKind.ExportKeyword);
+    const isExported = hasModifierKind(statement, SK.ExportKeyword);
     if (
-      ts.isTypeAliasDeclaration(statement) ||
-      ts.isInterfaceDeclaration(statement) ||
-      ts.isEnumDeclaration(statement)
+      isTypeAliasDeclaration(statement) ||
+      isInterfaceDeclaration(statement) ||
+      isEnumDeclaration(statement)
     ) {
-      if (ts.isTypeAliasDeclaration(statement) && isSymmetricTypeAlias(statement)) {
+      if (isTypeAliasDeclaration(statement) && isSymmetricTypeAlias(statement)) {
         hasSymmetricCandidate = true;
       }
       localDecls.add(statement.name.text);
       typeNodes.push(statement);
       continue;
     }
-    if (ts.isFunctionDeclaration(statement)) {
+    if (isFunctionDeclaration(statement)) {
       if (statement.name === undefined || statement.body === undefined) return false;
       const name = statement.name.text;
       localDecls.add(name);
@@ -879,10 +953,10 @@ const canUseCorePreludeWithImports = (sourceFile: ts.SourceFile): boolean => {
       }
       continue;
     }
-    if (ts.isVariableStatement(statement)) {
-      if (hasModifierKind(statement, ts.SyntaxKind.DeclareKeyword)) return false;
+    if (isVariableStatement(statement)) {
+      if (hasModifierKind(statement, SK.DeclareKeyword)) return false;
       for (const declaration of statement.declarationList.declarations) {
-        if (!ts.isIdentifier(declaration.name)) return false;
+        if (!isIdentifier(declaration.name)) return false;
         const name = declaration.name.text;
         localDecls.add(name);
         if (isExported) {
@@ -892,7 +966,7 @@ const canUseCorePreludeWithImports = (sourceFile: ts.SourceFile): boolean => {
           if (
             declaration.type === undefined &&
             init !== undefined &&
-            (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) &&
+            (isArrowFunction(init) || isFunctionExpression(init)) &&
             isExplicitlyTypedFunction(init) &&
             init.parameters.length === 0 &&
             !hasCountedMutation(init.body)
@@ -906,7 +980,7 @@ const canUseCorePreludeWithImports = (sourceFile: ts.SourceFile): boolean => {
           } else if (
             declaration.type === undefined &&
             init !== undefined &&
-            (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) &&
+            (isArrowFunction(init) || isFunctionExpression(init)) &&
             isSafeReactComponentFunction(init, isTsx)
           ) {
             hasComponentExport = true;
@@ -930,8 +1004,8 @@ const canUseCorePreludeWithImports = (sourceFile: ts.SourceFile): boolean => {
           explicitDecls.push({ names: [name], annotationNodes: [declaration.type] });
         } else if (
           declaration.initializer !== undefined &&
-          (ts.isArrowFunction(declaration.initializer) ||
-            ts.isFunctionExpression(declaration.initializer)) &&
+          (isArrowFunction(declaration.initializer) ||
+            isFunctionExpression(declaration.initializer)) &&
           isExplicitlyTypedFunction(declaration.initializer)
         ) {
           const initializerFunction = declaration.initializer;
@@ -950,7 +1024,7 @@ const canUseCorePreludeWithImports = (sourceFile: ts.SourceFile): boolean => {
       }
       continue;
     }
-    if (ts.isClassDeclaration(statement)) return false;
+    if (isClassDeclaration(statement)) return false;
     unannotatedDecls.push({ names: [], node: statement });
   }
 
@@ -965,55 +1039,55 @@ const canUseCorePreludeWithImports = (sourceFile: ts.SourceFile): boolean => {
     const collectInner = (node: ts.Node): void => {
       if (!isSupported) return;
       if (
-        ts.isJsxElement(node) ||
-        ts.isJsxSelfClosingElement(node) ||
-        ts.isJsxFragment(node) ||
-        ts.isDecorator(node) ||
-        ts.isMetaProperty(node) ||
-        ts.isImportTypeNode(node)
+        isJsxElement(node) ||
+        isJsxSelfClosingElement(node) ||
+        isJsxFragment(node) ||
+        isDecorator(node) ||
+        isMetaProperty(node) ||
+        isImportTypeNode(node)
       ) {
         isSupported = false;
         return;
       }
-      if (ts.isFunctionLike(node) && "asteriskToken" in node && node.asteriskToken !== undefined) {
+      if (isFunctionLike(node) && "asteriskToken" in node && node.asteriskToken !== undefined) {
         isSupported = false;
         return;
       }
-      if (ts.isForOfStatement(node) && node.awaitModifier !== undefined) {
+      if (isForOfStatement(node) && node.awaitModifier !== undefined) {
         isSupported = false;
         return;
       }
-      if (ts.isVariableDeclarationList(node) && (node.flags & ts.NodeFlags.Using) !== 0) {
+      if (isVariableDeclarationList(node) && (node.flags & NF.Using) !== 0) {
         isSupported = false;
         return;
       }
       if (
-        ts.isVariableDeclaration(node) ||
-        ts.isParameter(node) ||
-        ts.isBindingElement(node) ||
-        ts.isFunctionDeclaration(node) ||
-        ts.isFunctionExpression(node) ||
-        ts.isTypeParameterDeclaration(node) ||
-        ts.isPropertySignature(node) ||
-        ts.isPropertyAssignment(node) ||
-        ts.isShorthandPropertyAssignment(node) ||
-        ts.isMethodDeclaration(node) ||
-        ts.isMethodSignature(node)
+        isVariableDeclaration(node) ||
+        isParameter(node) ||
+        isBindingElement(node) ||
+        isFunctionDeclaration(node) ||
+        isFunctionExpression(node) ||
+        isTypeParameterDeclaration(node) ||
+        isPropertySignature(node) ||
+        isPropertyAssignment(node) ||
+        isShorthandPropertyAssignment(node) ||
+        isMethodDeclaration(node) ||
+        isMethodSignature(node)
       ) {
-        if (node.name !== undefined && ts.isIdentifier(node.name)) innerDecls.add(node.name.text);
-      } else if (ts.isLabeledStatement(node)) {
+        if (node.name !== undefined && isIdentifier(node.name)) innerDecls.add(node.name.text);
+      } else if (isLabeledStatement(node)) {
         innerDecls.add(node.label.text);
       }
-      ts.forEachChild(node, collectInner);
+      forEachChild(node, collectInner);
     };
     collectInner(rootNode);
     if (!isSupported) return false;
     let isCovered = true;
     const check = (node: ts.Node): void => {
       if (!isCovered) return;
-      if (ts.isTypeReferenceNode(node)) {
+      if (isTypeReferenceNode(node)) {
         const typeName = node.typeName;
-        if (ts.isQualifiedName(typeName)) {
+        if (isQualifiedName(typeName)) {
           isCovered = false;
           return;
         }
@@ -1024,7 +1098,7 @@ const canUseCorePreludeWithImports = (sourceFile: ts.SourceFile): boolean => {
           isCovered = false;
           return;
         }
-      } else if (ts.isPropertyAccessExpression(node)) {
+      } else if (isPropertyAccessExpression(node)) {
         const propName = node.name.text;
         if (!innerDecls.has(propName) && !CORE_PRELUDE_MEMBERS.has(propName)) {
           isCovered = false;
@@ -1032,19 +1106,19 @@ const canUseCorePreludeWithImports = (sourceFile: ts.SourceFile): boolean => {
         }
         check(node.expression);
         return;
-      } else if (ts.isIdentifier(node)) {
+      } else if (isIdentifier(node)) {
         const parent = node.parent;
         const isDeclOrLabel =
-          (ts.isPropertyAssignment(parent) && parent.name === node) ||
-          (ts.isPropertySignature(parent) && parent.name === node) ||
-          (ts.isPropertyDeclaration(parent) && parent.name === node) ||
-          (ts.isMethodDeclaration(parent) && parent.name === node) ||
-          (ts.isMethodSignature(parent) && parent.name === node) ||
-          (ts.isGetAccessorDeclaration(parent) && parent.name === node) ||
-          (ts.isSetAccessorDeclaration(parent) && parent.name === node) ||
-          (ts.isLabeledStatement(parent) && parent.label === node) ||
-          (ts.isBreakOrContinueStatement(parent) && parent.label === node) ||
-          (ts.isTypeReferenceNode(parent) && parent.typeName === node);
+          (isPropertyAssignment(parent) && parent.name === node) ||
+          (isPropertySignature(parent) && parent.name === node) ||
+          (isPropertyDeclaration(parent) && parent.name === node) ||
+          (isMethodDeclaration(parent) && parent.name === node) ||
+          (isMethodSignature(parent) && parent.name === node) ||
+          (isGetAccessorDeclaration(parent) && parent.name === node) ||
+          (isSetAccessorDeclaration(parent) && parent.name === node) ||
+          (isLabeledStatement(parent) && parent.label === node) ||
+          (isBreakOrContinueStatement(parent) && parent.label === node) ||
+          (isTypeReferenceNode(parent) && parent.typeName === node);
         if (!isDeclOrLabel) {
           if (
             forbidden.has(node.text) ||
@@ -1055,7 +1129,7 @@ const canUseCorePreludeWithImports = (sourceFile: ts.SourceFile): boolean => {
           }
         }
       }
-      ts.forEachChild(node, check);
+      forEachChild(node, check);
     };
     check(rootNode);
     return isCovered;
@@ -1457,58 +1531,54 @@ const NON_ERASABLE_TEXT =
   /\b(?:enum|namespace|module|public|private|protected|readonly|override)\b|(?:^|[!%&(*+,:;=>?[{|}-]|\b(?:return|yield|await|typeof|void|throw|case|in|of))\s*<(?![<=])/m;
 
 const hasClassField = (node: ts.Node): boolean =>
-  ts.isPropertyDeclaration(node) || (ts.forEachChild(node, hasClassField) ?? false);
+  isPropertyDeclaration(node) || (forEachChild(node, hasClassField) ?? false);
 
 const getModuleNodes = (statement: ts.Statement): ts.Node[] => {
-  const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
+  const clause = isImportDeclaration(statement) ? statement.importClause : undefined;
   const bindings = clause?.namedBindings;
-  const exported = ts.isExportDeclaration(statement) ? statement.exportClause : undefined;
+  const exported = isExportDeclaration(statement) ? statement.exportClause : undefined;
   return [
     statement,
     ...(clause?.name === undefined ? [] : [clause.name]),
-    ...(bindings === undefined
-      ? []
-      : ts.isNamespaceImport(bindings)
-        ? [bindings]
-        : bindings.elements),
-    ...(exported !== undefined && ts.isNamedExports(exported) ? exported.elements : []),
+    ...(bindings === undefined ? [] : isNamespaceImport(bindings) ? [bindings] : bindings.elements),
+    ...(exported !== undefined && isNamedExports(exported) ? exported.elements : []),
   ];
 };
 
 const isStrippedModuleStatement = (statement: ts.Statement) =>
-  (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
-  (ts.isExportDeclaration(statement) && !statement.isTypeOnly) ||
-  ts.isExportAssignment(statement);
+  (isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
+  (isExportDeclaration(statement) && !statement.isTypeOnly) ||
+  isExportAssignment(statement);
 
 const isTypeOnlySpecifier = (node: ts.Node) =>
-  (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) && node.isTypeOnly;
+  (isImportSpecifier(node) || isExportSpecifier(node)) && node.isTypeOnly;
 
 const hasCrossFileExport = (sourceFile: ts.SourceFile) => {
   const statements = sourceFile.statements.filter(isStrippedModuleStatement);
   if (statements.length === 0) return false;
   const imported = new Set(
     statements
-      .filter(ts.isImportDeclaration)
+      .filter(isImportDeclaration)
       .flatMap(getModuleNodes)
       .flatMap((node) =>
-        ts.isIdentifier(node)
+        isIdentifier(node)
           ? [node.text]
-          : ts.isNamespaceImport(node) || (ts.isImportSpecifier(node) && !node.isTypeOnly)
+          : isNamespaceImport(node) || (isImportSpecifier(node) && !node.isTypeOnly)
             ? [node.name.text]
             : [],
       ),
   );
   return statements.some((statement) => {
-    const isReexport = ts.isExportDeclaration(statement) && statement.moduleSpecifier !== undefined;
-    const clause = ts.isExportDeclaration(statement) ? statement.exportClause : undefined;
+    const isReexport = isExportDeclaration(statement) && statement.moduleSpecifier !== undefined;
+    const clause = isExportDeclaration(statement) ? statement.exportClause : undefined;
     return (
-      (isReexport && (clause === undefined || ts.isNamespaceExport(clause))) ||
-      (ts.isExportAssignment(statement) &&
-        ts.isIdentifier(statement.expression) &&
+      (isReexport && (clause === undefined || isNamespaceExport(clause))) ||
+      (isExportAssignment(statement) &&
+        isIdentifier(statement.expression) &&
         imported.has(statement.expression.text)) ||
       getModuleNodes(statement).some(
         (node) =>
-          ts.isExportSpecifier(node) &&
+          isExportSpecifier(node) &&
           !node.isTypeOnly &&
           (isReexport || imported.has((node.propertyName ?? node.name).text)),
       )
@@ -1557,10 +1627,10 @@ const isElided = (sourceFile: ts.SourceFile, path: string, text: string) => {
     (statement) =>
       isStrippedModuleStatement(statement) &&
       !(
-        ts.isExportDeclaration(statement) &&
+        isExportDeclaration(statement) &&
         statement.moduleSpecifier === undefined &&
         statement.exportClause !== undefined &&
-        ts.isNamedExports(statement.exportClause) &&
+        isNamedExports(statement.exportClause) &&
         statement.exportClause.elements.length === 0
       ),
   );
@@ -1670,48 +1740,48 @@ const isResolvedWithoutTypes = (program: ts.Program, rootFile: ts.SourceFile): b
   let isResolved = true;
   const visit = (node: ts.Node): void => {
     if (!isResolved) return;
-    if (ts.isMetaProperty(node)) {
+    if (isMetaProperty(node)) {
       isResolved = false;
       return;
     }
     if (
-      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      (isImportDeclaration(node) || isExportDeclaration(node)) &&
       node.moduleSpecifier !== undefined &&
-      ts.isStringLiteral(node.moduleSpecifier)
+      isStringLiteral(node.moduleSpecifier)
     ) {
       if (checker.getSymbolAtLocation(node.moduleSpecifier) === undefined) {
         isResolved = false;
         return;
       }
-    } else if (ts.isPropertyAccessExpression(node)) {
+    } else if (isPropertyAccessExpression(node)) {
       if (checker.getSymbolAtLocation(node.name) === undefined) {
         isResolved = false;
         return;
       }
       visit(node.expression);
       return;
-    } else if (ts.isIdentifier(node)) {
+    } else if (isIdentifier(node)) {
       const parent = node.parent;
       const isSkipped =
-        (ts.isPropertyAssignment(parent) && parent.name === node) ||
-        (ts.isPropertySignature(parent) && parent.name === node) ||
-        (ts.isPropertyDeclaration(parent) && parent.name === node) ||
-        (ts.isMethodDeclaration(parent) && parent.name === node) ||
-        (ts.isMethodSignature(parent) && parent.name === node) ||
-        (ts.isGetAccessorDeclaration(parent) && parent.name === node) ||
-        (ts.isSetAccessorDeclaration(parent) && parent.name === node) ||
-        (ts.isLabeledStatement(parent) && parent.label === node) ||
-        (ts.isBreakOrContinueStatement(parent) && parent.label === node) ||
-        (ts.isJsxAttribute(parent) && parent.name === node) ||
-        (ts.isJsxOpeningElement(parent) && parent.tagName === node) ||
-        (ts.isJsxClosingElement(parent) && parent.tagName === node) ||
-        (ts.isJsxSelfClosingElement(parent) && parent.tagName === node);
+        (isPropertyAssignment(parent) && parent.name === node) ||
+        (isPropertySignature(parent) && parent.name === node) ||
+        (isPropertyDeclaration(parent) && parent.name === node) ||
+        (isMethodDeclaration(parent) && parent.name === node) ||
+        (isMethodSignature(parent) && parent.name === node) ||
+        (isGetAccessorDeclaration(parent) && parent.name === node) ||
+        (isSetAccessorDeclaration(parent) && parent.name === node) ||
+        (isLabeledStatement(parent) && parent.label === node) ||
+        (isBreakOrContinueStatement(parent) && parent.label === node) ||
+        (isJsxAttribute(parent) && parent.name === node) ||
+        (isJsxOpeningElement(parent) && parent.tagName === node) ||
+        (isJsxClosingElement(parent) && parent.tagName === node) ||
+        (isJsxSelfClosingElement(parent) && parent.tagName === node);
       if (!isSkipped && checker.getSymbolAtLocation(node) === undefined) {
         isResolved = false;
         return;
       }
     }
-    ts.forEachChild(node, visit);
+    forEachChild(node, visit);
   };
   visit(rootFile);
   return isResolved;
