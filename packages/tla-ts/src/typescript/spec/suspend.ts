@@ -315,11 +315,27 @@ export const suspendDefinitions = (
   }
   let hasDirectlySuspendingDefinition = false;
   let hasNonCodeSeed = false;
+  const suspendingIds = new Uint8Array(store.texts.length);
+  for (const name of suspending) {
+    const id = store.textIds.get(name);
+    if (id !== undefined && id < suspendingIds.length) suspendingIds[id] = 1;
+  }
+  const hasUnregisteredSuspendingCalls = suspendingCalls.size > 0;
   const readers = new Map<string, string[]>();
   for (let index = 0; index < definitions.length; index++) {
     const definition = definitions[index];
+    if (definition.code !== undefined) {
+      const id = store.names[definition.code];
+      if (
+        (id < suspendingIds.length && suspendingIds[id] === 1) ||
+        (hasUnregisteredSuspendingCalls && suspending.has(definition.name))
+      ) {
+        hasDirectlySuspendingDefinition = true;
+      }
+      continue;
+    }
     if (suspending.has(definition.name)) hasDirectlySuspendingDefinition = true;
-    if (definition.code !== undefined || CODE_NAME.test(definition.name)) continue;
+    if (CODE_NAME.test(definition.name)) continue;
     for (const name of getReferencedNames(definition, loopNames)) {
       if (suspending.has(name)) hasNonCodeSeed = true;
       const names = readers.get(name);

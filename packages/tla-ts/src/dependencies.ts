@@ -1159,10 +1159,18 @@ export const createDefinitionFacts = (
         ) {
           isVarId[textId] = 1;
         }
+        const isOwn =
+          accepted !== undefined &&
+          (accepted.ownTextIds !== undefined
+            ? accepted.ownTextIds[textId] === 1 ||
+              (accepted.extraOwn !== undefined &&
+                accepted.extraOwn.size > 0 &&
+                accepted.extraOwn.has(rawName))
+            : accepted.own.has(rawName));
         const name =
           accepted === undefined
             ? rawName
-            : accepted.own.has(rawName)
+            : isOwn
               ? accepted.getKey(rawName)
               : (accepted.imported.get(rawName)?.key ?? rawName);
         const target = hasSubstitutions ? (environment.substitutions.get(name) ?? name) : name;
@@ -2134,6 +2142,14 @@ const getRow = (definition: Definition, environment: Environment): Uint32Array =
     : facts.rows.subarray(id * facts.words, (id + 1) * facts.words);
 };
 
+const getRowFlags = (definition: Definition, environment: Environment): number => {
+  const facts = environment.facts;
+  const id = facts.ids.get(definition);
+  return id === undefined
+    ? getExpressionsRow(getFactExpressions(definition, environment), environment)[0]
+    : facts.rows[id * facts.words];
+};
+
 const getExpressionsRow = (expressions: Expression[], environment: Environment) => {
   const words = environment.facts.words;
   const local = collectLocalFacts(expressions, environment, words);
@@ -2846,13 +2862,13 @@ const collectReachedBodies = (
 };
 
 export const isConstantLevel = (definition: Definition, environment: Environment) =>
-  (getRow(definition, environment)[0] & STARTUP_MASK) === 0;
+  (getRowFlags(definition, environment) & STARTUP_MASK) === 0;
 
 export const isEvaluatedAtStartup = (definition: Definition, environment: Environment) =>
-  (getRow(definition, environment)[0] & ABOVE_CONSTANT_BOUND) === 0;
+  (getRowFlags(definition, environment) & ABOVE_CONSTANT_BOUND) === 0;
 
 export const isReevaluationShown = (definition: Definition, environment: Environment) =>
-  (getRow(definition, environment)[0] & (REEVALUATION_SHOWN | STARTUP_MASK)) !== 0;
+  (getRowFlags(definition, environment) & (REEVALUATION_SHOWN | STARTUP_MASK)) !== 0;
 
 const EFFECT_FLAGS = {
   any: IMPURE,
@@ -2893,7 +2909,7 @@ export const isImpureDefinition = (
   environment: Environment,
   effect: keyof typeof EFFECT_FLAGS = "any",
 ) =>
-  ((environment.facts.getLetEffects(definition) ?? getRow(definition, environment)[0]) &
+  ((environment.facts.getLetEffects(definition) ?? getRowFlags(definition, environment)) &
     EFFECT_FLAGS[effect]) !==
   0;
 
@@ -2938,7 +2954,7 @@ export const hasShownExcept = (definition: Definition, environment: Environment)
   environment.facts.getShownExcept(definition);
 
 export const getDefinitionLevel = (definition: Definition, environment: Environment) => {
-  const flags = getRow(definition, environment)[0] & TEMPORAL_LEVEL_FLAGS;
+  const flags = getRowFlags(definition, environment) & TEMPORAL_LEVEL_FLAGS;
   return flags === TEMPORAL_LEVEL_FLAGS
     ? TEMPORAL_LEVEL
     : flags === ACTION_LEVEL_FLAGS
@@ -2978,11 +2994,11 @@ export const isPureStateOperator = (closure: Closure, environment: Environment) 
   const flags =
     closure.definition === undefined || environment.bodyValues.has(closure.body)
       ? getExpressionsRow([closure.body], environment)[0]
-      : getRow(closure.definition, environment)[0];
+      : getRowFlags(closure.definition, environment);
   return (flags & UNSAFE_OPERATOR_FLAGS) === 0;
 };
 
 export const isNonconstantOperator = (closure: Closure, environment: Environment) =>
   closure.definition === undefined || environment.bodyValues.has(closure.body)
     ? isNonconstant(closure.body, environment)
-    : (getRow(closure.definition, environment)[0] & NONCONSTANT) !== 0;
+    : (getRowFlags(closure.definition, environment) & NONCONSTANT) !== 0;

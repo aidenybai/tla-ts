@@ -289,7 +289,7 @@ export const isProcessExit = (node: ts.Node) => {
 
 // Whether a file declares process, which process.env then doesn't read Node's.
 export const isProcessDeclared = (file: ts.SourceFile) => {
-  if (!file.text.includes("process")) return false;
+  if (!/\bprocess\b(?!\s*\.)/.test(file.text)) return false;
   const visit = (node: ts.Node): boolean => {
     if (ts.isIdentifier(node)) return node.text === "process" && isBindingName(node);
     if (node.kind <= ts.SyntaxKind.LastToken) return false;

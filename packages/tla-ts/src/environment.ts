@@ -265,17 +265,22 @@ interface LazyDefinitionLayer {
   readonly definitions: Map<string, Definition>;
   readonly replacedDefinitions: Map<string, Definition>;
   readonly moduleDefinitions: readonly Definition[];
+  readonly zeroArityDefinitions: readonly Definition[];
   readonly getSymbol: (definition: Definition, key: string) => ModuleSymbol;
-  readonly extraCount: number;
 }
+
+const isEmptySymbols = (symbols: Symbols): boolean =>
+  symbols instanceof LayeredSymbols ? symbols.isEmpty() : symbols.size === 0;
+
+const hasSymbolsAbove = (symbols: Symbols, threshold: number): boolean =>
+  symbols instanceof LayeredSymbols ? symbols.hasSizeAbove(threshold) : symbols.size > threshold;
 
 class LayeredSymbols implements Symbols {
   readonly own = new Map<string, ModuleSymbol>();
   readonly parent: Symbols | undefined;
   readonly lazy: LazyDefinitionLayer | undefined;
   readonly fallback: ReadonlyMap<string, ModuleSymbol> | undefined;
-  private ownExtra = 0;
-  private readonly baseSize: number;
+  private cachedSize: number | undefined = undefined;
 
   constructor(
     parent?: Symbols,
@@ -285,17 +290,9 @@ class LayeredSymbols implements Symbols {
     this.parent = parent;
     this.lazy = lazy;
     this.fallback = fallback;
-    let total = (parent?.size ?? 0) + (lazy?.extraCount ?? 0);
-    if (fallback !== undefined) {
-      for (const name of fallback.keys()) {
-        if (!this.hasInUpper(name)) total++;
-      }
-    }
-    this.baseSize = total;
   }
 
-  private hasInUpper(key: string): boolean {
-    if (this.own.has(key)) return true;
+  private hasInLazyOrParent(key: string): boolean {
     const lazy = this.lazy;
     if (lazy !== undefined) {
       const fullKey = `${key}${lazy.suffix}`;
@@ -304,8 +301,65 @@ class LayeredSymbols implements Symbols {
     return this.parent?.has(key) === true;
   }
 
+  isEmpty(): boolean {
+    return (
+      this.own.size === 0 &&
+      (this.lazy === undefined || this.lazy.moduleDefinitions.length === 0) &&
+      (this.fallback === undefined || this.fallback.size === 0) &&
+      (this.parent === undefined || isEmptySymbols(this.parent))
+    );
+  }
+
+  hasSizeAbove(threshold: number): boolean {
+    if (this.cachedSize !== undefined) return this.cachedSize > threshold;
+    if (this.own.size > threshold) return true;
+    if (this.lazy !== undefined && this.lazy.moduleDefinitions.length > threshold) return true;
+    let current = this.parent;
+    while (current !== undefined) {
+      if (current instanceof LayeredSymbols) {
+        if (current.cachedSize !== undefined) {
+          if (current.cachedSize > threshold) return true;
+          break;
+        }
+        if (current.own.size > threshold) return true;
+        if (current.lazy !== undefined && current.lazy.moduleDefinitions.length > threshold) {
+          return true;
+        }
+        current = current.parent;
+      } else {
+        if (current.size > threshold) return true;
+        break;
+      }
+    }
+    return this.size > threshold;
+  }
+
   get size(): number {
-    return this.baseSize + this.ownExtra;
+    if (this.cachedSize !== undefined) return this.cachedSize;
+    let total = this.parent?.size ?? 0;
+    const lazy = this.lazy;
+    if (lazy !== undefined) {
+      const defs = lazy.moduleDefinitions;
+      const parent = this.parent;
+      if (parent === undefined || isEmptySymbols(parent)) {
+        total += defs.length;
+      } else {
+        for (let index = 0; index < defs.length; index++) {
+          if (!parent.has(defs[index].name)) total++;
+        }
+      }
+    }
+    const fallback = this.fallback;
+    if (fallback !== undefined) {
+      for (const name of fallback.keys()) {
+        if (!this.hasInLazyOrParent(name)) total++;
+      }
+    }
+    for (const name of this.own.keys()) {
+      if (!this.hasInLazyOrParent(name) && fallback?.has(name) !== true) total++;
+    }
+    this.cachedSize = total;
+    return total;
   }
 
   get(key: string): ModuleSymbol | undefined {
@@ -333,8 +387,34 @@ class LayeredSymbols implements Symbols {
     return this.fallback?.has(key) === true;
   }
 
+  hasQualifiedKey(): boolean {
+    for (const symbol of this.own.values()) {
+      if (symbol.key.includes("!")) return true;
+    }
+    const lazy = this.lazy;
+    if (lazy !== undefined) {
+      if (lazy.suffix.includes("!")) return true;
+      const defs = lazy.moduleDefinitions;
+      for (let index = 0; index < defs.length; index++) {
+        if (defs[index].name.includes("!")) return true;
+      }
+    }
+    if (this.fallback !== undefined) {
+      for (const symbol of this.fallback.values()) {
+        if (symbol.key.includes("!")) return true;
+      }
+    }
+    const parent = this.parent;
+    if (parent === undefined) return false;
+    if (parent instanceof LayeredSymbols) return parent.hasQualifiedKey();
+    for (const symbol of parent.values()) {
+      if (symbol.key.includes("!")) return true;
+    }
+    return false;
+  }
+
   set(key: string, value: ModuleSymbol): this {
-    if (!this.has(key)) this.ownExtra++;
+    this.cachedSize = undefined;
     this.own.set(key, value);
     return this;
   }
@@ -1971,13 +2051,13 @@ export const createEnvironment = (
     const reports = [extendsReport];
     let exported: Symbols = new Map();
     const mergeExtended = (symbols: Symbols) => {
-      if (exported.size === 0) {
-        if (scope.symbols.size === 0 && symbols.size > 4096) {
+      if (isEmptySymbols(exported)) {
+        if (scope.symbols.size === 0 && hasSymbolsAbove(symbols, 4096)) {
           exported = new LayeredSymbols(symbols);
           visible = new LayeredSymbols(exported, undefined, coreOperatorMap);
           return;
         }
-        if (scope.symbols.size === 0 && symbols.size > 64) {
+        if (scope.symbols.size === 0 && hasSymbolsAbove(symbols, 64)) {
           exported = new Map(symbols);
           visible = new Map(symbols);
           for (const [name, symbol] of coreOperatorEntries) {
@@ -1991,7 +2071,11 @@ export const createEnvironment = (
         }
         return;
       }
-      if (symbols.size > 4096 && exported.size * 4 < symbols.size && scope.symbols.size === 0) {
+      if (
+        scope.symbols.size === 0 &&
+        !(exported instanceof LayeredSymbols) &&
+        hasSymbolsAbove(symbols, Math.max(4096, exported.size * 4))
+      ) {
         const priorExported = exported;
         const nextExported = new LayeredSymbols(symbols);
         const nextVisible = new LayeredSymbols(nextExported, undefined, coreOperatorMap);
@@ -2656,7 +2740,7 @@ export const createEnvironment = (
         resolved.boundRecursive.length === 0 &&
         resolved.boundTheorems.length === 0;
       let isAllSimpleOperator = isUsingLazySymbols;
-      let lazyExtraCount = 0;
+      const lazyZeroArityDefinitions: Definition[] = [];
       const isUsingLevelTable = acceptedLevels !== undefined && moduleDefinitions.length > 512;
       if (isUsingLevelTable) {
         preparedLevelTables.set(keySuffix, {
@@ -2692,8 +2776,8 @@ export const createEnvironment = (
         if (isAllSimpleOperator) {
           if (definition.isLocal || definition.kind !== "Operator") {
             isAllSimpleOperator = false;
-          } else if (!exported.has(defName)) {
-            lazyExtraCount++;
+          } else if (definition.params.length === 0) {
+            lazyZeroArityDefinitions.push(definition);
           }
         }
         if (!isUsingLazySymbols) {
@@ -2709,8 +2793,8 @@ export const createEnvironment = (
           definitions,
           replacedDefinitions,
           moduleDefinitions,
+          zeroArityDefinitions: lazyZeroArityDefinitions,
           getSymbol: getDefinitionSymbol,
-          extraCount: lazyExtraCount,
         });
         visible = new LayeredSymbols(exported, undefined, coreOperatorMap);
       } else if (isUsingLazySymbols) {
@@ -3311,10 +3395,12 @@ export const createEnvironment = (
   const processedExportEagers = new Map<Symbols, readonly StartupDefinition[]>();
   const getFastStartupDefinitions = (linked: LinkedModule): StartupDefinition[] | undefined => {
     const visibleSymbols = linked.visible;
-    if (visibleSymbols.size <= 512 || environment.runtimeModules.size === 0) return undefined;
+    if (!hasSymbolsAbove(visibleSymbols, 512) || environment.runtimeModules.size === 0) {
+      return undefined;
+    }
     const result: StartupDefinition[] = [];
     const eagerEntries: StartupDefinition[] = [];
-    const ownDefs = new Set(linked.module.definitions);
+    let ownDefs: Set<Definition> | undefined;
     const canOrderOwnEager =
       linked.module.instances.length === 0 &&
       linked.module.modules.length === 0 &&
@@ -3346,7 +3432,12 @@ export const createEnvironment = (
         hasShownExcept(definition, environment) !== false ||
         isImpureDefinition(definition, environment, "varying")
       ) {
-        if (isOverride || isInherited || definition.isRecursive || !ownDefs.has(definition)) {
+        if (
+          isOverride ||
+          isInherited ||
+          definition.isRecursive ||
+          !(ownDefs ??= new Set(linked.module.definitions)).has(definition)
+        ) {
           canOrderMultipleEager = false;
         }
         eagerEntries.push({ definition, isOverride });
@@ -3408,12 +3499,11 @@ export const createEnvironment = (
           if (current.own.size > 0) upperOwns.push(current.own);
           const lazy = current.lazy;
           if (lazy !== undefined) {
-            const defs = lazy.moduleDefinitions;
+            const defs = lazy.zeroArityDefinitions;
             const suffix = lazy.suffix;
             const hasUpper = upperOwns.length > 0 || upperLazies.length > 0;
             for (let index = 0; index < defs.length; index++) {
               const def = defs[index];
-              if (def.kind === "Operator" && def.params.length > 0) continue;
               if (hasUpper && isShadowedByUpper(def.name)) continue;
               const key = `${def.name}${suffix}`;
               if (constants.has(key)) continue;

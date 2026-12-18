@@ -90,30 +90,7 @@ const TEXT_GET_VALUE_THEN = 50;
 const TEXT_STATEMENT_RESULT = 51;
 const TEXT_MEMBER_REFERENCE = 52;
 const TEXT_LOCAL_REFERENCE = 53;
-const TEXT_BINARY_RIGHT_THEN = 54;
-const TEXT_EQUALITY_RIGHT_THEN = 55;
-const TEXT_RELATIONAL_RIGHT_THEN = 56;
-const TEXT_CALL = 57;
-const TEXT_NEW = 58;
-const TEXT_RESULT_THEN = 59;
-const TEXT_UPDATE_EMPTY_THEN = 60;
-const TEXT_CHECKED_STATE = 61;
-const TEXT_CHECKED_VALUE = 62;
-const TEXT_IS_STRICTLY_EQUAL = 63;
-const TEXT_UNARY_THEN = 64;
-const TEXT_UPDATE_VALUE_THEN = 65;
-const TEXT_COMPOUND_THEN = 66;
-const TEXT_FOR_INCREMENT_THEN = 67;
-const TEXT_NEXT_ITERATION_VALUE = 68;
-const TEXT_INTRINSIC = 69;
-const TEXT_ARG = 70;
-const TEXT_ARGS = 71;
-const TEXT_EQEQ = 72;
-const TEXT_LTE = 73;
-const TEXT_MAPTO = 74;
-const TEXT_MERGE = 75;
-const TEXT_NORMAL_COMPLETION = 76;
-const TEXT_LOOP = 77;
+const TEXT_RESULT_THEN = 54;
 
 const STATIC_TEXTS: readonly string[] = [
   "s",
@@ -170,30 +147,7 @@ const STATIC_TEXTS: readonly string[] = [
   "StatementResult",
   "MemberReference",
   "LocalReference",
-  "BinaryRightThen",
-  "EqualityRightThen",
-  "RelationalRightThen",
-  "Call",
-  "New",
   "ResultThen",
-  "UpdateEmptyThen",
-  "CheckedState",
-  "CheckedValue",
-  "IsStrictlyEqual",
-  "UnaryThen",
-  "UpdateValueThen",
-  "CompoundThen",
-  "ForIncrementThen",
-  "NextIterationValue",
-  "Intrinsic",
-  "Arg",
-  "args",
-  "==",
-  "<=",
-  ":>",
-  "@@",
-  "NormalCompletion",
-  "loop",
 ];
 
 export class CodeStore {
@@ -244,38 +198,25 @@ export class CodeStore {
             const digit = text.charCodeAt(1) - 48;
             if (digit >= 0 && digit <= 9) return TEXT_R0 + digit;
           } else if (text === "Ok") return TEXT_OK;
-          else if (text === "<=") return TEXT_LTE;
-          else if (text === "==") return TEXT_EQEQ;
-          else if (text === ":>") return TEXT_MAPTO;
-          else if (text === "@@") return TEXT_MERGE;
           break;
         }
         case 3:
           if (text === "ctx") return TEXT_CTX;
           if (text === "Val") return TEXT_VAL;
           if (text === "Str") return TEXT_STR;
-          if (text === "Num") return TEXT_NUM;
-          if (text === "New") return TEXT_NEW;
-          if (text === "Arg") return TEXT_ARG;
           break;
         case 4:
           if (text === "True") return TEXT_TRUE_VAL;
           if (text === "Null") return TEXT_NULL;
           if (text === "IntV") return TEXT_INTV;
           if (text === "Bool") return TEXT_BOOL;
-          if (text === "Call") return TEXT_CALL;
-          if (text === "args") return TEXT_ARGS;
-          if (text === "loop") return TEXT_LOOP;
-          if (text === "TRUE") return TEXT_TRUE;
           break;
         case 5:
           if (text === "False") return TEXT_FALSE_VAL;
           if (text === "Empty") return TEXT_EMPTY;
-          if (text === "FALSE") return TEXT_FALSE;
           break;
         case 6:
           if (text === "Absent") return TEXT_ABSENT;
-          if (text === "Assert") return TEXT_ASSERT;
           break;
         case 7:
           if (text === "Checked") return TEXT_CHECKED;
@@ -287,46 +228,21 @@ export class CodeStore {
           break;
         case 9:
           if (text === "Undefined") return TEXT_UNDEFINED;
-          if (text === "UnaryThen") return TEXT_UNARY_THEN;
-          if (text === "Intrinsic") return TEXT_INTRINSIC;
-          if (text === "IsNullish") return TEXT_IS_NULLISH;
           break;
         case 10:
           if (text === "LocalValue") return TEXT_LOCAL_VALUE;
           if (text === "ResultThen") return TEXT_RESULT_THEN;
-          if (text === "Completion") return TEXT_COMPLETION;
           break;
         case 12:
           if (text === "PutValueThen") return TEXT_PUT_VALUE_THEN;
           if (text === "GetValueThen") return TEXT_GET_VALUE_THEN;
-          if (text === "CheckedState") return TEXT_CHECKED_STATE;
-          if (text === "CheckedValue") return TEXT_CHECKED_VALUE;
-          if (text === "CompoundThen") return TEXT_COMPOUND_THEN;
           break;
         case 14:
           if (text === "LocalReference") return TEXT_LOCAL_REFERENCE;
-          if (text === "ToBooleanValue") return TEXT_TO_BOOLEAN;
           break;
         case 15:
           if (text === "StatementResult") return TEXT_STATEMENT_RESULT;
           if (text === "MemberReference") return TEXT_MEMBER_REFERENCE;
-          if (text === "BinaryRightThen") return TEXT_BINARY_RIGHT_THEN;
-          if (text === "UpdateEmptyThen") return TEXT_UPDATE_EMPTY_THEN;
-          if (text === "IsStrictlyEqual") return TEXT_IS_STRICTLY_EQUAL;
-          if (text === "UpdateValueThen") return TEXT_UPDATE_VALUE_THEN;
-          break;
-        case 16:
-          if (text === "ForIncrementThen") return TEXT_FOR_INCREMENT_THEN;
-          if (text === "NormalCompletion") return TEXT_NORMAL_COMPLETION;
-          break;
-        case 17:
-          if (text === "EqualityRightThen") return TEXT_EQUALITY_RIGHT_THEN;
-          break;
-        case 18:
-          if (text === "NextIterationValue") return TEXT_NEXT_ITERATION_VALUE;
-          break;
-        case 19:
-          if (text === "RelationalRightThen") return TEXT_RELATIONAL_RIGHT_THEN;
           break;
         default:
       }
@@ -563,6 +479,52 @@ export const toCode = (operand: Operand): CodeNode => {
   const dotIndex = operand.indexOf(".");
   if (dotIndex === -1) return ref(operand);
   const length = operand.length;
+  if (store.isPreinterned) {
+    if (dotIndex === 1 && length === 3) {
+      const baseCode = operand.charCodeAt(0);
+      const fieldCode = operand.charCodeAt(2);
+      if (baseCode < 128 && fieldCode < 128) {
+        const baseId = store.ascii1Ids[baseCode];
+        const fieldId = store.ascii1Ids[fieldCode];
+        if (baseId !== -1 && fieldId !== -1) {
+          return store.add1(
+            CODE_KINDS.FieldAccess,
+            INLINE_PLACEMENT,
+            fieldId,
+            store.add0(CODE_KINDS.Identifier, INLINE_PLACEMENT, baseId),
+          );
+        }
+      }
+    } else if (dotIndex === 2 && length === 4 && operand.charCodeAt(0) === 114) {
+      const digit = operand.charCodeAt(1) - 48;
+      const fieldCode = operand.charCodeAt(3);
+      if (digit >= 0 && digit <= 9 && fieldCode < 128) {
+        const fieldId = store.ascii1Ids[fieldCode];
+        if (fieldId !== -1) {
+          return store.add1(
+            CODE_KINDS.FieldAccess,
+            INLINE_PLACEMENT,
+            fieldId,
+            store.add0(CODE_KINDS.Identifier, INLINE_PLACEMENT, TEXT_R0 + digit),
+          );
+        }
+      }
+    } else if (
+      dotIndex === 3 &&
+      operand.charCodeAt(0) === 99 &&
+      operand.charCodeAt(1) === 116 &&
+      operand.charCodeAt(2) === 120 &&
+      operand.indexOf(".", 4) === -1
+    ) {
+      const field = operand.slice(4);
+      return store.add1(
+        CODE_KINDS.FieldAccess,
+        INLINE_PLACEMENT,
+        store.getTextId(field),
+        store.add0(CODE_KINDS.Identifier, INLINE_PLACEMENT, TEXT_CTX),
+      );
+    }
+  }
   if (dotIndex === length - 2 && operand.charCodeAt(length - 1) === 115) {
     return store.add1(
       CODE_KINDS.FieldAccess,
@@ -1183,8 +1145,30 @@ export const walkStoredCode = (
   return node;
 };
 
+export interface FastCollectContext {
+  textFlags: Uint8Array;
+  seenReadEpoch: Int32Array;
+  ensureTextTables: (id: number) => void;
+  epoch: number;
+  currentNames: string[];
+  currentReadIds: number[];
+  collectedList: string[] | undefined;
+  seenGlobalStrings: Set<string>;
+  onTextWord: (name: string, isInString: boolean) => void;
+  renameIds: Int32Array | undefined;
+}
+
 export interface StoredWalker {
   walkReplace: (definition: CodeNode, replace: (node: CodeNode) => CodeNode) => void;
+  walkFoldAndShape: (
+    definition: CodeNode,
+    hookTextIds: Int32Array,
+    nTextId: number,
+    svTextId: number,
+    mergedIds: Int32Array | undefined,
+    shapes: StoredShapes,
+    sequenceNodes: CodeNode[],
+  ) => void;
   walkCollect: (
     definition: CodeNode,
     replace: ((node: CodeNode) => CodeNode) | undefined,
@@ -1193,6 +1177,7 @@ export interface StoredWalker {
     dedupeKeywords?: boolean,
     renameIds?: Int32Array,
   ) => void;
+  walkCollectFast: (definition: CodeNode, context: FastCollectContext) => void;
 }
 
 const EMPTY_WORDS: readonly string[] = [];
@@ -1542,6 +1527,489 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
     walkReplaceAt(codeStore.firsts[definition] + codeStore.counts[definition] - 1);
   };
 
+  let fsKinds = codeStore.kinds;
+  let fsPlacements = codeStore.placements;
+  let fsNames = codeStore.names;
+  let fsFirsts = codeStore.firsts;
+  let fsCounts = codeStore.counts;
+  let fsOperands = codeStore.operands;
+  let fsHookIds: Int32Array = new Int32Array(0);
+  let fsNTextId = -1;
+  let fsSvTextId = -1;
+  let fsMergedIds: Int32Array | undefined;
+  let fsShapes!: StoredShapes;
+  let fsSeqNodes: CodeNode[] = [];
+
+  const walkFoldAndShapeAt = (slot: number) => {
+    const hookLen = fsHookIds.length;
+    const mergedIds = fsMergedIds;
+    const mergedLen = mergedIds === undefined ? 0 : mergedIds.length;
+    const shapes = fsShapes;
+    for (let tail = slot; tail >= 0;) {
+      let node = fsOperands[tail];
+      let kind = fsKinds[node];
+      let first = fsFirsts[node];
+      let count = fsCounts[node];
+      if (kind === CODE_KINDS.Apply) {
+        let nameId = fsNames[node];
+        if (count === 1 && (nameId === fsNTextId || nameId === fsSvTextId)) {
+          const literal = fsOperands[first];
+          if (fsKinds[literal] === CODE_KINDS.String) {
+            const units = codeUnitsId(fsNames[literal]);
+            const folded = nameId === fsNTextId ? units : applyStatic1(TEXT_STR, units);
+            fsKinds = codeStore.kinds;
+            fsPlacements = codeStore.placements;
+            fsNames = codeStore.names;
+            fsFirsts = codeStore.firsts;
+            fsCounts = codeStore.counts;
+            fsOperands = codeStore.operands;
+            fsOperands[tail] = folded;
+            node = folded;
+            kind = fsKinds[node];
+            first = fsFirsts[node];
+            count = fsCounts[node];
+          }
+        }
+        if (kind === CODE_KINDS.Apply) {
+          nameId = fsNames[node];
+          if (nameId < hookLen) {
+            const mapped = fsHookIds[nameId];
+            if (mapped >= 0) {
+              nameId = mapped;
+              fsNames[node] = mapped;
+            }
+          }
+          if (mergedIds !== undefined && nameId < mergedLen) {
+            const mapped = mergedIds[nameId];
+            if (mapped >= 0) {
+              nameId = mapped;
+              fsNames[node] = mapped;
+            }
+          }
+          shapes.ensure(shapes.length + 3);
+          const items = shapes.items;
+          let out = shapes.length;
+          const tag = kind | (fsPlacements[node] << 8);
+          items[out++] = tag;
+          items[out++] = nameId;
+          items[out++] = count;
+          shapes.length = out;
+          let hash = Math.imul(shapes.hash ^ tag, 0x01000193);
+          hash = Math.imul(hash ^ nameId, 0x01000193);
+          shapes.hash = Math.imul(hash ^ count, 0x01000193);
+          if (count === 2 && nameId < textIsInfix.length && textIsInfix[nameId] === 1) {
+            walkFoldAndShapeAt(first);
+            tail = first + 1;
+          } else if (count === 1 && (nameId === minusId || nameId === tildeId)) {
+            tail = first;
+          } else {
+            for (let index = first; index < first + count; index++) walkFoldAndShapeAt(index);
+            tail = -1;
+          }
+          continue;
+        }
+      } else if (kind === CODE_KINDS.Identifier) {
+        let nameId = fsNames[node];
+        if (nameId < hookLen) {
+          const mapped = fsHookIds[nameId];
+          if (mapped >= 0) {
+            nameId = mapped;
+            fsNames[node] = mapped;
+          }
+        }
+        if (mergedIds !== undefined && nameId < mergedLen) {
+          const mapped = mergedIds[nameId];
+          if (mapped >= 0) {
+            nameId = mapped;
+            fsNames[node] = mapped;
+          }
+        }
+        shapes.ensure(shapes.length + 2);
+        const items = shapes.items;
+        let out = shapes.length;
+        const tag = kind | (fsPlacements[node] << 8);
+        items[out++] = tag;
+        items[out++] = nameId;
+        shapes.length = out;
+        shapes.hash = Math.imul(Math.imul(shapes.hash ^ tag, 0x01000193) ^ nameId, 0x01000193);
+        tail = -1;
+        continue;
+      }
+      switch (kind) {
+        case CODE_KINDS.Number:
+        case CODE_KINDS.String: {
+          const nameId = fsNames[node];
+          shapes.ensure(shapes.length + 2);
+          const items = shapes.items;
+          let out = shapes.length;
+          const tag = kind | (fsPlacements[node] << 8);
+          items[out++] = tag;
+          items[out++] = nameId;
+          shapes.length = out;
+          shapes.hash = Math.imul(Math.imul(shapes.hash ^ tag, 0x01000193) ^ nameId, 0x01000193);
+          tail = -1;
+          break;
+        }
+        case CODE_KINDS.Units: {
+          const nameId = fsNames[node];
+          shapes.ensure(shapes.length + 2);
+          const items = shapes.items;
+          let out = shapes.length;
+          const tag = kind | (fsPlacements[node] << 8);
+          items[out++] = tag;
+          items[out++] = nameId;
+          shapes.length = out;
+          shapes.hash = Math.imul(Math.imul(shapes.hash ^ tag, 0x01000193) ^ nameId, 0x01000193);
+          fsSeqNodes.push(node);
+          tail = -1;
+          break;
+        }
+        case CODE_KINDS.FieldAccess: {
+          const nameId = fsNames[node];
+          shapes.ensure(shapes.length + 2);
+          const items = shapes.items;
+          let out = shapes.length;
+          const tag = kind | (fsPlacements[node] << 8);
+          items[out++] = tag;
+          items[out++] = nameId;
+          shapes.length = out;
+          shapes.hash = Math.imul(Math.imul(shapes.hash ^ tag, 0x01000193) ^ nameId, 0x01000193);
+          tail = first;
+          break;
+        }
+        case CODE_KINDS.If:
+          shapes.add(kind | (fsPlacements[node] << 8));
+          walkFoldAndShapeAt(first);
+          walkFoldAndShapeAt(first + 1);
+          tail = first + 2;
+          break;
+        case CODE_KINDS.Let: {
+          shapes.addNode(codeStore, node);
+          for (let index = first; index < first + count - 1; index++) {
+            const inner = fsOperands[index];
+            walkFoldAndShapeAt(fsFirsts[inner] + fsCounts[inner] - 1);
+          }
+          tail = first + count - 1;
+          break;
+        }
+        case CODE_KINDS.Tuple: {
+          shapes.ensure(shapes.length + 2);
+          const items = shapes.items;
+          let out = shapes.length;
+          const tag = kind | (fsPlacements[node] << 8);
+          items[out++] = tag;
+          items[out++] = count;
+          shapes.length = out;
+          shapes.hash = Math.imul(Math.imul(shapes.hash ^ tag, 0x01000193) ^ count, 0x01000193);
+          if (count > 0) {
+            let isAllNumbers = true;
+            for (let index = first; index < first + count; index++) {
+              if (fsKinds[fsOperands[index]] !== CODE_KINDS.Number) {
+                isAllNumbers = false;
+                break;
+              }
+            }
+            if (isAllNumbers) fsSeqNodes.push(node);
+          }
+          for (let index = first; index < first + count; index++) walkFoldAndShapeAt(index);
+          tail = -1;
+          break;
+        }
+        case CODE_KINDS.SetEnumeration:
+        case CODE_KINDS.FunctionApplication:
+          shapes.addNode(codeStore, node);
+          for (let index = first; index < first + count; index++) walkFoldAndShapeAt(index);
+          tail = -1;
+          break;
+        case CODE_KINDS.Record:
+          shapes.addNode(codeStore, node);
+          for (let index = first; index < first + count; index++) {
+            walkFoldAndShapeAt(fsFirsts[fsOperands[index]]);
+          }
+          tail = -1;
+          break;
+        case CODE_KINDS.Case: {
+          shapes.addNode(codeStore, node);
+          const hasOther = fsNames[node] === 1;
+          const end = first + count - (hasOther ? 1 : 0);
+          for (let index = first; index < end; index++) walkFoldAndShapeAt(index);
+          tail = hasOther ? first + count - 1 : -1;
+          break;
+        }
+        case CODE_KINDS.Except:
+          shapes.addNode(codeStore, node);
+          walkFoldAndShapeAt(first);
+          for (let index = first + 1; index < first + count; index++) {
+            const update = fsOperands[index];
+            const updateFirst = fsFirsts[update];
+            const steps = fsCounts[update] - 1;
+            for (let stepIndex = updateFirst; stepIndex < updateFirst + steps; stepIndex++) {
+              const step = fsOperands[stepIndex];
+              if (fsKinds[step] !== CODE_KINDS.FieldStep) {
+                const stepFirst = fsFirsts[step];
+                const stepEnd = stepFirst + fsCounts[step];
+                for (let argument = stepFirst; argument < stepEnd; argument++) {
+                  walkFoldAndShapeAt(argument);
+                }
+              }
+            }
+            walkFoldAndShapeAt(updateFirst + steps);
+          }
+          tail = -1;
+          break;
+        case CODE_KINDS.FunctionConstruction:
+        case CODE_KINDS.Exists:
+          shapes.addNode(codeStore, node);
+          for (let index = first; index < first + count - 1; index++) {
+            walkFoldAndShapeAt(fsFirsts[fsOperands[index]]);
+          }
+          tail = first + count - 1;
+          break;
+        default:
+          shapes.addNode(codeStore, node);
+          tail = -1;
+          break;
+      }
+    }
+  };
+
+  const walkFoldAndShape = (
+    definition: CodeNode,
+    hookTextIds: Int32Array,
+    nTextId: number,
+    svTextId: number,
+    mergedIds: Int32Array | undefined,
+    shapes: StoredShapes,
+    sequenceNodes: CodeNode[],
+  ) => {
+    fsKinds = codeStore.kinds;
+    fsPlacements = codeStore.placements;
+    fsNames = codeStore.names;
+    fsFirsts = codeStore.firsts;
+    fsCounts = codeStore.counts;
+    fsOperands = codeStore.operands;
+    fsHookIds = hookTextIds;
+    fsNTextId = nTextId;
+    fsSvTextId = svTextId;
+    fsMergedIds = mergedIds;
+    fsShapes = shapes;
+    fsSeqNodes = sequenceNodes;
+    walkFoldAndShapeAt(fsFirsts[definition] + fsCounts[definition] - 1);
+  };
+
+  let fastCtx!: FastCollectContext;
+
+  const visitFastId = (textId: number) => {
+    let kind = textId < textWordKind.length ? textWordKind[textId] : 0;
+    if (kind === 0) kind = analyzeWord(textId);
+    if (kind === 1) return;
+    if (kind === 2) {
+      const context = fastCtx;
+      if (textId >= context.textFlags.length) context.ensureTextTables(textId);
+      const flags = context.textFlags[textId];
+      if ((flags & 2) === 0) {
+        context.textFlags[textId] = flags | 2;
+        const text = cTexts[textId];
+        context.currentNames.push(text);
+        if (context.collectedList !== undefined && !context.seenGlobalStrings.has(text)) {
+          context.collectedList.push(text);
+        }
+      }
+      if ((flags & 1) !== 0 && context.seenReadEpoch[textId] !== context.epoch) {
+        context.seenReadEpoch[textId] = context.epoch;
+        context.currentReadIds.push(textId);
+      }
+      return;
+    }
+    const words = textExtraWords[textId];
+    if (words === undefined) return;
+    const isInString = kind === 4;
+    const onWord = fastCtx.onTextWord;
+    for (let index = 0; index < words.length; index++) onWord(words[index], isInString);
+  };
+
+  const emitFastKeyword = (bit: number, word: string) => {
+    if ((seenKeywords & bit) !== 0) return;
+    seenKeywords |= bit;
+    fastCtx.onTextWord(word, false);
+  };
+
+  const walkCollectFastAt = (slot: number) => {
+    const renameIds = fastCtx.renameIds;
+    const renameLength = renameIds === undefined ? 0 : renameIds.length;
+    for (let tail = slot; tail >= 0;) {
+      const node = cOperands[tail];
+      const first = cFirsts[node];
+      const count = cCounts[node];
+      const kind = cKinds[node];
+      switch (kind) {
+        case CODE_KINDS.Identifier: {
+          let nameId = cNames[node];
+          if (renameIds !== undefined && nameId < renameLength) {
+            const mapped = renameIds[nameId];
+            if (mapped >= 0) {
+              nameId = mapped;
+              cNames[node] = mapped;
+            }
+          }
+          visitFastId(nameId);
+          tail = -1;
+          break;
+        }
+        case CODE_KINDS.Apply: {
+          let nameId = cNames[node];
+          if (renameIds !== undefined && nameId < renameLength) {
+            const mapped = renameIds[nameId];
+            if (mapped >= 0) {
+              nameId = mapped;
+              cNames[node] = mapped;
+            }
+          }
+          if (count === 2 && nameId < textIsInfix.length && textIsInfix[nameId] === 1) {
+            walkCollectFastAt(first);
+            visitFastId(nameId);
+            tail = first + 1;
+          } else if (count === 1 && (nameId === minusId || nameId === tildeId)) {
+            tail = first;
+          } else {
+            visitFastId(nameId);
+            for (let index = first; index < first + count; index++) walkCollectFastAt(index);
+            tail = -1;
+          }
+          break;
+        }
+        case CODE_KINDS.String: {
+          const nameId = cNames[node];
+          if (nameId >= textStringWords.length) textStringWords.length = cTexts.length;
+          let words = textStringWords[nameId];
+          if (words === undefined) {
+            const text = cTexts[nameId];
+            if (hasUpperAscii(text)) {
+              const formatted = formatString(text);
+              const matches: string[] = [];
+              for (const match of formatted.matchAll(CAPITALIZED)) matches.push(match[0]);
+              words = matches.length > 0 ? matches : EMPTY_WORDS;
+            } else {
+              words = EMPTY_WORDS;
+            }
+            textStringWords[nameId] = words;
+          }
+          const onWord = fastCtx.onTextWord;
+          for (let index = 0; index < words.length; index++) onWord(words[index], true);
+          tail = -1;
+          break;
+        }
+        case CODE_KINDS.If:
+          emitFastKeyword(1, "IF");
+          walkCollectFastAt(first);
+          emitFastKeyword(2, "THEN");
+          walkCollectFastAt(first + 1);
+          emitFastKeyword(4, "ELSE");
+          tail = first + 2;
+          break;
+        case CODE_KINDS.Let:
+          emitFastKeyword(32, "LET");
+          for (let index = first; index < first + count - 1; index++) {
+            const inner = cOperands[index];
+            const innerFirst = cFirsts[inner];
+            const params = cCounts[inner] - 1;
+            visitFastId(cNames[inner]);
+            for (let param = 0; param < params; param++) {
+              visitFastId(cNames[cOperands[innerFirst + param]]);
+            }
+            walkCollectFastAt(innerFirst + params);
+          }
+          emitFastKeyword(64, "IN");
+          tail = first + count - 1;
+          break;
+        case CODE_KINDS.Tuple:
+        case CODE_KINDS.SetEnumeration:
+        case CODE_KINDS.FunctionApplication:
+          for (let index = first; index < first + count; index++) walkCollectFastAt(index);
+          tail = -1;
+          break;
+        case CODE_KINDS.Record:
+          for (let index = first; index < first + count; index++) {
+            const field = cOperands[index];
+            visitFastId(cNames[field]);
+            walkCollectFastAt(cFirsts[field]);
+          }
+          tail = -1;
+          break;
+        case CODE_KINDS.FieldAccess:
+          walkCollectFastAt(first);
+          visitFastId(cNames[node]);
+          tail = -1;
+          break;
+        case CODE_KINDS.Case: {
+          const hasOther = cNames[node] === 1;
+          emitFastKeyword(8, "CASE");
+          const end = first + count - (hasOther ? 1 : 0);
+          for (let index = first; index < end; index++) walkCollectFastAt(index);
+          if (hasOther) {
+            emitFastKeyword(16, "OTHER");
+            tail = first + count - 1;
+          } else tail = -1;
+          break;
+        }
+        case CODE_KINDS.Except:
+          walkCollectFastAt(first);
+          emitFastKeyword(128, "EXCEPT");
+          for (let index = first + 1; index < first + count; index++) {
+            const update = cOperands[index];
+            const updateFirst = cFirsts[update];
+            const steps = cCounts[update] - 1;
+            for (let stepIndex = updateFirst; stepIndex < updateFirst + steps; stepIndex++) {
+              const step = cOperands[stepIndex];
+              if (cKinds[step] === CODE_KINDS.FieldStep) {
+                visitFastId(cNames[step]);
+              } else {
+                const stepFirst = cFirsts[step];
+                const stepEnd = stepFirst + cCounts[step];
+                for (let argument = stepFirst; argument < stepEnd; argument++) {
+                  walkCollectFastAt(argument);
+                }
+              }
+            }
+            walkCollectFastAt(updateFirst + steps);
+          }
+          tail = -1;
+          break;
+        case CODE_KINDS.FunctionConstruction:
+          for (let index = first; index < first + count - 1; index++) {
+            const bound = cOperands[index];
+            visitFastId(cNames[bound]);
+            walkCollectFastAt(cFirsts[bound]);
+          }
+          tail = first + count - 1;
+          break;
+        case CODE_KINDS.Exists:
+          emitFastKeyword(256, "E");
+          for (let index = first; index < first + count - 1; index++) {
+            const bound = cOperands[index];
+            visitFastId(cNames[bound]);
+            walkCollectFastAt(cFirsts[bound]);
+          }
+          tail = first + count - 1;
+          break;
+        default:
+          tail = -1;
+          break;
+      }
+    }
+  };
+
+  const walkCollectFast = (definition: CodeNode, context: FastCollectContext) => {
+    cOperands = codeStore.operands;
+    cFirsts = codeStore.firsts;
+    cCounts = codeStore.counts;
+    cKinds = codeStore.kinds;
+    cNames = codeStore.names;
+    cTexts = codeStore.texts;
+    fastCtx = context;
+    walkCollectFastAt(cFirsts[definition] + cCounts[definition] - 1);
+  };
+
   const walkCollect = (
     definition: CodeNode,
     replace: ((node: CodeNode) => CodeNode) | undefined,
@@ -1564,7 +2032,7 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
     walkCollectAt(cFirsts[definition] + cCounts[definition] - 1);
   };
 
-  return { walkReplace, walkCollect };
+  return { walkReplace, walkFoldAndShape, walkCollect, walkCollectFast };
 };
 
 export class Shapes {
