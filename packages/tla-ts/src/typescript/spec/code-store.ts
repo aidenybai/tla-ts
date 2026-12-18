@@ -79,18 +79,10 @@ export const TEXT_NOT = 30;
 export const TEXT_COMPLETION = 31;
 export const TEXT_ASSERT = 32;
 export const TEXT_R0 = 33;
-const TEXT_TRUE_VAL = 43;
-const TEXT_FALSE_VAL = 44;
-const TEXT_CHECKED = 45;
-const TEXT_GET_VALUE = 46;
-const TEXT_PUT_VALUE = 47;
 export const TEXT_LOCAL_VALUE = 48;
 export const TEXT_PUT_VALUE_THEN = 49;
 export const TEXT_GET_VALUE_THEN = 50;
 export const TEXT_STATEMENT_RESULT = 51;
-const TEXT_MEMBER_REFERENCE = 52;
-const TEXT_LOCAL_REFERENCE = 53;
-const TEXT_RESULT_THEN = 54;
 
 const STATIC_TEXTS: readonly string[] = [
   "s",
@@ -150,13 +142,26 @@ const STATIC_TEXTS: readonly string[] = [
   "ResultThen",
 ];
 
+const HAS_TEXT_NAME_KIND = new Uint8Array(24);
+HAS_TEXT_NAME_KIND[CODE_KINDS.Number] = 1;
+HAS_TEXT_NAME_KIND[CODE_KINDS.String] = 1;
+HAS_TEXT_NAME_KIND[CODE_KINDS.Identifier] = 1;
+HAS_TEXT_NAME_KIND[CODE_KINDS.Apply] = 1;
+HAS_TEXT_NAME_KIND[CODE_KINDS.FieldAccess] = 1;
+HAS_TEXT_NAME_KIND[CODE_KINDS.Definition] = 1;
+HAS_TEXT_NAME_KIND[CODE_KINDS.Parameter] = 1;
+HAS_TEXT_NAME_KIND[CODE_KINDS.Field] = 1;
+HAS_TEXT_NAME_KIND[CODE_KINDS.FieldStep] = 1;
+HAS_TEXT_NAME_KIND[CODE_KINDS.Bound] = 1;
+HAS_TEXT_NAME_KIND[CODE_KINDS.Units] = 1;
+
 export class CodeStore {
-  kinds: Uint8Array = new Uint8Array(1 << 16);
-  placements: Uint16Array = new Uint16Array(1 << 16);
-  names: Int32Array = new Int32Array(1 << 16);
-  firsts: Int32Array = new Int32Array(1 << 16);
-  counts: Int32Array = new Int32Array(1 << 16);
-  operands: Int32Array = new Int32Array(1 << 17);
+  kinds: Uint8Array;
+  placements: Uint16Array;
+  names: Int32Array;
+  firsts: Int32Array;
+  counts: Int32Array;
+  operands: Int32Array;
   size = 0;
   operandSize = 0;
   readonly texts: string[] = [];
@@ -165,7 +170,13 @@ export class CodeStore {
   readonly ascii1Ids = new Int32Array(128).fill(-1);
   readonly isPreinterned: boolean;
 
-  constructor(shouldPreintern = true) {
+  constructor(shouldPreintern = true, initialCapacity = 1 << 16) {
+    this.kinds = new Uint8Array(initialCapacity);
+    this.placements = new Uint16Array(initialCapacity);
+    this.names = new Int32Array(initialCapacity);
+    this.firsts = new Int32Array(initialCapacity);
+    this.counts = new Int32Array(initialCapacity);
+    this.operands = new Int32Array(initialCapacity * 2);
     this.isPreinterned = shouldPreintern;
     if (shouldPreintern) {
       for (let index = 0; index < STATIC_TEXTS.length; index++) {
@@ -178,8 +189,7 @@ export class CodeStore {
   }
 
   getTextId(text: string) {
-    const length = text.length;
-    if (length === 1) {
+    if (text.length === 1) {
       const code = text.charCodeAt(0);
       if (code < 128) {
         const cached = this.ascii1Ids[code];
@@ -189,62 +199,6 @@ export class CodeStore {
         this.textIds.set(text, id);
         this.ascii1Ids[code] = id;
         return id;
-      }
-    } else if (this.isPreinterned) {
-      switch (length) {
-        case 2: {
-          const first = text.charCodeAt(0);
-          if (first === 114) {
-            const digit = text.charCodeAt(1) - 48;
-            if (digit >= 0 && digit <= 9) return TEXT_R0 + digit;
-          } else if (text === "Ok") return TEXT_OK;
-          break;
-        }
-        case 3:
-          if (text === "ctx") return TEXT_CTX;
-          if (text === "Val") return TEXT_VAL;
-          if (text === "Str") return TEXT_STR;
-          break;
-        case 4:
-          if (text === "True") return TEXT_TRUE_VAL;
-          if (text === "Null") return TEXT_NULL;
-          if (text === "IntV") return TEXT_INTV;
-          if (text === "Bool") return TEXT_BOOL;
-          break;
-        case 5:
-          if (text === "False") return TEXT_FALSE_VAL;
-          if (text === "Empty") return TEXT_EMPTY;
-          break;
-        case 6:
-          if (text === "Absent") return TEXT_ABSENT;
-          break;
-        case 7:
-          if (text === "Checked") return TEXT_CHECKED;
-          break;
-        case 8:
-          if (text === "GetValue") return TEXT_GET_VALUE;
-          if (text === "PutValue") return TEXT_PUT_VALUE;
-          if (text === "IsAbrupt") return TEXT_IS_ABRUPT;
-          break;
-        case 9:
-          if (text === "Undefined") return TEXT_UNDEFINED;
-          break;
-        case 10:
-          if (text === "LocalValue") return TEXT_LOCAL_VALUE;
-          if (text === "ResultThen") return TEXT_RESULT_THEN;
-          break;
-        case 12:
-          if (text === "PutValueThen") return TEXT_PUT_VALUE_THEN;
-          if (text === "GetValueThen") return TEXT_GET_VALUE_THEN;
-          break;
-        case 14:
-          if (text === "LocalReference") return TEXT_LOCAL_REFERENCE;
-          break;
-        case 15:
-          if (text === "StatementResult") return TEXT_STATEMENT_RESULT;
-          if (text === "MemberReference") return TEXT_MEMBER_REFERENCE;
-          break;
-        default:
       }
     }
     const known = this.textIds.get(text);
@@ -412,6 +366,81 @@ export class CodeStore {
     };
   }
 
+  blitRows(rows: CodeRows, uniqueTextFlags?: Uint8Array): number {
+    const nodeCount = rows.kinds.length;
+    const opCount = rows.operands.length;
+    const srcTexts = rows.texts;
+    const srcTextCount = srcTexts.length;
+    const textMap = new Int32Array(srcTextCount);
+    const staticCount = STATIC_TEXTS.length;
+    let startText = 0;
+    if (
+      this.isPreinterned &&
+      srcTextCount >= staticCount &&
+      srcTexts[0] === STATIC_TEXTS[0] &&
+      srcTexts[staticCount - 1] === STATIC_TEXTS[staticCount - 1]
+    ) {
+      for (let i = 0; i < staticCount; i++) textMap[i] = i;
+      startText = staticCount;
+    }
+    const dstTexts = this.texts;
+    if (uniqueTextFlags !== undefined && uniqueTextFlags.length === srcTextCount) {
+      for (let i = startText; i < srcTextCount; i++) {
+        const text = srcTexts[i];
+        if (uniqueTextFlags[i] === 1 || text.length >= 4096) {
+          const id = dstTexts.length;
+          dstTexts.push(text);
+          textMap[i] = id;
+        } else {
+          textMap[i] = this.getTextId(text);
+        }
+      }
+    } else {
+      for (let i = startText; i < srcTextCount; i++) {
+        const text = srcTexts[i];
+        textMap[i] = text.length >= 4096 ? this.addUniqueTextId(text) : this.getTextId(text);
+      }
+    }
+    const nodeOffset = this.size;
+    const opOffset = this.operandSize;
+    if (nodeOffset + nodeCount > this.kinds.length) this.growNodes(nodeOffset + nodeCount - 1);
+    if (opOffset + opCount > this.operands.length) {
+      this.operands = grow(this.operands, opOffset + opCount, createInts);
+    }
+    this.kinds.set(rows.kinds, nodeOffset);
+    this.placements.set(rows.placements, nodeOffset);
+    this.counts.set(rows.counts, nodeOffset);
+    const dstNames = this.names;
+    const srcNames = rows.names;
+    const srcKinds = rows.kinds;
+    const hasText = HAS_TEXT_NAME_KIND;
+    for (let i = 0; i < nodeCount; i++) {
+      const name = srcNames[i];
+      dstNames[nodeOffset + i] = hasText[srcKinds[i]] === 1 ? textMap[name] : name;
+    }
+    if (opOffset === 0) {
+      this.firsts.set(rows.firsts, nodeOffset);
+    } else {
+      const dstFirsts = this.firsts;
+      const srcFirsts = rows.firsts;
+      for (let i = 0; i < nodeCount; i++) {
+        dstFirsts[nodeOffset + i] = srcFirsts[i] + opOffset;
+      }
+    }
+    if (nodeOffset === 0) {
+      this.operands.set(rows.operands, opOffset);
+    } else {
+      const dstOps = this.operands;
+      const srcOps = rows.operands;
+      for (let i = 0; i < opCount; i++) {
+        dstOps[opOffset + i] = srcOps[i] + nodeOffset;
+      }
+    }
+    this.size = nodeOffset + nodeCount;
+    this.operandSize = opOffset + opCount;
+    return nodeOffset;
+  }
+
   place(node: CodeNode, placement: number) {
     const copy = this.add0(this.kinds[node], placement, this.names[node]);
     this.firsts[copy] = this.firsts[node];
@@ -443,6 +472,12 @@ export class CodeStore {
 let store = new CodeStore();
 
 export const getCodeStore = () => store;
+
+export const swapCodeStore = (next: CodeStore) => {
+  const previous = store;
+  store = next;
+  return previous;
+};
 
 export const installCodeStore = (rows?: CodeRows) => {
   store = new CodeStore(rows === undefined);
@@ -576,6 +611,9 @@ export const numeral = (value: number): CodeNode =>
 
 export const string = (value: string) =>
   store.add0(CODE_KINDS.String, INLINE_PLACEMENT, store.getTextId(value));
+
+export const stringUnique = (value: string) =>
+  store.add0(CODE_KINDS.String, INLINE_PLACEMENT, store.addUniqueTextId(value));
 
 export const applyStatic1 = (nameId: number, first: Operand) =>
   store.add1(CODE_KINDS.Apply, INLINE_PLACEMENT, nameId, toCode(first));
@@ -1231,7 +1269,6 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
   let currentOnTextWord: (name: string, isInString: boolean) => void = () => undefined;
   let isDeduplicatingKeywords = false;
   let seenKeywords = 0;
-  let cUpperBound = 0;
   let cOperands = codeStore.operands;
   let cFirsts = codeStore.firsts;
   let cCounts = codeStore.counts;
@@ -1572,6 +1609,15 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
 
   let fsStack = new Int32Array(256);
 
+  const growFsStack = (needed: number) => {
+    let nextCap = fsStack.length;
+    while (nextCap < needed) nextCap *= 2;
+    const grown = new Int32Array(nextCap);
+    grown.set(fsStack);
+    fsStack = grown;
+    return grown;
+  };
+
   const walkFoldAndShape = (
     definition: CodeNode,
     hookTextIds: Int32Array,
@@ -1596,16 +1642,6 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
     let stack = fsStack;
     let stackCap = stack.length;
     let sp = 0;
-
-    const growStack = (needed: number) => {
-      let nextCap = stackCap;
-      while (nextCap < needed) nextCap *= 2;
-      const grown = new Int32Array(nextCap);
-      grown.set(stack);
-      stack = grown;
-      fsStack = grown;
-      stackCap = nextCap;
-    };
 
     for (let tail = firsts[definition] + counts[definition] - 1; tail >= 0;) {
       let node = operands[tail];
@@ -1666,7 +1702,10 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
             tail = first;
           } else if (count > 1) {
             const extra = count - 1;
-            if (sp + extra > stackCap) growStack(sp + extra);
+            if (sp + extra > stackCap) {
+              stack = growFsStack(sp + extra);
+              stackCap = stack.length;
+            }
             for (let index = first + extra; index > first; index--) stack[sp++] = index;
             tail = first;
           } else {
@@ -1765,7 +1804,10 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           const tag = kind | (placements[node] << 8);
           shapeItems[shapeLen++] = tag;
           shapeHash = Math.imul(shapeHash ^ tag, 0x01000193);
-          if (sp + 2 > stackCap) growStack(sp + 2);
+          if (sp + 2 > stackCap) {
+            stack = growFsStack(sp + 2);
+            stackCap = stack.length;
+          }
           stack[sp++] = first + 2;
           stack[sp++] = first + 1;
           tail = first;
@@ -1779,7 +1821,10 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           shapeCap = shapeItems.length;
           shapeLen = shapes.length;
           shapeHash = shapes.hash;
-          if (sp + count > stackCap) growStack(sp + count);
+          if (sp + count > stackCap) {
+            stack = growFsStack(sp + count);
+            stackCap = stack.length;
+          }
           stack[sp++] = first + count - 1;
           for (let index = first + count - 2; index >= first; index--) {
             const inner = operands[index];
@@ -1813,7 +1858,10 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
               tail = first;
             } else {
               const extra = count - 1;
-              if (sp + extra > stackCap) growStack(sp + extra);
+              if (sp + extra > stackCap) {
+                stack = growFsStack(sp + extra);
+                stackCap = stack.length;
+              }
               for (let index = first + extra; index > first; index--) stack[sp++] = index;
               tail = first;
             }
@@ -1837,7 +1885,10 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
               tail = first;
             } else {
               const extra = count - 1;
-              if (sp + extra > stackCap) growStack(sp + extra);
+              if (sp + extra > stackCap) {
+                stack = growFsStack(sp + extra);
+                stackCap = stack.length;
+              }
               for (let index = first + extra; index > first; index--) stack[sp++] = index;
               tail = first;
             }
@@ -1857,7 +1908,10 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           if (count > 0) {
             const extra = count - 1;
             if (extra > 0) {
-              if (sp + extra > stackCap) growStack(sp + extra);
+              if (sp + extra > stackCap) {
+                stack = growFsStack(sp + extra);
+                stackCap = stack.length;
+              }
               for (let index = first + extra; index > first; index--) {
                 stack[sp++] = firsts[operands[index]];
               }
@@ -1880,14 +1934,20 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
             const update = operands[index];
             const updateFirst = firsts[update];
             const steps = counts[update] - 1;
-            if (sp + 1 > stackCap) growStack(sp + 1);
+            if (sp + 1 > stackCap) {
+              stack = growFsStack(sp + 1);
+              stackCap = stack.length;
+            }
             stack[sp++] = updateFirst + steps;
             for (let stepIndex = updateFirst + steps - 1; stepIndex >= updateFirst; stepIndex--) {
               const step = operands[stepIndex];
               if (kinds[step] !== CODE_KINDS.FieldStep) {
                 const stepFirst = firsts[step];
                 const stepCount = counts[step];
-                if (sp + stepCount > stackCap) growStack(sp + stepCount);
+                if (sp + stepCount > stackCap) {
+                  stack = growFsStack(sp + stepCount);
+                  stackCap = stack.length;
+                }
                 for (let argument = stepFirst + stepCount - 1; argument >= stepFirst; argument--) {
                   stack[sp++] = argument;
                 }
@@ -1906,7 +1966,10 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           shapeCap = shapeItems.length;
           shapeLen = shapes.length;
           shapeHash = shapes.hash;
-          if (sp + count > stackCap) growStack(sp + count);
+          if (sp + count > stackCap) {
+            stack = growFsStack(sp + count);
+            stackCap = stack.length;
+          }
           stack[sp++] = first + count - 1;
           for (let index = first + count - 2; index >= first; index--) {
             stack[sp++] = firsts[operands[index]];
@@ -1988,325 +2051,529 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
     fastCtx.onTextWord(word, false);
   };
 
-  const walkCollectFastAt = (slot: number) => {
-    const renameIds = fastCtx.renameIds;
-    const renameLength = renameIds === undefined ? 0 : renameIds.length;
+  let collectStack = new Int32Array(256);
+  const collectState = { upperBound: 0, sp: 0 };
+
+  const growCollectStack = (sp: number, needed: number) => {
+    let next = collectStack.length * 2;
+    while (next < needed) next *= 2;
+    const grown = new Int32Array(next);
+    grown.set(collectStack.subarray(0, sp));
+    collectStack = grown;
+    return grown;
+  };
+
+  const drainCollectNonSlot = (initial: number, sp: number): number => {
+    const stack = collectStack;
+    let next = initial;
+    for (;;) {
+      if (next <= -1000) {
+        visitFastId(-next - 1000);
+      } else if (next === -1) {
+        emitFastKeyword(2, "THEN");
+      } else if (next === -2) {
+        emitFastKeyword(4, "ELSE");
+      } else if (next === -3) {
+        emitFastKeyword(64, "IN");
+      } else if (next === -4) {
+        emitFastKeyword(16, "OTHER");
+      } else if (next === -5) {
+        emitFastKeyword(128, "EXCEPT");
+      }
+      if (sp === 0) {
+        collectState.sp = 0;
+        return -1;
+      }
+      next = stack[--sp];
+      if (next >= 0) {
+        collectState.sp = sp;
+        return next;
+      }
+    }
+  };
+
+  const visitComplexCollect = (
+    kind: number,
+    node: number,
+    placementId: number,
+    first: number,
+    count: number,
+    textCount: number,
+    context: FastCollectContext,
+  ): number => {
     const operands = cOperands;
     const firsts = cFirsts;
     const counts = cCounts;
     const kinds = cKinds;
     const placements = cPlacements;
     const names = cNames;
+    const texts = cTexts;
     const textLengths = cTextLengths;
     const wordKind = textWordKind;
-    const textFlags = fastCtx.textFlags;
-    const infixLen = textIsInfix.length;
-    for (let tail = slot; tail >= 0;) {
-      const node = operands[tail];
-      const placementId = placements[node];
-      if (placementId !== 0) cUpperBound += PLACEMENT_OVERHEAD[placementId];
-      const first = firsts[node];
-      const count = counts[node];
-      const kind = kinds[node];
-      switch (kind) {
-        case CODE_KINDS.Identifier: {
-          let nameId = names[node];
-          if (renameIds !== undefined && nameId < renameLength) {
-            const mapped = renameIds[nameId];
-            if (mapped >= 0) {
-              nameId = mapped;
-              names[node] = mapped;
-            }
-          }
-          cUpperBound += 1 + textLengths[nameId];
-          const wk = wordKind[nameId];
-          if (wk !== 1 && !(wk === 2 && textFlags[nameId] === 2)) visitFastId(nameId);
-          tail = -1;
-          break;
-        }
-        case CODE_KINDS.Number:
-          cUpperBound += 1 + textLengths[names[node]];
-          tail = -1;
-          break;
-        case CODE_KINDS.Units:
-          cUpperBound += 5 + 7 * textLengths[names[node]];
-          tail = -1;
-          break;
-        case CODE_KINDS.ExceptAt:
-          cUpperBound += 2;
-          tail = -1;
-          break;
-        case CODE_KINDS.Apply: {
-          let nameId = names[node];
-          if (renameIds !== undefined && nameId < renameLength) {
-            const mapped = renameIds[nameId];
-            if (mapped >= 0) {
-              nameId = mapped;
-              names[node] = mapped;
-            }
-          }
-          cUpperBound += 3 + textLengths[nameId] + (count > 1 ? count - 1 : 0);
-          if (count === 1) {
-            if (nameId !== minusId && nameId !== tildeId) {
-              const wk = wordKind[nameId];
-              if (wk !== 1 && !(wk === 2 && textFlags[nameId] === 2)) visitFastId(nameId);
-            }
-            tail = first;
-          } else if (count === 2 && nameId < infixLen && textIsInfix[nameId] === 1) {
-            walkCollectFastAt(first);
-            const wk = wordKind[nameId];
-            if (wk !== 1 && !(wk === 2 && textFlags[nameId] === 2)) visitFastId(nameId);
-            tail = first + 1;
+    const textFlags = context.textFlags;
+    let upperBound = collectState.upperBound;
+    let sp = collectState.sp;
+    let stack = collectStack;
+    let stackCap = stack.length;
+    let nextTail = -1;
+    switch (kind) {
+      case CODE_KINDS.String: {
+        const nameId = names[node];
+        upperBound += 3 + 2 * textLengths[nameId];
+        if (nameId >= textStringWords.length) textStringWords.length = textCount;
+        let words = textStringWords[nameId];
+        if (words === undefined) {
+          const text = texts[nameId];
+          if (hasUpperAscii(text)) {
+            const formatted = formatString(text);
+            const matches: string[] = [];
+            for (const match of formatted.matchAll(CAPITALIZED)) matches.push(match[0]);
+            words = matches.length > 0 ? matches : EMPTY_WORDS;
           } else {
-            const wk = wordKind[nameId];
-            if (wk !== 1 && !(wk === 2 && textFlags[nameId] === 2)) visitFastId(nameId);
-            if (count > 0) {
-              const last = first + count - 1;
-              for (let index = first; index < last; index++) walkCollectFastAt(index);
-              tail = last;
-            } else {
-              tail = -1;
-            }
+            words = EMPTY_WORDS;
           }
-          break;
+          textStringWords[nameId] = words;
         }
-        case CODE_KINDS.String: {
-          const nameId = cNames[node];
-          cUpperBound += 3 + 2 * cTextLengths[nameId];
-          if (nameId >= textStringWords.length) textStringWords.length = cTexts.length;
-          let words = textStringWords[nameId];
-          if (words === undefined) {
-            const text = cTexts[nameId];
-            if (hasUpperAscii(text)) {
-              const formatted = formatString(text);
-              const matches: string[] = [];
-              for (const match of formatted.matchAll(CAPITALIZED)) matches.push(match[0]);
-              words = matches.length > 0 ? matches : EMPTY_WORDS;
-            } else {
-              words = EMPTY_WORDS;
-            }
-            textStringWords[nameId] = words;
-          }
-          const onWord = fastCtx.onTextWord;
+        if (words.length > 0) {
+          const onWord = context.onTextWord;
           for (let index = 0; index < words.length; index++) onWord(words[index], true);
-          tail = -1;
-          break;
         }
-        case CODE_KINDS.If:
-          cUpperBound += 13;
-          emitFastKeyword(1, "IF");
-          walkCollectFastAt(first);
-          emitFastKeyword(2, "THEN");
-          walkCollectFastAt(first + 1);
-          emitFastKeyword(4, "ELSE");
-          tail = first + 2;
-          break;
-        case CODE_KINDS.Let:
-          cUpperBound += 6 + PLACEMENT_INNER_GAP[placementId];
-          emitFastKeyword(32, "LET");
-          for (let index = first; index < first + count - 1; index++) {
-            const inner = cOperands[index];
-            const innerPlacement = cPlacements[inner];
-            if (innerPlacement !== 0) cUpperBound += PLACEMENT_OVERHEAD[innerPlacement];
-            const innerFirst = cFirsts[inner];
-            const params = cCounts[inner] - 1;
-            const innerNameId = cNames[inner];
-            cUpperBound += 4 + cTextLengths[innerNameId] + (params > 0 ? 2 * params : 0);
-            visitFastId(innerNameId);
-            for (let param = 0; param < params; param++) {
-              const paramNode = cOperands[innerFirst + param];
-              const paramPlacement = cPlacements[paramNode];
-              if (paramPlacement !== 0) cUpperBound += PLACEMENT_OVERHEAD[paramPlacement];
-              const paramId = cNames[paramNode];
-              cUpperBound += cTextLengths[paramId];
-              visitFastId(paramId);
+        break;
+      }
+      case CODE_KINDS.Units:
+        upperBound += 5 + 7 * textLengths[names[node]];
+        break;
+      case CODE_KINDS.ExceptAt:
+        upperBound += 2;
+        break;
+      case CODE_KINDS.Let: {
+        upperBound += 6 + PLACEMENT_INNER_GAP[placementId];
+        emitFastKeyword(32, "LET");
+        if (sp + 2 > stackCap) {
+          stack = growCollectStack(sp, sp + 2);
+          stackCap = stack.length;
+        }
+        stack[sp++] = first + count - 1;
+        if ((seenKeywords & 64) === 0) stack[sp++] = -3;
+        for (let index = first + count - 2; index >= first; index--) {
+          const inner = operands[index];
+          const innerPlacement = placements[inner];
+          if (innerPlacement !== 0) upperBound += PLACEMENT_OVERHEAD[innerPlacement];
+          const innerFirst = firsts[inner];
+          const params = counts[inner] - 1;
+          const innerNameId = names[inner];
+          upperBound += 4 + textLengths[innerNameId] + (params > 0 ? 2 * params : 0);
+          if (sp + params + 2 > stackCap) {
+            stack = growCollectStack(sp, sp + params + 2);
+            stackCap = stack.length;
+          }
+          stack[sp++] = innerFirst + params;
+          for (let param = params - 1; param >= 0; param--) {
+            const paramNode = operands[innerFirst + param];
+            const paramPlacement = placements[paramNode];
+            if (paramPlacement !== 0) upperBound += PLACEMENT_OVERHEAD[paramPlacement];
+            const paramId = names[paramNode];
+            upperBound += textLengths[paramId];
+            const pwk = wordKind[paramId];
+            if (pwk !== 1 && !(pwk === 2 && textFlags[paramId] === 2)) {
+              stack[sp++] = -(paramId + 1000);
             }
-            walkCollectFastAt(innerFirst + params);
           }
-          emitFastKeyword(64, "IN");
-          tail = first + count - 1;
-          break;
-        case CODE_KINDS.Tuple:
-          cUpperBound += 5 + (count > 1 ? count - 1 : 0);
-          if (count > 0) {
-            const last = first + count - 1;
-            for (let index = first; index < last; index++) walkCollectFastAt(index);
-            tail = last;
-          } else {
-            tail = -1;
+          const iwk = wordKind[innerNameId];
+          if (iwk !== 1 && !(iwk === 2 && textFlags[innerNameId] === 2)) {
+            stack[sp++] = -(innerNameId + 1000);
           }
-          break;
-        case CODE_KINDS.SetEnumeration:
-          cUpperBound += 3 + (count > 1 ? count - 1 : 0);
-          if (count > 0) {
-            const last = first + count - 1;
-            for (let index = first; index < last; index++) walkCollectFastAt(index);
-            tail = last;
-          } else {
-            tail = -1;
-          }
-          break;
-        case CODE_KINDS.FunctionApplication:
-          cUpperBound += 2 + (count > 2 ? count - 2 : 0);
-          if (count > 0) {
-            const last = first + count - 1;
-            for (let index = first; index < last; index++) walkCollectFastAt(index);
-            tail = last;
-          } else {
-            tail = -1;
-          }
-          break;
-        case CODE_KINDS.Record:
-          cUpperBound += 3 + (count > 1 ? 2 * (count - 1) : 0);
-          for (let index = first; index < first + count; index++) {
-            const field = cOperands[index];
-            const fieldPlacement = cPlacements[field];
-            if (fieldPlacement !== 0) cUpperBound += PLACEMENT_OVERHEAD[fieldPlacement];
-            const fieldNameId = cNames[field];
-            cUpperBound += 4 + cTextLengths[fieldNameId];
-            visitFastId(fieldNameId);
-            walkCollectFastAt(cFirsts[field]);
-          }
-          tail = -1;
-          break;
-        case CODE_KINDS.FieldAccess: {
-          const fieldNameId = names[node];
-          cUpperBound += 1 + textLengths[fieldNameId];
-          const wk = wordKind[fieldNameId];
-          if (wk === 1 || (wk === 2 && textFlags[fieldNameId] === 2)) {
-            tail = first;
-          } else {
-            walkCollectFastAt(first);
-            visitFastId(fieldNameId);
-            tail = -1;
-          }
-          break;
         }
-        case CODE_KINDS.Case: {
-          const hasOther = cNames[node] === 1;
-          const innerGap = PLACEMENT_INNER_GAP[placementId];
-          const arms = (count - (hasOther ? 1 : 0)) / 2;
-          cUpperBound +=
-            5 +
-            (arms > 0 ? (arms - 1) * (innerGap + 2) + arms * 3 : 0) +
-            (hasOther ? innerGap + 11 : 0);
-          emitFastKeyword(8, "CASE");
-          const end = first + count - (hasOther ? 1 : 0);
-          for (let index = first; index < end; index++) walkCollectFastAt(index);
-          if (hasOther) {
-            emitFastKeyword(16, "OTHER");
-            tail = first + count - 1;
-          } else tail = -1;
-          break;
+        break;
+      }
+      case CODE_KINDS.SetEnumeration:
+        upperBound += 3 + (count > 1 ? count - 1 : 0);
+        if (count > 1) {
+          const extra = count - 1;
+          if (sp + extra > stackCap) {
+            stack = growCollectStack(sp, sp + extra);
+            stackCap = stack.length;
+          }
+          for (let index = first + extra; index > first; index--) stack[sp++] = index;
+          nextTail = first;
+        } else if (count === 1) {
+          nextTail = first;
         }
-        case CODE_KINDS.Except:
-          cUpperBound += 10;
-          walkCollectFastAt(first);
-          emitFastKeyword(128, "EXCEPT");
-          for (let index = first + 1; index < first + count; index++) {
-            const update = cOperands[index];
-            const updatePlacement = cPlacements[update];
-            if (updatePlacement !== 0) cUpperBound += PLACEMENT_OVERHEAD[updatePlacement];
-            cUpperBound += 5;
-            const updateFirst = cFirsts[update];
-            const steps = cCounts[update] - 1;
-            for (let stepIndex = updateFirst; stepIndex < updateFirst + steps; stepIndex++) {
-              const step = cOperands[stepIndex];
-              const stepPlacement = cPlacements[step];
-              if (stepPlacement !== 0) cUpperBound += PLACEMENT_OVERHEAD[stepPlacement];
-              if (cKinds[step] === CODE_KINDS.FieldStep) {
-                const stepNameId = cNames[step];
-                cUpperBound += 1 + cTextLengths[stepNameId];
-                visitFastId(stepNameId);
-              } else {
-                const stepFirst = cFirsts[step];
-                const stepCount = cCounts[step];
-                cUpperBound += 2 + (stepCount > 1 ? stepCount - 1 : 0);
-                const stepEnd = stepFirst + stepCount;
-                for (let argument = stepFirst; argument < stepEnd; argument++) {
-                  walkCollectFastAt(argument);
+        break;
+      case CODE_KINDS.FunctionApplication:
+        upperBound += 2 + (count > 2 ? count - 2 : 0);
+        if (count > 1) {
+          const extra = count - 1;
+          if (sp + extra > stackCap) {
+            stack = growCollectStack(sp, sp + extra);
+            stackCap = stack.length;
+          }
+          for (let index = first + extra; index > first; index--) stack[sp++] = index;
+          nextTail = first;
+        } else if (count === 1) {
+          nextTail = first;
+        }
+        break;
+      case CODE_KINDS.Record:
+        upperBound += 3 + (count > 1 ? 2 * (count - 1) : 0);
+        if (count > 0) {
+          if (sp + count * 2 > stackCap) {
+            stack = growCollectStack(sp, sp + count * 2);
+            stackCap = stack.length;
+          }
+          for (let index = first + count - 1; index >= first; index--) {
+            const field = operands[index];
+            const fieldPlacement = placements[field];
+            if (fieldPlacement !== 0) upperBound += PLACEMENT_OVERHEAD[fieldPlacement];
+            const fieldNameId = names[field];
+            upperBound += 4 + textLengths[fieldNameId];
+            stack[sp++] = firsts[field];
+            const fwk = wordKind[fieldNameId];
+            if (fwk !== 1 && !(fwk === 2 && textFlags[fieldNameId] === 2)) {
+              stack[sp++] = -(fieldNameId + 1000);
+            }
+          }
+        }
+        break;
+      case CODE_KINDS.Case: {
+        const hasOther = names[node] === 1;
+        const innerGap = PLACEMENT_INNER_GAP[placementId];
+        const arms = (count - (hasOther ? 1 : 0)) / 2;
+        upperBound +=
+          5 +
+          (arms > 0 ? (arms - 1) * (innerGap + 2) + arms * 3 : 0) +
+          (hasOther ? innerGap + 11 : 0);
+        emitFastKeyword(8, "CASE");
+        if (sp + count + 1 > stackCap) {
+          stack = growCollectStack(sp, sp + count + 1);
+          stackCap = stack.length;
+        }
+        if (hasOther) {
+          stack[sp++] = first + count - 1;
+          if ((seenKeywords & 16) === 0) stack[sp++] = -4;
+        }
+        const end = first + count - (hasOther ? 1 : 0);
+        for (let index = end - 1; index >= first; index--) stack[sp++] = index;
+        break;
+      }
+      case CODE_KINDS.Except: {
+        upperBound += 10;
+        for (let index = first + count - 1; index > first; index--) {
+          const update = operands[index];
+          const updatePlacement = placements[update];
+          if (updatePlacement !== 0) upperBound += PLACEMENT_OVERHEAD[updatePlacement];
+          upperBound += 5;
+          const updateFirst = firsts[update];
+          const steps = counts[update] - 1;
+          if (sp + 1 > stackCap) {
+            stack = growCollectStack(sp, sp + 1);
+            stackCap = stack.length;
+          }
+          stack[sp++] = updateFirst + steps;
+          for (let stepIndex = updateFirst + steps - 1; stepIndex >= updateFirst; stepIndex--) {
+            const step = operands[stepIndex];
+            const stepPlacement = placements[step];
+            if (stepPlacement !== 0) upperBound += PLACEMENT_OVERHEAD[stepPlacement];
+            if (kinds[step] === CODE_KINDS.FieldStep) {
+              const stepNameId = names[step];
+              upperBound += 1 + textLengths[stepNameId];
+              const swk = wordKind[stepNameId];
+              if (swk !== 1 && !(swk === 2 && textFlags[stepNameId] === 2)) {
+                if (sp + 1 > stackCap) {
+                  stack = growCollectStack(sp, sp + 1);
+                  stackCap = stack.length;
                 }
+                stack[sp++] = -(stepNameId + 1000);
+              }
+            } else {
+              const stepFirst = firsts[step];
+              const stepCount = counts[step];
+              upperBound += 2 + (stepCount > 1 ? stepCount - 1 : 0);
+              if (sp + stepCount > stackCap) {
+                stack = growCollectStack(sp, sp + stepCount);
+                stackCap = stack.length;
+              }
+              for (let argument = stepFirst + stepCount - 1; argument >= stepFirst; argument--) {
+                stack[sp++] = argument;
               }
             }
-            walkCollectFastAt(updateFirst + steps);
           }
-          tail = -1;
-          break;
-        case CODE_KINDS.FunctionConstruction:
-          cUpperBound += 7 + (count > 2 ? count - 2 : 0);
-          for (let index = first; index < first + count - 1; index++) {
-            const bound = cOperands[index];
-            const boundPlacement = cPlacements[bound];
-            if (boundPlacement !== 0) cUpperBound += PLACEMENT_OVERHEAD[boundPlacement];
-            const boundNameId = cNames[bound];
-            cUpperBound += 5 + cTextLengths[boundNameId];
-            visitFastId(boundNameId);
-            walkCollectFastAt(cFirsts[bound]);
+        }
+        if ((seenKeywords & 128) === 0) {
+          if (sp + 1 > stackCap) {
+            stack = growCollectStack(sp, sp + 1);
+            stackCap = stack.length;
           }
-          tail = first + count - 1;
-          break;
-        case CODE_KINDS.Exists:
-          cUpperBound += 5 + (count > 2 ? count - 2 : 0);
-          emitFastKeyword(256, "E");
-          for (let index = first; index < first + count - 1; index++) {
-            const bound = cOperands[index];
-            const boundPlacement = cPlacements[bound];
-            if (boundPlacement !== 0) cUpperBound += PLACEMENT_OVERHEAD[boundPlacement];
-            const boundNameId = cNames[bound];
-            cUpperBound += 5 + cTextLengths[boundNameId];
-            visitFastId(boundNameId);
-            walkCollectFastAt(cFirsts[bound]);
-          }
-          tail = first + count - 1;
-          break;
-        default:
-          cUpperBound = Infinity;
-          tail = -1;
-          break;
+          stack[sp++] = -5;
+        }
+        nextTail = first;
+        break;
       }
+      case CODE_KINDS.FunctionConstruction:
+      case CODE_KINDS.Exists: {
+        if (kind === CODE_KINDS.FunctionConstruction) {
+          upperBound += 7 + (count > 2 ? count - 2 : 0);
+        } else {
+          upperBound += 5 + (count > 2 ? count - 2 : 0);
+          emitFastKeyword(256, "E");
+        }
+        if (sp + count * 2 > stackCap) {
+          stack = growCollectStack(sp, sp + count * 2);
+          stackCap = stack.length;
+        }
+        stack[sp++] = first + count - 1;
+        for (let index = first + count - 2; index >= first; index--) {
+          const bound = operands[index];
+          const boundPlacement = placements[bound];
+          if (boundPlacement !== 0) upperBound += PLACEMENT_OVERHEAD[boundPlacement];
+          const boundNameId = names[bound];
+          upperBound += 5 + textLengths[boundNameId];
+          stack[sp++] = firsts[bound];
+          const bwk = wordKind[boundNameId];
+          if (bwk !== 1 && !(bwk === 2 && textFlags[boundNameId] === 2)) {
+            stack[sp++] = -(boundNameId + 1000);
+          }
+        }
+        break;
+      }
+      default:
+        upperBound = Infinity;
+        break;
     }
+    collectState.upperBound = upperBound;
+    collectState.sp = sp;
+    return nextTail;
   };
 
   const walkCollectFast = (definition: CodeNode, context: FastCollectContext) => {
-    cOperands = codeStore.operands;
-    cFirsts = codeStore.firsts;
-    cCounts = codeStore.counts;
-    cKinds = codeStore.kinds;
-    cPlacements = codeStore.placements;
-    cNames = codeStore.names;
-    cTexts = codeStore.texts;
-    if (cTextLengths.length < cTexts.length) ensureTextLengths();
-    if (textWordKind.length < cTexts.length) {
+    const operands = (cOperands = codeStore.operands);
+    const firsts = (cFirsts = codeStore.firsts);
+    const counts = (cCounts = codeStore.counts);
+    const kinds = (cKinds = codeStore.kinds);
+    const placements = (cPlacements = codeStore.placements);
+    const names = (cNames = codeStore.names);
+    const texts = (cTexts = codeStore.texts);
+    const textCount = texts.length;
+    if (cTextLengths.length < textCount) ensureTextLengths();
+    const textLengths = cTextLengths;
+    if (textWordKind.length < textCount) {
       let nextLength = Math.max(256, textWordKind.length);
-      while (nextLength < cTexts.length) nextLength *= 2;
+      while (nextLength < textCount) nextLength *= 2;
       const grown = new Uint8Array(nextLength);
       grown.set(textWordKind);
       textWordKind = grown;
     }
-    if (cTexts.length > context.textFlags.length) {
-      context.ensureTextTables(cTexts.length - 1);
+    const wordKind = textWordKind;
+    if (textCount > context.textFlags.length) {
+      context.ensureTextTables(textCount - 1);
     }
+    const textFlags = context.textFlags;
+    const renameIds = context.renameIds;
+    const renameLength = renameIds === undefined ? 0 : renameIds.length;
+    const infixLen = textIsInfix.length;
     fastCtx = context;
-    cUpperBound = context.lengthUpperBound + 1;
-    const defPlacement = cPlacements[definition];
-    if (defPlacement !== 0) cUpperBound += PLACEMENT_OVERHEAD[defPlacement];
-    const defFirst = cFirsts[definition];
-    const params = cCounts[definition] - 1;
-    const defNameId = cNames[definition];
-    cUpperBound += 4 + cTextLengths[defNameId] + (params > 0 ? 2 * params : 0);
+    let upperBound = context.lengthUpperBound + 1;
+    const defPlacement = placements[definition];
+    if (defPlacement !== 0) upperBound += PLACEMENT_OVERHEAD[defPlacement];
+    const defFirst = firsts[definition];
+    const defParams = counts[definition] - 1;
+    const defNameId = names[definition];
+    upperBound += 4 + textLengths[defNameId] + (defParams > 0 ? 2 * defParams : 0);
     if (context.collectedList !== undefined) {
       visitFastDefId(defNameId);
     }
-    for (let param = 0; param < params; param++) {
-      const paramNode = cOperands[defFirst + param];
-      const paramPlacement = cPlacements[paramNode];
-      if (paramPlacement !== 0) cUpperBound += PLACEMENT_OVERHEAD[paramPlacement];
-      const paramId = cNames[paramNode];
-      cUpperBound += cTextLengths[paramId];
+    for (let param = 0; param < defParams; param++) {
+      const paramNode = operands[defFirst + param];
+      const paramPlacement = placements[paramNode];
+      if (paramPlacement !== 0) upperBound += PLACEMENT_OVERHEAD[paramPlacement];
+      const paramId = names[paramNode];
+      upperBound += textLengths[paramId];
       if (context.collectedList !== undefined) visitFastDefId(paramId);
     }
-    walkCollectFastAt(defFirst + params);
-    context.lengthUpperBound = cUpperBound;
+    let stack = collectStack;
+    let stackCap = stack.length;
+    let sp = 0;
+    let tail = defFirst + defParams;
+    for (;;) {
+      const node = operands[tail];
+      const placementId = placements[node];
+      if (placementId !== 0) upperBound += PLACEMENT_OVERHEAD[placementId];
+      const kind = kinds[node];
+      if (kind === CODE_KINDS.Identifier) {
+        let nameId = names[node];
+        if (renameIds !== undefined && nameId < renameLength) {
+          const mapped = renameIds[nameId];
+          if (mapped >= 0) {
+            nameId = mapped;
+            names[node] = mapped;
+          }
+        }
+        upperBound += 1 + textLengths[nameId];
+        const wk = wordKind[nameId];
+        if (wk !== 1 && !(wk === 2 && textFlags[nameId] === 2)) visitFastId(nameId);
+        if (sp === 0) break;
+        const next = stack[--sp];
+        if (next >= 0) {
+          tail = next;
+          continue;
+        }
+        tail = drainCollectNonSlot(next, sp);
+        sp = collectState.sp;
+        if (tail < 0) break;
+        continue;
+      }
+      if (kind === CODE_KINDS.Apply) {
+        let nameId = names[node];
+        if (renameIds !== undefined && nameId < renameLength) {
+          const mapped = renameIds[nameId];
+          if (mapped >= 0) {
+            nameId = mapped;
+            names[node] = mapped;
+          }
+        }
+        const first = firsts[node];
+        const count = counts[node];
+        upperBound += 3 + textLengths[nameId] + (count > 1 ? count - 1 : 0);
+        if (count === 1) {
+          if (nameId !== minusId && nameId !== tildeId) {
+            const wk = wordKind[nameId];
+            if (wk !== 1 && !(wk === 2 && textFlags[nameId] === 2)) visitFastId(nameId);
+          }
+          tail = first;
+          continue;
+        }
+        if (count === 2 && nameId < infixLen && textIsInfix[nameId] === 1) {
+          const wk = wordKind[nameId];
+          if (wk !== 1 && !(wk === 2 && textFlags[nameId] === 2)) {
+            if (sp + 2 > stackCap) {
+              stack = growCollectStack(sp, sp + 2);
+              stackCap = stack.length;
+            }
+            stack[sp++] = first + 1;
+            stack[sp++] = -(nameId + 1000);
+          } else {
+            if (sp + 1 > stackCap) {
+              stack = growCollectStack(sp, sp + 1);
+              stackCap = stack.length;
+            }
+            stack[sp++] = first + 1;
+          }
+          tail = first;
+          continue;
+        }
+        const wk = wordKind[nameId];
+        if (wk !== 1 && !(wk === 2 && textFlags[nameId] === 2)) visitFastId(nameId);
+        if (count > 1) {
+          const extra = count - 1;
+          if (sp + extra > stackCap) {
+            stack = growCollectStack(sp, sp + extra);
+            stackCap = stack.length;
+          }
+          for (let index = first + extra; index > first; index--) stack[sp++] = index;
+          tail = first;
+          continue;
+        }
+        if (sp === 0) break;
+        const next = stack[--sp];
+        if (next >= 0) {
+          tail = next;
+          continue;
+        }
+        tail = drainCollectNonSlot(next, sp);
+        sp = collectState.sp;
+        if (tail < 0) break;
+        continue;
+      }
+      if (kind === CODE_KINDS.Number) {
+        upperBound += 1 + textLengths[names[node]];
+        if (sp === 0) break;
+        const next = stack[--sp];
+        if (next >= 0) {
+          tail = next;
+          continue;
+        }
+        tail = drainCollectNonSlot(next, sp);
+        sp = collectState.sp;
+        if (tail < 0) break;
+        continue;
+      }
+      const first = firsts[node];
+      if (kind === CODE_KINDS.FieldAccess) {
+        const fieldNameId = names[node];
+        upperBound += 1 + textLengths[fieldNameId];
+        const wk = wordKind[fieldNameId];
+        if (wk !== 1 && !(wk === 2 && textFlags[fieldNameId] === 2)) {
+          if (sp + 1 > stackCap) {
+            stack = growCollectStack(sp, sp + 1);
+            stackCap = stack.length;
+          }
+          stack[sp++] = -(fieldNameId + 1000);
+        }
+        tail = first;
+        continue;
+      }
+      const count = counts[node];
+      if (kind === CODE_KINDS.Tuple) {
+        upperBound += 5 + (count > 1 ? count - 1 : 0);
+        if (count > 1) {
+          const extra = count - 1;
+          if (sp + extra > stackCap) {
+            stack = growCollectStack(sp, sp + extra);
+            stackCap = stack.length;
+          }
+          for (let index = first + extra; index > first; index--) stack[sp++] = index;
+          tail = first;
+          continue;
+        }
+        if (count === 1) {
+          tail = first;
+          continue;
+        }
+      } else if (kind === CODE_KINDS.If) {
+        upperBound += 13;
+        emitFastKeyword(1, "IF");
+        if (sp + 4 > stackCap) {
+          stack = growCollectStack(sp, sp + 4);
+          stackCap = stack.length;
+        }
+        stack[sp++] = first + 2;
+        if ((seenKeywords & 4) === 0) stack[sp++] = -2;
+        stack[sp++] = first + 1;
+        if ((seenKeywords & 2) === 0) stack[sp++] = -1;
+        tail = first;
+        continue;
+      } else {
+        collectState.upperBound = upperBound;
+        collectState.sp = sp;
+        const nextTail = visitComplexCollect(
+          kind,
+          node,
+          placementId,
+          first,
+          count,
+          textCount,
+          context,
+        );
+        upperBound = collectState.upperBound;
+        sp = collectState.sp;
+        stack = collectStack;
+        stackCap = stack.length;
+        if (nextTail >= 0) {
+          tail = nextTail;
+          continue;
+        }
+      }
+      if (sp === 0) break;
+      const next = stack[--sp];
+      if (next >= 0) {
+        tail = next;
+        continue;
+      }
+      tail = drainCollectNonSlot(next, sp);
+      sp = collectState.sp;
+      if (tail < 0) break;
+    }
+    context.lengthUpperBound = upperBound;
   };
 
   const walkCollect = (

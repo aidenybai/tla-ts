@@ -414,7 +414,9 @@ const DEFINITIONS = [
   IF Slots(promise.s, Val(promise)).state = "rejected" THEN ExplainCommonJSGlobalLikeNotDefinedError(ThrowRejection(promise.s, Val(promise)), m)
   ELSE Ok(promise.s, Empty)`,
   `ExplainEntry(r, file) ==
-  IF <<r.s.realmId, file>> \\in DOMAIN r.s.moduleIds THEN ExplainCommonJSGlobalLikeNotDefinedError(r, r.s.moduleIds[<<r.s.realmId, file>>]) ELSE r`,
+  IF <<r.s.realmId, file>> \\notin DOMAIN r.s.moduleIds THEN r ELSE
+  LET m == r.s.moduleIds[<<r.s.realmId, file>>] IN
+  IF ModuleAt(r.s, m).status = "evaluated" /\\ ~IsAsyncGraph(r.s, <<m>>, {}) THEN ExplainCommonJSGlobalLikeNotDefinedError(r, m) ELSE r`,
   `ExplainCommonJSGlobalLikeNotDefinedError(r, m) ==
   IF r.c.type # "throw" THEN r ELSE
   LET explained == ExplainNotDefined(r.s, r.c.value, m) IN
@@ -427,16 +429,6 @@ const DEFINITIONS = [
       globals == {g \\in {N("require"), N("module"), N("exports"), N("__filename"), N("__dirname")} :
                     ~IsAbrupt(message) /\\ IsString(Val(message)) /\\ Val(message).value = g \\o N(" is not defined")}
   IN IF IsAbrupt(message) \\/ globals = {} THEN message ELSE
-  LET g == CHOOSE g \\in globals : TRUE IN
-  IF ModuleAt(s, m).hasTLA THEN
-    LET set == PutValue(message.s, Reference(e, SV("message"), TRUE, Empty),
-                        Str(N("Cannot determine intended module format because both '") \\o g \\o N("' and top-level await are present. If the code is intended to be CommonJS, wrap await in an async function. If the code is intended to be an ES module, ") \\o
-                            (CASE g = N("require") -> N("replace require() with import")
-                               [] g \\in {N("module"), N("exports")} -> N("use export instead of module.exports/exports")
-                               [] g = N("__filename") -> N("use import.meta.filename instead")
-                               [] g = N("__dirname") -> N("use import.meta.dirname instead")) \\o N(".")))
-    IN IF IsAbrupt(set) THEN set ELSE PutValue(set.s, Reference(e, SV("code"), TRUE, Empty), SV("ERR_AMBIGUOUS_MODULE_SYNTAX"))
-  ELSE
   LET scoped == AppendToMessage(message.s, e, N(" in ES module scope"))
       read == IF IsAbrupt(scoped) THEN scoped ELSE GetValue(scoped.s, Reference(e, SV("message"), TRUE, Empty))
       text == CASE IsAbrupt(read) -> read
@@ -460,7 +452,7 @@ const DEFINITIONS = [
   ELSE rec.hasTLA \\/ IsAsyncGraph(s, Tail(modules) \\o MapSeq(rec.requests, LAMBDA r : rec.loaded[r]), seen \\cup {m})`,
   `SetupHostImport(s, id) ==
   LET f == CodeFunctionCreate(s, Intrinsic(s, "FunctionPrototype"), ModuleNode(id).code, FALSE, s.globalEnv, NoPrivateEnvironment)
-      fns == HostImportFunctions(f.s, <<"hostLoad", "hostDependencies", "hostIsInstantiated", "hostInstantiate", "hostEvaluate", "hostNamespace", "hostFailure", "hostUntrace", "hostExplain">>, <<>>)
+      fns == HostImportFunctions(f.s, <<"hostLoad", "hostDependencies", "hostStatus", "hostError", "hostInstantiate", "hostHasAsyncGraph", "hostEvaluate", "hostEvaluateSync", "hostNamespace", "hostFailure", "hostUntrace", "hostExplain">>, <<>>)
       r == Call(fns.s, f.v, Undefined, fns.v)
   IN IF IsAbrupt(r) THEN r ELSE Ok([r.s EXCEPT !.hostImport = Val(r)], Empty)`,
   `SetupEventTarget(s, id) ==
@@ -569,7 +561,7 @@ const DEFINITIONS = [
                  [] p.kind \\in {"undefined", "accessor"} -> Ok(target.s, Undefined)
                  [] p.kind = "console" -> StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "consoleGet"]>>)
                  [] p.kind \\in {"process", "global"} -> Ok(target.s, Val(target))
-                 [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
+                 [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate", "atob", "btoa"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
                  [] p.kind = "MessageChannel" -> MessageChannelConstructor(target.s)
                  [] p.kind = "performance" ->
                       StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "performanceGet"],
@@ -750,6 +742,44 @@ const DEFINITIONS = [
   `DOMExceptionObject(s, fields) ==
   LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("DOMException")]))
   IN StoppingProxy(target.s, target.v, N("DOMException"), <<[trap |-> SV("get"), method |-> "domExceptionGet", data |-> fields]>>)`,
+  `ThrowInvalidCharacter(s, message) ==
+  LET e == DOMExceptionObject(s, [name |-> SV("InvalidCharacterError"), message |-> Str(message), code |-> IntV(5)])
+  IN ThrowValue(e.s, Val(e))`,
+  `Base64Digit(u) ==
+  CASE u >= 65 /\\ u <= 90 -> u - 65
+    [] u >= 97 /\\ u <= 122 -> u - 71
+    [] u >= 48 /\\ u <= 57 -> u + 4
+    [] u = 43 -> 62
+    [] u = 47 -> 63
+    [] OTHER -> -1`,
+  `Base64Unit(v) == CASE v < 26 -> v + 65 [] v < 52 -> v + 71 [] v < 62 -> v - 4 [] v = 62 -> 43 [] OTHER -> 47`,
+  // Node's atob reports a lone last digit as not correctly encoded ahead of padding that doesn't fit.
+  `Atob(s, units) ==
+  LET data == SelectSeq(units, LAMBDA u : u \\notin {9, 10, 12, 13, 32})
+      padding == CASE Len(data) >= 2 /\\ data[Len(data)] = 61 /\\ data[Len(data) - 1] = 61 -> 2
+                   [] Len(data) >= 1 /\\ data[Len(data)] = 61 -> 1
+                   [] OTHER -> 0
+      digits == [i \\in 1..Len(data) - padding |-> Base64Digit(data[i])]
+      n == Len(digits)
+      D(i) == digits[i]
+  IN IF \\E i \\in 1..n : digits[i] < 0 THEN ThrowInvalidCharacter(s, N("Invalid character"))
+     ELSE IF n % 4 = 1 THEN ThrowInvalidCharacter(s, N("The string to be decoded is not correctly encoded."))
+     ELSE IF padding > 0 /\\ (n + padding) % 4 # 0 THEN ThrowInvalidCharacter(s, N("Invalid character"))
+     ELSE Ok(s, Str([j \\in 1..(n \\div 4) * 3 + (CASE n % 4 = 2 -> 1 [] n % 4 = 3 -> 2 [] OTHER -> 0) |->
+                       LET k == 4 * ((j - 1) \\div 3) IN
+                       CASE (j - 1) % 3 = 0 -> D(k + 1) * 4 + D(k + 2) \\div 16
+                         [] (j - 1) % 3 = 1 -> (D(k + 2) % 16) * 16 + D(k + 3) \\div 4
+                         [] OTHER -> (D(k + 3) % 4) * 64 + D(k + 4)]))`,
+  `Btoa(s, units) ==
+  LET n == Len(units)
+      B(i) == IF i <= n THEN units[i] ELSE 0
+  IN IF \\E i \\in 1..n : units[i] > 255 THEN ThrowInvalidCharacter(s, N("Invalid character"))
+     ELSE Ok(s, Str([j \\in 1..4 * ((n + 2) \\div 3) |->
+                       LET k == 3 * ((j - 1) \\div 4) IN
+                       CASE (j - 1) % 4 = 0 -> Base64Unit(B(k + 1) \\div 4)
+                         [] (j - 1) % 4 = 1 -> Base64Unit((B(k + 1) % 4) * 16 + B(k + 2) \\div 16)
+                         [] (j - 1) % 4 = 2 -> IF k + 2 > n THEN 61 ELSE Base64Unit((B(k + 2) % 16) * 4 + B(k + 3) \\div 64)
+                         [] OTHER -> IF k + 3 > n THEN 61 ELSE Base64Unit(B(k + 3) % 64)]))`,
   // Node marks every dependent signal aborted before it runs the listeners of any of them.
   `AbortSignalWith(s, signal, reason) ==
   LET marked == SetPortField(SetPortField(s, signal, SV("aborted"), True), signal, SV("reason"), reason)
@@ -964,7 +994,8 @@ const DEFINITIONS = [
   IF id \\in {SV("node:async_hooks"), SV("async_hooks")} THEN AsyncHooksModule(s)
   ELSE IF id \\in {SV("node:util"), SV("util")} THEN UtilModule(s)
   ELSE IF id \\in {SV("node:crypto"), SV("crypto")} THEN BuiltinModule(s, -2, N("crypto"), <<>>, FALSE)
-  ELSE IF id \\in {SV("node:stream"), SV("stream")} THEN BuiltinModule(s, -3, N("stream"), <<>>, TRUE)
+  ELSE IF id \\in {SV("node:stream"), SV("stream")} /\\ id.value \\notin DOMAIN ModuleNode(referrer).targets
+  THEN BuiltinModule(s, -3, N("stream"), <<>>, TRUE)
   ELSE IF id \\in {SV("node:process"), SV("process")} THEN RequireProcess(s)
   ELSE IF ~IsString(id) THEN Assert(FALSE, "tla-ts can't require a module other than a file that a string names")
   ELSE IF id.value \\in ModuleNode(referrer).missing THEN RequireNotFound(s, referrer, id.value)
@@ -1861,6 +1892,12 @@ const HOST_PATCHES = [
          IF IsAbrupt(list) THEN list
          ELSE IF ~IsCallable(list.s, Arg(Val(list), 1)) THEN HostStop(N("queueMicrotask"))
          ELSE Ok(EnqueueJob(list.s, [kind |-> "microtask", callback |-> Arg(Val(list), 1)]), Undefined)
+    [] m \\in {"atob", "btoa"} ->
+         LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
+         IF IsAbrupt(list) THEN list
+         ELSE IF Val(list) = <<>> THEN Assert(FALSE, "tla-ts can't run Node's ERR_MISSING_ARGS, which it doesn't model yet") ELSE
+         LET str == ToStr(list.s, Arg(Val(list), 1)) IN
+         IF IsAbrupt(str) THEN str ELSE IF m = "atob" THEN Atob(str.s, Val(str).value) ELSE Btoa(str.s, Val(str).value)
     [] m = "setImmediate" ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
          IF IsAbrupt(list) THEN list
@@ -2043,11 +2080,23 @@ const HOST_PATCHES = [
     [] m = "hostDependencies" ->
          LET rec == ModuleAt(s, NumToSmallInt(Arg(args, 1).value)) IN
          CreateArrayFromList(s, IF rec.kind = "source" THEN MapSeq(rec.requests, LAMBDA r : IntV(rec.loaded[r])) ELSE <<>>)
-    [] m = "hostIsInstantiated" ->
+    \\* V8's status of the module, as Node's ModuleWrap reads it.
+    [] m = "hostStatus" ->
          LET rec == ModuleAt(s, NumToSmallInt(Arg(args, 1).value)) IN
-         Ok(s, Bool(IF rec.kind = "source" THEN rec.status \\in {"linked", "evaluating", "evaluating-async", "evaluated"} ELSE rec.env # 0))
+         Ok(s, CASE rec.kind # "source" -> IF rec.env # 0 THEN SV("instantiated") ELSE SV("uninstantiated")
+                 [] rec.status = "evaluated" /\\ rec.error # Empty -> SV("errored")
+                 [] rec.status \\in {"evaluating", "evaluating-async", "evaluated"} -> SV("evaluated")
+                 [] rec.status = "linked" -> SV("instantiated")
+                 [] OTHER -> SV("uninstantiated"))
+    [] m = "hostError" -> Ok(s, ModuleAt(s, NumToSmallInt(Arg(args, 1).value)).error)
     [] m = "hostInstantiate" -> ResultThen(Undefined, ModuleLink(s, NumToSmallInt(Arg(args, 1).value)))
+    [] m = "hostHasAsyncGraph" -> Ok(s, Bool(IsAsyncGraph(s, <<NumToSmallInt(Arg(args, 1).value)>>, {})))
     [] m = "hostEvaluate" -> ModuleEvaluate(s, NumToSmallInt(Arg(args, 1).value))
+    [] m = "hostEvaluateSync" ->
+         LET promise == ModuleEvaluate(s, NumToSmallInt(Arg(args, 1).value)) IN
+         CASE IsAbrupt(promise) -> promise
+           [] Slots(promise.s, Val(promise)).state = "rejected" -> ThrowRejection(promise.s, Val(promise))
+           [] OTHER -> Ok(promise.s, Undefined)
     [] m = "hostExplain" -> Ok(ExplainCommonJSGlobalLikeNotDefinedError(ThrowValue(s, Arg(args, 1)), NumToSmallInt(Arg(args, 2).value)).s, Undefined)
     [] m = "hostNamespace" -> GetModuleNamespace(s, NumToSmallInt(Arg(args, 1).value), FALSE)
     [] m = "processGet" ->

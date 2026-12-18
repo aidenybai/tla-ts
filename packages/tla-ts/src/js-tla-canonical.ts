@@ -10,6 +10,7 @@ import { STEP_ENGINE_MODE } from "./step-engine/mode";
 import {
   applyFunction,
   CanonicalPage,
+  CLOCK_BITS,
   createChangedFunction,
   createFunction,
   createModelValue,
@@ -61,6 +62,7 @@ interface Realm {
   environments: number;
   context: Context | undefined;
   isClockScan: boolean;
+  foundClock: boolean;
 }
 
 const createUnkeptError = (what: string) =>
@@ -565,6 +567,22 @@ const setClassBits = (edges: Int32Array, source: Value, slot: number) => {
   if (ENTRY_CLASSES.has(objectClass)) setSlotBit(edges, ENTRY_CLASS_BITS, slot);
 };
 
+const copySingleBitRange = (
+  edges: Int32Array,
+  from: Int32Array,
+  bits: number,
+  first: number,
+  end: number,
+) => {
+  const firstWord = first >> 5;
+  const lastWord = (end - 1) >> 5;
+  for (let word = firstWord; word <= lastWord; word++) {
+    const low = word === firstWord ? first & 31 : 0;
+    const high = word === lastWord ? (end - 1) & 31 : 31;
+    edges[bits + word] |= from[bits + word] & ((-1 >>> (31 - high + low)) << low);
+  }
+};
+
 const copySlotBits = (edges: Int32Array, from: Int32Array, first: number, end: number) => {
   const firstWord = first >> 5;
   const lastWord = (end - 1) >> 5;
@@ -625,14 +643,21 @@ const objectRef = (value: Value, realm: Realm, refs: number[], path: Path) => {
     const id = getNumber(value, FIELDS.id);
     if (id > realm.objects) pushRef(id, refs, path);
   } else if (
-    realm.isClockScan &&
+    typeof value === "object" &&
+    value.kind === "Function" &&
+    value.domain.length >= 3 &&
     hasField(value, FIELDS.host) &&
     get(value, FIELDS.host) === "clock"
   ) {
     const positive = getNumber(value, FIELDS.p);
     const negative = getNumber(value, FIELDS.n);
-    if (positive !== 0) pushRef(positive, refs, path);
-    if (negative !== 0) pushRef(negative, refs, path);
+    if (positive !== 0 || negative !== 0) {
+      realm.foundClock = true;
+      if (realm.isClockScan) {
+        if (positive !== 0) pushRef(positive, refs, path);
+        if (negative !== 0) pushRef(negative, refs, path);
+      }
+    }
   }
 };
 
@@ -1424,6 +1449,7 @@ const moduleRefs = (module: Value, realm: Realm, refs: number[], path: Path) => 
 const IN_PLACE = 1;
 const EDGES_UNMOVED = 2;
 const BY_RECORD = 4;
+const HAS_CLOCK = 8;
 
 interface HeapWalk {
   numbers: Int32Array;
@@ -1510,6 +1536,7 @@ export const createCanonicalOut = (
       environments: numbers[1],
       context: undefined,
       isClockScan: false,
+      foundClock: false,
     },
     objectCount: numbers[2],
     environmentCount: numbers[3],
@@ -1746,11 +1773,12 @@ const canonicalStateOf = (
   const objs = get(state, FIELDS.objs);
   const envs = get(state, FIELDS.envs);
   const initialObjs = get(initial, FIELDS.objs);
-  const realm = {
+  const realm: Realm = {
     objects: getNumber(initialObjs, FIELDS.size),
     environments: getNumber(get(initial, FIELDS.envs), FIELDS.size),
     context,
     isClockScan: false,
+    foundClock: false,
   };
   const pages = getList(get(objs, FIELDS.pages));
   const initialPages = getList(get(initialObjs, FIELDS.pages));
@@ -1990,26 +2018,41 @@ const canonicalStateOf = (
     let flags = 0;
     if (page === undefined) {
       refs.length = 0;
+      realm.foundClock = false;
       if (node < 0) environmentRefs(getEnvironment(-node), realm, refs, path);
       else {
         const object = getObject(node);
         objectRefs(object, realm, refs, path);
-        isWeakMap = getString(object, FIELDS.class) === "weakMap";
-        isWeak = WEAK_CLASSES.has(getString(object, FIELDS.class));
+        const objectClass = getString(object, FIELDS.class);
+        isWeakMap = objectClass === "weakMap";
+        isWeak = WEAK_CLASSES.has(objectClass);
+        if (!realm.foundClock) {
+          if (CLOCK_DATA_CLASSES.has(objectClass)) {
+            if (hasClockValue(get(get(object, FIELDS.slots), FIELDS.data))) realm.foundClock = true;
+          } else if (isWeakMap) {
+            const data = toFiniteFunction(get(get(object, FIELDS.slots), FIELDS.weakMapData));
+            const range = data.range;
+            for (let index = 0; index < range.length; index++) {
+              if (hasClockValue(range[index])) {
+                realm.foundClock = true;
+                break;
+              }
+            }
+          }
+        }
       }
       walkedLocations.set(node, sortLocated(nodeLocations));
       nodeLocations.length = 0;
-      flags = BY_RECORD | reachEdges(walk, number, refs, 0, refs.length);
+      flags =
+        BY_RECORD |
+        reachEdges(walk, number, refs, 0, refs.length) |
+        (realm.foundClock ? HAS_CLOCK : 0);
     } else {
       const slot = getSlot(node);
       const edgeStart = EDGE_STARTS + slot;
-      flags = reachEdges(
-        walk,
-        number,
-        page.edges,
-        page.edges[edgeStart],
-        page.edges[edgeStart + 1],
-      );
+      flags =
+        reachEdges(walk, number, page.edges, page.edges[edgeStart], page.edges[edgeStart + 1]) |
+        (hasSlotBit(page.edges, CLOCK_BITS, slot) ? HAS_CLOCK : 0);
       isWeakMap = hasSlotBit(page.edges, WEAK_MAP_BITS, slot);
       isWeak = node > 0 && hasSlotBit(page.edges, WEAK_CLASS_BITS, slot);
     }
@@ -2759,7 +2802,10 @@ const canonicalStateOf = (
               for (let kept = slot; kept < end; kept++) {
                 setClassBits(pageScratch, slots.sources[kept], kept);
               }
+              copySingleBitRange(pageScratch, keptPage.edges, CLOCK_BITS, slot, end);
             } else copySlotBits(pageScratch, nodePage.edges, slot, end);
+          } else {
+            copySingleBitRange(pageScratch, (nodePage ?? keptPage).edges, CLOCK_BITS, slot, end);
           }
           slot = end - 1;
           continue;
@@ -2789,13 +2835,26 @@ const canonicalStateOf = (
           (flags & BY_RECORD) !== 0,
           isKeptPage ? keptPage : nodePage,
         );
+        if (isWalked) {
+          if ((flags & HAS_CLOCK) !== 0) setSlotBit(pageScratch, CLOCK_BITS, slot);
+        } else if (isKeptPage) {
+          if (hasSlotBit(keptPage.edges, CLOCK_BITS, getSlot(node))) {
+            setSlotBit(pageScratch, CLOCK_BITS, slot);
+          }
+        } else if (nodePage !== undefined) {
+          if (hasSlotBit(nodePage.edges, CLOCK_BITS, getSlot(node))) {
+            setSlotBit(pageScratch, CLOCK_BITS, slot);
+          }
+        } else if (walk === environmentWalk && hasClockInEnvironment(slots.sources[slot])) {
+          setSlotBit(pageScratch, CLOCK_BITS, slot);
+        }
         if (walk !== objectWalk) continue;
         if (nodePage === undefined) {
           setClassBits(pageScratch, slots.sources[slot], slot);
           continue;
         }
         const nodeSlot = getSlot(node);
-        for (let bits = PROMISE_BITS; bits < EDGE_STARTS; bits += PAGE_SIZE / 32) {
+        for (let bits = PROMISE_BITS; bits < CLOCK_BITS; bits += PAGE_SIZE / 32) {
           if (hasSlotBit(nodePage.edges, bits, nodeSlot)) setSlotBit(pageScratch, bits, slot);
         }
       }
@@ -3076,9 +3135,35 @@ const HOST_SLOTS = FIELDS.host.slots;
 const VALUE_SLOTS = FIELDS.value.slots;
 const GET_SLOTS = FIELDS.get.slots;
 const SET_SLOTS = FIELDS.set.slots;
+const PROTO_SLOTS = FIELDS.proto.slots;
+const PROPS_SLOTS = FIELDS.props.slots;
+const PRIVS_SLOTS = FIELDS.privs.slots;
+const CLASS_SLOTS = FIELDS.class.slots;
+const SLOTS_SLOTS = FIELDS.slots.slots;
+const KIND_SLOTS = FIELDS.kind.slots;
+const B_SLOTS = FIELDS.b.slots;
+
+const hasClockValue = (value: Value): boolean => {
+  if (typeof value !== "object" || value.kind !== "Function" || value.domain.length < 3) {
+    return false;
+  }
+  const shape = value.shape;
+  let hostIndex: number;
+  if (shape > 0) {
+    hostIndex = HOST_SLOTS[shape];
+  } else if (value.functionClass === "tuple") {
+    return false;
+  } else {
+    const resolvedShape = getShape(value);
+    hostIndex =
+      resolvedShape > 0 ? HOST_SLOTS[resolvedShape] : findFieldIndex(value.domain, "host");
+  }
+  if (hostIndex === -1 || value.range[hostIndex] !== "clock") return false;
+  return getNumber(value, FIELDS.p) !== 0 || getNumber(value, FIELDS.n) !== 0;
+};
 
 const clockRef = (value: Value, refs: number[]) => {
-  if (typeof value !== "object" || value.kind !== "Function") return;
+  if (typeof value !== "object" || value.kind !== "Function" || value.domain.length < 3) return;
   const shape = value.shape;
   let hostIndex: number;
   if (shape > 0) {
@@ -3095,6 +3180,16 @@ const clockRef = (value: Value, refs: number[]) => {
   const negative = getNumber(value, FIELDS.n);
   if (positive !== 0) refs.push(positive);
   if (negative !== 0) refs.push(negative);
+};
+
+const CLOCK_SCAN_REFS: number[] = [];
+
+const hasClockInEnvironment = (environment: Value): boolean => {
+  CLOCK_SCAN_REFS.length = 0;
+  clockEnvironmentRefs(environment, CLOCK_SCAN_REFS);
+  const found = CLOCK_SCAN_REFS.length > 0;
+  CLOCK_SCAN_REFS.length = 0;
+  return found;
 };
 
 const isSameCanonicalSlot = (left: CanonicalPage, right: CanonicalPage, slot: number) => {
@@ -3124,8 +3219,45 @@ const clockObjectRefs = (
   path: Path,
   isInitial: boolean,
 ): boolean => {
-  clockRef(get(object, FIELDS.proto), refs);
-  const props = toFiniteFunction(get(object, FIELDS.props));
+  let protoVal: Value;
+  let propsVal: Value;
+  let privs: Value;
+  let objectClass: string;
+  let slots: Value;
+  if (typeof object === "object" && object.kind === "Function") {
+    const objShape = object.shape > 0 ? object.shape : getShape(object);
+    if (objShape > 0) {
+      const objRange = object.range;
+      const protoIdx = PROTO_SLOTS[objShape];
+      const propsIdx = PROPS_SLOTS[objShape];
+      const privsIdx = PRIVS_SLOTS[objShape];
+      const classIdx = CLASS_SLOTS[objShape];
+      const slotsIdx = SLOTS_SLOTS[objShape];
+      protoVal = protoIdx !== -1 ? objRange[protoIdx] : get(object, FIELDS.proto);
+      propsVal = propsIdx !== -1 ? objRange[propsIdx] : get(object, FIELDS.props);
+      privs = privsIdx !== -1 ? objRange[privsIdx] : get(object, FIELDS.privs);
+      const classVal = classIdx !== -1 ? objRange[classIdx] : get(object, FIELDS.class);
+      if (typeof classVal !== "string") throw new TlaEvaluationError("class isn't a string");
+      objectClass = classVal;
+      slots = slotsIdx !== -1 ? objRange[slotsIdx] : get(object, FIELDS.slots);
+    } else {
+      protoVal = get(object, FIELDS.proto);
+      propsVal = get(object, FIELDS.props);
+      privs = get(object, FIELDS.privs);
+      objectClass = getString(object, FIELDS.class);
+      slots = get(object, FIELDS.slots);
+    }
+  } else {
+    protoVal = get(object, FIELDS.proto);
+    propsVal = get(object, FIELDS.props);
+    privs = get(object, FIELDS.privs);
+    objectClass = getString(object, FIELDS.class);
+    slots = get(object, FIELDS.slots);
+  }
+  if (typeof protoVal === "object" && protoVal.kind === "Function" && protoVal.domain.length >= 3) {
+    clockRef(protoVal, refs);
+  }
+  const props = toFiniteFunction(propsVal);
   const propsRange = props.range;
   for (let bucketIndex = 0; bucketIndex < propsRange.length; bucketIndex++) {
     const bucket = toFiniteFunction(propsRange[bucketIndex]);
@@ -3137,11 +3269,41 @@ const clockObjectRefs = (
         if (descShape > 0) {
           const descRange = descriptor.range;
           const valueIndex = VALUE_SLOTS[descShape];
-          if (valueIndex !== -1) clockRef(descRange[valueIndex], refs);
+          if (valueIndex !== -1) {
+            const v = descRange[valueIndex];
+            if (
+              typeof v === "object" &&
+              v.kind === "Function" &&
+              v.domain.length >= 3 &&
+              (v.shape === 0 || HOST_SLOTS[v.shape] !== -1)
+            ) {
+              clockRef(v, refs);
+            }
+          }
           const getterIndex = GET_SLOTS[descShape];
-          if (getterIndex !== -1) clockRef(descRange[getterIndex], refs);
+          if (getterIndex !== -1) {
+            const v = descRange[getterIndex];
+            if (
+              typeof v === "object" &&
+              v.kind === "Function" &&
+              v.domain.length >= 3 &&
+              (v.shape === 0 || HOST_SLOTS[v.shape] !== -1)
+            ) {
+              clockRef(v, refs);
+            }
+          }
           const setIndex = SET_SLOTS[descShape];
-          if (setIndex !== -1) clockRef(descRange[setIndex], refs);
+          if (setIndex !== -1) {
+            const v = descRange[setIndex];
+            if (
+              typeof v === "object" &&
+              v.kind === "Function" &&
+              v.domain.length >= 3 &&
+              (v.shape === 0 || HOST_SLOTS[v.shape] !== -1)
+            ) {
+              clockRef(v, refs);
+            }
+          }
         } else {
           const valueIndex = findFieldIndex(descriptor.domain, "value");
           if (valueIndex !== -1) clockRef(descriptor.range[valueIndex], refs);
@@ -3155,10 +3317,7 @@ const clockObjectRefs = (
       }
     }
   }
-  const privs = get(object, FIELDS.privs);
   if (getList(privs).length > 0) elementListRefs(privs, realm, refs, path);
-  const objectClass = getString(object, FIELDS.class);
-  const slots = get(object, FIELDS.slots);
   if (PLAIN_CLASSES.has(objectClass)) {
     if (hasField(slots, FIELDS.initializers)) {
       const initializers = getList(get(slots, FIELDS.initializers));
@@ -3197,9 +3356,26 @@ const clockObjectRefs = (
 };
 
 const clockEnvironmentRefs = (environment: Value, refs: number[]) => {
-  const kind = getString(environment, FIELDS.kind);
+  let kind: string;
+  let bVal: Value | undefined;
+  if (typeof environment === "object" && environment.kind === "Function") {
+    const envShape = environment.shape > 0 ? environment.shape : getShape(environment);
+    if (envShape > 0) {
+      const envRange = environment.range;
+      const kindIdx = KIND_SLOTS[envShape];
+      const kindVal = kindIdx !== -1 ? envRange[kindIdx] : get(environment, FIELDS.kind);
+      if (typeof kindVal !== "string") throw new TlaEvaluationError("kind isn't a string");
+      kind = kindVal;
+      const bIdx = B_SLOTS[envShape];
+      if (bIdx !== -1) bVal = envRange[bIdx];
+    } else {
+      kind = getString(environment, FIELDS.kind);
+    }
+  } else {
+    kind = getString(environment, FIELDS.kind);
+  }
   if (kind === "declarative" || kind === "catch" || kind === "module" || kind === "function") {
-    const bindings = toFiniteFunction(get(environment, FIELDS.b));
+    const bindings = toFiniteFunction(bVal ?? get(environment, FIELDS.b));
     const range = bindings.range;
     for (let index = 0; index < range.length; index++) {
       const binding = range[index];
@@ -3207,7 +3383,17 @@ const clockEnvironmentRefs = (environment: Value, refs: number[]) => {
         const bindShape = binding.shape > 0 ? binding.shape : getShape(binding);
         const valueIndex =
           bindShape > 0 ? VALUE_SLOTS[bindShape] : findFieldIndex(binding.domain, "value");
-        if (valueIndex !== -1) clockRef(binding.range[valueIndex], refs);
+        if (valueIndex !== -1) {
+          const v = binding.range[valueIndex];
+          if (
+            typeof v === "object" &&
+            v.kind === "Function" &&
+            v.domain.length >= 3 &&
+            (v.shape === 0 || HOST_SLOTS[v.shape] !== -1)
+          ) {
+            clockRef(v, refs);
+          }
+        }
       } else {
         clockRef(get(binding, FIELDS.value), refs);
       }
@@ -3243,6 +3429,7 @@ const getClockHolders = (state: Value, initial: Value, context: Context | undefi
     environments: getNumber(envs, FIELDS.size),
     context,
     isClockScan: true,
+    foundClock: false,
   };
   const path: Path = { steps: [], located: undefined };
   const refs: number[] = [];
@@ -3267,43 +3454,63 @@ const getClockHolders = (state: Value, initial: Value, context: Context | undefi
     const initialPage = initialPages[pageIndex];
     if (endId <= initialSize && page === initialPage) continue;
     if (isCanonicalPage(page)) {
+      const writtenSlots = page.writtenSlots;
+      if (writtenSlots === undefined && !page.hasClock) continue;
       const initialCanon =
         initialPage !== undefined && isCanonicalPage(initialPage) ? initialPage : undefined;
-      for (let id = startId; id <= endId; id++) {
-        const slot = id - startId;
-        const isInitial = id <= initialSize;
-        if (isInitial) {
-          if (page === initialPage) continue;
-          if (initialCanon !== undefined && isSameCanonicalSlot(page, initialCanon, slot)) continue;
-        }
-        const candidate = page.records[slot] ?? page.sources[slot];
-        const isHandled = clockObjectRefs(candidate, realm, refs, path, isInitial);
-        if (!isHandled) {
-          const actual = getPageRecord(page, slot);
-          if (valuesEqual(actual, getInitialObject(id))) {
+      const slotCount = endId - startId + 1;
+      const wordCount = (slotCount + 31) >> 5;
+      for (let word = 0; word < wordCount; word++) {
+        let mask = page.edges[CLOCK_BITS + word] | (writtenSlots?.[word] ?? 0);
+        while (mask !== 0) {
+          const lowBit = mask & -mask;
+          const slot = (word << 5) + (31 - Math.clz32(lowBit));
+          mask ^= lowBit;
+          if (slot >= slotCount) break;
+          const id = startId + slot;
+          const isInitial = id <= initialSize;
+          if (isInitial) {
+            if (page === initialPage) continue;
+            if (initialCanon !== undefined && isSameCanonicalSlot(page, initialCanon, slot))
+              continue;
+          }
+          const candidate = page.records[slot] ?? page.sources[slot];
+          const isHandled = clockObjectRefs(candidate, realm, refs, path, isInitial);
+          if (!isHandled) {
+            const actual = getPageRecord(page, slot);
+            if (valuesEqual(actual, getInitialObject(id))) {
+              refs.length = 0;
+              continue;
+            }
+            slotRefs(actual, realm, refs, path);
+          }
+          if (refs.length === 0) continue;
+          if (
+            isInitial &&
+            isHandled &&
+            valuesEqual(getPageRecord(page, slot), getInitialObject(id))
+          ) {
             refs.length = 0;
             continue;
           }
-          slotRefs(actual, realm, refs, path);
+          isHolding();
+          objects.push(id);
         }
-        if (refs.length === 0) continue;
-        if (
-          isInitial &&
-          isHandled &&
-          valuesEqual(getPageRecord(page, slot), getInitialObject(id))
-        ) {
-          refs.length = 0;
-          continue;
-        }
-        isHolding();
-        objects.push(id);
       }
     } else {
       const pageList = getList(page);
+      const initialPageList =
+        initialPage !== undefined && !isCanonicalPage(initialPage)
+          ? getList(initialPage)
+          : undefined;
       for (let id = startId; id <= endId; id++) {
+        const slot = id - startId;
         const isInitial = id <= initialSize;
         if (isInitial && page === initialPage) continue;
-        const candidate = pageList[id - startId];
+        const candidate = pageList[slot];
+        if (isInitial && initialPageList !== undefined && candidate === initialPageList[slot]) {
+          continue;
+        }
         const isHandled = clockObjectRefs(candidate, realm, refs, path, isInitial);
         if (!isHandled) {
           if (valuesEqual(candidate, getInitialObject(id))) {
@@ -3337,24 +3544,50 @@ const getClockHolders = (state: Value, initial: Value, context: Context | undefi
     const initialPage = initialEnvPages[pageIndex];
     if (shouldSkipInitialEnvs && endId <= initialEnvSize && page === initialPage) continue;
     if (isCanonicalPage(page)) {
+      const writtenSlots = page.writtenSlots;
+      if (writtenSlots === undefined && !page.hasClock) continue;
       const initialCanon =
         shouldSkipInitialEnvs && initialPage !== undefined && isCanonicalPage(initialPage)
           ? initialPage
           : undefined;
-      for (let id = startId; id <= endId; id++) {
-        const slot = id - startId;
-        if (shouldSkipInitialEnvs && id <= initialEnvSize) {
-          if (page === initialPage) continue;
-          if (initialCanon !== undefined && isSameCanonicalSlot(page, initialCanon, slot)) continue;
+      const slotCount = endId - startId + 1;
+      const wordCount = (slotCount + 31) >> 5;
+      for (let word = 0; word < wordCount; word++) {
+        let mask = page.edges[CLOCK_BITS + word] | (writtenSlots?.[word] ?? 0);
+        while (mask !== 0) {
+          const lowBit = mask & -mask;
+          const slot = (word << 5) + (31 - Math.clz32(lowBit));
+          mask ^= lowBit;
+          if (slot >= slotCount) break;
+          const id = startId + slot;
+          if (shouldSkipInitialEnvs && id <= initialEnvSize) {
+            if (page === initialPage) continue;
+            if (initialCanon !== undefined && isSameCanonicalSlot(page, initialCanon, slot))
+              continue;
+          }
+          clockEnvironmentRefs(page.records[slot] ?? page.sources[slot], refs);
+          if (isHolding()) environments.push(id);
         }
-        clockEnvironmentRefs(page.records[slot] ?? page.sources[slot], refs);
-        if (isHolding()) environments.push(id);
       }
     } else {
       const pageList = getList(page);
+      const initialPageList =
+        shouldSkipInitialEnvs && initialPage !== undefined && !isCanonicalPage(initialPage)
+          ? getList(initialPage)
+          : undefined;
       for (let id = startId; id <= endId; id++) {
+        const slot = id - startId;
         if (shouldSkipInitialEnvs && id <= initialEnvSize && page === initialPage) continue;
-        clockEnvironmentRefs(pageList[id - startId], refs);
+        const candidate = pageList[slot];
+        if (
+          shouldSkipInitialEnvs &&
+          id <= initialEnvSize &&
+          initialPageList !== undefined &&
+          candidate === initialPageList[slot]
+        ) {
+          continue;
+        }
+        clockEnvironmentRefs(candidate, refs);
         if (isHolding()) environments.push(id);
       }
     }

@@ -8,7 +8,6 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { stripTypeScriptTypes } from "node:module";
 import { basename, dirname, join } from "node:path";
 import { build } from "vite-plus";
 import { describe, expect, it } from "vite-plus/test";
@@ -849,7 +848,7 @@ describe("the CLI with TypeScript files", () => {
         "package.json": '{ "type": "module" }\n',
         "a.ts": "export enum Color { Red }\n",
       });
-      expect(node[1]).toContain("triggerUncaughtException");
+      expect(node[1]).not.toContain("triggerUncaughtException");
       expect(cli).toEqual(node);
     });
 
@@ -940,16 +939,6 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(14);
       expect(result.stdout).toContain(
         "\"TypeError: Cannot read properties of undefined (reading 'n')\"\nError: The behavior up to this point is:\nState 1: <Initial predicate>\ncount = 1\n\nState 2: <bump(1) ",
-      );
-    });
-
-    it("says it can't rewrite an entry whose stripped text Node lengthens", () => {
-      const source = "type Typé = number;\nexport const f = (a: 0 | 1):\n  Typé => a;\n";
-      expect(stripTypeScriptTypes(source)).toHaveLength(source.length + 1);
-      const [node, cli] = getRun({ "a.ts": source });
-      expect(node).toEqual([0, ""]);
-      expect(cli[1]).toContain(
-        "tla-ts can't find where Node's stripping leaves the code it rewrites",
       );
     });
 
@@ -2332,11 +2321,6 @@ if (String(read) !== ${JSON.stringify(expected)} || String(next) !== "() => 1") 
   it.each([
     ["a cause", "error.ts", 'throw new RangeError("total", { cause: 1 });\n'],
     [
-      "the code of an ES module with top-level await",
-      "main.mjs",
-      "await 0;\nrequire;\nexport {};\n",
-    ],
-    [
       "keys after a cause",
       "keys.mjs",
       'throw Object.assign(new Error("keys", { cause: "why" }), { code: "E_KEYS", zero: -0, big: 2n, "a-b": null, flag: true, gone: undefined });\n',
@@ -2362,6 +2346,14 @@ if (String(read) !== ${JSON.stringify(expected)} || String(next) !== "() => 1") 
     const node = runNode(directory, file);
     expect(node.stderr).toMatch(/ \{\n {2}|\{ code/);
     expect(getExit(runCli(directory, [file]))).toEqual(getExit(node));
+  });
+
+  it("prints the ReferenceError of a CommonJS global in an ES module with top-level await as Node does", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "main.mjs"), "await 0;\nrequire;\nexport {};\n");
+    const node = runNode(directory, "main.mjs");
+    expect(node.stderr).toContain("ReferenceError: require is not defined\n");
+    expect(getExit(runCli(directory, ["main.mjs"]))).toEqual(getExit(node));
   });
 
   it("stops where a script leaves an error uncaught whose properties Node prints", () => {

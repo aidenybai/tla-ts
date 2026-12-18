@@ -468,6 +468,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     program,
     ports,
     fragments: new Map(),
+    templates: new Map(),
     calls: [],
     callKeys: [],
     bodies: [],
@@ -4024,7 +4025,9 @@ export const createNativePorts = (program: Program): NativePorts => {
         }
       } else if (typeof replaceValue === "string") {
         const substituted = applyReplaceTemplate(matched, input, position, captures, replaceValue);
-        if (substituted === undefined) return NONE;
+        if (substituted === undefined) {
+          throw new TlaStepEngineFallback("regexp replacement past the substitution limit");
+        }
         replacement = substituted;
       } else {
         return NONE;

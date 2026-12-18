@@ -7060,6 +7060,7 @@ if (view !== "${expected}") throw new Error(view);
       ["f()--", "Invalid left-hand side expression in postfix operation"],
       ["for (f() in { a: 1 });", "Invalid left-hand side in for-loop"],
       ["for (f() of [1]);", "Invalid left-hand side in for-loop"],
+      ["f() /* a */ // b\u2028= 1", "Invalid left-hand side in assignment"],
     ])("an assignment to a call in %s, which V8 throws at run time", (target, message) => {
       const getInnerSource = (directive: string) =>
         `${directive}var seen = [];\nfunction f() { seen.push("called"); return {}; }\ntry { ${target}; } catch (error) { seen.push(error.name); }\nif (seen.join() !== "called,ReferenceError") throw new Error(seen.join());\n`;
@@ -7082,6 +7083,21 @@ if (view !== "${expected}") throw new Error(view);
           (await checkScript(`eval(${JSON.stringify(getInnerSource(""))});`, false)).message,
         ).toBeUndefined();
       });
+    });
+
+    it("runs a strict script whose comment ends in a parenthesis above a line of slashes", async () => {
+      const source = `"use strict";\n// ToInteger(undefined)\n${"/".repeat(78)}\nvar x;\n`;
+      expect((await checkScript(source, false)).message).toBeUndefined();
+    });
+
+    it("runs a sloppy script whose comment ends in with above a line of slashes", async () => {
+      const source = `// A counter that starts with\n${"/".repeat(78)}\nvar x;\n`;
+      expect((await checkScript(source, false)).message).toBeUndefined();
+    });
+
+    it("runs a module whose comment ends in with above a line of slashes", async () => {
+      const source = `// A counter that starts with\n${"/".repeat(78)}\nexport const x = 1;\n`;
+      expect((await checkModule(source)).message).toBeUndefined();
     });
   });
 

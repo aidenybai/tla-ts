@@ -2,6 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -291,6 +292,33 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
       for (const note of NOTES) expect(result.stdout).toContain(note);
       expect(result.stdout).toContain('"flip 2"');
     });
+  });
+
+  it("keeps the symbol id in a field name after importing an unused function", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "package.json"), '{"type":"module"}\n');
+    writeFileSync(
+      join(directory, "tsconfig.json"),
+      '{"compilerOptions":{"strict":true,"module":"nodenext","types":[],"allowImportingTsExtensions":true,"noEmit":true}}\n',
+    );
+    writeFileSync(
+      join(directory, "parameters.ts"),
+      "export function make(point: number): 0 {\n  return 0;\n}\n",
+    );
+    writeFileSync(
+      join(directory, "types.ts"),
+      "declare const token: unique symbol;\nexport interface Item {\n  readonly [token]: boolean;\n}\n",
+    );
+    writeFileSync(
+      join(directory, "check.ts"),
+      'import "./parameters.ts";\nimport type { Item } from "./types.ts";\nexport const inspect = (item: Item): 0 => 0;\nexport const answer = (): 0 => 0;\n',
+    );
+    expect(runNode(directory, "check.ts").status).toBe(0);
+    const result = runCli(directory, ["check.ts"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      "tla-ts calls no inspect: its parameter item takes values it can't list: Item isn't finite: TLA+ can't name the field __@token@14\n",
+    );
   });
 
   describe("names the union that holds itself when another union first reaches its member", () => {
@@ -1199,7 +1227,7 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
       const result = runCli(directory, ["-strictThrows", "three.ts"]);
       expect(result.status).toBe(10);
       expect(result.stdout).toContain(
-        '"first throws: first 1"\n[function |-> "first", arguments |-> <<1>>]\n"second throws: second false"\n[function |-> "second", arguments |-> <<FALSE>>]\n',
+        '"first throws: first 1"\n[function |-> "first", arguments |-> <<1>>, at |-> "three.ts:1"]\n"second throws: second false"\n[function |-> "second", arguments |-> <<FALSE>>, at |-> "three.ts:5"]\n',
       );
       expect(result.stdout).not.toContain("third throws");
       expect(result.stdout).toContain('the second argument was:\n"first 1"');
@@ -1916,6 +1944,117 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     });
   });
 
+  describe("fails where a function returns a value outside its declared return type", () => {
+    const getReturned = (directory: string, file: string, call: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import * as module from "./${file}"; console.log(JSON.stringify(module.${call}) ?? "undefined");`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout.trim();
+
+    it.each([
+      [
+        "first.ts",
+        "export const first = (xs: string[]): string => xs[0];\n",
+        "first([])",
+        "undefined",
+        '"first returns undefined, outside its return type string"\n[function |-> "first", arguments |-> <<<<>>>>, at |-> "first.ts:1"]',
+      ],
+      [
+        "point.ts",
+        "export interface Point { x: number; y: number }\nexport const point = (x: number): Point => ({ x }) as Point;\n",
+        "point(-3)",
+        '{"x":-3}',
+        '"point returns an object, outside its return type Point"\n[function |-> "point", arguments |-> <<-3>>, at |-> "point.ts:2"]',
+      ],
+      [
+        "pick.ts",
+        'export const pick = (x: string): "a" | "b" => x as "a" | "b";\n',
+        'pick("")',
+        '""',
+        '"pick returns \\"\\", outside its return type \\"a\\" | \\"b\\""\n[function |-> "pick", arguments |-> <<"">>, at |-> "pick.ts:1"]',
+      ],
+      [
+        "first.js",
+        "/** @param {string[]} xs @returns {string} */\nexport const first = (xs) => xs[0];\n",
+        "first([])",
+        "undefined",
+        '"first returns undefined, outside its return type string"\n[function |-> "first", arguments |-> <<<<>>>>, at |-> "first.js:2"]',
+      ],
+    ])("agrees with Node on %s", (file, source, call, returned, shown) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, file), source);
+      expect(getReturned(directory, file, call)).toBe(returned);
+      const result = runCli(directory, [file]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(shown);
+    });
+
+    it("passes a function whose declared return type allows what it returns", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "kept.ts"),
+        `export class Counter {
+  count = 0;
+  get double(): number { return this.count * 2; }
+}
+export type Tree = { value: number; children: Tree[] };
+export const maybe = (xs: string[]): string | undefined => xs[0];
+export const counter = (count: number): Counter => Object.assign(new Counter(), { count });
+export const leaf = (value: number): Tree => ({ value, children: [{ value, children: [] }] });
+export const pair = (x: string): [string, ...number[]] => [x, x.length];
+export const table = (x: string): Map<string, number> => new Map([[x, 1]]);
+export const same = <T>(x: T): T => x;
+`,
+      );
+      const result = runCli(directory, ["kept.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+  });
+
+  describe("prints a GitHub annotation for each failing export with -github", () => {
+    it("points at the export's own file and line, through a re-export", () => {
+      const directory = copyFixtures("passing");
+      mkdirSync(join(directory, "lib"));
+      writeFileSync(
+        join(directory, "lib", "first.ts"),
+        "\nexport const first = (xs: string[]): string => xs[0];\n",
+      );
+      writeFileSync(
+        join(directory, "entry.ts"),
+        'export { first } from "./lib/first.ts";\nexport const shout = (text: string) => `${text.toUpperCase()}, now`;\n',
+      );
+      const result = runCli(directory, ["-github", "entry.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout.split("\n").filter((line) => line.startsWith("::"))).toEqual([
+        "::error file=lib/first.ts,line=2,title=tla-ts%3A first::first returns undefined, outside its return type string%0AArguments: <<<<>>>>",
+      ]);
+    });
+
+    it("points at a spec that stops without a failing export", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "broken.ts"), "export const broken = (x: string) => x +;\n");
+      const result = runCli(directory, ["-github", "broken.ts"]);
+      expect(result.status).not.toBe(0);
+      expect(result.stdout.split("\n").filter((line) => line.startsWith("::"))).toEqual([
+        `::error file=broken.ts,title=tla-ts::tla-ts stops with exit status ${result.status}. The job log has its output.`,
+      ]);
+    });
+
+    it("prints none for a spec that passes", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "same.ts"), "export const same = (x: string): string => x;\n");
+      const result = runCli(directory, ["-github", "same.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).not.toContain("::error");
+    });
+  });
+
   describe("checks a module without state whose function changes only its argument, without a deadlock", () => {
     const getModel = (length: number) =>
       `export const push = (items: number[], item: 0 | 1): void => {\n  items.push(item);\n  const last = (items.length === ${length} && item === 1 ? undefined : { item }) as { item: number };\n  last.item += 1;\n};\n`;
@@ -2200,7 +2339,7 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     const result = runCli(directory, ["pick.ts"]);
     expect(result.status).toBe(10);
     expect(result.stdout).toContain(
-      `"pick throws: ${fault}"\n[function |-> "pick", arguments |-> <<"b", 2>>]\n`,
+      `"pick throws: ${fault}"\n[function |-> "pick", arguments |-> <<"b", 2>>, at |-> "pick.ts:2"]\n`,
     );
   });
 
@@ -2352,7 +2491,7 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     const result = runCli(directory, ["use.ts"]);
     expect(result.status).toBe(10);
     expect(result.stdout).toContain(
-      `"use throws: ${fault}"\n[function |-> "use", arguments |-> <<Undefined>>]\n`,
+      `"use throws: ${fault}"\n[function |-> "use", arguments |-> <<Undefined>>, at |-> "use.ts:2"]\n`,
     );
   });
 
@@ -2957,7 +3096,7 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
 
     it("rejects another result", () => {
       const directory = copyFixtures("passing");
-      writeFileSync(join(directory, "values.mjs"), getScript(20_000));
+      writeFileSync(join(directory, "values.mjs"), getScript(24_000));
       expect(runNode(directory, "values.mjs").status).toBe(0);
       const result = runLimited(directory, "values.mjs");
       expect(result.status).toBe(255);
@@ -2969,7 +3108,7 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     it("keeps the files a shared group checked before it ran out of the heap", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "small.mjs"), getScript(10));
-      writeFileSync(join(directory, "large.mjs"), getScript(20_000));
+      writeFileSync(join(directory, "large.mjs"), getScript(24_000));
       writeFileSync(join(directory, "late.mjs"), getScript(10));
       const result = spawnSync(
         process.execPath,
