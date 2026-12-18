@@ -112,12 +112,12 @@ export const Intersection = (props: IntersectionProps) => {
       <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
         <div className="flex flex-col gap-2">
           {ROADS.map((road) => (
-            <div key={road} className="flex items-center gap-3">
+            <div key={road} className="flex items-center gap-2">
               <span className="flex items-center gap-1.5 rounded-full border px-2 py-1.5">
                 <Lamp light="red" isLit={current[road] === "red"} />
                 <Lamp light="green" isLit={current[road] === "green"} />
               </span>
-              <span className="w-32 font-mono text-[13px] whitespace-nowrap text-foreground">
+              <span className="w-[7.5rem] font-mono text-[13px] whitespace-nowrap text-foreground">
                 {road} = "{current[road]}"
               </span>
               <Button className="font-mono text-[13px]" onClick={() => switchLight(road)}>
