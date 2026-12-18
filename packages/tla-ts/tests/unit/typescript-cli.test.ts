@@ -472,6 +472,50 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     });
   });
 
+  describe("replays a constructor twice through an inherited field", () => {
+    const checkBox = (last: number) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "box.ts"),
+        `type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;\nexport class Box {\n  readonly left: readonly Digit[];\n  readonly right: readonly Digit[];\n  constructor(left: readonly Digit[], right: readonly Digit[]) {\n    this.left = left;\n    this.right = right;\n  }\n  size() {\n    return this.left.length;\n  }\n}\ninterface Entry { readonly value: Box; }\ninterface Tagged extends Entry { readonly tag: 0; }\nexport const count = <Item extends Entry>(row: Item) => row.value.size();\nexport const read = <First extends Tagged>(row: First) => row.tag + row.value.size();\nexport const check = <Second extends Tagged>(row: Second) => {\n  if (row.value.left[0] === 9 && row.value.right.length === ${last}) throw new Error("box");\n  return row.value.size();\n};\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          'import { Box, count, read, check } from "./box.ts"; const inputs = [[], [0], [1], [2], [3], [4], [5], [6], [7], [8], [9]]; for (const left of inputs) for (const right of inputs) { const row = { tag: 0, value: new Box(left, right) }; if (count(row) !== read(row) || read(row) !== check(row)) throw new Error("size"); }',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      const result = runCli(directory, ["-strictThrows", "box.ts"]);
+      expect(result.stdout).toContain(
+        "tla-ts calls count with Box := new Box(left, right); Item := [value : (({[constructed |-> [new_Box_2 |-> <<argument_4, argument_5>>]]",
+      );
+      expect(result.stdout).toContain(
+        "tla-ts calls read with Box := new Box(left, right); First := [tag : ({0}), value : (({[constructed |-> [new_Box_2 |-> <<argument_12, argument_13>>]]",
+      );
+      expect(result.stdout).toContain(
+        "tla-ts calls check with Box := new Box(left, right); Second := [tag : ({0}), value : (({[constructed |-> [new_Box_2 |-> <<argument_20, argument_21>>]]",
+      );
+      return { node, result };
+    };
+
+    it("checks the same pairs of arrays as Node", () => {
+      const checks = checkBox(2);
+      expect(checks.node.status).toBe(0);
+      expect(checks.result.status).toBe(0);
+      expect(checks.result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("reports the throw with a 9 in the first array and one digit in the second", () => {
+      const checks = checkBox(1);
+      expect(checks.node.stderr).toContain("Error: box");
+      expect(checks.result.status).not.toBe(0);
+      expect(checks.result.stdout).toContain('"check throws: box"');
+    });
+  });
+
   describe("stops comparing a type's values at the first member or field that TLC can't compare", () => {
     const DEPTH = 40;
     const getModel = (thrown: string) =>

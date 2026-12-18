@@ -180,6 +180,9 @@ interface ConstructedPart {
 }
 
 interface DeferredField {
+  kind: "field";
+  index: number;
+  offset: number;
   token: string;
   constructor: Constructor;
   domains: readonly Domain[];
@@ -195,7 +198,7 @@ type ExpansionKey = ts.Type | ts.Symbol | undefined;
 type DomainEffect =
   | { kind: "note"; group: number; note: string }
   | { kind: "unsure"; group: number }
-  | { kind: "field"; index: number; deferred: DeferredField };
+  | DeferredField;
 
 interface DomainFrame {
   mostExpanding: number;
@@ -1506,9 +1509,9 @@ export const frameModel = (
   };
   const copyBoundNames = (text: string, offset: number) =>
     replaceTokens(text, NAME_MARK, (token) => markBoundName(Number(token.slice(1, -1)) + offset));
-  const writeBoundNames = (text: string) =>
+  const writeBoundNames = (text: string, offset = 0) =>
     replaceTokens(text, NAME_MARK, (token) => {
-      const id = Number(token.slice(1, -1));
+      const id = Number(token.slice(1, -1)) + offset;
       const firstName = boundPrefixes.length - boundIndexes.length;
       return getFreshName(boundPrefixes[id], boundIndexes[id - firstName]);
     });
@@ -1984,12 +1987,10 @@ export const frameModel = (
   const constructedDomains = new Map<string, string>();
   const getFieldBase = (constructor: Constructor) =>
     `${constructor.isNew ? "new_" : ""}${[...(constructor.runner ?? []), ...constructor.path].join("_")}`;
-  const getField = (constructor: Constructor, domains: readonly Domain[]) => {
+  const getField = (constructor: Constructor, domains: readonly string[]) => {
     const base = getFieldBase(constructor);
     const domainKey = getDomainKey(
-      parseModule(
-        `---- MODULE Field ----\nField == <<${domains.map((domain) => writeBoundNames(domain.text)).join(", ")}>>\n====`,
-      ).definitions,
+      parseModule(`---- MODULE Field ----\nField == <<${domains.join(", ")}>>\n====`).definitions,
     );
     const getFree = (count: number): string => {
       const field = count === 0 ? base : `${base}_${count}`;
@@ -2017,27 +2018,29 @@ export const frameModel = (
   const resolvedFields = new Map<string, string>();
   const getRungField = (constructor: Constructor, domains: readonly Domain[], group: number) => {
     const index = getLowestRung(group);
-    if (index === eagerRung) return getField(constructor, domains);
+    if (index === eagerRung) {
+      return getField(
+        constructor,
+        domains.map((domain) => writeBoundNames(domain.text)),
+      );
+    }
     const token = `${FIELD_MARK}${fieldBases.size}${FIELD_MARK}`;
     fieldBases.set(token, getFieldBase(constructor));
-    addDeferred(index, { token, constructor, domains });
+    addDeferred({ kind: "field", index, offset: 0, token, constructor, domains });
     return token;
   };
-  const addDeferred = (index: number, deferred: DeferredField) => {
-    deferredFields[index].push(deferred);
-    addEffect({ kind: "field", index, deferred });
+  const addDeferred = (field: DeferredField) => {
+    deferredFields[field.index].push(field);
+    addEffect(field);
   };
   const resolveFields = (text: string) =>
     replaceTokens(text, FIELD_MARK, (token) => resolvedFields.get(token) ?? token);
   const replayFields = (index: number) => {
     for (const deferred of deferredFields[index]) {
-      resolvedFields.set(
-        deferred.token,
-        getField(
-          deferred.constructor,
-          deferred.domains.map((domain) => ({ ...domain, text: resolveFields(domain.text) })),
-        ),
+      const domains = deferred.domains.map((domain) =>
+        writeBoundNames(resolveFields(domain.text), deferred.offset),
       );
+      resolvedFields.set(deferred.token, getField(deferred.constructor, domains));
     }
   };
   const getConstructedDomain = (type: ts.Type, mask: number): (Domain | undefined)[] => {
@@ -2252,7 +2255,7 @@ export const frameModel = (
         typeParameters: [],
         runner: undefined,
       },
-      [strings],
+      [strings.text],
     );
     addAssumed(
       mask,
@@ -2383,10 +2386,7 @@ export const frameModel = (
       } else if (effect.kind === "unsure") {
         addUnsure(effect.group);
       } else {
-        addDeferred(effect.index, {
-          ...effect.deferred,
-          domains: effect.deferred.domains.map((domain) => copyDomainNames(domain, offset)),
-        });
+        addDeferred({ ...effect, offset: effect.offset + offset });
       }
     }
     const copied = new Map<Domain | Infinite, Domain | Infinite>();
@@ -3676,7 +3676,7 @@ export const frameModel = (
       const variableNotes = assumed[RUNGS.indexOf(rung)];
       variableNotes.clear();
       const domain = findDomain(getType(declaration), { node: declaration.type });
-      const taken = [...variableNotes].map(writeBoundNames);
+      const taken = [...variableNotes].map((note) => writeBoundNames(note));
       if (isInfinite(domain)) {
         notes.push(
           `tla-ts starts ${variable.declared.name} at undefined, as Node does: ${getMessage(domain)}`,
