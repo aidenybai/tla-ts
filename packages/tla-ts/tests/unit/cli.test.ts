@@ -2244,6 +2244,7 @@ describe("the CLI takes several specs and globs", () => {
       "Checking UnfingerprintedProduct.tla with UnfingerprintedProduct.cfg",
       "Checking UnfingerprintedState.tla with UnfingerprintedState.cfg",
       "Checking UnfingerprintedTupleBound.tla with UnfingerprintedTupleBound.cfg",
+      "Checking UnpairedSurrogate.tla with UnpairedSurrogate.cfg",
       "Checking UnrecoveredViolation.tla with UnrecoveredViolation.cfg",
       "Checking UnspecifiedFairness.tla with UnspecifiedFairness.cfg",
       "Checking UserFile.tla with UserFile.cfg",
