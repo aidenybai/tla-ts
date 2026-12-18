@@ -6974,6 +6974,11 @@ const takeExcept = (value: Value, path: Value[], depth: number, newValue: Value)
   );
 };
 
+const findExceptPosition = (finite: FunctionValue, key: Value) =>
+  typeof key === "string" && getShape(finite) > 0
+    ? getFieldSlots(key)[finite.shape]
+    : findKeyIndexLikeTlc(finite, key, describeExceptKey);
+
 export const updateFunction = (
   functionValue: Value,
   path: Value[],
@@ -6992,11 +6997,7 @@ export const updateFunction = (
       : copyLazyFunction(functionValue, path, depth, getNewValue(selected));
   }
   const finite = getExceptTarget(functionValue);
-  const key = path[depth];
-  const position =
-    typeof key === "string" && getShape(finite) > 0
-      ? getFieldSlots(key)[finite.shape]
-      : findKeyIndexLikeTlc(finite, key, describeExceptKey);
+  const position = findExceptPosition(finite, path[depth]);
   if (position === -1) return finite;
   if (!(finite instanceof CanonicalPage)) {
     return setFunctionValue(
@@ -7010,6 +7011,19 @@ export const updateFunction = (
     position,
     updateFunction(getPageRecord(finite, position), path, depth + 1, getNewValue),
   );
+};
+
+// TLC's takeExcept builds a new value at each level of a path it finds, so none of them keeps the source of the value it updates.
+export const copyExceptPath = (value: Value, path: Value[], depth: number): Value => {
+  if (depth === path.length || typeof value !== "object" || value.kind !== "Function") return value;
+  const position = findExceptPosition(value, path[depth]);
+  return value instanceof CanonicalPage
+    ? writePageRecord(
+        value,
+        position,
+        copyExceptPath(getPageRecord(value, position), path, depth + 1),
+      )
+    : copyFunctionValue(value, position, copyExceptPath(value.range[position], path, depth + 1));
 };
 
 const UNREADY_HASH = 0;
@@ -7194,9 +7208,13 @@ export const hashInsertedEntry = (
   }
 };
 
-export const setFunctionValue = (finite: FunctionValue, position: number, next: Value) => {
+export const setFunctionValue = (finite: FunctionValue, position: number, next: Value) =>
+  finite.range[position] === next && finite.writtenKeys === undefined
+    ? finite
+    : copyFunctionValue(finite, position, next);
+
+const copyFunctionValue = (finite: FunctionValue, position: number, next: Value) => {
   const previous = finite.range[position];
-  if (previous === next && finite.writtenKeys === undefined) return finite;
   const range = finite.range.slice();
   range[position] = next;
   if ((finite.flags & VALUE_UNSORTED) !== 0)
