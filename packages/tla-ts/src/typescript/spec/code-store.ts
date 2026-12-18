@@ -345,6 +345,13 @@ export class CodeStore {
     this.counts[node] = count;
     this.size = node + 1;
     this.operandSize = first + count;
+    if (
+      kind === CODE_KINDS.Number &&
+      !this.hasNonTlcNumber &&
+      !isTlcInteger(Number(this.texts[name]))
+    ) {
+      this.hasNonTlcNumber = true;
+    }
     return node;
   }
 
