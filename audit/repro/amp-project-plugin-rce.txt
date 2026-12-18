@@ -1,0 +1,2 @@
+exit=1 top=AMP_PLUGIN_TOP_LEVEL_RCE init=AMP_PLUGIN_DEFAULT_EXPORT_RCE
+transcript: Error: failed to load global plugins. Unable to connect to https://ampcode.com/.

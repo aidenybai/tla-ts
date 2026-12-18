@@ -324,3 +324,80 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   `simple-git@4.3.0`is the latest npm release as of 2026-12-18; no OSV advisory or matching
   upstream issue. CVSS 3.1 for untrusted config input through strict mode`AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H`= 9.8. Precondition: untrusted input reaches a config
   key/value or a tagged command template accepting`--`.
+
+## Auggie — 2026-12-18
+
+- **`packages/website/bugs/auggie-folder-trust-bypass.md`** — `@augmentcode/auggie@1.3.0`
+  (also prerelease `1.3.1-prerelease.202612172328`): the folder-trust gate is interactive-only
+  (`auggie-v2.mjs:13490`, `I = v || (y === "interactive" && !!m)`), so `-p`, `--mode json`,
+  `--mode rpc`, and `--mode acp` skip the prompt and load `.augment/settings.json` `SessionStart`
+  hooks and `.augment/extensions/*.js`. Fresh `HOME` repro:
+  `audit/repro/auggie-trust-bypass.mjs` / `audit/repro/auggie-trust-bypass.txt` (hook and
+  extension executed before the missing-API-key exit; interactive cancel did not execute).
+  OSV returned `{}` for both versions; no upstream fix found. Honest CVSS 3.1: local untrusted
+  workspace `AV:L/AC:L/PR:N/UI:R/S:C/C:H/I:H/A:H` = 8.6; unattended CI/ACP on untrusted PR
+  checkout `AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H` = 10.0, matching the Gemini CLI
+  workspace-trust advisory `CVE-2026-12537` / `GHSA-wpqr-6v78-jr5g` threat model.
+- Negatives in the same harness audit: Gemini CLI 0.74.1 enforces folder trust before project
+  settings/hooks, Qwen Code 0.30.6 serve routes enforce auth/origin/host, Cline 3.0.77 hub
+  requires auth subprotocol or loopback origin, Continue CLI 1.5.47 hidden `cn serve` requires
+  explicit devbox serve configuration.
+
+## Browserless — 2026-12-18
+
+- **`packages/website/bugs/browserless-page-route-rce.md`** — `@browserless.io/browserless@2.66.0`:
+  the Chrome and Edge page WebSocket routes set `auth = false` (`src/routes/chrome/ws/page.ts:7`,
+  `src/routes/edge/ws/page.ts:7`) unless `STRICT_TOKEN_USE` is set. A tokenless
+  `/devtools/page/BLESS-*` request with a `launch` query parameter reaches Chromium argv
+  (`src/browsers/index.ts:938-940,969-1016`; `src/browsers/browsers.cdp.ts:459-472`), so
+  `--utility-cmd-prefix=/bin/sh -c 'id>...'` runs as the server user before any token check.
+  Repro `audit/repro/browserless-page-route-rce.mjs` / `.txt`: configured `TOKEN`, no token sent,
+  WebSocket upgrade `101`, CDP `Runtime.evaluate` returned `2`, marker `uid=1000(ubuntu)...`.
+  Latest npm 2.66.0 modified 2026-12-09; OSV `{}`, no GitHub security advisory. Public issue
+  `#5770` reports tokenless BLESS/page hijack at 9.4 without the launch-argument RCE; PR `#5768`
+  (merged 2026-12-17, unreleased) adds signed page URLs. Honest CVSS 3.1 with `S:C` =
+  `AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H` = 10.0; `S:U` = 9.8. `STRICT_TOKEN_USE=true` blocks.
+
+## Edge runtime — 2026-12-18
+
+- **`packages/website/bugs/edge-runtime-vm-escape.md`** — `edge-runtime@4.0.1`,
+  `@edge-runtime/vm@5.0.0`, `@edge-runtime/primitives@6.0.0`, and legacy
+  `@vercel/edge-runtime@0.12.4` / `@vercel/edge-vm@0.12.4`: Node `vm` contexts disable string
+  code generation but inject host-realm primitives (`@edge-runtime/vm/dist/edge-vm.js:239-282,
+  318-337`; source `packages/vm/src/edge-vm.ts:323-345,417-444`), so guest
+  `await fetch.constructor("return process")()` returns host `process`, reads host files, and
+  runs `child_process.execSync`. Legacy package also injects host `Function` directly
+  (`@vercel/edge-primitives/dist/index.js:26650-26688,26729`). Repro
+  `audit/repro/edge-runtime-vm-escape.mjs` / `.txt`: `eval("1")` throws EvalError in all four,
+  but every package read `HOST-SECRET-9f3a7c2b` and ran `id -un` -> `ubuntu`. OSV `{}` for all
+  six packages; upstream main HEAD `0f5504b606` still vulnerable. Honest CVSS 3.1 for a network
+  service evaluating untrusted JS through this documented VM boundary:
+  `AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H` = 10.0 (sandbox-escape precedent
+  `GHSA-6mpw-63xj-mghh`, `GHSA-pq68-rvw4-xp4r`); `S:U` = 9.8, `PR:L` = 9.9.
+
+## AI coding CLIs — 2026-12-18
+
+- **`packages/website/bugs/crush-project-config-rce.md`** — `@charmland/crush@1.1.0`:
+  `crush run` loads project `.crushrc` and `.crush.json` with no trust check and expands
+  `$(command)` in top-level `env` before provider auth (`internal/config/load.go:1271-1313,
+  1359-1402,357-363,884-897`; `resolve.go:91-120`; `shell/expand.go:68-125`). Repro
+  `audit/repro/crush-project-config-rce.mjs` / `.txt`: fresh HOME, `run` exit 1 marker
+  `CRUSH_CONFIG_RCE`, provider error; `--clean` marker absent. Latest npm 1.1.0; OSV `{}` no
+  GitHub advisory; open PR `#3607` adds trust. CI 10.0 `S:C`, local 8.6.
+- **`packages/website/bugs/droid-folder-trust-bypass.md`** — `@factory/cli@1.37.0`:
+  `droid exec` runs `.factory/hooks.json` SessionStart hooks and `.factory/mcp.json` MCP servers
+  before `FACTORY_API_KEY` auth without folder trust; docs at `droid-exec-overview.md:669-683`.
+  Repro `audit/repro/droid-project-hooks-rce.mjs` / `.txt`: markers `DROID_HOOK_RCE` and
+  `DROID_MCP_RCE`, both before auth error; `--require-folder-trust` control both absent. Latest
+  npm 1.37.0; OSV `{}` for `@factory/cli`, `droid`, `@factory/cli-linux-x64` (last GH API query
+  rate-limited, not captured); open issue `Factory-AI/factory#136` for earlier MCP untrusted
+  behavior. CI 10.0 `S:C`, local 8.6.
+- **`packages/website/bugs/amp-project-plugin-rce.md`** —
+  `@ampcode/cli@0.0.1797580839-g1c632f` (and earlier `0.0.1797577780-g1837fb`): project
+  `.amp/plugins/*.js` top-level and default export run in `amp -x` with fake `AMP_API_KEY`
+  before key validation (3/10 fresh-HOME race) and in `amp plugins list` with no key before API
+  contact (5/5). Repro `audit/repro/amp-project-plugin-rce.mjs` / `.txt`: markers
+  `AMP_PLUGIN_TOP_LEVEL_RCE` and `AMP_PLUGIN_DEFAULT_EXPORT_RCE`, then failed global plugin API
+  load; docs say project plugins apply when running Amp in the project, schema has no trust
+  switch. OSV `{}` for `@ampcode/cli`, `@sourcegraph/amp`, `@ampcode/cli-linux-x64`;
+  `@sourcegraph/amp` GH query rate-limited. CI 10.0 `S:C` with `AMP_API_KEY`, local 8.6.

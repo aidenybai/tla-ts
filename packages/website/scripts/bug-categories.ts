@@ -83,4 +83,10 @@ export const BUG_CATEGORIES = new Map<string, BugCategory>([
   ["vite-ws-invalidate-crash", "security"],
   ["nextjs-action-forwarded-draft-cache", "security"],
   ["simple-git-config-dash-bypass", "security"],
+  ["auggie-folder-trust-bypass", "security"],
+  ["browserless-page-route-rce", "security"],
+  ["edge-runtime-vm-escape", "security"],
+  ["crush-project-config-rce", "security"],
+  ["droid-folder-trust-bypass", "security"],
+  ["amp-project-plugin-rce", "security"],
 ]);

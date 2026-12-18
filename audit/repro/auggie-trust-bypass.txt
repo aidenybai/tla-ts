@@ -1,0 +1,6 @@
+auggie exit=1
+hook executed: true
+extension executed: true
+hook output: PROJECT_HOOK_RAN
+extension output: PROJECT_EXTENSION uid=1000 cwd=/tmp/auggie-trust-repro-YdWSA5/work
+stderr: No API key found for unknown.

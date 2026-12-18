@@ -1,0 +1,17 @@
+=== edge-runtime@4.0.1 (EdgeRuntime)
+eval("1"): EvalError: Code generation from strings disallowed for this context
+secret: HOST-SECRET-9f3a7c2b
+marker: ubuntu
+=== @edge-runtime/vm@5.0.0 (EdgeVM)
+eval("1"): EvalError: Code generation from strings disallowed for this context
+secret: HOST-SECRET-9f3a7c2b
+marker: ubuntu
+=== @vercel/edge-runtime@0.12.4 (EdgeRuntime)
+eval("1"): EvalError: Code generation from strings disallowed for this context
+secret: HOST-SECRET-9f3a7c2b
+marker: ubuntu
+=== @vercel/edge-vm@0.12.4 (EdgeVM)
+eval("1"): EvalError: Code generation from strings disallowed for this context
+secret: HOST-SECRET-9f3a7c2b
+marker: ubuntu
+@vercel/edge-runtime direct Function("return process")() secret: HOST-SECRET-9f3a7c2b

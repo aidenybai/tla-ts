@@ -352,6 +352,12 @@ const FEATURED_BUGS = [
   { slug: "vite-ws-invalidate-crash", project: "Vite", name: "vite" },
   { slug: "nextjs-action-forwarded-draft-cache", project: "Next.js", name: "nextjs" },
   { slug: "simple-git-config-dash-bypass", project: "simple-git", name: "simple-git" },
+  { slug: "auggie-folder-trust-bypass", project: "Auggie", name: "auggie" },
+  { slug: "browserless-page-route-rce", project: "Browserless", name: "browserless" },
+  { slug: "edge-runtime-vm-escape", project: "Edge Runtime", name: "edge-runtime" },
+  { slug: "crush-project-config-rce", project: "Crush", name: "crush" },
+  { slug: "droid-folder-trust-bypass", project: "Factory Droid", name: "droid" },
+  { slug: "amp-project-plugin-rce", project: "Amp", name: "amp" },
 ];
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),

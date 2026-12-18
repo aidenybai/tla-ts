@@ -1,0 +1,6 @@
+hook exit=1 marker=DROID_HOOK_RCE
+hook transcript: Error during droid execution: Authentication failed. Please log in using /login or set a valid FACTORY_API_KEY environment variable.
+mcp exit=1 marker=DROID_MCP_RCE
+mcp transcript: Error during droid execution: Authentication failed. Please log in using /login or set a valid FACTORY_API_KEY environment variable.
+trust control: hook=absent mcp=absent
+trust transcript: [exec] Folder trust is required and this folder is not trusted, so its own hooks, MCP servers, skills, droids and AGENTS.md were not loaded. Add it to trustedFolders in ~/.factory/settings.json to load them.
