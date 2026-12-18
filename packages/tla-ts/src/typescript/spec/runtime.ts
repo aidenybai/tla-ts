@@ -964,7 +964,8 @@ const DEFINITIONS = [
   IF id \\in {SV("node:async_hooks"), SV("async_hooks")} THEN AsyncHooksModule(s)
   ELSE IF id \\in {SV("node:util"), SV("util")} THEN UtilModule(s)
   ELSE IF id \\in {SV("node:crypto"), SV("crypto")} THEN BuiltinModule(s, -2, N("crypto"), <<>>, FALSE)
-  ELSE IF id \\in {SV("node:stream"), SV("stream")} THEN BuiltinModule(s, -3, N("stream"), <<>>, TRUE)
+  ELSE IF id \\in {SV("node:stream"), SV("stream")} /\\ id.value \\notin DOMAIN ModuleNode(referrer).targets
+  THEN BuiltinModule(s, -3, N("stream"), <<>>, TRUE)
   ELSE IF id \\in {SV("node:process"), SV("process")} THEN RequireProcess(s)
   ELSE IF ~IsString(id) THEN Assert(FALSE, "tla-ts can't require a module other than a file that a string names")
   ELSE IF id.value \\in ModuleNode(referrer).missing THEN RequireNotFound(s, referrer, id.value)

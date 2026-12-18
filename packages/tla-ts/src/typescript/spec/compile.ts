@@ -2210,6 +2210,11 @@ const THREAD_DEPENDENT_EXPORTS = new Set([
   "resourceLimits",
 ]);
 
+const isClass = (value: unknown) =>
+  typeof value === "function" &&
+  typeof Reflect.get(value, "prototype") === "object" &&
+  Object.getOwnPropertyNames(Reflect.get(value, "prototype")).length > 1;
+
 const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: ProgramSystem) => {
   if (!system.isHost) return undefined;
   const host: object = Object(process.getBuiltinModule(`node:${id}`));
@@ -2223,18 +2228,22 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
       text:
         value !== undefined && Reflect.get(globalThis, key) === value
           ? `get ${key}() { return globalThis.${key}; }`
-          : value !== undefined && process.getBuiltinModule(`node:${id}/${key}`) === value
-            ? `get ${key}() { return require(${JSON.stringify(`node:${id}/${key}`)}); }`
-            : typeof value === "function"
-              ? `${key}: ${stub}, function () {})`
-              : typeof value === "object" && value !== null
-                ? `${key}: ${stub}, ${Array.isArray(value) ? "[]" : "{}"})`
-                : value === undefined ||
-                    typeof value === "string" ||
-                    typeof value === "number" ||
-                    typeof value === "boolean"
-                  ? `${key}: ${typeof value === "string" ? JSON.stringify(value) : Object.is(value, -0) ? "-0" : String(value)}`
-                  : undefined,
+          : value === host
+            ? `get ${key}() { return module.exports; }`
+            : value !== undefined && process.getBuiltinModule(`node:${id}/${key}`) === value
+              ? `get ${key}() { return require(${JSON.stringify(`node:${id}/${key}`)}); }`
+              : isClass(value)
+                ? `${key}: ${stub}, function () {}, ${stub}, {}))`
+                : typeof value === "function"
+                  ? `${key}: ${stub}, function () {})`
+                  : typeof value === "object" && value !== null
+                    ? `${key}: ${stub}, ${Array.isArray(value) ? "[]" : "{}"})`
+                    : value === undefined ||
+                        typeof value === "string" ||
+                        typeof value === "number" ||
+                        typeof value === "boolean"
+                      ? `${key}: ${typeof value === "string" ? JSON.stringify(value) : Object.is(value, -0) ? "-0" : String(value)}`
+                      : undefined,
     };
   });
   const names = values.flatMap((value) => (value.text === undefined ? [] : [value.key]));
@@ -2243,9 +2252,9 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
     names,
     isComplete: names.length === values.length,
     text: `"use strict";
-const stub = (name, target) => {
+const stub = (name, target, prototype) => {
   const stop = () => process.getBuiltinModule("tla-ts:${stop}:" + name);
-  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
+  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? `get: prototype === undefined ? stop : (_target, key) => (key === "prototype" ? prototype : stop())` : `${trap}: stop`)).join(", ")} });
 };
 const values = { ${values.flatMap((value) => (value.text === undefined ? [] : [value.text])).join(", ")} };
 const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
@@ -2273,7 +2282,9 @@ const LIBRARIES = new Map([
     "tty",
     "v8",
   ].map((id) => [`node:${id}`, getHostFacade(id, "host")] as const),
-  ...["url", "zlib"].map((id) => [`node:${id}`, getHostFacade(id, "unmodeled")] as const),
+  ...["url", "zlib", "stream", "stream/promises"].map(
+    (id) => [`node:${id}`, getHostFacade(id, "unmodeled")] as const,
+  ),
 ]);
 
 const getLibrary = (name: string) =>
