@@ -1508,37 +1508,66 @@ class SortedFunction implements FunctionValue {
 export const createSortedFunction = (domain: Value[], range: Value[]): FunctionValue =>
   new SortedFunction(domain, range);
 
+interface ShapeTrieNode {
+  shape: number;
+  next: Map<string, ShapeTrieNode> | undefined;
+}
+
 const shapeNames: string[][] = [[]];
 const shapeKeyHashes: Int32Array[] = [new Int32Array(0)];
 const shapeKeyHashMuls: Int32Array[] = [new Int32Array(0)];
 const shapeKeyFingerprints: Int32Array[] = [new Int32Array(0)];
 const shapeKeyFingerprintMuls: Int32Array[] = [new Int32Array(0)];
-const shapeIds = new Map<string, number>();
+const shapeTrieRoot: ShapeTrieNode = { shape: 0, next: undefined };
 const fieldSlots = new Map<string, number[]>();
 
 export const getRecordShape = (names: Value[]) => {
   const length = names.length;
-  for (let index = 0; index < length; index++) {
-    if (typeof names[index] !== "string") return 0;
+  let node = shapeTrieRoot;
+  let index = 0;
+  for (; index < length; index++) {
+    const field = names[index];
+    if (typeof field !== "string") return 0;
+    const next = node.next?.get(field);
+    if (next === undefined) break;
+    node = next;
   }
-  const key = length === 2 ? `${String(names[0])}\u0000${String(names[1])}` : names.join("\u0000");
-  const known = shapeIds.get(key);
-  if (known !== undefined) return known;
-  if (new Set(names).size !== length) return 0;
+  if (index === length && node.shape > 0) return node.shape;
+  for (let rest = index; rest < length; rest++) {
+    if (typeof names[rest] !== "string") return 0;
+  }
+  if (length > 1) {
+    if (length === 2) {
+      if (names[0] === names[1]) return 0;
+    } else if (new Set(names).size !== length) {
+      return 0;
+    }
+  }
+  for (; index < length; index++) {
+    const field = names[index] as string;
+    let map = node.next;
+    if (map === undefined) {
+      map = new Map();
+      node.next = map;
+    }
+    const child: ShapeTrieNode = { shape: 0, next: undefined };
+    map.set(field, child);
+    node = child;
+  }
   const fields: string[] = [];
   const hashes = new Int32Array(length);
   const hashMuls = new Int32Array(length);
   const fingerprints = new Int32Array(length);
   const fingerprintMuls = new Int32Array(length);
-  for (let index = 0; index < length; index++) {
-    const field = String(names[index]);
+  for (let slot = 0; slot < length; slot++) {
+    const field = names[slot] as string;
     fields.push(field);
     const fieldHash = hashString(field);
     const fieldFingerprint = fingerprintString(field);
-    hashes[index] = fieldHash;
-    hashMuls[index] = Math.imul(fieldHash, 0x27d4eb2d);
-    fingerprints[index] = fieldFingerprint;
-    fingerprintMuls[index] = Math.imul(fieldFingerprint, 0x165667b1);
+    hashes[slot] = fieldHash;
+    hashMuls[slot] = Math.imul(fieldHash, 0x27d4eb2d);
+    fingerprints[slot] = fieldFingerprint;
+    fingerprintMuls[slot] = Math.imul(fieldFingerprint, 0x165667b1);
   }
   const shape = shapeNames.length;
   shapeNames.push(fields);
@@ -1546,7 +1575,7 @@ export const getRecordShape = (names: Value[]) => {
   shapeKeyHashMuls[shape] = hashMuls;
   shapeKeyFingerprints[shape] = fingerprints;
   shapeKeyFingerprintMuls[shape] = fingerprintMuls;
-  shapeIds.set(key, shape);
+  node.shape = shape;
   for (const [field, slots] of fieldSlots) slots[shape] = fields.indexOf(field);
   return shape;
 };
