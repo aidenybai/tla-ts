@@ -774,9 +774,9 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
   });
 
   it("stops at a new of a global that the host constructs, rather than throw", async () => {
-    expect(
-      (await checkModules({ "main.js": 'const url = new URL("https://example.com");' })).message,
-    ).toContain("tla-ts can't run the host's URL");
+    expect((await checkModules({ "main.js": 'const blob = new Blob(["a"]);' })).message).toContain(
+      "tla-ts can't run the host's Blob",
+    );
   });
 
   describe("reads AbortSignal's static methods, which stop where they're called", () => {
@@ -2070,6 +2070,149 @@ describe("decodes and encodes base64 with atob and btoa, as Node does", () => {
     ["btoa()", "tla-ts can't run Node's ERR_MISSING_ARGS, which it doesn't model yet"],
     ['new atob("YQ==")', "tla-ts can't run the host's atob"],
     ["btoa.prototype", "tla-ts can't run the host's btoa"],
+  ])("stops at %s", async (use, message) => {
+    expect((await checkModules({ "main.js": `${use};` })).message).toContain(message);
+  });
+});
+
+describe("parses the URLs that Node's parser keeps as they are", () => {
+  const getFiles = (expected: unknown[]) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": `const log = [];
+      const attempt = (f) => {
+        try { log.push(f()); } catch (error) { log.push(\`\${error.constructor.name}:\${error.message}\`); }
+      };
+      log.push(typeof URL, URL.name, URL.length);
+      for (const input of [
+        "http://localhost/",
+        "http://localhost/books/1",
+        "http://localhost/search?q=tla&tag=a&tag=b",
+        "http://localhost/page/%3Cworld%3E",
+        "http://localhost/v1/files/a/b.txt",
+        "https://api.example.com:8443/v1/users/42?x=1#top",
+        "http://localhost/a?#",
+        "http://a-b.c0.dev:65535//x;y=z/%zz/[ok]|~?q=a?b&c=%7B#frag#2",
+      ]) {
+        const url = new URL(input);
+        log.push([url.href, url.origin, url.protocol, url.username, url.password, url.host, url.hostname, url.port, url.pathname, url.search, url.hash].join(" "));
+        log.push(String(url) === input, \`\${url}\` === input, url.toString() === input, url.toJSON() === input, JSON.stringify({ url }), Object.prototype.toString.call(url));
+      }
+      attempt(() => new URL(Symbol()));
+      attempt(() => new URL({ toString: () => "http://localhost/from-object" }).pathname);
+      attempt(() => new URL("http://localhost/x", undefined).href);
+      if (JSON.stringify(log) !== ${JSON.stringify(JSON.stringify(expected))}) throw new Error(JSON.stringify(log));`,
+  });
+  const LOG = [
+    "function",
+    "URL",
+    1,
+    "http://localhost/ http://localhost http:   localhost localhost  /  ",
+    true,
+    true,
+    true,
+    true,
+    '{"url":"http://localhost/"}',
+    "[object URL]",
+    "http://localhost/books/1 http://localhost http:   localhost localhost  /books/1  ",
+    true,
+    true,
+    true,
+    true,
+    '{"url":"http://localhost/books/1"}',
+    "[object URL]",
+    "http://localhost/search?q=tla&tag=a&tag=b http://localhost http:   localhost localhost  /search ?q=tla&tag=a&tag=b ",
+    true,
+    true,
+    true,
+    true,
+    '{"url":"http://localhost/search?q=tla&tag=a&tag=b"}',
+    "[object URL]",
+    "http://localhost/page/%3Cworld%3E http://localhost http:   localhost localhost  /page/%3Cworld%3E  ",
+    true,
+    true,
+    true,
+    true,
+    '{"url":"http://localhost/page/%3Cworld%3E"}',
+    "[object URL]",
+    "http://localhost/v1/files/a/b.txt http://localhost http:   localhost localhost  /v1/files/a/b.txt  ",
+    true,
+    true,
+    true,
+    true,
+    '{"url":"http://localhost/v1/files/a/b.txt"}',
+    "[object URL]",
+    "https://api.example.com:8443/v1/users/42?x=1#top https://api.example.com:8443 https:   api.example.com:8443 api.example.com 8443 /v1/users/42 ?x=1 #top",
+    true,
+    true,
+    true,
+    true,
+    '{"url":"https://api.example.com:8443/v1/users/42?x=1#top"}',
+    "[object URL]",
+    "http://localhost/a?# http://localhost http:   localhost localhost  /a  ",
+    true,
+    true,
+    true,
+    true,
+    '{"url":"http://localhost/a?#"}',
+    "[object URL]",
+    "http://a-b.c0.dev:65535//x;y=z/%zz/[ok]|~?q=a?b&c=%7B#frag#2 http://a-b.c0.dev:65535 http:   a-b.c0.dev:65535 a-b.c0.dev 65535 //x;y=z/%zz/[ok]|~ ?q=a?b&c=%7B #frag#2",
+    true,
+    true,
+    true,
+    true,
+    '{"url":"http://a-b.c0.dev:65535//x;y=z/%zz/[ok]|~?q=a?b&c=%7B#frag#2"}',
+    "[object URL]",
+    "TypeError:Cannot convert a Symbol value to a string",
+    "/from-object",
+    "http://localhost/x",
+  ];
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(
+      getFiles(
+        LOG.map((value) => (typeof value === "string" ? value.replace(" ?x=1 ", " ?x=2 ") : value)),
+      ),
+      "main.js",
+    );
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it.each([
+    ['new URL("/relative")', "tla-ts can't parse a URL that Node's parser would change or reject"],
+    [
+      'new URL("http://localhost/a/../b")',
+      "tla-ts can't parse a URL that Node's parser would change or reject",
+    ],
+    [
+      'new URL("HTTP://localhost/")',
+      "tla-ts can't parse a URL that Node's parser would change or reject",
+    ],
+    [
+      'new URL("http://localhost")',
+      "tla-ts can't parse a URL that Node's parser would change or reject",
+    ],
+    [
+      'new URL("https://example.com")',
+      "tla-ts can't parse a URL that Node's parser would change or reject",
+    ],
+    [
+      'new URL("http://localhost:80/")',
+      "tla-ts can't parse a URL that Node's parser would change or reject",
+    ],
+    [
+      'new URL("http://localhost/a b")',
+      "tla-ts can't parse a URL that Node's parser would change or reject",
+    ],
+    ['new URL("http://localhost/", "http://other/")', "tla-ts can't run the host's URL"],
+    ['new URL("http://localhost/").searchParams', "tla-ts can't run the host's URL"],
+    ['new URL("http://localhost/").pathname = "/x"', "tla-ts can't run the host's URL"],
+    ['URL.canParse("http://localhost/")', "tla-ts can't run the host's URL"],
+    ["new URL()", "tla-ts can't run Node's ERR_MISSING_ARGS, which it doesn't model yet"],
   ])("stops at %s", async (use, message) => {
     expect((await checkModules({ "main.js": `${use};` })).message).toContain(message);
   });
