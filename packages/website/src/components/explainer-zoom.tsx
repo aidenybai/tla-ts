@@ -149,7 +149,7 @@ const CAPTIONS = [
     ],
   },
   {
-    text: "It turns your existing app code into TLA+",
+    text: "Turns your app code into TLA+",
     from: 11_450,
     to: TITLE_MS[0] - 200,
     isCentered: false,
