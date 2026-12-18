@@ -2383,6 +2383,10 @@ const createStoredLayouter = (
   const counts = store.counts;
   const operands = store.operands;
   const texts = store.texts;
+  const textCount = texts.length;
+  const textLengths = new Int32Array(textCount);
+  for (let index = 0; index < textCount; index++) textLengths[index] = texts[index].length;
+  const stringFormattedLengths = new Int32Array(textCount);
   const textIds = store.textIds;
   const operatorFlagsLength = operatorFlags.length;
   const positions = layout.positions;
@@ -2399,7 +2403,8 @@ const createStoredLayouter = (
   const seenStrings = tracker.seenStrings;
   const parsedTexts = tracker.parsedTexts;
   const parsedStrings = tracker.parsedStrings;
-  const seenRecordFields = new Uint32Array((texts.length + 31) >>> 5);
+  let seenFixedMask = tracker.seenFixedMask;
+  const seenRecordFields = new Uint32Array((textCount + 31) >>> 5);
   const recordFields = layout.recordFields;
   let tokenCount = layout.tokenCount;
   let line = layout.line;
@@ -2429,7 +2434,8 @@ const createStoredLayouter = (
   };
 
   const markFixed = (text: string, tokenIndex: number, tokenBit: number) => {
-    tracker.seenFixedMask |= tokenBit;
+    seenFixedMask |= tokenBit;
+    tracker.seenFixedMask = seenFixedMask;
     const bitId = fixedTokIds[tokenIndex];
     const word = bitId >>> 5;
     const bit = 1 << (bitId & 31);
@@ -2439,18 +2445,14 @@ const createStoredLayouter = (
     }
   };
 
-  const markStoreId = (nameId: number, text: string) => {
-    const bitId = TOK_STORE_BASE + nameId;
-    const word = bitId >>> 5;
-    const bit = 1 << (bitId & 31);
-    if ((seenBits[word] & bit) === 0) {
-      seenBits[word] |= bit;
-      if (!hasUnindexed || !stringPartUnindexed.has(text)) {
-        parsedTexts.push(text);
-      } else if (!emittedExtra.has(text)) {
-        emittedExtra.add(text);
-        parsedTexts.push(text);
-      }
+  const markStoreIdSlow = (nameId: number, word: number, bit: number) => {
+    seenBits[word] |= bit;
+    const text = texts[nameId];
+    if (!hasUnindexed || !stringPartUnindexed.has(text)) {
+      parsedTexts.push(text);
+    } else if (!emittedExtra.has(text)) {
+      emittedExtra.add(text);
+      parsedTexts.push(text);
     }
   };
 
@@ -2474,15 +2476,14 @@ const createStoredLayouter = (
     tokenCount = index + 1;
     column = currentColumn + textLength;
     const tokenBit = 1 << tokenIndex;
-    if ((tracker.seenFixedMask & tokenBit) === 0) markFixed(text, tokenIndex, tokenBit);
+    if ((seenFixedMask & tokenBit) === 0) markFixed(text, tokenIndex, tokenBit);
     return index;
   };
 
   const writeHeadStoreId = (nameId: number, gap: number) => {
-    const text = texts[nameId];
     const index = tokenCount;
     if (index === capacity) growTo(index + 1);
-    const textLength = text.length;
+    const textLength = textLengths[nameId];
     let currentColumn = column;
     if (gap === SPACE) {
       currentColumn += 1;
@@ -2499,7 +2500,10 @@ const createStoredLayouter = (
     endColumns[index] = currentColumn + textLength - 1;
     tokenCount = index + 1;
     column = currentColumn + textLength;
-    markStoreId(nameId, text);
+    const bitId = TOK_STORE_BASE + nameId;
+    const word = bitId >>> 5;
+    const bit = 1 << (bitId & 31);
+    if ((seenBits[word] & bit) === 0) markStoreIdSlow(nameId, word, bit);
     return index;
   };
 
@@ -2523,12 +2527,11 @@ const createStoredLayouter = (
       bodyStartEndColumn = currentColumn + textLength - 1;
     }
     const tokenBit = 1 << tokenIndex;
-    if ((tracker.seenFixedMask & tokenBit) === 0) markFixed(text, tokenIndex, tokenBit);
+    if ((seenFixedMask & tokenBit) === 0) markFixed(text, tokenIndex, tokenBit);
   };
 
   const writeStoreId = (nameId: number, gap: number) => {
-    const text = texts[nameId];
-    const textLength = text.length;
+    const textLength = textLengths[nameId];
     let currentColumn = column;
     if (gap === SPACE) {
       currentColumn += 1;
@@ -2547,11 +2550,28 @@ const createStoredLayouter = (
       bodyStartColumn = currentColumn;
       bodyStartEndColumn = currentColumn + textLength - 1;
     }
-    markStoreId(nameId, text);
+    const bitId = TOK_STORE_BASE + nameId;
+    const word = bitId >>> 5;
+    const bit = 1 << (bitId & 31);
+    if ((seenBits[word] & bit) === 0) markStoreIdSlow(nameId, word, bit);
   };
 
-  const writeRaw = (text: string, gap: number) => {
-    const textLength = text.length;
+  const writeStringId = (nameId: number, gap: number) => {
+    let textLength = stringFormattedLengths[nameId];
+    if (textLength === 0) {
+      const value = texts[nameId];
+      const formatted = formatString(value);
+      textLength = formatted.length;
+      stringFormattedLengths[nameId] = textLength;
+      if (!emittedExtra.has(formatted)) {
+        emittedExtra.add(formatted);
+        parsedTexts.push(formatted);
+      }
+      if (!seenStrings.has(value)) {
+        seenStrings.add(value);
+        parsedStrings.push(value);
+      }
+    }
     let currentColumn = column;
     if (gap === SPACE) {
       currentColumn += 1;
@@ -2569,10 +2589,6 @@ const createStoredLayouter = (
       bodyStartLine = line;
       bodyStartColumn = currentColumn;
       bodyStartEndColumn = currentColumn + textLength - 1;
-    }
-    if (!emittedExtra.has(text)) {
-      emittedExtra.add(text);
-      parsedTexts.push(text);
     }
   };
 
@@ -2595,7 +2611,25 @@ const createStoredLayouter = (
   const writeLayoutList = (start: number, end: number) => {
     for (let slot = start; slot < end; slot++) {
       if (slot > start) writeFixed(",", 1, NO_GAP, TOK_COMMA);
-      writeExpr(operands[slot], slot === start ? NO_GAP : SPACE);
+      const item = operands[slot];
+      const itemGap = slot === start ? NO_GAP : SPACE;
+      if (placements[item] === 0) {
+        const itemKind = kinds[item];
+        if (itemKind === CODE_KINDS.Identifier || itemKind === CODE_KINDS.Number) {
+          writeStoreId(names[item], itemGap);
+          continue;
+        }
+        if (itemKind === CODE_KINDS.FieldAccess) {
+          const base = operands[firsts[item]];
+          if (placements[base] === 0 && kinds[base] === CODE_KINDS.Identifier) {
+            writeStoreId(names[base], itemGap);
+            writeFixed(".", 1, NO_GAP, TOK_DOT);
+            writeStoreId(names[item], NO_GAP);
+            continue;
+          }
+        }
+      }
+      writeExpr(item, itemGap);
     }
   };
 
@@ -2617,15 +2651,9 @@ const createStoredLayouter = (
       case CODE_KINDS.Identifier:
         writeStoreId(names[node], gap);
         return;
-      case CODE_KINDS.String: {
-        const value = texts[names[node]];
-        writeRaw(formatString(value), gap);
-        if (!seenStrings.has(value)) {
-          seenStrings.add(value);
-          parsedStrings.push(value);
-        }
+      case CODE_KINDS.String:
+        writeStringId(names[node], gap);
         return;
-      }
       case CODE_KINDS.ExceptAt:
         writeFixed("@", 1, gap, TOK_AT);
         return;
@@ -2686,7 +2714,7 @@ const createStoredLayouter = (
             if (position > 0) {
               currentColumn += 2;
               totalLength += 2;
-              if ((tracker.seenFixedMask & commaBit) === 0) markFixed(",", TOK_COMMA, commaBit);
+              if ((seenFixedMask & commaBit) === 0) markFixed(",", TOK_COMMA, commaBit);
             }
             const code = text.charCodeAt(position);
             if (code < 256) {
@@ -2707,7 +2735,10 @@ const createStoredLayouter = (
               totalLength += digits;
               const storeId = textIds.get(codeText);
               if (storeId !== undefined) {
-                markStoreId(storeId, codeText);
+                const bitId = TOK_STORE_BASE + storeId;
+                const word = bitId >>> 5;
+                const bit = 1 << (bitId & 31);
+                if ((seenBits[word] & bit) === 0) markStoreIdSlow(storeId, word, bit);
               } else if (!emittedExtra.has(codeText)) {
                 emittedExtra.add(codeText);
                 parsedTexts.push(codeText);
@@ -2833,6 +2864,19 @@ const createStoredLayouter = (
         innerIndent = placement.innerIndent;
       }
       const kind = kinds[node];
+      if (kind === CODE_KINDS.Identifier || kind === CODE_KINDS.Number) {
+        writeStoreId(names[node], tokensGap);
+        break;
+      }
+      if (kind === CODE_KINDS.FieldAccess) {
+        const base = operands[firsts[node]];
+        if (placements[base] === 0 && kinds[base] === CODE_KINDS.Identifier) {
+          writeStoreId(names[base], tokensGap);
+          writeFixed(".", 1, NO_GAP, TOK_DOT);
+          writeStoreId(names[node], NO_GAP);
+          break;
+        }
+      }
       if (kind === CODE_KINDS.Let) {
         writeFixed("LET", 3, tokensGap, TOK_LET);
         const count = counts[node];

@@ -26,17 +26,23 @@ export const getGlobalValue = (
   expression: Expression & { kind: "Identifier" },
 ) => {
   const environment = program.context.environment;
-  const constant = environment.constants.get(expression.name);
-  if (constant !== undefined) return constant;
-  const builtin = environment.builtins.get(expression.name);
-  if (builtin !== undefined && builtin.arity === 0) return builtin.evaluate([], program.context);
-  const definition = environment.definitions.get(expression.name);
-  if (definition?.kind !== "Operator" || definition.params.length > 0) {
-    throw new TlaStepEngineFallback(`the operator ${expression.name} as a value`);
+  const name = expression.name;
+  if (environment.constants.size > 0) {
+    const constant = environment.constants.get(name);
+    if (constant !== undefined) return constant;
   }
-  const startup = getStartupValue(definition, environment);
-  if (startup !== undefined) return startup;
-  return evaluate(expression, { ...program.context, scope: undefined });
+  const definition = environment.definitions.get(name);
+  if (definition !== undefined) {
+    if (definition.kind !== "Operator" || definition.params.length > 0) {
+      throw new TlaStepEngineFallback(`the operator ${name} as a value`);
+    }
+    const startup = getStartupValue(definition, environment);
+    if (startup !== undefined) return startup;
+    return evaluate(expression, { ...program.context, scope: undefined });
+  }
+  const builtin = environment.builtins.get(name);
+  if (builtin !== undefined && builtin.arity === 0) return builtin.evaluate([], program.context);
+  throw new TlaStepEngineFallback(`the operator ${name} as a value`);
 };
 
 export const getTlaDefinition = (program: Program, key: string) => {

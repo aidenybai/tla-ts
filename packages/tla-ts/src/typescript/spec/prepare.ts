@@ -60,6 +60,7 @@ import { getHostCalendars, getHostDateFormat, getHostTimeZone } from "./host-int
 import { registerHostIntlData } from "./host-intl-loader";
 import {
   AGENT_CONFIG,
+  applyPreparedModuleGlobals,
   CONFIG,
   createJsTlaRuntime,
   getAgentSteps,
@@ -371,9 +372,16 @@ const getPreparedHost = (
 ): PreparedHost => {
   const parts = prepared.parts;
   const graph = encodePreparedModules(parts.modules);
+  const moduleGlobalRecords: Record<string, string | null> = {};
+  for (const global of prepared.realm.moduleGlobals) {
+    if (global.name === "localStorage") continue;
+    moduleGlobalRecords[global.name] = global.record ?? null;
+  }
   return {
     textsHash: getJsTlaTextsHash(readJsTlaTexts(directory)),
     realmKey: getRuntimeRealmKey(prepared.realm),
+    nodeVersion: globalThis.process?.versions.node,
+    moduleGlobalRecords,
     realmQuery: prepared.realmQuery,
     families: parts.families,
     gates: parts.gates,
@@ -516,6 +524,7 @@ export const prepareRuntime = (directory: string) => {
     const realm = recordNodeRealm(prepared.realmQuery);
     const realmKey = getRuntimeRealmKey(realm);
     if (realmKey === prepared.realmKey) {
+      applyPreparedModuleGlobals(realm, prepared);
       return createJsTlaRuntime(readPrepared(prepared, loaded?.oobTexts), realm);
     }
     const live = prepareDirectory(directory);

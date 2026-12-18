@@ -15,7 +15,7 @@ import {
   type Shape,
 } from "./step-engine/heap";
 import { getObjectClass, getObjectSlots } from "./step-engine/native-heap";
-import { CODE_KINDS, getLazyStoredBody, type StoredCodeView } from "./lazy-body";
+import { CODE_KINDS, getStoredBody, type StoredCodeView } from "./lazy-body";
 import {
   evaluate,
   getLazyArgument,
@@ -308,6 +308,14 @@ const decodeStoredUnits = (
 ): string | undefined => {
   const kind = code.kinds[node];
   if (kind === CODE_KINDS.Units) return code.texts[code.names[node]];
+  if (
+    kind === CODE_KINDS.Apply &&
+    code.counts[node] === 1 &&
+    code.texts[code.names[node]] === "StringUnits"
+  ) {
+    const arg = code.operands[code.firsts[node]];
+    if (code.kinds[arg] === CODE_KINDS.String) return code.texts[code.names[arg]];
+  }
   if (kind === CODE_KINDS.Tuple) {
     const count = code.counts[node];
     if (count === 0) return "";
@@ -326,9 +334,9 @@ const decodeStoredUnits = (
   if (kind === CODE_KINDS.Identifier) {
     const target = environment.definitions.get(`${code.texts[code.names[node]]}@ProgramCode`);
     if (target?.kind !== "Operator" || target.params.length !== 0) return undefined;
-    const lazy = getLazyStoredBody(target);
-    if (lazy === undefined) return undefined;
-    return decodeStoredUnits(lazy.stored.code, lazy.stored.bodyNodes[lazy.tree], environment);
+    const stored = getStoredBody(target);
+    if (stored === undefined) return undefined;
+    return decodeStoredUnits(stored.stored.code, stored.stored.bodyNodes[stored.tree], environment);
   }
   return undefined;
 };
@@ -344,9 +352,9 @@ const readNativeDomTables = (environment: Environment): NativeDomTables | null =
   ) {
     return null;
   }
-  const kindsLazy = getLazyStoredBody(kindsDef);
-  const membersLazy = getLazyStoredBody(membersDef);
-  const optionalLazy = getLazyStoredBody(optionalDef);
+  const kindsLazy = getStoredBody(kindsDef);
+  const membersLazy = getStoredBody(membersDef);
+  const optionalLazy = getStoredBody(optionalDef);
   if (kindsLazy === undefined || membersLazy === undefined || optionalLazy === undefined) {
     return null;
   }
