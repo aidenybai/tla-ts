@@ -298,10 +298,18 @@ export const PROMISE_BITS = WEAK_MAP_BITS + PAGE_SIZE / 32;
 export const WEAK_CLASS_BITS = PROMISE_BITS + PAGE_SIZE / 32;
 export const ENTRY_CLASS_BITS = WEAK_CLASS_BITS + PAGE_SIZE / 32;
 export const REJECTION_BITS = ENTRY_CLASS_BITS + PAGE_SIZE / 32;
-export const EDGE_STARTS = REJECTION_BITS + PAGE_SIZE / 32;
+export const CLOCK_BITS = REJECTION_BITS + PAGE_SIZE / 32;
+export const EDGE_STARTS = CLOCK_BITS + PAGE_SIZE / 32;
 
 const hasRejectionBits = (edges: Int32Array) => {
-  for (let word = REJECTION_BITS; word < EDGE_STARTS; word++) {
+  for (let word = REJECTION_BITS; word < CLOCK_BITS; word++) {
+    if (edges[word] !== 0) return true;
+  }
+  return false;
+};
+
+const hasClockBits = (edges: Int32Array) => {
+  for (let word = CLOCK_BITS; word < EDGE_STARTS; word++) {
     if (edges[word] !== 0) return true;
   }
   return false;
@@ -328,6 +336,7 @@ export class CanonicalPage implements FunctionValue {
   made: Value[] | undefined = undefined;
   origin: CanonicalPage | undefined = undefined;
   hasRejection: boolean;
+  hasClock: boolean;
 
   constructor(
     edges: Int32Array,
@@ -353,6 +362,7 @@ export class CanonicalPage implements FunctionValue {
     this.makeRecord = makeRecord;
     this.writtenSlots = writtenSlots;
     this.hasRejection = hasRejectionBits(edges);
+    this.hasClock = hasClockBits(edges);
   }
 
   get range(): Value[] {
@@ -3376,16 +3386,14 @@ const sortWrittenPairsUnlessFailing = (pairs: [Value, Value][]) =>
 
 // Array#sort can skip the pair of typed model values that TLC's FcnRcdValue#sort fails on.
 export const createWrittenFunction = (pairs: [Value, Value][]) =>
-  pairs.some((pair) => hasLazyPart(pair[0]))
-    ? sortWrittenPairsLikeTlc(pairs)
-    : isTypedModelValueCreated
-      ? sortWrittenPairsUnlessFailing(pairs)
-      : computeLikeTlcOnFailure(
-          createSortedWrittenFunction,
-          sortWrittenPairsUnlessFailing,
-          pairs,
-          undefined,
-        );
+  pairs.some((pair) => hasLazyPart(pair[0])) || isTypedModelValueCreated
+    ? sortWrittenPairsUnlessFailing(pairs)
+    : computeLikeTlcOnFailure(
+        createSortedWrittenFunction,
+        sortWrittenPairsUnlessFailing,
+        pairs,
+        undefined,
+      );
 
 class IntervalElements extends Array<Value> {
   static override get [Symbol.species]() {
@@ -7799,7 +7807,7 @@ const BYTE_HASHES = Int32Array.from({ length: 256 }, (_unused, code) =>
 export const getNumberHash = (value: number) =>
   value >= 0 && value < 256 ? BYTE_HASHES[value] : finalizeHash(value ^ 0x5bd1e995);
 
-const TUPLE_KEY_LIMIT = 8192;
+const TUPLE_KEY_LIMIT = 1024;
 const TUPLE_KEY_HASHES = Int32Array.from({ length: TUPLE_KEY_LIMIT }, (_unused, index) =>
   finalizeHash((index + 1) ^ 0x5bd1e995),
 );

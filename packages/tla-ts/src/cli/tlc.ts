@@ -937,6 +937,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
       for (const [offset, path] of groupPaths.entries()) {
         const index = offset + (group?.first ?? 0);
         if (index > 0) console.log("");
+        const printed: string[] = [];
         const printer = createMessagePrinter({
           isTool: parsed.isTool,
           isWarningEnabled: parsed.isWarningEnabled,
@@ -944,10 +945,11 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
           version,
           suppressedCodes: parsed.suppressedCodes,
           errorCodes: parsed.errorCodes,
-          onOutput:
-            userFile === undefined
-              ? undefined
-              : (text) => fileSystem.appendFileSync(userFile, `${toJavaEncodable(text)}\n`),
+          onOutput: (text) => {
+            if (parsed.isGithub) printed.push(text);
+            if (userFile === undefined) console.log(text);
+            else fileSystem.appendFileSync(userFile, `${toJavaEncodable(text)}\n`);
+          },
         });
         const exitCode = await reportErrors(async () => {
           const isTypeScript = isProgram(path);
@@ -1024,6 +1026,15 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
           }
         }, printer);
         exitCodes.push(exitCode);
+        if (parsed.isGithub) {
+          const typescript = await import("./typescript");
+          for (const annotation of typescript.getGithubAnnotations(
+            { path, printed, exitCode },
+            process.cwd(),
+          )) {
+            console.log(annotation);
+          }
+        }
         if (held?.kind === "piped") reportFileChecked(exitCode);
       }
       return exitCodes;

@@ -3,14 +3,32 @@ import { isStackOverflow, TlaTypeScriptError } from "../errors";
 import { hasUseStrict, isStrictScope } from "./spec/eval-code";
 import { getV8SyntaxError } from "./v8-syntax/parser";
 
+const SK = ts.SyntaxKind;
+const NF = ts.NodeFlags;
+const forEachChild = ts.forEachChild;
+const SK_LAST_TOKEN = SK.LastToken;
+const SK_FIRST_ASSIGNMENT = SK.FirstAssignment;
+const SK_LAST_ASSIGNMENT = SK.LastAssignment;
+const SK_BINARY_EXPRESSION = SK.BinaryExpression;
+const SK_PREFIX_UNARY_EXPRESSION = SK.PrefixUnaryExpression;
+const SK_POSTFIX_UNARY_EXPRESSION = SK.PostfixUnaryExpression;
+const SK_PLUS_PLUS_TOKEN = SK.PlusPlusToken;
+const SK_MINUS_MINUS_TOKEN = SK.MinusMinusToken;
+const SK_FOR_IN_STATEMENT = SK.ForInStatement;
+const SK_FOR_OF_STATEMENT = SK.ForOfStatement;
+const SK_CALL_EXPRESSION = SK.CallExpression;
+const SK_PARENTHESIZED_EXPRESSION = SK.ParenthesizedExpression;
+const SK_VARIABLE_STATEMENT = SK.VariableStatement;
+const SK_WITH_STATEMENT = SK.WithStatement;
+
 const createRejection = (message: string, node: ts.Node) =>
   new TlaTypeScriptError(`SyntaxError: ${message}`, node);
 
 const rejectLexicalWithBody = (node: ts.Node) => {
   if (
-    !ts.isVariableStatement(node) ||
-    !ts.isWithStatement(node.parent) ||
-    (node.declarationList.flags & ts.NodeFlags.BlockScoped) === 0
+    node.kind !== SK_VARIABLE_STATEMENT ||
+    node.parent?.kind !== SK_WITH_STATEMENT ||
+    ((node as ts.VariableStatement).declarationList.flags & NF.BlockScoped) === 0
   ) {
     return;
   }
@@ -18,34 +36,38 @@ const rejectLexicalWithBody = (node: ts.Node) => {
 };
 
 const getAssignedTarget = (node: ts.Node) => {
-  if (ts.isBinaryExpression(node)) {
-    const kind = node.operatorToken.kind;
-    return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment
-      ? node.left
+  const kind = node.kind;
+  if (kind === SK_BINARY_EXPRESSION) {
+    const binary = node as ts.BinaryExpression;
+    const opKind = binary.operatorToken.kind;
+    return opKind >= SK_FIRST_ASSIGNMENT && opKind <= SK_LAST_ASSIGNMENT ? binary.left : undefined;
+  }
+  if (kind === SK_PREFIX_UNARY_EXPRESSION || kind === SK_POSTFIX_UNARY_EXPRESSION) {
+    const unary = node as ts.PrefixUnaryExpression | ts.PostfixUnaryExpression;
+    return unary.operator === SK_PLUS_PLUS_TOKEN || unary.operator === SK_MINUS_MINUS_TOKEN
+      ? unary.operand
       : undefined;
   }
-  if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) {
-    return node.operator === ts.SyntaxKind.PlusPlusToken ||
-      node.operator === ts.SyntaxKind.MinusMinusToken
-      ? node.operand
-      : undefined;
-  }
-  return ts.isForInStatement(node) || ts.isForOfStatement(node) ? node.initializer : undefined;
+  return kind === SK_FOR_IN_STATEMENT || kind === SK_FOR_OF_STATEMENT
+    ? (node as ts.ForInStatement | ts.ForOfStatement).initializer
+    : undefined;
 };
 
 const getAssignedTargetMessage = (node: ts.Node) =>
-  ts.isBinaryExpression(node)
+  node.kind === SK_BINARY_EXPRESSION
     ? "Invalid left-hand side in assignment"
-    : ts.isPrefixUnaryExpression(node)
+    : node.kind === SK_PREFIX_UNARY_EXPRESSION
       ? "Invalid left-hand side expression in prefix operation"
-      : ts.isPostfixUnaryExpression(node)
+      : node.kind === SK_POSTFIX_UNARY_EXPRESSION
         ? "Invalid left-hand side expression in postfix operation"
         : "Invalid left-hand side in for-loop";
 
 const getCallAssignment = (node: ts.Node) => {
   let target = getAssignedTarget(node);
-  while (target !== undefined && ts.isParenthesizedExpression(target)) target = target.expression;
-  return target !== undefined && ts.isCallExpression(target) ? target : undefined;
+  while (target !== undefined && target.kind === SK_PARENTHESIZED_EXPRESSION) {
+    target = (target as ts.ParenthesizedExpression).expression;
+  }
+  return target !== undefined && target.kind === SK_CALL_EXPRESSION ? target : undefined;
 };
 
 // Deviation from Node: V8 throws a ReferenceError at run time for strict code that assigns to a call.
@@ -58,12 +80,12 @@ const hasStrictCallAssignment = (node: ts.Node, isOuterStrict: boolean): boolean
   const isStrict = isOuterStrict || isStrictScope(node);
   return (
     (isStrict && getCallAssignment(node) !== undefined) ||
-    ts.forEachChild(node, (child) => hasStrictCallAssignment(child, isStrict)) === true
+    forEachChild(node, (child) => hasStrictCallAssignment(child, isStrict)) === true
   );
 };
 
 const getNodeAt = (node: ts.Node, position: number): ts.Node =>
-  ts.forEachChild(node, (child) =>
+  forEachChild(node, (child) =>
     child.getStart() <= position && position < child.getEnd()
       ? getNodeAt(child, position)
       : undefined,
@@ -272,8 +294,14 @@ export const isScriptRejected = (source: string) => {
   );
 };
 
-const CALL_ASSIGNMENT_CANDIDATE =
-  /\+\+|--|\)(?:\s|\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/|\/\/[^\n\r\u2028\u2029]*(?![^\n\r\u2028\u2029]))*(?:(?:[+\-*/%&|^]|<<|>>|>>>|\*\*|&&|\|\||\?\?)?=(?![=>])|\b(?:in|of)\b)/g;
+const TRIVIA = String.raw`(?:\s|\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/|\/\/[^\n\r\u2028\u2029]*(?![^\n\r\u2028\u2029]))*`;
+
+export const WITH_STATEMENT_CANDIDATE = new RegExp(String.raw`\bwith${TRIVIA}\(`);
+
+const CALL_ASSIGNMENT_CANDIDATE = new RegExp(
+  String.raw`\+\+|--|\)${TRIVIA}(?:(?:[+\-*/%&|^]|<<|>>|>>>|\*\*|&&|\|\||\?\?)?=(?![=>])|\b(?:in|of)\b)`,
+  "g",
+);
 
 const findCallAssignmentPositions = (text: string): number[] => {
   CALL_ASSIGNMENT_CANDIDATE.lastIndex = 0;
@@ -309,45 +337,42 @@ export const rejectEarlyErrors = (
     throw createRejection(error.message, getNodeAt(sourceFile, lineStarts[error.line - 1] ?? 0));
   }
   const text = sourceFile.text;
-  const hasWith = /\bwith\b/.test(text);
-  const canPrune = !hasWith;
   const isTopStrict = isModule || hasUseStrict(sourceFile.statements);
+  const hasWith = !isTopStrict && WITH_STATEMENT_CANDIDATE.test(text);
+  const canPrune = !hasWith;
   if (!isTopStrict && !hasWith && !text.includes("use strict") && !/\bclass\b/.test(text)) {
     return;
   }
   const candidatePositions = canPrune ? findCallAssignmentPositions(text) : undefined;
   if (candidatePositions !== undefined && candidatePositions.length === 0) return;
   const checkCallAssignment = (node: ts.Node, kind: ts.SyntaxKind) => {
-    if (kind === ts.SyntaxKind.BinaryExpression) {
+    if (kind === SK_BINARY_EXPRESSION) {
       const binary = node as ts.BinaryExpression;
       const opKind = binary.operatorToken.kind;
       if (
-        opKind >= ts.SyntaxKind.FirstAssignment &&
-        opKind <= ts.SyntaxKind.LastAssignment &&
-        (binary.left.kind === ts.SyntaxKind.CallExpression ||
-          binary.left.kind === ts.SyntaxKind.ParenthesizedExpression)
+        opKind >= SK_FIRST_ASSIGNMENT &&
+        opKind <= SK_LAST_ASSIGNMENT &&
+        (binary.left.kind === SK_CALL_EXPRESSION ||
+          binary.left.kind === SK_PARENTHESIZED_EXPRESSION)
       ) {
         rejectCallAssignment(binary);
       }
       return;
     }
-    if (
-      kind === ts.SyntaxKind.PrefixUnaryExpression ||
-      kind === ts.SyntaxKind.PostfixUnaryExpression
-    ) {
+    if (kind === SK_PREFIX_UNARY_EXPRESSION || kind === SK_POSTFIX_UNARY_EXPRESSION) {
       const op = (node as ts.PrefixUnaryExpression | ts.PostfixUnaryExpression).operator;
-      if (op === ts.SyntaxKind.PlusPlusToken || op === ts.SyntaxKind.MinusMinusToken) {
+      if (op === SK_PLUS_PLUS_TOKEN || op === SK_MINUS_MINUS_TOKEN) {
         rejectCallAssignment(node);
       }
       return;
     }
-    if (kind === ts.SyntaxKind.ForInStatement || kind === ts.SyntaxKind.ForOfStatement) {
+    if (kind === SK_FOR_IN_STATEMENT || kind === SK_FOR_OF_STATEMENT) {
       rejectCallAssignment(node);
     }
   };
   const visitStrict = (node: ts.Node): void => {
     const kind = node.kind;
-    if (kind <= ts.SyntaxKind.LastToken) return;
+    if (kind <= SK_LAST_TOKEN) return;
     if (
       candidatePositions !== undefined &&
       node.pos >= 0 &&
@@ -355,13 +380,13 @@ export const rejectEarlyErrors = (
     ) {
       return;
     }
-    if (hasWith && kind === ts.SyntaxKind.VariableStatement) rejectLexicalWithBody(node);
+    if (hasWith && kind === SK_VARIABLE_STATEMENT) rejectLexicalWithBody(node);
     checkCallAssignment(node, kind);
-    ts.forEachChild(node, visitStrict);
+    forEachChild(node, visitStrict);
   };
   const visitSloppy = (node: ts.Node): void => {
     const kind = node.kind;
-    if (kind <= ts.SyntaxKind.LastToken) return;
+    if (kind <= SK_LAST_TOKEN) return;
     if (
       candidatePositions !== undefined &&
       node.pos >= 0 &&
@@ -370,8 +395,8 @@ export const rejectEarlyErrors = (
       return;
     }
     if (isStrictScope(node)) return visitStrict(node);
-    if (hasWith && kind === ts.SyntaxKind.VariableStatement) rejectLexicalWithBody(node);
-    ts.forEachChild(node, visitSloppy);
+    if (hasWith && kind === SK_VARIABLE_STATEMENT) rejectLexicalWithBody(node);
+    forEachChild(node, visitSloppy);
   };
   if (isTopStrict) {
     visitStrict(sourceFile);
