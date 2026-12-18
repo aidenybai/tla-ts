@@ -4219,6 +4219,50 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
           'let result = "";\nPromise.resolve().then(function job() { result = new Error().stack ?? ""; }).then(() => {});\nawait null;\nawait null;',
         expected: "Error\n    at job (file:///tla-ts/stack.ts:2:50)",
       },
+      {
+        name: "an async function's frame where an await resumes it",
+        program:
+          'let result = "";\nasync function f() { await null; result = new Error("f").stack ?? ""; }\nf();\nawait null;',
+        expected: "Error: f\n    at f (file:///tla-ts/stack.ts:2:43)",
+      },
+      {
+        name: "an async method's frame by the receiver it was called on",
+        program:
+          'let result = "";\nconst o = { async m() { await null; await null; result = new Error("m").stack ?? ""; } };\no.m();\nawait null;\nawait null;',
+        expected: "Error: m\n    at Object.m (file:///tla-ts/stack.ts:2:58)",
+      },
+      {
+        name: "an async arrow's frame by its call's receiver rather than its this",
+        program:
+          'let result = "";\nclass A { m() { const g = async () => { await null; result += new Error("g").stack; }; g(); } }\nconst p = { h: async () => { await null; result += "|" + new Error("h").stack; } };\nnew A().m();\np.h();\nawait null;',
+        expected:
+          "Error: g\n    at g (file:///tla-ts/stack.ts:2:63)|Error: h\n    at Object.h (file:///tla-ts/stack.ts:3:58)",
+      },
+      {
+        name: "a static async method's frame and a primitive receiver's",
+        program:
+          'let result = "";\nclass K { static async s(this: unknown) { await null; result += new Error("s").stack; } }\nasync function sloppy(this: unknown) { await null; result += "|" + new Error("n").stack; }\nK.s();\nsloppy.call(5);\nawait null;',
+        expected:
+          "Error: s\n    at K.s (file:///tla-ts/stack.ts:2:65)|Error: n\n    at Number.sloppy (file:///tla-ts/stack.ts:3:68)",
+      },
+      {
+        name: "an async generator's frame where an await resumes it",
+        program:
+          'let result = "";\nconst o = { async *m() { await null; result = new Error("ag").stack ?? ""; } };\no.m().next();\nawait null;',
+        expected: "Error: ag\n    at Object.m (file:///tla-ts/stack.ts:2:47)",
+      },
+      {
+        name: "a call from an async function that an await resumed, whose promise a then follows",
+        program:
+          'let result = "";\nfunction inner() { return new Error("inner"); }\nasync function outer() { await null; result = inner().stack ?? ""; }\nouter().then(() => {});\nawait null;',
+        expected:
+          "Error: inner\n    at inner (file:///tla-ts/stack.ts:2:27)\n    at outer (file:///tla-ts/stack.ts:3:47)",
+      },
+      {
+        name: "the top level of a module that an await resumed",
+        program: 'await null;\nconst result = new Error("top").stack;',
+        expected: "Error: top\n    at file:///tla-ts/stack.ts:2:16",
+      },
     ];
     const getSource = (program: string, expected: string) =>
       `${program}\nif (result !== ${JSON.stringify(expected)}) throw new Error(result);`;
