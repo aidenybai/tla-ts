@@ -1,0 +1,56 @@
+name: tla-ts
+description: Model check a pull request's exports with tla-ts on its base and its head, and comment with what changed.
+inputs:
+  specs:
+    description: The TypeScript or JavaScript files to check, separated by spaces. Globs work.
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v6
+      with:
+        node-version: 26
+    - name: Check the base
+      shell: bash
+      env:
+        BASE: ${{ github.event.pull_request.base.sha }}
+        SPECS: ${{ inputs.specs }}
+      run: |
+        if [ -z "$BASE" ]; then
+          echo "::error::The tla-ts action compares a pull request's base and head, so it runs only on pull_request events."
+          exit 1
+        fi
+        git fetch --quiet --depth=1 origin "$BASE"
+        git worktree add --quiet --detach "$RUNNER_TEMP/tla-ts-base" "$BASE"
+        if [ -d node_modules ]; then ln -s "$PWD/node_modules" "$RUNNER_TEMP/tla-ts-base/node_modules"; fi
+        cd "$RUNNER_TEMP/tla-ts-base"
+        npm exec --yes --package=tla-ts -- tla -github $SPECS > "$RUNNER_TEMP/tla-ts-base.txt" 2>&1 || true
+    - name: Check the head
+      shell: bash
+      env:
+        SPECS: ${{ inputs.specs }}
+      run: |
+        set +e
+        npm exec --yes --package=tla-ts -- tla -github $SPECS 2>&1 | tee "$RUNNER_TEMP/tla-ts-head.txt"
+        echo "${PIPESTATUS[0]}" > "$RUNNER_TEMP/tla-ts-head.status"
+    - name: Write the comment
+      shell: bash
+      run: |
+        node "$GITHUB_ACTION_PATH/scripts/github-comment.ts" "$RUNNER_TEMP/tla-ts-base.txt" "$RUNNER_TEMP/tla-ts-head.txt" > "$RUNNER_TEMP/tla-ts-comment.md"
+        cat "$RUNNER_TEMP/tla-ts-comment.md" >> "$GITHUB_STEP_SUMMARY"
+    - name: Post the comment
+      if: github.event.pull_request.head.repo.full_name == github.repository
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PULL: ${{ github.event.pull_request.number }}
+      run: |
+        comment=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PULL/comments" --paginate --jq '.[] | select(.body | startswith("<!-- tla-ts -->")) | .id' | head -n 1)
+        if [ -n "$comment" ]; then
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment" -F "body=@$RUNNER_TEMP/tla-ts-comment.md" > /dev/null
+        else
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PULL/comments" -F "body=@$RUNNER_TEMP/tla-ts-comment.md" > /dev/null
+        fi
+    - name: Fail where the head fails
+      shell: bash
+      run: exit "$(cat "$RUNNER_TEMP/tla-ts-head.status")"

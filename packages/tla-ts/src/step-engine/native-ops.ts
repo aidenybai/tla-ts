@@ -468,6 +468,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     program,
     ports,
     fragments: new Map(),
+    templates: new Map(),
     calls: [],
     callKeys: [],
     bodies: [],

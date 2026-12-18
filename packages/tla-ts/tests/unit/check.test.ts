@@ -22437,6 +22437,43 @@ describe("f @@ g matches TLC", () => {
       message,
     });
   });
+
+  const sets = "LET V == [za : {FALSE}, zb : {1, 2}] W == [za : {<<1, 1>>, <<0, 1>>}, zb : {1}] IN";
+
+  it.each([
+    [`${sets} (V :> 1 @@ W :> 2)[W]`, "2"],
+    [`${sets} ([k |-> V] :> 1 @@ [k |-> W] :> 2)[[k |-> W]]`, "2"],
+    [`${sets} LET f == V :> 1 @@ W :> 2 IN [f EXCEPT ![V] = 3][V]`, "3"],
+  ])(
+    "applies %s to the function @@ builds from keys that hold record sets TLC can't sort",
+    async (expression, expected) => {
+      expect(await getPrinted(expression)).toEqual({
+        status: "success",
+        printed: [expected],
+        message: undefined,
+      });
+    },
+  );
+
+  it.each([
+    [
+      `${sets} DOMAIN (V :> 1 @@ W :> 2)`,
+      "Attempted to compare boolean FALSE with non-boolean:\n<<0, 1>>",
+    ],
+    [
+      `${sets} V :> 1 @@ W :> 2`,
+      "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.PrintT(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compare boolean FALSE with non-boolean:\n<<0, 1>>",
+    ],
+  ])(
+    "fails on %s where TLC first sorts the function @@ builds from keys that hold record sets",
+    async (expression, message) => {
+      expect(await getPrinted(expression)).toEqual({
+        status: "assumption-violation",
+        printed: [],
+        message,
+      });
+    },
+  );
 });
 
 describe("formatValue matches TLC", () => {

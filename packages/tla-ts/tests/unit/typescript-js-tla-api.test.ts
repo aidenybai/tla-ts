@@ -730,7 +730,7 @@ describe("run a program on the files that a host passes, as Node runs it on them
 
   describe("hold an export whose check passes a heap budget on a browser's worker, and check the others", () => {
     const getSource = (isBroken: boolean) =>
-      `export const diverge = (isLooped: boolean): number => {\n  const out: unknown[] = [];\n  while (isLooped) out.push([out.length]);\n  return out.length;\n};\n\nexport const head = (isEmpty: boolean): number => {\n  const items = isEmpty ? ${isBroken ? "undefined" : "[]"} : [1];\n  return (items as number[])[0];\n};\n`;
+      `export const diverge = (isLooped: boolean): number => {\n  const out: unknown[] = [];\n  while (isLooped) out.push([out.length]);\n  return out.length;\n};\n\nexport const head = (isEmpty: boolean): number | undefined => {\n  const items = isEmpty ? ${isBroken ? "undefined" : "[]"} : [1];\n  return (items as number[])[0];\n};\n`;
     const reason =
       "its check ran out of the website's budget of 20000 heap objects and environments";
     const getHeld = (source: string, heldExports: [number, string][]) =>

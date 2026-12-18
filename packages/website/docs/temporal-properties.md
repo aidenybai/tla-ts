@@ -1,20 +1,24 @@
 # Temporal properties
 
-JSDoc tags state rules about steps and about the future, such as `@always`, `@eventually` and `@fair`. This page runs one model for each of the 8 tags.
+JSDoc tags state rules about steps, abstract contracts, state-space reduction, and the future, such as `@always`, `@eventually`, `@fair`, `@view`, `@symmetric`, and `@refines`.
 
 ## The tags
 
-Write a tag in a JSDoc comment above an exported function.
+Write a tag in a JSDoc comment above an exported function (or above a `type` alias for `@symmetric`).
 
-| Tag                    | Description                                                                    |
-| ---------------------- | ------------------------------------------------------------------------------ |
-| `@always`              | The function returns `true` for every step. It takes the state before the step |
-| `@eventually`          | The function returns `true` at some point                                      |
-| `@alwaysEventually`    | The function returns `true` again and again, forever                           |
-| `@eventuallyAlways`    | From some point on, the function returns `true` forever                        |
-| `@leadsTo other`       | After the function returns `true`, `other` returns `true` too                  |
-| `@fair`, `@strongFair` | TLA-ts ignores runs that could call the action forever but never do            |
-| `@constraint`          | TLA-ts doesn't search past states where the function returns `false`           |
+| Tag                    | Description                                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------------------------- |
+| `@always`              | The function returns `true` for every step. It takes the state before the step                    |
+| `@eventually`          | The function returns `true` at some point                                                         |
+| `@alwaysEventually`    | The function returns `true` again and again, forever                                              |
+| `@eventuallyAlways`    | From some point on, the function returns `true` forever                                           |
+| `@leadsTo other`       | After the function returns `true`, `other` returns `true` too                                     |
+| `@fair`, `@strongFair` | TLA-ts ignores runs that could call the action forever but never do                               |
+| `@constraint`          | TLA-ts doesn't search past states where the function returns `false`                              |
+| `@actionConstraint`    | TLA-ts prunes transitions where the function returns `false` (may take the state before the step) |
+| `@view`                | Projects concrete state down to the abstract state used to deduplicate explored states            |
+| `@symmetric`           | Marks a union of string literals on a `type` alias as interchangeable (reduces states by N!)      |
+| `@refines path [Spec]` | Checks that the model refines an abstract `.tla` or `.tla.ts` contract via the refinement mapping |
 
 ## A liveness property fails when the model can stall
 
