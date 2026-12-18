@@ -1026,6 +1026,7 @@ const framesRefs = (frames: Value, realm: Realm, refs: number[], path: Path) =>
 const reactionRefs = (reaction: Value, realm: Realm, refs: number[], path: Path) => {
   fieldRefs(reaction, FIELDS.capability, realm, refs, path, capabilityRefs);
   fieldRefs(reaction, FIELDS.handler, realm, refs, path, maybeRef);
+  fieldRefs(reaction, FIELDS.contextFrame, realm, refs, path, maybeRef);
 };
 
 const reactionListRefs = (list: Value, realm: Realm, refs: number[], path: Path) =>
@@ -1663,7 +1664,11 @@ const createSuspendedChanges = (
     });
   };
   const renameFrames = (frames: Value) => mapTuple(frames, renameFrame);
-  const reactionChanges = { capability: renameCapability, handler: renameMaybe };
+  const reactionChanges = {
+    capability: renameCapability,
+    handler: renameMaybe,
+    contextFrame: renameMaybe,
+  };
   const renameReactions = (reactions: Value) =>
     mapTuple(reactions, (reaction) => except(reaction, reactionChanges));
   const pendingPromiseChanges = {
@@ -2043,6 +2048,7 @@ const canonicalStateOf = (
       );
     maybeRef(get(state, FIELDS.hostHandler), realm, into, rootPath);
     maybeRef(get(state, FIELDS.hostImport), realm, into, rootPath);
+    maybeRef(get(state, FIELDS.contextFrame), realm, into, rootPath);
     return { first, end };
   };
   const roots: number[] = [];
@@ -2197,7 +2203,7 @@ const canonicalStateOf = (
         isHeldBy((refs) => moduleRefs(value, realm, refs, rootPath)),
       );
       if (module !== -1) return `the state's module ${module + 1}`;
-      const field = [FIELDS.hostHandler, FIELDS.hostImport].find((name) =>
+      const field = [FIELDS.hostHandler, FIELDS.hostImport, FIELDS.contextFrame].find((name) =>
         isHeldBy((refs) => maybeRef(get(state, name), realm, refs, rootPath)),
       );
       return field === undefined ? "a field of the state" : `the state's ${field.name}`;
@@ -2870,6 +2876,7 @@ const canonicalStateOf = (
     required: (inner) => mapRange(inner, (entry) => except(entry, { module: renameValue })),
     hostHandler: renameMaybe,
     hostImport: renameMaybe,
+    contextFrame: renameMaybe,
     modules: (inner) =>
       isEveryModuleRefKept
         ? inner
