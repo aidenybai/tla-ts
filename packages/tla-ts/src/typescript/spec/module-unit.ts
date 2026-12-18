@@ -1,7 +1,7 @@
 import type { CodeRows } from "./code-store";
 import type { ResolutionFailure } from "./resolve";
 
-export const UNIT_FORMAT_VERSION = 2;
+export const UNIT_FORMAT_VERSION = 3;
 const UNIT_MAGIC = 0x31554c54; // "TLU1" little-endian
 const META_MAGIC = 0x314d4c54; // "TLM1" little-endian
 
@@ -379,7 +379,8 @@ export const encodeCompiledFileUnit = (unit: CompiledFileUnit): Uint8Array => {
     (unit.usesSiteBase ? 1 : 0) |
     (unit.isAsync ? 2 : 0) |
     (unit.usesDynamicImport ? 4 : 0) |
-    (encodedStrings.isUtf16 ? 8 : 0);
+    (encodedStrings.isUtf16 ? 8 : 0) |
+    (unit.rows.hasNonTlcNumber ? 16 : 0);
   header[0] = UNIT_MAGIC;
   header[1] = UNIT_FORMAT_VERSION;
   header[2] = flags;
@@ -530,7 +531,16 @@ export const decodeCompiledFileUnit = (buf: Uint8Array): CompiledFileUnit | unde
   }
 
   return {
-    rows: { kinds, placements, names, firsts, counts, operands, texts },
+    rows: {
+      kinds,
+      placements,
+      names,
+      firsts,
+      counts,
+      operands,
+      texts,
+      hasNonTlcNumber: (flags & 16) !== 0,
+    },
     uniqueTextFlags,
     definitions,
     sourceTextDef,

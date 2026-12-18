@@ -1,4 +1,4 @@
-import { getBodyModule, getBuiltBody } from "./lazy-body";
+import { getBodyModule, getBuiltBody, getStoredBody } from "./lazy-body";
 import {
   getArgumentName,
   getChildren,
@@ -1105,16 +1105,40 @@ export const createEnvironment = (
   };
   // The definitions of each prepared module whose literals a compile found TLC's integers in.
   const checkedLiterals = new Map<Module, ReadonlySet<Definition>>();
+  const storedLiteralsChecked = new Set<Module>();
   const rejectModuleLiterals = (module: Module, enclosing: ReadonlyMap<string, Module>): void => {
     const scope = getModuleScope(module, enclosing);
     const checked = checkedLiterals.get(module);
-    rejectDefinitionLiterals(
-      getModuleConstantOrder(module).filter(
-        (unit) => unit.kind === "Instance" || checked?.has(unit) !== true,
-      ),
-      scope,
-      false,
-    );
+    const isAllStoredChecked = storedLiteralsChecked.has(module);
+    if (isAllStoredChecked) {
+      const uncheckedDefs: Definition[] = [];
+      const units = module.units;
+      for (let i = 0; i < units.length; i++) {
+        const unit = units[i];
+        if (
+          unit.kind === "Definition" &&
+          (unit.definition.kind !== "Operator" || getStoredBody(unit.definition) === undefined) &&
+          checked?.has(unit.definition) !== true
+        ) {
+          uncheckedDefs.push(unit.definition);
+        }
+      }
+      if (uncheckedDefs.length > 0 || module.instances.length > 0) {
+        rejectDefinitionLiterals(
+          getConstantOrder(uncheckedDefs, module.instances, getRecursiveDeclarations(module)),
+          scope,
+          false,
+        );
+      }
+    } else {
+      rejectDefinitionLiterals(
+        getModuleConstantOrder(module).filter(
+          (unit) => unit.kind === "Instance" || checked?.has(unit) !== true,
+        ),
+        scope,
+        false,
+      );
+    }
     for (const inner of module.modules) rejectModuleLiterals(inner, scope);
     rejectLiterals(
       [
@@ -1137,8 +1161,13 @@ export const createEnvironment = (
     }
     // A prepared module that SANY's checks didn't accept links as a module read from its text does.
     if (prepared !== undefined) {
-      if (!isCodeTreesChecked && prepared.checkedLiterals !== undefined) {
-        checkedLiterals.set(prepared.module, prepared.checkedLiterals);
+      if (!isCodeTreesChecked) {
+        if (prepared.checkedLiterals !== undefined) {
+          checkedLiterals.set(prepared.module, prepared.checkedLiterals);
+        }
+        if (prepared.isStoredLiteralsChecked === true) {
+          storedLiteralsChecked.add(prepared.module);
+        }
       }
       return prepared.module;
     }
