@@ -1181,9 +1181,14 @@ const resolveFastGlobalName = (state: FastBodyBuilderState, textId: number): str
   if (resolved !== undefined) return resolved;
   const rawName = state.code.texts[textId];
   const accepted = state.accepted;
-  resolved = accepted.own.has(rawName)
-    ? accepted.getKey(rawName)
-    : (accepted.imported.get(rawName)?.key ?? rawName);
+  const isOwn =
+    accepted.ownTextIds !== undefined
+      ? accepted.ownTextIds[textId] === 1 ||
+        (accepted.extraOwn !== undefined &&
+          accepted.extraOwn.size > 0 &&
+          accepted.extraOwn.has(rawName))
+      : accepted.own.has(rawName);
+  resolved = isOwn ? accepted.getKey(rawName) : (accepted.imported.get(rawName)?.key ?? rawName);
   state.resolvedCache[textId] = resolved;
   return resolved;
 };

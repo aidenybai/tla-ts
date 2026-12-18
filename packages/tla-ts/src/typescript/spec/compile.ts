@@ -553,18 +553,6 @@ export const compactCode = (
     }
     return node;
   };
-  const renameNode = (node: CodeNode) => {
-    if (merged.size === 0) return node;
-    const kind = store.kinds[node];
-    if (kind === CODE_KINDS.Identifier || kind === CODE_KINDS.Apply) {
-      const nameId = store.names[node];
-      if (nameId < mergedIds.length) {
-        const mapped = mergedIds[nameId];
-        if (mapped >= 0) store.names[node] = mapped;
-      }
-    }
-    return node;
-  };
   const sequenceNodes: CodeNode[] = [];
   const sequenceEnds: number[] = [];
   const record = (node: CodeNode) => {
@@ -572,11 +560,6 @@ export const compactCode = (
     if (kind === CODE_KINDS.Units || (kind === CODE_KINDS.Tuple && isStoredNumbers(store, node)))
       sequenceNodes.push(node);
     return node;
-  };
-  const foldAndShape = (node: CodeNode) => {
-    const folded = renameNode(foldStoredNodeFast(node));
-    shapes.addNode(store, folded);
-    return record(folded);
   };
   const foldHook = (node: CodeNode) => record(foldStoredNodeFast(node));
   const foldDefinition = (definition: CodeDefinition): CodeDefinition => {
@@ -604,7 +587,15 @@ export const compactCode = (
     const start = shapes.length;
     shapes.beginShape();
     shapes.addHead(store, code);
-    walker.walkReplace(code, foldAndShape);
+    walker.walkFoldAndShape(
+      code,
+      hookTextIds,
+      nTextId,
+      svTextId,
+      merged.size > 0 ? mergedIds : undefined,
+      shapes,
+      sequenceNodes,
+    );
     const hash = shapes.hash;
     const end = shapes.length;
     let slot = hash & shapeTableMask;
@@ -762,17 +753,17 @@ export const compactCode = (
       textFlags[id] = 1;
     }
   }
-  let seenReadEpoch = new Int32Array(textFlags.length);
+  const seenReadEpoch = new Int32Array(textFlags.length);
   const ensureTextTables = (id: number) => {
-    if (id < textFlags.length) return;
-    let nextLength = textFlags.length;
+    if (id < fastCollectCtx.textFlags.length) return;
+    let nextLength = fastCollectCtx.textFlags.length;
     while (nextLength <= id) nextLength *= 2;
     const nextFlags = new Uint8Array(nextLength);
-    nextFlags.set(textFlags);
-    textFlags = nextFlags;
+    nextFlags.set(fastCollectCtx.textFlags);
+    fastCollectCtx.textFlags = nextFlags;
     const nextEpoch = new Int32Array(nextLength);
-    nextEpoch.set(seenReadEpoch);
-    seenReadEpoch = nextEpoch;
+    nextEpoch.set(fastCollectCtx.seenReadEpoch);
+    fastCollectCtx.seenReadEpoch = nextEpoch;
   };
   const seenGlobalStrings = new Set<string>();
   const collectedList = collectedNames?.list;
@@ -780,9 +771,9 @@ export const compactCode = (
     if (collectedList === undefined) return;
     const id = store.textIds.get(word);
     if (id !== undefined) {
-      if (id >= textFlags.length) ensureTextTables(id);
-      if ((textFlags[id] & 2) === 0) {
-        textFlags[id] |= 2;
+      if (id >= fastCollectCtx.textFlags.length) ensureTextTables(id);
+      if ((fastCollectCtx.textFlags[id] & 2) === 0) {
+        fastCollectCtx.textFlags[id] |= 2;
         if (!seenGlobalStrings.has(word)) {
           seenGlobalStrings.add(word);
           collectedList.push(word);
@@ -796,45 +787,48 @@ export const compactCode = (
     }
   };
   if (collectedNames !== undefined) collectedNames.add = addCollectedText;
-  let epoch = 0;
-  let currentNames: string[] = [];
-  let currentReadIds: number[] = [];
-  const onFastTextId = (textId: number) => {
-    if (textId >= textFlags.length) ensureTextTables(textId);
-    const flags = textFlags[textId];
-    if ((flags & 2) === 0) {
-      textFlags[textId] = flags | 2;
-      const text = store.texts[textId];
-      currentNames.push(text);
-      if (collectedList !== undefined && !seenGlobalStrings.has(text)) {
-        collectedList.push(text);
-      }
-    }
-    if ((flags & 1) !== 0 && seenReadEpoch[textId] !== epoch) {
-      seenReadEpoch[textId] = epoch;
-      currentReadIds.push(textId);
-    }
-  };
   const onFastWord = (word: string, isInString: boolean) => {
     if (!seenGlobalStrings.has(word)) {
       seenGlobalStrings.add(word);
-      currentNames.push(word);
+      fastCollectCtx.currentNames.push(word);
       if (collectedList !== undefined) {
         const wordId = store.textIds.get(word);
-        if (wordId === undefined || wordId >= textFlags.length || (textFlags[wordId] & 2) === 0) {
+        if (
+          wordId === undefined ||
+          wordId >= fastCollectCtx.textFlags.length ||
+          (fastCollectCtx.textFlags[wordId] & 2) === 0
+        ) {
           collectedList.push(word);
         }
       }
     }
     if (!isInString) {
       const id = store.textIds.get(word);
-      if (id !== undefined && id < textFlags.length && (textFlags[id] & 1) !== 0) {
-        if (seenReadEpoch[id] !== epoch) {
-          seenReadEpoch[id] = epoch;
-          currentReadIds.push(id);
+      if (
+        id !== undefined &&
+        id < fastCollectCtx.textFlags.length &&
+        (fastCollectCtx.textFlags[id] & 1) !== 0
+      ) {
+        if (fastCollectCtx.seenReadEpoch[id] !== fastCollectCtx.epoch) {
+          fastCollectCtx.seenReadEpoch[id] = fastCollectCtx.epoch;
+          fastCollectCtx.currentReadIds.push(id);
         }
       }
     }
+  };
+  const initialNames: string[] = [];
+  const initialReadIds: number[] = [];
+  const fastCollectCtx = {
+    textFlags,
+    seenReadEpoch,
+    ensureTextTables,
+    epoch: 0,
+    currentNames: initialNames,
+    currentReadIds: initialReadIds,
+    collectedList,
+    seenGlobalStrings,
+    onTextWord: onFastWord,
+    renameIds,
   };
   for (let index = 0; index < folded.length; index++) {
     const definition = folded[index];
@@ -859,7 +853,7 @@ export const compactCode = (
         nameSequence(seqNode, sequence);
         const unitId = store.names[seqNode];
         ensureTextTables(unitId);
-        textFlags[unitId] |= 1;
+        fastCollectCtx.textFlags[unitId] |= 1;
       }
     }
     const words = getStoredWords(store, definition);
@@ -870,10 +864,11 @@ export const compactCode = (
     }
     const readTextIds: number[] = [];
     words.readTextIds = readTextIds;
-    epoch++;
-    currentNames = words.names;
-    currentReadIds = readTextIds;
-    walker.walkCollect(definition.code, undefined, onFastTextId, onFastWord, true, renameIds);
+    fastCollectCtx.epoch++;
+    fastCollectCtx.currentNames = words.names;
+    fastCollectCtx.currentReadIds = readTextIds;
+    fastCollectCtx.renameIds = renameIds;
+    walker.walkCollectFast(definition.code, fastCollectCtx);
     kept.push(words);
   }
   const unitsDefinitions = unitsNames.getDefinitions((name, code) => {
@@ -885,10 +880,11 @@ export const compactCode = (
     }
     const readTextIds: number[] = [];
     words.readTextIds = readTextIds;
-    epoch++;
-    currentNames = words.names;
-    currentReadIds = readTextIds;
-    walker.walkCollect(code, undefined, onFastTextId, onFastWord, true);
+    fastCollectCtx.epoch++;
+    fastCollectCtx.currentNames = words.names;
+    fastCollectCtx.currentReadIds = readTextIds;
+    fastCollectCtx.renameIds = undefined;
+    walker.walkCollectFast(code, fastCollectCtx);
     return words;
   });
   return [...unitsDefinitions, ...kept];
@@ -965,12 +961,7 @@ const getDefinitionBlocks = (
   fillRanks(definitions, blocks, rankPositions);
   const pending: number[] = [];
   pending.length = count;
-  const roots: number[] = [];
-  roots.length = count;
-  for (let index = 0; index < count; index++) {
-    pending[index] = index;
-    roots[index] = index;
-  }
+  for (let index = 0; index < count; index++) pending[index] = index;
   while (pending.length > 0) {
     const reader = pending[pending.length - 1];
     pending.length -= 1;
@@ -985,10 +976,37 @@ const getDefinitionBlocks = (
       }
     }
   }
-  roots.sort(
-    (left, right) =>
-      blocks[left] - blocks[right] || rankPositions[left] - rankPositions[right] || left - right,
-  );
+  const bucketCount = blockCount + 1;
+  const bucketSizes = new Int32Array(bucketCount);
+  const bucketLastRank = new Int32Array(bucketCount);
+  const bucketNeedsSort = new Uint8Array(bucketCount);
+  for (let index = 0; index < count; index++) {
+    const blockIndex = blocks[index];
+    const rank = rankPositions[index];
+    if (bucketSizes[blockIndex] > 0 && rank < bucketLastRank[blockIndex]) {
+      bucketNeedsSort[blockIndex] = 1;
+    }
+    bucketLastRank[blockIndex] = rank;
+    bucketSizes[blockIndex]++;
+  }
+  const bucketStarts = new Int32Array(bucketCount + 1);
+  for (let blockIndex = 0; blockIndex < bucketCount; blockIndex++) {
+    bucketStarts[blockIndex + 1] = bucketStarts[blockIndex] + bucketSizes[blockIndex];
+  }
+  const bucketCursor = bucketStarts.slice(0, bucketCount);
+  const roots = new Int32Array(count);
+  for (let index = 0; index < count; index++) {
+    const blockIndex = blocks[index];
+    roots[bucketCursor[blockIndex]++] = index;
+  }
+  for (let blockIndex = 0; blockIndex < bucketCount; blockIndex++) {
+    if (bucketNeedsSort[blockIndex] === 0) continue;
+    const start = bucketStarts[blockIndex];
+    const end = bucketStarts[blockIndex + 1];
+    const slice = Array.from(roots.subarray(start, end));
+    slice.sort((left, right) => rankPositions[left] - rankPositions[right] || left - right);
+    for (let offset = 0; offset < slice.length; offset++) roots[start + offset] = slice[offset];
+  }
   const result = Array.from({ length: blockCount + 1 }, (): DefinitionBlock => ({
     sorted: [],
     recursive: new Set(),
@@ -2765,6 +2783,7 @@ const loadFiles = (
   }));
   // A program that calls import() runs Node's code for it.
   const isImporting = files.some((file) => {
+    if (!file.sourceFile.text.includes("import")) return false;
     const visit = (node: ts.Node): boolean =>
       isImportCall(node) || (ts.forEachChild(node, visit) ?? false);
     return visit(file.sourceFile);
