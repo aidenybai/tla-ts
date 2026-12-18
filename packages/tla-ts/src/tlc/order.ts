@@ -91,6 +91,8 @@ export interface PreparedModule {
   hasRuntimeVariables?: boolean;
   /** @internal The module's definitions whose literals are all TLC's integers, as a compile found. */
   checkedLiterals?: ReadonlySet<Definition>;
+  /** @internal True when every stored-body definition in the module has only TLC integer literals. */
+  isStoredLiteralsChecked?: boolean;
   /** @internal The tables of the module's views, which the build records. */
   viewTables?: ViewTables;
   /** @internal The names and leaves of a view of the runtime, which a check's worker views again. */

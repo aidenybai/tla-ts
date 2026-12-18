@@ -9,7 +9,10 @@ const getProgramCode = (
   module: Module,
   texts: ModuleTexts,
   getText: () => string,
-  facts: Pick<PreparedModule, "hasLetInstances" | "checkedLiterals" | "layout" | "letOwners">,
+  facts: Pick<
+    PreparedModule,
+    "hasLetInstances" | "checkedLiterals" | "isStoredLiteralsChecked" | "layout" | "letOwners"
+  >,
 ) => {
   const programCode: PreparedModule = {
     name: "ProgramCode",
@@ -30,10 +33,10 @@ const getProgramCode = (
 
 export const getCodeFacts = (
   parts: readonly (string | number)[],
-  trees: readonly OperatorDefinition[],
+  _trees: readonly OperatorDefinition[],
 ) => ({
   hasLetInstances: parts.some((part) => typeof part === "string" && /\bINSTANCE\b/.test(part)),
-  checkedLiterals: getCodeStore().isEveryNumberTlc() ? new Set(trees) : undefined,
+  isStoredLiteralsChecked: getCodeStore().isEveryNumberTlc() ? true : undefined,
 });
 
 export const layOutProgramCode = (parts: readonly (string | CodeNode)[]) => {
@@ -45,7 +48,7 @@ export const layOutProgramCode = (parts: readonly (string | CodeNode)[]) => {
     laidOut,
     ...getProgramCode(laidOut.module, laidOut.texts, laidOut.getText, {
       ...getCodeFacts(parts, laidOut.trees),
-      layout: { rows: getCodeStore().getRows(), parts, shipped: laidOut.shipped },
+      layout: { rows: getCodeStore().getRowsView(), parts, shipped: laidOut.shipped },
       letOwners,
     }),
   };
