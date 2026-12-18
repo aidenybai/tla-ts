@@ -5827,6 +5827,8 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     const limit = getStackTraceLimit();
     if (limit === NONE) return NONE;
+    const task = heap().getField(FIELDS.task);
+    if (getField(task, FIELDS.kind) === "reaction") return NONE;
     const empty = registers.constants.empty;
     const id = heap().allocObject(prototype.value, "error", createRecord([["data", empty]]));
     const stack = heap().getSlots(intrinsic("ErrorPrototype").id);
@@ -5850,7 +5852,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       ["callers", heap().getCallersTla()],
       ["target", toTla(target)],
       ["limit", limit],
-      ["task", heap().getField(FIELDS.task)],
+      ["task", task],
       ["realm", heap().realmId],
     ]);
     heap().setSlots(

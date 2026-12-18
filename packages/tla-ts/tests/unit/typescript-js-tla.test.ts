@@ -4213,6 +4213,12 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
           'Error.stackTraceLimit = 0;\nconst zero = new Error("z").stack;\n(Error as { stackTraceLimit: unknown }).stackTraceLimit = "3";\nconst none = new Error("z").stack;\nError.stackTraceLimit = 1.9;\nconst late = new Error("a");\nlate.message = "b";\nlate.name = "N";\nconst result = [zero, none, late.stack].join("|");',
         expected: "Error: z||N: b\n    at file:///tla-ts/stack.ts:6:14",
       },
+      {
+        name: "a promise job's frame whose then chain ends without an await",
+        program:
+          'let result = "";\nPromise.resolve().then(function job() { result = new Error().stack ?? ""; }).then(() => {});\nawait null;\nawait null;',
+        expected: "Error\n    at job (file:///tla-ts/stack.ts:2:50)",
+      },
     ];
     const getSource = (program: string, expected: string) =>
       `${program}\nif (result !== ${JSON.stringify(expected)}) throw new Error(result);`;
@@ -4233,6 +4239,28 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       });
     }
 
+    it("stops at the async frames V8 finds when it makes an error, not when its stack is read", async () => {
+      const programs = [
+        [
+          "let e: Error | undefined;\nasync function g() { await Promise.resolve().then(() => { e = new Error(); }); }\nawait g();\nconst result = e?.stack;",
+          "Error\n    at file:///tla-ts/stack.ts:2:63\n    at async g (file:///tla-ts/stack.ts:2:22)\n    at async file:///tla-ts/stack.ts:3:1",
+          "Error\n    at file:///tla-ts/stack.ts:2:63",
+        ],
+        [
+          "let e: Error | undefined;\nawait Promise.resolve().then(function job() { e = new Error(); }).then(() => {});\nconst result = e?.stack;",
+          "Error\n    at job (file:///tla-ts/stack.ts:2:51)\n    at async file:///tla-ts/stack.ts:2:1",
+          "Error\n    at job (file:///tla-ts/stack.ts:2:51)",
+        ],
+      ];
+      for (const [program, node, wrong] of programs) {
+        for (const expected of [node, wrong]) {
+          expect((await checkModule(getSource(program, expected))).message).toContain(
+            "the async frames of a stack",
+          );
+        }
+      }
+    });
+
     it("stops at what tla-ts can't tell of a frame", async () => {
       const stops = [
         [
@@ -4248,6 +4276,10 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
           "tla-ts can't",
         ],
         ["const f = [() => new Error()][0];\nf().stack;", "the name V8 infers for this function"],
+        [
+          "let e: Error | undefined;\nlet resolveP: (value: unknown) => void = () => {};\nnew Promise((resolve) => { resolveP = resolve; });\nconst c = Promise.resolve().then(() => { e = new Error(); });\nc.then(resolveP);\nresolveP(1);\nawait null;\nawait null;\ne?.stack;",
+          "the async frames of a stack",
+        ],
         [
           "Error.prepareStackTrace = () => 1;\nnew Error().stack;",
           "a program's Error.prepareStackTrace",
