@@ -571,7 +571,7 @@ const DEFINITIONS = [
                  [] p.kind \\in {"process", "global"} -> Ok(target.s, Val(target))
                  [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate", "atob", "btoa"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
                  [] p.kind = "MessageChannel" -> MessageChannelConstructor(target.s)
-                 [] p.kind = "Buffer" -> BufferConstructor(target.s, Val(target))
+                 [] p.kind = "Buffer" -> HostBufferConstructor(target.s, Val(target))
                  [] p.kind = "performance" ->
                       StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "performanceGet"],
                                                                      [trap |-> SV("set"), method |-> "performanceSet"]>>)
@@ -751,7 +751,7 @@ const DEFINITIONS = [
   `DOMExceptionObject(s, fields) ==
   LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("DOMException")]))
   IN StoppingProxy(target.s, target.v, N("DOMException"), <<[trap |-> SV("get"), method |-> "domExceptionGet", data |-> fields]>>)`,
-  `BufferConstructor(s, target) ==
+  `HostBufferConstructor(s, target) ==
   LET toString == HostMethod(s, N("toString"), 3, FALSE, N("Buffer"), "bufferToString", Empty)
       from == HostMethod(toString.s, N("from"), 3, FALSE, N("Buffer"), "bufferFrom", Val(toString))
   IN StoppingProxy(from.s, target, N("Buffer"), <<[trap |-> SV("get"), method |-> "bufferGet", data |-> Val(from)]>>)`,
