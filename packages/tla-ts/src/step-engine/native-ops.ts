@@ -211,6 +211,7 @@ const checkLocalExport = (record: Value, name: string, localName: string | undef
 };
 
 const PAD_MOST = 1 << 20;
+const SUBSTITUTION_UNITS_LIMIT = 1 << 22;
 const ASCII = /^\p{ASCII}*$/u;
 const NUMBER_TESTS = new Map([
   ["isFinite", Number.isFinite],
@@ -1643,27 +1644,27 @@ export const createNativePorts = (program: Program): NativePorts => {
                 FUNCTION_HAS_INSTANCE,
               ))
           ) {
-            let target: NativeValue = right;
-            while (target instanceof NObj && heap().getClass(target.id) === "bound") {
-              target = fromTla(getFieldOf(heap().getSlots(target.id), FIELDS.target));
+            if (heap().getClass(right.id) === "bound") {
+              return crossing("InstanceofOperator", ["state", "n", "n"], [STATE, left, right]);
             }
-            if (!(target instanceof NObj) || !isCallable(target)) {
+            if (!isCallable(right)) {
               if (hasInstance === undefined || hasInstance === null) {
-                return crossing("ThrowTypeError", ["state"], [STATE]);
+                return crossing("InstanceofOperator", ["state", "n", "n"], [STATE, left, right]);
               }
               return false;
             }
             if (!(left instanceof NObj)) return false;
-            const proto = getV(target, "prototype", target);
-            if (proto === ABRUPT) return ABRUPT;
-            if (!(proto instanceof NObj)) return crossing("ThrowTypeError", ["state"], [STATE]);
+            const proto = getChainData(right, "prototype");
+            if (!(proto instanceof NObj)) {
+              return crossing("OrdinaryHasInstance", ["state", "n", "n"], [STATE, right, left]);
+            }
             let current: NativeValue = left;
             for (;;) {
               if (heap().getClass(current.id) === "proxy") {
                 return crossing(
                   "OrdinaryHasInstance",
                   ["state", "n", "n"],
-                  [STATE, target, current],
+                  [STATE, right, current],
                 );
               }
               const nextProto = heap().getProto(current.id);
@@ -2762,16 +2763,34 @@ export const createNativePorts = (program: Program): NativePorts => {
         const handler = fromTla(getFieldOf(slots, FIELDS.handler));
         const target = fromTla(getFieldOf(slots, FIELDS.target));
         if (handler instanceof NObj && target instanceof NObj) {
+          const callArgs = toList(args);
+          if (
+            getList(site).length > 0 &&
+            heap().getClass(target.id) === "builtin" &&
+            valuesEqual(getFieldOf(heap().getSlots(target.id), FIELDS.id), MODULE_REQUIRE_ID)
+          ) {
+            const firstArg = callArgs.length > 0 ? callArgs[0] : undefined;
+            const referrer = getFieldOf(heap().getSlots(target.id), FIELDS.data);
+            const referrerNode = callTla(program, moduleNodeKey, [referrer]);
+            const targets = getFieldOf(referrerNode, FIELD_TARGETS);
+            if (
+              typeof firstArg !== "string" ||
+              NODE_BUILTINS.has(firstArg) ||
+              lookup(targets, toCodeUnitSequence(firstArg)) === undefined
+            ) {
+              return crossing(
+                "CallObjectAt",
+                ["state", "n", "n", "n", "raw"],
+                [STATE, func, thisValue, args, site],
+              );
+            }
+          }
           const trap = getChainData(handler, "apply");
           if (trap === undefined || trap === null) {
-            return callFunction(target, thisValue, toList(args));
+            return callFunction(target, thisValue, callArgs);
           }
           if (trap !== NONE && isCallable(trap)) {
-            return callFunction(trap, handler, [
-              target,
-              thisValue,
-              createArrayFromList(toList(args)),
-            ]);
+            return callFunction(trap, handler, [target, thisValue, createArrayFromList(callArgs)]);
           }
         }
       }
@@ -2898,10 +2917,14 @@ export const createNativePorts = (program: Program): NativePorts => {
           return typeof first === "string" && isOptionalNumber(second)
             ? thisValue[method](first, second)
             : NONE;
-        case "replace":
-          return typeof first === "string" && typeof second === "string"
-            ? thisValue.replace(first, second)
-            : NONE;
+        case "replace": {
+          if (typeof first !== "string" || typeof second !== "string") return NONE;
+          if (second.includes("$") && thisValue.length * second.length > SUBSTITUTION_UNITS_LIMIT) {
+            return NONE;
+          }
+          const replaced = thisValue.replace(first, second);
+          return replaced.length > SUBSTITUTION_UNITS_LIMIT ? NONE : replaced;
+        }
         case "split":
           if (
             (first === undefined || typeof first === "string") &&
@@ -3603,51 +3626,56 @@ export const createNativePorts = (program: Program): NativePorts => {
     position: number,
     captures: (string | undefined)[],
     template: string,
-  ): string => {
-    if (!template.includes("$")) return template;
+  ): string | undefined => {
+    if (!template.includes("$")) {
+      return template.length > SUBSTITUTION_UNITS_LIMIT ? undefined : template;
+    }
     let out = "";
     const length = template.length;
     for (let index = 0; index < length; index++) {
+      let piece: string;
       if (template.charCodeAt(index) !== 36 || index + 1 >= length) {
-        out += template[index];
-        continue;
-      }
-      const next = template.charCodeAt(index + 1);
-      if (next === 36) {
-        out += "$";
-        index++;
-      } else if (next === 38) {
-        out += matched;
-        index++;
-      } else if (next === 96) {
-        out += input.slice(0, position);
-        index++;
-      } else if (next === 39) {
-        out += input.slice(position + matched.length);
-        index++;
-      } else if (next >= 48 && next <= 57) {
-        const firstDigit = next - 48;
-        const secondDigit = index + 2 < length ? template.charCodeAt(index + 2) - 48 : -1;
-        let capIndex = firstDigit;
-        let consumed = 1;
-        if (
-          secondDigit >= 0 &&
-          secondDigit <= 9 &&
-          firstDigit * 10 + secondDigit > 0 &&
-          firstDigit * 10 + secondDigit <= captures.length
-        ) {
-          capIndex = firstDigit * 10 + secondDigit;
-          consumed = 2;
-        }
-        if (capIndex > 0 && capIndex <= captures.length) {
-          out += captures[capIndex - 1] ?? "";
-          index += consumed;
-        } else {
-          out += "$";
-        }
+        piece = template[index];
       } else {
-        out += "$";
+        const next = template.charCodeAt(index + 1);
+        if (next === 36) {
+          piece = "$";
+          index++;
+        } else if (next === 38) {
+          piece = matched;
+          index++;
+        } else if (next === 96) {
+          piece = input.slice(0, position);
+          index++;
+        } else if (next === 39) {
+          piece = input.slice(position + matched.length);
+          index++;
+        } else if (next >= 48 && next <= 57) {
+          const firstDigit = next - 48;
+          const secondDigit = index + 2 < length ? template.charCodeAt(index + 2) - 48 : -1;
+          let capIndex = firstDigit;
+          let consumed = 1;
+          if (
+            secondDigit >= 0 &&
+            secondDigit <= 9 &&
+            firstDigit * 10 + secondDigit > 0 &&
+            firstDigit * 10 + secondDigit <= captures.length
+          ) {
+            capIndex = firstDigit * 10 + secondDigit;
+            consumed = 2;
+          }
+          if (capIndex > 0 && capIndex <= captures.length) {
+            piece = captures[capIndex - 1] ?? "";
+            index += consumed;
+          } else {
+            piece = "$";
+          }
+        } else {
+          piece = "$";
+        }
       }
+      if (out.length + piece.length > SUBSTITUTION_UNITS_LIMIT) return undefined;
+      out += piece;
     }
     return out;
   };
@@ -3773,7 +3801,9 @@ export const createNativePorts = (program: Program): NativePorts => {
           throw new TlaStepEngineFallback("regexp functional replace non-primitive return");
         }
       } else if (typeof replaceValue === "string") {
-        replacement = applyReplaceTemplate(matched, input, position, captures, replaceValue);
+        const substituted = applyReplaceTemplate(matched, input, position, captures, replaceValue);
+        if (substituted === undefined) return NONE;
+        replacement = substituted;
       } else {
         return NONE;
       }
