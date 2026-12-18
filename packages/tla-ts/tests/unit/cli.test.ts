@@ -1640,6 +1640,44 @@ describe("the CLI reports results like TLC", () => {
     );
   });
 
+  describe("writes an unpaired surrogate as ?, as TLC's Java UTF-8 encoder does", () => {
+    it("on the console", () => {
+      const result = cli.runCliWith("cli-output", ["UnpairedSurrogate.tla", "-noGenerateSpecTE"]);
+      expect(result.status).toBe(12);
+      expect(result.stdout.split("\n").filter((line) => line.includes('"'))).toEqual([
+        '"?"',
+        'x = "a"',
+        'x = "?"',
+        '"?"',
+      ]);
+    });
+
+    it("in -userFile", () => {
+      const run = runCliWithUserFile("cli-output", ["UnpairedSurrogate.tla"]);
+      expect(run.result.status).toBe(12);
+      expect(run.written).toBe('"?"\n"?"\n');
+    });
+
+    it.each([
+      [[], "d.dump", 'State 1:\nx = "a"\n\nState 2:\nx = "?"\n\n'],
+      [["dot"], "d.dot", '[label="x = \\"?\\"",tooltip="x = \\"?\\""]'],
+    ])("in -dump %j", (format, file, expected) => {
+      const directory = mkdtempSync(join(tmpdir(), "unpaired-surrogate-"));
+      onTestFinished(() => rmSync(directory, { recursive: true }));
+      writeFileSync(join(directory, "NoInvariant.cfg"), "INIT Init\nNEXT Next\n");
+      const result = cli.runCliWith("cli-output", [
+        "UnpairedSurrogate.tla",
+        "-config",
+        join(directory, "NoInvariant.cfg"),
+        "-dump",
+        ...format,
+        join(directory, "d"),
+      ]);
+      expect(result.status).toBe(0);
+      expect(readFileSync(join(directory, file), "utf8")).toContain(expected);
+    });
+  });
+
   it("writes the counts of the _POSSIBLE predicates to -userFile like TLC", () => {
     const run = runCliWithUserFile("cli-output", ["UserFilePossible.tla"]);
     expect(run.result.status).toBe(10);

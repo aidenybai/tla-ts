@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { getHeapStatistics, setFlagsFromString } from "node:v8";
 import { version } from "../package.json";
 import { getErrorExitCode, TlaHeapLimitError } from "./errors";
+import { toJavaEncodable } from "./java-string";
 import {
   createHeldOutput,
   createPipedOutput,
@@ -99,9 +100,9 @@ const runOnWorker = (heldExports: readonly number[]) => {
 };
 
 const getWrite =
-  (descriptor: number, held: HeldOutput | undefined) =>
+  (descriptor: number, held: HeldOutput | undefined, encode: (text: string) => string) =>
   (chunk: string | Uint8Array, ...rest: unknown[]): boolean => {
-    const bytes = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+    const bytes = typeof chunk === "string" ? Buffer.from(encode(chunk)) : chunk;
     if (held === undefined || !holdWrite(held, descriptor, bytes)) writeAll(descriptor, bytes);
     const callback = rest.find((argument) => typeof argument === "function");
     if (typeof callback === "function") callback();
@@ -132,8 +133,9 @@ void import("./cli/shared").then((shared) => {
   }
   // Node's worker_threads, loaded before ./cli/run, slows a TLA+ check by up to 9%, and only a program runs on a worker.
   const held = isProgram ? getHeldOutput() : undefined;
-  process.stdout.write = getWrite(1, held);
-  process.stderr.write = getWrite(2, held);
+  const encode = isProgram ? (text: string) => text : toJavaEncodable;
+  process.stdout.write = getWrite(1, held, encode);
+  process.stderr.write = getWrite(2, held, encode);
   // V8's Sparkplug compiles warm functions to baseline code that a short TLA+ check's cold front end never repays.
   if (!isProgram && process.argv[2] !== "prove") setFlagsFromString("--no-sparkplug");
   // V8 caches only functions compiled with their script, so the CLI's modules and a program's natives compile whole.

@@ -27,6 +27,16 @@ const writeFacts = (file: string, getText: (check: string) => string, isWrong: b
 };
 
 describe("the CLI with TypeScript files", () => {
+  it("prints an unpaired surrogate as U+FFFD, as Node does", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "surrogate.mjs"), 'console.log("a\\uD83Db");\n');
+    expect(runNode(directory, "surrogate.mjs").stdout).toBe("a\uFFFDb\n");
+    const result = runCli(directory, ["surrogate.mjs"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("a\uFFFDb\n");
+    expect(result.stdout).not.toContain("a?b");
+  });
+
   describe("parses a file of a long chain of JSDoc types as Node does", () => {
     const getScript = (expected: number) =>
       `${Array.from({ length: 3000 }, (_value, index) => `/** @typedef {Kind${index + 1} | ${index}} Kind${index} */`).join("\n")}\n/** @typedef {3000} Kind3000 */\n/** @type {Kind0} */\nconst kind = [0].length - 1;\nif (kind !== ${expected}) throw new RangeError("kind " + kind);\n`;

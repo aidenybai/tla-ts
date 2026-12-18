@@ -91,6 +91,13 @@ const getMalformedLength = (bytes: Uint8Array, sp: number, nb: 3 | 4) => {
   return isNotContinuation(bytes[sp + 2]) ? 2 : 3;
 };
 
+const UNPAIRED_SURROGATE =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+// Java's UTF-8 encoder writes ? for an unpaired surrogate, where Node's writes U+FFFD.
+export const toJavaEncodable = (text: string) =>
+  text.isWellFormed() ? text : text.replace(UNPAIRED_SURROGATE, "?");
+
 export const decodeJavaUtf8 = (bytes: Uint8Array) => {
   const units = new Uint16Array(bytes.length);
   const sl = bytes.length;

@@ -24,7 +24,7 @@ import {
   TlaSanyFatalError,
 } from "../errors";
 import { EXIT_STATUS, setExitCode } from "../exit-codes";
-import { trimJava } from "../java-string";
+import { toJavaEncodable, trimJava } from "../java-string";
 import { check } from "../parallel";
 import { extractModule, getMonolithSection, parseModule } from "../parser";
 import { CHECK_STACK_MB } from "../worker";
@@ -256,7 +256,10 @@ const readJavaFile = (path: string) => {
 
 const writeJavaFile = (path: string, content: string | Uint8Array) => {
   try {
-    fileSystem.writeFileSync(path, content);
+    fileSystem.writeFileSync(
+      path,
+      typeof content === "string" ? toJavaEncodable(content) : content,
+    );
   } catch (error) {
     throw toJavaFileError(path, error);
   }
@@ -944,7 +947,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
           onOutput:
             userFile === undefined
               ? undefined
-              : (text) => fileSystem.appendFileSync(userFile, `${text}\n`),
+              : (text) => fileSystem.appendFileSync(userFile, `${toJavaEncodable(text)}\n`),
         });
         const exitCode = await reportErrors(async () => {
           const isTypeScript = isProgram(path);
