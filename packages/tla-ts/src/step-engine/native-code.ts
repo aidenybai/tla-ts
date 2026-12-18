@@ -1070,7 +1070,10 @@ const compileTruth = (unit: Unit, scope: Map<string, Local>, expression: Express
     const args = expression.args;
     if (name === "~" && args.length === 1) return `!${compileTruth(unit, scope, args[0])}`;
     if (name === "IsAbrupt" && args.length === 1) {
-      if (isLocal(args[0]) && scope.get(getLocalName(args[0]))?.isNormal === true) return "false";
+      if (isLocal(args[0])) {
+        const local = scope.get(getLocalName(args[0]));
+        if (local?.isNormal === true && local.version === unit.version) return "false";
+      }
       const result = compileExpression(unit, scope, args[0]);
       if (result.rep === "iterated") return `(${result.js}.completion!==undefined)`;
       if (result.rep !== "result") throw new TlaStepEngineFallback("IsAbrupt of another rep");
@@ -2163,8 +2166,6 @@ const compileIf = (
     };
   }
   const test = compileTruth(unit, scope, condition);
-  if (test === "false") return compileExpression(unit, scope, expression.alternative);
-  if (test === "true") return compileExpression(unit, scope, expression.consequent);
   if (isStop(expression.consequent) || isStop(expression.alternative)) {
     const kept = compileExpression(
       unit,
