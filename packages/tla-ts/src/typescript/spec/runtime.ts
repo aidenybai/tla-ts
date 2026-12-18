@@ -2180,6 +2180,7 @@ const HOST_PATCHES = [
                  [] OTHER -> ProxyCreate(instance.s, instance.v, s.hostHandler)
     [] m = "hostTrap" -> HostTargetStop(s, Arg(args, 1))
     [] m = "hostGet" ->
+         IF Arg(args, 2) = SymHasInstance /\\ IsCallable(s, Arg(args, 1)) THEN Get(s, Intrinsic(s, "FunctionPrototype"), SymHasInstance) ELSE
          LET own == IF Arg(args, 2) = SV("name") \\/ Arg(args, 2) = SV("length") THEN Absent ELSE OwnDataValue(O(s, Arg(args, 1)), Arg(args, 2))
          IN IF own = Absent THEN HostTargetStop(s, Arg(args, 1)) ELSE Ok(s, own)
     [] m = "hrtimeGet" -> IF Arg(args, 2) # SV("bigint") THEN HostStop(N("process.hrtime")) ELSE Ok(s, data)`,
