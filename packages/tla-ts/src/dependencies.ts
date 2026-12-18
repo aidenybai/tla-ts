@@ -1727,16 +1727,17 @@ export const createDefinitionFacts = (
   const reverseCounts = new Int32Array(definitionCount);
   const seenStamp = new Int32Array(definitionCount);
   seenStamp.fill(-1);
-  const seenFlags = new Uint8Array(definitionCount);
+  const keepEdgeBits = new Uint32Array((edgeCount + 31) >>> 5);
   for (let caller = 0; caller < definitionCount; caller++) {
     const end = edgeStarts[caller + 1];
+    const callerKey = caller << 4;
     for (let edge = edgeStarts[caller]; edge < end; edge++) {
       const target = callees[edge];
       if (target < 0) continue;
-      const flags = edgeFlags[edge];
-      if (seenStamp[target] === caller && seenFlags[target] === flags) continue;
-      seenStamp[target] = caller;
-      seenFlags[target] = flags;
+      const stamped = callerKey | edgeFlags[edge];
+      if (seenStamp[target] === stamped) continue;
+      seenStamp[target] = stamped;
+      keepEdgeBits[edge >>> 5] |= 1 << (edge & 31);
       reverseCounts[target]++;
     }
   }
@@ -1748,19 +1749,14 @@ export const createDefinitionFacts = (
   const reverseTotal = reverseStarts[definitionCount];
   const reverseCallers = new Int32Array(reverseTotal);
   const reverseFlags = new Uint8Array(reverseTotal);
-  seenStamp.fill(-1);
   for (let caller = 0; caller < definitionCount; caller++) {
     const end = edgeStarts[caller + 1];
     for (let edge = edgeStarts[caller]; edge < end; edge++) {
+      if ((keepEdgeBits[edge >>> 5] & (1 << (edge & 31))) === 0) continue;
       const target = callees[edge];
-      if (target < 0) continue;
-      const flags = edgeFlags[edge];
-      if (seenStamp[target] === caller && seenFlags[target] === flags) continue;
-      seenStamp[target] = caller;
-      seenFlags[target] = flags;
       const position = reverseCounts[target]++;
       reverseCallers[position] = caller;
-      reverseFlags[position] = flags;
+      reverseFlags[position] = edgeFlags[edge];
     }
   }
   const queueCapacity = definitionCount + 1;
@@ -1985,15 +1981,18 @@ export const createDefinitionFacts = (
       }
     }
   }
-  const rows = reads.slice();
-  for (let id = 0; id < definitions.length; id++) {
+  const rows = reads;
+  let hasTlcEval = false;
+  for (let id = 0; id < definitionCount; id++) {
     const position = id * words;
-    rows[position] =
+    const combined =
       (reads[position] & READ_MASK) |
       (startup[id] & ABOVE_CONSTANT_BOUND) |
       (levels[id] & TEMPORAL_LEVEL_FLAGS) |
       (purity[id] & PURITY_MASK) |
       ((closedShown[id] & SHOWN_MASK) === 0 ? 0 : REEVALUATION_SHOWN);
+    rows[position] = combined;
+    if ((combined & TLC_EVAL) !== 0) hasTlcEval = true;
   }
   for (let edge = 0; edge < callees.length; edge++) {
     const edgeOwner = owners[edge];
@@ -2030,13 +2029,6 @@ export const createDefinitionFacts = (
     const number = lets.numbers.get(definition) ?? getPreparedLetNumber(definition);
     return number === undefined ? undefined : lets.effects[number];
   };
-  let hasTlcEval = false;
-  for (let id = 0; id < definitions.length; id++) {
-    if ((rows[id * words] & TLC_EVAL) !== 0) {
-      hasTlcEval = true;
-      break;
-    }
-  }
   let shownExcept: Uint8Array | null | undefined;
   const initShownExcept = (): Uint8Array | null => {
     for (let index = 0; index < definitionCount; index++) {

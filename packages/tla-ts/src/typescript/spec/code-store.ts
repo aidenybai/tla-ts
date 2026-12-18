@@ -1509,6 +1509,15 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
 
   let fsStack = new Int32Array(256);
 
+  const growFsStack = (needed: number) => {
+    let nextCap = fsStack.length;
+    while (nextCap < needed) nextCap *= 2;
+    const grown = new Int32Array(nextCap);
+    grown.set(fsStack);
+    fsStack = grown;
+    return grown;
+  };
+
   const walkFoldAndShape = (
     definition: CodeNode,
     hookTextIds: Int32Array,
@@ -1533,16 +1542,6 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
     let stack = fsStack;
     let stackCap = stack.length;
     let sp = 0;
-
-    const growStack = (needed: number) => {
-      let nextCap = stackCap;
-      while (nextCap < needed) nextCap *= 2;
-      const grown = new Int32Array(nextCap);
-      grown.set(stack);
-      stack = grown;
-      fsStack = grown;
-      stackCap = nextCap;
-    };
 
     for (let tail = firsts[definition] + counts[definition] - 1; tail >= 0;) {
       let node = operands[tail];
@@ -1603,7 +1602,10 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
             tail = first;
           } else if (count > 1) {
             const extra = count - 1;
-            if (sp + extra > stackCap) growStack(sp + extra);
+            if (sp + extra > stackCap) {
+              stack = growFsStack(sp + extra);
+              stackCap = stack.length;
+            }
             for (let index = first + extra; index > first; index--) stack[sp++] = index;
             tail = first;
           } else {
@@ -1702,7 +1704,10 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           const tag = kind | (placements[node] << 8);
           shapeItems[shapeLen++] = tag;
           shapeHash = Math.imul(shapeHash ^ tag, 0x01000193);
-          if (sp + 2 > stackCap) growStack(sp + 2);
+          if (sp + 2 > stackCap) {
+            stack = growFsStack(sp + 2);
+            stackCap = stack.length;
+          }
           stack[sp++] = first + 2;
           stack[sp++] = first + 1;
           tail = first;
@@ -1716,7 +1721,10 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           shapeCap = shapeItems.length;
           shapeLen = shapes.length;
           shapeHash = shapes.hash;
-          if (sp + count > stackCap) growStack(sp + count);
+          if (sp + count > stackCap) {
+            stack = growFsStack(sp + count);
+            stackCap = stack.length;
+          }
           stack[sp++] = first + count - 1;
           for (let index = first + count - 2; index >= first; index--) {
             const inner = operands[index];
@@ -1750,7 +1758,10 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
               tail = first;
             } else {
               const extra = count - 1;
-              if (sp + extra > stackCap) growStack(sp + extra);
+              if (sp + extra > stackCap) {
+                stack = growFsStack(sp + extra);
+                stackCap = stack.length;
+              }
               for (let index = first + extra; index > first; index--) stack[sp++] = index;
               tail = first;
             }
@@ -1774,7 +1785,10 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
               tail = first;
             } else {
               const extra = count - 1;
-              if (sp + extra > stackCap) growStack(sp + extra);
+              if (sp + extra > stackCap) {
+                stack = growFsStack(sp + extra);
+                stackCap = stack.length;
+              }
               for (let index = first + extra; index > first; index--) stack[sp++] = index;
               tail = first;
             }
@@ -1794,7 +1808,10 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           if (count > 0) {
             const extra = count - 1;
             if (extra > 0) {
-              if (sp + extra > stackCap) growStack(sp + extra);
+              if (sp + extra > stackCap) {
+                stack = growFsStack(sp + extra);
+                stackCap = stack.length;
+              }
               for (let index = first + extra; index > first; index--) {
                 stack[sp++] = firsts[operands[index]];
               }
@@ -1817,14 +1834,20 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
             const update = operands[index];
             const updateFirst = firsts[update];
             const steps = counts[update] - 1;
-            if (sp + 1 > stackCap) growStack(sp + 1);
+            if (sp + 1 > stackCap) {
+              stack = growFsStack(sp + 1);
+              stackCap = stack.length;
+            }
             stack[sp++] = updateFirst + steps;
             for (let stepIndex = updateFirst + steps - 1; stepIndex >= updateFirst; stepIndex--) {
               const step = operands[stepIndex];
               if (kinds[step] !== CODE_KINDS.FieldStep) {
                 const stepFirst = firsts[step];
                 const stepCount = counts[step];
-                if (sp + stepCount > stackCap) growStack(sp + stepCount);
+                if (sp + stepCount > stackCap) {
+                  stack = growFsStack(sp + stepCount);
+                  stackCap = stack.length;
+                }
                 for (let argument = stepFirst + stepCount - 1; argument >= stepFirst; argument--) {
                   stack[sp++] = argument;
                 }
@@ -1843,7 +1866,10 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           shapeCap = shapeItems.length;
           shapeLen = shapes.length;
           shapeHash = shapes.hash;
-          if (sp + count > stackCap) growStack(sp + count);
+          if (sp + count > stackCap) {
+            stack = growFsStack(sp + count);
+            stackCap = stack.length;
+          }
           stack[sp++] = first + count - 1;
           for (let index = first + count - 2; index >= first; index--) {
             stack[sp++] = firsts[operands[index]];
