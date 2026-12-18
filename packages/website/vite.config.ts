@@ -298,7 +298,6 @@ const FEATURED_BUGS = [
     file: "packages/typescript/src/api/path.ts",
   },
   { slug: "nextjs-cookie-matcher", project: "Next.js", name: "next" },
-  { slug: "nextjs-image-cache", project: "Next.js", name: "next" },
   { slug: "nextjs-avif-memory", project: "Next.js", name: "next" },
   { slug: "nextjs-edge-undici", project: "Next.js", name: "next" },
   { slug: "nextjs-cookie-crlf", project: "Next.js", name: "next" },
