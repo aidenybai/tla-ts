@@ -4242,7 +4242,12 @@ export const specialize = (
                   letStep([
                     "started",
                     apply("AsyncFunctionStep", [
-                      applyStatic1(TEXT_VAL, "cap"),
+                      recordOf([
+                        ["kind", string("async")],
+                        ["capability", applyStatic1(TEXT_VAL, "cap")],
+                        ["f", "f"],
+                        ["this", dot(dot("s", "callers"), "this")],
+                      ]),
                       apply(`AsyncBody${suffix}`, ["cap.s", "f", "ctx", "args"]),
                     ]),
                   ]),

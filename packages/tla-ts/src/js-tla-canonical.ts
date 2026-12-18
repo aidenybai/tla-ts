@@ -1059,6 +1059,8 @@ const requestListRefs = (list: Value, realm: Realm, refs: number[], path: Path) 
 const ownerRefs = (owner: Value, realm: Realm, refs: number[], path: Path) => {
   if (getString(owner, FIELDS.kind) === "async") {
     fieldRefs(owner, FIELDS.capability, realm, refs, path, capabilityRefs);
+    fieldRefs(owner, FIELDS.f, realm, refs, path, maybeRef);
+    fieldRefs(owner, FIELDS.this, realm, refs, path, maybeRef);
   } else fieldRefs(owner, FIELDS.generator, realm, refs, path, objectRef);
 };
 
@@ -1680,7 +1682,7 @@ const createSuspendedChanges = (
     frames: renameFrames,
     queue: (queue: Value) => mapTuple(queue, (request) => except(request, requestChanges)),
   };
-  const asyncOwnerChanges = { capability: renameCapability };
+  const asyncOwnerChanges = { capability: renameCapability, f: renameMaybe, this: renameMaybe };
   const generatorOwnerChanges = { generator: renameValue };
   const awaitDataChanges = {
     owner: (owner: Value) =>

@@ -72,7 +72,9 @@ HelperRefs(h, r) ==
   CASE h.kind = "concat" ->
          ConcatMap(h.items, LAMBDA x : ObjectRef(x.method, r) \o ObjectRef(x.iterable, r)) \o IteratorRefs(h.inner, r)
     [] OTHER -> IteratorRefs(h.iterated, r) \o MaybeRef(h.fn, r) \o IteratorRefs(h.inner, r) \o ValueRefs(h.buffer, r)
-OwnerRefs(owner, r) == IF owner.kind = "async" THEN CapabilityRefs(owner.capability, r) ELSE ObjectRef(owner.generator, r)
+OwnerRefs(owner, r) ==
+  IF owner.kind = "async" THEN CapabilityRefs(owner.capability, r) \o MaybeRef(owner.f, r) \o MaybeRef(owner.this, r)
+  ELSE ObjectRef(owner.generator, r)
 \* The classes whose slots hold no object or environment, but an ordinary object's initializers. A
 \* RegExp's hold its source, its flags, and its compiled pattern, and an ArrayBuffer's its bytes.
 PlainClasses == {"ordinary", "array", "error", "boolean", "number", "string", "date", "bigint", "symbol", "namespace", "regexp", "arrayBuffer"}
@@ -406,7 +408,9 @@ RenameSlots(o, number, r) ==
            [] o.slots.id \in AsyncResourceBuiltins ->
                 [o.slots EXCEPT !.data.run = RenameValue(@, number, r), !.data.destroy = RenameValue(@, number, r)]
            [] o.slots.id \in AwaitBuiltins ->
-                [o.slots EXCEPT !.data.owner = IF @.kind = "async" THEN [@ EXCEPT !.capability = RenameCapability(@, number, r)]
+                [o.slots EXCEPT !.data.owner = IF @.kind = "async"
+                                               THEN [@ EXCEPT !.capability = RenameCapability(@, number, r), !.f = RenameMaybe(@, number, r),
+                                                              !.this = RenameMaybe(@, number, r)]
                                                ELSE [@ EXCEPT !.generator = RenameValue(@, number, r)],
                                 !.data.frames = RenameFrames(@, number, r)]
            [] o.slots.id \in CombinatorElementBuiltins ->
