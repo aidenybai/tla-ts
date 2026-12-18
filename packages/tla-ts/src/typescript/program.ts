@@ -1008,15 +1008,16 @@ export const getDomDeclarations = (library: Library = getDefaultLibrary()) => {
         ? undefined
         : ts.createCompilerHost(COMPILER_OPTIONS);
   const location = host?.getDefaultLibLocation?.() ?? "";
-  const file = host?.getSourceFile(
-    location === "" ? "lib.dom.d.ts" : `${location}/lib.dom.d.ts`,
-    ts.ScriptTarget.ESNext,
-  );
+  const fileName = location === "" ? "lib.dom.d.ts" : `${location}/lib.dom.d.ts`;
+  const known = library.files.get(fileName);
+  if (known !== undefined) return known;
+  const file = host?.getSourceFile(fileName, LIBRARY_PARSE_OPTIONS);
   if (file === undefined) {
     throw new TlaTypeScriptError(
       "tla-ts can't read the declaration file lib.dom.d.ts, which lists what its DOM model leaves out, as the host gives no text of it",
     );
   }
+  library.files.set(fileName, file);
   return file;
 };
 

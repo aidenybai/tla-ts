@@ -1,0 +1,12 @@
+$ NODE_PATH=/tmp/opencode/nextlab/node_modules node --conditions=react-server \
+    audit/repro/deep-decode.cjs $NEXT_DEC 4000
+next-16.5.2 depth 4000: ok
+$ NODE_PATH=/tmp/opencode/nextlab/node_modules node --conditions=react-server \
+    audit/repro/deep-decode.cjs $NEXT_DEC 10000
+next-16.5.2 depth 10000: RangeError Maximum call stack size exceeded
+$ NODE_PATH=/tmp/opencode/nextlab/node_modules node --conditions=react-server \
+    audit/repro/deep-decode.cjs $CANARY_DEC 4000
+canary depth 4000: ok
+$ NODE_PATH=/tmp/opencode/nextlab/node_modules node --conditions=react-server \
+    audit/repro/deep-decode.cjs $CANARY_DEC 10000
+canary depth 10000: RangeError Maximum call stack size exceeded

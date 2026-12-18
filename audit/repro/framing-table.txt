@@ -1,0 +1,36 @@
+# labesc
+Next.js 16.5.2
+$ node audit/repro/framing-table.mjs 3210
+content-length, single         Content-Length: 5                                    responses=200,200 second=/who
+content-length, list           Content-Length: 5, 5                                 responses=400 second=-
+content-length, twice same     Content-Length: 5 | Content-Length: 5                responses=400 second=-
+content-length, twice differ   Content-Length: 5 | Content-Length: 6                responses=400 second=-
+content-length, plus sign      Content-Length: +5                                   responses=400 second=-
+content-length, space padded   Content-Length:  5                                   responses=200,200 second=/who
+content-length, hex            Content-Length: 0x5                                  responses=400 second=-
+te chunked                     Transfer-Encoding: chunked                           responses=200,200 second=/who
+te chunked, uppercase          Transfer-Encoding: Chunked                           responses=200,200 second=/who
+te chunked, twice              Transfer-Encoding: chunked | Transfer-Encoding: chunked responses=400 second=-
+te chunked, comma              Transfer-Encoding: chunked, chunked                  responses=400 second=-
+te identity then cl            Transfer-Encoding: identity | Content-Length: 5      responses=400 second=-
+te gzip then chunked           Transfer-Encoding: gzip, chunked                     responses=200,200 second=/who
+te chunked then cl             Transfer-Encoding: chunked | Content-Length: 5       responses=400 second=-
+
+# labcanary
+Next.js 16.6.0-canary.21
+$ node audit/repro/framing-table.mjs 3211
+content-length, single         Content-Length: 5                                    responses=200,200 second=/who
+content-length, list           Content-Length: 5, 5                                 responses=400 second=-
+content-length, twice same     Content-Length: 5 | Content-Length: 5                responses=400 second=-
+content-length, twice differ   Content-Length: 5 | Content-Length: 6                responses=400 second=-
+content-length, plus sign      Content-Length: +5                                   responses=400 second=-
+content-length, space padded   Content-Length:  5                                   responses=200,200 second=/who
+content-length, hex            Content-Length: 0x5                                  responses=400 second=-
+te chunked                     Transfer-Encoding: chunked                           responses=200,200 second=/who
+te chunked, uppercase          Transfer-Encoding: Chunked                           responses=200,200 second=/who
+te chunked, twice              Transfer-Encoding: chunked | Transfer-Encoding: chunked responses=400 second=-
+te chunked, comma              Transfer-Encoding: chunked, chunked                  responses=400 second=-
+te identity then cl            Transfer-Encoding: identity | Content-Length: 5      responses=400 second=-
+te gzip then chunked           Transfer-Encoding: gzip, chunked                     responses=200,200 second=/who
+te chunked then cl             Transfer-Encoding: chunked | Content-Length: 5       responses=400 second=-
+

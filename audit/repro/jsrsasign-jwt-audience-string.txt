@@ -1,0 +1,3 @@
+token aud=evil, accept aud="good" => true
+token aud=good, accept aud="good" => true
+token aud=evil, accept aud=["good"] => false

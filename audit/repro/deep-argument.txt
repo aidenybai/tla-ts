@@ -1,0 +1,17 @@
+$ # next build && next start, a Server Action that takes one argument
+$ node audit/repro/deep-argument.mjs 40cd5eb5fbce15a5b354e734e12d8f11ebdad1291d 4000
+depth 4000 (24006 bytes): HTTP 500 in 160ms "0:{\"a\":\"$@1\",\"q\":\"\",\"i\":false,\"b\":\"mmY23qzJYKtlcgCYb677K\"}\n1:E{\"digest\":\"789302166\"}\n"
+$ grep -c 'ACTION RAN' /tmp/opencode/nextlab/server3.log
+0
+$ node audit/repro/deep-argument.mjs 40cd5eb5fbce15a5b354e734e12d8f11ebdad1291d 5000
+depth 5000 (30006 bytes): HTTP 500 in 65ms "0:{\"a\":\"$@1\",\"q\":\"\",\"i\":false,\"b\":\"mmY23qzJYKtlcgCYb677K\"}\n1:E{\"digest\":\"789302166\"}\n"
+$ grep -c 'ACTION RAN' /tmp/opencode/nextlab/server3.log   # the 500 never reached the action
+0
+$ grep -m1 -A2 RangeError /tmp/opencode/nextlab/server3.log
+⨯ RangeError: Maximum call stack size exceeded
+    at e (app-page-turbo.runtime.prod.js)
+    at e (app-page-turbo.runtime.prod.js)
+$ node audit/repro/deep-argument.mjs 40cd5eb5fbce15a5b354e734e12d8f11ebdad1291d 3000   # same server, one level inside the limit
+depth 3000 (18006 bytes): HTTP 200 in 84ms "0:{\"a\":\"$@1\",\"q\":\"\",\"i\":false,\"b\":\"mmY23qzJYKtlcgCYb677K\"}\n1:\"$undefined\"\n"
+$ grep -c 'ACTION RAN' /tmp/opencode/nextlab/server3.log
+1

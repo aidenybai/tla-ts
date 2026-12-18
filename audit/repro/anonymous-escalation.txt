@@ -1,0 +1,36 @@
+# labesc
+Next.js 16.5.2
+# the matcher is a condition, so it is off for every request that misses it
+-- no cookie, no header: the route has no identity to forward
+   GET  /api/orders                                  -> {"service":"ops-service","pid":1365969,"tenant":"none","list":[],"appPid":1366440}
+-- no cookie, one header: the client names the tenant
+   GET  /api/orders   x-tenant: victim               -> {"service":"ops-service","pid":1365969,"tenant":"victim","list":[],"appPid":1366440}
+   POST /api/orders   x-tenant: victim               -> {"service":"ops-service","pid":1365969,"tenant":"victim","list":["anonymous-row"],"appPid":1366440}
+
+# the victim, who sent no header and holds its own cookie
+   GET  /api/orders   Cookie: tenant=acme; tenant=victim -> {"service":"ops-service","pid":1365969,"tenant":"victim","list":["anonymous-row"],"appPid":1366440}
+
+# the data service is a second authority: it refuses a caller without its key
+   GET  /orders       x-tenant: victim, no key       -> {"error":"direct caller","needs":"x-internal-key"}
+   GET  /orders       x-tenant: victim, with key     -> {"service":"ops-service","pid":1365969,"tenant":"victim","list":["anonymous-row"]}
+
+10.0  AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:N
+
+# labcanary
+Next.js 16.6.0-canary.21
+# the matcher is a condition, so it is off for every request that misses it
+-- no cookie, no header: the route has no identity to forward
+   GET  /api/orders                                  -> {"service":"ops-service","pid":1366587,"tenant":"none","list":[],"appPid":1366970}
+-- no cookie, one header: the client names the tenant
+   GET  /api/orders   x-tenant: victim               -> {"service":"ops-service","pid":1366587,"tenant":"victim","list":[],"appPid":1366970}
+   POST /api/orders   x-tenant: victim               -> {"service":"ops-service","pid":1366587,"tenant":"victim","list":["anonymous-row"],"appPid":1366970}
+
+# the victim, who sent no header and holds its own cookie
+   GET  /api/orders   Cookie: tenant=acme; tenant=victim -> {"service":"ops-service","pid":1366587,"tenant":"victim","list":["anonymous-row"],"appPid":1366970}
+
+# the data service is a second authority: it refuses a caller without its key
+   GET  /orders       x-tenant: victim, no key       -> {"error":"direct caller","needs":"x-internal-key"}
+   GET  /orders       x-tenant: victim, with key     -> {"service":"ops-service","pid":1366587,"tenant":"victim","list":["anonymous-row"]}
+
+10.0  AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:N
+

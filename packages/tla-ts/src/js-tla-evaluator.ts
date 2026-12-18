@@ -501,7 +501,7 @@ const getStrictness = (registry: Registry, closure: Closure): boolean[] => {
 
 const addReference = (unit: Unit, value: unknown) => {
   unit.references.push(value);
-  return `r${unit.references.length - 1}`;
+  return `X[${unit.references.length - 1}]`;
 };
 
 const createLocal = (unit: Unit, block: Block) => {
@@ -527,12 +527,12 @@ const compileThunk = (unit: Unit, scope: Scope, expression: Expression): string 
   const code = compileExpression(unit, block, scope, expression);
   const constant = getConstant(unit, code);
   return constant === undefined
-    ? `lazy(() => {${declare(block)} return ${code}; })`
+    ? `H.lazy(() => {${declare(block)} return ${code}; })`
     : addReference(unit, () => constant);
 };
 
 const getConstant = (unit: Unit, code: string): unknown => {
-  const reference = /^r(\d+)$/.exec(code);
+  const reference = /^X\[(\d+)\]$/.exec(code);
   if (reference !== null) return unit.references[Number(reference[1])];
   if (/^-?\d+$/.test(code)) return Number(code);
   return /^"(?:[^"\\]|\\.)*"$/.test(code) ? JSON.parse(code) : undefined;
@@ -673,7 +673,7 @@ const compileBuiltinCall = (
       ? args[1].elements.map((element) => (element.kind === "String" ? element.value : ""))
       : undefined;
   if (strings !== undefined && isValueArgument(args[0])) {
-    return `inStrings(${compileExpression(unit, block, scope, args[0])}, ${addReference(unit, strings)}, ${builtin.name === "\\notin"})`;
+    return `H.inStrings(${compileExpression(unit, block, scope, args[0])}, ${addReference(unit, strings)}, ${builtin.name === "\\notin"})`;
   }
   const reference = addReference(unit, builtin);
   const domain = args[1];
@@ -687,7 +687,7 @@ const compileBuiltinCall = (
     isValueArgument(args[0]) &&
     isValueArgument(domain.args[0])
   ) {
-    return `inDomain(${compileExpression(unit, block, scope, args[0])}, ${compileExpression(unit, block, scope, domain.args[0])}, ${addReference(unit, getDomainOperator(domain))}, ${reference}, ${builtin.name === "\\notin"})`;
+    return `H.inDomain(${compileExpression(unit, block, scope, args[0])}, ${compileExpression(unit, block, scope, domain.args[0])}, ${addReference(unit, getDomainOperator(domain))}, ${reference}, ${builtin.name === "\\notin"})`;
   }
   if (args.every(isValueArgument)) {
     const values = args.map((argument) => compileExpression(unit, block, scope, argument));
@@ -702,7 +702,7 @@ const compileBuiltinCall = (
   const values = args.map((argument) => {
     if (isValueArgument(argument)) return compileExpression(unit, block, scope, argument);
     const arity = getOperatorArity(scope, argument, environment);
-    return `operatorValue(${compileOperatorArgument(unit, scope, argument, arity)}, ${arity})`;
+    return `H.operatorValue(${compileOperatorArgument(unit, scope, argument, arity)}, ${arity})`;
   });
   return `${reference}.evaluate([${values.join(", ")}], R.context)`;
 };
@@ -718,13 +718,13 @@ const compileApply = (
   if (isAssumeProve(expression)) throw new Unsupported("an ASSUME/PROVE");
   const node = () => addReference(unit, expression);
   if (expression.operator === "=>") {
-    return `(implication(${compile(args[0])}, ${node()}, "P") ? implication(${compile(args[1])}, ${node()}, "Q") : true)`;
+    return `(H.implication(${compile(args[0])}, ${node()}, "P") ? H.implication(${compile(args[1])}, ${node()}, "Q") : true)`;
   }
   if (expression.operator === "~" && args.length === 1) {
-    return `negate(${compile(args[0])}, ${node()})`;
+    return `H.negate(${compile(args[0])}, ${node()})`;
   }
   if (expression.operator === "<=>") {
-    return `equivalent(${compile(args[0])}, ${compile(args[1])}, ${node()})`;
+    return `H.equivalent(${compile(args[0])}, ${compile(args[1])}, ${node()})`;
   }
   if (isLocallyResolved(expression)) {
     const binding = scope.get(expression.operator);
@@ -947,7 +947,7 @@ const compileExpression = (
       const call = `${addReference(unit, callee.slot)}.call()`;
       return id === undefined
         ? call
-        : `(startup[${id}] ?? deferred(R, ${addReference(unit, definition)}, ${id}) ?? ${call})`;
+        : `(startup[${id}] ?? H.deferred(R, ${addReference(unit, definition)}, ${id}) ?? ${call})`;
     }
     case "Apply":
       return compileApply(unit, block, scope, expression);
@@ -955,25 +955,25 @@ const compileExpression = (
     case "Or": {
       const reference = node();
       const operands = expression.operands.map(
-        (operand, index) => `junct(${compile(operand)}, ${reference}, ${index})`,
+        (operand, index) => `H.junct(${compile(operand)}, ${reference}, ${index})`,
       );
       return `(${operands.join(expression.kind === "And" ? " && " : " || ")})`;
     }
     case "If":
-      return `(condition(${compile(expression.condition)}, ${node()}) ? ${compile(expression.consequent)} : ${compile(expression.alternative)})`;
+      return `(H.condition(${compile(expression.condition)}, ${node()}) ? ${compile(expression.consequent)} : ${compile(expression.alternative)})`;
     case "Case": {
       const other =
-        expression.other === undefined ? `caseExhausted(${node()})` : compile(expression.other);
+        expression.other === undefined ? `H.caseExhausted(${node()})` : compile(expression.other);
       if (expression.arms.length <= MAX_NESTED_ARMS) {
         return expression.arms.reduceRight(
           (rest, arm) =>
-            `(caseCondition(${compile(arm.condition)}, ${addReference(unit, arm.condition)}) ? ${compile(arm.body)} : ${rest})`,
+            `(H.caseCondition(${compile(arm.condition)}, ${addReference(unit, arm.condition)}) ? ${compile(arm.body)} : ${rest})`,
           other,
         );
       }
       const arms = expression.arms.map(
         (arm) =>
-          `if (caseCondition(${compile(arm.condition)}, ${addReference(unit, arm.condition)})) return ${compile(arm.body)};`,
+          `if (H.caseCondition(${compile(arm.condition)}, ${addReference(unit, arm.condition)})) return ${compile(arm.body)};`,
       );
       return `(() => { ${arms.join(" ")} return ${other}; })()`;
     }
@@ -997,7 +997,7 @@ const compileExpression = (
       const declarations = expression.bounds.map((bound, index) =>
         hasSameSetAsPrevious(expression.bounds, index)
           ? `const ${lists[index]} = ${lists[index - 1]};`
-          : `const ${lists[index]} = enumerate(${compileExpression(unit, block, scope, bound.set)}, ${addReference(unit, bound.set)}, ${getVersion(unit)});`,
+          : `const ${lists[index]} = H.enumerate(${compileExpression(unit, block, scope, bound.set)}, ${addReference(unit, bound.set)}, ${getVersion(unit)});`,
       );
       const elements = expression.bounds.map((bound) => {
         const element = createName(unit);
@@ -1013,15 +1013,15 @@ const compileExpression = (
         isMapping ? expression.expression : expression.body,
       );
       const test = isMapping
-        ? `addBounded(${mapped}, ${body});`
-        : `if (body(${body}, ${reference}) !== ${isForall}) return ${!isForall};`;
+        ? `H.addBounded(${mapped}, ${body});`
+        : `if (H.body(${body}, ${reference}) !== ${isForall}) return ${!isForall};`;
       // TLC's loop over the last bound is the outermost.
       const loops = elements.reduce(
         (code, element, index) => generateLoop(unit, createName, lists[index], element, code),
         `${declare(bodyBlock)} ${test}`,
       );
       return isMapping
-        ? `(() => { ${declarations.join(" ")} const ${mapped} = []; ${loops} return set(${mapped}); })()`
+        ? `(() => { ${declarations.join(" ")} const ${mapped} = []; ${loops} return H.set(${mapped}); })()`
         : `(() => { ${declarations.join(" ")} ${loops} return ${isForall}; })()`;
     }
     case "Choose": {
@@ -1038,8 +1038,8 @@ const compileExpression = (
         ? " else break;"
         : "";
       const chosen = compileExpression(unit, bodyBlock, inner, expression.body);
-      const test = `${declare(bodyBlock)} if (body(${chosen}, ${reference})) return ${element};${stop}`;
-      return `(() => { const ${list} = choiceElements(${compile(set)}, ${reference}, ${addReference(unit, set)}, ${getVersion(unit)}); ${generateLoop(unit, createName, list, element, test)} return noChoice(${reference}); })()`;
+      const test = `${declare(bodyBlock)} if (H.body(${chosen}, ${reference})) return ${element};${stop}`;
+      return `(() => { const ${list} = H.choiceElements(${compile(set)}, ${reference}, ${addReference(unit, set)}, ${getVersion(unit)}); ${generateLoop(unit, createName, list, element, test)} return H.noChoice(${reference}); })()`;
     }
     case "SetFilter": {
       const name = getBoundName(expression.bound.pattern);
@@ -1055,8 +1055,8 @@ const compileExpression = (
         ? " else break;"
         : "";
       const predicate = compileExpression(unit, bodyBlock, inner, expression.predicate);
-      const test = `${declare(bodyBlock)} if (filterPredicate(${predicate}, ${reference})) addBounded(${kept}, ${element});${stop}`;
-      return `(() => { const ${base} = ${compile(expression.bound.set)}; if (!isReducible(${base})) bail(); const ${list} = ${base}.kind === "Interval" ? ${base} : finiteElements(${base}); const ${kept} = []; ${generateLoop(unit, createName, list, element, test)} return normalizedSet(${kept}); })()`;
+      const test = `${declare(bodyBlock)} if (H.filterPredicate(${predicate}, ${reference})) H.addBounded(${kept}, ${element});${stop}`;
+      return `(() => { const ${base} = ${compile(expression.bound.set)}; if (!H.isReducible(${base})) H.bail(); const ${list} = ${base}.kind === "Interval" ? ${base} : H.finiteElements(${base}); const ${kept} = []; ${generateLoop(unit, createName, list, element, test)} return H.normalizedSet(${kept}); })()`;
     }
     case "SetEnumeration":
     case "Tuple": {
@@ -1072,7 +1072,7 @@ const compileExpression = (
         );
       }
       const elements = expression.elements.map(compile).join(", ");
-      return expression.kind === "Tuple" ? `tuple([${elements}])` : `set([${elements}])`;
+      return expression.kind === "Tuple" ? `H.tuple([${elements}])` : `H.set([${elements}])`;
     }
     case "FunctionConstruction": {
       const bound = expression.bounds[0];
@@ -1087,22 +1087,22 @@ const compileExpression = (
       inner.set(name, { kind: "Value", code: key });
       const bodyBlock: Block = { locals: [] };
       const value = compileExpression(unit, bodyBlock, inner, expression.body);
-      return `(() => { const ${domain} = ${compile(bound.set)}; if (!isReducible(${domain})) bail(); const ${keys} = functionDomain(${domain}, false); return sortedFunction(${keys}, ${keys}.map((${key}) => {${declare(bodyBlock)} return ${value}; })); })()`;
+      return `(() => { const ${domain} = ${compile(bound.set)}; if (!H.isReducible(${domain})) H.bail(); const ${keys} = H.functionDomain(${domain}, false); return H.sortedFunction(${keys}, ${keys}.map((${key}) => {${declare(bodyBlock)} return ${value}; })); })()`;
     }
     case "Record": {
       const fields = getSortedFields(expression.fields);
       const values = expression.fields.map((field) => compile(field.value));
       if (hasDuplicateFields(fields)) {
-        return `createRecord([${expression.fields.map((field, index) => `[${JSON.stringify(field.name)}, ${values[index]}]`).join(", ")}])`;
+        return `H.createRecord([${expression.fields.map((field, index) => `[${JSON.stringify(field.name)}, ${values[index]}]`).join(", ")}])`;
       }
       const names = fields.map((field) => field.name);
       const shape = getRecordShape(names);
       const writtenNames = expression.fields.map((field) => field.name);
       if (writtenNames.some((name, index) => name !== names[index])) {
         const writtenIndexes = fields.map((field) => expression.fields.indexOf(field));
-        return `writtenRecord(${addReference(unit, names)}, ${addReference(unit, writtenIndexes)}, [${values.join(", ")}], ${addReference(unit, writtenNames)}, ${shape})`;
+        return `H.writtenRecord(${addReference(unit, names)}, ${addReference(unit, writtenIndexes)}, [${values.join(", ")}], ${addReference(unit, writtenNames)}, ${shape})`;
       }
-      return `record(${addReference(unit, names)}, [${values.join(", ")}], ${shape})`;
+      return `H.record(${addReference(unit, names)}, [${values.join(", ")}], ${shape})`;
     }
     case "Except": {
       const current = createLocal(unit, block);
@@ -1112,14 +1112,14 @@ const compileExpression = (
             ? JSON.stringify(step.name)
             : step.args.length === 1
               ? compile(step.args[0])
-              : `tuple([${step.args.map(compile).join(", ")}])`,
+              : `H.tuple([${step.args.map(compile).join(", ")}])`,
         );
         const previous = createName(unit);
         const inner = new Map(scope);
         inner.set("@", { kind: "Value", code: previous });
         const valueBlock: Block = { locals: [] };
         const value = compileExpression(unit, valueBlock, inner, update.value);
-        return `${current} = exceptUpdate(${current}, [${keys.join(", ")}], (${previous}) => {${declare(valueBlock)} return ${value}; })`;
+        return `${current} = H.exceptUpdate(${current}, [${keys.join(", ")}], (${previous}) => {${declare(valueBlock)} return ${value}; })`;
       });
       return `(${[`${current} = ${compile(expression.function)}`, ...updates, current].join(", ")})`;
     }
@@ -1133,8 +1133,8 @@ const compileExpression = (
       const argument =
         expression.args.length === 1
           ? compile(expression.args[0])
-          : `tuple([${expression.args.map(compile).join(", ")}])`;
-      return `apply(expectFunction(${compile(expression.function)}, ${node()}), ${argument}, ${describe})`;
+          : `H.tuple([${expression.args.map(compile).join(", ")}])`;
+      return `H.apply(H.expectFunction(${compile(expression.function)}, ${node()}), ${argument}, ${describe})`;
     }
     case "FieldAccess": {
       const record = createLocal(unit, block);
@@ -1166,15 +1166,15 @@ const compileTail = (
   }
   switch (expression.kind) {
     case "If":
-      return `if (condition(${compileExpression(unit, block, scope, expression.condition)}, ${addReference(unit, expression)})) { ${tail(expression.consequent)} } else { ${tail(expression.alternative)} }`;
+      return `if (H.condition(${compileExpression(unit, block, scope, expression.condition)}, ${addReference(unit, expression)})) { ${tail(expression.consequent)} } else { ${tail(expression.alternative)} }`;
     case "Case": {
       const arms = expression.arms.map(
         (arm) =>
-          `if (caseCondition(${compileExpression(unit, block, scope, arm.condition)}, ${addReference(unit, arm.condition)})) { ${tail(arm.body)} }`,
+          `if (H.caseCondition(${compileExpression(unit, block, scope, arm.condition)}, ${addReference(unit, arm.condition)})) { ${tail(arm.body)} }`,
       );
       const other =
         expression.other === undefined
-          ? `caseExhausted(${addReference(unit, expression)});`
+          ? `H.caseExhausted(${addReference(unit, expression)});`
           : tail(expression.other);
       return `${arms.join(" ")} ${other}`;
     }
@@ -1334,13 +1334,12 @@ const compileOperator = (registry: Registry, operator: NativeOperator) => {
       carriers,
       strict: operator.strict,
     });
-    const source = `"use strict"; ${unit.references.map((_reference, index) => `const r${index} = references[${index}];`).join(" ")}
-return function ${closure.name.replace(/\W/g, "_")}(${carriers.join(", ")}) { for (;;) { ${params.map((param, index) => `const ${param} = ${carriers[index]};`).join(" ")}${declare(block)} ${body} } };
-//# sourceURL=native:${closure.name}`;
+    const source = `"use strict";
+return function ${closure.name.replace(/\W/g, "_")}(${carriers.join(", ")}) { for (;;) { ${params.map((param, index) => `const ${param} = ${carriers[index]};`).join(" ")}${declare(block)} ${body} } };`;
     // eslint-disable-next-line no-new-func
-    const factory = new Function(...Object.keys(HELPERS), "references", "startup", "R", source);
+    const factory = new Function("H,X,startup,R", source);
     const native: NativeFunction = factory(
-      ...Object.values(HELPERS),
+      HELPERS,
       unit.references,
       registry.environment.startupValues,
       registry,

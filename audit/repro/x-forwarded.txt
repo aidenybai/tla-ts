@@ -1,0 +1,7 @@
+$ # proxy echoes request.url / nextUrl.host / nextUrl.protocol, with client-sent forwarded headers
+--- no forwarded headers
+url.http://localhost:3200/echo-wrap. host.localhost:3200. proto.http:. hostheader.127.0.0.1:3200.
+--- x-forwarded-host: evil.com
+url.http://localhost:3200/echo-wrap. host.localhost:3200. proto.http:. hostheader.127.0.0.1:3200.
+--- x-forwarded-proto: https
+url.https://localhost:3200/echo-wrap. host.localhost:3200. proto.https:. hostheader.127.0.0.1:3200.

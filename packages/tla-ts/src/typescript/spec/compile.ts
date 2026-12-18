@@ -58,6 +58,7 @@ import {
 } from "./code-tree";
 import {
   apply,
+  applyStatic1,
   caseOf,
   CODE_KINDS,
   type CodeNode,
@@ -75,13 +76,14 @@ import {
   recordOf,
   ref,
   StoredShapes,
+  TEXT_STR,
   tuple,
   withInnerLines,
 } from "./code-store";
 import { layOutProgramCode } from "./program-code";
 import { getEncodedUnits, getUnitsOf, getUnitsText } from "./units";
 import { parseCommonJs } from "./cjs-lexer";
-import { DOM_MODEL, DOM_MODULE } from "./react";
+import { buildDomDefinitions, DOM_MODEL, DOM_MODULE, type DomTables } from "./react";
 import { IO_MODEL, IO_MODULE } from "./io";
 import { NODE_IMPORT } from "./node-import";
 import {
@@ -144,7 +146,7 @@ interface JsTlaSteps {
   candidates?: readonly string[];
   extensions?: readonly string[];
   assumptions?: readonly string[];
-  domDefinitions?: readonly CodeDefinition[];
+  domTables?: DomTables;
   /** Resolves tla-ts:io, whose requests a service's model completes. */
   isService?: boolean;
 }
@@ -164,6 +166,7 @@ interface UnitsSequence {
   key: string;
   length: number;
   uses: number;
+  nameId: number;
 }
 
 const getSequenceBody = (sequence: UnitsSequence) => {
@@ -199,7 +202,7 @@ const createUnitsNames = () => {
     const key = typeof value === "string" ? value : `<<${value.join(", ")}>>`;
     const known = sequences[kind].get(key);
     if (known !== undefined) return known;
-    const sequence: UnitsSequence = { kind, key, length: value.length, uses: 0 };
+    const sequence: UnitsSequence = { kind, key, length: value.length, uses: 0, nameId: -1 };
     sequences[kind].set(key, sequence);
     return sequence;
   };
@@ -491,7 +494,27 @@ export const compactCode = (
   };
   const firsts = new Map<string, string>();
   const shapes = new StoredShapes();
-  const firstShapes = new Map<number, NamedSpan[]>();
+  const defCapacity = Math.max(16, definitions.length);
+  let shapeTableSize = 32;
+  while (shapeTableSize < defCapacity * 2) shapeTableSize *= 2;
+  let shapeTableMask = shapeTableSize - 1;
+  let shapeTable = new Int32Array(shapeTableSize);
+  const shapeHashes = new Int32Array(defCapacity);
+  const shapeStarts = new Int32Array(defCapacity);
+  const shapeEnds = new Int32Array(defCapacity);
+  const shapeNames: string[] = [];
+  shapeNames.length = defCapacity;
+  let shapeCount = 0;
+  const growShapeTable = () => {
+    shapeTableSize *= 2;
+    shapeTableMask = shapeTableSize - 1;
+    shapeTable = new Int32Array(shapeTableSize);
+    for (let index = 0; index < shapeCount; index++) {
+      let slot = shapeHashes[index] & shapeTableMask;
+      while (shapeTable[slot] !== 0) slot = (slot + 1) & shapeTableMask;
+      shapeTable[slot] = index + 1;
+    }
+  };
   const rename = (text: string) =>
     text.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g, (name) => merged.get(name) ?? name);
   const foldStoredNodeFast = (node: CodeNode): CodeNode => {
@@ -510,7 +533,7 @@ export const compactCode = (
       const literal = store.operands[store.firsts[node]];
       if (store.kinds[literal] === CODE_KINDS.String) {
         const units = codeUnits(store.texts[store.names[literal]]);
-        return nameId === nTextId ? units : apply("Str", [units]);
+        return nameId === nTextId ? units : applyStatic1(TEXT_STR, units);
       }
     }
     if (nameId < hookTextIds.length) {
@@ -546,13 +569,15 @@ export const compactCode = (
   };
   const foldHook = (node: CodeNode) => record(foldStoredNodeFast(node));
   const foldDefinition = (definition: CodeDefinition): CodeDefinition => {
-    const name = HOOKS.has(definition.name) ? `Program${definition.name}` : definition.name;
+    const isHook = HOOKS.has(definition.name);
+    const name = isHook ? `Program${definition.name}` : definition.name;
+    const isHookName = isHook || (name.startsWith("Program") && HOOKS.has(name.slice(7)));
     const code = definition.code;
     if (code === undefined) {
       const text = foldNames(
         (definition.text ?? "").replace(HOOK_NAMES, (hook) => `Program${hook}`),
       );
-      if (!HOOKS.has(name.replace(/^Program/, ""))) {
+      if (!isHookName) {
         const key = `${definition.arity} ${rename(text).slice(name.length)}`;
         const first = firsts.get(key);
         if (first === undefined) firsts.set(key, name);
@@ -560,8 +585,8 @@ export const compactCode = (
       }
       return { name, arity: definition.arity, text };
     }
-    store.names[code] = store.getTextId(name);
-    if (HOOKS.has(name.replace(/^Program/, ""))) {
+    if (isHook) store.names[code] = store.getTextId(name);
+    if (isHookName) {
       walker.walkReplace(code, foldHook);
       return { name, arity: definition.arity, code };
     }
@@ -569,17 +594,37 @@ export const compactCode = (
     shapes.addHead(store, code);
     walker.walkReplace(code, foldAndShape);
     const hash = shapes.getHash(start);
-    const candidates = firstShapes.get(hash);
-    const first = candidates?.find((candidate) =>
-      shapes.isSame(candidate.start, candidate.end, start, shapes.length),
-    );
-    if (first !== undefined) {
-      recordMerged(name, first.name);
+    const end = shapes.length;
+    let slot = hash & shapeTableMask;
+    let foundName: string | undefined;
+    for (;;) {
+      const entry = shapeTable[slot];
+      if (entry === 0) break;
+      const index = entry - 1;
+      if (
+        shapeHashes[index] === hash &&
+        shapes.isSame(shapeStarts[index], shapeEnds[index], start, end)
+      ) {
+        foundName = shapeNames[index];
+        break;
+      }
+      slot = (slot + 1) & shapeTableMask;
+    }
+    if (foundName !== undefined) {
+      recordMerged(name, foundName);
       shapes.length = start;
     } else {
-      const shape = { name, start, end: shapes.length };
-      if (candidates === undefined) firstShapes.set(hash, [shape]);
-      else candidates.push(shape);
+      if (shapeCount * 2 >= shapeTableSize) {
+        growShapeTable();
+        slot = hash & shapeTableMask;
+        while (shapeTable[slot] !== 0) slot = (slot + 1) & shapeTableMask;
+      }
+      const index = shapeCount++;
+      shapeHashes[index] = hash;
+      shapeStarts[index] = start;
+      shapeEnds[index] = end;
+      shapeNames[index] = name;
+      shapeTable[slot] = index + 1;
     }
     return { name, arity: definition.arity, code };
   };
@@ -614,9 +659,10 @@ export const compactCode = (
   }
   const nameSequence = (node: CodeNode, sequence: UnitsSequence) => {
     if (store.kinds[node] === CODE_KINDS.Identifier) return;
+    if (sequence.nameId === -1) sequence.nameId = store.getTextId(unitsNames.getName(sequence));
     store.kinds[node] = CODE_KINDS.Identifier;
     store.placements[node] = INLINE_PLACEMENT;
-    store.names[node] = store.getTextId(unitsNames.getName(sequence));
+    store.names[node] = sequence.nameId;
     store.counts[node] = 0;
   };
   if (isRowsMoved) store.moveRows();
@@ -674,18 +720,21 @@ export const compactCode = (
     ];
   }
   const keptDefNames = new Set<string>();
+  const keptDefIds: number[] = [];
   for (let index = 0; index < folded.length; index++) {
-    const defName = folded[index].name;
+    const definition = folded[index];
+    const defName = definition.name;
     if (!merged.has(defName)) {
       keptDefNames.add(defName);
-      store.getTextId(defName);
+      const id =
+        definition.code !== undefined ? store.names[definition.code] : store.getTextId(defName);
+      keptDefIds.push(id);
     }
   }
   const textCapacity = Math.max(256, store.texts.length * 2);
   let isKeptDefText = new Uint8Array(textCapacity);
-  for (const defName of keptDefNames) {
-    const id = store.textIds.get(defName);
-    if (id !== undefined) isKeptDefText[id] = 1;
+  for (let index = 0; index < keptDefIds.length; index++) {
+    isKeptDefText[keptDefIds[index]] = 1;
   }
   let seenGlobalText = new Uint8Array(textCapacity);
   let seenReadEpoch = new Int32Array(textCapacity);
@@ -770,7 +819,7 @@ export const compactCode = (
     currentReadIds = readTextIds;
     seqPos = index === 0 ? 0 : sequenceEnds[index - 1];
     seqEnd = sequenceEnds[index];
-    walker.walkCollect(definition.code, replaceKeptFast, onFastTextId, onFastWord);
+    walker.walkCollect(definition.code, replaceKeptFast, onFastTextId, onFastWord, true);
     kept.push(words);
   }
   const unitsDefinitions = unitsNames.getDefinitions((name, code) => {
@@ -781,7 +830,7 @@ export const compactCode = (
     currentNames = words.names;
     currentReads = words.reads;
     currentReadIds = readTextIds;
-    walker.walkCollect(code, keepStoredNode, onFastTextId, onFastWord);
+    walker.walkCollect(code, keepStoredNode, onFastTextId, onFastWord, true);
     return words;
   });
   return [...unitsDefinitions, ...kept];
@@ -1428,32 +1477,86 @@ const getTypelessModules = (linking: Linking) => {
   return placed;
 };
 
+interface SpecifierEntry {
+  specifier: string;
+  literal: ts.StringLiteralLike;
+  requireCall: ts.CallExpression | undefined;
+}
+
+const collectSpecifierEntries = (
+  sourceFile: ts.SourceFile,
+  kind: ProgramFile["kind"],
+): { map: Map<string, ts.StringLiteralLike>; entries: SpecifierEntry[] } => {
+  const map = new Map<string, ts.StringLiteralLike>();
+  const entries: SpecifierEntry[] = [];
+  const text = sourceFile.text;
+  const hasImportText = text.includes("import");
+  if (kind === "module") {
+    if (!hasImportText && !text.includes("export")) return { map, entries };
+    if (!/\bimport\s*\(/.test(text)) {
+      const statements = sourceFile.statements;
+      for (let index = 0; index < statements.length; index++) {
+        const statement = statements[index];
+        if (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) {
+          const literal = statement.moduleSpecifier;
+          if (literal !== undefined && ts.isStringLiteralLike(literal)) {
+            map.set(literal.text, literal);
+            entries.push({ specifier: literal.text, literal, requireCall: undefined });
+          }
+        }
+      }
+      return { map, entries };
+    }
+  } else if (kind === "commonjs") {
+    if (!text.includes("require") && !hasImportText) return { map, entries };
+  } else if (!hasImportText) {
+    return { map, entries };
+  }
+  const isModuleKind = kind === "module";
+  const isCommonJsKind = kind === "commonjs";
+  const visit = (node: ts.Node): void => {
+    const nodeKind = node.kind;
+    if (nodeKind <= ts.SyntaxKind.LastToken) return;
+    let literal: ts.Expression | undefined;
+    let requireCall: ts.CallExpression | undefined;
+    if (isModuleKind && (ts.isImportDeclaration(node) || ts.isExportDeclaration(node))) {
+      literal = node.moduleSpecifier;
+    } else if (ts.isCallExpression(node)) {
+      if (hasImportText && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+        literal = node.arguments[0];
+      } else if (
+        isCommonJsKind &&
+        node.arguments.length === 1 &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === "require"
+      ) {
+        literal = node.arguments[0];
+        requireCall = node;
+      }
+    }
+    if (literal !== undefined && ts.isStringLiteralLike(literal)) {
+      map.set(literal.text, literal);
+      entries.push({ specifier: literal.text, literal, requireCall });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return { map, entries };
+};
+
 const getSpecifiers = (
   sourceFile: ts.SourceFile,
   kind: ProgramFile["kind"],
   isSkipped = (_call: ts.CallExpression) => false,
 ) => {
+  const collected = collectSpecifierEntries(sourceFile, kind);
   const specifiers = new Map<string, ts.StringLiteralLike>();
-  const visit = (node: ts.Node): void => {
-    const literal =
-      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && kind === "module"
-        ? node.moduleSpecifier
-        : isImportCall(node)
-          ? node.arguments[0]
-          : ts.isCallExpression(node) &&
-              kind === "commonjs" &&
-              ts.isIdentifier(node.expression) &&
-              node.expression.text === "require" &&
-              node.arguments.length === 1 &&
-              !isSkipped(node)
-            ? node.arguments[0]
-            : undefined;
-    if (literal !== undefined && ts.isStringLiteralLike(literal)) {
-      specifiers.set(literal.text, literal);
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sourceFile);
+  const entries = collected.entries;
+  for (let index = 0; index < entries.length; index++) {
+    const entry = entries[index];
+    if (entry.requireCall !== undefined && isSkipped(entry.requireCall)) continue;
+    specifiers.set(entry.specifier, entry.literal);
+  }
   return specifiers;
 };
 
@@ -2098,15 +2201,26 @@ const prepareFile = (
     !/\.[cm]?ts$/.test(path) &&
     isReusableTranspiled &&
     /\b(?:require|import)\b/.test(text);
-  const written =
-    kind === "commonjs" && !/\.[cm]?ts$/.test(path)
-      ? isWrittenWrapped
-        ? getSpecifiers(sourceFile, kind)
-        : /\b(?:require|import)\b/.test(text)
-          ? getSpecifiers(parseFile(path, text), kind)
-          : new Map<string, ts.StringLiteralLike>()
-      : getSpecifiers(transpiled.sourceFile, kind);
-  return { path, text, kind, written, sourceFile, isWrittenWrapped };
+  let written: Map<string, ts.StringLiteralLike>;
+  let sourceSpecifiers: SpecifierEntry[] | undefined;
+  if (kind === "commonjs" && !/\.[cm]?ts$/.test(path)) {
+    if (isWrittenWrapped) {
+      const collected = collectSpecifierEntries(sourceFile, kind);
+      written = collected.map;
+      sourceSpecifiers = collected.entries;
+    } else if (/\b(?:require|import)\b/.test(text)) {
+      written = getSpecifiers(parseFile(path, text), kind);
+    } else {
+      written = new Map<string, ts.StringLiteralLike>();
+    }
+  } else if (isReusableTranspiled) {
+    const collected = collectSpecifierEntries(sourceFile, kind);
+    written = collected.map;
+    sourceSpecifiers = collected.entries;
+  } else {
+    written = getSpecifiers(transpiled.sourceFile, kind);
+  }
+  return { path, text, kind, written, sourceSpecifiers, sourceFile, isWrittenWrapped };
 };
 
 const getCommonJsLoadFailure = (
@@ -2158,7 +2272,7 @@ const loadFiles = (
   isModule: boolean,
   host: Pick<
     JsTlaSteps,
-    "isTest262Host" | "candidates" | "domDefinitions" | "isStrict" | "isCompiled" | "isService"
+    "isTest262Host" | "candidates" | "domTables" | "isStrict" | "isCompiled" | "isService"
   >,
   names: ParsedNames,
   system: ProgramSystem,
@@ -2401,11 +2515,20 @@ const loadFiles = (
     const failures = new Map<string, ResolutionFailure>();
     const missingRequires = new Set<string>();
     const isFacade = path.startsWith("node:");
+    const activeSpecifiers = (() => {
+      if (isRejected || written.size === 0) return new Map<string, ts.StringLiteralLike>();
+      if (file.sourceSpecifiers === undefined) return getSpecifiers(sourceFile, kind, isDead);
+      const filtered = new Map<string, ts.StringLiteralLike>();
+      const entries = file.sourceSpecifiers;
+      for (let index = 0; index < entries.length; index++) {
+        const specifierItem = entries[index];
+        if (specifierItem.requireCall !== undefined && isDead(specifierItem.requireCall)) continue;
+        filtered.set(specifierItem.specifier, specifierItem.literal);
+      }
+      return filtered;
+    })();
     const targets = new Map(
-      [
-        ...(isRejected || written.size === 0 ? [] : getSpecifiers(sourceFile, kind, isDead)),
-        ...candidates,
-      ].flatMap((specifierEntry) => {
+      [...activeSpecifiers, ...candidates].flatMap((specifierEntry) => {
         const literal = requested.get(specifierEntry[0]);
         const builtin =
           literal === undefined
@@ -2414,7 +2537,7 @@ const loadFiles = (
                 !ts.isCallExpression(literal.parent) &&
                 literal.text === DOM_MODULE &&
                 path === entry &&
-                host.domDefinitions !== undefined
+                host.domTables !== undefined
               ? DOM_MODULE
               : kind === "module" &&
                   !ts.isCallExpression(literal.parent) &&
@@ -3173,9 +3296,9 @@ export const compileToJsTla = (
       arity: 1,
       text: runProgram,
     },
-    ...(model.domDefinitions ?? [
-      { name: "HostDomOwners", arity: 3, text: "HostDomOwners(kind, fallback, key) == {}" },
-    ]),
+    ...(model.domTables !== undefined
+      ? buildDomDefinitions(model.domTables)
+      : [{ name: "HostDomOwners", arity: 3, text: "HostDomOwners(kind, fallback, key) == {}" }]),
     {
       name: "SettleJobs",
       arity: 1,
@@ -3289,16 +3412,25 @@ export const compileToJsTla = (
     throw new TlaTypeScriptError("tla-ts can't run test262's agents without their steps");
   }
   const seen = new Set<string>();
-  const twice = [
-    ...definitions.map((definition) => definition.name),
-    ...[...steps.matchAll(/^([A-Za-z_][A-Za-z0-9_]*)(?:\([^)\n]*\))? ==/gm)].map(
-      (match) => match[1],
-    ),
-  ].find((name) => {
-    const isTwice = seen.has(name) || runtime.names.has(name);
+  let twice: string | undefined;
+  for (let index = 0; index < definitions.length; index++) {
+    const name = definitions[index].name;
+    if (seen.has(name) || runtime.names.has(name)) {
+      twice = name;
+      break;
+    }
     seen.add(name);
-    return isTwice;
-  });
+  }
+  if (twice === undefined) {
+    for (const match of steps.matchAll(/^([A-Za-z_][A-Za-z0-9_]*)(?:\([^)\n]*\))? ==/gm)) {
+      const name = match[1];
+      if (seen.has(name) || runtime.names.has(name)) {
+        twice = name;
+        break;
+      }
+      seen.add(name);
+    }
+  }
   if (twice !== undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't name ${twice} in TLA+, which the program's spec defines twice or its runtime declares`,

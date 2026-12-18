@@ -270,7 +270,7 @@ export const getIsCodeGenerationAllowed = () => {
 
 const addReference = (generator: Generator, value: unknown) => {
   generator.references.push(value);
-  return `reference${generator.references.length - 1}`;
+  return `R[${generator.references.length - 1}]`;
 };
 
 const createLocal = (generator: Generator) => `local${generator.counter++}`;
@@ -314,14 +314,14 @@ const getDelegateContext = (generator: Generator, expression: Expression, frame:
       generator,
       captured.map((entry) => entry[0]),
     );
-    return `detached(${frame.context}, ${boundNames}, [${bound.map((entry) => entry[1]).join(", ")}], ${valueNames}, [${captured.map((entry) => entry[1]).join(", ")}])`;
+    return `H.detached(${frame.context}, ${boundNames}, [${bound.map((entry) => entry[1]).join(", ")}], ${valueNames}, [${captured.map((entry) => entry[1]).join(", ")}])`;
   }
   if (captured.length === 0) return frame.context;
   const names = addReference(
     generator,
     captured.map((entry) => entry[0]),
   );
-  return `extend(${frame.context}, ${names}, [${captured.map((entry) => entry[1]).join(", ")}])`;
+  return `H.extend(${frame.context}, ${names}, [${captured.map((entry) => entry[1]).join(", ")}])`;
 };
 
 const generateDelegate = (generator: Generator, expression: Expression, frame: Frame) =>
@@ -366,7 +366,7 @@ export const generateLoop = <Owner>(
   const low = createName(owner);
   const subsets = createName(owner);
   const size = createName(owner);
-  return `for (let ${position} = 0, ${low} = ${list}.low, ${subsets} = ${low} === undefined && !Array.isArray(${list}), ${size} = ${low} !== undefined ? ${list}.high - ${low} + 1 : ${subsets} ? lazySubsetCount(${list}) : ${list}.length; ${position} < ${size}; ${position}++) { const ${element} = ${low} !== undefined ? ${low} + ${position} : ${subsets} ? lazySubsetAt(${list}, ${position}) : ${list}[${position}]; ${code} }`;
+  return `for (let ${position} = 0, ${low} = ${list}.low, ${subsets} = ${low} === undefined && !Array.isArray(${list}), ${size} = ${low} !== undefined ? ${list}.high - ${low} + 1 : ${subsets} ? H.lazySubsetCount(${list}) : ${list}.length; ${position} < ${size}; ${position}++) { const ${element} = ${low} !== undefined ? ${low} + ${position} : ${subsets} ? H.lazySubsetAt(${list}, ${position}) : ${list}[${position}]; ${code} }`;
 };
 
 const generateQuantifier = (
@@ -380,14 +380,14 @@ const generateQuantifier = (
     const declarations = expression.bounds.map((bound, index) =>
       hasSameSetAsPrevious(expression.bounds, index)
         ? `const ${lists[index]} = ${lists[index - 1]};`
-        : `const ${lists[index]} = enumerate(${generateExpression(generator, bound.set, bodyFrame)}, ${addReference(generator, bound.set)}, ${JSON.stringify(generator.environment.runtime.version)});`,
+        : `const ${lists[index]} = H.enumerate(${generateExpression(generator, bound.set, bodyFrame)}, ${addReference(generator, bound.set)}, ${JSON.stringify(generator.environment.runtime.version)});`,
     );
     const elements = expression.bounds.map((bound) => {
       const local = createLocal(generator);
       if (bound.pattern.kind === "Name") bodyFrame.locals.set(bound.pattern.name, local);
       return local;
     });
-    const test = `if (body(${generateExpression(generator, expression.body, bodyFrame)}, ${addReference(generator, expression)}) !== ${isForall}) return ${!isForall};`;
+    const test = `if (H.body(${generateExpression(generator, expression.body, bodyFrame)}, ${addReference(generator, expression)}) !== ${isForall}) return ${!isForall};`;
     const loops = elements.reduce(
       (code, element, index) => generateLoop(generator, createLocal, lists[index], element, code),
       test,
@@ -407,13 +407,13 @@ const generateChoose = (
     const list = createLocal(generator);
     const element = createLocal(generator);
     const node = addReference(generator, expression);
-    const elements = `choiceElements(${generateExpression(generator, set, bodyFrame)}, ${node}, ${addReference(generator, set)}, ${JSON.stringify(generator.environment.runtime.version)})`;
+    const elements = `H.choiceElements(${generateExpression(generator, set, bodyFrame)}, ${node}, ${addReference(generator, set)}, ${JSON.stringify(generator.environment.runtime.version)})`;
     bodyFrame.locals.set(name, element);
     const stop = isUniformPredicate(expression.pattern, expression.body, generator.environment)
       ? " else break;"
       : "";
-    const test = `if (body(${generateExpression(generator, expression.body, bodyFrame)}, ${node})) return ${element};${stop}`;
-    return `const ${list} = ${elements}; ${generateLoop(generator, createLocal, list, element, test)} return noChoice(${node});`;
+    const test = `if (H.body(${generateExpression(generator, expression.body, bodyFrame)}, ${node})) return ${element};${stop}`;
+    return `const ${list} = ${elements}; ${generateLoop(generator, createLocal, list, element, test)} return H.noChoice(${node});`;
   });
 
 const generateSetFilter = (
@@ -429,7 +429,7 @@ const generateSetFilter = (
     const element = createLocal(generator);
     const node = addReference(generator, expression);
     const filterLazily = addReference(generator, getLazyFilter(expression, generator.environment));
-    const lazy = `if (!isReducible(${base})) return ${filterLazily}(${base}, ${getDelegateContext(generator, expression, bodyFrame)});`;
+    const lazy = `if (!H.isReducible(${base})) return ${filterLazily}(${base}, ${getDelegateContext(generator, expression, bodyFrame)});`;
     const set = generateExpression(generator, expression.bound.set, bodyFrame);
     bodyFrame.locals.set(name, element);
     const stop = isUniformPredicate(
@@ -439,8 +439,8 @@ const generateSetFilter = (
     )
       ? " else break;"
       : "";
-    const test = `if (filterPredicate(${generateExpression(generator, expression.predicate, bodyFrame)}, ${node})) addBounded(${kept}, ${element});${stop}`;
-    return `const ${base} = ${set}; ${lazy} const ${list} = ${base}.kind === "Interval" ? ${base} : finiteElements(${base}); const ${kept} = []; ${generateLoop(generator, createLocal, list, element, test)} return normalizedSet(${kept});`;
+    const test = `if (H.filterPredicate(${generateExpression(generator, expression.predicate, bodyFrame)}, ${node})) H.addBounded(${kept}, ${element});${stop}`;
+    return `const ${base} = ${set}; ${lazy} const ${list} = ${base}.kind === "Interval" ? ${base} : H.finiteElements(${base}); const ${kept} = []; ${generateLoop(generator, createLocal, list, element, test)} return H.normalizedSet(${kept});`;
   });
 
 const generateFunctionConstruction = (
@@ -458,11 +458,11 @@ const generateFunctionConstruction = (
     const value = createLocal(generator);
     const builder = addReference(generator, getFunctionBuilder(expression, generator.environment));
     const builtContext = getDelegateContext(generator, expression, bodyFrame);
-    const built = `if (context.isKeepLazy || !isReducible(${domain})) return ${builder}.build(${domain}, ${builtContext});`;
+    const built = `if (context.isKeepLazy || !H.isReducible(${domain})) return ${builder}.build(${domain}, ${builtContext});`;
     const set = generateExpression(generator, expression.bounds[0].set, bodyFrame);
     bodyFrame.locals.set(name, element);
     const store = `const ${value} = ${generateExpression(generator, expression.body, bodyFrame)}; if (!${isBeyond}) ${values}.push(${value});`;
-    return `const ${domain} = ${set}; ${built} const ${isBeyond} = isBeyondBound(${domain}); const ${keys} = ${isBeyond} ? ${domain} : functionDomain(${domain}); if (${isBeyond}) cardinality(${domain}); const ${values} = []; ${generateLoop(generator, createLocal, keys, element, store)} return ${isBeyond} ? ${builder}.createLazy(${domain}, ${builtContext}) : constructedFunction(${domain}, ${keys}, ${values});`;
+    return `const ${domain} = ${set}; ${built} const ${isBeyond} = H.isBeyondBound(${domain}); const ${keys} = ${isBeyond} ? ${domain} : H.functionDomain(${domain}); if (${isBeyond}) H.cardinality(${domain}); const ${values} = []; ${generateLoop(generator, createLocal, keys, element, store)} return ${isBeyond} ? ${builder}.createLazy(${domain}, ${builtContext}) : H.constructedFunction(${domain}, ${keys}, ${values});`;
   });
 
 const getStringLiterals = (elements: Expression[]) =>
@@ -729,7 +729,7 @@ const generateCompiledThunk = (generator: Generator, expression: Expression, fra
   });
   const declarations = generator.hasEmptied ? " let emptied;" : "";
   generator.hasEmptied = hasOuterEmptied;
-  return `thunk(${addReference(generator, expression)}, (context) => { const state = context.state; const next = context.next; let primed;${declarations} let applied; return ${code}; }, ${frame.context})`;
+  return `H.thunk(${addReference(generator, expression)}, (context) => { const state = context.state; const next = context.next; let primed;${declarations} let applied; return ${code}; }, ${frame.context})`;
 };
 
 const generateArgumentBinding = (generator: Generator, argument: Expression, frame: Frame) => {
@@ -749,7 +749,7 @@ const generateArgumentBinding = (generator: Generator, argument: Expression, fra
     const binding = frame.bindings.get(argument.name);
     if (binding !== undefined && isLocallyResolved(argument)) return binding;
     const local = frame.locals.get(argument.name);
-    if (local !== undefined) return `valueBinding(${local})`;
+    if (local !== undefined) return `H.valueBinding(${local})`;
     const environment = generator.environment;
     const substitute = environment.boundSubstitutions.references.get(argument);
     const global =
@@ -776,7 +776,7 @@ const generateArgumentBinding = (generator: Generator, argument: Expression, fra
       ? frame.locals.get(record.name)
       : undefined;
   if (argument.kind === "FieldAccess" && local !== undefined) {
-    return `(fieldBinding(${local}, ${JSON.stringify(argument.field)}) ?? ${generateCompiledThunk(generator, argument, frame)})`;
+    return `(H.fieldBinding(${local}, ${JSON.stringify(argument.field)}) ?? ${generateCompiledThunk(generator, argument, frame)})`;
   }
   return generateCompiledThunk(generator, argument, frame);
 };
@@ -791,13 +791,13 @@ const generateApply = (
     const left = generateExpression(generator, args[0], frame);
     const right = generateExpression(generator, args[1], frame);
     const reference = addReference(generator, expression);
-    return `(implication(${left}, ${reference}, "P") ? implication(${right}, ${reference}, "Q") : true)`;
+    return `(H.implication(${left}, ${reference}, "P") ? H.implication(${right}, ${reference}, "Q") : true)`;
   }
   if (expression.operator === "~" && args.length === 1) {
-    return `negate(${generateExpression(generator, args[0], frame)}, ${addReference(generator, expression)})`;
+    return `H.negate(${generateExpression(generator, args[0], frame)}, ${addReference(generator, expression)})`;
   }
   if (expression.operator === "<=>") {
-    return `equivalent(${generateExpression(generator, args[0], frame)}, ${generateExpression(generator, args[1], frame)}, ${addReference(generator, expression)})`;
+    return `H.equivalent(${generateExpression(generator, args[0], frame)}, ${generateExpression(generator, args[1], frame)}, ${addReference(generator, expression)})`;
   }
   if (isLocallyResolved(expression)) return generateDelegate(generator, expression, frame);
   const builtin = resolveGlobalOperator(expression.operator, generator.environment);
@@ -846,7 +846,7 @@ const generateApply = (
   if (builtin?.kind !== "Builtin") return generateDelegate(generator, expression, frame);
   if (builtin.kept !== undefined && args.length === 2) {
     const kept = addReference(generator, builtin.kept);
-    const lazy = `lazyArgument(${addReference(generator, args[1])}, ${getDelegateContext(generator, args[1], frame)})`;
+    const lazy = `H.lazyArgument(${addReference(generator, args[1])}, ${getDelegateContext(generator, args[1], frame)})`;
     return `(applied = ${generateKeptLazy(generator, args[0], frame)}, ${kept}.accepts(applied) ? ${kept}.evaluate(applied, ${generateKeptLazy(generator, args[1], frame)}, ${frame.context}) : ${addReference(generator, builtin)}.evaluate([applied, ${lazy}], ${frame.context}))`;
   }
   if (builtin.name === "DOMAIN") {
@@ -871,7 +871,7 @@ const generateApply = (
       : undefined;
   if (strings) {
     const isNegated = builtin.name === "\\notin";
-    return `inStrings(${generateExpression(generator, args[0], frame)}, ${addReference(generator, strings)}, ${isNegated})`;
+    return `H.inStrings(${generateExpression(generator, args[0], frame)}, ${addReference(generator, strings)}, ${isNegated})`;
   }
   const isBinary =
     args.length === 2 &&
@@ -961,7 +961,7 @@ const isReadOnly = (expression: Expression): boolean => {
 };
 
 const generateKeptLazy = (generator: Generator, expression: Expression, frame: Frame) => {
-  const keepLazyFrame = { ...frame, context: `keepLazyContext(${frame.context})` };
+  const keepLazyFrame = { ...frame, context: `H.keepLazyContext(${frame.context})` };
   return isConstructionFree(expression, frame, generator.environment)
     ? generateExpression(generator, expression, { ...frame, isKeptLazy: true })
     : isReadOnly(expression)
@@ -987,7 +987,7 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
       if (local) return local;
       const binding = frame.bindings.get(expression.name);
       if (binding !== undefined && isLocallyResolved(expression)) {
-        return `read(${binding}, ${frame.context})`;
+        return `H.read(${binding}, ${frame.context})`;
       }
       if (isLocallyResolved(expression)) {
         generator.isUnsupported ||= frame.isDetached;
@@ -997,7 +997,7 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
       if (global?.kind === "Variable") {
         const name = JSON.stringify(expression.name);
         const node = addReference(generator, expression);
-        return `(${frame.state}?.[${global.index}] ?? unassigned(${name}, ${node}))`;
+        return `(${frame.state}?.[${global.index}] ?? H.unassigned(${name}, ${node}))`;
       }
       if (global?.kind === "Value") return addReference(generator, global.value);
       if (
@@ -1017,18 +1017,18 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
       if (expression.operands.length === 0) return String(expression.kind === "And");
       const node = addReference(generator, expression);
       const operator = expression.kind === "And" ? " && " : " || ";
-      return `(${expression.operands.map((operand, index) => `junct(${generate(operand)}, ${node}, ${index})`).join(operator)})`;
+      return `(${expression.operands.map((operand, index) => `H.junct(${generate(operand)}, ${node}, ${index})`).join(operator)})`;
     }
     case "If":
-      return `(condition(${generate(expression.condition)}, ${addReference(generator, expression)}) ? ${generate(expression.consequent)} : ${generate(expression.alternative)})`;
+      return `(H.condition(${generate(expression.condition)}, ${addReference(generator, expression)}) ? ${generate(expression.consequent)} : ${generate(expression.alternative)})`;
     case "Case": {
       if (!frame.isDetached) return generateDelegate(generator, expression, frame);
       const other = expression.other
         ? generate(expression.other)
-        : `caseExhausted(${addReference(generator, expression)})`;
+        : `H.caseExhausted(${addReference(generator, expression)})`;
       return expression.arms.reduceRight(
         (rest, arm) =>
-          `(caseCondition(${generate(arm.condition)}, ${addReference(generator, arm.condition)}) ? ${generate(arm.body)} : ${rest})`,
+          `(H.caseCondition(${generate(arm.condition)}, ${addReference(generator, arm.condition)}) ? ${generate(arm.body)} : ${rest})`,
         other,
       );
     }
@@ -1057,7 +1057,7 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
               ? JSON.stringify(step.name)
               : step.args.length === 1
                 ? generate(step.args[0], bodyFrame)
-                : `tuple([${step.args.map((argument) => generate(argument, bodyFrame)).join(", ")}])`,
+                : `H.tuple([${step.args.map((argument) => generate(argument, bodyFrame)).join(", ")}])`,
           );
           const previous = createLocal(generator);
           const isFound = createLocal(generator);
@@ -1065,7 +1065,7 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
             ...bodyFrame,
             locals: new Map(bodyFrame.locals).set("@", previous),
           });
-          return `let ${isFound} = false; ${current} = update(${current}, [${keys.join(", ")}], 0, (${previous}) => { ${isFound} = true; return ${value}; }); if (!${isFound}) exceptMissed(${node}, ${bodyFrame.context});`;
+          return `let ${isFound} = false; ${current} = H.update(${current}, [${keys.join(", ")}], 0, (${previous}) => { ${isFound} = true; return ${value}; }); if (!${isFound}) H.exceptMissed(${node}, ${bodyFrame.context});`;
         });
         return `let ${current} = ${evaluatedFunction}; ${updates.join(" ")} return ${current};`;
       });
@@ -1074,13 +1074,13 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
     case "FunctionApplication": {
       keepLazy(expression.function, generator.environment);
       const evaluatedFunction = generateKeptLazy(generator, expression.function, frame);
-      const functionCode = `(applied = ${evaluatedFunction}, typeof applied === "object" && (applied.kind === "Function" || applied.kind === "LazyFunction") ? applied : expectFunction(applied, ${addReference(generator, expression)}))`;
+      const functionCode = `(applied = ${evaluatedFunction}, typeof applied === "object" && (applied.kind === "Function" || applied.kind === "LazyFunction") ? applied : H.expectFunction(applied, ${addReference(generator, expression)}))`;
       const describeMissing = getMissingArgumentDescriber(generator.environment.runtime.version);
       const isKeepLazy = frame.isKeptLazy ? "true" : `${frame.context}.isKeepLazy === true`;
       const rest = `, ${describeMissing ? addReference(generator, describeMissing) : "undefined"}, ${isKeepLazy}`;
       if (expression.args.length === 1)
-        return `apply(${functionCode}, ${generate(expression.args[0])}${rest})`;
-      return `apply(${functionCode}, tuple([${expression.args.map((argument) => generate(argument)).join(", ")}])${rest})`;
+        return `H.apply(${functionCode}, ${generate(expression.args[0])}${rest})`;
+      return `H.apply(${functionCode}, H.tuple([${expression.args.map((argument) => generate(argument)).join(", ")}])${rest})`;
     }
     case "FieldAccess":
       return `${addReference(generator, getFieldSelector(expression))}(${generate(expression.record)})`;
@@ -1093,26 +1093,26 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
       const values = `[${expression.fields.map((field) => generate(field.value)).join(", ")}]`;
       const writtenNames = expression.fields.map((field) => field.name);
       if (writtenNames.every((name, index) => name === fields[index].name)) {
-        return `record(${names}, ${values}, ${shape})`;
+        return `H.record(${names}, ${values}, ${shape})`;
       }
       const writtenIndexes = addReference(
         generator,
         fields.map((field) => expression.fields.indexOf(field)),
       );
-      return `writtenRecord(${names}, ${writtenIndexes}, ${values}, ${addReference(generator, writtenNames)}, ${shape})`;
+      return `H.writtenRecord(${names}, ${writtenIndexes}, ${values}, ${addReference(generator, writtenNames)}, ${shape})`;
     }
     case "Tuple": {
       const constant = getIntegerTuple(expression.elements);
       return constant === undefined
-        ? `tuple([${expression.elements.map((element) => generate(element)).join(", ")}])`
+        ? `H.tuple([${expression.elements.map((element) => generate(element)).join(", ")}])`
         : addReference(generator, constant);
     }
     case "SetEnumeration":
-      return `set([${expression.elements.map((element) => generate(element)).join(", ")}])`;
+      return `H.set([${expression.elements.map((element) => generate(element)).join(", ")}])`;
     case "Prime":
       if (frame.isPrimed) return generateDelegate(generator, expression, frame);
       return generate(expression.expression, {
-        context: `(primed ??= prime(${frame.context}))`,
+        context: `(primed ??= H.prime(${frame.context}))`,
         state: frame.next,
         next: "undefined",
         isPrimed: true,
@@ -1138,7 +1138,7 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
         substitutions: frame.substitutions,
         isDetached: frame.isDetached,
       });
-      const evaluated = `equal(${empty}, ${primed})`;
+      const evaluated = `H.equal(${empty}, ${primed})`;
       const subscript = expression.expression;
       const variables = getUnchangedVariables(subscript, generator.environment);
       if (
@@ -1157,7 +1157,7 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
       const isUnchanged = variables
         .map(
           (variable) =>
-            `equal(${frame.state}[${variable.index}], ${frame.next}[${variable.index}])`,
+            `H.equal(${frame.state}[${variable.index}], ${frame.next}[${variable.index}])`,
         )
         .join(" && ");
       return `(${isAssigned} ? ${isUnchanged} : ${evaluated})`;
@@ -1218,10 +1218,7 @@ const createGenerator = (
 });
 
 const GENERATED_HELPERS = createGeneratedHelpers();
-const GENERATED_HELPER_NAMES = Object.keys(GENERATED_HELPERS);
-const GENERATED_HELPER_FIRST_NAME = GENERATED_HELPER_NAMES[0];
-const GENERATED_HELPER_REST_PARAMS = GENERATED_HELPER_NAMES.slice(1).join(",");
-const GENERATED_HELPER_VALUES = Object.values(GENERATED_HELPERS);
+const GENERATED_HELPER_COUNT = Object.keys(GENERATED_HELPERS).length;
 
 const createGeneratedFunction = (
   generator: Generator,
@@ -1229,12 +1226,7 @@ const createGeneratedFunction = (
   signature?: string[],
 ): OperatorCode["strict"] | undefined => {
   if (signature !== undefined && generator.isUnsupported) return undefined;
-  const referenceCount = generator.references.length;
-  if (GENERATED_HELPER_NAMES.length + referenceCount > MAX_PARAMETERS) return undefined;
-  let paramList = GENERATED_HELPER_REST_PARAMS;
-  for (let index = 0; index < referenceCount; index++) {
-    paramList += `,reference${index}`;
-  }
+  if (GENERATED_HELPER_COUNT + generator.references.length > MAX_PARAMETERS) return undefined;
   let parameters = "";
   if (signature !== undefined) {
     for (let index = 0; index < signature.length; index++) {
@@ -1243,10 +1235,8 @@ const createGeneratedFunction = (
   }
   const helpersSource = generator.helpers.length > 0 ? `${generator.helpers.join("\n")}\n` : "";
   const source = `${helpersSource}return (context${parameters}) => { const state = context.state; const next = context.next; let primed;${generator.hasEmptied ? " let emptied;" : ""} let applied; ${body} };`;
-  const factory = new Function(GENERATED_HELPER_FIRST_NAME, paramList, source);
-  return referenceCount === 0
-    ? factory.apply(undefined, GENERATED_HELPER_VALUES)
-    : factory.apply(undefined, [...GENERATED_HELPER_VALUES, ...generator.references]);
+  const factory = new Function("implication", "H,R", source);
+  return factory(GENERATED_HELPERS.implication, GENERATED_HELPERS, generator.references);
 };
 
 const generateEvaluator = (
@@ -1269,7 +1259,7 @@ const generateEvaluator = (
     isDetached: false,
   };
   const body = generateExpression(generator, expression, frame);
-  if (body === "reference0(context)") return getEvaluator(expression, environment);
+  if (body === "R[0](context)") return getEvaluator(expression, environment);
   return createGeneratedFunction(generator, `return ${body};`);
 };
 
@@ -1421,15 +1411,15 @@ const generateTailStatement = (
     return `return ${generateExpression(generator, expression, frame)};`;
   }
   if (expression.kind === "If") {
-    return `if (condition(${generateExpression(generator, expression.condition, frame)}, ${addReference(generator, expression)})) { ${generateTailStatement(generator, expression.consequent, frame, loop)} } else { ${generateTailStatement(generator, expression.alternative, frame, loop)} }`;
+    return `if (H.condition(${generateExpression(generator, expression.condition, frame)}, ${addReference(generator, expression)})) { ${generateTailStatement(generator, expression.consequent, frame, loop)} } else { ${generateTailStatement(generator, expression.alternative, frame, loop)} }`;
   }
   if (expression.kind === "Case" && loop.isRuntime) {
     const other = expression.other
       ? generateTailStatement(generator, expression.other, frame, loop)
-      : `caseExhausted(${addReference(generator, expression)});`;
+      : `H.caseExhausted(${addReference(generator, expression)});`;
     return expression.arms.reduceRight(
       (rest, arm) =>
-        `if (caseCondition(${generateExpression(generator, arm.condition, frame)}, ${addReference(generator, arm.condition)})) { ${generateTailStatement(generator, arm.body, frame, loop)} } else { ${rest} }`,
+        `if (H.caseCondition(${generateExpression(generator, arm.condition, frame)}, ${addReference(generator, arm.condition)})) { ${generateTailStatement(generator, arm.body, frame, loop)} } else { ${rest} }`,
       other,
     );
   }
@@ -1449,11 +1439,11 @@ const generateTailStatement = (
     argument.kind !== "Identifier" &&
     argument.kind !== "String" &&
     argument.kind !== "Number"
-      ? `valueBinding(${generateExpression(generator, argument, frame)})`
+      ? `H.valueBinding(${generateExpression(generator, argument, frame)})`
       : generateArgumentBinding(generator, argument, frame),
   );
   const assignments = bindings.map((binding, index) => `${loop.parameters[index]} = ${binding};`);
-  const turn = loop.isRuntime ? "" : ` if (++turn === ${TAIL_CALL_LIMIT}) overflow();`;
+  const turn = loop.isRuntime ? "" : ` if (++turn === ${TAIL_CALL_LIMIT}) H.overflow();`;
   return `${assignments.join(" ")}${turn} continue;`;
 };
 
@@ -1503,7 +1493,8 @@ export const generateOperator = (
   };
   const loopStart = reads
     .map(
-      (read, position) => `let ${loop.parameters[read.index]} = valueBinding(${values[position]});`,
+      (read, position) =>
+        `let ${loop.parameters[read.index]} = H.valueBinding(${values[position]});`,
     )
     .join(" ");
   const body = isLooped

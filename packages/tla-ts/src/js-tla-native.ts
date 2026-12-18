@@ -5,6 +5,7 @@ import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-t
 import { createLoweredEngine, isBaseKept } from "./js-tla-lowered";
 import { createNativeCompiler } from "./js-tla-evaluator";
 import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
+import { callOperatorCode, resolveStoredDispatchOperator } from "./step-engine/program";
 import {
   createShape,
   DECLARATIVE_KINDS,
@@ -14,6 +15,7 @@ import {
   type Shape,
 } from "./step-engine/heap";
 import { getObjectClass, getObjectSlots } from "./step-engine/native-heap";
+import { CODE_KINDS, getLazyStoredBody, type StoredCodeView } from "./lazy-body";
 import {
   evaluate,
   getLazyArgument,
@@ -21,6 +23,7 @@ import {
   toKeepLazyContext,
   type Builtin,
   type Context,
+  type Environment,
   type KeptEvaluation,
 } from "./evaluate";
 import {
@@ -29,8 +32,10 @@ import {
   createFunction,
   createKeyedFunction,
   createRecord,
+  createSet,
   createSortedFunction,
   createTuple,
+  decodeCodeUnits,
   findDomainPosition,
   getDomain,
   getDomainOfInterval,
@@ -163,7 +168,7 @@ const keepElements = (list: Value[], test: (element: Value) => boolean | undefin
   return tests.includes(undefined) ? undefined : list.filter((_value, index) => tests[index]);
 };
 
-const createSet = (shapes: Shapes, elements: Value[] | undefined) =>
+const createLiteralSet = (shapes: Shapes, elements: Value[] | undefined) =>
   elements && shapes.array(["lset", createTuple(elements)]);
 
 const getArithmetic = (shapes: Shapes, operator: Value, left: number, right: number) => {
@@ -290,6 +295,151 @@ const getAnswer = (text: string, definitions: ReadonlyMap<string, unknown>) => {
   return getQualifiedAnswer(definition.body, definitions);
 };
 
+interface NativeDomTables {
+  readonly kinds: ReadonlyMap<string, readonly string[]>;
+  readonly members: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly optional: ReadonlySet<string>;
+}
+
+const decodeStoredUnits = (
+  code: StoredCodeView,
+  node: number,
+  environment: Environment,
+): string | undefined => {
+  const kind = code.kinds[node];
+  if (kind === CODE_KINDS.Units) return code.texts[code.names[node]];
+  if (kind === CODE_KINDS.Tuple) {
+    const count = code.counts[node];
+    if (count === 0) return "";
+    const first = code.firsts[node];
+    const units: number[] = [];
+    units.length = count;
+    for (let index = 0; index < count; index++) {
+      const element = code.operands[first + index];
+      if (code.kinds[element] !== CODE_KINDS.Number) return undefined;
+      const numeric = Number(code.texts[code.names[element]]);
+      if (!Number.isInteger(numeric) || numeric < 0 || numeric > 0xffff) return undefined;
+      units[index] = numeric;
+    }
+    return decodeCodeUnits(units);
+  }
+  if (kind === CODE_KINDS.Identifier) {
+    const target = environment.definitions.get(`${code.texts[code.names[node]]}@ProgramCode`);
+    if (target?.kind !== "Operator" || target.params.length !== 0) return undefined;
+    const lazy = getLazyStoredBody(target);
+    if (lazy === undefined) return undefined;
+    return decodeStoredUnits(lazy.stored.code, lazy.stored.bodyNodes[lazy.tree], environment);
+  }
+  return undefined;
+};
+
+const readNativeDomTables = (environment: Environment): NativeDomTables | null => {
+  const kindsDef = environment.definitions.get("HostDomKinds@ProgramCode");
+  const membersDef = environment.definitions.get("HostDomMembers@ProgramCode");
+  const optionalDef = environment.definitions.get("HostDomOptional@ProgramCode");
+  if (
+    kindsDef?.kind !== "Operator" ||
+    membersDef?.kind !== "Operator" ||
+    optionalDef?.kind !== "Operator"
+  ) {
+    return null;
+  }
+  const kindsLazy = getLazyStoredBody(kindsDef);
+  const membersLazy = getLazyStoredBody(membersDef);
+  const optionalLazy = getLazyStoredBody(optionalDef);
+  if (kindsLazy === undefined || membersLazy === undefined || optionalLazy === undefined) {
+    return null;
+  }
+  const kinds = new Map<string, readonly string[]>();
+  const kindsCode = kindsLazy.stored.code;
+  const stack: number[] = [kindsLazy.stored.bodyNodes[kindsLazy.tree]];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (node === undefined) continue;
+    if (kindsCode.kinds[node] !== CODE_KINDS.Apply) return null;
+    const operator = kindsCode.texts[kindsCode.names[node]];
+    const first = kindsCode.firsts[node];
+    const count = kindsCode.counts[node];
+    if (operator === "@@" && count === 2) {
+      stack.push(kindsCode.operands[first + 1], kindsCode.operands[first]);
+      continue;
+    }
+    if (operator !== ":>" || count !== 2) return null;
+    const kindText = decodeStoredUnits(kindsCode, kindsCode.operands[first], environment);
+    if (kindText === undefined) return null;
+    const setNode = kindsCode.operands[first + 1];
+    if (kindsCode.kinds[setNode] !== CODE_KINDS.SetEnumeration) return null;
+    const setFirst = kindsCode.firsts[setNode];
+    const setCount = kindsCode.counts[setNode];
+    const owners: string[] = [];
+    owners.length = setCount;
+    for (let index = 0; index < setCount; index++) {
+      const element = kindsCode.operands[setFirst + index];
+      if (kindsCode.kinds[element] !== CODE_KINDS.String) return null;
+      owners[index] = kindsCode.texts[kindsCode.names[element]];
+    }
+    kinds.set(kindText, owners);
+  }
+  const members = new Map<string, ReadonlySet<string>>();
+  const membersCode = membersLazy.stored.code;
+  const membersRoot = membersLazy.stored.bodyNodes[membersLazy.tree];
+  if (membersCode.kinds[membersRoot] !== CODE_KINDS.Record) return null;
+  const mFirst = membersCode.firsts[membersRoot];
+  const mCount = membersCode.counts[membersRoot];
+  for (let index = 0; index < mCount; index++) {
+    const field = membersCode.operands[mFirst + index];
+    const owner = membersCode.texts[membersCode.names[field]];
+    const setNode = membersCode.operands[membersCode.firsts[field]];
+    if (membersCode.kinds[setNode] !== CODE_KINDS.SetEnumeration) return null;
+    const setFirst = membersCode.firsts[setNode];
+    const setCount = membersCode.counts[setNode];
+    const set = new Set<string>();
+    for (let elemIndex = 0; elemIndex < setCount; elemIndex++) {
+      const text = decodeStoredUnits(
+        membersCode,
+        membersCode.operands[setFirst + elemIndex],
+        environment,
+      );
+      if (text === undefined) return null;
+      set.add(text);
+    }
+    members.set(owner, set);
+  }
+  const optional = new Set<string>();
+  const optionalCode = optionalLazy.stored.code;
+  const optionalRoot = optionalLazy.stored.bodyNodes[optionalLazy.tree];
+  if (optionalCode.kinds[optionalRoot] !== CODE_KINDS.SetEnumeration) return null;
+  const oFirst = optionalCode.firsts[optionalRoot];
+  const oCount = optionalCode.counts[optionalRoot];
+  for (let index = 0; index < oCount; index++) {
+    const text = decodeStoredUnits(
+      optionalCode,
+      optionalCode.operands[oFirst + index],
+      environment,
+    );
+    if (text === undefined) return null;
+    optional.add(text);
+  }
+  return { kinds, members, optional };
+};
+
+const decodeValueUnits = (value: Value | undefined): string | undefined => {
+  const elements = value === undefined ? undefined : getSequenceElements(value);
+  if (elements === undefined) return undefined;
+  const length = elements.length;
+  if (length === 0) return "";
+  const units: number[] = [];
+  units.length = length;
+  for (let index = 0; index < length; index++) {
+    const unit = elements[index];
+    if (typeof unit !== "number" || !Number.isInteger(unit) || unit < 0 || unit > 0xffff) {
+      return undefined;
+    }
+    units[index] = unit;
+  }
+  return decodeCodeUnits(units);
+};
+
 const createJsTlaProgramOperators = (
   callReplaced: CallReplaced,
   definitionNames: readonly string[],
@@ -297,6 +447,7 @@ const createJsTlaProgramOperators = (
 ): Builtin[] => {
   const define = createDefine(callReplaced);
   const lowered = createLoweredEngine();
+  let domTables: NativeDomTables | null | undefined;
   let isComparingLowered = false;
   const checkLowered = (
     name: string,
@@ -380,6 +531,92 @@ const createJsTlaProgramOperators = (
       if (learner === undefined || text === undefined || context === undefined) return undefined;
       learner.keys.push(args[0]);
       return evaluate(getAnswer(text, context.environment.definitions), context);
+    }),
+    define("ProgramHostDomOwners", 3, (args, context) => {
+      if (isComparingLowered || context === undefined) return undefined;
+      const key = args[2];
+      if (
+        !isFunctionValue(key) ||
+        getField(key, FIELDS.type) !== "string" ||
+        getField(key, FIELDS.host) !== undefined
+      ) {
+        return undefined;
+      }
+      if (domTables === undefined) domTables = readNativeDomTables(context.environment);
+      if (domTables === null) return undefined;
+      const kindText = decodeValueUnits(args[0]);
+      const fallbackText = decodeValueUnits(args[1]);
+      const keyText = decodeValueUnits(getField(key, FIELDS.value));
+      if (kindText === undefined || fallbackText === undefined || keyText === undefined) {
+        return undefined;
+      }
+      const owners =
+        domTables.kinds.get(kindText) ??
+        domTables.kinds.get(fallbackText) ??
+        domTables.kinds.get("");
+      if (owners === undefined) return undefined;
+      const isOptional = domTables.optional.has(keyText);
+      const found: Value[] = [];
+      for (let index = 0; index < owners.length; index++) {
+        const owner = owners[index];
+        if (domTables.members.get(owner)?.has(keyText) === true) {
+          found.push(
+            createRecord([
+              ["isOptional", isOptional],
+              ["name", owner],
+            ]),
+          );
+        }
+      }
+      return checkLowered("ProgramHostDomOwners", args, context, createSet(found));
+    }),
+    define("ProgramInstantiateCode", 3, (args, context) => {
+      if (
+        isComparingLowered ||
+        context === undefined ||
+        context.environment.callStack !== undefined
+      ) {
+        return undefined;
+      }
+      const target = resolveStoredDispatchOperator(
+        context.environment,
+        "ProgramInstantiateCode@ProgramCode",
+        args,
+        5,
+      );
+      if (target === undefined) return undefined;
+      const sliced =
+        target.params.length === args.length ? args : args.slice(0, target.params.length);
+      return checkLowered(
+        "ProgramInstantiateCode",
+        args,
+        context,
+        callOperatorCode(target, context, sliced),
+      );
+    }),
+    define("ProgramLoopIteration", 4, (args, context) => {
+      if (
+        isComparingLowered ||
+        context === undefined ||
+        context.environment.callStack !== undefined
+      ) {
+        return undefined;
+      }
+      const target = resolveStoredDispatchOperator(
+        context.environment,
+        "ProgramLoopIteration@ProgramCode",
+        args,
+        5,
+      );
+      if (target === undefined) return undefined;
+      const sliced =
+        target.params.length === args.length ? args : args.slice(0, target.params.length);
+      return checkLowered(
+        "ProgramLoopIteration",
+        args,
+        context,
+        callOperatorCode(target, context, sliced),
+      );
     }),
     ...EVAL_OPERATORS.map((name) =>
       define(
@@ -643,21 +880,21 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       switch (args[1]) {
         case "union": {
           const kept = keepElements(right, isOut(left));
-          return createSet(shapes, kept && [...left, ...kept]);
+          return createLiteralSet(shapes, kept && [...left, ...kept]);
         }
         case "intersection":
-          return createSet(
+          return createLiteralSet(
             shapes,
             left.length <= right.length
               ? keepElements(left, isIn(right))
               : keepElements(right, isIn(left)),
           );
         case "difference":
-          return createSet(shapes, keepElements(left, isOut(right)));
+          return createLiteralSet(shapes, keepElements(left, isOut(right)));
         case "symmetricDifference": {
           const leftKept = keepElements(left, isOut(right));
           const rightKept = keepElements(right, isOut(left));
-          return createSet(shapes, leftKept && rightKept && [...leftKept, ...rightKept]);
+          return createLiteralSet(shapes, leftKept && rightKept && [...leftKept, ...rightKept]);
         }
         case "isSubsetOf":
           return toBool(left.length <= right.length ? isEvery(left, right) : false);

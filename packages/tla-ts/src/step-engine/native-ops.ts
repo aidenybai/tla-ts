@@ -394,10 +394,13 @@ export const createNativePorts = (program: Program): NativePorts => {
     ports,
     fragments: new Map(),
     calls: [],
+    callKeys: [],
     bodies: [],
     declarations: new Map(),
     instantiations: [],
+    instantiationKeys: [],
     iterations: [],
+    iterationKeys: [],
   };
   const define = <const Params extends readonly Rep[]>(
     name: string,
