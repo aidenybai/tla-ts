@@ -133,7 +133,9 @@ const Block = (props: BlockProps) => {
     <Table.Root>
       <Table.Head>
         {block.header.map((cell) => (
-          <Table.HeadCell key={cell}>{cell}</Table.HeadCell>
+          <Table.HeadCell key={cell}>
+            <Text text={cell} />
+          </Table.HeadCell>
         ))}
       </Table.Head>
       <Table.Body>
@@ -148,7 +150,7 @@ const Block = (props: BlockProps) => {
                     key={entry.order}
                     label={
                       entry.order > 0 && block.header.length > 2
-                        ? block.header[entry.order]
+                        ? block.header[entry.order].replaceAll("`", "")
                         : undefined
                     }
                   >
