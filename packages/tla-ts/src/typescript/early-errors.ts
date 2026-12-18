@@ -273,7 +273,7 @@ export const isScriptRejected = (source: string) => {
 };
 
 const CALL_ASSIGNMENT_CANDIDATE =
-  /\+\+|--|\)(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*)*(?:(?:[+\-*/%&|^]|<<|>>|>>>|\*\*|&&|\|\||\?\?)?=(?![=>])|\b(?:in|of)\b)/g;
+  /\+\+|--|\)(?:\s|\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/|\/\/[^\n\r\u2028\u2029]*(?![^\n\r\u2028\u2029]))*(?:(?:[+\-*/%&|^]|<<|>>|>>>|\*\*|&&|\|\||\?\?)?=(?![=>])|\b(?:in|of)\b)/g;
 
 const findCallAssignmentPositions = (text: string): number[] => {
   CALL_ASSIGNMENT_CANDIDATE.lastIndex = 0;
