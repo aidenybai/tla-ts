@@ -774,9 +774,9 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
   });
 
   it("stops at a new of a global that the host constructs, rather than throw", async () => {
-    expect(
-      (await checkModules({ "main.js": 'const url = new URL("https://example.com");' })).message,
-    ).toContain("tla-ts can't run the host's URL");
+    expect((await checkModules({ "main.js": 'const blob = new Blob(["a"]);' })).message).toContain(
+      "tla-ts can't run the host's Blob",
+    );
   });
 
   describe("reads AbortSignal's static methods, which stop where they're called", () => {
@@ -2194,6 +2194,10 @@ describe("parses the URLs that Node's parser keeps as they are", () => {
     ],
     [
       'new URL("http://localhost")',
+      "tla-ts can't parse a URL that Node's parser would change or reject",
+    ],
+    [
+      'new URL("https://example.com")',
       "tla-ts can't parse a URL that Node's parser would change or reject",
     ],
     [
