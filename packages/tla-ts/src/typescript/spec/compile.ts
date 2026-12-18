@@ -30,6 +30,7 @@ import {
   getTypelessManifest,
   getTypeModuleManifest,
   hasModuleSyntax,
+  isLinkedSyncEntry,
   isTypelessModule,
   type ResolutionFailure,
 } from "./resolve";
@@ -1662,12 +1663,12 @@ const getLinking = (
   return { failure: visit(1), loaded };
 };
 
-// Node warns once for each package.json, where it first loads a module of it.
-const getTypelessModules = (linking: Linking) => {
+// Node warns once per package.json where it first loads one of its modules, not where a sync link fails.
+const getTypelessModules = (linking: Linking, isLinkedSync: boolean) => {
   const placed = new Map<string, TypelessModule>();
   const isPlaced =
     linking.failure === "linked" ||
-    (typeof linking.failure === "object" && linking.failure.stderr !== undefined);
+    (!isLinkedSync && typeof linking.failure === "object" && linking.failure.stderr !== undefined);
   for (const file of isPlaced ? linking.loaded : []) {
     if (file.warning?.kind === "typeless" && !placed.has(file.warning.manifest)) {
       placed.set(file.warning.manifest, { path: file.path, manifest: file.warning.manifest });
@@ -2034,6 +2035,7 @@ const getPathFacade = (system: ProgramSystem) => {
       (name) =>
         ![
           "internal/constants",
+          "internal/errors",
           "internal/validators",
           "internal/util",
           "internal/fs/glob",
@@ -2046,6 +2048,7 @@ const getPathFacade = (system: ProgramSystem) => {
     "path",
     source,
     `  "internal/constants": { ${constants.map((name) => `${name}: ${CHARACTER_CODES.get(name)}`).join(", ")} },
+  "internal/errors": { codes: { ERR_INVALID_ARG_TYPE: stop } },
   "internal/validators": ${VALIDATORS},
   "internal/util": { isWindows: false, getLazy: () => stop },`,
   );
@@ -3250,7 +3253,7 @@ export const compileToJsTla = (
         ? pruned.value.files
         : load(false).files;
     const linking = getLinking(loaded, system, runtime.realm);
-    const typeless = getTypelessModules(linking);
+    const typeless = getTypelessModules(linking, isLinkedSyncEntry(fileName, system));
     const failure = linking.failure;
     if (typeof failure === "object" && failure.stderr !== undefined) {
       throw new TlaLinkError(
