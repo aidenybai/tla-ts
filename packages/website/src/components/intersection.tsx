@@ -117,7 +117,7 @@ export const Intersection = (props: IntersectionProps) => {
                 <Lamp light="red" isLit={current[road] === "red"} />
                 <Lamp light="green" isLit={current[road] === "green"} />
               </span>
-              <span className="w-28 font-mono text-[13px] text-foreground">
+              <span className="w-32 font-mono text-[13px] whitespace-nowrap text-foreground">
                 {road} = "{current[road]}"
               </span>
               <Button className="font-mono text-[13px]" onClick={() => switchLight(road)}>
