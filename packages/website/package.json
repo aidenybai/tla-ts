@@ -8,8 +8,7 @@
     "build": "pnpm font && NODE_OPTIONS=--max-old-space-size=24576 vp build",
     "preview": "vp preview",
     "typecheck": "tsc --noEmit",
-    "font": "bun scripts/subset-fonts.ts",
-    "size": "node scripts/check-size.ts"
+    "font": "bun scripts/subset-fonts.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
