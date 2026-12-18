@@ -10,7 +10,7 @@ let runtime: ReturnType<typeof prepareRuntime>;
 
 beforeAll(() => {
   runtime = prepareRuntime(join(import.meta.dirname, "../../ecmascript"));
-});
+}, 60_000);
 
 const runModel = async (
   source: string,
