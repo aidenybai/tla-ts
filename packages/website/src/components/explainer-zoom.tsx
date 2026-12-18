@@ -42,8 +42,11 @@ const REPLAY_MS = 13_900;
 const MOVE_MS = 250;
 const TITLE_MS = [17_650, 18_250];
 const TEASER_MS = 5000;
-const TEASER_PULLED_MS = 3600;
-const TEASER_TITLE_MS = [3500, 4100];
+const TEASER_PULLED_MS = 3200;
+const TEASER_LOST_MS = [3100, 3700];
+const TEASER_DARK_MS = [3750, 4050];
+const TAPE = { width: 960, height: 540, slice: 6 };
+const SNOW = { width: 192, height: 108 };
 const PITCH = 9;
 const COLUMNS = 68;
 const ROWS = 40;
@@ -316,6 +319,8 @@ export const ExplainerZoom = (props: ZoomProps) => {
   const focusRef = useRef<HTMLCanvasElement>(null);
   const haloRef = useRef<HTMLCanvasElement>(null);
   const shadeRef = useRef<HTMLDivElement>(null);
+  const tapeRef = useRef<HTMLCanvasElement>(null);
+  const osdRef = useRef<HTMLDivElement>(null);
   const lensRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLParagraphElement>(null);
   const leaderRef = useRef<HTMLDivElement>(null);
@@ -355,6 +360,8 @@ export const ExplainerZoom = (props: ZoomProps) => {
     const focus = focusRef.current;
     const halo = haloRef.current;
     const shade = shadeRef.current;
+    const tape = tapeRef.current;
+    const osd = osdRef.current;
     const lens = lensRef.current;
     const hint = hintRef.current;
     const leader = leaderRef.current;
@@ -370,6 +377,8 @@ export const ExplainerZoom = (props: ZoomProps) => {
       !focus ||
       !halo ||
       !shade ||
+      !tape ||
+      !osd ||
       !lens ||
       !hint ||
       !leader ||
@@ -383,6 +392,17 @@ export const ExplainerZoom = (props: ZoomProps) => {
       return;
     const glow = bloom.getContext("2d");
     const mist = halo.getContext("2d");
+    const reel = tape.getContext("2d");
+    const plate = document.createElement("canvas");
+    plate.width = TAPE.width;
+    plate.height = TAPE.height;
+    const dye = plate.getContext("2d");
+    const snow = document.createElement("canvas");
+    snow.width = SNOW.width;
+    snow.height = SNOW.height;
+    const flakes = snow.getContext("2d");
+    const fuzz = new ImageData(SNOW.width, SNOW.height);
+    const counter = osd.querySelector("[data-counter]");
     let stencil: HTMLCanvasElement | undefined;
     void document.fonts.ready.then(() => {
       stencil = createTitleStencil(captions);
@@ -667,8 +687,66 @@ export const ExplainerZoom = (props: ZoomProps) => {
       glow?.clearRect(0, 0, bloom.width, bloom.height);
       glow?.drawImage(canvas, 0, 0, bloom.width, bloom.height);
       const titled = isTeaser
-        ? ease(TEASER_TITLE_MS[0], TEASER_TITLE_MS[1], played)
+        ? ease(TEASER_DARK_MS[0], TEASER_DARK_MS[1] + 200, played)
         : ease(TITLE_MS[0], TITLE_MS[1], time);
+      if (isTeaser && reel && dye && flakes) {
+        const lost = ease(TEASER_LOST_MS[0], TEASER_LOST_MS[1], played);
+        const flicker = getRandom(Math.floor(played / 42) + 1);
+        const band = ((played * 0.22) % (TAPE.height + 160)) - 80;
+        reel.globalAlpha = 1;
+        reel.globalCompositeOperation = "source-over";
+        reel.fillStyle = "#000";
+        reel.fillRect(0, 0, TAPE.width, TAPE.height);
+        for (let pass = 0; pass < 2; pass++) {
+          dye.globalCompositeOperation = "source-over";
+          dye.fillStyle = "#000";
+          dye.fillRect(0, 0, TAPE.width, TAPE.height);
+          dye.drawImage(canvas, 0, 0, TAPE.width, TAPE.height);
+          dye.globalCompositeOperation = "multiply";
+          dye.fillStyle = pass === 0 ? "#f00" : "#0ff";
+          dye.fillRect(0, 0, TAPE.width, TAPE.height);
+          reel.globalCompositeOperation = "lighter";
+          for (let top = 0; top < TAPE.height; top += TAPE.slice)
+            reel.drawImage(
+              plate,
+              0,
+              top,
+              TAPE.width,
+              TAPE.slice,
+              (pass === 0 ? 3 : -3) * (1 + 4 * lost) +
+                (Math.abs(top - band) < 44 ? 12 * Math.sin(top * 0.3 + played * 0.02) : 0) +
+                (top > TAPE.height - 20 ? 40 * flicker() - 12 : 0) +
+                lost * 90 * (flicker() - 0.5),
+              top,
+              TAPE.width,
+              TAPE.slice,
+            );
+        }
+        reel.globalCompositeOperation = "source-over";
+        reel.fillStyle = "#fff";
+        for (let streak = 0; streak < 4; streak++) {
+          reel.globalAlpha = flicker() < 0.4 ? 0.35 : 0;
+          reel.fillRect(flicker() * TAPE.width, flicker() * TAPE.height, 30 + flicker() * 220, 2);
+        }
+        if (lost > 0) {
+          for (let index = 0; index < fuzz.data.length; index += 4) {
+            const gray = flicker() * 255;
+            fuzz.data[index] = gray;
+            fuzz.data[index + 1] = gray;
+            fuzz.data[index + 2] = gray;
+            fuzz.data[index + 3] = 255;
+          }
+          flakes.putImageData(fuzz, 0, 0);
+          reel.globalAlpha = lost;
+          reel.imageSmoothingEnabled = false;
+          reel.drawImage(snow, 0, 0, TAPE.width, TAPE.height);
+        }
+        reel.globalAlpha = ease(TEASER_DARK_MS[0], TEASER_DARK_MS[1], played);
+        reel.fillStyle = "#000";
+        reel.fillRect(0, 0, TAPE.width, TAPE.height);
+        osd.style.opacity = String(1 - ease(TEASER_DARK_MS[0], TEASER_DARK_MS[1], played));
+        if (counter) counter.textContent = `0:00:0${Math.floor(played / 1000)}`;
+      }
       for (const [index, caption] of [...captions.children].entries())
         if (caption instanceof HTMLElement)
           caption.style.opacity = String(
@@ -679,7 +757,7 @@ export const ExplainerZoom = (props: ZoomProps) => {
       canvas.style.opacity = String(1 - 0.97 * titled);
       bloom.style.opacity = String(0.5 * (1 - 0.9 * titled));
       for (const part of dancer.querySelectorAll<SVGElement>("g, path"))
-        part.style.animationDelay = `${-Math.max(0, isTeaser ? played - TEASER_TITLE_MS[0] : time - TITLE_MS[0])}ms`;
+        part.style.animationDelay = `${-Math.max(0, isTeaser ? played - TEASER_DARK_MS[0] : time - TITLE_MS[0])}ms`;
       canvas.dataset.loop = String(loop);
       canvas.dataset.rate = "1";
       canvas.dataset.ready = "";
@@ -745,6 +823,14 @@ export const ExplainerZoom = (props: ZoomProps) => {
             </p>
           </div>
           <canvas
+            ref={tapeRef}
+            hidden={!props.isTeaser}
+            aria-hidden
+            width={TAPE.width}
+            height={TAPE.height}
+            className="pointer-events-none absolute inset-0 size-full blur-[0.7px] contrast-[1.1] saturate-[1.25]"
+          />
+          <canvas
             ref={bloomRef}
             aria-hidden
             width={480}
@@ -806,6 +892,18 @@ export const ExplainerZoom = (props: ZoomProps) => {
           </filter>
           <rect width="100%" height="100%" filter="url(#zoom-grain)" />
         </svg>
+        <div
+          hidden={!props.isTeaser}
+          className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(to_bottom,rgb(0_0_0/0.28)_0_2px,transparent_2px_5px)]"
+        />
+        <div
+          ref={osdRef}
+          hidden={!props.isTeaser}
+          className="pointer-events-none absolute inset-0 font-mono text-5xl tracking-widest text-white [text-shadow:3px_0_#f00a,-3px_0_#0ffa]"
+        >
+          <p className="absolute top-16 left-24">PLAY ▶</p>
+          <p data-counter className="absolute bottom-16 left-24 tabular-nums" />
+        </div>
         <div
           ref={shadeRef}
           hidden={props.isTeaser}
@@ -877,7 +975,9 @@ export const ExplainerZoom = (props: ZoomProps) => {
             className="flex items-center gap-9 font-[Arial,Helvetica,sans-serif] text-[184px] leading-none tracking-tight [&_g]:[animation-play-state:paused] [&_path]:[animation-play-state:paused] [&_svg]:size-40"
           >
             <Logo isDancing />
-            <span className="font-serif">TLA-ts</span>
+            <span hidden={props.isTeaser} className="font-serif">
+              TLA-ts
+            </span>
           </div>
           <p
             className={cn(
