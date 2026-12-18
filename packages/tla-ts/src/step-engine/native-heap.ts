@@ -941,6 +941,10 @@ export class NativeHeap {
   isEnvironmentShared: boolean[] = [];
   objectPageSeen: (Value | undefined)[] = [];
   environmentPageSeen: (Value | undefined)[] = [];
+  objectValidEpoch: Int32Array = new Int32Array(256);
+  envValidEpoch: Int32Array = new Int32Array(256);
+  objectEpoch = 1;
+  envEpoch = 1;
   private intrinsicRealm: Value | undefined;
   private intrinsicIds: Map<string, number> | undefined;
 
@@ -964,8 +968,38 @@ export class NativeHeap {
     this.environmentMark = getNumber(getField(mark, FIELDS.environments));
     this.realmId = getFieldOf(state, FIELDS.realmId);
     if (this.fields.size > 0) this.fields.clear();
+    if (this.objectEpoch === 0x7fffffff) {
+      this.objectValidEpoch.fill(0);
+      this.objectEpoch = 1;
+    } else {
+      this.objectEpoch++;
+    }
+    if (this.envEpoch === 0x7fffffff) {
+      this.envValidEpoch.fill(0);
+      this.envEpoch = 1;
+    } else {
+      this.envEpoch++;
+    }
     if (this.objectSize > this.objectReserved) this.reserveObjects();
     if (this.environmentSize > this.environmentReserved) this.reserveEnvironments();
+  }
+
+  private ensureObjectEpochCapacity(id: number) {
+    if (id < this.objectValidEpoch.length) return;
+    let nextLen = Math.max(256, this.objectValidEpoch.length);
+    while (nextLen <= id) nextLen *= 2;
+    const grown = new Int32Array(nextLen);
+    grown.set(this.objectValidEpoch);
+    this.objectValidEpoch = grown;
+  }
+
+  private ensureEnvEpochCapacity(id: number) {
+    if (id < this.envValidEpoch.length) return;
+    let nextLen = Math.max(256, this.envValidEpoch.length);
+    while (nextLen <= id) nextLen *= 2;
+    const grown = new Int32Array(nextLen);
+    grown.set(this.envValidEpoch);
+    this.envValidEpoch = grown;
   }
 
   private reserveObjects() {
@@ -987,6 +1021,7 @@ export class NativeHeap {
     reserveIds(this.reads, size);
     reserveIds(this.keys, size);
     reserveIds(this.isObjectDirty, size);
+    this.ensureObjectEpochCapacity(size);
   }
 
   private reserveEnvironments() {
@@ -1006,9 +1041,15 @@ export class NativeHeap {
     reserveIds(this.hasBindings, size);
     reserveIds(this.isEnvironmentDirty, size);
     reserveIds(this.isEnvironmentShared, size);
+    this.ensureEnvEpochCapacity(size);
   }
 
   private checkObject(id: number) {
+    if (this.objectValidEpoch[id] === this.objectEpoch) return;
+    this.checkObjectSlow(id);
+  }
+
+  private checkObjectSlow(id: number) {
     const page = (id - 1) >> PAGE_BITS;
     if (this.objectPageSeen[page] !== this.objectPages[page]) this.seeObjectPage(page);
     const checked = this.objectChecked[page];
@@ -1018,6 +1059,8 @@ export class NativeHeap {
       this.validateObject(id, this.objectPages[page], slot);
     }
     if (this.objectClass[id] === undefined) this.fault(id);
+    if (id >= this.objectValidEpoch.length) this.ensureObjectEpochCapacity(id);
+    this.objectValidEpoch[id] = this.objectEpoch;
   }
 
   private seeObjectPage(page: number) {
@@ -1041,6 +1084,11 @@ export class NativeHeap {
   }
 
   private checkEnvironment(id: number) {
+    if (this.envValidEpoch[id] === this.envEpoch) return;
+    this.checkEnvironmentSlow(id);
+  }
+
+  private checkEnvironmentSlow(id: number) {
     const page = (id - 1) >> PAGE_BITS;
     if (this.environmentPageSeen[page] !== this.environmentPages[page]) {
       this.seeEnvironmentPage(page);
@@ -1052,6 +1100,8 @@ export class NativeHeap {
       this.validateEnvironment(id, this.environmentPages[page], slot);
     }
     if (this.kind[id] === undefined) this.faultEnvironment(id);
+    if (id >= this.envValidEpoch.length) this.ensureEnvEpochCapacity(id);
+    this.envValidEpoch[id] = this.envEpoch;
   }
 
   private seeEnvironmentPage(page: number) {
@@ -1553,6 +1603,8 @@ export class NativeHeap {
     this.reads[id] = undefined;
     this.keys[id] = undefined;
     this.isObjectDirty[id] = true;
+    if (id >= this.objectValidEpoch.length) this.ensureObjectEpochCapacity(id);
+    this.objectValidEpoch[id] = this.objectEpoch;
     this.dirtyObjects.push(id);
     this.envsHeld = this.environmentSize;
     return id;
@@ -1761,6 +1813,8 @@ export class NativeHeap {
     this.bindingReads[id] = undefined;
     this.isEnvironmentShared[id] = false;
     this.isEnvironmentDirty[id] = true;
+    if (id >= this.envValidEpoch.length) this.ensureEnvEpochCapacity(id);
+    this.envValidEpoch[id] = this.envEpoch;
     this.dirtyEnvironments.push(id);
     return id;
   }
@@ -1769,6 +1823,7 @@ export class NativeHeap {
     for (let id = size + 1; id <= this.environmentSize; id++) {
       this.kind[id] = undefined;
       this.isEnvironmentDirty[id] = false;
+      if (id < this.envValidEpoch.length) this.envValidEpoch[id] = 0;
     }
     this.environmentSize = size;
   }
@@ -1819,16 +1874,32 @@ export class NativeHeap {
     this.baseObjectSize = this.objectSize;
     this.baseEnvironmentSize = this.environmentSize;
     const dirtyObjects = this.dirtyObjects;
-    for (let index = 0; index < dirtyObjects.length; index++) {
-      const id = dirtyObjects[index];
-      this.isObjectDirty[id] = false;
-      this.objectPageSeen[(id - 1) >> PAGE_BITS] = undefined;
+    if (dirtyObjects.length > 0) {
+      for (let index = 0; index < dirtyObjects.length; index++) {
+        const id = dirtyObjects[index];
+        this.isObjectDirty[id] = false;
+        this.objectPageSeen[(id - 1) >> PAGE_BITS] = undefined;
+      }
+      if (this.objectEpoch === 0x7fffffff) {
+        this.objectValidEpoch.fill(0);
+        this.objectEpoch = 1;
+      } else {
+        this.objectEpoch++;
+      }
     }
     const dirtyEnvironments = this.dirtyEnvironments;
-    for (let index = 0; index < dirtyEnvironments.length; index++) {
-      const id = dirtyEnvironments[index];
-      this.isEnvironmentDirty[id] = false;
-      this.environmentPageSeen[(id - 1) >> PAGE_BITS] = undefined;
+    if (dirtyEnvironments.length > 0) {
+      for (let index = 0; index < dirtyEnvironments.length; index++) {
+        const id = dirtyEnvironments[index];
+        this.isEnvironmentDirty[id] = false;
+        this.environmentPageSeen[(id - 1) >> PAGE_BITS] = undefined;
+      }
+      if (this.envEpoch === 0x7fffffff) {
+        this.envValidEpoch.fill(0);
+        this.envEpoch = 1;
+      } else {
+        this.envEpoch++;
+      }
     }
     dirtyObjects.length = 0;
     dirtyEnvironments.length = 0;
@@ -1963,6 +2034,8 @@ export class NativeHeap {
     this.objectClass = [];
     this.kind = [];
     this.isObjectDirty = [];
+    this.objectValidEpoch = new Int32Array(0);
+    this.envValidEpoch = new Int32Array(0);
     this.isEnvironmentDirty = [];
     this.objectReserved = -1;
     this.environmentReserved = -1;

@@ -932,15 +932,25 @@ const getDefinitionBlocks = (
     if (defName.length < minNameLength) minNameLength = defName.length;
   }
   const readStarts = new Int32Array(count + 1);
-  const reads: number[] = [];
+  let reads = new Int32Array(Math.max(1024, count * 2));
+  let readLength = 0;
+  const pushRead = (value: number) => {
+    if (readLength === reads.length) {
+      const grown = new Int32Array(reads.length * 2);
+      grown.set(reads);
+      reads = grown;
+    }
+    reads[readLength++] = value;
+  };
+  const defIndexLength = defIndexByTextId.length;
   for (let index = 0; index < count; index++) {
     const readTextIds = definitions[index].readTextIds;
     if (readTextIds !== undefined) {
       for (let readIndex = 0; readIndex < readTextIds.length; readIndex++) {
         const textId = readTextIds[readIndex];
-        if (textId < defIndexByTextId.length) {
+        if (textId < defIndexLength) {
           const read = defIndexByTextId[textId];
-          if (read >= 0) reads.push(read);
+          if (read >= 0) pushRead(read);
         }
       }
     }
@@ -950,26 +960,29 @@ const getDefinitionBlocks = (
         const name = defReads[readIndex];
         if (name.length < minNameLength) continue;
         const textId = textIds.get(name);
-        if (textId !== undefined && textId < defIndexByTextId.length) {
+        if (textId !== undefined && textId < defIndexLength) {
           const read = defIndexByTextId[textId];
-          if (read >= 0) reads.push(read);
+          if (read >= 0) pushRead(read);
         } else if (fallbackIndexes !== undefined) {
           const read = fallbackIndexes.get(name);
-          if (read !== undefined) reads.push(read);
+          if (read !== undefined) pushRead(read);
         }
       }
     }
-    readStarts[index + 1] = reads.length;
+    readStarts[index + 1] = readLength;
   }
   const blocks = new Int32Array(count);
   const rankPositions = new Int32Array(count);
   fillRanks(definitions, blocks, rankPositions);
-  const pending: number[] = [];
-  pending.length = count;
-  for (let index = 0; index < count; index++) pending[index] = index;
-  while (pending.length > 0) {
-    const reader = pending[pending.length - 1];
-    pending.length -= 1;
+  let pending = new Int32Array(Math.max(256, count));
+  let pendingLength = 0;
+  for (let index = 0; index < count; index++) {
+    if (blocks[index] < blockCount && readStarts[index] < readStarts[index + 1]) {
+      pending[pendingLength++] = index;
+    }
+  }
+  while (pendingLength > 0) {
+    const reader = pending[--pendingLength];
     const readerBlock = blocks[reader];
     const start = readStarts[reader];
     const end = readStarts[reader + 1];
@@ -977,7 +990,14 @@ const getDefinitionBlocks = (
       const read = reads[position];
       if (blocks[read] > readerBlock) {
         blocks[read] = readerBlock;
-        pending.push(read);
+        if (readStarts[read] < readStarts[read + 1]) {
+          if (pendingLength === pending.length) {
+            const grown = new Int32Array(pending.length * 2);
+            grown.set(pending);
+            pending = grown;
+          }
+          pending[pendingLength++] = read;
+        }
       }
     }
   }
@@ -1017,32 +1037,51 @@ const getDefinitionBlocks = (
     recursive: new Set(),
   }));
   const states = new Uint8Array(count);
-  const stack: number[] = [];
-  const positions: number[] = [];
-  for (const root of roots) {
+  const stack = new Int32Array(count);
+  const positions = new Int32Array(count);
+  for (let rootIndex = 0; rootIndex < count; rootIndex++) {
+    const root = roots[rootIndex];
     if (states[root] !== 0) continue;
     const block = result[blocks[root]];
+    const sorted = block.sorted;
+    const rootBlock = blocks[root];
+    if (readStarts[root] === readStarts[root + 1]) {
+      states[root] = 2;
+      sorted.push(definitions[root].definition);
+      continue;
+    }
+    let sp = 1;
     states[root] = 1;
-    stack.push(root);
-    positions.push(readStarts[root]);
-    while (stack.length > 0) {
-      const node = stack[stack.length - 1];
-      const position = positions[positions.length - 1];
+    stack[0] = root;
+    positions[0] = readStarts[root];
+    while (sp > 0) {
+      const top = sp - 1;
+      const node = stack[top];
+      const position = positions[top];
       if (position === readStarts[node + 1]) {
-        stack.length -= 1;
-        positions.length -= 1;
+        sp = top;
         states[node] = 2;
-        block.sorted.push(definitions[node].definition);
+        sorted.push(definitions[node].definition);
         continue;
       }
-      positions[positions.length - 1] = position + 1;
+      positions[top] = position + 1;
       const read = reads[position];
-      if (blocks[read] !== blocks[node]) continue;
-      if (states[read] === 1) block.recursive.add(definitions[read].definition.name);
-      if (states[read] !== 0) continue;
+      if (blocks[read] !== rootBlock) continue;
+      const readState = states[read];
+      if (readState === 1) {
+        block.recursive.add(definitions[read].definition.name);
+        continue;
+      }
+      if (readState !== 0) continue;
+      if (readStarts[read] === readStarts[read + 1]) {
+        states[read] = 2;
+        sorted.push(definitions[read].definition);
+        continue;
+      }
       states[read] = 1;
-      stack.push(read);
-      positions.push(readStarts[read]);
+      stack[sp] = read;
+      positions[sp] = readStarts[read];
+      sp++;
     }
   }
   return result;
