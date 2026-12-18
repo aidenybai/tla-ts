@@ -51,6 +51,33 @@ const BR_WS_PUNCT_NOT_DOT = getTable(
   (byte) => BREAKS_OR_SPACES[byte] === 1 || (PUNCTUATORS[byte] === 1 && byte !== 46),
 );
 
+const SCAN_CLASS = new Uint8Array(256);
+for (let byte = 0; byte < 256; byte++) {
+  if (byte === 32 || (byte < 14 && byte > 8)) SCAN_CLASS[byte] = 1;
+  else if (
+    byte === 101 ||
+    byte === 99 ||
+    byte === 109 ||
+    byte === 79 ||
+    byte === 40 ||
+    byte === 41 ||
+    byte === 123 ||
+    byte === 125 ||
+    byte === 39 ||
+    byte === 34 ||
+    byte === 47 ||
+    byte === 96
+  ) {
+    SCAN_CLASS[byte] = 2;
+  } else if (byte === 105 || byte === 114 || byte === 95) {
+    SCAN_CLASS[byte] = 3;
+  }
+}
+
+const SHARED_TEMPLATE_STACK = new Int32Array(STACK_DEPTH);
+const SHARED_OPEN_TOKEN_POS_STACK = new Int32Array(STACK_DEPTH);
+const SHARED_OPEN_CLASS_POS_STACK = new Uint8Array(STACK_DEPTH);
+
 const SIMPLE_ESCAPES = new Map([
   [code("n"), 10],
   [code("r"), 13],
@@ -210,10 +237,11 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
   let didLastSlashDivide = false;
   let isNextBraceClass = false;
   let hasError = false;
-  const templateStack = new Int32Array(STACK_DEPTH);
-  const openTokenPosStack = new Int32Array(STACK_DEPTH);
+  const templateStack = SHARED_TEMPLATE_STACK;
+  const openTokenPosStack = SHARED_OPEN_TOKEN_POS_STACK;
   openTokenPosStack.fill(-1);
-  const openClassPosStack = new Uint8Array(STACK_DEPTH);
+  const openClassPosStack = SHARED_OPEN_CLASS_POS_STACK;
+  openClassPosStack.fill(0);
   const starExportStack: StarExportBinding[] = Array.from({ length: MAX_STAR_EXPORTS }, () => ({
     specifier: undefined,
     id: undefined,
@@ -1115,10 +1143,14 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
     syntaxError();
   };
 
-  const isAnalyzed = (() => {
-    let ch = 0;
-    if (end >= 2 && source[0] === 35 && source[1] === 33) {
-      if (end === 2) return true;
+  let isAnalyzed = false;
+  let isAborted = false;
+  let ch = 0;
+  if (end >= 2 && source[0] === 35 && source[1] === 33) {
+    if (end === 2) {
+      isAnalyzed = true;
+      isAborted = true;
+    } else {
       pos += 2;
       while (pos < end) {
         ch = source[pos];
@@ -1127,30 +1159,43 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
       }
       lastTokenPos = pos;
     }
-    while (++pos < end) {
-      if (openTokenDepth >= STACK_DEPTH) return undefined;
-      ch = source[pos];
-      if (ch === 32 || (ch < 14 && ch > 8)) continue;
+  }
+  while (!isAborted && ++pos < end) {
+    ch = source[pos];
+    const scanClass = SCAN_CLASS[ch];
+    if (scanClass === 0) {
+      lastTokenPos = pos;
+      continue;
+    }
+    if (scanClass === 1) continue;
+    if (openTokenDepth >= STACK_DEPTH) {
+      isAborted = true;
+      break;
+    }
+    if (scanClass === 3) {
       if (openTokenDepth === 0) {
         if (ch === 105) {
-          if (pos + 6 < end && matchesAt(pos + 1, "mport") && keywordStart(pos)) {
+          if (
+            pos + 6 < end &&
+            source[pos + 1] === 109 &&
+            matchesAt(pos + 2, "port") &&
+            keywordStart(pos)
+          ) {
             throwIfImportStatement();
           }
-          lastTokenPos = pos;
-          continue;
-        }
-        if (ch === 114) {
-          const startPos = pos;
-          if (tryParseRequire(RequireType.Import) && keywordStart(startPos)) {
-            tryBacktrackAddStarExportBinding(startPos - 1);
+        } else if (ch === 114) {
+          if (pos + 7 < end && source[pos + 1] === 101) {
+            const startPos = pos;
+            if (tryParseRequire(RequireType.Import) && keywordStart(startPos)) {
+              tryBacktrackAddStarExportBinding(startPos - 1);
+            }
           }
-          lastTokenPos = pos;
-          continue;
-        }
-        if (ch === 95) {
+        } else if (ch === 95) {
+          const next = pos + 1 < end ? source[pos + 1] : 0;
           if (
+            next === 105 &&
             pos + 23 < end &&
-            matchesAt(pos + 1, "interopRequireWildcard") &&
+            matchesAt(pos + 2, "nteropRequireWildcard") &&
             (keywordStart(pos) || source[pos - 1] === 46)
           ) {
             const startPos = pos;
@@ -1163,8 +1208,9 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
               }
             }
           } else if (
+            next === 95 &&
             pos + 8 < end &&
-            matchesAt(pos + 1, "_export") &&
+            matchesAt(pos + 2, "export") &&
             (keywordStart(pos) || source[pos - 1] === 46)
           ) {
             pos += 8;
@@ -1177,110 +1223,140 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
               }
             }
           }
-          lastTokenPos = pos;
-          continue;
         }
-      }
-      switch (ch) {
-        case 101:
-          if (pos + 6 < end && matchesAt(pos + 1, "xport") && keywordStart(pos)) {
-            if (pos + 7 < end && source[pos + 6] === 115) tryParseExportsDotAssign(false);
-            else if (openTokenDepth === 0) throwIfExportStatement();
-          }
-          break;
-        case 99:
-          if (
-            keywordStart(pos) &&
-            matchesAt(pos + 1, "lass") &&
-            BREAKS_OR_SPACES[at(pos + 5)] === 1
-          ) {
-            isNextBraceClass = true;
-          }
-          break;
-        case 109:
-          if (pos + 6 < end && matchesAt(pos + 1, "odule") && keywordStart(pos)) {
-            tryParseModuleExportsDotAssign();
-          }
-          break;
-        case 79:
-          if (pos + 6 < end && matchesAt(pos + 1, "bject") && keywordStart(pos)) {
-            tryParseObjectDefineOrKeys(openTokenDepth === 0);
-          }
-          break;
-        case 40:
-          openTokenPosStack[openTokenDepth++] = lastTokenPos;
-          break;
-        case 41:
-          if (openTokenDepth === 0) return undefined;
-          openTokenDepth--;
-          break;
-        case 123:
-          openClassPosStack[openTokenDepth] = isNextBraceClass ? 1 : 0;
-          isNextBraceClass = false;
-          openTokenPosStack[openTokenDepth++] = lastTokenPos;
-          break;
-        case 125:
-          if (openTokenDepth === 0) return undefined;
-          if (openTokenDepth-- === templateDepth) {
-            templateDepth = templateStack[--templateStackDepth];
-            templateString();
-          } else if (templateDepth !== NO_TEMPLATE && openTokenDepth < templateDepth) {
-            return undefined;
-          }
-          break;
-        case 39:
-        case 34:
-          stringLiteral(ch);
-          break;
-        case 47: {
-          const next = pos + 1 < end ? source[pos + 1] : 0;
-          if (next === 47) {
-            lineComment();
-            continue;
-          }
-          if (next === 42) {
-            blockComment();
-            continue;
-          }
-          const isStartOfInput = lastTokenPos < 0;
-          const lastToken = isStartOfInput ? 0 : source[lastTokenPos];
-          const openPos = openTokenDepth < STACK_DEPTH ? openTokenPosStack[openTokenDepth] : -1;
-          const prevLast = lastTokenPos > 0 ? source[lastTokenPos - 1] : 0;
-          const isRegex =
-            (EXPRESSION_PUNCTUATORS[lastToken] === 1 &&
-              !(lastToken === 46 && lastTokenPos > 0 && prevLast >= 48 && prevLast <= 57) &&
-              !(lastToken === 43 && lastTokenPos > 0 && prevLast === 43) &&
-              !(lastToken === 45 && lastTokenPos > 0 && prevLast === 45)) ||
-            (lastToken === 41 && isParenKeyword(openPos)) ||
-            (lastToken === 125 &&
-              (openPos < 0 ||
-                isExpressionTerminator(openPos) ||
-                openClassPosStack[openTokenDepth] === 1)) ||
-            (lastToken === 47 && didLastSlashDivide) ||
-            (!isStartOfInput && isExpressionKeyword(lastTokenPos)) ||
-            lastToken === 0 ||
-            isStartOfInput;
-          if (isRegex) {
-            regularExpression();
-            didLastSlashDivide = false;
-          } else {
-            didLastSlashDivide = true;
-          }
-          break;
-        }
-        case 96:
-          if (templateDepth === NO_TEMPLATE - 1) return undefined;
-          templateString();
-          break;
-        default:
-          break;
       }
       lastTokenPos = pos;
+      continue;
     }
-    return templateDepth === NO_TEMPLATE && openTokenDepth === 0 && !hasError;
-  })();
+    switch (ch) {
+      case 101:
+        if (
+          pos + 6 < end &&
+          source[pos + 1] === 120 &&
+          matchesAt(pos + 2, "port") &&
+          keywordStart(pos)
+        ) {
+          if (pos + 7 < end && source[pos + 6] === 115) tryParseExportsDotAssign(false);
+          else if (openTokenDepth === 0) throwIfExportStatement();
+        }
+        break;
+      case 99:
+        if (
+          pos + 5 < end &&
+          source[pos + 1] === 108 &&
+          keywordStart(pos) &&
+          matchesAt(pos + 2, "ass") &&
+          BREAKS_OR_SPACES[at(pos + 5)] === 1
+        ) {
+          isNextBraceClass = true;
+        }
+        break;
+      case 109:
+        if (
+          pos + 6 < end &&
+          source[pos + 1] === 111 &&
+          matchesAt(pos + 2, "dule") &&
+          keywordStart(pos)
+        ) {
+          tryParseModuleExportsDotAssign();
+        }
+        break;
+      case 79:
+        if (
+          pos + 6 < end &&
+          source[pos + 1] === 98 &&
+          matchesAt(pos + 2, "ject") &&
+          keywordStart(pos)
+        ) {
+          tryParseObjectDefineOrKeys(openTokenDepth === 0);
+        }
+        break;
+      case 40:
+        openTokenPosStack[openTokenDepth++] = lastTokenPos;
+        break;
+      case 41:
+        if (openTokenDepth === 0) {
+          isAborted = true;
+          break;
+        }
+        openTokenDepth--;
+        break;
+      case 123:
+        openClassPosStack[openTokenDepth] = isNextBraceClass ? 1 : 0;
+        isNextBraceClass = false;
+        openTokenPosStack[openTokenDepth++] = lastTokenPos;
+        break;
+      case 125:
+        if (openTokenDepth === 0) {
+          isAborted = true;
+          break;
+        }
+        if (openTokenDepth-- === templateDepth) {
+          templateDepth = templateStack[--templateStackDepth];
+          templateString();
+        } else if (templateDepth !== NO_TEMPLATE && openTokenDepth < templateDepth) {
+          isAborted = true;
+          break;
+        }
+        break;
+      case 39:
+      case 34:
+        stringLiteral(ch);
+        break;
+      case 47: {
+        const next = pos + 1 < end ? source[pos + 1] : 0;
+        if (next === 47) {
+          lineComment();
+          continue;
+        }
+        if (next === 42) {
+          blockComment();
+          continue;
+        }
+        const isStartOfInput = lastTokenPos < 0;
+        const lastToken = isStartOfInput ? 0 : source[lastTokenPos];
+        const openPos = openTokenDepth < STACK_DEPTH ? openTokenPosStack[openTokenDepth] : -1;
+        const prevLast = lastTokenPos > 0 ? source[lastTokenPos - 1] : 0;
+        const isRegex =
+          (EXPRESSION_PUNCTUATORS[lastToken] === 1 &&
+            !(lastToken === 46 && lastTokenPos > 0 && prevLast >= 48 && prevLast <= 57) &&
+            !(lastToken === 43 && lastTokenPos > 0 && prevLast === 43) &&
+            !(lastToken === 45 && lastTokenPos > 0 && prevLast === 45)) ||
+          (lastToken === 41 && isParenKeyword(openPos)) ||
+          (lastToken === 125 &&
+            (openPos < 0 ||
+              isExpressionTerminator(openPos) ||
+              openClassPosStack[openTokenDepth] === 1)) ||
+          (lastToken === 47 && didLastSlashDivide) ||
+          (!isStartOfInput && isExpressionKeyword(lastTokenPos)) ||
+          lastToken === 0 ||
+          isStartOfInput;
+        if (isRegex) {
+          regularExpression();
+          didLastSlashDivide = false;
+        } else {
+          didLastSlashDivide = true;
+        }
+        break;
+      }
+      case 96:
+        if (templateDepth === NO_TEMPLATE - 1) {
+          isAborted = true;
+          break;
+        }
+        templateString();
+        break;
+      default:
+        break;
+    }
+    if (isAborted) break;
+    lastTokenPos = pos;
+  }
+  if (!isAborted) {
+    isAnalyzed = templateDepth === NO_TEMPLATE && openTokenDepth === 0 && !hasError;
+  }
   const decode = (bytes: number[]) => DECODER.decode(Uint8Array.from(bytes));
-  return isAnalyzed === true
+  return isAnalyzed
     ? { exports: exports.map(decode), reexports: reexports.map(decode) }
     : { exports: [], reexports: [] };
 };

@@ -287,8 +287,10 @@ export const getEvalSources = (
   let hasCalls = learned.length > 0;
   const visitFile = (sourceFile: ts.SourceFile, outer: EvalScope) => {
     const text = sourceFile.text;
-    const hasEvalText = text.includes("eval");
-    const hasFunctionText = text.includes("Function");
+    const hasEvalText = /\beval\b|\\u/.test(text);
+    const hasFunctionText =
+      /\b(?:Function|GeneratorFunction|AsyncFunction|AsyncGeneratorFunction)\b|\\u/.test(text);
+    if (!hasEvalText && !hasFunctionText) return;
     const aliases = hasEvalText ? getEvalAliases(sourceFile) : new Set<string>();
     const visit = (node: ts.Node): void => {
       const kind = node.kind;
@@ -384,7 +386,13 @@ export const getEvalSources = (
     });
   };
   for (const file of files) {
-    if (!/eval|Function/.test(file.sourceFile.text)) continue;
+    if (
+      !/\b(?:eval|Function|GeneratorFunction|AsyncFunction|AsyncGeneratorFunction)\b|\\u/.test(
+        file.sourceFile.text,
+      )
+    ) {
+      continue;
+    }
     visitFile(file.sourceFile, {
       isStrict: file.kind === "module" || hasUseStrict(file.sourceFile.statements),
       isInFunction: file.kind === "commonjs",
