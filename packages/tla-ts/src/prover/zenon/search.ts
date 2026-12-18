@@ -16,7 +16,7 @@ const isTrivial = (context: SearchContext, formula: Expr) =>
     formula.args[0] === formula.args[1] &&
     context.relations.isReflexiveById(formula.symbolId));
 
-const reduceBranch = (context: SearchContext, branch: Expr[]) => {
+const reduceBranch = (context: SearchContext, branch: Expr[], emptysetId: number) => {
   const length = branch.length;
   const exprs = context.exprs;
   const index = context.index;
@@ -30,7 +30,7 @@ const reduceBranch = (context: SearchContext, branch: Expr[]) => {
         formula.args[0].symbolId === IN_ID &&
         formula.args[0].args.length === 2 &&
         formula.args[0].args[1].kind === "var" &&
-        formula.args[0].args[1].symbol === "TLA.emptyset") ||
+        formula.args[0].args[1].symbolId === emptysetId) ||
       index.isMember(formula)
     ) {
       return EMPTY_BRANCH;
@@ -55,7 +55,7 @@ const reduceBranch = (context: SearchContext, branch: Expr[]) => {
         formula.args[0].symbolId === IN_ID &&
         formula.args[0].args.length === 2 &&
         formula.args[0].args[1].kind === "var" &&
-        formula.args[0].args[1].symbol === "TLA.emptyset")
+        formula.args[0].args[1].symbolId === emptysetId)
     )
       continue;
     if (index.isMember(formula) || kept.includes(formula)) continue;
@@ -224,6 +224,7 @@ export const search = (
   statistics: SearchStatistics,
 ): Proof | SearchFailure => {
   const index = context.index;
+  const emptysetId = context.exprs.getSymbolId("TLA.emptyset");
   for (let position = 0; position < definitions.length; position++)
     index.addDefinition(definitions[position]);
   const initialFormulas: Expr[] = [];
@@ -338,17 +339,19 @@ export const search = (
       addNodes(context, queue, formula, goalness);
       continue;
     }
-    const head = getQueueHead(queue);
-    const lemma = head === undefined || isGoodLemma(head.rule) ? index.searchLemma() : undefined;
-    if (lemma !== undefined) {
-      statistics.reusedProofs.add(lemma);
-      const closed = unwind(lemma);
-      if (closed !== undefined) return closed;
-      const frame = stack[stack.length - 1];
-      stack.pop();
-      const result = advance(frame.node, frame.queue, frame.states);
-      if (result !== undefined) return result;
-      continue;
+    if (index.hasPendingLemma()) {
+      const head = getQueueHead(queue);
+      const lemma = head === undefined || isGoodLemma(head.rule) ? index.searchLemma() : undefined;
+      if (lemma !== undefined) {
+        statistics.reusedProofs.add(lemma);
+        const closed = unwind(lemma);
+        if (closed !== undefined) return closed;
+        const frame = stack[stack.length - 1];
+        stack.pop();
+        const result = advance(frame.node, frame.queue, frame.states);
+        if (result !== undefined) return result;
+        continue;
+      }
     }
     for (;;) {
       statistics.inferences++;
@@ -357,8 +360,6 @@ export const search = (
       if (popped.materialize !== undefined) popped.materialize(popped);
       const branches = popped.branches;
       const branchCount = branches.length;
-      let reduced: Expr[][];
-      let states: BranchState[];
       if (branchCount === 0) {
         statistics.proofNodes++;
         const leafProof: Proof = {
@@ -377,23 +378,42 @@ export const search = (
         break;
       }
       if (branchCount === 1) {
-        const reducedBranch = reduceBranch(context, branches[0]);
+        const reducedBranch = reduceBranch(context, branches[0], emptysetId);
         if (reducedBranch.length === 0) continue;
-        reduced = [reducedBranch];
-        states = ["open"];
-      } else if (branchCount === 2) {
-        const b0 = reduceBranch(context, branches[0]);
-        if (b0.length === 0) continue;
-        const b1 = reduceBranch(context, branches[1]);
-        if (b1.length === 0) continue;
-        reduced = [b0, b1];
+        const searchNode: Node = {
+          conclusions: popped.conclusions,
+          rule: popped.rule,
+          priority: popped.priority,
+          goalness: popped.goalness,
+          branches: [reducedBranch],
+        };
+        stack.push({
+          node: searchNode,
+          queue: EMPTY_QUEUE,
+          states: ["open"],
+          current: 0,
+        });
+        forms = reducedBranch;
+        formGoalnesses = undefined;
+        formGoalness = popped.goalness;
+        formIndex = 0;
+        break;
+      }
+      let reduced: Expr[][];
+      let states: BranchState[];
+      if (branchCount === 2) {
+        const branchZero = reduceBranch(context, branches[0], emptysetId);
+        if (branchZero.length === 0) continue;
+        const branchOne = reduceBranch(context, branches[1], emptysetId);
+        if (branchOne.length === 0) continue;
+        reduced = [branchZero, branchOne];
         states = ["open", "open"];
       } else {
         reduced = [];
         states = [];
         let isDead = false;
         for (let branchIndex = 0; branchIndex < branchCount; branchIndex++) {
-          const reducedBranch = reduceBranch(context, branches[branchIndex]);
+          const reducedBranch = reduceBranch(context, branches[branchIndex], emptysetId);
           if (reducedBranch.length === 0) {
             isDead = true;
             break;

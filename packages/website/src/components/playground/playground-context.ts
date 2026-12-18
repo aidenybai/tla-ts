@@ -126,8 +126,9 @@ export const usePlaygroundState = () => {
           }),
     [tla, compilation, isSkeleton, outline, foldLineMarks, openFolds, pinnedLines],
   );
+  const isRunning = runner.state === "running";
   const isRunnable =
-    !runner.isRunning && compilation !== undefined && !compiler.isCompiling && !compiler.error;
+    !isRunning && compilation !== undefined && !compiler.isCompiling && !compiler.error;
   const run = () => {
     if (!isRunnable) return;
     usePlaygroundView.getState().setIsResultShown(true);
@@ -176,7 +177,7 @@ export const usePlaygroundState = () => {
     retryCompile: compiler.retry,
     colors,
     isWide,
-    isRunning: runner.isRunning,
+    isRunning,
     progress,
     stop,
     result,

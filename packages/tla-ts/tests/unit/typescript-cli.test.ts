@@ -89,7 +89,7 @@ describe("the CLI with TypeScript files", () => {
     expect(readdirSync(directory)).toEqual(files);
   });
 
-  it.skip("checks a file of JSX", () => {
+  it("checks a file of JSX", () => {
     const directory = copyFixtures("passing");
     cpSync(join(FIXTURES, "../jsx/likes.tsx"), join(directory, "likes.tsx"));
     const result = runCli(directory, ["likes.tsx"]);
@@ -291,6 +291,33 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
       for (const note of NOTES) expect(result.stdout).toContain(note);
       expect(result.stdout).toContain('"flip 2"');
     });
+  });
+
+  it("keeps the symbol id in a field name after importing an unused function", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "package.json"), '{"type":"module"}\n');
+    writeFileSync(
+      join(directory, "tsconfig.json"),
+      '{"compilerOptions":{"strict":true,"module":"nodenext","types":[],"allowImportingTsExtensions":true,"noEmit":true}}\n',
+    );
+    writeFileSync(
+      join(directory, "parameters.ts"),
+      "export function make(point: number): 0 {\n  return 0;\n}\n",
+    );
+    writeFileSync(
+      join(directory, "types.ts"),
+      "declare const token: unique symbol;\nexport interface Item {\n  readonly [token]: boolean;\n}\n",
+    );
+    writeFileSync(
+      join(directory, "check.ts"),
+      'import "./parameters.ts";\nimport type { Item } from "./types.ts";\nexport const inspect = (item: Item): 0 => 0;\nexport const answer = (): 0 => 0;\n',
+    );
+    expect(runNode(directory, "check.ts").status).toBe(0);
+    const result = runCli(directory, ["check.ts"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      "tla-ts calls no inspect: its parameter item takes values it can't list: Item isn't finite: TLA+ can't name the field __@token@14\n",
+    );
   });
 
   describe("names the union that holds itself when another union first reaches its member", () => {
@@ -556,6 +583,53 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
       for (const note of NOTES) expect(result.stdout).toContain(note);
       expect(result.stdout).toContain('"open throws: open"');
     });
+  });
+
+  describe("constructs a class as deep as the construction where it first found it allows", () => {
+    const CLASSES =
+      "export class Leaf {\n  readonly value: 0 | 1;\n  constructor(value: 0 | 1) {\n    this.value = value;\n  }\n}\nexport class Middle {\n  readonly leaf: Leaf;\n  constructor(leaf: Leaf) {\n    this.leaf = leaf;\n  }\n}\nexport class Top {\n  readonly middle: Middle;\n  constructor(middle: Middle) {\n    this.middle = middle;\n  }\n}\n";
+    const getModel = (isTopFirst: boolean, last: number) => {
+      const readMiddle = `export const readMiddle = (middle: Middle) => {\n  if (middle.leaf.value === ${last}) throw new Error("readMiddle");\n  return middle.leaf.value;\n};\n`;
+      const readTop = "export const readTop = (top: Top) => top.middle.leaf.value;\n";
+      return CLASSES + (isTopFirst ? readTop + readMiddle : readMiddle + readTop);
+    };
+    const NOTES = [
+      "tla-ts calls readMiddle with Leaf := new Leaf(value); Middle := new Middle(leaf)",
+      "tla-ts calls no readTop: its parameter top is an instance of a class, whose values tla-ts can't list",
+    ];
+
+    for (const isTopFirst of [false, true]) {
+      const order = isTopFirst ? "readTop" : "readMiddle";
+
+      it(`agrees with Node when ${order} comes first`, () => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "chain.ts"), getModel(isTopFirst, 3));
+        expect(runNode(directory, "chain.ts").status).toBe(0);
+        const result = runCli(directory, ["-strictThrows", "chain.ts"]);
+        expect(result.status).toBe(0);
+        for (const note of NOTES) expect(result.stdout).toContain(note);
+        expect(result.stdout).toContain("Model checking completed. No error has been found.");
+      });
+
+      it(`rejects another result when ${order} comes first`, () => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "chain.ts"), getModel(isTopFirst, 1));
+        const node = spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "--eval",
+            'import { Leaf, Middle, readMiddle } from "./chain.ts"; readMiddle(new Middle(new Leaf(1)));',
+          ],
+          { cwd: directory, encoding: "utf8" },
+        );
+        expect(node.stderr).toContain("Error: readMiddle");
+        const result = runCli(directory, ["-strictThrows", "chain.ts"]);
+        expect(result.status).not.toBe(0);
+        for (const note of NOTES) expect(result.stdout).toContain(note);
+        expect(result.stdout).toContain('"readMiddle throws: readMiddle"');
+      });
+    }
   });
 
   describe("calls an export only where its argument lists fit in a set", () => {
@@ -2349,6 +2423,64 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     );
   });
 
+  it("builds a value with a factory whose type argument is a member of a type parameter's constraint", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "graph.ts"),
+      'export type Kind = "directed" | "undirected";\nexport interface Graph<out N, T extends Kind = "directed"> extends Iterable<N> {\n  readonly type: T;\n  readonly edges: ReadonlyArray<N>;\n}\nexport const directed = <N>(): Graph<N, "directed"> => ({\n  type: "directed",\n  edges: [],\n  *[Symbol.iterator]() {},\n});\nexport const size = <N, T extends Kind>(graph: Graph<N, T>) =>\n  (graph.edges.length === 0 ? undefined : graph)!.edges.length;\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { directed, size } from "./graph.ts";\ntry {\n  size(directed());\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'edges')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["graph.ts"]);
+    expect(result.stdout).toContain("tla-ts calls size with Graph<N, T> := directed()\n");
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(`"size throws: ${fault}"`);
+  });
+
+  it("builds a value with a factory whose type parameter's constraint holds the wanted type argument", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "graph.ts"),
+      'export type Kind = "directed" | "undirected";\nexport interface Graph<T extends Kind> extends Iterable<number> {\n  readonly type: T;\n  readonly edges: ReadonlyArray<number>;\n}\nexport interface MutableGraph<in out T extends Kind> extends Iterable<number> {\n  readonly type: T;\n  readonly edges: Array<number>;\n}\nexport const directed = (): Graph<"directed"> => ({\n  type: "directed",\n  edges: [],\n  *[Symbol.iterator]() {},\n});\nexport const beginMutation = <T extends Kind>(graph: Graph<T>): MutableGraph<T> => ({\n  type: graph.type,\n  edges: [...graph.edges],\n  *[Symbol.iterator]() {},\n});\nexport const size = <T extends Kind>(mutable: MutableGraph<T>) =>\n  (mutable.edges.length === 0 ? undefined : mutable)!.edges.length;\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { beginMutation, directed, size } from "./graph.ts";\ntry {\n  size(beginMutation(directed()));\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'edges')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["graph.ts"]);
+    expect(result.stdout).toContain(
+      "tla-ts calls size with Graph<T> := directed(); MutableGraph<T> := beginMutation(graph)\n",
+    );
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(`"size throws: ${fault}"`);
+  });
+
+  it("builds a value with a factory that returns it through a type alias", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "graph.ts"),
+      'export interface Graph<out N, T extends "directed" | "undirected"> extends Iterable<N> {\n  readonly type: T;\n  readonly edges: ReadonlyArray<N>;\n}\nexport type DirectedGraph<N> = Graph<N, "directed">;\nexport const directed = <N>(): DirectedGraph<N> => ({\n  type: "directed",\n  edges: [],\n  *[Symbol.iterator]() {},\n});\nexport const size = (graph: Graph<number, "directed">) =>\n  (graph.edges.length === 0 ? undefined : graph)!.edges.length;\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { directed, size } from "./graph.ts";\ntry {\n  size(directed());\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'edges')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["graph.ts"]);
+    expect(result.stdout).toContain(
+      'tla-ts calls size with Graph<number, "directed"> := directed()\n',
+    );
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(`"size throws: ${fault}"`);
+  });
+
   describe("builds a value with a module's other factories where one of them always throws", () => {
     const writeModules = (most: number) => {
       const directory = copyFixtures("passing");
@@ -3171,6 +3303,10 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     it.each([
       ["exports.tick = tick;\nexports.isBounded = isBounded;"],
       ["module.exports = { tick, isBounded };"],
+      ["exports.tick = () => 0;\nmodule.exports = { tick, isBounded };\nexports.tick = () => 0;"],
+      [
+        "module.exports.tick = tick;\nexports = {};\nexports.tick = () => 0;\nmodule.exports.isBounded = isBounded;",
+      ],
       ["module.exports = { tick: tick, isBounded: isBounded };"],
       ["exports.tick = () => tick();\nexports.isBounded = isBounded;"],
       ["module.exports = { tick() {\n  tick();\n}, isBounded };"],

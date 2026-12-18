@@ -15,6 +15,7 @@ import {
   TlaStackLimitError,
   TlaStackOverflowError,
   TlaSyntaxError,
+  TlaTypeScriptError,
   createStackOverflowError,
   getErrorCode,
   getUnexpectedException,
@@ -87,7 +88,8 @@ import {
   toLibraryPath,
   type JavaProperties,
 } from "./shared";
-import type { CompiledInput, LearnedInput } from "./typescript";
+import type { CompiledSpec } from "../compile";
+import type { CompiledInput } from "./typescript";
 import {
   clearHeldOutput,
   getHeldExports,
@@ -411,11 +413,11 @@ const checkSpec = async (
     if (exitCode !== EXIT_STATUS.abort) printFinished();
     return exitCode;
   };
-  const readConfig = (input: LearnedInput | undefined) => {
+  const readConfig = (programConfig: string | undefined) => {
     try {
       const read = parseConfig(
-        args.configPath === undefined && input !== undefined
-          ? input.config
+        args.configPath === undefined && programConfig !== undefined
+          ? programConfig
           : [
               configPath.endsWith(".tla")
                 ? getEmbeddedConfig(
@@ -423,7 +425,7 @@ const checkSpec = async (
                     configPath.replaceAll(".tla", ""),
                   )
                 : fileSystem.readFileSync(configPath, "utf8"),
-              ...(input?.config.split("\n").filter((line) => line.startsWith("CONSTANT")) ?? []),
+              ...(programConfig?.split("\n").filter((line) => line.startsWith("CONSTANT")) ?? []),
             ].join("\n"),
         version,
       );
@@ -441,7 +443,7 @@ const checkSpec = async (
       return error;
     }
   };
-  const config = readConfig(compiled);
+  const config = readConfig(compiled?.config);
   if (config instanceof TlaConfigError && version === "1.7.4") {
     printer.print(
       MESSAGE_CODE.general,
@@ -555,8 +557,8 @@ const checkSpec = async (
         compiled !== undefined && args.workers > 1
           ? await import("../typescript/spec/worker-program")
           : undefined;
-      const getLearnedSpec = (input: LearnedInput): LearnedSpec => {
-        const learnedConfig = readConfig(input);
+      const getLearnedSpec = (input: CompiledSpec): LearnedSpec => {
+        const learnedConfig = readConfig(input.config);
         if (learnedConfig instanceof TlaConfigError) throw learnedConfig;
         const learnInput = input.learnKeys;
         return {
@@ -592,7 +594,12 @@ const checkSpec = async (
         traceSpec,
         coverage: args.coverage,
         isSanyReported: true,
-        isSanyAccepted: report !== undefined,
+        isSanyAccepted:
+          report !== undefined ||
+          (compiled !== undefined &&
+            args.invariants.length === 0 &&
+            args.moduleOperators.length === 0 &&
+            traceSpec === undefined),
         parsedSources: sany?.shareModules(),
         onFrontEnd:
           deferredSany &&
@@ -732,9 +739,15 @@ const checkSpec = async (
       setFlagsFromString("--turbo-filter=-*");
       // V8's Sparkplug repays its cost on workers, which each warm up their own copy of the generated functions.
       if (args.workers > 1) setFlagsFromString("--sparkplug");
-      const result = await check({ ...options, onLongSearch: optimizeEverywhere }).finally(
-        optimizeEverywhere,
-      );
+      const callGraph =
+        compiled?.serviceVariables &&
+        (await import("../typescript/spec/linearize")).createCallGraph(compiled.serviceVariables);
+      const checked = await check({
+        ...options,
+        stateGraph: callGraph?.stateGraph,
+        onLongSearch: optimizeEverywhere,
+      }).finally(optimizeEverywhere);
+      const result = callGraph?.getResult(checked) ?? checked;
       if (compiled !== undefined && result.failure?.message === STACK_OVERFLOW_MESSAGE) {
         throw new TlaStackLimitError(CHECK_STACK_MB, result.depth);
       }
@@ -940,6 +953,14 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
               isTypeScript
                 ? `Checking ${basename(path)}`
                 : `Checking ${basename(path)} with ${basename(path, ".tla")}.cfg`,
+            );
+          }
+          if (
+            isService(path) &&
+            (parsed.mode !== "model-check" || parsed.dfidDepth !== undefined)
+          ) {
+            throw new TlaTypeScriptError(
+              "tla-ts can't check a service's calls in simulation or depth-first search: it compares them with the whole state graph",
             );
           }
           const checkFile = async (isLowerable: boolean): Promise<number> => {

@@ -15,6 +15,9 @@ export const FRAME_ARG_KINDS = [
   "class",
   "result",
   "binding",
+  "index",
+  "list",
+  "callee",
 ] as const;
 
 export type FrameArg = (typeof FRAME_ARG_KINDS)[number];

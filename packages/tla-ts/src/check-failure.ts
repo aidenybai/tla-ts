@@ -20,7 +20,7 @@ import {
 } from "./evaluate";
 import { EXIT_STATUS, getExitCode, getMessageExitStatus } from "./exit-codes";
 import { getCodedMessage, getFailureMessage, isEvalException } from "./tlc/messages";
-import { getFingerprintError, getFingerprintReceivers, type Value } from "./values";
+import { fingerprintValue, getFingerprintFailure, type Value } from "./values";
 
 export const getTraceFailure = (error: TlaEvaluationError, output: OutputLine[]): TraceFailure => ({
   ...getFailureMessage(
@@ -117,25 +117,41 @@ export const getReplayFailure = (
   }
 };
 
+const freezeFingerprintFailure = (
+  error: TlaEvaluationError,
+  receivers: Value[],
+  callStack: CallStack,
+) => {
+  const sources = getValueSources(callStack, receivers);
+  if (sources.length > 0 || error instanceof TlaSetBoundError) {
+    // TLC's ModelChecker prints the frames an evaluation froze while it fingerprinted the state, in place of the fingerprint trace.
+    if (!callStack.isFrozen) callStack.expressions.length = 0;
+    callStack.isFrozen = true;
+    if (sources.length > 0) callStack.fingerprint = { sources, reason: error.message };
+  }
+  return error;
+};
+
+export const traceFingerprintFailure = <Input>(
+  error: TlaEvaluationError,
+  fingerprint: (input: Input) => unknown,
+  input: Input,
+  callStack: CallStack,
+  coverage: Coverage | undefined,
+) => {
+  const depth = callStack.expressions.length;
+  const failure = runUncounted(coverage, () => getFingerprintFailure(fingerprint, input));
+  callStack.expressions.length = depth;
+  return freezeFingerprintFailure(error, failure?.receivers ?? [], callStack);
+};
+
 export const fingerprintReplayed = (
   fingerprintState: Value[],
   order: readonly number[],
   callStack: CallStack,
-  coverage: Coverage | undefined,
 ) => {
   for (const index of order) {
-    const value = fingerprintState[index];
-    const error = getFingerprintError(value);
-    if (!error) continue;
-    const depth = callStack.expressions.length;
-    const receivers = runUncounted(coverage, () => getFingerprintReceivers(value));
-    callStack.expressions.length = depth;
-    const sources = getValueSources(callStack, receivers);
-    if (sources.length > 0 || error instanceof TlaSetBoundError) {
-      callStack.expressions.length = 0;
-      callStack.isFrozen = true;
-      if (sources.length > 0) callStack.fingerprint = { sources, reason: error.message };
-    }
-    throw error;
+    const failure = getFingerprintFailure(fingerprintValue, fingerprintState[index]);
+    if (failure) throw freezeFingerprintFailure(failure.error, failure.receivers, callStack);
   }
 };

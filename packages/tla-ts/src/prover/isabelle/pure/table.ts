@@ -1,5 +1,3 @@
-export type Compare<Key> = (left: Key, right: Key) => number;
-
 type Node<Key, Value> =
   | undefined
   | {
@@ -94,8 +92,7 @@ export const fastStringOrd = (left: string, right: string) =>
         ? -1
         : 1;
 
-export const stringOrd = (left: string, right: string) =>
-  left === right ? 0 : left < right ? -1 : 1;
+const stringOrd = (left: string, right: string) => (left === right ? 0 : left < right ? -1 : 1);
 
 export interface IndexKey {
   readonly name: string;
@@ -298,25 +295,6 @@ const STRING_OPS: TableOps<string> = {
   insert: insertString,
 };
 
-const insertNode = <Key, Value>(
-  compare: Compare<Key>,
-  key: Key,
-  value: Value,
-  node: Node<Key, Value>,
-): Node<Key, Value> => {
-  if (!node) return makeNode(key, value, undefined, undefined);
-  const order = compare(key, node.key);
-  if (order === 0) {
-    return node.value === value ? node : makeNode(key, value, node.left, node.right);
-  }
-  if (order < 0) {
-    const nextLeft = insertNode(compare, key, value, node.left);
-    return nextLeft === node.left ? node : balance(node.key, node.value, nextLeft, node.right);
-  }
-  const nextRight = insertNode(compare, key, value, node.right);
-  return nextRight === node.right ? node : balance(node.key, node.value, node.left, nextRight);
-};
-
 export const emptyIndexTable = <Value>(): Table<IndexKey, Value> => ({
   ops: INDEXNAME_OPS,
   root: undefined,
@@ -329,31 +307,6 @@ export const emptyFastStringTable = <Value>(): Table<string, Value> => ({
 
 export const emptyStringTable = <Value>(): Table<string, Value> => ({
   ops: STRING_OPS,
-  root: undefined,
-});
-
-export const emptyTable = <Key, Value>(compare: Compare<Key>): Table<Key, Value> => ({
-  ops: {
-    lookup: (root, key) => {
-      let node = root;
-      while (node) {
-        const order = compare(key, node.key);
-        if (order === 0) return node.value;
-        node = order < 0 ? node.left : node.right;
-      }
-      return undefined;
-    },
-    has: (root, key) => {
-      let node = root;
-      while (node) {
-        const order = compare(key, node.key);
-        if (order === 0) return true;
-        node = order < 0 ? node.left : node.right;
-      }
-      return false;
-    },
-    insert: (key, value, node) => insertNode(compare, key, value, node),
-  },
   root: undefined,
 });
 
@@ -390,12 +343,6 @@ const foldNode = <Key, Value, State>(
     ? foldNode(visit, node.right, visit(node.key, node.value, foldNode(visit, node.left, state)))
     : state;
 
-export const foldTable = <Key, Value, State>(
-  visit: (key: Key, value: Value, state: State) => State,
-  table: Table<Key, Value>,
-  state: State,
-) => foldNode(visit, table.root, state);
-
 const pushValuesDesc = <Key, Value>(node: Node<Key, Value>, out: Value[]): void => {
   if (!node) return;
   pushValuesDesc(node.right, out);
@@ -406,12 +353,26 @@ const pushValuesDesc = <Key, Value>(node: Node<Key, Value>, out: Value[]): void 
 export const collectTableValuesDesc = <Key, Value>(table: Table<Key, Value>, out: Value[]): void =>
   pushValuesDesc(table.root, out);
 
+const everyNodeValue = <Key, Value>(
+  node: Node<Key, Value>,
+  predicate: (value: Value) => boolean,
+): boolean =>
+  node === undefined ||
+  (everyNodeValue(node.left, predicate) &&
+    predicate(node.value) &&
+    everyNodeValue(node.right, predicate));
+
+export const everyTableValue = <Key, Value>(
+  table: Table<Key, Value>,
+  predicate: (value: Value) => boolean,
+): boolean => everyNodeValue(table.root, predicate);
+
 export const tableEntries = <Key, Value>(table: Table<Key, Value>) =>
-  foldTable<Key, Value, [Key, Value][]>(
+  foldNode<Key, Value, [Key, Value][]>(
     (key, value, entries) => {
       entries.push([key, value]);
       return entries;
     },
-    table,
+    table.root,
     [],
   );

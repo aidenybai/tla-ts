@@ -36,3 +36,32 @@ export const open = (box: Box) => box.size;
     expect(reachesTypeChecker(frame)).toBe(false);
   });
 });
+
+describe("name a constructed field by the domains of its arguments", () => {
+  const source = `export class Box<T> {
+  constructor(readonly value: T) {}
+}
+export const readFlag = (box: Box<boolean>) => box.value;
+export const readBit = (box: Box<0 | 1>) => box.value;
+export const readFlagAgain = (box: Box<boolean>) => box.value;
+export const readBitAgain = (box: Box<0 | 1>) => box.value;
+`;
+
+  it("reuses the numbered field whose domains match, past a lower field with other domains", () => {
+    const frame = frameModel(source, "/project/box.ts");
+    const fields = frame.text
+      .split("\n")
+      .flatMap((line) => /^(\w+) == .*\[constructed \|-> \[(\w+) \|->/.exec(line)?.slice(1) ?? []);
+    expect([...frame.constructors.keys()]).toEqual(["new_Box", "new_Box_1"]);
+    expect(fields).toEqual([
+      "readFlag",
+      "new_Box",
+      "readBit",
+      "new_Box_1",
+      "readFlagAgain",
+      "new_Box",
+      "readBitAgain",
+      "new_Box_1",
+    ]);
+  });
+});

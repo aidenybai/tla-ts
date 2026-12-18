@@ -5,33 +5,37 @@ import { parseModule } from "../../parser";
 import { TlaTypeScriptError } from "../../errors";
 import { ExportTables } from "../../export-tables";
 import { printDefinition } from "../../printer";
-import {
-  findUnnamedCommonJsExport,
-  getCommonJsExports,
-  getCommonJsFunctions,
-  isCast,
-} from "../context";
-import { getCompiledText, getDomDeclarations, parseFile, type Library } from "../program";
+import { getCommonJsExports, hasModifier, isCast } from "../context";
+import { getCompiledText, getDomDeclarationText, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
 import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
 import { getClockRuns } from "./clock";
 import { getNativeFunctions, isIndexKey } from "./native";
 import { NATIVE_MODULE } from "./native-module";
 import type { LiteralValue } from "./call-sites";
-import { type CodeDefinition, printCode } from "./code-tree";
+import { printCode } from "./code-tree";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
 import {
   frameModel,
   getDomainKey,
   type ExportCounts,
+  type JsTlaScript,
   SKIPPED_EXPORT,
   UNKNOWN_VALUES,
 } from "./frame";
 import { foldNames } from "./library";
 import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
-import { getIoDriverCode, IO_DRIVER, IO_LOAD, IO_STEPS } from "./io";
-import { DRIVER, DRIVER_CODE, DRIVER_IMPORT, getDomDefinitions, getReactProject } from "./react";
+import type { ServiceVariables } from "./linearize";
+import { getIoDriverCode, IO_CALLS, IO_DRIVER, IO_LOAD, IO_STEPS } from "./io";
+import {
+  DRIVER,
+  DRIVER_CODE,
+  DRIVER_IMPORT,
+  type DomTables,
+  getDomTablesFromText,
+  getReactProject,
+} from "./react";
 import { getModuleFormat } from "./resolve";
 import { stripTypes } from "./strip-types";
 import { getHostSystem, type ProgramSystem } from "../system";
@@ -45,6 +49,7 @@ interface JsTlaModel extends JsTlaSpec {
   exportTables: ReadonlyMap<string, number>;
   shownNames: ReadonlyMap<string, string>;
   isLowered: boolean;
+  serviceVariables: ServiceVariables | undefined;
 }
 
 const ENDLESS_STEPS = 20;
@@ -52,12 +57,6 @@ const ENDLESS_STEPS = 20;
 const DEFAULT_CALLS = 2;
 
 const MOST_EVENTS = 10;
-
-interface JsTlaScript {
-  isScript: true;
-  notes: string[];
-  exportCounts: ExportCounts | undefined;
-}
 
 const MODEL_DEFINITIONS =
   foldNames(String.raw`CharacterOf == [u \in {CharacterUnits[c] : c \in DOMAIN CharacterUnits} |-> CHOOSE c \in DOMAIN CharacterUnits : CharacterUnits[c] = u]
@@ -345,10 +344,8 @@ BeforeOf(s, from, names) ==
   LET values == CopyList(s, from, [i \in DOMAIN names |-> Val(BindingValue(from, names[i]))], 0)
   IN NewRecord(values.s, [i \in DOMAIN names |-> <<Str(names[i]), values.args[i]>>])`);
 
-const printText = (definition: Definition) => printDefinition(definition).join("\n");
-
 const printExpression = (expression: Expression) =>
-  printText({
+  printDefinition({
     kind: "Operator",
     name: "X",
     params: [],
@@ -389,11 +386,111 @@ const getSymmetricDefinitions = (symmetric: string[][]) => {
       ];
 };
 
-const getLoweredSteps = (names: string[]) => {
+interface StaticBlock {
+  name: string | undefined;
+  lines: number;
+  text: string;
+  references: readonly string[];
+}
+
+const STATIC_RECURSIVE = /^RECURSIVE ([A-Z][A-Za-z0-9_]*)\(/;
+const STATIC_DEFINITION = /^([A-Z][A-Za-z0-9_]*)(?:\([^)]*\))? ==/;
+const STATIC_COMMENT = /^\s*\\\*/;
+const CAPITALIZED_WORD = /\b[A-Z]\w*\b/g;
+
+const parseStaticBlocks = (source: string): readonly StaticBlock[] => {
+  const rawLines = source.split("\n");
+  const blocks: StaticBlock[] = [];
+  let activeName: string | undefined;
+  let activeLines: string[] = [];
+  const flush = () => {
+    if (activeLines.length === 0) return;
+    const text = activeLines.join("\n");
+    const references =
+      activeName === undefined ? [] : [...new Set(text.match(CAPITALIZED_WORD) ?? [])];
+    blocks.push({ name: activeName, lines: activeLines.length, text, references });
+    activeName = undefined;
+    activeLines = [];
+  };
+  for (let index = 0; index < rawLines.length; index++) {
+    const line = rawLines[index];
+    if (STATIC_COMMENT.test(line)) {
+      flush();
+      blocks.push({ name: undefined, lines: 1, text: "", references: [] });
+      continue;
+    }
+    const recursive = STATIC_RECURSIVE.exec(line);
+    if (recursive !== null) {
+      flush();
+      blocks.push({ name: recursive[1], lines: 1, text: line, references: [] });
+      continue;
+    }
+    const defined = STATIC_DEFINITION.exec(line);
+    if (defined !== null) {
+      flush();
+      activeName = defined[1];
+      activeLines = [line];
+      continue;
+    }
+    if (activeName !== undefined) {
+      activeLines.push(line);
+    } else {
+      blocks.push({ name: undefined, lines: 1, text: line, references: [] });
+    }
+  }
+  flush();
+  return blocks;
+};
+
+const MODEL_BLOCKS = parseStaticBlocks(MODEL_DEFINITIONS);
+const LOWERED_BLOCKS = parseStaticBlocks(LOWERED_DEFINITIONS);
+
+const filterStaticBlocks = (
+  sections: readonly (readonly StaticBlock[])[],
+  roots: readonly string[],
+) => {
+  const byName = new Map<string, StaticBlock[]>();
+  for (const section of sections) {
+    for (const block of section) {
+      if (block.name === undefined) continue;
+      const existing = byName.get(block.name);
+      if (existing === undefined) byName.set(block.name, [block]);
+      else existing.push(block);
+    }
+  }
+  const kept = new Set<string>();
+  const queue: string[] = [];
+  const mark = (name: string) => {
+    if (kept.has(name) || !byName.has(name)) return;
+    kept.add(name);
+    queue.push(name);
+  };
+  for (const text of roots) {
+    for (const match of text.matchAll(CAPITALIZED_WORD)) mark(match[0]);
+  }
+  for (let cursor = 0; cursor < queue.length; cursor++) {
+    const blocks = byName.get(queue[cursor]);
+    if (blocks === undefined) continue;
+    for (const block of blocks) {
+      for (const reference of block.references) mark(reference);
+    }
+  }
+  return sections.map((section) =>
+    section
+      .map((block) =>
+        block.name === undefined || kept.has(block.name)
+          ? block.text
+          : "\n".repeat(block.lines - 1),
+      )
+      .join("\n"),
+  );
+};
+
+const getLoweredSteps = (names: string[], loweredText = LOWERED_DEFINITIONS) => {
   const reset = (environment: string) =>
     `[${environment} EXCEPT ${names.map((name) => `!.b[${getUnitsOf(name)}].value = Undefined`).join(", ")}]`;
   return [
-    LOWERED_DEFINITIONS,
+    loweredText,
     "ModelRun == ApplyTo(ModelStart, InitialState)",
     "ModelEnv == E(ModelRun, ModelRun.globalEnv).declRec",
     `ModelBase == CanonicalState([ModelRun EXCEPT !.envs = HeapSet(@, ModelEnv, ${reset("E(ModelRun, ModelEnv)")}), !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])`,
@@ -436,6 +533,8 @@ FaultStepOf(s, name, args, documented) ==
 \* false, as SettledOf does.
 SettledStepOf(s, name, args) ==
   UNION {LET r == Completed(NotExited(x)) IN IF Val(r) = False THEN Assert(FALSE, UnsettledText(name)) ELSE ChangedOf(s, r) : x \in ModelRuns(s, name, args)}`;
+
+const STEP_OF_BLOCKS = parseStaticBlocks(STEP_OF);
 
 type CheckKind =
   | "FaultReturnsOf"
@@ -572,7 +671,7 @@ interface ModelPlan {
   isStrict: boolean;
   entries: ReadonlySet<string>;
   reads: string;
-  domDefinitions: readonly CodeDefinition[] | undefined;
+  domTables: DomTables | undefined;
   getSteps: () => string;
   extensions: readonly string[];
   assumptions: readonly string[];
@@ -595,6 +694,7 @@ interface ModelOptions {
   isService?: boolean;
   /** The most calls of each exported async function that run at once in a service. */
   calls?: number;
+  compiledText?: string;
 }
 
 const planModel = (
@@ -605,7 +705,7 @@ const planModel = (
 ): ModelPlan | JsTlaScript => {
   const system = options.system ?? getHostSystem();
   const isStrict = options.isStrict ?? false;
-  const text = getCompiledText(fileName, source, system);
+  const text = options.compiledText ?? getCompiledText(fileName, source, system);
   const file = parseFile(fileName, text);
   const identifiers = new Set<string>();
   const collect = (node: ts.Node): void => {
@@ -617,15 +717,12 @@ const planModel = (
     ...runtime.realm.scriptGlobals.map((global) => global.name),
     ...runtime.realm.moduleGlobals.map((global) => global.name),
   ];
-  const commonJsExports = getCommonJsExports(file);
-  const commonJsFunctions = getCommonJsFunctions(file);
+  const commonJs = getCommonJsExports(file);
   const isCommonJs =
-    (commonJsExports.size > 0 || commonJsFunctions.length > 0) &&
+    (commonJs.locals.size > 0 || commonJs.functions.size > 0) &&
     getModuleFormat(fileName, text, system) === "commonjs";
   const unnamed =
-    getModuleFormat(fileName, text, system) === "commonjs"
-      ? findUnnamedCommonJsExport(file)
-      : undefined;
+    getModuleFormat(fileName, text, system) === "commonjs" ? commonJs.unnamed : undefined;
   if (unnamed !== undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't check a function that ${unnamed.getText()} sets without a binding that names it, as exports.name = name names one`,
@@ -653,27 +750,12 @@ const planModel = (
     };
   }
   const stripped = /\.[cm]?ts$/.test(fileName) ? stripTypes(file) : text;
-  const getStrippedSpan = (node: ts.Node) => {
-    if (stripped.length !== text.length) {
-      throw new TlaTypeScriptError(
-        "tla-ts can't find where Node's stripping leaves the code it rewrites",
-        node,
-      );
-    }
-    return { start: node.getStart(), end: node.end };
-  };
-  const getStrippedText = (node: ts.Node) => {
-    const span = getStrippedSpan(node);
-    return stripped.slice(span.start, span.end);
-  };
+  const getStrippedText = (node: ts.Node) => stripped.slice(node.getStart(), node.end);
   const isModule =
     file.statements.some(
       (statement) =>
         (ts.isExportAssignment(statement) && statement.isExportEquals !== true) ||
-        (ts.canHaveModifiers(statement) &&
-          (ts.getModifiers(statement) ?? []).some(
-            (modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword,
-          )) ||
+        hasModifier(statement, ts.SyntaxKind.DefaultKeyword) ||
         (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
         (ts.isExportDeclaration(statement) &&
           statement.moduleSpecifier !== undefined &&
@@ -716,7 +798,7 @@ const planModel = (
           ? getFunction(node.expression)
           : undefined;
   const listed = new Set([
-    ...commonJsExports.values(),
+    ...commonJs.locals.values(),
     ...file.statements.flatMap((statement) =>
       ts.isExportDeclaration(statement) &&
       statement.moduleSpecifier === undefined &&
@@ -738,11 +820,7 @@ const planModel = (
         ]),
     );
   for (const statement of file.statements) {
-    const isExported =
-      ts.canHaveModifiers(statement) &&
-      (ts.getModifiers(statement) ?? []).some(
-        (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
-      );
+    const isExported = hasModifier(statement, ts.SyntaxKind.ExportKeyword);
     if (
       ts.isFunctionDeclaration(statement) &&
       (isExported || (statement.name !== undefined && listed.has(statement.name.text)))
@@ -801,16 +879,14 @@ const planModel = (
     }
   }
   const commonJsExported =
-    [...commonJsExports].find((entry) => exported.has(entry[1]))?.[0] ??
-    commonJsFunctions.find(
+    [...commonJs.locals].find((entry) => exported.has(entry[1]))?.[0] ??
+    [...commonJs.functions.values()].find(
       (commonJsFunction) =>
         !ts.isFunctionExpression(commonJsFunction.node) || commonJsFunction.node.name === undefined,
-    )?.name ??
+    )?.identifier.text ??
     "";
   for (const name of today.properties) {
-    const found = commonJsFunctions.find(
-      (commonJsFunction) => commonJsFunction.name === (bindings.get(name) ?? name),
-    );
+    const found = commonJs.functions.get(bindings.get(name) ?? name);
     if (found === undefined) {
       throw new TlaTypeScriptError(`tla-ts can't find the exported function ${name}`);
     }
@@ -883,7 +959,9 @@ const planModel = (
       if (definition === undefined || copied.has(name) || definition.kind !== "Operator") continue;
       copied.set(name, `Today${name}`);
       const body = copyDefinitions(definition.body);
-      steps.push(printText({ ...definition, name: `Today${name}`, body: renameModelValues(body) }));
+      steps.push(
+        printDefinition({ ...definition, name: `Today${name}`, body: renameModelValues(body) }),
+      );
     }
     return JSON.parse(JSON.stringify(expression), (key, value: unknown) =>
       (key === "name" || key === "operator") && typeof value === "string" && copied.has(value)
@@ -1887,18 +1965,36 @@ const planModel = (
       ? `${getCallSiteArguments(action)}(${state}, ${values(0)})`
       : getLeadingArguments(action, exported.get(action)?.parameters.length ?? 0, state, values);
   const rewrittenNext = next?.kind === "Operator" ? rewriteGuards(next.body) : undefined;
+  const getFreeName = (base: string): string =>
+    definitions.has(base) || exported.has(base) || runtime.names.has(base)
+      ? getFreeName(`${base}_`)
+      : base;
+  const calls = getFreeName("serviceCalls");
+  const idleInit =
+    options.isService === true
+      ? ` /\\ ${calls} = [isIdle |-> ApplyTo(IoLabels, ${variable}) = <<>>, running |-> <<>>, returned |-> <<>>]`
+      : "";
+  const getServiceStep = (outcomes: string, names: readonly string[]) => {
+    let outcome = "o";
+    while (names.includes(outcome)) outcome += "_";
+    return `\\E ${outcome} \\in ${outcomes} : IoStepped(${outcome}) /\\ ${variable}' = ${outcome}.s /\\ ${calls}' = IoCalls(${calls}, ${outcome})`;
+  };
+  const serviceActions: string[] = [];
   for (const [action, bounds] of actions) {
     entries.add(bindings.get(action) ?? action);
     const startIndex = startIndexes.get(action);
     const step = define(
       "Step",
       (name) =>
-        `${name}(a) ==\n  LET s == StepStart(${getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args))` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`})`}`,
+        `${name}(a) ==\n  LET s == StepStart(${getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(<<${startIndex}, [i \\in DOMAIN converted.args |-> Shown(converted.s, converted.args[i], 0)]>>)>>)` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`})`}`,
     );
-    const nativeCall =
-      startIndex === undefined
-        ? getNativeCall(action, "a[1]", (index) => `a[${index + 2}]`)
-        : undefined;
+    if (startIndex !== undefined) {
+      serviceActions.push(
+        `${action}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${getServiceStep(`ApplyTo(${step}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)`, bounds)}`,
+      );
+      continue;
+    }
+    const nativeCall = getNativeCall(action, "a[1]", (index) => `a[${index + 2}]`);
     const run =
       nativeCall === undefined
         ? step
@@ -2445,12 +2541,8 @@ const planModel = (
     `InitialStates(s) ==\n  UNION {ApplyTo(InitialChoice, <<s${choose.map((choice) => `, ${choice.bound}`).join("")}>>) : ${choose.length === 0 ? "x \\in {0}" : choose.map((choice) => `${choice.bound} \\in ${choice.set}`).join(", ")}}`,
     // The initial states are a constant, which TLC and tla-ts evaluate once, as they start.
     "InitialSet == ApplyTo(InitialStates, InitialState)",
-    `Init == ${variable} \\in InitialSet`,
+    `Init == ${variable} \\in InitialSet${idleInit}`,
   ];
-  const getFreeName = (base: string): string =>
-    definitions.has(base) || exported.has(base) || runtime.names.has(base)
-      ? getFreeName(`${base}_`)
-      : base;
   const mounts = [...today.components].map((name) => {
     const definition = definitions.get(name);
     const bounds = getBounds(name, definition?.kind === "Operator" ? definition.body : undefined);
@@ -2504,7 +2596,9 @@ const planModel = (
   if (options.isService === true) {
     const complete = getFreeName("CompleteRequest");
     steps.push(
-      `${complete} == \\E i \\in 1..Len(ApplyTo(IoLabels, ${variable})) : ${variable}' \\in ApplyTo(IoComplete, <<${variable}, i>>)`,
+      IO_CALLS,
+      ...serviceActions,
+      `${complete} == \\E i \\in 1..Len(ApplyTo(IoLabels, ${variable})) : ${getServiceStep(`ApplyTo(IoComplete, <<${variable}, i>>)`, ["i"])}`,
     );
     checkSteps.push({ kind: "Identifier", name: complete, location: module.location });
   }
@@ -2514,22 +2608,30 @@ const planModel = (
       .filter((name) => !checkStepNames.has(name))
       .map((name) => `~${assumedNames.get(name) ?? name}`),
   ];
+  const hasModelStepStart = steps.some((step) => step.startsWith("ModelStepStart =="));
+  const resolvedInitialSteps =
+    choose.length === 0 && lowered === undefined && hasModelStepStart
+      ? ["InitialSet == {ModelStartState}", `Init == ${variable} \\in InitialSet${idleInit}`]
+      : initialSteps;
   steps.push(
     ...(isStateless
       ? [
-          `Init == ${variable} \\in ${startConditions.length === 0 ? "{}" : `IF ${startConditions.join(" \\/ ")} THEN {${started}} ELSE {}`}`,
+          `Init == ${variable} \\in ${startConditions.length === 0 ? "{}" : `IF ${startConditions.join(" \\/ ")} THEN {${started}} ELSE {}`}${idleInit}`,
           "ModuleRuns == ModelStartState.objs.size > 0",
           "ASSUME ModuleRuns",
         ]
       : lowered !== undefined
         ? [...loweredInitialSteps, ...initialSteps.slice(2)]
         : isMounting
-          ? [...initialSteps.slice(0, -1), `Init == ${variable} \\in ${mounts.join(" \\cup ")}`]
-          : initialSteps),
+          ? [
+              ...resolvedInitialSteps.slice(0, -1),
+              `Init == ${variable} \\in ${mounts.join(" \\cup ")}`,
+            ]
+          : resolvedInitialSteps),
   );
   if (next?.kind === "Operator" && rewrittenNext !== undefined) {
     steps.push(
-      printText({
+      printDefinition({
         ...next,
         body:
           checkSteps.length === 0
@@ -2545,7 +2647,7 @@ const planModel = (
   }
   const spec = definitions.get("Spec");
   if (spec?.kind === "Operator") {
-    steps.push(printText({ ...spec, body: rewriteGuards(spec.body) }));
+    steps.push(printDefinition({ ...spec, body: rewriteGuards(spec.body) }));
   }
   const fields = [
     ...(isMounting
@@ -2558,7 +2660,16 @@ const planModel = (
       const name = bindings.get(innerVariable.name) ?? innerVariable.name;
       return { name, value: `ShownBinding(s, ${getUnitsOf(name)})` };
     }),
-    ...(options.isService === true ? [{ name: "openRequests", value: "IoLabels(s)" }] : []),
+    ...(options.isService === true
+      ? [
+          { name: "openRequests", value: "IoLabels(s)" },
+          { name: "running", value: `${calls}.running` },
+          {
+            name: "returned",
+            value: `[i \\in DOMAIN ${calls}.returned |-> ${calls}.returned[i].call \\o " " \\o ${calls}.returned[i].result]`,
+          },
+        ]
+      : []),
   ];
   const isSpelled = fields.every((field) => /^\w*[A-Za-z]\w*$/.test(field.name));
   const alias = define(
@@ -2615,7 +2726,8 @@ const planModel = (
         throw new TlaTypeScriptError(`tla-ts can't find the declaration of ${choice.name}`);
       }
       return {
-        ...getStrippedSpan(declaration),
+        start: declaration.getStart(),
+        end: declaration.end,
         text: `${bindings.get(choice.name) ?? choice.name} = globalThis.${INITIAL}?.[${index}]`,
       };
     })
@@ -2649,11 +2761,12 @@ const planModel = (
       `EndlessCount == TLCGet("level") <= ${ENDLESS_STEPS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't check a model whose states never end: an action counts ${today.endlessCount} on at each step, and the check stopped after every state within ${ENDLESS_STEPS} steps`)})`,
     );
   }
-  const getModelSteps = () =>
-    [
+  const getModelSteps = () => {
+    const modelHeader = [
       "CONSTANTS TsNull, TsUndefined",
-      `VARIABLE ${variable}`,
-      `vars == <<${variable}>>`,
+      ...(options.isService === true
+        ? [`VARIABLES ${variable}, ${calls}`, `vars == <<${variable}, ${calls}>>`]
+        : [`VARIABLE ${variable}`, `vars == <<${variable}>>`]),
       "CanonicalState(s) == CanonicalStateOf(s, InitialState, HostFileIds)",
       settle,
       isModule
@@ -2663,30 +2776,84 @@ const planModel = (
           : "ModelContext(s) == ScriptContext(s)",
       `RenderedComponents == {${[...today.components].map(getBinding).join(", ")}}`,
       `RenderedHooks == {${[...today.hooks].map(getBinding).join(", ")}}`,
-      MODEL_DEFINITIONS,
+    ];
+    const modelLoad = [
       ...(options.isService === true
         ? [IO_LOAD, "ModelLoad(s) == IoLoad(s)"]
         : ["ModelLoad(s) == Completed(ApplyTo(RunProgram, s)).s"]),
       `ModelStart(s) ==\n  LET started == ModelLoad(s) IN\n  IF IsExiting(started) THEN Assert(FALSE, "tla-ts can't check a model that calls process.exit as it loads") ELSE started`,
-      ...(lowered === undefined
+    ];
+    const modelStartState =
+      isStateless ||
+      hasModelStepStart ||
+      lowered !== undefined ||
+      steps.some((step) => step.includes("ModelStartState"))
+        ? [
+            lowered === undefined
+              ? "ModelStartState == ApplyTo(StartState, InitialState)"
+              : "ModelStartState == ModelRun",
+          ]
+        : [];
+    const modelTail = [
+      ...(options.isService === true
+        ? [
+            `IoStops(e) == ${isStrict ? "TRUE" : "IsFault(e, {})"}`,
+            `IoNames == <<${today.started.map((name) => JSON.stringify(getShownName(name))).join(", ")}>>`,
+            IO_STEPS,
+          ]
+        : []),
+      ...steps,
+      `ModelAlias == ApplyTo(${alias}, ${variable})`,
+    ];
+    const loweredTail =
+      lowered === undefined
         ? [
             "StepEnd(s) == ClockStepEnd(CanonicalState([s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]))",
             "StartState(s) == StepEnd(ModelStart(s))",
           ]
         : [
             ...getSymmetricDefinitions(symmetric),
-            ...getLoweredSteps(lowered),
+            ...getLoweredSteps(lowered, "").slice(1),
+            "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
+            ...(native?.definitions ?? []),
+          ];
+    const roots = [
+      "ModelCallBuiltin",
+      "SetToSeq",
+      ...modelHeader,
+      ...modelLoad,
+      ...loweredTail,
+      ...modelStartState,
+      ...modelTail,
+      ...assumptions,
+    ];
+    const [filteredModel, filteredLowered, filteredStepOf] =
+      lowered === undefined
+        ? (() => {
+            const [keptModel, keptStepOf] = filterStaticBlocks(
+              [MODEL_BLOCKS, STEP_OF_BLOCKS],
+              roots,
+            );
+            return [keptModel, "", keptStepOf];
+          })()
+        : filterStaticBlocks([MODEL_BLOCKS, LOWERED_BLOCKS, STEP_OF_BLOCKS], roots);
+    return [
+      ...modelHeader,
+      filteredModel,
+      ...modelLoad,
+      ...(lowered === undefined
+        ? loweredTail
+        : [
+            ...getSymmetricDefinitions(symmetric),
+            ...getLoweredSteps(lowered, filteredLowered),
             "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
             ...(native?.definitions ?? []),
           ]),
-      "ModelStartState == ApplyTo(StartState, InitialState)",
-      STEP_OF,
-      ...(options.isService === true
-        ? [`IoStops(e) == ${isStrict ? "TRUE" : "IsFault(e, {})"}`, IO_STEPS]
-        : []),
-      ...steps,
-      `ModelAlias == ApplyTo(${alias}, ${variable})`,
+      ...modelStartState,
+      filteredStepOf,
+      ...modelTail,
     ].join("\n");
+  };
   const assumptions = [
     ...module.assumptions.flatMap((assumption) =>
       assumption.expression.kind === "Identifier"
@@ -2752,6 +2919,7 @@ const planModel = (
         [...config.invariants, ...config.properties].map((name) => [name, getShownName(name)]),
       ),
       isLowered: lowered !== undefined,
+      serviceVariables: options.isService === true ? { heap: variable, calls } : undefined,
     };
   };
   return {
@@ -2761,7 +2929,7 @@ const planModel = (
     isStrict: !isDriven && !isModule && !isCommonJs,
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
-    domDefinitions: isDriven ? getDomDefinitions(getDomDeclarations(options.library)) : undefined,
+    domTables: isDriven ? getDomTablesFromText(getDomDeclarationText(options.library)) : undefined,
     getSteps: getModelSteps,
     extensions: lowered === undefined ? ["ESCanonical"] : ["ESCanonical", "ESNative"],
     assumptions,
@@ -2803,7 +2971,7 @@ export const compileModelToJsTla = (
         reads: plan.reads,
         extensions: plan.extensions,
         assumptions: plan.assumptions,
-        domDefinitions: plan.domDefinitions,
+        domTables: plan.domTables,
         isService: options.isService,
       },
       system,

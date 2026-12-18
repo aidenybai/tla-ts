@@ -9,7 +9,7 @@ import { Rewriter } from "../rewriter";
 import { TACTIC_REWRITER_OPTIONS } from "../rewriter-options";
 import { UINT_MAX } from "../sat/clause";
 import { getGlobalSmtParams, SmtKernel } from "../smt-kernel";
-import type { KernelParams } from "../solver";
+import type { KernelParams } from "../smt-setup";
 import { getSatParams } from "../tactic-params";
 import { VarSubst } from "../var-subst";
 import type { DatalogContext, Engine } from "./dl-context";

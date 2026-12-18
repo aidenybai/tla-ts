@@ -1,5 +1,6 @@
 import {
   getChildren,
+  hasSameSetAsPrevious,
   isAssumeProve,
   isLocallyResolved,
   isRecursiveConstruction,
@@ -7,6 +8,7 @@ import {
   type Expression,
   type OperatorDefinition,
 } from "./ast";
+import { generateLoop } from "./codegen";
 import { isNonconstantOperator } from "./dependencies";
 import {
   isStackOverflow,
@@ -499,7 +501,7 @@ const getStrictness = (registry: Registry, closure: Closure): boolean[] => {
 
 const addReference = (unit: Unit, value: unknown) => {
   unit.references.push(value);
-  return `r${unit.references.length - 1}`;
+  return `X[${unit.references.length - 1}]`;
 };
 
 const createLocal = (unit: Unit, block: Block) => {
@@ -525,12 +527,12 @@ const compileThunk = (unit: Unit, scope: Scope, expression: Expression): string 
   const code = compileExpression(unit, block, scope, expression);
   const constant = getConstant(unit, code);
   return constant === undefined
-    ? `lazy(() => {${declare(block)} return ${code}; })`
+    ? `H.lazy(() => {${declare(block)} return ${code}; })`
     : addReference(unit, () => constant);
 };
 
 const getConstant = (unit: Unit, code: string): unknown => {
-  const reference = /^r(\d+)$/.exec(code);
+  const reference = /^X\[(\d+)\]$/.exec(code);
   if (reference !== null) return unit.references[Number(reference[1])];
   if (/^-?\d+$/.test(code)) return Number(code);
   return /^"(?:[^"\\]|\\.)*"$/.test(code) ? JSON.parse(code) : undefined;
@@ -671,7 +673,7 @@ const compileBuiltinCall = (
       ? args[1].elements.map((element) => (element.kind === "String" ? element.value : ""))
       : undefined;
   if (strings !== undefined && isValueArgument(args[0])) {
-    return `inStrings(${compileExpression(unit, block, scope, args[0])}, ${addReference(unit, strings)}, ${builtin.name === "\\notin"})`;
+    return `H.inStrings(${compileExpression(unit, block, scope, args[0])}, ${addReference(unit, strings)}, ${builtin.name === "\\notin"})`;
   }
   const reference = addReference(unit, builtin);
   const domain = args[1];
@@ -685,7 +687,7 @@ const compileBuiltinCall = (
     isValueArgument(args[0]) &&
     isValueArgument(domain.args[0])
   ) {
-    return `inDomain(${compileExpression(unit, block, scope, args[0])}, ${compileExpression(unit, block, scope, domain.args[0])}, ${addReference(unit, getDomainOperator(domain))}, ${reference}, ${builtin.name === "\\notin"})`;
+    return `H.inDomain(${compileExpression(unit, block, scope, args[0])}, ${compileExpression(unit, block, scope, domain.args[0])}, ${addReference(unit, getDomainOperator(domain))}, ${reference}, ${builtin.name === "\\notin"})`;
   }
   if (args.every(isValueArgument)) {
     const values = args.map((argument) => compileExpression(unit, block, scope, argument));
@@ -700,7 +702,7 @@ const compileBuiltinCall = (
   const values = args.map((argument) => {
     if (isValueArgument(argument)) return compileExpression(unit, block, scope, argument);
     const arity = getOperatorArity(scope, argument, environment);
-    return `operatorValue(${compileOperatorArgument(unit, scope, argument, arity)}, ${arity})`;
+    return `H.operatorValue(${compileOperatorArgument(unit, scope, argument, arity)}, ${arity})`;
   });
   return `${reference}.evaluate([${values.join(", ")}], R.context)`;
 };
@@ -716,13 +718,13 @@ const compileApply = (
   if (isAssumeProve(expression)) throw new Unsupported("an ASSUME/PROVE");
   const node = () => addReference(unit, expression);
   if (expression.operator === "=>") {
-    return `(implication(${compile(args[0])}, ${node()}, "P") ? implication(${compile(args[1])}, ${node()}, "Q") : true)`;
+    return `(H.implication(${compile(args[0])}, ${node()}, "P") ? H.implication(${compile(args[1])}, ${node()}, "Q") : true)`;
   }
   if (expression.operator === "~" && args.length === 1) {
-    return `negate(${compile(args[0])}, ${node()})`;
+    return `H.negate(${compile(args[0])}, ${node()})`;
   }
   if (expression.operator === "<=>") {
-    return `equivalent(${compile(args[0])}, ${compile(args[1])}, ${node()})`;
+    return `H.equivalent(${compile(args[0])}, ${compile(args[1])}, ${node()})`;
   }
   if (isLocallyResolved(expression)) {
     const binding = scope.get(expression.operator);
@@ -889,14 +891,6 @@ const MAX_NESTED_ARMS = 16;
 
 const getVersion = (unit: Unit) => JSON.stringify(unit.registry.environment.runtime.version);
 
-const compileLoop = (unit: Unit, list: string, element: string, body: string) => {
-  const position = createName(unit);
-  const low = createName(unit);
-  const subsets = createName(unit);
-  const size = createName(unit);
-  return `for (let ${position} = 0, ${low} = ${list}.low, ${subsets} = ${low} === undefined && !Array.isArray(${list}), ${size} = ${low} !== undefined ? ${list}.high - ${low} + 1 : ${subsets} ? lazySubsetCount(${list}) : ${list}.length; ${position} < ${size}; ${position}++) { const ${element} = ${low} !== undefined ? ${low} + ${position} : ${subsets} ? lazySubsetAt(${list}, ${position}) : ${list}[${position}]; ${body} }`;
-};
-
 const getBoundName = (pattern: { kind: "Name"; name: string } | { kind: "Tuple" }) => {
   if (pattern.kind !== "Name") throw new Unsupported("a bound tuple");
   return pattern.name;
@@ -953,7 +947,7 @@ const compileExpression = (
       const call = `${addReference(unit, callee.slot)}.call()`;
       return id === undefined
         ? call
-        : `(startup[${id}] ?? deferred(R, ${addReference(unit, definition)}, ${id}) ?? ${call})`;
+        : `(startup[${id}] ?? H.deferred(R, ${addReference(unit, definition)}, ${id}) ?? ${call})`;
     }
     case "Apply":
       return compileApply(unit, block, scope, expression);
@@ -961,25 +955,25 @@ const compileExpression = (
     case "Or": {
       const reference = node();
       const operands = expression.operands.map(
-        (operand, index) => `junct(${compile(operand)}, ${reference}, ${index})`,
+        (operand, index) => `H.junct(${compile(operand)}, ${reference}, ${index})`,
       );
       return `(${operands.join(expression.kind === "And" ? " && " : " || ")})`;
     }
     case "If":
-      return `(condition(${compile(expression.condition)}, ${node()}) ? ${compile(expression.consequent)} : ${compile(expression.alternative)})`;
+      return `(H.condition(${compile(expression.condition)}, ${node()}) ? ${compile(expression.consequent)} : ${compile(expression.alternative)})`;
     case "Case": {
       const other =
-        expression.other === undefined ? `caseExhausted(${node()})` : compile(expression.other);
+        expression.other === undefined ? `H.caseExhausted(${node()})` : compile(expression.other);
       if (expression.arms.length <= MAX_NESTED_ARMS) {
         return expression.arms.reduceRight(
           (rest, arm) =>
-            `(caseCondition(${compile(arm.condition)}, ${addReference(unit, arm.condition)}) ? ${compile(arm.body)} : ${rest})`,
+            `(H.caseCondition(${compile(arm.condition)}, ${addReference(unit, arm.condition)}) ? ${compile(arm.body)} : ${rest})`,
           other,
         );
       }
       const arms = expression.arms.map(
         (arm) =>
-          `if (caseCondition(${compile(arm.condition)}, ${addReference(unit, arm.condition)})) return ${compile(arm.body)};`,
+          `if (H.caseCondition(${compile(arm.condition)}, ${addReference(unit, arm.condition)})) return ${compile(arm.body)};`,
       );
       return `(() => { ${arms.join(" ")} return ${other}; })()`;
     }
@@ -993,29 +987,42 @@ const compileExpression = (
         false,
       );
     case "Forall":
-    case "Exists": {
+    case "Exists":
+    case "SetMap": {
+      const isMapping = expression.kind === "SetMap";
       const isForall = expression.kind === "Forall";
-      const reference = node();
+      const reference = isMapping ? undefined : node();
       const inner = new Map(scope);
       const lists = expression.bounds.map(() => createName(unit));
       const declarations = expression.bounds.map((bound, index) =>
-        index > 0 && expression.bounds[index - 1].set === bound.set
+        hasSameSetAsPrevious(expression.bounds, index)
           ? `const ${lists[index]} = ${lists[index - 1]};`
-          : `const ${lists[index]} = enumerate(${compileExpression(unit, block, scope, bound.set)}, ${addReference(unit, bound.set)}, ${getVersion(unit)});`,
+          : `const ${lists[index]} = H.enumerate(${compileExpression(unit, block, scope, bound.set)}, ${addReference(unit, bound.set)}, ${getVersion(unit)});`,
       );
       const elements = expression.bounds.map((bound) => {
         const element = createName(unit);
         inner.set(getBoundName(bound.pattern), { kind: "Value", code: element });
         return element;
       });
+      const mapped = isMapping ? createName(unit) : undefined;
       const bodyBlock: Block = { locals: [] };
-      const test = `if (body(${compileExpression(unit, bodyBlock, inner, expression.body)}, ${reference}) !== ${isForall}) return ${!isForall};`;
+      const body = compileExpression(
+        unit,
+        bodyBlock,
+        inner,
+        isMapping ? expression.expression : expression.body,
+      );
+      const test = isMapping
+        ? `H.addBounded(${mapped}, ${body});`
+        : `if (H.body(${body}, ${reference}) !== ${isForall}) return ${!isForall};`;
       // TLC's loop over the last bound is the outermost.
       const loops = elements.reduce(
-        (code, element, index) => compileLoop(unit, lists[index], element, code),
+        (code, element, index) => generateLoop(unit, createName, lists[index], element, code),
         `${declare(bodyBlock)} ${test}`,
       );
-      return `(() => { ${declarations.join(" ")} ${loops} return ${isForall}; })()`;
+      return isMapping
+        ? `(() => { ${declarations.join(" ")} const ${mapped} = []; ${loops} return H.set(${mapped}); })()`
+        : `(() => { ${declarations.join(" ")} ${loops} return ${isForall}; })()`;
     }
     case "Choose": {
       const set = expression.set;
@@ -1031,8 +1038,8 @@ const compileExpression = (
         ? " else break;"
         : "";
       const chosen = compileExpression(unit, bodyBlock, inner, expression.body);
-      const test = `${declare(bodyBlock)} if (body(${chosen}, ${reference})) return ${element};${stop}`;
-      return `(() => { const ${list} = choiceElements(${compile(set)}, ${reference}, ${addReference(unit, set)}, ${getVersion(unit)}); ${compileLoop(unit, list, element, test)} return noChoice(${reference}); })()`;
+      const test = `${declare(bodyBlock)} if (H.body(${chosen}, ${reference})) return ${element};${stop}`;
+      return `(() => { const ${list} = H.choiceElements(${compile(set)}, ${reference}, ${addReference(unit, set)}, ${getVersion(unit)}); ${generateLoop(unit, createName, list, element, test)} return H.noChoice(${reference}); })()`;
     }
     case "SetFilter": {
       const name = getBoundName(expression.bound.pattern);
@@ -1048,31 +1055,8 @@ const compileExpression = (
         ? " else break;"
         : "";
       const predicate = compileExpression(unit, bodyBlock, inner, expression.predicate);
-      const test = `${declare(bodyBlock)} if (filterPredicate(${predicate}, ${reference})) addBounded(${kept}, ${element});${stop}`;
-      return `(() => { const ${base} = ${compile(expression.bound.set)}; if (!isReducible(${base})) bail(); const ${list} = ${base}.kind === "Interval" ? ${base} : finiteElements(${base}); const ${kept} = []; ${compileLoop(unit, list, element, test)} return normalizedSet(${kept}); })()`;
-    }
-    case "SetMap": {
-      const inner = new Map(scope);
-      const lists = expression.bounds.map(() => createName(unit));
-      const declarations = expression.bounds.map((bound, index) =>
-        index > 0 && expression.bounds[index - 1].set === bound.set
-          ? `const ${lists[index]} = ${lists[index - 1]};`
-          : `const ${lists[index]} = enumerate(${compileExpression(unit, block, scope, bound.set)}, ${addReference(unit, bound.set)}, ${getVersion(unit)});`,
-      );
-      const elements = expression.bounds.map((bound) => {
-        const element = createName(unit);
-        inner.set(getBoundName(bound.pattern), { kind: "Value", code: element });
-        return element;
-      });
-      const mapped = createName(unit);
-      const bodyBlock: Block = { locals: [] };
-      const mappedElement = compileExpression(unit, bodyBlock, inner, expression.expression);
-      const add = `${declare(bodyBlock)} addBounded(${mapped}, ${mappedElement});`;
-      const loops = elements.reduce(
-        (code, element, index) => compileLoop(unit, lists[index], element, code),
-        add,
-      );
-      return `(() => { ${declarations.join(" ")} const ${mapped} = []; ${loops} return set(${mapped}); })()`;
+      const test = `${declare(bodyBlock)} if (H.filterPredicate(${predicate}, ${reference})) H.addBounded(${kept}, ${element});${stop}`;
+      return `(() => { const ${base} = ${compile(expression.bound.set)}; if (!H.isReducible(${base})) H.bail(); const ${list} = ${base}.kind === "Interval" ? ${base} : H.finiteElements(${base}); const ${kept} = []; ${generateLoop(unit, createName, list, element, test)} return H.normalizedSet(${kept}); })()`;
     }
     case "SetEnumeration":
     case "Tuple": {
@@ -1088,7 +1072,7 @@ const compileExpression = (
         );
       }
       const elements = expression.elements.map(compile).join(", ");
-      return expression.kind === "Tuple" ? `tuple([${elements}])` : `set([${elements}])`;
+      return expression.kind === "Tuple" ? `H.tuple([${elements}])` : `H.set([${elements}])`;
     }
     case "FunctionConstruction": {
       const bound = expression.bounds[0];
@@ -1103,22 +1087,22 @@ const compileExpression = (
       inner.set(name, { kind: "Value", code: key });
       const bodyBlock: Block = { locals: [] };
       const value = compileExpression(unit, bodyBlock, inner, expression.body);
-      return `(() => { const ${domain} = ${compile(bound.set)}; if (!isReducible(${domain})) bail(); const ${keys} = functionDomain(${domain}, false); return sortedFunction(${keys}, ${keys}.map((${key}) => {${declare(bodyBlock)} return ${value}; })); })()`;
+      return `(() => { const ${domain} = ${compile(bound.set)}; if (!H.isReducible(${domain})) H.bail(); const ${keys} = H.functionDomain(${domain}, false); return H.sortedFunction(${keys}, ${keys}.map((${key}) => {${declare(bodyBlock)} return ${value}; })); })()`;
     }
     case "Record": {
       const fields = getSortedFields(expression.fields);
       const values = expression.fields.map((field) => compile(field.value));
       if (hasDuplicateFields(fields)) {
-        return `createRecord([${expression.fields.map((field, index) => `[${JSON.stringify(field.name)}, ${values[index]}]`).join(", ")}])`;
+        return `H.createRecord([${expression.fields.map((field, index) => `[${JSON.stringify(field.name)}, ${values[index]}]`).join(", ")}])`;
       }
       const names = fields.map((field) => field.name);
       const shape = getRecordShape(names);
       const writtenNames = expression.fields.map((field) => field.name);
       if (writtenNames.some((name, index) => name !== names[index])) {
         const writtenIndexes = fields.map((field) => expression.fields.indexOf(field));
-        return `writtenRecord(${addReference(unit, names)}, ${addReference(unit, writtenIndexes)}, [${values.join(", ")}], ${addReference(unit, writtenNames)}, ${shape})`;
+        return `H.writtenRecord(${addReference(unit, names)}, ${addReference(unit, writtenIndexes)}, [${values.join(", ")}], ${addReference(unit, writtenNames)}, ${shape})`;
       }
-      return `record(${addReference(unit, names)}, [${values.join(", ")}], ${shape})`;
+      return `H.record(${addReference(unit, names)}, [${values.join(", ")}], ${shape})`;
     }
     case "Except": {
       const current = createLocal(unit, block);
@@ -1128,14 +1112,14 @@ const compileExpression = (
             ? JSON.stringify(step.name)
             : step.args.length === 1
               ? compile(step.args[0])
-              : `tuple([${step.args.map(compile).join(", ")}])`,
+              : `H.tuple([${step.args.map(compile).join(", ")}])`,
         );
         const previous = createName(unit);
         const inner = new Map(scope);
         inner.set("@", { kind: "Value", code: previous });
         const valueBlock: Block = { locals: [] };
         const value = compileExpression(unit, valueBlock, inner, update.value);
-        return `${current} = exceptUpdate(${current}, [${keys.join(", ")}], (${previous}) => {${declare(valueBlock)} return ${value}; })`;
+        return `${current} = H.exceptUpdate(${current}, [${keys.join(", ")}], (${previous}) => {${declare(valueBlock)} return ${value}; })`;
       });
       return `(${[`${current} = ${compile(expression.function)}`, ...updates, current].join(", ")})`;
     }
@@ -1149,8 +1133,8 @@ const compileExpression = (
       const argument =
         expression.args.length === 1
           ? compile(expression.args[0])
-          : `tuple([${expression.args.map(compile).join(", ")}])`;
-      return `apply(expectFunction(${compile(expression.function)}, ${node()}), ${argument}, ${describe})`;
+          : `H.tuple([${expression.args.map(compile).join(", ")}])`;
+      return `H.apply(H.expectFunction(${compile(expression.function)}, ${node()}), ${argument}, ${describe})`;
     }
     case "FieldAccess": {
       const record = createLocal(unit, block);
@@ -1182,15 +1166,15 @@ const compileTail = (
   }
   switch (expression.kind) {
     case "If":
-      return `if (condition(${compileExpression(unit, block, scope, expression.condition)}, ${addReference(unit, expression)})) { ${tail(expression.consequent)} } else { ${tail(expression.alternative)} }`;
+      return `if (H.condition(${compileExpression(unit, block, scope, expression.condition)}, ${addReference(unit, expression)})) { ${tail(expression.consequent)} } else { ${tail(expression.alternative)} }`;
     case "Case": {
       const arms = expression.arms.map(
         (arm) =>
-          `if (caseCondition(${compileExpression(unit, block, scope, arm.condition)}, ${addReference(unit, arm.condition)})) { ${tail(arm.body)} }`,
+          `if (H.caseCondition(${compileExpression(unit, block, scope, arm.condition)}, ${addReference(unit, arm.condition)})) { ${tail(arm.body)} }`,
       );
       const other =
         expression.other === undefined
-          ? `caseExhausted(${addReference(unit, expression)});`
+          ? `H.caseExhausted(${addReference(unit, expression)});`
           : tail(expression.other);
       return `${arms.join(" ")} ${other}`;
     }
@@ -1350,13 +1334,12 @@ const compileOperator = (registry: Registry, operator: NativeOperator) => {
       carriers,
       strict: operator.strict,
     });
-    const source = `"use strict"; ${unit.references.map((_reference, index) => `const r${index} = references[${index}];`).join(" ")}
-return function ${closure.name.replace(/\W/g, "_")}(${carriers.join(", ")}) { for (;;) { ${params.map((param, index) => `const ${param} = ${carriers[index]};`).join(" ")}${declare(block)} ${body} } };
-//# sourceURL=native:${closure.name}`;
+    const source = `"use strict";
+return function ${closure.name.replace(/\W/g, "_")}(${carriers.join(", ")}) { for (;;) { ${params.map((param, index) => `const ${param} = ${carriers[index]};`).join(" ")}${declare(block)} ${body} } };`;
     // eslint-disable-next-line no-new-func
-    const factory = new Function(...Object.keys(HELPERS), "references", "startup", "R", source);
+    const factory = new Function("H,X,startup,R", source);
     const native: NativeFunction = factory(
-      ...Object.values(HELPERS),
+      HELPERS,
       unit.references,
       registry.environment.startupValues,
       registry,
@@ -1493,80 +1476,159 @@ const createNativeOperatorCode = (
     registry.calls++;
     return false;
   };
-  const code: OperatorCode = {
-    call: (context, ...bindings) => {
-      if (registry.interpretedDepth > 0) return interpreted(context, ...bindings);
-      const call = isActive() ? getNative() : null;
-      if (call === null) return generated.call(context, ...bindings);
-      if (NATIVE_MODE === "differential" && registry.context === undefined) {
-        const nativeOutcome = getOutcome(() => evaluateNatively(call, context, bindings));
-        const interpretedOutcome = getOutcome(() => evaluateInterpreted(context, bindings));
-        if (!isSameOutcome(nativeOutcome, interpretedOutcome, registry.shapeChecked)) {
-          throw nativeOutcome.error instanceof TlaNativeDifferenceError
-            ? nativeOutcome.error
-            : new TlaNativeDifferenceError(
-                nativeOutcome.value === undefined
-                  ? `tla-ts's native evaluation of ${closure.name} failed: ${String(nativeOutcome.error)}`
-                  : `tla-ts's native evaluation of ${closure.name} differs from the interpreter's`,
-              );
-        }
-        if (interpretedOutcome.value === undefined) throw interpretedOutcome.error;
-        return interpretedOutcome.value;
+  const paramCount = closure.params.length;
+  const callSlow = (context: Context, bindings: ArgumentBinding[]) => {
+    if (registry.interpretedDepth > 0) return interpreted(context, ...bindings);
+    const call = isActive() ? getNative() : null;
+    if (call === null) return generated.call(context, ...bindings);
+    if (NATIVE_MODE === "differential" && registry.context === undefined) {
+      const nativeOutcome = getOutcome(() => evaluateNatively(call, context, bindings));
+      const interpretedOutcome = getOutcome(() => evaluateInterpreted(context, bindings));
+      if (!isSameOutcome(nativeOutcome, interpretedOutcome, registry.shapeChecked)) {
+        throw nativeOutcome.error instanceof TlaNativeDifferenceError
+          ? nativeOutcome.error
+          : new TlaNativeDifferenceError(
+              nativeOutcome.value === undefined
+                ? `tla-ts's native evaluation of ${closure.name} failed: ${String(nativeOutcome.error)}`
+                : `tla-ts's native evaluation of ${closure.name} differs from the interpreter's`,
+            );
       }
+      if (interpretedOutcome.value === undefined) throw interpretedOutcome.error;
+      return interpretedOutcome.value;
+    }
+    try {
+      return evaluateNatively(call, context, bindings);
+    } catch (error) {
+      if (NATIVE_MODE === "differential" && isNativeFault(error)) {
+        throw error instanceof TlaNativeDifferenceError
+          ? error
+          : new TlaNativeDifferenceError(
+              `tla-ts's native evaluation of ${closure.name} failed: ${String(error)}`,
+            );
+      }
+      if (
+        error instanceof TlaAssertionError ||
+        (registry.context !== undefined && isStackOverflow(error))
+      ) {
+        throw error;
+      }
+      return evaluateInterpreted(context, bindings);
+    }
+  };
+  const strictSlow = (context: Context, args: StrictArgument[]) => {
+    const call = native === undefined ? (isActive() ? getNative() : null) : native;
+    if (call === null) return generated.strict(context, ...args);
+    const reads = generated.head?.reads ?? [];
+    if (NATIVE_MODE !== "differential" && registry.interpretedDepth === 0) {
+      const outer = registry.context;
+      registry.context = context;
       try {
-        return evaluateNatively(call, context, bindings);
-      } catch (error) {
-        if (NATIVE_MODE === "differential" && isNativeFault(error)) {
-          throw error instanceof TlaNativeDifferenceError
-            ? error
-            : new TlaNativeDifferenceError(
-                `tla-ts's native evaluation of ${closure.name} failed: ${String(error)}`,
-              );
+        // eslint-disable-next-line unicorn/no-new-array
+        const nativeArgs = new Array<Value | Thunk>(paramCount);
+        for (let position = 0; position < reads.length; position++) {
+          const targetIndex = reads[position].index;
+          const argument = args[position];
+          if (isArgumentBinding(argument)) {
+            nativeArgs[targetIndex] = strict[targetIndex]
+              ? readBinding(argument, context)
+              : lazy(() => readBinding(argument, context));
+          } else {
+            nativeArgs[targetIndex] = strict[targetIndex] ? argument : lazy(() => argument);
+          }
         }
-        if (
-          error instanceof TlaAssertionError ||
-          (registry.context !== undefined && isStackOverflow(error))
-        ) {
+        let position = reads.length;
+        for (let index = 0; index < paramCount; index++) {
+          if (nativeArgs[index] !== undefined) continue;
+          const argument = args[position++];
+          if (isArgumentBinding(argument)) {
+            nativeArgs[index] = strict[index]
+              ? readBinding(argument, context)
+              : lazy(() => readBinding(argument, context));
+          } else {
+            nativeArgs[index] = strict[index] ? argument : lazy(() => argument);
+          }
+        }
+        return call(...nativeArgs);
+      } catch (error) {
+        if (error instanceof TlaAssertionError || (outer !== undefined && isStackOverflow(error))) {
           throw error;
         }
-        return evaluateInterpreted(context, bindings);
+        const fallbackBindings: ArgumentBinding[] = [];
+        const toBinding = (argument: StrictArgument): ArgumentBinding =>
+          isArgumentBinding(argument)
+            ? argument
+            : { kind: "Value", value: argument, argument: undefined, isSelf: false };
+        for (let position = 0; position < reads.length; position++) {
+          fallbackBindings[reads[position].index] = toBinding(args[position]);
+        }
+        let position = reads.length;
+        for (let index = 0; index < paramCount; index++) {
+          if (fallbackBindings[index] === undefined) {
+            fallbackBindings[index] = toBinding(args[position++]);
+          }
+        }
+        registry.context = outer;
+        return evaluateInterpreted(context, fallbackBindings);
+      } finally {
+        registry.context = outer;
       }
-    },
-    strict: (context, ...args) => {
-      const call = native === undefined ? (isActive() ? getNative() : null) : native;
-      if (call === null) return generated.strict(context, ...args);
-      const reads = generated.head?.reads ?? [];
-      if (NATIVE_MODE !== "differential" && registry.interpretedDepth === 0) {
-        const paramCount = closure.params.length;
+    }
+    const bindings: ArgumentBinding[] = [];
+    const getBinding = (argument: StrictArgument): ArgumentBinding =>
+      isArgumentBinding(argument)
+        ? argument
+        : { kind: "Value", value: argument, argument: undefined, isSelf: false };
+    for (const [position, read] of reads.entries()) {
+      bindings[read.index] = getBinding(args[position]);
+    }
+    let position = reads.length;
+    for (let index = 0; index < paramCount; index++) {
+      if (bindings[index] === undefined) bindings[index] = getBinding(args[position++]);
+    }
+    return code.call(context, ...bindings);
+  };
+  let callMethod: OperatorCode["call"];
+  let strictMethod: OperatorCode["strict"];
+  if (NATIVE_MODE !== "differential" && paramCount === 1) {
+    callMethod = (context, binding0) => {
+      if (registry.interpretedDepth > 0) return interpreted(context, binding0);
+      if (registry.calls < ACTIVATION_CALLS) {
+        registry.calls++;
+        return generated.call(context, binding0);
+      }
+      const func = native === undefined ? getNative() : native;
+      if (func === null) return generated.call(context, binding0);
+      const outer = registry.context;
+      registry.context = context;
+      try {
+        return func(
+          strict[0] ? readBinding(binding0, context) : lazy(() => readBinding(binding0, context)),
+        );
+      } catch (error) {
+        if (error instanceof TlaAssertionError || (outer !== undefined && isStackOverflow(error))) {
+          throw error;
+        }
+        registry.context = outer;
+        return evaluateInterpreted(context, [binding0]);
+      } finally {
+        registry.context = outer;
+      }
+    };
+    strictMethod = (context, arg0) => {
+      let func = native;
+      if (func === undefined) {
+        if (registry.calls < ACTIVATION_CALLS) {
+          registry.calls++;
+          return generated.strict(context, arg0);
+        }
+        func = getNative();
+      }
+      if (func === null) return generated.strict(context, arg0);
+      if (registry.interpretedDepth === 0 && strict[0] && !isArgumentBinding(arg0)) {
         const outer = registry.context;
         registry.context = context;
         try {
-          // eslint-disable-next-line unicorn/no-new-array
-          const nativeArgs = new Array<Value | Thunk>(paramCount);
-          for (let position = 0; position < reads.length; position++) {
-            const targetIndex = reads[position].index;
-            const argument = args[position];
-            if (isArgumentBinding(argument)) {
-              nativeArgs[targetIndex] = strict[targetIndex]
-                ? readBinding(argument, context)
-                : lazy(() => readBinding(argument, context));
-            } else {
-              nativeArgs[targetIndex] = strict[targetIndex] ? argument : lazy(() => argument);
-            }
-          }
-          let position = reads.length;
-          for (let index = 0; index < paramCount; index++) {
-            if (nativeArgs[index] !== undefined) continue;
-            const argument = args[position++];
-            if (isArgumentBinding(argument)) {
-              nativeArgs[index] = strict[index]
-                ? readBinding(argument, context)
-                : lazy(() => readBinding(argument, context));
-            } else {
-              nativeArgs[index] = strict[index] ? argument : lazy(() => argument);
-            }
-          }
-          return call(...nativeArgs);
+          return func(arg0);
         } catch (error) {
           if (
             error instanceof TlaAssertionError ||
@@ -1574,40 +1636,210 @@ const createNativeOperatorCode = (
           ) {
             throw error;
           }
-          const fallbackBindings: ArgumentBinding[] = [];
-          const toBinding = (argument: StrictArgument): ArgumentBinding =>
-            isArgumentBinding(argument)
-              ? argument
-              : { kind: "Value", value: argument, argument: undefined, isSelf: false };
-          for (let position = 0; position < reads.length; position++) {
-            fallbackBindings[reads[position].index] = toBinding(args[position]);
-          }
-          let position = reads.length;
-          for (let index = 0; index < paramCount; index++) {
-            if (fallbackBindings[index] === undefined) {
-              fallbackBindings[index] = toBinding(args[position++]);
-            }
-          }
           registry.context = outer;
-          return evaluateInterpreted(context, fallbackBindings);
+          return evaluateInterpreted(context, [
+            { kind: "Value", value: arg0, argument: undefined, isSelf: false },
+          ]);
         } finally {
           registry.context = outer;
         }
       }
-      const bindings: ArgumentBinding[] = [];
-      const getBinding = (argument: StrictArgument): ArgumentBinding =>
-        isArgumentBinding(argument)
-          ? argument
-          : { kind: "Value", value: argument, argument: undefined, isSelf: false };
-      for (const [position, read] of reads.entries()) {
-        bindings[read.index] = getBinding(args[position]);
+      return strictSlow(context, [arg0]);
+    };
+  } else if (NATIVE_MODE !== "differential" && paramCount === 2) {
+    callMethod = (context, binding0, binding1) => {
+      if (registry.interpretedDepth > 0) return interpreted(context, binding0, binding1);
+      if (registry.calls < ACTIVATION_CALLS) {
+        registry.calls++;
+        return generated.call(context, binding0, binding1);
       }
-      let position = reads.length;
-      for (let index = 0; index < closure.params.length; index++) {
-        if (bindings[index] === undefined) bindings[index] = getBinding(args[position++]);
+      const func = native === undefined ? getNative() : native;
+      if (func === null) return generated.call(context, binding0, binding1);
+      const outer = registry.context;
+      registry.context = context;
+      try {
+        return func(
+          strict[0] ? readBinding(binding0, context) : lazy(() => readBinding(binding0, context)),
+          strict[1] ? readBinding(binding1, context) : lazy(() => readBinding(binding1, context)),
+        );
+      } catch (error) {
+        if (error instanceof TlaAssertionError || (outer !== undefined && isStackOverflow(error))) {
+          throw error;
+        }
+        registry.context = outer;
+        return evaluateInterpreted(context, [binding0, binding1]);
+      } finally {
+        registry.context = outer;
       }
-      return code.call(context, ...bindings);
-    },
+    };
+    strictMethod = (context, arg0, arg1) => {
+      let func = native;
+      if (func === undefined) {
+        if (registry.calls < ACTIVATION_CALLS) {
+          registry.calls++;
+          return generated.strict(context, arg0, arg1);
+        }
+        func = getNative();
+      }
+      if (func === null) return generated.strict(context, arg0, arg1);
+      const reads = generated.head?.reads;
+      if (
+        registry.interpretedDepth === 0 &&
+        reads !== undefined &&
+        reads.length === 2 &&
+        reads[0].index === 0 &&
+        reads[1].index === 1 &&
+        strict[0] &&
+        strict[1] &&
+        !isArgumentBinding(arg0) &&
+        !isArgumentBinding(arg1)
+      ) {
+        const outer = registry.context;
+        registry.context = context;
+        try {
+          return func(arg0, arg1);
+        } catch (error) {
+          if (
+            error instanceof TlaAssertionError ||
+            (outer !== undefined && isStackOverflow(error))
+          ) {
+            throw error;
+          }
+          registry.context = outer;
+          return evaluateInterpreted(context, [
+            { kind: "Value", value: arg0, argument: undefined, isSelf: false },
+            { kind: "Value", value: arg1, argument: undefined, isSelf: false },
+          ]);
+        } finally {
+          registry.context = outer;
+        }
+      }
+      return strictSlow(context, [arg0, arg1]);
+    };
+  } else if (NATIVE_MODE !== "differential" && paramCount === 3) {
+    callMethod = (context, binding0, binding1, binding2) => {
+      if (registry.interpretedDepth > 0) return interpreted(context, binding0, binding1, binding2);
+      if (registry.calls < ACTIVATION_CALLS) {
+        registry.calls++;
+        return generated.call(context, binding0, binding1, binding2);
+      }
+      const func = native === undefined ? getNative() : native;
+      if (func === null) return generated.call(context, binding0, binding1, binding2);
+      const outer = registry.context;
+      registry.context = context;
+      try {
+        return func(
+          strict[0] ? readBinding(binding0, context) : lazy(() => readBinding(binding0, context)),
+          strict[1] ? readBinding(binding1, context) : lazy(() => readBinding(binding1, context)),
+          strict[2] ? readBinding(binding2, context) : lazy(() => readBinding(binding2, context)),
+        );
+      } catch (error) {
+        if (error instanceof TlaAssertionError || (outer !== undefined && isStackOverflow(error))) {
+          throw error;
+        }
+        registry.context = outer;
+        return evaluateInterpreted(context, [binding0, binding1, binding2]);
+      } finally {
+        registry.context = outer;
+      }
+    };
+    strictMethod = (context, arg0, arg1, arg2) => {
+      let func = native;
+      if (func === undefined) {
+        if (registry.calls < ACTIVATION_CALLS) {
+          registry.calls++;
+          return generated.strict(context, arg0, arg1, arg2);
+        }
+        func = getNative();
+      }
+      if (func === null) return generated.strict(context, arg0, arg1, arg2);
+      const reads = generated.head?.reads;
+      if (
+        registry.interpretedDepth === 0 &&
+        reads !== undefined &&
+        reads.length === 3 &&
+        reads[0].index === 0 &&
+        reads[1].index === 1 &&
+        reads[2].index === 2 &&
+        strict[0] &&
+        strict[1] &&
+        strict[2] &&
+        !isArgumentBinding(arg0) &&
+        !isArgumentBinding(arg1) &&
+        !isArgumentBinding(arg2)
+      ) {
+        const outer = registry.context;
+        registry.context = context;
+        try {
+          return func(arg0, arg1, arg2);
+        } catch (error) {
+          if (
+            error instanceof TlaAssertionError ||
+            (outer !== undefined && isStackOverflow(error))
+          ) {
+            throw error;
+          }
+          registry.context = outer;
+          return evaluateInterpreted(context, [
+            { kind: "Value", value: arg0, argument: undefined, isSelf: false },
+            { kind: "Value", value: arg1, argument: undefined, isSelf: false },
+            { kind: "Value", value: arg2, argument: undefined, isSelf: false },
+          ]);
+        } finally {
+          registry.context = outer;
+        }
+      }
+      return strictSlow(context, [arg0, arg1, arg2]);
+    };
+  } else if (NATIVE_MODE !== "differential" && paramCount === 4) {
+    callMethod = (context, binding0, binding1, binding2, binding3) => {
+      if (registry.interpretedDepth > 0) {
+        return interpreted(context, binding0, binding1, binding2, binding3);
+      }
+      if (registry.calls < ACTIVATION_CALLS) {
+        registry.calls++;
+        return generated.call(context, binding0, binding1, binding2, binding3);
+      }
+      const func = native === undefined ? getNative() : native;
+      if (func === null) return generated.call(context, binding0, binding1, binding2, binding3);
+      const outer = registry.context;
+      registry.context = context;
+      try {
+        return func(
+          strict[0] ? readBinding(binding0, context) : lazy(() => readBinding(binding0, context)),
+          strict[1] ? readBinding(binding1, context) : lazy(() => readBinding(binding1, context)),
+          strict[2] ? readBinding(binding2, context) : lazy(() => readBinding(binding2, context)),
+          strict[3] ? readBinding(binding3, context) : lazy(() => readBinding(binding3, context)),
+        );
+      } catch (error) {
+        if (error instanceof TlaAssertionError || (outer !== undefined && isStackOverflow(error))) {
+          throw error;
+        }
+        registry.context = outer;
+        return evaluateInterpreted(context, [binding0, binding1, binding2, binding3]);
+      } finally {
+        registry.context = outer;
+      }
+    };
+    strictMethod = (context, arg0, arg1, arg2, arg3) => {
+      let func = native;
+      if (func === undefined) {
+        if (registry.calls < ACTIVATION_CALLS) {
+          registry.calls++;
+          return generated.strict(context, arg0, arg1, arg2, arg3);
+        }
+        func = getNative();
+      }
+      if (func === null) return generated.strict(context, arg0, arg1, arg2, arg3);
+      return strictSlow(context, [arg0, arg1, arg2, arg3]);
+    };
+  } else {
+    callMethod = (context, ...bindings) => callSlow(context, bindings);
+    strictMethod = (context, ...args) => strictSlow(context, args);
+  }
+  const code: OperatorCode = {
+    call: callMethod,
+    strict: strictMethod,
     get head() {
       return generated.head;
     },

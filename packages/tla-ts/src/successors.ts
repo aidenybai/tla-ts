@@ -94,6 +94,7 @@ import {
   isFunctionValue,
   isReceiverEqual,
   isTlcEnumerable,
+  markSortedSet,
   someStreamedElement,
   type Value,
 } from "./values";
@@ -364,7 +365,7 @@ export const hasBranches = (
   return getChildren(expression).some((child) => hasBranches(child, environment, visited));
 };
 
-export const hasLateBranches = (expression: Expression, environment: Environment) => {
+export const isEnabledUnlikeSteps = (expression: Expression, environment: Environment) => {
   const isValue = (operand: Expression) =>
     (operand.kind === "Apply" &&
       operand.operator === "=" &&
@@ -439,8 +440,63 @@ export const hasLateBranches = (expression: Expression, environment: Environment
     const innerLocals = getLocals(inner, locals);
     return getParts(inner).some((part) => isBranching(part, innerLocals, seen));
   };
+  const assigned = new Set<number>();
+  const addAssigned = (
+    inner: Expression,
+    locals: Map<string, Definition>,
+    seen: Set<Definition>,
+  ): void => {
+    const isAssignment = inner.kind === "Apply" && isAssignmentOperator(inner.operator);
+    const index = isAssignment ? getAssignableIndex(inner.args[0], environment, false) : undefined;
+    if (index !== undefined) {
+      assigned.add(index);
+      return;
+    }
+    const isUnresolvedAssignment = isAssignment && isPossiblyAssignable(inner.args[0], false);
+    if (isUnresolvedAssignment) {
+      for (const variableIndex of environment.variableIndex.values()) assigned.add(variableIndex);
+    }
+    const called = getCalled(inner, locals);
+    if (called && !seen.has(called)) {
+      seen.add(called);
+      addAssigned(called.body, getCalledLocals(inner, locals), seen);
+    }
+    const innerLocals = getLocals(inner, locals);
+    for (const part of inner.kind === "And" ? inner.operands : getParts(inner)) {
+      addAssigned(part, innerLocals, seen);
+    }
+  };
+  addAssigned(expression, new Map(), new Set());
+  const getAssignedUnchanged = (unchanged: Expression, isEnabled: boolean) =>
+    getUnchangedVariables(unchanged, environment, isEnabled)?.filter((variable) =>
+      assigned.has(variable.index),
+    ) ?? [];
+  // TLC's Tool#enabledUnchanged warns about the first changed variable in its own order, which can differ from the step's.
+  const isWarningUnlike = (unchanged: Expression) => {
+    const enabledOrder = getAssignedUnchanged(unchanged, true);
+    return getAssignedUnchanged(unchanged, false).some(
+      (variable, position) => variable.expression !== enabledOrder[position]?.expression,
+    );
+  };
   const visited = new Set<Definition>();
-  const isLate = (inner: Expression, locals: Map<string, Definition>): boolean => {
+  const isUnlike = (inner: Expression, locals: Map<string, Definition>): boolean => {
+    const unchanged =
+      inner.kind === "Unchanged"
+        ? inner.expression
+        : inner.kind === "BoxAction"
+          ? inner.subscript
+          : undefined;
+    // TLC's Tool#enabledUnchanged checks a tuple's elements in its own order, so ENABLED can fail on one the step never reaches.
+    if (unchanged && getUnchangedVariables(unchanged, environment) === undefined) return true;
+    if (unchanged && isWarningUnlike(unchanged)) return true;
+    if (
+      inner.kind === "And" &&
+      inner.operands.some(
+        (operand) => operand.kind === "Unchanged" && isWarningUnlike(operand.expression),
+      )
+    ) {
+      return true;
+    }
     if (
       inner.kind === "And" &&
       inner.operands
@@ -452,12 +508,12 @@ export const hasLateBranches = (expression: Expression, environment: Environment
     const called = getCalled(inner, locals);
     if (called && !visited.has(called)) {
       visited.add(called);
-      if (isLate(called.body, getCalledLocals(inner, locals))) return true;
+      if (isUnlike(called.body, getCalledLocals(inner, locals))) return true;
     }
     const innerLocals = getLocals(inner, locals);
-    return getParts(inner).some((part) => isLate(part, innerLocals));
+    return getParts(inner).some((part) => isUnlike(part, innerLocals));
   };
-  return isLate(expression, new Map());
+  return isUnlike(expression, new Map());
 };
 
 const isStateOnlyExpression = (
@@ -526,6 +582,9 @@ const getHoistedGuards = (expression: QuantifierExpression, environment: Environ
   return { names, guards: operands.slice(0, count), rest: operands.slice(count) };
 };
 
+const isSharedState = (current: State, partial: State, context: Context | undefined) =>
+  current === partial || context !== undefined;
+
 const compileConjunction = (
   operands: Expression[],
   environment: Environment,
@@ -545,7 +604,6 @@ const compileConjunction = (
     onComplete: Continuation,
   ): void => {
     let current = partial;
-    let isOwned = false;
     let context: Context | undefined;
     let stateOnlyContext: Context | undefined;
     const isShortcut = !isUnchangedElements && isAssignedShortcut(run);
@@ -574,11 +632,10 @@ const compileConjunction = (
         return;
       }
       const conjunct = conjuncts[index];
-      if (conjunct.kind === "Guard") {
+      if (conjunct.kind === "Guard" || conjunct.kind === "Assign") {
         let evaluationContext: Context;
-        if (conjunct.isAction || run.isInit) {
+        if (conjunct.isAction) {
           context ??= getContext(run, scope, current);
-          isOwned = false;
           evaluationContext = context;
         } else {
           stateOnlyContext ??= {
@@ -590,34 +647,18 @@ const compileConjunction = (
           };
           evaluationContext = stateOnlyContext;
         }
-        const value = evaluateCached(evaluators, index, conjunct.expression, evaluationContext);
-        if (!holdsValue(run, conjunct.expression, value)) return;
-        continue;
-      }
-      if (conjunct.kind === "Assign") {
-        let evaluationContext: Context;
-        if (conjunct.isAction || run.isInit) {
-          context ??= getContext(run, scope, current);
-          isOwned = false;
-          evaluationContext = context;
-        } else {
-          stateOnlyContext ??= {
-            environment: run.environment,
-            scope,
-            state: run.current,
-            next: undefined,
-            isNaming: true,
-          };
-          evaluationContext = stateOnlyContext;
+        if (conjunct.kind === "Guard") {
+          const value = evaluateCached(evaluators, index, conjunct.expression, evaluationContext);
+          if (!holdsValue(run, conjunct.expression, value)) return;
+          continue;
         }
         const value = evaluateCached(evaluators, index, conjunct.value, evaluationContext);
         const assigned = current[conjunct.index];
         if (assigned === undefined) {
-          if (isOwned) {
-            current[conjunct.index] = value;
-          } else {
+          if (isSharedState(current, partial, context)) {
             current = assign(current, conjunct.index, value);
-            isOwned = true;
+          } else {
+            current[conjunct.index] = value;
           }
           context = undefined;
         } else if (!isEqualLikeTlc(assigned, value)) {
@@ -628,8 +669,7 @@ const compileConjunction = (
       if (conjunct.kind === "Unchanged") {
         const state = run.current;
         if (!state) return;
-        let unchanged: State | undefined = isOwned ? current : undefined;
-        let isChanged = false;
+        let unchanged = isSharedState(current, partial, context) ? undefined : current;
         for (const variable of run.isEnabled ? conjunct.enabledVariables : conjunct.variables) {
           const value =
             state[variable.index] ?? evaluate(variable.expression, getContext(run, scope, current));
@@ -637,15 +677,13 @@ const compileConjunction = (
           if (assigned === undefined) {
             unchanged ??= current.slice();
             unchanged[variable.index] = value;
-            isChanged = true;
           } else if (!isEqualLikeTlc(value, assigned)) {
             warnChangedUnchanged(run.environment, variable.index, variable.expression);
             return;
           }
         }
-        if (isChanged && unchanged !== undefined) {
+        if (unchanged !== undefined) {
           current = unchanged;
-          isOwned = true;
           context = undefined;
         }
         continue;
@@ -719,6 +757,7 @@ const compileMembership = (
       return;
     }
     if (typeof value === "object" && value.kind === "Set") {
+      markSortedSet(value);
       for (let position = 0; position < value.elements.length && !run.isStopped; position++) {
         onComplete(assign(partial, index, value.elements[position]), action);
       }
@@ -1324,6 +1363,8 @@ const compileRandomAction = (expression: Expression, environment: Environment) =
     : runners.reduce((left, right) => compileRandomChoice([left, right]));
 };
 
+const getForallIndex = (index: number, count: number) => (index === 0 ? 0 : count - index);
+
 const compileAction = (
   expression: Expression,
   environment: Environment,
@@ -1363,10 +1404,7 @@ const compileAction = (
       if (hoisted) {
         const rest = compileConjunction(hoisted.rest, environment, isInit);
         return (run, scope, partial, action, isFixed, onComplete) => {
-          const context = getContext(run, scope, partial);
-          const sets = mapBoundSets(expression.bounds, (set) =>
-            getQuantifierElements(evaluate(set, context), set, environment.runtime.version),
-          );
+          const sets = getBoundElements(expression.bounds, getContext(run, scope, partial));
           if (sets.some((elements) => getElementCount(elements) === 0)) return;
           const visit = (index: number, boundScope: Scope | undefined): void => {
             if (index < 0) {
@@ -1439,7 +1477,7 @@ const compileAction = (
           const count = getElementCount(elements);
           // Deviation from TLC: Tool#getNextStates recurses once per element of an action's \A, so TLC overflows its stack on \A i \in 1 .. 20000 : i > 0.
           for (let index = 0; index < count; index++) {
-            const element = getElementAt(elements, index === 0 ? 0 : count - index);
+            const element = getElementAt(elements, getForallIndex(index, count));
             const boundScope = bindValue(scope, boundName, element);
             if (!holdsElement(run, boundScope, partial, action)) return;
           }
@@ -1452,7 +1490,7 @@ const compileAction = (
           scope,
         );
         const getBoundScope = (index: number) =>
-          bindings.getScopeAt(index === 0 ? 0 : bindings.count - index);
+          bindings.getScopeAt(getForallIndex(index, bindings.count));
         if (isBoundToValues) {
           for (let index = 0; index < bindings.count; index++) {
             if (!holdsElement(run, getBoundScope(index), partial, action)) return;

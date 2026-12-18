@@ -3,6 +3,7 @@ import {
   getChildren,
   getFunctionConstruction,
   getReferencedName,
+  hasSameSetAsPrevious,
   isLocallyResolved,
   type Bound,
   type BoundPattern,
@@ -37,7 +38,16 @@ import type { Lookup } from "./subexpressions";
 
 export const contextualApplications = new WeakSet<Expression>();
 
-export const substitutionFrames = new WeakMap<Expression, Expression[]>();
+class TrackedWeakMap<Key extends WeakKey, Value> extends WeakMap<Key, Value> {
+  isEmpty = true;
+
+  override set(key: Key, value: Value): this {
+    this.isEmpty = false;
+    return super.set(key, value);
+  }
+}
+
+export const substitutionFrames = new TrackedWeakMap<Expression, Expression[]>();
 
 export interface Substitution {
   frame: Expression;
@@ -132,8 +142,7 @@ const mapBounds = (bounds: Bound[], map: (child: Expression) => Expression) =>
   bounds.reduce<Bound[]>((mapped, bound, index) => {
     mapped.push({
       pattern: bound.pattern,
-      set:
-        index > 0 && bounds[index - 1].set === bound.set ? mapped[index - 1].set : map(bound.set),
+      set: hasSameSetAsPrevious(bounds, index) ? mapped[index - 1].set : map(bound.set),
     });
     return mapped;
   }, []);
@@ -533,6 +542,7 @@ export const hasSubstitutedName = (expression: Expression, names: ReadonlyMap<st
   ) {
     return true;
   }
+  if (substitutionFrames.isEmpty) return false;
   const frames = substitutionFrames.get(expression);
   if (frames === undefined) return false;
   for (let index = 0; index < frames.length; index++) {
@@ -838,6 +848,7 @@ const substitute = (
     return substituted;
   }
   substitutedExpressions.set(substituted, substitution);
+  if (substitutionFrames.isEmpty) return substituted;
   const frames = substitutionFrames.get(expression);
   if (frames && !substitutionFrames.has(substituted)) substitutionFrames.set(substituted, frames);
   return substituted;

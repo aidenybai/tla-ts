@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { getPath, type Search } from "@/lib/search";
+import { getPath, getStatesById, type Search } from "@/lib/search";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { getStateSquare, type MazeView } from "./maze-scene";
 
@@ -29,7 +29,7 @@ export const useMazeReplay = (
   }
   const replay = useMemo(() => {
     const checked = search?.checkedStates ?? [];
-    const statesById = new Map(checked.map((state) => [state.id, state]));
+    const statesById = getStatesById(checked);
     const states = [
       ...checked.filter((state) => !state.isFailing),
       ...checked.filter((state) => state.isFailing),

@@ -1,5 +1,6 @@
 import ts from "@typescript/typescript6";
 import { isProcessDeclared, isProcessExit } from "../common-js";
+import { hasModifier } from "../context";
 import { foldNames } from "./library";
 
 export const LOWERED_DEFINITIONS =
@@ -240,10 +241,7 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
     if (
       !ts.isVariableStatement(statement) ||
       (statement.declarationList.flags & ts.NodeFlags.BlockScoped) === 0 ||
-      (ts
-        .getModifiers(statement)
-        ?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword) ??
-        false)
+      hasModifier(statement, ts.SyntaxKind.DeclareKeyword)
     ) {
       return undefined;
     }
