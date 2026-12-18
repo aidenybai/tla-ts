@@ -2357,7 +2357,7 @@ const LIBRARIES = new Map([
     "tty",
     "v8",
   ].map((id) => [`node:${id}`, getHostFacade(id, "host")] as const),
-  ...["url", "zlib", "stream", "stream/promises"].map(
+  ...["url", "zlib", "stream", "stream/promises", "buffer"].map(
     (id) => [`node:${id}`, getHostFacade(id, "unmodeled")] as const,
   ),
 ]);

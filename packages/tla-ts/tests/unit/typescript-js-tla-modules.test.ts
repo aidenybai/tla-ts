@@ -2106,6 +2106,53 @@ describe("decodes and encodes base64 with atob and btoa, as Node does", () => {
   });
 });
 
+describe("encodes a binary string in base64 with node:buffer's Buffer, as @lit-labs/ssr-client's digest does", () => {
+  const getFiles = (expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": `import { Buffer } from "buffer";
+      const log = [];
+      const digestSize = 2;
+      const digestForTemplateResult = (strings) => {
+        const hashes = new Uint32Array(digestSize).fill(5381);
+        for (const s of strings) {
+          for (let i = 0; i < s.length; i++) {
+            hashes[i % digestSize] = (hashes[i % digestSize] * 33) ^ s.charCodeAt(i);
+          }
+        }
+        const str = String.fromCharCode(...new Uint8Array(hashes.buffer));
+        return Buffer.from(str, "binary").toString("base64");
+      };
+      log.push(digestForTemplateResult(["<h1 title=", ">", "</h1>"]), digestForTemplateResult(["<li>", "</li>"]), digestForTemplateResult([""]));
+      log.push(Buffer === globalThis.Buffer, typeof Buffer, typeof Buffer.from, Buffer.from.name, Buffer.from.length);
+      log.push(Buffer.from("", "binary").toString("base64"), Buffer.from("\\u20ac\\u00ffab", "binary").toString("base64"));
+      if (log.join() !== "${expected}") throw new Error(log.join());`,
+  });
+  const LOG = "+aGzHSt8/rg=,PuAyB/F8cHw=,BRUAAAUVAAA=,true,function,function,from,3,,rP9hYg==";
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(getFiles(LOG.replace("rP9hYg==", "rP9hYw==")), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it.each([
+    'Buffer.from("a")',
+    'Buffer.from("a", "hex")',
+    "Buffer.alloc(1)",
+    'Buffer.from("a", "binary").toString("hex")',
+    'Buffer.from("a", "binary").length',
+    'Buffer.from("a", "binary").toString.call({}, "base64")',
+  ])("stops at %s", async (use) => {
+    expect((await checkModules({ "main.js": `${use};` })).message).toContain(
+      "tla-ts can't run the host's Buffer",
+    );
+  });
+});
+
 describe("gives a module the part of Node's console that writes primitives and makes tasks", () => {
   const getFiles = (expected: string) => ({
     "main.js": getMain(
