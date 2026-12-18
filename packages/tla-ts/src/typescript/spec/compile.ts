@@ -118,6 +118,47 @@ import { getHeapLimitMb } from "../../worker";
 import { DATE_VALUES, STRING_VALUES } from "./frame";
 import { getModuleBlocks, getModuleId, getModuleKeys } from "./module-order";
 
+const {
+  isArrayBindingPattern,
+  isBinaryExpression,
+  isBlock,
+  isCallExpression,
+  isClassLike,
+  isConditionalExpression,
+  isExportDeclaration,
+  isExpressionStatement,
+  isExternalModule,
+  isFunctionExpression,
+  isFunctionLike,
+  isIdentifier,
+  isIfStatement,
+  isImportDeclaration,
+  isIterationStatement,
+  isMethodDeclaration,
+  isMethodSignature,
+  isNamedExports,
+  isNamedImports,
+  isNamespaceExport,
+  isNamespaceImport,
+  isOptionalChain,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+  isPropertyAssignment,
+  isPropertyDeclaration,
+  isPropertySignature,
+  isReturnStatement,
+  isStringLiteral,
+  isStringLiteralLike,
+  isSwitchStatement,
+  isTryStatement,
+  isVariableStatement,
+  isWithStatement,
+} = ts;
+
+const SK = ts.SyntaxKind;
+const NF = ts.NodeFlags;
+const forEachChild = ts.forEachChild;
+
 // The URL of a file's absolute path, as Node's pathToFileURL gives it, where Node runs.
 const pathToFileURL = (path: string) =>
   globalThis.process?.getBuiltinModule?.("node:url").pathToFileURL(path) ??
@@ -1268,15 +1309,13 @@ const getEvalContext = (key: EvalKey): EvalContext | undefined => {
 };
 
 const hasOuterReturn = (node: ts.Node): boolean =>
-  ts.isReturnStatement(node) ||
-  (!ts.isFunctionLike(node) &&
-    !ts.isClassLike(node) &&
-    (ts.forEachChild(node, hasOuterReturn) ?? false));
+  isReturnStatement(node) ||
+  (!isFunctionLike(node) && !isClassLike(node) && (forEachChild(node, hasOuterReturn) ?? false));
 
 const findContextBody = (node: ts.Node, start: number, end: number): ts.Node | undefined =>
-  ts.isBlock(node) && node.getStart() === start && node.end === end
+  isBlock(node) && node.getStart() === start && node.end === end
     ? node
-    : ts.forEachChild(node, (child) => findContextBody(child, start, end));
+    : forEachChild(node, (child) => findContextBody(child, start, end));
 
 const getEvalBody = (source: string) => (source.startsWith("#!") ? `//${source.slice(2)}` : source);
 
@@ -1312,7 +1351,7 @@ const parseEvalSource = (key: EvalKey): EvalParse => {
   if (sourceFile === undefined || contextFile === undefined) return { kind: "unknown" };
   return hasOuterReturn(sourceFile) ||
     sourceFile.statements.some(
-      (statement) => ts.isVariableStatement(statement) && isUsing(statement.declarationList),
+      (statement) => isVariableStatement(statement) && isUsing(statement.declarationList),
     )
     ? { kind: "rejected" }
     : { kind: "parsed", sourceFile };
@@ -1340,13 +1379,13 @@ const parseFunctionSource = (key: FunctionKey): FunctionParse => {
   const statement = sourceFile.statements[0];
   const expression =
     sourceFile.statements.length === 1 &&
-    ts.isExpressionStatement(statement) &&
-    ts.isParenthesizedExpression(statement.expression)
+    isExpressionStatement(statement) &&
+    isParenthesizedExpression(statement.expression)
       ? statement.expression.expression
       : undefined;
   // V8 rejects parameters or a body that ends the function early, as each must parse alone.
   return expression !== undefined &&
-    ts.isFunctionExpression(expression) &&
+    isFunctionExpression(expression) &&
     expression.body.getStart() === head.length &&
     expression.end === text.length - 1
     ? { kind: "parsed", node: expression }
@@ -1440,25 +1479,27 @@ const record = (
   return sourceFile;
 };
 
+const WITH_STATEMENT_CANDIDATE = /\bwith(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*)*\(/;
+
 const findLineBrokenLets = (root: ts.Node): number[] => {
   const sourceFile = root.getSourceFile();
-  if (!/\bwith\b/.test(sourceFile.text)) return [];
+  if (!WITH_STATEMENT_CANDIDATE.test(sourceFile.text)) return [];
   const found: number[] = [];
   const visit = (node: ts.Node): void => {
     if (
-      ts.isVariableStatement(node) &&
-      ts.isWithStatement(node.parent) &&
-      (node.declarationList.flags & ts.NodeFlags.Let) !== 0
+      isVariableStatement(node) &&
+      isWithStatement(node.parent) &&
+      (node.declarationList.flags & NF.Let) !== 0
     ) {
       const name = node.declarationList.declarations.at(0)?.name;
-      if (name !== undefined && !ts.isArrayBindingPattern(name)) {
+      if (name !== undefined && !isArrayBindingPattern(name)) {
         const start = node.declarationList.getStart(sourceFile) + "let".length;
         if (sourceFile.text.slice(start, name.getStart(sourceFile)).includes("\n")) {
           found.push(start);
         }
       }
     }
-    ts.forEachChild(node, visit);
+    forEachChild(node, visit);
   };
   visit(root);
   return found;
@@ -1507,7 +1548,7 @@ const parse = (
       isRespelled,
     );
   }
-  return !isModule || ts.isExternalModule(sourceFile) ? sourceFile : read(`${code}\nexport {};\n`);
+  return !isModule || isExternalModule(sourceFile) ? sourceFile : read(`${code}\nexport {};\n`);
 };
 
 const getOutcome = <Result>(run: () => Result): { value: Result } | { error: unknown } => {
@@ -1532,21 +1573,21 @@ const hasEarlyError = (
 };
 
 const isImportCall = (node: ts.Node): node is ts.CallExpression =>
-  ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword;
+  isCallExpression(node) && node.expression.kind === SK.ImportKeyword;
 
 const getBuiltinModuleIds = (sourceFile: ts.SourceFile) => {
   const ids: string[] = [];
   const visit = (node: ts.Node): void => {
     if (
-      ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
+      isCallExpression(node) &&
+      isPropertyAccessExpression(node.expression) &&
       node.expression.name.text === "getBuiltinModule" &&
       node.arguments.length > 0 &&
-      ts.isStringLiteralLike(node.arguments[0])
+      isStringLiteralLike(node.arguments[0])
     ) {
       ids.push(node.arguments[0].text);
     }
-    ts.forEachChild(node, visit);
+    forEachChild(node, visit);
   };
   if (sourceFile.text.includes("getBuiltinModule")) visit(sourceFile);
   return ids;
@@ -1556,8 +1597,8 @@ const EVENT_TARGET_GLOBALS = new Set(["EventTarget", "Event", "CustomEvent"]);
 
 const isNamingEventTarget = (sourceFile: ts.SourceFile) => {
   const visit = (node: ts.Node): boolean =>
-    (ts.isIdentifier(node) && EVENT_TARGET_GLOBALS.has(node.text)) ||
-    (ts.forEachChild(node, visit) ?? false);
+    (isIdentifier(node) && EVENT_TARGET_GLOBALS.has(node.text)) ||
+    (forEachChild(node, visit) ?? false);
   return /\b(?:EventTarget|Event|CustomEvent)\b/.test(sourceFile.text) && visit(sourceFile);
 };
 
@@ -1566,17 +1607,17 @@ const getBuiltinModuleFile = (id: string) =>
 
 const isOnlyImportCalled = (sourceFile: ts.SourceFile, specifier: string) => {
   const isRequested = (node: ts.Node): boolean =>
-    ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+    ((isImportDeclaration(node) || isExportDeclaration(node)) &&
       node.moduleSpecifier !== undefined &&
-      ts.isStringLiteralLike(node.moduleSpecifier) &&
+      isStringLiteralLike(node.moduleSpecifier) &&
       node.moduleSpecifier.text === specifier) ||
-    (ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
+    (isCallExpression(node) &&
+      isIdentifier(node.expression) &&
       node.expression.text === "require" &&
       node.arguments.some(
-        (argument) => ts.isStringLiteralLike(argument) && argument.text === specifier,
+        (argument) => isStringLiteralLike(argument) && argument.text === specifier,
       )) ||
-    (ts.forEachChild(node, isRequested) ?? false);
+    (forEachChild(node, isRequested) ?? false);
   return !isRequested(sourceFile);
 };
 
@@ -1603,20 +1644,17 @@ const getLinking = (
     if (file.warning?.kind === "commonjs") return "unknown";
     if (file.kind !== "module") return "linked";
     const statements = file.sourceFile.statements.filter(
-      (statement) => ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement),
+      (statement) => isImportDeclaration(statement) || isExportDeclaration(statement),
     );
     for (const statement of statements) {
       const specifier =
-        statement.moduleSpecifier !== undefined && ts.isStringLiteral(statement.moduleSpecifier)
+        statement.moduleSpecifier !== undefined && isStringLiteral(statement.moduleSpecifier)
           ? statement.moduleSpecifier.text
           : undefined;
       if (specifier === undefined) continue;
       const failure = file.failures?.get(specifier);
       if (failure !== undefined) return failure;
-      if (
-        ts.isImportDeclaration(statement) &&
-        statement.importClause?.phaseModifier !== undefined
-      ) {
+      if (isImportDeclaration(statement) && statement.importClause?.phaseModifier !== undefined) {
         return "unknown";
       }
       const target = file.targets.get(specifier) ?? 0;
@@ -1626,7 +1664,7 @@ const getLinking = (
       const isJsonType =
         elements.length === 1 &&
         elements[0].name.text === "type" &&
-        ts.isStringLiteral(elements[0].value) &&
+        isStringLiteral(elements[0].value) &&
         elements[0].value.text === "json";
       if (
         child?.isRejected === true &&
@@ -1721,9 +1759,9 @@ const collectSpecifierEntries = (
       const statements = sourceFile.statements;
       for (let index = 0; index < statements.length; index++) {
         const statement = statements[index];
-        if (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) {
+        if (isImportDeclaration(statement) || isExportDeclaration(statement)) {
           const literal = statement.moduleSpecifier;
-          if (literal !== undefined && ts.isStringLiteralLike(literal)) {
+          if (literal !== undefined && isStringLiteralLike(literal)) {
             map.set(literal.text, literal);
             entries.push({ specifier: literal.text, literal, requireCall: undefined });
           }
@@ -1746,36 +1784,36 @@ const collectSpecifierEntries = (
   );
   const visit = (node: ts.Node): void => {
     const nodeKind = node.kind;
-    if (nodeKind <= ts.SyntaxKind.LastToken) return;
+    if (nodeKind <= SK.LastToken) return;
     if (node.pos >= 0 && !hasPositionInRange(callPositions, node.pos, node.end)) return;
     let literal: ts.Expression | undefined;
     let requireCall: ts.CallExpression | undefined;
-    if (ts.isCallExpression(node)) {
-      if (hasImportText && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+    if (isCallExpression(node)) {
+      if (hasImportText && node.expression.kind === SK.ImportKeyword) {
         literal = node.arguments[0];
       } else if (
         isCommonJsKind &&
         node.arguments.length === 1 &&
-        ts.isIdentifier(node.expression) &&
+        isIdentifier(node.expression) &&
         node.expression.text === "require"
       ) {
         literal = node.arguments[0];
         requireCall = node;
       }
     }
-    if (literal !== undefined && ts.isStringLiteralLike(literal)) {
+    if (literal !== undefined && isStringLiteralLike(literal)) {
       map.set(literal.text, literal);
       entries.push({ specifier: literal.text, literal, requireCall });
     }
-    ts.forEachChild(node, visit);
+    forEachChild(node, visit);
   };
   if (isModuleKind) {
     const statements = sourceFile.statements;
     for (let index = 0; index < statements.length; index++) {
       const statement = statements[index];
-      if (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) {
+      if (isImportDeclaration(statement) || isExportDeclaration(statement)) {
         const literal = statement.moduleSpecifier;
-        if (literal !== undefined && ts.isStringLiteralLike(literal)) {
+        if (literal !== undefined && isStringLiteralLike(literal)) {
           map.set(literal.text, literal);
           entries.push({ specifier: literal.text, literal, requireCall: undefined });
         }
@@ -1806,22 +1844,22 @@ const getSpecifiers = (
 };
 
 const isConditional = (node: ts.Node) =>
-  ts.isFunctionLike(node) ||
-  ts.isClassLike(node) ||
-  ts.isIfStatement(node) ||
-  ts.isConditionalExpression(node) ||
-  ts.isSwitchStatement(node) ||
-  ts.isIterationStatement(node, false) ||
-  ts.isTryStatement(node) ||
-  ts.isOptionalChain(node) ||
-  (ts.isBinaryExpression(node) &&
+  isFunctionLike(node) ||
+  isClassLike(node) ||
+  isIfStatement(node) ||
+  isConditionalExpression(node) ||
+  isSwitchStatement(node) ||
+  isIterationStatement(node, false) ||
+  isTryStatement(node) ||
+  isOptionalChain(node) ||
+  (isBinaryExpression(node) &&
     [
-      ts.SyntaxKind.AmpersandAmpersandToken,
-      ts.SyntaxKind.BarBarToken,
-      ts.SyntaxKind.QuestionQuestionToken,
-      ts.SyntaxKind.AmpersandAmpersandEqualsToken,
-      ts.SyntaxKind.BarBarEqualsToken,
-      ts.SyntaxKind.QuestionQuestionEqualsToken,
+      SK.AmpersandAmpersandToken,
+      SK.BarBarToken,
+      SK.QuestionQuestionToken,
+      SK.AmpersandAmpersandEqualsToken,
+      SK.BarBarEqualsToken,
+      SK.QuestionQuestionEqualsToken,
     ].includes(node.operatorToken.kind));
 
 // The function that Node wraps a CommonJS module's code in, as its loader writes it.
@@ -2376,24 +2414,24 @@ const getBuiltinFacade = (name: string, system: ProgramSystem) => {
 const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSystem) => {
   const named = literal.text.startsWith("node:") ? literal.text : `node:${literal.text}`;
   const statement = literal.parent;
-  const name = ts.isCallExpression(statement) && LIBRARIES.has(named) ? `${named}:commonjs` : named;
+  const name = isCallExpression(statement) && LIBRARIES.has(named) ? `${named}:commonjs` : named;
   const facade = getBuiltinFacade(name, system);
-  if (facade === undefined || (ts.isCallExpression(statement) && facade.kind === "module")) {
+  if (facade === undefined || (isCallExpression(statement) && facade.kind === "module")) {
     return undefined;
   }
-  const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
+  const clause = isImportDeclaration(statement) ? statement.importClause : undefined;
   const bindings = clause?.namedBindings;
-  const exported = ts.isExportDeclaration(statement) ? statement.exportClause : undefined;
+  const exported = isExportDeclaration(statement) ? statement.exportClause : undefined;
   const names = [
-    ...(bindings !== undefined && ts.isNamedImports(bindings) ? bindings.elements : []),
-    ...(exported !== undefined && ts.isNamedExports(exported) ? exported.elements : []),
+    ...(bindings !== undefined && isNamedImports(bindings) ? bindings.elements : []),
+    ...(exported !== undefined && isNamedExports(exported) ? exported.elements : []),
   ]
     .filter((element) => !element.isTypeOnly)
     .map((element) => (element.propertyName ?? element.name).text);
   const isEvery =
-    (bindings !== undefined && ts.isNamespaceImport(bindings)) ||
-    (ts.isExportDeclaration(statement) && exported === undefined) ||
-    (exported !== undefined && ts.isNamespaceExport(exported));
+    (bindings !== undefined && isNamespaceImport(bindings)) ||
+    (isExportDeclaration(statement) && exported === undefined) ||
+    (exported !== undefined && isNamespaceExport(exported));
   const unmodeled = names.find((inner) => inner !== "default" && !facade.names.includes(inner));
   if ((isEvery && !facade.isComplete) || unmodeled !== undefined) {
     throw new TlaTypeScriptError(
@@ -2568,8 +2606,8 @@ const loadFiles = (
   const resolve = (literal: ts.StringLiteralLike) => {
     const resolved = resolveModule(
       literal,
-      ts.isCallExpression(literal.parent) &&
-        ts.isIdentifier(literal.parent.expression) &&
+      isCallExpression(literal.parent) &&
+        isIdentifier(literal.parent.expression) &&
         literal.parent.expression.text === "require",
     );
     const typed = resolved.file === undefined ? undefined : getTypedFile(literal, fileName, system);
@@ -2607,11 +2645,11 @@ const loadFiles = (
       );
       const statement = call.statements[0];
       const literal =
-        ts.isExpressionStatement(statement) && ts.isCallExpression(statement.expression)
+        isExpressionStatement(statement) && isCallExpression(statement.expression)
           ? statement.expression.arguments[0]
           : undefined;
       const resolved =
-        literal !== undefined && ts.isStringLiteral(literal) ? resolve(literal) : undefined;
+        literal !== undefined && isStringLiteral(literal) ? resolve(literal) : undefined;
       if (resolved === undefined) continue;
       const target = getRealPath(resolved);
       const targetText = readFile(target);
@@ -2720,8 +2758,8 @@ const loadFiles = (
     const wrapperFunction =
       isWrittenWrapped &&
       sourceFile.statements.length === 1 &&
-      ts.isExpressionStatement(sourceFile.statements[0]) &&
-      ts.isParenthesizedExpression(sourceFile.statements[0].expression)
+      isExpressionStatement(sourceFile.statements[0]) &&
+      isParenthesizedExpression(sourceFile.statements[0].expression)
         ? sourceFile.statements[0].expression.expression
         : undefined;
     let unwrappedWritten: Map<string, ts.StringLiteralLike> | undefined;
@@ -2748,10 +2786,10 @@ const loadFiles = (
             true,
           ).statements[0];
           const literal =
-            ts.isExpressionStatement(call) && isImportCall(call.expression)
+            isExpressionStatement(call) && isImportCall(call.expression)
               ? call.expression.arguments[0]
               : undefined;
-          return literal !== undefined && ts.isStringLiteral(literal)
+          return literal !== undefined && isStringLiteral(literal)
             ? [[literal.text, literal] as const]
             : [];
         });
@@ -2783,18 +2821,18 @@ const loadFiles = (
           literal === undefined
             ? undefined
             : kind === "module" &&
-                !ts.isCallExpression(literal.parent) &&
+                !isCallExpression(literal.parent) &&
                 literal.text === DOM_MODULE &&
                 path === entry &&
                 host.domTables !== undefined
               ? DOM_MODULE
               : kind === "module" &&
-                  !ts.isCallExpression(literal.parent) &&
+                  !isCallExpression(literal.parent) &&
                   literal.text === IO_MODULE &&
                   host.isService === true
                 ? IO_MODULE
                 : (
-                      ts.isCallExpression(literal.parent)
+                      isCallExpression(literal.parent)
                         ? kind === "commonjs" && !isImportCall(literal.parent)
                         : kind === "module"
                     )
@@ -2804,7 +2842,7 @@ const loadFiles = (
           if (!numbers.has(builtin)) numbers.set(builtin, numbers.size + 1);
           if (
             literal === undefined ||
-            !(ts.isCallExpression(literal.parent) && !isImportCall(literal.parent))
+            !(isCallExpression(literal.parent) && !isImportCall(literal.parent))
           ) {
             esmImported.add(builtin);
           }
@@ -2827,7 +2865,7 @@ const loadFiles = (
           found === undefined &&
           literal !== undefined &&
           kind === "commonjs" &&
-          ts.isCallExpression(literal.parent) &&
+          isCallExpression(literal.parent) &&
           !isImportCall(literal.parent);
         if (isRequired && resolveModule(literal, true).failure !== undefined) {
           missingRequires.add(specifierEntry[0]);
@@ -2845,7 +2883,7 @@ const loadFiles = (
         const missing =
           found === undefined &&
           literal !== undefined &&
-          (!ts.isCallExpression(literal.parent) || isImportCall(literal.parent))
+          (!isCallExpression(literal.parent) || isImportCall(literal.parent))
             ? resolveModule(literal, false)
             : undefined;
         if (missing?.failure !== undefined) failures.set(specifierEntry[0], missing.failure);
@@ -2861,7 +2899,7 @@ const loadFiles = (
         const target = getRealPath(found);
         const isRequire =
           literal !== undefined &&
-          ts.isCallExpression(literal.parent) &&
+          isCallExpression(literal.parent) &&
           !isImportCall(literal.parent);
         const targetText = target.endsWith(".json") ? undefined : readCompiled(target);
         if (
@@ -2959,9 +2997,9 @@ const loadFiles = (
     const positions = findMatchPositions(text, IMPORT_WORD_PATTERN);
     if (positions.length === 0) return false;
     const visit = (node: ts.Node): boolean => {
-      if (node.kind <= ts.SyntaxKind.LastToken) return false;
+      if (node.kind <= SK.LastToken) return false;
       if (node.pos >= 0 && !hasPositionInRange(positions, node.pos, node.end)) return false;
-      return isImportCall(node) || (ts.forEachChild(node, visit) ?? false);
+      return isImportCall(node) || (forEachChild(node, visit) ?? false);
     };
     return visit(file.sourceFile);
   });
@@ -3283,24 +3321,24 @@ export const compileToJsTla = (
       { hasFrameLocals: !isRunningAgents },
     );
     const findTimerValue = (node: ts.Node): ts.Node | undefined =>
-      ts.isIdentifier(node) &&
+      isIdentifier(node) &&
       node.text === "setTimeout" &&
       !(
-        ts.isCallExpression(node.parent) &&
+        isCallExpression(node.parent) &&
         node.parent.expression === node &&
-        ts.isExpressionStatement(node.parent.parent)
+        isExpressionStatement(node.parent.parent)
       ) &&
       !(
-        (ts.isPropertyAccessExpression(node.parent) ||
-          ts.isPropertyAssignment(node.parent) ||
-          ts.isPropertyDeclaration(node.parent) ||
-          ts.isPropertySignature(node.parent) ||
-          ts.isMethodDeclaration(node.parent) ||
-          ts.isMethodSignature(node.parent)) &&
+        (isPropertyAccessExpression(node.parent) ||
+          isPropertyAssignment(node.parent) ||
+          isPropertyDeclaration(node.parent) ||
+          isPropertySignature(node.parent) ||
+          isMethodDeclaration(node.parent) ||
+          isMethodSignature(node.parent)) &&
         node.parent.name === node
       )
         ? node
-        : ts.forEachChild(node, findTimerValue);
+        : forEachChild(node, findTimerValue);
     const timerValue =
       !isModule && specialized.identifiers.has("setTimeout")
         ? loaded.map((file) => findTimerValue(file.sourceFile)).find((node) => node !== undefined)

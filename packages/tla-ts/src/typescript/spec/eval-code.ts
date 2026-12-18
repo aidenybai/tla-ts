@@ -5,6 +5,63 @@ import type { CodeDefinition } from "./code-tree";
 import { getOuterParts, isReference } from "./locals";
 import { getUnitsOf, getUnitsText } from "./units";
 
+const SK = ts.SyntaxKind;
+const forEachChild = ts.forEachChild;
+const SK_LAST_TOKEN = SK.LastToken;
+const SK_IDENTIFIER = SK.Identifier;
+const SK_CALL_EXPRESSION = SK.CallExpression;
+const SK_NEW_EXPRESSION = SK.NewExpression;
+const SK_PARENTHESIZED_EXPRESSION = SK.ParenthesizedExpression;
+const SK_BINARY_EXPRESSION = SK.BinaryExpression;
+const SK_PROPERTY_ACCESS_EXPRESSION = SK.PropertyAccessExpression;
+const SK_VARIABLE_DECLARATION = SK.VariableDeclaration;
+const SK_EXPRESSION_STATEMENT = SK.ExpressionStatement;
+const SK_STRING_LITERAL = SK.StringLiteral;
+const SK_NO_SUBSTITUTION_TEMPLATE_LITERAL = SK.NoSubstitutionTemplateLiteral;
+const SK_EQUALS_TOKEN = SK.EqualsToken;
+const SK_PLUS_TOKEN = SK.PlusToken;
+const SK_COMMA_TOKEN = SK.CommaToken;
+const SK_IMPORT_KEYWORD = SK.ImportKeyword;
+const SK_SOURCE_FILE = SK.SourceFile;
+const SK_BLOCK = SK.Block;
+const SK_CLASS_DECLARATION = SK.ClassDeclaration;
+const SK_CLASS_EXPRESSION = SK.ClassExpression;
+const SK_FUNCTION_DECLARATION = SK.FunctionDeclaration;
+const SK_FUNCTION_EXPRESSION = SK.FunctionExpression;
+const SK_ARROW_FUNCTION = SK.ArrowFunction;
+const SK_METHOD_DECLARATION = SK.MethodDeclaration;
+const SK_GET_ACCESSOR = SK.GetAccessor;
+const SK_SET_ACCESSOR = SK.SetAccessor;
+const SK_CONSTRUCTOR = SK.Constructor;
+
+const EVAL_CANDIDATE_RE = /\beval\b|\\u(?:00(?:65|76|61|6[cC])|\{0*(?:65|76|61|6[cC])\})/g;
+const FUNCTION_CANDIDATE_RE =
+  /\b(?:Function|GeneratorFunction|AsyncFunction|AsyncGeneratorFunction)\b|\\u(?:00(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])|\{0*(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])\})/g;
+const EVAL_OR_FUNCTION_CANDIDATE_RE =
+  /\b(?:eval|Function|GeneratorFunction|AsyncFunction|AsyncGeneratorFunction)\b|\\u(?:00(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])|\{0*(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])\})/g;
+
+const findMatchPositions = (regex: RegExp, text: string): number[] => {
+  regex.lastIndex = 0;
+  const positions: number[] = [];
+  for (;;) {
+    const match = regex.exec(text);
+    if (match === null) break;
+    positions.push(match.index);
+  }
+  return positions;
+};
+
+const hasPositionInRange = (positions: readonly number[], start: number, end: number): boolean => {
+  let low = 0;
+  let high = positions.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (positions[mid] < start) low = mid + 1;
+    else high = mid;
+  }
+  return low < positions.length && positions[low] < end;
+};
+
 export interface EvalKey {
   source: string;
   isStrict: boolean;
@@ -70,29 +127,45 @@ interface EvalScope {
 }
 
 export const hasUseStrict = (statements: readonly ts.Statement[]) => {
-  for (const statement of statements) {
-    if (!ts.isExpressionStatement(statement) || !ts.isStringLiteral(statement.expression))
-      return false;
-    if (statement.expression.getText().slice(1, -1) === "use strict") return true;
+  for (let i = 0; i < statements.length; i++) {
+    const statement = statements[i];
+    if (statement.kind !== SK_EXPRESSION_STATEMENT) return false;
+    const expr = (statement as ts.ExpressionStatement).expression;
+    if (expr.kind !== SK_STRING_LITERAL) return false;
+    if (expr.getText().slice(1, -1) === "use strict") return true;
   }
   return false;
 };
 
 export const isDirectEval = (node: ts.Node) => {
-  if (!ts.isCallExpression(node) || node.questionDotToken !== undefined) return false;
-  let callee: ts.Expression = node.expression;
-  while (ts.isParenthesizedExpression(callee)) callee = callee.expression;
-  return ts.isIdentifier(callee) && callee.text === "eval";
+  if (
+    node.kind !== SK_CALL_EXPRESSION ||
+    (node as ts.CallExpression).questionDotToken !== undefined
+  )
+    return false;
+  let callee: ts.Expression = (node as ts.CallExpression).expression;
+  while (callee.kind === SK_PARENTHESIZED_EXPRESSION) {
+    callee = (callee as ts.ParenthesizedExpression).expression;
+  }
+  return callee.kind === SK_IDENTIFIER && (callee as ts.Identifier).text === "eval";
 };
 
 const getConstantString = (node: ts.Expression): string | undefined => {
-  if (ts.isParenthesizedExpression(node)) return getConstantString(node.expression);
-  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
-  if (!ts.isBinaryExpression(node) || node.operatorToken.kind !== ts.SyntaxKind.PlusToken) {
+  if (node.kind === SK_PARENTHESIZED_EXPRESSION) {
+    return getConstantString((node as ts.ParenthesizedExpression).expression);
+  }
+  if (node.kind === SK_STRING_LITERAL || node.kind === SK_NO_SUBSTITUTION_TEMPLATE_LITERAL) {
+    return (node as ts.StringLiteralLike).text;
+  }
+  if (
+    node.kind !== SK_BINARY_EXPRESSION ||
+    (node as ts.BinaryExpression).operatorToken.kind !== SK_PLUS_TOKEN
+  ) {
     return undefined;
   }
-  const left = getConstantString(node.left);
-  const right = getConstantString(node.right);
+  const binary = node as ts.BinaryExpression;
+  const left = getConstantString(binary.left);
+  const right = getConstantString(binary.right);
   return left === undefined || right === undefined ? undefined : left + right;
 };
 
@@ -104,34 +177,47 @@ const FUNCTION_KINDS = new Map<string, FunctionKind>([
 ]);
 
 const getCalleeName = (node: ts.Expression): string | undefined => {
-  if (ts.isParenthesizedExpression(node)) return getCalleeName(node.expression);
-  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.CommaToken) {
-    return getCalleeName(node.right);
+  if (node.kind === SK_PARENTHESIZED_EXPRESSION) {
+    return getCalleeName((node as ts.ParenthesizedExpression).expression);
   }
-  if (ts.isIdentifier(node)) return node.text;
-  return ts.isPropertyAccessExpression(node) ? node.name.text : undefined;
+  if (
+    node.kind === SK_BINARY_EXPRESSION &&
+    (node as ts.BinaryExpression).operatorToken.kind === SK_COMMA_TOKEN
+  ) {
+    return getCalleeName((node as ts.BinaryExpression).right);
+  }
+  if (node.kind === SK_IDENTIFIER) return (node as ts.Identifier).text;
+  return node.kind === SK_PROPERTY_ACCESS_EXPRESSION
+    ? (node as ts.PropertyAccessExpression).name.text
+    : undefined;
 };
 
-const getEvalAliases = (sourceFile: ts.SourceFile) => {
+const getEvalAliases = (sourceFile: ts.SourceFile, evalPositions: readonly number[]) => {
   const aliases = new Set<string>();
   const visit = (node: ts.Node): void => {
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.initializer !== undefined &&
-      getCalleeName(node.initializer) === "eval"
-    ) {
-      aliases.add(node.name.text);
+    const kind = node.kind;
+    if (kind <= SK_LAST_TOKEN) return;
+    if (node.pos >= 0 && !hasPositionInRange(evalPositions, node.pos, node.end)) return;
+    if (kind === SK_VARIABLE_DECLARATION) {
+      const decl = node as ts.VariableDeclaration;
+      if (
+        decl.name.kind === SK_IDENTIFIER &&
+        decl.initializer !== undefined &&
+        getCalleeName(decl.initializer) === "eval"
+      ) {
+        aliases.add((decl.name as ts.Identifier).text);
+      }
+    } else if (kind === SK_BINARY_EXPRESSION) {
+      const binary = node as ts.BinaryExpression;
+      if (
+        binary.operatorToken.kind === SK_EQUALS_TOKEN &&
+        binary.left.kind === SK_IDENTIFIER &&
+        getCalleeName(binary.right) === "eval"
+      ) {
+        aliases.add((binary.left as ts.Identifier).text);
+      }
     }
-    if (
-      ts.isBinaryExpression(node) &&
-      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-      ts.isIdentifier(node.left) &&
-      getCalleeName(node.right) === "eval"
-    ) {
-      aliases.add(node.left.text);
-    }
-    ts.forEachChild(node, visit);
+    forEachChild(node, visit);
   };
   visit(sourceFile);
   return aliases;
@@ -140,10 +226,10 @@ const getEvalAliases = (sourceFile: ts.SourceFile) => {
 const getFunctionCall = (node: ts.CallExpression | ts.NewExpression) => {
   const callee = node.expression;
   const isCall =
-    ts.isCallExpression(node) &&
-    ts.isPropertyAccessExpression(callee) &&
-    callee.name.text === "call";
-  const name = getCalleeName(isCall ? callee.expression : callee);
+    node.kind === SK_CALL_EXPRESSION &&
+    callee.kind === SK_PROPERTY_ACCESS_EXPRESSION &&
+    (callee as ts.PropertyAccessExpression).name.text === "call";
+  const name = getCalleeName(isCall ? (callee as ts.PropertyAccessExpression).expression : callee);
   const kind = name === undefined ? undefined : FUNCTION_KINDS.get(name);
   const args = node.arguments ?? [];
   return kind === undefined ? undefined : { kind, args: isCall ? args.slice(1) : args };
@@ -154,38 +240,56 @@ const getPrivateNames = (node: ts.ClassLikeDeclaration) =>
     member.name !== undefined && ts.isPrivateIdentifier(member.name) ? [member.name.text] : [],
   );
 
-const getBody = (node: ts.SignatureDeclaration) =>
-  ts.isFunctionDeclaration(node) ||
-  ts.isFunctionExpression(node) ||
-  ts.isArrowFunction(node) ||
-  ts.isMethodDeclaration(node) ||
-  ts.isAccessor(node) ||
-  ts.isConstructorDeclaration(node)
-    ? node.body
+const getBody = (node: ts.Node) => {
+  const kind = node.kind;
+  return kind === SK_FUNCTION_DECLARATION ||
+    kind === SK_FUNCTION_EXPRESSION ||
+    kind === SK_ARROW_FUNCTION ||
+    kind === SK_METHOD_DECLARATION ||
+    kind === SK_GET_ACCESSOR ||
+    kind === SK_SET_ACCESSOR ||
+    kind === SK_CONSTRUCTOR
+    ? (node as ts.FunctionLikeDeclaration).body
     : undefined;
+};
 
 export const isStrictScope = (node: ts.Node) => {
-  if (ts.isClassLike(node)) return true;
-  const body = ts.isFunctionLike(node) ? getBody(node) : undefined;
-  return body !== undefined && ts.isBlock(body) && hasUseStrict(body.statements);
+  const kind = node.kind;
+  if (kind === SK_CLASS_DECLARATION || kind === SK_CLASS_EXPRESSION) return true;
+  const body = getBody(node);
+  return (
+    body !== undefined && body.kind === SK_BLOCK && hasUseStrict((body as ts.Block).statements)
+  );
 };
 
 const hasImportCall = (node: ts.Node): boolean =>
-  (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) ||
-  (ts.forEachChild(node, hasImportCall) ?? false);
+  (node.kind === SK_CALL_EXPRESSION &&
+    (node as ts.CallExpression).expression.kind === SK_IMPORT_KEYWORD) ||
+  (forEachChild(node, hasImportCall) ?? false);
 
-const isMethodLike = (node: ts.Node) =>
-  ts.isMethodDeclaration(node) || ts.isAccessor(node) || ts.isConstructorDeclaration(node);
+const isMethodLike = (node: ts.Node) => {
+  const kind = node.kind;
+  return (
+    kind === SK_METHOD_DECLARATION ||
+    kind === SK_GET_ACCESSOR ||
+    kind === SK_SET_ACCESSOR ||
+    kind === SK_CONSTRUCTOR
+  );
+};
 
 const findArgumentsChild = (child: ts.Node): true | undefined =>
   getContainsArguments(child) ? true : undefined;
 
 export const getContainsArguments = (node: ts.Node): boolean => {
-  if (ts.isIdentifier(node)) return node.text === "arguments" && isReference(node);
-  if (node.kind <= ts.SyntaxKind.LastToken) return false;
+  const kind = node.kind;
+  if (kind === SK_IDENTIFIER) {
+    const id = node as ts.Identifier;
+    return id.text === "arguments" && isReference(id);
+  }
+  if (kind <= SK_LAST_TOKEN) return false;
   const outer = getOuterParts(node);
   if (outer !== undefined) return outer.some(getContainsArguments);
-  return ts.forEachChild(node, findArgumentsChild) ?? false;
+  return forEachChild(node, findArgumentsChild) ?? false;
 };
 
 const getEvalKey = (call: ts.CallExpression, source: string, outer: EvalScope): EvalKey => {
@@ -287,43 +391,66 @@ export const getEvalSources = (
   let hasCalls = learned.length > 0;
   const visitFile = (sourceFile: ts.SourceFile, outer: EvalScope) => {
     const text = sourceFile.text;
-    const hasEvalText = /\beval\b|\\u/.test(text);
-    const hasFunctionText =
-      /\b(?:Function|GeneratorFunction|AsyncFunction|AsyncGeneratorFunction)\b|\\u/.test(text);
+    const evalPositions = findMatchPositions(EVAL_CANDIDATE_RE, text);
+    const hasEvalText = evalPositions.length > 0;
+    const functionPositions = findMatchPositions(FUNCTION_CANDIDATE_RE, text);
+    const hasFunctionText = functionPositions.length > 0;
     if (!hasEvalText && !hasFunctionText) return;
-    const aliases = hasEvalText ? getEvalAliases(sourceFile) : new Set<string>();
+    const aliases = hasEvalText ? getEvalAliases(sourceFile, evalPositions) : undefined;
+    const candidatePositions =
+      aliases !== undefined && aliases.size > 0
+        ? undefined
+        : hasEvalText && hasFunctionText
+          ? findMatchPositions(EVAL_OR_FUNCTION_CANDIDATE_RE, text)
+          : hasEvalText
+            ? evalPositions
+            : functionPositions;
     const visit = (node: ts.Node): void => {
       const kind = node.kind;
-      if (kind <= ts.SyntaxKind.LastToken) return;
-      if (ts.isCallExpression(node)) {
+      if (kind <= SK_LAST_TOKEN) return;
+      if (
+        candidatePositions !== undefined &&
+        node.pos >= 0 &&
+        !hasPositionInRange(candidatePositions, node.pos, node.end)
+      ) {
+        return;
+      }
+      if (kind === SK_CALL_EXPRESSION) {
+        const callNode = node as ts.CallExpression;
         if (hasEvalText) {
-          if (isDirectEval(node)) {
+          if (isDirectEval(callNode)) {
             hasCalls = true;
             for (
-              let ancestor: ts.Node = node;
-              !ts.isSourceFile(ancestor);
+              let ancestor: ts.Node = callNode;
+              ancestor.kind !== SK_SOURCE_FILE;
               ancestor = ancestor.parent
             ) {
               ancestors.add(ancestor);
             }
             const source =
-              node.arguments.length === 0 ? undefined : getConstantString(node.arguments[0]);
-            if (source !== undefined) addSource(getEvalKey(node, source, outer));
+              callNode.arguments.length === 0
+                ? undefined
+                : getConstantString(callNode.arguments[0]);
+            if (source !== undefined) addSource(getEvalKey(callNode, source, outer));
           } else {
-            const name = getCalleeName(node.expression);
+            const name = getCalleeName(callNode.expression);
             if (
               name === "eval" ||
-              (ts.isIdentifier(node.expression) && aliases.has(node.expression.text))
+              (callNode.expression.kind === SK_IDENTIFIER &&
+                aliases !== undefined &&
+                aliases.has((callNode.expression as ts.Identifier).text))
             ) {
               hasCalls = true;
               const source =
-                node.arguments.length === 0 ? undefined : getConstantString(node.arguments[0]);
+                callNode.arguments.length === 0
+                  ? undefined
+                  : getConstantString(callNode.arguments[0]);
               if (source !== undefined) addSource({ source, ...GLOBAL_SCOPE });
             }
           }
         }
         if (hasFunctionText) {
-          const call = getFunctionCall(node);
+          const call = getFunctionCall(callNode);
           if (call !== undefined) {
             hasCalls = true;
             const strings = call.args.map(getConstantString);
@@ -336,8 +463,8 @@ export const getEvalSources = (
             }
           }
         }
-      } else if (hasFunctionText && ts.isNewExpression(node)) {
-        const call = getFunctionCall(node);
+      } else if (hasFunctionText && kind === SK_NEW_EXPRESSION) {
+        const call = getFunctionCall(node as ts.NewExpression);
         if (call !== undefined) {
           hasCalls = true;
           const strings = call.args.map(getConstantString);
@@ -350,7 +477,7 @@ export const getEvalSources = (
           }
         }
       }
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(sourceFile);
   };
@@ -386,11 +513,8 @@ export const getEvalSources = (
     });
   };
   for (const file of files) {
-    if (
-      !/\b(?:eval|Function|GeneratorFunction|AsyncFunction|AsyncGeneratorFunction)\b|\\u/.test(
-        file.sourceFile.text,
-      )
-    ) {
+    EVAL_OR_FUNCTION_CANDIDATE_RE.lastIndex = 0;
+    if (!EVAL_OR_FUNCTION_CANDIDATE_RE.test(file.sourceFile.text)) {
       continue;
     }
     visitFile(file.sourceFile, {
