@@ -2008,199 +2008,162 @@ export const createDefinitionFacts = (
       break;
     }
   }
-  let shownExcept:
-    | {
-        state: Uint8Array;
-        visitedBits: Uint32Array;
-        parents: Int32Array;
-        extraRows: Uint32Array;
-        extraReady: Uint8Array;
-        extraEdges: Map<number, number[]>;
-        queue: number[];
-      }
-    | null
-    | undefined;
-  const initShownExcept = () => {
+  let shownExcept: Uint8Array | null | undefined;
+  const initShownExcept = (): Uint8Array | null => {
     for (let index = 0; index < definitionCount; index++) {
       if ((local[index * words] & HAS_EXCEPT_READY) === 0) return null;
     }
-    const extraRows = new Uint32Array(extraReplaced.length);
-    const extraReady = new Uint8Array(extraReplaced.length);
-    const extraEdges = new Map<number, number[]>();
-    const addExtraEdge = (caller: number, target: number) => {
-      const list = extraEdges.get(caller);
-      if (list === undefined) extraEdges.set(caller, [target]);
-      else list.push(target);
-    };
-    for (let index = 0; index < extraCallers.length; index++) {
-      addExtraEdge(extraCallers[index], extraTargets[index]);
+    const extraCount = extraReplaced.length;
+    const totalCount = definitionCount + extraCount;
+    const reached = new Uint8Array(totalCount);
+    const queue = totalCount <= queueCapacity ? workQueue : new Int32Array(totalCount);
+    let head = 0;
+    let tail = 0;
+    for (let id = 0; id < definitionCount; id++) {
+      if ((local[id * words] & SHOWN_EXCEPT_MASK) !== 0) {
+        reached[id] = 1;
+        queue[tail++] = id;
+      }
     }
-    for (let index = 0; index < extraReplaced.length; index++) {
-      const replaced = extraReplaced[index];
-      const entry = preparedTable?.entries.get(replaced);
-      if (entry !== undefined && preparedTable !== undefined) {
-        const callerId = definitionCount + index;
-        const packIndex = entry >>> PACK_SLOT_BITS;
-        const slot = entry & PACK_SLOT_MASK;
-        const pack = preparedTable.packs[packIndex];
-        const rowFlags = pack.rows[slot * pack.words];
-        if ((rowFlags & HAS_EXCEPT_READY) === 0) return null;
-        extraRows[index] = rowFlags;
-        extraReady[index] = 1;
-        const resolvedIds = resolvedPacks[packIndex].calleeIds;
-        const edgeStart = pack.edgeStarts[slot];
-        const edgeEnd = pack.edgeStarts[slot + 1];
-        const packEdgeNameIds = pack.edgeNameIds;
-        for (let edgeIndex = edgeStart; edgeIndex < edgeEnd; edgeIndex++) {
-          const resolved = resolvedIds[packEdgeNameIds[edgeIndex]];
-          const targetId = resolved >= 0 ? resolved : resolved <= -2 ? -resolved - 2 : -1;
-          if (targetId !== -1) addExtraEdge(callerId, targetId);
+    let reverseExtra: Map<number, number[]> | undefined;
+    if (extraCallers.length > 0 && extraCount > 0) {
+      const extraRows = new Uint32Array(extraCount);
+      const extraReady = new Uint8Array(extraCount);
+      const extraEdges = new Map<number, number[]>();
+      const addExtraEdge = (caller: number, target: number) => {
+        const list = extraEdges.get(caller);
+        if (list === undefined) extraEdges.set(caller, [target]);
+        else list.push(target);
+      };
+      for (let index = 0; index < extraCallers.length; index++) {
+        addExtraEdge(extraCallers[index], extraTargets[index]);
+      }
+      for (let index = 0; index < extraCount; index++) {
+        const replaced = extraReplaced[index];
+        const entry = preparedTable?.entries.get(replaced);
+        if (entry !== undefined && preparedTable !== undefined) {
+          const callerId = definitionCount + index;
+          const packIndex = entry >>> PACK_SLOT_BITS;
+          const slot = entry & PACK_SLOT_MASK;
+          const pack = preparedTable.packs[packIndex];
+          const rowFlags = pack.rows[slot * pack.words];
+          if ((rowFlags & HAS_EXCEPT_READY) === 0) return null;
+          extraRows[index] = rowFlags;
+          extraReady[index] = 1;
+          const resolvedIds = resolvedPacks[packIndex].calleeIds;
+          const edgeStart = pack.edgeStarts[slot];
+          const edgeEnd = pack.edgeStarts[slot + 1];
+          const packEdgeNameIds = pack.edgeNameIds;
+          for (let edgeIndex = edgeStart; edgeIndex < edgeEnd; edgeIndex++) {
+            const resolved = resolvedIds[packEdgeNameIds[edgeIndex]];
+            const targetId = resolved >= 0 ? resolved : resolved <= -2 ? -resolved - 2 : -1;
+            if (targetId !== -1) addExtraEdge(callerId, targetId);
+          }
+        }
+      }
+      const ensureExtra = (extraIndex: number) => {
+        if (extraReady[extraIndex] !== 0) return;
+        extraReady[extraIndex] = 1;
+        const replaced = extraReplaced[extraIndex];
+        const callerId = definitionCount + extraIndex;
+        const collected = collectLocalFacts(
+          getFactExpressions(replaced, environment),
+          environment,
+          words,
+        );
+        extraRows[extraIndex] = collected.row[0];
+        for (let edge = 0; edge < collected.callees.length; edge++) {
+          const targetId = ids.get(collected.callees[edge]);
+          if (targetId !== undefined) addExtraEdge(callerId, targetId);
+        }
+        const hasSubstitutions = environment.substitutions.size > 0;
+        for (let edge = 0; edge < collected.replacedReferences.length; edge++) {
+          const name = collected.replacedReferences[edge].name;
+          const target = hasSubstitutions ? (environment.substitutions.get(name) ?? name) : name;
+          const callee = environment.replacedDefinitions.get(target);
+          const targetId = callee === undefined ? undefined : extraIds.get(callee);
+          if (targetId !== undefined) addExtraEdge(callerId, targetId);
+        }
+      };
+      const seenExtra = new Uint8Array(extraCount);
+      const pendingExtras: number[] = [];
+      for (let index = 0; index < extraTargets.length; index++) {
+        const target = extraTargets[index];
+        if (target >= definitionCount) {
+          const extraIndex = target - definitionCount;
+          if (seenExtra[extraIndex] === 0) {
+            seenExtra[extraIndex] = 1;
+            pendingExtras.push(extraIndex);
+          }
+        }
+      }
+      for (let cursor = 0; cursor < pendingExtras.length; cursor++) {
+        const extraIndex = pendingExtras[cursor];
+        ensureExtra(extraIndex);
+        if ((extraRows[extraIndex] & SHOWN_EXCEPT_MASK) !== 0) {
+          const nodeId = definitionCount + extraIndex;
+          if (reached[nodeId] === 0) {
+            reached[nodeId] = 1;
+            queue[tail++] = nodeId;
+          }
+        }
+        const outgoing = extraEdges.get(definitionCount + extraIndex);
+        if (outgoing !== undefined) {
+          for (let index = 0; index < outgoing.length; index++) {
+            const target = outgoing[index];
+            if (target >= definitionCount) {
+              const nextExtra = target - definitionCount;
+              if (seenExtra[nextExtra] === 0) {
+                seenExtra[nextExtra] = 1;
+                pendingExtras.push(nextExtra);
+              }
+            }
+          }
+        }
+      }
+      reverseExtra = new Map();
+      for (const [caller, targets] of extraEdges) {
+        for (let index = 0; index < targets.length; index++) {
+          const target = targets[index];
+          const callers = reverseExtra.get(target);
+          if (callers === undefined) reverseExtra.set(target, [caller]);
+          else callers.push(caller);
         }
       }
     }
-    const totalCount = definitionCount + extraReplaced.length;
-    return {
-      state: new Uint8Array(totalCount),
-      visitedBits: new Uint32Array((totalCount + 31) >>> 5),
-      parents: new Int32Array(totalCount),
-      extraRows,
-      extraReady,
-      extraEdges,
-      queue: [],
-    };
-  };
-  const ensureExtraShownExcept = (data: NonNullable<typeof shownExcept>, extraIndex: number) => {
-    if (data.extraReady[extraIndex] !== 0) return;
-    data.extraReady[extraIndex] = 1;
-    const replaced = extraReplaced[extraIndex];
-    const callerId = definitionCount + extraIndex;
-    const collected = collectLocalFacts(
-      getFactExpressions(replaced, environment),
-      environment,
-      words,
-    );
-    data.extraRows[extraIndex] = collected.row[0];
-    let list = data.extraEdges.get(callerId);
-    const addTarget = (targetId: number) => {
-      if (list === undefined) {
-        list = [targetId];
-        data.extraEdges.set(callerId, list);
-      } else {
-        list.push(targetId);
+    while (head < tail) {
+      const target = queue[head++];
+      if (target < definitionCount) {
+        const start = reverseStarts[target];
+        const end = reverseStarts[target + 1];
+        for (let edge = start; edge < end; edge++) {
+          const caller = reverseCallers[edge];
+          if (reached[caller] === 0) {
+            reached[caller] = 1;
+            queue[tail++] = caller;
+          }
+        }
       }
-    };
-    for (let edge = 0; edge < collected.callees.length; edge++) {
-      const targetId = ids.get(collected.callees[edge]);
-      if (targetId !== undefined) addTarget(targetId);
+      if (reverseExtra !== undefined) {
+        const callers = reverseExtra.get(target);
+        if (callers !== undefined) {
+          for (let index = 0; index < callers.length; index++) {
+            const caller = callers[index];
+            if (reached[caller] === 0) {
+              reached[caller] = 1;
+              queue[tail++] = caller;
+            }
+          }
+        }
+      }
     }
-    const hasSubstitutions = environment.substitutions.size > 0;
-    for (let edge = 0; edge < collected.replacedReferences.length; edge++) {
-      const name = collected.replacedReferences[edge].name;
-      const target = hasSubstitutions ? (environment.substitutions.get(name) ?? name) : name;
-      const callee = environment.replacedDefinitions.get(target);
-      const targetId = callee === undefined ? undefined : extraIds.get(callee);
-      if (targetId !== undefined) addTarget(targetId);
-    }
+    return reached;
   };
   const getShownExceptById = (id: number): boolean | undefined => {
     if (shared !== undefined) return undefined;
     if (shownExcept === undefined) shownExcept = initShownExcept();
     if (shownExcept === null) return undefined;
-    const data = shownExcept;
-    const state = data.state;
-    const cached = state[id];
-    if (cached !== 0) return cached === 2;
-    if ((local[id * words] & SHOWN_EXCEPT_MASK) !== 0) {
-      state[id] = 2;
-      return true;
-    }
-    const extraEdges = data.extraEdges;
-    if (edgeStarts[id] === edgeStarts[id + 1] && extraEdges.size === 0) {
-      state[id] = 1;
-      return false;
-    }
-    const visitedBits = data.visitedBits;
-    const parents = data.parents;
-    const extraRows = data.extraRows;
-    const hasLocalShownExcept = (nodeId: number) => {
-      if (nodeId < definitionCount) return (local[nodeId * words] & SHOWN_EXCEPT_MASK) !== 0;
-      const extraIndex = nodeId - definitionCount;
-      if (data.extraReady[extraIndex] === 0) ensureExtraShownExcept(data, extraIndex);
-      return (extraRows[extraIndex] & SHOWN_EXCEPT_MASK) !== 0;
-    };
-    const queue = data.queue;
-    queue.length = 0;
-    queue.push(id);
-    visitedBits[id >>> 5] |= 1 << (id & 31);
-    parents[id] = -1;
-    let foundNode = -1;
-    for (let head = 0; head < queue.length && foundNode === -1; head++) {
-      const node = queue[head];
-      if (node < definitionCount) {
-        const start = edgeStarts[node];
-        const end = edgeStarts[node + 1];
-        for (let edge = start; edge < end; edge++) {
-          const target = callees[edge];
-          if (target < 0) continue;
-          const targetState = state[target];
-          if (targetState === 2 || (targetState === 0 && hasLocalShownExcept(target))) {
-            state[target] = 2;
-            foundNode = node;
-            break;
-          }
-          if (targetState === 1) continue;
-          const wordIndex = target >>> 5;
-          const bit = 1 << (target & 31);
-          if ((visitedBits[wordIndex] & bit) === 0) {
-            visitedBits[wordIndex] |= bit;
-            parents[target] = node;
-            queue.push(target);
-          }
-        }
-      } else {
-        const extraIndex = node - definitionCount;
-        if (data.extraReady[extraIndex] === 0) ensureExtraShownExcept(data, extraIndex);
-      }
-      if (foundNode !== -1) break;
-      if (extraEdges.size > 0) {
-        const extras = extraEdges.get(node);
-        if (extras !== undefined) {
-          for (let edge = 0; edge < extras.length; edge++) {
-            const target = extras[edge];
-            if (target < 0) continue;
-            const targetState = state[target];
-            if (targetState === 2 || (targetState === 0 && hasLocalShownExcept(target))) {
-              state[target] = 2;
-              foundNode = node;
-              break;
-            }
-            if (targetState === 1) continue;
-            const wordIndex = target >>> 5;
-            const bit = 1 << (target & 31);
-            if ((visitedBits[wordIndex] & bit) === 0) {
-              visitedBits[wordIndex] |= bit;
-              parents[target] = node;
-              queue.push(target);
-            }
-          }
-        }
-      }
-    }
-    if (foundNode !== -1) {
-      for (let current = foundNode; current !== -1; current = parents[current]) {
-        state[current] = 2;
-      }
-      for (let index = 0; index < queue.length; index++) {
-        visitedBits[queue[index] >>> 5] = 0;
-      }
-      return true;
-    }
-    for (let index = 0; index < queue.length; index++) {
-      const visited = queue[index];
-      state[visited] = 1;
-      visitedBits[visited >>> 5] = 0;
-    }
-    return false;
+    return shownExcept[id] === 1;
   };
   const getShownExcept = (definition: Definition): boolean | undefined => {
     if (shared !== undefined) return undefined;
