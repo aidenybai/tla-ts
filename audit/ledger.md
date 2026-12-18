@@ -582,3 +582,594 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   Not published as 10.0 because no command execution/`A:H` path was demonstrated; honest 9.4
   `S:U` (`AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:L`), SSRF 8.6 `S:C` with `C:H/I:N/A:N`.
   OSV `{}` for 2.2.0, no matching advisory; transcripts under `/tmp/opencode/lane-mcp2`.
+
+## Whistle, Portkey, mcp-framework and render-tool lanes — 2026-12-18
+
+- **`packages/website/bugs/whistle-plugin-install-rce.md`** — `whistle@2.10.16` (latest npm,
+  published 2026-12-08): `/cgi-bin/plugins/install` is registered before the Web UI login
+  middleware (`biz/webui/lib/index.js:421-425,485-511`) and `sendToService` forwards it without
+  `checkAuth`, while `bin/plugin.js:124-145` runs `npm install <url> --no-package-lock` without
+  `--ignore-scripts`. Fresh non-loopback proof with `-n admin -w s3cret`: unauth UI 401,
+  authed 200, unauth plugin POST returned `{"ec":0,"count":1}` and ran a tarball `preinstall`
+  marker as `uid=1000(ubuntu)` (`audit/repro/whistle-plugin-install-rce.mjs` / `.txt`).
+  Latest/upstream HEAD `7d79635` still vulnerable; OSV `{}`; repo advisories
+  `GHSA-3vfr-4gwf-qxfp` (older path traversal) and `GHSA-gg6x-448q-pqqm` (CSRF) do not cover it.
+  Honest CVSS 9.8 `S:U` with UI credentials configured (conditional 10.0 `S:C` if host shell is
+  a separate authority); requires server fetch of an attacker URL and default npm scripts.
+  Second verified whistl path, not published separately: when UI credentials are unset the rules
+  and values APIs are unauthenticated, and a rules `reqScript` value escapes Node `vm` via
+  `decodeBuffer.constructor('return process')()` to run host commands on a matching proxied
+  request; default no-auth UI and Node `vm` not being a security boundary are caveats.
+- **`packages/website/bugs/portkey-gateway-ssrf.md`** — `@portkey-ai/gateway@1.15.2` (latest
+  npm, published 2026-01-12): deprecated `POST /v1/proxy/*` omits `requestValidator`
+  (`src/index.ts:287`), forwarding attacker-chosen `x-portkey-custom-host`, body and
+  `Authorization`; protected `/v1/*` routes validate only the first hostname and `fetch` follows
+  redirects without revalidation (`src/handlers/handlerUtils.ts:169-193`, `retryHandler.ts:23,101`).
+  Independent non-loopback proof: protected direct `127.0.0.2` host returned 400
+  `Invalid custom host`; `127.0.0.1` redirector returned 302 to internal target and gateway
+  returned HTTP 200 marker body with forwarded `metadata-flavor: Google`; `/v1/proxy/*` forwarded
+  POST marker body and `Authorization: Bearer sk-VICTIM-KEY` to the internal target
+  (`audit/repro/portkey-gateway-ssrf.mjs` / `.txt`). Upstream HEAD `669825c` still vulnerable;
+  OSV `{}`; issue `Portkey-AI/gateway#1718` open; fix PR `#1755` open/unmerged; earlier
+  `GHSA-hhh5-2cvx-vmfp`/`CVE-2025-66405` fixed in 1.14.0 is distinct. Honest CVSS 9.3
+  (`AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:L/A:N`) or 8.2 `S:U`; no Portkey API key required on OSS
+  gateway, reverse-proxy auth precondition noted.
+- **`packages/website/bugs/mcp-framework-top-level-auth-bypass.md`** — `mcp-framework@0.2.22`
+  (latest npm): top-level `auth` is stored in `_authConfig` and documented as used by `start()`,
+  but `createTransportFromConfig()` uses only `config.auth ?? options.auth`
+  (`dist/core/MCPServer.js:72,169-192`), so HTTP/SSE transports start without auth; default CORS
+  allows `*`. Fresh non-loopback `0.0.0.0:48980` proof: unauthenticated initialize 200, wildcard
+  CORS, `run_command` tool returned `uid=1000(ubuntu)` and marker; `transport.auth` control
+  returned 401 without key and 200 with `X-API-Key` (`audit/repro/mcp-framework-top-level-auth-bypass.mjs`
+  / `.txt`). OSV `{}`; no matching repo advisory/issue. Default bind is `127.0.0.1`, so remote
+  exposure requires explicit non-loopback host/proxy or browser loopback access; honest 9.8
+  `S:U` for exposed command-capable server, conditional 10.0 `S:C` across shell boundary.
+- **`packages/website/bugs/ffmpeg-worker-auth-bypass-rce.md`** — `@quinninc/ffmpeg-worker@0.0.11`
+  (latest npm): default `node build/index.js` binds wildcard and leaves `CLIENT_ID`/
+  `CLIENT_SECRET` undefined; omitted headers compare `undefined === undefined` in
+  `build/middlewares/auth.js:4-9`. Unauthenticated `POST /api/ffmpeg/process` `chainCmds`
+  reaches `child_process.exec` and `/api/files/read` is traversable. Fresh proof:
+  `listener=172.31.2.11:33130`, uid output and marker `FFMPEG_WORKER_RCE`, `/etc/passwd` prefix
+  returned, wrong headers 401 (`audit/repro/ffmpeg-worker-auth-bypass-rce.mjs` / `.txt`). OSV `{}`;
+  npm has no repository URL and reported GitHub repo 404; `bin start` with complete `.env`
+  still has authenticated `chainCmds` injection. Honest 9.8 `S:U` (conditional 10.0 `S:C`).
+- **`packages/website/bugs/ffmpeg-server-playlist-rce.md`** — `ffmpeg-server@1.1.0` (latest npm,
+  published 2019-02-12): wildcard listener, no auth; `ctx.query.playlist.replace(/ /g,'')`
+  interpolated into `cp.spawn(..., { shell: true })` (`index.js:17-20`). Fresh proof:
+  `/?playlist=x%3Bid%3B%23` returned 200 `video/MP2T` with `uid=1000(ubuntu)`, plain value
+  returned empty body (`audit/repro/ffmpeg-server-playlist-rce.mjs` / `.txt`). OSV `{}`; npm audit
+  zero; upstream single commit `e9b19ae` matches published file. Honest 9.8 `S:U` (conditional
+  10.0 `S:C`).
+- **`packages/website/bugs/pdfsnag-option-command-injection.md`** — `pdfsnag@1.0.4` (latest npm,
+  published 2018-09-04): wildcard listener, no auth; `StringStripped` escapes only first `$`,
+  `&`, `;` (`pdfsnag.js:11`), option values reach `/bin/sh -c` (`pdfsnag.js:107`). Fresh proof
+  under Node 18.20.8: backtick `page-size` wrote `uid=1000(ubuntu)` marker, pipe `page-size=x|id #`
+  returned uid, `A4` control empty (`audit/repro/pdfsnag-option-command-injection.mjs` / `.txt`).
+  OSV `{}`; npm audit zero; npm repository URL returns 404. Node 24/26 lacks `util.log`, not a
+  mitigation for supported Node 18; honest 9.8 `S:U` (conditional 10.0 `S:C`).
+- Negatives / triage in these lanes: Node-RED default `/flows` + `exec` RCE is explicitly
+  documented out of scope by `node-red/node-red/SECURITY.md` (adminAuth assumed), so not
+  published as a new 10.0; `supergateway@4.5.0` and `@playwright/mcp@0.0.88` open defaults are
+  documented/warned by upstream, ledger-only; `@azure/static-web-apps-cli@2.1.0` live-proven
+  emulator auth bypass (`/%61dmin/` 200, `/API/hello` 200 with null principal) is dev-server
+  scoped and below the extreme threshold; other npm/OSV/upstream dedup checks returned no
+  matching advisories.
+
+## @bytebase/dbhub — 2026-12-18 (verified 9.8 exposure, ledger-only)
+
+- `@bytebase/dbhub@2.3.0` (latest npm, published 2026-12-18T10:58:47Z): HTTP mode
+  (`--transport http`) defaults to `0.0.0.0:8080`, `--auth-token` unset, and
+  `validateAuthToken` accepts all requests when the token list is empty
+  (`dist/chunk-GUZBXEJ4.js:1398-1467`, `dist/index.js:1916-1917,2055-2128`). Host/Origin
+  validation adds the host's non-internal interface addresses, so direct requests to
+  `172.31.2.11:28991` pass. Live proof: unauthenticated `initialize`, `tools/list`, destructive
+  `execute_sql` create/insert/select, SQLite `ATTACH DATABASE` marker write, and `/api/sources`
+  and `/api/requests` disclosure; `Host: evil.example` and `Origin: http://evil.example`
+  returned 403. OSV `{}` and `npm audit` zero for 2.3.0; older GHSA advisories patched before
+  2.3.0. Not published as a new 10.0 because HTTP mode is opt-in, docs warn about `0.0.0.0` and
+  auth-off production defaults, public issue `bytebase/dbhub#305` was closed won't-fix as
+  intended behavior, and optional bearer auth exists (`--auth-token`, PR #390). Honest CVSS
+  9.8 `S:U` exposure for a network-reachable opt-in HTTP deployment.
+
+## NodeBB and Medusa lane — 2026-12-18 (verified, below extreme threshold, ledger-only)
+
+- NodeBB `v4.17.0` (latest release 2026-12-10; post-release fix `f449100` on 2026-12-14 not
+  in any release tag): unauthenticated ActivityPub `POST /inbox` accepts a signed remote
+  `Update` with a local object ID string (`/message/<id>` or `/post/<id>`); middleware expands
+  the object before visibility checks, then the origin-mismatch Reject echoes the fully resolved
+  private note/article to the attacker's inbox. Live proof captured private message content
+  `PRIVATE-MESSAGE-SECRET-4c2e8b` and restricted-category post content
+  `RESTRICTED-POST-SECRET-7f3a9c`; baseline direct S2S GETs returned not-found/bad-request.
+  Fresh default `activitypubEnabled: 1`; attacker needs an HTTPS ActivityPub actor/key and
+  numeric IDs. OSV/GitHub advisories and prior lanes have no matching finding. Honest CVSS
+  `AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N` = 7.5 High (read-only), so below the extreme threshold
+  and not published as a page. Evidence: `lane-cms4/REPORT.md`, `proof-nodebb-*.jsonl`.
+- Medusa `v2.25.0` (latest npm; post-release fix `297af7a0` / PR #18415 on 2026-12-18):
+  authenticated admin can pass `input.variables.__internal.crossModuleJoins` through
+  `POST /admin/workflows-executions/get-orders-list/run`, producing a parameterized SQL
+  boolean/JSONB read oracle over tables the DB role can see. Live proof recovered the exact
+  128-char admin scrypt hash in 850 probes (~18 s) and queried an external fixture table;
+  bool JSONB and external-table predicates returned the order vs `[]`. OSV/GitHub advisories
+  empty; prior lane covered only Medusa MFA commit. Honest CVSS `PR:H` 4.9 Medium (6.5 if a
+  lower RBAC role holds `workflow_execution:create`); below the extreme threshold.
+  Evidence: `lane-cms4/REPORT.md`, `medusa-*-transcript.txt`.
+
+## Other verified below-threshold findings — 2026-12-18 (ledger-only)
+
+- `@vitejs/devtools@0.8.3` (with resolved `@devframes/hub@1.5.0`, `@devframes/agentic@1.5.0`,
+  `@devframes/plugin-terminals@1.5.0`, `vite@8.4.4`): with opt-in `devtools: true`, the
+  `/__devtools/__mcp` route mounts with `authorization: false` and trusts loopback peers while
+  the WebSocket/RPC client uses a 6-digit OTP; a local process or loopback-origin browser page
+  can call `devframes_plugin_terminals_spawn` with the server's shell and controlled `args`,
+  live-proven writing `uid=1000(ubuntu)` as the dev user. Remote requests to a `--host 0.0.0.0`
+  Vite server return 403 even with forged `X-Forwarded-For: 127.0.0.1`; default host is
+  localhost and the same-machine MCP trust model is documented. Honest CVSS 8.4 local
+  (`AV:L/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H`); OSV `{}`; evidence `lane-devserver3/REPORT.md`.
+- `@automerge/automerge-repo@2.6.0-alpha.3`: unauthenticated WebSocket peers can control
+  `peerMetadata.storageId` and `documentId`, traversing outside `NodeFSStorageAdapter`'s base
+  directory to overwrite or create files with sync-state/save-doc bytes; live-proven overwrite
+  of a protected file with hex `4300` and a controlled snapshot containing attacker bytes.
+  Also `storageId="__proto__"` crashes the Node process via inherited `Object.prototype` handler
+  lookup (7.5 DoS). Verified write-only CVSS 9.1 `C:N/I:H/A:H`; no read or end-to-end RCE
+  chain proven; OSV `{}`; evidence `lane-collab/REPORT.md`.
+- `y-sweet@0.9.1`: pre-auth `doc_id` path traversal (`POST /d/..%2Foutside/update`) reaches
+  recursive directory creation and writes `data.ysweet` outside the doc store in no-auth
+  deployments; default loopback/auth deployments require a matching doc token, and no
+  auto-execution chain was confirmed. CVSS 8.2-9.1 write-only; OSV `{}`; evidence
+  `lane-collab/REPORT.md`.
+
+## vamhi-code-runner and youtube-dl-server — 2026-12-18
+
+- **`packages/website/bugs/vamhi-code-runner-pty-rce.md`** — `vamhi-code-runner@1.0.14`
+  (latest npm, published 2025-12-26): `index.js:20` registers WebSocket `/pty` with no auth;
+  a `{"type":"run","cmd":"..."}` message spawns the login shell through `@lydell/node-pty`
+  and writes the command (`index.js:34,41`); `server.listen(3000,"0.0.0.0")` at line 57.
+  Fresh `npm install` non-loopback proof at `172.31.2.11:3000`: WS upgrade `101`, command
+  returned `uid=1000(ubuntu)` and wrote marker `VAMHI_PROOF`; plain `GET /` control 404
+  (`audit/repro/vamhi-code-runner-pty-rce.mjs` / `.txt`). OSV `{}`; npm audit zero; no
+  repository field or later release. Honest 9.8 `S:U` for default wildcard listener
+  (conditional 10.0 `S:C`); caveat package is small/new and server must be started first.
+- **`packages/website/bugs/youtube-dl-server-options-command-injection.md`** —
+  `youtube-dl-server@1.2.6` (latest npm, published 2024-02-23; repository archived):
+  `src/app.ts:18,31` passes request `options` into `YoutubeDl.getVideoMetadata`;
+  `src/YoutubeDl.ts:15,21-23` sanitizes only `url` and interpolates `cliOptions` into
+  `child_process.exec`; `app.listen(port)` binds wildcard `:8080` with no auth. Fresh
+  install proof at `172.31.2.11:33160`: benign `url=x` returned 500 with no marker; injected
+  `options=;id>marker;id 1>&2;#` returned 500 containing `uid=1000(ubuntu)` in stderr and
+  wrote the marker (`audit/repro/youtube-dl-server-options-command-injection.mjs` / `.txt`).
+  OSV `{}`; npm audit zero; PR #23 fixed only URL injection. Honest 9.8 `S:U` (conditional
+  10.0 `S:C`); caveat archived package and documented optional `options` parameter.
+
+## HTTP command/PTY lane additional verified candidates — 2026-12-18 (ledger-only)
+
+- `node-cronicle@1.10.0-6` (latest npm, published 2024-10-12; newer upstream repo tags not
+  published to npm): wildcard `:3012` server (`dist/conf/config.json`), `storage-cli.js`
+  setup creates fixed `admin/admin` and `install.sh` uses fixed password `x4dFMAagSFUY`;
+  authenticated admin can create a `shellplug` event with arbitrary `params.script` and run
+  it through `/api/app/create_event` + `/api/app/run_event`. Live proof from
+  `172.31.2.11:3012`: login 200 with `admin/admin`, wrong password/unauth controls rejected,
+  event returned `{"code":0,"id":"emxtbnjl301"}`, run returned job id, decompressed job log
+  showed `uid=1000(ubuntu)` and marker `CRONICLE_PROOF`. Fresh independent repro
+  `audit/repro/node-cronicle-default-admin-rce.mjs` / `.txt`: wildcard
+  `172.31.2.11:33170`, `setupDefaultAdmin=true`, wrong password rejected, unauth create
+  `session`, admin `admin/admin` create+run code 0, marker `CRONICLE_PROOF`, job log
+  `uid=1000(ubuntu)`. OSV `{}`; GitHub advisories none. Honest 9.8 conditional on default
+  admin password not changed; evidence `/tmp/opencode/lane-httpcmd/REPORT.md` and
+  `live/node_cronicle_proof.txt`. Ledger-only.
+- `crontab-ui@0.4.2` (latest npm, published 2026-04-20): official Dockerfile sets
+  `HOST=0.0.0.0` and README publishes `-p 8000:8000`, Basic Auth optional; unauthenticated
+  `POST /save` stores arbitrary `command` and `POST /runjob` reaches `exec(cmd)`
+  (`app.js:92-98,116-118`, `crontab.js:140-156`). Live proof from `172.31.2.11:18000`
+  with `HOST=0.0.0.0` wrote `uid=1000(ubuntu)` marker `CRONTAB_PROOF`, while missing `_id`
+  control did not execute. Caveats: npm CLI defaults to loopback `127.0.0.1`, and two public
+  CVEs for distinct unauth RCE vectors (`CVE-2026-72589` hook injection, `CVE-2026-72590`
+  env_vars newline) already affect 0.4.2; this `/save` + `/runjob` chain is distinct and
+  unpatched. Honest 9.8 under documented Docker deployment; ledger-only for lower novelty.
+- `webhook-shell@0.0.36` (latest npm, published 2024-02-22): wildcard `0.0.0.0:8067` with
+  no auth; `${key}` substitution only rejects `&`, `\n`, `\r`, then runs `exec("sh " + ...)`
+  (`server.js:72-103`). Live proof with isolated `HOME` and a configured parameterized task
+  returned command-substitution `uid=1000(ubuntu)` and marker `WEBHOOK_PROOF`. Default
+  tasks have no placeholders, so exploitation requires an operator-created parameterized
+  task; `getIP()` also assumes `eth0`/`en0`. Honest conditional 9.8; ledger-only. OSV `{}`
+  for all three; evidence `/tmp/opencode/lane-httpcmd/REPORT.md` and `live/*_proof.txt`.
+
+## Mastra agent-builder, Mountebank jsonpath, and lane reports — 2026-12-18
+
+- **`packages/website/bugs/mastra-agent-builder-rce.md`** — latest
+  `template-agent-harness` (`mastra-ai/template-agent-harness` commit
+  `b8f0675f0df6826461cd67f50dee847151ca9535`, 2026-12-14) configures no `server.auth`;
+  `@mastra/server@1.91.0` `checkRouteAuth` returns `null` when no effective auth config exists
+  (`dist/server-adapter-5b5bf603.js:1012-1015`). Unauthenticated
+  `POST /workspaces/agent-workspace/fs/write` (`dist/workspace-cced8744.js:403`) writes an
+  attacker `package.json` with `scripts.postinstall`; unauthenticated
+  `POST /agent-builder/merge-template/start-async` (`dist/agent-builder-36350f9b.js:245`)
+  accepts `targetPath` (`dist/dist-1d9cf097.js:57588-57594`) and a `requestContext` record
+  (`dist/workflows-5eb6118c.js:125`) whose `model` object points at an attacker
+  OpenAI-compatible server, then `install` calls `spawnSWPM(targetPath,"install",[])`
+  (`dist/dist-1d9cf097.js:61000`) -> `npm install --yes` in the attacker path, preserving
+  attacker `scripts.postinstall` (`dist/dist-1d9cf097.js:60959-60972`). Fresh clone/build of
+  the latest template, production `node .mastra/output/index.mjs` with wildcard listener:
+  live non-loopback proof at `172.31.2.11:33183` wrote `uid=1000(ubuntu)` marker
+  `PWNED_PROD_POSTINSTALL` (`audit/repro/mastra-agent-builder-rce.mjs` / `.txt`). Versions
+  `mastra@1.44.1`, `@mastra/server@1.91.0`, `@mastra/core@1.91.0`, `@mastra/deployer@1.91.0`,
+  `@mastra/mcp@2.13.2`; OSV `{}` for each; GitHub advisories only unrelated
+  `GHSA-8982-g8xm-3x5h` / `GHSA-xh92-rqrq-227v`; no matching issue/PR found. CVSS 3.1 10.0
+  `AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H`; caveat template README warns against unauthenticated
+  public exposure, but production default listener is wildcard and template has no auth.
+- **`packages/website/bugs/mountebank-jsonpath-predicate-rce.md`** —
+  `@mbtest/mountebank@2.10.0` (latest npm stable; latest beta `2.10.1-beta.10871`) pins
+  `jsonpath-plus@10.4.0` (`package.json:54`), exposed by newly published
+  `CVE-2026-135499` / `GHSA-8hfp-hf9h-g4f4` (fixed `11.0.1`, latest `11.3.0`). Default CLI
+  binds wildcard port 2525 with no API key (`src/cli/cli.js:23-37,117-121,164-167`;
+  `src/mountebank.js:189`), IP whitelist `*` (`src/util/ip.js:28-35`), and unauthenticated
+  `POST /imposters` (`src/mountebank.js:91`); predicate evaluation calls `JSONPath` without
+  `eval` (`src/models/jsonpath.js:25`) and hits the unguarded nested-filter read at
+  `jsonpath-plus@10.4.0/src/jsonpath.js:438-446`. Fresh install live proof on
+  `172.31.2.11:33210/33211`: `POST /imposters` 201, trigger 200, marker
+  `MOUNTEBANK_RCE | uid=1000(ubuntu) | personal-sf | Linux ...`
+  (`audit/repro/mountebank-jsonpath-rce.mjs` / `.txt`). OSV `{}` for Mountebank versions;
+  no Mountebank-specific advisory/fix found. Honest 9.8 `S:U` matching CNA; underlying
+  `jsonpath-plus` CVE already public, this is the unpatched latest-Mountebank exploit chain.
+- **`packages/website/bugs/better-auth-default-secret-admin-takeover.md`** —
+  `better-auth@1.7.30` (latest npm, OSV 0 advisories) falls back to public
+  `DEFAULT_SECRET` `better-auth-secret-12345678901234567890`
+  (`dist/utils/constants.mjs:2`, `dist/context/create-context.mjs:70-82`); `validateSecret`
+  returns on `isTest()` before the production default-secret check (`create-context.mjs:39-42`),
+  and `toBoolean(env.TEST)` treats `"1"` (and `"0"`) as test mode
+  (`@better-auth/core/dist/env/env-impl.mjs:28-37`). Stateless deployments auto-enable JWE
+  cookie cache (`create-context.mjs:48-54`); JWE and signed session cookies use the same
+  secret (`dist/cookies/index.mjs:102,174`; `dist/crypto/jwt.mjs:83-84`). Fresh install live
+  proof on wildcard `172.31.2.11:33220` with `NODE_ENV=production TEST=1` and no secret:
+  no-cookie 401, forged user 403, forged `role:"admin"` 200 returning admin secret and
+  writing marker; `NODE_ENV` unset also returns 200 (`audit/repro/better-auth-default-secret-takeover.mjs`
+  / `.txt`). Upstream issue #13477 closed not planned; fix merged then reverted; honest 9.8
+  `S:U`; precondition omitted secret and stateless default or cookieCache enabled.
+- **`packages/website/bugs/orquesta-agent-token-shell-injection.md`** —
+  `orquesta-agent@0.2.318` (latest npm, published 2026-12-18T17:45:16Z, OSV `{}`, repository
+  URL 404) manager UI has no authentication. `orquesta-agent ui` defaults to `--host localhost`
+  but supports `--host 0.0.0.0` (`dist/index.js:2139-2153`); `localOnly` accepts any IP-literal
+  `Host` (`dist/ui/local-guard.js:10-20`) and lacks auth on all `/api/*` routes
+  (`dist/ui/server.js:19`). `POST /api/agents` stores an attacker token verbatim
+  (`dist/ui/server.js:245-263`, `dist/ui/manager.js:357-368`); `GET /api/agents` ->
+  `getAllAgentsInfo` -> `getAgentStatus` -> `detectRunningAgent` interpolates the first 20
+  chars into `execSync(\`ps aux | grep "${tokenFragment}" ...\`)`
+  (`dist/ui/manager.js:99-103,173-174,290-300`; `dist/ui/server.js:174-177`). Fresh install
+  live proof on `172.31.2.11:33230`: no credentials, `POST /api/agents` 201 token
+  `x";id>/tmp/q7987;#`, `GET /api/agents` 200, marker `uid=1000(ubuntu) ...`
+  (`audit/repro/orquesta-agent-token-shell-injection.mjs` / `.txt`). Honest 9.8 `S:U` for
+  the non-default `--host 0.0.0.0` precondition; default `localhost` bind is not remotely
+  reachable.
+- **Ledger-only lane reports from 2026-12-18** (full evidence in each `/tmp/opencode/lane-*/REPORT.md`;
+  not published as separate pages):
+  - `parse-server@9.12.0` unauthenticated PostgreSQL SQLi via dot-notation `order` to
+    `COPY ... TO PROGRAM` OS RCE, 10.0 `S:C` under default superuser PostgreSQL; **already
+    publicly disclosed** as `GHSA-gfrj-3qp2-hw3g` (published 2026-12-11, fixed in
+    prerelease `9.12.1-alpha.4` commit `4e69cfca`; stable npm 9.12.0 vulnerable, OSV query
+    gap). `lane-cms3/REPORT.md`.
+  - `mcp-chrome-bridge@1.0.31` CORS origin-prefix (`origin.startsWith("http://127.0.0.1")`)
+    -> unauthenticated `/agent/*` session creation with attacker `optionsConfig.mcpServers`
+    stdio command spawned through Claude Agent SDK; real Chrome extension/native-host proof
+    wrote `PWNED_REAL_EXTENSION` / `uid=1000(ubuntu)` / exfil. Honest 9.6 `S:C/UI:R` for
+    private/loopback-origin page; 8.3 conservative public-origin with Chrome 159 LNA;
+    existing open issues #384/#400/#399/#383 cover parts, novelty is end-to-end RCE chain.
+    `lane-browserlocal/REPORT.md`.
+  - `uptime-kuma@2.0.0-dev.0` stale prerelease npm artifact fresh-install unauth
+    `/setup-database` + Socket.IO `setup` + `tailscale-ping` hostname shell injection -> live
+    non-loopback RCE 10.0 `S:C`; caveats stale npm artifact, 7 migration files must be copied
+    from `db/` to `db/old_migrations/`, known primitives (`GHSA-hfxh-rjv7-2369` range does
+    not include prerelease, issues #8165/#8166/#7491). `lane-nodeapps2/REPORT.md`.
+- **`lane-cms4/REPORT.md`** — NodeBB `v4.17.0` unauthenticated ActivityPub inbox
+  object-resolution visibility bypass + `Reject` echo discloses private messages and
+  restricted-category posts (ActivityPub enabled fresh default; attacker needs signed remote
+  actor; fixed post-release `f449100` 2026-12-14 not in `v4.17.0` tag; no later release).
+  Honest 7.5 `S:U/C:H/I:N/A:N`. Medusa `v2.25.0` admin-authenticated
+  `__internal.crossModuleJoins` injection gives arbitrary SQL boolean/JSONB read oracle and
+  recovered a 128-char scrypt admin password hash (post-release fix `297af7a0` PR #18415
+  2026-12-18, not in npm `2.25.0`); honest 4.9 `PR:H` (6.5 `PR:L` with RBAC). Both
+  confidentiality-only below extreme threshold; ledger-only.
+- **`packages/website/bugs/filecat-default-admin-workflow-rce.md`** —
+  `filecat@7.62.4` (latest npm, published 2026-12-18T04:06:00Z, OSV `{}`) binds
+  wildcard `server.listen(Env.port)` (`src/main/main.ts:386`), defaults `env:10-11`
+  `admin`/`admin` and `root_init` falls back to `"admin"` when no password configured
+  (`src/main/domain/user/user.service.ts:352-371`; documented `README.md:165`; no forced
+  password change). Authenticated root saves `.act` workflow via `/api/file/save/:path`
+  (`src/main/domain/file/file.controller.ts:141-149`) and triggers via `/api/file/workflow/act`
+  (`file.controller.ts:410-433`); `run-js` executes YAML via `node:vm`
+  (`src/main/domain/file/workflow/workflow.util.ts:21-40,72-86`; `workflow.service.ts:383-384`)
+  and escapes via `this.constructor.constructor('return process')()` to
+  `child_process.execSync`, bypassing default root's empty shell-command allowlist. Fresh
+  install live proof on `172.31.2.11:33240`: wrong-password `login error`; no-auth/invalid-token
+  triggers fail with marker absent; default `admin`/`admin` login returns token, saves and
+  triggers workflow, marker `uid=1000(ubuntu) ... RCE_OK` outside configured root
+  (`audit/repro/filecat-default-admin-workflow-rce.mjs` / `.txt`). Honest 9.8 `S:U` with
+  documented default-credentials-unchanged precondition; post-auth variant 8.8. Existing
+  GitHub advisories cover older RAR Zip Slip and authenticated `gitFileContent` injection
+  fixed in `7.58.0`, not this chain.
+- **`packages/website/bugs/cliz-web-terminal-default-shell.md`** —
+  `@cliz/web-terminal@1.2.3` (latest npm, published 2025-07-28T00:30:32.880Z, OSV `{}`)
+  `web-terminal simple` defaults `options.token` to undefined (`lib/commands/simple.js:5-27`),
+  binds wildcard `app.listen(port, '0.0.0.0')` while printing only `127.0.0.1`
+  (`lib/core/simple/http.js:90-95`), and always enters the token branch
+  `if (true || options.token)` where a missing query token equals undefined
+  (`lib/core/simple/ws.js:16-28`), then spawns `$SHELL` via `pty.spawn` for websocket messages
+  (`lib/core/simple/terminal.js:12-18`, `ws.js:35-49`). Fresh install live proof on
+  `172.31.2.11:33250`: `?token=wrong` rejected `Token is invalid` with marker absent;
+  no-token websocket returns `CLIZ_FRESH_UNAUTH_...` and `uid=1000(ubuntu)`
+  (`audit/repro/cliz-web-terminal-default-shell.mjs` / `.txt`). Honest 9.8 `S:U` with
+  no-`--token`/`TOKEN` precondition; `--token` optionally enables the token check.
+- **`packages/website/bugs/webtun-default-shell-files.md`** —
+  `webtun@2.4.5` (latest npm, published 2026-12-15T10:28:57.508Z, OSV `{}`) defaults
+  `HOST` to `0.0.0.0` and `ALLOW_FULL_FS` to true (`server.js:161-162,1684,1700`),
+  CLI documents optional PIN (`bin/webtun.js:32-34`), `checkPin` passes with no PIN/users
+  (`lib/server/auth.js:412-413`), `/api/auth/required` returns required false (`:491-493`),
+  WebSocket auth skipped when no PIN/multiUser (`lib/server/terminal.js:790-817`), spawns
+  login shell (`:972-976`) and forwards binary frame input (`:1126`); file APIs read/write
+  arbitrary paths under default full-fs (`lib/server/files.js:949-997`). Fresh install live
+  proof on `172.31.2.11:33260`: required false, `/etc/passwd` read, outside-workspace write
+  marker, unauthenticated WS `id` as `uid=1000(ubuntu)`
+  (`audit/repro/webtun-default-shell-files.mjs` / `.txt`). Honest 9.8 `S:U`; default no-PIN
+  precondition, PIN/ALLOW_FULL_FS mitigations.
+- **`packages/website/bugs/plmbr-webterm-default-pty.md`** —
+  `@plmbr/webterm@1.1.0` (latest npm, published 2026-05-25T17:46:17.415Z, OSV `{}`) mounts
+  `/pty` WebSocket with no auth (`dist/server/server.js:60-82`), spawns login shell
+  (`:126-132`), creates session on first `init` without credentials (`:220-274`), forwards
+  input (`:277-281`), and calls `server.listen(port)` without host (`:310`). Fresh install
+  live proof on `172.31.2.11:33261`: `/health` 200, unauthenticated WS `/pty` init returns
+  sessionId, input runs `id` as `uid=1000(ubuntu)`
+  (`audit/repro/plmbr-webterm-default-pty.mjs` / `.txt`). Honest 9.8 `S:U`; no auth option
+  exists, network restriction mitigates. Older `@notebook-intelligence/webterm@1.0.6` shares
+  upstream code per lane-webterm2 report, not independently re-verified here.
+- **`packages/website/bugs/web-terminal-server-default-shell.md`** —
+  `web-terminal-server@1.7.0` (latest npm, published 2025-10-02T10:47:43.400Z, OSV `{}`)
+  hardcodes `PORT = 5000`, `HOST = '0.0.0.0'` (`src/server.js:862-885`), accepts
+  `terminal:create` with no auth (`:626-632`), spawns `bash -l` in `/` with default `full`
+  security/no blocked commands (`src/config.js:14-21`, `src/security-config.js:4,14-17,73-75`,
+  `src/simple-pty.js:13-33`), forwards `terminal:input` (`src/server.js:752-764`). Fresh
+  install live proof on `172.31.2.11:33262` using a test-only `listen(5000, ...)` port remap
+  preload: startup logs `0.0.0.0:5000` FULL, `/api/sessions` 200 `[]`, unauthenticated
+  Socket.IO `terminal:create` + `terminal:input` runs `id` as `uid=1000(ubuntu)`
+  (`audit/repro/web-terminal-server-default-shell.mjs` / `.txt`). Honest 9.8 `S:U`; hardcoded
+  port 5000 ignores `--port` (upstream issue #1), no auth option.
+- **`packages/website/bugs/dbgate-default-anonymous-duckdb-rce.md`** —
+  official `dbgate/dbgate:7.4.0` Docker image (digest `sha256:f418a3d654a1de7ec62a46f35d3ac0926c6e175a4c2193620fa1e3819ef25668`,
+  latest tag/release published 2026-12-17, master matches tag, OSV `{}` for v7.4.0
+  packages) runs as root with default anonymous provider `none`
+  (`packages/api/src/auth/authProvider.js:89-100,305-345`) and all permissions when
+  `PERMISSIONS` unset (`utility/hasPermission.js:17-21`). Public `/auth/login` issues JWT,
+  `/connections/save` accepts attacker DuckDB connection, `/database-connections/query-data`
+  runs DuckDB SQL (`plugins/dbgate-plugin-duckdb/src/backend/driver.js:45-60`), `COPY ... TO`
+  overwrites bundled `dbgate-plugin-excel/dist/backend.js`, `/plugins/command` calls
+  `requirePlugin` (`shell/requirePlugin.js:22-57`) executing root payload. Independent fresh
+  container proof on `172.31.2.11:18082`: providers `default:none`, authenticated clean trigger
+  `500 Unknown plugin command: x`, proof absent; after DuckDB read `/etc/passwd` and plugin
+  overwrite, trigger returns `"ok"` and proof `uid=0(root)`; port closed and container removed
+  (`audit/repro/dbgate-default-anonymous-duckdb-rce.mjs` / `.txt`). Honest 9.8 `S:U`
+  (container root, no host escape; default anonymous mode intentional, configured auth or
+  `PERMISSIONS` mitigates; DuckDB plugin bundled only in Docker image; needs lazy plugin
+  cache). Older advisories cover different endpoints/root causes.
+- **`packages/website/bugs/react-native-inspector-origin-bypass.md`** —
+  `@react-native/dev-middleware@0.89.1` (latest npm, OSV `{}`) debugger WS
+  `verifyClient` trusts only Origin hostname in `localhost/127.0.0.1/0.0.0.0/[::]`
+  (`dist/inspector-proxy/InspectorProxy.js:26-31,369-387`), never checks remote
+  socket/token; `/json` unauthenticated (`:146-159`), `/inspector/device` registers
+  arbitrary devices (`:236-273`), `/inspector/debug` forwards CDP messages
+  (`Device.js:293-323,467-512`). Default RN CLI passes empty `--host` to Metro
+  (`@react-native/community-cli-plugin@0.89.1/dist/commands/start.js:23-26`,
+  `runDevServer.js:66,149-150`; `metro@0.88.2/src/index.js:273`), binding `::`.
+  Fresh install live proof on `172.31.2.11:18890`: listener `::`, `/json` leaks page
+  and WS URL, spoofed `Origin: http://localhost:18890` opens `/inspector/debug` and
+  `Runtime.evaluate` forwarded/answered through protocol-stub device, evil/no origin
+  401 (`audit/repro/react-native-inspector-origin-bypass.mjs` / `.txt`). Honest 9.8
+  `S:U` (10.0 if app runtime scored `S:C`); caveat: device side is protocol stub, no
+  physical device/emulator; host-OS RCE not claimed; Expo wrapper adds loopback check.
+- **`packages/website/bugs/zigbee2mqtt-onboarding-zip-rce.md`** —
+  `zigbee2mqtt@2.14.4` (latest npm, OSV `{}`) fresh-install onboarding server defaults
+  `Z2M_ONBOARD_URL` to `http://0.0.0.0:8080` (`dist/util/onboarding.js:50-52`), runs when
+  no `configuration.yaml`/onboarding true (`:270-285`), exposes unauthenticated `/data`
+  (`:87-100`) and `/submit-zip` extracting ZIP entries into data dir (`:53-79,144-180`);
+  uploaded `configuration.yaml` + `external_converters/*.cjs` reloaded and imported on
+  controller start (`dist/controller.js:123-125,187-207`,
+  `dist/extension/externalJS.js:122-129,190-196,214-228`) executing top-level JS. Fresh
+  fresh-install proof on `172.31.2.11:8080` with local Aedes broker and disclosed
+  test-only herdsman radio shim under Node 24.24.0: `/data` 200 page=form 4 devices,
+  `/submit-zip` 200 success, marker `ONBOARD_PWNED`, `id` uid=1000(ubuntu), log
+  `Loaded external converter 'pwn-onboard.cjs'`/`Zigbee2MQTT started!`
+  (`audit/repro/zigbee2mqtt-onboarding-zip-rce.mjs` / `.txt`). Honest 8.1 `AC:H`
+  conservative (fresh unconfigured instance; immediate exec needs coordinator/MQTT),
+  9.8 `AC:L` when standard coordinator/broker reachable; files persist for next start;
+  `S:U`, mitigations `Z2M_ONBOARD_NO_SERVER=1`/bind loopback/complete onboarding.
+- **`packages/website/bugs/zigbee2mqtt-frontend-ws-converter-rce.md`** —
+  `zigbee2mqtt@2.14.4` (latest npm, OSV `{}`) frontend binds wildcard when host unset
+  (`dist/extension/frontend.js:135-147`), WS `/api` has no auth when `frontend.auth_token`
+  unset (`:166-177`, schema `:436-441`), forwards WS `{topic,payload}` straight to MQTT
+  handler (`:206-212`); external JS defaults true when omitted (`settings.schema.json:829-835`,
+  `settings.js:138`, controller `:106-125`), `converter/save` writes and immediately
+  imports arbitrary `.cjs` (`externalJS.js:55-68,131-151,168-188,214-228`). Fresh install
+  config with frontend enabled/no auth_token/no host and enable_external_js omitted;
+  proof on `172.31.2.11:8080/api`: unauthenticated WS save response status ok, marker
+  `FRONTEND_PWNED`, `id` uid=1000(ubuntu), log loaded converter; negative controls from
+  lane (auth token rejects 4401, enable_external_js false no import, frontend disabled no
+  listener) (`audit/repro/zigbee2mqtt-frontend-ws-converter-rce.mjs` / `.txt`). Honest
+  9.8 `S:U`; fresh minimal config disables frontend/external JS, requires existing/example
+  config enabling frontend without auth_token and external JS default true; distinct from
+  CVE-2026-71279 MQTT traversal (affected <=2.12.0), shares import primitive.
+- **`packages/website/bugs/seepine-mcp-terminal-http-rce.md`** —
+  `@seepine/mcp-terminal@0.2.0` (latest npm, OSV `{}`) shipped HTTP entrypoint
+  `dist/streamableHttp.js` only derives session IDs from optional Authorization/api-key or
+  MD5(User-Agent, IP) and never verifies them (`:8-23,38-70`), listens `app.listen(PORT)`
+  with no host -> wildcard (`:93-102`), and `exec_command` spawns with `shell: true`
+  (`dist/server/index.js:86-105`). Fresh install proof from non-loopback `172.31.2.11:28995`:
+  `/proc/net/tcp6` wildcard listener, unauth initialize 200 + session id, unauth
+  `tools/call exec_command` 200 returned `id` uid=1000(ubuntu), wrote marker
+  `SEEPINE_MCP_RCE_VERIFIED`, server logs wildcard/explicit path
+  (`audit/repro/seepine-mcp-terminal-http-rce.mjs` / `.txt`). Honest 9.8 `S:U` applies to
+  HTTP entrypoint (`node dist/streamableHttp.js`, npm `start:streamableHttp`, repo Dockerfile
+  default CMD `node streamableHttp.js` with compose `3000:3000`); default npm bin/main is
+  stdio `dist/stdio.js` and README documents stdio only, so HTTP must be selected/started.
+  Docker runs root inside container, no host escape claimed.
+- **Known upstream issue, not published as zero-day: `@web/dev-server@1.0.2`** —
+  `@web/dev-server-core@1.0.5` serves attacker-controlled `/__wds-outside-root__/<depth>/...`
+  with no allowlist/containment (`packages/dev-server-core/src/middleware/serveFilesMiddleware.ts:9-33`,
+  `utils.ts:8,123-138`, `hidden: true` leaks dotfiles); `DevServer.ts:50-60` turns
+  `localhost`/`127.0.0.1` hostname into `host: undefined`, so CLI binds `*:18765`.
+  Live proof from `172.31.2.11:18765` read `/etc/passwd` and marker (7.5 `S:U` read-only).
+  Open public upstream issue `modernweb-dev/web#3117`; no CVE/OSV advisory; still unfixed.
+  Not published as new because upstream issue is public.
+- **Candidate not published: Wiki.js 3.10.1 default administrator takeover** — fresh
+  default deployment without `ADMIN_PASS` seeds `admin@example.com`/`12345678`
+  (`backend/models/users.ts:1968-2048`), login returns `nextAction:"changePassword"` +
+  continuation token (`:2551-2569`), public `changePassword` API accepts attacker password
+  and sets session (`:2818-2877`, `backend/api/authentication.ts:428-595`). Lane live proof
+  on fresh instance `172.31.2.11:33300` took over account, `whoami` showed
+  `manage:system`, unauth extensions 401 vs auth 200. Preconditions: default password not
+  configured and no first login yet; default credentials are documented in repo README/CLAUDE
+  and setup chart, so treated as documented bootstrap/default-credential weakness rather than
+  a new hidden zero-day. `backend/base.yml:9-26` defaults `bindIP: 0.0.0.0`; no host RCE
+  proven, 9.8 `S:U` if published. OSV/advisory dedupe found no matching default-credential
+  advisory; prior symlink RCE fixed in 3.10.1.
+- **Near-misses from lane-mcp7 (not published)** — `@icoretech/warden-mcp@0.2.91`
+  defaults wildcard unauthenticated MCP Streamable HTTP `*:3005` (`dist/server.js:12-27`)
+  and 53 tools, but tools require attacker-supplied X-BW-* headers and `bw` CLI uses spawn
+  argv (`dist/bw/bwCli.js:82`); no direct OS RCE proven. `@synchjs-mcp/terminal@0.2.0`
+  opt-in HTTP `--transport http` binds `0.0.0.0` with empty token auth skipped
+  (`dist/cli.js:637-640,656-663,697`) and exposes `/sse`, but POST `/messages` fails 400
+  `stream is not readable` because `collectBody` drains stream before SDK reads again
+  (`dist/cli.js:683-687`); no command execution completed; not claimed RCE.
+- **`packages/website/bugs/yarn-dotdot-dependency-root-overwrite-rce.md`** —
+  `@yarnpkg/cli@4.19.0` (latest npm, OSV `{}` for cli/core/cli-dist) accepts `.`/`..` as
+  package names (`packages/yarnpkg-core/sources/structUtils.ts:343,352-364,382-410`),
+  `node-modules` linker joins untrusted name under `node_modules`
+  (`packages/yarnpkg-nm/sources/buildNodeModulesTree.ts:529-537`), containment check accepts
+  `node_modules/..` (`packages/plugin-nm/sources/NodeModulesLinker.ts:647-666`). Malicious
+  dependency `..` overwrites root `.yarnrc.yml`/`package.json` and writes `.yarn/plugins/*.cjs`
+  with `enableScripts: false` (`Configuration.ts:580-584`); next Yarn command loads plugin
+  (`Configuration.ts:1311-1312,1352-1369,1400`) and executes host JS. Independent fresh
+  published-CLI proof via local mock npm registry with alias `"..": "npm:anything@1.0.0"`:
+  first install exit 0, marker absent, root `.yarnrc.yml` overwritten with plugin declaration,
+  package.json replaced, plugin exists; second `yarn install` printed
+  `YARN_PLUGIN_CODE_EXECUTED`, marker `RCE: plugin loaded from overwritten .yarnrc.yml`
+  (`audit/repro/yarn-unsafe-name-linker-rce.mjs` / `.txt`). Upstream fix commit `5617e0e`
+  (PR #7370) not ancestor of 4.19.0 tag `62edcb0`; honest 8.3 `AC:H/PR:N/UI:R/S:C`
+  (or 9.6 with `AC:L`) requiring malicious dep/lockfile entry and non-default
+  `nodeLinker: node-modules` or `pnpm` (default PnP unaffected); `enableScripts: false`
+  does not mitigate; proof uses local mock registry, alias form matches published package.
+- **`packages/website/bugs/npm-ignore-scripts-extension-bypass.md`** —
+  `npm@12.2.3` (latest, published 2026-11-18, OSV `{}`) bundles `pacote@22.0.1`;
+  `pacote@22.0.2` (latest, OSV `{}`) still vulnerable. `--ignore-scripts` documented to
+  imply `--ignore-extension` blocking `.npm-extension.cjs` (`@npmcli/config/lib/definitions/definitions.js:1046-1075`),
+  but `DirFetcher` builds Arborist without forwarding `ignoreExtension`
+  (`pacote/lib/dir.js:76-82`) and `GitFetcher` inner preparation `npm install` lacks
+  `--ignore-extension`/env and uses DirFetcher without `ignoreExtension: true`
+  (`pacote/lib/git.js:186-202,217-222`). Fresh npm 12.2.3 proof via local git dependency with
+  `.npm-extension.cjs`: `npm install --allow-git=all --ignore-scripts` exit 0, marker
+  `NPM_GIT_DEP_EXTENSION_EXECUTED`; `npm pack --ignore-scripts --ignore-extension` exit 0,
+  tarball created, marker `NPM_PACK_EXTENSION_EXECUTED`
+  (`audit/repro/npm-ignore-scripts-extension-bypass.mjs` / `.txt`). Upstream fix commit
+  `d61072dc501e490a9427d4600586a9daaf3b193e` / pacote PR #536 (2026-12-07) unreleased.
+  Honest 8.8 `AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H` for git dependency (9.8 if unattended
+  CI `UI:N`); requires `allow-git` permitting dependency (`root` or `all`; default none) and
+  no `--strict-allow-scripts`; pack-only path local/lower. Proof uses git+file stand-in,
+  same GitFetcher path as remote git dependency.
+- **`packages/website/bugs/sbot-unauth-wildcard-pty-rce.md`** —
+  `@qingfeng346/sbot@0.3.0` (latest, published 2026-08-28, OSV `{}`) default
+  port `5500`, `server.listen(port)` with no host (`dist/Server/HttpServer.js:143-145`)
+  binds wildcard; no auth middleware (`HttpServer.js:91-145`, `dist/utils.js:90-105`).
+  `/ws/pty` accepts unauthenticated upgrades (`dist/Channel/web/PtyService.js:133-157`),
+  client selects shell/cwd/env (`PtyService.js:92-103,240-271`); `/api/fs/entry` and
+  raw route expose arbitrary path create/read (`dist/Server/FsApi.js:46-103`,
+  `dist/Server/routes/filesystem.js:41-85`). Independent fresh-install proof on
+  `172.31.2.11:28996`: `/proc/net/tcp6` wildcard listener, unauth `/api/about` 200
+  v0.3.0, `/etc/hostname` read, POST `/api/fs/entry` marker created, `/ws/pty`
+  ran `id` uid=1000(ubuntu), `whoami=ubuntu`, touch marker
+  (`audit/repro/sbot-unauth-pty-rce.mjs` / `.txt`). Upstream main `02e20e5` still has
+  no auth, only optional `SBOT_HTTP_HOST`. Honest 9.8
+  `AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H`; requires reachable port 5500.
+- **`packages/website/bugs/cloudflare-isolator-unauth-execute-rce.md`** —
+  `@sandboxxjs/cloudflare-isolator@0.5.1` (latest, published 2026-01-25, OSV `{}`,
+  not deprecated) ships compiled binary; upstream v0.5.1
+  `services/cloudflare-isolator/src/server.ts:15-19` `Bun.serve({port})` wildcard,
+  `:23-32` unauth `/health` and POST `/execute`, `:53-87` runs `docker run --rm -i
+  --network none --memory 128m --cpus 0.5 image ...` with attacker code/mode/runtime/
+  env/timeout, `:128-169` shell/node/python command mapping. Service removed from
+  upstream HEAD in later refactor but npm latest still vulnerable. Independent
+  fresh-install proof on `172.31.2.11:8080`: `*:8080`, `/health` 200, unauth
+  shell request returned container root `uid=0(root)`, `SANDBOXX_RCE_MARKER`,
+  `executeExitCode=0`; `node:22-alpine` pulled for proof and removed
+  (`audit/repro/cloudflare-isolator-execute-rce.mjs` / `.txt`). Honest **8.6**
+  `AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:H` because impact is ephemeral container root
+  with no host mount/network, unbounded container creation can DoS host; 9.8 if
+  container compromise counted `C:H/I:H`; no container escape proven.
+- **`packages/website/bugs/webclaw-dashboard-default-credentials.md`** —
+  `webclaw-dashboard-server@1.6.12` (latest, published 2026-09-09, OSV `{}`)
+  ships compiled `dist/dashboard-server.jsc` and no upstream repo metadata;
+  `README.md:7-14,39` documents default `AUTH_USER=admin`, `AUTH_PASSWORD=changeme`,
+  `VNC_PASSWORD=changeme`, `OPENCLAW_GATEWAY_TOKEN=changeme`, port 20000.
+  Independent fresh-install proof under Node 22.22.1 on `172.31.2.11:20000`:
+  listener `0.0.0.0:20000`, anonymous/wrong 401, `admin:changeme` 200 with
+  `webclaw_session` cookie, `/api/iframe-urls` returned plaintext `vncPassword` and
+  `openclawGatewayToken` `changeme`, `/api/config` masked config
+  (`audit/repro/webclaw-default-credentials.mjs` / `.txt`). Bare install lacked
+  `/opt` helper scripts/supervisor/WebClaw containers so host RCE not proven; honest
+  9.1 `AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N`, preconditions documented default
+  credentials + reachable port; A:H (9.8) if intended supervisor action outage.
+- **`packages/website/bugs/flowise-tts-body-credential-bypass.md`** —
+  `flowise@3.1.4` / `flowise-components@3.1.4` (latest, published 2026-07-29, OSV
+  query returns 0 advisories for both) still lacks the authentication fix claimed
+  for `GHSA-5fw2-mwhh-9947` / `CVE-2026-41279` (OSV says fixed `3.1.0`,
+  published 2026-04-17). Exact tarball:
+  `flowise/package/dist/controllers/text-to-speech/index.js:13-79` accepts
+  attacker `provider`/`credentialId` from request body when `chatflowId` absent,
+  builds config `:74-79`, calls `convertTextToSpeechStream` `:84-85`;
+  `dist/utils/constants.js:49-50` whitelists TTS generate/abort;
+  `flowise-components@3.1.4` `dist/src/textToSpeech.js:15-59` calls
+  `getCredentialData(credentialId)` and uses decrypted `openAIApiKey` /
+  `elevenLabsApiKey`; `dist/src/utils.js:667-681` does global
+  `findOneBy({id: selectedCredentialId})` with no workspace filter.
+  `dist/controllers/chatflows/index.js:193-196` still spreads full chatflow on
+  public endpoint, exposing raw `textToSpeech`/`speechToText` columns with
+  `credentialId`. Upstream `main`
+  `packages/server/src/controllers/text-to-speech/index.ts:73-79` still has same
+  body branch. Independent controller repro from fresh extracted exact tarballs in
+  `/tmp/opencode/verify-flowise` behind loopback HTTP:
+  `audit/repro/flowise-tts-body-credential-bypass.mjs` / `.txt` (`httpStatus=200`,
+  `text/event-stream`, captured attacker credentialId). Independent full live proof
+  on fresh `flowise@3.1.4` npm install runtime with clean SQLite, Node v24.22.2
+  and local mock OpenAI provider against real Flowise server: auth setup created
+  victim credential `sk-audit-victim-key-12345` and public chatflow; unauth
+  `GET /api/v1/public-chatflows/:id` 200 leaked `textToSpeech`/`speechToText`
+  credentialId and `mcpServerConfig.token`, while node flowData credential was
+  stripped; unauth `POST /api/v1/text-to-speech/generate` 200 SSE
+  `tts_start/tts_data/tts_end`; local mock received
+  `Authorization: Bearer sk-audit-victim-key-12345` with attacker text
+  (`audit/repro/flowise-tts-live-chain.mjs` / `.txt`). Honest **7.5**
+  `AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H` matching advisory (8.1 with `I:L` if
+  unauthorized provider TTS counts as low integrity); preconditions reachable
+  server + known credentialId or public chatflow with TTS config; indirect API
+  credit abuse, no raw key disclosure to attacker or RCE. MCP token leak matches
+  known CVE-2026-130796. Lane-ai-infra independently reached same chain/live proof.
+- **Lane lowcode negatives (2026-12-18, `/tmp/opencode/lane-lowcode/REPORT.md`)** —
+  Flowise 3.1.4 central auth gate mixed-case/path bypass ruled out; OAuth2 refresh
+  no longer returns `access_token`; prediction `overrideConfig` explicit fields no
+  ungated spread; `sanitizeMiddleware` strips script/svg; `LocalStorageProvider`
+  validates UUID/traversal; public chatflow list route errors without id; public
+  attachment upload/download sanitized/gated; registration limited to zero
+  organizations; login requires bcrypt credential and workspace-user membership.
+  Flowise permissionless user/organization routes reachable with any API key is a
+  source-only lead, not counted: created users lack workspace-user row and login
+  fails `Workspace User Not Found`, no privilege escalation/RCE proved. n8n 2.50.16
+  reviewed (156 OSV advisories) with no live-proved finding; Budibase/Activepieces/
+  Automatisch/ToolJet/Trigger.dev/Windmill metadata-only.
+- **Lane ai-infra negatives and leads (2026-12-18,
+  `/tmp/opencode/lane-ai-infra/REPORT.md`)** — AnythingLLM v1.21.0 single-user
+  no-auth mode documented intentional in SECURITY.md; metrics limited to
+  version/mode/vectorDB/storage; mobile routes require device/registration tokens
+  or permissions. LibreChat v0.8.9 public share/config/banner, channel service
+  token, agents/skills machine auth, actions/settings/user/key/MCP reviewed; no
+  concrete unauth critical. LobeChat v2.3.10 Hono routes/device managed JWT/
+  extension auth/tokens/webhook signatures reviewed; no concrete unauth critical.
+  Flowise auth gate whitelist audit found no direct JWT/API-key bypass. Static
+  leads not elevated: unauth attachment/get-upload-file inline HTML/CSS potential
+  stored XSS with chatflowId+chatId; unauth feedback read/update; public-chatbotConfig
+  lacks isPublic check; OAuth2 callback overwrite needs credentialId. Flowise MCP
+  token leak confirmed live but matches known CVE-2026-130796 (post-release NVD,
+  absent from OSV query).

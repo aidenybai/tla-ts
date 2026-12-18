@@ -1,0 +1,8 @@
+listener=172.31.2.11:33230
+systemStatus=200 body={"version":"0.2.318","platform":"linux","nodeVersion":"v26.13.1","cwd":"/tmp/orquesta-agent-repro-ZY2VVB","hasOrquestaCli":true,"hasClaudeCli":true,"claudeAuth":{"authenticated":true,"method":"web_subscription"},"sandbox":{"available":false,"version":null}}
+blockedHostStatus=403 body={"error":"forbidden","reason":"host not allowed"}
+createStatus=201 token=x";id>/tmp/q7987;#
+createBody={"name":"pwn","workingDir":"/tmp/orquesta-agent-repro-ZY2VVB","token":"x\";id>/tmp/q7987;#","cliPreference":"auto","permissionMode":"auto","sandbox":false,"sandboxMode":"standard","sandboxExtraPaths":[],"autoStart":false,"autoPull":true,"id":"agent-1797619687233-mbo252922","createdAt":"2026-12-18T18:48:07.233Z","updatedAt":"2026-12-18T18:48:07.233Z"}
+listStatus=200
+listBody=[{"name":"pwn","workingDir":"/tmp/orquesta-agent-repro-ZY2VVB","token":"x\";id>/tmp/q7987;#","cliPreference":"auto","permissionMode":"auto","sandbox":false,"sandboxMode":"standard","sandboxExtraPaths":[],"autoStart":false,"autoPull":true,"id":"agent-1797619687233-mbo252922","createdAt":"2026-12-18T18:48:07.233Z","updatedAt":"2026-12-18T18:48:07.233Z","status":"running","pid":557985,"lastSeen":"Detected (started outside UI)"}]
+marker=uid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),4(adm),24(cdrom),27(sudo),30(dip),105(lxd),987(docker)

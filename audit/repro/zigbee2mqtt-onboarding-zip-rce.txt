@@ -1,0 +1,9 @@
+onboardingDataStatus=200 page=form discoveredDevices=4 hasSchema=true
+onboardingListener=http://172.31.2.11:8080
+onboardingLogLine="Onboarding page is available at http://0.0.0.0:8080/"
+markerBeforeUpload=ABSENT
+submitZipStatus=200 body={"frontendUrl":null,"success":true}
+uploadedConfig=true uploadedConverter=true
+markerAfterUpload=ONBOARD_PWNED
+rceId=uid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),4(adm),24(cdrom),27(sudo),30(dip),105(lxd),987(docker)
+startupLog=["Starting Zigbee2MQTT without watchdog.","Onboarding page is available at http://0.0.0.0:8080/","[2026-12-18 19:04:59] \u001b[32minfo\u001b[39m: \tz2m: Starting Zigbee2MQTT version 2.14.4 (commit #11eb3b11)","[2026-12-18 19:04:59] \u001b[32minfo\u001b[39m: \tz2m: Loaded external converter 'pwn-onboard.cjs'.","[2026-12-18 19:04:59] \u001b[32minfo\u001b[39m: \tz2m: Zigbee2MQTT started!"]

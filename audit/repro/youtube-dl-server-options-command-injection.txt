@@ -1,0 +1,6 @@
+listener=172.31.2.11:33160
+controlStatus=500 controlMarkerPresent=false
+controlStderrHasUid=false
+injectedStatus=500
+injectedStderrUid=uid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),4(adm),24(cdrom),27(sudo),30(dip),105(lxd),987(docker)
+marker=uid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),4(adm),24(cdrom),27(sudo),30(dip),105(lxd),987(docker)

@@ -1,0 +1,10 @@
+listenerBind={"address":"::","family":"IPv6","port":18890}
+remoteBase=http://172.31.2.11:18890
+jsonStatus=200
+jsonFirstPage={"id":"fakedev-page1","appId":"com.example.app","deviceName":"Pixel","vm":"Hermes","webSocketDebuggerUrl":"ws://172.31.2.11:18890/inspector/debug?device=fakedev&page=page1"}
+spoofedOriginOpen=true
+spoofedOriginResponse={"id":1,"result":{"result":{"type":"string","value":"EXECUTED:process.env.SECRET"}}}
+deviceEvents=["{\"event\":\"getPages\"}","{\"event\":\"connect\",\"payload\":{\"pageId\":\"page1\",\"sessionId\":\"6cef447a-72ba-44a1-ab5a-1fc45c2f5145\"}}","{\"event\":\"wrappedEvent\",\"payload\":{\"pageId\":\"page1\",\"wrappedEvent\":\"{\\\"id\\\":1,\\\"method\\\":\\\"Runtime.evaluate\\\",\\\"params\\\":{\\\"expression\\\":\\\"process.env.SECRET\\\"}}\",\"sessionId\":\"6cef447a-72ba-44a1-ab5a-1fc45c2f5145\"}}"]
+evilOriginStatus=401
+noOriginStatus=401
+serverOriginErrors=["Connection from DevTools failed to be established for origin '%s' and path '%s'. Was expecting origin: '%s', or origin hostname to be one of: %s http://evil.example /inspector/debug?device=fakedev&page=page1 http://localhost:18890 localhost, 127.0.0.1, 0.0.0.0, [::]","Connection from DevTools failed to be established for origin '%s' and path '%s'. Was expecting origin: '%s', or origin hostname to be one of: %s undefined /inspector/debug?device=fakedev&page=page1 http://localhost:18890 localhost, 127.0.0.1, 0.0.0.0, [::]"]

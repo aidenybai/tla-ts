@@ -1,0 +1,7 @@
+listener=172.31.2.11:33111
+unauthUiStatus=401
+authUiStatus=200
+markerBefore=ABSENT
+installStatus=200 installBody={"ec":0,"count":1}
+markerAfter=uid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),4(adm),24(cdrom),27(sudo),30(dip),105(lxd),987(docker)
+WHISTLE_PLUGIN_RCE

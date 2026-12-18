@@ -1,0 +1,4 @@
+listener=172.31.2.11:33140
+injectedStatus=200 contentType=video/MP2T
+injectedBody=uid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),4(adm),24(cdrom),27(sudo),30(dip),105(lxd),987(docker)
+controlStatus=200 controlLength=0 controlBody=""

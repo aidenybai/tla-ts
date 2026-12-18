@@ -1,0 +1,10 @@
+npmVersion=12.2.3
+markerBeforeInstall=ABSENT
+installExit=0
+installOutput="added 1 package in 1s"
+markerAfterInstall=NPM_GIT_DEP_EXTENSION_EXECUTED
+packMarkerBefore=ABSENT
+packExit=0
+packOutput="packtest-1.0.0.tgz\nnpm notice\nnpm notice 📦  packtest@1.0.0\nnpm notice Tarball Contents\nnpm notice 26B index.js\nnpm notice 46B package.json\nnpm notice Tarball Details\nnpm notice name: packtest\nnpm notice version: 1.0.0\nnpm notice filename: packtest-1.0.0.tgz\nnpm notice package size: 190 B\nnpm notice unpacked size: 72 B\nnpm notice shasum: 3dcf75ea88e36111f512ff262b816784e42437fd\nnpm notice integrity: sha512-fQn5DsMPvDV6A[...]82d3zhQJqE6ww==\nnpm notice total files: 2\nnpm notice"
+packMarkerAfter=NPM_PACK_EXTENSION_EXECUTED
+tarballCreated=true

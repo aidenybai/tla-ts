@@ -1,0 +1,5 @@
+listener=172.31.2.11:33183
+workspacesStatus=200 targetPath=/tmp/opencode/verify-mastra/.mastra/output/workspace
+writeStatus=200 write={"success":true,"path":"package.json"}
+triggerStatus=200 workflowStatus=success installSuccess=true
+marker=uid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),4(adm),24(cdrom),27(sudo),30(dip),105(lxd),987(docker) | PWNED_PROD_POSTINSTALL

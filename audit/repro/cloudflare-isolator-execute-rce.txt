@@ -1,0 +1,4 @@
+health={"status":"ok","runtime":"bun"}
+executeStatus=200
+executeStdout="uid=0(root) gid=0(root) groups=0(root),0(root),1(bin),2(daemon),3(sys),4(adm),6(disk),10(wheel),11(floppy),20(dialout),26(tape),27(video)\nSANDBOXX_RCE_MARKER\nLinux 96b3ce88e289 7.0.0-1021-aws #22~24.04.1-Ubuntu SMP PREEMPT Wed Dec  2 14:32:18 UTC 2026 x86_64 Linux"
+executeExitCode=0

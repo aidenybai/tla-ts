@@ -1,0 +1,4 @@
+listener=172.31.2.11:33210
+createStatus=201
+triggerStatus=200 imposterListener=172.31.2.11:33211
+marker=MOUNTEBANK_RCE | uid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),4(adm),24(cdrom),27(sudo),30(dip),105(lxd),987(docker) | personal-sf | Linux personal-sf 7.0.0-1021-aws #22~24.04.1-Ubuntu SMP PREEMPT Wed Dec  2 14:32:18 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux

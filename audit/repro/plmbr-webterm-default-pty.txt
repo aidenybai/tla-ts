@@ -1,0 +1,4 @@
+listener=http://172.31.2.11:33261
+healthStatus=200 body={"status":"ok"}
+initResponse={"type":"init","sessionId":"168187f6-a028-42a2-b18a-3a2e078ffdd0","resumed":false}
+shellComplete=true output="$ id; echo PLMBR_REPRO_718820\r\nuid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),4(adm),24(cdrom),27(sudo),30(dip),105(lxd),987(docker)\r\n"

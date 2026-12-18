@@ -1,0 +1,7 @@
+listener=http://172.31.2.11:8080/api
+configLog="[2026-12-18 19:05:16] \u001b[32minfo\u001b[39m: \tz2m: Started frontend on port 8080"
+markerBeforeSave=ABSENT
+saveResponse={"payload":{"data":{},"status":"ok"},"topic":"bridge/response/converter/save"}
+markerAfterSave=FRONTEND_PWNED
+rceId=uid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),4(adm),24(cdrom),27(sudo),30(dip),105(lxd),987(docker)
+startupLog=["[2026-12-18 19:05:16] \u001b[32minfo\u001b[39m: \tz2m: Started frontend on port 8080","[2026-12-18 19:05:16] \u001b[32minfo\u001b[39m: \tz2m: Zigbee2MQTT started!","[2026-12-18 19:05:17] \u001b[32minfo\u001b[39m: \tz2m: Loaded external converter 'pwn.cjs'."]

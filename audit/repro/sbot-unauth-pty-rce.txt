@@ -1,0 +1,10 @@
+listeners=[{"table":"/proc/net/tcp6","localAddress":"00000000000000000000000000000000"}]
+aboutVersion=0.3.0
+hostnameStatus=200
+hostnameBody="personal-sf"
+createStatus=200
+createBody={"success":true,"data":{"path":"/tmp/sbot-http-938056.txt","size":17}}
+httpMarkerExists=true
+ptyControl={"type":"ready","shell":"/bin/bash","cwd":"/tmp/sbot-home-938056"}
+ptyOutput="\u001b[?2004l\ruid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),4(adm),24(cdrom),27(sudo),30(dip),105(lxd),987(docker)\r\nWSUSER=ubuntu\r\nPTY_MARKER=SBOT_PTY_938056\r\nexit"
+ptyMarkerExists=true

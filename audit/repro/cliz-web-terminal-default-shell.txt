@@ -1,0 +1,5 @@
+listener=http://172.31.2.11:33250
+startup="version: 1.2.3\n[graceful process] 2026-12-18 18:52:30 - INFO - [598868]: start.\n[web-ssh:http] 2026-12-18 18:52:30 - INFO - client start at: http://127.0.0.1:33250"
+wrongTokenRegex=true markerPresent=false
+noTokenOutput="$ echo CLIZ_FRESH_UNAUTH_598837; id\r\nCLIZ_FRESH_UNAUTH_598837\r\nuid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),4(adm),24(cdrom),27(sudo),30(dip),105(lxd),987(docker)\r\n$ "
+markerPresent=true idPresent=true
