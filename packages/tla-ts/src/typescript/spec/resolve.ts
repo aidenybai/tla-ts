@@ -780,20 +780,29 @@ export const hasModuleSyntax = (path: string, text: string) =>
       : text,
   );
 
-export const getModuleFormat = (
+export const getStaticModuleFormat = (
   path: string,
-  text: string,
   system = getHostSystem(),
-): "module" | "commonjs" => {
+): "module" | "commonjs" | undefined => {
   const absolute = system.resolvePath(path);
   return ts.getImpliedNodeFormatForFile(absolute, undefined, system, NODE_OPTIONS) ===
     ts.ModuleKind.ESNext
     ? "module"
     : /\.c[jt]s$/.test(absolute) || getPackageType(absolute, system) !== undefined
       ? "commonjs"
-      : hasModuleSyntax(absolute, text)
-        ? "module"
-        : "commonjs";
+      : undefined;
+};
+
+export const getModuleFormat = (
+  path: string,
+  text: string,
+  system = getHostSystem(),
+): "module" | "commonjs" => {
+  const absolute = system.resolvePath(path);
+  return (
+    getStaticModuleFormat(absolute, system) ??
+    (hasModuleSyntax(absolute, text) ? "module" : "commonjs")
+  );
 };
 
 export const getTypelessManifest = (path: string, text: string, system: ProgramSystem) => {
