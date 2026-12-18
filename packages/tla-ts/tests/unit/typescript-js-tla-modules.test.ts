@@ -2075,7 +2075,7 @@ describe("decodes and encodes base64 with atob and btoa, as Node does", () => {
   });
 });
 
-describe("parses the URLs that Node's parser keeps as they are", () => {
+describe("parses URLs as Node does, lowercasing the scheme and host, dropping a default port and giving an empty path its slash", () => {
   const getFiles = (expected: unknown[]) => ({
     "package.json": '{ "type": "module" }',
     "main.js": `const log = [];
@@ -2092,6 +2092,12 @@ describe("parses the URLs that Node's parser keeps as they are", () => {
         "https://api.example.com:8443/v1/users/42?x=1#top",
         "http://localhost/a?#",
         "http://a-b.c0.dev:65535//x;y=z/%zz/[ok]|~?q=a?b&c=%7B#frag#2",
+        "HTTPS://Example.COM",
+        "hTtP://LocalHost:80?Q=A#F",
+        "https://api.example.com:443/v1",
+        "http://localhost:/x",
+        "http://localhost:0008080",
+        "http://localhost:000#top",
       ]) {
         const url = new URL(input);
         log.push([url.href, url.origin, url.protocol, url.username, url.password, url.host, url.hostname, url.port, url.pathname, url.search, url.hash].join(" "));
@@ -2162,6 +2168,48 @@ describe("parses the URLs that Node's parser keeps as they are", () => {
     true,
     '{"url":"http://a-b.c0.dev:65535//x;y=z/%zz/[ok]|~?q=a?b&c=%7B#frag#2"}',
     "[object URL]",
+    "https://example.com/ https://example.com https:   example.com example.com  /  ",
+    false,
+    false,
+    false,
+    false,
+    '{"url":"https://example.com/"}',
+    "[object URL]",
+    "http://localhost/?Q=A#F http://localhost http:   localhost localhost  / ?Q=A #F",
+    false,
+    false,
+    false,
+    false,
+    '{"url":"http://localhost/?Q=A#F"}',
+    "[object URL]",
+    "https://api.example.com/v1 https://api.example.com https:   api.example.com api.example.com  /v1  ",
+    false,
+    false,
+    false,
+    false,
+    '{"url":"https://api.example.com/v1"}',
+    "[object URL]",
+    "http://localhost/x http://localhost http:   localhost localhost  /x  ",
+    false,
+    false,
+    false,
+    false,
+    '{"url":"http://localhost/x"}',
+    "[object URL]",
+    "http://localhost:8080/ http://localhost:8080 http:   localhost:8080 localhost 8080 /  ",
+    false,
+    false,
+    false,
+    false,
+    '{"url":"http://localhost:8080/"}',
+    "[object URL]",
+    "http://localhost:0/#top http://localhost:0 http:   localhost:0 localhost 0 /  #top",
+    false,
+    false,
+    false,
+    false,
+    '{"url":"http://localhost:0/#top"}',
+    "[object URL]",
     "TypeError:Cannot convert a Symbol value to a string",
     "/from-object",
     "http://localhost/x",
@@ -2189,19 +2237,27 @@ describe("parses the URLs that Node's parser keeps as they are", () => {
       "tla-ts can't parse a URL that Node's parser would change or reject",
     ],
     [
-      'new URL("HTTP://localhost/")',
+      'new URL("http:localhost/")',
       "tla-ts can't parse a URL that Node's parser would change or reject",
     ],
     [
-      'new URL("http://localhost")',
+      'new URL("http://localhost\\\\x")',
       "tla-ts can't parse a URL that Node's parser would change or reject",
     ],
     [
-      'new URL("https://example.com")',
+      'new URL(" http://localhost/")',
       "tla-ts can't parse a URL that Node's parser would change or reject",
     ],
     [
-      'new URL("http://localhost:80/")',
+      'new URL("HTTP://localhost/a/./b")',
+      "tla-ts can't parse a URL that Node's parser would change or reject",
+    ],
+    [
+      'new URL("http://LOCAL%48OST/")',
+      "tla-ts can't parse a URL that Node's parser would change or reject",
+    ],
+    [
+      'new URL("http://localhost:65536/")',
       "tla-ts can't parse a URL that Node's parser would change or reject",
     ],
     [

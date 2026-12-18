@@ -965,22 +965,32 @@ const DEFINITIONS = [
   `UrlDotSegments ==
   {N("."), N(".."), N("%2e"), N("%2E"), N(".%2e"), N(".%2E"), N("%2e."), N("%2E."), N("%2e%2e"), N("%2e%2E"), N("%2E%2e"), N("%2E%2E")}`,
   `UrlParts(units) ==
-  LET schemeLength == CASE Len(units) >= 7 /\\ SubSeq(units, 1, 7) = N("http://") -> 7
-                        [] Len(units) >= 8 /\\ SubSeq(units, 1, 8) = N("https://") -> 8
+  LET lower == [i \\in DOMAIN units |-> IF units[i] \\in 65..90 THEN units[i] + 32 ELSE units[i]]
+      schemeLength == CASE Len(units) >= 7 /\\ SubSeq(lower, 1, 7) = N("http://") -> 7
+                        [] Len(units) >= 8 /\\ SubSeq(lower, 1, 8) = N("https://") -> 8
                         [] OTHER -> 0
       rest == SubSeq(units, schemeLength + 1, Len(units))
       pathAt == FirstIndexIn(rest, {35, 47, 63, 92})
-      authority == SubSeq(rest, 1, pathAt - 1)
+      authority == SubSeq(lower, schemeLength + 1, schemeLength + pathAt - 1)
       colon == FirstIndexIn(authority, {58})
       host == SubSeq(authority, 1, colon - 1)
-      port == SubSeq(authority, colon + 1, Len(authority))
+      digits == SubSeq(authority, colon + 1, Len(authority))
+      nonZero == FirstIndexIn(digits, 49..57)
+      port == CASE nonZero <= Len(digits) -> SubSeq(digits, nonZero, Len(digits))
+                [] digits = <<>> -> <<>>
+                [] OTHER -> N("0")
+      kept == IF port = (IF schemeLength = 7 THEN N("80") ELSE N("443")) THEN <<>> ELSE port
+      hostPort == IF kept = <<>> THEN host ELSE host \\o <<58>> \\o kept
       tail == SubSeq(rest, pathAt, Len(rest))
       hashAt == FirstIndexIn(tail, {35})
       beforeHash == SubSeq(tail, 1, hashAt - 1)
       queryAt == FirstIndexIn(beforeHash, {63})
       path == SubSeq(beforeHash, 1, queryAt - 1)
+      pathname == IF path = <<>> THEN <<47>> ELSE path
       query == SubSeq(beforeHash, queryAt + 1, Len(beforeHash))
       fragment == SubSeq(tail, hashAt + 1, Len(tail))
+      queryPart == IF queryAt > Len(beforeHash) THEN <<>> ELSE <<63>> \\o query
+      fragmentPart == IF hashAt > Len(tail) THEN <<>> ELSE <<35>> \\o fragment
       dots == {i \\in DOMAIN host : host[i] = 46}
       last == IF dots = {} THEN 1 ELSE (CHOOSE i \\in dots : \\A j \\in dots : i >= j) + 1
       slashes == {i \\in DOMAIN path : path[i] = 47}
@@ -993,15 +1003,9 @@ const DEFINITIONS = [
                 /\\ \\A i \\in dots : i + 1 \\notin dots
                 /\\ host[last] \\in 97..122
                 /\\ \\A i \\in DOMAIN host : (i = 1 \\/ host[i - 1] = 46) => ~(Len(host) >= i + 3 /\\ SubSeq(host, i, i + 3) = N("xn--"))
-      isPort == \\/ colon > Len(authority)
-                \\/ /\\ port # <<>>
-                   /\\ \\A i \\in DOMAIN port : port[i] \\in 48..57
-                   /\\ port[1] # 48
-                   /\\ (Len(port) < 5 \\/ (Len(port) = 5 /\\ ~CodeUnitLess(N("65535"), port)))
-                   /\\ port # IF schemeLength = 7 THEN N("80") ELSE N("443")
+      isPort == /\\ \\A i \\in DOMAIN digits : digits[i] \\in 48..57
+                /\\ (Len(port) < 5 \\/ (Len(port) = 5 /\\ ~CodeUnitLess(N("65535"), port)))
   IN IF \\/ schemeLength = 0
-        \\/ pathAt > Len(rest)
-        \\/ rest[pathAt] # 47
         \\/ \\E i \\in DOMAIN authority : authority[i] = 64
         \\/ ~isHost
         \\/ ~isPort
@@ -1010,9 +1014,10 @@ const DEFINITIONS = [
         \\/ ~UrlUnitsIn(query, {34, 35, 39, 60, 62, 92})
         \\/ ~UrlUnitsIn(fragment, {34, 60, 62, 96})
      THEN Empty
-     ELSE [href |-> units, origin |-> SubSeq(units, 1, schemeLength) \\o authority, protocol |-> SubSeq(units, 1, schemeLength - 2),
-           host |-> authority, hostname |-> host, port |-> port, pathname |-> path,
-           search |-> IF query = <<>> THEN <<>> ELSE <<63>> \\o query, hash |-> IF fragment = <<>> THEN <<>> ELSE <<35>> \\o fragment]`,
+     ELSE [href |-> SubSeq(lower, 1, schemeLength) \\o hostPort \\o pathname \\o queryPart \\o fragmentPart,
+           origin |-> SubSeq(lower, 1, schemeLength) \\o hostPort, protocol |-> SubSeq(lower, 1, schemeLength - 2),
+           host |-> hostPort, hostname |-> host, port |-> kept, pathname |-> pathname,
+           search |-> IF query = <<>> THEN <<>> ELSE queryPart, hash |-> IF fragment = <<>> THEN <<>> ELSE fragmentPart]`,
   `BuiltinModule(s, k, name, allowed, isFunction) ==
   IF k \\in DOMAIN s.required THEN Get(s, s.required[k].module, SV("exports")) ELSE
   LET target == IF isFunction
