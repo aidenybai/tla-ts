@@ -79,18 +79,10 @@ export const TEXT_NOT = 30;
 export const TEXT_COMPLETION = 31;
 export const TEXT_ASSERT = 32;
 export const TEXT_R0 = 33;
-const TEXT_TRUE_VAL = 43;
-const TEXT_FALSE_VAL = 44;
-const TEXT_CHECKED = 45;
-const TEXT_GET_VALUE = 46;
-const TEXT_PUT_VALUE = 47;
 export const TEXT_LOCAL_VALUE = 48;
 export const TEXT_PUT_VALUE_THEN = 49;
 export const TEXT_GET_VALUE_THEN = 50;
 export const TEXT_STATEMENT_RESULT = 51;
-const TEXT_MEMBER_REFERENCE = 52;
-const TEXT_LOCAL_REFERENCE = 53;
-const TEXT_RESULT_THEN = 54;
 
 const STATIC_TEXTS: readonly string[] = [
   "s",
@@ -178,8 +170,7 @@ export class CodeStore {
   }
 
   getTextId(text: string) {
-    const length = text.length;
-    if (length === 1) {
+    if (text.length === 1) {
       const code = text.charCodeAt(0);
       if (code < 128) {
         const cached = this.ascii1Ids[code];
@@ -189,62 +180,6 @@ export class CodeStore {
         this.textIds.set(text, id);
         this.ascii1Ids[code] = id;
         return id;
-      }
-    } else if (this.isPreinterned) {
-      switch (length) {
-        case 2: {
-          const first = text.charCodeAt(0);
-          if (first === 114) {
-            const digit = text.charCodeAt(1) - 48;
-            if (digit >= 0 && digit <= 9) return TEXT_R0 + digit;
-          } else if (text === "Ok") return TEXT_OK;
-          break;
-        }
-        case 3:
-          if (text === "ctx") return TEXT_CTX;
-          if (text === "Val") return TEXT_VAL;
-          if (text === "Str") return TEXT_STR;
-          break;
-        case 4:
-          if (text === "True") return TEXT_TRUE_VAL;
-          if (text === "Null") return TEXT_NULL;
-          if (text === "IntV") return TEXT_INTV;
-          if (text === "Bool") return TEXT_BOOL;
-          break;
-        case 5:
-          if (text === "False") return TEXT_FALSE_VAL;
-          if (text === "Empty") return TEXT_EMPTY;
-          break;
-        case 6:
-          if (text === "Absent") return TEXT_ABSENT;
-          break;
-        case 7:
-          if (text === "Checked") return TEXT_CHECKED;
-          break;
-        case 8:
-          if (text === "GetValue") return TEXT_GET_VALUE;
-          if (text === "PutValue") return TEXT_PUT_VALUE;
-          if (text === "IsAbrupt") return TEXT_IS_ABRUPT;
-          break;
-        case 9:
-          if (text === "Undefined") return TEXT_UNDEFINED;
-          break;
-        case 10:
-          if (text === "LocalValue") return TEXT_LOCAL_VALUE;
-          if (text === "ResultThen") return TEXT_RESULT_THEN;
-          break;
-        case 12:
-          if (text === "PutValueThen") return TEXT_PUT_VALUE_THEN;
-          if (text === "GetValueThen") return TEXT_GET_VALUE_THEN;
-          break;
-        case 14:
-          if (text === "LocalReference") return TEXT_LOCAL_REFERENCE;
-          break;
-        case 15:
-          if (text === "StatementResult") return TEXT_STATEMENT_RESULT;
-          if (text === "MemberReference") return TEXT_MEMBER_REFERENCE;
-          break;
-        default:
       }
     }
     const known = this.textIds.get(text);

@@ -2825,34 +2825,13 @@ const compileApply = (
       }
       default:
     }
-  }
-  const isProgramCode = !isEsRuntime && lastChar === 101 && key.endsWith("@ProgramCode");
-  if (!isEsRuntime && !isProgramCode) {
-    const sequenceOperator = SEQUENCE_OPERATORS.get(key);
-    if (
-      sequenceOperator !== undefined &&
-      getTlaDefinition(unit.natives.program, key) === undefined
-    ) {
-      let argsJs = "";
-      for (let index = 0; index < args.length; index++) {
-        if (index > 0) argsJs += ", ";
-        argsJs += convert(unit, compileExpression(unit, scope, args[index]), "n");
-      }
-      return {
-        rep: "raw",
-        js: `${sequenceOperator}(${addReference(unit, unit.natives.program)}, ${argsJs})`,
-      };
-    }
-  }
-  if (isEsRuntime || (isProgramCode && MODEL_PORTS.has(key))) {
-    const portName = isEsRuntime ? key.slice(0, -10) : key.slice(0, -12);
-    const port = unit.natives.ports.get(portName);
+    const port = unit.natives.ports.get(name);
     if (port !== undefined) {
       const params = port.params;
-      if (params.length !== args.length) throw new TlaStepEngineFallback(`${portName}'s arity`);
+      if (params.length !== args.length) throw new TlaStepEngineFallback(`${name}'s arity`);
       let argsJs = "";
       for (let index = 0; index < params.length; index++) {
-        if (index > 0) argsJs += ", ";
+        if (index > 0) argsJs += ",";
         argsJs += convert(unit, compileExpression(unit, scope, args[index]), params[index]);
       }
       if (
@@ -2865,8 +2844,48 @@ const compileApply = (
       }
       return { rep: port.ret, js: `${addReference(unit, port.run)}(${argsJs})` };
     }
+    return compileCrossing(unit, scope, expression);
   }
-  if (isProgramCode) {
+  const isProgramCode = lastChar === 101 && key.endsWith("@ProgramCode");
+  if (!isProgramCode) {
+    const sequenceOperator = SEQUENCE_OPERATORS.get(key);
+    if (
+      sequenceOperator !== undefined &&
+      getTlaDefinition(unit.natives.program, key) === undefined
+    ) {
+      let argsJs = "";
+      for (let index = 0; index < args.length; index++) {
+        if (index > 0) argsJs += ",";
+        argsJs += convert(unit, compileExpression(unit, scope, args[index]), "n");
+      }
+      return {
+        rep: "raw",
+        js: `${sequenceOperator}(${addReference(unit, unit.natives.program)},${argsJs})`,
+      };
+    }
+  } else {
+    if (MODEL_PORTS.has(key)) {
+      const portName = key.slice(0, -12);
+      const port = unit.natives.ports.get(portName);
+      if (port !== undefined) {
+        const params = port.params;
+        if (params.length !== args.length) throw new TlaStepEngineFallback(`${portName}'s arity`);
+        let argsJs = "";
+        for (let index = 0; index < params.length; index++) {
+          if (index > 0) argsJs += ",";
+          argsJs += convert(unit, compileExpression(unit, scope, args[index]), params[index]);
+        }
+        if (
+          port.ret === "state" ||
+          port.ret === "result" ||
+          port.ret === "record" ||
+          port.ret === "iterated"
+        ) {
+          nextVersion(unit);
+        }
+        return { rep: port.ret, js: `${addReference(unit, port.run)}(${argsJs})` };
+      }
+    }
     const definition = getTlaDefinition(unit.natives.program, key);
     if (definition?.kind === "Operator") {
       const existing = unit.natives.fragments.get(key);
@@ -2982,7 +3001,7 @@ const inlineFragment = (
   if (frameSlot !== undefined) steps.push(getFrameSaving(frameSlot));
   if (steps.length === 0) return body;
   steps.push(body.js);
-  return { rep: body.rep, js: `(${steps.join(", ")})` };
+  return { rep: body.rep, js: `(${steps.join(",")})` };
 };
 
 const MODEL_PORTS = new Set([

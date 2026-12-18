@@ -446,7 +446,15 @@ export const resolveAcceptedModule = (
     let textIsDeserializer: Uint8Array | undefined;
     for (let index = 0; index < textCount; index++) {
       const text = texts[index];
-      if (text.includes("!") && !/\s/.test(text)) {
+      const len = text.length;
+      let bang = -1;
+      let wide = false;
+      for (let pos = 0; pos < len; pos++) {
+        const ch = text.charCodeAt(pos);
+        if (ch === 33 && bang === -1) bang = pos;
+        else if (ch >= 256) wide = true;
+      }
+      if (bang > 0 && bang + 1 < len && !/\s/.test(text)) {
         hasAnyBang = true;
         textHasBang ??= new Uint8Array(textCount);
         textHasBang[index] = 1;
@@ -459,12 +467,12 @@ export const resolveAcceptedModule = (
           textHasBang[index] = 1;
         }
       }
-      if (isWideString(text)) {
+      if (wide) {
         hasAnyWide = true;
         textIsWide ??= new Uint8Array(textCount);
         textIsWide[index] = 1;
       }
-      if (isDeserializer(text)) {
+      if ((len === 15 || len === 17) && isDeserializer(text)) {
         hasAnyDeserializer = true;
         textIsDeserializer ??= new Uint8Array(textCount);
         textIsDeserializer[index] = 1;
@@ -477,11 +485,17 @@ export const resolveAcceptedModule = (
     for (let node = 0; node < size; node++) {
       const kind = kinds[node];
       if (kind === CODE_KINDS.String) {
-        if (textIsWide !== undefined && textIsWide[names[node]] === 1) isWide = true;
+        if (textIsWide !== undefined && textIsWide[names[node]] === 1) {
+          isWide = true;
+          if (textHasBang === undefined) break;
+        }
       } else if (kind === CODE_KINDS.Apply) {
         const nameId = names[node];
-        if (textIsDeserializer !== undefined && textIsDeserializer[nameId] === 1) isWide = true;
         if (textHasBang !== undefined && textHasBang[nameId] === 1) return false;
+        if (textIsDeserializer !== undefined && textIsDeserializer[nameId] === 1) {
+          isWide = true;
+          if (textHasBang === undefined) break;
+        }
       } else if (kind === CODE_KINDS.Identifier) {
         if (textHasBang !== undefined && textHasBang[names[node]] === 1) return false;
       }

@@ -3137,11 +3137,38 @@ const clockObjectRefs = (
         if (descShape > 0) {
           const descRange = descriptor.range;
           const valueIndex = VALUE_SLOTS[descShape];
-          if (valueIndex !== -1) clockRef(descRange[valueIndex], refs);
+          if (valueIndex !== -1) {
+            const v = descRange[valueIndex];
+            if (
+              typeof v === "object" &&
+              v.kind === "Function" &&
+              (v.shape === 0 || HOST_SLOTS[v.shape] !== -1)
+            ) {
+              clockRef(v, refs);
+            }
+          }
           const getterIndex = GET_SLOTS[descShape];
-          if (getterIndex !== -1) clockRef(descRange[getterIndex], refs);
+          if (getterIndex !== -1) {
+            const v = descRange[getterIndex];
+            if (
+              typeof v === "object" &&
+              v.kind === "Function" &&
+              (v.shape === 0 || HOST_SLOTS[v.shape] !== -1)
+            ) {
+              clockRef(v, refs);
+            }
+          }
           const setIndex = SET_SLOTS[descShape];
-          if (setIndex !== -1) clockRef(descRange[setIndex], refs);
+          if (setIndex !== -1) {
+            const v = descRange[setIndex];
+            if (
+              typeof v === "object" &&
+              v.kind === "Function" &&
+              (v.shape === 0 || HOST_SLOTS[v.shape] !== -1)
+            ) {
+              clockRef(v, refs);
+            }
+          }
         } else {
           const valueIndex = findFieldIndex(descriptor.domain, "value");
           if (valueIndex !== -1) clockRef(descriptor.range[valueIndex], refs);
@@ -3207,7 +3234,16 @@ const clockEnvironmentRefs = (environment: Value, refs: number[]) => {
         const bindShape = binding.shape > 0 ? binding.shape : getShape(binding);
         const valueIndex =
           bindShape > 0 ? VALUE_SLOTS[bindShape] : findFieldIndex(binding.domain, "value");
-        if (valueIndex !== -1) clockRef(binding.range[valueIndex], refs);
+        if (valueIndex !== -1) {
+          const v = binding.range[valueIndex];
+          if (
+            typeof v === "object" &&
+            v.kind === "Function" &&
+            (v.shape === 0 || HOST_SLOTS[v.shape] !== -1)
+          ) {
+            clockRef(v, refs);
+          }
+        }
       } else {
         clockRef(get(binding, FIELDS.value), refs);
       }
@@ -3300,10 +3336,18 @@ const getClockHolders = (state: Value, initial: Value, context: Context | undefi
       }
     } else {
       const pageList = getList(page);
+      const initialPageList =
+        initialPage !== undefined && !isCanonicalPage(initialPage)
+          ? getList(initialPage)
+          : undefined;
       for (let id = startId; id <= endId; id++) {
+        const slot = id - startId;
         const isInitial = id <= initialSize;
         if (isInitial && page === initialPage) continue;
-        const candidate = pageList[id - startId];
+        const candidate = pageList[slot];
+        if (isInitial && initialPageList !== undefined && candidate === initialPageList[slot]) {
+          continue;
+        }
         const isHandled = clockObjectRefs(candidate, realm, refs, path, isInitial);
         if (!isHandled) {
           if (valuesEqual(candidate, getInitialObject(id))) {
@@ -3352,9 +3396,23 @@ const getClockHolders = (state: Value, initial: Value, context: Context | undefi
       }
     } else {
       const pageList = getList(page);
+      const initialPageList =
+        shouldSkipInitialEnvs && initialPage !== undefined && !isCanonicalPage(initialPage)
+          ? getList(initialPage)
+          : undefined;
       for (let id = startId; id <= endId; id++) {
+        const slot = id - startId;
         if (shouldSkipInitialEnvs && id <= initialEnvSize && page === initialPage) continue;
-        clockEnvironmentRefs(pageList[id - startId], refs);
+        const candidate = pageList[slot];
+        if (
+          shouldSkipInitialEnvs &&
+          id <= initialEnvSize &&
+          initialPageList !== undefined &&
+          candidate === initialPageList[slot]
+        ) {
+          continue;
+        }
+        clockEnvironmentRefs(candidate, refs);
         if (isHolding()) environments.push(id);
       }
     }
