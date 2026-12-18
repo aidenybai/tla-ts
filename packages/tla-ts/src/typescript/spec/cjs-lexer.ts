@@ -55,10 +55,6 @@ const SCAN_CLASS = new Uint8Array(256);
 for (let byte = 0; byte < 256; byte++) {
   if (byte === 32 || (byte < 14 && byte > 8)) SCAN_CLASS[byte] = 1;
   else if (
-    byte === 101 ||
-    byte === 99 ||
-    byte === 109 ||
-    byte === 79 ||
     byte === 40 ||
     byte === 41 ||
     byte === 123 ||
@@ -71,8 +67,16 @@ for (let byte = 0; byte < 256; byte++) {
     SCAN_CLASS[byte] = 2;
   } else if (byte === 105 || byte === 114 || byte === 95) {
     SCAN_CLASS[byte] = 3;
+  } else if (byte === 101 || byte === 99 || byte === 109 || byte === 79) {
+    SCAN_CLASS[byte] = 4;
   }
 }
+
+const KEYWORD_SECOND = new Uint8Array(256);
+KEYWORD_SECOND[101] = 120; // 'e' -> 'x' (export/exports)
+KEYWORD_SECOND[99] = 108; // 'c' -> 'l' (class)
+KEYWORD_SECOND[109] = 111; // 'm' -> 'o' (module)
+KEYWORD_SECOND[79] = 98; // 'O' -> 'b' (Object)
 
 const SHARED_TEMPLATE_STACK = new Int32Array(STACK_DEPTH);
 const SHARED_OPEN_TOKEN_POS_STACK = new Int32Array(STACK_DEPTH);
@@ -1184,6 +1188,42 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
       continue;
     }
     if (scanClass === 1) continue;
+    if (scanClass === 4) {
+      if (
+        p + 1 >= end ||
+        source[p + 1] !== KEYWORD_SECOND[ch] ||
+        (p > 0 && BR_WS_PUNCT_NOT_DOT[source[p - 1]] === 0)
+      ) {
+        ltp = p;
+        continue;
+      }
+      if (openTokenDepth >= STACK_DEPTH) {
+        isAborted = true;
+        break;
+      }
+      pos = p;
+      lastTokenPos = ltp;
+      if (ch === 101) {
+        if (pos + 6 < end && matchesAt(pos + 2, "port")) {
+          if (pos + 7 < end && source[pos + 6] === 115) tryParseExportsDotAssign(false);
+          else if (openTokenDepth === 0) throwIfExportStatement();
+        }
+      } else if (ch === 99) {
+        if (pos + 5 < end && matchesAt(pos + 2, "ass") && BREAKS_OR_SPACES[at(pos + 5)] === 1) {
+          isNextBraceClass = true;
+        }
+      } else if (ch === 109) {
+        if (pos + 6 < end && matchesAt(pos + 2, "dule")) {
+          tryParseModuleExportsDotAssign();
+        }
+      } else if (pos + 6 < end && matchesAt(pos + 2, "ject")) {
+        tryParseObjectDefineOrKeys(openTokenDepth === 0);
+      }
+      if (isAborted) break;
+      p = pos;
+      ltp = p;
+      continue;
+    }
     if (openTokenDepth >= STACK_DEPTH) {
       isAborted = true;
       break;
@@ -1325,48 +1365,6 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
     pos = p;
     lastTokenPos = ltp;
     switch (ch) {
-      case 101:
-        if (
-          pos + 6 < end &&
-          source[pos + 1] === 120 &&
-          matchesAt(pos + 2, "port") &&
-          keywordStart(pos)
-        ) {
-          if (pos + 7 < end && source[pos + 6] === 115) tryParseExportsDotAssign(false);
-          else if (openTokenDepth === 0) throwIfExportStatement();
-        }
-        break;
-      case 99:
-        if (
-          pos + 5 < end &&
-          source[pos + 1] === 108 &&
-          keywordStart(pos) &&
-          matchesAt(pos + 2, "ass") &&
-          BREAKS_OR_SPACES[at(pos + 5)] === 1
-        ) {
-          isNextBraceClass = true;
-        }
-        break;
-      case 109:
-        if (
-          pos + 6 < end &&
-          source[pos + 1] === 111 &&
-          matchesAt(pos + 2, "dule") &&
-          keywordStart(pos)
-        ) {
-          tryParseModuleExportsDotAssign();
-        }
-        break;
-      case 79:
-        if (
-          pos + 6 < end &&
-          source[pos + 1] === 98 &&
-          matchesAt(pos + 2, "ject") &&
-          keywordStart(pos)
-        ) {
-          tryParseObjectDefineOrKeys(openTokenDepth === 0);
-        }
-        break;
       case 125:
         if (openTokenDepth === 0) {
           isAborted = true;

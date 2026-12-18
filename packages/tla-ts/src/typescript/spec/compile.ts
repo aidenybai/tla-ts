@@ -12,6 +12,7 @@ import {
   getNodeParses,
   hasPortedEarlyError,
   isScriptRejected,
+  markVmAcceptedScript,
   rejectEarlyErrors,
   rejectScriptEarlyErrors,
 } from "../early-errors";
@@ -1084,38 +1085,81 @@ const createParseProgram = (
 const getErrors = (diagnostics: readonly ts.Diagnostic[]) =>
   diagnostics.filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error);
 
+const canFastParseJsScript = (code: string, fileName: string): boolean => {
+  const host = globalThis.process;
+  const vm = host?.getBuiltinModule?.("node:vm");
+  if (vm === undefined || host.versions.bun !== undefined) return false;
+  try {
+    new vm.Script(code, { filename: fileName });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 const getParsed = (code: string, fileName: string, isModule: boolean) => {
   const run = isModule ? getRunSourceFile(fileName, code) : undefined;
+  if (run !== undefined) {
+    return {
+      sourceFile: run.file,
+      errors: getErrors(run.errors),
+    };
+  }
   const isJavaScript = !/\.[cm]?tsx?$/.test(fileName);
-  const program =
-    run === undefined
-      ? createParseProgram(fileName, isModule, (languageVersion) => {
-          const parseOptions: ts.CreateSourceFileOptions =
-            typeof languageVersion === "object"
-              ? {
-                  ...languageVersion,
-                  impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
-                  jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
-                }
-              : {
-                  languageVersion,
-                  impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
-                  jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
-                };
-          return ts.createSourceFile(
-            fileName,
-            code,
-            parseOptions,
-            true,
-            isJavaScript ? ts.ScriptKind.JS : undefined,
-          );
-        })
-      : undefined;
-  const sourceFile = run?.file ?? program?.getSourceFile(fileName);
+  if (isJavaScript && !isModule) {
+    const sourceFile = ts.createSourceFile(
+      fileName,
+      code,
+      {
+        languageVersion: ts.ScriptTarget.ESNext,
+        impliedNodeFormat: ts.ModuleKind.CommonJS,
+        jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+      },
+      true,
+      ts.ScriptKind.JS,
+    );
+    const parseDiagnostics = (sourceFile as { parseDiagnostics?: readonly ts.Diagnostic[] })
+      .parseDiagnostics;
+    if (
+      parseDiagnostics !== undefined &&
+      parseDiagnostics.length === 0 &&
+      canFastParseJsScript(code, fileName)
+    ) {
+      markVmAcceptedScript(sourceFile);
+      return { sourceFile, errors: [] };
+    }
+    const program = createParseProgram(fileName, false, () => sourceFile);
+    return {
+      sourceFile,
+      errors: getErrors(program.getSyntacticDiagnostics(sourceFile)),
+    };
+  }
+  const program = createParseProgram(fileName, isModule, (languageVersion) => {
+    const parseOptions: ts.CreateSourceFileOptions =
+      typeof languageVersion === "object"
+        ? {
+            ...languageVersion,
+            impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
+            jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+          }
+        : {
+            languageVersion,
+            impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
+            jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+          };
+    return ts.createSourceFile(
+      fileName,
+      code,
+      parseOptions,
+      true,
+      isJavaScript ? ts.ScriptKind.JS : undefined,
+    );
+  });
+  const sourceFile = program.getSourceFile(fileName);
   if (sourceFile === undefined) throw new TlaTypeScriptError(`Can't read ${fileName}`);
   return {
     sourceFile,
-    errors: getErrors(run?.errors ?? program?.getSyntacticDiagnostics(sourceFile) ?? []),
+    errors: getErrors(program.getSyntacticDiagnostics(sourceFile)),
   };
 };
 
@@ -2427,6 +2471,8 @@ const loadFiles = (
   const entry = system.fileExists(fileName) ? getRealPath(fileName) : fileName;
   const numbers = new Map([[entry, 1]]);
   const files: ProgramFile[] = [];
+  const esmImported = new Set<string>([entry]);
+  const cjsTexts = new Map<string, string>();
   const preparsed = new Map<string, Set<string>>();
   const preparse = (path: string, text: string): Set<string> => {
     const found = preparsed.get(path);
@@ -2638,6 +2684,12 @@ const loadFiles = (
                   : undefined;
         if (builtin !== undefined) {
           if (!numbers.has(builtin)) numbers.set(builtin, numbers.size + 1);
+          if (
+            literal === undefined ||
+            !(ts.isCallExpression(literal.parent) && !isImportCall(literal.parent))
+          ) {
+            esmImported.add(builtin);
+          }
           return [[specifierEntry[0], numbers.get(builtin) ?? 0] as const];
         }
         if (isFacade) return [];
@@ -2706,6 +2758,7 @@ const loadFiles = (
           warnTypelessImport(target, targetText, specifierEntry[1]);
         }
         if (!numbers.has(target)) numbers.set(target, numbers.size + 1);
+        if (!isRequire) esmImported.add(target);
         const facade = `${target}.facade.mjs`;
         if (
           kind === "commonjs" &&
@@ -2737,6 +2790,7 @@ const loadFiles = (
         numbers.set(builtin, numbers.size + 1);
       }
     }
+    if (kind === "commonjs") cjsTexts.set(path, text);
     files.push({
       sourceFile,
       path,
@@ -2744,7 +2798,7 @@ const loadFiles = (
       targets,
       failures,
       missingRequires,
-      exportNames: kind === "commonjs" ? getWrapperNames(preparse(path, text)) : [],
+      exportNames: [],
       isRejected,
       names:
         candidates.length === 0 ? [] : process.getBuiltinModule("node:fs").readdirSync(directory),
@@ -2780,11 +2834,6 @@ const loadFiles = (
   } finally {
     parser?.close();
   }
-  const withFacades = files.map((file) => ({
-    ...file,
-    facade: numbers.get(`${file.path}.facade.mjs`),
-    warning: warnings.get(file.path),
-  }));
   // A program that calls import() runs Node's code for it.
   const isImporting = files.some((file) => {
     if (!file.sourceFile.text.includes("import")) return false;
@@ -2792,6 +2841,18 @@ const loadFiles = (
       isImportCall(node) || (ts.forEachChild(node, visit) ?? false);
     return visit(file.sourceFile);
   });
+  for (let index = 0; index < files.length; index++) {
+    const file = files[index];
+    if (file.kind === "commonjs" && (isImporting || esmImported.has(file.path))) {
+      const text = cjsTexts.get(file.path);
+      if (text !== undefined) file.exportNames = getWrapperNames(preparse(file.path, text));
+    }
+  }
+  const withFacades = files.map((file) => ({
+    ...file,
+    facade: numbers.get(`${file.path}.facade.mjs`),
+    warning: warnings.get(file.path),
+  }));
   return {
     files: isImporting
       ? [

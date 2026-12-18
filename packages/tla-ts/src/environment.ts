@@ -3425,7 +3425,17 @@ export const createEnvironment = (
       if (!isKeyProcessedAtStartup(key, linked)) return true;
       if (!isOverride) {
         const defId = facts.ids.get(definition);
-        if (defId !== undefined && environment.preparedStartup[defId] !== undefined) return true;
+        if (defId !== undefined) {
+          if (environment.preparedStartup[defId] !== undefined) return true;
+          const bodyModule = getBodyModule(definition) ?? "";
+          if (
+            (environment.runtimeModules.has(bodyModule) || bodyModule === "ProgramCode") &&
+            facts.isFastDeferrableStartup(defId)
+          ) {
+            result.push({ definition, isOverride: false });
+            return true;
+          }
+        }
       }
       if (!isEvaluatedAtStartup(definition, environment)) {
         result.push({ definition, isOverride });
@@ -3510,15 +3520,68 @@ export const createEnvironment = (
             const defs = lazy.zeroArityDefinitions;
             const suffix = lazy.suffix;
             const hasUpper = upperOwns.length > 0 || upperLazies.length > 0;
-            for (let index = 0; index < defs.length; index++) {
-              const def = defs[index];
-              if (hasUpper && isShadowedByUpper(def.name)) continue;
-              const key = `${def.name}${suffix}`;
-              if (constants.has(key)) continue;
-              const isOverride = substitutions.has(key);
-              const definition = isOverride ? getSubstitute(key) : def;
-              if (definition === undefined) continue;
-              if (!processEntry(key, definition, isOverride, isInheritedLayer)) return undefined;
+            const lazyModuleName = suffix.startsWith("@") ? suffix.slice(1) : "";
+            const isDeferrableLazy =
+              lazyModuleName === "ProgramCode" || environment.runtimeModules.has(lazyModuleName);
+            const hasConstants = constants.size > 0;
+            let hasMatchingConstant = false;
+            if (hasConstants) {
+              for (const constantKey of constants.keys()) {
+                if (constantKey.endsWith(suffix)) {
+                  hasMatchingConstant = true;
+                  break;
+                }
+              }
+            }
+            const preparedStartup = environment.preparedStartup;
+            if (isSkippingDeferredLayers && !hasMatchingConstant && isDeferrableLazy) {
+              const factIds = facts.ids;
+              const isOnlyCoreUpper =
+                upperLazies.length === 0 &&
+                upperOwns.length === 1 &&
+                upperOwns[0] === coreOperatorMap;
+              for (let index = 0; index < defs.length; index++) {
+                const def = defs[index];
+                if (hasUpper) {
+                  if (isOnlyCoreUpper) {
+                    const firstChar = def.name.charCodeAt(0);
+                    if (
+                      !(
+                        (firstChar >= 65 && firstChar <= 90) ||
+                        (firstChar >= 97 && firstChar <= 122) ||
+                        firstChar === 95
+                      ) &&
+                      coreOperatorMap.has(def.name)
+                    ) {
+                      continue;
+                    }
+                  } else if (isShadowedByUpper(def.name)) {
+                    continue;
+                  }
+                }
+                const defId = factIds.get(def);
+                if (defId !== undefined) {
+                  if (preparedStartup[defId] !== undefined) continue;
+                  if (facts.isFastDeferrableStartup(defId)) {
+                    result.push({ definition: def, isOverride: false });
+                    continue;
+                  }
+                }
+                if (!processEntry(`${def.name}${suffix}`, def, false, isInheritedLayer)) {
+                  return undefined;
+                }
+              }
+            } else {
+              for (let index = 0; index < defs.length; index++) {
+                const def = defs[index];
+                if (hasUpper && isShadowedByUpper(def.name)) continue;
+                const key = `${def.name}${suffix}`;
+                if (hasConstants && constants.has(key)) continue;
+                const isOverride = hasZeroArityOverride && substitutions.has(key);
+                const definition = isOverride ? getSubstitute(key) : def;
+                if (definition === undefined) continue;
+                if (!processEntry(key, definition, isOverride, isInheritedLayer)) return undefined;
+              }
             }
             upperLazies.push(lazy);
           }
