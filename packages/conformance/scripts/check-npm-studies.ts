@@ -16,6 +16,7 @@ const repositories = [
 ];
 
 const studies = [...NPM_STUDIES, ...NPM_FUZZ_STUDIES];
+const NPM_ENTRIES = join(import.meta.dirname, "../npm-entries");
 
 for (const study of studies) {
   const repository = repositories.find((entry) => entry.packages.includes(study.name));
@@ -33,6 +34,9 @@ for (const study of studies) {
     if (study.dependencies)
       execFileSync("pnpm", ["add", "--ignore-scripts", ...study.dependencies], { cwd: directory });
     fileSystem.writeFileSync(join(directory, "model.ts"), study.model);
+    for (const fileName of fileSystem.readdirSync(NPM_ENTRIES))
+      if (!fileSystem.existsSync(join(source, fileName)))
+        fileSystem.copyFileSync(join(NPM_ENTRIES, fileName), join(source, fileName));
     fileSystem.writeFileSync(
       join(directory, "replay.ts"),
       `${study.model}\nawait ${study.action};\nconsole.log(JSON.stringify([${study.observation}, ${study.invariant}()]));\n`,
