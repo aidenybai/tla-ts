@@ -759,14 +759,9 @@ const compileRejection = async (path: string, error: TlaStrippingError) => {
   if (snippet === undefined) {
     throw new TlaTypeScriptError(`tla-ts can't print Node's code frame for ${error.message}`);
   }
-  const ts = (await import("@typescript/typescript6")).default;
-  const isModule =
-    ts.getImpliedNodeFormatForFile(realPath, undefined, ts.sys, {
-      moduleResolution: ts.ModuleResolutionKind.NodeNext,
-    }) === ts.ModuleKind.ESNext;
   const line = text.slice(0, error.start).split("\n").length;
   const location = `${pathToFileURL(realPath).href}:${line}`;
-  const message = `${isModule ? `${MODULE_UNCAUGHT_LOCATION}\n\n` : ""}${location}\n${snippet}\n\nSyntaxError [${error.code}]: ${error.reason} {\n  code: '${error.code}'\n}`;
+  const message = `${location}\n${snippet}\n\nSyntaxError [${error.code}]: ${error.reason} {\n  code: '${error.code}'\n}`;
   return compileNodeExit(path, message);
 };
 
