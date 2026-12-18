@@ -1704,8 +1704,8 @@ describe("tells a native answer where JS.tla stops", () => {
   const source = `export const step = (n: 0 | 1) => [1, 2, 3].filter((value) => value * 2 > n).length;
 `;
   const change: [string, string] = [
-    "AssumedOf(s, name, args) ==\n  LET r == ModelCall(s, name, args) IN",
-    'AssumedOf(s, name, args) ==\n  LET r == Assert(FALSE, "the changed AssumedOf stops") IN',
+    "AssumedOf(s, name, args, returns) ==\n  LET r == ModelCall(s, name, args) IN",
+    'AssumedOf(s, name, args, returns) ==\n  LET r == Assert(FALSE, "the changed AssumedOf stops") IN',
   ];
 
   it("stops where JS.tla runs alone", async () => {
@@ -4401,9 +4401,9 @@ export const add = (by: 1 | 2) => total.bump(by);
     );
     const [native, off] = runScript(source, ["on", "off"], "spec.ts");
     expect(off.output).toContain(
-      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 750, col 19 to line 750, col 64 of module ProgramCode>",
+      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 798, col 19 to line 798, col 64 of module ProgramCode>",
     );
-    expect(off.output).toContain("3. Line 746, column 3 to line 749, column 72 in ProgramCode");
+    expect(off.output).toContain("3. Line 794, column 3 to line 797, column 72 in ProgramCode");
     expect(native).toEqual(off);
   });
 });

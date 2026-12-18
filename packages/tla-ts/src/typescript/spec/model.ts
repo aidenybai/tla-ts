@@ -16,6 +16,7 @@ import type { LiteralValue } from "./call-sites";
 import { printCode } from "./code-tree";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
 import {
+  ANY_TERM,
   frameModel,
   getDomainKey,
   type ExportCounts,
@@ -205,17 +206,57 @@ CheckKept(s, t) ==
 IsChanged(s, r) == r.s.written /\ ~CheckKept(s, r.s)
 ChangedStop(name) ==
   Assert(FALSE, "tla-ts can't check " \o UnitsToString(name) \o " as a function that changes nothing: its call changes the program's state")
+\* The kind of a value that a return type's term names: typeof's, but for null's own.
+ReturnedKind(s, v) == IF IsObject(v) THEN IF IsCallable(s, v) THEN "function" ELSE "object" ELSE v.type
+\* The value of property k on o's chain: <<v>>, Undefined where nothing on it has k, or <<>> where
+\* an accessor or a proxy holds k, which a check can't read without running code.
+RECURSIVE ChainValue(_, _, _)
+ChainValue(s, o, k) ==
+  IF o = Null THEN <<Undefined>>
+  ELSE IF O(s, o).class = "proxy" THEN <<>>
+  ELSE LET d == OrdinaryGetOwnProperty(O(s, o), k) IN
+       IF d = Absent THEN ChainValue(s, O(s, o).proto, k) ELSE IF IsDataDescriptor(d) THEN <<d.value>> ELSE <<>>
+\* Whether v, a value of s, is of the type that frame.ts's getTypeTerm writes as t.
+RECURSIVE IsOfType(_, _, _)
+IsOfType(s, v, t) ==
+  LET IsAt(k, u) == LET c == ChainValue(s, v, k) IN c = <<>> \/ IsOfType(s, c[1], u)
+      length == IF O(s, v).class = "array" THEN NumToInt(ChainValue(s, v, SV("length"))[1].value) ELSE -1
+      key(i) == Str(NumToString(NumFromInt(i)))
+  IN CASE t.kind = "any" -> TRUE
+       [] t.kind = "kind" -> ReturnedKind(s, v) \in t.kinds
+       [] t.kind = "literal" -> IsStrictlyEqual(v, t.value)
+       [] t.kind = "union" -> \E i \in DOMAIN t.types : IsOfType(s, v, t.types[i])
+       [] t.kind = "all" -> \A i \in DOMAIN t.types : IsOfType(s, v, t.types[i])
+       [] ~IsObject(v) -> FALSE
+       [] O(s, v).class = "proxy" -> TRUE
+       [] t.kind = "array" -> length >= 0 /\ \A i \in 0..(length - 1) : IsAt(key(i), t.element)
+       [] t.kind = "tuple" -> length = Len(t.types) /\ \A i \in DOMAIN t.types : IsAt(key(i - 1), t.types[i])
+       [] t.kind = "object" -> \A i \in DOMAIN t.keys : IsAt(t.keys[i], t.types[i])
+\* How a check names a value that a call returns outside its return type.
+ReturnedText(s, v) ==
+  CASE v.type \in {"undefined", "null"} -> v.type
+    [] v.type = "boolean" -> IF v = True THEN "true" ELSE "false"
+    [] v.type = "number" -> UnitsToString(NumToString(v.value))
+    [] v.type = "string" -> "\"" \o UnitsToString(v.value) \o "\""
+    [] v.type = "symbol" -> "a symbol"
+    [] v.type = "bigint" -> "a BigInt"
+    [] O(s, v).class = "array" -> "an array"
+    [] OTHER -> IF IsCallable(s, v) THEN "a function" ELSE "an object"
+\* ReturnedText of what a call r returns outside the return type whose term is returns, or "".
+ReturnedOf(r, returns) ==
+  IF r.c.type = "throw" \/ IsExiting(r.s) \/ IsOfType(r.s, Val(r), returns) THEN "" ELSE ReturnedText(r.s, Val(r))
 \* A call of name that an assumption checks: what it throws, as data rather than a failure, <<>>
-\* where it returns and the call's result where it throws, whose text ThrownText gives, and
-\* whether it returns and changes what existed.
-AssumedOf(s, name, args) ==
+\* where it returns and the call's result where it throws, whose text ThrownText gives, whether it
+\* returns and changes what existed, and ReturnedOf it.
+AssumedOf(s, name, args, returns) ==
   LET r == ModelCall(s, name, args) IN
-  [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> r.c.type # "throw" /\ IsChanged(s, r)]
+  [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> r.c.type # "throw" /\ IsChanged(s, r),
+   returned |-> ReturnedOf(r, returns)]
 \* AssumedOf of the arguments that c converts, [s, args], with them, which the later checks of
 \* functions of the same parameters' domains call with rather than converting them again.
-ConvertedAssumedOf(c, name) ==
-  LET outcome == AssumedOf(c.s, name, c.args) IN
-  [thrown |-> outcome.thrown, changed |-> outcome.changed, converted |-> c]
+ConvertedAssumedOf(c, name, returns) ==
+  LET outcome == AssumedOf(c.s, name, c.args, returns) IN
+  [thrown |-> outcome.thrown, changed |-> outcome.changed, returned |-> outcome.returned, converted |-> c]
 \* A call of name that a check makes, which stops where it changes what existed as the check
 \* started, as only a step may change the state: the frame reads a function as a check where it
 \* sees no change.
@@ -558,7 +599,7 @@ const getNativeOutcome = (kind: CheckKind, name: string) => {
     FaultReturnsOf: "TRUE",
     FaultStepOf: changed,
     SettledStepOf: settled(changed),
-    AssumedOf: String.raw`[thrown |-> <<>>, changed |-> n.w /\ n.m # a[1]]`,
+    AssumedOf: String.raw`[thrown |-> <<>>, changed |-> n.w /\ n.m # a[1], returned |-> ""]`,
   };
   return outcomes[kind];
 };
@@ -1814,6 +1855,7 @@ const planModel = (
   const symmetric = symmetricTypes.map((type) => type.values);
   const native =
     lowered === undefined || symmetric.length > 0 ? undefined : getNativeFunctions(file, lowered);
+  const getReturns = (name: string) => today.returns.get(name)?.term ?? ANY_TERM;
   const getDocumented = (name: string) =>
     `{${(exported.get(name)?.documented ?? []).map((error) => JSON.stringify(error)).join(", ")}}`;
   const hasRest = (name: string) =>
@@ -2034,7 +2076,11 @@ const planModel = (
         ? `${kind}${converter}`
         : undefined;
     const documented =
-      kind === "FaultStepOf" || kind === "FaultReturnsOf" ? `, ${getDocumented(name)}` : "";
+      kind === "FaultStepOf" || kind === "FaultReturnsOf"
+        ? `, ${getDocumented(name)}`
+        : kind === "AssumedOf"
+          ? `, ${getReturns(name)}`
+          : "";
     const start = `StepStart(${getState("a[1]")})`;
     const getValue = (index: number) => `a[${index + 2}]`;
     const operator = define("Check", (operatorName) => {
@@ -2051,7 +2097,7 @@ const planModel = (
         : define(
             "NativeCheck",
             (operatorName) =>
-              `${operatorName}(a) ==\n  LET n == ${nativeCall} IN\n  IF n.type = "bail" THEN ${operator}(a) ELSE ${getNativeOutcome(kind, getBinding(name))}`,
+              `${operatorName}(a) ==\n  LET n == ${nativeCall} IN\n  IF n.type = "bail"${kind === "AssumedOf" && today.returns.has(name) ? ` \\/ ~(LIsPrimitive(n.v) /\\ IsOfType(a[1], n.v, ${getReturns(name)}))` : ""} THEN ${operator}(a) ELSE ${getNativeOutcome(kind, getBinding(name))}`,
           );
     return (state: string, values: string[]) =>
       `ApplyTo(${checked}, <<${[state, ...values].join(", ")}>>)`;
@@ -2310,7 +2356,7 @@ const planModel = (
         const check = define(
           "Check",
           (operatorName) =>
-            `${operatorName}(a) == AssumedOf(a[1].s, ${getBinding(name)}, a[1].args)`,
+            `${operatorName}(a) == AssumedOf(a[1].s, ${getBinding(name)}, a[1].args, ${getReturns(name)})`,
         );
         const calls = defineTable(domains, `ApplyTo(${check}, <<${converting}[v].converted>>)`);
         exportTables.addReader(converting, "call", calls);
@@ -2324,7 +2370,7 @@ const planModel = (
       const check = define(
         "Check",
         (operatorName) =>
-          `${operatorName}(a) ==\n  LET ${converted.join("\n      ")}\n  IN ${isShared ? `ConvertedAssumedOf([s |-> e${bounds.length}.s, args |-> ${args}], ${getBinding(name)})` : `AssumedOf(e${bounds.length}.s, ${getBinding(name)}, ${args})`}`,
+          `${operatorName}(a) ==\n  LET ${converted.join("\n      ")}\n  IN ${isShared ? `ConvertedAssumedOf([s |-> e${bounds.length}.s, args |-> ${args}], ${getBinding(name)}, ${getReturns(name)})` : `AssumedOf(e${bounds.length}.s, ${getBinding(name)}, ${args}, ${getReturns(name)})`}`,
       );
       const values =
         bounds.length === 1
@@ -2394,14 +2440,20 @@ const planModel = (
       const faults = isStrict
         ? "t"
         : `{v \\in t : IsFault(${calls}[v].thrown[1], ${getDocumented(name)})}`;
+      const shownName = getShownName(name);
+      const shownArguments = bounds.length === 1 ? "<<v>>" : "v";
+      const returns = today.returns.get(name);
+      const strayed =
+        returns === undefined
+          ? ""
+          : `\n     ELSE IF r # {} THEN LET v == CHOOSE v \\in r : TRUE\n                             m == ${JSON.stringify(`${shownName} returns `)} \\o ${calls}[v].returned \\o ${JSON.stringify(`, outside its return type ${returns.written}`)}\n                         IN <<m, TRUE, ${shownArguments}, m>>`;
       const outcome = define(
         "Thrown",
         (operatorName) =>
-          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE IN <<${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1]), TRUE, ${bounds.length === 1 ? "<<v>>" : "v"}>>\n     ELSE IF t = {} THEN <<>> ELSE <<OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1]), FALSE>>`,
+          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned # ""}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} throws: `)} \\o m>>${strayed}\n     ELSE IF t = {} THEN <<>> ELSE <<OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1]), FALSE>>`,
       );
       const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
-      const shownName = getShownName(name);
-      const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}[1]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]]) ELSE PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}[1])`;
+      const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${outcome}[4]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]]) ELSE PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}[1])`;
       if (isStateless) {
         changes.push(changed);
         checkSteps.push(

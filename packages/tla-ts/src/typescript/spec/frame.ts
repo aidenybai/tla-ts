@@ -24,6 +24,7 @@ import {
 import { isProcessDeclared, isProcessExit } from "../common-js";
 import { createNames, getFreshName } from "../names";
 import { getOuterParts } from "./locals";
+import { getUnitsOf } from "./units";
 import { type CallSite, createCallSiteFinder } from "./call-sites";
 import { createProgram, getCompiledText, type Library, parseFile } from "../program";
 import { getHostSystem } from "../system";
@@ -663,6 +664,22 @@ const isInterfaceType = (type: ts.Type): type is ts.InterfaceType =>
 
 const isTupleTarget = (type: ts.GenericType): type is ts.TupleType =>
   (type.objectFlags & ts.ObjectFlags.Tuple) !== 0;
+
+export const ANY_TERM = '[kind |-> "any"]';
+
+const TYPE_KINDS = [
+  { flag: ts.TypeFlags.Undefined | ts.TypeFlags.Void, kinds: ["undefined"] },
+  { flag: ts.TypeFlags.Null, kinds: ["null"] },
+  { flag: ts.TypeFlags.BooleanLike, kinds: ["boolean"] },
+  { flag: ts.TypeFlags.NumberLike, kinds: ["number"] },
+  { flag: ts.TypeFlags.StringLike, kinds: ["string"] },
+  { flag: ts.TypeFlags.BigIntLike, kinds: ["bigint"] },
+  { flag: ts.TypeFlags.ESSymbolLike, kinds: ["symbol"] },
+  { flag: ts.TypeFlags.NonPrimitive, kinds: ["object", "function"] },
+];
+
+const getKindTerm = (kinds: readonly string[]) =>
+  `[kind |-> "kind", kinds |-> {${kinds.map((kind) => JSON.stringify(kind)).join(", ")}}]`;
 
 interface NodePrinter {
   printNode(hint: ts.EmitHint, node: ts.Node, sourceFile: ts.SourceFile | undefined): string;
@@ -3129,6 +3146,73 @@ export const frameModel = (
   const getReturnType = (definition: Exported) =>
     definition.signature?.value.getReturnType() ??
     checker.getSignatureFromDeclaration(definition.node)?.getReturnType();
+  const getTypeTerm = (type: ts.Type, outer: readonly ts.Type[]): string => {
+    const getInner = (inner: ts.Type) => getTypeTerm(inner, [...outer, type]);
+    const getTerms = (kind: string, types: readonly ts.Type[]) => {
+      const terms = types.map(getInner);
+      return kind === "union" && terms.includes(ANY_TERM)
+        ? ANY_TERM
+        : `[kind |-> "${kind}", types |-> <<${terms.join(", ")}>>]`;
+    };
+    if (
+      outer.includes(type) ||
+      type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.TypeVariable)
+    ) {
+      return ANY_TERM;
+    }
+    if (type.flags & ts.TypeFlags.Never) return getTerms("union", []);
+    if (type.isUnion()) return getTerms("union", type.types);
+    if (type.isIntersection()) return getTerms("all", type.types);
+    if (type.isStringLiteral()) {
+      return `[kind |-> "literal", value |-> Str(${getUnitsOf(type.value)})]`;
+    }
+    if (type.isNumberLiteral() && isTlcInteger(type.value)) {
+      return `[kind |-> "literal", value |-> IntV(${type.value})]`;
+    }
+    if (type.flags & ts.TypeFlags.BooleanLiteral) {
+      return `[kind |-> "literal", value |-> Bool(${checker.typeToString(type) === "true" ? "TRUE" : "FALSE"})]`;
+    }
+    const kind = TYPE_KINDS.find((entry) => type.flags & entry.flag);
+    if (kind !== undefined) return getKindTerm(kind.kinds);
+    if (!isObjectType(type)) return ANY_TERM;
+    if (type.getCallSignatures().length > 0) return getKindTerm(["function"]);
+    const elements = isTypeReference(type) ? checker.getTypeArguments(type) : [];
+    if (checker.isArrayType(type))
+      return `[kind |-> "array", element |-> ${getInner(elements[0])}]`;
+    if (isTypeReference(type) && isTupleTarget(type.target)) {
+      return type.target.elementFlags.every((flag) => flag === ts.ElementFlags.Required)
+        ? `[kind |-> "tuple", types |-> <<${elements.map(getInner).join(", ")}>>]`
+        : `[kind |-> "array", element |-> ${getTerms("union", elements)}]`;
+    }
+    const symbol = type.getSymbol();
+    if (
+      (symbol?.declarations ?? []).every(
+        (declaration) => declaration.getSourceFile().isDeclarationFile,
+      )
+    ) {
+      return getKindTerm(["object", "function"]);
+    }
+    if (outer.some((innerType) => innerType.getSymbol() === symbol)) return ANY_TERM;
+    const properties = type
+      .getProperties()
+      .filter((property) => !property.name.startsWith("__@") && !property.name.startsWith("#"));
+    return `[kind |-> "object", keys |-> <<${properties.map((property) => `Str(${getUnitsOf(property.name)})`).join(", ")}>>, types |-> <<${properties.map((property) => getInner(checker.getTypeOfSymbol(property))).join(", ")}>>]`;
+  };
+  const getReturnTerm = (definition: Exported) => {
+    const returned = getReturnType(definition);
+    const written = definition.node.type ?? ts.getJSDocReturnType(definition.node);
+    if (
+      written === undefined ||
+      returned === undefined ||
+      (program.options.strictNullChecks ?? program.options.strict) !== true
+    ) {
+      return [];
+    }
+    const term = getTypeTerm(returned, []);
+    return term === ANY_TERM
+      ? []
+      : [[definition.name, { term, written: written.getText().replace(/\s+/g, " ") }] as const];
+  };
   const getBases = (type: ts.Type): ts.Type[] => {
     const target = isTypeReference(type) ? type.target : type;
     return isInterfaceType(target)
@@ -3986,6 +4070,11 @@ export const frameModel = (
     ),
     symmetric,
     unsettled,
+    returns: new Map(
+      called
+        .filter((definition) => !components.has(definition) && !hooks.has(definition))
+        .flatMap(getReturnTerm),
+    ),
     callSites,
     keptCounts: new Map([...keptCounts].map((entry) => [entry[0].name, entry[1]] as const)),
     endlessCount: endless?.getText(),
