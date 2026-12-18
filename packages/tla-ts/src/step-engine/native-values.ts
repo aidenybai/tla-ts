@@ -1,6 +1,5 @@
 import { TlaStepEngineFallback } from "../errors";
 import {
-  applyFunction,
   createTuple,
   decodeCodeUnits,
   isModelValue,
@@ -10,7 +9,7 @@ import {
   type Value,
 } from "../values";
 import { registers } from "./engine";
-import { FIELDS, getField, getFieldOf, getList, getNumber, lookup, type Field } from "./heap";
+import { FIELDS, getField, getFieldOf, getList, getNumber } from "./heap";
 
 export const EMPTY: unique symbol = Symbol("Empty");
 export const ABSENT: unique symbol = Symbol("Absent");
@@ -486,15 +485,6 @@ export const fromTla = (value: Value): NativeValue => {
   }
 };
 
-const getDescriptorField = (record: Value, field: Field) => {
-  const value =
-    typeof record === "object" && record.kind === "LazyFunction"
-      ? lookup(record, field.name)
-      : getField(record, field);
-  if (value === undefined) throw new TlaStepEngineFallback(`a record without ${field.name}`);
-  return value;
-};
-
 export const descriptorFromTla = (record: Value): NDesc => {
   const constants = registers.constants;
   let descriptor: NDesc;
@@ -512,23 +502,14 @@ export const descriptorFromTla = (record: Value): NDesc => {
       fromTla(range[constants.descriptorSlotEnumerable]),
       fromTla(range[constants.descriptorSlotConfigurable]),
     );
-  } else if (typeof record === "object" && record.kind === "LazyFunction") {
-    descriptor = new NDesc(
-      fromTla(applyFunction(record, "value")),
-      fromTla(applyFunction(record, "writable")),
-      fromTla(applyFunction(record, "get")),
-      fromTla(applyFunction(record, "set")),
-      fromTla(applyFunction(record, "enumerable")),
-      fromTla(applyFunction(record, "configurable")),
-    );
   } else {
     descriptor = new NDesc(
-      fromTla(getDescriptorField(record, FIELDS.value)),
-      fromTla(getDescriptorField(record, FIELDS.writable)),
-      fromTla(getDescriptorField(record, FIELDS.get)),
-      fromTla(getDescriptorField(record, FIELDS.set)),
-      fromTla(getDescriptorField(record, FIELDS.enumerable)),
-      fromTla(getDescriptorField(record, FIELDS.configurable)),
+      fromTla(getFieldOf(record, FIELDS.value)),
+      fromTla(getFieldOf(record, FIELDS.writable)),
+      fromTla(getFieldOf(record, FIELDS.get)),
+      fromTla(getFieldOf(record, FIELDS.set)),
+      fromTla(getFieldOf(record, FIELDS.enumerable)),
+      fromTla(getFieldOf(record, FIELDS.configurable)),
     );
   }
   descriptor.tla = record;
