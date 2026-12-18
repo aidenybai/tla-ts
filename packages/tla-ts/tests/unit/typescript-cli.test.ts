@@ -1965,11 +1965,11 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
         '"first returns undefined, outside its return type string"\n[function |-> "first", arguments |-> <<<<>>>>, at |-> "first.ts:1"]',
       ],
       [
-        "point.ts",
-        "export interface Point { x: number; y: number }\nexport const point = (x: number): Point => ({ x }) as Point;\n",
-        "point(-3)",
-        '{"x":-3}',
-        '"point returns an object, outside its return type Point"\n[function |-> "point", arguments |-> <<-3>>, at |-> "point.ts:2"]',
+        "box.ts",
+        'export interface Box { readonly inner: { readonly name: string } }\nexport const box = (name: "a" | "b"): Box => ({ inner: { name: name.length } }) as unknown as Box;\n',
+        'box("a")',
+        '{"inner":{"name":1}}',
+        '"box returns an object, outside its return type Box"\n[function |-> "box", arguments |-> <<"a">>, at |-> "box.ts:2"]',
       ],
       [
         "pick.ts",
@@ -1992,6 +1992,101 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
       const result = runCli(directory, [file]);
       expect(result.status).toBe(10);
       expect(result.stdout).toContain(shown);
+    });
+
+    const KEY_SCHEMA = `export interface Key<A extends string> {
+  readonly algorithm: A;
+}
+export interface Schema<T> {
+  readonly Type: T;
+  readonly ast: string;
+  describe(): string;
+}
+export interface KeySchema<A extends string> extends Schema<Key<A>> {
+  readonly Rebuild: KeySchema<A>;
+}
+const SchemaProto = {
+  describe(this: { ast: string }) {
+    return \`schema \${this.ast}\`;
+  },
+};
+const make = <S>(ast: string): S => {
+  function Schema() {}
+  const self = Object.setPrototypeOf(Schema, SchemaProto);
+  self.ast = ast;
+  return self;
+};
+export const keySchema = <A extends "aes" | "rsa">(algorithm: A): KeySchema<A> =>
+  make<KeySchema<A>>(algorithm);
+`;
+
+    it.each([
+      [
+        "point.ts",
+        "export interface Point { x: number; y: number }\nexport const point = (x: number): Point => ({ x }) as Point;\n",
+        "point",
+        '"y" in point(-3)',
+        "false",
+        '"tla-ts can\'t check point against its return type Point: what it returns has no property y, which may exist only in the type"',
+      ],
+      [
+        "schema.ts",
+        KEY_SCHEMA,
+        "keySchema",
+        'typeof keySchema("aes") + " " + ("Type" in keySchema("aes"))',
+        "function false",
+        '"tla-ts can\'t check keySchema against its return type KeySchema<A>: what it returns has no property Type, which may exist only in the type"',
+      ],
+    ])(
+      "can't check %s, whose value lacks a property that may exist only in its type",
+      (file, source, imported, probe, probed, shown) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, file), source);
+        const node = spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "--eval",
+            `import { ${imported} } from "./${file}"; console.log(${probe});`,
+          ],
+          { cwd: directory, encoding: "utf8" },
+        );
+        expect(node.stdout.trim()).toBe(probed);
+        const result = runCli(directory, [file]);
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(shown);
+      },
+    );
+
+    it("fails a returned value whose present property is outside its type", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "schema.ts"),
+        KEY_SCHEMA.replace("self.ast = ast;", "self.ast = ast.length;"),
+      );
+      const result = runCli(directory, ["schema.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(
+        '"keySchema returns a function, outside its return type KeySchema<A>"',
+      );
+    });
+
+    it("keeps a missing property out of what a type predicate declares", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "named.ts"),
+        `export interface Named {
+  readonly name: string;
+}
+export const describe = (
+  value: { readonly id: 1 | 2 },
+  isNamed: (value: { readonly id: 1 | 2 }) => value is { readonly id: 1 | 2 } & Named,
+): "anonymous" => (isNamed(value) ? "named" : "anonymous") as "anonymous";
+`,
+      );
+      const result = runCli(directory, ["named.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("type predicates as the type tests they declare");
     });
 
     it("passes a function whose declared return type allows what it returns", () => {
