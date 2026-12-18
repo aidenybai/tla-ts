@@ -1,7 +1,0 @@
-input own keys        => ["__proto__","name"]
-input role            => null
-merged own keys       => ["name"]
-merged role           => admin
-merged prototype role => admin
-constructor lookup    => function
-constructor name      => Object

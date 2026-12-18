@@ -67,15 +67,13 @@ export class Divisions {
   }
 
   private monotonicity1(first: DivisionValues, second: DivisionValues) {
-    if (
-      !(
-        first.divisorValue.compare(second.divisorValue) >= 0 &&
-        second.divisorValue.isPositive() &&
-        !first.dividendValue.isNegative() &&
-        first.dividendValue.compare(second.dividendValue) <= 0 &&
-        first.quotientValue.compare(second.quotientValue) > 0
-      )
-    )
+    if (!(
+      first.divisorValue.compare(second.divisorValue) >= 0 &&
+      second.divisorValue.isPositive() &&
+      !first.dividendValue.isNegative() &&
+      first.dividendValue.compare(second.dividendValue) <= 0 &&
+      first.quotientValue.compare(second.quotientValue) > 0
+    ))
       return false;
     const lemma = new LemmaBuilder(this.core);
     lemma.addIneq(mkIneq(mkDifference(first.divisor, second.divisor), KIND_LT, 0));
@@ -87,15 +85,13 @@ export class Divisions {
   }
 
   private monotonicity2(first: DivisionValues, second: DivisionValues) {
-    if (
-      !(
-        second.divisorValue.compare(first.divisorValue) <= 0 &&
-        first.divisorValue.isNegative() &&
-        first.dividendValue.compare(second.dividendValue) >= 0 &&
-        !second.dividendValue.isNegative() &&
-        first.quotientValue.compare(second.quotientValue) > 0
-      )
-    )
+    if (!(
+      second.divisorValue.compare(first.divisorValue) <= 0 &&
+      first.divisorValue.isNegative() &&
+      first.dividendValue.compare(second.dividendValue) >= 0 &&
+      !second.dividendValue.isNegative() &&
+      first.quotientValue.compare(second.quotientValue) > 0
+    ))
       return false;
     const lemma = new LemmaBuilder(this.core);
     lemma.addIneq(mkIneq(mkDifference(first.divisor, second.divisor), KIND_LT, 0));
@@ -107,15 +103,13 @@ export class Divisions {
   }
 
   private monotonicity3(first: DivisionValues, second: DivisionValues) {
-    if (
-      !(
-        second.divisorValue.compare(first.divisorValue) <= 0 &&
-        first.divisorValue.isNegative() &&
-        first.dividendValue.compare(second.dividendValue) <= 0 &&
-        !second.dividendValue.isPositive() &&
-        first.quotientValue.compare(second.quotientValue) < 0
-      )
-    )
+    if (!(
+      second.divisorValue.compare(first.divisorValue) <= 0 &&
+      first.divisorValue.isNegative() &&
+      first.dividendValue.compare(second.dividendValue) <= 0 &&
+      !second.dividendValue.isPositive() &&
+      first.quotientValue.compare(second.quotientValue) < 0
+    ))
       return false;
     const lemma = new LemmaBuilder(this.core);
     lemma.addIneq(mkIneq(mkDifference(first.divisor, second.divisor), KIND_LT, 0));

@@ -54,6 +54,8 @@ export interface JsTlaRuntime {
 export interface PreparedHost {
   textsHash: string;
   realmKey: string;
+  nodeVersion?: string;
+  moduleGlobalRecords?: Record<string, string | null>;
   realmQuery: RealmQuery;
   families: Family[];
   gates: Gate[];
@@ -674,11 +676,25 @@ export const readPreparedHost = (
   };
 };
 
+export const applyPreparedModuleGlobals = (realm: HostRealm, prepared: PreparedHost) => {
+  const records = prepared.moduleGlobalRecords;
+  if (records === undefined || prepared.nodeVersion !== globalThis.process?.versions.node) return;
+  const globals = realm.moduleGlobals;
+  for (let index = 0; index < globals.length; index++) {
+    const name = globals[index].name;
+    if (name !== "localStorage" && Object.hasOwn(records, name)) {
+      const value = records[name];
+      globals[index] = { name, record: value === null ? undefined : value };
+    }
+  }
+};
+
 export const tryPrepareFastRuntime = (directory: string): JsTlaRuntime | undefined => {
   const loaded = readPreparedHost(false);
   const prepared = loaded?.prepared;
   if (prepared?.textsHash !== getJsTlaDirectoryHash(directory)) return undefined;
   const realm = recordNodeRealm(prepared.realmQuery);
   if (getRuntimeRealmKey(realm) !== prepared.realmKey) return undefined;
+  applyPreparedModuleGlobals(realm, prepared);
   return createJsTlaRuntime(readPrepared(prepared, loaded?.oobTexts), realm);
 };

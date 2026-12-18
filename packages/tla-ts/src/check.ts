@@ -1254,9 +1254,18 @@ const searchStates = (
   };
   // TLC's states keep their own values, and coverage charges the cost model each value carries.
   const kept = { count: 0 };
+  const shouldDeferCanonicalize =
+    !coverage && options.maxStoredValues === undefined && !search.isViewed && !isCanonicalizedFirst;
+  let deferredCanonicalizer: ((state: Value[]) => Value[]) | undefined;
   const canonicalizeState = coverage
     ? (state: Value[]) => state
-    : createCanonicalizer(search.isViewed, kept);
+    : shouldDeferCanonicalize
+      ? (state: Value[]) => {
+          if (states.length < 64) return state;
+          deferredCanonicalizer ??= createCanonicalizer(search.isViewed, kept);
+          return deferredCanonicalizer(state);
+        }
+      : createCanonicalizer(search.isViewed, kept);
   const checkStored = (count: number, distinctStates: number) => {
     if (options.maxStoredValues !== undefined && count > options.maxStoredValues) {
       throw new TlaStoreLimitError(options.maxStoredValues, distinctStates);

@@ -304,14 +304,38 @@ export const suspendDefinitions = (
         break;
       }
     }
+    if (!hasStoredSuspendingSeed && suspendingCalls.size > 0) {
+      for (let index = 0; index < definitions.length; index++) {
+        if (suspendingCalls.has(definitions[index].name)) {
+          hasStoredSuspendingSeed = true;
+          break;
+        }
+      }
+    }
   }
   let hasDirectlySuspendingDefinition = false;
   let hasNonCodeSeed = false;
+  const suspendingIds = new Uint8Array(store.texts.length);
+  for (const name of suspending) {
+    const id = store.textIds.get(name);
+    if (id !== undefined && id < suspendingIds.length) suspendingIds[id] = 1;
+  }
+  const hasUnregisteredSuspendingCalls = suspendingCalls.size > 0;
   const readers = new Map<string, string[]>();
   for (let index = 0; index < definitions.length; index++) {
     const definition = definitions[index];
+    if (definition.code !== undefined) {
+      const id = store.names[definition.code];
+      if (
+        (id < suspendingIds.length && suspendingIds[id] === 1) ||
+        (hasUnregisteredSuspendingCalls && suspending.has(definition.name))
+      ) {
+        hasDirectlySuspendingDefinition = true;
+      }
+      continue;
+    }
     if (suspending.has(definition.name)) hasDirectlySuspendingDefinition = true;
-    if (definition.code !== undefined || CODE_NAME.test(definition.name)) continue;
+    if (CODE_NAME.test(definition.name)) continue;
     for (const name of getReferencedNames(definition, loopNames)) {
       if (suspending.has(name)) hasNonCodeSeed = true;
       const names = readers.get(name);
@@ -332,6 +356,12 @@ export const suspendDefinitions = (
       codeArgs: undefined,
     };
   }
+  for (let index = 0; index < definitions.length; index++) {
+    const definition = definitions[index];
+    if (definition.code !== undefined && !store.textIds.has(definition.name)) {
+      store.textIds.set(definition.name, store.names[definition.code]);
+    }
+  }
   if (hasStoredSuspendingSeed || hasNonCodeSeed) {
     const textCount = store.texts.length;
     const interestingIds = new Uint8Array(textCount);
@@ -340,7 +370,11 @@ export const suspendDefinitions = (
       if (id !== undefined) interestingIds[id] = 1;
     }
     for (let index = 0; index < definitions.length; index++) {
-      const id = store.textIds.get(definitions[index].name);
+      const definition = definitions[index];
+      const id =
+        definition.code !== undefined
+          ? store.names[definition.code]
+          : store.textIds.get(definition.name);
       if (id !== undefined) interestingIds[id] = 1;
     }
     const idFieldId = store.textIds.get("id") ?? -1;

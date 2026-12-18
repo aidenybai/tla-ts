@@ -389,6 +389,8 @@ export const fromTla = (value: Value): NativeValue => {
   if (value === constants.nullValue) return null;
   if (value === constants.trueValue) return true;
   if (value === constants.falseValue) return false;
+  if (value === constants.absent) return ABSENT;
+  if (value === constants.empty) return EMPTY;
   if (isModelValue(value)) {
     if (value.name === constants.empty.name) return EMPTY;
     if (value.name === constants.absent.name) return ABSENT;
@@ -494,13 +496,40 @@ export const descriptorFromTla = (record: Value): NDesc => {
     record.shape === constants.makeDescriptor.shape
   ) {
     const range = record.range;
+    const rawVal = range[constants.descriptorSlotValue];
+    const rawWritable = range[constants.descriptorSlotWritable];
+    const rawGet = range[constants.descriptorSlotGet];
+    const rawSet = range[constants.descriptorSlotSet];
+    const rawEnumerable = range[constants.descriptorSlotEnumerable];
+    const rawConfigurable = range[constants.descriptorSlotConfigurable];
+    const absent = constants.absent;
+    const trueVal = constants.trueValue;
+    const falseVal = constants.falseValue;
     descriptor = new NDesc(
-      fromTla(range[constants.descriptorSlotValue]),
-      fromTla(range[constants.descriptorSlotWritable]),
-      fromTla(range[constants.descriptorSlotGet]),
-      fromTla(range[constants.descriptorSlotSet]),
-      fromTla(range[constants.descriptorSlotEnumerable]),
-      fromTla(range[constants.descriptorSlotConfigurable]),
+      rawVal === absent ? ABSENT : fromTla(rawVal),
+      rawWritable === trueVal
+        ? true
+        : rawWritable === falseVal
+          ? false
+          : rawWritable === absent
+            ? ABSENT
+            : fromTla(rawWritable),
+      rawGet === absent ? ABSENT : fromTla(rawGet),
+      rawSet === absent ? ABSENT : fromTla(rawSet),
+      rawEnumerable === trueVal
+        ? true
+        : rawEnumerable === falseVal
+          ? false
+          : rawEnumerable === absent
+            ? ABSENT
+            : fromTla(rawEnumerable),
+      rawConfigurable === trueVal
+        ? true
+        : rawConfigurable === falseVal
+          ? false
+          : rawConfigurable === absent
+            ? ABSENT
+            : fromTla(rawConfigurable),
     );
   } else {
     descriptor = new NDesc(

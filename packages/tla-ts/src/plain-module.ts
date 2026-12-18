@@ -77,6 +77,9 @@ const MAX_PARAMS = 30;
 
 const PLAIN_KINDS = new Set(["Definition", "Builtin", "Constant"]);
 
+const WHITESPACE = /\s/;
+const QUALIFIED_BANG = /^[A-Za-z0-9_]+!/;
+
 const hasFormal = (callee: OperatorLevels, name: string) => {
   for (let index = 0; index < callee.formals.length; index++) {
     if (callee.formals[index].name === name) return true;
@@ -121,11 +124,11 @@ export const resolveAcceptedModule = (
   for (let index = 0; index < module.assumptions.length; index++) {
     if (module.assumptions[index].name !== undefined) return undefined;
   }
-  const own = new Set<string>();
+  const baseOwn = new Set<string>();
   for (let index = 0; index < module.constants.length; index++) {
     const name = module.constants[index].name;
     if (imported.has(name)) return undefined;
-    own.add(name);
+    baseOwn.add(name);
   }
   for (let index = 0; index < module.variables.length; index++) {
     if (imported.has(module.variables[index].name)) return undefined;
@@ -134,15 +137,32 @@ export const resolveAcceptedModule = (
     const unit = module.units[index];
     if (unit.kind === "Recursive") {
       for (let declIndex = 0; declIndex < unit.declarations.length; declIndex++) {
-        own.add(unit.declarations[declIndex].name);
+        baseOwn.add(unit.declarations[declIndex].name);
       }
     }
   }
-  for (let index = 0; index < module.definitions.length; index++) {
-    const definition = module.definitions[index];
-    if (definition.kind !== "Operator") return undefined;
-    own.add(definition.name);
-  }
+  let fullOwn: Set<string> | undefined;
+  const getFullOwn = (): Set<string> => {
+    if (fullOwn !== undefined) return fullOwn;
+    fullOwn = new Set(baseOwn);
+    for (let index = 0; index < module.definitions.length; index++) {
+      fullOwn.add(module.definitions[index].name);
+    }
+    return fullOwn;
+  };
+  let lazyOwnTextIds: Uint8Array | undefined;
+  let lazyExtraOwn: Set<string> | undefined;
+  let lazyTextIds: ReadonlyMap<string, number> | undefined;
+  const isOwnName = (name: string): boolean => {
+    if (fullOwn !== undefined) return fullOwn.has(name);
+    if (lazyOwnTextIds !== undefined) {
+      if (lazyExtraOwn !== undefined && lazyExtraOwn.has(name)) return true;
+      const id = lazyTextIds?.get(name);
+      if (id !== undefined && id < lazyOwnTextIds.length && lazyOwnTextIds[id] === 1) return true;
+      return getFullOwn().has(name);
+    }
+    return getFullOwn().has(name);
+  };
   const localNames: string[] = [];
   const localKinds: number[] = [];
   const renameExpressions: (Expression & { kind: "Identifier" | "Apply" | "OperatorReference" })[] =
@@ -179,7 +199,7 @@ export const resolveAcceptedModule = (
       }
     }
     if (name.includes("!")) return false;
-    const key = own.has(name) ? getKey(name) : imported.get(name)?.key;
+    const key = isOwnName(name) ? getKey(name) : imported.get(name)?.key;
     if (key !== undefined && key !== name) {
       if (key.includes("!")) return false;
       renameExpressions.push(expression);
@@ -375,13 +395,49 @@ export const resolveAcceptedModule = (
     const code = stored.code;
     const texts = code.texts;
     const textCount = texts.length;
+    const ownTextIds = new Uint8Array(textCount);
+    const defNodes = stored.definitionNodes;
+    const codeNames = code.names;
+    for (let index = 0; index < defNodes.length; index++) {
+      ownTextIds[codeNames[defNodes[index]]] = 1;
+    }
+    const extraOwn = new Set<string>(baseOwn);
+    const storedDefs = stored.definitions;
+    if (storedDefs.length !== module.definitions.length) {
+      let storedIndex = 0;
+      for (let index = 0; index < module.definitions.length; index++) {
+        const def = module.definitions[index];
+        if (storedIndex < storedDefs.length && storedDefs[storedIndex] === def) {
+          storedIndex++;
+        } else {
+          extraOwn.add(def.name);
+        }
+      }
+    }
+    if (code.textIds !== undefined && extraOwn.size > 0) {
+      for (const name of extraOwn) {
+        const id = code.textIds.get(name);
+        if (id !== undefined && id < textCount) {
+          ownTextIds[id] = 1;
+          extraOwn.delete(name);
+        }
+      }
+    }
+    lazyOwnTextIds = ownTextIds;
+    lazyExtraOwn = extraOwn;
+    lazyTextIds = code.textIds;
     const keySuffix = getKey("");
     const hasKeySuffixBang = keySuffix.includes("!");
     let hasImportedBang = false;
-    for (const symbol of imported.values()) {
-      if (symbol.key.includes("!")) {
-        hasImportedBang = true;
-        break;
+    const hasQualifiedKeyFn = Reflect.get(imported, "hasQualifiedKey");
+    if (typeof hasQualifiedKeyFn === "function") {
+      hasImportedBang = Reflect.apply(hasQualifiedKeyFn, imported, []) === true;
+    } else {
+      for (const symbol of imported.values()) {
+        if (symbol.key.includes("!")) {
+          hasImportedBang = true;
+          break;
+        }
       }
     }
     const isSimpleKey = !hasKeySuffixBang && !hasImportedBang;
@@ -393,12 +449,15 @@ export const resolveAcceptedModule = (
     let textIsDeserializer: Uint8Array | undefined;
     for (let index = 0; index < textCount; index++) {
       const text = texts[index];
-      if (text.includes("!")) {
+      const len = text.length;
+      const bang = text.indexOf("!");
+      if (bang > 0 && bang + 1 < len && QUALIFIED_BANG.test(text) && !WHITESPACE.test(text)) {
         hasAnyBang = true;
         textHasBang ??= new Uint8Array(textCount);
         textHasBang[index] = 1;
       } else if (!isSimpleKey) {
-        const key = own.has(text) ? getKey(text) : imported.get(text)?.key;
+        const isOwn = ownTextIds[index] === 1 || (extraOwn.size > 0 && extraOwn.has(text));
+        const key = isOwn ? getKey(text) : imported.get(text)?.key;
         if (key !== undefined && key.includes("!")) {
           hasAnyBang = true;
           textHasBang ??= new Uint8Array(textCount);
@@ -410,7 +469,7 @@ export const resolveAcceptedModule = (
         textIsWide ??= new Uint8Array(textCount);
         textIsWide[index] = 1;
       }
-      if (isDeserializer(text)) {
+      if ((len === 15 || len === 17) && isDeserializer(text)) {
         hasAnyDeserializer = true;
         textIsDeserializer ??= new Uint8Array(textCount);
         textIsDeserializer[index] = 1;
@@ -420,16 +479,37 @@ export const resolveAcceptedModule = (
     const kinds = code.kinds;
     const names = code.names;
     const size = code.size;
+    if (textHasBang === undefined) {
+      for (let node = 0; node < size; node++) {
+        const kind = kinds[node];
+        if (kind === CODE_KINDS.String) {
+          if (textIsWide !== undefined && textIsWide[names[node]] === 1) {
+            isWide = true;
+            break;
+          }
+        } else if (kind === CODE_KINDS.Apply) {
+          if (textIsDeserializer !== undefined && textIsDeserializer[names[node]] === 1) {
+            isWide = true;
+            break;
+          }
+        }
+      }
+      return true;
+    }
     for (let node = 0; node < size; node++) {
       const kind = kinds[node];
-      if (kind === CODE_KINDS.String) {
-        if (textIsWide !== undefined && textIsWide[names[node]] === 1) isWide = true;
-      } else if (kind === CODE_KINDS.Apply) {
+      if (kind === CODE_KINDS.Apply) {
         const nameId = names[node];
-        if (textIsDeserializer !== undefined && textIsDeserializer[nameId] === 1) isWide = true;
-        if (textHasBang !== undefined && textHasBang[nameId] === 1) return false;
+        if (textHasBang[nameId] === 1) return false;
+        if (textIsDeserializer !== undefined && textIsDeserializer[nameId] === 1) {
+          isWide = true;
+        }
       } else if (kind === CODE_KINDS.Identifier) {
-        if (textHasBang !== undefined && textHasBang[names[node]] === 1) return false;
+        if (textHasBang[names[node]] === 1) return false;
+      } else if (kind === CODE_KINDS.String) {
+        if (textIsWide !== undefined && textIsWide[names[node]] === 1) {
+          isWide = true;
+        }
       }
     }
     return true;
@@ -499,7 +579,7 @@ export const resolveAcceptedModule = (
             return;
           }
         }
-        const key = own.has(name) ? getKey(name) : importedSnapshot.get(name)?.key;
+        const key = isOwnName(name) ? getKey(name) : importedSnapshot.get(name)?.key;
         if (key !== undefined && key !== name) {
           if (expression.kind === "Identifier") expression.name = key;
           else expression.operator = key;
@@ -615,7 +695,14 @@ export const resolveAcceptedModule = (
       }
       walkDef(definition.body);
     };
-    lazyStored.accepted = { own, imported: importedSnapshot, getKey, resolveDefinition };
+    lazyStored.accepted = {
+      own: { has: isOwnName },
+      ownTextIds: lazyOwnTextIds,
+      extraOwn: lazyExtraOwn,
+      imported: importedSnapshot,
+      getKey,
+      resolveDefinition,
+    };
   }
   return { isWide };
 };
