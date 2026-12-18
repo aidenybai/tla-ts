@@ -124,4 +124,11 @@ export const BUG_CATEGORIES = new Map<string, BugCategory>([
   ["cloudflare-isolator-unauth-execute-rce", "security"],
   ["webclaw-dashboard-default-credentials", "security"],
   ["flowise-tts-body-credential-bypass", "security"],
+  ["ioredis-uppercase-rediss-plaintext", "security"],
+  ["node-redis-resp3-username-auth-bypass", "security"],
+  ["nunjucks-compile-is-code-injection", "security"],
+  ["audiobookshelf-logout-json-cookie-crash", "security"],
+  ["better-auth-host-header-reset-poisoning", "security"],
+  ["iodine-ide-unauth-ws-terminal-rce", "security"],
+  ["n8n-instance-ai-sandbox-key-exfil", "security"],
 ]);

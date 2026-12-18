@@ -1,0 +1,12 @@
+better-auth=1.7.31 listening=http://172.31.2.11:33223
+=== 1. sign up low-privileged creator (role has only user:create) ===
+sign-up [HTTP 200] {"token":"BgJK9BnOEd4SUZmxHPYkaMaHtw2zmniS","user":{"name":"Creator","email":"creator@example.com","emailVerified":false,"createdAt":"2026-12-18T20:56:05.239Z","updatedAt":"2026-12-18T20:56:05.239Z","role":"creator","banned":false,"id":"wSRrp8sMZzOOkBbz9EKDNx1EPTacum4Q"}}
+sign-in [HTTP 200] {"redirect":false,"token":"F7ajR8e9Cj5HIfagan8npQhJiICT7X7E","user":{"name":"Creator","email":"creator@example.com","emailVerified":false,"createdAt":"2026-12-18T20:56:05.239Z","updatedAt":"2026-12-18T20:56:05.239Z","role":"creator","banned":false,"id":"wSRrp8sMZzOOkBbz9EKDNx1EPTacum4Q"}}
+=== 2. creator cannot list users (baseline) ===
+list-users [HTTP 403] {"message":"You are not allowed to list users","code":"YOU_ARE_NOT_ALLOWED_TO_LIST_USERS"}
+=== 3. creator calls admin/create-user with reserved adminUserIds id ===
+create-user [HTTP 200] {"user":{"name":"Pwned","email":"pwned@example.com","emailVerified":true,"createdAt":"2026-12-18T20:56:05.497Z","updatedAt":"2026-12-18T20:56:05.497Z","role":"user","banned":false,"id":"reserved-admin-id"}}
+=== 4. new account signs in ===
+sign-in [HTTP 200] {"redirect":false,"token":"2AiCvvAuffWQjpLVwfscDwyy42GoM2eV","user":{"name":"Pwned","email":"pwned@example.com","emailVerified":true,"createdAt":"2026-12-18T20:56:05.497Z","updatedAt":"2026-12-18T20:56:05.497Z","role":"user","banned":false,"id":"reserved-admin-id"}}
+=== 5. new account inherits full admin via adminUserIds ===
+list-users [HTTP 200] {"users":[{"name":"Creator","email":"creator@example.com","emailVerified":false,"createdAt":"2026-12-18T20:56:05.239Z","updatedAt":"2026-12-18T20:56:05.239Z","role":"creator","banned":false,"id":"wSRrp8sMZzOOkBbz9EKDNx1EPTacum4Q"},{"name":"Pwned","email":"pwned@example.com","emailVerified":true,"createdAt":"2026-12-18T20:56:05.497Z","updatedAt":"2026-12-18T20:56:05.497Z","role":"user","banned":false,"id":"reserved-admin-id"}],"total":2}

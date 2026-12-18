@@ -548,7 +548,6 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   `4a53946`/`d006325` (PR #4391/#4377), ~7.5. `zod@4.6.7`: record-key validation bypass and
   result prototype mutation fixed `311cd74`/`90bf57b`, ~4.7. `pnpm@12.29.0`:
   `publishConfig.directory` outside-package version rewrite fixed in 12.30.1 `bf41f74`, ~5.4.
-  `ioredis@6.2.0`: uppercase `REDISS://` disables TLS fixed `00b6255`, ~7.4 conditional.
   All exact-version OSV queries `{}`, no matching advisories; not 9.8/10.0.
 
 ## html-pdf-node lane — 2026-12-18 (verified 9.8, not published)
@@ -1173,3 +1172,135 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   lacks isPublic check; OAuth2 callback overwrite needs credentialId. Flowise MCP
   token leak confirmed live but matches known CVE-2026-130796 (post-release NVD,
   absent from OSV query).
+
+## Redis clients — 2026-12-18
+
+- **`packages/website/bugs/ioredis-uppercase-rediss-plaintext.md`** —
+  `ioredis@6.2.0` (latest, published 2026-12-14, OSV `{}`): `built/Redis.js:1130`
+  checks `arg.startsWith("rediss://")` case-sensitively while
+  `built/utils/index.js:253` parses `/^rediss?:\/\//i`; uppercase/mixed-case
+  `REDISS://` parses host/credentials but leaves `options.tls` undefined and sends
+  `AUTH` over plain TCP. Upstream commit `00b6255` (PR #2360, merged 2026-12-16)
+  uses `/^rediss:\/\//i`, not in npm `6.2.0`. Independent live proof on fresh
+  `redis:7.0.7` container with ACL `alice` password: uppercase used plaintext
+  `tls=undefined` and ran `ACL WHOAMI`/SET/GET as `alice`; lowercase control
+  `tls=true` attempted TLS and timed out against plaintext-only Redis
+  (`audit/repro/ioredis-uppercase-rediss-plaintext.mjs` / `.txt`). Honest 7.4
+  `AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N` (9.1 with `AC:L` if URL/endpoint influenced).
+- **`packages/website/bugs/node-redis-resp3-username-auth-bypass.md`** —
+  `redis@6.4.0` / `@redis/client@6.4.0` (latest, published 2026-11-23, OSV `{}`):
+  RESP3 handshake `packages/client/lib/client/index.ts:984-1005` (installed
+  `dist/lib/client/index.js:565,580`) only adds `AUTH` to `HELLO` when
+  `credentials.password` is set, unlike RESP2 which checks
+  `username || password` and sends an empty password. A username-only `nopass`
+  client connects as `default` silently. Upstream commit `82297f3` (PR #3739,
+  merged 2026-12-15) fixes both async and streaming providers; not in npm `6.4.0`.
+  Independent live proof on fresh `redis:7.0.7` with `default on nopass ~* +@all`
+  and restricted `bob on nopass ~allowed:* +get +set +acl|whoami`: RESP2 gave
+  `whoami=bob` and `SET forbidden:key` NOPERM; RESP3 gave `whoami=default` and
+  `SET forbidden:key` OK (`audit/repro/node-redis-resp3-username-auth-bypass.mjs`
+  / `.txt`). Honest 7.4 `AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N` conditional on
+  restricted username-only ACL user plus privileged `default`; 9.8 if exposed
+  Redis-backed path.
+- **Additional verified but unpublished post-release fix** — `ioredis@6.2.0`
+  tracing sanitizer (`built/tracing.js:18-33`) marks all `ACL` and `CONFIG`
+  args as safe (`args: -1`), exposing `ACL SETUSER ... >secret` and
+  `CONFIG SET requirepass ...` in `ioredis:command` tracing spans; upstream
+  commit `16544c4` (PR #2356, merged 2026-12-16) unreleased, OSV `{}`; lane
+  repro only in-process/fake server, honest ~5.3 medium, not published.
+- **Lane negatives (2026-12-18, `/tmp/opencode/lane-dbdrivers/REPORT.md`)** —
+  `mysql2@3.27.0`, `sql-escaper@1.10.5`, `pg@8.23.1`, `mongodb@7.10.1`,
+  `tedious@20.6.0`, `mssql@12.8.9`, `mysql@2.18.1`, `@libsql/client@0.18.0`
+  checked for post-release fixes; known advisories already patched, OSV `{}`;
+  node-redis handles uppercase `REDISS://` correctly via WHATWG URL protocol.
+
+## Template engines, Better Auth, Audiobookshelf, Iodine — 2026-12-18
+
+- **`packages/website/bugs/nunjucks-compile-is-code-injection.md`** —
+  `nunjucks@3.2.4` (latest npm, published 2023, OSV `{}`; only old
+  `GHSA-f7ph-p5rv-phw2`/`GHSA-x77j-w7wf-fjmw` are package-wide):
+  `nunjucks/src/compiler.js:288-302` `compileIs` emits the decoded `is` test
+  name raw into `env.getTest("<name>")`, so `JSON.stringify(userTestName)`
+  embedded in template source breaks out of the generated JavaScript string.
+  Upstream `master` `src/compiler.js:354-361` still concatenates raw. Independent
+  live proof: fresh `nunjucks@3.2.4` + `express@5.3.0` on non-loopback
+  `172.31.2.11:33224`; unauthenticated `GET /render?name=...` returned HTTP 200,
+  executed `id` in the server process and wrote the marker file
+  (`audit/repro/nunjucks-compile-is-code-injection.mjs` / `.txt`). Honest 8.8
+  `PR:L` for template-authoring influence; 9.8 if the interpolated name comes
+  from an unauthenticated request.
+- **`packages/website/bugs/audiobookshelf-logout-json-cookie-crash.md`** —
+  official `ghcr.io/advplyr/audiobookshelf:2.39.0` image (digest
+  `sha256:2a75a62a...`; latest tag `v2.39.0`): unauthenticated
+  `POST /audiobookshelf/logout?allDevices=1` with `Cookie: refresh_token=j:{"a":1}`
+  reaches Sequelize with an object and `unhandledRejection` calls `process.exit(1)`.
+  Upstream fix `71f9e3e8` (2026-12-14) on `master` only; not in any release
+  tag; no advisory/OSV entry. Independent live proof: control logout without
+  `allDevices=1` returned 200 while staying running; exploit gave
+  `ECONNRESET`, container state `exited`, exit code 1, FATAL log
+  (`audit/repro/audiobookshelf-logout-cookie-crash.mjs` / `.txt`). Honest 7.5
+  `AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H` (availability only).
+- **`packages/website/bugs/better-auth-host-header-reset-poisoning.md`** —
+  `better-auth@1.7.31` (latest npm, published 2026-12-18, OSV `{}`): with
+  production `baseURL` unset, the inferred request origin feeds `trustedOrigins`
+  and password-reset email links, so `Host: attacker.example` +
+  `Origin: http://attacker.example` emails an attacker-hosted reset URL.
+  Upstream fix `62671c175` (PR #13200) merged 2026-12-09 but reverted from
+  `main` by `bb3d38dab8` (PR #13387, 2026-12-15); absent from 1.7.31 and main.
+  Independent live proof on `172.31.2.11:33222`: reset email contained
+  `http://attacker.example/api/auth/reset-password/...`, token redeemed on real
+  origin, attacker password signed in as victim, session issued
+  (`audit/repro/better-auth-host-header-reset-poisoning.mjs` / `.txt`). Honest
+  8.8 `UI:R`; 7.5 with `AC:H` for unset `baseURL` configuration precondition.
+- **`packages/website/bugs/iodine-ide-unauth-ws-terminal-rce.md`** —
+  `iodine-ide@0.4.9` (latest npm, published 2026-12-12, OSV `{}`):
+  `server/dist/index.js:23` `server.listen(PORT)` binds all interfaces and
+  `server/dist/terminal.js:75-118` accepts unauthenticated `/terminal`
+  WebSocket upgrades with no `Origin` check, passing `?cmd=` to
+  `node-pty.spawn(shell, ['-c', cmd])`; upstream `main` still vulnerable.
+  Independent live proof: fresh exact `0.4.9` install (with `--ignore-scripts`,
+  `node-pty` rebuild, and missing undeclared `shell-quote` dependency supplied)
+  on `172.31.2.11:33227`; WebSocket with `Origin: http://attacker.invalid`
+  executed `id`/`hostname` and wrote marker file
+  (`audit/repro/iodine-ide-ws-terminal-rce.mjs` / `.txt`). Packaging caveats
+  disclosed; honest 9.8 `AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H`.
+- **Verified but unpublished (ledger-only)**:
+  - `better-auth@1.7.31` admin field-authority escalation: low-privileged custom
+    role with `user:create` created a user whose `data.id` was an unclaimed ID
+    in `adminUserIds`, inheriting admin access (`list-users` 403 -> 200); fixed
+    by reverted upstream PR #13197 (`6f67584f12`, reverted by `bb3d38dab8`);
+    live proof in `audit/repro/better-auth-admin-field-authority.mjs` / `.txt`.
+    Needs custom role and an unclaimed configured admin ID, so ledger-only.
+  - `liquidjs@10.31.0` `ownPropertyOnly: true` still leaks inherited `size`
+    getter and inherited array index via `join` filter; OSV `{}`; live proof
+    on `172.31.2.11:33225` in
+    `audit/repro/liquidjs-own-property-only-size-leak.mjs` / `.txt`; honest 5.9
+    info leak, ledger-only.
+  - `ejs@7.0.2` `options.filename` U+2028/U+2029 breaks out of `sourceURL` in
+    generated function source; requires attacker-influenced filename; 8.1
+    conditional, ledger-only.
+  - better-auth compact cookie-cache comparator fix (PR #13182) is kept and
+    present in `1.7.31`, so not a finding.
+- **DB/web apps lane (`/tmp/opencode/lane-dbwebapps/REPORT.md`) — 2026-12-18** —
+  NocoDB `nocodb/nocodb:2026.12.0` live audit found no high-impact new issue;
+  negative controls passed for shared-view hidden columns and CSV/JSON/XLSX
+  exports, shared-base export sensitive stripping, shared-base write/meta ACLs,
+  internal dispatcher operations, guest upload/SSRF/connection-test and OAuth
+  routes. One low anomaly: anonymous shared-base meta returns an undocumented
+  `workspace` object (id, title, plan limits, stats; CVSS 5.3 `C:L` only) not
+  present in tag source `public-metas.service.ts`; possible image overlay,
+  ledger-only. Teable and Grist checked version/OSV only, not live.
+- **`packages/website/bugs/n8n-instance-ai-sandbox-key-exfil.md`** —
+  `n8n@2.50.16` (latest npm, published 2026-12-18, OSV `{}`):
+  `dist/modules/instance-ai/instance-ai-verification.service.js:252-259`
+  mixes request draft `serviceUrl` with saved/env `apiKey` when no draft
+  `connection` is supplied on `POST /rest/assistant/settings/verify/sandbox`
+  (scope `instanceAi:manage`), sending `X-Api-Key: <saved key>` to attacker URL.
+  Upstream fix `ea080442ce152eb65f71c6396a9457409ebf3192` (PR #47968) merged
+  2026-12-18T14:59:33Z after release, absent from npm `2.50.16`. Independent
+  live proof on `172.31.2.11:33228` with saved sandbox mock on 33229 and
+  attacker capture on 33230: unauth 401; authenticated draft URL check 200,
+  saved mock saw 0 requests, attacker capture got `POST /sandboxes` with
+  `X-Api-Key: SUPER_SECRET_SANDBOX_KEY_LIVE_PROOF_33230`
+  (`audit/repro/n8n-instance-ai-sandbox-key-exfil.mjs` / `.txt`). Honest 5.1
+  `PR:H C:H`, 7.3 with `S:C`; authenticated secret exfiltration, not RCE.

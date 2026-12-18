@@ -1,0 +1,3 @@
+ioredis=6.2.0 redisEndpoint=127.0.0.1:32769
+REDISS: connected=true tls=undefined ping=PONG whoami=alice get=REDISS
+rediss: connected=false tls=true error=ETIMEDOUT:connect ETIMEDOUT

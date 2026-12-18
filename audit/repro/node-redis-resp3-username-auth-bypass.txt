@@ -1,0 +1,3 @@
+redis=6.4.0 redisEndpoint=127.0.0.1:32769 configuredUsername=bob configuredPassword=none bobAllows=allowed:* only
+RESP=2: connected=true whoami=bob allowedKey=setOK forbiddenKey=error=NOPERM this user has no permissions to access one of the keys used as arguments
+RESP=3: connected=true whoami=default allowedKey=setOK forbiddenKey=set=OK

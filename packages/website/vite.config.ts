@@ -441,6 +441,41 @@ const FEATURED_BUGS = [
     name: "webclaw",
   },
   { slug: "flowise-tts-body-credential-bypass", project: "flowise", name: "flowise" },
+  {
+    slug: "ioredis-uppercase-rediss-plaintext",
+    project: "ioredis",
+    name: "ioredis",
+  },
+  {
+    slug: "node-redis-resp3-username-auth-bypass",
+    project: "@redis/client",
+    name: "@redis/client",
+  },
+  {
+    slug: "nunjucks-compile-is-code-injection",
+    project: "Nunjucks",
+    name: "nunjucks",
+  },
+  {
+    slug: "audiobookshelf-logout-json-cookie-crash",
+    project: "Audiobookshelf",
+    name: "audiobookshelf",
+  },
+  {
+    slug: "better-auth-host-header-reset-poisoning",
+    project: "Better Auth",
+    name: "better-auth",
+  },
+  {
+    slug: "iodine-ide-unauth-ws-terminal-rce",
+    project: "Iodine",
+    name: "iodine-ide",
+  },
+  {
+    slug: "n8n-instance-ai-sandbox-key-exfil",
+    project: "n8n",
+    name: "n8n",
+  },
 ];
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),

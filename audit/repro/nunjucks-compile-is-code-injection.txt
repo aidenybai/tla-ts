@@ -1,0 +1,6 @@
+nunjucks=3.2.4 express listening=http://172.31.2.11:33224
+request=GET /render?name=defined%22)%2Cprocess.getBuiltinModule(%22child_process%22).execSync(%22id%20%3E%20%2Ftmp%2Fnunjucks-compile-is-repro-LYKvLw%2Frce-proof.txt%22)%2Cenv.getTest(%22defined
+status=200
+body="function defined(value) {\n  return value !== undefined;\n}"
+markerExists=true
+markerContent="uid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),4(adm),24(cdrom),27(sudo),30(dip),105(lxd),987(docker)\n"
