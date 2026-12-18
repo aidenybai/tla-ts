@@ -8,7 +8,6 @@ import {
   TlaOutOfMemoryError,
   TlaSetBoundError,
   TlaStoppedAttemptError,
-  TlaStringLimitError,
 } from "./errors";
 import type { GraphReviver } from "./graph-codec";
 import { getJavaHashCode } from "./java-hash";
@@ -3566,12 +3565,7 @@ export const createScalarTuple = (elements: Value[]): FunctionValue => {
 };
 
 export const stringToUnits = (text: string): FunctionValue => {
-  if (text.length > MAX_SHARED_INTERVAL_LENGTH) {
-    if (text.length > MAXIMUM_ARRAY_LENGTH) {
-      throw new TlaStringLimitError(text.length, MAXIMUM_ARRAY_LENGTH);
-    }
-    return new TextUnits(text);
-  }
+  if (text.length > MAX_SHARED_INTERVAL_LENGTH) return new TextUnits(text);
   return createScalarTuple(getCodeUnits(text));
 };
 
