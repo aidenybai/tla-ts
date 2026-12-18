@@ -3386,16 +3386,14 @@ const sortWrittenPairsUnlessFailing = (pairs: [Value, Value][]) =>
 
 // Array#sort can skip the pair of typed model values that TLC's FcnRcdValue#sort fails on.
 export const createWrittenFunction = (pairs: [Value, Value][]) =>
-  pairs.some((pair) => hasLazyPart(pair[0]))
-    ? sortWrittenPairsLikeTlc(pairs)
-    : isTypedModelValueCreated
-      ? sortWrittenPairsUnlessFailing(pairs)
-      : computeLikeTlcOnFailure(
-          createSortedWrittenFunction,
-          sortWrittenPairsUnlessFailing,
-          pairs,
-          undefined,
-        );
+  pairs.some((pair) => hasLazyPart(pair[0])) || isTypedModelValueCreated
+    ? sortWrittenPairsUnlessFailing(pairs)
+    : computeLikeTlcOnFailure(
+        createSortedWrittenFunction,
+        sortWrittenPairsUnlessFailing,
+        pairs,
+        undefined,
+      );
 
 class IntervalElements extends Array<Value> {
   static override get [Symbol.species]() {
