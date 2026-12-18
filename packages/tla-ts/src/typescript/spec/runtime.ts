@@ -1126,7 +1126,7 @@ const DEFINITIONS = [
       held == HiddenFields(target.s, target.v, <<<<SV("status"), IntV(status)>>, <<SV("statusText"), Str(reason)>>, <<SV("headers"), Val(h)>>,
                                                   <<SV("body"), body>>, <<SV("used"), False>>, <<SV("started"), False>>, <<SV("pending"), Undefined>>>>)
       start == CreateBuiltinFunction(held, <<"Module", "responseStart">>, 0, <<>>, target.v)
-      queued == IF body = Null THEN held ELSE EnqueueJob(start.s, [kind |-> "microtask", callback |-> Val(start)])
+      queued == IF body = Null THEN held ELSE EnqueueJob(start.s, [kind |-> "microtask", callback |-> Val(start), contextFrame |-> s.contextFrame])
   IN CASE status < 200 \\/ status > 599 -> ThrowMessage(s, "RangeError", N("init[\\"status\\"] must be in the range of 200 to 599, inclusive."))
        [] \\E i \\in DOMAIN reason : ~(reason[i] = 9 \\/ reason[i] \\in 32..126 \\/ reason[i] \\in 128..255) -> ThrowMessage(s, "TypeError", N("Invalid statusText"))
        [] IsAbrupt(filled) -> filled
@@ -2305,7 +2305,7 @@ const HOST_PATCHES = [
              body == HiddenGet(s, target, SV("body"))
              cap == NewPromiseCapability(s, Intrinsic(s, "Promise"))
              read == CreateBuiltinFunction(cap.s, <<"Module", "responseRead">>, 0, <<>>,
-                                           [target |-> target, resolve |-> Val(cap).resolve, reject |-> Val(cap).reject, isJson |-> m = "responseJson", hop |-> 1])
+                                           [target |-> target, resolve |-> Val(cap).resolve, reject |-> Val(cap).reject, isJson |-> m = "responseJson", hop |-> 1, contextFrame |-> s.contextFrame])
              used == HiddenSet(read.s, target, SV("used"), True)
              settled == ResponseSettle(cap.s, <<>>, m = "responseJson", Val(cap).resolve, Val(cap).reject)
          IN CASE ~IsHostObject(s, this, N("Response")) -> HostStop(N("Response"))
@@ -2313,16 +2313,16 @@ const HOST_PATCHES = [
               [] body = Null -> IF IsAbrupt(settled) THEN settled ELSE Ok(settled.s, Val(cap).promise)
               [] HiddenGet(s, target, SV("used")) = True ->
                    RejectWith(ThrowMessage(cap.s, "TypeError", N("Body is unusable: Body has already been read")), Val(cap))
-              [] HiddenGet(s, target, SV("started")) = True -> Ok(EnqueueJob(used, [kind |-> "microtask", callback |-> Val(read)]), Val(cap).promise)
+              [] HiddenGet(s, target, SV("started")) = True -> Ok(EnqueueJob(used, [kind |-> "microtask", callback |-> Val(read), contextFrame |-> s.contextFrame]), Val(cap).promise)
               [] OTHER -> Ok(HiddenSet(used, target, SV("pending"), Val(read)), Val(cap).promise)
     [] m = "responseStart" ->
          LET pending == HiddenGet(s, data, SV("pending"))
              started == HiddenSet(s, data, SV("started"), True)
-         IN Ok(IF pending = Undefined THEN started ELSE EnqueueJob(started, [kind |-> "microtask", callback |-> pending]), Undefined)
+         IN Ok(IF pending = Undefined THEN started ELSE EnqueueJob(started, [kind |-> "microtask", callback |-> pending, contextFrame |-> O(s, pending).slots.data.contextFrame]), Undefined)
     [] m = "responseRead" ->
          LET next == CreateBuiltinFunction(s, <<"Module", "responseRead">>, 0, <<>>, [data EXCEPT !.hop = 2])
              settled == ResponseSettle(s, HiddenGet(s, data.target, SV("body")).value, data.isJson, data.resolve, data.reject)
-         IN CASE data.hop = 1 -> Ok(EnqueueJob(next.s, [kind |-> "microtask", callback |-> Val(next)]), Undefined)
+         IN CASE data.hop = 1 -> Ok(EnqueueJob(next.s, [kind |-> "microtask", callback |-> Val(next), contextFrame |-> data.contextFrame]), Undefined)
               [] IsAbrupt(settled) -> settled
               [] OTHER -> Ok(settled.s, Undefined)
     [] m = "messageChannelConstruct" ->

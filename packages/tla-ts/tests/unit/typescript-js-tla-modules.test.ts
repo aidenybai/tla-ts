@@ -2528,6 +2528,45 @@ describe("runs Node's Response with a string body, as Hono's c.text and c.json b
   });
 });
 
+describe("keeps an AsyncLocalStorage's store through a Response's text and json, as Node does", () => {
+  const getFiles = (expected: unknown[]) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": `import { AsyncLocalStorage } from "node:async_hooks";
+      const log = [];
+      const storage = new AsyncLocalStorage();
+      const early = new Response('{"a":1}');
+      await Promise.all([
+        storage.run("text", async () => { const response = new Response("t"); await null; log.push(await response.text(), storage.getStore()); }),
+        storage.run("json", async () => { log.push(JSON.stringify(await early.json()), storage.getStore()); }),
+        storage.run("empty", async () => { log.push(await new Response().text(), storage.getStore()); }),
+      ]);
+      log.push(storage.getStore());
+      const parse = JSON.parse;
+      JSON.parse = (text) => \`\${text}:\${storage.getStore()}\`;
+      const unstarted = storage.run("made", () => new Response("p"));
+      const pending = storage.run("read", () => unstarted.json());
+      const started = storage.run("made", () => new Response("s"));
+      await null;
+      log.push(await storage.run("read", () => started.json()), await pending);
+      JSON.parse = parse;
+      if (JSON.stringify(log) !== ${JSON.stringify(JSON.stringify(expected))}) throw new Error(JSON.stringify(log));`,
+  });
+  const LOG = ["", "empty", '{"a":1}', "json", "t", "text", null, "s:read", "p:read"];
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(
+      getFiles(LOG.map((value) => (value === "p:read" ? "p:made" : value))),
+      "main.js",
+    );
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+});
+
 describe("decodes and encodes base64 with atob and btoa, as Node does", () => {
   const getFiles = (expected: string) => ({
     "package.json": '{ "type": "module" }',
