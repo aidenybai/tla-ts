@@ -107,6 +107,12 @@ require("node:worker_threads").parentPort.on("message", (request) => {
 const isScriptFile = (sourceFile: ts.SourceFile) =>
   sourceFile.impliedNodeFormat !== ts.ModuleKind.ESNext && !ts.isExternalModule(sourceFile);
 
+const VM_ACCEPTED_SCRIPTS = new WeakSet<ts.SourceFile>();
+
+export const markVmAcceptedScript = (sourceFile: ts.SourceFile) => {
+  VM_ACCEPTED_SCRIPTS.add(sourceFile);
+};
+
 // Bun's vm parses with JavaScriptCore, so under Bun a Node on the path parses the file.
 const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceFile)) => {
   const host = globalThis.process;
@@ -114,6 +120,7 @@ const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceF
   if (vm === undefined) return undefined;
   const isBun = host.versions.bun !== undefined;
   if (isScript && !isBun) {
+    if (VM_ACCEPTED_SCRIPTS.has(sourceFile)) return { error: undefined };
     try {
       new vm.Script(sourceFile.text, { filename: sourceFile.fileName });
       return { error: undefined };

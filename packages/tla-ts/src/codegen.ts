@@ -1260,6 +1260,50 @@ const generateEvaluator = (
   };
   const body = generateExpression(generator, expression, frame);
   if (body === "R[0](context)") return getEvaluator(expression, environment);
+  if (generator.helpers.length === 0) {
+    if (body === "R[0]") {
+      const value = generator.references[0];
+      if (
+        typeof value === "boolean" ||
+        typeof value === "number" ||
+        typeof value === "string" ||
+        (typeof value === "object" && value !== null && "kind" in value)
+      ) {
+        return () => value as Value;
+      }
+    }
+    if (body === "R[0](R[1](context))") {
+      const fn = generator.references[0];
+      const arg = generator.references[1];
+      if (typeof fn === "function" && typeof arg === "function") {
+        return (context) => fn(arg(context));
+      }
+    }
+    if (body === "R[0](R[1](R[2](context)))") {
+      const f0 = generator.references[0];
+      const f1 = generator.references[1];
+      const f2 = generator.references[2];
+      if (typeof f0 === "function" && typeof f1 === "function" && typeof f2 === "function") {
+        return (context) => f0(f1(f2(context)));
+      }
+    }
+    if (body === "R[0](R[1](context), R[2])") {
+      const fn = generator.references[0];
+      const arg0 = generator.references[1];
+      const arg1 = generator.references[2];
+      if (typeof fn === "function" && typeof arg0 === "function") {
+        return (context) => fn(arg0(context), arg1);
+      }
+    }
+    if (body === "R[0](R[1](context), R[2](context))") {
+      const fn = generator.references[0];
+      const arg0 = generator.references[1];
+      const arg1 = generator.references[2];
+      if (typeof fn === "function" && typeof arg0 === "function" && typeof arg1 === "function") {
+        return (context) => fn(arg0(context), arg1(context));
+      }
+    }
+  }
   return createGeneratedFunction(generator, `return ${body};`);
 };
 

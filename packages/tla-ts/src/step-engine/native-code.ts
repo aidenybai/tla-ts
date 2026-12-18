@@ -21,8 +21,10 @@ import {
 import { DEFINITION_RESOLUTION, LOCAL_RESOLUTION } from "../resolve";
 import {
   applyFunction,
+  createEnumeratedSet,
   createRecord,
   createTuple,
+  EMPTY_SET,
   getFunctionClass,
   getSequenceElements,
   isElementOf,
@@ -183,6 +185,8 @@ interface Unit {
   isCrossing: boolean;
   inlined: number;
   branchDepth: number;
+  scopeUndoNames: string[];
+  scopeUndoPrev: (Local | undefined)[];
 }
 
 export interface Fragment {
@@ -975,9 +979,15 @@ const compileTruth = (unit: Unit, scope: Map<string, Local>, expression: Express
       throw new TlaStepEngineFallback("a quantifier over another set");
     }
     const slot = unit.slotCount++;
-    const inner = new Map(scope);
-    inner.set(expression.bounds[0].pattern.name, { slot, rep: "raw", version: unit.version });
-    const body = compileTruth(unit, inner, expression.body);
+    const prevLocal = scope.get(expression.bounds[0].pattern.name);
+    scope.set(expression.bounds[0].pattern.name, { slot, rep: "raw", version: unit.version });
+    let body: string;
+    try {
+      body = compileTruth(unit, scope, expression.body);
+    } finally {
+      if (prevLocal === undefined) scope.delete(expression.bounds[0].pattern.name);
+      else scope.set(expression.bounds[0].pattern.name, prevLocal);
+    }
     const isExists = expression.kind === "Exists";
     const values = addReference(unit, elements.elements);
     const quantified = addFunction(
@@ -1146,11 +1156,17 @@ const getFastBodyState = (
   const existing = natives.fastBodyState;
   if (existing !== undefined && existing.stored === stored) return existing;
   const textCount = stored.code.texts.length;
+  let resolvedCache = stored.resolvedKeys;
+  if (resolvedCache === undefined) {
+    // eslint-disable-next-line unicorn/no-new-array
+    resolvedCache = new Array<string | undefined>(textCount);
+    stored.resolvedKeys = resolvedCache;
+  }
   const state: FastBodyBuilderState = {
     stored,
     code: stored.code,
     accepted,
-    resolvedCache: Array.from({ length: textCount }),
+    resolvedCache,
     localKinds: new Int8Array(textCount),
     savedIds: [],
     savedPrev: [],
@@ -1472,21 +1488,46 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
       if (expression instanceof FastUnitsTuple) return raw(unit, stringToUnits(expression.text));
       const constant = getIntegerTuple(expression.elements);
       if (constant !== undefined) return raw(unit, constant);
-      const codes = expression.elements.map((element) => compileExpression(unit, scope, element));
-      if (codes.every((code) => code.constant !== undefined)) {
-        return raw(
-          unit,
-          evaluate(expression, { ...unit.natives.program.context, scope: undefined }),
-        );
+      const count = expression.elements.length;
+      // eslint-disable-next-line unicorn/no-new-array
+      const codes = new Array<Code>(count);
+      let allConstant = true;
+      for (let index = 0; index < count; index++) {
+        const compiled = compileExpression(unit, scope, expression.elements[index]);
+        codes[index] = compiled;
+        if (compiled.constant === undefined) allConstant = false;
       }
-      const elements = codes.map((code) => {
+      if (allConstant) {
+        // eslint-disable-next-line unicorn/no-new-array
+        const constants = new Array<Value>(count);
+        for (let index = 0; index < count; index++) constants[index] = codes[index].constant!;
+        return raw(unit, createTuple(constants));
+      }
+      // eslint-disable-next-line unicorn/no-new-array
+      const elements = new Array<string>(count);
+      for (let index = 0; index < count; index++) {
+        const code = codes[index];
         const value = convert(unit, code, "n");
-        return code.constant !== undefined ? value : `H.toNative(${value})`;
-      });
+        elements[index] = code.constant !== undefined ? value : `H.toNative(${value})`;
+      }
       return { rep: "n", js: `[${elements.join(", ")}]` };
     }
     case "Record": {
       if (!hasLocalOrExceptAt(expression, true)) {
+        const fields = expression.fields;
+        const count = fields.length;
+        // eslint-disable-next-line unicorn/no-new-array
+        const entries = new Array<[string, Value]>(count);
+        let allConstant = true;
+        for (let index = 0; index < count; index++) {
+          const compiled = compileExpression(unit, scope, fields[index].value);
+          if (compiled.constant === undefined) {
+            allConstant = false;
+            break;
+          }
+          entries[index] = [fields[index].name, compiled.constant];
+        }
+        if (allConstant) return raw(unit, createRecord(entries));
         return raw(
           unit,
           evaluate(expression, { ...unit.natives.program.context, scope: undefined }),
@@ -1546,11 +1587,26 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
       if (slot === undefined) throw new TlaStepEngineFallback("an @ outside an EXCEPT");
       return { rep: "raw", js: `L[${slot}]` };
     }
-    case "SetEnumeration":
+    case "SetEnumeration": {
       if (hasLocalOrExceptAt(expression, false)) {
         throw new TlaStepEngineFallback(`a ${expression.kind} of locals`);
       }
+      const count = expression.elements.length;
+      if (count === 0) return raw(unit, EMPTY_SET);
+      // eslint-disable-next-line unicorn/no-new-array
+      const elements = new Array<Value>(count);
+      let allConstant = true;
+      for (let index = 0; index < count; index++) {
+        const compiled = compileExpression(unit, scope, expression.elements[index]);
+        if (compiled.constant === undefined) {
+          allConstant = false;
+          break;
+        }
+        elements[index] = compiled.constant;
+      }
+      if (allConstant) return raw(unit, createEnumeratedSet(elements));
       return raw(unit, evaluate(expression, { ...unit.natives.program.context, scope: undefined }));
+    }
     case "FieldAccess":
       return compileFieldAccess(unit, scope, expression);
     case "Except":
@@ -1646,12 +1702,30 @@ const compileCase = (
 const addFallback = (_unit: Unit, reason: string) =>
   `(() => { throw new H.TlaStepEngineFallback(${JSON.stringify(reason)}); })()`;
 
+const pushScopeLocal = (unit: Unit, scope: Map<string, Local>, name: string, local: Local) => {
+  unit.scopeUndoNames.push(name);
+  unit.scopeUndoPrev.push(scope.get(name));
+  scope.set(name, local);
+};
+
+const unwindScopeLocals = (unit: Unit, scope: Map<string, Local>, depth: number) => {
+  const names = unit.scopeUndoNames;
+  const prevs = unit.scopeUndoPrev;
+  for (let index = names.length - 1; index >= depth; index--) {
+    const prev = prevs[index];
+    if (prev === undefined) scope.delete(names[index]);
+    else scope.set(names[index], prev);
+  }
+  names.length = depth;
+  prevs.length = depth;
+};
+
 const compileLet = (
   unit: Unit,
   scope: Map<string, Local>,
   expression: Expression & { kind: "Let" },
 ): Code => {
-  const inner = new Map(scope);
+  const scopeDepth = unit.scopeUndoNames.length;
   const steps: string[] = [];
   const definitions = expression.definitions;
   const lastIndex = definitions.length - 1;
@@ -1683,63 +1757,66 @@ const compileLet = (
     bodyExpression.updates[0].value.field === "frame" &&
     isLocal(bodyExpression.updates[0].value.record) &&
     scope.get(getLocalName(bodyExpression.updates[0].value.record))?.isEntryState === true;
-  for (let index = 0; index < definitions.length; index++) {
-    const definition = definitions[index];
-    if (definition.kind !== "Operator" || definition.params.length > 0) {
-      throw new TlaStepEngineFallback("a LET operator");
-    }
-    const code = compileExpression(unit, inner, definition.body);
-    if (index === lastIndex && isRestoreFrameGuard && code.rep === "result") {
-      unit.entryFrameSlot ??= unit.slotCount++;
-      const restored = `H.fastRestoreFrame(${code.js}, L, ${unit.entryFrameSlot})`;
-      return {
-        rep: "result",
-        js: steps.length === 0 ? restored : `(${[...steps, restored].join(", ")})`,
-      };
-    }
-    if (
-      index === lastIndex &&
-      abruptGuardName !== undefined &&
-      code.rep === "result" &&
-      bodyExpression.kind === "If"
-    ) {
+  try {
+    for (let index = 0; index < definitions.length; index++) {
+      const definition = definitions[index];
+      if (definition.kind !== "Operator" || definition.params.length > 0) {
+        throw new TlaStepEngineFallback("a LET operator");
+      }
+      const code = compileExpression(unit, scope, definition.body);
+      if (index === lastIndex && isRestoreFrameGuard && code.rep === "result") {
+        unit.entryFrameSlot ??= unit.slotCount++;
+        const restored = `H.fastRestoreFrame(${code.js}, L, ${unit.entryFrameSlot})`;
+        if (steps.length === 0) return { rep: "result", js: restored };
+        steps.push(restored);
+        return { rep: "result", js: `(${steps.join(", ")})` };
+      }
+      if (
+        index === lastIndex &&
+        abruptGuardName !== undefined &&
+        code.rep === "result" &&
+        bodyExpression.kind === "If"
+      ) {
+        const slot = unit.slotCount++;
+        pushScopeLocal(unit, scope, definition.name, {
+          slot,
+          rep: "result",
+          version: nextVersion(unit),
+          isNormal: true,
+        });
+        const rest = compileExpression(unit, scope, bodyExpression.alternative);
+        if (rest.rep !== "result") throw new TlaStepEngineFallback("a tail of another rep");
+        const guarded = `((L[${slot}] = ${code.js}) === H.ABRUPT ? H.ABRUPT : ${rest.js})`;
+        if (steps.length === 0) return { rep: "result", js: guarded };
+        steps.push(guarded);
+        return { rep: "result", js: `(${steps.join(", ")})` };
+      }
       const slot = unit.slotCount++;
-      inner.set(definition.name, {
+      if (code.rep === "result") {
+        unit.slotCount++;
+        steps.push(
+          `(L[${slot}] = ${code.js}) === H.ABRUPT && (L[${slot + 1}] = H.registers.nativeHeap.completion)`,
+        );
+      } else {
+        steps.push(`L[${slot}] = ${code.js}`);
+      }
+      const isCarrying =
+        code.rep === "state" ||
+        code.rep === "result" ||
+        code.rep === "record" ||
+        code.rep === "iterated";
+      pushScopeLocal(unit, scope, definition.name, {
         slot,
-        rep: "result",
-        version: nextVersion(unit),
-        isNormal: true,
+        rep: code.rep,
+        version: isCarrying ? nextVersion(unit) : unit.version,
       });
-      const rest = compileExpression(unit, inner, bodyExpression.alternative);
-      if (rest.rep !== "result") throw new TlaStepEngineFallback("a tail of another rep");
-      const guarded = `((L[${slot}] = ${code.js}) === H.ABRUPT ? H.ABRUPT : ${rest.js})`;
-      return {
-        rep: "result",
-        js: steps.length === 0 ? guarded : `(${[...steps, guarded].join(", ")})`,
-      };
     }
-    const slot = unit.slotCount++;
-    if (code.rep === "result") {
-      unit.slotCount++;
-      steps.push(
-        `(L[${slot}] = ${code.js}) === H.ABRUPT && (L[${slot + 1}] = H.registers.nativeHeap.completion)`,
-      );
-    } else {
-      steps.push(`L[${slot}] = ${code.js}`);
-    }
-    const isCarrying =
-      code.rep === "state" ||
-      code.rep === "result" ||
-      code.rep === "record" ||
-      code.rep === "iterated";
-    inner.set(definition.name, {
-      slot,
-      rep: code.rep,
-      version: isCarrying ? nextVersion(unit) : unit.version,
-    });
+    const body = compileExpression(unit, scope, expression.body);
+    steps.push(body.js);
+    return { rep: body.rep, js: `(${steps.join(", ")})` };
+  } finally {
+    unwindScopeLocals(unit, scope, scopeDepth);
   }
-  const body = compileExpression(unit, inner, expression.body);
-  return { rep: body.rep, js: `(${[...steps, body.js].join(", ")})` };
 };
 
 const joinBranches = (unit: Unit, left: Code, right: Code): [Rep, string, string] => {
@@ -2069,480 +2146,514 @@ const compileApply = (
   expression: Expression & { kind: "Apply" },
 ): Code => {
   const key = expression.operator;
+  const isEsRuntime = key.endsWith("@ESRuntime");
   const name = getShortName(key);
   const args = expression.args;
-  const compileArg = (index: number) => compileExpression(unit, scope, args[index]);
-  switch (key.endsWith("@ESRuntime") ? name : "") {
-    case "Ok": {
-      const state = convert(unit, compileArg(0), "state");
-      const value = convert(unit, compileArg(1), "n");
-      nextVersion(unit);
-      return { rep: "result", js: withState(state, value) };
-    }
-    case "Abrupt": {
-      const state = convert(unit, compileArg(0), "state");
-      const completion = compileCompletion(unit, scope, args[1]);
-      nextVersion(unit);
-      return { rep: "result", js: withState(state, `H.abrupt(${completion})`) };
-    }
-    case "Val": {
-      if (isLocal(args[0])) {
-        const local = scope.get(getLocalName(args[0]));
-        if (local?.rep === "result") {
-          return {
-            rep: "n",
-            js: local.isNormal ? `L[${local.slot}]` : `H.readVal(L, ${local.slot})`,
-          };
-        }
+  if (isEsRuntime) {
+    switch (name) {
+      case "Ok": {
+        const state = convert(unit, compileExpression(unit, scope, args[0]), "state");
+        const value = convert(unit, compileExpression(unit, scope, args[1]), "n");
+        nextVersion(unit);
+        return { rep: "result", js: withState(state, value) };
       }
-      const result = isLocal(args[0])
-        ? compileLocal(unit, scope, getLocalName(args[0]), { isValueOnly: true })
-        : compileArg(0);
-      if (result.rep === "iterated") return { rep: "n", js: `H.getIteratedVal(${result.js})` };
-      if (result.rep !== "result") throw new TlaStepEngineFallback("Val of another rep");
-      return { rep: "n", js: `H.getVal(${result.js})` };
-    }
-    case "StatementResult": {
-      const result = compileArg(0);
-      if (result.rep !== "result") throw new TlaStepEngineFallback("a statement of another rep");
-      const lastArg = args[1];
-      nextVersion(unit);
-      if (
-        lastArg.kind === "Apply" &&
-        getShortName(lastArg.operator) === "Val" &&
-        lastArg.args.length === 1 &&
-        isLocal(lastArg.args[0])
-      ) {
-        const local = scope.get(getLocalName(lastArg.args[0]));
-        if (local?.rep === "result") {
-          return {
-            rep: "result",
-            js: local.isNormal
-              ? `H.fastStmtResult(${result.js}, L[${local.slot}])`
-              : `H.fastStmtResultVal(${result.js}, L, ${local.slot})`,
-          };
-        }
+      case "Abrupt": {
+        const state = convert(unit, compileExpression(unit, scope, args[0]), "state");
+        const completion = compileCompletion(unit, scope, args[1]);
+        nextVersion(unit);
+        return { rep: "result", js: withState(state, `H.abrupt(${completion})`) };
       }
-      const lastCode = compileArg(1);
-      const last = convert(unit, lastCode, "n");
-      if (lastCode.constant !== undefined || isLocal(lastArg)) {
-        return { rep: "result", js: `H.fastStmtResult(${result.js}, ${last})` };
-      }
-      return { rep: "result", js: `H.fastStmtResultLazy(${result.js}, () => ${last})` };
-    }
-    case "TryFinallyThen": {
-      const completion = compileCompletion(unit, scope, args[0]);
-      const result = compileArg(1);
-      if (result.rep !== "result") throw new TlaStepEngineFallback("a finally of another rep");
-      nextVersion(unit);
-      return { rep: "result", js: `H.tryFinallyThen(${completion}, ${result.js})` };
-    }
-    case "NextIterationValue": {
-      const valueCode = compileArg(1);
-      const value = convert(unit, valueCode, "n");
-      const isSimpleValue = valueCode.constant !== undefined || isLocal(args[1]);
-      const target = args[0];
-      if (target.kind === "FieldAccess" && target.field === "c" && isLocal(target.record)) {
-        const local = scope.get(getLocalName(target.record));
-        if (local?.rep === "result") {
-          const slot = local.slot;
-          if (local.isNormal) {
+      case "Val": {
+        if (isLocal(args[0])) {
+          const local = scope.get(getLocalName(args[0]));
+          if (local?.rep === "result") {
             return {
               rep: "n",
-              js: `(L[${slot}] === H.EMPTY ? ${value} : L[${slot}])`,
+              js: local.isNormal ? `L[${local.slot}]` : `H.readVal(L, ${local.slot})`,
             };
           }
-          return {
-            rep: "n",
-            js: isSimpleValue
-              ? `H.fastNextIterVal(L, ${slot}, ${value})`
-              : `H.fastNextIterValLazy(L, ${slot}, () => ${value})`,
-          };
         }
+        const result = isLocal(args[0])
+          ? compileLocal(unit, scope, getLocalName(args[0]), { isValueOnly: true })
+          : compileExpression(unit, scope, args[0]);
+        if (result.rep === "iterated") return { rep: "n", js: `H.getIteratedVal(${result.js})` };
+        if (result.rep !== "result") throw new TlaStepEngineFallback("Val of another rep");
+        return { rep: "n", js: `H.getVal(${result.js})` };
       }
-      const completion = compileCompletion(unit, scope, target);
-      return {
-        rep: "n",
-        js: isSimpleValue
-          ? `H.fastNextIter(${completion}, ${value})`
-          : `H.fastNextIterLazy(${completion}, () => ${value})`,
-      };
-    }
-    case "Str": {
-      const units = compileArg(0);
-      if (units.constant !== undefined) {
-        return { rep: "n", js: addReference(unit, unitsToString(units.constant)) };
+      case "StatementResult": {
+        const result = compileExpression(unit, scope, args[0]);
+        if (result.rep !== "result") throw new TlaStepEngineFallback("a statement of another rep");
+        const lastArg = args[1];
+        nextVersion(unit);
+        if (
+          lastArg.kind === "Apply" &&
+          getShortName(lastArg.operator) === "Val" &&
+          lastArg.args.length === 1 &&
+          isLocal(lastArg.args[0])
+        ) {
+          const local = scope.get(getLocalName(lastArg.args[0]));
+          if (local?.rep === "result") {
+            return {
+              rep: "result",
+              js: local.isNormal
+                ? `H.fastStmtResult(${result.js}, L[${local.slot}])`
+                : `H.fastStmtResultVal(${result.js}, L, ${local.slot})`,
+            };
+          }
+        }
+        const lastCode = compileExpression(unit, scope, args[1]);
+        const last = convert(unit, lastCode, "n");
+        if (lastCode.constant !== undefined || isLocal(lastArg)) {
+          return { rep: "result", js: `H.fastStmtResult(${result.js}, ${last})` };
+        }
+        return { rep: "result", js: `H.fastStmtResultLazy(${result.js}, () => ${last})` };
       }
-      return { rep: "n", js: convert(unit, units, "units") };
-    }
-    case "Num": {
-      const value = compileArg(0);
-      if (value.constant !== undefined) {
-        const number = numberFromTla(value.constant);
+      case "TryFinallyThen": {
+        const completion = compileCompletion(unit, scope, args[0]);
+        const result = compileExpression(unit, scope, args[1]);
+        if (result.rep !== "result") throw new TlaStepEngineFallback("a finally of another rep");
+        nextVersion(unit);
+        return { rep: "result", js: `H.tryFinallyThen(${completion}, ${result.js})` };
+      }
+      case "NextIterationValue": {
+        const valueCode = compileExpression(unit, scope, args[1]);
+        const value = convert(unit, valueCode, "n");
+        const isSimpleValue = valueCode.constant !== undefined || isLocal(args[1]);
+        const target = args[0];
+        if (target.kind === "FieldAccess" && target.field === "c" && isLocal(target.record)) {
+          const local = scope.get(getLocalName(target.record));
+          if (local?.rep === "result") {
+            const slot = local.slot;
+            if (local.isNormal) {
+              return {
+                rep: "n",
+                js: `(L[${slot}] === H.EMPTY ? ${value} : L[${slot}])`,
+              };
+            }
+            return {
+              rep: "n",
+              js: isSimpleValue
+                ? `H.fastNextIterVal(L, ${slot}, ${value})`
+                : `H.fastNextIterValLazy(L, ${slot}, () => ${value})`,
+            };
+          }
+        }
+        const completion = compileCompletion(unit, scope, target);
         return {
           rep: "n",
-          js: Object.is(number, -0)
-            ? "-0"
-            : Number.isFinite(number)
-              ? String(number)
-              : addReference(unit, number),
+          js: isSimpleValue
+            ? `H.fastNextIter(${completion}, ${value})`
+            : `H.fastNextIterLazy(${completion}, () => ${value})`,
         };
       }
-      return { rep: "n", js: `H.numberFromTla(H.toValue(${convert(unit, value, "raw")}))` };
-    }
-    case "IntV": {
-      const value = compileArg(0);
-      if (value.constant !== undefined) {
-        return { rep: "n", js: String(getNumber(value.constant)) };
-      }
-      return { rep: "n", js: `H.getNumber(H.toValue(${convert(unit, value, "raw")}))` };
-    }
-    case "Bool": {
-      const value = compileArg(0);
-      if (value.constant !== undefined) {
-        return { rep: "n", js: value.constant === true ? "true" : "false" };
-      }
-      return { rep: "n", js: `(H.toValue(${convert(unit, value, "raw")}) === true)` };
-    }
-    case "LocalReference":
-      if (args.every((argument) => argument.kind !== "Identifier" || !isLocal(argument))) {
-        const values = args.map((_arg, index) => compileArg(index).constant);
-        if (values.every((value) => value !== undefined)) {
-          const reference = new NRef(
-            new NLocalBase(getNumber(values[0]), values[1] === true),
-            unitsToString(values[2]),
-            values[3] === true,
-            EMPTY,
-          );
-          return { rep: "n", js: addReference(unit, reference) };
+      case "Str": {
+        const units = compileExpression(unit, scope, args[0]);
+        if (units.constant !== undefined) {
+          return { rep: "n", js: addReference(unit, unitsToString(units.constant)) };
         }
+        return { rep: "n", js: convert(unit, units, "units") };
       }
-      break;
-    case "ThrowError": {
-      if (args.length === 2 && args[1].kind === "String") {
-        const state = convert(unit, compileArg(0), "state");
+      case "Num": {
+        const value = compileExpression(unit, scope, args[0]);
+        if (value.constant !== undefined) {
+          const number = numberFromTla(value.constant);
+          return {
+            rep: "n",
+            js: Object.is(number, -0)
+              ? "-0"
+              : Number.isFinite(number)
+                ? String(number)
+                : addReference(unit, number),
+          };
+        }
+        return { rep: "n", js: `H.numberFromTla(H.toValue(${convert(unit, value, "raw")}))` };
+      }
+      case "IntV": {
+        const value = compileExpression(unit, scope, args[0]);
+        if (value.constant !== undefined) {
+          return { rep: "n", js: String(getNumber(value.constant)) };
+        }
+        return { rep: "n", js: `H.getNumber(H.toValue(${convert(unit, value, "raw")}))` };
+      }
+      case "Bool": {
+        const value = compileExpression(unit, scope, args[0]);
+        if (value.constant !== undefined) {
+          return { rep: "n", js: value.constant === true ? "true" : "false" };
+        }
+        return { rep: "n", js: `(H.toValue(${convert(unit, value, "raw")}) === true)` };
+      }
+      case "LocalReference": {
+        let isAllNonLocal = true;
+        for (let index = 0; index < args.length; index++) {
+          const argument = args[index];
+          if (argument.kind === "Identifier" && isLocal(argument)) {
+            isAllNonLocal = false;
+            break;
+          }
+        }
+        if (isAllNonLocal && args.length === 4) {
+          const v0 = compileExpression(unit, scope, args[0]).constant;
+          const v1 = compileExpression(unit, scope, args[1]).constant;
+          const v2 = compileExpression(unit, scope, args[2]).constant;
+          const v3 = compileExpression(unit, scope, args[3]).constant;
+          if (v0 !== undefined && v1 !== undefined && v2 !== undefined && v3 !== undefined) {
+            const reference = new NRef(
+              new NLocalBase(getNumber(v0), v1 === true),
+              unitsToString(v2),
+              v3 === true,
+              EMPTY,
+            );
+            return { rep: "n", js: addReference(unit, reference) };
+          }
+        }
+        break;
+      }
+      case "ThrowError": {
+        if (args.length === 2 && args[1].kind === "String") {
+          const state = convert(unit, compileExpression(unit, scope, args[0]), "state");
+          const program = addReference(unit, unit.natives.program);
+          unit.isCrossing = true;
+          nextVersion(unit);
+          return {
+            rep: "result",
+            js: withState(state, `H.throwError(${program}, ${JSON.stringify(args[1].value)})`),
+          };
+        }
+        break;
+      }
+      case "LocalValue": {
+        if (args[1].kind !== "Number") break;
+        const state = convert(unit, compileExpression(unit, scope, args[0]), "state");
+        const index = getNumber(compileExpression(unit, scope, args[1]).constant) - 1;
+        const nameValue = convert(unit, compileExpression(unit, scope, args[2]), "raw");
         const program = addReference(unit, unit.natives.program);
         unit.isCrossing = true;
         nextVersion(unit);
         return {
           rep: "result",
-          js: withState(state, `H.throwError(${program}, ${JSON.stringify(args[1].value)})`),
+          js: withState(state, `H.fastLocalValue(${index}, ${program}, ${nameValue})`),
         };
       }
-      break;
-    }
-    case "LocalValue": {
-      if (args[1].kind !== "Number") break;
-      const state = convert(unit, compileArg(0), "state");
-      const index = getNumber(compileArg(1).constant) - 1;
-      const nameValue = convert(unit, compileArg(2), "raw");
-      const program = addReference(unit, unit.natives.program);
-      unit.isCrossing = true;
-      nextVersion(unit);
-      return {
-        rep: "result",
-        js: withState(state, `H.fastLocalValue(${index}, ${program}, ${nameValue})`),
-      };
-    }
-    case "PutValue": {
-      if (args.length === 3) {
-        const localRef = getMutableLocalReference(unit, scope, args[1]);
-        const putPort = localRef === undefined ? undefined : unit.natives.ports.get("PutValue");
-        if (localRef !== undefined && putPort !== undefined) {
-          const state = convert(unit, compileArg(0), "state");
-          const written = convert(unit, compileArg(2), "n");
-          const refId = addReference(unit, localRef.reference);
-          const portId = addReference(unit, putPort.run);
-          const index = localRef.index;
-          nextVersion(unit);
-          return {
-            rep: "result",
-            js: withState(state, `H.fastPutLocal(${index}, ${written}, ${refId}, ${portId})`),
-          };
-        }
-      }
-      break;
-    }
-    case "PutValueThen": {
-      if (args.length === 2) {
-        const localRef = getMutableLocalReference(unit, scope, args[0]);
-        const putPort = localRef === undefined ? undefined : unit.natives.ports.get("PutValueThen");
-        if (localRef !== undefined && putPort !== undefined) {
-          const written = convert(unit, compileArg(1), "result");
-          const refId = addReference(unit, localRef.reference);
-          const portId = addReference(unit, putPort.run);
-          const index = localRef.index;
-          nextVersion(unit);
-          return {
-            rep: "result",
-            js: `H.fastPutLocalThen(${index}, ${written}, ${refId}, ${portId})`,
-          };
-        }
-      }
-      break;
-    }
-    case "UpdateValueThen": {
-      if (
-        args.length === 3 &&
-        args[2].kind === "Apply" &&
-        args[2].operator === "Ok@ESRuntime" &&
-        args[2].args.length === 2
-      ) {
-        const isIncrement = compileArg(0).constant;
-        const isPostfix = compileArg(1).constant;
-        const localRef =
-          typeof isIncrement === "boolean" && typeof isPostfix === "boolean"
-            ? getMutableLocalReference(unit, scope, args[2].args[1])
-            : undefined;
-        const updatePort =
-          localRef === undefined ? undefined : unit.natives.ports.get("UpdateValueThen");
-        if (
-          typeof isIncrement === "boolean" &&
-          typeof isPostfix === "boolean" &&
-          localRef !== undefined &&
-          updatePort !== undefined
-        ) {
-          const state = convert(unit, compileExpression(unit, scope, args[2].args[0]), "state");
-          const refId = addReference(unit, localRef.reference);
-          const portId = addReference(unit, updatePort.run);
-          const index = localRef.index;
-          nextVersion(unit);
-          return {
-            rep: "result",
-            js: withState(
-              state,
-              `H.fastUpdateLocal(${index}, ${isIncrement}, ${isPostfix}, ${refId}, ${portId})`,
-            ),
-          };
-        }
-      }
-      break;
-    }
-    case "CompoundThen": {
-      if (args.length === 4 && args[2].kind === "String" && INLINE_BINARY_OPS.has(args[2].value)) {
-        const localRef = getMutableLocalReference(unit, scope, args[0]);
-        const compoundPort =
-          localRef === undefined ? undefined : unit.natives.ports.get("CompoundThen");
-        if (localRef !== undefined && compoundPort !== undefined) {
-          const operator = args[2].value;
-          const oldExpr = convert(unit, compileArg(1), "n");
-          const rightExpr = convert(unit, compileArg(3), "result");
-          const refId = addReference(unit, localRef.reference);
-          const portId = addReference(unit, compoundPort.run);
-          const index = localRef.index;
-          nextVersion(unit);
-          return {
-            rep: "result",
-            js: `H.fastCompoundLocal(${index}, ${oldExpr}, ${JSON.stringify(operator)}, ${rightExpr}, ${refId}, ${portId})`,
-          };
-        }
-      }
-      break;
-    }
-    case "ToBooleanValue": {
-      if (args.length === 1) {
-        const boolPort = unit.natives.ports.get("ToBooleanValue");
-        if (boolPort !== undefined) {
-          const value = convert(unit, compileArg(0), "n");
-          const portId = addReference(unit, boolPort.run);
-          return { rep: "raw", js: `H.fastToBoolean(${value}, ${portId})` };
-        }
-      }
-      break;
-    }
-    case "IsStrictlyEqual": {
-      if (args.length === 2) {
-        const eqPort = unit.natives.ports.get("IsStrictlyEqual");
-        if (eqPort !== undefined) {
-          const left = convert(unit, compileArg(0), "n");
-          const right = convert(unit, compileArg(1), "n");
-          const portId = addReference(unit, eqPort.run);
-          return { rep: "raw", js: `H.fastStrictEq(${left}, ${right}, ${portId})` };
-        }
-      }
-      break;
-    }
-    case "UnaryThen": {
-      if (args.length === 2 && args[0].kind === "String") {
-        const operator = args[0].value;
-        const unaryPort = unit.natives.ports.get("UnaryThen");
-        if (
-          unaryPort !== undefined &&
-          (operator === "!" ||
-            operator === "-" ||
-            operator === "+" ||
-            operator === "~" ||
-            operator === "void")
-        ) {
-          const value = convert(unit, compileArg(1), "result");
-          nextVersion(unit);
-          if (operator === "void") {
-            return { rep: "result", js: `H.fastVoidThen(${value})` };
+      case "PutValue": {
+        if (args.length === 3) {
+          const localRef = getMutableLocalReference(unit, scope, args[1]);
+          const putPort = localRef === undefined ? undefined : unit.natives.ports.get("PutValue");
+          if (localRef !== undefined && putPort !== undefined) {
+            const state = convert(unit, compileExpression(unit, scope, args[0]), "state");
+            const written = convert(unit, compileExpression(unit, scope, args[2]), "n");
+            const refId = addReference(unit, localRef.reference);
+            const portId = addReference(unit, putPort.run);
+            const index = localRef.index;
+            nextVersion(unit);
+            return {
+              rep: "result",
+              js: withState(state, `H.fastPutLocal(${index}, ${written}, ${refId}, ${portId})`),
+            };
           }
-          const portId = addReference(unit, unaryPort.run);
-          if (operator === "!") {
-            return { rep: "result", js: `H.fastNotThen(${value}, ${portId})` };
+        }
+        break;
+      }
+      case "PutValueThen": {
+        if (args.length === 2) {
+          const localRef = getMutableLocalReference(unit, scope, args[0]);
+          const putPort =
+            localRef === undefined ? undefined : unit.natives.ports.get("PutValueThen");
+          if (localRef !== undefined && putPort !== undefined) {
+            const written = convert(unit, compileExpression(unit, scope, args[1]), "result");
+            const refId = addReference(unit, localRef.reference);
+            const portId = addReference(unit, putPort.run);
+            const index = localRef.index;
+            nextVersion(unit);
+            return {
+              rep: "result",
+              js: `H.fastPutLocalThen(${index}, ${written}, ${refId}, ${portId})`,
+            };
           }
-          return {
-            rep: "result",
-            js: `H.fastUnaryThen(${JSON.stringify(operator)}, ${value}, ${portId})`,
-          };
         }
+        break;
       }
-      break;
-    }
-    case "UpdateEmptyThen": {
-      if (args.length === 2) {
-        const value = convert(unit, compileArg(0), "n");
-        const result = convert(unit, compileArg(1), "result");
+      case "UpdateValueThen": {
+        if (
+          args.length === 3 &&
+          args[2].kind === "Apply" &&
+          args[2].operator === "Ok@ESRuntime" &&
+          args[2].args.length === 2
+        ) {
+          const isIncrement = compileExpression(unit, scope, args[0]).constant;
+          const isPostfix = compileExpression(unit, scope, args[1]).constant;
+          const localRef =
+            typeof isIncrement === "boolean" && typeof isPostfix === "boolean"
+              ? getMutableLocalReference(unit, scope, args[2].args[1])
+              : undefined;
+          const updatePort =
+            localRef === undefined ? undefined : unit.natives.ports.get("UpdateValueThen");
+          if (
+            typeof isIncrement === "boolean" &&
+            typeof isPostfix === "boolean" &&
+            localRef !== undefined &&
+            updatePort !== undefined
+          ) {
+            const state = convert(unit, compileExpression(unit, scope, args[2].args[0]), "state");
+            const refId = addReference(unit, localRef.reference);
+            const portId = addReference(unit, updatePort.run);
+            const index = localRef.index;
+            nextVersion(unit);
+            return {
+              rep: "result",
+              js: withState(
+                state,
+                `H.fastUpdateLocal(${index}, ${isIncrement}, ${isPostfix}, ${refId}, ${portId})`,
+              ),
+            };
+          }
+        }
+        break;
+      }
+      case "CompoundThen": {
+        if (
+          args.length === 4 &&
+          args[2].kind === "String" &&
+          INLINE_BINARY_OPS.has(args[2].value)
+        ) {
+          const localRef = getMutableLocalReference(unit, scope, args[0]);
+          const compoundPort =
+            localRef === undefined ? undefined : unit.natives.ports.get("CompoundThen");
+          if (localRef !== undefined && compoundPort !== undefined) {
+            const operator = args[2].value;
+            const oldExpr = convert(unit, compileExpression(unit, scope, args[1]), "n");
+            const rightExpr = convert(unit, compileExpression(unit, scope, args[3]), "result");
+            const refId = addReference(unit, localRef.reference);
+            const portId = addReference(unit, compoundPort.run);
+            const index = localRef.index;
+            nextVersion(unit);
+            return {
+              rep: "result",
+              js: `H.fastCompoundLocal(${index}, ${oldExpr}, ${JSON.stringify(operator)}, ${rightExpr}, ${refId}, ${portId})`,
+            };
+          }
+        }
+        break;
+      }
+      case "ToBooleanValue": {
+        if (args.length === 1) {
+          const boolPort = unit.natives.ports.get("ToBooleanValue");
+          if (boolPort !== undefined) {
+            const value = convert(unit, compileExpression(unit, scope, args[0]), "n");
+            const portId = addReference(unit, boolPort.run);
+            return { rep: "raw", js: `H.fastToBoolean(${value}, ${portId})` };
+          }
+        }
+        break;
+      }
+      case "IsStrictlyEqual": {
+        if (args.length === 2) {
+          const eqPort = unit.natives.ports.get("IsStrictlyEqual");
+          if (eqPort !== undefined) {
+            const left = convert(unit, compileExpression(unit, scope, args[0]), "n");
+            const right = convert(unit, compileExpression(unit, scope, args[1]), "n");
+            const portId = addReference(unit, eqPort.run);
+            return { rep: "raw", js: `H.fastStrictEq(${left}, ${right}, ${portId})` };
+          }
+        }
+        break;
+      }
+      case "UnaryThen": {
+        if (args.length === 2 && args[0].kind === "String") {
+          const operator = args[0].value;
+          const unaryPort = unit.natives.ports.get("UnaryThen");
+          if (
+            unaryPort !== undefined &&
+            (operator === "!" ||
+              operator === "-" ||
+              operator === "+" ||
+              operator === "~" ||
+              operator === "void")
+          ) {
+            const value = convert(unit, compileExpression(unit, scope, args[1]), "result");
+            nextVersion(unit);
+            if (operator === "void") {
+              return { rep: "result", js: `H.fastVoidThen(${value})` };
+            }
+            const portId = addReference(unit, unaryPort.run);
+            if (operator === "!") {
+              return { rep: "result", js: `H.fastNotThen(${value}, ${portId})` };
+            }
+            return {
+              rep: "result",
+              js: `H.fastUnaryThen(${JSON.stringify(operator)}, ${value}, ${portId})`,
+            };
+          }
+        }
+        break;
+      }
+      case "UpdateEmptyThen": {
+        if (args.length === 2) {
+          const value = convert(unit, compileExpression(unit, scope, args[0]), "n");
+          const result = convert(unit, compileExpression(unit, scope, args[1]), "result");
+          nextVersion(unit);
+          return { rep: "result", js: `H.fastUpdateEmptyThen(${value}, ${result})` };
+        }
+        break;
+      }
+      case "BinaryRightThen": {
+        if (
+          args.length === 3 &&
+          args[1].kind === "String" &&
+          INLINE_BINARY_OPS.has(args[1].value)
+        ) {
+          const binaryPort = unit.natives.ports.get("BinaryRightThen");
+          if (binaryPort !== undefined) {
+            const operator = args[1].value;
+            const left = convert(unit, compileExpression(unit, scope, args[0]), "n");
+            const right = convert(unit, compileExpression(unit, scope, args[2]), "result");
+            const portId = addReference(unit, binaryPort.run);
+            nextVersion(unit);
+            return {
+              rep: "result",
+              js: `H.fastBinaryThen(${left}, ${JSON.stringify(operator)}, ${right}, ${portId})`,
+            };
+          }
+        }
+        break;
+      }
+      case "RelationalRightThen": {
+        if (
+          args.length === 3 &&
+          args[1].kind === "String" &&
+          INLINE_RELATIONAL_OPS.has(args[1].value)
+        ) {
+          const relPort = unit.natives.ports.get("RelationalRightThen");
+          if (relPort !== undefined) {
+            const operator = args[1].value;
+            const left = convert(unit, compileExpression(unit, scope, args[0]), "n");
+            const right = convert(unit, compileExpression(unit, scope, args[2]), "result");
+            const portId = addReference(unit, relPort.run);
+            nextVersion(unit);
+            return {
+              rep: "result",
+              js: `H.fastRelThen(${left}, ${JSON.stringify(operator)}, ${right}, ${portId})`,
+            };
+          }
+        }
+        break;
+      }
+      case "EqualityRightThen": {
+        if (
+          args.length === 3 &&
+          args[1].kind === "String" &&
+          (args[1].value === "===" || args[1].value === "!==")
+        ) {
+          const eqPort = unit.natives.ports.get("EqualityRightThen");
+          if (eqPort !== undefined) {
+            const operator = args[1].value;
+            const left = convert(unit, compileExpression(unit, scope, args[0]), "n");
+            const right = convert(unit, compileExpression(unit, scope, args[2]), "result");
+            const portId = addReference(unit, eqPort.run);
+            nextVersion(unit);
+            return {
+              rep: "result",
+              js: `H.fastEqThen(${left}, ${JSON.stringify(operator)}, ${right}, ${portId})`,
+            };
+          }
+        }
+        break;
+      }
+      case "ResultThen": {
+        if (args.length === 2) {
+          const value = convert(unit, compileExpression(unit, scope, args[0]), "n");
+          const result = convert(unit, compileExpression(unit, scope, args[1]), "result");
+          nextVersion(unit);
+          return { rep: "result", js: `H.fastResultThen(${value}, ${result})` };
+        }
+        break;
+      }
+      case "GetValueThen": {
+        if (args.length === 1) {
+          const getPort = unit.natives.ports.get("GetValue");
+          if (getPort !== undefined) {
+            const result = convert(unit, compileExpression(unit, scope, args[0]), "result");
+            const portId = addReference(unit, getPort.run);
+            nextVersion(unit);
+            return { rep: "result", js: `H.fastGetValueThen(${result}, ${portId})` };
+          }
+        }
+        break;
+      }
+      case "ForIncrementThen": {
+        if (args.length === 4 && isLocal(args[1])) {
+          const context = convert(unit, compileExpression(unit, scope, args[0]), "n");
+          const value = convert(unit, compileExpression(unit, scope, args[2]), "n");
+          const result = convert(unit, compileExpression(unit, scope, args[3]), "result");
+          nextVersion(unit);
+          return { rep: "result", js: `H.fastForIncrementThen(${context}, ${value}, ${result})` };
+        }
+        break;
+      }
+      case "RegExpCreate": {
+        const source = getConstantUnits(unit, scope, args[1]);
+        const flags = getConstantUnits(unit, scope, args[2]);
+        if (source === undefined || flags === undefined) break;
+        const slots = compileRegExpSlots(unit.natives.program, source, flags);
+        if (slots === undefined) break;
+        const state = convert(unit, compileExpression(unit, scope, args[0]), "state");
         nextVersion(unit);
-        return { rep: "result", js: `H.fastUpdateEmptyThen(${value}, ${result})` };
+        return { rep: "result", js: `(${state}, H.createRegExp(${addReference(unit, slots)}))` };
       }
-      break;
-    }
-    case "BinaryRightThen": {
-      if (args.length === 3 && args[1].kind === "String" && INLINE_BINARY_OPS.has(args[1].value)) {
-        const binaryPort = unit.natives.ports.get("BinaryRightThen");
-        if (binaryPort !== undefined) {
-          const operator = args[1].value;
-          const left = convert(unit, compileArg(0), "n");
-          const right = convert(unit, compileArg(2), "result");
-          const portId = addReference(unit, binaryPort.run);
-          nextVersion(unit);
+      case "Arg": {
+        const list = convert(unit, compileExpression(unit, scope, args[0]), "n");
+        const index = convert(unit, compileExpression(unit, scope, args[1]), "raw");
+        return { rep: "n", js: `H.getArgument(${list}, ${index})` };
+      }
+      case "Intrinsic": {
+        const state = convert(unit, compileExpression(unit, scope, args[0]), "state");
+        const nameArg = args[1];
+        if (nameArg.kind === "String") {
           return {
-            rep: "result",
-            js: `H.fastBinaryThen(${left}, ${JSON.stringify(operator)}, ${right}, ${portId})`,
+            rep: "n",
+            js: `(${state}, H.registers.nativeHeap.getIntrinsic(${JSON.stringify(nameArg.value)}))`,
           };
         }
-      }
-      break;
-    }
-    case "RelationalRightThen": {
-      if (
-        args.length === 3 &&
-        args[1].kind === "String" &&
-        INLINE_RELATIONAL_OPS.has(args[1].value)
-      ) {
-        const relPort = unit.natives.ports.get("RelationalRightThen");
-        if (relPort !== undefined) {
-          const operator = args[1].value;
-          const left = convert(unit, compileArg(0), "n");
-          const right = convert(unit, compileArg(2), "result");
-          const portId = addReference(unit, relPort.run);
-          nextVersion(unit);
-          return {
-            rep: "result",
-            js: `H.fastRelThen(${left}, ${JSON.stringify(operator)}, ${right}, ${portId})`,
-          };
-        }
-      }
-      break;
-    }
-    case "EqualityRightThen": {
-      if (
-        args.length === 3 &&
-        args[1].kind === "String" &&
-        (args[1].value === "===" || args[1].value === "!==")
-      ) {
-        const eqPort = unit.natives.ports.get("EqualityRightThen");
-        if (eqPort !== undefined) {
-          const operator = args[1].value;
-          const left = convert(unit, compileArg(0), "n");
-          const right = convert(unit, compileArg(2), "result");
-          const portId = addReference(unit, eqPort.run);
-          nextVersion(unit);
-          return {
-            rep: "result",
-            js: `H.fastEqThen(${left}, ${JSON.stringify(operator)}, ${right}, ${portId})`,
-          };
-        }
-      }
-      break;
-    }
-    case "ResultThen": {
-      if (args.length === 2) {
-        const value = convert(unit, compileArg(0), "n");
-        const result = convert(unit, compileArg(1), "result");
-        nextVersion(unit);
-        return { rep: "result", js: `H.fastResultThen(${value}, ${result})` };
-      }
-      break;
-    }
-    case "GetValueThen": {
-      if (args.length === 1) {
-        const getPort = unit.natives.ports.get("GetValue");
-        if (getPort !== undefined) {
-          const result = convert(unit, compileArg(0), "result");
-          const portId = addReference(unit, getPort.run);
-          nextVersion(unit);
-          return { rep: "result", js: `H.fastGetValueThen(${result}, ${portId})` };
-        }
-      }
-      break;
-    }
-    case "ForIncrementThen": {
-      if (args.length === 4 && isLocal(args[1])) {
-        const context = convert(unit, compileArg(0), "n");
-        const value = convert(unit, compileArg(2), "n");
-        const result = convert(unit, compileArg(3), "result");
-        nextVersion(unit);
-        return { rep: "result", js: `H.fastForIncrementThen(${context}, ${value}, ${result})` };
-      }
-      break;
-    }
-    case "RegExpCreate": {
-      const source = getConstantUnits(unit, scope, args[1]);
-      const flags = getConstantUnits(unit, scope, args[2]);
-      if (source === undefined || flags === undefined) break;
-      const slots = compileRegExpSlots(unit.natives.program, source, flags);
-      if (slots === undefined) break;
-      const state = convert(unit, compileArg(0), "state");
-      nextVersion(unit);
-      return { rep: "result", js: `(${state}, H.createRegExp(${addReference(unit, slots)}))` };
-    }
-    case "Arg": {
-      const list = convert(unit, compileArg(0), "n");
-      const index = convert(unit, compileArg(1), "raw");
-      return { rep: "n", js: `H.getArgument(${list}, ${index})` };
-    }
-    case "Intrinsic": {
-      const state = convert(unit, compileArg(0), "state");
-      const nameArg = args[1];
-      if (nameArg.kind === "String") {
+        const intrinsic = convert(unit, compileExpression(unit, scope, args[1]), "raw");
         return {
           rep: "n",
-          js: `(${state}, H.registers.nativeHeap.getIntrinsic(${JSON.stringify(nameArg.value)}))`,
+          js: `(${state}, H.registers.nativeHeap.getIntrinsic(H.getString(${intrinsic})))`,
         };
       }
-      const intrinsic = convert(unit, compileArg(1), "raw");
-      return {
-        rep: "n",
-        js: `(${state}, H.registers.nativeHeap.getIntrinsic(H.getString(${intrinsic})))`,
-      };
+      default:
     }
-    default:
   }
   const sequenceOperator = SEQUENCE_OPERATORS.get(key);
   if (sequenceOperator !== undefined && getTlaDefinition(unit.natives.program, key) === undefined) {
-    const values = args.map((_arg, index) => convert(unit, compileArg(index), "n"));
+    let argsJs = "";
+    for (let index = 0; index < args.length; index++) {
+      if (index > 0) argsJs += ", ";
+      argsJs += convert(unit, compileExpression(unit, scope, args[index]), "n");
+    }
     return {
       rep: "raw",
-      js: `${sequenceOperator}(${addReference(unit, unit.natives.program)}, ${values.join(", ")})`,
+      js: `${sequenceOperator}(${addReference(unit, unit.natives.program)}, ${argsJs})`,
     };
   }
-  const port = unit.natives.ports.get(name);
-  if (port !== undefined && (key.endsWith("@ESRuntime") || MODEL_PORTS.has(key))) {
-    if (port.params.length !== args.length) throw new TlaStepEngineFallback(`${name}'s arity`);
-    const values = port.params.map((rep, index) => convert(unit, compileArg(index), rep));
-    if (
-      port.ret === "state" ||
-      port.ret === "result" ||
-      port.ret === "record" ||
-      port.ret === "iterated"
-    ) {
-      nextVersion(unit);
+  if (isEsRuntime || MODEL_PORTS.has(key)) {
+    const port = unit.natives.ports.get(name);
+    if (port !== undefined) {
+      const params = port.params;
+      if (params.length !== args.length) throw new TlaStepEngineFallback(`${name}'s arity`);
+      let argsJs = "";
+      for (let index = 0; index < params.length; index++) {
+        if (index > 0) argsJs += ", ";
+        argsJs += convert(unit, compileExpression(unit, scope, args[index]), params[index]);
+      }
+      if (
+        port.ret === "state" ||
+        port.ret === "result" ||
+        port.ret === "record" ||
+        port.ret === "iterated"
+      ) {
+        nextVersion(unit);
+      }
+      return { rep: port.ret, js: `${addReference(unit, port.run)}(${argsJs})` };
     }
-    return { rep: port.ret, js: `${addReference(unit, port.run)}(${values.join(", ")})` };
   }
   const definition = getTlaDefinition(unit.natives.program, key);
   if (key.endsWith("@ProgramCode") && definition?.kind === "Operator") {
@@ -3390,6 +3501,8 @@ const compileFragment = (
     functions: [],
     inlined: 0,
     branchDepth: 0,
+    scopeUndoNames: [],
+    scopeUndoPrev: [],
   };
   const scope = getParamScope(unit, definition);
   const body = compileExpression(unit, scope, definitionBody);

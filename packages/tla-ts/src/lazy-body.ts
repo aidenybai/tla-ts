@@ -61,6 +61,7 @@ export interface LazyStoredCode {
   readonly bodyNodes: Int32Array;
   readonly definitions: readonly OperatorDefinition[];
   accepted?: AcceptedResolver;
+  resolvedKeys?: (string | undefined)[];
 }
 
 export interface DeferredBodyGroup {
