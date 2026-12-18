@@ -2946,6 +2946,55 @@ describe("replaces through a RegExp flag getter the script redefined", () => {
   });
 });
 
+describe("concatenates an array a getter changes during the copy as JS.tla does", () => {
+  const getSource = (change: string, expected: string) => `
+    var later = [1, 2];
+    var first = [];
+    Object.defineProperty(first, "0", {
+      get() {
+        ${change};
+        return "x";
+      },
+    });
+    var joined = JSON.stringify(first.concat(later));
+    if (joined !== '${expected}') throw new Error("joined " + joined);
+  `;
+
+  it.each([
+    ["later.length = 0", '["x"]'],
+    ["Object.defineProperty(later, Symbol.isConcatSpreadable, { value: false })", '["x",[1,2]]'],
+    [
+      "Object.defineProperty(later, Symbol.isConcatSpreadable, { get: () => false })",
+      '["x",[1,2]]',
+    ],
+  ])("reads the later array's spreadability and length after %s", async (change, expected) => {
+    const source = getSource(change, expected);
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const source = getSource("later.length = 0", '["x",null,null]');
+    expect(() => runInNewContext(source)).toThrow('joined ["x"]');
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("error");
+    expect(native.message).toBe((await checkTest262Script(source, "off")).message);
+  });
+
+  it("concatenates plain arrays without crossing into ArrayBuiltin", async () => {
+    const source = `
+      var joined = [1, [2]].concat([3], 4, [[5]]);
+      if (joined.length !== 5 || joined[4][0] !== 5) throw new Error("joined " + joined.length);
+    `;
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["ArrayBuiltin"])).toEqual([]);
+  });
+});
+
 describe("calls a built-in with a value from Math.random as JS.tla does", () => {
   const source = `const draws = [0];
 export const step = (n: 0 | 1) => {

@@ -5395,41 +5395,30 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return made;
   };
+  const getSpreadLength = (item: NObj): number | false | typeof NONE => {
+    const spreadable = getChainData(item, isConcatSpreadableSymbol);
+    if (spreadable === NONE) return NONE;
+    const objectClass = heap().getClass(item.id);
+    if (spreadable === undefined && objectClass === "proxy") return NONE;
+    if (spreadable === undefined ? objectClass !== "array" : !toBoolean(spreadable)) return false;
+    return getOrdinaryLength(item) ?? NONE;
+  };
   const concatArray = (target: NativeValue, args: NativeValue[]): Result | typeof NONE => {
     if (!(target instanceof NObj)) return NONE;
     const items: NativeValue[] = [target, ...args];
-    const spreadFlags: boolean[] = Array.from({ length: items.length });
-    const spreadLengths: number[] = Array.from({ length: items.length });
     for (let index = 0; index < items.length; index++) {
       const item = items[index];
-      if (!(item instanceof NObj)) {
-        spreadFlags[index] = false;
-        continue;
-      }
-      const spreadable = getChainData(item, isConcatSpreadableSymbol);
-      if (spreadable === NONE) return NONE;
-      let isSpreadable: boolean;
-      if (spreadable !== undefined) {
-        isSpreadable = toBoolean(spreadable);
-      } else {
-        const cls = heap().getClass(item.id);
-        if (cls === "proxy") return NONE;
-        isSpreadable = cls === "array";
-      }
-      spreadFlags[index] = isSpreadable;
-      if (isSpreadable) {
-        const length = getOrdinaryLength(item);
-        if (length === undefined) return NONE;
-        spreadLengths[index] = length;
-      }
+      if (item instanceof NObj && getSpreadLength(item) === NONE) return NONE;
     }
     const made = arraySpeciesCreate(target, 0);
     if (made === NONE) return NONE;
     let outIndex = 0;
     for (let itemIndex = 0; itemIndex < items.length; itemIndex++) {
       const item = items[itemIndex];
-      if (spreadFlags[itemIndex] && item instanceof NObj) {
-        const length = spreadLengths[itemIndex];
+      const length = item instanceof NObj ? getSpreadLength(item) : false;
+      if (length === NONE)
+        throw new TlaStepEngineFallback("a concat item went exotic during the copy");
+      if (length !== false && item instanceof NObj) {
         for (let index = 0; index < length; index++) {
           const key = String(index);
           if (!hasIndex(item, key)) continue;
