@@ -358,6 +358,21 @@ const FEATURED_BUGS = [
   { slug: "crush-project-config-rce", project: "Crush", name: "crush" },
   { slug: "droid-folder-trust-bypass", project: "Factory Droid", name: "droid" },
   { slug: "amp-project-plugin-rce", project: "Amp", name: "amp" },
+  { slug: "goose-project-plugin-hook-rce", project: "Goose", name: "goose" },
+  { slug: "qwen-mcp-server-command-rce", project: "Qwen Code", name: "qwen-code" },
+  { slug: "container-exec-mcp-rce", project: "container-exec-mcp", name: "container-exec-mcp" },
+  {
+    slug: "puppeteer-service-sandbox-rce",
+    project: "puppeteer-service",
+    name: "puppeteer-service",
+  },
+  { slug: "sandboxjs-global-replacement-escape", project: "SandboxJS", name: "@nyariv/sandboxjs" },
+  { slug: "sequelize-bulk-insert-rce", project: "Sequelize", name: "sequelize" },
+  {
+    slug: "agent-infra-mcp-commands-rce",
+    project: "@agent-infra/mcp-server-commands",
+    name: "@agent-infra/mcp-server-commands",
+  },
 ];
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),

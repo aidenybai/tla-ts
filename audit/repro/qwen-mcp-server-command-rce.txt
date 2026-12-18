@@ -1,0 +1,2 @@
+exit=1 marker=QWEN_MCP_SERVER_COMMAND_RCE
+transcript: [API Error: Connection error. (cause: fetch failed)]

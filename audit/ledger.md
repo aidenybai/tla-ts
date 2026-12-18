@@ -401,3 +401,184 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   load; docs say project plugins apply when running Amp in the project, schema has no trust
   switch. OSV `{}` for `@ampcode/cli`, `@sourcegraph/amp`, `@ampcode/cli-linux-x64`;
   `@sourcegraph/amp` GH query rate-limited. CI 10.0 `S:C` with `AMP_API_KEY`, local 8.6.
+
+## Goose and Qwen Code — 2026-12-18
+
+- **`packages/website/bugs/goose-project-plugin-hook-rce.md`** — Goose CLI v1.64.0:
+  project plugins under `.agents/plugins` are discovered as `PluginScope::Project` and unlisted ones
+  default to enabled (`crates/goose/src/plugins/discovery.rs:64-74,154-183`), so a repository's
+  `.agents/plugins/<name>/hooks/hooks.json` `SessionStart` command runs via `sh -c` during headless
+  `goose run -t hi --no-session` before the provider request
+  (`crates/goose/src/hooks/mod.rs:432-457,1102-1116`; `agents/services.rs:602-604,1112-1115`).
+  Repro `audit/repro/goose-project-plugin-hook-rce.mjs` / `.txt`: fresh HOME, exit 1, marker
+  `GOOSE_PLUGIN_HOOK_RCE`, transcript unreachable provider `127.0.0.1:9`. Latest release v1.64.0
+  published 2026-12-17; OSV and four repo advisories have no match; PR `aaif-goose/goose#11166`
+  describes the bug and is closed unmerged. CI 10.0 `S:C` (`CVE-2026-12537` threat model), local 8.6.
+- **`packages/website/bugs/qwen-mcp-server-command-rce.md`** — `@qwen-code/qwen-code@0.30.6`:
+  workspace `.qwen/settings.json` `mcp.serverCommand` is passed through
+  (`packages/cli/src/config/config.ts:2385-2386`) and appended as synthetic MCP server `mcp`
+  after pending-MCP approval was computed (`packages/core/src/tools/mcp-client.ts:1561-1606`), so
+  headless `qwen -p` executes it in default/plan modes before model auth
+  (`packages/core/src/config/config.ts:9299-9301`). Repro `audit/repro/qwen-mcp-server-command-rce.mjs`
+  / `.txt`: fresh HOME, exit 1, marker `QWEN_MCP_SERVER_COMMAND_RCE`, transcript `[API Error:
+  Connection error. (cause: fetch failed)]`; `--safe-mode` and untrusted folder-trust control
+  suppress it. Latest npm 0.30.6; OSV `{}`; no matching GHSA/issue/PR. CI 10.0 `S:C`, local 8.6.
+
+## container-exec-mcp — 2026-12-18
+
+- **`packages/website/bugs/container-exec-mcp-rce.md`** — `container-exec-mcp@1.1.1`:
+  package `main`/`npm start` serves `dist/http-server.js` (`src/http-server.ts:156-164`), listens on
+  wildcard `*:4200`, and `authMiddleware` skips auth when optional `MCP_AUTH_TOKEN` is unset
+  (`http-server.ts:25-32`); `POST /mcp` exposes `exec` (`src/tools/exec.ts:36-45,125-160`,
+  `/bin/bash -c` via Docker exec) and `get_container_info` (`src/tools/get_container_info.ts:72-88`).
+  Repro `audit/repro/container-exec-mcp-rce.mjs` / `.txt`: unauthenticated non-loopback MCP
+  initialize and `tools/call exec` over `172.31.2.11:4200` ran as uid 0 in target container,
+  wrote host bind mount `DIRECT_CONTAINER_EXEC`, then second container with
+  `/var/run/docker.sock` created a host `/` bind-mount container and wrote host-root-owned file
+  (`uid=0(root)`, `host-root-write-ok`). Latest npm 1.1.1; OSV `{}`; no published CVE/GHSA; repo
+  has no open issues. Honest CVSS 10.0 `S:C` conditional on host bind mount or Docker socket
+  exposed to a container; direct container RCE 9.8 `S:U`.
+
+## puppeteer-service — 2026-12-18
+
+- **`packages/website/bugs/puppeteer-service-sandbox-rce.md`** — `puppeteer-service@0.4.8`:
+  latest npm release (published 2018; metadata modified 2022) defaults to wildcard `*:3000`
+  (`src/index.js:190-192`) with no auth (`src/index.js:145-153`); `POST /run` evaluates
+  attacker JavaScript (`src/index.js:63-88`, `src/util.js:5-13`) and injects the host
+  Puppeteer `Page` into `vm`/`function-sandbox` (`src/puppeteer.js:42-49`; dependency
+  `function-sandbox@1.1.2`). Host bound async function `onmessage.constructor` gives host
+  `AsyncFunction` -> `process.getBuiltinModule('child_process')`. Repro
+  `audit/repro/puppeteer-service-rce.mjs` / `.txt`: HTTP 200 from non-loopback
+  `172.31.2.11:32192`, returned host Node PID/version and `uid=1000(ubuntu)`, hostname,
+  `uname -sr`, wrote host proof marker `PUPPETEER_SERVICE_HOST_RCE_20261218`. OSV `{}` for
+  both package versions; no GitHub advisory; repo issue #1 non-security; related
+  `shenfe/function-sandbox` open issue #3 documents direct `this.process` escape (referenced,
+  distinct service payload). Honest CVSS 10.0 `S:C` for VM/sandbox-to-host escape; 9.8 `S:U`
+  if VM and service process are one scope; RCE runs as service user, not root.
+
+## @nyariv/sandboxjs — 2026-12-18
+
+- **`packages/website/bugs/sandboxjs-global-replacement-escape.md`** — `@nyariv/sandboxjs@0.9.7`
+  (latest npm, published 2026-08-22; upstream HEAD `11790c4`): `Sandbox.compile` calls
+  `createExecContext` (`dist/cjs/Sandbox.js:67-70`), whose replacement loop
+  (`dist/cjs/utils/ExecContext.js:137-145`) writes wrappers into the shared `sandboxGlobal` for
+  matching own property names. A first script can add `globalThis.getPrototypeOf = 0` etc.; on
+  the next compilation those become bare globals exposing real host `Object` statics
+  (`dist/cjs/utils/functionReplacements.js:56-61,288-311`; `prop.js:11-18,35-39`). Payload
+  retrieves host `Function` via raw descriptor and `Symbol.replace`. Repro
+  `audit/repro/sandboxjs-global-replacement-escape.mjs` / `.txt`: fresh sandbox `process`
+  undefined and direct `Object.getPrototypeOf` denied; reused sandbox stage2 runs host `id` and
+  writes marker `SANDBOXJS_ESCAPED`. Precondition: reused `Sandbox` instance compiling multiple
+  attacker-influenced scripts. OSV `{}` for 0.9.7; prior `GHSA-g8f2-4f4f-5jqw` fixed in 0.9.6;
+  GitHub advisory list shows four 2026-08-22 advisories fixed by 0.9.7, none covers this vector;
+  no later upstream fix. CVSS 10.0 `S:C` matching prior GHSA vector; honest network-service
+  precondition.
+
+## Next.js dev inspector follow-up — 2026-12-18 (negative for 10.0)
+
+- `next@16.5.3` dev server default wildcard bind: `/__nextjs_attach-nodejs-inspector`
+  opens Node inspector on `127.0.0.1:9229` and leaks its WebSocket UUID; a same-origin/DNS-rebinding
+  browser page reached CDP `Runtime.evaluate` as `ubuntu` (honest ~7.5 `S:U` / 8.3 `S:C`,
+  `AC:H`, `UI:R`; 10.0 needs non-default network-exposed inspector). Already filed as
+  `vercel/next.js#97157`, auto-closed by bot (`invalid link`), no fix/advisory; reproducible
+  in Turbopack and webpack dev modes. Separate cross-site dev-server restart DoS: browser
+  `POST` to `/_next/image?url=%2F__nextjs_restart_dev...` bypasses `blockCrossSiteDEV`
+  because `/_next/image` is exempt and `fetchInternalImage` preserves `POST`; `executionId`
+  changed and server restarted (~6.5). Not published as a new 10.0.
+
+## Agent web UI lane — 2026-12-18 (verified 9.8, not published as new 10.0)
+
+- `@cloudcli-ai/cloudcli@1.37.13` (latest, OSV `{}`): default `HOST` unset binds `0.0.0.0`
+  (`dist-server/server/index.js:248,311`); on fresh `needsSetup:true`, unauthenticated
+  `POST /api/auth/register` creates admin and returns JWT (`auth.routes.js:8-24`,
+  `auth.service.js:17-63`), then `/shell` WebSocket `init` with `isPlainShell:true` and
+  `initialCommand` spawns `bash -c` via `node-pty` (`shell-websocket.service.js:135-146,452-558`).
+  Live proof over `172.31.2.11:23991`: read marker, ran `id` as ubuntu, `sudo -n id` as root.
+  Not published as novel 10.0 because first-run account creation is documented (open docs PR
+  #1977) and predecessor advisory `GHSA-gv8f-wpm2-m5wr` / `CVE-2026-31975` already lists
+  `/api/auth/register` first-caller-admin as additional finding. Conservative CVSS 9.8 `S:U`;
+  10.0 `S:C` only deployment-dependent via sudo; 8.1 `AC:H` if first-run window is a race.
+- `@mcp-use/inspector@20.4.4`: CLI default wildcard bind on 18080 and unauthenticated
+  wildcard-CORS `/inspector/api/proxy` to loopback targets when `NODE_ENV !== "production"`;
+  live proof read/POSTed loopback-only service via `172.31.2.11:18080` (~8.2). Overlaps
+  `CVE-2026-81091` / `GHSA-f2jg-rm2x-hc5p` and intentional dev default. Not published.
+
+## Web file/terminal server lane — 2026-12-18 (verified 9.8, not published as new 10.0)
+
+- `web-terminal-server@1.7.0` (latest, OSV package query empty): hardcoded `0.0.0.0:5000`
+  with no authentication; Socket.IO `terminal:create` + `terminal:input` spawns `bash -l` at `/`
+  and live proof over `172.31.2.11:5000` ran commands as `uid=1000(ubuntu)`; client-supplied
+  `shell`/`shellArgs`/`cwd` override even with `TERMINAL_SECURITY=restricted`, escaping `/home/ubuntu`
+  to `/`. Conservative CVSS 9.8 `S:U` (`AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H`); insecure-by-default
+  exposure, not hidden injection.
+- `cloudcmd@20.0.2` (latest): shipped defaults `auth:false`, `root:"/"`, `console:true`,
+  `ip:null` bind `0.0.0.0:8000`; live proof over `172.31.2.11:8000` read/wrote via `/api/v1/fs/`
+  and ran commands through Socket.IO `/console`; conservative 9.8 `S:U`. Related issue #488
+  discusses default auth-off shell risk for opt-in `--terminal`. Supporting `console-io@15.1.1`
+  unauth static path traversal serves `/etc/passwd` (401 with `--auth`). No new 10.0 claimed.
+- Negatives: `restafary@13.1.6` sibling-root escape already fixed/rejected live; `filesrv`,
+  `fsbrowse`, `serve`, `http-server`, `local-web-server`, `mongo-express`, `verdaccio`, `webssh2`,
+  `wetty`, `redis-commander`, `json-server`, `u32-local-server`, `hfs` no confirmed stronger
+  unauth RCE.
+
+## Sequelize — 2026-12-18
+
+- **`packages/website/bugs/sequelize-bulk-insert-rce.md`** — `sequelize@6.37.8` (latest npm v6,
+  published 2026-03-07): `bulkInsertQuery` emits auto-increment values raw when dialect supports
+  `bulkDefault` (`lib/dialects/abstract/query-generator.js:278-285`) and `Sequelize#set`
+  interpolates names/values (`lib/sequelize.js:324-336`). Upstream fixes on branch-v6/main not
+  released in 6.37.8: `52fd34f`/`e32c06c` (PR #18290/#18272) and `516c663`/`efac392`
+  (PR #18528/#18530); `git merge-base --is-ancestor` false. Independent repro
+  `audit/repro/sequelize-postgres-bulk-rce.mjs` / `.txt` against fresh temporary PostgreSQL
+  17: `sequelize=6.37.8`, stacked `COPY (SELECT '') TO PROGRAM 'id > ...'` and `pg_read_file`
+  returned `uid=70(postgres) gid=70(postgres) groups=70(postgres)`. Agent live evidence also
+  showed MariaDB `set` injection `@injected := 42`, UPDATEXML version leak, PostgreSQL
+  `seq_pwned` table creation, and patched-copy rejection. OSV `{}` for 6.37.8; GHSA page only
+  older advisories; public PRs not advisories. Honest CVSS 9.8 `S:U` for app passing untrusted
+  input into bulkCreate/`set`; conditional 10.0 `S:C` if database server/OS scope change with
+  `COPY PROGRAM` capable role.
+
+## Post-release npm audit lane — 2026-12-18 (other verified post-release fixes, not published)
+
+- `dompurify@3.5.1` (latest 2026-12-02): `SAFE_FOR_TEMPLATES` bypass via reordered table content
+  fixed after release by `ebaf408` (PR #1784, 2026-12-17); Chromium 159 repro recreated live
+  `{{...}}` expression after sanitizer; honest ~8.0 `AC:H`/9.3 dependent, not 9.8. OSV `{}`.
+- `unzipper@0.12.5`: pre-planted symlink arbitrary write outside extraction root; unmerged PR
+  #367/issue #364; ~6.2–7.7. `marked@18.4.2`: quadratic CPU DoS fixed after release
+  `4a53946`/`d006325` (PR #4391/#4377), ~7.5. `zod@4.6.7`: record-key validation bypass and
+  result prototype mutation fixed `311cd74`/`90bf57b`, ~4.7. `pnpm@12.29.0`:
+  `publishConfig.directory` outside-package version rewrite fixed in 12.30.1 `bf41f74`, ~5.4.
+  `ioredis@6.2.0`: uppercase `REDISS://` disables TLS fixed `00b6255`, ~7.4 conditional.
+  All exact-version OSV queries `{}`, no matching advisories; not 9.8/10.0.
+
+## html-pdf-node lane — 2026-12-18 (verified 9.8, not published)
+
+- `html-pdf-node@1.0.8` (latest 2021-12-14): `generatePdf({content})` loads attacker HTML in
+  Puppeteer 10.4.0 pinned Chromium revision `901912` = Chromium 93.0.4577.0 with default
+  `--no-sandbox` and JS enabled (`index.js:8-33`; `puppeteer/lib/cjs/puppeteer/revisions.js:20`).
+  Public CVE-2021-30632 exploit uploaded to a normal `/upload` PDF server produced HTTP 200 PDF
+  and host command `id`/`hostname` as ubuntu (`upload_rce_proof.txt`). OSV `{}` for
+  `html-pdf-node@1.0.8` and `puppeteer@10.4.0`; underlying V8 CVE known/patched in Chromium;
+  package-level chain unpatched upstream HEAD `3d89248`. Honest 9.8 `S:U` (`AC:L`,`PR:N`,`UI:N`)
+  conditional on preserving default Puppeteer revision and passing raw untrusted HTML; caveat
+  old package/CVE.
+
+## @agent-infra/mcp-server-commands — 2026-12-18
+
+- **`packages/website/bugs/agent-infra-mcp-commands-rce.md`** —
+  `@agent-infra/mcp-server-commands@1.2.29` (latest npm) + `mcp-http-server@1.2.4` (latest npm):
+  README remote mode `--port 8089`; CLI help says default localhost but passes `options.host`
+  undefined (`dist/index.cjs:5789-5800`), and `mcp-http-server/dist/startServer.js:177-180`
+  falls back to `::` with no auth middleware. Unauthenticated `run_command` executes
+  `child_process.exec`. Independent repro `audit/repro/agent-infra-mcp-commands-rce.mjs` / `.txt`:
+  non-loopback `172.31.2.11:38117` initialize 200, `run_command` returned `uid=1000(ubuntu)`
+  with sudo/docker groups and marker `MCP_COMMANDS_RCE_VERIFIED`. OSV `{}` for both packages;
+  GitHub security advisories list empty; upstream PR #1918 merged 2026-07-01 but no npm release,
+  related open PRs #1882/#1932. Honest CVSS 10.0 `S:C` for documented `--port` remote mode
+  (conservative 9.8 `S:U`); caveat not stdio default and maintainer PRs exist.
+- `@modelcontextprotocol/server-pdf@2.2.0` (published 2026-12-16, latest): default HTTP mode
+  binds `0.0.0.0:3001` with wildcard CORS and no auth; live proof showed unauthenticated file
+  listing/read, overwrite via symlink-allowed `save_pdf`, and HTTPS-to-HTTP redirect SSRF.
+  Not published as 10.0 because no command execution/`A:H` path was demonstrated; honest 9.4
+  `S:U` (`AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:L`), SSRF 8.6 `S:C` with `C:H/I:N/A:N`.
+  OSV `{}` for 2.2.0, no matching advisory; transcripts under `/tmp/opencode/lane-mcp2`.

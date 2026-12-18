@@ -1,0 +1,2 @@
+exit=1 marker=GOOSE_PLUGIN_HOOK_RCE
+transcript: error: Network error: Could not connect to 127.0.0.1:9 — check your network connection and try again.

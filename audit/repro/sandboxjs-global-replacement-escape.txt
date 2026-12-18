@@ -1,0 +1,6 @@
+process-before=undefined
+direct-object-static=SandboxAccessError: Static method or property access not permitted: Object.getPrototypeOf
+fresh-stage2=ReferenceError: getOwnPropertyDescriptor is not defined
+stage1=staged
+stage2=uid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),4(adm),24(cdrom),27(sudo),30(dip),105(lxd),987(docker)
+marker=SANDBOXJS_ESCAPED

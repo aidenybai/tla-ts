@@ -1,0 +1,2 @@
+sequelize=6.37.8
+proof=[{"proof":"uid=70(postgres) gid=70(postgres) groups=70(postgres)\n"}]

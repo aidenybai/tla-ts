@@ -89,4 +89,11 @@ export const BUG_CATEGORIES = new Map<string, BugCategory>([
   ["crush-project-config-rce", "security"],
   ["droid-folder-trust-bypass", "security"],
   ["amp-project-plugin-rce", "security"],
+  ["goose-project-plugin-hook-rce", "security"],
+  ["qwen-mcp-server-command-rce", "security"],
+  ["container-exec-mcp-rce", "security"],
+  ["puppeteer-service-sandbox-rce", "security"],
+  ["sandboxjs-global-replacement-escape", "security"],
+  ["sequelize-bulk-insert-rce", "security"],
+  ["agent-infra-mcp-commands-rce", "security"],
 ]);

