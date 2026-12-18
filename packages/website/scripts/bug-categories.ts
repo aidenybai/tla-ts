@@ -81,4 +81,6 @@ export const BUG_CATEGORIES = new Map<string, BugCategory>([
   ["cheerio-many-attributes", "security"],
   ["directus-numeric-token", "security"],
   ["vite-ws-invalidate-crash", "security"],
+  ["nextjs-action-forwarded-draft-cache", "security"],
+  ["simple-git-config-dash-bypass", "security"],
 ]);

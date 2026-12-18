@@ -1,0 +1,14 @@
+Next.js 16.5.2 app route /draft/[slug] (unstable_cache keyed by slug; Server Action checks PREVIEW_SECRET_123 then calls draftMode().enable())
+slug=cold-1797567502789801796
+GET action id from another slug:
+action_id=40cf8fdcebe1d00dfdbe902b7f5e329006c751bcb6
+POST with x-action-forwarded: 1 and preview token:
+ARTICLE=<!-- -->UNPUBLISHED_DRAFT_cold-1797567502789801796<!-- --> DRAFT=<!-- -->true
+Anonymous GET after:
+ARTICLE=<!-- -->UNPUBLISHED_DRAFT_cold-1797567502789801796<!-- --> DRAFT=<!-- -->false
+Control without x-action-forwarded (fresh slug):
+slug=control-1797567504749373109
+POST without header:
+ARTICLE=<!-- -->UNPUBLISHED_DRAFT_control-1797567504749373109<!-- --> DRAFT=<!-- -->true
+Anonymous GET after:
+ARTICLE=<!-- -->PUBLISHED_control-1797567504749373109<!-- --> DRAFT=<!-- -->false

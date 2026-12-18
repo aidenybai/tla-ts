@@ -350,6 +350,8 @@ const FEATURED_BUGS = [
   { slug: "t3code-browser-session-origin", project: "t3code", name: "t3code" },
   { slug: "directus-numeric-token", project: "Directus", name: "directus" },
   { slug: "vite-ws-invalidate-crash", project: "Vite", name: "vite" },
+  { slug: "nextjs-action-forwarded-draft-cache", project: "Next.js", name: "nextjs" },
+  { slug: "simple-git-config-dash-bypass", project: "simple-git", name: "simple-git" },
 ];
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),

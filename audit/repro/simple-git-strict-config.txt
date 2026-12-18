@@ -1,0 +1,4 @@
+without -- blocked: Error Configuring core.sshCommand is not permitted without enabling allowUnsafeSshCommand or adding "core.sshcommand" to the allowConfig option
+with --: write succeeded, stored = touch /tmp/simple-git-repro-fLdiVx/executed #
+fetch failure: fatal: Could not read from remote repository.
+command executed: true

@@ -297,3 +297,30 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   server or custom-event handler (`preview.ts` only mounts sirv); a browser cross-origin client
   sends `Origin` and needs the HMR token, so the unauthenticated frame comes from a non-browser
   network client or same-origin script.
+
+## Next.js — 2026-12-18
+
+- **`packages/website/bugs/nextjs-action-forwarded-draft-cache.md`** — `next@16.5.2`:
+  `x-action-forwarded` is client-controlled because it is absent from `INTERNAL_HEADERS`
+  (`dist/server/lib/server-ipc/utils.js:64-78`). `action-handler.js:535-539` skips action cleanup
+  at `:1014-1024` when the header is present, leaving `workStore.isDraftMode` false after
+  `draftMode().enable()`. `unstable_cache` then writes draft content into the shared cache.
+  Reproduced on a local 16.5.2 server with a preview-token-protected Server Action and a cold
+  per-slug cache key: verified POST renders `UNPUBLISHED_DRAFT` with `DRAFT=true`, anonymous GET
+  afterward returns `UNPUBLISHED_DRAFT`; control without header returns `PUBLISHED`. Evidence:
+  `audit/repro/nextjs-action-forwarded-draft-cache.txt`. The same code is in `next@16.5.3`, the
+  latest npm release as of 2026-12-18. CVSS 3.1 with preview secret `PR:L` = 7.1; public action
+  `PR:N` = 8.2. Negative: forwarding behavior is intended for internal worker forwarding; no
+  matching GitHub issue or OSV advisory found, only PR #96951 planning to remove forwarding.
+
+## simple-git — 2026-12-18
+
+- **`packages/website/bugs/simple-git-config-dash-bypass.md`** — `simple-git@4.3.0`:
+  `@simple-git/argv-parser/dist/index.mjs:377-382` routes tokens after `--` into pathspecs, so
+  `config` action analysis misses the key/value and strict mode / `allowConfig` never checks the
+  write. A local strict repo blocked `git.cmd\`config core.sshCommand ...\``without`--`, wrote
+  `core.sshCommand`with`config --`, and the next fetch executed the stored command. Evidence:
+  `audit/repro/simple-git-strict-config.txt`from`audit/repro/simple-git-strict-config.mjs`.
+  `simple-git@4.3.0`is the latest npm release as of 2026-12-18; no OSV advisory or matching
+  upstream issue. CVSS 3.1 for untrusted config input through strict mode`AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H`= 9.8. Precondition: untrusted input reaches a config
+  key/value or a tagged command template accepting`--`.
