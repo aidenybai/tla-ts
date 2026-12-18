@@ -274,6 +274,8 @@ const getCommonSteps = (located: readonly number[], previousAt: number, offset: 
 const PLAN_LEVEL = 6;
 const PLAN_LEAF = 8;
 
+const PLAN_HOLDERS: FunctionValue[] = [];
+
 export const createSlotPlan = (source: Value, hash: number, located: readonly number[]) => {
   let size = 2;
   for (
@@ -291,6 +293,7 @@ export const createSlotPlan = (source: Value, hash: number, located: readonly nu
   plan[0] = hash;
   plan[1] = getValueFingerprint(source);
   let planAt = 2;
+  if (located.length > 0) PLAN_HOLDERS[0] = toFiniteFunction(source);
   for (
     let offset = 0, previousAt = -1;
     offset < located.length;
@@ -301,24 +304,23 @@ export const createSlotPlan = (source: Value, hash: number, located: readonly nu
     plan[planAt++] = located[offset];
     plan[planAt++] = previousAt === -1 ? 0 : located[previousAt + 1] - 1 - common;
     plan[planAt++] = depth - common;
-    let holder = toFiniteFunction(source);
-    for (let level = 0; level < depth; level++) {
+    let holder = PLAN_HOLDERS[common];
+    for (let level = common; level < depth; level++) {
       const position = located[offset + 2 + level] >> 1;
       const inner = holder.range[position];
-      if (level >= common) {
-        const key = holder.domain[position];
-        const keyHash = ensureValueHashAndFingerprint(key);
-        const valueHash = ensureValueHashAndFingerprint(inner);
-        const keyFingerprint = getValueFingerprint(key);
-        const valueFingerprint = getValueFingerprint(inner);
-        plan[planAt++] = keyHash;
-        plan[planAt++] = valueHash;
-        plan[planAt++] = getEntryContribution(keyHash, valueHash);
-        plan[planAt++] = keyFingerprint;
-        plan[planAt++] = valueFingerprint;
-        plan[planAt++] = getEntryFingerprintOf(keyFingerprint, valueFingerprint);
-      }
+      const key = holder.domain[position];
+      const keyHash = ensureValueHashAndFingerprint(key);
+      const valueHash = ensureValueHashAndFingerprint(inner);
+      const keyFingerprint = getValueFingerprint(key);
+      const valueFingerprint = getValueFingerprint(inner);
+      plan[planAt++] = keyHash;
+      plan[planAt++] = valueHash;
+      plan[planAt++] = getEntryContribution(keyHash, valueHash);
+      plan[planAt++] = keyFingerprint;
+      plan[planAt++] = valueFingerprint;
+      plan[planAt++] = getEntryFingerprintOf(keyFingerprint, valueFingerprint);
       holder = toFiniteFunction(inner);
+      PLAN_HOLDERS[level + 1] = holder;
     }
     const position = located[offset + 2 + depth] >> 1;
     const key = holder.domain[position];
@@ -3335,9 +3337,16 @@ const getClockHolders = (state: Value, initial: Value, context: Context | undefi
     const initialPage = initialEnvPages[pageIndex];
     if (shouldSkipInitialEnvs && endId <= initialEnvSize && page === initialPage) continue;
     if (isCanonicalPage(page)) {
+      const initialCanon =
+        shouldSkipInitialEnvs && initialPage !== undefined && isCanonicalPage(initialPage)
+          ? initialPage
+          : undefined;
       for (let id = startId; id <= endId; id++) {
-        if (shouldSkipInitialEnvs && id <= initialEnvSize && page === initialPage) continue;
         const slot = id - startId;
+        if (shouldSkipInitialEnvs && id <= initialEnvSize) {
+          if (page === initialPage) continue;
+          if (initialCanon !== undefined && isSameCanonicalSlot(page, initialCanon, slot)) continue;
+        }
         clockEnvironmentRefs(page.records[slot] ?? page.sources[slot], refs);
         if (isHolding()) environments.push(id);
       }

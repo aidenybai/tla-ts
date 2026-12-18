@@ -272,6 +272,7 @@ const VALUE_NORMALIZE_ON_BUILD = 512;
 const VALUE_MARK_ON_BUILD = 1024;
 const VALUE_UNSORTED = 2048;
 export const VALUE_UNSHARED = 4096;
+const VALUE_TEXT_UNITS = 8192;
 
 export interface SharedParts {
   keys: Value[];
@@ -688,10 +689,18 @@ const compareWrittenLikeTlc = (
 };
 
 // Deviation from TLC 1.7.4: compare domains before ranges to avoid false type errors on unequal domains (tlaplus/tlaplus#652).
-const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality: boolean) => {
-  if (left instanceof TextUnits && right instanceof TextUnits) {
-    const leftText = left.text;
-    const rightText = right.text;
+const compareFunctions = (
+  left: FunctionValue,
+  right: FunctionValue,
+  isEquality: boolean,
+): number => {
+  if (
+    (left.flags & right.flags & VALUE_TEXT_UNITS) !== 0 &&
+    left instanceof TextUnits &&
+    right instanceof TextUnits
+  ) {
+    const leftText = (left as TextUnits).text;
+    const rightText = (right as TextUnits).text;
     const length = leftText.length;
     if (length !== rightText.length) return length - rightText.length;
     if (leftText === rightText) return 0;
@@ -704,69 +713,78 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality:
   }
   const leftWrittenKeys = left.writtenKeys;
   const rightWrittenKeys = right.writtenKeys;
-  if (leftWrittenKeys !== undefined || rightWrittenKeys !== undefined) {
-    if (literalSort === "building") {
-      throw new TlaEvaluationError("The set literal holds a function in written order");
-    }
-    normalizeUnsortedFunction(left);
-    normalizeUnsortedFunction(right);
-    if (leftWrittenKeys !== undefined) left.writtenKeys = undefined;
-    if (rightWrittenKeys !== undefined) right.writtenKeys = undefined;
-  }
-  if (
-    (left.costModel !== undefined || right.costModel !== undefined) &&
-    left.functionClass !== right.functionClass
-  ) {
-    return compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality);
-  }
-  const leftDomain = left.domain;
-  const rightDomain = right.domain;
-  if (leftDomain.length !== rightDomain.length) {
-    return isRecordMismatch(leftDomain, rightDomain)
-      ? compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality)
-      : leftDomain.length - rightDomain.length;
-  }
-  const isBothTuples = left.functionClass === "tuple" && right.functionClass === "tuple";
-  let isSameRecordShape = isBothTuples;
-  if (!isBothTuples) {
-    const leftShape =
-      left.shape > 0 ? left.shape : left.functionClass === "record" ? getShape(left) : 0;
-    isSameRecordShape =
-      leftShape > 0 &&
-      leftShape ===
-        (right.shape > 0 ? right.shape : right.functionClass === "record" ? getShape(right) : 0);
-  }
-  if (!isSameRecordShape && leftDomain !== rightDomain) {
-    for (let index = 0; index < leftDomain.length; index++) {
-      const leftKey = leftDomain[index];
-      const rightKey = rightDomain[index];
-      if (typeof leftKey !== typeof rightKey) {
-        return compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality);
+  const leftShape = left.shape;
+  if (!(
+    leftShape > 0 &&
+    leftShape === right.shape &&
+    leftWrittenKeys === undefined &&
+    rightWrittenKeys === undefined
+  )) {
+    if (leftWrittenKeys !== undefined || rightWrittenKeys !== undefined) {
+      if (literalSort === "building") {
+        throw new TlaEvaluationError("The set literal holds a function in written order");
       }
-      if (leftKey === rightKey && typeof leftKey !== "object") continue;
-      const keyComparison = isEquality
-        ? typeof leftKey !== "object"
-          ? 1
-          : valuesEqual(leftKey, rightKey)
-            ? 0
-            : 1
-        : compareValues(leftKey, rightKey);
-      if (keyComparison === 0) continue;
-      // TLC compares a model value key with a tuple's or record's keys as an integer or a string, which fails.
-      return isModelValue(leftKey) === isModelValue(rightKey)
-        ? keyComparison
-        : compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality);
+      normalizeUnsortedFunction(left);
+      normalizeUnsortedFunction(right);
+      if (leftWrittenKeys !== undefined) left.writtenKeys = undefined;
+      if (rightWrittenKeys !== undefined) right.writtenKeys = undefined;
     }
-  } else if (!isSameRecordShape && hasCompoundKeys(leftDomain)) {
-    for (let index = 0; index < leftDomain.length; index++) {
-      const key = leftDomain[index];
-      if (
-        typeof key !== "object" ||
-        ((key.kind === "Function" || key.kind === "Set") && (key.flags & VALUE_SELF_COMPARED) !== 0)
-      ) {
-        continue;
+    if (
+      (left.costModel !== undefined || right.costModel !== undefined) &&
+      left.functionClass !== right.functionClass
+    ) {
+      return compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality);
+    }
+    const leftDomain = left.domain;
+    const rightDomain = right.domain;
+    if (leftDomain.length !== rightDomain.length) {
+      return isRecordMismatch(leftDomain, rightDomain)
+        ? compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality)
+        : leftDomain.length - rightDomain.length;
+    }
+    const isBothTuples = left.functionClass === "tuple" && right.functionClass === "tuple";
+    let isSameRecordShape = isBothTuples;
+    if (!isBothTuples) {
+      const resolvedLeftShape =
+        leftShape > 0 ? leftShape : left.functionClass === "record" ? getShape(left) : 0;
+      isSameRecordShape =
+        resolvedLeftShape > 0 &&
+        resolvedLeftShape ===
+          (right.shape > 0 ? right.shape : right.functionClass === "record" ? getShape(right) : 0);
+    }
+    if (!isSameRecordShape && leftDomain !== rightDomain) {
+      for (let index = 0; index < leftDomain.length; index++) {
+        const leftKey = leftDomain[index];
+        const rightKey = rightDomain[index];
+        if (typeof leftKey !== typeof rightKey) {
+          return compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality);
+        }
+        if (leftKey === rightKey && typeof leftKey !== "object") continue;
+        const keyComparison = isEquality
+          ? typeof leftKey !== "object"
+            ? 1
+            : valuesEqual(leftKey, rightKey)
+              ? 0
+              : 1
+          : compareValues(leftKey, rightKey);
+        if (keyComparison === 0) continue;
+        // TLC compares a model value key with a tuple's or record's keys as an integer or a string, which fails.
+        return isModelValue(leftKey) === isModelValue(rightKey)
+          ? keyComparison
+          : compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality);
       }
-      compareWithItself(key, isEquality);
+    } else if (!isSameRecordShape && hasCompoundKeys(leftDomain)) {
+      for (let index = 0; index < leftDomain.length; index++) {
+        const key = leftDomain[index];
+        if (
+          typeof key !== "object" ||
+          ((key.kind === "Function" || key.kind === "Set") &&
+            (key.flags & VALUE_SELF_COMPARED) !== 0)
+        ) {
+          continue;
+        }
+        compareWithItself(key, isEquality);
+      }
     }
   }
   const leftRange = left.range;
@@ -787,9 +805,26 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality:
       continue;
     }
     const leftType = typeof leftValue;
-    if (leftType === typeof rightValue && leftType !== "object") {
-      if (isEquality) return 1;
-      if (leftType === "number") return Number(leftValue) - Number(rightValue);
+    if (leftType === typeof rightValue) {
+      if (leftType === "object") {
+        if (
+          (leftValue as ObjectValue).kind === "Function" &&
+          (rightValue as ObjectValue).kind === "Function"
+        ) {
+          const cmp = compareFunctions(
+            leftValue as FunctionValue,
+            rightValue as FunctionValue,
+            isEquality,
+          );
+          if (cmp !== 0) return cmp;
+          continue;
+        }
+      } else {
+        if (isEquality) return 1;
+        if (leftType === "number") return (leftValue as number) - (rightValue as number);
+        if (leftType === "string") return compareStrings(leftValue as string, rightValue as string);
+        return leftValue < rightValue ? -1 : 1;
+      }
     }
     const valueComparison = isEquality
       ? valuesEqual(leftValue, rightValue)
@@ -3273,7 +3308,8 @@ export class TextUnits extends SortedFunction {
     super(empty, empty);
     this.#text = text;
     this.functionClass = "tuple";
-    this.flags = VALUE_SELF_COMPARED | VALUE_DEEPLY_NORMALIZED | VALUE_ENUMERATED_WITHIN;
+    this.flags =
+      VALUE_SELF_COMPARED | VALUE_DEEPLY_NORMALIZED | VALUE_ENUMERATED_WITHIN | VALUE_TEXT_UNITS;
     Object.defineProperties(this, TEXT_UNIT_FIELDS);
   }
 
