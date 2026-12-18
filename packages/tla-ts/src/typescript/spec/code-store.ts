@@ -438,17 +438,20 @@ export class CodeStore {
     const srcNames = rows.names;
     const srcKinds = rows.kinds;
     const hasText = HAS_TEXT_NAME_KIND;
-    for (let i = 0; i < nodeCount; i++) {
-      const name = srcNames[i];
-      dstNames[nodeOffset + i] = hasText[srcKinds[i]] === 1 ? textMap[name] : name;
-    }
     if (opOffset === 0) {
       this.firsts.set(rows.firsts, nodeOffset);
+      for (let i = 0; i < nodeCount; i++) {
+        const name = srcNames[i];
+        dstNames[nodeOffset + i] = hasText[srcKinds[i]] === 1 ? textMap[name] : name;
+      }
     } else {
       const dstFirsts = this.firsts;
       const srcFirsts = rows.firsts;
       for (let i = 0; i < nodeCount; i++) {
-        dstFirsts[nodeOffset + i] = srcFirsts[i] + opOffset;
+        const dstIdx = nodeOffset + i;
+        const name = srcNames[i];
+        dstNames[dstIdx] = hasText[srcKinds[i]] === 1 ? textMap[name] : name;
+        dstFirsts[dstIdx] = srcFirsts[i] + opOffset;
       }
     }
     if (nodeOffset === 0) {
@@ -1260,13 +1263,72 @@ export interface FastCollectContext {
   ensureTextTables: (id: number) => void;
   epoch: number;
   currentNames: string[] | undefined;
-  currentReadIds: number[];
+  readBuf: Int32Array;
+  readCount: number;
+  growReadBuf: () => Int32Array;
   collectedList: string[] | undefined;
   seenGlobalStrings: Set<string>;
   onTextWord: (name: string, isInString: boolean) => void;
   renameIds: Int32Array | undefined;
   lengthUpperBound: number;
 }
+
+const extractCapitalizedWords = (text: string): readonly string[] => {
+  let hasUpper = false;
+  let hasEscape = false;
+  const len = text.length;
+  for (let i = 0; i < len; i++) {
+    const code = text.charCodeAt(i);
+    if (code >= 65 && code <= 90) hasUpper = true;
+    else if (
+      code === 34 ||
+      code === 92 ||
+      code === 10 ||
+      code === 13 ||
+      code === 9 ||
+      code === 12
+    ) {
+      hasEscape = true;
+    }
+  }
+  if (!hasUpper) return EMPTY_WORDS;
+  const source = hasEscape ? formatString(text) : text;
+  const srcLen = source.length;
+  let matches: string[] | undefined;
+  let prevWord = false;
+  let i = 0;
+  while (i < srcLen) {
+    const code = source.charCodeAt(i);
+    if (code >= 65 && code <= 90) {
+      if (!prevWord) {
+        const start = i;
+        i++;
+        while (i < srcLen) {
+          const ch = source.charCodeAt(i);
+          if (
+            (ch >= 65 && ch <= 90) ||
+            (ch >= 97 && ch <= 122) ||
+            (ch >= 48 && ch <= 57) ||
+            ch === 95
+          ) {
+            i++;
+          } else {
+            break;
+          }
+        }
+        matches ??= [];
+        matches.push(source.slice(start, i));
+        prevWord = false;
+        continue;
+      }
+      prevWord = true;
+    } else {
+      prevWord = (code >= 97 && code <= 122) || (code >= 48 && code <= 57) || code === 95;
+    }
+    i++;
+  }
+  return matches ?? EMPTY_WORDS;
+};
 
 export interface StoredWalker {
   walkReplace: (definition: CodeNode, replace: (node: CodeNode) => CodeNode) => void;
@@ -1495,15 +1557,7 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           if (nameId >= textStringWords.length) textStringWords.length = cTexts.length;
           let words = textStringWords[nameId];
           if (words === undefined) {
-            const text = cTexts[nameId];
-            if (hasUpperAscii(text)) {
-              const formatted = formatString(text);
-              const matches: string[] = [];
-              for (const match of formatted.matchAll(CAPITALIZED)) matches.push(match[0]);
-              words = matches.length > 0 ? matches : EMPTY_WORDS;
-            } else {
-              words = EMPTY_WORDS;
-            }
+            words = extractCapitalizedWords(cTexts[nameId]);
             textStringWords[nameId] = words;
           }
           for (let index = 0; index < words.length; index++) currentOnTextWord(words[index], true);
@@ -2055,7 +2109,11 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
       }
       if ((flags & 1) !== 0 && context.seenReadEpoch[textId] !== context.epoch) {
         context.seenReadEpoch[textId] = context.epoch;
-        context.currentReadIds.push(textId);
+        let readBuf = context.readBuf;
+        const readCount = context.readCount;
+        if (readCount === readBuf.length) readBuf = context.growReadBuf();
+        readBuf[readCount] = textId;
+        context.readCount = readCount + 1;
       }
       return;
     }
@@ -2166,15 +2224,7 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
         if (nameId >= textStringWords.length) textStringWords.length = textCount;
         let words = textStringWords[nameId];
         if (words === undefined) {
-          const text = texts[nameId];
-          if (hasUpperAscii(text)) {
-            const formatted = formatString(text);
-            const matches: string[] = [];
-            for (const match of formatted.matchAll(CAPITALIZED)) matches.push(match[0]);
-            words = matches.length > 0 ? matches : EMPTY_WORDS;
-          } else {
-            words = EMPTY_WORDS;
-          }
+          words = extractCapitalizedWords(texts[nameId]);
           textStringWords[nameId] = words;
         }
         if (words.length > 0) {

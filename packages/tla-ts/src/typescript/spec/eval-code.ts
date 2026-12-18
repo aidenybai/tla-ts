@@ -377,6 +377,70 @@ const GLOBAL_SCOPE: EvalScope = {
   privateNames: [],
 };
 
+export const hasEvalOrFunctionCalls = (sourceFile: ts.SourceFile): boolean => {
+  const text = sourceFile.text;
+  const evalPositions = findMatchPositions(EVAL_CANDIDATE_RE, text);
+  const hasEvalText = evalPositions.length > 0;
+  const functionPositions = findMatchPositions(FUNCTION_CANDIDATE_RE, text);
+  const hasFunctionText = functionPositions.length > 0;
+  if (!hasEvalText && !hasFunctionText) return false;
+  const aliases = hasEvalText ? getEvalAliases(sourceFile, evalPositions) : undefined;
+  const candidatePositions =
+    aliases !== undefined && aliases.size > 0
+      ? undefined
+      : hasEvalText && hasFunctionText
+        ? findMatchPositions(EVAL_OR_FUNCTION_CANDIDATE_RE, text)
+        : hasEvalText
+          ? evalPositions
+          : functionPositions;
+  let found = false;
+  const visit = (node: ts.Node): void => {
+    if (found) return;
+    const kind = node.kind;
+    if (kind <= SK_LAST_TOKEN) return;
+    if (
+      candidatePositions !== undefined &&
+      node.pos >= 0 &&
+      !hasPositionInRange(candidatePositions, node.pos, node.end)
+    ) {
+      return;
+    }
+    if (kind === SK_CALL_EXPRESSION) {
+      const callNode = node as ts.CallExpression;
+      if (hasEvalText) {
+        if (isDirectEval(callNode)) {
+          found = true;
+          return;
+        }
+        const name = getCalleeName(callNode.expression);
+        if (
+          name === "eval" ||
+          (callNode.expression.kind === SK_IDENTIFIER &&
+            aliases !== undefined &&
+            aliases.has((callNode.expression as ts.Identifier).text))
+        ) {
+          found = true;
+          return;
+        }
+      }
+      if (hasFunctionText && getFunctionCall(callNode) !== undefined) {
+        found = true;
+        return;
+      }
+    } else if (
+      hasFunctionText &&
+      kind === SK_NEW_EXPRESSION &&
+      getFunctionCall(node as ts.NewExpression) !== undefined
+    ) {
+      found = true;
+      return;
+    }
+    forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return found;
+};
+
 export const getEvalSources = (
   files: readonly {
     sourceFile: ts.SourceFile;

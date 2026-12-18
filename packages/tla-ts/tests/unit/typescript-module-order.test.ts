@@ -261,6 +261,9 @@ describe("reuse immutable per-module compilation units soundly", () => {
     expect(decoded!.moduleDeclarationsName).toBe("ModuleDeclarations_1");
 
     const meta = {
+      resolvedKind: "commonjs" as const,
+      hasModuleSyntax: false,
+      isPruned: true,
       transpiledTextLength: 1234,
       specifiers: [
         { text: "./dep.js", isRequire: true },
@@ -276,6 +279,7 @@ describe("reuse immutable per-module compilation units soundly", () => {
       hasCjsAnalysis: true,
       cjsExports: ["default", "helper"],
       cjsReexports: [],
+      envReads: [["NODE_ENV", "production"] as const, ["DEBUG", undefined] as const],
     };
     expect(decodeParsedFileMeta(encodeParsedFileMeta(meta))).toEqual(meta);
   });
