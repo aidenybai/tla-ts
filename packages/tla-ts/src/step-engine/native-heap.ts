@@ -15,6 +15,7 @@ import {
   truncatePage,
   updateFunction,
   VALUE_LAZY_RANGE,
+  valuesEqual,
   writePageRecords,
   type FunctionValue,
   type SharedParts,
@@ -180,19 +181,88 @@ const compareIndexKeys = (left: string, right: string) => Number(left) - Number(
 const isNativeKey = (key: HeapKey): key is NKey =>
   typeof key === "string" || !(key instanceof NRandomKey);
 
-const getHeapKey = (value: Value): HeapKey =>
-  isFunctionValue(value) && getField(value, FIELDS.host) !== undefined
-    ? new NRandomKey(value)
-    : keyFromTla(value);
-
 const getKeyTla = (key: HeapKey) =>
   typeof key === "string" ? keyToTla(key) : key instanceof NRandomKey ? key.value : key.tla;
+
+export const isRandomStringKey = (value: NativeValue): value is Value => {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("kind" in value) ||
+    value.kind !== "Function" ||
+    getField(value, FIELDS.type) !== "string" ||
+    getField(value, FIELDS.host) !== "random"
+  ) {
+    return false;
+  }
+  const partsField = getField(value, FIELDS.parts);
+  if (partsField === undefined) return false;
+  const parts = getList(partsField);
+  for (let index = 0; index < parts.length; index++) {
+    const units = getField(parts[index], FIELDS.units);
+    if (units === undefined) continue;
+    const list = getList(units);
+    for (let position = 0; position < list.length; position++) {
+      const code = getNumber(list[position]);
+      if (code < 48 || code > 57) return true;
+    }
+  }
+  return false;
+};
+
+const isUnitsDifferingLists = (
+  left: Value[] | string,
+  right: Value[] | string,
+  isWholeLeft: boolean,
+  isWholeRight: boolean,
+  isFromEnd: boolean,
+) => {
+  const leftLength = left.length;
+  const rightLength = right.length;
+  const shared = Math.min(leftLength, rightLength);
+  for (let index = 0; index < shared; index++) {
+    const leftUnit =
+      typeof left === "string"
+        ? left.charCodeAt(isFromEnd ? leftLength - 1 - index : index)
+        : getNumber(left[isFromEnd ? leftLength - 1 - index : index]);
+    const rightUnit =
+      typeof right === "string"
+        ? right.charCodeAt(isFromEnd ? rightLength - 1 - index : index)
+        : getNumber(right[isFromEnd ? rightLength - 1 - index : index]);
+    if (leftUnit !== rightUnit) return true;
+  }
+  return (isWholeLeft && leftLength < rightLength) || (isWholeRight && rightLength < leftLength);
+};
+
+const isRandomDistinct = (left: Value, right: Value | string): boolean => {
+  const leftParts = getList(getFieldOf(left, FIELDS.parts));
+  const leftLead = getPartUnits(leftParts[0]);
+  const leftTrail = getPartUnits(leftParts[leftParts.length - 1]);
+  if (typeof right === "string") {
+    return (
+      isUnitsDifferingLists(leftLead, right, false, true, false) ||
+      isUnitsDifferingLists(leftTrail, right, false, true, true)
+    );
+  }
+  const rightParts = getList(getFieldOf(right, FIELDS.parts));
+  const rightLead = getPartUnits(rightParts[0]);
+  const rightTrail = getPartUnits(rightParts[rightParts.length - 1]);
+  return (
+    isUnitsDifferingLists(leftLead, rightLead, false, false, false) ||
+    isUnitsDifferingLists(leftTrail, rightTrail, false, false, true)
+  );
+};
 
 const isSameKeys = (keys: HeapKey[], source: Value[]) =>
   keys.length === source.length &&
   keys.every((key, index) => {
     const other = fromTla(source[index]);
-    return key instanceof NRandomKey ? key.value === other : key === other;
+    return key instanceof NRandomKey
+      ? typeof other === "object" &&
+          other !== null &&
+          "kind" in other &&
+          valuesEqual(key.value, other)
+      : key === other;
   });
 
 const isUnitsDiffering = (units: Value[], key: string, isFromEnd: boolean) => {
@@ -840,6 +910,7 @@ export class NativeHeap {
   proto: NativeValue[] = [];
   ext: boolean[] = [];
   isRandomKeyed: boolean[] = [];
+  private randomKeyPool: NRandomKey[] = [];
   slots: ObjectSlots[] = [];
   privs: Value[] = [];
   propsTla: Value[] = [];
@@ -1261,6 +1332,77 @@ export class NativeHeap {
     }
   }
 
+  private getCanonicalRandomKey(value: Value): NRandomKey {
+    const pool = this.randomKeyPool;
+    for (let index = 0; index < pool.length; index++) {
+      if (valuesEqual(pool[index].value, value)) return pool[index];
+    }
+    const created = new NRandomKey(value);
+    pool.push(created);
+    return created;
+  }
+
+  private getOwnedHeapKey(value: Value): HeapKey {
+    return isFunctionValue(value) && getField(value, FIELDS.host) !== undefined
+      ? this.getCanonicalRandomKey(value)
+      : keyFromTla(value);
+  }
+
+  getOwnRandom(id: number, key: Value): NDesc | undefined | null {
+    this.checkObject(id);
+    const written = this.buckets[id]?.get(NAMED);
+    if (written !== undefined) {
+      const canonical = this.getCanonicalRandomKey(key);
+      const descriptor = written.get(canonical);
+      if (descriptor !== undefined) return descriptor;
+      for (const own of written.keys()) {
+        if (typeof own === "string") {
+          if (!isRandomDistinct(key, own)) return null;
+        } else if (own instanceof NRandomKey) {
+          if (!isRandomDistinct(key, own.value)) return null;
+        }
+      }
+      return undefined;
+    }
+    const props = lookup(this.propsTla[id], NAMED);
+    if (props === undefined) return undefined;
+    const found = lookup(props, key);
+    if (found !== undefined) return descriptorFromTla(found);
+    const keys = this.readKeys(id);
+    for (let index = 0; index < keys.length; index++) {
+      const own = keys[index];
+      if (typeof own === "string") {
+        if (!isRandomDistinct(key, own)) return null;
+      } else if (own instanceof NRandomKey) {
+        if (!isRandomDistinct(key, own.value)) return null;
+      }
+    }
+    return undefined;
+  }
+
+  putOwnRandom(id: number, key: Value, descriptor: NDesc): boolean {
+    this.checkObject(id);
+    const canonical = this.getCanonicalRandomKey(key);
+    const written = this.getWrittenBucket(id, NAMED);
+    if (!written.has(canonical)) {
+      for (const own of written.keys()) {
+        if (typeof own === "string") {
+          if (!isRandomDistinct(key, own)) return false;
+        } else if (own instanceof NRandomKey) {
+          if (!isRandomDistinct(key, own.value)) return false;
+        }
+      }
+      this.readKeys(id).push(canonical);
+    }
+    written.set(canonical, descriptor);
+    if (!this.isRandomKeyed[id]) {
+      this.isRandomKeyed[id] = true;
+      this.objectBase[id] = undefined;
+    }
+    this.writeObject(id);
+    return true;
+  }
+
   private getWrittenBucket(id: number, bucket: number) {
     const shared = this.sharedBuckets[id];
     let buckets = this.buckets[id];
@@ -1283,7 +1425,10 @@ export class NativeHeap {
     if (props !== undefined) {
       if (!isFunctionValue(props)) throw new TlaStepEngineFallback("a lazy bucket");
       for (let index = 0; index < props.domain.length; index++) {
-        written.set(getHeapKey(props.domain[index]), descriptorFromTla(props.range[index]));
+        written.set(
+          this.getOwnedHeapKey(props.domain[index]),
+          descriptorFromTla(props.range[index]),
+        );
       }
     }
     buckets.set(bucket, written);
@@ -1340,7 +1485,11 @@ export class NativeHeap {
     this.checkObject(id);
     let keys = this.keys[id];
     if (keys === undefined) {
-      keys = getList(this.keysTla[id]).map(getHeapKey);
+      const list = getList(this.keysTla[id]);
+      keys = [];
+      keys.length = list.length;
+      for (let index = 0; index < list.length; index++)
+        keys[index] = this.getOwnedHeapKey(list[index]);
       this.keys[id] = keys;
     }
     return keys;

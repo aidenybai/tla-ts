@@ -106,6 +106,7 @@ import {
   applyFunctionWith,
   describeMissingArgument,
   compareValues,
+  copyExceptPath,
   createFunction,
   addBoundedElement,
   createNonIntegerKeyError,
@@ -328,7 +329,7 @@ export interface Environment {
   compiler: ExpressionCompiler;
   definitions: Map<string, Definition>;
   theorems: Map<string, SourceRange>;
-  rootKeys: Map<string, string>;
+  rootKeys: Pick<ReadonlyMap<string, string>, "get" | "has">;
   builtins: Map<string, Builtin>;
   replacedDefinitions: ReadonlyMap<string, Definition>;
   constants: Map<string, Value>;
@@ -343,7 +344,7 @@ export interface Environment {
   originalNames: ReadonlyMap<string, string>;
   variableLocations: SourceLocation[];
   facts: DefinitionFacts;
-  narrowDefinitions: ReadonlySet<Definition>;
+  narrowDefinitions: Pick<ReadonlySet<Definition>, "has">;
   startupValues: (Value | undefined)[];
   preparedStartup: (ReadonlyMap<Definition, Value> | undefined)[];
   releaseExportInput?: (definition: Definition) => void;
@@ -4525,6 +4526,7 @@ const compileExcept = (
     if (step.kind === "Field") return step.name;
     return step.args[0](context);
   };
+  const isTraced = environment.callStack !== undefined;
   return (context) => {
     let current = evaluateFunction(context);
     for (const item of updates) {
@@ -4546,6 +4548,7 @@ const compileExcept = (
         );
       });
       if (!isFound) warnExceptMissed(expression, context);
+      else if (isTraced) current = copyExceptPath(current, keys, 0);
     }
     return current;
   };

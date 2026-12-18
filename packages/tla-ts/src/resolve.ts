@@ -62,7 +62,16 @@ export interface ModuleSymbol extends Binding {
   key: string;
 }
 
-export type Symbols = Map<string, ModuleSymbol>;
+export interface Symbols {
+  readonly size: number;
+  get(key: string): ModuleSymbol | undefined;
+  has(key: string): boolean;
+  set(key: string, value: ModuleSymbol): unknown;
+  keys(): MapIterator<string>;
+  values(): MapIterator<ModuleSymbol>;
+  entries(): MapIterator<[string, ModuleSymbol]>;
+  [Symbol.iterator](): MapIterator<[string, ModuleSymbol]>;
+}
 
 interface Goal {
   statement: Expression | AssumeProve;

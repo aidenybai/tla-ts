@@ -60,7 +60,7 @@ interface ConfigTable extends ConfigName {
 
 interface LinkedSpecification {
   root: LinkedModule;
-  rootKeys: Map<string, string>;
+  rootKeys: Pick<ReadonlyMap<string, string>, "get" | "has">;
   moduleSymbols: Map<string, Symbols>;
   definitions: Map<string, Definition>;
   assumptions: Assumption[];
