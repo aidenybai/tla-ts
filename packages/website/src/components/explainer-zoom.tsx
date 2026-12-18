@@ -26,11 +26,10 @@ import {
   TypeScriptMark,
 } from "./explainer";
 import { ProjectLogo } from "./found-bugs";
-import { MazeFixSession } from "./agent-session";
 import { Logo } from "./logo";
 import { createMazeScene, type PlainBoard } from "./maze-scene";
 
-const LOOP_MS = 26_450;
+const LOOP_MS = 22_600;
 const PULL_MS = [700, 6250];
 const DROP_MS = [6350, 7350];
 const DROP_EACH_MS = 450;
@@ -40,9 +39,7 @@ const DIVE_MS = [11_150, 13_700];
 const ALONE_MS = [11_450, 12_400];
 const REPLAY_MS = 13_900;
 const MOVE_MS = 250;
-const TITLE_MS = [21_500, 22_100];
-const SESSION_MS = [16_700, 17_100];
-const SESSION_EACH_MS = 380;
+const TITLE_MS = [17_650, 18_250];
 const PITCH = 9;
 const COLUMNS = 68;
 const ROWS = 40;
@@ -150,7 +147,7 @@ const CAPTIONS = [
   {
     text: "You can use it to fix bugs in your codebase",
     from: 11_450,
-    to: 16_500,
+    to: TITLE_MS[0] - 200,
     isCentered: false,
     logos: [],
   },
@@ -306,7 +303,6 @@ export const ExplainerZoom = () => {
   const bloomRef = useRef<HTMLCanvasElement>(null);
   const focusRef = useRef<HTMLCanvasElement>(null);
   const haloRef = useRef<HTMLCanvasElement>(null);
-  const sessionRef = useRef<HTMLDivElement>(null);
   const shadeRef = useRef<HTMLDivElement>(null);
   const lensRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLParagraphElement>(null);
@@ -346,7 +342,6 @@ export const ExplainerZoom = () => {
     const bloom = bloomRef.current;
     const focus = focusRef.current;
     const halo = haloRef.current;
-    const session = sessionRef.current;
     const shade = shadeRef.current;
     const lens = lensRef.current;
     const hint = hintRef.current;
@@ -362,7 +357,6 @@ export const ExplainerZoom = () => {
       !bloom ||
       !focus ||
       !halo ||
-      !session ||
       !shade ||
       !lens ||
       !hint ||
@@ -377,7 +371,6 @@ export const ExplainerZoom = () => {
       return;
     const glow = bloom.getContext("2d");
     const mist = halo.getContext("2d");
-    const replies = session.querySelectorAll("li");
     let stencil: HTMLCanvasElement | undefined;
     void document.fonts.ready.then(() => {
       stencil = createTitleStencil(captions);
@@ -662,11 +655,6 @@ export const ExplainerZoom = () => {
               ease(CAPTIONS[index].to - 250, CAPTIONS[index].to, time),
           );
       title.style.opacity = String(titled);
-      session.style.opacity = String(ease(SESSION_MS[0], SESSION_MS[1], time) - titled);
-      for (let index = 0; index < replies.length; index++)
-        replies[index].style.opacity = String(
-          ease(0, 200, time - SESSION_MS[1] - index * SESSION_EACH_MS),
-        );
       canvas.style.opacity = String(1 - 0.97 * titled);
       bloom.style.opacity = String(0.5 * (1 - 0.9 * titled));
       for (const part of dancer.querySelectorAll<SVGElement>("g, path"))
@@ -758,14 +746,6 @@ export const ExplainerZoom = () => {
           />
         </div>
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse,transparent_28%,#0003_70%,#0009)]" />
-        <div
-          ref={sessionRef}
-          className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-terminal opacity-0 [&_li]:transition-none"
-        >
-          <div style={{ zoom: 2.2 }} className="w-[800px]">
-            <MazeFixSession />
-          </div>
-        </div>
         <div ref={panelsRef} className="pointer-events-none absolute inset-0 opacity-0">
           <div className="absolute inset-0 scale-110 bg-black/75" />
           <CodePanel
