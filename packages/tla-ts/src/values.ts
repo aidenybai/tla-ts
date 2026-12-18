@@ -900,14 +900,14 @@ const checkModelValueTypes = (left: Value, right: Value, isEquality: boolean) =>
 };
 
 interface StringOrder {
-  ranks: Record<string, number>;
+  ranks: Map<string, number>;
   texts: string[];
   searchRank: number | undefined;
   unorderedString: string | undefined;
 }
 
 const createStringOrder = (): StringOrder => ({
-  ranks: Object.create(null),
+  ranks: new Map(),
   texts: [],
   searchRank: undefined,
   unorderedString: undefined,
@@ -916,7 +916,7 @@ const createStringOrder = (): StringOrder => ({
 const stringOrder = createStringOrder();
 
 export const resetStringOrder = () => {
-  const ranks: Record<string, number> = Object.create(null);
+  const ranks = new Map<string, number>();
   const list: string[] = [];
   stringOrder.ranks = ranks;
   stringOrder.texts = list;
@@ -926,8 +926,8 @@ export const resetStringOrder = () => {
   isTypedModelValueCreated = false;
   hasStreamedSet = false;
   return (text: string) => {
-    if (ranks[text] === undefined) {
-      ranks[text] = list.length;
+    if (!ranks.has(text)) {
+      ranks.set(text, list.length);
       list.push(text);
     }
   };
@@ -946,7 +946,7 @@ export const freezeStringOrder = () => {
 export const truncateStringOrder = (count: number) => {
   const texts = stringOrder.texts;
   const ranks = stringOrder.ranks;
-  for (let rank = count; rank < texts.length; rank++) delete ranks[texts[rank]];
+  for (let rank = count; rank < texts.length; rank++) ranks.delete(texts[rank]);
   texts.length = count;
 };
 
@@ -1007,8 +1007,8 @@ export const getDiffBase = (state: Record<string, Value>, previous: Record<strin
 
 export const rankString = (text: string) => {
   const ranks = stringOrder.ranks;
-  if (ranks[text] === undefined) {
-    ranks[text] = stringOrder.texts.length;
+  if (!ranks.has(text)) {
+    ranks.set(text, stringOrder.texts.length);
     stringOrder.texts.push(text);
   }
   return text;
@@ -1016,10 +1016,10 @@ export const rankString = (text: string) => {
 
 export const getStringRank = (text: string) => {
   const ranks = stringOrder.ranks;
-  let rank = ranks[text];
+  let rank = ranks.get(text);
   if (rank === undefined) {
     rank = stringOrder.texts.length;
-    ranks[text] = rank;
+    ranks.set(text, rank);
     stringOrder.texts.push(text);
   }
   return rank;
@@ -1032,8 +1032,8 @@ export const getRankedStrings = (start = 0) => stringOrder.texts.slice(start);
 const compareStrings = (left: string, right: string) => {
   if (left === right) return 0;
   const ranks = stringOrder.ranks;
-  const leftRank = ranks[left];
-  const rightRank = ranks[right];
+  const leftRank = ranks.get(left);
+  const rightRank = ranks.get(right);
   const searchRank = stringOrder.searchRank;
   if (
     searchRank !== undefined &&
@@ -5914,7 +5914,7 @@ const findStringIndex = (sortedValues: Value[], target: string, targetRank: numb
   while (low <= high) {
     const middle = (low + high) >> 1;
     const element = sortedValues[middle];
-    const rank = typeof element === "string" ? ranks[element] : undefined;
+    const rank = typeof element === "string" ? ranks.get(element) : undefined;
     const comparison = rank === undefined ? compareValues(element, target) : rank - targetRank;
     if (comparison === 0) return middle;
     if (comparison < 0) low = middle + 1;
@@ -5925,7 +5925,7 @@ const findStringIndex = (sortedValues: Value[], target: string, targetRank: numb
 
 export const findSortedIndex = (sortedValues: Value[], target: Value, compare = compareValues) => {
   if (compare === compareValues && typeof target === "string") {
-    const targetRank = stringOrder.ranks[target];
+    const targetRank = stringOrder.ranks.get(target);
     const searchRank = stringOrder.searchRank;
     if (targetRank !== undefined && (searchRank === undefined || targetRank < searchRank)) {
       return findStringIndex(sortedValues, target, targetRank);
@@ -6676,7 +6676,7 @@ const findIdenticalKey = (domain: Value[], argument: Value) => {
     const ranks = stringOrder.ranks;
     const searchRank = stringOrder.searchRank;
     if (searchRank === undefined) {
-      const argRank = ranks[argument];
+      const argRank = ranks.get(argument);
       let low = 0;
       let high = length - 1;
       while (low <= high) {
@@ -6684,7 +6684,7 @@ const findIdenticalKey = (domain: Value[], argument: Value) => {
         const probe = domain[mid];
         if (typeof probe !== "string") return -1;
         if (probe === argument) return mid;
-        const probeRank = ranks[probe];
+        const probeRank = ranks.get(probe);
         let isLess: boolean;
         if (probeRank !== undefined && argRank !== undefined) isLess = probeRank < argRank;
         else if (probeRank !== undefined) isLess = true;
