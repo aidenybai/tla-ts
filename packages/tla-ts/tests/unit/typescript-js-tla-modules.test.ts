@@ -2471,7 +2471,14 @@ describe("runs Node's Response with a string body, as Hono's c.text and c.json b
   });
 
   it.each([
-    ["new Response(new Uint8Array(1))", "tla-ts can't run the host's Response"],
+    [
+      "new Response(new Uint8Array(1))",
+      "tla-ts can't read a body that isn't a string, which Node reads as bytes or a stream",
+    ],
+    [
+      "new Response({ [Symbol.asyncIterator]: 1 })",
+      "tla-ts can't read a body that isn't a string, which Node reads as bytes or a stream",
+    ],
     ['new Response("x", 5)', "tla-ts can't run the host's Response"],
     [
       'new Response("x", { status: "201" })',
@@ -2490,7 +2497,7 @@ describe("runs Node's Response with a string body, as Hono's c.text and c.json b
     ["new Response().text.call({})", "tla-ts can't run the host's Response"],
     [
       'JSON.parse = 1; await new Response("1").json()',
-      "tla-ts can't run Node's Response.json without a JSON.parse function",
+      "tla-ts can't run Node's json() of a body without a JSON.parse function",
     ],
   ])("stops at %s", async (use, message) => {
     expect((await checkModules({ "main.js": `${use};` })).message).toContain(message);
@@ -2520,17 +2527,7 @@ describe("keeps an AsyncLocalStorage's store through a Response's text and json,
       JSON.parse = parse;
       if (JSON.stringify(log) !== ${JSON.stringify(JSON.stringify(expected))}) throw new Error(JSON.stringify(log));`,
   });
-  const LOG = [
-    "",
-    "empty",
-    "{\"a\":1}",
-    "json",
-    "t",
-    "text",
-    null,
-    "s:read",
-    "p:read",
-  ];
+  const LOG = ["", "empty", '{"a":1}', "json", "t", "text", null, "s:read", "p:read"];
 
   it("agrees with Node", async () => {
     const result = await checkEntry(getFiles(LOG), "main.js");
@@ -2543,6 +2540,202 @@ describe("keeps an AsyncLocalStorage's store through a Response's text and json,
       "main.js",
     );
     expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+});
+
+describe("runs Node's Request with a string body, as Hono's app.request builds it", () => {
+  const getFiles = (expected: unknown[]) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": `const log = [];
+      const attempt = (f) => {
+        try { log.push(f()); } catch (error) { log.push(\`\${error.constructor.name}:\${error.message}\`); }
+      };
+      const settle = (promise) => promise.then((value) => log.push(value), (error) => log.push(\`\${error.constructor.name}:\${error.message}\`));
+      const show = (h) => [...h].map((pair) => pair.join("=")).join("&");
+      const describe = (r) => [r.method, r.url, show(r.headers), r.bodyUsed].join("|");
+      log.push(typeof Request, Request.name, Request.length, "http://localhost/" instanceof Request, {} instanceof Request);
+      const get = new Request("http://localhost/", { method: "GET", body: undefined, headers: {} });
+      log.push(describe(get), get instanceof Request, get instanceof Response, get instanceof Object, Object.prototype.toString.call(get), String(get));
+      log.push([get.destination, get.referrer, get.referrerPolicy, get.mode, get.credentials, get.cache, get.redirect, get.integrity, get.keepalive,
+        get.isReloadNavigation, get.isHistoryNavigation, get.duplex].join("|"));
+      log.push(get.body, Object.getPrototypeOf(get) === Request.prototype, Object.getPrototypeOf(Request.prototype) === Object.prototype, get.headers === get.headers);
+      const post = new Request("http://localhost/books", { method: "POST", body: JSON.stringify({ title: "TAPL", year: 2002 }), headers: { "Content-Type": "application/json" } });
+      log.push(describe(post), JSON.stringify(await post.json()), post.bodyUsed);
+      const put = new Request(new URL("http://localhost/search?q=tla&tag=a"), { method: "put", body: "\\uFEFFhi" });
+      log.push(describe(put), await put.text(), await new Request("http://localhost/").text());
+      for (const method of ["get", "Post", "Patch", "PATCH", "query", "Delete", "custom", "options", "head"]) {
+        log.push(new Request("http://localhost/", { method }).method);
+      }
+      const response = new Response("r");
+      log.push(response instanceof Response, response instanceof Request, Object.getPrototypeOf(response) === Response.prototype, Response.prototype === Request.prototype);
+      const seen = [];
+      const init = {};
+      for (const key of ["window", "signal", "referrerPolicy", "referrer", "redirect", "priority", "mode", "method", "keepalive", "integrity", "headers", "duplex",
+        "dispatcher", "credentials", "cache", "body"]) {
+        Object.defineProperty(init, key, { get() { seen.push(key); return undefined; } });
+      }
+      new Request("http://localhost/", init);
+      log.push(seen.join());
+      attempt(() => new Response(Symbol()));
+      attempt(() => new Request("http://localhost/", { method: "POST", body: Symbol() }));
+      log.push(await new Response(new String("<b>\\uD800</b>")).text(), await new Response(42).text(), new Response(false).headers.get("content-type"));
+      log.push(await new Request("http://localhost/", { method: "POST", body: { toString() { return "obj"; } } }).text());
+      log.push(await new Response({ [Symbol.asyncIterator]: 0, toString() { return "zero"; } }).text());
+      const seenKeys = [];
+      const proxy = new Proxy({}, { get(target, key) { seenKeys.push(String(key)); return key === "toString" ? () => "px" : undefined; } });
+      log.push(await new Response(proxy).text(), seenKeys.join());
+      for (const f of [
+        () => new Request(),
+        () => new Request("http://localhost/", { method: "bad method" }),
+        () => new Request("http://localhost/", { method: "" }),
+        () => new Request("http://localhost/", { method: "connect" }),
+        () => new Request("http://localhost/", { method: "TRACK" }),
+        () => new Request("http://localhost/", { method: "m\\u0100" }),
+        () => new Request("http://localhost/", { method: Symbol() }),
+        () => new Request("http://localhost/", { body: "x" }),
+        () => new Request("http://localhost/", { method: "HEAD", body: "" }),
+        () => new Request("http://localhost/", { body: null }).method,
+        () => new Request("http://localhost/", { method: "bad method", headers: { "bad name": "v" } }),
+        () => new Request("http://localhost/", { method: "POST", body: "x", headers: { "bad name": "v" } }),
+        () => new Request("http://localhost/", { headers: null }),
+        () => new Request(Symbol()),
+      ]) attempt(f);
+      const read = new Request("http://localhost/", { method: "POST", body: "x" });
+      const first = read.text();
+      await settle(read.json());
+      await settle(first);
+      const order = [];
+      const chain = (name, length) => {
+        let index = 0;
+        const step = () => {
+          order.push(\`\${name}\${++index}\`);
+          if (index < length) queueMicrotask(step);
+        };
+        queueMicrotask(step);
+      };
+      const measure = async (setup) => {
+        order.length = 0;
+        await setup();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        log.push(order.join(" "));
+      };
+      await measure(() => { chain("c", 6); new Request("http://localhost/", { method: "POST", body: "a" }).text().then((value) => order.push(\`p=\${value}\`)); });
+      await measure(async () => {
+        const request = new Request("http://localhost/", { method: "POST", body: "a" });
+        await null;
+        chain("c", 6);
+        request.text().then((value) => order.push(\`p=\${value}\`));
+      });
+      if (JSON.stringify(log) !== ${JSON.stringify(JSON.stringify(expected))}) throw new Error(JSON.stringify(log));`,
+  });
+  const LOG = [
+    "function",
+    "Request",
+    1,
+    false,
+    false,
+    "GET|http://localhost/||false",
+    true,
+    false,
+    true,
+    "[object Request]",
+    "[object Request]",
+    "|about:client||cors|same-origin|default|follow||false|false|false|half",
+    null,
+    true,
+    true,
+    true,
+    "POST|http://localhost/books|content-type=application/json|false",
+    '{"title":"TAPL","year":2002}',
+    true,
+    "PUT|http://localhost/search?q=tla&tag=a|content-type=text/plain;charset=UTF-8|false",
+    "hi",
+    "",
+    "GET",
+    "POST",
+    "Patch",
+    "PATCH",
+    "QUERY",
+    "DELETE",
+    "custom",
+    "OPTIONS",
+    "HEAD",
+    true,
+    false,
+    true,
+    false,
+    "body,cache,credentials,dispatcher,duplex,headers,integrity,keepalive,method,mode,priority,redirect,referrer,referrerPolicy,signal,window",
+    "TypeError:Response: body is a symbol, which cannot be converted to a DOMString.",
+    "TypeError:undefined: undefined.body is a symbol, which cannot be converted to a DOMString.",
+    "<b>\ufffd</b>",
+    "42",
+    "text/plain;charset=UTF-8",
+    "obj",
+    "zero",
+    "px",
+    "Symbol(Symbol.asyncIterator),Symbol(Symbol.toPrimitive),toString",
+    "TypeError:Request constructor: 1 argument required, but 0 found.",
+    "TypeError:'bad method' is not a valid HTTP method.",
+    "TypeError:'' is not a valid HTTP method.",
+    "TypeError:'connect' HTTP method is unsupported.",
+    "TypeError:'TRACK' HTTP method is unsupported.",
+    "TypeError:Cannot convert argument to a ByteString because the character at index 1 has a value of 256 which is greater than 255.",
+    "TypeError:undefined: undefined.method is a symbol, which cannot be converted to a ByteString.",
+    "TypeError:Request with GET/HEAD method cannot have body.",
+    "TypeError:Request with GET/HEAD method cannot have body.",
+    "GET",
+    "TypeError:'bad method' is not a valid HTTP method.",
+    'TypeError:Headers.append: "bad name" is an invalid header name.',
+    "TypeError:Headers constructor: Argument 1 could not be converted to one of: sequence<sequence<ByteString>>, record<ByteString, ByteString>.",
+    "TypeError:Cannot convert a Symbol value to a string",
+    "TypeError:Body is unusable: Body has already been read",
+    "x",
+    "c1 c2 c3 c4 p=a c5 c6",
+    "c1 c2 c3 p=a c4 c5 c6",
+  ];
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(
+      getFiles(LOG.map((value) => (value === "Patch" ? "PATCH" : value))),
+      "main.js",
+    );
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it.each([
+    ['new Request("/books")', "tla-ts can't parse a URL that Node's parser would change or reject"],
+    [
+      'new Request("http://localhost/", { method: "patch" })',
+      "tla-ts can't print Node's warning for a Request with the method patch",
+    ],
+    [
+      'new Request("http://localhost/", { cache: "no-store" })',
+      "tla-ts can't run Node's Request with the RequestInit member cache",
+    ],
+    [
+      'new Request("http://localhost/", { signal: null })',
+      "tla-ts can't run Node's Request with the RequestInit member signal",
+    ],
+    [
+      'new Request("http://localhost/", { method: "POST", body: new Uint8Array(1) })',
+      "tla-ts can't read a body that isn't a string, which Node reads as bytes or a stream",
+    ],
+    ['new Request(new Request("http://localhost/"))', "tla-ts can't run the host's Request"],
+    ['new Request("http://localhost/").signal', "tla-ts can't run the host's Request"],
+    ['new Request("http://localhost/").clone()', "tla-ts can't run the host's Request"],
+    [
+      'new Request("http://localhost/", { method: "POST", body: "x" }).body',
+      "tla-ts can't run the host's Request",
+    ],
+    ["Request.prototype.text", "tla-ts can't run the host's Request"],
+    ["Request.json", "tla-ts can't run the host's Request"],
+  ])("stops at %s", async (use, message) => {
+    expect((await checkModules({ "main.js": `${use};` })).message).toContain(message);
   });
 });
 

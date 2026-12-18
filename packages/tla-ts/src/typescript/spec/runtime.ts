@@ -567,6 +567,7 @@ const DEFINITIONS = [
                  [] p.kind = "MessageChannel" -> MessageChannelConstructor(target.s)
                  [] p.kind = "Headers" -> HeadersConstructor(target.s)
                  [] p.kind = "Response" -> ResponseConstructor(target.s)
+                 [] p.kind = "Request" -> RequestConstructor(target.s)
                  [] p.kind = "URL" -> URLConstructor(target.s)
                  [] p.kind = "performance" ->
                       StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "performanceGet"],
@@ -1085,29 +1086,68 @@ const DEFINITIONS = [
        IN IF IsAbrupt(r) THEN IteratorClose(r.s, Val(step).iterator, r.c) ELSE HeadersEach(r.s, Val(step).iterator, fn, thisArg, h)`,
   `ResponseConstructor(s) ==
   LET f == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "hostStop">>, 0, N("Response"), TRUE, N("Response"), s.realmId))
-  IN StoppingProxy(f.s, f.v, N("Response"), <<[trap |-> SV("get"), method |-> "hostMethodGet", data |-> N("Response")],
+  IN StoppingProxy(f.s, f.v, N("Response"), <<[trap |-> SV("get"), method |-> "bodyClassGet", data |-> N("Response")],
                                             [trap |-> SV("construct"), method |-> "responseConstruct"]>>)`,
-  `ResponseMethods(s) ==
-  IF HiddenGet(s, s.hostHandler, SV("responseMethods")) # Absent THEN s ELSE
+  `RequestConstructor(s) ==
+  LET f == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "hostStop">>, 1, N("Request"), TRUE, N("Request"), s.realmId))
+  IN StoppingProxy(f.s, f.v, N("Request"), <<[trap |-> SV("get"), method |-> "bodyClassGet", data |-> N("Request")],
+                                           [trap |-> SV("construct"), method |-> "requestConstruct"]>>)`,
+  `BodyMethods(s, name) ==
+  LET key == IF name = N("Request") THEN SV("requestMethods") ELSE SV("responseMethods") IN
+  IF HiddenGet(s, s.hostHandler, key) # Absent THEN s ELSE
   LET methods == OrdinaryObjectCreate(s, Null)
-      text == CreateBuiltinFunction(methods.s, <<"Module", "responseText">>, 0, N("text"), Empty)
-      json == CreateBuiltinFunction(text.s, <<"Module", "responseJson">>, 0, N("json"), Empty)
-      target == Alloc(json.s, MakeObject(Null, "ordinary", [hostName |-> N("Response.prototype")]))
-      prototype == StoppingProxy(target.s, target.v, N("Response"),
+      text == CreateBuiltinFunction(methods.s, <<"Module", "bodyText">>, 0, N("text"), name)
+      json == CreateBuiltinFunction(text.s, <<"Module", "bodyJson">>, 0, N("json"), name)
+      target == Alloc(json.s, MakeObject(Null, "ordinary", [hostName |-> name \\o N(".prototype")]))
+      prototype == StoppingProxy(target.s, target.v, name,
                                  <<[trap |-> SV("getPrototypeOf"), method |-> "hostGlobal", data |-> Intrinsic(s, "ObjectPrototype")]>>)
       filled == HiddenFields(prototype.s, Val(methods), <<<<SV("text"), Val(text)>>, <<SV("json"), Val(json)>>, <<SV("prototype"), Val(prototype)>>>>)
-  IN HiddenSet(filled, s.hostHandler, SV("responseMethods"), Val(methods))`,
-  `ResponseInitGet(s, init, key) == IF IsNullish(init) THEN Ok(s, Undefined) ELSE Get(s, init, key)`,
+  IN HiddenSet(filled, s.hostHandler, key, Val(methods))`,
+  `BodyMethod(s, name, key) == HiddenGet(s, HiddenGet(s, s.hostHandler, IF name = N("Request") THEN SV("requestMethods") ELSE SV("responseMethods")), key)`,
+  `BodyObject(s, name, fields, body, get) ==
+  LET methods == BodyMethods(s, name)
+      target == Alloc(methods, MakeObject(Null, "ordinary", [hostName |-> name]))
+      held == HiddenFields(target.s, target.v, fields \\o <<<<SV("body"), body>>, <<SV("used"), False>>, <<SV("started"), False>>, <<SV("pending"), Undefined>>>>)
+      start == CreateBuiltinFunction(held, <<"Module", "bodyStart">>, 0, <<>>, target.v)
+      queued == IF body = Null THEN held ELSE EnqueueJob(start.s, [kind |-> "microtask", callback |-> Val(start), contextFrame |-> s.contextFrame])
+  IN StoppingProxy(queued, target.v, name, <<[trap |-> SV("get"), method |-> get],
+                                            [trap |-> SV("getPrototypeOf"), method |-> "hostGlobal", data |-> BodyMethod(queued, name, SV("prototype"))]>>)`,
+  `BodyDefaultType(s, h, body) ==
+  IF body = Null \\/ HeaderIndex(HeadersPairs(s, h), SV("content-type")) # {} THEN s
+  ELSE HeadersAdd(s, h, N("content-type"), N("text/plain;charset=UTF-8"), TRUE)`,
+  `BodyGet(s, name, target, key, receiver) ==
+  CASE key = SV("bodyUsed") -> Ok(s, HiddenGet(s, target, SV("used")))
+    [] key = SV("body") /\\ HiddenGet(s, target, SV("body")) = Null -> Ok(s, Null)
+    [] key \\in {SV("text"), SV("json")} -> Ok(s, BodyMethod(s, name, key))
+    [] key = SymToStringTag -> Ok(s, Str(name))
+    [] key # SymToPrimitive /\\ (IsSymbol(key) \\/ key \\in {SV("constructor"), SV("body"), SV("clone"), SV("arrayBuffer"), SV("blob"), SV("bytes"),
+                                                         SV("formData"), SV("textStream")}) ->
+         HostStop(name)
+    [] OTHER -> GetV(s, Intrinsic(s, "ObjectPrototype"), key, receiver)`,
+  `BodyInit(s, v, prefix, argument) ==
+  LET proto == CASE IsNumber(v) -> "NumberPrototype" [] IsBoolean(v) -> "BooleanPrototype" [] IsBigInt(v) -> "BigIntPrototype"
+                 [] IsSymbol(v) -> "SymbolPrototype" [] OTHER -> "StringPrototype"
+      iterator == IF IsObject(v) THEN Get(s, v, SymAsyncIterator) ELSE GetV(s, Intrinsic(s, proto), SymAsyncIterator, v)
+      text == CASE IsString(v) -> Ok(iterator.s, v)
+                [] IsSymbol(v) -> ThrowMessage(iterator.s, "TypeError", prefix \\o N(": ") \\o argument \\o N(" is a symbol, which cannot be converted to a DOMString."))
+                [] OTHER -> ToStr(iterator.s, v)
+  IN CASE IsNullish(v) -> Ok(s, Null)
+       [] IsAbrupt(iterator) -> iterator
+       [] ToBooleanValue(Val(iterator)) \\/ (IsObject(v) /\\ O(s, v).class \\in {"typedArray", "dataView", "arrayBuffer"}) ->
+            Assert(FALSE, "tla-ts can't read a body that isn't a string, which Node reads as bytes or a stream")
+       [] IsAbrupt(text) -> text
+       [] OTHER -> Ok(text.s, Str(ToWellFormed(Val(text).value, 0, <<>>)))`,
+  `InitGet(s, init, key) == IF IsNullish(init) THEN Ok(s, Undefined) ELSE Get(s, init, key)`,
   `ResponseFromInit(s, body, init) ==
-  LET headers == ResponseInitGet(s, init, SV("headers"))
+  LET headers == InitGet(s, init, SV("headers"))
       converted == CASE IsAbrupt(headers) -> headers
                      [] Val(headers) = Undefined -> Ok(headers.s, [pairs |-> <<>>])
                      [] OTHER -> HeadersInit(headers.s, Val(headers), N("undefined"), N("undefined.headers"))
-      status == IF IsAbrupt(converted) THEN converted ELSE ResponseInitGet(converted.s, init, SV("status"))
+      status == IF IsAbrupt(converted) THEN converted ELSE InitGet(converted.s, init, SV("status"))
   IN IF IsAbrupt(status) THEN status
      ELSE IF Val(status) # Undefined /\\ ~(IsNumber(Val(status)) /\\ Val(status).value.k = "int" /\\ Val(status).value.i \\in 0..65535)
      THEN Assert(FALSE, "tla-ts can't convert a Response status other than an integer from 0 to 65535")
-     ELSE LET statusText == ResponseInitGet(status.s, init, SV("statusText"))
+     ELSE LET statusText == InitGet(status.s, init, SV("statusText"))
               reason == CASE IsAbrupt(statusText) -> statusText
                           [] Val(statusText) = Undefined -> Ok(statusText.s, EmptyStr)
                           [] OTHER -> ByteString(statusText.s, Val(statusText), N("undefined"), N("undefined.statusText"))
@@ -1116,32 +1156,56 @@ const DEFINITIONS = [
   `ResponseCreate(s, body, status, reason, headers) ==
   LET h == HeadersObject(s, <<>>, <<>>)
       filled == HeadersInitFill(h.s, Val(h), headers)
-      typed == IF body = Null \\/ HeaderIndex(HeadersPairs(filled.s, Val(h)), SV("content-type")) # {} THEN filled.s
-               ELSE HeadersAdd(filled.s, Val(h), N("content-type"), N("text/plain;charset=UTF-8"), TRUE)
-      target == Alloc(ResponseMethods(typed), MakeObject(Null, "ordinary", [hostName |-> N("Response")]))
-      held == HiddenFields(target.s, target.v, <<<<SV("status"), IntV(status)>>, <<SV("statusText"), Str(reason)>>, <<SV("headers"), Val(h)>>,
-                                                  <<SV("body"), body>>, <<SV("used"), False>>, <<SV("started"), False>>, <<SV("pending"), Undefined>>>>)
-      start == CreateBuiltinFunction(held, <<"Module", "responseStart">>, 0, <<>>, target.v)
-      queued == IF body = Null THEN held ELSE EnqueueJob(start.s, [kind |-> "microtask", callback |-> Val(start), contextFrame |-> s.contextFrame])
   IN CASE status < 200 \\/ status > 599 -> ThrowMessage(s, "RangeError", N("init[\\"status\\"] must be in the range of 200 to 599, inclusive."))
        [] \\E i \\in DOMAIN reason : ~(reason[i] = 9 \\/ reason[i] \\in 32..126 \\/ reason[i] \\in 128..255) -> ThrowMessage(s, "TypeError", N("Invalid statusText"))
        [] IsAbrupt(filled) -> filled
        [] body # Null /\\ status \\in {101, 204, 205, 304} ->
             ThrowMessage(filled.s, "TypeError", N("Response constructor: Invalid response status code ") \\o IntUnits(status))
-       [] OTHER -> StoppingProxy(queued, target.v, N("Response"),
-                                 <<[trap |-> SV("get"), method |-> "responseGet"],
-                                   [trap |-> SV("getPrototypeOf"), method |-> "hostGlobal",
-                                    data |-> HiddenGet(queued, HiddenGet(queued, queued.hostHandler, SV("responseMethods")), SV("prototype"))]>>)`,
-  `ResponseDecode(units) ==
+       [] OTHER -> BodyObject(BodyDefaultType(filled.s, Val(h), body), N("Response"),
+                              <<<<SV("status"), IntV(status)>>, <<SV("statusText"), Str(reason)>>, <<SV("headers"), Val(h)>>>>, body, "responseGet")`,
+  `RequestInitKeys ==
+  <<<<"body", SV("body")>>, <<"cache", SV("cache")>>, <<"credentials", SV("credentials")>>, <<"dispatcher", SV("dispatcher")>>,
+    <<"duplex", SV("duplex")>>, <<"headers", SV("headers")>>, <<"integrity", SV("integrity")>>, <<"keepalive", SV("keepalive")>>,
+    <<"method", SV("method")>>, <<"mode", SV("mode")>>, <<"priority", SV("priority")>>, <<"redirect", SV("redirect")>>,
+    <<"referrer", SV("referrer")>>, <<"referrerPolicy", SV("referrerPolicy")>>, <<"signal", SV("signal")>>, <<"window", SV("window")>>>>`,
+  `RequestInitRead(s, init, keys, read) ==
+  IF keys = <<>> THEN Ok(s, read) ELSE
+  LET name == Head(keys)[1]
+      v == InitGet(s, init, Head(keys)[2])
+      value == Val(v)
+      converted == CASE IsAbrupt(v) -> v
+                     [] value = Undefined -> Ok(v.s, Undefined)
+                     [] name = "body" -> BodyInit(v.s, value, N("undefined"), N("undefined.body"))
+                     [] name = "headers" -> HeadersInit(v.s, value, N("undefined"), N("undefined.headers"))
+                     [] name = "method" -> ByteString(v.s, value, N("undefined"), N("undefined.method"))
+                     [] OTHER -> Assert(FALSE, "tla-ts can't run Node's Request with the RequestInit member " \\o name)
+  IN IF IsAbrupt(converted) THEN converted
+     ELSE RequestInitRead(converted.s, init, Tail(keys), IF name \\in {"body", "headers", "method"} /\\ value # Undefined THEN [read EXCEPT ![name] = Val(converted)] ELSE read)`,
+  `HeaderUppercase(units) == [i \\in DOMAIN units |-> IF units[i] \\in 97..122 THEN units[i] - 32 ELSE units[i]]`,
+  `RequestCreate(s, href, read) ==
+  LET given == IF read.method = Undefined THEN N("GET") ELSE read.method.value
+      upper == HeaderUppercase(given)
+      method == IF upper \\in {N("DELETE"), N("GET"), N("HEAD"), N("OPTIONS"), N("POST"), N("PUT"), N("QUERY")} THEN upper ELSE given
+      h == HeadersObject(s, <<>>, <<>>)
+      filled == HeadersInitFill(h.s, Val(h), read.headers)
+  IN CASE UrlParts(href) = Empty -> Assert(FALSE, "tla-ts can't parse a URL that Node's parser would change or reject")
+       [] given = N("patch") -> Assert(FALSE, "tla-ts can't print Node's warning for a Request with the method patch")
+       [] ~IsHeaderName(given) -> ThrowMessage(s, "TypeError", N("'") \\o given \\o N("' is not a valid HTTP method."))
+       [] upper \\in {N("CONNECT"), N("TRACE"), N("TRACK")} -> ThrowMessage(s, "TypeError", N("'") \\o given \\o N("' HTTP method is unsupported."))
+       [] IsAbrupt(filled) -> filled
+       [] read.body # Null /\\ method \\in {N("GET"), N("HEAD")} -> ThrowMessage(filled.s, "TypeError", N("Request with GET/HEAD method cannot have body."))
+       [] OTHER -> BodyObject(BodyDefaultType(filled.s, Val(h), read.body), N("Request"),
+                              <<<<SV("method"), Str(method)>>, <<SV("url"), Str(href)>>, <<SV("headers"), Val(h)>>>>, read.body, "requestGet")`,
+  `BodyDecode(units) ==
   LET once == IF units # <<>> /\\ units[1] = 65279 THEN Tail(units) ELSE units
   IN IF once # <<>> /\\ once[1] = 65279 THEN Tail(once) ELSE once`,
-  `ResponseSettle(s, units, isJson, resolve, reject) ==
-  LET text == Str(ResponseDecode(units))
+  `BodySettle(s, units, isJson, resolve, reject) ==
+  LET text == Str(BodyDecode(units))
       json == Get(s, Intrinsic(s, "GlobalObject"), SV("JSON"))
       parse == IF IsAbrupt(json) \\/ ~IsObject(Val(json)) THEN json ELSE Get(json.s, Val(json), SV("parse"))
       value == CASE ~isJson -> Ok(s, text)
                  [] IsAbrupt(parse) -> parse
-                 [] ~IsObject(Val(json)) \\/ ~IsCallable(parse.s, Val(parse)) -> Assert(FALSE, "tla-ts can't run Node's Response.json without a JSON.parse function")
+                 [] ~IsObject(Val(json)) \\/ ~IsCallable(parse.s, Val(parse)) -> Assert(FALSE, "tla-ts can't run Node's json() of a body without a JSON.parse function")
                  [] OTHER -> Call(parse.s, Val(parse), Val(json), <<text>>)
   IN IF IsAbrupt(value) THEN Call(value.s, reject, Undefined, <<value.c.value>>) ELSE Call(value.s, resolve, Undefined, <<Val(value)>>)`,
   `StorageMethods(s) ==
@@ -2346,50 +2410,77 @@ const HOST_PATCHES = [
          LET list == CreateListFromArrayLike(s, Arg(args, 2), "all")
              body == Arg(Val(list), 1)
              init == Arg(Val(list), 2)
+             converted == BodyInit(list.s, body, N("Response"), N("body"))
          IN IF IsAbrupt(list) THEN list
-            ELSE IF ~IsHostView(list.s, Arg(args, 3), Arg(args, 1)) \\/ ~(IsNullish(body) \\/ IsString(body)) \\/ ~(IsNullish(init) \\/ IsObject(init))
-            THEN HostStop(N("Response"))
-            ELSE ResponseFromInit(list.s, IF IsString(body) THEN Str(ToWellFormed(body.value, 0, <<>>)) ELSE Null, init)
+            ELSE IF ~IsHostView(list.s, Arg(args, 3), Arg(args, 1)) \\/ ~(IsNullish(init) \\/ IsObject(init)) THEN HostStop(N("Response"))
+            ELSE IF IsAbrupt(converted) THEN converted
+            ELSE ResponseFromInit(converted.s, Val(converted), init)
+    [] m = "requestConstruct" ->
+         LET list == CreateListFromArrayLike(s, Arg(args, 2), "all")
+             input == Arg(Val(list), 1)
+             init == Arg(Val(list), 2)
+             href == IF IsString(input) THEN Ok(list.s, input) ELSE ToStr(list.s, input)
+             read == IF IsAbrupt(href) THEN href ELSE RequestInitRead(href.s, init, RequestInitKeys, [body |-> Null, headers |-> [pairs |-> <<>>], method |-> Undefined])
+         IN CASE IsAbrupt(list) -> list
+              [] ~IsHostView(list.s, Arg(args, 3), Arg(args, 1)) \\/ IsHostObject(list.s, input, N("Request")) \\/ ~(IsNullish(init) \\/ IsObject(init)) ->
+                   HostStop(N("Request"))
+              [] Val(list) = <<>> -> ThrowMessage(list.s, "TypeError", N("Request constructor: 1 argument required, but 0 found."))
+              [] IsAbrupt(read) -> read
+              [] OTHER -> RequestCreate(read.s, ToWellFormed(Val(href).value, 0, <<>>), Val(read))
+    [] m = "bodyClassGet" ->
+         CASE Arg(args, 2) \\in {SV("name"), SV("length")} -> Get(s, Arg(args, 1), Arg(args, 2))
+           [] Arg(args, 2) = SV("prototype") -> LET methods == BodyMethods(s, data) IN Ok(methods, BodyMethod(methods, data, SV("prototype")))
+           [] Arg(args, 2) = SymHasInstance -> GetV(s, Intrinsic(s, "FunctionPrototype"), Arg(args, 2), Arg(args, 3))
+           [] OTHER -> HostStop(data)
     [] m = "responseGet" ->
          LET target == Arg(args, 1)
              key == Arg(args, 2)
              status == HiddenGet(s, target, SV("status")).value.i
          IN CASE ~IsHostView(s, Arg(args, 3), target) -> HostStop(N("Response"))
               [] key \\in {SV("status"), SV("statusText"), SV("headers")} -> Ok(s, HiddenGet(s, target, key))
-              [] key = SV("bodyUsed") -> Ok(s, HiddenGet(s, target, SV("used")))
               [] key = SV("ok") -> Ok(s, Bool(status >= 200 /\\ status <= 299))
               [] key = SV("type") -> Ok(s, SV("default"))
               [] key = SV("url") -> Ok(s, EmptyStr)
               [] key = SV("redirected") -> Ok(s, False)
-              [] key = SV("body") /\\ HiddenGet(s, target, SV("body")) = Null -> Ok(s, Null)
-              [] key \\in {SV("text"), SV("json")} -> Ok(s, HiddenGet(s, HiddenGet(s, s.hostHandler, SV("responseMethods")), key))
-              [] key = SymToStringTag -> Ok(s, SV("Response"))
-              [] key # SymToPrimitive /\\ (IsSymbol(key) \\/ key \\in {SV("constructor"), SV("body"), SV("clone"), SV("arrayBuffer"), SV("blob"), SV("bytes"), SV("formData"),
-                                           SV("textStream")}) ->
-                   HostStop(N("Response"))
-              [] OTHER -> GetV(s, Intrinsic(s, "ObjectPrototype"), key, Arg(args, 3))
-    [] m \\in {"responseText", "responseJson"} ->
+              [] OTHER -> BodyGet(s, N("Response"), target, key, Arg(args, 3))
+    [] m = "requestGet" ->
+         LET target == Arg(args, 1)
+             key == Arg(args, 2)
+         IN CASE ~IsHostView(s, Arg(args, 3), target) -> HostStop(N("Request"))
+              [] key \\in {SV("method"), SV("url"), SV("headers")} -> Ok(s, HiddenGet(s, target, key))
+              [] key \\in {SV("destination"), SV("referrerPolicy"), SV("integrity")} -> Ok(s, EmptyStr)
+              [] key = SV("referrer") -> Ok(s, SV("about:client"))
+              [] key = SV("mode") -> Ok(s, SV("cors"))
+              [] key = SV("credentials") -> Ok(s, SV("same-origin"))
+              [] key = SV("cache") -> Ok(s, SV("default"))
+              [] key = SV("redirect") -> Ok(s, SV("follow"))
+              [] key = SV("duplex") -> Ok(s, SV("half"))
+              [] key \\in {SV("keepalive"), SV("isReloadNavigation"), SV("isHistoryNavigation")} -> Ok(s, False)
+              [] key = SV("signal") -> HostStop(N("Request"))
+              [] OTHER -> BodyGet(s, N("Request"), target, key, Arg(args, 3))
+    [] m \\in {"bodyText", "bodyJson"} ->
          LET target == O(s, this).slots.target
              body == HiddenGet(s, target, SV("body"))
              cap == NewPromiseCapability(s, Intrinsic(s, "Promise"))
-             read == CreateBuiltinFunction(cap.s, <<"Module", "responseRead">>, 0, <<>>,
-                                           [target |-> target, resolve |-> Val(cap).resolve, reject |-> Val(cap).reject, isJson |-> m = "responseJson", hop |-> 1, contextFrame |-> s.contextFrame])
+             read == CreateBuiltinFunction(cap.s, <<"Module", "bodyRead">>, 0, <<>>,
+                                           [target |-> target, resolve |-> Val(cap).resolve, reject |-> Val(cap).reject, isJson |-> m = "bodyJson", hop |-> 1,
+                                            contextFrame |-> s.contextFrame])
              used == HiddenSet(read.s, target, SV("used"), True)
-             settled == ResponseSettle(cap.s, <<>>, m = "responseJson", Val(cap).resolve, Val(cap).reject)
-         IN CASE ~IsHostObject(s, this, N("Response")) -> HostStop(N("Response"))
+             settled == BodySettle(cap.s, <<>>, m = "bodyJson", Val(cap).resolve, Val(cap).reject)
+         IN CASE ~IsHostObject(s, this, data) -> HostStop(data)
               [] IsAbrupt(cap) -> cap
               [] body = Null -> IF IsAbrupt(settled) THEN settled ELSE Ok(settled.s, Val(cap).promise)
               [] HiddenGet(s, target, SV("used")) = True ->
                    RejectWith(ThrowMessage(cap.s, "TypeError", N("Body is unusable: Body has already been read")), Val(cap))
               [] HiddenGet(s, target, SV("started")) = True -> Ok(EnqueueJob(used, [kind |-> "microtask", callback |-> Val(read), contextFrame |-> s.contextFrame]), Val(cap).promise)
               [] OTHER -> Ok(HiddenSet(used, target, SV("pending"), Val(read)), Val(cap).promise)
-    [] m = "responseStart" ->
+    [] m = "bodyStart" ->
          LET pending == HiddenGet(s, data, SV("pending"))
              started == HiddenSet(s, data, SV("started"), True)
          IN Ok(IF pending = Undefined THEN started ELSE EnqueueJob(started, [kind |-> "microtask", callback |-> pending, contextFrame |-> O(s, pending).slots.data.contextFrame]), Undefined)
-    [] m = "responseRead" ->
-         LET next == CreateBuiltinFunction(s, <<"Module", "responseRead">>, 0, <<>>, [data EXCEPT !.hop = 2])
-             settled == ResponseSettle(s, HiddenGet(s, data.target, SV("body")).value, data.isJson, data.resolve, data.reject)
+    [] m = "bodyRead" ->
+         LET next == CreateBuiltinFunction(s, <<"Module", "bodyRead">>, 0, <<>>, [data EXCEPT !.hop = 2])
+             settled == BodySettle(s, HiddenGet(s, data.target, SV("body")).value, data.isJson, data.resolve, data.reject)
          IN CASE data.hop = 1 -> Ok(EnqueueJob(next.s, [kind |-> "microtask", callback |-> Val(next), contextFrame |-> data.contextFrame]), Undefined)
               [] IsAbrupt(settled) -> settled
               [] OTHER -> Ok(settled.s, Undefined)
