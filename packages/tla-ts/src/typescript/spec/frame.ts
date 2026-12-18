@@ -181,9 +181,16 @@ interface Exported {
   imported?: { file: ts.SourceFile; name: string; path: string };
 }
 
+export interface ModelRefinement {
+  readonly name: string;
+  readonly target: string;
+  readonly spec: string | undefined;
+}
+
 interface SymmetricType {
   name: string;
   values: string[];
+  explicit?: boolean;
 }
 
 interface Parameter {
@@ -380,13 +387,18 @@ const TEMPORAL_TAGS = new Map([
   ["eventuallyAlways", (value: string) => `<>[](${value})`],
 ]);
 
-const PREDICATE_TAGS = new Map([["constraint", "CONSTRAINTS"]]);
+const PREDICATE_TAGS = new Map([
+  ["constraint", "CONSTRAINTS"],
+  ["actionConstraint", "ACTION_CONSTRAINTS"],
+]);
 
 const VALUE_TAGS = new Set([
   ...TEMPORAL_TAGS.keys(),
   ...PREDICATE_TAGS.keys(),
   "always",
   "leadsTo",
+  "view",
+  "refines",
 ]);
 
 const REMOVED_TAGS = new Map([
@@ -399,15 +411,10 @@ const REMOVED_TAGS = new Map([
     "noDeadlock",
     "Remove @noDeadlock: export an action that only calls process.exit(), so the model may stop in any state",
   ],
-  [
-    "actionConstraint",
-    "Remove @actionConstraint: return from the action without changing the state where the step can't happen",
-  ],
   ["postcondition", "Remove @postcondition: tla-ts doesn't check a function after the search"],
-  ["view", "Remove @view: tla-ts tells states apart by every variable"],
 ]);
 
-const KNOWN_TAGS = new Set([...VALUE_TAGS, "fair", "strongFair"]);
+const KNOWN_TAGS = new Set([...VALUE_TAGS, "fair", "strongFair", "symmetric"]);
 
 const MUTATING_METHODS = new Set([
   "push",
@@ -896,7 +903,12 @@ export const frameModel = (
   const tags = new Map<ts.Node, Map<string, string>>(
     sourceFile.statements.map((statement) => [statement, getTags(statement)]),
   );
-  const symmetric = getSymmetricTypes(sourceFile, checker);
+  for (const [statement, statementTags] of tags) {
+    if (statementTags.has("symmetric") && !isTypeAliasDeclaration(statement)) {
+      throw new TlaTypeScriptError("@symmetric can only tag a type alias", statement);
+    }
+  }
+  const symmetric = getSymmetricTypes(sourceFile, checker, tags);
   const getDeclared = (statement: ts.Statement): Declared[] => {
     if (isFunctionDeclaration(statement) && statement.body !== undefined) {
       return [
@@ -3954,9 +3966,10 @@ export const frameModel = (
       definition.name,
     );
   };
+  const refinements: ModelRefinement[] = [];
   const translateProperty = (definition: Exported, tag: string) => {
     const node = definition.node;
-    const hasPreviousState = tag === "always";
+    const hasPreviousState = tag === "always" || tag === "actionConstraint";
     const isQuantified = TEMPORAL_TAGS.has(tag) || tag === "leadsTo";
     if (!hasPreviousState && !isQuantified && node.parameters.length > 0) {
       throw new TlaTypeScriptError(`@${tag} functions can't take parameters`, node.parameters[0]);
@@ -3997,6 +4010,24 @@ export const frameModel = (
       list("PROPERTIES", definition.name);
     }
     if (tag === "always") {
+      define("[][TRUE]_vars");
+      list("PROPERTIES", definition.name);
+    }
+    if (tag === "view") {
+      if ((sections.get("VIEW")?.length ?? 0) > 0) {
+        throw new TlaTypeScriptError("A model can have only one @view function", node);
+      }
+      define("TRUE");
+      list("VIEW", definition.name);
+    }
+    if (tag === "refines") {
+      const comment = (definition.tags.get("refines") ?? "").trim();
+      const parts = comment === "" ? [] : comment.split(/\s+/);
+      const target = parts[0];
+      if (target === undefined || target === "") {
+        throw new TlaTypeScriptError("@refines must name an abstract .tla or .tla.ts file", node);
+      }
+      refinements.push({ name: definition.name, target, spec: parts[1] });
       define("[][TRUE]_vars");
       list("PROPERTIES", definition.name);
     }
@@ -4073,7 +4104,9 @@ export const frameModel = (
       Number.isSafeInteger(Number(start.text))
     );
   });
-  const isChecking = [...sections.values()].some((innerNames) => innerNames.length > 0);
+  const isChecking = [...sections.entries()].some(
+    ([sectionName, innerNames]) => sectionName !== "VIEW" && innerNames.length > 0,
+  );
   if (endless !== undefined && !isChecking) {
     throw new TlaTypeScriptError(
       `tla-ts can't check a model whose states never end: an action counts ${endless.getText()} on at each step, and the model checks nothing that could stop it`,
@@ -4141,6 +4174,7 @@ export const frameModel = (
       ),
     ),
     symmetric,
+    refinements,
     unsettled,
     returns: new Map(
       called
@@ -4370,9 +4404,23 @@ const getUnnamedTypes = (
   );
 };
 
-const getSymmetricTypes = (sourceFile: ts.SourceFile, checker: ts.TypeChecker) => {
+const getSymmetricTypes = (
+  sourceFile: ts.SourceFile,
+  checker: ts.TypeChecker,
+  tags: ReadonlyMap<ts.Node, Map<string, string>>,
+) => {
   const candidates = sourceFile.statements.flatMap((statement): SymmetricType[] => {
-    if (!isTypeAliasDeclaration(statement) || !isUnionTypeNode(statement.type)) return [];
+    const isExplicit = tags.get(statement)?.has("symmetric") === true;
+    if (!isTypeAliasDeclaration(statement)) return [];
+    if (!isUnionTypeNode(statement.type)) {
+      if (isExplicit) {
+        throw new TlaTypeScriptError(
+          "@symmetric requires a union of distinct string literals",
+          statement,
+        );
+      }
+      return [];
+    }
     const values = statement.type.types.flatMap((member) =>
       isLiteralTypeNode(member) &&
       isStringLiteral(member.literal) &&
@@ -4381,19 +4429,31 @@ const getSymmetricTypes = (sourceFile: ts.SourceFile, checker: ts.TypeChecker) =
         ? [member.literal.text]
         : [],
     );
-    return new Set(values).size === statement.type.types.length
-      ? [{ name: statement.name.text, values }]
-      : [];
+    if (new Set(values).size !== statement.type.types.length || values.length < 2) {
+      if (isExplicit) {
+        throw new TlaTypeScriptError(
+          "@symmetric requires a union of at least two distinct identifier string literals",
+          statement,
+        );
+      }
+      return [];
+    }
+    return [{ name: statement.name.text, values, explicit: isExplicit }];
   });
   const counts = new Map<string, number>();
   for (const value of candidates.flatMap((type) => type.values)) {
     counts.set(value, (counts.get(value) ?? 0) + 1);
   }
-  return getUnnamedTypes(
+  const disjoint = candidates.filter((type) =>
+    type.values.every((value) => counts.get(value) === 1),
+  );
+  const explicit = disjoint.filter((type) => type.explicit === true);
+  const implicit = getUnnamedTypes(
     sourceFile,
     checker,
-    candidates.filter((type) => type.values.every((value) => counts.get(value) === 1)),
+    disjoint.filter((type) => type.explicit !== true),
   );
+  return [...explicit, ...implicit];
 };
 
 const getCounted = (

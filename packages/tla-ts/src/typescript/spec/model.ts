@@ -38,6 +38,7 @@ import {
   getReactProject,
 } from "./react";
 import { getModuleFormat } from "./resolve";
+import { prepareRefinements, type PreparedRefinement } from "./refinement";
 import { stripTypes } from "./strip-types";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { getUnitsOf, isTlaString } from "./units";
@@ -49,6 +50,7 @@ interface JsTlaModel extends JsTlaSpec {
   frame: string;
   exportTables: ReadonlyMap<string, number>;
   shownNames: ReadonlyMap<string, string>;
+  stateVariables: readonly string[];
   isLowered: boolean;
   serviceVariables: ServiceVariables | undefined;
 }
@@ -409,22 +411,71 @@ const getDocumentedErrors = (node: ts.Node) =>
 
 const getSymmetricName = (set: number, index: number) => `TsSymmetric${set + 1}v${index + 1}`;
 
-const getSymmetricDefinitions = (symmetric: string[][]) => {
+const getSymmetricDefinitions = (symmetric: string[][], includeViewPerms = false) => {
   const entries = symmetric.flatMap((values, set) =>
     values.map((value, index) => ({
       name: getSymmetricName(set, index),
       units: getUnitsOf(value),
     })),
   );
-  return entries.length === 0
-    ? ["SymmetricOf(u) == Empty", "SymmetricUnits(m) == <<>>", "SymmetricOrder == <<>>"]
+  if (entries.length === 0) {
+    return ["SymmetricOf(u) == Empty", "SymmetricUnits(m) == <<>>", "SymmetricOrder == <<>>"];
+  }
+  const permSets = symmetric.map(
+    (values, set) =>
+      `Permutations({${values.map((_value, index) => getSymmetricName(set, index)).join(", ")}})`,
+  );
+  const viewPerms = !includeViewPerms
+    ? []
     : [
-        `CONSTANTS ${entries.map((entry) => entry.name).join(", ")}`,
-        `SymmetricOf(u) ==\n  CASE ${entries.map((entry) => `u = ${entry.units} -> ${entry.name}`).join("\n    [] ")}\n    [] OTHER -> Empty`,
-        `SymmetricUnits(m) ==\n  CASE ${entries.map((entry) => `m = ${entry.name} -> ${entry.units}`).join("\n    [] ")}`,
-        `SymmetricOrder == <<${entries.map((entry) => entry.name).join(", ")}>>`,
-        `SymmetricPerms == ${symmetric.map((values, set) => `Permutations({${values.map((_value, index) => getSymmetricName(set, index)).join(", ")}})`).join(" \\cup ")}`,
+        permSets.length === 1
+          ? `SymmetricViewPerms == ${permSets[0]}`
+          : `SymmetricViewPerms == {${permSets.map((_set, i) => `p${i + 1}`).join(" @@ ")} : ${permSets.map((set, i) => `p${i + 1} \\in ${set}`).join(", ")}}`,
+        foldNames(String.raw`RECURSIVE ShownSym(_, _, _, _)
+ShownSymKey(k, p) ==
+  IF IsArrayIndex(k) THEN NumToInt(StrToNum(k.value))
+  ELSE LET sym == SymmetricOf(k.value) IN IF sym # Empty /\ sym \in DOMAIN p THEN p[sym] ELSE IF sym # Empty THEN sym ELSE UnitsToString(k.value)
+ShownSym(s, v, p, depth) ==
+  IF depth > 64 THEN Assert(FALSE, "tla-ts can't show an object that holds itself") ELSE
+  CASE IsRandomValue(v) ->
+         Assert(FALSE, "tla-ts can't show a value made from Math.random, which the host picks at random")
+    [] IsClock(v) -> ClockStop
+    [] v.type = "undefined" -> TsUndefined
+    [] v.type = "null" -> TsNull
+    [] v.type = "boolean" -> v.value
+    [] v.type = "number" ->
+         IF NumIsIntegral(v.value) /\ NumFitsInt(v.value) THEN NumToInt(v.value) ELSE UnitsToString(NumToString(v.value))
+    [] v.type = "string" ->
+         LET sym == SymmetricOf(v.value) IN IF sym # Empty /\ sym \in DOMAIN p THEN p[sym] ELSE IF sym # Empty THEN sym ELSE UnitsToString(v.value)
+    [] v.type = "object" ->
+         LET o == O(s, v)
+             data(k) == o.props[PropBucket(k)][k].value
+             shown(k) == IF data(k) = Absent THEN Assert(FALSE, "tla-ts can't show an accessor") ELSE ShownSym(s, data(k), p, depth + 1)
+         IN CASE o.class = "array" ->
+                   LET length == NumToInt(data(SV("length")).value)
+                       key(i) == Str(NumToString(NumFromInt(i - 1)))
+                   IN [i \in 1..length |-> IF HasProp(o, key(i)) THEN shown(key(i)) ELSE TsUndefined]
+              [] o.class = "set" -> {ShownSym(s, e, p, depth + 1) : e \in Range(SelectSeq(o.slots.setData, LAMBDA e : e # Empty))}
+              [] o.class = "map" ->
+                   LET entries == SelectSeq(o.slots.mapData, LAMBDA e : e # Empty)
+                       keys == {ShownSym(s, entries[i].key, p, depth + 1) : i \in DOMAIN entries}
+                   IN [k \in keys |-> ShownSym(s, entries[CHOOSE i \in DOMAIN entries : ShownSym(s, entries[i].key, p, depth + 1) = k].value, p, depth + 1)]
+              [] o.class \in {"function", "builtin", "bound"} -> [function |-> UnitsToString(Val(ToStr(s, data(SV("name")))).value)]
+              [] "randomKeys" \in DOMAIN o ->
+                   Assert(FALSE, "tla-ts can't show an object with a key made from Math.random, which the host picks at random")
+              [] OTHER ->
+                   LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
+                   IN [k \in {ShownSymKey(keys[i], p) : i \in DOMAIN keys} |-> shown(keys[CHOOSE i \in DOMAIN keys : ShownSymKey(keys[i], p) = k])]
+    [] OTHER -> Assert(FALSE, "tla-ts can't show a symbol or a BigInt yet")`),
       ];
+  return [
+    `CONSTANTS ${entries.map((entry) => entry.name).join(", ")}`,
+    `SymmetricOf(u) ==\n  CASE ${entries.map((entry) => `u = ${entry.units} -> ${entry.name}`).join("\n    [] ")}\n    [] OTHER -> Empty`,
+    `SymmetricUnits(m) ==\n  CASE ${entries.map((entry) => `m = ${entry.name} -> ${entry.units}`).join("\n    [] ")}`,
+    `SymmetricOrder == <<${entries.map((entry) => entry.name).join(", ")}>>`,
+    `SymmetricPerms == ${permSets.join(" \\cup ")}`,
+    ...viewPerms,
+  ];
 };
 
 interface StaticBlock {
@@ -736,6 +787,10 @@ interface ModelOptions {
   /** The most calls of each exported async function that run at once in a service. */
   calls?: number;
   compiledText?: string;
+  /** Disable symmetry reduction (used internally when exploring abstract specs for @refines). */
+  isSymmetric?: boolean;
+  /** Active @refines resolution stack to prevent cycles. */
+  refiningStack?: ReadonlySet<string>;
 }
 
 const planModel = (
@@ -1847,14 +1902,77 @@ const planModel = (
   });
   const variable = lowered === undefined ? "heap" : "model";
   const getState = (state: string) => (lowered === undefined ? state : `ModelState(${state})`);
-  const symmetricTypes =
-    lowered === undefined || config.properties.length > 0 ? [] : today.symmetric;
+  const hasTemporalProperty = config.properties.some((name) => {
+    const propTags = exported.get(name)?.tags;
+    if (propTags === undefined) return false;
+    if (
+      propTags.has("eventually") ||
+      propTags.has("alwaysEventually") ||
+      propTags.has("eventuallyAlways") ||
+      propTags.has("leadsTo")
+    ) {
+      return true;
+    }
+    if (propTags.has("refines")) {
+      return today.refinements.some((r) => r.name === name && r.spec !== undefined);
+    }
+    return false;
+  });
+  const canUseTlcSymmetry =
+    options.isSymmetric !== false && lowered !== undefined && config.properties.length === 0;
+  const canUseViewSymmetry =
+    options.isSymmetric !== false &&
+    !canUseTlcSymmetry &&
+    config.view !== undefined &&
+    !hasTemporalProperty;
+  const symmetricTypes = canUseTlcSymmetry || canUseViewSymmetry ? today.symmetric : [];
+  if (
+    options.isSymmetric !== false &&
+    lowered === undefined &&
+    config.view === undefined &&
+    !hasTemporalProperty
+  ) {
+    for (const type of today.symmetric) {
+      if (type.explicit === true) {
+        notes.push(
+          `tla-ts needs a @view function to apply @symmetric ${type.name} across imported modules`,
+        );
+      }
+    }
+  }
   for (const type of symmetricTypes) {
     notes.push(`tla-ts checks the model up to permutations of ${type.name}`);
   }
   const symmetric = symmetricTypes.map((type) => type.values);
+  const useTlcSymmetry = canUseTlcSymmetry && symmetric.length > 0;
+  const useViewSymmetry = canUseViewSymmetry && symmetric.length > 0;
   const native =
-    lowered === undefined || symmetric.length > 0 ? undefined : getNativeFunctions(file, lowered);
+    lowered === undefined || useTlcSymmetry ? undefined : getNativeFunctions(file, lowered);
+  const refiningStack = options.refiningStack ?? new Set([system.resolvePath(fileName)]);
+  const preparedRefinements: PreparedRefinement[] =
+    today.refinements.length === 0
+      ? []
+      : prepareRefinements(
+          today.refinements,
+          fileName,
+          system,
+          (absSource, absPath, nextStack) => {
+            const absModel = compileModelToJsTla(absSource, absPath, runtime, {
+              library: options.library,
+              system,
+              isSymmetric: false,
+              refiningStack: nextStack,
+            });
+            if (absModel.isScript) {
+              throw new TlaTypeScriptError(
+                `@refines target ${absPath} is a script, not a stateful model`,
+              );
+            }
+            return { spec: absModel, variables: absModel.stateVariables };
+          },
+          refiningStack,
+        );
+  const refinementsByName = new Map(preparedRefinements.map((ref) => [ref.name, ref]));
   const getReturns = (name: string) => today.returns.get(name)?.term ?? ANY_TERM;
   const getDocumented = (name: string) =>
     `{${(exported.get(name)?.documented ?? []).map((error) => JSON.stringify(error)).join(", ")}}`;
@@ -2481,12 +2599,12 @@ const planModel = (
   const defineStepCheck = (name: string) => {
     entries.add(name);
     defined.add(name);
-    const operator = define(
-      "StepCheck",
-      (operatorName) =>
-        `${operatorName}(a) ==\n  LET before == ${lowered === undefined ? `BeforeOf(a[2], a[1], <<${shownNames.map(getBinding).join(", ")}>>)` : `MaterializeValue(ModelState(a[2]), LObj(<<${shownNames.map(getUnitsOf).join(", ")}>>, <<${shownNames.map((shownName) => `a[1].${shownName}`).join(", ")}>>))`}\n  IN HoldsOf(before.s, ${getUnitsOf(name)}, <<before.v>>)`,
-    );
     const arity = exported.get(name)?.parameters.length;
+    const operator = define("StepCheck", (operatorName) =>
+      arity === 0
+        ? `${operatorName}(a) == HoldsOf(${getState("a[2]")}, ${getUnitsOf(name)}, <<>>)`
+        : `${operatorName}(a) ==\n  LET before == ${lowered === undefined ? `BeforeOf(a[2], a[1], <<${shownNames.map(getBinding).join(", ")}>>)` : `MaterializeValue(ModelState(a[2]), LObj(<<${shownNames.map(getUnitsOf).join(", ")}>>, <<${shownNames.map((shownName) => `a[1].${shownName}`).join(", ")}>>))`}\n  IN HoldsOf(before.s, ${getUnitsOf(name)}, <<before.v>>)`,
+    );
     const nativeOperator = arity === 0 || arity === 1 ? native?.getOperator(name) : undefined;
     const checked =
       nativeOperator === undefined
@@ -2498,12 +2616,48 @@ const planModel = (
           );
     return `ApplyTo(${checked}, <<${variable}, ${variable}'>>)`;
   };
+  for (const name of config.actionConstraints) {
+    steps.push(`${name} == ${defineStepCheck(name)}`);
+  }
+  if (config.view !== undefined) {
+    const viewName = config.view;
+    entries.add(viewName);
+    defined.add(viewName);
+    const viewOp = define("ViewOf", (operatorName) =>
+      useViewSymmetry
+        ? `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getUnitsOf(viewName)}, <<>>))\n  IN {ShownSym(r.s, Val(r), p, 0) : p \\in SymmetricViewPerms}`
+        : `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getUnitsOf(viewName)}, <<>>))\n  IN Shown(r.s, Val(r), 0)`,
+    );
+    steps.push(`${viewName} == ApplyTo(${viewOp}, ${variable})`);
+  }
   for (const name of config.properties) {
     const definition = definitions.get(name);
     const tags = exported.get(name)?.tags;
     const body = definition?.kind === "Operator" ? definition.body : undefined;
     if (tags === undefined) {
       throw new TlaTypeScriptError(`tla-ts can't find the function of the property ${name}`);
+    }
+    const refinement = refinementsByName.get(name);
+    if (refinement !== undefined) {
+      entries.add(name);
+      defined.add(name);
+      const mapOp = define(
+        "RefinementMap",
+        (operatorName) =>
+          `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getUnitsOf(name)}, <<>>))\n      mapped == Shown(r.s, Val(r), 0)\n  IN ${refinement.variables.map((v) => `IF ${JSON.stringify(v)} \\notin DOMAIN mapped THEN Assert(FALSE, ${JSON.stringify(`@refines function ${getShownName(name)} must return an object with field ${v}`)}) ELSE `).join("")}mapped`,
+      );
+      const stateOp = getFreeName(`RefinementState${refinement.index + 1}`);
+      const instanceOp = getFreeName(`RefinementInstance${refinement.index + 1}`);
+      const substitutions = refinement.variables.map((v) => `${v} <- ${stateOp}.${v}`).join(", ");
+      const abstractVars = `<<${refinement.variables.map((v) => `${stateOp}.${v}`).join(", ")}>>`;
+      steps.push(
+        `${stateOp} == ApplyTo(${mapOp}, ${variable})`,
+        `${instanceOp} == INSTANCE ${refinement.moduleName} WITH ${substitutions}`,
+        refinement.spec !== undefined
+          ? `${name} == ${instanceOp}!${refinement.spec}`
+          : `${name} == ${instanceOp}!${refinement.initName} /\\ [][${instanceOp}!${refinement.nextName}]_${abstractVars}`,
+      );
+      continue;
     }
     if (tags.has("always")) {
       steps.push(`${name} == [][${defineStepCheck(name)}]_vars`);
@@ -2552,8 +2706,7 @@ const planModel = (
   }));
   const settle =
     "ModelSettle(r) == LET t == SettleJobs(r.s) IN IF IsAbrupt(t) THEN t ELSE [t EXCEPT !.c = r.c]";
-  const isChoiceLowered =
-    symmetric.length === 0 && choose.every((choice) => choice.lowered !== undefined);
+  const isChoiceLowered = !useTlcSymmetry && choose.every((choice) => choice.lowered !== undefined);
   const loweredInitialSteps = [
     `InitialModel(a) ==\n  LET s0 == ModelBase${choose
       .map((choice, index) =>
@@ -2813,9 +2966,10 @@ const planModel = (
       `EndlessCount == TLCGet("level") <= ${ENDLESS_STEPS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't check a model whose states never end: an action counts ${today.endlessCount} on at each step, and the check stopped after every state within ${ENDLESS_STEPS} steps`)})`,
     );
   }
+  const refinementConstants = [...new Set(preparedRefinements.flatMap((ref) => ref.constants))];
   const getModelSteps = () => {
     const modelHeader = [
-      "CONSTANTS TsNull, TsUndefined",
+      `CONSTANTS ${["TsNull", "TsUndefined", ...refinementConstants].join(", ")}`,
       ...(options.isService === true
         ? [`VARIABLES ${variable}, ${calls}`, `vars == <<${variable}, ${calls}>>`]
         : [`VARIABLE ${variable}`, `vars == <<${variable}>>`]),
@@ -2860,11 +3014,12 @@ const planModel = (
     const loweredTail =
       lowered === undefined
         ? [
+            ...(useViewSymmetry ? getSymmetricDefinitions(symmetric, true) : []),
             "StepEnd(s) == ClockStepEnd(CanonicalState([s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]))",
             "StartState(s) == StepEnd(ModelStart(s))",
           ]
         : [
-            ...getSymmetricDefinitions(symmetric),
+            ...getSymmetricDefinitions(symmetric, useViewSymmetry),
             ...getLoweredSteps(lowered, "").slice(1),
             "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
             ...(native?.definitions ?? []),
@@ -2896,7 +3051,7 @@ const planModel = (
       ...(lowered === undefined
         ? loweredTail
         : [
-            ...getSymmetricDefinitions(symmetric),
+            ...getSymmetricDefinitions(symmetric, useViewSymmetry),
             ...getLoweredSteps(lowered, filteredLowered),
             "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
             ...(native?.definitions ?? []),
@@ -2930,15 +3085,18 @@ const planModel = (
         .map((name) => `INVARIANT ${name}`),
       ...config.properties.map((name) => `PROPERTY ${name}`),
       ...config.constraints.map((name) => `CONSTRAINT ${name}`),
+      ...config.actionConstraints.map((name) => `ACTION_CONSTRAINT ${name}`),
       ...(today.endlessCount === undefined ? [] : ["CONSTRAINT EndlessCount"]),
       ...(isMounting ? [`CONSTRAINT ${endlessEvents}`] : []),
+      ...(config.view === undefined ? [] : [`VIEW ${config.view}`]),
+      ...preparedRefinements.flatMap((ref) => ref.extraConfigLines),
       ...symmetric.flatMap((values, set) =>
         values.map(
           (_value, index) =>
             `CONSTANT ${getSymmetricName(set, index)} = ${getSymmetricName(set, index)}`,
         ),
       ),
-      ...(symmetric.length === 0 ? [] : ["SYMMETRY SymmetricPerms"]),
+      ...(useTlcSymmetry ? ["SYMMETRY SymmetricPerms"] : []),
       ...(config.checkDeadlock && actions.length > 0 && !isMounting
         ? []
         : ["CHECK_DEADLOCK FALSE"]),
@@ -2954,12 +3112,15 @@ const planModel = (
           (name) => runtime.getExtension(name) ?? [],
         ),
       ],
-      loadModule: (name) =>
-        name === "ESCanonical"
-          ? CANONICAL_MODULE
-          : name === "ESNative" && lowered !== undefined
-            ? NATIVE_MODULE
-            : compiled.loadModule(name),
+      loadModule: (name) => {
+        if (name === "ESCanonical") return CANONICAL_MODULE;
+        if (name === "ESNative" && lowered !== undefined) return NATIVE_MODULE;
+        for (const ref of preparedRefinements) {
+          const loaded = ref.loadModule(name);
+          if (loaded !== undefined) return loaded;
+        }
+        return compiled.loadModule(name);
+      },
       isScript: false,
       learnKeys: (keys) => finish(compiled.learnKeys(keys)),
       answerHost: compiled.answerHost,
@@ -2970,6 +3131,7 @@ const planModel = (
       shownNames: new Map(
         [...config.invariants, ...config.properties].map((name) => [name, getShownName(name)]),
       ),
+      stateVariables: today.variables.map((v) => v.name),
       isLowered: lowered !== undefined,
       serviceVariables: options.isService === true ? { heap: variable, calls } : undefined,
     };
