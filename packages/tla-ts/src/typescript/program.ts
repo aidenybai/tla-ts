@@ -218,6 +218,7 @@ interface ReadonlyMap<K, V> extends Iterable<[K, V]> {
 interface MapConstructor {
   new <K = any, V = any>(entries?: readonly (readonly [K, V])[] | null): Map<K, V>;
   new <K = any, V = any>(iterable?: Iterable<readonly [K, V]> | null): Map<K, V>;
+  readonly prototype: Map<any, any>;
 }
 declare var Map: MapConstructor;
 interface Set<T> extends Iterable<T> {
@@ -241,6 +242,7 @@ interface ReadonlySet<T> extends Iterable<T> {
 interface SetConstructor {
   new <T = any>(values?: readonly T[] | null): Set<T>;
   new <T = any>(iterable?: Iterable<T> | null): Set<T>;
+  readonly prototype: Set<any>;
 }
 declare var Set: SetConstructor;
 interface Promise<T> { then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null): Promise<TResult1 | TResult2>; }
@@ -1724,7 +1726,11 @@ const createRootsProgram = (
 ) => {
   const libraries = library.texts;
   const options = project === undefined ? COMPILER_OPTIONS : getProjectOptions(project.options);
-  if (libraries === undefined && roots.length === 1 && project?.projectReferences === undefined) {
+  if (
+    libraries === undefined &&
+    roots.length === 1 &&
+    (project === undefined ? ts.sys !== undefined : project.projectReferences === undefined)
+  ) {
     const root = roots[0];
     const rootText = root === source?.path ? source.text : system.readFile(root);
     if (rootText !== undefined) {
