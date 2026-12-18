@@ -2,22 +2,11 @@ import { TlaIsabelleError } from "../../../errors";
 import { emptyTEnv, etaContract } from "./envir";
 import { symmetricThm } from "./drule";
 import { destEquals, isEquals, occs, stripImpConcl, stripImpPrems } from "./logic";
-import { emptyNet, insertNet, keyOfTerm, type Net } from "./net";
+import { emptyNet, insertNet, keyOfTerm, type Net, type NetKey } from "./net";
 import { isFirstOrder, isPattern, matches } from "./pattern";
-import { emptyTable, stringOrd, type Table } from "./table";
+import { emptyStringTable, type Table } from "./table";
 import { emptyTyEnv } from "./type";
-import {
-  aconv,
-  existsSubterm,
-  existsType,
-  foldVars,
-  eqTerm,
-  eqTyp,
-  headOf,
-  type Term,
-  type Typ,
-  type Var,
-} from "./term";
+import { aconv, foldVars, eqTerm, eqTyp, headOf, type Term, type Typ, type Var } from "./term";
 import { catchThm, rs, type Thm } from "./thm";
 import { eqThmProp, noTac, type GoalTactic } from "./tactical";
 import type { Limits } from "./interrupt";
@@ -29,6 +18,7 @@ export interface Rrule {
   readonly extra: boolean;
   readonly fo: boolean;
   readonly perm: boolean;
+  readonly isSimple: boolean;
 }
 
 export interface Procedure {
@@ -86,56 +76,133 @@ export const congName = (term: Term): CongName | undefined =>
       ? { isConst: false, name: term.name }
       : undefined;
 
-export const varsOf = (term: Term): Var[] =>
-  foldVars((atom, result: Var[]) => [...result, atom], term, []);
-
-export const hasVar = (vars: readonly Var[], variable: Var) =>
-  vars.some(
-    (other) =>
-      other.name === variable.name &&
-      other.index === variable.index &&
-      eqTyp(other.type, variable.type),
+export const varsOf = (term: Term): Var[] => {
+  const vars: Var[] = [];
+  foldVars(
+    (atom, result) => {
+      result.push(atom);
+      return result;
+    },
+    term,
+    vars,
   );
+  return vars;
+};
 
-const addTVarKeys = (type: Typ, keys: Set<string>) => {
-  if (type.kind === "TVar") keys.add(`${type.index}:${type.name}`);
-  if (type.kind === "Type") for (const arg of type.args) addTVarKeys(arg, keys);
-  return keys;
+export const hasVar = (vars: readonly Var[], variable: Var): boolean => {
+  for (let index = 0; index < vars.length; index++) {
+    const other = vars[index];
+    if (
+      other.index === variable.index &&
+      other.name === variable.name &&
+      eqTyp(other.type, variable.type)
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const addTVarKeys = (type: Typ, keys: Set<string>): void => {
+  if (type.kind === "TVar") {
+    keys.add(`${type.index}:${type.name}`);
+    return;
+  }
+  if (type.kind === "Type" && type.maxidx >= 0) {
+    const args = type.args;
+    for (let index = 0; index < args.length; index++) addTVarKeys(args[index], keys);
+  }
+};
+
+const collectTermTVarKeys = (term: Term, keys: Set<string>): void => {
+  if (term.maxidx < 0) return;
+  switch (term.kind) {
+    case "App":
+      collectTermTVarKeys(term.fun, keys);
+      collectTermTVarKeys(term.arg, keys);
+      return;
+    case "Abs":
+      addTVarKeys(term.type, keys);
+      collectTermTVarKeys(term.body, keys);
+      return;
+    case "Const":
+    case "Free":
+    case "Var":
+      addTVarKeys(term.type, keys);
+      return;
+    case "Bound":
+      return;
+  }
 };
 
 const hasNewTVar = (type: Typ, keys: ReadonlySet<string>): boolean => {
   if (type.kind === "TVar") return !keys.has(`${type.index}:${type.name}`);
-  if (type.kind === "Type") return type.args.some((arg) => hasNewTVar(arg, keys));
+  if (type.kind === "Type" && type.maxidx >= 0) {
+    const args = type.args;
+    for (let index = 0; index < args.length; index++) {
+      if (hasNewTVar(args[index], keys)) return true;
+    }
+  }
   return false;
 };
 
-const rewriteRuleExtraVars = (prems: readonly Term[], elhs: Term, erhss: readonly Term[]) => {
-  const terms = [elhs, ...prems];
-  const vars = terms.flatMap(varsOf);
-  const tvars = new Set<string>();
-  for (const term of terms)
-    existsType((type) => {
-      addTVarKeys(type, tvars);
+const hasExtraInTerm = (term: Term, vars: readonly Var[], tvars: ReadonlySet<string>): boolean => {
+  if (term.maxidx < 0) return false;
+  switch (term.kind) {
+    case "App":
+      return hasExtraInTerm(term.fun, vars, tvars) || hasExtraInTerm(term.arg, vars, tvars);
+    case "Abs":
+      return hasNewTVar(term.type, tvars) || hasExtraInTerm(term.body, vars, tvars);
+    case "Var":
+      return hasNewTVar(term.type, tvars) || !hasVar(vars, term);
+    case "Const":
+    case "Free":
+      return hasNewTVar(term.type, tvars);
+    case "Bound":
       return false;
-    }, term);
-  return erhss.some(
-    (erhs) =>
-      existsType((type) => hasNewTVar(type, tvars), erhs) ||
-      existsSubterm((sub) => sub.kind === "Var" && !hasVar(vars, sub), erhs),
-  );
+  }
 };
 
-const mkRrule2 = (thm: Thm, lhs: Term, elhs: Term, isPermutation: boolean): Rrule => ({
-  thm,
-  lhs,
-  elhs,
-  extra: rewriteRuleExtraVars([], elhs, [
-    ...thm.tpairs.flatMap((pair) => [pair[0], pair[1]]),
-    thm.prop,
-  ]),
-  fo: isFirstOrder(elhs) || !isPattern(elhs),
-  perm: isPermutation,
-});
+const rewriteRuleExtraVars = (prems: readonly Term[], elhs: Term, erhss: readonly Term[]) => {
+  let hasAnyRightMaxidx = false;
+  for (let index = 0; index < erhss.length; index++) {
+    if (erhss[index].maxidx >= 0) {
+      hasAnyRightMaxidx = true;
+      break;
+    }
+  }
+  if (!hasAnyRightMaxidx) return false;
+  const vars: Var[] = varsOf(elhs);
+  const tvars = new Set<string>();
+  collectTermTVarKeys(elhs, tvars);
+  for (let index = 0; index < prems.length; index++) {
+    const prem = prems[index];
+    if (prem.maxidx < 0) continue;
+    const premVars = varsOf(prem);
+    for (let v = 0; v < premVars.length; v++) vars.push(premVars[v]);
+    collectTermTVarKeys(prem, tvars);
+  }
+  for (let index = 0; index < erhss.length; index++) {
+    if (hasExtraInTerm(erhss[index], vars, tvars)) return true;
+  }
+  return false;
+};
+
+const mkRrule2 = (thm: Thm, lhs: Term, elhs: Term, isPermutation: boolean): Rrule => {
+  const erhss =
+    thm.tpairs.length === 0
+      ? [thm.prop]
+      : [...thm.tpairs.flatMap((pair) => [pair[0], pair[1]]), thm.prop];
+  return {
+    thm,
+    lhs,
+    elhs,
+    extra: rewriteRuleExtraVars([], elhs, erhss),
+    fo: isFirstOrder(elhs) || !isPattern(elhs),
+    perm: isPermutation,
+    isSimple: isEquals(thm.prop),
+  };
+};
 
 const vperm = (left: Term, right: Term): boolean => {
   if (left.kind === "Var" && right.kind === "Var") return true;
@@ -236,6 +303,19 @@ export const extractSafeRrules = (context: SimpContext, thm: Thm): RawRrule[] =>
 
 const eqRrule = (left: Rrule, right: Rrule) => eqThmProp(left.thm, right.thm);
 
+export interface PreparedRrule {
+  readonly rrule: Rrule;
+  readonly keys: readonly NetKey[];
+}
+
+export const prepareRrule = (raw: RawRrule): PreparedRrule => {
+  const rrule = mkRrule2(raw.thm, raw.lhs, raw.elhs, raw.perm);
+  return { rrule, keys: keyOfTerm(rrule.elhs) };
+};
+
+export const insertPreparedRruleNet = (prepared: PreparedRrule, rules: Net<Rrule>): Net<Rrule> =>
+  insertNet(eqRrule, prepared.keys, prepared.rrule, rules) ?? rules;
+
 export const insertRrule = (raw: RawRrule, simpset: Simpset): Simpset => {
   const rrule = mkRrule2(raw.thm, raw.lhs, raw.elhs, raw.perm);
   const rules = insertNet(eqRrule, keyOfTerm(rrule.elhs), rrule, simpset.rules);
@@ -266,7 +346,7 @@ export const rulesFromEntries = (thms: readonly Thm[]): Net<Rrule> =>
     return insertNet(() => false, keyOfTerm(rrule.elhs), rrule, net) ?? net;
   }, emptyNet);
 
-export const emptyCongs: Table<string, Thm> = emptyTable(stringOrd);
+export const emptyCongs: Table<string, Thm> = emptyStringTable();
 
 export const emptySimpset: Simpset = {
   rules: emptyNet,

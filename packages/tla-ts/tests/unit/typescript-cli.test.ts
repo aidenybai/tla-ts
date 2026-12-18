@@ -89,7 +89,7 @@ describe("the CLI with TypeScript files", () => {
     expect(readdirSync(directory)).toEqual(files);
   });
 
-  it.skip("checks a file of JSX", () => {
+  it("checks a file of JSX", () => {
     const directory = copyFixtures("passing");
     cpSync(join(FIXTURES, "../jsx/likes.tsx"), join(directory, "likes.tsx"));
     const result = runCli(directory, ["likes.tsx"]);
@@ -188,6 +188,74 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(10);
       expect(result.stdout).toContain('"rolled one"');
     });
+
+    it.each(["strict", "allowed", "absent"])(
+      "checks ReadableStream with the preceding throw %s",
+      (mode) => {
+        const directory = copyFixtures("passing");
+        const hasThrow = mode !== "absent";
+        writeFileSync(
+          join(directory, "stream.ts"),
+          `${
+            hasThrow
+              ? 'export const isStream = (input: 0 | 1) => {\n  if (input === 0) throw new Error("input throws: zero");\n  return false;\n};\n'
+              : ""
+          }export const openReadable = () => new ReadableStream({ start(controller) { controller.close(); } });\n`,
+        );
+        writeFileSync(
+          join(directory, "calls.ts"),
+          `import { openReadable${hasThrow ? ", isStream" : ""} } from "./stream.ts";\nopenReadable();\n${hasThrow ? "isStream(0);\n" : ""}`,
+        );
+        const node = runNode(directory, "calls.ts");
+        expect(node.status).toBe(hasThrow ? 1 : 0);
+        if (hasThrow) expect(node.stderr).toContain("Error: input throws: zero");
+        const result = runCli(
+          directory,
+          mode === "allowed" ? ["stream.ts"] : ["-strictThrows", "stream.ts"],
+        );
+        if (hasThrow) {
+          expect(result.stdout).toContain(
+            mode === "strict"
+              ? '"isStream throws: input throws: zero"'
+              : '"isStream throws (not a violation): input throws: zero"',
+          );
+        }
+        expect(result.stdout).toContain("tla-ts can't run the host's ReadableStream");
+        expect(result.status).toBe(mode === "strict" ? 10 : 75);
+      },
+    );
+
+    it("keeps the limit exit code after a postcondition module prints a call", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "stream.ts"),
+        "export const openReadable = () => new ReadableStream({ start(controller) { controller.close(); } });\n",
+      );
+      writeFileSync(
+        join(directory, "calls.ts"),
+        'import { openReadable } from "./stream.ts";\nopenReadable();\n',
+      );
+      writeFileSync(
+        join(directory, "Log.tla"),
+        `---- MODULE Log ----
+EXTENDS TLC
+Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openReadable", arguments |-> <<>>])
+====
+`,
+      );
+      expect(runNode(directory, "calls.ts").status).toBe(0);
+      const result = runCli(directory, [
+        "-strictThrows",
+        "-postCondition",
+        "Log!Show",
+        "stream.ts",
+      ]);
+      expect(result.stdout).toContain('"openReadable throws: example"');
+      expect(result.stdout).toContain('function |-> "openReadable"');
+      expect(result.stdout).toContain("arguments |-> <<>>");
+      expect(result.stdout).toContain("tla-ts can't run the host's ReadableStream");
+      expect(result.status).toBe(75);
+    });
   });
 
   describe("names the type of each parameter whose values it can't list", () => {
@@ -219,6 +287,67 @@ describe("the CLI with TypeScript files", () => {
       );
       expect(node.stderr).toContain("Error: flip 2");
       const result = runCli(directory, ["-strictThrows", "reasons.ts"]);
+      expect(result.status).not.toBe(0);
+      for (const note of NOTES) expect(result.stdout).toContain(note);
+      expect(result.stdout).toContain('"flip 2"');
+    });
+  });
+
+  it("keeps the symbol id in a field name after importing an unused function", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "package.json"), '{"type":"module"}\n');
+    writeFileSync(
+      join(directory, "tsconfig.json"),
+      '{"compilerOptions":{"strict":true,"module":"nodenext","types":[],"allowImportingTsExtensions":true,"noEmit":true}}\n',
+    );
+    writeFileSync(
+      join(directory, "parameters.ts"),
+      "export function make(point: number): 0 {\n  return 0;\n}\n",
+    );
+    writeFileSync(
+      join(directory, "types.ts"),
+      "declare const token: unique symbol;\nexport interface Item {\n  readonly [token]: boolean;\n}\n",
+    );
+    writeFileSync(
+      join(directory, "check.ts"),
+      'import "./parameters.ts";\nimport type { Item } from "./types.ts";\nexport const inspect = (item: Item): 0 => 0;\nexport const answer = (): 0 => 0;\n',
+    );
+    expect(runNode(directory, "check.ts").status).toBe(0);
+    const result = runCli(directory, ["check.ts"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      "tla-ts calls no inspect: its parameter item takes values it can't list: Item isn't finite: TLA+ can't name the field __@token@14\n",
+    );
+  });
+
+  describe("names the union that holds itself when another union first reaches its member", () => {
+    const getModel = (last: number) =>
+      `interface Cell<T> {\n  readonly value: T;\n}\ninterface Item {\n  readonly next: Item | undefined;\n  readonly mark: 0 | 1;\n}\nexport const build = (cell: Cell<Item | null>) => cell.value?.mark;\nexport const turn = (cell: Cell<Item | undefined>) => cell.value?.mark;\nexport const flip = (code: 0 | 1 | 2) => {\n  if (code === ${last}) throw new Error("flip " + code);\n  return 2 - code;\n};\n`;
+    const NOTES = [
+      "tla-ts calls no build: its parameter cell takes values it can't list: Item holds itself, so it has no end",
+      "tla-ts calls no turn: its parameter cell takes values it can't list: Item | undefined holds itself, so it has no end",
+    ];
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "cells.ts"), getModel(3));
+      expect(runNode(directory, "cells.ts").status).toBe(0);
+      const result = runCli(directory, ["-strictThrows", "cells.ts"]);
+      expect(result.status).toBe(0);
+      for (const note of NOTES) expect(result.stdout).toContain(note);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "cells.ts"), getModel(2));
+      const node = spawnSync(
+        process.execPath,
+        ["--input-type=module", "--eval", 'import { flip } from "./cells.ts"; flip(2);'],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stderr).toContain("Error: flip 2");
+      const result = runCli(directory, ["-strictThrows", "cells.ts"]);
       expect(result.status).not.toBe(0);
       for (const note of NOTES) expect(result.stdout).toContain(note);
       expect(result.stdout).toContain('"flip 2"');
@@ -329,6 +458,47 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("replays the array length and tuple element of a type parameter's bound", () => {
+    const checkRows = (last: number) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "rows.ts"),
+        `type Batch = readonly [readonly 0[]];\nexport const length_2 = (items: readonly 0[]) => items.length;\nexport const read = <First extends Batch>(rows: First) => rows[0].length;\nexport const check = <Second extends Batch>(rows: Second) => {\n  if (rows[0].length === ${last}) throw new Error("rows");\n  return rows[0].length;\n};\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          'import { read, check } from "./rows.ts"; for (const row of [[], [0], [0, 0], [0, 0, 0]]) if (read([row]) !== check([row])) throw new Error("length");',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      const result = runCli(directory, ["-strictThrows", "rows.ts"]);
+      expect(result.stdout).toContain(
+        "tla-ts calls read with First := {<<element>> : element \\in (UNION {[1..length_4 -> ({0})] : length_4 \\in 0..3})}; arrays up to length 3",
+      );
+      expect(result.stdout).toContain(
+        "tla-ts calls check with Second := {<<element_3>> : element_3 \\in (UNION {[1..length_7 -> ({0})] : length_7 \\in 0..3})}; arrays up to length 3",
+      );
+      return { node, result };
+    };
+
+    it("checks the same four lengths as Node", () => {
+      const checks = checkRows(4);
+      expect(checks.node.status).toBe(0);
+      expect(checks.result.status).toBe(0);
+      expect(checks.result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("reports the throw on the last length", () => {
+      const checks = checkRows(3);
+      expect(checks.node.stderr).toContain("Error: rows");
+      expect(checks.result.status).not.toBe(0);
+      expect(checks.result.stdout).toContain('"check throws: rows"');
+    });
+  });
+
   describe("stops comparing a type's values at the first member or field that TLC can't compare", () => {
     const DEPTH = 40;
     const getModel = (thrown: string) =>
@@ -413,6 +583,53 @@ describe("the CLI with TypeScript files", () => {
       for (const note of NOTES) expect(result.stdout).toContain(note);
       expect(result.stdout).toContain('"open throws: open"');
     });
+  });
+
+  describe("constructs a class as deep as the construction where it first found it allows", () => {
+    const CLASSES =
+      "export class Leaf {\n  readonly value: 0 | 1;\n  constructor(value: 0 | 1) {\n    this.value = value;\n  }\n}\nexport class Middle {\n  readonly leaf: Leaf;\n  constructor(leaf: Leaf) {\n    this.leaf = leaf;\n  }\n}\nexport class Top {\n  readonly middle: Middle;\n  constructor(middle: Middle) {\n    this.middle = middle;\n  }\n}\n";
+    const getModel = (isTopFirst: boolean, last: number) => {
+      const readMiddle = `export const readMiddle = (middle: Middle) => {\n  if (middle.leaf.value === ${last}) throw new Error("readMiddle");\n  return middle.leaf.value;\n};\n`;
+      const readTop = "export const readTop = (top: Top) => top.middle.leaf.value;\n";
+      return CLASSES + (isTopFirst ? readTop + readMiddle : readMiddle + readTop);
+    };
+    const NOTES = [
+      "tla-ts calls readMiddle with Leaf := new Leaf(value); Middle := new Middle(leaf)",
+      "tla-ts calls no readTop: its parameter top is an instance of a class, whose values tla-ts can't list",
+    ];
+
+    for (const isTopFirst of [false, true]) {
+      const order = isTopFirst ? "readTop" : "readMiddle";
+
+      it(`agrees with Node when ${order} comes first`, () => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "chain.ts"), getModel(isTopFirst, 3));
+        expect(runNode(directory, "chain.ts").status).toBe(0);
+        const result = runCli(directory, ["-strictThrows", "chain.ts"]);
+        expect(result.status).toBe(0);
+        for (const note of NOTES) expect(result.stdout).toContain(note);
+        expect(result.stdout).toContain("Model checking completed. No error has been found.");
+      });
+
+      it(`rejects another result when ${order} comes first`, () => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "chain.ts"), getModel(isTopFirst, 1));
+        const node = spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "--eval",
+            'import { Leaf, Middle, readMiddle } from "./chain.ts"; readMiddle(new Middle(new Leaf(1)));',
+          ],
+          { cwd: directory, encoding: "utf8" },
+        );
+        expect(node.stderr).toContain("Error: readMiddle");
+        const result = runCli(directory, ["-strictThrows", "chain.ts"]);
+        expect(result.status).not.toBe(0);
+        for (const note of NOTES) expect(result.stdout).toContain(note);
+        expect(result.stdout).toContain('"readMiddle throws: readMiddle"');
+      });
+    }
   });
 
   describe("calls an export only where its argument lists fit in a set", () => {
@@ -1406,6 +1623,44 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("checks each export with the array lengths that fit its argument lists", () => {
+    const getModel = (offset: number) =>
+      `type Rows<A> = readonly (readonly A[])[];\nexport const height = <A>(rows: Rows<A>) => {\n  if (rows.length === ${2 + offset}) throw new Error("height " + rows.length);\n  return rows.length;\n};\nexport const total = <A>(first: Rows<A>, second: Rows<A>, third: Rows<A>) => {\n  const size = first.length + second.length + third.length;\n  if (size === ${3 + offset}) throw new Error("total " + size);\n  return size;\n};\n`;
+    const runInNode = (directory: string, call: string) =>
+      spawnSync(
+        process.execPath,
+        ["--input-type=module", "--eval", `import { height, total } from "./rows.ts"; ${call}`],
+        { cwd: directory, encoding: "utf8" },
+      );
+
+    it("agrees with Node at both limits", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "rows.ts"), getModel(1));
+      expect(
+        runInNode(directory, "console.log(height([[0], [1]]), total([[0]], [[0]], [[0]]));").stdout,
+      ).toBe("2 3\n");
+      const result = runCli(directory, ["-strictThrows", "rows.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        "tla-ts calls height with A := {0, 1}; arrays up to length 2",
+      );
+      expect(result.stdout).toContain("tla-ts calls total with A := {0}; arrays up to length 1");
+    });
+
+    it("reports both throws that Node reaches at those limits", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "rows.ts"), getModel(0));
+      expect(runInNode(directory, "height([[0], [1]]);").stderr).toContain("Error: height 2");
+      expect(runInNode(directory, "total([[0]], [[0]], [[0]]);").stderr).toContain(
+        "Error: total 3",
+      );
+      const result = runCli(directory, ["-strictThrows", "rows.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain('"height throws: height 2"');
+      expect(result.stdout).toContain('"total throws: total 3"');
+    });
+  });
+
   describe("calls an export with a value that the module's constructor makes", () => {
     const getModel = (limit: number) =>
       `export interface Cents {\n  readonly amount: number;\n  pipe(): unknown;\n}\nexport const make = (amount: number): Cents => {\n  if (amount < 0) throw new RangeError("negative " + amount);\n  return { amount, pipe: () => amount };\n};\nexport const fromBig = (amount: bigint): Cents => make(Number(amount));\nexport const half = (self: Cents): number => {\n  if (self.amount % 2 === 1 && self.amount > ${limit}) throw new Error("odd " + self.amount);\n  return self.amount / 2;\n};\n`;
@@ -1990,8 +2245,119 @@ describe("the CLI with TypeScript files", () => {
     expect(result.stdout).toContain("tla-ts calls use with Limit := new Limit(most)");
     expect(result.status).toBe(75);
     expect(result.stdout).toContain(
-      `the second argument was:\n"tla-ts can't build a value with new Limit, as every call of it throws: most is below 3"`,
+      `"tla-ts calls no use: its parameter limit takes no value, as every call of new Limit throws: most is below 3"\n`,
     );
+    expect(result.stdout).toContain(
+      "tla-ts can't check any export of use.ts: it calls no function that it exports, for the reasons above\n",
+    );
+  });
+
+  it("skips only the export whose parameter takes no value, and checks the others", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "limit.ts"),
+      'export class Limit {\n  most: number;\n  constructor(most: 1 | 2) {\n    if (most < 3) throw new RangeError("most is below 3");\n    this.most = most;\n  }\n}\n',
+    );
+    writeFileSync(
+      join(directory, "use.ts"),
+      'import { Limit } from "./limit.ts";\nexport const use = (limit: Limit) => limit.most.toFixed(-1);\nexport const pick = (count: 1 | 2) => [count][count].toFixed();\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { pick } from "./use.ts";\ntry {\n  pick(1);\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'toFixed')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["use.ts"]);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(
+      `"tla-ts calls no use: its parameter limit takes no value, as every call of new Limit throws: most is below 3"\n`,
+    );
+    expect(result.stdout).toContain(`"pick throws: ${fault}"\n`);
+    expect(result.stdout).not.toContain("use throws");
+  });
+
+  it("counts a skipped export out of the functions that a passing check calls", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "limit.ts"),
+      'export class Limit {\n  most: number;\n  constructor(most: 1 | 2) {\n    if (most < 3) throw new RangeError("most is below 3");\n    this.most = most;\n  }\n}\n',
+    );
+    writeFileSync(
+      join(directory, "use.ts"),
+      'import { Limit } from "./limit.ts";\nexport const use = (limit: Limit) => limit.most.toFixed(-1);\nexport const half = (count: 1 | 2) => count / 2;\n',
+    );
+    const result = runCli(directory, ["use.ts"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      `"tla-ts calls no use: its parameter limit takes no value, as every call of new Limit throws: most is below 3"\n`,
+    );
+    expect(result.stdout).toContain(
+      "tla-ts checks 1 of the 2 functions that use.ts exports: the lines above say why it calls none of the others\n",
+    );
+  });
+
+  it("takes no step of a skipped export, and checks the steps of the others", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "limit.ts"),
+      'export class Limit {\n  most: number;\n  constructor(most: 1 | 2) {\n    if (most < 3) throw new RangeError("most is below 3");\n    this.most = most;\n  }\n}\n',
+    );
+    writeFileSync(
+      join(directory, "use.ts"),
+      'import { Limit } from "./limit.ts";\nclass Counter {\n  count = 0;\n  calls = 0;\n  bump(by: number) {\n    this.count = (this.count + by) % 7;\n    this.calls = Math.min(this.calls + 1, 2);\n    const items: number[][] = [[1]];\n    return this.calls === 2 && this.count === 4 ? items[1][0] : this.count;\n  }\n}\nconst total = new Counter();\nexport const use = (limit: Limit) => total.bump(limit.most);\nexport const add = (by: 1 | 2) => total.bump(by);\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { add } from "./use.ts";\nadd(2);\ntry {\n  add(2);\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading '0')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["use.ts"]);
+    expect(result.stdout).not.toContain("tla-ts can't build a value with new Limit");
+    expect(result.status).toBe(14);
+    expect(result.stdout).toContain(
+      `"tla-ts calls no use: its parameter limit takes no value, as every call of new Limit throws: most is below 3"\n`,
+    );
+    expect(result.stdout).toContain(`the second argument was:\n"${fault}"\n`);
+    expect(result.stdout).toContain("State 2: <add(2) line ");
+  });
+
+  describe("stops rather than skips an export whose parameter takes other values than the constructor's", () => {
+    it.each([
+      ["an empty array", "(limits: readonly Limit[]) => limits.length"],
+      ["undefined", "(box: { readonly limit: Limit } | undefined) => box === undefined"],
+    ])("such as %s", (_name, use) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "limit.ts"),
+        'export class Limit {\n  most: number;\n  constructor(most: 1 | 2) {\n    if (most < 3) throw new RangeError("most is below 3");\n    this.most = most;\n  }\n}\n',
+      );
+      writeFileSync(
+        join(directory, "use.ts"),
+        `import { Limit } from "./limit.ts";\nexport const use = ${use};\nexport const half = (count: 1 | 2) => count / 2;\n`,
+      );
+      const result = runCli(directory, ["use.ts"]);
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "tla-ts can't build a value with new Limit, as every call of it throws: most is below 3",
+      );
+      expect(result.stdout).not.toContain("tla-ts calls no use");
+    });
+  });
+
+  it("notes rather than skips an export whose constructor takes values it can't list", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "tree.ts"),
+      'export class Tree {\n  kids: Tree[];\n  constructor(kids: Tree[]) {\n    if (kids.length < 3) throw new RangeError("too few kids");\n    this.kids = kids;\n  }\n}\nexport const count = (tree: Tree) => tree.kids.length;\n',
+    );
+    const result = runCli(directory, ["tree.ts"]);
+    expect(result.status).toBe(75);
+    expect(result.stdout).toContain(
+      "tla-ts calls no count: its parameter tree is an instance of a class, whose values tla-ts can't list\n",
+    );
+    expect(result.stdout).not.toContain("takes no value");
   });
 
   it("calls an export with its union's other values where every value that a factory builds throws", () => {
@@ -2055,6 +2421,64 @@ describe("the CLI with TypeScript files", () => {
     expect(result.stdout).toContain(
       `"use throws: TypeError: Cannot read properties of undefined (reading 'run')"`,
     );
+  });
+
+  it("builds a value with a factory whose type argument is a member of a type parameter's constraint", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "graph.ts"),
+      'export type Kind = "directed" | "undirected";\nexport interface Graph<out N, T extends Kind = "directed"> extends Iterable<N> {\n  readonly type: T;\n  readonly edges: ReadonlyArray<N>;\n}\nexport const directed = <N>(): Graph<N, "directed"> => ({\n  type: "directed",\n  edges: [],\n  *[Symbol.iterator]() {},\n});\nexport const size = <N, T extends Kind>(graph: Graph<N, T>) =>\n  (graph.edges.length === 0 ? undefined : graph)!.edges.length;\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { directed, size } from "./graph.ts";\ntry {\n  size(directed());\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'edges')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["graph.ts"]);
+    expect(result.stdout).toContain("tla-ts calls size with Graph<N, T> := directed()\n");
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(`"size throws: ${fault}"`);
+  });
+
+  it("builds a value with a factory whose type parameter's constraint holds the wanted type argument", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "graph.ts"),
+      'export type Kind = "directed" | "undirected";\nexport interface Graph<T extends Kind> extends Iterable<number> {\n  readonly type: T;\n  readonly edges: ReadonlyArray<number>;\n}\nexport interface MutableGraph<in out T extends Kind> extends Iterable<number> {\n  readonly type: T;\n  readonly edges: Array<number>;\n}\nexport const directed = (): Graph<"directed"> => ({\n  type: "directed",\n  edges: [],\n  *[Symbol.iterator]() {},\n});\nexport const beginMutation = <T extends Kind>(graph: Graph<T>): MutableGraph<T> => ({\n  type: graph.type,\n  edges: [...graph.edges],\n  *[Symbol.iterator]() {},\n});\nexport const size = <T extends Kind>(mutable: MutableGraph<T>) =>\n  (mutable.edges.length === 0 ? undefined : mutable)!.edges.length;\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { beginMutation, directed, size } from "./graph.ts";\ntry {\n  size(beginMutation(directed()));\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'edges')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["graph.ts"]);
+    expect(result.stdout).toContain(
+      "tla-ts calls size with Graph<T> := directed(); MutableGraph<T> := beginMutation(graph)\n",
+    );
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(`"size throws: ${fault}"`);
+  });
+
+  it("builds a value with a factory that returns it through a type alias", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "graph.ts"),
+      'export interface Graph<out N, T extends "directed" | "undirected"> extends Iterable<N> {\n  readonly type: T;\n  readonly edges: ReadonlyArray<N>;\n}\nexport type DirectedGraph<N> = Graph<N, "directed">;\nexport const directed = <N>(): DirectedGraph<N> => ({\n  type: "directed",\n  edges: [],\n  *[Symbol.iterator]() {},\n});\nexport const size = (graph: Graph<number, "directed">) =>\n  (graph.edges.length === 0 ? undefined : graph)!.edges.length;\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { directed, size } from "./graph.ts";\ntry {\n  size(directed());\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'edges')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["graph.ts"]);
+    expect(result.stdout).toContain(
+      'tla-ts calls size with Graph<number, "directed"> := directed()\n',
+    );
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(`"size throws: ${fault}"`);
   });
 
   describe("builds a value with a module's other factories where one of them always throws", () => {
@@ -2510,6 +2934,38 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  it("collects coverage of a program's own operators within a small heap, as JS.tla's stay unexpanded", () => {
+    const directory = copyFixtures("passing");
+    cpSync(
+      join(import.meta.dirname, "../fixtures/typescript/examples/hour-clock/hour-clock.ts"),
+      join(directory, "hour-clock.ts"),
+    );
+    const result = spawnSync(
+      process.execPath,
+      ["--max-old-space-size=300", DIST_CLI, "-coverage", "1", "hour-clock.ts"],
+      { cwd: directory, encoding: "utf8" },
+    );
+    expect(getExit(result)).toEqual([0, ""]);
+    const statistics = result.stdout.slice(
+      result.stdout.indexOf("\n<"),
+      result.stdout.indexOf("End of statistics."),
+    );
+    expect(statistics.replaceAll(/line \d+/g, "line N")).toBe(
+      [
+        "",
+        "<model line N, col 10 to line N, col 14 of module ProgramCode>: 0",
+        "<Init line N, col 1 to line N, col 4 of module ProgramCode>: 12:12",
+        "  line N, col 9 to line N, col 28 of module ProgramCode: 12",
+        "  |line N, col 19 to line N, col 28 of module ProgramCode: 1",
+        "<tick line N, col 1 to line N, col 4 of module ProgramCode>: 0:12",
+        "  line N, col 9 to line N, col 50 of module ProgramCode: 12",
+        "<isHour line N, col 1 to line N, col 6 of module ProgramCode>",
+        "  line N, col 11 to line N, col 42 of module ProgramCode: 12",
+        "",
+      ].join("\n"),
+    );
+  });
+
   describe("stops a check that runs out of the heap that Node gives it", () => {
     const getScript = (count: number) =>
       `const values = [${Array.from({ length: count }, (_value, index) => `${index}.5`).join(", ")}];\nif (values.length !== ${count}) throw new RangeError("length " + values.length);\n`;
@@ -2847,6 +3303,10 @@ describe("the CLI with TypeScript files", () => {
     it.each([
       ["exports.tick = tick;\nexports.isBounded = isBounded;"],
       ["module.exports = { tick, isBounded };"],
+      ["exports.tick = () => 0;\nmodule.exports = { tick, isBounded };\nexports.tick = () => 0;"],
+      [
+        "module.exports.tick = tick;\nexports = {};\nexports.tick = () => 0;\nmodule.exports.isBounded = isBounded;",
+      ],
       ["module.exports = { tick: tick, isBounded: isBounded };"],
       ["exports.tick = () => tick();\nexports.isBounded = isBounded;"],
       ["module.exports = { tick() {\n  tick();\n}, isBounded };"],

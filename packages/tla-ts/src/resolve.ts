@@ -1,6 +1,10 @@
 import { getBuiltBody } from "./lazy-body";
 import {
+  forEachChild,
   getChildren,
+  getRecursiveDeclarations,
+  hasSameSetAsPrevious,
+  someChild,
   isLocallyResolved,
   type ApplyExpression,
   type AssumeProve,
@@ -58,7 +62,16 @@ export interface ModuleSymbol extends Binding {
   key: string;
 }
 
-export type Symbols = Map<string, ModuleSymbol>;
+export interface Symbols {
+  readonly size: number;
+  get(key: string): ModuleSymbol | undefined;
+  has(key: string): boolean;
+  set(key: string, value: ModuleSymbol): unknown;
+  keys(): MapIterator<string>;
+  values(): MapIterator<ModuleSymbol>;
+  entries(): MapIterator<[string, ModuleSymbol]>;
+  [Symbol.iterator](): MapIterator<[string, ModuleSymbol]>;
+}
 
 interface Goal {
   statement: Expression | AssumeProve;
@@ -85,8 +98,16 @@ interface ModuleBindings {
   keys: () => Iterable<string>;
 }
 
+interface MutableModuleBindings extends ModuleBindings {
+  set: (name: string, value: ModuleBinding) => void;
+}
+
+interface SymbolLookup {
+  get: (name: string) => ModuleSymbol | undefined;
+}
+
 interface Unit {
-  imported: Symbols;
+  imported: SymbolLookup;
   linkSymbol: (key: string) => void;
   getInstance: (instance: Instance) => InstancedModule;
   definitions: Map<string, Definition>;
@@ -137,6 +158,8 @@ export const LOCAL_RESOLUTION = { kind: "Local" } as const;
 export const SUBSTITUTE_RESOLUTION = { kind: "Local", isSubstitute: true } as const;
 
 const SELF_RESOLUTION = { kind: "Local", isSelf: true } as const;
+
+export const DEFINITION_RESOLUTION = { kind: "Local", isDefinition: true } as const;
 
 // SANY names the operator that a selection with arguments applies LAMBDA.
 export const SELECTION_NAME = "LAMBDA";
@@ -245,8 +268,28 @@ export const compareLocations = (left: SourceLocation, right: SourceLocation) =>
 export const getArity = (definition: Definition) =>
   definition.kind === "Operator" ? definition.params.length : 0;
 
-export const getParamArities = (definition: Definition) =>
-  definition.kind === "Operator" ? definition.params.map((param) => param.arity) : [];
+const ZERO_PARAM_ARITIES: number[][] = [[], [0], [0, 0], [0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0, 0]];
+
+export const getParamArities = (definition: Definition): number[] => {
+  if (definition.kind !== "Operator") return ZERO_PARAM_ARITIES[0];
+  const params = definition.params;
+  const length = params.length;
+  if (length === 0) return ZERO_PARAM_ARITIES[0];
+  if (length <= 5) {
+    let isAllZero = true;
+    for (let index = 0; index < length; index++) {
+      if (params[index].arity !== 0) {
+        isAllZero = false;
+        break;
+      }
+    }
+    if (isAllZero) return ZERO_PARAM_ARITIES[length];
+  }
+  const arities: number[] = [];
+  arities.length = length;
+  for (let index = 0; index < length; index++) arities[index] = params[index].arity;
+  return arities;
+};
 
 export const isInstantiated = (definition: Definition) => definition.name.includes("!");
 
@@ -337,7 +380,7 @@ const bindName = (
     : scope;
 
 const bindModuleName = (
-  bindings: Map<string, ModuleBinding>,
+  bindings: MutableModuleBindings,
   name: string,
   added: Binding,
   unit: Unit,
@@ -495,9 +538,7 @@ const getSelectors = (reference: Reference): Selector[] =>
       : getNameSelectors(reference.operator, reference.args, reference.argumentCounts);
 
 export const getBoundSets = (bounds: Bound[]) =>
-  bounds
-    .filter((bound, index) => index === 0 || bounds[index - 1].set !== bound.set)
-    .map((bound) => bound.set);
+  bounds.filter((_bound, index) => !hasSameSetAsPrevious(bounds, index)).map((bound) => bound.set);
 
 export const getBinder = (
   expression: Expression,
@@ -1108,7 +1149,11 @@ const getSymbolArity = (
     return undefined;
   }
   if (local && expression.kind !== "OperatorReference") {
-    expression.resolution = local.isSelf ? SELF_RESOLUTION : LOCAL_RESOLUTION;
+    expression.resolution = local.isSelf
+      ? SELF_RESOLUTION
+      : local.kind === "Definition"
+        ? DEFINITION_RESOLUTION
+        : LOCAL_RESOLUTION;
   }
   if (local) return local.arity;
   const binding = unit.bindings.get(name);
@@ -1184,15 +1229,21 @@ const resolveBounds = (bounds: Bound[], scope: LocalName | undefined, unit: Unit
   );
 };
 
-const isReferenced = (expression: Expression, name: string): boolean =>
-  (expression.kind === "Identifier" && expression.name === name && isLocallyResolved(expression)) ||
-  getChildren(expression).some((child) => isReferenced(child, name));
+const isReferenced = (expression: Expression, name: string): boolean => {
+  const visit = (node: Expression): boolean =>
+    (node.kind === "Identifier" && node.name === name && isLocallyResolved(node)) ||
+    someChild(node, visit);
+  return visit(expression);
+};
 
 const markRecursiveConstructions = (expression: Expression, name: string): void => {
-  if (expression.kind === "FunctionConstruction" && isReferenced(expression.body, name)) {
-    expression.isRecursive = true;
-  }
-  for (const child of getChildren(expression)) markRecursiveConstructions(child, name);
+  const visit = (node: Expression): void => {
+    if (node.kind === "FunctionConstruction" && isReferenced(node.body, name)) {
+      node.isRecursive = true;
+    }
+    forEachChild(node, visit);
+  };
+  visit(expression);
 };
 
 const resolveDefinition = (
@@ -1645,6 +1696,10 @@ const matchArgument = (
     resolveExpression(innerArgument, scope, unit);
     return false;
   }
+  if (innerArgument.kind === "ExceptAt") {
+    reportAt(unit, innerArgument.location.range, "Unknown operator: `@'.");
+    return false;
+  }
   if (innerArgument.kind !== "Identifier" && innerArgument.kind !== "OperatorReference") {
     reportAt(
       unit,
@@ -1923,9 +1978,27 @@ const resolveExpression = (
       emptyExpressions.add(expression);
       return;
     }
-    case "OperatorReference":
-      getSymbolArity(expression, expression.operator, scope, unit);
+    case "OperatorReference": {
+      const name = expression.operator;
+      const range = expression.location.range;
+      if (range === undefined) return;
+      // SANY reads an operator fact with Generator#selectorToNode, so it names an unknown one instead of a missing declaration.
+      if (findBinding(name, scope, unit) === undefined) {
+        unit.errors.push({
+          location: formatRange(range),
+          message: `Unknown operator: \`${resolveSynonym(name)}'.`,
+        });
+        return;
+      }
+      const arity = getSymbolArity(expression, name, scope, unit);
+      if (arity !== undefined) {
+        unit.errors.push({
+          location: formatRange(range),
+          message: `The operator ${resolveSynonym(name)} requires ${arity} arguments.`,
+        });
+      }
       return;
+    }
     case "Apply":
       resolveApply(expression, scope, unit);
       return;
@@ -2842,7 +2915,7 @@ export const getTheoremGoal = (theorem: Theorem): Goal | undefined =>
 const resolveTheorem = (
   theorem: Theorem,
   unit: Unit,
-  bindings: Map<string, ModuleBinding>,
+  bindings: MutableModuleBindings,
   isDefinitionBody: boolean,
 ) => {
   const scope = isDefinitionBody ? undefined : resolveStatement(theorem.statement, undefined, unit);
@@ -3010,19 +3083,23 @@ const getDeclarationSymbol = (
   range: declaration.location.range,
 });
 
-const createSymbols = (module: Module, unit: ModuleUnit) =>
-  new Map([
-    ...CORE_SYMBOLS,
-    ...unit.imported,
-    ...module.constants.map((constant): [string, ModuleSymbol] => [
-      constant.name,
-      getDeclarationSymbol(constant, "Constant", unit.getKey),
-    ]),
-    ...module.variables.map((variable): [string, ModuleSymbol] => [
-      variable.name,
-      getDeclarationSymbol(variable, "Variable", unit.getKey),
-    ]),
-  ]);
+const createSymbols = (module: Module, unit: ModuleUnit): SymbolLookup => {
+  if (module.constants.length === 0 && module.variables.length === 0) {
+    return {
+      get: (name) => unit.imported.get(name) ?? CORE_SYMBOLS.get(name),
+    };
+  }
+  const own = new Map<string, ModuleSymbol>();
+  for (const constant of module.constants) {
+    own.set(constant.name, getDeclarationSymbol(constant, "Constant", unit.getKey));
+  }
+  for (const variable of module.variables) {
+    own.set(variable.name, getDeclarationSymbol(variable, "Variable", unit.getKey));
+  }
+  return {
+    get: (name) => own.get(name) ?? unit.imported.get(name) ?? CORE_SYMBOLS.get(name),
+  };
+};
 
 const checkSubstitutions = (
   instance: Instance,
@@ -3230,7 +3307,9 @@ export const resolveSubstitutions = (
   instancer: string,
   unit: ModuleUnit,
 ) => {
-  const imported = new Map([...CORE_SYMBOLS, ...symbols]);
+  const imported: SymbolLookup = {
+    get: (name) => symbols.get(name) ?? CORE_SYMBOLS.get(name),
+  };
   const report: ModuleReport = { location: instance.location, errors: [], warnings: [] };
   unit.reports.push(report);
   return checkSubstitutions(
@@ -3239,7 +3318,7 @@ export const resolveSubstitutions = (
     instancer,
     instance.params.reduce<LocalName | undefined>(
       (parent, param) =>
-        imported.has(param.name) || lookupLocal(parent, param.name)
+        symbols.has(param.name) || CORE_SYMBOLS.has(param.name) || lookupLocal(parent, param.name)
           ? parent
           : {
               name: param.name,
@@ -3262,9 +3341,14 @@ export const resolveSubstitutions = (
       bindings: {
         get: (name): ModuleBinding | undefined => {
           const symbol = imported.get(name);
-          return symbol && { ...symbol, position: MODULE_START };
+          return symbol && { ...symbol, range: symbol.range, position: MODULE_START };
         },
-        keys: () => imported.keys(),
+        *keys() {
+          for (const key of CORE_SYMBOLS.keys()) {
+            if (!symbols.has(key)) yield key;
+          }
+          yield* symbols.keys();
+        },
       },
       recursive: new Set(),
       errors: report.errors,
@@ -3319,12 +3403,40 @@ export const resolveModule = (
   resolved: ReadonlySet<Definition>,
 ) => {
   const symbols = createSymbols(module, unit);
-  const bindings = new Map<string, ModuleBinding>(
-    [...CORE_SYMBOLS, ...unit.bound].map((entry) => [
-      entry[0],
-      { ...entry[1], position: MODULE_START },
-    ]),
-  );
+  const localBindings = new Map<string, ModuleBinding>();
+  const wrappedBase = new Map<string, ModuleBinding>();
+  const bindings: MutableModuleBindings = {
+    get: (name) => {
+      const local = localBindings.get(name);
+      if (local !== undefined) return local;
+      const wrapped = wrappedBase.get(name);
+      if (wrapped !== undefined) return wrapped;
+      const base = unit.bound.get(name) ?? CORE_SYMBOLS.get(name);
+      if (base === undefined) return undefined;
+      const binding: ModuleBinding = { ...base, range: base.range, position: MODULE_START };
+      wrappedBase.set(name, binding);
+      return binding;
+    },
+    set: (name, value) => {
+      localBindings.set(name, value);
+    },
+    *keys() {
+      const yielded = new Set<string>();
+      for (const key of localBindings.keys()) {
+        yielded.add(key);
+        yield key;
+      }
+      for (const key of unit.bound.keys()) {
+        if (!yielded.has(key)) {
+          yielded.add(key);
+          yield key;
+        }
+      }
+      for (const key of CORE_SYMBOLS.keys()) {
+        if (!yielded.has(key)) yield key;
+      }
+    },
+  };
   const recursive = new Set<Binding>();
   const outerBindings = new Map(
     unit.recursiveCount.declarations
@@ -3339,9 +3451,7 @@ export const resolveModule = (
     recursive.add(binding);
   }
   const nestedDefinitions = unit.nestedRecursion.flatMap((item) => item.definitions);
-  const recursiveDeclarations = module.units.flatMap((item) =>
-    item.kind === "Recursive" ? item.declarations : [],
-  );
+  const recursiveDeclarations = getRecursiveDeclarations(module);
   const recursiveDefinitions = getRecursiveDefinitions(
     module,
     [

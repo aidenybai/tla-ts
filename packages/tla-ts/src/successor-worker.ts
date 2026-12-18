@@ -1,4 +1,5 @@
 import { getJsTlaRuntime } from "./compile";
+import { TlaWithheldValueError } from "./errors";
 import { natives } from "./js-tla-native";
 import type { PlainRecord } from "./plain-module";
 import { createCheckEnvironment, createSearch, reportStartup } from "./search";
@@ -25,6 +26,7 @@ import {
   type ObjectTable,
   type WorkerResult,
   type WorkerData,
+  type WorkerMessage,
   type WorkerStartup,
   type WorkerUpdate,
 } from "./successor-workers";
@@ -121,7 +123,7 @@ const work = async (data: WorkerData) => {
     number,
     { state: Value[] | undefined; level: number; table: ObjectTable }
   >();
-  let table = createObjectTable(-1);
+  let table = createObjectTable(-1, seeds);
   let seenSlots = new Int32Array(start.seen);
   const receive = () => {
     let incoming = threads.receiveMessageOnPort(port);
@@ -133,7 +135,7 @@ const work = async (data: WorkerData) => {
       if (update.epoch !== table.epoch) table = createObjectTable(update.epoch, seeds);
       for (let offset = 0; offset < update.states.length; offset++) {
         const objectLists: object[][] = [];
-        const state = decode(update.states[offset], table.objects, objectLists)[0];
+        const state = decode(update.states[offset], table, objectLists)[0];
         if (state !== undefined) addTableObjects(table, objectLists[0] ?? []);
         queued.set(update.first + offset, { state, level: update.levels[offset], table });
       }
@@ -171,6 +173,7 @@ const work = async (data: WorkerData) => {
     const parent = entry.state;
     if (parent === undefined) {
       return send({
+        kind: "expanded",
         index,
         epoch: entry.table.epoch,
         overhead: 0,
@@ -206,7 +209,8 @@ const work = async (data: WorkerData) => {
           search.spec.scope,
         );
         return false;
-      } catch {
+      } catch (error) {
+        if (error instanceof TlaWithheldValueError) throw error;
         return true;
       }
     })();
@@ -220,7 +224,6 @@ const work = async (data: WorkerData) => {
       isOrdered &&
       getValueFlags() === flags &&
       getModelValueCount() === modelValueCount;
-    const numbers = entry.table.numbers;
     const encoded: (EncodedStates | undefined)[] = [];
     const isEncoded =
       isKept &&
@@ -231,11 +234,12 @@ const work = async (data: WorkerData) => {
           return true;
         }
         const encoder = createStateEncoder();
-        if (!encoder.encode(state, numbers)) return false;
+        if (!encoder.encode(state, entry.table)) return false;
         encoded.push(encoder.finish());
         return true;
       });
     const result: WorkerResult = {
+      kind: "expanded",
       index,
       epoch: entry.table.epoch,
       overhead: getThreadTime() - expandedAt,
@@ -255,4 +259,13 @@ const work = async (data: WorkerData) => {
   end();
 };
 
-void work(threads.workerData);
+const workerData: WorkerData = threads.workerData;
+work(workerData).catch((error: unknown) => {
+  if (error instanceof TlaWithheldValueError) {
+    workerData.port.postMessage({
+      kind: "withheld",
+      definition: error.definition,
+    } satisfies WorkerMessage);
+  }
+  throw error;
+});

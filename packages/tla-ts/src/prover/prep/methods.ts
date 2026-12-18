@@ -1,5 +1,11 @@
 import { TlaMethodError, TlapmBugError, TlaProverError } from "../../errors";
-import type { Expr, Locus, Sequent } from "../../obligations/expression";
+import { getAssumptionLevel } from "../../obligations/enabled-axioms";
+import {
+  getCitedDefinition,
+  type Expr,
+  type Locus,
+  type Sequent,
+} from "../../obligations/expression";
 import type { OldMethod, PragmaSetting } from "../../obligations/pragma";
 import type { Backend } from "../verdict";
 
@@ -56,34 +62,38 @@ const DEFAULT_METHODS: Method[] = [
 interface KnownProver {
   prover: Prover;
   seconds: number;
-  isBudgeted?: boolean;
+  budget: "time" | "smt" | "fixed";
 }
 
+const SMT_PROVER: KnownProver = { prover: "smt", seconds: SMT_SECONDS, budget: "smt" };
+const Z3_PROVER: KnownProver = { prover: "z3", seconds: SMT_SECONDS, budget: "smt" };
+const CVC4_PROVER: KnownProver = { prover: "cvc4", seconds: SMT_SECONDS, budget: "time" };
 const PROVERS = new Map<string, KnownProver>([
-  ["zenon", { prover: "zenon", seconds: ZENON_SECONDS }],
-  ["isabelle", { prover: "isabelle", seconds: ISABELLE_SECONDS }],
-  ["yices", { prover: "yices", seconds: 30 }],
-  ["ls4", { prover: "ls4", seconds: LS4_SECONDS }],
-  ["z3", { prover: "z3", seconds: SMT_SECONDS, isBudgeted: true }],
-  ["smt", { prover: "smt", seconds: SMT_SECONDS, isBudgeted: true }],
-  ["cvc3", { prover: "cvc4", seconds: SMT_SECONDS }],
-  ["cooper", { prover: "cooper", seconds: Infinity }],
-  ["fail", { prover: "fail", seconds: Infinity }],
-  ["smt2lib", { prover: "smt", seconds: SMT_SECONDS, isBudgeted: true }],
-  ["smt2z3", { prover: "z3", seconds: SMT_SECONDS, isBudgeted: true }],
-  ["smt3", { prover: "smt", seconds: SMT_SECONDS, isBudgeted: true }],
-  ["z33", { prover: "z3", seconds: SMT_SECONDS, isBudgeted: true }],
-  ["cvc33", { prover: "cvc4", seconds: SMT_SECONDS }],
-  ["yices3", { prover: "yices", seconds: SMT_SECONDS }],
-  ["verit", { prover: "verit", seconds: SMT_SECONDS }],
-  ["zipper", { prover: "zipper", seconds: 30 }],
-  ["spass", { prover: "spass", seconds: SMT_SECONDS }],
-  ["tptp", { prover: "tptp", seconds: SMT_SECONDS }],
-  ["trivial", { prover: "trivial", seconds: 0 }],
-  ...[...FRONTENDS].map((name): [string, KnownProver] => [name, { prover: name, seconds: 0 }]),
+  ["zenon", { prover: "zenon", seconds: ZENON_SECONDS, budget: "time" }],
+  ["isabelle", { prover: "isabelle", seconds: ISABELLE_SECONDS, budget: "time" }],
+  ["yices", { prover: "yices", seconds: 30, budget: "time" }],
+  ["ls4", { prover: "ls4", seconds: LS4_SECONDS, budget: "time" }],
+  ["z3", Z3_PROVER],
+  ["smt", SMT_PROVER],
+  ["cvc3", CVC4_PROVER],
+  ["cooper", { prover: "cooper", seconds: Infinity, budget: "fixed" }],
+  ["fail", { prover: "fail", seconds: Infinity, budget: "fixed" }],
+  ["smt2lib", SMT_PROVER],
+  ["smt2z3", Z3_PROVER],
+  ["smt3", SMT_PROVER],
+  ["z33", Z3_PROVER],
+  ["cvc33", CVC4_PROVER],
+  ["yices3", { prover: "yices", seconds: SMT_SECONDS, budget: "time" }],
+  ["verit", { prover: "verit", seconds: SMT_SECONDS, budget: "time" }],
+  ["zipper", { prover: "zipper", seconds: 30, budget: "time" }],
+  ["spass", { prover: "spass", seconds: SMT_SECONDS, budget: "time" }],
+  ["tptp", { prover: "tptp", seconds: SMT_SECONDS, budget: "time" }],
+  ["trivial", { prover: "trivial", seconds: 0, budget: "fixed" }],
+  ...[...FRONTENDS].map((name): [string, KnownProver] => [
+    name,
+    { prover: name, seconds: 0, budget: "fixed" },
+  ]),
 ]);
-
-const UNTIMED_PROVERS = new Set<Prover>(["cooper", "fail", "trivial", ...FRONTENDS]);
 
 interface ProverLimits {
   timeout?: number;
@@ -91,19 +101,15 @@ interface ProverLimits {
   tactic?: string;
 }
 
-const getProverMethod = (name: string, limits: ProverLimits): Method => {
-  const known = PROVERS.get(name);
-  if (!known) throw new TlaProverError(`Unknown prover: ${name}`);
-  return {
+const getProverMethod = (known: KnownProver, limits: ProverLimits): Method => {
+  const seconds = known.budget === "fixed" ? known.seconds : (limits.timeout ?? known.seconds);
+  const method: Method = {
     prover: known.prover,
-    timeLimitMs:
-      limits.rlimit !== undefined
-        ? Infinity
-        : ((UNTIMED_PROVERS.has(known.prover) ? undefined : limits.timeout) ?? known.seconds) *
-          1000,
-    ...(limits.rlimit !== undefined && { rlimit: limits.rlimit }),
-    ...(known.prover === "isabelle" && { tactic: limits.tactic ?? "auto" }),
+    timeLimitMs: limits.rlimit !== undefined ? Infinity : seconds * 1000,
   };
+  if (limits.rlimit !== undefined) method.rlimit = limits.rlimit;
+  if (known.prover === "isabelle") method.tactic = limits.tactic ?? "auto";
+  return method;
 };
 
 const BUDGET_FORMS =
@@ -159,128 +165,101 @@ const getRlimit = (budget: string, locus: Locus | undefined) => {
   return Math.max(1, Math.trunc(Math.min(count * RLIMIT_BASE, MAX_RLIMIT)));
 };
 
-interface MethodValues {
-  args: Expr[];
-  prover?: string;
-  proverLocus?: Locus;
-  timeout?: number;
-  rlimit?: number;
-  tactic?: string;
-}
-
 const computeMethod = (settings: PragmaSetting[], args: Expr[], use: Locus | undefined): Method => {
-  const values = settings.reduce<MethodValues>(
-    (state, setting) => {
-      const value = setting.value;
-      const argument = value.kind === "Default" ? state.args[0] : undefined;
-      const rest = value.kind === "Default" ? state.args.slice(1) : state.args;
-      if (setting.hint !== "prover" && setting.hint !== "tactic" && setting.hint !== "timeout")
-        throw new TlaMethodError(
-          `Unknown keyword in proof method definition: ${setting.hint}`,
-          setting.location,
-        );
-      if (value.kind === "Default" && !argument)
-        throw new TlaMethodError("Some arguments are missing", use);
-      if (setting.hint === "timeout") {
-        if (value.kind === "Float") return { ...state, timeout: value.value };
-        if (value.kind === "String")
-          return { ...state, rlimit: getRlimit(value.value, setting.location) };
-        if (argument?.kind === "Num")
-          return {
-            ...state,
-            args: rest,
-            timeout: Number(`${argument.integer}.${argument.fraction}`),
-          };
-        if (argument?.kind === "String")
-          return { ...state, args: rest, rlimit: getRlimit(argument.value, argument.location) };
-        throw new TlaMethodError(`This argument should be ${BUDGET_FORMS}`, argument?.location);
-      }
-      if (value.kind === "Float")
-        throw new TlaMethodError("Argument should be a string or @", setting.location);
-      const text =
-        value.kind === "String"
-          ? value.value
-          : argument?.kind === "String"
-            ? argument.value
-            : undefined;
-      if (text === undefined)
-        throw new TlaMethodError(
-          `This argument should be a string (${setting.hint === "prover" ? "prover name" : "proof tactic"})`,
-          argument?.location,
-        );
-      if (setting.hint === "tactic") return { ...state, args: rest, tactic: text };
-      return {
-        ...state,
-        args: rest,
-        prover: text,
-        proverLocus: value.kind === "Default" ? use : setting.location,
-      };
-    },
-    { args },
-  );
-  if (values.args.length > 0) throw new TlaMethodError("Too many arguments", use);
-  if (values.prover === undefined)
-    throw new TlaMethodError("Missing prover name", settings[0].location);
-  const known = PROVERS.get(values.prover);
-  if (!known) throw new TlaMethodError(`Unknown prover: ${values.prover}`, values.proverLocus);
-  if (values.rlimit !== undefined && !known.isBudgeted)
+  const limits: ProverLimits = {};
+  let prover: string | undefined;
+  let proverLocus: Locus | undefined;
+  let argumentIndex = 0;
+  for (let index = 0; index < settings.length; index++) {
+    const setting = settings[index];
+    const argument = setting.value.kind === "Default" ? args[argumentIndex++] : undefined;
+    if (setting.hint !== "prover" && setting.hint !== "tactic" && setting.hint !== "timeout")
+      throw new TlaMethodError(
+        `Unknown keyword in proof method definition: ${setting.hint}`,
+        setting.location,
+      );
+    if (setting.value.kind === "Default" && !argument)
+      throw new TlaMethodError("Some arguments are missing", use);
+    const value = argument ?? setting.value;
+    if (setting.hint === "timeout") {
+      if (value.kind === "String")
+        limits.rlimit = getRlimit(value.value, argument ? argument.location : setting.location);
+      else if (value.kind === "Float") limits.timeout = value.value;
+      else if (value.kind === "Num") limits.timeout = Number(`${value.integer}.${value.fraction}`);
+      else throw new TlaMethodError(`This argument should be ${BUDGET_FORMS}`, argument?.location);
+      continue;
+    }
+    if (value.kind === "Float")
+      throw new TlaMethodError("Argument should be a string or @", setting.location);
+    if (value.kind !== "String")
+      throw new TlaMethodError(
+        `This argument should be a string (${setting.hint === "prover" ? "prover name" : "proof tactic"})`,
+        argument?.location,
+      );
+    if (setting.hint === "tactic") {
+      limits.tactic = value.value;
+      continue;
+    }
+    prover = value.value;
+    proverLocus = argument ? use : setting.location;
+  }
+  if (argumentIndex < args.length) throw new TlaMethodError("Too many arguments", use);
+  if (prover === undefined) throw new TlaMethodError("Missing prover name", settings[0].location);
+  const known = PROVERS.get(prover);
+  if (!known) throw new TlaMethodError(`Unknown prover: ${prover}`, proverLocus);
+  if (limits.rlimit !== undefined && known.budget !== "smt")
     throw new TlaMethodError(
       'A Z3 rlimit budget ("rN") is only supported by the SMT and Z3 backends.',
       use,
     );
-  return getProverMethod(values.prover, values);
+  return getProverMethod(known, limits);
 };
 
-const getOldMethod = (method: OldMethod) => getProverMethod(method.name, method);
-
-type Cited =
-  | { kind: "Premeth"; groups: PragmaSetting[][] }
-  | { kind: "Meth"; method: OldMethod }
-  | undefined;
+const getNamedMethod = (method: OldMethod) => {
+  const known = PROVERS.get(method.name);
+  if (!known) throw new TlaProverError(`Unknown prover: ${method.name}`);
+  return getProverMethod(known, method);
+};
 
 const getCitedMethods = (sequent: Sequent) => {
-  const cited: Cited[] = [];
   let methods: Method[] = [];
   let useLocation: Locus | undefined | null = null;
-  for (const [index, hyp] of sequent.context.entries()) {
-    const expression = hyp.kind === "Fact" && hyp.visibility === "Visible" && hyp.expression;
-    if (expression && expression.kind === "With") {
-      methods.push(getOldMethod(expression.method));
-      cited.push(undefined);
+  for (let index = 0; index < sequent.context.length; index++) {
+    const hyp = sequent.context[index];
+    if (hyp.kind !== "Fact" || hyp.visibility !== "Visible") continue;
+    const expression = hyp.expression;
+    if (expression.kind === "With") {
+      methods.push(getNamedMethod(expression.method));
       continue;
     }
-    if (hyp.kind === "Defn" && hyp.definition.kind === "Bpragma") {
-      cited.push({ kind: "Premeth", groups: hyp.definition.methods });
-      continue;
-    }
-    if (hyp.kind === "Defn" && hyp.definition.kind === "Operator" && hyp.visibility === "Visible") {
-      const body = hyp.definition.body;
-      cited.push(body.kind === "With" ? { kind: "Meth", method: body.method } : undefined);
-      continue;
-    }
-    cited.push(undefined);
-    if (!expression || hyp.kind !== "Fact") continue;
-    const operator = expression.kind === "Apply" ? expression.operator : expression;
-    if (operator.kind !== "Ix") continue;
-    const entry = cited[index - operator.index];
-    if (entry?.kind === "Premeth") {
+    const cited = getCitedDefinition(sequent.context, index, expression);
+    if (!cited) continue;
+    const definition = cited.definition;
+    if (definition.kind === "Bpragma") {
       if (hyp.useLocation !== useLocation) {
         methods = [];
         useLocation = hyp.useLocation;
       }
       const args = expression.kind === "Apply" ? expression.args : [];
-      methods.push(...entry.groups.map((group) => computeMethod(group, args, expression.location)));
+      for (let group = 0; group < definition.methods.length; group++)
+        methods.push(computeMethod(definition.methods[group], args, expression.location));
       continue;
     }
-    if (entry?.kind !== "Meth") continue;
+    if (
+      cited.visibility !== "Visible" ||
+      definition.kind !== "Operator" ||
+      definition.body.kind !== "With"
+    )
+      continue;
     if (expression.kind === "Apply") throw new TlapmBugError();
-    methods.push(getOldMethod(entry.method));
+    methods.push(getNamedMethod(definition.body.method));
   }
   return methods;
 };
 
 export interface MethodObligation {
   sequent: Sequent;
+  isEnabledAxiomsSound?: boolean;
   method?: OldMethod;
 }
 
@@ -288,13 +267,24 @@ export const findMethods = (obligation: MethodObligation, defaultMethods = DEFAU
   const methods =
     obligation.method === undefined
       ? getCitedMethods(obligation.sequent)
-      : [getOldMethod(obligation.method)];
-  const provers = methods.filter((method) => !FRONTENDS.has(method.prover));
+      : [getNamedMethod(obligation.method)];
+  const frontends = new Set<Prover>();
+  const provers: Method[] = [];
+  for (let index = 0; index < methods.length; index++) {
+    const method = methods[index];
+    if (FRONTENDS.has(method.prover)) frontends.add(method.prover);
+    else provers.push(method);
+  }
+  // Deviation from tlapm: USE can itself require a proof under ENABLEDaxioms.
+  const isEnabledAxiomsSound =
+    obligation.isEnabledAxiomsSound ??
+    (frontends.has("enabledaxioms") && getAssumptionLevel(obligation.sequent.context) > 1
+      ? false
+      : undefined);
   return {
-    frontends: new Set(
-      methods.flatMap((method) => (FRONTENDS.has(method.prover) ? [method.prover] : [])),
-    ),
+    frontends,
     provers: provers.length > 0 ? provers : defaultMethods,
+    isEnabledAxiomsSound,
   };
 };
 
@@ -309,6 +299,7 @@ const DEFAULT_METHOD_NAMES = new Map([
   ["spass", "spass"],
   ["tptp", "tptp"],
   ["ls4", "ls4"],
+  ["fail", "fail"],
 ]);
 
 export const parseDefaultMethods = (text: string) =>
@@ -319,10 +310,9 @@ export const parseDefaultMethods = (text: string) =>
     if (Number.isNaN(seconds))
       throw new TlaProverError("--method: bad timeout specification: not a number");
     if (name === "auto" || name === "blast" || name === "force")
-      return getProverMethod("isabelle", { timeout: seconds, tactic: name });
-    if (name === "fail") return { prover: "fail", timeLimitMs: Infinity };
+      return getNamedMethod({ name: "isabelle", timeout: seconds, tactic: name });
     const known = DEFAULT_METHOD_NAMES.get(name);
     if (known === undefined)
       throw new TlaProverError(`--method: unknown method ${JSON.stringify(name)}`);
-    return getProverMethod(known, { timeout: seconds });
+    return getNamedMethod({ name: known, timeout: seconds });
   });

@@ -17,13 +17,14 @@ describe("npm corpus manifest", () => {
   const directory = fileSystem.mkdtempSync(join(tmpdir(), "tla-ts-npm-manifest-"));
   afterAll(() => fileSystem.rmSync(directory, { recursive: true, force: true }));
 
-  it("includes all 100 selected packages at pinned revisions", () => {
+  it("includes all 101 selected packages at pinned revisions", () => {
     const repositories = getNpmRepositories();
     const packages = repositories.flatMap((repository) => repository.packages);
-    expect(packages).toHaveLength(100);
-    expect(new Set(packages).size).toBe(100);
+    expect(packages).toHaveLength(101);
+    expect(new Set(packages).size).toBe(101);
     expect(packages).toContain("lru-cache");
     expect(packages).toContain("immer");
+    expect(packages).toContain("ejs");
     expect(packages).toContain("@reduxjs/toolkit");
     expect(repositories.every((repository) => /^[a-f0-9]{40}$/.test(repository.commit))).toBe(true);
   });
@@ -187,14 +188,14 @@ describe("npm TypeScript syntax", () => {
   afterAll(() => fileSystem.rmSync(root, { recursive: true, force: true }));
 
   it.each([
-    ["enum.ts", "enum State { Ready }", 1],
-    ["enum.mts", "enum State { Ready }", 255],
-    ["import-equals.ts", 'import fs = require("node:fs");', 255],
-  ])("reports %s as unsupported by the strip-only checker", async (file, source, exit) => {
+    ["enum.ts", "enum State { Ready }"],
+    ["enum.mts", "enum State { Ready }"],
+    ["import-equals.ts", 'import fs = require("node:fs");'],
+  ])("reports %s as unsupported by the strip-only checker", async (file, source) => {
     fileSystem.writeFileSync(join(root, file), source);
     const result = await checkNpmFile(root, file);
     expect(result.kind).toBe("unsupported");
-    expect(result.exit).toBe(exit);
+    expect(result.exit).toBe(1);
     expect(result.note).toContain("not supported in strip-only mode");
   });
 

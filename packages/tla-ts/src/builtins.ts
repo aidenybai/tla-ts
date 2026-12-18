@@ -3,6 +3,7 @@ import {
   TlaEndOfInputError,
   TlaEvaluationError,
   TlaModuleError,
+  TlaOutOfMemoryError,
 } from "./errors";
 import type { Builtin, Context } from "./evaluate";
 import { prettyPrint } from "./pretty-print";
@@ -12,10 +13,11 @@ import {
   isFingerprintedSince,
   isOverriddenSet,
   isSetValue,
+  markSortedSet,
   MAXIMUM_INTEGER,
   MINIMUM_INTEGER,
   setTrace,
-  toFiniteSet,
+  toSetEnumLikeTlc,
   type OperatorValue,
   type Value,
 } from "./values";
@@ -66,11 +68,18 @@ export const createWrongValueError = (name: string, expected: string, value: Val
     `Applying ${name} to the following value,\nwhich is not ${expected}:\n${prettyPrint(formatValue(value))}`,
   );
 
-export const toEnumeratedSet = (value: Value, name: string, expected: string, reported = value) => {
+export const getSetArgumentElements = (
+  value: Value,
+  name: string,
+  expected: string,
+  reported = value,
+) => {
   if (!isSetValue(value) || isOverriddenSet(value)) {
     throw createWrongValueError(name, expected, reported);
   }
-  return toFiniteSet(value);
+  const set = toSetEnumLikeTlc(value);
+  markSortedSet(set);
+  return set.elements;
 };
 
 const isOperatorValue = (argument: Value): argument is OperatorValue =>
@@ -120,6 +129,19 @@ export const defineOperator = (
   evaluate,
   evaluateUnary: arity === 1 ? (value) => evaluate([value]) : undefined,
   evaluateBinary: arity === 2 ? (left, right) => evaluate([left, right]) : undefined,
+});
+
+export const defineContextOperator = (
+  name: string,
+  arity: number,
+  evaluate: (args: Value[], context: Context | undefined) => Value,
+): Builtin => ({
+  kind: "Builtin",
+  name,
+  arity,
+  evaluate,
+  evaluateUnary: undefined,
+  evaluateBinary: undefined,
 });
 
 export const defineHigherOrderOperator = (
@@ -263,24 +285,30 @@ export const checkJavaArity = (builtin: Builtin, signature: string): Builtin => 
   },
 });
 
+export const getJavaFailure = (
+  builtin: Builtin,
+  signature: string,
+  error: unknown,
+  depth: number,
+) => {
+  if (
+    !(error instanceof TlaEvaluationError || error instanceof TlaOutOfMemoryError) ||
+    error instanceof TlaEndOfInputError ||
+    error instanceof TlaCorruptTraceError
+  ) {
+    return error;
+  }
+  const isFingerprinted = isFingerprintedSince(depth);
+  if (setTrace.sets) setTrace.sets.length = depth;
+  const isWrapped =
+    builtin.isLazy === true || !(error instanceof TlaModuleError) || isFingerprinted;
+  if (!isWrapped) return error;
+  // TLC's MethodValue#eval rethrows a FingerprintException from the method as a TLCRuntimeException.
+  if (setTrace.callStack) setTrace.callStack.fingerprint = undefined;
+  return createJavaOverrideError(signature, error.message);
+};
+
 export const overrideWithJava = (builtin: Builtin, signature: string): Builtin => {
-  const getJavaFailure = (error: unknown, depth: number) => {
-    if (
-      !(error instanceof TlaEvaluationError) ||
-      error instanceof TlaEndOfInputError ||
-      error instanceof TlaCorruptTraceError
-    ) {
-      return error;
-    }
-    const isFingerprinted = isFingerprintedSince(depth);
-    if (setTrace.sets) setTrace.sets.length = depth;
-    const isWrapped =
-      builtin.isLazy === true || !(error instanceof TlaModuleError) || isFingerprinted;
-    if (!isWrapped) return error;
-    // TLC's MethodValue#eval rethrows a FingerprintException from the method as a TLCRuntimeException.
-    if (setTrace.callStack) setTrace.callStack.fingerprint = undefined;
-    return createJavaOverrideError(signature, error.message);
-  };
   const evaluate = builtin.evaluate;
   const evaluateUnary = builtin.evaluateUnary;
   const evaluateBinary = builtin.evaluateBinary;
@@ -292,7 +320,7 @@ export const overrideWithJava = (builtin: Builtin, signature: string): Builtin =
         try {
           return evaluate(args, context);
         } catch (error) {
-          throw getJavaFailure(error, depth);
+          throw getJavaFailure(builtin, signature, error, depth);
         }
       },
       evaluateUnary:
@@ -302,7 +330,7 @@ export const overrideWithJava = (builtin: Builtin, signature: string): Builtin =
           try {
             return evaluateUnary(value);
           } catch (error) {
-            throw getJavaFailure(error, depth);
+            throw getJavaFailure(builtin, signature, error, depth);
           }
         }),
       evaluateBinary:
@@ -312,7 +340,7 @@ export const overrideWithJava = (builtin: Builtin, signature: string): Builtin =
           try {
             return evaluateBinary(left, right);
           } catch (error) {
-            throw getJavaFailure(error, depth);
+            throw getJavaFailure(builtin, signature, error, depth);
           }
         }),
     },

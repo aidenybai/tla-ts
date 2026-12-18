@@ -2,23 +2,34 @@ import type { Definition, Module } from "../../ast";
 import { parseConfig } from "../../config";
 import { createEnvironment } from "../../environment";
 import { natives } from "../../js-tla-native";
-import { TlaGraphError, TlaError } from "../../errors";
+import { TlaError } from "../../errors";
 import { evaluateStartupDefinitions, getStartupValue } from "../../evaluate";
 import type { OperatorLevels } from "../../levels";
 import { tokenize } from "../../lexer";
 import { parse } from "../../parser";
 import { createCheckEnvironment } from "../../search";
-import { getParsedTexts, type PreparedModule } from "../../tlc/order";
-import { getPlainValues, getRankedStrings, PLAIN_VALUE_REVIVER, type Value } from "../../values";
-import { getPreparedFacts, noteLetOwners, type LetOwners } from "../../dependencies";
-import { decodeGraph, encodeGraph, type EncodedGraph } from "../../graph-codec";
+import { getUnitTexts, type PreparedModule } from "../../tlc/order";
+import { getPlainValues, getRankedStrings, getValueHash, type Value } from "../../values";
+import {
+  createPackedFactsMap,
+  getPackedPreparedFacts,
+  noteLetOwners,
+  packPreparedFacts,
+  type LetOwners,
+} from "../../dependencies";
+import {
+  convertStreamToBinary,
+  encodeGraph,
+  lazyValue,
+  type EncodedGraph,
+} from "../../graph-codec";
 import { createModuleView, getViewTables } from "../../module-view";
 import { getLetInstanceExpansion } from "../../instances";
+import { getDeferredBodyCheck } from "../../lazy-body";
 import {
   assembleRuntime,
   createLibrary,
   type JsTlaFiles,
-  type Family,
   getDependencies,
   getJsTlaTextsHash,
   HOOKS,
@@ -28,15 +39,13 @@ import {
 } from "./library";
 import { CANONICAL_MODULE } from "./canonical";
 import { NATIVE_MODULE } from "./native-module";
-import { getClockDefinitions, getClockRuns } from "./clock";
+import { getClockDefinitions } from "./clock";
 import { getRandomDefinitions } from "./random";
 import {
   getRealmQuery,
   getRuntimeRealmKey,
   type HostRealm,
   isRejectedZone,
-  type RealmQuery,
-  recordHostRealm,
   type RuntimeRealm,
 } from "./realm";
 import {
@@ -47,96 +56,52 @@ import {
   INTERPRETER,
   RUNTIME_DEFINITIONS,
 } from "./runtime";
+import { getHostCalendars, getHostDateFormat, getHostTimeZone } from "./host-intl-data";
+import { registerHostIntlData } from "./host-intl-loader";
+import {
+  AGENT_CONFIG,
+  applyPreparedModuleGlobals,
+  CONFIG,
+  createJsTlaRuntime,
+  getAgentSteps,
+  getGlobalNames,
+  getSchedulingReason,
+  getScriptSteps,
+  OOB_TEXT_PREFIX,
+  PREPARED_FILE,
+  readPrepared,
+  readPreparedHost,
+  recordNodeRealm,
+  ROOT,
+  SCRIPT_STEPS,
+  STREAMS_FILE,
+  type Gate,
+  type JsTlaRuntime,
+  type LibraryParts,
+  type WrittenPreparedHost,
+  type PreparedHost,
+  type RuntimeParts,
+} from "./prepare-fast";
 
-interface Stub {
-  name: string;
-  arity: number;
-}
+registerHostIntlData({ getHostCalendars, getHostDateFormat, getHostTimeZone });
 
-export interface Gate {
-  group: string;
-  triggers: readonly string[];
-  stubs: Stub[];
-  reached: string[];
-}
-
-export interface JsTlaRuntime {
-  modules: PreparedModule[];
-  getView: (names: readonly string[], leaves: readonly string[]) => PreparedModule;
-  names: ReadonlySet<string>;
-  families: Family[];
-  gates: Gate[];
-  internalKeys: ReadonlySet<string>;
-  resumableSteps: ReadonlySet<string>;
-  globals: ReadonlySet<string>;
-  realm: HostRealm;
-  getExtension: (name: string) => PreparedModule | undefined;
-  note?: string;
-}
-
-interface PreparedHost {
-  textsHash: string;
-  realmKey: string;
-  realmQuery: RealmQuery;
-  families: Family[];
-  gates: Gate[];
-  internalKeys: string[];
-  resumableSteps: string[];
-  graph: EncodedGraph;
-  extensions: EncodedGraph;
-}
+export {
+  AGENT_CONFIG,
+  CONFIG,
+  getAgentSteps,
+  getSchedulingReason,
+  getScriptSteps,
+  ROOT,
+  SCRIPT_STEPS,
+  type Gate,
+  type JsTlaRuntime,
+};
 
 export interface JsTlaHost {
   files: JsTlaFiles;
   realm: HostRealm;
   prepared?: PreparedHost;
 }
-
-// TLC compares a record's fields in the rank of their names, so RootOrder ranks type first.
-export const ROOT = `---- MODULE Program ----
-EXTENDS Naturals, Integers, Sequences, FiniteSets, TLC, ESBigNat, ESNumber, ESRuntime, ProgramCode
-RootOrder(r) == r.c.type = "throw"
-====
-`;
-
-export const getScriptSteps = (ended: string) => `VARIABLE programDone
-${getClockRuns("ApplyTo(RunProgram, t)")}
-Init ==
-  /\\ \\A r \\in ClockRuns(<<>>, InitialState) :
-       IF r.c.type = "throw" THEN ClockTrace(r.s) /\\ PrintT(ApplyTo(DescribeResult, r)) /\\ Assert(FALSE, "the script threw an exception") ELSE ${ended}
-  /\\ programDone = TRUE
-Next == UNCHANGED programDone`;
-
-export const SCRIPT_STEPS = getScriptSteps("TRUE");
-
-export const getAgentSteps = (ended: string) => `VARIABLE run
-${getClockRuns("ApplyTo(RunProgram, t)")}
-AgentFrames(frames) ==
-  LET kept == SelectSeq(frames, LAMBDA frame : frame.step # "LoopRunThen")
-  IN [i \\in DOMAIN kept |-> IF kept[i].step = "LoopFromThen" THEN [kept[i] EXCEPT !.args[2] = 0] ELSE kept[i]]
-AgentEnd(r) ==
-  IF IsSuspended(r) THEN [r EXCEPT !.s = [EnterRealm(@, 1) EXCEPT !.callers = Null], !.c.frames = AgentFrames(@)]
-  ELSE IF r.c.type = "throw" THEN ClockTrace(r.s) /\\ PrintT(ApplyTo(DescribeResult, r)) /\\ Assert(FALSE, "the script threw an exception")
-  ELSE IF r.c.type # "normal" THEN Assert(FALSE, "the script ended in an abrupt completion that isn't a throw")
-  ELSE IF ${ended} THEN [c |-> [type |-> "ended"]] ELSE Assert(FALSE, "the script didn't end")
-AgentResume(r) ==
-  AgentResumeFrames(r.c.frames, Ok([EnterRealm(r.s, r.c.value.realmId) EXCEPT !.callers = r.c.value.callers],
-                                   IF r.c.value.method = "agentGetReport" THEN Null ELSE Undefined))
-Init == run \\in {AgentEnd(r) : r \\in ClockRuns(<<>>, InitialState)}
-Next == IF IsSuspended(run) THEN run' = AgentEnd(AgentResume(run)) ELSE UNCHANGED run
-AgentSpec == Init /\\ [][Next]_run /\\ WF_run(Next)
-AgentEnds == <>(run.c.type = "ended")`;
-
-export const CONFIG = `INIT Init
-NEXT Next
-CONSTANTS None = None Empty = Empty Absent = Absent
-${[...HOOKS.keys()].map((hook) => `CONSTANT ${hook} <- Program${hook}`).join("\n")}
-`;
-
-export const AGENT_CONFIG = CONFIG.replace(
-  "INIT Init\nNEXT Next",
-  "SPECIFICATION AgentSpec\nPROPERTY AgentEnds",
-);
 
 const EMPTY_PROGRAM = [
   "---- MODULE ProgramCode ----",
@@ -169,12 +134,7 @@ const prepare = (name: string, text: string): PreparedModule => {
     tokens,
     module: parse(text, "tlc", tokens),
     levels: undefined,
-    texts: {
-      parsed: [...new Set(getParsedTexts(tokens))],
-      strings: [
-        ...new Set(tokens.flatMap((token) => (token.kind === "String" ? [token.text] : []))),
-      ],
-    },
+    texts: getUnitTexts(tokens),
   };
 };
 
@@ -261,11 +221,8 @@ const prepareModules = (
   evaluateStartupDefinitions(started.startupModules, started.environment);
   const strings = getRankedStrings();
   const getFacts = (definitions: readonly Definition[]) =>
-    new Map(
-      definitions.map((definition) => [
-        definition.name,
-        getPreparedFacts(definition, started.environment, started.environment.facts.words),
-      ]),
+    createPackedFactsMap(
+      packPreparedFacts(definitions, started.environment, started.environment.facts.words),
     );
   const letOwners: LetOwners = new WeakMap();
   for (const prepared of accepted) {
@@ -283,198 +240,45 @@ const prepareModules = (
         }),
       ),
     };
-    const definitions = isRuntime
-      ? createModuleView(valued)(valued.module.definitions.map((definition) => definition.name))
-          .module.definitions
+    const viewTables = isRuntime ? getViewTables(valued) : undefined;
+    const definitions = viewTables
+      ? createModuleView({ ...valued, viewTables })(
+          valued.module.definitions.map((definition) => definition.name),
+        ).module.definitions
       : valued.module.definitions;
     return {
       ...valued,
       facts: getFacts(definitions),
       letOwners,
       hasLetInstances: getLetInstanceExpansion(valued.module, () => []) !== undefined,
-      viewTables: isRuntime ? getViewTables(valued) : undefined,
+      hasRuntimeVariables: /\b(?:TLCGet|Trace|CounterExample)\b/.test(valued.text),
+      viewTables,
     };
   });
 };
 
-interface LevelsHolder {
-  levels: OperatorLevels | undefined;
-}
-
-interface ValueHolder<Plain> {
-  value: Plain;
-}
-
-interface PreparedGraph<Plain = Value> {
-  modules: (Omit<PreparedModule, "tokens" | "levels" | "values" | "letOwners"> & {
-    levels: LevelsHolder[] | undefined;
-    values: Map<Definition, ValueHolder<Plain>>;
-  })[];
-}
-
 const encodePreparedModules = (modules: readonly PreparedModule[]) => {
   const entries = modules.map((prepared) => [...(prepared.values ?? [])]);
-  const plain = getPlainValues(entries.flat().map((entry) => entry[1]));
+  const rawValues = entries.flat().map((entry) => entry[1]);
+  for (let index = 0; index < rawValues.length; index++) getValueHash(rawValues[index]);
+  const plain = getPlainValues(rawValues);
   let position = 0;
-  const holders = new Set<object>();
-  const hold = <Holder extends object>(holder: Holder) => {
-    holders.add(holder);
-    return holder;
-  };
-  const graph: PreparedGraph<unknown> = {
+  const graph = {
     modules: modules.map((prepared, index) => ({
       name: prepared.name,
       text: prepared.text,
       module: prepared.module,
-      levels: prepared.levels?.map((levels) => hold({ levels })),
+      levels: prepared.levels?.map((levels) => lazyValue(levels)),
       texts: prepared.texts,
-      values: new Map(
-        entries[index].map((entry) => [entry[0], hold({ value: plain[position++] })]),
-      ),
-      facts: prepared.facts,
+      values: new Map(entries[index].map((entry) => [entry[0], lazyValue(plain[position++])])),
+      facts: getPackedPreparedFacts(prepared.facts),
       hasLetInstances: prepared.hasLetInstances,
+      hasRuntimeVariables: prepared.hasRuntimeVariables,
       viewTables: prepared.viewTables,
     })),
   };
-  const definitions = new Set<object>(modules.flatMap((prepared) => prepared.module.definitions));
-  return encodeGraph(
-    graph,
-    (holder, key) =>
-      (key === "body" && definitions.has(holder)) ||
-      ((key === "levels" || key === "value") && holders.has(holder)),
-  );
+  return encodeGraph(graph, getDeferredBodyCheck(modules));
 };
-
-class DecodedValues extends Map<Definition, Value> {
-  readonly #holders: ReadonlyMap<Definition, ValueHolder<Value>>;
-
-  constructor(holders: ReadonlyMap<Definition, ValueHolder<Value>>) {
-    super();
-    this.#holders = holders;
-  }
-
-  override get size() {
-    return this.#holders.size;
-  }
-
-  override has(definition: Definition) {
-    return this.#holders.has(definition);
-  }
-
-  override get(definition: Definition) {
-    return this.#holders.get(definition)?.value;
-  }
-
-  #getAll() {
-    const all = new Map<Definition, Value>();
-    for (const [definition, holder] of this.#holders) all.set(definition, holder.value);
-    return all;
-  }
-
-  override forEach(
-    callback: (value: Value, definition: Definition, map: Map<Definition, Value>) => void,
-  ) {
-    for (const [definition, value] of this.#getAll()) callback(value, definition, this);
-  }
-
-  override entries() {
-    return this.#getAll().entries();
-  }
-
-  override keys() {
-    return this.#holders.keys();
-  }
-
-  override values() {
-    return this.#getAll().values();
-  }
-
-  override [Symbol.iterator]() {
-    return this.entries();
-  }
-}
-
-const isPreparedGraph = (graph: unknown): graph is PreparedGraph =>
-  typeof graph === "object" && graph !== null && "modules" in graph && Array.isArray(graph.modules);
-
-const readPreparedModules = (encoded: EncodedGraph): PreparedModule[] => {
-  const graph = decodeGraph(encoded, PLAIN_VALUE_REVIVER);
-  if (!isPreparedGraph(graph)) throw new TlaGraphError("A bundled graph holds no modules");
-  const letOwners: LetOwners = new WeakMap();
-  for (const prepared of graph.modules) {
-    for (const definition of prepared.module.definitions) {
-      const read = Object.getOwnPropertyDescriptor(definition, "body")?.get;
-      if (read === undefined) {
-        noteLetOwners(definition, letOwners);
-        continue;
-      }
-      Object.defineProperty(definition, "body", {
-        configurable: true,
-        enumerable: true,
-        get: () => {
-          Object.defineProperty(definition, "body", {
-            configurable: true,
-            enumerable: true,
-            writable: true,
-            value: read.call(definition),
-          });
-          noteLetOwners(definition, letOwners);
-          return definition.body;
-        },
-        set: (body: Definition["body"]) => {
-          Object.defineProperty(definition, "body", {
-            configurable: true,
-            enumerable: true,
-            writable: true,
-            value: body,
-          });
-        },
-      });
-    }
-  }
-  return graph.modules.map((prepared) => {
-    const holders = prepared.levels;
-    const levels =
-      holders &&
-      Object.defineProperties<(OperatorLevels | undefined)[]>(
-        [],
-        Object.fromEntries(
-          holders.map((holder, index) => [
-            index,
-            { get: () => holder.levels, enumerable: true, configurable: true },
-          ]),
-        ),
-      );
-    const values = new DecodedValues(prepared.values);
-    return prepared.viewTables === undefined
-      ? {
-          ...prepared,
-          letOwners,
-          tokens: tokenize(prepared.text),
-          levels,
-          values: new Map(values),
-        }
-      : { ...prepared, letOwners, tokens: [], levels, values };
-  });
-};
-
-interface LibraryParts {
-  families: Family[];
-  gates: Gate[];
-  internalKeys: string[];
-  resumableSteps: string[];
-  globals: string[];
-}
-
-const getGlobalNames = (properties: RealmQuery["properties"]) =>
-  properties
-    .filter((property) => property.owner === "GlobalObject")
-    .map((property) => property.key);
-
-interface RuntimeParts extends LibraryParts {
-  modules: PreparedModule[];
-  getExtensions: () => PreparedModule[];
-}
 
 const getLibraryParts = (
   library: Library,
@@ -546,44 +350,6 @@ const prepareLibrary = (library: Library, realm: RuntimeRealm): RuntimeParts => 
   };
 };
 
-const readPrepared = (prepared: PreparedHost): RuntimeParts => ({
-  modules: readPreparedModules(prepared.graph),
-  getExtensions: () => readPreparedModules(prepared.extensions),
-  families: prepared.families,
-  gates: prepared.gates,
-  internalKeys: prepared.internalKeys,
-  resumableSteps: prepared.resumableSteps,
-  globals: getGlobalNames(prepared.realmQuery.properties),
-});
-
-const createJsTlaRuntime = (parts: RuntimeParts, realm: HostRealm): JsTlaRuntime => {
-  let extensions: ReadonlyMap<string, PreparedModule> | undefined;
-  const getView = createModuleView(parts.modules[parts.modules.length - 1]);
-  return {
-    modules: parts.modules.slice(0, -1),
-    getView: (names, leaves) => ({ ...getView(names, leaves), view: { names, leaves } }),
-    names: new Set(
-      parts.modules.flatMap((prepared) =>
-        [
-          ...prepared.module.constants,
-          ...prepared.module.variables,
-          ...prepared.module.definitions,
-        ].map((declared) => declared.name),
-      ),
-    ),
-    families: parts.families,
-    internalKeys: new Set(parts.internalKeys),
-    resumableSteps: new Set(parts.resumableSteps),
-    globals: new Set(parts.globals),
-    gates: parts.gates,
-    realm,
-    getExtension: (name) => {
-      extensions ??= new Map(parts.getExtensions().map((extension) => [extension.name, extension]));
-      return extensions.get(name);
-    },
-  };
-};
-
 // The Node whose realm a recorded host holds, the project's reference, which .node-version pins.
 const REFERENCE_NODE = "26";
 
@@ -591,13 +357,6 @@ export const getRuntimeNote = (version: string, preparedRealmKey: string, realmK
   realmKey === preparedRealmKey
     ? undefined
     : `tla-ts prepares JS.tla for this Node's realm on Node ${version}, which takes several seconds; the prebuilt runtime holds another realm`;
-
-// Bun gives itself Node's version but has its own globals, so only Node records a realm.
-const recordNodeRealm = (query: RealmQuery) => {
-  const bun = globalThis.process?.versions.bun;
-  if (bun !== undefined) throw new TlaError(`tla-ts can't record the host on Bun ${bun}`);
-  return recordHostRealm(query);
-};
 
 const prepareDirectory = (directory: string) => {
   const innerFiles = readJsTlaFiles(directory);
@@ -613,9 +372,16 @@ const getPreparedHost = (
 ): PreparedHost => {
   const parts = prepared.parts;
   const graph = encodePreparedModules(parts.modules);
+  const moduleGlobalRecords: Record<string, string | null> = {};
+  for (const global of prepared.realm.moduleGlobals) {
+    if (global.name === "localStorage") continue;
+    moduleGlobalRecords[global.name] = global.record ?? null;
+  }
   return {
     textsHash: getJsTlaTextsHash(readJsTlaTexts(directory)),
     realmKey: getRuntimeRealmKey(prepared.realm),
+    nodeVersion: globalThis.process?.versions.node,
+    moduleGlobalRecords,
     realmQuery: prepared.realmQuery,
     families: parts.families,
     gates: parts.gates,
@@ -651,61 +417,116 @@ export const prepareHostRuntime = (host: JsTlaHost) => {
     : createJsTlaRuntime(prepareLibrary(createLibrary(host.files), realm), realm);
 };
 
-const PREPARED_FILE = "js-tla-runtime.json";
-const STREAMS_FILE = "js-tla-runtime.streams";
+const OOB_TEXT_MIN_LENGTH = 4096;
 
 export const writePreparedHost = (directory: string, prepared: PreparedHost) => {
   const fileSystem = process.getBuiltinModule("node:fs");
   const path = process.getBuiltinModule("node:path");
-  const texts = [prepared.graph, prepared.extensions].flatMap((graph) => [
-    graph.stream,
-    graph.bytes ?? "",
-  ]);
+  const chunks: Uint8Array[] = [];
+  let cursor = 0;
+  const pushChunk = (bytes: Uint8Array): WrittenPreparedHost["binaryLayout"][number] => {
+    const start = cursor;
+    chunks.push(bytes);
+    cursor += bytes.byteLength;
+    return [start, bytes.byteLength];
+  };
+  const pushAlignedBytes = (text: string | undefined) => {
+    const bytes =
+      text === undefined || text.length === 0 ? new Uint8Array(0) : Buffer.from(text, "base64");
+    if ((cursor & 3) !== 0) {
+      const pad = 4 - (cursor & 3);
+      chunks.push(new Uint8Array(pad));
+      cursor += pad;
+    }
+    return pushChunk(bytes);
+  };
+  const graphBinary = convertStreamToBinary(
+    prepared.graph.stream,
+    prepared.graph.tables[3],
+    prepared.graph.tables[5],
+  );
+  const extBinary = convertStreamToBinary(
+    prepared.extensions.stream,
+    prepared.extensions.tables[3],
+    prepared.extensions.tables[5],
+  );
+  const encodeInt32Chunk = (
+    values: number[] | undefined,
+  ): WrittenPreparedHost["binaryLayout"][number] => {
+    if (values === undefined || values.length === 0) return [0, 0];
+    if ((cursor & 3) !== 0) {
+      const pad = 4 - (cursor & 3);
+      chunks.push(new Uint8Array(pad));
+      cursor += pad;
+    }
+    const array = Int32Array.from(values);
+    return pushChunk(new Uint8Array(array.buffer, array.byteOffset, array.byteLength));
+  };
+  const binaryLayout: WrittenPreparedHost["binaryLayout"] = [
+    pushChunk(graphBinary.bytes),
+    pushAlignedBytes(prepared.graph.bytes),
+    pushChunk(extBinary.bytes),
+    pushAlignedBytes(prepared.extensions.bytes),
+    encodeInt32Chunk(graphBinary.starts),
+    encodeInt32Chunk(graphBinary.lazyStarts),
+    encodeInt32Chunk(extBinary.starts),
+    encodeInt32Chunk(extBinary.lazyStarts),
+  ];
+  const graphStrings = prepared.graph.tables[0].slice();
+  const textSlices: WrittenPreparedHost["textSlices"] = [];
+  for (let index = 0; index < graphStrings.length; index++) {
+    const value = graphStrings[index];
+    if (value.length >= OOB_TEXT_MIN_LENGTH) {
+      const [offset, length] = pushChunk(Buffer.from(value, "utf8"));
+      const sliceIndex = textSlices.length;
+      textSlices.push([index, offset, length]);
+      graphStrings[index] = `${OOB_TEXT_PREFIX}${sliceIndex}`;
+    }
+  }
+  const graphDeferred = prepared.graph.tables[4];
+  const graphTables: EncodedGraph["tables"] =
+    graphDeferred !== undefined
+      ? [graphStrings, prepared.graph.tables[1], prepared.graph.tables[2], [], graphDeferred]
+      : [graphStrings, prepared.graph.tables[1], prepared.graph.tables[2]];
+  const extDeferred = prepared.extensions.tables[4];
+  const extTables: EncodedGraph["tables"] =
+    extDeferred !== undefined
+      ? [
+          prepared.extensions.tables[0],
+          prepared.extensions.tables[1],
+          prepared.extensions.tables[2],
+          [],
+          extDeferred,
+        ]
+      : [
+          prepared.extensions.tables[0],
+          prepared.extensions.tables[1],
+          prepared.extensions.tables[2],
+        ];
   fileSystem.writeFileSync(
     path.join(directory, PREPARED_FILE),
     JSON.stringify({
       ...prepared,
-      graph: { tables: prepared.graph.tables },
-      extensions: { tables: prepared.extensions.tables },
-      lengths: texts.map((text) => text.length),
-    }),
+      graph: { tables: graphTables },
+      extensions: { tables: extTables },
+      binaryLayout,
+      binaryStream: true,
+      textSlices,
+    } satisfies WrittenPreparedHost),
   );
-  fileSystem.writeFileSync(path.join(directory, STREAMS_FILE), texts.join(""), "latin1");
-};
-
-const readPreparedHost = (): PreparedHost | undefined => {
-  const fileSystem = process.getBuiltinModule("node:fs");
-  const path = process.getBuiltinModule("node:path");
-  const getPath = (name: string) => path.join(import.meta.dirname, name);
-  if (!fileSystem.existsSync(getPath(PREPARED_FILE))) return undefined;
-  const written: PreparedHost & { lengths: number[] } = JSON.parse(
-    fileSystem.readFileSync(getPath(PREPARED_FILE), "utf8"),
-  );
-  const streams = fileSystem.readFileSync(getPath(STREAMS_FILE), "latin1");
-  const starts = written.lengths.map((_length, index) =>
-    written.lengths.slice(0, index).reduce((sum, length) => sum + length, 0),
-  );
-  const getText = (index: number) =>
-    written.lengths[index] === 0
-      ? undefined
-      : streams.slice(starts[index], starts[index] + written.lengths[index]);
-  return {
-    ...written,
-    graph: { tables: written.graph.tables, stream: getText(0) ?? "", bytes: getText(1) },
-    extensions: {
-      tables: written.extensions.tables,
-      stream: getText(2) ?? "",
-      bytes: getText(3),
-    },
-  };
+  fileSystem.writeFileSync(path.join(directory, STREAMS_FILE), Buffer.concat(chunks, cursor));
 };
 
 export const prepareRuntime = (directory: string) => {
-  const prepared = readPreparedHost();
+  const loaded = readPreparedHost(false);
+  const prepared = loaded?.prepared;
   if (prepared?.textsHash === getJsTlaTextsHash(readJsTlaTexts(directory))) {
     const realm = recordNodeRealm(prepared.realmQuery);
     const realmKey = getRuntimeRealmKey(realm);
-    if (realmKey === prepared.realmKey) return createJsTlaRuntime(readPrepared(prepared), realm);
+    if (realmKey === prepared.realmKey) {
+      applyPreparedModuleGlobals(realm, prepared);
+      return createJsTlaRuntime(readPrepared(prepared, loaded?.oobTexts), realm);
+    }
     const live = prepareDirectory(directory);
     return {
       ...createJsTlaRuntime(live.parts, live.realm),
@@ -718,7 +539,7 @@ export const prepareRuntime = (directory: string) => {
 
 export const prepareDifferentialRuntime = (directory: string) => {
   const live = prepareDirectory(directory);
-  const built = readPreparedHost();
+  const built = readPreparedHost(true)?.prepared;
   const difference = Object.entries(getPreparedHost(directory, live)).find(
     (entry) => JSON.stringify(entry[1]) !== JSON.stringify(built && Reflect.get(built, entry[0])),
   );

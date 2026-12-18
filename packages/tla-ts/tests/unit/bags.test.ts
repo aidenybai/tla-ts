@@ -128,6 +128,20 @@ describe("the Bags module matches TLC", () => {
     expect(result.violation?.message).toBe(message);
   });
 
+  it.each([
+    ["1", 'Attempted to compare integer 1 with non-integer:\n"g"'],
+    ["<<1>>", 'Attempted to compare the function <<1>> with the value:\n"g"'],
+  ])(
+    "searches BagToSet of a record by halves for %s, as TLC's Bags#BagToSet reads the domain of the sorted function it converts the record to",
+    async (element, message) => {
+      const result = await checkBags(
+        `ASSUME PrintT(${element} \\in BagToSet([f |-> 1, g |-> 2, h |-> 3]))`,
+      );
+      expect(result.status).toBe("assumption-violation");
+      expect(result.violation?.message).toBe(message);
+    },
+  );
+
   const FILTER_REASON =
     "Attempted to enumerate { x \\in S : p(x) } when S:\nNat\nis not enumerable";
 
@@ -295,6 +309,37 @@ describe("the Bags module matches TLC", () => {
           `PrintT("n") /\\ LET F == {s \\in SUBSET {1} : PrintT(s)} IN PrintT(ToString(${expression}))`,
         ),
       ).toEqual(['"n"', "{}", "{1}", "{}", "{1}", line]);
+    },
+  );
+
+  it.each([
+    ["((Ku1 :> 5 @@ Ka1 :> 1) \\sqsubseteq SetToBag({Kd1}))", ["success", undefined]],
+    [
+      '((Ka1 :> "s") \\sqsubseteq SetToBag({Kd1}))',
+      ["error", 'Applying \\sqsubseteq to the following value,\nwhich is not a bag:\n(a_1 :> "s")'],
+    ],
+    [
+      "CopiesIn(Kd1, (Ka2 :> 2 @@ Ka1 :> 1))",
+      [
+        "error",
+        "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.IntValue tlc2.module.Bags.CopiesIn(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to check equality of the differently-typed model values d_1 and a_2",
+      ],
+    ],
+    [
+      "BagIn(Kd1, (Ka2 :> 2 @@ Ka1 :> 1))",
+      [
+        "error",
+        "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.IBoolValue tlc2.module.Bags.BagIn(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to check equality of the differently-typed model values d_1 and a_2",
+      ],
+    ],
+  ])(
+    "reads the keys of the bags in %s in the order TLC's Bags holds them",
+    async (value, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC, Bags\nCONSTANTS Ka1, Ka2, Ku1, Kd1\nVARIABLE x\nInit == x = ${value}\nNext == UNCHANGED x\n====`,
+        config: "CONSTANTS\nKa1 = a_1\nKa2 = a_2\nKu1 = u1\nKd1 = d_1\nINIT Init\nNEXT Next",
+      });
+      expect([result.status, result.failure?.message]).toEqual(expected);
     },
   );
 

@@ -1388,6 +1388,7 @@ Spec == Init /\\ [][Next]_x
   it.each([
     ["UNCHANGED x", "line 6, col 12 to line 6, col 22", EXPRESSION_ARGUMENT],
     ["(F)", "line 6, col 12 to line 6, col 14", EXPRESSION_ARGUMENT],
+    ["@", "line 6, col 12 to line 6, col 12", "Unknown operator: `@'."],
     [
       "-.",
       "line 6, col 12 to line 6, col 13",
@@ -2420,6 +2421,32 @@ Spec == Init /\\ [][Next]_x
     );
   });
 
+  it("reports an operator symbol used as a BY or USE fact as SANY's selector does", async () => {
+    const report = await getReport({
+      Facts:
+        "---- MODULE Facts ----\nEXTENDS Naturals\nTHEOREM TRUE\nBY \\cup, \\o\nUSE \\in\n====\n",
+    });
+    expect(report.text).toContain(
+      joinLines([
+        "*** Errors: 3",
+        "",
+        "line 4, col 4 to line 4, col 7 of module Facts",
+        "",
+        "The operator \\union requires 2 arguments.",
+        "",
+        "",
+        "line 4, col 10 to line 4, col 11 of module Facts",
+        "",
+        "Unknown operator: `\\o'.",
+        "",
+        "",
+        "line 5, col 5 to line 5, col 7 of module Facts",
+        "",
+        "The operator \\in requires 2 arguments.",
+      ]),
+    );
+  });
+
   it("rejects USE ONLY in a module body but not in a proof", async () => {
     const getText = async (body: string) =>
       (await getReport({ Only: `---- MODULE Only ----\n${body}\n====\n` })).text;
@@ -3407,6 +3434,47 @@ const CALL_GOTO_MISSING_ERROR = joinLines([
 ]);
 
 describe("getSanyReport on PlusCal", () => {
+  it("checks the expanded body of a nested macro against the translator's checksum", async () => {
+    const report = await getReport({
+      Macros: `---- MODULE Macros ----
+(* --algorithm Macros {
+  variable x = 0;
+  macro assign(value) { x := value }
+  macro wrap() { assign(42) }
+  { a: wrap() }
+} *)
+\\* BEGIN TRANSLATION (chksum(pcal) = "c5cd8d6a" /\\ chksum(tla) \\in STRING)
+VARIABLE x
+\\* END TRANSLATION
+====
+`,
+    });
+    expect(report).toEqual({ text: "", isFailed: false });
+  });
+
+  it("reports the first macro whose name appears again", async () => {
+    const report = await getReport({
+      Duplicate: `---- MODULE Duplicate ----
+(* --algorithm Duplicate {
+  variable x = 0;
+  macro first() { x := 1 }
+  macro second() { x := 2 }
+  macro second() { x := 3 }
+  macro first() { x := 4 }
+  { first() }
+} *)
+\\* BEGIN TRANSLATION (chksum(pcal) \\in STRING /\\ chksum(tla) \\in STRING)
+VARIABLE x
+\\* END TRANSLATION
+====
+`,
+    });
+    expect(report).toEqual({
+      text: "\nUnrecoverable error:\n -- Multiple definitions of macro name `first'.\n\n",
+      isFailed: false,
+    });
+  });
+
   it("reports the labels the translator adds to an algorithm that matches its checksums", async () => {
     expect(await getReport({ Counter: COUNTER })).toEqual({
       text: "Labels added.\n",

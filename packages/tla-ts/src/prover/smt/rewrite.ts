@@ -208,15 +208,18 @@ const getElementType = (term: Term) => {
 };
 
 const getBinding = (env: Env | undefined, index: number): Binding => {
-  const found = Array.from({ length: index - 1 }).reduce<Env | undefined>(
-    (current) => current?.rest,
-    env,
-  );
+  let found = env;
+  for (let step = 1; step < index && found !== undefined; step++) found = found.rest;
   if (!found) throw new TlaUnsupportedError("a reference outside the obligation");
   return found.binding;
 };
 
 export const push = (env: Env | undefined, binding: Binding): Env => ({ binding, rest: env });
+
+const UNTYPED_DECL_BINDING: Binding = {
+  kind: "unsupported",
+  reason: "a declaration without a type",
+};
 
 const inferType = (
   encoder: Encoder,
@@ -225,10 +228,8 @@ const inferType = (
   mode: Mode,
   depth: number,
 ) => {
-  const inner = Array.from({ length: depth }).reduce<Env | undefined>(
-    (current) => push(current, { kind: "unsupported", reason: "a declaration without a type" }),
-    env,
-  );
+  let inner = env;
+  for (let step = 0; step < depth; step++) inner = push(inner, UNTYPED_DECL_BINDING);
   try {
     return getType(
       encode(

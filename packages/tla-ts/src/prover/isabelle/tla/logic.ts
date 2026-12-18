@@ -1,6 +1,9 @@
-import { axiomThm, type Thm } from "../pure/thm";
-import type { ClassicalRule } from "../provers/classical";
-import type { TaggedRule } from "../pure/tactic";
+import { axiomThm, symmetric, type Thm } from "../pure/thm";
+import { normHhfEq } from "../pure/drule";
+import type { Claset, ClassicalData, ClassicalRule } from "../provers/classical";
+import type { HypsubstData } from "../provers/hypsubst";
+import type { Simpset } from "../pure/raw-simplifier";
+import type { NetPair, TaggedRule } from "../pure/tactic";
 import type { ContextRule } from "../tools/intuitionistic";
 import {
   mkAbs,
@@ -18,7 +21,35 @@ import {
 import { typargsOf, type TypargPosition } from "../pure/consts";
 import type { NamedCasesRule } from "../isar/induct";
 import type { Tags } from "../isar/rule-cases";
+import {
+  getClassicalData,
+  getFact,
+  getHypsubstData,
+  toNetPair,
+  type LogicNetPair,
+} from "./classical-setup";
 import { LOGIC_DATA } from "./logic-data";
+import { getSimpset } from "./simpdata";
+
+const ATOMIZE_RULES = [
+  "Zenon.atomize_object_bAll",
+  "Zenon.atomize_meta_bAll",
+  "PredicateLogic.atomize_conj",
+  "PredicateLogic.atomize_eq",
+  "PredicateLogic.atomize_not",
+  "PredicateLogic.atomize_imp",
+  "PredicateLogic.atomize_all",
+];
+
+const RULIFY_RULES = ["PredicateLogic.atomize_imp", "PredicateLogic.atomize_all"];
+
+const DEFN_RULES = [
+  "PredicateLogic.atomize_all",
+  "PredicateLogic.atomize_imp",
+  "PredicateLogic.atomize_eq",
+];
+
+const CASES_DEFAULT = "PredicateLogic.case_split";
 
 type TypeNode = [0, number, ...number[]] | [1, number] | [2, number, number];
 type TermNode =
@@ -72,41 +103,27 @@ export interface ConstInfo {
   readonly abbreviation: Term | undefined;
 }
 
-export interface LogicNetPair<Item> {
-  readonly intro: readonly Item[];
-  readonly elim: readonly Item[];
-}
-
 export interface TlaLogic {
   readonly consts: ReadonlyMap<string, ConstInfo>;
   readonly constNames: ReadonlyMap<string, string>;
   readonly facts: ReadonlyMap<string, readonly Thm[]>;
   readonly factNames: ReadonlyMap<string, string>;
-  readonly simps: readonly Thm[];
-  readonly congs: readonly {
-    readonly isConst: boolean;
-    readonly name: string;
-    readonly rule: Thm;
-  }[];
-  readonly weakCongs: readonly { readonly isConst: boolean; readonly name: string }[];
-  readonly simprocs: readonly { readonly name: string; readonly lhss: readonly Term[] }[];
-  readonly claset: {
-    readonly safeIs: readonly ClassicalRule[];
-    readonly safeEs: readonly ClassicalRule[];
-    readonly unsafeIs: readonly ClassicalRule[];
-    readonly unsafeEs: readonly ClassicalRule[];
-    readonly safe0: LogicNetPair<TaggedRule>;
-    readonly safep: LogicNetPair<TaggedRule>;
-    readonly unsafe: LogicNetPair<TaggedRule>;
-    readonly dup: LogicNetPair<TaggedRule>;
-    readonly extra: LogicNetPair<ContextRule>;
-  };
-  readonly contextRules: {
-    readonly bang: LogicNetPair<ContextRule>;
-    readonly plain: LogicNetPair<ContextRule>;
-    readonly query: LogicNetPair<ContextRule>;
-  };
+  readonly simpset: Simpset;
+  readonly claset: Claset;
+  readonly bspec: Thm;
+  readonly hypsubst: HypsubstData;
+  readonly classicalData: ClassicalData;
+  readonly notE: Thm;
+  readonly ccontr: Thm;
+  readonly classicalRule: Thm;
+  readonly atomizeRules: readonly Thm[];
+  readonly defnRules: readonly Thm[];
+  readonly rulifyRules: readonly Thm[];
+  readonly contextRules: readonly NetPair<ContextRule>[];
   readonly factTags: ReadonlyMap<string, ReadonlyMap<number, Tags>>;
+  readonly taggedThms: ReadonlySet<Thm | undefined>;
+  readonly casesDefault: { readonly rule: Thm; readonly tags: Tags };
+  readonly trivialRule: Thm;
   readonly casesRules: {
     readonly type: readonly NamedCasesRule[];
     readonly pred: readonly NamedCasesRule[];
@@ -185,6 +202,11 @@ const parseLogic = (): TlaLogic => {
   const factTags = new Map<string, Map<number, Tags>>();
   for (const entry of data.factTags)
     factTags.set(entry[0], new Map([...(factTags.get(entry[0]) ?? []), [entry[1], entry[2]]]));
+  const facts = new Map(data.facts.map((entry) => [entry[0], entry[1].map((id) => thms[id])]));
+  const factNames = new Map(data.factNames);
+  const logicFacts = { facts };
+  const hypsubst = getHypsubstData(logicFacts);
+  const fullCasesDefault = factNames.get(CASES_DEFAULT) ?? CASES_DEFAULT;
   return {
     consts: new Map(
       data.consts.map((entry) => [
@@ -197,29 +219,57 @@ const parseLogic = (): TlaLogic => {
       ]),
     ),
     constNames: new Map(data.names),
-    facts: new Map(data.facts.map((entry) => [entry[0], entry[1].map((id) => thms[id])])),
-    factNames: new Map(data.factNames),
-    simps: data.simps.map((id) => thms[id]),
-    congs: data.congs.map((entry) => ({ isConst: entry[0], name: entry[1], rule: thms[entry[2]] })),
-    weakCongs: data.weakCongs.map((entry) => ({ isConst: entry[0], name: entry[1] })),
-    simprocs: data.simprocs.map((entry) => ({ name: entry[0], lhss: entry[1].map(getTerm) })),
+    facts,
+    factNames,
+    simpset: getSimpset({
+      facts,
+      simps: data.simps.map((id) => thms[id]),
+      congs: data.congs.map((entry) => ({
+        isConst: entry[0],
+        name: entry[1],
+        rule: thms[entry[2]],
+      })),
+      weakCongs: data.weakCongs.map((entry) => ({ isConst: entry[0], name: entry[1] })),
+      simprocs: data.simprocs.map((entry) => ({ name: entry[0], lhss: entry[1].map(getTerm) })),
+    }),
     claset: {
       safeIs: data.claset.safeIs.map(toRule),
       safeEs: data.claset.safeEs.map(toRule),
       unsafeIs: data.claset.unsafeIs.map(toRule),
       unsafeEs: data.claset.unsafeEs.map(toRule),
-      safe0: toItems(data.claset.safe0),
-      safep: toItems(data.claset.safep),
-      unsafe: toItems(data.claset.unsafe),
-      dup: toItems(data.claset.dup),
-      extra: toExtraItems(data.claset.extra),
+      swrappers: [],
+      uwrappers: [],
+      safe0: toNetPair(toItems(data.claset.safe0)),
+      safep: toNetPair(toItems(data.claset.safep)),
+      unsafe: toNetPair(toItems(data.claset.unsafe)),
+      dup: toNetPair(toItems(data.claset.dup)),
+      extra: toNetPair(toExtraItems(data.claset.extra)),
     },
-    contextRules: {
-      bang: toExtraItems(data.contextRules.bang),
-      plain: toExtraItems(data.contextRules.plain),
-      query: toOrderedItems(data.contextRules.query),
-    },
+    bspec: getFact(logicFacts, "SetTheory.bspec"),
+    hypsubst,
+    classicalData: getClassicalData(logicFacts, hypsubst),
+    notE: getFact(logicFacts, "PredicateLogic.notE"),
+    ccontr: getFact(logicFacts, "PredicateLogic.contradiction"),
+    classicalRule: getFact(logicFacts, "PredicateLogic.classical"),
+    atomizeRules: ATOMIZE_RULES.map((name) => getFact(logicFacts, name)),
+    defnRules: DEFN_RULES.map((name) => symmetric(getFact(logicFacts, name))),
+    rulifyRules: [...RULIFY_RULES.map((name) => symmetric(getFact(logicFacts, name))), normHhfEq],
+    contextRules: [
+      toNetPair(toExtraItems(data.contextRules.bang)),
+      toNetPair(toExtraItems(data.contextRules.plain)),
+      toNetPair(toOrderedItems(data.contextRules.query)),
+    ],
     factTags,
+    taggedThms: new Set(
+      [...factTags].flatMap((entry) =>
+        [...entry[1].keys()].map((index) => facts.get(entry[0])?.[index]),
+      ),
+    ),
+    casesDefault: {
+      rule: getFact(logicFacts, CASES_DEFAULT),
+      tags: factTags.get(fullCasesDefault)?.get(0) ?? [],
+    },
+    trivialRule: getFact(logicFacts, "PredicateLogic.cases_trueI"),
     casesRules: {
       type: toCasesRules(data.casesRules.type),
       pred: toCasesRules(data.casesRules.pred),

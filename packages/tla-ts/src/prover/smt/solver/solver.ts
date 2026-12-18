@@ -16,36 +16,7 @@ import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
 import { applyUfniaTactic } from "./quant-tactics";
 import { ResourceLimit } from "./rlimit";
 import { parseSmtlib } from "./smtlib-parser";
-import type { SmtSetup } from "./smt-setup";
-
-export interface KernelParams {
-  isMbqi: boolean;
-  mbqiMaxIterations: number;
-  isFindingMacros: boolean;
-  isEmatching?: boolean;
-  relevancyLevel?: number;
-  caseSplitStrategy?: number;
-  phaseSelection?: number;
-  restartStrategy?: number;
-  restartFactor?: number;
-  isCoreMinimizing?: boolean;
-  randomSeed?: number;
-  intHammerPeriod?: number;
-  isArithPropagatingEqs?: boolean;
-  qiCost?: string;
-  qiEagerThreshold?: number;
-  qiLazyThreshold?: number;
-  qiMaxInstances?: number;
-  qiMaxEagerMultipatterns?: number;
-  isQiUpdatingGeneration?: boolean;
-  mbqiMaxCexs?: number;
-  mbqiForceTemplate?: number;
-  mbqiId?: string;
-  isModelValidating?: boolean;
-  isArrayExtensional?: boolean;
-  isProofsEnabled?: boolean;
-  setup?: SmtSetup;
-}
+import { getContextParams, type KernelParams } from "./smt-setup";
 
 const DEFAULT_KERNEL_PARAMS: KernelParams = {
   isMbqi: true,
@@ -70,32 +41,7 @@ export const solveGoal = (manager: AstManager, forms: number[], params: KernelPa
     params.isEmatching,
     params.isProofsEnabled,
   );
-  const context = new Context(manager, {
-    isMbqi: params.isMbqi,
-    mbqiMaxIterations: params.mbqiMaxIterations,
-    isFindingMacros: params.isFindingMacros,
-    isEmatching: params.isEmatching,
-    relevancyLevel: params.relevancyLevel ?? 2,
-    caseSplitStrategy: params.caseSplitStrategy,
-    phaseSelection: params.phaseSelection,
-    restartStrategy: params.restartStrategy,
-    restartFactor: params.restartFactor,
-    randomSeed: params.randomSeed,
-    intHammerPeriod: params.intHammerPeriod,
-    isArithPropagatingEqs: params.isArithPropagatingEqs,
-    qiCost: params.qiCost,
-    qiEagerThreshold: params.qiEagerThreshold,
-    qiLazyThreshold: params.qiLazyThreshold,
-    qiMaxInstances: params.qiMaxInstances,
-    qiMaxEagerMultipatterns: params.qiMaxEagerMultipatterns,
-    isQiUpdatingGeneration: params.isQiUpdatingGeneration,
-    mbqiMaxCexs: params.mbqiMaxCexs,
-    mbqiForceTemplate: params.mbqiForceTemplate,
-    mbqiId: params.mbqiId,
-    isModelValidating: params.isModelValidating,
-    isArrayExtensional: params.isArrayExtensional,
-    isProofsEnabled: params.isProofsEnabled,
-  });
+  const context = new Context(manager, getContextParams(params));
   try {
     if (!assertForms(context, asserted, forms)) {
       manager.limit.release();
@@ -140,32 +86,7 @@ export const solveAssuming = (
     params.isEmatching,
     params.isProofsEnabled,
   );
-  const context = new Context(manager, {
-    isMbqi: params.isMbqi,
-    mbqiMaxIterations: params.mbqiMaxIterations,
-    isFindingMacros: params.isFindingMacros,
-    isEmatching: params.isEmatching,
-    relevancyLevel: params.relevancyLevel ?? 2,
-    caseSplitStrategy: params.caseSplitStrategy,
-    phaseSelection: params.phaseSelection,
-    restartStrategy: params.restartStrategy,
-    restartFactor: params.restartFactor,
-    randomSeed: params.randomSeed,
-    intHammerPeriod: params.intHammerPeriod,
-    isArithPropagatingEqs: params.isArithPropagatingEqs,
-    qiCost: params.qiCost,
-    qiEagerThreshold: params.qiEagerThreshold,
-    qiLazyThreshold: params.qiLazyThreshold,
-    qiMaxInstances: params.qiMaxInstances,
-    qiMaxEagerMultipatterns: params.qiMaxEagerMultipatterns,
-    isQiUpdatingGeneration: params.isQiUpdatingGeneration,
-    mbqiMaxCexs: params.mbqiMaxCexs,
-    mbqiForceTemplate: params.mbqiForceTemplate,
-    mbqiId: params.mbqiId,
-    isModelValidating: params.isModelValidating,
-    isArrayExtensional: params.isArrayExtensional,
-    isProofsEnabled: params.isProofsEnabled,
-  });
+  const context = new Context(manager, getContextParams(params));
   try {
     if (!assertForms(context, asserted, assertions)) {
       manager.limit.release();

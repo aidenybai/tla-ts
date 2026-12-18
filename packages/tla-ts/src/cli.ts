@@ -134,8 +134,8 @@ void import("./cli/shared").then((shared) => {
   const held = isProgram ? getHeldOutput() : undefined;
   process.stdout.write = getWrite(1, held);
   process.stderr.write = getWrite(2, held);
-  // V8's Sparkplug compiles warm functions to baseline code that a CLI run's mostly cold front end never repays.
-  setFlagsFromString("--no-sparkplug");
+  // V8's Sparkplug compiles warm functions to baseline code that a short TLA+ check's cold front end never repays.
+  if (!isProgram && process.argv[2] !== "prove") setFlagsFromString("--no-sparkplug");
   // V8 caches only functions compiled with their script, so the CLI's modules and a program's natives compile whole.
   if (isCompileCached) setFlagsFromString("--no-lazy");
   return Promise.all([import("./cli/run"), isProgram && import("./js-tla-native")]).then(

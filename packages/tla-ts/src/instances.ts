@@ -3,6 +3,7 @@ import {
   getChildren,
   getFunctionConstruction,
   getReferencedName,
+  hasSameSetAsPrevious,
   isLocallyResolved,
   type Bound,
   type BoundPattern,
@@ -37,7 +38,16 @@ import type { Lookup } from "./subexpressions";
 
 export const contextualApplications = new WeakSet<Expression>();
 
-export const substitutionFrames = new WeakMap<Expression, Expression[]>();
+class TrackedWeakMap<Key extends WeakKey, Value> extends WeakMap<Key, Value> {
+  isEmpty = true;
+
+  override set(key: Key, value: Value): this {
+    this.isEmpty = false;
+    return super.set(key, value);
+  }
+}
+
+export const substitutionFrames = new TrackedWeakMap<Expression, Expression[]>();
 
 export interface Substitution {
   frame: Expression;
@@ -132,8 +142,7 @@ const mapBounds = (bounds: Bound[], map: (child: Expression) => Expression) =>
   bounds.reduce<Bound[]>((mapped, bound, index) => {
     mapped.push({
       pattern: bound.pattern,
-      set:
-        index > 0 && bounds[index - 1].set === bound.set ? mapped[index - 1].set : map(bound.set),
+      set: hasSameSetAsPrevious(bounds, index) ? mapped[index - 1].set : map(bound.set),
     });
     return mapped;
   }, []);
@@ -211,6 +220,7 @@ export const mapChildren = (
         arms: expression.arms.map((arm) => ({
           condition: mapUnbound(arm.condition),
           body: mapUnbound(arm.body),
+          range: arm.range,
         })),
         other: expression.other ? mapUnbound(expression.other) : undefined,
       };
@@ -523,20 +533,30 @@ export const getSubstitutedName = (expression: Expression) => {
     : undefined;
 };
 
-export const hasSubstitutedName = (expression: Expression, names: ReadonlyMap<string, number>) =>
-  (expression.kind === "Identifier" &&
+export const hasSubstitutedName = (expression: Expression, names: ReadonlyMap<string, number>) => {
+  if (
+    expression.kind === "Identifier" &&
     isLocallyResolved(expression) &&
     expression.name.endsWith(SUBSTITUTION_SUFFIX) &&
-    names.has(getKeyName(expression.name.slice(0, -SUBSTITUTION_SUFFIX.length)))) ||
-  (substitutionFrames
-    .get(expression)
-    ?.some(
-      (frame) =>
-        frame.kind === "Identifier" &&
-        !frameSubstitutions.has(frame) &&
-        names.has(getKeyName(frame.name)),
-    ) ??
-    false);
+    names.has(getKeyName(expression.name.slice(0, -SUBSTITUTION_SUFFIX.length)))
+  ) {
+    return true;
+  }
+  if (substitutionFrames.isEmpty) return false;
+  const frames = substitutionFrames.get(expression);
+  if (frames === undefined) return false;
+  for (let index = 0; index < frames.length; index++) {
+    const frame = frames[index];
+    if (
+      frame.kind === "Identifier" &&
+      !frameSubstitutions.has(frame) &&
+      names.has(getKeyName(frame.name))
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
 
 const isVariableAlias = (expression: Expression): boolean =>
   expression.kind === "Identifier" ||
@@ -828,6 +848,7 @@ const substitute = (
     return substituted;
   }
   substitutedExpressions.set(substituted, substitution);
+  if (substitutionFrames.isEmpty) return substituted;
   const frames = substitutionFrames.get(expression);
   if (frames && !substitutionFrames.has(substituted)) substitutionFrames.set(substituted, frames);
   return substituted;

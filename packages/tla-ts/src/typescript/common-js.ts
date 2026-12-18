@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { isImportOrExport } from "./context";
 import type { ProgramSystem } from "./system";
 
 // The modules that Node builds in, which a specifier names before any package does.
@@ -286,11 +287,43 @@ export const isProcessExit = (node: ts.Node) => {
   );
 };
 
+const PROCESS_NOT_MEMBER = /\bprocess\b(?!\s*\.)/g;
+
 // Whether a file declares process, which process.env then doesn't read Node's.
 export const isProcessDeclared = (file: ts.SourceFile) => {
-  const visit = (node: ts.Node): boolean =>
-    (ts.isIdentifier(node) && node.text === "process" && isBindingName(node)) ||
-    (ts.forEachChild(node, visit) ?? false);
+  const text = file.text;
+  PROCESS_NOT_MEMBER.lastIndex = 0;
+  let match = PROCESS_NOT_MEMBER.exec(text);
+  if (match === null) return false;
+  const positions: number[] = [];
+  while (match !== null) {
+    positions.push(match.index);
+    match = PROCESS_NOT_MEMBER.exec(text);
+  }
+  const count = positions.length;
+  const firstPos = positions[0];
+  const lastPos = positions[count - 1];
+  const visit = (node: ts.Node): boolean => {
+    const pos = node.pos;
+    const end = node.end;
+    if (end <= firstPos || pos > lastPos) return false;
+    if (count > 1) {
+      let low = 0;
+      let high = count - 1;
+      while (low < high) {
+        const mid = (low + high) >>> 1;
+        if (positions[mid] < pos) low = mid + 1;
+        else high = mid;
+      }
+      if (positions[low] >= end) return false;
+    }
+    if (node.kind === ts.SyntaxKind.Identifier) {
+      const ident = node as ts.Identifier;
+      return ident.text === "process" && isBindingName(ident);
+    }
+    if (node.kind <= ts.SyntaxKind.LastToken) return false;
+    return ts.forEachChild(node, visit) ?? false;
+  };
   return visit(file);
 };
 
@@ -379,8 +412,6 @@ export const resolveImport = (system: ProgramSystem, specifier: string, fileName
   return found === undefined ? undefined : system.realpath(found);
 };
 
-export const isJavaScriptFile = (fileName: string) => /\.[cm]?js$/.test(fileName);
-
 // A call of the require that Node passes a CommonJS module, with a string.
 const isRequireCall = (node: ts.Node): node is ts.CallExpression =>
   ts.isCallExpression(node) &&
@@ -420,13 +451,7 @@ export const findPackageDirectory = (system: ProgramSystem, path: string): strin
 };
 
 const hasModuleSyntax = (node: ts.Node): boolean =>
-  ts.isImportDeclaration(node) ||
-  ts.isExportDeclaration(node) ||
-  ts.isExportAssignment(node) ||
-  (ts.canHaveModifiers(node) &&
-    (ts.getModifiers(node) ?? []).some(
-      (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
-    )) ||
+  isImportOrExport(node) ||
   (ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword) ||
   ts.isAwaitExpression(node) ||
   (ts.isForOfStatement(node) && node.awaitModifier !== undefined) ||

@@ -3,13 +3,22 @@ import { Article } from "@/components/article";
 import { Code } from "@/components/code";
 import { Example } from "@/components/example";
 import { Footer } from "@/components/footer";
-import { CaseStudies } from "@/components/found-bugs";
+import { FoundBugs } from "@/components/found-bugs";
 import { LiveCheck } from "@/components/live-check";
 import { Post } from "@/components/post";
 import { PlaygroundLink, ProjectLinks } from "@/components/project-links";
 import { Section } from "@/components/section";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
+import { getBugPatchRoute } from "@/router";
+
+const SOLID_RESOURCE = Object.values(
+  import.meta.glob<string>("./solid-resource.ts.txt", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }),
+)[0];
 
 const BACKGROUND_TITLE = "Background";
 const REASON_TITLE = "Verification is the bottleneck";
@@ -101,7 +110,7 @@ const Snippet = (props: SnippetProps) => (
 const Page = () => (
   <Article.Root>
     <Article.Navigation>
-      <Article.Home />
+      <Article.Back href="/">Home</Article.Back>
       <Article.Contents>
         <Article.ContentsLink>{BACKGROUND_TITLE}</Article.ContentsLink>
         <Article.ContentsLink>{REASON_TITLE}</Article.ContentsLink>
@@ -301,7 +310,7 @@ const Page = () => (
           <Article.Paragraph>
             I tried TLA-ts to find bugs in popular JavaScript packages.
           </Article.Paragraph>
-          <CaseStudies />
+          <FoundBugs />
           <Article.Paragraph>
             {renderProse(
               "Most of these are edge cases that nobody thought to write a test for, like a tab being counted as one column or a multiplier overflowing.",
@@ -309,35 +318,35 @@ const Page = () => (
           </Article.Paragraph>
           <Article.Paragraph>
             {renderProse(
-              "Take the SolidJS one. `from()` lets you read a subscription one value at a time by calling `next()`. If you call `next()` and the source sends a value, the promise resolves, all good. But if you call `next()` twice before anything comes in and then the source closes, the first promise never settles (it just hangs forever):",
+              "Take the SolidJS one. `createResource` wraps a fetch in a signal. If the fetch fails, reading the resource throws the error, so a memo over it can show the error. But if you retry, the memo keeps showing the old error for as long as the retry runs, while reading the resource directly says it’s still loading:",
             )}
           </Article.Paragraph>
-          <Snippet name="pending.ts.txt" />
+          <Snippet name="resource-stale.ts.txt" />
           <Article.Paragraph>
             {renderProse(
-              "The reason is that `from()` only remembered one waiting call at a time, so the second `next()` overwrote the first one:",
+              "The reason is that the resource throws only while no fetch is running, and it keeps the running fetch in a plain variable instead of a signal. The retry changes that variable, but nothing tells the memo to run again:",
             )}
           </Article.Paragraph>
-          <Snippet name="waiting.ts.txt" />
+          <Snippet name="resource-read.ts.txt" />
           <Article.Paragraph>
             {renderProse(
-              "Each call to `next()` is totally fine on its own, the bug only shows up when two of them are waiting at the same time, which is exactly the kind of thing I’d never think to test. ",
+              "Each step is totally fine on its own, the bug only shows up when a fetch fails and then another one starts, which is exactly the kind of thing I’d never think to test. ",
             )}
-            <Link href="https://github.com/aidenybai/solid/pull/1">TLA-ts found this one</Link>.
+            See the <Link href={getBugPatchRoute("solid")}>proposed&nbsp;patch</Link>.
           </Article.Paragraph>
           <Article.Paragraph>
             {renderProse(
-              "I did all of this with my agent. For each package, it read the implementation and wrote a small `.tla.ts` model of the relevant state transitions.",
+              "I did all of this with my agent. For most packages, it read the implementation and wrote a small `.tla.ts` model of the relevant state transitions. For Solid, it didn’t write a model at all. It wrote a short harness that runs Solid’s real source, and turned the fetcher’s type, `(source) => Promise<T>`, into requests that settle in any order:",
             )}
           </Article.Paragraph>
           <LiveCheck
-            source={snippets["from.ts.txt"]}
-            fileName="from.ts"
-            tests={snippets["from-test.ts.txt"]}
+            source={snippets["resource.ts.txt"]}
+            fileName="resource.ts"
+            program={SOLID_RESOURCE}
           />
           <Article.Paragraph>
             {renderProse(
-              "Then, TLA-ts explored the possible orderings and found one where two calls waited at once (one of them never settled). It returned the exact sequence, which the agent used to reproduce the bug in the real implementation.",
+              "Then, TLA-ts ran Solid’s code through every order of those calls and found the shortest one that breaks: the first fetch fails, then the source changes. It returned that exact sequence, which the agent turned into a failing test against Solid itself.",
             )}
           </Article.Paragraph>
           <Article.Paragraph>
@@ -397,6 +406,9 @@ const Page = () => (
           <ul className="flex list-disc flex-col gap-1.5 pl-5 text-pretty marker:text-faint">
             <li>
               <Link href="/">TLA-ts website</Link>
+            </li>
+            <li>
+              <Link href="/docs">TLA-ts docs</Link>
             </li>
             <li>
               <Link href="https://github.com/aidenybai/tla-ts">TLA-ts GitHub repo</Link>

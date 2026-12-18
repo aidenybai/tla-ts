@@ -15,6 +15,7 @@ import {
   TlaStackLimitError,
   TlaStackOverflowError,
   TlaSyntaxError,
+  TlaTypeScriptError,
   createStackOverflowError,
   getErrorCode,
   getUnexpectedException,
@@ -87,7 +88,8 @@ import {
   toLibraryPath,
   type JavaProperties,
 } from "./shared";
-import type { CompiledInput, LearnedInput } from "./typescript";
+import type { CompiledSpec } from "../compile";
+import type { CompiledInput } from "./typescript";
 import {
   clearHeldOutput,
   getHeldExports,
@@ -383,15 +385,20 @@ const checkSpec = async (
     printFinished();
     return nodeExit.code;
   };
-  const exportLines =
+  const counted =
     compiled?.exportCounts === undefined
       ? undefined
-      : (await import("../typescript/spec/frame")).getExportLines(
-          compiled.exportCounts,
-          basename(compiled.path),
-        );
-  const uncalledLine = exportLines?.uncalled;
-  const skippedLine = exportLines?.skipped;
+      : {
+          counts: compiled.exportCounts,
+          name: basename(compiled.path),
+          frame: await import("../typescript/spec/frame"),
+        };
+  let skippedExports = 0;
+  const getExportLinesOfRun = () =>
+    counted?.frame.getExportLines(
+      { ...counted.counts, called: counted.counts.called - skippedExports },
+      counted.name,
+    );
   const printFailure = (failure: TlaError) => {
     const error =
       compiled !== undefined && failure instanceof TlaStackOverflowError
@@ -406,11 +413,11 @@ const checkSpec = async (
     if (exitCode !== EXIT_STATUS.abort) printFinished();
     return exitCode;
   };
-  const readConfig = (input: LearnedInput | undefined) => {
+  const readConfig = (programConfig: string | undefined) => {
     try {
       const read = parseConfig(
-        args.configPath === undefined && input !== undefined
-          ? input.config
+        args.configPath === undefined && programConfig !== undefined
+          ? programConfig
           : [
               configPath.endsWith(".tla")
                 ? getEmbeddedConfig(
@@ -418,7 +425,7 @@ const checkSpec = async (
                     configPath.replaceAll(".tla", ""),
                   )
                 : fileSystem.readFileSync(configPath, "utf8"),
-              ...(input?.config.split("\n").filter((line) => line.startsWith("CONSTANT")) ?? []),
+              ...(programConfig?.split("\n").filter((line) => line.startsWith("CONSTANT")) ?? []),
             ].join("\n"),
         version,
       );
@@ -436,7 +443,7 @@ const checkSpec = async (
       return error;
     }
   };
-  const config = readConfig(compiled);
+  const config = readConfig(compiled?.config);
   if (config instanceof TlaConfigError && version === "1.7.4") {
     printer.print(
       MESSAGE_CODE.general,
@@ -550,8 +557,8 @@ const checkSpec = async (
         compiled !== undefined && args.workers > 1
           ? await import("../typescript/spec/worker-program")
           : undefined;
-      const getLearnedSpec = (input: LearnedInput): LearnedSpec => {
-        const learnedConfig = readConfig(input);
+      const getLearnedSpec = (input: CompiledSpec): LearnedSpec => {
+        const learnedConfig = readConfig(input.config);
         if (learnedConfig instanceof TlaConfigError) throw learnedConfig;
         const learnInput = input.learnKeys;
         return {
@@ -587,7 +594,12 @@ const checkSpec = async (
         traceSpec,
         coverage: args.coverage,
         isSanyReported: true,
-        isSanyAccepted: report !== undefined,
+        isSanyAccepted:
+          report !== undefined ||
+          (compiled !== undefined &&
+            args.invariants.length === 0 &&
+            args.moduleOperators.length === 0 &&
+            traceSpec === undefined),
         parsedSources: sany?.shareModules(),
         onFrontEnd:
           deferredSany &&
@@ -616,7 +628,13 @@ const checkSpec = async (
                 tables: compiled.exportTables,
                 mark: (index) => markCheckedExport(held, index),
               },
-        onPrint: printer.printOutput,
+        onPrint:
+          counted === undefined
+            ? printer.printOutput
+            : (text) => {
+                if (text.startsWith(`"${counted.frame.SKIPPED_EXPORT}`)) skippedExports += 1;
+                printer.printOutput(text);
+              },
         source,
         config,
         onPause: () => fileSystem.readSync(0, Buffer.alloc(1)),
@@ -703,17 +721,17 @@ const checkSpec = async (
             if (output.kind === "message" && isLoweredStop?.(output.message) === true) {
               loweredStop = output.message;
             }
+            const exportLines = output.kind === "success" ? getExportLinesOfRun() : undefined;
             if (output.kind === "trace-spec") recordedTraceSpec = output.text;
-            else if (output.kind === "success" && uncalledLine !== undefined)
-              console.log(uncalledLine);
+            else if (exportLines?.uncalled !== undefined) console.log(exportLines.uncalled);
             else printDepthFirst(printer, output, timing.startTime);
-            if (output.kind === "success" && skippedLine !== undefined) console.log(skippedLine);
+            if (exportLines?.skipped !== undefined) console.log(exportLines.skipped);
           },
         });
         if (dropLoweredRun(loweredStop)) return "heap";
         printFinished();
         writeTraceExplorationSpec(recordedTraceSpec);
-        return status === EXIT_STATUS.success && uncalledLine !== undefined
+        return status === EXIT_STATUS.success && getExportLinesOfRun()?.uncalled !== undefined
           ? EXIT_STATUS.specEvaluationFailure
           : status;
       }
@@ -721,9 +739,15 @@ const checkSpec = async (
       setFlagsFromString("--turbo-filter=-*");
       // V8's Sparkplug repays its cost on workers, which each warm up their own copy of the generated functions.
       if (args.workers > 1) setFlagsFromString("--sparkplug");
-      const result = await check({ ...options, onLongSearch: optimizeEverywhere }).finally(
-        optimizeEverywhere,
-      );
+      const callGraph =
+        compiled?.serviceVariables &&
+        (await import("../typescript/spec/linearize")).createCallGraph(compiled.serviceVariables);
+      const checked = await check({
+        ...options,
+        stateGraph: callGraph?.stateGraph,
+        onLongSearch: optimizeEverywhere,
+      }).finally(optimizeEverywhere);
+      const result = callGraph?.getResult(checked) ?? checked;
       if (compiled !== undefined && result.failure?.message === STACK_OVERFLOW_MESSAGE) {
         throw new TlaStackLimitError(CHECK_STACK_MB, result.depth);
       }
@@ -731,8 +755,9 @@ const checkSpec = async (
       if (dropLoweredRun(stopMessage)) return "heap";
       const nodeExit = result.failure && getScriptExit(result.failure.message);
       if (nodeExit !== undefined) return nodeExit;
-      if (result.status === "success" && uncalledLine !== undefined) {
-        console.log(uncalledLine);
+      const exportLines = result.status === "success" ? getExportLinesOfRun() : undefined;
+      if (exportLines?.uncalled !== undefined) {
+        console.log(exportLines.uncalled);
         printFinished();
         return EXIT_STATUS.specEvaluationFailure;
       }
@@ -752,10 +777,12 @@ const checkSpec = async (
         printer,
         timing,
       );
-      if (result.status === "success" && skippedLine !== undefined) console.log(skippedLine);
+      if (exportLines?.skipped !== undefined) console.log(exportLines.skipped);
       printFinished();
       writeTraceExplorationSpec(result.traceSpec);
-      return stopMessage !== undefined && isLimitStop?.(stopMessage) === true
+      return !result.violation?.hasReportedThrow &&
+        stopMessage !== undefined &&
+        isLimitStop?.(stopMessage) === true
         ? EXIT_STATUS.specEvaluationFailure
         : (result.failure?.exitCode ?? EXIT_CODES[result.status]);
     } catch (innerError) {
@@ -778,7 +805,7 @@ const checkSpec = async (
   );
 };
 
-const optimizeEverywhere = () => setFlagsFromString("--turbo-filter=*");
+const optimizeEverywhere = () => setFlagsFromString("--sparkplug --turbo-filter=*");
 
 const readStandardInputLine = () => {
   const bytes: number[] = [];
@@ -845,18 +872,25 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
       `Error: more than one input files: ${parsed.specs[0].replace(/\.tla$/, "")} and ${parsed.specs[1]}`,
     );
   }
+  const isService = (path: string) =>
+    !isProgramPath(path) &&
+    !path.endsWith(".tla") &&
+    !fileSystem.existsSync(`${path}.tla`) &&
+    fileSystem.existsSync(path) &&
+    fileSystem.statSync(path).isDirectory();
+  const isProgram = (path: string) => isProgramPath(path) || isService(path);
   const inputs = getInputPaths(parsed.specs);
   const specPaths = inputs
     .map((input) => ({
       ...input,
       path:
-        input.isGlobbed || /\.(tla|cfg)$/.test(input.path) || isProgramPath(input.path)
+        input.isGlobbed || /\.(tla|cfg)$/.test(input.path) || isProgram(input.path)
           ? input.path.replace(/\.cfg$/, ".tla")
           : `${input.path}.tla`,
     }))
     .filter(
       (input) =>
-        isProgramPath(input.path) ||
+        isProgram(input.path) ||
         (input.path.endsWith(".tla") &&
           (!input.isGlobbed ||
             isConfigured ||
@@ -879,26 +913,22 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   const paths = [...new Set(specPaths.map(findSpec))];
   const held = process.argv.slice(2).some(isProgramArgument) ? getHeldOutput() : undefined;
   // Most of a TypeScript check's code runs a few times, which V8 runs without feedback.
-  if (paths.some(isProgramPath)) setFlagsFromString("--no-lazy-feedback-allocation");
+  if (paths.some(isProgram)) setFlagsFromString("--no-lazy-feedback-allocation");
   const exitCodes: number[] = [];
   const userFile = parsed.userFile;
   const shareFiles = async <Result>(programPaths: readonly string[], run: () => Promise<Result>) =>
     programPaths.length > 1 ? (await import("../typescript/program")).shareParsedFiles(run) : run();
   const isShared =
     parsed.isShared &&
-    paths.filter(isProgramPath).length > 1 &&
+    paths.filter(isProgram).length > 1 &&
     (parsed.workers ?? 1) === 1 &&
     parsed.moduleOperators.length + parsed.invariants.length === 0;
   const group = isShared ? getSharedGroup() : undefined;
   if (held !== undefined && (group?.count ?? paths.length) !== 1) releaseHeldOutput(held);
-  if (isShared && group === undefined) {
-    return shareFiles(paths.filter(isProgramPath), () =>
-      checkSharedGroups(process.argv.slice(2), paths),
-    );
-  }
+  if (isShared && group === undefined) return checkSharedGroups(process.argv.slice(2), paths);
   const groupPaths =
     group === undefined ? paths : paths.slice(group.first, group.first + group.count);
-  const programPaths = groupPaths.filter(isProgramPath);
+  const programPaths = groupPaths.filter(isProgram);
   const checkGroup = () =>
     shareFiles(programPaths, async () => {
       for (const [offset, path] of groupPaths.entries()) {
@@ -917,7 +947,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
               : (text) => fileSystem.appendFileSync(userFile, `${text}\n`),
         });
         const exitCode = await reportErrors(async () => {
-          const isTypeScript = isProgramPath(path);
+          const isTypeScript = isProgram(path);
           if (paths.length > 1) {
             console.log(
               isTypeScript
@@ -925,11 +955,19 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                 : `Checking ${basename(path)} with ${basename(path, ".tla")}.cfg`,
             );
           }
+          if (
+            isService(path) &&
+            (parsed.mode !== "model-check" || parsed.dfidDepth !== undefined)
+          ) {
+            throw new TlaTypeScriptError(
+              "tla-ts can't check a service's calls in simulation or depth-first search: it compares them with the whole state graph",
+            );
+          }
           const checkFile = async (isLowerable: boolean): Promise<number> => {
             const compiled = isTypeScript
               ? await (
                   await import("./typescript")
-                ).compileTypeScriptFile(path, {
+                )[isService(path) ? "compileServiceDirectory" : "compileTypeScriptFile"](path, {
                   setBound: parsed.maxSetSize,
                   isStrict: parsed.isStrictThrows,
                   heldExports: getHeldExports(),

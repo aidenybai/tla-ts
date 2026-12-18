@@ -56,10 +56,15 @@ interface Dpair {
 
 export type Tpair = readonly [Term, Term];
 
-class CantUnify {}
-class ChangeFail {}
+const CLASH = Symbol("clash");
+type Clash = typeof CLASH;
 
-const binderTypes = (binders: readonly Binder[]) => binders.map((binder) => binder.type);
+const binderTypes = (binders: readonly Binder[]) => {
+  if (binders.length === 0) return [];
+  const types: Typ[] = [];
+  for (let index = 0; index < binders.length; index++) types.push(binders[index].type);
+  return types;
+};
 
 const fastypeIn = (envir: Envir, binders: readonly Binder[], term: Term) =>
   fastype(envir, binderTypes(binders), term);
@@ -138,6 +143,7 @@ const rigidOccursTerm = (seen: Var[], envir: Envir, variable: Var, term: Term): 
     return rest === "none" ? argument : rest;
   };
   const occur = (current: Term): Occurrence => {
+    if ((flagsOf(current) & HAS_VAR) === 0) return "none";
     switch (current.kind) {
       case "Const":
       case "Bound":
@@ -163,17 +169,24 @@ const rigidOccursTerm = (seen: Var[], envir: Envir, variable: Var, term: Term): 
   return occur(term);
 };
 
-const unifyTypes = (left: Typ, right: Typ, envir: Envir) => {
-  const result = unifyTypesEnvir(left, right, envir);
-  if (result === undefined) throw new CantUnify();
-  return result;
-};
-
-const getEtaVar = (binders: readonly Binder[], level: number, term: Term): Var | undefined => {
-  if (binders.length === 0) return term.kind === "Var" ? term : undefined;
-  if (term.kind === "App" && term.arg.kind === "Bound" && term.arg.index === level)
-    return getEtaVar(binders.slice(1), level + 1, term.fun);
-  return undefined;
+const getEtaVar = (bindersLength: number, level: number, term: Term): Var | undefined => {
+  let remaining = bindersLength;
+  let currentLevel = level;
+  let current = term;
+  while (remaining > 0) {
+    if (
+      current.kind === "App" &&
+      current.arg.kind === "Bound" &&
+      current.arg.index === currentLevel
+    ) {
+      remaining--;
+      currentLevel++;
+      current = current.fun;
+    } else {
+      return undefined;
+    }
+  }
+  return current.kind === "Var" ? current : undefined;
 };
 
 const assignment = (
@@ -181,17 +194,18 @@ const assignment = (
   left: Term,
   right: Term,
   envir: Envir,
-): Envir | undefined => {
-  const variable = getEtaVar(binders, 0, left);
+): Envir | undefined | Clash => {
+  const variable = getEtaVar(binders.length, 0, left);
   if (variable === undefined) return undefined;
   const occurrence = rigidOccursTerm([], envir, variable, right);
   if (occurrence === "nonrigid") return undefined;
-  if (occurrence === "rigid") throw new CantUnify();
-  const unified = unifyTypes(
+  if (occurrence === "rigid") return CLASH;
+  const unified = unifyTypesEnvir(
     envBodyType(envir, variable.type),
     fastypeIn(envir, binders, right),
     envir,
   );
+  if (unified === undefined) return CLASH;
   return update(variable, rlistAbs(binders, right), unified);
 };
 
@@ -200,14 +214,26 @@ const newDpair = (
   left: Term,
   right: Term,
   envir: Envir,
-): [Dpair, Envir] => {
-  if (left.kind === "Abs" && right.kind === "Abs") {
-    const unified = unifyTypes(left.type, right.type, envir);
-    const name = left.name === "" ? right.name : left.name;
-    return newDpair([{ name, type: left.type }, ...binders], left.body, right.body, unified);
+): [Dpair, Envir] | undefined => {
+  let currentLeft = left;
+  let currentRight = right;
+  let currentEnvir = envir;
+  let added: Binder[] | undefined;
+  while (currentLeft.kind === "Abs" && currentRight.kind === "Abs") {
+    const unified = unifyTypesEnvir(currentLeft.type, currentRight.type, currentEnvir);
+    if (unified === undefined) return undefined;
+    const name = currentLeft.name === "" ? currentRight.name : currentLeft.name;
+    if (added === undefined) added = [{ name, type: currentLeft.type }];
+    else added.push({ name, type: currentLeft.type });
+    currentLeft = currentLeft.body;
+    currentRight = currentRight.body;
+    currentEnvir = unified;
   }
-  if (left.kind === "Abs" || right.kind === "Abs") throw new TlaIsabelleError("TERM", "new_dpair");
-  return [{ binders, left, right }, envir];
+  if (currentLeft.kind === "Abs" || currentRight.kind === "Abs") {
+    throw new TlaIsabelleError("TERM", "new_dpair");
+  }
+  const currentBinders = added === undefined ? binders : [...added.reverse(), ...binders];
+  return [{ binders: currentBinders, left: currentLeft, right: currentRight }, currentEnvir];
 };
 
 const headNormDpair = (envir: Envir, dpair: Dpair) =>
@@ -219,87 +245,124 @@ const headNormDpair = (envir: Envir, dpair: Dpair) =>
   );
 
 interface Simplified {
-  readonly envir: Envir;
+  envir: Envir;
   readonly flexflex: Dpair[];
   readonly flexrigid: Dpair[];
 }
 
-const simpl0 = (start: Dpair, state: Simplified): Simplified => {
-  const [dpair, envir] = headNormDpair(state.envir, start);
-  const simRands = (left: Term, right: Term, current: Simplified): Simplified => {
-    if (left.kind === "App" && right.kind === "App")
-      return simpl0(
-        { binders: dpair.binders, left: left.arg, right: right.arg },
-        simRands(left.fun, right.fun, current),
-      );
-    if (left.kind === "App" || right.kind === "App")
-      throw new TlaIsabelleError("TERM", "SIMPL: operands mismatch");
-    return current;
-  };
+const simRands = (
+  binders: readonly Binder[],
+  left: Term,
+  right: Term,
+  state: Simplified,
+): boolean => {
+  if (left.kind === "App" && right.kind === "App") {
+    if (!simRands(binders, left.fun, right.fun, state)) return false;
+    return simpl0({ binders, left: left.arg, right: right.arg }, state);
+  }
+  if (left.kind === "App" || right.kind === "App") {
+    throw new TlaIsabelleError("TERM", "SIMPL: operands mismatch");
+  }
+  return true;
+};
+
+const simpl0 = (start: Dpair, state: Simplified): boolean => {
+  const normalized = headNormDpair(state.envir, start);
+  if (normalized === undefined) return false;
+  const dpair = normalized[0];
+  const envir = normalized[1];
   const leftHead = headOf(dpair.left);
   const rightHead = headOf(dpair.right);
-  const rest = { flexflex: state.flexflex, flexrigid: state.flexrigid };
   if (leftHead.kind === "Var" && rightHead.kind === "Var") {
-    const unified = unifyTypes(
+    const unified = unifyTypesEnvir(
       envBodyType(envir, leftHead.type),
       envBodyType(envir, rightHead.type),
       envir,
     );
-    return { envir: unified, flexflex: [dpair, ...state.flexflex], flexrigid: state.flexrigid };
+    if (unified === undefined) return false;
+    state.envir = unified;
+    state.flexflex.push(dpair);
+    return true;
   }
   if (leftHead.kind === "Var") {
     const assigned = assignment(dpair.binders, dpair.left, dpair.right, envir);
-    return assigned === undefined
-      ? { envir, flexflex: state.flexflex, flexrigid: [dpair, ...state.flexrigid] }
-      : { envir: assigned, ...rest };
+    if (assigned === CLASH) return false;
+    if (assigned === undefined) {
+      state.envir = envir;
+      state.flexrigid.push(dpair);
+    } else {
+      state.envir = assigned;
+    }
+    return true;
   }
   if (rightHead.kind === "Var") {
     const assigned = assignment(dpair.binders, dpair.right, dpair.left, envir);
-    return assigned === undefined
-      ? {
-          envir,
-          flexflex: state.flexflex,
-          flexrigid: [
-            { binders: dpair.binders, left: dpair.right, right: dpair.left },
-            ...state.flexrigid,
-          ],
-        }
-      : { envir: assigned, ...rest };
+    if (assigned === CLASH) return false;
+    if (assigned === undefined) {
+      state.envir = envir;
+      state.flexrigid.push({ binders: dpair.binders, left: dpair.right, right: dpair.left });
+    } else {
+      state.envir = assigned;
+    }
+    return true;
   }
   if (
     (leftHead.kind === "Const" && rightHead.kind === "Const") ||
     (leftHead.kind === "Free" && rightHead.kind === "Free")
   ) {
-    if (leftHead.name !== rightHead.name) throw new CantUnify();
-    return simRands(dpair.left, dpair.right, {
-      envir: unifyTypes(leftHead.type, rightHead.type, envir),
-      ...rest,
-    });
+    if (leftHead.name !== rightHead.name) return false;
+    const unified = unifyTypesEnvir(leftHead.type, rightHead.type, envir);
+    if (unified === undefined) return false;
+    state.envir = unified;
+    return simRands(dpair.binders, dpair.left, dpair.right, state);
   }
   if (leftHead.kind === "Bound" && rightHead.kind === "Bound") {
-    if (leftHead.index !== rightHead.index) throw new CantUnify();
-    return simRands(dpair.left, dpair.right, { envir, ...rest });
+    if (leftHead.index !== rightHead.index) return false;
+    state.envir = envir;
+    return simRands(dpair.binders, dpair.left, dpair.right, state);
   }
-  throw new CantUnify();
+  return false;
 };
 
 const isChanged = (envir: Envir, term: Term): boolean => {
-  if (term.kind === "App") return isChanged(envir, term.fun);
-  return term.kind === "Var" && lookup(envir, term) !== undefined;
+  let current = term;
+  while (current.kind === "App") current = current.fun;
+  return current.kind === "Var" && lookup(envir, current) !== undefined;
 };
 
-const simpl = (envir: Envir, dpairs: readonly Dpair[]): Simplified => {
-  const all = dpairs.reduceRight<Simplified>((state, dpair) => simpl0(dpair, state), {
-    envir,
-    flexflex: [],
-    flexrigid: [],
-  });
-  const remaining = [...all.flexrigid, ...all.flexflex];
-  return remaining.some(
-    (dpair) => isChanged(all.envir, dpair.left) || isChanged(all.envir, dpair.right),
-  )
-    ? simpl(all.envir, remaining)
-    : all;
+const simpl = (envir: Envir, dpairs: readonly Dpair[]): Simplified | undefined => {
+  let currentEnvir = envir;
+  let currentDpairs = dpairs;
+  for (;;) {
+    const state: Simplified = { envir: currentEnvir, flexflex: [], flexrigid: [] };
+    for (let index = currentDpairs.length - 1; index >= 0; index--) {
+      if (!simpl0(currentDpairs[index], state)) return undefined;
+    }
+    if (state.flexflex.length > 1) state.flexflex.reverse();
+    if (state.flexrigid.length > 1) state.flexrigid.reverse();
+    const flexrigid = state.flexrigid;
+    const flexflex = state.flexflex;
+    let hasChanged = false;
+    for (let index = 0; index < flexrigid.length; index++) {
+      const dpair = flexrigid[index];
+      if (isChanged(state.envir, dpair.left) || isChanged(state.envir, dpair.right)) {
+        hasChanged = true;
+        break;
+      }
+    }
+    if (!hasChanged) {
+      for (let index = 0; index < flexflex.length; index++) {
+        const dpair = flexflex[index];
+        if (isChanged(state.envir, dpair.left) || isChanged(state.envir, dpair.right)) {
+          hasChanged = true;
+          break;
+        }
+      }
+    }
+    if (!hasChanged) return state;
+    currentEnvir = state.envir;
+    currentDpairs = [...flexrigid, ...flexflex];
+  }
 };
 
 const makeArgs = (
@@ -360,10 +423,10 @@ const matchcopy = (name: string) => {
           prefix.dpairs,
         ),
       );
-    const copyargs = (uargs: readonly Term[]): Seq<CopiedArgs> =>
-      uargs.length === 0
+    const copyargs = (uargs: readonly Term[], offset: number): Seq<CopiedArgs> =>
+      offset === uargs.length
         ? consSeq({ args: [], envir, dpairs }, emptySeq)
-        : mapsSeq((prefix) => copycons(uargs[0], prefix), copyargs(uargs.slice(1)));
+        : mapsSeq((prefix) => copycons(uargs[offset], prefix), copyargs(uargs, offset + 1));
     const [uhead, uargs] = stripComb(target);
     const base = envBodyType(envir, fastypeIn(envir, binders, uhead));
     const types = targs.map((targ) => fastypeIn(envir, binders, targ));
@@ -377,23 +440,19 @@ const matchcopy = (name: string) => {
       const unified = unifyTypesEnvir(base, bodyType, envir);
       if (unified === undefined) return tail;
       return deferSeq(() => {
-        try {
-          const [withArgs, args] = makeArgs(name, types, unified, argTypes);
-          const plugin = (arg: Term) => listComb(headOf(arg), targs);
-          const dpair = { binders, left: listComb(targ, args.map(plugin)), right: target };
-          const simplified = simpl(withArgs, [dpair, ...dpairs]);
-          return [
-            {
-              term: listComb(head, args),
-              envir: simplified.envir,
-              dpairs: [...simplified.flexrigid, ...simplified.flexflex],
-            },
-            tail,
-          ];
-        } catch (error) {
-          if (error instanceof CantUnify) return tail;
-          throw error;
-        }
+        const [withArgs, args] = makeArgs(name, types, unified, argTypes);
+        const plugin = (arg: Term) => listComb(headOf(arg), targs);
+        const dpair = { binders, left: listComb(targ, args.map(plugin)), right: target };
+        const simplified = simpl(withArgs, [dpair, ...dpairs]);
+        if (simplified === undefined) return tail;
+        return [
+          {
+            term: listComb(head, args),
+            envir: simplified.envir,
+            dpairs: [...simplified.flexrigid, ...simplified.flexflex],
+          },
+          tail,
+        ];
       });
     };
     const joinargs = (result: CopiedArgs): Copy => ({
@@ -401,14 +460,14 @@ const matchcopy = (name: string) => {
       envir: result.envir,
       dpairs: result.dpairs,
     });
-    const matchfun = (projections: readonly [Term, Typ, Term][]): Seq<Copy> => {
-      if (projections.length > 0) {
-        const [bvar, type, targ] = projections[0];
+    const matchfun = (projections: readonly [Term, Typ, Term][], offset: number): Seq<Copy> => {
+      if (offset < projections.length) {
+        const [bvar, type, targ] = projections[offset];
         const [argTypes, bodyType] = stripType(envir, type);
-        return projenv(bvar, argTypes, bodyType, targ, matchfun(projections.slice(1)));
+        return projenv(bvar, argTypes, bodyType, targ, matchfun(projections, offset + 1));
       }
       return uhead.kind === "Const" || uhead.kind === "Free"
-        ? mapSeq(joinargs, copyargs(uargs))
+        ? mapSeq(joinargs, copyargs(uargs, 0))
         : emptySeq;
     };
     if (uhead.kind === "Abs")
@@ -435,7 +494,7 @@ const matchcopy = (name: string) => {
       type,
       targs[index],
     ]);
-    return matchfun(projections.reverse());
+    return matchfun(projections.reverse(), 0);
   };
   return copy;
 };
@@ -470,15 +529,16 @@ const ffAssign = (
   binders: readonly Binder[],
   left: Term,
   right: Term,
-): Envir | undefined => {
-  const variable = getEtaVar(binders, 0, left);
+): Envir | undefined | Clash => {
+  const variable = getEtaVar(binders.length, 0, left);
   if (variable === undefined) return undefined;
   if (occursTerms([], envir, variable, [right])) return undefined;
-  const unified = unifyTypes(
+  const unified = unifyTypesEnvir(
     envBodyType(envir, variable.type),
     fastypeIn(envir, binders, right),
     envir,
   );
+  if (unified === undefined) return CLASH;
   return vupdate(variable, rlistAbs(binders, right), unified);
 };
 
@@ -502,58 +562,83 @@ const rigidBound = (level: number, banned: readonly number[], term: Term): boole
   return args.some((arg) => rigidBound(level, banned, arg));
 };
 
-const changeBnos = (banned: readonly number[], term: Term) => {
-  const change = (level: number, current: Term): Term => {
+const changeBnos = (banned: readonly number[], term: Term): Term | undefined => {
+  const change = (level: number, current: Term): Term | undefined => {
     if (current.kind === "Bound") {
       if (current.index < level) return current;
-      if (banned.includes(current.index - level)) throw new ChangeFail();
-      return mkBound(
-        current.index - banned.filter((index) => index < current.index - level).length,
-      );
+      const adjusted = current.index - level;
+      let countBelow = 0;
+      for (let index = 0; index < banned.length; index++) {
+        const value = banned[index];
+        if (value === adjusted) return undefined;
+        if (value < adjusted) countBelow++;
+      }
+      return mkBound(current.index - countBelow);
     }
-    if (current.kind === "Abs")
-      return mkAbs(current.name, current.type, change(level + 1, current.body));
-    if (current.kind === "App")
-      return mkApp(change(level, current.fun), change(level, current.arg));
+    if (current.kind === "Abs") {
+      const nextBody = change(level + 1, current.body);
+      if (nextBody === undefined) return undefined;
+      return nextBody === current.body ? current : mkAbs(current.name, current.type, nextBody);
+    }
+    if (current.kind === "App") {
+      const nextFun = change(level, current.fun);
+      if (nextFun === undefined) return undefined;
+      const nextArg = change(level, current.arg);
+      if (nextArg === undefined) return undefined;
+      return nextFun === current.fun && nextArg === current.arg ? current : mkApp(nextFun, nextArg);
+    }
     return current;
   };
   return change(0, term);
 };
 
 const sortArgs = (args: readonly Flarg[]): Flarg[] => {
-  const lessArg = (left: Flarg, right: Flarg) =>
-    left.term.kind === "Bound" && right.term.kind === "Bound" && right.term.index < left.term.index;
-  const insert = (item: Flarg, sorted: readonly Flarg[]): Flarg[] => {
-    if (sorted.length === 0) return [item];
-    return lessArg(sorted[0], item)
-      ? [sorted[0], ...insert(item, sorted.slice(1))]
-      : [item, ...sorted];
-  };
-  return args.length === 0 ? [] : insert(args[0], sortArgs(args.slice(1)));
+  const sorted: Flarg[] = [];
+  for (let index = args.length - 1; index >= 0; index--) {
+    const item = args[index];
+    let position = 0;
+    if (item.term.kind === "Bound") {
+      const itemIndex = item.term.index;
+      while (position < sorted.length) {
+        const existing = sorted[position].term;
+        if (existing.kind !== "Bound" || itemIndex >= existing.index) break;
+        position++;
+      }
+    }
+    sorted.splice(position, 0, item);
+  }
+  return sorted;
 };
 
-const isDecreasing = (count: number, args: readonly Flarg[]): boolean =>
-  args.length === 0
-    ? count === 0
-    : args[0].index === count - 1 && isDecreasing(count - 1, args.slice(1));
+const isDecreasing = (count: number, args: readonly Flarg[]): boolean => {
+  if (args.length !== count) return false;
+  for (let index = 0; index < count; index++) {
+    if (args[index].index !== count - 1 - index) return false;
+  }
+  return true;
+};
 
-const cleanTerm = (banned: readonly number[], envir: Envir, term: Term): [Envir, Term] => {
+const cleanTerm = (
+  banned: readonly number[],
+  envir: Envir,
+  term: Term,
+): [Envir, Term] | undefined => {
   const [head, terms] = stripComb(term);
   if (head.kind !== "Var") throw new TlaIsabelleError("TERM", "clean_term");
   const [types, bodyType] = stripType(envir, head.type);
-  if (terms.length !== types.length) throw new ChangeFail();
-  const flexargs = terms.map((arg, position): Flarg => ({
-    index: terms.length - 1 - position,
-    term: arg,
-    type: types[position],
-  }));
-  const changed = flexargs.reduceRight<Flarg[]>(
-    (result, arg) =>
-      rigidBound(0, banned, arg.term)
-        ? result
-        : [{ ...arg, term: changeBnos(banned, arg.term) }, ...result],
-    [],
-  );
+  if (terms.length !== types.length) return undefined;
+  const changed: Flarg[] = [];
+  for (let position = 0; position < terms.length; position++) {
+    const argTerm = terms[position];
+    if (rigidBound(0, banned, argTerm)) continue;
+    const nextTerm = changeBnos(banned, argTerm);
+    if (nextTerm === undefined) return undefined;
+    changed.push({
+      index: terms.length - 1 - position,
+      term: nextTerm,
+      type: types[position],
+    });
+  }
   const args = sortArgs(changed);
   if (isDecreasing(types.length, args))
     return [
@@ -602,32 +687,44 @@ const addTpair = (
     : [[leftAbs, rightAbs], ...tpairs];
 };
 
-const cleanFfpair = (dpair: Dpair, envir: Envir, tpairs: readonly Tpair[]): [Envir, Tpair[]] => {
-  try {
-    const leftLoose = looseBnos(dpair.left);
-    const rightLoose = looseBnos(dpair.right);
-    const banned: number[] = [];
-    const kept: Binder[] = [];
-    for (let index = dpair.binders.length - 1; index >= 0; index -= 1) {
-      if (leftLoose.includes(index) && rightLoose.includes(index))
-        kept.unshift(dpair.binders[index]);
-      else banned.unshift(index);
-    }
-    const [leftEnvir, left] = cleanTerm(banned, envir, dpair.left);
-    const [rightEnvir, right] = cleanTerm(banned, leftEnvir, dpair.right);
-    const assigned =
-      ffAssign(rightEnvir, kept, left, right) ?? ffAssign(rightEnvir, kept, right, left);
-    return assigned === undefined
-      ? [rightEnvir, addTpair(kept, left, right, tpairs)]
-      : [assigned, [...tpairs]];
-  } catch (error) {
-    if (error instanceof ChangeFail)
-      return [envir, addTpair(dpair.binders, dpair.left, dpair.right, tpairs)];
-    throw error;
+const cleanFfpair = (
+  dpair: Dpair,
+  envir: Envir,
+  tpairs: readonly Tpair[],
+): [Envir, Tpair[]] | Clash => {
+  const leftLoose = looseBnos(dpair.left);
+  const rightLoose = looseBnos(dpair.right);
+  const banned: number[] = [];
+  const kept: Binder[] = [];
+  for (let index = dpair.binders.length - 1; index >= 0; index -= 1) {
+    if (leftLoose.includes(index) && rightLoose.includes(index)) kept.unshift(dpair.binders[index]);
+    else banned.unshift(index);
   }
+  const cleanedLeft = cleanTerm(banned, envir, dpair.left);
+  if (cleanedLeft === undefined) {
+    return [envir, addTpair(dpair.binders, dpair.left, dpair.right, tpairs)];
+  }
+  const cleanedRight = cleanTerm(banned, cleanedLeft[0], dpair.right);
+  if (cleanedRight === undefined) {
+    return [envir, addTpair(dpair.binders, dpair.left, dpair.right, tpairs)];
+  }
+  const rightEnvir = cleanedRight[0];
+  const right = cleanedRight[1];
+  const left = cleanedLeft[1];
+  const firstAssigned = ffAssign(rightEnvir, kept, left, right);
+  if (firstAssigned === CLASH) return CLASH;
+  const assigned = firstAssigned ?? ffAssign(rightEnvir, kept, right, left);
+  if (assigned === CLASH) return CLASH;
+  return assigned === undefined
+    ? [rightEnvir, addTpair(kept, left, right, tpairs)]
+    : [assigned, [...tpairs]];
 };
 
-const addFfpair = (dpair: Dpair, envir: Envir, tpairs: readonly Tpair[]): [Envir, Tpair[]] => {
+const addFfpair = (
+  dpair: Dpair,
+  envir: Envir,
+  tpairs: readonly Tpair[],
+): [Envir, Tpair[]] | Clash => {
   const left = normTerm(envir, dpair.left);
   const right = normTerm(envir, dpair.right);
   const leftHead = headOf(left);
@@ -663,29 +760,29 @@ const hounifiers = (
   ): Seq<Unifier> =>
     deferSeq(() => {
       if (limits !== undefined) checkInterrupt(limits);
-      try {
-        const simplified = simpl(envirIn, dpairs);
-        if (simplified.flexrigid.length === 0) {
-          const result = simplified.flexflex.reduceRight<[Envir, Tpair[]]>(
-            (state, dpair) => addFfpair(dpair, state[0], state[1]),
-            [simplified.envir, []],
-          );
-          return [{ envir: result[0], tpairs: result[1] }, rest];
+      const simplified = simpl(envirIn, dpairs);
+      if (simplified === undefined) return rest;
+      if (simplified.flexrigid.length === 0) {
+        let currentEnvir = simplified.envir;
+        let currentTpairs: Tpair[] = [];
+        for (let index = simplified.flexflex.length - 1; index >= 0; index--) {
+          const next = addFfpair(simplified.flexflex[index], currentEnvir, currentTpairs);
+          if (next === CLASH) return rest;
+          currentEnvir = next[0];
+          currentTpairs = next[1];
         }
-        if (depth > SEARCH_BOUND) return rest;
-        return itRightSeq(
-          (item: [Envir, readonly Dpair[]], tail: Seq<Unifier>) =>
-            addUnify(depth + 1, item[0], item[1], tail),
-          match(simplified.envir, simplified.flexrigid[0], [
-            ...simplified.flexrigid.slice(1),
-            ...simplified.flexflex,
-          ]),
-          rest,
-        );
-      } catch (error) {
-        if (error instanceof CantUnify) return rest;
-        throw error;
+        return [{ envir: currentEnvir, tpairs: currentTpairs }, rest];
       }
+      if (depth > SEARCH_BOUND) return rest;
+      return itRightSeq(
+        (item: [Envir, readonly Dpair[]], tail: Seq<Unifier>) =>
+          addUnify(depth + 1, item[0], item[1], tail),
+        match(simplified.envir, simplified.flexrigid[0], [
+          ...simplified.flexrigid.slice(1),
+          ...simplified.flexflex,
+        ]),
+        rest,
+      );
     });
   return addUnify(
     1,

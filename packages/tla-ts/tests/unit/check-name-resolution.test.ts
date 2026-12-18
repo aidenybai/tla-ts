@@ -465,6 +465,24 @@ describe("name resolution matches SANY", () => {
     });
   });
 
+  it.each(["2147483647", "4294967296"])(
+    "reports the nonexistent operand of the argument selector %s, where SANY's Integer.parseInt throws past 2147483647",
+    async (number) => {
+      await expect(
+        check({ source: `---- MODULE M ----\nOp == {1, 2}\nX == Op!${number}\n====`, config: "" }),
+      ).rejects.toMatchObject({
+        sany: {
+          errors: [
+            {
+              location: `line 3, col 9 to line 3, col ${8 + number.length} of module M`,
+              message: `Nonexistent operand specified by \`argument selector ${number}'.`,
+            },
+          ],
+        },
+      });
+    },
+  );
+
   const theorem = (steps: string[]) => `THEOREM T == TRUE\n${steps.join("\n")}\n<1> QED`;
 
   it.each([
@@ -2004,6 +2022,25 @@ describe("name resolution matches SANY", () => {
       );
     },
   );
+
+  it("reports @ as an unknown operator where an operator argument is required, as SANY's selectorToNode does", async () => {
+    await expect(
+      checkNames(
+        "G(a, b) == a\nOp0(P0(_, _), a1) == P0(a1, a1)\nf == [[i \\in {1} |-> i] EXCEPT ![1] = Op0(@, 1)]",
+      ),
+    ).rejects.toThrow(
+      createSanyError([
+        {
+          location: "line 4, col 43 to line 4, col 43 of module M",
+          message: "Unknown operator: `@'.",
+        },
+        {
+          location: "line 4, col 39 to line 4, col 47 of module M",
+          message: "Argument number 1 to operator 'Op0' \nshould be a 2-parameter operator.",
+        },
+      ]),
+    );
+  });
 
   const INSTANCED_THEOREMS = [
     "EXTENDS Naturals",
@@ -3676,6 +3713,23 @@ describe("name resolution matches SANY", () => {
       [],
     ],
     [
+      "a substitution in an instance of a standard module",
+      "I == INSTANCE Naturals WITH X <- 1, Y <- 2",
+      [
+        {
+          location: "line 2, col 29 to line 2, col 29 of module M",
+          message:
+            "Identifier 'X' is not a legal target of a substitution. \nA legal target must be a declared CONSTANT or VARIABLE in the module being instantiated. \n(Also, check for warnings about multiple declarations of this same identifier.)",
+        },
+        {
+          location: "line 2, col 37 to line 2, col 37 of module M",
+          message:
+            "Identifier 'Y' is not a legal target of a substitution. \nA legal target must be a declared CONSTANT or VARIABLE in the module being instantiated. \n(Also, check for warnings about multiple declarations of this same identifier.)",
+        },
+      ],
+      [],
+    ],
+    [
       "an instance parameter named after a constant, before the instance's substitutions",
       "CONSTANT k\n---- MODULE Inner ----\nCONSTANT c\n====\nG(k) == INSTANCE Inner WITH d <- 1",
       [
@@ -4193,6 +4247,18 @@ describe("name resolution matches SANY", () => {
             "Wrong number of arguments (0) given to operator 'S', \nwhich requires 1 arguments.",
         },
       ]),
+      [],
+    ],
+    [
+      "selectors through operators that Java overrides",
+      "EXTENDS Naturals, Sequences\nA == Len(3)!Advance\nB == +(3)!Advance\nC == Len(3, 4)!Advance\nD == Len!Advance\nE == 1 + Append(<<>>, 1)!Tail",
+      [
+        ["line 3, col 13 to line 3, col 19", "Cannot find label `Advance'."],
+        ["line 4, col 7 to line 4, col 9", "The operator + requires 2 arguments."],
+        ["line 5, col 9 to line 5, col 14", "The operator Len requires 1 arguments."],
+        ["line 6, col 6 to line 6, col 16", "The operator Len requires 1 arguments."],
+        ["line 7, col 26 to line 7, col 29", "Cannot find label `Tail'."],
+      ].map((error) => ({ location: `${error[0]} of module M`, message: error[1] })),
       [],
     ],
     [
@@ -6830,6 +6896,27 @@ describe("name resolution matches SANY", () => {
           location: "In module --TLA+ BUILTINS--",
           message:
             "The only expression allowed as a fact in a HIDE is \nthe name of a theorem, assumption, or step.",
+        },
+      ]),
+    );
+  });
+
+  it("reports an operator symbol used as a BY or USE fact like SANY", async () => {
+    await expect(
+      checkNames("EXTENDS Naturals\nTHEOREM TRUE\nBY \\cup, \\o\nUSE \\in"),
+    ).rejects.toThrow(
+      createSanyError([
+        {
+          location: "line 4, col 4 to line 4, col 7 of module M",
+          message: "The operator \\union requires 2 arguments.",
+        },
+        {
+          location: "line 4, col 10 to line 4, col 11 of module M",
+          message: "Unknown operator: `\\o'.",
+        },
+        {
+          location: "line 5, col 5 to line 5, col 7 of module M",
+          message: "The operator \\in requires 2 arguments.",
         },
       ]),
     );

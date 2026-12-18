@@ -224,6 +224,25 @@ runRule(
 );
 
 runRule(
+  "no-optional-closures",
+  [
+    "const has = (frames, names) => { if (frames === undefined) return false; return frames.some((frame) => names.has(frame)); };",
+    "const has = (frames) => frames?.some((frame) => frame.isLocal);",
+    "const create = (names) => (frames) => frames?.some((frame) => names.has(frame));",
+    "frames?.some((frame) => names.has(frame));",
+  ],
+  {
+    "const has = (frames, names) => frames?.some((frame) => names.has(frame));": ["closure"],
+    "const has = (table, key, names) => table.get(key)?.every((frame) => names.has(frame));": [
+      "closure",
+    ],
+    "const has = (table, names) => table?.frames.find(function (frame) { return names.has(frame); });":
+      ["closure"],
+    "const has = (frames, names) => frames.some?.((frame) => names.has(frame));": ["closure"],
+  },
+);
+
+runRule(
   "no-passthrough-functions",
   [
     "const read = (path) => parse(path, true);",
@@ -513,6 +532,7 @@ runRule(
   ],
   {
     "for (const item of list) { items = [...items, item]; }": ["spread"],
+    "while (isReady) { items = [...items]; }": ["spread"],
     "while (isRunning) { state = { ...state, count: state.count + 1 }; }": ["spread"],
     "list.forEach((item) => { items = items.concat(item); });": ["spread"],
   },
@@ -524,6 +544,8 @@ runRule(
     "const total = list.reduce((sum, item) => sum + item, 0);",
     "const byId = list.reduce((map, item) => { map[item.id] = item; return map; }, {});",
     "const merged = list.reduce((all, item) => ({ ...all }), {});",
+    "const merged = list.reduce((all) => [...all, ...all], []);",
+    "const kept = list.reduce((acc) => [...acc, 1] ? acc : [], []);",
     "const copy = list.reduce((all, item) => [...all, item], seed);",
     "const pairs = list.map((item) => [...item, 1]);",
   ],
@@ -533,5 +555,10 @@ runRule(
     "const kept = list.reduce((acc, item) => { if (item) return [...acc, item]; return acc; }, []);":
       ["spread"],
     "const kept = list.reduce((acc, item) => (item ? [...acc, item] : acc), []);": ["spread"],
+    "const sparse = list.reduce((acc) => [...acc, ,], []);": ["spread"],
+    "list.reduce((acc, item) => item ? [...acc, item] : keep ? acc : [item, ...acc], []);": [
+      "spread",
+      "spread",
+    ],
   },
 );
