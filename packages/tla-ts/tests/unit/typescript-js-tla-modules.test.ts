@@ -1983,14 +1983,29 @@ describe("runs AsyncLocalStorage's stores through jobs and tasks, as Node does",
   });
 
   it.each([
-    ["new AsyncLocalStorage(null)", "tla-ts can't run Node's ERR_INVALID_ARG_TYPE, which it doesn't model yet"],
-    ["new AsyncLocalStorage().run(1, 2)", "tla-ts can't throw V8's TypeError for a callback of AsyncLocalStorage's run that isn't a function"],
-    ["AsyncLocalStorage.bind(1)", "tla-ts can't throw Node's error for an argument of AsyncLocalStorage.bind that isn't a function"],
-    ["AsyncLocalStorage.snapshot()(1)", "tla-ts can't throw V8's TypeError for a callback of AsyncLocalStorage.snapshot's function that isn't a function"],
+    [
+      "new AsyncLocalStorage(null)",
+      "tla-ts can't run Node's ERR_INVALID_ARG_TYPE, which it doesn't model yet",
+    ],
+    [
+      "new AsyncLocalStorage().run(1, 2)",
+      "tla-ts can't throw V8's TypeError for a callback of AsyncLocalStorage's run that isn't a function",
+    ],
+    [
+      "AsyncLocalStorage.bind(1)",
+      "tla-ts can't throw Node's error for an argument of AsyncLocalStorage.bind that isn't a function",
+    ],
+    [
+      "AsyncLocalStorage.snapshot()(1)",
+      "tla-ts can't throw V8's TypeError for a callback of AsyncLocalStorage.snapshot's function that isn't a function",
+    ],
   ])("stops at %s", async (use, message) => {
     expect(
-      (await checkModules({ "main.js": `import { AsyncLocalStorage } from "node:async_hooks";\n${use};` }))
-        .message,
+      (
+        await checkModules({
+          "main.js": `import { AsyncLocalStorage } from "node:async_hooks";\n${use};`,
+        })
+      ).message,
     ).toContain(message);
   });
 });

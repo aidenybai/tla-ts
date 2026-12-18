@@ -4669,6 +4669,7 @@ export const createNativePorts = (program: Program): NativePorts => {
             createRecord([
               ["kind", "microtask"],
               ["callback", toTla(values[0])],
+              ["contextFrame", heap().getField(FIELDS.contextFrame)],
             ]),
           ]),
         );
