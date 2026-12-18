@@ -298,10 +298,18 @@ export const PROMISE_BITS = WEAK_MAP_BITS + PAGE_SIZE / 32;
 export const WEAK_CLASS_BITS = PROMISE_BITS + PAGE_SIZE / 32;
 export const ENTRY_CLASS_BITS = WEAK_CLASS_BITS + PAGE_SIZE / 32;
 export const REJECTION_BITS = ENTRY_CLASS_BITS + PAGE_SIZE / 32;
-export const EDGE_STARTS = REJECTION_BITS + PAGE_SIZE / 32;
+export const CLOCK_BITS = REJECTION_BITS + PAGE_SIZE / 32;
+export const EDGE_STARTS = CLOCK_BITS + PAGE_SIZE / 32;
 
 const hasRejectionBits = (edges: Int32Array) => {
-  for (let word = REJECTION_BITS; word < EDGE_STARTS; word++) {
+  for (let word = REJECTION_BITS; word < CLOCK_BITS; word++) {
+    if (edges[word] !== 0) return true;
+  }
+  return false;
+};
+
+const hasClockBits = (edges: Int32Array) => {
+  for (let word = CLOCK_BITS; word < EDGE_STARTS; word++) {
     if (edges[word] !== 0) return true;
   }
   return false;
@@ -328,6 +336,7 @@ export class CanonicalPage implements FunctionValue {
   made: Value[] | undefined = undefined;
   origin: CanonicalPage | undefined = undefined;
   hasRejection: boolean;
+  hasClock: boolean;
 
   constructor(
     edges: Int32Array,
@@ -353,6 +362,7 @@ export class CanonicalPage implements FunctionValue {
     this.makeRecord = makeRecord;
     this.writtenSlots = writtenSlots;
     this.hasRejection = hasRejectionBits(edges);
+    this.hasClock = hasClockBits(edges);
   }
 
   get range(): Value[] {

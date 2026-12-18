@@ -3057,7 +3057,7 @@ export const same = <T>(x: T): T => x;
 
     it("rejects another result", () => {
       const directory = copyFixtures("passing");
-      writeFileSync(join(directory, "values.mjs"), getScript(20_000));
+      writeFileSync(join(directory, "values.mjs"), getScript(24_000));
       expect(runNode(directory, "values.mjs").status).toBe(0);
       const result = runLimited(directory, "values.mjs");
       expect(result.status).toBe(255);
@@ -3069,7 +3069,7 @@ export const same = <T>(x: T): T => x;
     it("keeps the files a shared group checked before it ran out of the heap", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "small.mjs"), getScript(10));
-      writeFileSync(join(directory, "large.mjs"), getScript(20_000));
+      writeFileSync(join(directory, "large.mjs"), getScript(24_000));
       writeFileSync(join(directory, "late.mjs"), getScript(10));
       const result = spawnSync(
         process.execPath,
