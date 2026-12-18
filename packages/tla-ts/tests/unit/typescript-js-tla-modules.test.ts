@@ -2223,7 +2223,11 @@ describe("compiles CommonJS modules as Node loads them", () => {
     )("stops at a use of %s: %s", async (name, use) => {
       expect(
         (await checkModules(getFiles(`const ${name} = require("${name}"); ${use};`, ""))).message,
-      ).toContain(`tla-ts can't run the host's ${name}`);
+      ).toContain(
+        name === "stream"
+          ? "tla-ts can't run Node's stream, which it doesn't model yet"
+          : `tla-ts can't run the host's ${name}`,
+      );
     });
   });
 
