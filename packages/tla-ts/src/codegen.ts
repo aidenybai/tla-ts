@@ -72,6 +72,7 @@ import {
   createConstructedFunction,
   createEnumeratedSet,
   createNormalizedSet,
+  createScalarTuple,
   createSortedRecord,
   createTuple,
   createWrittenRecord,
@@ -256,7 +257,7 @@ export const getIntegerTuple = (elements: readonly Expression[]) => {
     if (element.kind !== "Number" || !isTlcInteger(element.value)) return undefined;
     numbers[index] = element.value;
   }
-  return createTuple(numbers);
+  return createScalarTuple(numbers);
 };
 
 export const getIsCodeGenerationAllowed = () => {

@@ -1180,24 +1180,37 @@ export const specialize = (
     let throwCount = 0;
     const refNameIds = new Map<string, number>();
     const refNames: string[] = [];
+    let localOcc = new Int32Array(256);
+    let localFlags = new Uint8Array(256);
     const capturedPool: number[] = [];
     const capturedByNode = new Map<ts.Node, readonly number[]>();
     const bodiesByNode = new Map<ts.Node, FunctionLocalsInfo>();
     let seenRefGen = new Int32Array(256);
     let refGen = 0;
     let nestedDepth = 0;
+    let rangeDepth = 0;
     let typeDepth = 0;
+    const isJsFile = /\.[cm]?js$/.test(sourceFile.fileName);
     let activeBody: FunctionLocalsInfo | undefined;
     let pendingBodyNode: ts.Node | undefined;
     let pendingBodyInfo: FunctionLocalsInfo | undefined;
-    const recordRef = (name: string) => {
+    const internName = (name: string) => {
       let id = refNameIds.get(name);
       if (id === undefined) {
         id = refNames.length;
         refNames.push(name);
         refNameIds.set(name, id);
+        if (id >= localOcc.length) {
+          const nextLength = localOcc.length * 2;
+          const nextOcc = new Int32Array(nextLength);
+          nextOcc.set(localOcc);
+          localOcc = nextOcc;
+          const nextFlags = new Uint8Array(nextLength);
+          nextFlags.set(localFlags);
+          localFlags = nextFlags;
+        }
       }
-      capturedPool.push(id);
+      return id;
     };
     const compactCaptured = (poolStart: number): readonly number[] => {
       const poolEnd = capturedPool.length;
@@ -1223,22 +1236,32 @@ export const specialize = (
     };
     const scanFile = (node: ts.Node): void => {
       const kind = node.kind;
-      if (ts.isIdentifier(node)) {
-        const name = node.text;
-        occurrences.set(name, (occurrences.get(name) ?? 0) + 1);
-        if (isDeclarationName(node)) declaredNames.add(name);
-        if (!isNamedReference(node)) escaping.add(name);
-        if (name === "arguments" || name === "eval") pushSorted(argumentsOrEval, node.pos);
-        const bodyTarget = node === pendingBodyNode ? pendingBodyInfo : activeBody;
-        if (typeDepth === 0 && (nestedDepth > 0 || bodyTarget !== undefined) && isReference(node)) {
-          if (nestedDepth > 0) recordRef(name);
+      if (kind === ts.SyntaxKind.Identifier) {
+        const idNode = node as ts.Identifier;
+        const name = idNode.text;
+        const id = internName(name);
+        localOcc[id] += 1;
+        if (isDeclarationName(idNode)) localFlags[id] |= 1;
+        if (!isNamedReference(idNode)) localFlags[id] |= 2;
+        if (name === "arguments" || name === "eval") pushSorted(argumentsOrEval, idNode.pos);
+        const bodyTarget = idNode === pendingBodyNode ? pendingBodyInfo : activeBody;
+        if (
+          typeDepth === 0 &&
+          (nestedDepth > 0 || bodyTarget !== undefined) &&
+          isReference(idNode)
+        ) {
+          if (nestedDepth > 0) capturedPool.push(id);
           if (bodyTarget !== undefined && name === "arguments") bodyTarget.hasArguments = true;
         }
         return;
       }
-      if (ts.isPrivateIdentifier(node) || ts.isStringLiteralLike(node)) {
-        const text = node.text;
-        occurrences.set(text, (occurrences.get(text) ?? 0) + 1);
+      if (
+        kind === ts.SyntaxKind.PrivateIdentifier ||
+        kind === ts.SyntaxKind.StringLiteral ||
+        kind === ts.SyntaxKind.NoSubstitutionTemplateLiteral
+      ) {
+        const id = internName((node as ts.StringLiteralLike | ts.PrivateIdentifier).text);
+        localOcc[id] += 1;
         return;
       }
       if (kind === ts.SyntaxKind.ThisKeyword || kind === ts.SyntaxKind.SuperKeyword) {
@@ -1264,18 +1287,20 @@ export const specialize = (
       }
       const isFunctionOrClass = ts.isFunctionLike(node) || ts.isClassLike(node);
       if (isFunctionOrClass) {
-        ranges.push(getSourceRange(node, sourceFile));
+        if (rangeDepth === 0) ranges.push(getSourceRange(node, sourceFile));
+        rangeDepth++;
         if (typeDepth === 0) {
           if (activeBody !== undefined) activeBody.directNested.push(node);
           const poolStart = capturedPool.length;
           const fnBody =
-            ts.isFunctionDeclaration(node) ||
-            ts.isFunctionExpression(node) ||
-            ts.isArrowFunction(node) ||
-            ts.isMethodDeclaration(node) ||
-            ts.isAccessor(node) ||
-            ts.isConstructorDeclaration(node)
-              ? node.body
+            kind === ts.SyntaxKind.FunctionDeclaration ||
+            kind === ts.SyntaxKind.FunctionExpression ||
+            kind === ts.SyntaxKind.ArrowFunction ||
+            kind === ts.SyntaxKind.MethodDeclaration ||
+            kind === ts.SyntaxKind.GetAccessor ||
+            kind === ts.SyntaxKind.SetAccessor ||
+            kind === ts.SyntaxKind.Constructor
+              ? (node as ts.FunctionLikeDeclaration).body
               : undefined;
           let fnBodyInfo: FunctionLocalsInfo | undefined;
           if (fnBody !== undefined) {
@@ -1289,14 +1314,23 @@ export const specialize = (
           nestedDepth++;
           ts.forEachChild(node, scanFile);
           nestedDepth--;
+          rangeDepth--;
           capturedByNode.set(node, compactCaptured(poolStart));
           activeBody = isEnteringBody ? savedActiveBody : previousActive;
           pendingBodyNode = savedPendingNode;
           pendingBodyInfo = savedPendingInfo;
           return;
         }
+        ts.forEachChild(node, scanFile);
+        rangeDepth--;
+        if (isEnteringBody) {
+          activeBody = savedActiveBody;
+          pendingBodyNode = savedPendingNode;
+          pendingBodyInfo = savedPendingInfo;
+        }
+        return;
       }
-      if (typeDepth === 0 && isLocalsTypeNode(node)) {
+      if (!isJsFile && typeDepth === 0 && isLocalsTypeNode(node)) {
         typeDepth++;
         ts.forEachChild(node, scanFile);
         typeDepth--;
@@ -1318,6 +1352,14 @@ export const specialize = (
       }
     };
     scanFile(sourceFile);
+    for (let id = 0; id < refNames.length; id++) {
+      const name = refNames[id];
+      const count = localOcc[id];
+      if (count > 0) occurrences.set(name, (occurrences.get(name) ?? 0) + count);
+      const flags = localFlags[id];
+      if ((flags & 1) !== 0) declaredNames.add(name);
+      if ((flags & 2) !== 0) escaping.add(name);
+    }
     fileLocalsAnalysis.set(sourceFile, {
       refNames,
       captured: capturedByNode,
