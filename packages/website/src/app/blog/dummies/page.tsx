@@ -2,6 +2,7 @@ import { snippets } from "virtual:site-data";
 import { Article } from "@/components/article";
 import { Code } from "@/components/code";
 import { Footer } from "@/components/footer";
+import { Intersection } from "@/components/intersection";
 import { LiveCheck } from "@/components/live-check";
 import { ProjectLinks } from "@/components/project-links";
 import { Section } from "@/components/section";
@@ -103,9 +104,16 @@ const Page = () => (
             <Code.Content />
           </Code.Root>
           <Article.Paragraph>
+            Here it is running. Call the functions and watch where you end up:
+          </Article.Paragraph>
+          <Intersection />
+          <Article.Paragraph>
             There are two variables with two values each, so there are at most four states. Each
-            function moves you from one state to another. If you drew it, you’d get dots (the
-            states) and arrows (the function calls). That drawing is all a “model” is lol.
+            function moves you from one state to another. The four boxes are the states and the
+            lines between them are the function calls. That drawing is all a “model” is lol.
+          </Article.Paragraph>
+          <Article.Paragraph>
+            You probably crashed the intersection within two clicks. Hold that thought.
           </Article.Paragraph>
         </Section.Root>
         <Section.Root>
@@ -115,6 +123,10 @@ const Page = () => (
             You write that as a normal function that returns true or false:
           </Article.Paragraph>
           <LiveCheck source={snippets["lights-check.ts.txt"]} fileName="lights.ts" />
+          <Article.Paragraph>
+            Hit the run button. Then switch to the Statechart tab, which is the same drawing as
+            above, except the checker made it from the code.
+          </Article.Paragraph>
           <Article.Paragraph>
             People call this an invariant, which is a fancy word for “a rule that holds in every
             state.” Notice I didn’t write a test case, and I didn’t say which functions to call or
@@ -144,9 +156,12 @@ const Page = () => (
             So you fix it. A light can only go green when the other one is red:
           </Article.Paragraph>
           <LiveCheck source={snippets["lights-fixed.ts.txt"]} fileName="lights.ts" />
+          <Article.Paragraph>Now try to crash it yourself:</Article.Paragraph>
+          <Intersection isGuarded />
           <Article.Paragraph>
-            Run it again and it finds no error. That doesn’t mean “the 5 examples passed.” It means
-            it visited all 3 states the program can reach, and the rule held in every one.
+            You can’t, because the box where both lights are green has no way in. Run the checker
+            again and it finds no error. That doesn’t mean “the 5 examples passed.” It means it
+            visited all 3 states the program can reach, and the rule held in every one.
           </Article.Paragraph>
           <Article.Paragraph>
             With two lights that’s not impressive. With a checkout flow, a retry queue and three
