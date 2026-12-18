@@ -395,6 +395,8 @@ const createSequencesOperators = (version: TlcVersion) => {
           const rightLength = rightRange.length;
           if (leftLength === 0) return second;
           if (rightLength === 0) return first;
+          if (leftLength + rightLength > MAXIMUM_ARRAY_LENGTH)
+            throw new TlaSequenceLimitError(leftLength + rightLength, MAXIMUM_ARRAY_LENGTH);
           // eslint-disable-next-line unicorn/no-new-array
           const combined = new Array<Value>(leftLength + rightLength);
           for (let index = 0; index < leftLength; index++) combined[index] = leftRange[index];
