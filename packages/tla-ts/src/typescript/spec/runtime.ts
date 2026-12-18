@@ -569,7 +569,7 @@ const DEFINITIONS = [
                  [] p.kind \\in {"undefined", "accessor"} -> Ok(target.s, Undefined)
                  [] p.kind = "console" -> StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "consoleGet"]>>)
                  [] p.kind \\in {"process", "global"} -> Ok(target.s, Val(target))
-                 [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
+                 [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate", "atob", "btoa"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
                  [] p.kind = "MessageChannel" -> MessageChannelConstructor(target.s)
                  [] p.kind = "performance" ->
                       StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "performanceGet"],
@@ -750,6 +750,44 @@ const DEFINITIONS = [
   `DOMExceptionObject(s, fields) ==
   LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("DOMException")]))
   IN StoppingProxy(target.s, target.v, N("DOMException"), <<[trap |-> SV("get"), method |-> "domExceptionGet", data |-> fields]>>)`,
+  `ThrowInvalidCharacter(s, message) ==
+  LET e == DOMExceptionObject(s, [name |-> SV("InvalidCharacterError"), message |-> Str(message), code |-> IntV(5)])
+  IN ThrowValue(e.s, Val(e))`,
+  `Base64Digit(u) ==
+  CASE u >= 65 /\\ u <= 90 -> u - 65
+    [] u >= 97 /\\ u <= 122 -> u - 71
+    [] u >= 48 /\\ u <= 57 -> u + 4
+    [] u = 43 -> 62
+    [] u = 47 -> 63
+    [] OTHER -> -1`,
+  `Base64Unit(v) == CASE v < 26 -> v + 65 [] v < 52 -> v + 71 [] v < 62 -> v - 4 [] v = 62 -> 43 [] OTHER -> 47`,
+  // Node's atob reports a lone last digit as not correctly encoded ahead of padding that doesn't fit.
+  `Atob(s, units) ==
+  LET data == SelectSeq(units, LAMBDA u : u \\notin {9, 10, 12, 13, 32})
+      padding == CASE Len(data) >= 2 /\\ data[Len(data)] = 61 /\\ data[Len(data) - 1] = 61 -> 2
+                   [] Len(data) >= 1 /\\ data[Len(data)] = 61 -> 1
+                   [] OTHER -> 0
+      digits == [i \\in 1..Len(data) - padding |-> Base64Digit(data[i])]
+      n == Len(digits)
+      D(i) == digits[i]
+  IN IF \\E i \\in 1..n : digits[i] < 0 THEN ThrowInvalidCharacter(s, N("Invalid character"))
+     ELSE IF n % 4 = 1 THEN ThrowInvalidCharacter(s, N("The string to be decoded is not correctly encoded."))
+     ELSE IF padding > 0 /\\ (n + padding) % 4 # 0 THEN ThrowInvalidCharacter(s, N("Invalid character"))
+     ELSE Ok(s, Str([j \\in 1..(n \\div 4) * 3 + (CASE n % 4 = 2 -> 1 [] n % 4 = 3 -> 2 [] OTHER -> 0) |->
+                       LET k == 4 * ((j - 1) \\div 3) IN
+                       CASE (j - 1) % 3 = 0 -> D(k + 1) * 4 + D(k + 2) \\div 16
+                         [] (j - 1) % 3 = 1 -> (D(k + 2) % 16) * 16 + D(k + 3) \\div 4
+                         [] OTHER -> (D(k + 3) % 4) * 64 + D(k + 4)]))`,
+  `Btoa(s, units) ==
+  LET n == Len(units)
+      B(i) == IF i <= n THEN units[i] ELSE 0
+  IN IF \\E i \\in 1..n : units[i] > 255 THEN ThrowInvalidCharacter(s, N("Invalid character"))
+     ELSE Ok(s, Str([j \\in 1..4 * ((n + 2) \\div 3) |->
+                       LET k == 3 * ((j - 1) \\div 4) IN
+                       CASE (j - 1) % 4 = 0 -> Base64Unit(B(k + 1) \\div 4)
+                         [] (j - 1) % 4 = 1 -> Base64Unit((B(k + 1) % 4) * 16 + B(k + 2) \\div 16)
+                         [] (j - 1) % 4 = 2 -> IF k + 2 > n THEN 61 ELSE Base64Unit((B(k + 2) % 16) * 4 + B(k + 3) \\div 64)
+                         [] OTHER -> IF k + 3 > n THEN 61 ELSE Base64Unit(B(k + 3) % 64)]))`,
   // Node marks every dependent signal aborted before it runs the listeners of any of them.
   `AbortSignalWith(s, signal, reason) ==
   LET marked == SetPortField(SetPortField(s, signal, SV("aborted"), True), signal, SV("reason"), reason)
@@ -1861,6 +1899,12 @@ const HOST_PATCHES = [
          IF IsAbrupt(list) THEN list
          ELSE IF ~IsCallable(list.s, Arg(Val(list), 1)) THEN HostStop(N("queueMicrotask"))
          ELSE Ok(EnqueueJob(list.s, [kind |-> "microtask", callback |-> Arg(Val(list), 1)]), Undefined)
+    [] m \\in {"atob", "btoa"} ->
+         LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
+         IF IsAbrupt(list) THEN list
+         ELSE IF Val(list) = <<>> THEN Assert(FALSE, "tla-ts can't run Node's ERR_MISSING_ARGS, which it doesn't model yet") ELSE
+         LET str == ToStr(list.s, Arg(Val(list), 1)) IN
+         IF IsAbrupt(str) THEN str ELSE IF m = "atob" THEN Atob(str.s, Val(str).value) ELSE Btoa(str.s, Val(str).value)
     [] m = "setImmediate" ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
          IF IsAbrupt(list) THEN list
