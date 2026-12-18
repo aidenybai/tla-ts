@@ -939,17 +939,14 @@ const createContexts = (getParsed: ModuleSet) => {
   };
 };
 
-const getStringOrder = (
+const collectStringOrder = (
   getParsed: ModuleSet,
   source: string | Module,
   config: ModelConfig,
   runtimeModules: string[],
   rootExtendees: string[],
-): string[] => {
-  const order = new Set<string>();
-  const intern = (text: string) => {
-    order.add(text);
-  };
+  intern: (text: string) => void,
+): void => {
   const internConfigValue = (value: ConfigValue): void => {
     if (value.kind === "ModelValue") intern(value.name);
     if (value.kind === "String") intern(value.value);
@@ -1023,16 +1020,16 @@ const getStringOrder = (
   const dependencies = new Map<string | undefined, string[]>();
   // Without source text, only string literals are interned, unlike TLC reading the text.
   if (typeof source !== "string") {
-    for (let index = 0; index < SANY_NODE_NAMES.length; index++) order.add(SANY_NODE_NAMES[index]);
+    for (let index = 0; index < SANY_NODE_NAMES.length; index++) intern(SANY_NODE_NAMES[index]);
   }
   getParsed(undefined).getModule();
   const rootTokenTexts = getTokenTexts(getUnitTokens(undefined));
   for (let index = 0; index < rootTokenTexts.length; index++) {
     if (index === 3) {
       for (let nameIndex = 0; nameIndex < SANY_NODE_NAMES.length; nameIndex++)
-        order.add(SANY_NODE_NAMES[nameIndex]);
+        intern(SANY_NODE_NAMES[nameIndex]);
     }
-    order.add(rootTokenTexts[index]);
+    intern(rootTokenTexts[index]);
   }
   const rootReferences = getUnitReferences(undefined);
   rootReferences.extends.push(...rootExtendees);
@@ -1053,9 +1050,9 @@ const getStringOrder = (
     }
     getParsed(name).getModule();
     const parsedTexts = getUnitParsedTexts(name);
-    for (let index = 0; index < parsedTexts.length; index++) order.add(parsedTexts[index]);
+    for (let index = 0; index < parsedTexts.length; index++) intern(parsedTexts[index]);
   }
-  for (let index = 0; index < SEMANTIC_PRELUDE.length; index++) order.add(SEMANTIC_PRELUDE[index]);
+  for (let index = 0; index < SEMANTIC_PRELUDE.length; index++) intern(SEMANTIC_PRELUDE[index]);
   const analyzed = new Set<string | undefined>();
   const analyze = (name: string | undefined) => {
     if (analyzed.has(name)) return;
@@ -1072,16 +1069,29 @@ const getStringOrder = (
       return;
     }
     const unitStrings = getUnitStrings(name);
-    for (let index = 0; index < unitStrings.length; index++) order.add(unitStrings[index]);
+    for (let index = 0; index < unitStrings.length; index++) intern(unitStrings[index]);
   };
   analyze(undefined);
   for (const name of runtimeModules) {
     const tokens = getUnitTokens(name);
     const tokenTexts = getTokenTexts(tokens);
-    for (let index = 0; index < tokenTexts.length; index++) order.add(tokenTexts[index]);
+    for (let index = 0; index < tokenTexts.length; index++) intern(tokenTexts[index]);
     const tokenStrings = getStrings(tokens);
-    for (let index = 0; index < tokenStrings.length; index++) order.add(tokenStrings[index]);
+    for (let index = 0; index < tokenStrings.length; index++) intern(tokenStrings[index]);
   }
+};
+
+const getStringOrder = (
+  getParsed: ModuleSet,
+  source: string | Module,
+  config: ModelConfig,
+  runtimeModules: string[],
+  rootExtendees: string[],
+): string[] => {
+  const order = new Set<string>();
+  collectStringOrder(getParsed, source, config, runtimeModules, rootExtendees, (text) => {
+    order.add(text);
+  });
   return [...order];
 };
 
@@ -1097,6 +1107,12 @@ export interface TlcOrder {
     runtimeModules: string[],
     rootExtendees: string[],
   ) => string[];
+  collectStringOrder: (
+    config: ModelConfig,
+    runtimeModules: string[],
+    rootExtendees: string[],
+    intern: (text: string) => void,
+  ) => void;
   getDeclarationOrder: (kind: "variable" | "constant", module?: string) => string[];
   getDefinitionOrder: (module: string | undefined) => string[];
   getInstanceDeclarations: (module: string) => string[];
@@ -1124,6 +1140,8 @@ export const createTlcOrder = (
   return {
     getStringOrder: (config, runtimeModules, rootExtendees) =>
       getStringOrder(getParsed, source, config, runtimeModules, rootExtendees),
+    collectStringOrder: (config, runtimeModules, rootExtendees, intern) =>
+      collectStringOrder(getParsed, source, config, runtimeModules, rootExtendees, intern),
     getDeclarationOrder: (kind, module) =>
       getContexts()
         .getContext(module)

@@ -466,6 +466,7 @@ const getStoredWords = (store: CodeStore, definition: CodeDefinition) => {
 interface CollectedNames {
   list: string[];
   add: (name: string) => void;
+  lengthUpperBound?: number;
 }
 
 export const compactCode = (
@@ -774,10 +775,7 @@ export const compactCode = (
       if (id >= fastCollectCtx.textFlags.length) ensureTextTables(id);
       if ((fastCollectCtx.textFlags[id] & 2) === 0) {
         fastCollectCtx.textFlags[id] |= 2;
-        if (!seenGlobalStrings.has(word)) {
-          seenGlobalStrings.add(word);
-          collectedList.push(word);
-        }
+        collectedList.push(word);
       }
       return;
     }
@@ -788,53 +786,53 @@ export const compactCode = (
   };
   if (collectedNames !== undefined) collectedNames.add = addCollectedText;
   const onFastWord = (word: string, isInString: boolean) => {
+    const wordId = store.textIds.get(word);
+    if (wordId !== undefined) {
+      if (wordId >= fastCollectCtx.textFlags.length) ensureTextTables(wordId);
+      const flags = fastCollectCtx.textFlags[wordId];
+      if ((flags & 2) === 0) {
+        fastCollectCtx.textFlags[wordId] = flags | 2;
+        if (fastCollectCtx.currentNames !== undefined) fastCollectCtx.currentNames.push(word);
+        if (collectedList !== undefined) collectedList.push(word);
+      }
+      if (
+        !isInString &&
+        (flags & 1) !== 0 &&
+        fastCollectCtx.seenReadEpoch[wordId] !== fastCollectCtx.epoch
+      ) {
+        fastCollectCtx.seenReadEpoch[wordId] = fastCollectCtx.epoch;
+        fastCollectCtx.currentReadIds.push(wordId);
+      }
+      return;
+    }
     if (!seenGlobalStrings.has(word)) {
       seenGlobalStrings.add(word);
-      fastCollectCtx.currentNames.push(word);
-      if (collectedList !== undefined) {
-        const wordId = store.textIds.get(word);
-        if (
-          wordId === undefined ||
-          wordId >= fastCollectCtx.textFlags.length ||
-          (fastCollectCtx.textFlags[wordId] & 2) === 0
-        ) {
-          collectedList.push(word);
-        }
-      }
-    }
-    if (!isInString) {
-      const id = store.textIds.get(word);
-      if (
-        id !== undefined &&
-        id < fastCollectCtx.textFlags.length &&
-        (fastCollectCtx.textFlags[id] & 1) !== 0
-      ) {
-        if (fastCollectCtx.seenReadEpoch[id] !== fastCollectCtx.epoch) {
-          fastCollectCtx.seenReadEpoch[id] = fastCollectCtx.epoch;
-          fastCollectCtx.currentReadIds.push(id);
-        }
-      }
+      if (fastCollectCtx.currentNames !== undefined) fastCollectCtx.currentNames.push(word);
+      if (collectedList !== undefined) collectedList.push(word);
     }
   };
-  const initialNames: string[] = [];
+  const emptyNames: string[] = [];
+  const emptyReads: string[] = [];
   const initialReadIds: number[] = [];
   const fastCollectCtx = {
     textFlags,
     seenReadEpoch,
     ensureTextTables,
     epoch: 0,
-    currentNames: initialNames,
+    currentNames: collectedList === undefined ? ([] as string[]) : undefined,
     currentReadIds: initialReadIds,
     collectedList,
     seenGlobalStrings,
     onTextWord: onFastWord,
     renameIds,
+    lengthUpperBound: -1,
   };
   for (let index = 0; index < folded.length; index++) {
     const definition = folded[index];
     if (isDefinitionMerged(definition)) continue;
     if (definition.code === undefined) {
       const renamedText = unitsNames.renameText(rename(definition.text ?? ""));
+      fastCollectCtx.lengthUpperBound += 1 + renamedText.length;
       const textWords = getTextWords({ ...definition, text: renamedText });
       if (collectedList !== undefined) {
         for (let wordIndex = 0; wordIndex < textWords.names.length; wordIndex++) {
@@ -856,37 +854,43 @@ export const compactCode = (
         fastCollectCtx.textFlags[unitId] |= 1;
       }
     }
-    const words = getStoredWords(store, definition);
-    if (collectedList !== undefined) {
-      for (let wordIndex = 0; wordIndex < words.names.length; wordIndex++) {
-        addCollectedText(words.names[wordIndex]);
-      }
-    }
     const readTextIds: number[] = [];
-    words.readTextIds = readTextIds;
+    let words: NamedDefinition;
+    if (collectedList !== undefined) {
+      words = { definition, names: emptyNames, reads: emptyReads, readTextIds };
+      fastCollectCtx.currentNames = undefined;
+    } else {
+      words = getStoredWords(store, definition);
+      words.readTextIds = readTextIds;
+      fastCollectCtx.currentNames = words.names;
+    }
     fastCollectCtx.epoch++;
-    fastCollectCtx.currentNames = words.names;
     fastCollectCtx.currentReadIds = readTextIds;
     fastCollectCtx.renameIds = renameIds;
     walker.walkCollectFast(definition.code, fastCollectCtx);
     kept.push(words);
   }
   const unitsDefinitions = unitsNames.getDefinitions((name, code) => {
-    const words = getStoredWords(store, { name, arity: 0, code });
-    if (collectedList !== undefined) {
-      for (let wordIndex = 0; wordIndex < words.names.length; wordIndex++) {
-        addCollectedText(words.names[wordIndex]);
-      }
-    }
     const readTextIds: number[] = [];
-    words.readTextIds = readTextIds;
+    const definition: CodeDefinition = { name, arity: 0, code };
+    let words: NamedDefinition;
+    if (collectedList !== undefined) {
+      words = { definition, names: emptyNames, reads: emptyReads, readTextIds };
+      fastCollectCtx.currentNames = undefined;
+    } else {
+      words = getStoredWords(store, definition);
+      words.readTextIds = readTextIds;
+      fastCollectCtx.currentNames = words.names;
+    }
     fastCollectCtx.epoch++;
-    fastCollectCtx.currentNames = words.names;
     fastCollectCtx.currentReadIds = readTextIds;
     fastCollectCtx.renameIds = undefined;
     walker.walkCollectFast(code, fastCollectCtx);
     return words;
   });
+  if (collectedNames !== undefined) {
+    collectedNames.lengthUpperBound = fastCollectCtx.lengthUpperBound;
+  }
   return [...unitsDefinitions, ...kept];
 };
 
@@ -2447,7 +2451,7 @@ const loadFiles = (
       if (resolved === undefined) continue;
       const target = getRealPath(resolved);
       const targetText = readFile(target);
-      if (getKind(target, targetText) === "commonjs" || target.endsWith(".js")) {
+      if (target.endsWith(".js") || getKind(target, targetText) === "commonjs") {
         for (const name of preparse(target, targetText)) innerNames.add(name);
       }
     }
@@ -3481,7 +3485,11 @@ export const compileToJsTla = (
     referenceTrees === undefined ? { list: [], add: () => {} } : undefined;
   const named = compactCode(suspended, referenceTrees !== undefined, collectedNames);
   const definitions = named.map((item) => item.definition);
-  const bound = getStoredLengthUpperBound(store, definitions, mostCharacters);
+  const bound =
+    collectedNames?.lengthUpperBound !== undefined &&
+    collectedNames.lengthUpperBound <= mostCharacters
+      ? collectedNames.lengthUpperBound
+      : getStoredLengthUpperBound(store, definitions, mostCharacters);
   if (bound > mostCharacters) {
     const sizes = definitions.map(
       (definition) =>

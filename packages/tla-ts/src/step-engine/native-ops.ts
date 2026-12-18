@@ -1,4 +1,5 @@
 import { TlaStepEngineDifferenceError, TlaStepEngineFallback } from "../errors";
+import { CODE_KINDS, getStoredBody, type StoredCodeView } from "../lazy-body";
 import {
   combineFunctions,
   createFunction,
@@ -1061,7 +1062,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       current = proto;
     }
   };
-  const hasProperty = (start: NObj, key: NKey): Result | undefined => {
+  const hasProperty = (start: NObj, key: NKey, isPureOnly = false): Result | undefined => {
     for (let current = start; ;) {
       const objectClass = heap().getClass(current.id);
       if (objectClass === "proxy") {
@@ -1077,6 +1078,15 @@ export const createNativePorts = (program: Program): NativePorts => {
           continue;
         }
         if (trap === NONE || !isCallable(trap)) return undefined;
+        if (isPureOnly) {
+          if (
+            !(trap instanceof NObj) ||
+            heap().getClass(trap.id) !== "builtin" ||
+            getList(getFieldOf(heap().getSlots(trap.id), FIELDS.id))[0] !== "Module"
+          ) {
+            return undefined;
+          }
+        }
         const result = callFunction(trap, handler, [target, key]);
         if (result === ABRUPT) return ABRUPT;
         if (toBoolean(result)) return true;
@@ -1121,13 +1131,31 @@ export const createNativePorts = (program: Program): NativePorts => {
     (_state: unknown, start: Value, name: string, strict: Value, position: Value) => {
       for (let id = getNumber(start); id !== 0; id = heap().getOuter(id)) {
         const kind = heap().getKind(id);
-        const binding = getBinding(id, kind, name);
-        if (binding !== undefined) {
-          const value = readBinding(binding, kind, name);
-          if (value !== NONE) return value;
-          break;
+        if (DECLARATIVE_KINDS.has(kind)) {
+          const binding = heap().getBinding(id, name);
+          if (binding !== undefined) {
+            const value = readBinding(binding, kind, name);
+            if (value !== NONE) return value;
+            break;
+          }
+          continue;
         }
-        if (!DECLARATIVE_KINDS.has(kind)) break;
+        if (kind === "global") {
+          const declared = heap().getBinding(getGlobalDeclarations(id), name);
+          if (declared !== undefined) {
+            const value = readBinding(declared, kind, name);
+            if (value !== NONE) return value;
+            break;
+          }
+          const objectEnv = getNumber(heap().getEnvironmentField(id, "objRec"));
+          const global = fromTla(heap().getEnvironmentField(objectEnv, "obj"));
+          if (global instanceof NObj) {
+            const has = hasProperty(global, name, true);
+            if (has === ABRUPT) return ABRUPT;
+            if (has === true) return getV(global, name, global);
+          }
+        }
+        break;
       }
       return crossing(
         "IdentifierValue",
@@ -1404,10 +1432,27 @@ export const createNativePorts = (program: Program): NativePorts => {
         }
       } else if (base instanceof NEnvBase && typeof reference.name === "string") {
         const kind = heap().getKind(base.env);
-        const binding = getBinding(base.env, kind, reference.name);
-        if (binding !== undefined) {
-          const value = readBinding(binding, kind, reference.name);
-          if (value !== NONE) return value;
+        if (kind === "global") {
+          const declared = heap().getBinding(getGlobalDeclarations(base.env), reference.name);
+          if (declared !== undefined) {
+            const value = readBinding(declared, kind, reference.name);
+            if (value !== NONE) return value;
+          } else {
+            const objectEnv = getNumber(heap().getEnvironmentField(base.env, "objRec"));
+            const global = fromTla(heap().getEnvironmentField(objectEnv, "obj"));
+            if (global instanceof NObj) {
+              const has = hasProperty(global, reference.name, true);
+              if (has === ABRUPT) return ABRUPT;
+              if (has === true) return getV(global, reference.name, global);
+              if (has === false && !reference.strict) return undefined;
+            }
+          }
+        } else {
+          const binding = getBinding(base.env, kind, reference.name);
+          if (binding !== undefined) {
+            const value = readBinding(binding, kind, reference.name);
+            if (value !== NONE) return value;
+          }
         }
       }
     } else if (isWrapped(base)) {
@@ -4257,12 +4302,189 @@ export const createNativePorts = (program: Program): NativePorts => {
     );
     return getV(moduleObj, "exports", moduleObj);
   };
+  const readDomTablesFromStored = (): DomTablesNative | undefined => {
+    const kindsDef = getTlaDefinition(program, "HostDomKinds@ProgramCode");
+    const membersDef = getTlaDefinition(program, "HostDomMembers@ProgramCode");
+    const optionalDef = getTlaDefinition(program, "HostDomOptional@ProgramCode");
+    if (kindsDef === undefined || membersDef === undefined || optionalDef === undefined) {
+      return undefined;
+    }
+    const kindsStored = getStoredBody(kindsDef);
+    const membersStored = getStoredBody(membersDef);
+    const optionalStored = getStoredBody(optionalDef);
+    if (kindsStored === undefined || membersStored === undefined || optionalStored === undefined) {
+      return undefined;
+    }
+    const resolveNode = (
+      code: StoredCodeView,
+      node: number,
+    ): { code: StoredCodeView; node: number } | undefined => {
+      let currentCode = code;
+      let currentNode = node;
+      for (let hops = 0; hops < 8; hops++) {
+        const kind = currentCode.kinds[currentNode];
+        if (kind === CODE_KINDS.Definition) {
+          const count = currentCode.counts[currentNode];
+          if (count === 0) return undefined;
+          currentNode = currentCode.operands[currentCode.firsts[currentNode] + count - 1];
+          continue;
+        }
+        if (kind === CODE_KINDS.Identifier) {
+          const refName = currentCode.texts[currentCode.names[currentNode]];
+          const refDef = getTlaDefinition(program, `${refName}@ProgramCode`);
+          if (refDef === undefined) return undefined;
+          const refStored = getStoredBody(refDef);
+          if (refStored === undefined) return undefined;
+          currentCode = refStored.stored.code;
+          currentNode = refStored.stored.bodyNodes[refStored.tree];
+          continue;
+        }
+        return { code: currentCode, node: currentNode };
+      }
+      return undefined;
+    };
+    const readUnitsString = (code: StoredCodeView, node: number): string | undefined => {
+      const resolved = resolveNode(code, node);
+      if (resolved === undefined) return undefined;
+      const resolvedCode = resolved.code;
+      const resolvedNode = resolved.node;
+      const kind = resolvedCode.kinds[resolvedNode];
+      if (kind === CODE_KINDS.Units) return resolvedCode.texts[resolvedCode.names[resolvedNode]];
+      if (
+        kind === CODE_KINDS.Apply &&
+        resolvedCode.counts[resolvedNode] === 1 &&
+        resolvedCode.texts[resolvedCode.names[resolvedNode]] === "StringUnits"
+      ) {
+        const arg = resolvedCode.operands[resolvedCode.firsts[resolvedNode]];
+        if (resolvedCode.kinds[arg] === CODE_KINDS.String) {
+          return resolvedCode.texts[resolvedCode.names[arg]];
+        }
+      }
+      if (kind === CODE_KINDS.Tuple) {
+        const count = resolvedCode.counts[resolvedNode];
+        if (count === 0) return "";
+        const first = resolvedCode.firsts[resolvedNode];
+        const codes: number[] = Array.from({ length: count });
+        for (let index = 0; index < count; index++) {
+          const elem = resolvedCode.operands[first + index];
+          if (resolvedCode.kinds[elem] !== CODE_KINDS.Number) return undefined;
+          codes[index] = Number(resolvedCode.texts[resolvedCode.names[elem]]);
+        }
+        return String.fromCharCode(...codes);
+      }
+      return undefined;
+    };
+    const readStringSet = (
+      code: StoredCodeView,
+      node: number,
+      isUnits: boolean,
+    ): string[] | undefined => {
+      const resolved = resolveNode(code, node);
+      if (resolved === undefined) return undefined;
+      const resolvedCode = resolved.code;
+      const resolvedNode = resolved.node;
+      if (resolvedCode.kinds[resolvedNode] !== CODE_KINDS.SetEnumeration) return undefined;
+      const first = resolvedCode.firsts[resolvedNode];
+      const count = resolvedCode.counts[resolvedNode];
+      const result: string[] = Array.from({ length: count });
+      for (let index = 0; index < count; index++) {
+        const elem = resolvedCode.operands[first + index];
+        if (isUnits) {
+          const text = readUnitsString(resolvedCode, elem);
+          if (text === undefined) return undefined;
+          result[index] = text;
+        } else {
+          const elemResolved = resolveNode(resolvedCode, elem);
+          if (
+            elemResolved === undefined ||
+            elemResolved.code.kinds[elemResolved.node] !== CODE_KINDS.String
+          ) {
+            return undefined;
+          }
+          result[index] = elemResolved.code.texts[elemResolved.code.names[elemResolved.node]];
+        }
+      }
+      return result;
+    };
+    const kinds = new Map<string, string[]>();
+    const visitKinds = (code: StoredCodeView, node: number): boolean => {
+      const resolved = resolveNode(code, node);
+      if (resolved === undefined) return false;
+      const resolvedCode = resolved.code;
+      const resolvedNode = resolved.node;
+      if (resolvedCode.kinds[resolvedNode] !== CODE_KINDS.Apply) return false;
+      const op = resolvedCode.texts[resolvedCode.names[resolvedNode]];
+      const first = resolvedCode.firsts[resolvedNode];
+      const count = resolvedCode.counts[resolvedNode];
+      if (op === "@@" && count === 2) {
+        // Right first so left overrides right, matching TLA+ @@ semantics.
+        return (
+          visitKinds(resolvedCode, resolvedCode.operands[first + 1]) &&
+          visitKinds(resolvedCode, resolvedCode.operands[first])
+        );
+      }
+      if (op === ":>" && count === 2) {
+        const key = readUnitsString(resolvedCode, resolvedCode.operands[first]);
+        const owners = readStringSet(resolvedCode, resolvedCode.operands[first + 1], false);
+        if (key === undefined || owners === undefined) return false;
+        kinds.set(key, owners);
+        return true;
+      }
+      return false;
+    };
+    if (!visitKinds(kindsStored.stored.code, kindsStored.stored.bodyNodes[kindsStored.tree])) {
+      return undefined;
+    }
+    const membersResolved = resolveNode(
+      membersStored.stored.code,
+      membersStored.stored.bodyNodes[membersStored.tree],
+    );
+    if (
+      membersResolved === undefined ||
+      membersResolved.code.kinds[membersResolved.node] !== CODE_KINDS.Record
+    ) {
+      return undefined;
+    }
+    const members = new Map<string, Set<string>>();
+    const membersCode = membersResolved.code;
+    const membersFirst = membersCode.firsts[membersResolved.node];
+    const membersCount = membersCode.counts[membersResolved.node];
+    for (let index = 0; index < membersCount; index++) {
+      const fieldNode = membersCode.operands[membersFirst + index];
+      if (
+        membersCode.kinds[fieldNode] !== CODE_KINDS.Field ||
+        membersCode.counts[fieldNode] !== 1
+      ) {
+        return undefined;
+      }
+      const owner = membersCode.texts[membersCode.names[fieldNode]];
+      const namesList = readStringSet(
+        membersCode,
+        membersCode.operands[membersCode.firsts[fieldNode]],
+        true,
+      );
+      if (namesList === undefined) return undefined;
+      members.set(owner, new Set(namesList));
+    }
+    const optionalList = readStringSet(
+      optionalStored.stored.code,
+      optionalStored.stored.bodyNodes[optionalStored.tree],
+      true,
+    );
+    if (optionalList === undefined) return undefined;
+    return { kinds, members, optional: new Set(optionalList) };
+  };
   let domTablesCache: DomTablesNative | null | undefined;
   const getDomTables = (): DomTablesNative | null => {
     if (domTablesCache !== undefined) return domTablesCache;
     if (getTlaDefinition(program, "HostDomKinds@ProgramCode") === undefined) {
       domTablesCache = null;
       return null;
+    }
+    const fromStored = readDomTablesFromStored();
+    if (fromStored !== undefined) {
+      domTablesCache = fromStored;
+      return fromStored;
     }
     const kindsVal = getFunction(callTla(program, "HostDomKinds@ProgramCode", []));
     const membersVal = getFunction(callTla(program, "HostDomMembers@ProgramCode", []));
