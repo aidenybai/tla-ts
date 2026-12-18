@@ -1,3 +1,0 @@
-nested-list markers=2000: 177.9 ms, output=43999 bytes
-nested-list markers=4000: 897.4 ms, output=87999 bytes
-nested-list markers=8000: 2758.5 ms, output=175999 bytes

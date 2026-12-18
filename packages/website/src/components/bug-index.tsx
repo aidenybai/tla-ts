@@ -6,6 +6,7 @@ import { BugName, FixLink, ProjectLogo, ProjectStats } from "@/components/found-
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import type { BugCategory, BugListing } from "@/lib/site-data";
 import { createPartsContext } from "@/lib/utils";
+import { TitleText } from "@/components/ui/title-text";
 
 type BugTab = "all" | BugCategory;
 
@@ -234,7 +235,7 @@ const BugIndexList = () => {
                     <BugName bug={row.bug} />
                   </div>
                   <span className="min-w-0 max-sm:order-last max-sm:basis-full sm:flex-1 sm:truncate">
-                    {row.bug.title}
+                    <TitleText text={row.bug.title} />
                   </span>
                   {row.isNamed && <ProjectStats bug={row.bug} className={STATS_CLASS_NAME} />}
                   <span className="shrink-0 sm:hidden">
