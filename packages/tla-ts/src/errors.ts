@@ -223,6 +223,13 @@ export class TlaHeapBudgetError extends TlaError {
   }
 }
 
+export class TlaSequenceLimitError extends TlaError {
+  constructor(length: number, most: number) {
+    super(`tla-ts can't hold a sequence of ${length} elements, which holds at most ${most}`);
+    this.name = "TlaSequenceLimitError";
+  }
+}
+
 export class TlaStoreLimitError extends TlaError {
   constructor(limit: number, states: number) {
     super(

@@ -1,5 +1,5 @@
 import type { Natives } from "./js-tla-native";
-import { TlaEvaluationError, TlaModuleError } from "./errors";
+import { TlaEvaluationError, TlaModuleError, TlaSequenceLimitError } from "./errors";
 import { combineSets } from "./set-operations";
 import {
   checkJavaArity,
@@ -46,6 +46,7 @@ import {
   createSet,
   copySequence,
   createTuple,
+  MAXIMUM_ARRAY_LENGTH,
   formatValue,
   getCardinality,
   getChargedSet,
@@ -394,6 +395,8 @@ const createSequencesOperators = (version: TlcVersion) => {
           const rightLength = rightRange.length;
           if (leftLength === 0) return second;
           if (rightLength === 0) return first;
+          if (leftLength + rightLength > MAXIMUM_ARRAY_LENGTH)
+            throw new TlaSequenceLimitError(leftLength + rightLength, MAXIMUM_ARRAY_LENGTH);
           // eslint-disable-next-line unicorn/no-new-array
           const combined = new Array<Value>(leftLength + rightLength);
           for (let index = 0; index < leftLength; index++) combined[index] = leftRange[index];
@@ -413,6 +416,8 @@ const createSequencesOperators = (version: TlcVersion) => {
               ? getValue(args, 0, "\\o")
               : undefined;
         if (kept !== undefined && getFunctionClass(kept) === "tuple") return kept;
+        if (left.length + right.length > MAXIMUM_ARRAY_LENGTH)
+          throw new TlaSequenceLimitError(left.length + right.length, MAXIMUM_ARRAY_LENGTH);
         return setCostModel(createTuple(left.concat(right)), getTupleCostModel(kept));
       }
       const right = getValue(args, 1, "\\o");

@@ -1278,6 +1278,22 @@ registerHooks({
     });
   });
 
+  it.each([
+    ["repeat", '"x".repeat(2 ** 28)'],
+    ["padEnd", '"x".padEnd(2 ** 28)'],
+  ])("stops where %s builds a string longer than a TLA+ sequence holds", (_name, expression) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "long.mjs"),
+      `try {\n  console.log(${expression}.length);\n} catch {}\n`,
+    );
+    const result = runCli(directory, ["long.mjs"]);
+    expect([0, 1]).not.toContain(result.status);
+    expect(result.stderr).toContain(
+      "tla-ts can't hold a sequence of 268435456 elements, which holds at most 134217728",
+    );
+  });
+
   describe.each(["cjs", "mjs"])(
     "runs a .%s file of thousands of function declarations as Node does",
     (extension) => {
