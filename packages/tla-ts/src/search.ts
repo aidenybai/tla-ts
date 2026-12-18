@@ -1408,7 +1408,10 @@ export const createSearch = (
   moduleOperators: ResolvedModuleOperator[],
   linkTraceOperator?: () => ResolvedModuleOperator,
 ): Search => {
-  const getVariableOrder = () => created.order.getDeclarationOrder("variable");
+  const getVariableOrder = () =>
+    environment.variables.length <= 1
+      ? [...environment.variables]
+      : created.order.getDeclarationOrder("variable");
   const runtimeInvariants = created.specification.runtimeInvariants;
   const instanceActions = created.specification.instanceActions;
   const getOperatorKey = (operator: ResolvedModuleOperator) => {

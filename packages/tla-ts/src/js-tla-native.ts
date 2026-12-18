@@ -5,6 +5,7 @@ import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-t
 import { createLoweredEngine, isBaseKept } from "./js-tla-lowered";
 import { createNativeCompiler } from "./js-tla-evaluator";
 import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
+import { callOperatorCode, resolveStoredDispatchOperator } from "./step-engine/program";
 import {
   createShape,
   DECLARATIVE_KINDS,
@@ -568,6 +569,54 @@ const createJsTlaProgramOperators = (
         }
       }
       return checkLowered("ProgramHostDomOwners", args, context, createSet(found));
+    }),
+    define("ProgramInstantiateCode", 3, (args, context) => {
+      if (
+        isComparingLowered ||
+        context === undefined ||
+        context.environment.callStack !== undefined
+      ) {
+        return undefined;
+      }
+      const target = resolveStoredDispatchOperator(
+        context.environment,
+        "ProgramInstantiateCode@ProgramCode",
+        args,
+        5,
+      );
+      if (target === undefined) return undefined;
+      const sliced =
+        target.params.length === args.length ? args : args.slice(0, target.params.length);
+      return checkLowered(
+        "ProgramInstantiateCode",
+        args,
+        context,
+        callOperatorCode(target, context, sliced),
+      );
+    }),
+    define("ProgramLoopIteration", 4, (args, context) => {
+      if (
+        isComparingLowered ||
+        context === undefined ||
+        context.environment.callStack !== undefined
+      ) {
+        return undefined;
+      }
+      const target = resolveStoredDispatchOperator(
+        context.environment,
+        "ProgramLoopIteration@ProgramCode",
+        args,
+        5,
+      );
+      if (target === undefined) return undefined;
+      const sliced =
+        target.params.length === args.length ? args : args.slice(0, target.params.length);
+      return checkLowered(
+        "ProgramLoopIteration",
+        args,
+        context,
+        callOperatorCode(target, context, sliced),
+      );
     }),
     ...EVAL_OPERATORS.map((name) =>
       define(

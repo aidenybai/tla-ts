@@ -261,17 +261,49 @@ export const rejectEarlyErrors = (
     const lineStarts = sourceFile.getLineStarts();
     throw createRejection(error.message, getNodeAt(sourceFile, lineStarts[error.line - 1] ?? 0));
   }
+  const text = sourceFile.text;
+  const hasWith = /\bwith\b/.test(text);
+  const checkCallAssignment = (node: ts.Node, kind: ts.SyntaxKind) => {
+    if (ts.isBinaryExpression(node)) {
+      const opKind = node.operatorToken.kind;
+      if (
+        opKind >= ts.SyntaxKind.FirstAssignment &&
+        opKind <= ts.SyntaxKind.LastAssignment &&
+        (node.left.kind === ts.SyntaxKind.CallExpression ||
+          node.left.kind === ts.SyntaxKind.ParenthesizedExpression)
+      ) {
+        rejectCallAssignment(node);
+      }
+      return;
+    }
+    if (
+      kind === ts.SyntaxKind.PrefixUnaryExpression ||
+      kind === ts.SyntaxKind.PostfixUnaryExpression ||
+      kind === ts.SyntaxKind.ForInStatement ||
+      kind === ts.SyntaxKind.ForOfStatement
+    ) {
+      rejectCallAssignment(node);
+    }
+  };
   const visitStrict = (node: ts.Node): void => {
-    rejectLexicalWithBody(node);
-    rejectCallAssignment(node);
+    const kind = node.kind;
+    if (kind <= ts.SyntaxKind.LastToken) return;
+    if (hasWith && kind === ts.SyntaxKind.VariableStatement) rejectLexicalWithBody(node);
+    checkCallAssignment(node, kind);
     ts.forEachChild(node, visitStrict);
   };
   const visitSloppy = (node: ts.Node): void => {
+    const kind = node.kind;
+    if (kind <= ts.SyntaxKind.LastToken) return;
     if (isStrictScope(node)) return visitStrict(node);
-    rejectLexicalWithBody(node);
+    if (hasWith && kind === ts.SyntaxKind.VariableStatement) rejectLexicalWithBody(node);
     ts.forEachChild(node, visitSloppy);
   };
-  (isModule || hasUseStrict(sourceFile.statements) ? visitStrict : visitSloppy)(sourceFile);
+  if (isModule || hasUseStrict(sourceFile.statements)) {
+    visitStrict(sourceFile);
+  } else if (hasWith || text.includes("use strict") || /\bclass\b/.test(text)) {
+    visitSloppy(sourceFile);
+  }
 };
 
 export const rejectScriptEarlyErrors = (sourceFile: ts.SourceFile) =>

@@ -2,10 +2,20 @@ import ts from "@typescript/typescript6";
 import { hasModifier } from "../context";
 import { TlaTypeScriptError } from "../../errors";
 import { isProcessDeclared } from "../common-js";
-import { getLocals, getOuterParts, isReference, type Locals } from "./locals";
+import {
+  type FileLocalsAnalysis,
+  type FunctionLocalsInfo,
+  getLocals,
+  getOuterParts,
+  isLocalsBarrierNode,
+  isLocalsTypeNode,
+  isReference,
+  type Locals,
+} from "./locals";
 import { getModuleId, MODULE_ID_BASE } from "./module-order";
 import type { ResolutionFailure } from "./resolve";
 import {
+  addUniqueTextId,
   afterBlankLine,
   apply,
   applyStatic1,
@@ -16,6 +26,7 @@ import {
   codeUnits,
   type CodeNode,
   defineOperator,
+  defineOperator2Ids,
   dot,
   except,
   exceptAt,
@@ -41,9 +52,11 @@ import {
   subscript,
   TEXT_ASSERT,
   TEXT_COMPLETION,
+  TEXT_CTX,
   TEXT_IS_ABRUPT,
   TEXT_IS_NULLISH,
   TEXT_NOT,
+  TEXT_S,
   TEXT_STR,
   TEXT_TO_BOOLEAN,
   toCode,
@@ -517,8 +530,29 @@ const getFunctionsToInitialize = (functions: ts.FunctionDeclaration[]) => {
 
 const dedupe = (names: string[]) => [...new Set(names)];
 
-const getArgumentCountReads = (nodes: readonly ts.Node[]) => {
+interface FileNodePositions {
+  closures: number[];
+  argumentsOrEval: number[];
+  thisNodes: number[];
+}
+
+const hasPositionInRange = (positions: readonly number[], start: number, end: number): boolean => {
+  let low = 0;
+  let high = positions.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (positions[mid] < start) low = mid + 1;
+    else high = mid;
+  }
+  return low < positions.length && positions[low] < end;
+};
+
+const getArgumentCountReads = (
+  nodes: readonly ts.Node[],
+  positionsByFile?: ReadonlyMap<ts.SourceFile, FileNodePositions>,
+) => {
   const reads = new Set<ts.PropertyAccessExpression>();
+  const checkChild = (child: ts.Node): true | undefined => (isCounted(child) ? undefined : true);
   const isCounted = (node: ts.Node): boolean => {
     if (ts.isIdentifier(node)) {
       if (node.text === "eval") return false;
@@ -536,11 +570,25 @@ const getArgumentCountReads = (nodes: readonly ts.Node[]) => {
       reads.add(read);
       return true;
     }
+    if (node.kind <= ts.SyntaxKind.LastToken) return true;
     const outer = getOuterParts(node);
     if (outer !== undefined) return outer.every(isCounted);
-    return ts.forEachChild(node, (child) => (isCounted(child) ? undefined : true)) === undefined;
+    return ts.forEachChild(node, checkChild) === undefined;
   };
-  return nodes.every(isCounted) ? reads : undefined;
+  for (let index = 0; index < nodes.length; index++) {
+    const node = nodes[index];
+    if (positionsByFile !== undefined && node.pos >= 0) {
+      const filePositions = positionsByFile.get(node.getSourceFile());
+      if (
+        filePositions !== undefined &&
+        !hasPositionInRange(filePositions.argumentsOrEval, node.pos, node.end)
+      ) {
+        continue;
+      }
+    }
+    if (!isCounted(node)) return undefined;
+  }
+  return reads;
 };
 
 const isOperand = (node: ts.Expression) => {
@@ -555,12 +603,32 @@ const isOperand = (node: ts.Expression) => {
   );
 };
 
-const getMayUseArguments = (node: ts.Node): boolean => {
+const findMayUseArgumentsChild = (child: ts.Node): true | undefined =>
+  getMayUseArgumentsWalk(child) ? true : undefined;
+
+const getMayUseArgumentsWalk = (node: ts.Node): boolean => {
   if (ts.isIdentifier(node)) return node.text === "arguments" && isReference(node);
+  if (node.kind <= ts.SyntaxKind.LastToken) return false;
   if (isDirectEval(node)) return true;
   const outer = getOuterParts(node);
-  if (outer !== undefined) return outer.some(getMayUseArguments);
-  return ts.forEachChild(node, (child) => (getMayUseArguments(child) ? true : undefined)) ?? false;
+  if (outer !== undefined) return outer.some(getMayUseArgumentsWalk);
+  return ts.forEachChild(node, findMayUseArgumentsChild) ?? false;
+};
+
+const getMayUseArguments = (
+  node: ts.Node,
+  positionsByFile?: ReadonlyMap<ts.SourceFile, FileNodePositions>,
+): boolean => {
+  if (positionsByFile !== undefined && node.pos >= 0) {
+    const filePositions = positionsByFile.get(node.getSourceFile());
+    if (
+      filePositions !== undefined &&
+      !hasPositionInRange(filePositions.argumentsOrEval, node.pos, node.end)
+    ) {
+      return false;
+    }
+  }
+  return getMayUseArgumentsWalk(node);
 };
 
 const getLex = (context: Operand) => {
@@ -576,20 +644,68 @@ const getLex = (context: Operand) => {
 const hasWithAround = (node: ts.Node): boolean =>
   node.parent !== undefined && (ts.isWithStatement(node.parent) || hasWithAround(node.parent));
 
-const readsThis = (node: ts.Node): boolean =>
-  node.kind === ts.SyntaxKind.ThisKeyword ||
-  node.kind === ts.SyntaxKind.SuperKeyword ||
-  ts.isMetaProperty(node) ||
-  (ts.forEachChild(node, (child) => (readsThis(child) ? true : undefined)) ?? false);
+const findReadsThisChild = (child: ts.Node): true | undefined =>
+  readsThisWalk(child) ? true : undefined;
 
-const hasClosure = (node: ts.Node): boolean =>
-  ts.isFunctionDeclaration(node) ||
-  ts.isFunctionExpression(node) ||
-  ts.isArrowFunction(node) ||
-  ts.isMethodDeclaration(node) ||
-  ts.isAccessor(node) ||
-  ts.isClassLike(node) ||
-  (ts.forEachChild(node, (child) => (hasClosure(child) ? true : undefined)) ?? false);
+const readsThisWalk = (node: ts.Node): boolean => {
+  const kind = node.kind;
+  if (kind === ts.SyntaxKind.ThisKeyword || kind === ts.SyntaxKind.SuperKeyword) return true;
+  if (kind <= ts.SyntaxKind.LastToken) return false;
+  if (kind === ts.SyntaxKind.MetaProperty) return true;
+  return ts.forEachChild(node, findReadsThisChild) ?? false;
+};
+
+const readsThis = (
+  node: ts.Node,
+  positionsByFile?: ReadonlyMap<ts.SourceFile, FileNodePositions>,
+): boolean => {
+  if (positionsByFile !== undefined && node.pos >= 0) {
+    const filePositions = positionsByFile.get(node.getSourceFile());
+    if (
+      filePositions !== undefined &&
+      !hasPositionInRange(filePositions.thisNodes, node.pos, node.end)
+    ) {
+      return false;
+    }
+  }
+  return readsThisWalk(node);
+};
+
+const isClosureKind = (kind: ts.SyntaxKind): boolean =>
+  kind === ts.SyntaxKind.FunctionDeclaration ||
+  kind === ts.SyntaxKind.FunctionExpression ||
+  kind === ts.SyntaxKind.ArrowFunction ||
+  kind === ts.SyntaxKind.MethodDeclaration ||
+  kind === ts.SyntaxKind.GetAccessor ||
+  kind === ts.SyntaxKind.SetAccessor ||
+  kind === ts.SyntaxKind.ClassDeclaration ||
+  kind === ts.SyntaxKind.ClassExpression;
+
+const findClosureChild = (child: ts.Node): true | undefined =>
+  hasClosureWalk(child) ? true : undefined;
+
+const hasClosureWalk = (node: ts.Node): boolean => {
+  const kind = node.kind;
+  if (kind <= ts.SyntaxKind.LastToken) return false;
+  if (isClosureKind(kind)) return true;
+  return ts.forEachChild(node, findClosureChild) ?? false;
+};
+
+const hasClosure = (
+  node: ts.Node,
+  positionsByFile?: ReadonlyMap<ts.SourceFile, FileNodePositions>,
+): boolean => {
+  if (positionsByFile !== undefined && node.pos >= 0) {
+    const filePositions = positionsByFile.get(node.getSourceFile());
+    if (
+      filePositions !== undefined &&
+      !hasPositionInRange(filePositions.closures, node.pos, node.end)
+    ) {
+      return false;
+    }
+  }
+  return hasClosureWalk(node);
+};
 
 const isAnonymousFunction = (
   node: ts.Expression,
@@ -1038,28 +1154,176 @@ export const specialize = (
   ];
   const sourceFiles = [...files.map((file) => file.sourceFile), ...evalFiles];
   const sourceSegments = new Map<ts.SourceFile, { start: number; end: number; at: number }[]>();
+  const filePositions = new Map<ts.SourceFile, FileNodePositions>();
+  const fileLocalsAnalysis = new Map<ts.SourceFile, FileLocalsAnalysis>();
   const throwIndexes = new Map<ts.Node, number>();
+  const pushSorted = (list: number[], value: number) => {
+    if (value >= 0) list.push(value);
+  };
   for (let fileIndex = 0; fileIndex < sourceFiles.length; fileIndex++) {
     const sourceFile = sourceFiles[fileIndex];
     const ranges: { start: number; end: number }[] = [];
+    const closures: number[] = [];
+    const argumentsOrEval: number[] = [];
+    const thisNodes: number[] = [];
     let throwCount = 0;
+    const refNameIds = new Map<string, number>();
+    const refNames: string[] = [];
+    const capturedPool: number[] = [];
+    const capturedByNode = new Map<ts.Node, readonly number[]>();
+    const bodiesByNode = new Map<ts.Node, FunctionLocalsInfo>();
+    let seenRefGen = new Int32Array(256);
+    let refGen = 0;
+    let nestedDepth = 0;
+    let typeDepth = 0;
+    let activeBody: FunctionLocalsInfo | undefined;
+    let pendingBodyNode: ts.Node | undefined;
+    let pendingBodyInfo: FunctionLocalsInfo | undefined;
+    const recordRef = (name: string) => {
+      let id = refNameIds.get(name);
+      if (id === undefined) {
+        id = refNames.length;
+        refNames.push(name);
+        refNameIds.set(name, id);
+      }
+      capturedPool.push(id);
+    };
+    const compactCaptured = (poolStart: number): readonly number[] => {
+      const poolEnd = capturedPool.length;
+      if (poolStart === poolEnd) return [];
+      if (seenRefGen.length < refNames.length) {
+        let nextLength = seenRefGen.length;
+        while (nextLength < refNames.length) nextLength *= 2;
+        seenRefGen = new Int32Array(nextLength);
+      }
+      refGen++;
+      const unique: number[] = [];
+      let writePos = poolStart;
+      for (let index = poolStart; index < poolEnd; index++) {
+        const id = capturedPool[index];
+        if (seenRefGen[id] !== refGen) {
+          seenRefGen[id] = refGen;
+          capturedPool[writePos++] = id;
+          unique.push(id);
+        }
+      }
+      capturedPool.length = writePos;
+      return unique;
+    };
     const scanFile = (node: ts.Node): void => {
+      const kind = node.kind;
       if (ts.isIdentifier(node)) {
         const name = node.text;
         occurrences.set(name, (occurrences.get(name) ?? 0) + 1);
         if (isDeclarationName(node)) declaredNames.add(name);
         if (!isNamedReference(node)) escaping.add(name);
-      } else if (ts.isPrivateIdentifier(node) || ts.isStringLiteralLike(node)) {
+        if (name === "arguments" || name === "eval") pushSorted(argumentsOrEval, node.pos);
+        const bodyTarget = node === pendingBodyNode ? pendingBodyInfo : activeBody;
+        if (typeDepth === 0 && (nestedDepth > 0 || bodyTarget !== undefined) && isReference(node)) {
+          if (nestedDepth > 0) recordRef(name);
+          if (bodyTarget !== undefined && name === "arguments") bodyTarget.hasArguments = true;
+        }
+        return;
+      }
+      if (ts.isPrivateIdentifier(node) || ts.isStringLiteralLike(node)) {
         const text = node.text;
         occurrences.set(text, (occurrences.get(text) ?? 0) + 1);
-      } else if (ts.isThrowStatement(node)) {
+        return;
+      }
+      if (kind === ts.SyntaxKind.ThisKeyword || kind === ts.SyntaxKind.SuperKeyword) {
+        pushSorted(thisNodes, node.pos);
+        return;
+      }
+      if (kind <= ts.SyntaxKind.LastToken) return;
+      if (kind === ts.SyntaxKind.MetaProperty) {
+        pushSorted(thisNodes, node.pos);
+      } else if (kind === ts.SyntaxKind.ThrowStatement) {
         throwCount++;
         throwIndexes.set(node, throwCount);
       }
-      if (ts.isFunctionLike(node) || ts.isClassLike(node)) ranges.push(getSourceRange(node));
+      if (isClosureKind(kind)) pushSorted(closures, node.pos);
+      const isEnteringBody = node === pendingBodyNode;
+      const savedActiveBody = activeBody;
+      const savedPendingNode = pendingBodyNode;
+      const savedPendingInfo = pendingBodyInfo;
+      if (isEnteringBody) {
+        activeBody = pendingBodyInfo;
+        pendingBodyNode = undefined;
+        pendingBodyInfo = undefined;
+      }
+      const isFunctionOrClass = ts.isFunctionLike(node) || ts.isClassLike(node);
+      if (isFunctionOrClass) {
+        ranges.push(getSourceRange(node));
+        if (typeDepth === 0) {
+          if (activeBody !== undefined) activeBody.directNested.push(node);
+          const poolStart = capturedPool.length;
+          const fnBody =
+            ts.isFunctionDeclaration(node) ||
+            ts.isFunctionExpression(node) ||
+            ts.isArrowFunction(node) ||
+            ts.isMethodDeclaration(node) ||
+            ts.isAccessor(node) ||
+            ts.isConstructorDeclaration(node)
+              ? node.body
+              : undefined;
+          let fnBodyInfo: FunctionLocalsInfo | undefined;
+          if (fnBody !== undefined) {
+            fnBodyInfo = { hasBarrier: false, hasArguments: false, directNested: [] };
+            bodiesByNode.set(node, fnBodyInfo);
+          }
+          const previousActive = activeBody;
+          activeBody = undefined;
+          pendingBodyNode = fnBody;
+          pendingBodyInfo = fnBodyInfo;
+          nestedDepth++;
+          ts.forEachChild(node, scanFile);
+          nestedDepth--;
+          capturedByNode.set(node, compactCaptured(poolStart));
+          activeBody = isEnteringBody ? savedActiveBody : previousActive;
+          pendingBodyNode = savedPendingNode;
+          pendingBodyInfo = savedPendingInfo;
+          return;
+        }
+      }
+      if (typeDepth === 0 && isLocalsTypeNode(node)) {
+        typeDepth++;
+        ts.forEachChild(node, scanFile);
+        typeDepth--;
+        if (isEnteringBody) {
+          activeBody = savedActiveBody;
+          pendingBodyNode = savedPendingNode;
+          pendingBodyInfo = savedPendingInfo;
+        }
+        return;
+      }
+      if (typeDepth === 0 && activeBody !== undefined && !activeBody.hasBarrier) {
+        if (isLocalsBarrierNode(node)) activeBody.hasBarrier = true;
+      }
       ts.forEachChild(node, scanFile);
+      if (isEnteringBody) {
+        activeBody = savedActiveBody;
+        pendingBodyNode = savedPendingNode;
+        pendingBodyInfo = savedPendingInfo;
+      }
     };
     scanFile(sourceFile);
+    fileLocalsAnalysis.set(sourceFile, {
+      refNames,
+      captured: capturedByNode,
+      bodies: bodiesByNode,
+    });
+    const sortIfNeeded = (list: number[]) => {
+      for (let index = 1; index < list.length; index++) {
+        if (list[index] < list[index - 1]) {
+          list.sort((left, right) => left - right);
+          break;
+        }
+      }
+    };
+    sortIfNeeded(closures);
+    sortIfNeeded(argumentsOrEval);
+    sortIfNeeded(thisNodes);
+    filePositions.set(sourceFile, { closures, argumentsOrEval, thisNodes });
     ranges.sort((left, right) => left.start - right.start);
     const segments: { start: number; end: number; at: number }[] = [];
     for (let rangeIndex = 0; rangeIndex < ranges.length; rangeIndex++) {
@@ -1344,8 +1608,11 @@ export const specialize = (
     return name;
   };
   const defineCode = (prefix: string, body: Operand): Code => {
-    const name = define(prefix, ["s", "ctx"], body);
-    return (state, context) => apply(name, [state, context]);
+    counts[currentFile] += 1;
+    const name = `${prefix}${getSuffix(currentFile, counts[currentFile])}`;
+    const nameId = addUniqueTextId(name);
+    addDefinition(defineOperator2Ids(nameId, TEXT_S, TEXT_CTX, onLine(toCode(body), 2)));
+    return (state, context) => applyStatic2(nameId, state, context);
   };
 
   const createLexicalDeclarations = (
@@ -3228,7 +3495,8 @@ export const specialize = (
     const argumentsNeeded =
       functionNode.kind !== "arrow" &&
       functionNode.kind !== "staticBlock" &&
-      ((body !== undefined && getMayUseArguments(body)) || parameters.some(getMayUseArguments)) &&
+      ((body !== undefined && getMayUseArguments(body, filePositions)) ||
+        parameters.some((parameter) => getMayUseArguments(parameter, filePositions))) &&
       !parameterNames.includes("arguments") &&
       (hasExpressions ||
         (!functionNames.includes("arguments") && !lexicalNames.includes("arguments")));
@@ -3255,10 +3523,11 @@ export const specialize = (
             ],
             (items) => getLexicalDeclarations(items, true),
             keptByWrapper.get(node),
+            fileLocalsAnalysis.get(node.getSourceFile()),
           );
     const countReads =
       argumentsNeeded && isFrameable && body !== undefined
-        ? getArgumentCountReads([...parameters, body])
+        ? getArgumentCountReads([...parameters, body], filePositions)
         : undefined;
     const countedLocals = countReads === undefined ? undefined : getFrameLocals(true);
     const isCounted = (countedLocals?.top.get("arguments") ?? 0) !== 0;
@@ -3723,8 +3992,8 @@ export const specialize = (
       isFramed &&
       !isUnnamed &&
       body !== undefined &&
-      !hasClosure(body) &&
-      (functionNode.kind === "arrow" || !readsThis(body));
+      !hasClosure(body, filePositions) &&
+      (functionNode.kind === "arrow" || !readsThis(body, filePositions));
     if (
       (functionNode.kind === "normal" || functionNode.kind === "arrow") &&
       flavor === "normal" &&
@@ -4646,7 +4915,7 @@ export const specialize = (
       const names = getBound(getDeclaredNames(initializer), nodes, scope);
       const slots = getSlots(nodes, scope);
       const lets =
-        isConst(initializer) || (!hasClosure(node) && !evals.ancestors.has(node))
+        isConst(initializer) || (!hasClosure(node, filePositions) && !evals.ancestors.has(node))
           ? tuple([])
           : tuple(names.map(codeUnits));
       const declaration = declarationList(initializer, scope);
@@ -5725,7 +5994,7 @@ export const specialize = (
     if (wrapper === undefined || !ts.isFunctionExpression(wrapper)) {
       throw new TlaTypeScriptError("tla-ts can't read this CommonJS module", innerStatement);
     }
-    if (getMayUseArguments(wrapper.body)) {
+    if (getMayUseArguments(wrapper.body, filePositions)) {
       throw new TlaTypeScriptError(
         "tla-ts can't read the arguments of the function that Node wraps a CommonJS module in",
         innerStatement,

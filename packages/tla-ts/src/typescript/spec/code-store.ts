@@ -79,6 +79,41 @@ export const TEXT_NOT = 30;
 export const TEXT_COMPLETION = 31;
 export const TEXT_ASSERT = 32;
 export const TEXT_R0 = 33;
+const TEXT_TRUE_VAL = 43;
+const TEXT_FALSE_VAL = 44;
+const TEXT_CHECKED = 45;
+const TEXT_GET_VALUE = 46;
+const TEXT_PUT_VALUE = 47;
+const TEXT_LOCAL_VALUE = 48;
+const TEXT_PUT_VALUE_THEN = 49;
+const TEXT_GET_VALUE_THEN = 50;
+const TEXT_STATEMENT_RESULT = 51;
+const TEXT_MEMBER_REFERENCE = 52;
+const TEXT_LOCAL_REFERENCE = 53;
+const TEXT_BINARY_RIGHT_THEN = 54;
+const TEXT_EQUALITY_RIGHT_THEN = 55;
+const TEXT_RELATIONAL_RIGHT_THEN = 56;
+const TEXT_CALL = 57;
+const TEXT_NEW = 58;
+const TEXT_RESULT_THEN = 59;
+const TEXT_UPDATE_EMPTY_THEN = 60;
+const TEXT_CHECKED_STATE = 61;
+const TEXT_CHECKED_VALUE = 62;
+const TEXT_IS_STRICTLY_EQUAL = 63;
+const TEXT_UNARY_THEN = 64;
+const TEXT_UPDATE_VALUE_THEN = 65;
+const TEXT_COMPOUND_THEN = 66;
+const TEXT_FOR_INCREMENT_THEN = 67;
+const TEXT_NEXT_ITERATION_VALUE = 68;
+const TEXT_INTRINSIC = 69;
+const TEXT_ARG = 70;
+const TEXT_ARGS = 71;
+const TEXT_EQEQ = 72;
+const TEXT_LTE = 73;
+const TEXT_MAPTO = 74;
+const TEXT_MERGE = 75;
+const TEXT_NORMAL_COMPLETION = 76;
+const TEXT_LOOP = 77;
 
 const STATIC_TEXTS: readonly string[] = [
   "s",
@@ -124,6 +159,41 @@ const STATIC_TEXTS: readonly string[] = [
   "r7",
   "r8",
   "r9",
+  "True",
+  "False",
+  "Checked",
+  "GetValue",
+  "PutValue",
+  "LocalValue",
+  "PutValueThen",
+  "GetValueThen",
+  "StatementResult",
+  "MemberReference",
+  "LocalReference",
+  "BinaryRightThen",
+  "EqualityRightThen",
+  "RelationalRightThen",
+  "Call",
+  "New",
+  "ResultThen",
+  "UpdateEmptyThen",
+  "CheckedState",
+  "CheckedValue",
+  "IsStrictlyEqual",
+  "UnaryThen",
+  "UpdateValueThen",
+  "CompoundThen",
+  "ForIncrementThen",
+  "NextIterationValue",
+  "Intrinsic",
+  "Arg",
+  "args",
+  "==",
+  "<=",
+  ":>",
+  "@@",
+  "NormalCompletion",
+  "loop",
 ];
 
 export class CodeStore {
@@ -137,15 +207,17 @@ export class CodeStore {
   operandSize = 0;
   readonly texts: string[] = [];
   readonly textIds = new Map<string, number>();
-  readonly smallNumIds = new Int32Array(256).fill(-1);
+  readonly smallNumIds = new Int32Array(4096).fill(-1);
   readonly ascii1Ids = new Int32Array(128).fill(-1);
+  readonly isPreinterned: boolean;
 
   constructor(shouldPreintern = true) {
+    this.isPreinterned = shouldPreintern;
     if (shouldPreintern) {
       for (let index = 0; index < STATIC_TEXTS.length; index++) {
         const text = STATIC_TEXTS[index];
         this.texts.push(text);
-        this.textIds.set(text, index);
+        if (!this.textIds.has(text)) this.textIds.set(text, index);
         if (text.length === 1) this.ascii1Ids[text.charCodeAt(0)] = index;
       }
     }
@@ -164,26 +236,112 @@ export class CodeStore {
         this.ascii1Ids[code] = id;
         return id;
       }
-    } else if (length === 2) {
-      const first = text.charCodeAt(0);
-      if (first === 114) {
-        const digit = text.charCodeAt(1) - 48;
-        if (digit >= 0 && digit <= 9 && this.texts.length > TEXT_R0 + digit) {
-          return TEXT_R0 + digit;
+    } else if (this.isPreinterned) {
+      switch (length) {
+        case 2: {
+          const first = text.charCodeAt(0);
+          if (first === 114) {
+            const digit = text.charCodeAt(1) - 48;
+            if (digit >= 0 && digit <= 9) return TEXT_R0 + digit;
+          } else if (text === "Ok") return TEXT_OK;
+          else if (text === "<=") return TEXT_LTE;
+          else if (text === "==") return TEXT_EQEQ;
+          else if (text === ":>") return TEXT_MAPTO;
+          else if (text === "@@") return TEXT_MERGE;
+          break;
         }
-      } else if (text === "Ok" && this.texts.length > TEXT_OK) {
-        return TEXT_OK;
+        case 3:
+          if (text === "ctx") return TEXT_CTX;
+          if (text === "Val") return TEXT_VAL;
+          if (text === "Str") return TEXT_STR;
+          if (text === "Num") return TEXT_NUM;
+          if (text === "New") return TEXT_NEW;
+          if (text === "Arg") return TEXT_ARG;
+          break;
+        case 4:
+          if (text === "True") return TEXT_TRUE_VAL;
+          if (text === "Null") return TEXT_NULL;
+          if (text === "IntV") return TEXT_INTV;
+          if (text === "Bool") return TEXT_BOOL;
+          if (text === "Call") return TEXT_CALL;
+          if (text === "args") return TEXT_ARGS;
+          if (text === "loop") return TEXT_LOOP;
+          if (text === "TRUE") return TEXT_TRUE;
+          break;
+        case 5:
+          if (text === "False") return TEXT_FALSE_VAL;
+          if (text === "Empty") return TEXT_EMPTY;
+          if (text === "FALSE") return TEXT_FALSE;
+          break;
+        case 6:
+          if (text === "Absent") return TEXT_ABSENT;
+          if (text === "Assert") return TEXT_ASSERT;
+          break;
+        case 7:
+          if (text === "Checked") return TEXT_CHECKED;
+          break;
+        case 8:
+          if (text === "GetValue") return TEXT_GET_VALUE;
+          if (text === "PutValue") return TEXT_PUT_VALUE;
+          if (text === "IsAbrupt") return TEXT_IS_ABRUPT;
+          break;
+        case 9:
+          if (text === "Undefined") return TEXT_UNDEFINED;
+          if (text === "UnaryThen") return TEXT_UNARY_THEN;
+          if (text === "Intrinsic") return TEXT_INTRINSIC;
+          if (text === "IsNullish") return TEXT_IS_NULLISH;
+          break;
+        case 10:
+          if (text === "LocalValue") return TEXT_LOCAL_VALUE;
+          if (text === "ResultThen") return TEXT_RESULT_THEN;
+          if (text === "Completion") return TEXT_COMPLETION;
+          break;
+        case 12:
+          if (text === "PutValueThen") return TEXT_PUT_VALUE_THEN;
+          if (text === "GetValueThen") return TEXT_GET_VALUE_THEN;
+          if (text === "CheckedState") return TEXT_CHECKED_STATE;
+          if (text === "CheckedValue") return TEXT_CHECKED_VALUE;
+          if (text === "CompoundThen") return TEXT_COMPOUND_THEN;
+          break;
+        case 14:
+          if (text === "LocalReference") return TEXT_LOCAL_REFERENCE;
+          if (text === "ToBooleanValue") return TEXT_TO_BOOLEAN;
+          break;
+        case 15:
+          if (text === "StatementResult") return TEXT_STATEMENT_RESULT;
+          if (text === "MemberReference") return TEXT_MEMBER_REFERENCE;
+          if (text === "BinaryRightThen") return TEXT_BINARY_RIGHT_THEN;
+          if (text === "UpdateEmptyThen") return TEXT_UPDATE_EMPTY_THEN;
+          if (text === "IsStrictlyEqual") return TEXT_IS_STRICTLY_EQUAL;
+          if (text === "UpdateValueThen") return TEXT_UPDATE_VALUE_THEN;
+          break;
+        case 16:
+          if (text === "ForIncrementThen") return TEXT_FOR_INCREMENT_THEN;
+          if (text === "NormalCompletion") return TEXT_NORMAL_COMPLETION;
+          break;
+        case 17:
+          if (text === "EqualityRightThen") return TEXT_EQUALITY_RIGHT_THEN;
+          break;
+        case 18:
+          if (text === "NextIterationValue") return TEXT_NEXT_ITERATION_VALUE;
+          break;
+        case 19:
+          if (text === "RelationalRightThen") return TEXT_RELATIONAL_RIGHT_THEN;
+          break;
+        default:
       }
-    } else if (length === 3) {
-      if (text === "ctx" && this.texts.length > TEXT_CTX) return TEXT_CTX;
-      if (text === "Val" && this.texts.length > TEXT_VAL) return TEXT_VAL;
-      if (text === "Str" && this.texts.length > TEXT_STR) return TEXT_STR;
     }
     const known = this.textIds.get(text);
     if (known !== undefined) return known;
     const id = this.texts.length;
     this.texts.push(text);
     this.textIds.set(text, id);
+    return id;
+  }
+
+  addUniqueTextId(text: string) {
+    const id = this.texts.length;
+    this.texts.push(text);
     return id;
   }
 
@@ -434,7 +592,7 @@ const toCodes = (operands: readonly Operand[]) => {
 export const numeral = (value: number): CodeNode =>
   value < 0
     ? store.add1(CODE_KINDS.Apply, INLINE_PLACEMENT, TEXT_UMINUS, numeral(-value))
-    : value < 256 && Number.isInteger(value)
+    : value < 4096 && Number.isInteger(value)
       ? store.add0(CODE_KINDS.Number, INLINE_PLACEMENT, store.getSmallNumId(value))
       : store.add0(CODE_KINDS.Number, INLINE_PLACEMENT, store.getTextId(String(value)));
 
@@ -489,6 +647,11 @@ export const codeUnits = (text: string) =>
   text.length === 0
     ? store.add0(CODE_KINDS.Tuple, INLINE_PLACEMENT, 0)
     : store.add0(CODE_KINDS.Units, INLINE_PLACEMENT, store.getTextId(text));
+
+export const codeUnitsId = (textId: number) =>
+  store.texts[textId].length === 0
+    ? store.add0(CODE_KINDS.Tuple, INLINE_PLACEMENT, 0)
+    : store.add0(CODE_KINDS.Units, INLINE_PLACEMENT, textId);
 
 export const tuple = (elements: readonly Operand[]) => {
   const length = elements.length;
@@ -730,6 +893,26 @@ export const exists = (bounds: readonly CodeNode[], body: Operand) =>
     ? store.add2(CODE_KINDS.Exists, INLINE_PLACEMENT, 0, bounds[0], toCode(body))
     : store.add(CODE_KINDS.Exists, INLINE_PLACEMENT, 0, [...bounds, toCode(body)]);
 
+export const addUniqueTextId = (text: string) => store.addUniqueTextId(text);
+
+export const defineOperator0Id = (nameId: number, body: Operand) =>
+  store.add1(CODE_KINDS.Definition, INLINE_PLACEMENT, nameId, toCode(body));
+
+export const defineOperator2Ids = (
+  nameId: number,
+  firstParamId: number,
+  secondParamId: number,
+  body: Operand,
+) =>
+  store.add3(
+    CODE_KINDS.Definition,
+    INLINE_PLACEMENT,
+    nameId,
+    store.add0(CODE_KINDS.Parameter, INLINE_PLACEMENT, firstParamId),
+    store.add0(CODE_KINDS.Parameter, INLINE_PLACEMENT, secondParamId),
+    toCode(body),
+  );
+
 export const defineOperator = (name: string, params: readonly string[], body: Operand) => {
   const count = params.length;
   const nameId = store.getTextId(name);
@@ -828,14 +1011,12 @@ const CAPITALIZED = /\b[A-Z]\w*\b/g;
 const isWordName = (text: string): boolean => {
   for (let index = 1; index < text.length; index++) {
     const code = text.charCodeAt(index);
-    if (
-      !(
-        (code >= 65 && code <= 90) ||
-        (code >= 97 && code <= 122) ||
-        (code >= 48 && code <= 57) ||
-        code === 95
-      )
-    ) {
+    if (!(
+      (code >= 65 && code <= 90) ||
+      (code >= 97 && code <= 122) ||
+      (code >= 48 && code <= 57) ||
+      code === 95
+    )) {
       return false;
     }
   }
@@ -1006,10 +1187,11 @@ export interface StoredWalker {
   walkReplace: (definition: CodeNode, replace: (node: CodeNode) => CodeNode) => void;
   walkCollect: (
     definition: CodeNode,
-    replace: (node: CodeNode) => CodeNode,
+    replace: ((node: CodeNode) => CodeNode) | undefined,
     onTextId: (textId: number) => void,
     onTextWord: (name: string, isInString: boolean) => void,
     dedupeKeywords?: boolean,
+    renameIds?: Int32Array,
   ) => void;
 }
 
@@ -1029,10 +1211,18 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
   const textExtraWords: (readonly string[] | undefined)[] = [];
   const textStringWords: (readonly string[] | undefined)[] = [];
   let currentReplace: (node: CodeNode) => CodeNode = (node) => node;
+  let currentCollectReplace: ((node: CodeNode) => CodeNode) | undefined;
+  let currentRenameIds: Int32Array | undefined;
   let currentOnTextId: (textId: number) => void = () => undefined;
   let currentOnTextWord: (name: string, isInString: boolean) => void = () => undefined;
   let isDeduplicatingKeywords = false;
   let seenKeywords = 0;
+  let cOperands = codeStore.operands;
+  let cFirsts = codeStore.firsts;
+  let cCounts = codeStore.counts;
+  let cKinds = codeStore.kinds;
+  let cNames = codeStore.names;
+  let cTexts = codeStore.texts;
 
   const analyzeWord = (id: number): number => {
     const count = codeStore.texts.length;
@@ -1085,9 +1275,10 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
   };
 
   const walkReplaceAt = (slot: number) => {
+    const replaceFn = currentReplace;
     for (let tail = slot; tail >= 0;) {
       const orig = codeStore.operands[tail];
-      const node = currentReplace(orig);
+      const node = replaceFn(orig);
       if (node !== orig) codeStore.operands[tail] = node;
       const first = codeStore.firsts[node];
       const count = codeStore.counts[node];
@@ -1175,20 +1366,28 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
   };
 
   const walkCollectAt = (slot: number) => {
+    const replaceFn = currentCollectReplace;
+    const renameIds = currentRenameIds;
+    const renameLength = renameIds === undefined ? 0 : renameIds.length;
     for (let tail = slot; tail >= 0;) {
-      const orig = codeStore.operands[tail];
-      const node = currentReplace(orig);
-      if (node !== orig) codeStore.operands[tail] = node;
-      const first = codeStore.firsts[node];
-      const count = codeStore.counts[node];
-      const kind = codeStore.kinds[node];
+      let node = cOperands[tail];
+      if (replaceFn !== undefined) {
+        const replaced = replaceFn(node);
+        if (replaced !== node) {
+          cOperands[tail] = replaced;
+          node = replaced;
+        }
+      }
+      const first = cFirsts[node];
+      const count = cCounts[node];
+      const kind = cKinds[node];
       switch (kind) {
         case CODE_KINDS.String: {
-          const nameId = codeStore.names[node];
-          if (nameId >= textStringWords.length) textStringWords.length = codeStore.texts.length;
+          const nameId = cNames[node];
+          if (nameId >= textStringWords.length) textStringWords.length = cTexts.length;
           let words = textStringWords[nameId];
           if (words === undefined) {
-            const text = codeStore.texts[nameId];
+            const text = cTexts[nameId];
             if (hasUpperAscii(text)) {
               const formatted = formatString(text);
               const matches: string[] = [];
@@ -1203,12 +1402,28 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           tail = -1;
           break;
         }
-        case CODE_KINDS.Identifier:
-          visitId(codeStore.names[node]);
+        case CODE_KINDS.Identifier: {
+          let nameId = cNames[node];
+          if (renameIds !== undefined && nameId < renameLength) {
+            const mapped = renameIds[nameId];
+            if (mapped >= 0) {
+              nameId = mapped;
+              cNames[node] = mapped;
+            }
+          }
+          visitId(nameId);
           tail = -1;
           break;
+        }
         case CODE_KINDS.Apply: {
-          const nameId = codeStore.names[node];
+          let nameId = cNames[node];
+          if (renameIds !== undefined && nameId < renameLength) {
+            const mapped = renameIds[nameId];
+            if (mapped >= 0) {
+              nameId = mapped;
+              cNames[node] = mapped;
+            }
+          }
           if (count === 2 && nameId < textIsInfix.length && textIsInfix[nameId] === 1) {
             walkCollectAt(first);
             visitId(nameId);
@@ -1231,7 +1446,7 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           tail = first + 2;
           break;
         case CODE_KINDS.Case: {
-          const hasOther = codeStore.names[node] === 1;
+          const hasOther = cNames[node] === 1;
           emitKeyword(8, "CASE");
           const end = first + count - (hasOther ? 1 : 0);
           for (let index = first; index < end; index++) walkCollectAt(index);
@@ -1244,12 +1459,12 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
         case CODE_KINDS.Let:
           emitKeyword(32, "LET");
           for (let index = first; index < first + count - 1; index++) {
-            const inner = codeStore.operands[index];
-            const innerFirst = codeStore.firsts[inner];
-            const params = codeStore.counts[inner] - 1;
-            visitId(codeStore.names[inner]);
+            const inner = cOperands[index];
+            const innerFirst = cFirsts[inner];
+            const params = cCounts[inner] - 1;
+            visitId(cNames[inner]);
             for (let param = 0; param < params; param++) {
-              visitId(codeStore.names[codeStore.operands[innerFirst + param]]);
+              visitId(cNames[cOperands[innerFirst + param]]);
             }
             walkCollectAt(innerFirst + params);
           }
@@ -1264,9 +1479,9 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           break;
         case CODE_KINDS.Record:
           for (let index = first; index < first + count; index++) {
-            const field = codeStore.operands[index];
-            visitId(codeStore.names[field]);
-            walkCollectAt(codeStore.firsts[field]);
+            const field = cOperands[index];
+            visitId(cNames[field]);
+            walkCollectAt(cFirsts[field]);
           }
           tail = -1;
           break;
@@ -1274,16 +1489,16 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           walkCollectAt(first);
           emitKeyword(128, "EXCEPT");
           for (let index = first + 1; index < first + count; index++) {
-            const update = codeStore.operands[index];
-            const updateFirst = codeStore.firsts[update];
-            const steps = codeStore.counts[update] - 1;
+            const update = cOperands[index];
+            const updateFirst = cFirsts[update];
+            const steps = cCounts[update] - 1;
             for (let stepIndex = updateFirst; stepIndex < updateFirst + steps; stepIndex++) {
-              const step = codeStore.operands[stepIndex];
-              if (codeStore.kinds[step] === CODE_KINDS.FieldStep) {
-                visitId(codeStore.names[step]);
+              const step = cOperands[stepIndex];
+              if (cKinds[step] === CODE_KINDS.FieldStep) {
+                visitId(cNames[step]);
               } else {
-                const stepFirst = codeStore.firsts[step];
-                const stepEnd = stepFirst + codeStore.counts[step];
+                const stepFirst = cFirsts[step];
+                const stepEnd = stepFirst + cCounts[step];
                 for (let argument = stepFirst; argument < stepEnd; argument++) {
                   walkCollectAt(argument);
                 }
@@ -1295,23 +1510,23 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           break;
         case CODE_KINDS.FieldAccess:
           walkCollectAt(first);
-          visitId(codeStore.names[node]);
+          visitId(cNames[node]);
           tail = -1;
           break;
         case CODE_KINDS.FunctionConstruction:
           for (let index = first; index < first + count - 1; index++) {
-            const bound = codeStore.operands[index];
-            visitId(codeStore.names[bound]);
-            walkCollectAt(codeStore.firsts[bound]);
+            const bound = cOperands[index];
+            visitId(cNames[bound]);
+            walkCollectAt(cFirsts[bound]);
           }
           tail = first + count - 1;
           break;
         case CODE_KINDS.Exists:
           emitKeyword(256, "E");
           for (let index = first; index < first + count - 1; index++) {
-            const bound = codeStore.operands[index];
-            visitId(codeStore.names[bound]);
-            walkCollectAt(codeStore.firsts[bound]);
+            const bound = cOperands[index];
+            visitId(cNames[bound]);
+            walkCollectAt(cFirsts[bound]);
           }
           tail = first + count - 1;
           break;
@@ -1329,24 +1544,41 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
 
   const walkCollect = (
     definition: CodeNode,
-    replace: (node: CodeNode) => CodeNode,
+    replace: ((node: CodeNode) => CodeNode) | undefined,
     onTextId: (textId: number) => void,
     onTextWord: (name: string, isInString: boolean) => void,
     shouldDedupeKeywords = false,
+    renameIds?: Int32Array,
   ) => {
-    currentReplace = replace;
+    cOperands = codeStore.operands;
+    cFirsts = codeStore.firsts;
+    cCounts = codeStore.counts;
+    cKinds = codeStore.kinds;
+    cNames = codeStore.names;
+    cTexts = codeStore.texts;
+    currentCollectReplace = replace;
+    currentRenameIds = renameIds;
     currentOnTextId = onTextId;
     currentOnTextWord = onTextWord;
     isDeduplicatingKeywords = shouldDedupeKeywords;
-    walkCollectAt(codeStore.firsts[definition] + codeStore.counts[definition] - 1);
+    walkCollectAt(cFirsts[definition] + cCounts[definition] - 1);
   };
 
   return { walkReplace, walkCollect };
 };
 
 export class Shapes {
-  items = new Int32Array(1 << 16);
+  items: Int32Array;
   length = 0;
+  hash = 0x811c9dc5;
+
+  constructor(initialCapacity = 1 << 16) {
+    this.items = new Int32Array(initialCapacity);
+  }
+
+  beginShape() {
+    this.hash = 0x811c9dc5;
+  }
 
   ensure(needed: number) {
     if (needed > this.items.length) this.items = grow(this.items, needed, createInts);
@@ -1357,6 +1589,7 @@ export class Shapes {
       this.items = grow(this.items, this.length + 1, createInts);
     this.items[this.length] = item;
     this.length += 1;
+    this.hash = Math.imul(this.hash ^ item, 0x01000193);
   }
 
   getHash(start: number) {
@@ -1387,75 +1620,103 @@ export class StoredShapes extends Shapes {
     this.ensure(this.length + params + 2);
     const items = this.items;
     let out = this.length;
-    items[out++] = codeStore.placements[definition];
+    let hash = this.hash;
+    const placement = codeStore.placements[definition];
+    items[out++] = placement;
+    hash = Math.imul(hash ^ placement, 0x01000193);
     items[out++] = params;
+    hash = Math.imul(hash ^ params, 0x01000193);
     const names = codeStore.names;
     const operands = codeStore.operands;
     for (let param = 0; param < params; param++) {
-      items[out++] = names[operands[first + param]];
+      const paramName = names[operands[first + param]];
+      items[out++] = paramName;
+      hash = Math.imul(hash ^ paramName, 0x01000193);
     }
     this.length = out;
+    this.hash = hash;
   }
 
   addNode(codeStore: CodeStore, node: CodeNode) {
     const kind = codeStore.kinds[node];
     const first = codeStore.firsts[node];
     const count = codeStore.counts[node];
-    this.ensure(this.length + 4);
+    this.ensure(this.length + 3);
     const items = this.items;
     let out = this.length;
-    items[out++] = kind;
-    items[out++] = codeStore.placements[node];
+    const tag = kind | (codeStore.placements[node] << 8);
+    items[out++] = tag;
+    let hash = Math.imul(this.hash ^ tag, 0x01000193);
     switch (kind) {
       case CODE_KINDS.Number:
       case CODE_KINDS.String:
       case CODE_KINDS.Identifier:
       case CODE_KINDS.FieldAccess:
-      case CODE_KINDS.Units:
-        items[out++] = codeStore.names[node];
+      case CODE_KINDS.Units: {
+        const nameId = codeStore.names[node];
+        items[out++] = nameId;
         this.length = out;
-        return;
-      case CODE_KINDS.Apply:
-        items[out++] = codeStore.names[node];
-        items[out++] = count;
-        this.length = out;
-        return;
-      case CODE_KINDS.Case: {
-        const hasOther = codeStore.names[node];
-        items[out++] = (count - hasOther) / 2;
-        items[out++] = hasOther;
-        this.length = out;
+        this.hash = Math.imul(hash ^ nameId, 0x01000193);
         return;
       }
-      case CODE_KINDS.Let:
-        items[out++] = count - 1;
+      case CODE_KINDS.Apply: {
+        const nameId = codeStore.names[node];
+        items[out++] = nameId;
+        items[out++] = count;
         this.length = out;
-        for (let slot = first; slot < first + count - 1; slot++) {
+        hash = Math.imul(hash ^ nameId, 0x01000193);
+        this.hash = Math.imul(hash ^ count, 0x01000193);
+        return;
+      }
+      case CODE_KINDS.Case: {
+        const hasOther = codeStore.names[node];
+        const arms = (count - hasOther) / 2;
+        items[out++] = arms;
+        items[out++] = hasOther;
+        this.length = out;
+        hash = Math.imul(hash ^ arms, 0x01000193);
+        this.hash = Math.imul(hash ^ hasOther, 0x01000193);
+        return;
+      }
+      case CODE_KINDS.Let: {
+        const defCount = count - 1;
+        items[out++] = defCount;
+        this.length = out;
+        this.hash = Math.imul(hash ^ defCount, 0x01000193);
+        for (let slot = first; slot < first + defCount; slot++) {
           const definition = codeStore.operands[slot];
           this.add(codeStore.names[definition]);
           this.addHead(codeStore, definition);
         }
         return;
+      }
       case CODE_KINDS.Tuple:
       case CODE_KINDS.SetEnumeration:
         items[out++] = count;
         this.length = out;
+        this.hash = Math.imul(hash ^ count, 0x01000193);
         return;
       case CODE_KINDS.Record: {
         this.ensure(out + count + 1);
-        const recItems = this.items;
-        recItems[out++] = count;
+        const recordItems = this.items;
+        recordItems[out++] = count;
+        hash = Math.imul(hash ^ count, 0x01000193);
         const names = codeStore.names;
         const operands = codeStore.operands;
         for (let slot = first; slot < first + count; slot++) {
-          recItems[out++] = names[operands[slot]];
+          const fieldName = names[operands[slot]];
+          recordItems[out++] = fieldName;
+          hash = Math.imul(hash ^ fieldName, 0x01000193);
         }
         this.length = out;
+        this.hash = hash;
         return;
       }
-      case CODE_KINDS.Except:
-        items[out++] = count - 1;
+      case CODE_KINDS.Except: {
+        const updateCount = count - 1;
+        items[out++] = updateCount;
         this.length = out;
+        this.hash = Math.imul(hash ^ updateCount, 0x01000193);
         for (let slot = first + 1; slot < first + count; slot++) {
           const update = codeStore.operands[slot];
           const steps = codeStore.counts[update] - 1;
@@ -1469,26 +1730,37 @@ export class StoredShapes extends Shapes {
           }
         }
         return;
-      case CODE_KINDS.FunctionApplication:
-        items[out++] = count - 1;
+      }
+      case CODE_KINDS.FunctionApplication: {
+        const argCount = count - 1;
+        items[out++] = argCount;
         this.length = out;
+        this.hash = Math.imul(hash ^ argCount, 0x01000193);
         return;
+      }
       case CODE_KINDS.FunctionConstruction:
       case CODE_KINDS.Exists: {
-        this.ensure(out + (count - 1) * 2 + 1);
+        const boundCount = count - 1;
+        this.ensure(out + boundCount * 2 + 1);
         const boundItems = this.items;
-        boundItems[out++] = count - 1;
+        boundItems[out++] = boundCount;
+        hash = Math.imul(hash ^ boundCount, 0x01000193);
         const names = codeStore.names;
         const operands = codeStore.operands;
-        for (let slot = first; slot < first + count - 1; slot++) {
+        for (let slot = first; slot < first + boundCount; slot++) {
+          const boundName = names[operands[slot]];
           boundItems[out++] = -1;
-          boundItems[out++] = names[operands[slot]];
+          hash = Math.imul(hash ^ -1, 0x01000193);
+          boundItems[out++] = boundName;
+          hash = Math.imul(hash ^ boundName, 0x01000193);
         }
         this.length = out;
+        this.hash = hash;
         return;
       }
       default:
         this.length = out;
+        this.hash = hash;
         return;
     }
   }
