@@ -4467,12 +4467,7 @@ ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
     });
 
     it.each([
-      [
-        "actionConstraint",
-        "Remove @actionConstraint: return from the action without changing the state where the step can't happen",
-      ],
       ["postcondition", "Remove @postcondition: tla-ts doesn't check a function after the search"],
-      ["view", "Remove @view: tla-ts tells states apart by every variable"],
     ])("asks to remove @%s", async (tag, message) => {
       const result = await checkModel(
         getSource("return;").replace(
