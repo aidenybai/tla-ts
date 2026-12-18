@@ -271,6 +271,7 @@ export const VALUE_LAZY_RANGE = 256;
 const VALUE_NORMALIZE_ON_BUILD = 512;
 const VALUE_MARK_ON_BUILD = 1024;
 const VALUE_UNSORTED = 2048;
+export const VALUE_UNSHARED = 4096;
 
 export interface SharedParts {
   keys: Value[];
@@ -1810,7 +1811,11 @@ export const createCanonicalizer = (isViewed = false, kept = { count: 0 }) => {
     slots[slot + 1] = position + 1;
   };
   const canonicalize = (value: Value): Value => {
-    if (typeof value !== "object" || (value.kind !== "Set" && value.kind !== "Function")) {
+    if (
+      typeof value !== "object" ||
+      (value.kind !== "Set" && value.kind !== "Function") ||
+      (value.flags & VALUE_UNSHARED) !== 0
+    ) {
       return value;
     }
     const hash = getValueHash(value);

@@ -47,6 +47,7 @@ import {
   toFiniteSet,
   type FunctionValue,
   type Value,
+  VALUE_UNSHARED,
   valuesEqual,
   WEAK_CLASS_BITS,
   WEAK_MAP_BITS,
@@ -1389,7 +1390,7 @@ export class CanonicalOut implements FunctionValue {
     this.fingerprint = empty.fingerprint;
     this.functionClass = empty.functionClass;
     this.shape = empty.shape;
-    this.flags = empty.flags;
+    this.flags = empty.flags | VALUE_UNSHARED;
     this.log = log;
   }
 }
