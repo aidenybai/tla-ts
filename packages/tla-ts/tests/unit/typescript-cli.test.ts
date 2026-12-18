@@ -89,7 +89,7 @@ describe("the CLI with TypeScript files", () => {
     expect(readdirSync(directory)).toEqual(files);
   });
 
-  it.skip("checks a file of JSX", () => {
+  it("checks a file of JSX", () => {
     const directory = copyFixtures("passing");
     cpSync(join(FIXTURES, "../jsx/likes.tsx"), join(directory, "likes.tsx"));
     const result = runCli(directory, ["likes.tsx"]);
@@ -291,6 +291,33 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
       for (const note of NOTES) expect(result.stdout).toContain(note);
       expect(result.stdout).toContain('"flip 2"');
     });
+  });
+
+  it("keeps the symbol id in a field name after importing an unused function", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "package.json"), '{"type":"module"}\n');
+    writeFileSync(
+      join(directory, "tsconfig.json"),
+      '{"compilerOptions":{"strict":true,"module":"nodenext","types":[],"allowImportingTsExtensions":true,"noEmit":true}}\n',
+    );
+    writeFileSync(
+      join(directory, "parameters.ts"),
+      "export function make(point: number): 0 {\n  return 0;\n}\n",
+    );
+    writeFileSync(
+      join(directory, "types.ts"),
+      "declare const token: unique symbol;\nexport interface Item {\n  readonly [token]: boolean;\n}\n",
+    );
+    writeFileSync(
+      join(directory, "check.ts"),
+      'import "./parameters.ts";\nimport type { Item } from "./types.ts";\nexport const inspect = (item: Item): 0 => 0;\nexport const answer = (): 0 => 0;\n',
+    );
+    expect(runNode(directory, "check.ts").status).toBe(0);
+    const result = runCli(directory, ["check.ts"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      "tla-ts calls no inspect: its parameter item takes values it can't list: Item isn't finite: TLA+ can't name the field __@token@14\n",
+    );
   });
 
   describe("names the union that holds itself when another union first reaches its member", () => {

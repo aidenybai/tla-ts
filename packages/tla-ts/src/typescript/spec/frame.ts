@@ -1981,9 +1981,22 @@ export const frameModel = (
     markOuterFrames(expandingKeys.indexOf(key), -1);
   };
   const constructors = new Map<string, Constructor>();
-  const constructedDomains = new Map<string, string>();
+  const keyedFields = new Map<string, Map<string, string[]>>();
   const getFieldBase = (constructor: Constructor) =>
     `${constructor.isNew ? "new_" : ""}${[...(constructor.runner ?? []), ...constructor.path].join("_")}`;
+  const isSameConstructor = (
+    known: Constructor | undefined,
+    constructor: Constructor,
+  ): known is Constructor =>
+    known !== undefined &&
+    known.parameters.length === constructor.parameters.length &&
+    known.parameters.every(
+      (parameter, index) => parameter.type === constructor.parameters[index].type,
+    ) &&
+    known.isNew === constructor.isNew &&
+    known.module?.binding === constructor.module?.binding &&
+    known.path.join(".") === constructor.path.join(".") &&
+    known.runner?.join(".") === constructor.runner?.join(".");
   const getField = (constructor: Constructor, domains: readonly Domain[]) => {
     const base = getFieldBase(constructor);
     const domainKey = getDomainKey(
@@ -1991,25 +2004,32 @@ export const frameModel = (
         `---- MODULE Field ----\nField == <<${domains.map((domain) => writeBoundNames(domain.text)).join(", ")}>>\n====`,
       ).definitions,
     );
+    const keyed = keyedFields.get(domainKey);
     const getFree = (count: number): string => {
       const field = count === 0 ? base : `${base}_${count}`;
       const known = constructors.get(field);
       return known === undefined ||
-        (constructedDomains.get(field) === domainKey &&
-          known.parameters.length === constructor.parameters.length &&
-          known.parameters.every(
-            (parameter, index) => parameter.type === constructor.parameters[index].type,
-          ) &&
-          known.isNew === constructor.isNew &&
-          known.module?.binding === constructor.module?.binding &&
-          known.path.join(".") === constructor.path.join(".") &&
-          known.runner?.join(".") === constructor.runner?.join("."))
+        (keyed !== undefined &&
+          [...keyed.values()].some((fields) => fields.includes(field)) &&
+          isSameConstructor(known, constructor))
         ? field
         : getFree(count + 1);
     };
-    const field = getFree(0);
+    const fields = keyed?.get(base);
+    let match: string | undefined;
+    for (const inner of fields ?? []) {
+      if (isSameConstructor(constructors.get(inner), constructor)) {
+        match = inner;
+        break;
+      }
+    }
+    const field = match ?? getFree(0);
+    if (!constructors.has(field)) {
+      if (fields !== undefined) fields.push(field);
+      else if (keyed !== undefined) keyed.set(base, [field]);
+      else keyedFields.set(domainKey, new Map([[base, [field]]]));
+    }
     constructors.set(field, constructor);
-    constructedDomains.set(field, domainKey);
     return field;
   };
   const deferredFields = RUNGS.map((): DeferredField[] => []);

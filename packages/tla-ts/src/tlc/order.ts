@@ -44,6 +44,9 @@ export interface SymbolTable {
   put: (entry: SymbolEntry) => void;
   inserted: SymbolEntry[];
   ownStart: number;
+  hasLocal: boolean;
+  isNested: boolean;
+  clone: () => SymbolTable;
   enumerate: () => SymbolEntry[];
 }
 
@@ -126,14 +129,30 @@ const CANONICAL_OPERATORS = new Map(
   SANY_OPERATOR_SYNONYMS.flatMap((synonyms) => synonyms.map((name) => [name, synonyms[0]])),
 );
 
-const getCanonicalName = (name: string) => CANONICAL_OPERATORS.get(name) ?? name;
+const getCanonicalName = (name: string) => {
+  if (name.length > 0) {
+    const first = name.charCodeAt(0);
+    if ((first >= 65 && first <= 90) || (first >= 97 && first <= 122) || first === 95) {
+      return name;
+    }
+  }
+  return CANONICAL_OPERATORS.get(name) ?? name;
+};
 
-const createSymbolTable = (): SymbolTable => {
-  let capacity = 11;
-  let heads = new Int32Array(capacity).fill(-1);
-  let next = new Int32Array(16);
-  let threshold = 8;
-  const inserted: SymbolEntry[] = [];
+const createSymbolTable = (
+  initialCapacity = 11,
+  initialHeads?: Int32Array,
+  initialNext?: Int32Array,
+  initialHashes?: Int32Array,
+  initialInserted?: SymbolEntry[],
+  initialThreshold?: number,
+): SymbolTable => {
+  let capacity = initialCapacity;
+  let heads = initialHeads ?? new Int32Array(capacity).fill(-1);
+  let next = initialNext ?? new Int32Array(16);
+  let hashes = initialHashes ?? new Int32Array(16);
+  let threshold = initialThreshold ?? 8;
+  const inserted: SymbolEntry[] = initialInserted ?? [];
   const rehash = () => {
     const newCapacity = capacity * 2 + 1;
     const newHeads = new Int32Array(newCapacity).fill(-1);
@@ -141,7 +160,7 @@ const createSymbolTable = (): SymbolTable => {
       let current = heads[bucket];
       while (current !== -1) {
         const after = next[current];
-        const target = inserted[current].hash % newCapacity;
+        const target = hashes[current] % newCapacity;
         next[current] = newHeads[target];
         newHeads[target] = current;
         current = after;
@@ -154,26 +173,44 @@ const createSymbolTable = (): SymbolTable => {
   const table: SymbolTable = {
     put: (entry) => {
       const entryKey = entry.key;
-      let bucket = entry.hash % capacity;
+      const entryHash = entry.hash;
+      let bucket = entryHash % capacity;
       for (let current = heads[bucket]; current !== -1; current = next[current]) {
-        if (inserted[current].key === entryKey) return;
+        if (hashes[current] === entryHash && inserted[current].key === entryKey) return;
       }
       const index = inserted.length;
       if (index >= threshold) {
         rehash();
-        bucket = entry.hash % capacity;
+        bucket = entryHash % capacity;
       }
       if (index >= next.length) {
-        const grown = new Int32Array(next.length * 2);
-        grown.set(next);
-        next = grown;
+        const nextLen = next.length * 2;
+        const grownNext = new Int32Array(nextLen);
+        grownNext.set(next);
+        next = grownNext;
+        const grownHashes = new Int32Array(nextLen);
+        grownHashes.set(hashes);
+        hashes = grownHashes;
       }
       next[index] = heads[bucket];
+      hashes[index] = entryHash;
       heads[bucket] = index;
       inserted.push(entry);
+      if (entry.isLocal) table.hasLocal = true;
     },
     inserted,
     ownStart: 0,
+    hasLocal: false,
+    isNested: false,
+    clone: () =>
+      createSymbolTable(
+        capacity,
+        heads.slice(),
+        next.slice(),
+        hashes.slice(),
+        inserted.slice(),
+        threshold,
+      ),
     enumerate: () => {
       const entries: SymbolEntry[] = [];
       entries.length = inserted.length;
@@ -200,6 +237,17 @@ const createEntry = (name: string, kind: SymbolKind, isLocal: boolean): SymbolEn
 const BUILTIN_ENTRIES = SANY_BUILTINS.toReversed().map((builtin) =>
   createEntry(builtin, "builtin", false),
 );
+const BUILTIN_NAMES = new Set(SANY_BUILTINS);
+
+const getHashtableCapacity = (count: number) => {
+  let capacity = 11;
+  let threshold = 8;
+  while (count > threshold) {
+    capacity = capacity * 2 + 1;
+    threshold = Math.floor(capacity * 0.75);
+  }
+  return capacity;
+};
 
 const TOKEN_KINDS: Token["kind"][] = [
   "Identifier",
@@ -803,29 +851,68 @@ const createContexts = (getParsed: ModuleSet) => {
   };
 
   const contexts = new Map<string, SymbolTable>();
-  // SANY copies the builtins into a file module's context, but not into an inner module's.
-  const putStart = (table: SymbolTable, unit: ParsedModule, extended: readonly string[]) => {
-    if (!unit.isNested) {
-      for (let index = 0; index < BUILTIN_ENTRIES.length; index++) {
-        table.put(BUILTIN_ENTRIES[index]);
+  const getContext = (name: string | undefined): SymbolTable => {
+    const cached = contexts.get(name ?? "");
+    if (cached) return cached;
+    const unit = getParsed(name);
+    const module = unit.getModule();
+    const extended = module.extends;
+    let table: SymbolTable;
+    let startExtend = 0;
+    if (!unit.isNested && extended.length > 0) {
+      const firstContext = getContext(extended[0]);
+      if (!firstContext.isNested && !firstContext.hasLocal) {
+        table = firstContext.clone();
+        startExtend = 1;
+      } else {
+        table = createSymbolTable();
+        for (let index = 0; index < BUILTIN_ENTRIES.length; index++) {
+          table.put(BUILTIN_ENTRIES[index]);
+        }
+      }
+    } else {
+      table = createSymbolTable();
+      if (!unit.isNested) {
+        for (let index = 0; index < BUILTIN_ENTRIES.length; index++) {
+          table.put(BUILTIN_ENTRIES[index]);
+        }
       }
     }
-    for (const name of extended) {
-      const entries = getContext(name).inserted;
+    table.isNested = unit.isNested;
+    contexts.set(name ?? "", table);
+    for (let extIndex = startExtend; extIndex < extended.length; extIndex++) {
+      const entries = getContext(extended[extIndex]).inserted;
       for (let index = 0; index < entries.length; index++) {
         const entry = entries[index];
         if (!entry.isLocal) table.put(entry);
       }
     }
-  };
-  const getContext = (name: string | undefined): SymbolTable => {
-    const cached = contexts.get(name ?? "");
-    if (cached) return cached;
-    const unit = getParsed(name);
-    const table = createSymbolTable();
-    contexts.set(name ?? "", table);
-    putStart(table, unit, unit.getModule().extends);
     table.ownStart = table.inserted.length;
+    if (
+      unit.tokens.length === 0 &&
+      module.instances.length === 0 &&
+      module.assumptions.length === 0 &&
+      module.modules.length === 0 &&
+      module.constants.length === 0 &&
+      module.variables.length === 0 &&
+      module.units.length === module.definitions.length
+    ) {
+      const defs = module.definitions;
+      let isSorted = true;
+      for (let index = 1; index < defs.length; index++) {
+        if (isBefore(defs[index].location, defs[index - 1].location)) {
+          isSorted = false;
+          break;
+        }
+      }
+      if (isSorted) {
+        for (let index = 0; index < defs.length; index++) {
+          const def = defs[index];
+          table.put(createEntry(getCanonicalName(def.name), "definition", def.isLocal));
+        }
+        return table;
+      }
+    }
     const items = getUnits(unit);
     for (let index = 0; index < items.length; index++) {
       const item = items[index];
@@ -863,17 +950,14 @@ const createContexts = (getParsed: ModuleSet) => {
   };
 };
 
-const getStringOrder = (
+const collectStringOrder = (
   getParsed: ModuleSet,
   source: string | Module,
   config: ModelConfig,
   runtimeModules: string[],
   rootExtendees: string[],
-): string[] => {
-  const order = new Set<string>();
-  const intern = (text: string) => {
-    order.add(text);
-  };
+  intern: (text: string) => void,
+): void => {
   const internConfigValue = (value: ConfigValue): void => {
     if (value.kind === "ModelValue") intern(value.name);
     if (value.kind === "String") intern(value.value);
@@ -947,16 +1031,16 @@ const getStringOrder = (
   const dependencies = new Map<string | undefined, string[]>();
   // Without source text, only string literals are interned, unlike TLC reading the text.
   if (typeof source !== "string") {
-    for (let index = 0; index < SANY_NODE_NAMES.length; index++) order.add(SANY_NODE_NAMES[index]);
+    for (let index = 0; index < SANY_NODE_NAMES.length; index++) intern(SANY_NODE_NAMES[index]);
   }
   getParsed(undefined).getModule();
   const rootTokenTexts = getTokenTexts(getUnitTokens(undefined));
   for (let index = 0; index < rootTokenTexts.length; index++) {
     if (index === 3) {
       for (let nameIndex = 0; nameIndex < SANY_NODE_NAMES.length; nameIndex++)
-        order.add(SANY_NODE_NAMES[nameIndex]);
+        intern(SANY_NODE_NAMES[nameIndex]);
     }
-    order.add(rootTokenTexts[index]);
+    intern(rootTokenTexts[index]);
   }
   const rootReferences = getUnitReferences(undefined);
   rootReferences.extends.push(...rootExtendees);
@@ -977,9 +1061,9 @@ const getStringOrder = (
     }
     getParsed(name).getModule();
     const parsedTexts = getUnitParsedTexts(name);
-    for (let index = 0; index < parsedTexts.length; index++) order.add(parsedTexts[index]);
+    for (let index = 0; index < parsedTexts.length; index++) intern(parsedTexts[index]);
   }
-  for (let index = 0; index < SEMANTIC_PRELUDE.length; index++) order.add(SEMANTIC_PRELUDE[index]);
+  for (let index = 0; index < SEMANTIC_PRELUDE.length; index++) intern(SEMANTIC_PRELUDE[index]);
   const analyzed = new Set<string | undefined>();
   const analyze = (name: string | undefined) => {
     if (analyzed.has(name)) return;
@@ -996,16 +1080,29 @@ const getStringOrder = (
       return;
     }
     const unitStrings = getUnitStrings(name);
-    for (let index = 0; index < unitStrings.length; index++) order.add(unitStrings[index]);
+    for (let index = 0; index < unitStrings.length; index++) intern(unitStrings[index]);
   };
   analyze(undefined);
   for (const name of runtimeModules) {
     const tokens = getUnitTokens(name);
     const tokenTexts = getTokenTexts(tokens);
-    for (let index = 0; index < tokenTexts.length; index++) order.add(tokenTexts[index]);
+    for (let index = 0; index < tokenTexts.length; index++) intern(tokenTexts[index]);
     const tokenStrings = getStrings(tokens);
-    for (let index = 0; index < tokenStrings.length; index++) order.add(tokenStrings[index]);
+    for (let index = 0; index < tokenStrings.length; index++) intern(tokenStrings[index]);
   }
+};
+
+const getStringOrder = (
+  getParsed: ModuleSet,
+  source: string | Module,
+  config: ModelConfig,
+  runtimeModules: string[],
+  rootExtendees: string[],
+): string[] => {
+  const order = new Set<string>();
+  collectStringOrder(getParsed, source, config, runtimeModules, rootExtendees, (text) => {
+    order.add(text);
+  });
   return [...order];
 };
 
@@ -1021,6 +1118,12 @@ export interface TlcOrder {
     runtimeModules: string[],
     rootExtendees: string[],
   ) => string[];
+  collectStringOrder: (
+    config: ModelConfig,
+    runtimeModules: string[],
+    rootExtendees: string[],
+    intern: (text: string) => void,
+  ) => void;
   getDeclarationOrder: (kind: "variable" | "constant", module?: string) => string[];
   getDefinitionOrder: (module: string | undefined) => string[];
   getInstanceDeclarations: (module: string) => string[];
@@ -1045,16 +1148,186 @@ export const createTlcOrder = (
   const getParsed = modules.getParsed;
   let contexts: ReturnType<typeof createContexts> | undefined;
   const getContexts = () => (contexts ??= createContexts(getParsed));
+  const preparedByName = new Map<string, PreparedModule>();
+  for (let index = 0; index < prepared.length; index++) {
+    preparedByName.set(prepared[index].name, prepared[index]);
+  }
+  const fastDeclarationCache = new Map<string, string[] | null>();
+  const getFastDeclarationOrder = (
+    kind: "variable" | "constant",
+    moduleName: string | undefined,
+  ): string[] | undefined => {
+    const cacheKey = `${kind}:${moduleName ?? ""}`;
+    const cached = fastDeclarationCache.get(cacheKey);
+    if (cached !== undefined) return cached ?? undefined;
+    const computed = computeFastDeclarationOrder(kind, moduleName);
+    fastDeclarationCache.set(cacheKey, computed ?? null);
+    return computed;
+  };
+  const computeFastDeclarationOrder = (
+    kind: "variable" | "constant",
+    moduleName: string | undefined,
+  ): string[] | undefined => {
+    const visited = new Set<string>();
+    const declared: string[] = [];
+    const declaredSet = new Set<string>();
+    const closure: { mod: Module; isLayout: boolean }[] = [];
+    let totalMax = BUILTIN_ENTRIES.length;
+    let uniqueMin = BUILTIN_ENTRIES.length;
+    let layoutModuleCount = 0;
+    const visit = (name: string | undefined, isRoot: boolean): boolean => {
+      const key = name ?? "";
+      if (visited.has(key)) return true;
+      visited.add(key);
+      const unit = getParsed(name);
+      if (unit.isNested) return false;
+      const mod = unit.getModule();
+      if (mod.modules.length > 0) return false;
+      if (isRoot ? mod.instances.length > 0 : mod.instances.some((inst) => !inst.isLocal)) {
+        return false;
+      }
+      for (let index = 0; index < mod.extends.length; index++) {
+        if (!visit(mod.extends[index], false)) return false;
+      }
+      const defCount = mod.definitions.length;
+      const prep = name === undefined ? undefined : preparedByName.get(name);
+      const isLayout = prep?.layout !== undefined;
+      if (isLayout) {
+        layoutModuleCount++;
+        if (defCount > uniqueMin) uniqueMin = defCount;
+      }
+      closure.push({ mod, isLayout });
+      const list = kind === "constant" ? mod.constants : mod.variables;
+      for (let index = 0; index < list.length; index++) {
+        const declName = list[index].name;
+        if (!declaredSet.has(declName)) {
+          declaredSet.add(declName);
+          declared.push(declName);
+        }
+      }
+      totalMax +=
+        mod.constants.length +
+        mod.variables.length +
+        defCount +
+        mod.assumptions.length +
+        mod.theorems.length;
+      return true;
+    };
+    if (!visit(moduleName, true)) return undefined;
+    if (declared.length === 0) return [];
+    for (let index = 0; index < declared.length; index++) {
+      if (BUILTIN_NAMES.has(declared[index])) return undefined;
+    }
+    for (let modIndex = 0; modIndex < closure.length; modIndex++) {
+      const mod = closure[modIndex].mod;
+      const isRoot = modIndex === closure.length - 1;
+      const otherList = kind === "constant" ? mod.variables : mod.constants;
+      for (let index = 0; index < otherList.length; index++) {
+        if (declaredSet.has(otherList[index].name)) return undefined;
+      }
+      const defs = mod.definitions;
+      for (let index = 0; index < defs.length; index++) {
+        const def = defs[index];
+        if (!isRoot && def.isLocal) continue;
+        if (declaredSet.has(getCanonicalName(def.name))) return undefined;
+      }
+      const assumptions = mod.assumptions;
+      for (let index = 0; index < assumptions.length; index++) {
+        const assumptionName = assumptions[index].name;
+        if (assumptionName !== undefined && declaredSet.has(assumptionName)) return undefined;
+      }
+      const theorems = mod.theorems;
+      for (let index = 0; index < theorems.length; index++) {
+        const theoremName = theorems[index].name;
+        if (theoremName !== undefined && declaredSet.has(theoremName)) return undefined;
+      }
+    }
+    if (declared.length === 1) return declared;
+    let capacity = getHashtableCapacity(uniqueMin);
+    if (capacity !== getHashtableCapacity(totalMax)) {
+      if (layoutModuleCount > 1) return undefined;
+      const rootMod = closure[closure.length - 1].mod;
+      const seenNames = new Set<string>(SANY_BUILTINS);
+      let layoutMod: Module | undefined;
+      for (let modIndex = 0; modIndex < closure.length; modIndex++) {
+        const item = closure[modIndex];
+        const mod = item.mod;
+        const isRoot = mod === rootMod;
+        if (item.isLayout) {
+          layoutMod = mod;
+          continue;
+        }
+        for (let index = 0; index < mod.constants.length; index++) {
+          seenNames.add(mod.constants[index].name);
+        }
+        for (let index = 0; index < mod.variables.length; index++) {
+          seenNames.add(mod.variables[index].name);
+        }
+        const defs = mod.definitions;
+        for (let index = 0; index < defs.length; index++) {
+          const def = defs[index];
+          if (!isRoot && def.isLocal) continue;
+          seenNames.add(getCanonicalName(def.name));
+        }
+        for (let index = 0; index < mod.assumptions.length; index++) {
+          const assumptionName = mod.assumptions[index].name;
+          if (assumptionName !== undefined) seenNames.add(assumptionName);
+        }
+        for (let index = 0; index < mod.theorems.length; index++) {
+          const theoremName = mod.theorems[index].name;
+          if (theoremName !== undefined) seenNames.add(theoremName);
+        }
+        if (mod.units.length > mod.definitions.length) {
+          for (let index = 0; index < mod.units.length; index++) {
+            const unit = mod.units[index];
+            if (unit.kind === "Recursive") {
+              for (let declIndex = 0; declIndex < unit.declarations.length; declIndex++) {
+                if (!seenNames.has(unit.declarations[declIndex].name)) return undefined;
+              }
+            }
+          }
+        }
+      }
+      let uniqueCount = seenNames.size;
+      if (layoutMod !== undefined) {
+        const layoutDefs = layoutMod.definitions;
+        for (let index = 0; index < layoutDefs.length; index++) {
+          const def = layoutDefs[index];
+          if (def.isLocal && layoutMod !== rootMod) return undefined;
+          if (!seenNames.has(def.name)) uniqueCount++;
+        }
+      }
+      capacity = getHashtableCapacity(uniqueCount);
+    }
+    const keyed: { name: string; bucket: number }[] = [];
+    for (let index = 0; index < declared.length; index++) {
+      const declName = declared[index];
+      const bucket = (getJavaHashCode(declName) & 0x7fffffff) % capacity;
+      for (let prev = 0; prev < index; prev++) {
+        if (keyed[prev].bucket === bucket) return undefined;
+      }
+      keyed.push({ name: declName, bucket });
+    }
+    keyed.sort((left, right) => left.bucket - right.bucket);
+    const ordered: string[] = [];
+    for (let index = 0; index < keyed.length; index++) ordered.push(keyed[index].name);
+    return ordered;
+  };
   return {
     getStringOrder: (config, runtimeModules, rootExtendees) =>
       getStringOrder(getParsed, source, config, runtimeModules, rootExtendees),
-    getDeclarationOrder: (kind, module) =>
-      getContexts()
+    collectStringOrder: (config, runtimeModules, rootExtendees, intern) =>
+      collectStringOrder(getParsed, source, config, runtimeModules, rootExtendees, intern),
+    getDeclarationOrder: (kind, module) => {
+      const fast = getFastDeclarationOrder(kind, module);
+      if (fast !== undefined) return fast;
+      return getContexts()
         .getContext(module)
         .enumerate()
         .filter((entry) => entry.kind === kind)
         .map((entry) => entry.name)
-        .reverse(),
+        .reverse();
+    },
     getDefinitionOrder: (module) =>
       getContexts()
         .getContext(module)

@@ -130,35 +130,63 @@ const restoreNames = (sourceFile: ts.SourceFile, respellings: readonly Respellin
   return restored === names.size;
 };
 
+const MISREAD_CANDIDATE = /<!--|\b(?:await|let)\b/g;
+
+const findMisreadPositions = (text: string): number[] => {
+  MISREAD_CANDIDATE.lastIndex = 0;
+  const positions: number[] = [];
+  for (;;) {
+    const match = MISREAD_CANDIDATE.exec(text);
+    if (match === null) break;
+    positions.push(match.index);
+  }
+  return positions;
+};
+
+const hasPositionInRange = (positions: readonly number[], start: number, end: number): boolean => {
+  let low = 0;
+  let high = positions.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (positions[mid] < start) low = mid + 1;
+    else high = mid;
+  }
+  return low < positions.length && positions[low] < end;
+};
+
 // V8 reads a script's <!--, a non-async await and for (let; as a comment and names, unlike TypeScript.
 const getMisreads = (sourceFile: ts.SourceFile) => {
   const text = sourceFile.text;
+  const positions = findMisreadPositions(text);
+  if (positions.length === 0) return [];
   const hasOpenComment = text.includes("<!--");
   const hasAwait = /\bawait\b/.test(text);
   const hasEmptyLet = /\blet\b/.test(text);
-  if (!hasOpenComment && !hasAwait && !hasEmptyLet) return [];
   const found: Respelling[] = [];
   let isInAsync = false;
   const visit = (node: ts.Node): void => {
+    const kind = node.kind;
+    if (kind <= ts.SyntaxKind.LastToken) return;
+    if (node.pos >= 0 && !hasPositionInRange(positions, node.pos, node.end)) return;
     if (
       hasOpenComment &&
-      ts.isBinaryExpression(node) &&
-      node.operatorToken.kind === ts.SyntaxKind.LessThanToken
+      kind === ts.SyntaxKind.BinaryExpression &&
+      (node as ts.BinaryExpression).operatorToken.kind === ts.SyntaxKind.LessThanToken
     ) {
-      const comment = node.operatorToken.getStart(sourceFile);
+      const comment = (node as ts.BinaryExpression).operatorToken.getStart(sourceFile);
       if (text.startsWith("<!--", comment)) {
         found.push({ kind: "openComment", start: comment, end: comment + 4 });
       }
-    } else if (hasAwait && ts.isAwaitExpression(node) && !isInAsync) {
+    } else if (hasAwait && kind === ts.SyntaxKind.AwaitExpression && !isInAsync) {
       const start = node.getStart(sourceFile);
       if (text.startsWith("await", start)) {
         found.push({ kind: "name", start, end: start + 5, name: "await" });
       }
     } else if (
       hasEmptyLet &&
-      ts.isVariableDeclarationList(node) &&
+      kind === ts.SyntaxKind.VariableDeclarationList &&
       (node.flags & ts.NodeFlags.Let) !== 0 &&
-      node.declarations.length === 0
+      (node as ts.VariableDeclarationList).declarations.length === 0
     ) {
       const start = node.getStart(sourceFile);
       if (text.startsWith("let", start)) {

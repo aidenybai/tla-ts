@@ -1,4 +1,11 @@
-import type { Definition, Expression, OperatorDefinition } from "./ast";
+import type {
+  Definition,
+  Expression,
+  OperatorDefinition,
+  OperatorParam,
+  SourceLocation,
+  SourceRange,
+} from "./ast";
 import type { PreparedModule } from "./tlc/order";
 
 export const CODE_KINDS = {
@@ -40,7 +47,9 @@ export interface StoredCodeView {
 }
 
 export interface AcceptedResolver {
-  readonly own: ReadonlySet<string>;
+  readonly own: Pick<ReadonlySet<string>, "has">;
+  readonly ownTextIds?: Uint8Array;
+  readonly extraOwn?: ReadonlySet<string>;
   readonly imported: ReadonlyMap<string, { readonly key: string }>;
   readonly getKey: (name: string) => string;
   readonly resolveDefinition: (definition: OperatorDefinition) => void;
@@ -52,77 +61,143 @@ export interface LazyStoredCode {
   readonly bodyNodes: Int32Array;
   readonly definitions: readonly OperatorDefinition[];
   accepted?: AcceptedResolver;
+  resolvedKeys?: (string | undefined)[];
 }
 
-export interface LazyBodies {
+export interface DeferredBodyGroup {
+  built?: Definition[];
+}
+
+export interface LazyBodies extends DeferredBodyGroup {
   build: (tree: number) => Expression;
   onBuilt: (definition: OperatorDefinition, names: number) => void;
   stored?: LazyStoredCode;
   built?: OperatorDefinition[];
 }
 
-interface LazyMeta {
-  readonly bodies: LazyBodies;
-  readonly tree: number;
-  body: Expression | undefined;
-  names: number;
-}
+const DEFERRED_BODY_GROUP = Symbol("deferredBodyGroup");
 
-const LAZY_META = Symbol("lazyMeta");
+const isDeferredBodyGroup = (value: unknown): value is DeferredBodyGroup =>
+  typeof value === "object" && value !== null;
 
-interface LazyShell extends OperatorDefinition {
-  [LAZY_META]: LazyMeta;
-}
-
-const isLazyShell = (definition: Definition): definition is LazyShell => LAZY_META in definition;
-
-const buildBody = (shell: LazyShell) => {
-  const meta = shell[LAZY_META];
-  const body = meta.bodies.build(meta.tree);
-  meta.body = body;
-  const accepted = meta.bodies.stored?.accepted;
-  if (accepted !== undefined) accepted.resolveDefinition(shell);
-  meta.bodies.onBuilt(shell, meta.names);
-  (meta.bodies.built ??= []).push(shell);
-  return body;
+const getOwnDeferredGroup = (definition: object): DeferredBodyGroup | undefined => {
+  const found: unknown = Reflect.get(definition, DEFERRED_BODY_GROUP);
+  return isDeferredBodyGroup(found) ? found : undefined;
 };
 
-// V8 keeps a shell in fast mode only while one shared accessor defines its body; redefining the property as data turns it into a dictionary.
-const LAZY_BODY: PropertyDescriptor = {
-  get(this: LazyShell) {
-    const meta = this[LAZY_META];
-    return meta.body ?? buildBody(this);
-  },
-  set(this: LazyShell, value: Expression) {
-    this[LAZY_META].body = value;
-  },
-  enumerable: true,
-  configurable: true,
+export const registerDeferredBody = (definition: Definition, group: DeferredBodyGroup) => {
+  Object.defineProperty(definition, DEFERRED_BODY_GROUP, {
+    value: group,
+    writable: true,
+    configurable: true,
+  });
 };
+
+export const markDeferredBodyBuilt = (definition: Definition) => {
+  const group = getOwnDeferredGroup(definition);
+  if (group !== undefined) {
+    Reflect.deleteProperty(definition, DEFERRED_BODY_GROUP);
+    (group.built ??= []).push(definition);
+  }
+};
+
+class LazyOperatorDefinition implements OperatorDefinition {
+  readonly kind = "Operator" as const;
+  declare name: string;
+  declare params: OperatorParam[];
+  declare head: SourceRange | undefined;
+  declare body: Expression;
+  declare bodyRange: SourceRange | undefined;
+  declare isLocal: boolean;
+  declare isRecursive: boolean;
+  declare location: SourceLocation;
+  #bodies: LazyBodies;
+  #tree: number;
+  #body: Expression | undefined = undefined;
+  #names = -1;
+
+  static #bodyDescriptor: PropertyDescriptor = {
+    get(this: LazyOperatorDefinition): Expression {
+      if (this.#body !== undefined) return this.#body;
+      const body = this.#bodies.build(this.#tree);
+      this.#body = body;
+      const accepted = this.#bodies.stored?.accepted;
+      if (accepted !== undefined) accepted.resolveDefinition(this);
+      this.#bodies.onBuilt(this, this.#names);
+      (this.#bodies.built ??= []).push(this);
+      return body;
+    },
+    set(this: LazyOperatorDefinition, value: Expression) {
+      this.#body = value;
+    },
+    enumerable: true,
+    configurable: true,
+  };
+
+  constructor(shell: Omit<OperatorDefinition, "body">, lazyBodies: LazyBodies, tree: number) {
+    this.name = shell.name;
+    this.params = shell.params;
+    this.head = shell.head;
+    Object.defineProperty(this, "body", LazyOperatorDefinition.#bodyDescriptor);
+    this.bodyRange = shell.bodyRange;
+    this.isLocal = shell.isLocal;
+    this.isRecursive = shell.isRecursive;
+    this.location = shell.location;
+    this.#bodies = lazyBodies;
+    this.#tree = tree;
+  }
+
+  static getBuilt(definition: Definition): Expression | undefined {
+    if (definition instanceof LazyOperatorDefinition) return definition.#body;
+    if (getOwnDeferredGroup(definition) !== undefined) return undefined;
+    return definition.body;
+  }
+
+  static getDeferredGroup(definition: Definition): DeferredBodyGroup | undefined {
+    return definition instanceof LazyOperatorDefinition
+      ? definition.#bodies
+      : getOwnDeferredGroup(definition);
+  }
+
+  static deferNames(definition: Definition, start: number): boolean {
+    if (!(definition instanceof LazyOperatorDefinition) || definition.#body !== undefined) {
+      return false;
+    }
+    definition.#names = start;
+    return true;
+  }
+
+  static getBodyModule(definition: Definition): string | undefined {
+    if (definition instanceof LazyOperatorDefinition && definition.#body === undefined) {
+      return definition.bodyRange?.module;
+    }
+    return definition.body.location.range?.module;
+  }
+
+  static getLazyStored(
+    definition: Definition,
+  ): { readonly stored: LazyStoredCode; readonly tree: number } | undefined {
+    if (!(definition instanceof LazyOperatorDefinition)) return undefined;
+    return definition.#body === undefined && definition.#bodies.stored !== undefined
+      ? { stored: definition.#bodies.stored, tree: definition.#tree }
+      : undefined;
+  }
+
+  static getStored(
+    definition: Definition,
+  ): { readonly stored: LazyStoredCode; readonly tree: number } | undefined {
+    if (!(definition instanceof LazyOperatorDefinition)) return undefined;
+    return definition.#bodies.stored !== undefined
+      ? { stored: definition.#bodies.stored, tree: definition.#tree }
+      : undefined;
+  }
+}
 
 export const createLazyShell = (
   shell: Omit<OperatorDefinition, "body">,
   lazyBodies: LazyBodies,
   tree: number,
-): OperatorDefinition => {
-  const definition: LazyShell = Object.create(Object.prototype);
-  definition.kind = shell.kind;
-  definition.name = shell.name;
-  definition.params = shell.params;
-  definition.head = shell.head;
-  Object.defineProperty(definition, "body", LAZY_BODY);
-  definition.bodyRange = shell.bodyRange;
-  definition.isLocal = shell.isLocal;
-  definition.isRecursive = shell.isRecursive;
-  definition.location = shell.location;
-  Object.defineProperty(definition, LAZY_META, {
-    value: { bodies: lazyBodies, tree, body: undefined, names: -1 },
-    writable: true,
-    enumerable: false,
-    configurable: true,
-  });
-  return definition;
-};
+): OperatorDefinition => new LazyOperatorDefinition(shell, lazyBodies, tree);
 
 export const getDeferredBodyCheck = (modules: readonly PreparedModule[]) => {
   const definitions = new Set<object>();
@@ -132,33 +207,23 @@ export const getDeferredBodyCheck = (modules: readonly PreparedModule[]) => {
   return (holder: object, key: string) => key === "body" && definitions.has(holder);
 };
 
-export const getBuiltBody = (definition: Definition) =>
-  isLazyShell(definition) ? definition[LAZY_META].body : definition.body;
+export const getBuiltBody = (definition: Definition) => LazyOperatorDefinition.getBuilt(definition);
 
-export const getLazyBodies = (definition: Definition): LazyBodies | undefined =>
-  isLazyShell(definition) ? definition[LAZY_META].bodies : undefined;
+export const getDeferredBodyGroup = (definition: Definition): DeferredBodyGroup | undefined =>
+  LazyOperatorDefinition.getDeferredGroup(definition);
 
-export const deferNames = (definition: Definition, start: number) => {
-  if (!isLazyShell(definition)) return false;
-  const meta = definition[LAZY_META];
-  if (meta.body !== undefined) return false;
-  meta.names = start;
-  return true;
-};
+export const deferNames = (definition: Definition, start: number) =>
+  LazyOperatorDefinition.deferNames(definition, start);
 
-export const getBodyModule = (definition: Definition) => {
-  if (isLazyShell(definition) && definition[LAZY_META].body === undefined) {
-    return definition.bodyRange?.module;
-  }
-  return definition.body.location.range?.module;
-};
+export const getBodyModule = (definition: Definition) =>
+  LazyOperatorDefinition.getBodyModule(definition);
 
 export const getLazyStoredBody = (
   definition: Definition,
-): { readonly stored: LazyStoredCode; readonly tree: number } | undefined => {
-  if (!isLazyShell(definition)) return undefined;
-  const meta = definition[LAZY_META];
-  return meta.body === undefined && meta.bodies.stored !== undefined
-    ? { stored: meta.bodies.stored, tree: meta.tree }
-    : undefined;
-};
+): { readonly stored: LazyStoredCode; readonly tree: number } | undefined =>
+  LazyOperatorDefinition.getLazyStored(definition);
+
+export const getStoredBody = (
+  definition: Definition,
+): { readonly stored: LazyStoredCode; readonly tree: number } | undefined =>
+  LazyOperatorDefinition.getStored(definition);
