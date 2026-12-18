@@ -23,6 +23,10 @@ const TYPED_ARROWS = `const f = (x: number)
   : "é" => x;
 const g = (x: number)
   : "\u{1F600}" => x;
+const h = (x: number)
+  : T日 => x;
+const k = (x: number)
+  : T\u{1D400} => x;
 `;
 
 const STRIPPED_KINDS = `let maybe: string | undefined = "x";

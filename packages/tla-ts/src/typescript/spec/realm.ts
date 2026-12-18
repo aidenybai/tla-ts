@@ -82,6 +82,8 @@ const MODELED_GLOBALS = new Set([
   "setImmediate",
   "clearImmediate",
   "MessageChannel",
+  "atob",
+  "btoa",
   "Headers",
 ]);
 

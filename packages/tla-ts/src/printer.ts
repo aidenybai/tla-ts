@@ -14,7 +14,12 @@ const JUNCTION_PRECEDENCE = 3;
 
 const PRODUCT = { low: 10, high: 13 };
 
+const TLA_ESCAPE_CHAR = /["\\\n\r\t\f]/;
+const NON_JSON_TLA_CHAR = /[\x00-\x08\x0b\x0e-\x1f\ud800-\udfff]/;
+
 export const formatString = (value: string) => {
+  if (!TLA_ESCAPE_CHAR.test(value)) return `"${value}"`;
+  if (!NON_JSON_TLA_CHAR.test(value)) return JSON.stringify(value);
   const length = value.length;
   let start = 0;
   let escaped = "";
