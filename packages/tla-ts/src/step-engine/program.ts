@@ -6,10 +6,13 @@ import {
   getStartupValue,
   type ArgumentBinding,
   type Context,
+  type Environment,
 } from "../evaluate";
 import { TlaStepEngineFallback } from "../errors";
+import { CODE_KINDS, getStoredBody } from "../lazy-body";
 import type { Value } from "../values";
 import { addCount, counts, type Kind } from "./engine";
+import { createField, FIELDS, getField } from "./heap";
 
 export interface Program {
   context: Context;
@@ -39,6 +42,84 @@ export const getGlobalValue = (
 export const getTlaDefinition = (program: Program, key: string) => {
   const environment = program.context.environment;
   return environment.definitions.get(key) ?? environment.replacedDefinitions.get(key);
+};
+
+export const resolveStoredDispatchOperator = (
+  environment: Environment,
+  hookKey: string,
+  args: Value[],
+  minDepth = 0,
+): (Definition & { kind: "Operator" }) | undefined => {
+  const definition =
+    environment.replacedDefinitions.get(hookKey) ?? environment.definitions.get(hookKey);
+  if (definition?.kind !== "Operator") return undefined;
+  const lazy = getStoredBody(definition);
+  if (lazy === undefined) return undefined;
+  const code = lazy.stored.code;
+  const params = definition.params;
+  const paramCount = params.length;
+  let node = lazy.stored.bodyNodes[lazy.tree];
+  let depth = 0;
+  while (code.kinds[node] === CODE_KINDS.If) {
+    depth++;
+    const first = code.firsts[node];
+    const condition = code.operands[first];
+    if (
+      code.kinds[condition] !== CODE_KINDS.Apply ||
+      code.counts[condition] !== 2 ||
+      code.texts[code.names[condition]] !== "<="
+    ) {
+      return undefined;
+    }
+    const conditionFirst = code.firsts[condition];
+    const left = code.operands[conditionFirst];
+    const right = code.operands[conditionFirst + 1];
+    if (code.kinds[right] !== CODE_KINDS.Number) return undefined;
+    const limit = Number(code.texts[code.names[right]]);
+    let value: Value | undefined;
+    if (code.kinds[left] === CODE_KINDS.Identifier) {
+      const targetName = code.texts[code.names[left]];
+      for (let index = 1; index < paramCount; index++) {
+        if (params[index].name === targetName) {
+          value = args[index];
+          break;
+        }
+      }
+    } else if (code.kinds[left] === CODE_KINDS.FieldAccess) {
+      const record = code.operands[code.firsts[left]];
+      if (code.kinds[record] !== CODE_KINDS.Identifier) return undefined;
+      const recordName = code.texts[code.names[record]];
+      const fieldName = code.texts[code.names[left]];
+      for (let index = 1; index < paramCount; index++) {
+        if (params[index].name === recordName) {
+          value = getField(args[index], fieldName === "id" ? FIELDS.id : createField(fieldName));
+          break;
+        }
+      }
+    } else {
+      return undefined;
+    }
+    if (typeof value !== "number") return undefined;
+    node = value <= limit ? code.operands[first + 1] : code.operands[first + 2];
+  }
+  if (depth < minDepth || code.kinds[node] !== CODE_KINDS.Apply) return undefined;
+  const count = code.counts[node];
+  if (count > paramCount) return undefined;
+  const first = code.firsts[node];
+  for (let index = 0; index < count; index++) {
+    const argument = code.operands[first + index];
+    if (
+      code.kinds[argument] !== CODE_KINDS.Identifier ||
+      code.texts[code.names[argument]] !== params[index].name
+    ) {
+      return undefined;
+    }
+  }
+  const operatorName = code.texts[code.names[node]];
+  const target =
+    environment.definitions.get(`${operatorName}@ProgramCode`) ??
+    environment.definitions.get(`${operatorName}@ESRuntime`);
+  return target?.kind === "Operator" && target.params.length === count ? target : undefined;
 };
 
 export const callOperatorCode = (

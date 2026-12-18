@@ -17,7 +17,12 @@ import {
   valuesEqual,
   type Value,
 } from "./values";
-import { callOperatorCode, callTla, type Program } from "./step-engine/program";
+import {
+  callOperatorCode,
+  callTla,
+  resolveStoredDispatchOperator,
+  type Program,
+} from "./step-engine/program";
 import {
   addCount,
   counts,
@@ -617,9 +622,35 @@ export const createStepEngineOperators = (
         } finally {
           stepEngine.hookDepth--;
         }
+        const callFallback = (
+          operatorName: string,
+          operatorArgs: Value[],
+          operatorContext: Context | undefined,
+        ) => {
+          if (
+            operatorContext !== undefined &&
+            operatorContext.environment.callStack === undefined &&
+            !stepEngine.isComparing &&
+            (operatorName === "ProgramCallCode" || operatorName === "ProgramRunBody")
+          ) {
+            const target = resolveStoredDispatchOperator(
+              operatorContext.environment,
+              `${operatorName}@ProgramCode`,
+              operatorArgs,
+            );
+            if (target !== undefined) {
+              const sliced =
+                target.params.length === operatorArgs.length
+                  ? operatorArgs
+                  : operatorArgs.slice(0, target.params.length);
+              return callOperatorCode(target, operatorContext, sliced);
+            }
+          }
+          return callReplaced(operatorName, operatorArgs, operatorContext);
+        };
         if (native === undefined) {
           stepEngine.fallbacks++;
-          return callReplaced(name, args, context);
+          return callFallback(name, args, context);
         }
         if (STEP_ENGINE_MODE === "on" || (STEP_ENGINE_MODE === "differential" && isNested))
           return native;
