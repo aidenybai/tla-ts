@@ -1,5 +1,6 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../errors";
+import { compileWithBabel } from "./babel";
 import { createJavaScriptFile, resolveModule } from "./common-js";
 import { isJavaScriptFile } from "./context";
 import { hasNonErasableSyntax } from "./spec/strip-types";
@@ -1618,12 +1619,9 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
 export const getCompiledText = (path: string, text: string, system = getHostSystem()) => {
   if (/\.[jt]sx$/.test(path)) {
     const options = getProject(path, system)?.options ?? { jsx: ts.JsxEmit.ReactJSX };
-    if (options.jsx === ts.JsxEmit.Preserve || options.jsx === ts.JsxEmit.ReactNative) {
-      throw new TlaTypeScriptError(
-        `tla-ts can't run ${path}, whose tsconfig.json leaves its JSX for another tool to compile`,
-      );
-    }
-    return emit(path, text, options, system);
+    return options.jsx === ts.JsxEmit.Preserve || options.jsx === ts.JsxEmit.ReactNative
+      ? compileWithBabel(path, text, system)
+      : emit(path, text, options, system);
   }
   return /\.[cm]?ts$/.test(path) && !/\.d\.(?:[^/]*\.)?[cm]?ts$/.test(path)
     ? compileTypeScript(path, text, system)

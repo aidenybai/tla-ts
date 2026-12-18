@@ -24,8 +24,16 @@ export const copyFixtures = (directory: string) => {
   return copy;
 };
 
-export const runCli = (directory: string, args: string[]) =>
-  spawnSync(process.execPath, [DIST_CLI, ...args], { cwd: directory, encoding: "utf8" });
+export const runCli = (
+  directory: string,
+  args: string[],
+  environment: Record<string, string> = {},
+) =>
+  spawnSync(process.execPath, [DIST_CLI, ...args], {
+    cwd: directory,
+    encoding: "utf8",
+    env: { ...process.env, ...environment },
+  });
 
 export const getExit = (result: ReturnType<typeof runCli>) => [
   result.status,
@@ -63,6 +71,25 @@ export const runNodeOnJsx = (directory: string, file: string) =>
   spawnSync(
     process.execPath,
     ["--import", `data:text/javascript,${encodeURIComponent(JSX_HOOKS)}`, file],
+    { cwd: directory, encoding: "utf8" },
+  );
+
+const BABEL_HOOKS = `import { createRequire, registerHooks } from "node:module";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+registerHooks({
+  load: (url, context, next) => {
+    if (!url.endsWith(".tsx")) return next(url, context);
+    const path = fileURLToPath(url);
+    const source = createRequire(path)("@babel/core").transformSync(readFileSync(path, "utf8"), { filename: path }).code;
+    return { format: "module", source, shortCircuit: true };
+  },
+});`;
+
+export const runNodeOnBabel = (directory: string, file: string) =>
+  spawnSync(
+    process.execPath,
+    ["--import", `data:text/javascript,${encodeURIComponent(BABEL_HOOKS)}`, file],
     { cwd: directory, encoding: "utf8" },
   );
 

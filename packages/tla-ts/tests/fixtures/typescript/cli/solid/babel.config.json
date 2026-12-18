@@ -1,0 +1,3 @@
+{
+  "presets": [["babel-preset-solid", { "generate": "ssr" }], "@babel/preset-typescript"]
+}
