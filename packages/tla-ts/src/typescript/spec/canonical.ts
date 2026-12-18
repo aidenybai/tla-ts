@@ -102,6 +102,7 @@ ObjectDataBuiltins ==
    <<"AsyncGenerator", "returnFulfilled">>, <<"AsyncGenerator", "returnRejected">>, <<"Module", "messageEventGet">>,
    <<"Module", "createTask">>, <<"Module", "hostGlobal">>,
    <<"Module", "hrtimeGet">>, <<"Module", "textEncoderGet">>, <<"Module", "performanceNow">>,
+   <<"Module", "bufferGet">>, <<"Module", "bufferFrom">>, <<"Module", "bufferInstanceGet">>,
    <<"Module", "replaceableGet">>, <<"Module", "replaceableSet">>,
    <<"Module", "messageChannelConstruct">>, <<"Module", "messagePortGet">>,
    <<"Intl", "DateTimeFormat.boundFormat">>, <<"Intl", "NumberFormat.boundFormat">>, <<"Intl", "Collator.boundCompare">>, <<"Module", "getBuiltinModule">>}

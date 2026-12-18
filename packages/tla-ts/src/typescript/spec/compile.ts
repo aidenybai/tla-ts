@@ -1988,7 +1988,7 @@ const LIBRARIES = new Map([
     "tty",
     "v8",
   ].map((id) => [`node:${id}`, getHostFacade(id, "host")] as const),
-  ...["url", "zlib"].map((id) => [`node:${id}`, getHostFacade(id, "unmodeled")] as const),
+  ...["url", "zlib", "buffer"].map((id) => [`node:${id}`, getHostFacade(id, "unmodeled")] as const),
 ]);
 
 const getLibrary = (name: string) =>
