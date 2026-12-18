@@ -1,0 +1,16 @@
+type Light = "red" | "green";
+
+let north: Light = "green";
+let east: Light = "red";
+
+export const switchNorth = () => {
+  if (north === "red" && east === "green") return;
+  north = north === "red" ? "green" : "red";
+};
+
+export const switchEast = () => {
+  if (east === "red" && north === "green") return;
+  east = east === "red" ? "green" : "red";
+};
+
+export const noCrash = () => !(north === "green" && east === "green");

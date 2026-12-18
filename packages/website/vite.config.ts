@@ -739,7 +739,7 @@ const logoFiles = (): Plugin => ({
 });
 
 const SHELL_ROUTES = [DOCS_ROUTE, BUGS_ROUTE];
-const ROUTES = ["/playground", "/blog", ...SHELL_ROUTES];
+const ROUTES = ["/playground", "/blog", "/blog/dummies", ...SHELL_ROUTES];
 const CHAPTER_ROUTES = [
   ...DOCS_SLUGS.slice(1).map(getDocsRoute),
   ...BUG_SLUGS.map((slug) => `${BUGS_ROUTE}/${slug}`),
@@ -780,7 +780,10 @@ const loadPrerender = async () => {
 };
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;
 const PRELOADED_FONTS = ["schola.woff2", "inter.woff2", "open-mono.woff2"];
-const PRELOADED_ROUTE_FONTS = new Map([["/blog", ["schola-italic.woff2"]]]);
+const PRELOADED_ROUTE_FONTS = new Map([
+  ["/blog", ["schola-italic.woff2"]],
+  ["/blog/dummies", ["schola-italic.woff2"]],
+]);
 
 const VERSION_FILE = "version.txt";
 

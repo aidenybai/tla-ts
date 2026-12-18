@@ -1,0 +1,4 @@
+Error: Invariant noCrash is violated.
+
+State 1: north = "green", east = "red"
+State 2: switchEast, north = "green", east = "green"
