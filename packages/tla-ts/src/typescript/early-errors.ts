@@ -272,6 +272,31 @@ export const isScriptRejected = (source: string) => {
   );
 };
 
+const CALL_ASSIGNMENT_CANDIDATE =
+  /\+\+|--|\)(?:\s|\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/|\/\/[^\n\r\u2028\u2029]*(?![^\n\r\u2028\u2029]))*(?:(?:[+\-*/%&|^]|<<|>>|>>>|\*\*|&&|\|\||\?\?)?=(?![=>])|\b(?:in|of)\b)/g;
+
+const findCallAssignmentPositions = (text: string): number[] => {
+  CALL_ASSIGNMENT_CANDIDATE.lastIndex = 0;
+  const positions: number[] = [];
+  for (;;) {
+    const match = CALL_ASSIGNMENT_CANDIDATE.exec(text);
+    if (match === null) break;
+    positions.push(match.index);
+  }
+  return positions;
+};
+
+const hasPositionInRange = (positions: readonly number[], start: number, end: number): boolean => {
+  let low = 0;
+  let high = positions.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (positions[mid] < start) low = mid + 1;
+    else high = mid;
+  }
+  return low < positions.length && positions[low] < end;
+};
+
 export const rejectEarlyErrors = (
   sourceFile: ts.SourceFile,
   parse = getNodeParse(sourceFile),
@@ -285,31 +310,51 @@ export const rejectEarlyErrors = (
   }
   const text = sourceFile.text;
   const hasWith = /\bwith\b/.test(text);
+  const canPrune = !hasWith;
+  const isTopStrict = isModule || hasUseStrict(sourceFile.statements);
+  if (!isTopStrict && !hasWith && !text.includes("use strict") && !/\bclass\b/.test(text)) {
+    return;
+  }
+  const candidatePositions = canPrune ? findCallAssignmentPositions(text) : undefined;
+  if (candidatePositions !== undefined && candidatePositions.length === 0) return;
   const checkCallAssignment = (node: ts.Node, kind: ts.SyntaxKind) => {
-    if (ts.isBinaryExpression(node)) {
-      const opKind = node.operatorToken.kind;
+    if (kind === ts.SyntaxKind.BinaryExpression) {
+      const binary = node as ts.BinaryExpression;
+      const opKind = binary.operatorToken.kind;
       if (
         opKind >= ts.SyntaxKind.FirstAssignment &&
         opKind <= ts.SyntaxKind.LastAssignment &&
-        (node.left.kind === ts.SyntaxKind.CallExpression ||
-          node.left.kind === ts.SyntaxKind.ParenthesizedExpression)
+        (binary.left.kind === ts.SyntaxKind.CallExpression ||
+          binary.left.kind === ts.SyntaxKind.ParenthesizedExpression)
       ) {
-        rejectCallAssignment(node);
+        rejectCallAssignment(binary);
       }
       return;
     }
     if (
       kind === ts.SyntaxKind.PrefixUnaryExpression ||
-      kind === ts.SyntaxKind.PostfixUnaryExpression ||
-      kind === ts.SyntaxKind.ForInStatement ||
-      kind === ts.SyntaxKind.ForOfStatement
+      kind === ts.SyntaxKind.PostfixUnaryExpression
     ) {
+      const op = (node as ts.PrefixUnaryExpression | ts.PostfixUnaryExpression).operator;
+      if (op === ts.SyntaxKind.PlusPlusToken || op === ts.SyntaxKind.MinusMinusToken) {
+        rejectCallAssignment(node);
+      }
+      return;
+    }
+    if (kind === ts.SyntaxKind.ForInStatement || kind === ts.SyntaxKind.ForOfStatement) {
       rejectCallAssignment(node);
     }
   };
   const visitStrict = (node: ts.Node): void => {
     const kind = node.kind;
     if (kind <= ts.SyntaxKind.LastToken) return;
+    if (
+      candidatePositions !== undefined &&
+      node.pos >= 0 &&
+      !hasPositionInRange(candidatePositions, node.pos, node.end)
+    ) {
+      return;
+    }
     if (hasWith && kind === ts.SyntaxKind.VariableStatement) rejectLexicalWithBody(node);
     checkCallAssignment(node, kind);
     ts.forEachChild(node, visitStrict);
@@ -317,13 +362,20 @@ export const rejectEarlyErrors = (
   const visitSloppy = (node: ts.Node): void => {
     const kind = node.kind;
     if (kind <= ts.SyntaxKind.LastToken) return;
+    if (
+      candidatePositions !== undefined &&
+      node.pos >= 0 &&
+      !hasPositionInRange(candidatePositions, node.pos, node.end)
+    ) {
+      return;
+    }
     if (isStrictScope(node)) return visitStrict(node);
     if (hasWith && kind === ts.SyntaxKind.VariableStatement) rejectLexicalWithBody(node);
     ts.forEachChild(node, visitSloppy);
   };
-  if (isModule || hasUseStrict(sourceFile.statements)) {
+  if (isTopStrict) {
     visitStrict(sourceFile);
-  } else if (hasWith || text.includes("use strict") || /\bclass\b/.test(text)) {
+  } else {
     visitSloppy(sourceFile);
   }
 };

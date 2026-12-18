@@ -1476,13 +1476,15 @@ export const specialize = (
   const siteFiles = new Uint8Array(files.length + 1);
   const regions: ProgramRegion[] = [];
   let isInRegion = false;
+  const entrySourceFile = files[0]?.sourceFile;
   const inRegion = <Compiled>(node: ts.Node, compile: () => Compiled): Compiled => {
+    if (isInRegion || node.parent !== entrySourceFile) return compile();
     const names = ts.isVariableStatement(node)
       ? getDeclaredNames(node.declarationList)
       : (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node.name !== undefined
         ? [node.name.text]
         : [];
-    if (isInRegion || node.parent !== files[0].sourceFile || names.length === 0) return compile();
+    if (names.length === 0) return compile();
     isInRegion = true;
     const first = { definition: definitions.length, code: codes.length, loop: loops.length };
     const compiled = compile();
@@ -2662,228 +2664,258 @@ export const specialize = (
 
   const value = (node: ts.Expression, scope: Scope): Code => {
     switch (node.kind) {
+      case ts.SyntaxKind.Identifier: {
+        const idNode = node as ts.Identifier;
+        reference(idNode, scope);
+        const slot = scope.locals?.slots.get(idNode);
+        return slot === undefined
+          ? (state, context) =>
+              apply("IdentifierValue", [
+                state,
+                getLex(context),
+                codeUnits(idNode.text),
+                getBool(scope.isStrict),
+                getIdentifierPosition(idNode),
+              ])
+          : (state) => applyStatic3(TEXT_LOCAL_VALUE, state, numeral(slot), codeUnits(idNode.text));
+      }
+      case ts.SyntaxKind.PropertyAccessExpression: {
+        const propNode = node as ts.PropertyAccessExpression;
+        if (
+          isProcessNode &&
+          propNode.expression.kind === ts.SyntaxKind.PropertyAccessExpression &&
+          (propNode.expression as ts.PropertyAccessExpression).name.text === "env" &&
+          (propNode.expression as ts.PropertyAccessExpression).expression.kind ===
+            ts.SyntaxKind.Identifier &&
+          ((propNode.expression as ts.PropertyAccessExpression).expression as ts.Identifier)
+            .text === "process"
+        ) {
+          const variable = getEnvironmentVariable(propNode.name.text);
+          return (state) =>
+            applyStatic2(TEXT_OK, state, variable === undefined ? "Undefined" : getStr(variable));
+        }
+        if (argumentCounts.has(propNode)) return value(propNode.expression, scope);
+        if (
+          propNode.name.kind !== ts.SyntaxKind.PrivateIdentifier &&
+          propNode.expression.kind !== ts.SyntaxKind.SuperKeyword
+        ) {
+          words.add(propNode.name.text);
+          const base = chainBase(
+            propNode.expression,
+            propNode.questionDotToken !== undefined,
+            scope,
+          );
+          const memberValue = define(
+            "MemberValue",
+            ["s", "ctx", "pos"],
+            checked(
+              "r",
+              base("s", "ctx"),
+              apply("PropertyValue", [
+                "r.s",
+                applyStatic1(TEXT_VAL, "r"),
+                getStr(propNode.name.text),
+                "pos",
+              ]),
+            ),
+          );
+          return chainRoot(propNode, (state, context) =>
+            apply(memberValue, [
+              state,
+              context,
+              getPosition(propNode.name, propNode.name.getStart(currentSourceFile)),
+            ]),
+          );
+        }
+        const referenced = reference(propNode, scope);
+        return (state, context) => applyStatic1(TEXT_GET_VALUE_THEN, referenced(state, context));
+      }
+      case ts.SyntaxKind.BinaryExpression:
+        return binary(node as ts.BinaryExpression, scope);
+      case ts.SyntaxKind.CallExpression:
+      case ts.SyntaxKind.ElementAccessExpression: {
+        const referenced = reference(node, scope);
+        return (state, context) => applyStatic1(TEXT_GET_VALUE_THEN, referenced(state, context));
+      }
+      case ts.SyntaxKind.NumericLiteral: {
+        const numNode = node as ts.NumericLiteral;
+        return (state) =>
+          applyStatic2(TEXT_OK, state, apply("Num", [getNumber(Number(numNode.text))]));
+      }
+      case ts.SyntaxKind.StringLiteral:
+      case ts.SyntaxKind.NoSubstitutionTemplateLiteral: {
+        const strNode = node as ts.StringLiteralLike;
+        words.add(strNode.text);
+        return (state) => applyStatic2(TEXT_OK, state, getStr(strNode.text));
+      }
       case ts.SyntaxKind.NullKeyword:
         return (state) => applyStatic2(TEXT_OK, state, "Null");
       case ts.SyntaxKind.TrueKeyword:
         return (state) => applyStatic2(TEXT_OK, state, "True");
       case ts.SyntaxKind.FalseKeyword:
         return (state) => applyStatic2(TEXT_OK, state, "False");
+      case ts.SyntaxKind.ParenthesizedExpression:
+        return value((node as ts.ParenthesizedExpression).expression, scope);
+      case ts.SyntaxKind.ConditionalExpression: {
+        const condNode = node as ts.ConditionalExpression;
+        const test = value(condNode.condition, scope);
+        const whenTrue = value(condNode.whenTrue, scope);
+        const whenFalse = value(condNode.whenFalse, scope);
+        const tested = test("s", "ctx");
+        const trueValue = whenTrue("r.s", "ctx");
+        const falseValue = whenFalse("r.s", "ctx");
+        return defineCode(
+          "Conditional",
+          checked(
+            "r",
+            tested,
+            ifThen(apply("ToBooleanValue", [applyStatic1(TEXT_VAL, "r")]), trueValue, falseValue),
+          ),
+        );
+      }
+      case ts.SyntaxKind.PrefixUnaryExpression:
+      case ts.SyntaxKind.PostfixUnaryExpression: {
+        const unaryNode = node as ts.PrefixUnaryExpression | ts.PostfixUnaryExpression;
+        const operator = unaryNode.operator;
+        if (
+          operator === ts.SyntaxKind.PlusPlusToken ||
+          operator === ts.SyntaxKind.MinusMinusToken
+        ) {
+          const target = reference(unaryNode.operand, scope);
+          return defineCode(
+            "Update",
+            apply("UpdateValueThen", [
+              getBool(operator === ts.SyntaxKind.PlusPlusToken),
+              getBool(node.kind === ts.SyntaxKind.PostfixUnaryExpression),
+              target("s", "ctx"),
+            ]),
+          );
+        }
+        const name =
+          operator === ts.SyntaxKind.ExclamationToken
+            ? "!"
+            : operator === ts.SyntaxKind.MinusToken
+              ? "-"
+              : operator === ts.SyntaxKind.PlusToken
+                ? "+"
+                : "~";
+        const operand = value(unaryNode.operand, scope);
+        return defineCode("Unary", apply("UnaryThen", [string(name), operand("s", "ctx")]));
+      }
+      case ts.SyntaxKind.ObjectLiteralExpression:
+        return objectLiteral(node as ts.ObjectLiteralExpression, scope);
+      case ts.SyntaxKind.ArrayLiteralExpression:
+        return arrayLiteral(node as ts.ArrayLiteralExpression, scope);
+      case ts.SyntaxKind.FunctionExpression:
+      case ts.SyntaxKind.ArrowFunction: {
+        const make = functionExpression(node as ts.FunctionExpression | ts.ArrowFunction, scope);
+        return (state, context) => make(state, context, "EmptyStr");
+      }
+      case ts.SyntaxKind.NewExpression: {
+        const newNode = node as ts.NewExpression;
+        const callee = value(newNode.expression, scope);
+        const args = argumentList(newNode.arguments ?? [], scope);
+        const evaluated = callee("s", "ctx");
+        const site = getCallSite(newNode);
+        const list = args("r.s", "ctx");
+        return defineCode(
+          "New",
+          checked(
+            "r",
+            evaluated,
+            getNamedCall(newNode.expression, "NewArgumentsAt", [
+              site,
+              applyStatic1(TEXT_VAL, "r"),
+              list,
+            ]),
+          ),
+        );
+      }
       case ts.SyntaxKind.ThisKeyword:
         return (state, context) => apply("ResolveThisBinding", [state, context]);
-      default:
-        break;
-    }
-    if (ts.isNumericLiteral(node)) {
-      return (state) => applyStatic2(TEXT_OK, state, apply("Num", [getNumber(Number(node.text))]));
-    }
-    if (ts.isBigIntLiteral(node)) {
-      const big = BigInt(node.text.slice(0, -1).replaceAll("_", ""));
-      return (state) =>
-        applyStatic2(
-          TEXT_OK,
-          state,
-          apply("BigInt", [
-            recordOf([
-              ["neg", "FALSE"],
-              ["mag", getLimbs(big)],
+      case ts.SyntaxKind.TypeOfExpression: {
+        const operand = reference((node as ts.TypeOfExpression).expression, scope);
+        return defineCode("Typeof", apply("TypeofThen", [operand("s", "ctx")]));
+      }
+      case ts.SyntaxKind.VoidExpression: {
+        const operand = value((node as ts.VoidExpression).expression, scope);
+        return defineCode("Void", apply("UnaryThen", [string("void"), operand("s", "ctx")]));
+      }
+      case ts.SyntaxKind.DeleteExpression: {
+        const operand = reference((node as ts.DeleteExpression).expression, scope);
+        return defineCode("Delete", apply("DeleteThen", [operand("s", "ctx")]));
+      }
+      case ts.SyntaxKind.TemplateExpression:
+        return template(node as ts.TemplateExpression, scope);
+      case ts.SyntaxKind.ClassExpression: {
+        const classNode = node as ts.ClassExpression;
+        const make = classDefinition(classNode, classNode.name?.text);
+        return (state, context) => make(state, context, "EmptyStr");
+      }
+      case ts.SyntaxKind.BigIntLiteral: {
+        const big = BigInt((node as ts.BigIntLiteral).text.slice(0, -1).replaceAll("_", ""));
+        return (state) =>
+          applyStatic2(
+            TEXT_OK,
+            state,
+            apply("BigInt", [
+              recordOf([
+                ["neg", "FALSE"],
+                ["mag", getLimbs(big)],
+              ]),
             ]),
-          ]),
-        );
-    }
-    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-      words.add(node.text);
-      return (state) => applyStatic2(TEXT_OK, state, getStr(node.text));
-    }
-    if (
-      isProcessNode &&
-      ts.isPropertyAccessExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
-      node.expression.name.text === "env" &&
-      ts.isIdentifier(node.expression.expression) &&
-      node.expression.expression.text === "process"
-    ) {
-      const variable = getEnvironmentVariable(node.name.text);
-      return (state) =>
-        applyStatic2(TEXT_OK, state, variable === undefined ? "Undefined" : getStr(variable));
-    }
-    if (ts.isIdentifier(node)) {
-      reference(node, scope);
-      const slot = scope.locals?.slots.get(node);
-      return slot === undefined
-        ? (state, context) =>
-            apply("IdentifierValue", [
-              state,
-              getLex(context),
-              codeUnits(node.text),
-              getBool(scope.isStrict),
-              getIdentifierPosition(node),
-            ])
-        : (state) => applyStatic3(TEXT_LOCAL_VALUE, state, numeral(slot), codeUnits(node.text));
-    }
-    if (ts.isPropertyAccessExpression(node) && argumentCounts.has(node)) {
-      return value(node.expression, scope);
-    }
-    if (
-      ts.isPropertyAccessExpression(node) &&
-      !ts.isPrivateIdentifier(node.name) &&
-      node.expression.kind !== ts.SyntaxKind.SuperKeyword
-    ) {
-      words.add(node.name.text);
-      const base = chainBase(node.expression, node.questionDotToken !== undefined, scope);
-      const memberValue = define(
-        "MemberValue",
-        ["s", "ctx", "pos"],
-        checked(
-          "r",
-          base("s", "ctx"),
-          apply("PropertyValue", [
-            "r.s",
-            applyStatic1(TEXT_VAL, "r"),
-            getStr(node.name.text),
-            "pos",
-          ]),
-        ),
-      );
-      return chainRoot(node, (state, context) =>
-        apply(memberValue, [
-          state,
-          context,
-          getPosition(node.name, node.name.getStart(currentSourceFile)),
-        ]),
-      );
-    }
-    if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
-      const referenced = reference(node, scope);
-      return (state, context) => applyStatic1(TEXT_GET_VALUE_THEN, referenced(state, context));
-    }
-    if (ts.isCallExpression(node)) {
-      const referenced = reference(node, scope);
-      return (state, context) => applyStatic1(TEXT_GET_VALUE_THEN, referenced(state, context));
-    }
-    if (ts.isParenthesizedExpression(node)) return value(node.expression, scope);
-    if (ts.isTemplateExpression(node)) return template(node, scope);
-    if (ts.isArrayLiteralExpression(node)) return arrayLiteral(node, scope);
-    if (ts.isObjectLiteralExpression(node)) return objectLiteral(node, scope);
-    if (ts.isFunctionExpression(node) || ts.isArrowFunction(node)) {
-      const make = functionExpression(node, scope);
-      return (state, context) => make(state, context, "EmptyStr");
-    }
-    if (ts.isClassExpression(node)) {
-      const make = classDefinition(node, node.name?.text);
-      return (state, context) => make(state, context, "EmptyStr");
-    }
-    if (ts.isNewExpression(node)) {
-      const callee = value(node.expression, scope);
-      const args = argumentList(node.arguments ?? [], scope);
-      const evaluated = callee("s", "ctx");
-      const site = getCallSite(node);
-      const list = args("r.s", "ctx");
-      return defineCode(
-        "New",
-        checked(
-          "r",
-          evaluated,
-          getNamedCall(node.expression, "NewArgumentsAt", [
-            site,
-            applyStatic1(TEXT_VAL, "r"),
-            list,
-          ]),
-        ),
-      );
-    }
-    if (ts.isMetaProperty(node)) {
-      if (node.keywordToken === ts.SyntaxKind.NewKeyword)
-        return (state, context) =>
-          applyStatic2(TEXT_OK, state, apply("GetNewTarget", [state, context]));
-      if (
-        files[
-          (currentSourceFile !== undefined
-            ? currentSourceFileNumber || 1
-            : (fileNumbers.get(node.getSourceFile()) ?? 1)) - 1
-        ].kind !== "module"
-      ) {
-        throw new TlaTypeScriptError("tla-ts can't compile import.meta outside a module", node);
+          );
       }
-      return (state, context) => apply("EvaluateImportMeta", [state, context, "Empty"]);
-    }
-    if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) {
-      const operator = node.operator;
-      if (operator === ts.SyntaxKind.PlusPlusToken || operator === ts.SyntaxKind.MinusMinusToken) {
-        const target = reference(node.operand, scope);
+      case ts.SyntaxKind.MetaProperty: {
+        const metaNode = node as ts.MetaProperty;
+        if (metaNode.keywordToken === ts.SyntaxKind.NewKeyword)
+          return (state, context) =>
+            applyStatic2(TEXT_OK, state, apply("GetNewTarget", [state, context]));
+        if (
+          files[
+            (currentSourceFile !== undefined
+              ? currentSourceFileNumber || 1
+              : (fileNumbers.get(node.getSourceFile()) ?? 1)) - 1
+          ].kind !== "module"
+        ) {
+          throw new TlaTypeScriptError("tla-ts can't compile import.meta outside a module", node);
+        }
+        return (state, context) => apply("EvaluateImportMeta", [state, context, "Empty"]);
+      }
+      case ts.SyntaxKind.SpreadElement:
+        throw new TlaTypeScriptError("tla-ts can't compile a spread here", node);
+      case ts.SyntaxKind.YieldExpression: {
+        const yieldNode = node as ts.YieldExpression;
+        const operand =
+          yieldNode.expression === undefined ? undefined : value(yieldNode.expression, scope);
         return defineCode(
-          "Update",
-          apply("UpdateValueThen", [
-            getBool(operator === ts.SyntaxKind.PlusPlusToken),
-            getBool(ts.isPostfixUnaryExpression(node)),
-            target("s", "ctx"),
+          "Yield",
+          apply(yieldNode.asteriskToken === undefined ? "YieldThen" : "YieldStarThen", [
+            "ctx",
+            operand === undefined ? applyStatic2(TEXT_OK, "s", "Undefined") : operand("s", "ctx"),
           ]),
         );
       }
-      const name = {
-        [ts.SyntaxKind.ExclamationToken]: "!",
-        [ts.SyntaxKind.MinusToken]: "-",
-        [ts.SyntaxKind.PlusToken]: "+",
-        [ts.SyntaxKind.TildeToken]: "~",
-      }[operator];
-      const operand = value(node.operand, scope);
-      return defineCode("Unary", apply("UnaryThen", [string(name), operand("s", "ctx")]));
+      case ts.SyntaxKind.AwaitExpression:
+        return defineCode(
+          "Await",
+          apply("AwaitThen", [value((node as ts.AwaitExpression).expression, scope)("s", "ctx")]),
+        );
+      case ts.SyntaxKind.TaggedTemplateExpression:
+        return taggedTemplate(node as ts.TaggedTemplateExpression, scope);
+      case ts.SyntaxKind.RegularExpressionLiteral: {
+        const text = (node as ts.RegularExpressionLiteral).text;
+        const end = text.lastIndexOf("/");
+        words.add("RegExp");
+        return (state) =>
+          apply("RegExpCreate", [state, getStr(text.slice(1, end)), getStr(text.slice(end + 1))]);
+      }
+      default:
+        throw new TlaTypeScriptError(
+          `tla-ts can't compile ${ts.SyntaxKind[node.kind]} to JS.tla yet`,
+          node,
+        );
     }
-    if (ts.isTypeOfExpression(node)) {
-      const operand = reference(node.expression, scope);
-      return defineCode("Typeof", apply("TypeofThen", [operand("s", "ctx")]));
-    }
-    if (ts.isDeleteExpression(node)) {
-      const operand = reference(node.expression, scope);
-      return defineCode("Delete", apply("DeleteThen", [operand("s", "ctx")]));
-    }
-    if (ts.isVoidExpression(node)) {
-      const operand = value(node.expression, scope);
-      return defineCode("Void", apply("UnaryThen", [string("void"), operand("s", "ctx")]));
-    }
-    if (ts.isConditionalExpression(node)) {
-      const test = value(node.condition, scope);
-      const whenTrue = value(node.whenTrue, scope);
-      const whenFalse = value(node.whenFalse, scope);
-      const tested = test("s", "ctx");
-      const trueValue = whenTrue("r.s", "ctx");
-      const falseValue = whenFalse("r.s", "ctx");
-      return defineCode(
-        "Conditional",
-        checked(
-          "r",
-          tested,
-          ifThen(apply("ToBooleanValue", [applyStatic1(TEXT_VAL, "r")]), trueValue, falseValue),
-        ),
-      );
-    }
-    if (ts.isBinaryExpression(node)) return binary(node, scope);
-    if (ts.isSpreadElement(node))
-      throw new TlaTypeScriptError("tla-ts can't compile a spread here", node);
-    if (ts.isYieldExpression(node)) {
-      const operand = node.expression === undefined ? undefined : value(node.expression, scope);
-      return defineCode(
-        "Yield",
-        apply(node.asteriskToken === undefined ? "YieldThen" : "YieldStarThen", [
-          "ctx",
-          operand === undefined ? applyStatic2(TEXT_OK, "s", "Undefined") : operand("s", "ctx"),
-        ]),
-      );
-    }
-    if (ts.isAwaitExpression(node)) {
-      return defineCode("Await", apply("AwaitThen", [value(node.expression, scope)("s", "ctx")]));
-    }
-    if (ts.isTaggedTemplateExpression(node)) return taggedTemplate(node, scope);
-    if (ts.isRegularExpressionLiteral(node)) {
-      const text = node.text;
-      const end = text.lastIndexOf("/");
-      words.add("RegExp");
-      return (state) =>
-        apply("RegExpCreate", [state, getStr(text.slice(1, end)), getStr(text.slice(end + 1))]);
-    }
-    throw new TlaTypeScriptError(
-      `tla-ts can't compile ${ts.SyntaxKind[node.kind]} to JS.tla yet`,
-      node,
-    );
   };
 
   const binary = (node: ts.BinaryExpression, scope: Scope): Code => {
@@ -4091,18 +4123,49 @@ export const specialize = (
     const isFramed =
       slotCount > 0 &&
       [...parameterNames, ...varScoped.names, ...lexicalNames].every((name) => isLocal(name));
-    const getFrame = () =>
-      tuple(
-        Array.from({ length: slotCount }, (_value, index) => {
-          const name = [...(locals?.top ?? [])].find((entry) => entry[1] === index + 1)?.[0];
-          const parameter = name === undefined ? -1 : parameterNames.indexOf(name);
-          if (isFramed && parameter !== -1) return apply("Arg", ["args", numeral(parameter + 1)]);
-          if (isCounted && name === "arguments") return apply("IntV", [apply("Len", ["args"])]);
-          return name !== undefined && varScoped.names.includes(name) && parameter === -1
-            ? "Undefined"
-            : "Empty";
-        }),
-      );
+    const getFrame = () => {
+      const slotNames: (string | undefined)[] = [];
+      slotNames.length = slotCount;
+      if (locals !== undefined) {
+        for (const [entryName, slot] of locals.top) {
+          if (slot >= 1 && slot <= slotCount && slotNames[slot - 1] === undefined) {
+            slotNames[slot - 1] = entryName;
+          }
+        }
+      }
+      let paramIndexes: Map<string, number> | undefined;
+      if (parameterNames.length > 4) {
+        paramIndexes = new Map();
+        for (let idx = 0; idx < parameterNames.length; idx++) {
+          const paramName = parameterNames[idx];
+          if (!paramIndexes.has(paramName)) paramIndexes.set(paramName, idx);
+        }
+      }
+      const varScopedSet = varScoped.names.length > 4 ? new Set(varScoped.names) : undefined;
+      const items: Operand[] = [];
+      items.length = slotCount;
+      for (let index = 0; index < slotCount; index++) {
+        const name = slotNames[index];
+        const parameter =
+          name === undefined
+            ? -1
+            : paramIndexes !== undefined
+              ? (paramIndexes.get(name) ?? -1)
+              : parameterNames.indexOf(name);
+        if (isFramed && parameter !== -1) {
+          items[index] = apply("Arg", ["args", numeral(parameter + 1)]);
+        } else if (isCounted && name === "arguments") {
+          items[index] = apply("IntV", [apply("Len", ["args"])]);
+        } else {
+          const isVar =
+            name !== undefined &&
+            parameter === -1 &&
+            (varScopedSet !== undefined ? varScopedSet.has(name) : varScoped.names.includes(name));
+          items[index] = isVar ? "Undefined" : "Empty";
+        }
+      }
+      return tuple(items);
+    };
     const getFramedSteps = () => {
       const steps: Step[] = [letStep(["bodyCtx", except("ctx", [[[pathTo("var")], "ctx.lex"]])])];
       if (functions.length > 0) {
@@ -4677,7 +4740,9 @@ export const specialize = (
   };
 
   const statement = (node: ts.Statement, scope: Scope, labels: string[]): Code =>
-    inRegion(node, () => declaredStatement(node, scope, labels));
+    isInRegion || node.parent !== entrySourceFile
+      ? declaredStatement(node, scope, labels)
+      : inRegion(node, () => declaredStatement(node, scope, labels));
   const declaredStatement = (node: ts.Statement, scope: Scope, labels: string[]): Code => {
     if (ts.isExpressionStatement(node)) return value(node.expression, scope);
     if (ts.isVariableStatement(node)) return declarationList(node.declarationList, scope);

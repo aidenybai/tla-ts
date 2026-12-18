@@ -350,7 +350,7 @@ if (self[key] === 1) throw new Error("observed");
           await checkModules(
             getImporting(
               imports,
-              "body@6,job@7,static@9,cjs rejected@11:cjs bad,fresh@12:f,cjs@12:1,rejected@12:bad,deep@14",
+              "body@2,job@3,static@7,fresh@7:f,deep@7,cjs@7:1,rejected@7:bad,cjs rejected@7:cjs bad",
             ),
           )
         ).message,
@@ -363,7 +363,7 @@ if (self[key] === 1) throw new Error("observed");
           await checkModules(
             getImporting(
               imports,
-              "body@6,job@7,static@9,fresh@12:f,cjs@12:1,cjs rejected@12:cjs bad,rejected@12:bad,deep@14",
+              "body@2,job@3,static@7,fresh@7:f,deep@7,cjs@7:1,cjs rejected@7:cjs bad,rejected@7:bad",
             ),
           )
         ).message,
@@ -418,7 +418,7 @@ if (self[key] === 1) throw new Error("observed");
       expect(
         (
           await checkModules(
-            getFiles("SyntaxError/SyntaxError,SyntaxError@6,SyntaxError@6,SyntaxError@11"),
+            getFiles("SyntaxError/SyntaxError,SyntaxError@6,SyntaxError@6,SyntaxError@7"),
           )
         ).message,
       ).toBeUndefined();
@@ -428,7 +428,7 @@ if (self[key] === 1) throw new Error("observed");
       expect(
         (
           await checkModules(
-            getFiles("SyntaxError/SyntaxError,SyntaxError@6,SyntaxError@6,SyntaxError@12"),
+            getFiles("SyntaxError/SyntaxError,SyntaxError@6,SyntaxError@6,SyntaxError@8"),
           )
         ).message,
       ).toContain(THREW);
@@ -562,7 +562,7 @@ if (self[key] === 1) throw new Error("observed");
 
     it("agrees with Node", async () => {
       const result = await checkEntry(
-        getFiles("missing@6:object,package@6:object,present@12"),
+        getFiles("missing@6:object,package@6:object,present@7"),
         "main.js",
       );
       expect([result.node, result.message]).toEqual([0, undefined]);
@@ -570,7 +570,7 @@ if (self[key] === 1) throw new Error("observed");
 
     it("rejects another result", async () => {
       const result = await checkEntry(
-        getFiles("missing@7:object,package@7:object,present@12"),
+        getFiles("missing@7:object,package@7:object,present@7"),
         "main.js",
       );
       expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
@@ -578,7 +578,7 @@ if (self[key] === 1) throw new Error("observed");
 
     it("stops where the program reads the error", async () => {
       const result = await checkEntry(
-        getFiles("missing@6:ERR_MODULE_NOT_FOUND,package@6:object,present@12", "error.code"),
+        getFiles("missing@6:ERR_MODULE_NOT_FOUND,package@6:object,present@7", "error.code"),
         "main.js",
       );
       expect([result.node, result.message]).toEqual([
@@ -609,7 +609,7 @@ if (self[key] === 1) throw new Error("observed");
     const candidates = ["a_FIXTURE.js", "b_FIXTURE.js"];
 
     it("agrees with Node", async () => {
-      const result = await checkCandidates(getFiles("missing@6:object,b@12:b,a@12:a"), candidates);
+      const result = await checkCandidates(getFiles("missing@6:object,b@7:b,a@7:a"), candidates);
       expect([result.node, result.message]).toEqual([0, undefined]);
     });
 
@@ -642,7 +642,7 @@ if (self[key] === 1) throw new Error("observed");
     });
 
     it("rejects another result", async () => {
-      const result = await checkCandidates(getFiles("missing@6:object,b@12:a,a@12:b"), candidates);
+      const result = await checkCandidates(getFiles("missing@6:object,b@7:a,a@7:b"), candidates);
       expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
     });
 
@@ -2117,6 +2117,67 @@ describe("runs setImmediate's callbacks in order, as Node does", () => {
     expect((await checkModules({ "main.js": `${use};` })).message).toContain(
       `tla-ts can't run the host's ${name}`,
     );
+  });
+});
+
+describe("decodes and encodes base64 with atob and btoa, as Node does", () => {
+  const getFiles = (expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": `const log = [];
+      log.push(atob.name, atob.length, btoa.name, btoa.length, typeof atob);
+      const attempt = (f) => {
+        try { log.push(f()); } catch (error) { log.push(\`\${error.name}:\${error.message}:\${error.code}\`); }
+      };
+      const getCodes = (text) => text.split("").map((unit) => unit.charCodeAt(0)).join(" ");
+      for (const input of ["", "YQ", "YQ==", " Y Q = = ", "\\tYW\\nJj\\f\\r", "YQ= =", "YWJjZA", "+/8=", "ABD", "Zm9",
+        "YQ=", "YQ===", "Y", "YWJjZ=", "YWJjZ==", "AAAAA===", "=", "==", "a===", "-_", "YQ!", "YQ\\u20ac", "\\u00a0YQ", "Y\\vQ",
+        undefined, null, 123, ["YQ", "=="]]) {
+        attempt(() => getCodes(atob(input)));
+      }
+      for (const input of ["", "a", "ab", "abc", "abcd", "\\u00ff\\u0000\\u0080", "\\u20ac", "\\ud800", 0, { toString: () => "hi" }]) {
+        attempt(() => btoa(input));
+      }
+      const bytes = Array.from({ length: 300 }, (_value, index) => String.fromCharCode((index * 7) % 256)).join("");
+      log.push(atob(btoa(bytes)) === bytes, btoa(bytes).length);
+      attempt(() => atob(Symbol()));
+      if (log.join() !== "${expected}") throw new Error(log.join());`,
+  });
+  const INVALID = "InvalidCharacterError:Invalid character:5";
+  const REMAINDER = "InvalidCharacterError:The string to be decoded is not correctly encoded.:5";
+  const LOG = [
+    "atob,1,btoa,1,function,,97,97,97,97 98 99,97,97 98 99 100,251 255,0 16,102 111",
+    INVALID,
+    INVALID,
+    REMAINDER,
+    REMAINDER,
+    REMAINDER,
+    ...Array.from({ length: 9 }, () => INVALID),
+    REMAINDER,
+    "158 233 101,215 109",
+    INVALID,
+    ",YQ==,YWI=,YWJj,YWJjZA==,/wCA",
+    INVALID,
+    INVALID,
+    "MA==,aGk=,true,400,TypeError:Cannot convert a Symbol value to a string:undefined",
+  ].join();
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(getFiles(LOG.replace("251 255", "251 254")), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it.each([
+    ["atob()", "tla-ts can't run Node's ERR_MISSING_ARGS, which it doesn't model yet"],
+    ["btoa()", "tla-ts can't run Node's ERR_MISSING_ARGS, which it doesn't model yet"],
+    ['new atob("YQ==")', "tla-ts can't run the host's atob"],
+    ["btoa.prototype", "tla-ts can't run the host's btoa"],
+  ])("stops at %s", async (use, message) => {
+    expect((await checkModules({ "main.js": `${use};` })).message).toContain(message);
   });
 });
 

@@ -36,7 +36,7 @@ interface BugProps {
 export const FixLink = (props: BugProps) => (
   <a
     href={getBugPatchRoute(props.bug.slug)}
-    aria-label={`${props.bug.project} proposed patch, ${getDiffSummary(props.bug.additions, props.bug.deletions)}. ${props.bug.title}`}
+    aria-label={`${props.bug.project} proposed patch, ${getDiffSummary(props.bug.additions, props.bug.deletions)}. ${props.bug.title.replaceAll("`", "")}`}
     className="relative z-10 rounded-xs font-mono text-xs/5 whitespace-nowrap tabular-nums underline-offset-4 pointer-coarse:-my-4 pointer-coarse:py-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint"
   >
     <span className="text-success">+{props.bug.additions}</span>{" "}
@@ -92,7 +92,7 @@ export const BugName = (props: BugProps) => (
     <ProjectLogo bug={props.bug} className="h-3.5 w-5" />
     <a
       href={`${BUGS_ROUTE}/${props.bug.slug}`}
-      aria-label={`${props.bug.project} case study. ${props.bug.title}`}
+      aria-label={`${props.bug.project} case study. ${props.bug.title.replaceAll("`", "")}`}
       className="truncate font-medium outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-faint"
     >
       {props.bug.project}
