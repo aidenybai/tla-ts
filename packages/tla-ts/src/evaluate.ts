@@ -1,4 +1,5 @@
-import { getBodyModule } from "./lazy-body";
+import { getBodyModule, getLazyStoredBody } from "./lazy-body";
+import { CODE_KINDS } from "./typescript/spec/code-store";
 import {
   getChildren,
   getExceptAtExpression,
@@ -105,6 +106,7 @@ import {
   applyFunctionWith,
   describeMissingArgument,
   compareValues,
+  copyExceptPath,
   createFunction,
   addBoundedElement,
   createNonIntegerKeyError,
@@ -161,6 +163,7 @@ import {
   isTlcEnumerable,
   isTlcInteger,
   sortLikeFcnRcdValue,
+  stringToUnits,
   toBoundTuple,
   toFiniteFunction,
   toFiniteSet,
@@ -326,7 +329,7 @@ export interface Environment {
   compiler: ExpressionCompiler;
   definitions: Map<string, Definition>;
   theorems: Map<string, SourceRange>;
-  rootKeys: Map<string, string>;
+  rootKeys: Pick<ReadonlyMap<string, string>, "get" | "has">;
   builtins: Map<string, Builtin>;
   replacedDefinitions: ReadonlyMap<string, Definition>;
   constants: Map<string, Value>;
@@ -341,7 +344,7 @@ export interface Environment {
   originalNames: ReadonlyMap<string, string>;
   variableLocations: SourceLocation[];
   facts: DefinitionFacts;
-  narrowDefinitions: ReadonlySet<Definition>;
+  narrowDefinitions: Pick<ReadonlySet<Definition>, "has">;
   startupValues: (Value | undefined)[];
   preparedStartup: (ReadonlyMap<Definition, Value> | undefined)[];
   releaseExportInput?: (definition: Definition) => void;
@@ -1559,7 +1562,163 @@ export interface StartupDefinition {
 export interface StartupModule {
   substitutes: StartupSubstitute[];
   definitions: StartupDefinition[];
+  getOrderedDefinitions?: () => StartupDefinition[];
 }
+
+const isStringUnitsChar = (code: number) =>
+  (code >= 32 && code <= 126) || code === 9 || code === 10 || code === 12 || code === 13;
+
+const evaluateStoredConstant = (
+  definition: Definition,
+  lazyStored: NonNullable<ReturnType<typeof getLazyStoredBody>>,
+  environment: Environment,
+): { value: Value; isDeep: boolean } | undefined => {
+  const stored = lazyStored.stored;
+  const code = stored.code;
+  const accepted = stored.accepted;
+  const kinds = code.kinds;
+  const names = code.names;
+  const firsts = code.firsts;
+  const counts = code.counts;
+  const operands = code.operands;
+  const texts = code.texts;
+  const hasSubstitutions = environment.substitutions.size > 0;
+  const hasConstants = environment.constants.size > 0;
+  let resolvedKeys = stored.resolvedKeys;
+  if (resolvedKeys === undefined && accepted !== undefined) {
+    // eslint-disable-next-line unicorn/no-new-array
+    resolvedKeys = new Array<string | undefined>(texts.length);
+    stored.resolvedKeys = resolvedKeys;
+  }
+  let isDeep = false;
+
+  const resolveKey = (nameId: number, rawName: string): string => {
+    if (accepted === undefined) return rawName;
+    const cached = resolvedKeys![nameId];
+    if (cached !== undefined) return cached;
+    const isOwn =
+      accepted.ownTextIds !== undefined
+        ? accepted.ownTextIds[nameId] === 1 ||
+          (accepted.extraOwn !== undefined &&
+            accepted.extraOwn.size > 0 &&
+            accepted.extraOwn.has(rawName))
+        : accepted.own.has(rawName);
+    const resolved = isOwn
+      ? accepted.getKey(rawName)
+      : (accepted.imported.get(rawName)?.key ?? rawName);
+    resolvedKeys![nameId] = resolved;
+    return resolved;
+  };
+
+  const evalNode = (node: number, depth: number): Value | undefined => {
+    if (depth > 16) return undefined;
+    const kind = kinds[node];
+    if (kind === CODE_KINDS.Units) {
+      return stringToUnits(texts[names[node]]);
+    }
+    if (kind === CODE_KINDS.String) {
+      return texts[names[node]];
+    }
+    if (kind === CODE_KINDS.Number) {
+      const numeric = Number(texts[names[node]]);
+      return isTlcInteger(numeric) ? numeric : undefined;
+    }
+    if (kind === CODE_KINDS.Identifier) {
+      const nameId = names[node];
+      const rawName = texts[nameId];
+      if (rawName === "TRUE") return true;
+      if (rawName === "FALSE") return false;
+      const key = resolveKey(nameId, rawName);
+      if (hasConstants) {
+        const constant = environment.constants.get(key);
+        if (constant !== undefined) return constant;
+      }
+      const target = hasSubstitutions ? (environment.substitutions.get(key) ?? key) : key;
+      const def = environment.definitions.get(target);
+      if (
+        def !== undefined &&
+        def !== definition &&
+        def.kind === "Operator" &&
+        def.params.length === 0
+      ) {
+        return getStartupValue(def, environment);
+      }
+      return undefined;
+    }
+    if (kind === CODE_KINDS.Apply) {
+      const count = counts[node];
+      if (count !== 1) return undefined;
+      const nameId = names[node];
+      const rawName = texts[nameId];
+      if (rawName === "-.") {
+        const arg = operands[firsts[node]];
+        if (kinds[arg] !== CODE_KINDS.Number) return undefined;
+        const numeric = -Number(texts[names[arg]]);
+        return isTlcInteger(numeric) ? numeric : undefined;
+      }
+      if (rawName === "StringUnits") {
+        const key = resolveKey(nameId, rawName);
+        if (hasConstants && environment.constants.has(key)) return undefined;
+        const target = hasSubstitutions ? (environment.substitutions.get(key) ?? key) : key;
+        if (environment.builtins.get(target)?.name !== "StringUnits") return undefined;
+        const arg = operands[firsts[node]];
+        if (kinds[arg] !== CODE_KINDS.String) return undefined;
+        const text = texts[names[arg]];
+        for (let index = 0; index < text.length; index++) {
+          if (!isStringUnitsChar(text.charCodeAt(index))) return undefined;
+        }
+        return stringToUnits(text);
+      }
+      return undefined;
+    }
+    if (kind === CODE_KINDS.Tuple) {
+      const first = firsts[node];
+      const count = counts[node];
+      // eslint-disable-next-line unicorn/no-new-array
+      const elements = new Array<Value>(count);
+      for (let index = 0; index < count; index++) {
+        const element = evalNode(operands[first + index], depth + 1);
+        if (element === undefined) return undefined;
+        if (typeof element === "object") isDeep = true;
+        elements[index] = element;
+      }
+      return createTuple(elements);
+    }
+    if (kind === CODE_KINDS.SetEnumeration) {
+      const first = firsts[node];
+      const count = counts[node];
+      if (count === 0) return EMPTY_SET;
+      // eslint-disable-next-line unicorn/no-new-array
+      const elements = new Array<Value>(count);
+      for (let index = 0; index < count; index++) {
+        const element = evalNode(operands[first + index], depth + 1);
+        if (element === undefined) return undefined;
+        if (typeof element === "object") isDeep = true;
+        elements[index] = element;
+      }
+      return createEnumeratedSet(elements);
+    }
+    if (kind === CODE_KINDS.Record) {
+      const first = firsts[node];
+      const count = counts[node];
+      // eslint-disable-next-line unicorn/no-new-array
+      const entries = new Array<[string, Value]>(count);
+      for (let index = 0; index < count; index++) {
+        const fieldNode = operands[first + index];
+        const fieldName = texts[names[fieldNode]];
+        const fieldValue = evalNode(operands[firsts[fieldNode]], depth + 1);
+        if (fieldValue === undefined) return undefined;
+        if (typeof fieldValue === "object") isDeep = true;
+        entries[index] = [fieldName, fieldValue];
+      }
+      return createRecord(entries);
+    }
+    return undefined;
+  };
+
+  const value = evalNode(stored.bodyNodes[lazyStored.tree], 0);
+  return value === undefined ? undefined : { value, isDeep };
+};
 
 const evaluateAtStartup = (
   definition: Definition,
@@ -1567,6 +1726,24 @@ const evaluateAtStartup = (
   environment: Environment,
   enumerateCompiled?: StartupEnumerator,
 ) => {
+  if (
+    definition.kind === "Operator" &&
+    definition.params.length === 0 &&
+    environment.coverage === undefined
+  ) {
+    const lazyStored = getLazyStoredBody(definition);
+    if (lazyStored !== undefined) {
+      const direct = evaluateStoredConstant(definition, lazyStored, environment);
+      if (direct !== undefined) {
+        if (direct.isDeep) normalizeDeeply(direct.value);
+        markNormalized(direct.value);
+        environment.startupValues[definitionId] = direct.value;
+        environment.preparedStartup[definitionId] = undefined;
+        environment.releaseExportInput?.(definition);
+        return;
+      }
+    }
+  }
   const context = { environment, scope: undefined, state: EMPTY_STATE, next: undefined };
   const value = environment.runtime.evaluateAtStartup(() => {
     const startup = toStartupValue(
@@ -1671,10 +1848,15 @@ export const evaluateStartupDefinitions = (
   options: StartupOptions = {},
 ) => {
   const isShown = createStartupShown(environment);
-  const isDeferred = (definition: Definition) =>
-    options.isDeferring !== false &&
-    environment.runtimeModules.has(getBodyModule(definition) ?? "") &&
-    !isShown(definition);
+  const isDeferred = (definition: Definition) => {
+    if (options.isDeferring === false) return false;
+    const module = getBodyModule(definition) ?? "";
+    return (
+      (environment.runtimeModules.has(module) ||
+        (module === "ProgramCode" && environment.runtimeModules.size > 0)) &&
+      !isShown(definition)
+    );
+  };
   for (const module of modules) {
     for (const substitute of module.substitutes) {
       const definitionId = getPendingSubstitute(substitute, environment);
@@ -1691,7 +1873,11 @@ export const evaluateStartupDefinitions = (
         );
       }
     }
-    for (const entry of module.definitions) {
+    const entries =
+      options.isDeferring === false && module.getOrderedDefinitions !== undefined
+        ? module.getOrderedDefinitions()
+        : module.definitions;
+    for (const entry of entries) {
       const definitionId = getPendingDefinition(entry, environment);
       if (definitionId === undefined) continue;
       const definition = entry.definition;
@@ -4251,6 +4437,7 @@ export const getFunctionBuilder = (
   const evaluateBody = getEvaluator(expression.body, environment);
   const coverage = environment.coverage;
   let drawn = 0;
+  let isNormalizing = false;
   const body = coverage
     ? (context: Context) => {
         drawn++;
@@ -4276,7 +4463,9 @@ export const getFunctionBuilder = (
         return createLazy(domain, context);
       }
       const keys = getFunctionDomain(domain, false);
-      return createConstructedFunction(domain, keys, keys.map(evaluateAt));
+      const values = keys.map(evaluateAt);
+      isNormalizing = true;
+      return createConstructedFunction(domain, keys, values);
     }
     const domains = getParameterDomains(bounds, domain);
     if (domains && getParametersSize(domains, context.environment.runtime.version) === undefined) {
@@ -4299,6 +4488,7 @@ export const getFunctionBuilder = (
       pairs.push([key, body(withScope(context, scope))]);
       return false;
     });
+    isNormalizing = true;
     return hasLazyKeys(domain) || hasTypedModelValues()
       ? sortLikeFcnRcdValue(
           pairs.map((pair) => pair[0]),
@@ -4343,21 +4533,24 @@ export const getFunctionBuilder = (
       throw error;
     }
   };
-  // TLC's toFcnRcd charges each domain element it draws, so a body that fails keeps the charges before it.
+  // TLC's toFcnRcd charges each domain element it draws, so a body that fails keeps the charges before it, and it charges the whole function before it normalizes it.
   const buildCharged = (
     domain: Value,
     context: Context,
-    chargeFailure: (drawn: number) => void,
+    chargeFailure: (drawn: number | undefined) => void,
   ) => {
     const outer = drawn;
+    const outerNormalizing = isNormalizing;
     drawn = 0;
+    isNormalizing = false;
     try {
       return build(domain, context);
     } catch (error) {
-      if (drawn > 0) chargeFailure(drawn);
+      if (drawn > 0) chargeFailure(isNormalizing ? undefined : drawn);
       throw error;
     } finally {
       drawn = outer;
+      isNormalizing = outerNormalizing;
     }
   };
   return { build, createLazy, buildCharged };
@@ -4458,6 +4651,7 @@ const compileExcept = (
     if (step.kind === "Field") return step.name;
     return step.args[0](context);
   };
+  const isTraced = environment.callStack !== undefined;
   return (context) => {
     let current = evaluateFunction(context);
     for (const item of updates) {
@@ -4479,6 +4673,7 @@ const compileExcept = (
         );
       });
       if (!isFound) warnExceptMissed(expression, context);
+      else if (isTraced) current = copyExceptPath(current, keys, 0);
     }
     return current;
   };

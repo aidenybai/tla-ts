@@ -77,7 +77,7 @@ const Block = (props: BlockProps) => {
   const block = props.block;
   if (block.kind === "heading") {
     return (
-      <h3 className="mt-4 scroll-m-4 text-balance text-foreground italic">
+      <h3 className="mt-4 scroll-m-4 font-serif text-balance text-foreground italic">
         <Text text={block.text} />
       </h3>
     );

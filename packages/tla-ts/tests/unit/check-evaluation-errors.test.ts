@@ -460,6 +460,90 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
+      '[[a |-> 0, b |-> n] EXCEPT !["a"] = @]',
+      "g",
+      [
+        "Line 5, column 9 to line 5, column 75 in M",
+        "Line 5, column 9 to line 5, column 29 in M",
+        "Line 5, column 9 to line 5, column 13 in M",
+        "Line 5, column 18 to line 5, column 29 in M",
+        "Line 5, column 34 to line 5, column 75 in M",
+        "Line 7, column 8 to line 7, column 25 in M",
+        "Line 7, column 14 to line 7, column 25 in M",
+        "Line 7, column 14 to line 7, column 16 in M",
+      ],
+    ],
+    [
+      "[[a |-> [c |-> n, d |-> 0], b |-> n] EXCEPT !.a.c = @]",
+      "g.a",
+      [
+        "Line 5, column 9 to line 5, column 91 in M",
+        "Line 5, column 9 to line 5, column 29 in M",
+        "Line 5, column 9 to line 5, column 13 in M",
+        "Line 5, column 18 to line 5, column 29 in M",
+        "Line 5, column 34 to line 5, column 91 in M",
+        "Line 7, column 8 to line 7, column 29 in M",
+        "Line 7, column 16 to line 7, column 29 in M",
+        "Line 7, column 16 to line 7, column 20 in M",
+      ],
+    ],
+    [
+      "[[a |-> [c |-> n, d |-> 0], b |-> n] EXCEPT !.b = 1, !.a.c = @]",
+      "g.a",
+      [
+        "Line 5, column 9 to line 5, column 100 in M",
+        "Line 5, column 9 to line 5, column 29 in M",
+        "Line 5, column 9 to line 5, column 13 in M",
+        "Line 5, column 18 to line 5, column 29 in M",
+        "Line 5, column 34 to line 5, column 100 in M",
+        "Line 7, column 8 to line 7, column 29 in M",
+        "Line 7, column 16 to line 7, column 29 in M",
+        "Line 7, column 16 to line 7, column 20 in M",
+      ],
+    ],
+    [
+      "[[a |-> [c |-> n, d |-> 0], b |-> n] EXCEPT !.a = @]",
+      "g.a",
+      [
+        "Line 5, column 9 to line 5, column 89 in M",
+        "Line 5, column 9 to line 5, column 29 in M",
+        "Line 5, column 9 to line 5, column 13 in M",
+        "Line 5, column 18 to line 5, column 29 in M",
+        "Line 5, column 34 to line 5, column 89 in M",
+        "Line 7, column 8 to line 7, column 29 in M",
+        "Line 7, column 16 to line 7, column 29 in M",
+        "Line 7, column 16 to line 7, column 20 in M",
+        "Line 5, column 46 to line 5, column 63 in M",
+      ],
+    ],
+    [
+      "[[a |-> [c |-> n, d |-> 0], b |-> n] EXCEPT !.a.z = 1]",
+      "g.a",
+      [
+        "Line 5, column 9 to line 5, column 91 in M",
+        "Line 5, column 9 to line 5, column 29 in M",
+        "Line 5, column 9 to line 5, column 13 in M",
+        "Line 5, column 18 to line 5, column 29 in M",
+        "Line 5, column 34 to line 5, column 91 in M",
+        "Line 7, column 8 to line 7, column 29 in M",
+        "Line 7, column 16 to line 7, column 29 in M",
+        "Line 7, column 16 to line 7, column 20 in M",
+        "Line 5, column 46 to line 5, column 63 in M",
+      ],
+    ],
+  ])(
+    "gives no source to the records on a path that %s finds, as TLC's takeExcept builds new ones",
+    async (except, checked, frames) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS q\nVARIABLES g, f, n\nInit == n = 0 /\\ f = (q :> n) /\\ g = ${except}\nNext == UNCHANGED <<f, g, n>>\nInv == ${checked} \\in {${checked}} \\cup {f}\n====`,
+        config: "CONSTANTS q = q\nINIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(formatCallStackLines(result)).toEqual(frames);
+    },
+  );
+
+  it.each([
+    [
       "{{Ku2, Kc1, Ku1}, [f |-> {v \\in ({Ku2, Ka1} \\X {Ka1, Ku2}) : v \\in {Ka1}}]}",
       [
         "Line 5, column 9 to line 5, column 98 in M",
@@ -667,6 +751,207 @@ describe("evaluation errors match TLC", () => {
   );
 
   it.each([
+    ["{Kc2, Ka3, Kc1, Ku2}", "a_1 and c_2", undefined],
+    ["[f |-> {Kc2, Ka3, Kc1}]", "a_1 and c_2", undefined],
+    ["{{Ka3, Kc1}, {Ku2}}", "c_1 and a_1", ["line 7, col 27 to line 7, col 31 of module M"]],
+    [
+      "[f |-> {Kc1, Kd1}, g |-> Ka3]",
+      "d_1 and c_1",
+      ["line 7, col 21 to line 7, col 30 of module M"],
+    ],
+  ])(
+    "reports the sources TLC's TLCStateMut#fingerPrint holds when a replayed %s fails to sort under a symmetry",
+    async (value, models, sources) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANTS Ka1, Ka3, Kc1, Kc2, Ku2, Kd1\nVARIABLE x\nSym == Permutations({Ka1, Ka3})\nInit == x = 0\nNext == x' = ${value}\n====`,
+        config:
+          "CONSTANTS\nKc2 = c_2\nKc1 = c_1\nKu2 = u2\nKa3 = a_3\nKa1 = a_1\nKd1 = d_1\nINIT Init\nNEXT Next\nSYMMETRY Sym",
+      });
+      expect([
+        result.failure?.message,
+        formatFingerprintLines(result),
+        formatCallStackLines(result),
+      ]).toEqual([
+        `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values ${models}`,
+        sources,
+        [],
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      "<<{Ka1, Ka2, Kc2}, Kc1>>",
+      [
+        "line 7, col 14 to line 7, col 37 of module M",
+        "line 7, col 16 to line 7, col 30 of module M",
+      ],
+    ],
+    [
+      "[f |-> {Ka1, Ka2, Kc2}, g |-> Kc1]",
+      [
+        "line 7, col 14 to line 7, col 47 of module M",
+        "line 7, col 21 to line 7, col 35 of module M",
+      ],
+    ],
+    [
+      "<<<<{Ka1, Ka2, Kc2}>>, Kc1>>",
+      [
+        "line 7, col 14 to line 7, col 41 of module M",
+        "line 7, col 16 to line 7, col 34 of module M",
+        "line 7, col 18 to line 7, col 32 of module M",
+      ],
+    ],
+    [
+      "{<<{Ka1, Ka2, Kc2}, Kc1>>}",
+      [
+        "line 7, col 14 to line 7, col 39 of module M",
+        "line 7, col 15 to line 7, col 38 of module M",
+        "line 7, col 17 to line 7, col 31 of module M",
+      ],
+    ],
+  ])(
+    "reports the sources of a replayed %s that a symmetry leaves in place, as TLC's compareTo of each value holding the failing set does",
+    async (value, sources) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANTS Ka1, Ka2, Kc1, Kc2, Ku1, Ku2\nVARIABLE x\nSym == Permutations({Ka1, Ku1, Ku2})\nInit == x = 0\nNext == x' = ${value}\n====`,
+        config:
+          "CONSTANTS\nKc2 = c_2\nKa2 = a_2\nKa1 = a_1\nKu2 = u2\nKc1 = c_1\nKu1 = u1\nINIT Init\nNEXT Next\nSYMMETRY Sym",
+      });
+      expect([result.failure?.message, formatFingerprintLines(result)]).toEqual([
+        `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values c_2 and a_1`,
+        sources,
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      "<<Ku1, {v \\in ({Kc1} \\X {Ka1, Kc2}) : v # Ku1}>>",
+      "c_2 and a_1",
+      [
+        "line 7, col 14 to line 7, col 61 of module M",
+        "line 7, col 29 to line 7, col 47 of module M",
+        "line 7, col 38 to line 7, col 47 of module M",
+      ],
+    ],
+    [
+      '{{v \\in ({Ku1} \\X {Ka1, Kc1}) : v # <<"s", Kc1>>}, {Kc1, Ka1}}',
+      "c_1 and a_1",
+      [
+        "line 7, col 14 to line 7, col 75 of module M",
+        "line 7, col 23 to line 7, col 41 of module M",
+        "line 7, col 32 to line 7, col 41 of module M",
+      ],
+    ],
+    [
+      "[f |-> {v \\in ({Kc1} \\X {Ka1, Kc2}) : v # Ku1}]",
+      "c_2 and a_1",
+      [
+        "line 7, col 14 to line 7, col 60 of module M",
+        "line 7, col 29 to line 7, col 47 of module M",
+        "line 7, col 38 to line 7, col 47 of module M",
+      ],
+    ],
+  ])(
+    "reports the sources of a replayed %s whose filter fails as a symmetry permutes it, as TLC's permute of each value holding it does",
+    async (value, models, sources) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANTS Ka1, Ka2, Kc1, Kc2, Ku1\nVARIABLE x\nSym == Permutations({Ka2, Ku1})\nInit == x = 0\nNext == x' = ${value}\n====`,
+        config:
+          "CONSTANTS\nKc2 = c_2\nKa2 = a_2\nKa1 = a_1\nKu1 = u1\nKc1 = c_1\nINIT Init\nNEXT Next\nSYMMETRY Sym",
+      });
+      expect([result.failure?.message, formatFingerprintLines(result)]).toEqual([
+        `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values ${models}`,
+        sources,
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      "[f |-> [v \\in {Kc1, Ku3} |-> v]]",
+      "CONSTANTS Ka1, Kc1, Ku3\nVARIABLE x\nSym == Permutations({Ka1, Ku3})",
+      "CONSTANTS\nKu3 = u3\nKc1 = c_1\nKa1 = a_1",
+      "a_1 and c_1",
+    ],
+    [
+      "<<SUBSET {Ku1, Kc1}>>",
+      "CONSTANTS Ka1, Kc1, Ku1\nVARIABLE x\nSym == Permutations({Ku1, Ka1})",
+      "CONSTANTS\nKu1 = u1\nKc1 = c_1\nKa1 = a_1",
+      "c_1 and a_1",
+    ],
+  ])(
+    "reports no source for a replayed %s whose permuted value fails to sort, as TLC sorts that new value in compareTo",
+    async (value, declarations, constants, models) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\n${declarations}\nInit == x = 0\nNext == x' = ${value}\n====`,
+        config: `${constants}\nINIT Init\nNEXT Next\nSYMMETRY Sym`,
+      });
+      expect([
+        result.failure?.message,
+        formatFingerprintLines(result),
+        formatCallStackLines(result),
+      ]).toEqual([
+        `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values ${models}`,
+        undefined,
+        [],
+      ]);
+    },
+  );
+
+  it("reports each value holding a set that fails to sort as TLC's deepNormalize walks a state before it evaluates the VIEW", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS Ka1, Kc1, Kc2, Ku1, Ku2, Ku3\nVARIABLES x, y\nInit == x \\in {Ku1, Kc1, Ku3} /\\ y = 0\nNext == y < 2 /\\ y' = y + 1 /\\ x' \\in {x, [f |-> Kc1, g |-> {Kc2, Ka1, Ku1, Ku2}]}\nSym == Permutations({Kc1, Ku1})\nView == x\n====",
+      config:
+        "CONSTANTS\nKu1 = u1\nKu3 = u3\nKc1 = c_1\nKa1 = a_1\nKu2 = u2\nKc2 = c_2\nINIT Init\nNEXT Next\nSYMMETRY Sym\nVIEW View",
+    });
+    expect([result.failure?.message, formatFingerprintLines(result)]).toEqual([
+      `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values a_1 and c_2`,
+      [
+        "line 6, col 43 to line 6, col 81 of module M",
+        "line 6, col 61 to line 6, col 80 of module M",
+      ],
+    ]);
+  });
+
+  it("reports the set a permuted record keeps as TLC's compareTo does when a set it is compared with fails to sort", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS Ka2, Kc1, Ku1, Ku2\nVARIABLES x, y\nInit == x = [f |-> Ka2, g |-> {Ku1}] /\\ y = 0\nNext == y < 1 /\\ y' = y + 1 /\\ x' = [x EXCEPT !.g = {Ku1, Kc1}]\nSym == Permutations({Ku1, Ka2, Ku2})\n====",
+      config:
+        "CONSTANTS\nKu2 = u2\nKc1 = c_1\nKu1 = u1\nKa2 = a_2\nINIT Init\nNEXT Next\nSYMMETRY Sym\nCHECK_DEADLOCK FALSE",
+    });
+    expect([result.failure?.message, formatFingerprintLines(result)]).toEqual([
+      `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values c_1 and a_2`,
+      ["line 6, col 53 to line 6, col 62 of module M"],
+    ]);
+  });
+
+  it("sorts a permuted set before the set it is compared with, as TLC's SetEnumValue#compareTo does, so Init's replay keeps its frames", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS TLC\nCONSTANTS Ka2, Kc1, Ku2, Ku3\nVARIABLES x, y\nInit == x = {{Kc1}, {Ku2}} /\\ y = 0\nNext == UNCHANGED <<x, y>>\nSym == Permutations({Ku3, Ka2, Ku2})\n====",
+      config:
+        "CONSTANTS\nKu3 = u3\nKu2 = u2\nKc1 = c_1\nKa2 = a_2\nINIT Init\nNEXT Next\nSYMMETRY Sym",
+    });
+    expect([
+      result.failure?.message,
+      formatCallStackLines(result),
+      result.failure?.fingerprint,
+    ]).toEqual([
+      "Attempted to compare the differently-typed model values a_2 and c_1",
+      [
+        "Line 5, column 9 to line 5, column 35 in M",
+        "Line 5, column 9 to line 5, column 26 in M",
+        "Line 5, column 31 to line 5, column 35 in M",
+      ],
+      undefined,
+    ]);
+  });
+
+  it.each([
     [
       'Request(s) ==\n  LET m == [type |-> SUBSET "req", src |-> s]\n  IN msgs\' = msgs \\cup {m}\nNext == \\E s \\in {1, 2} : Request(s)',
       [
@@ -847,6 +1132,74 @@ describe("evaluation errors match TLC", () => {
         formatCallStackLines(result),
         result.failure?.exitCode,
       ]).toEqual([message, sources, callStack, 75]);
+    },
+  );
+
+  it.each([
+    [
+      "SetToBag({Ka1, Ku1, Kc2}) (+) SetToBag({Ku1})",
+      "Attempted to compare the differently-typed model values a_1 and c_2",
+      undefined,
+      ["Line 5, column 9 to line 5, column 57 in M"],
+    ],
+    [
+      "[a |-> 1] :> 2 @@ <<1, 2>> :> 1",
+      "Attempted to compare record:\n[a |-> 1]\nwith non-record\n<<1, 2>>",
+      ["line 5, col 13 to line 5, col 21 of module M"],
+      [],
+    ],
+  ])(
+    "fails on x = %s only where TLC's FcnRcdValue#sort first sorts the function it built unsorted",
+    async (init, message, sources, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC, Bags\nCONSTANTS Ka1, Ku1, Kc2\nVARIABLE x\nInit == x = ${init}\nNext == UNCHANGED x\n====`,
+        config: "CONSTANTS\nKa1 = a_1\nKu1 = u1\nKc2 = c_2\nINIT Init\nNEXT Next",
+      });
+      expect([
+        result.failure?.message,
+        formatFingerprintLines(result),
+        formatCallStackLines(result),
+        result.failure?.exitCode,
+      ]).toEqual([message, sources, callStack, 75]);
+    },
+  );
+
+  it.each([
+    ["{Ku3, Ka2, Kd2} \\X {Ku3, Ka2, Kd2}", ["line 4, col 13 to line 4, col 46 of module M"]],
+    ["[{Kc1, Kc3} -> {Ku3, Ka2, Kd2}]", ["line 4, col 13 to line 4, col 43 of module M"]],
+    [
+      "<<{Ku3, Ka2, Kd2} \\X {Ku3, Ka2, Kd2}>>",
+      [
+        "line 4, col 13 to line 4, col 50 of module M",
+        "line 4, col 15 to line 4, col 48 of module M",
+      ],
+    ],
+    [
+      "[f |-> [{Kc1, Kc3} -> {Ku3, Ka2, Kd2}]]",
+      [
+        "line 4, col 13 to line 4, col 51 of module M",
+        "line 4, col 20 to line 4, col 50 of module M",
+      ],
+    ],
+  ])(
+    "lists the fingerprint trace of x = %s from the pass that sorts its unsorted sets, like TLC",
+    async (init, sources) => {
+      const result = await check({
+        source: `---- MODULE M ----\nCONSTANTS Ka2, Kc1, Kc3, Kd2, Ku3\nVARIABLE x\nInit == x = ${init}\nNext == UNCHANGED x\n====`,
+        config:
+          "CONSTANTS\nKa2 = a_2\nKu3 = u3\nKd2 = d_2\nKc1 = c_1\nKc3 = c_3\nINIT Init\nNEXT Next",
+      });
+      expect([
+        result.failure?.message,
+        formatFingerprintLines(result),
+        formatCallStackLines(result),
+        result.failure?.exitCode,
+      ]).toEqual([
+        "Attempted to compare the differently-typed model values d_2 and a_2",
+        sources,
+        [],
+        75,
+      ]);
     },
   );
 

@@ -8,6 +8,7 @@ import { parenthesizedRanges } from "./parser";
 import { getKeyName } from "./resolve";
 import {
   convertAndCacheSet,
+  compareReceiver,
   compareValues,
   createChangedFunction,
   createEnumeratedSet,
@@ -26,6 +27,9 @@ import {
   isFunctionValue,
   isModelValue,
   isSetValue,
+  normalizeUnsortedFunction,
+  setTrace,
+  sortWrittenPairsLikeTlc,
   toFiniteFunction,
   toFiniteSet,
   type ModelValue,
@@ -220,26 +224,26 @@ export const getSymmetryGroup = (
   return [...group.values()];
 };
 
-const permuteElements = (elements: Value[], images: Images) => {
+const permuteElements = (elements: Value[], images: Images, depth: number) => {
   for (let index = 0; index < elements.length; index++) {
     const element = elements[index];
-    const permuted = permuteValue(element, images);
+    const permuted = permuteValueAbove(element, images, depth);
     if (permuted === element) continue;
     const result = elements.slice(0, index);
     result.push(permuted);
     for (let rest = index + 1; rest < elements.length; rest++) {
-      result.push(permuteValue(elements[rest], images));
+      result.push(permuteValueAbove(elements[rest], images, depth));
     }
     return result;
   }
   return undefined;
 };
 
-const permuteSortedElements = (elements: Value[], images: Images) => {
+const permuteSortedElements = (elements: Value[], images: Images, depth: number) => {
   const kept: Value[] = [];
   const moved: Value[] = [];
   for (const element of elements) {
-    const permuted = permuteValue(element, images);
+    const permuted = permuteValueAbove(element, images, depth);
     if (permuted === element) kept.push(element);
     else moved.push(permuted);
   }
@@ -271,41 +275,72 @@ const createRepeatedKeyError = (domain: Value[]) =>
     `The value\n${formatValue(getRepeatedKey(domain) ?? domain[0])}\noccurs multiple times in the function domain.`,
   );
 
-export const permuteValue = (value: Value, images: Images): Value => {
+export const permuteValue = (value: Value, images: Images): Value =>
+  permuteValueAbove(value, images, setTrace.sets?.length ?? 0);
+
+// TLC builds a permuted value unsorted and sorts it in compareTo, where neither it nor what holds it has a source.
+const dropPermutedReceivers = (depth: number) => {
+  if (setTrace.sets) setTrace.sets.length = depth;
+};
+
+const permuteValueAbove = (value: Value, images: Images, depth: number): Value => {
   if (typeof value !== "object") return value;
   const kind = value.kind;
   if (kind === "ModelValue") return images.get(value.name) ?? value;
+  const sets = setTrace.sets;
+  sets?.push(value);
+  // TLC's SetEnumValue#permute maps the elements in the order it holds them and sorts the result only when it reads it, which can throw for typed model values.
+  if ((kind === "Set" || kind === "MixedSet") && hasTypedModelValues()) {
+    const written = permuteElements(getWrittenElements(value), images, depth);
+    sets?.pop();
+    return written ? createEnumeratedSet(written) : value;
+  }
   if (kind === "Set") {
-    // TLC's SetEnumValue#permute maps the elements in the order it holds them and sorts the result only when it reads it, which can throw for typed model values.
-    if (hasTypedModelValues()) {
-      const written = permuteElements(getWrittenElements(value), images);
-      return written ? createEnumeratedSet(written) : value;
-    }
-    const elements = permuteSortedElements(value.elements, images);
+    const elements = permuteSortedElements(value.elements, images, depth);
+    sets?.pop();
     return elements ? createSortedSet(elements) : value;
   }
   if (kind === "Function" || (kind === "LazyFunction" && isEnumerable(value.domain))) {
     const functionValue = toFiniteFunction(value);
-    const domain = permuteElements(functionValue.domain, images);
-    const range = permuteElements(functionValue.range, images) ?? functionValue.range;
+    normalizeUnsortedFunction(functionValue);
+    const domain = permuteElements(functionValue.domain, images, depth);
+    const range = permuteElements(functionValue.range, images, depth) ?? functionValue.range;
+    sets?.pop();
     if (domain) {
-      const permuted = createFunction(
-        domain.map((key, index): [Value, Value] => [key, range[index]]),
-      );
-      if (permuted.domain.length < domain.length) throw createRepeatedKeyError(domain);
-      const isSameDomain = permuted.domain.every(
-        (key, index) => key === functionValue.domain[index],
-      );
-      return isSameDomain ? createSortedFunction(functionValue.domain, permuted.range) : permuted;
+      const pairs = domain.map((key, index): [Value, Value] => [key, range[index]]);
+      try {
+        // TLC's FcnRcdValue#permute builds a function whose keys moved unnormalized, and sorts it as it compares it.
+        const permuted = hasTypedModelValues()
+          ? sortWrittenPairsLikeTlc(pairs)
+          : createFunction(pairs);
+        if (permuted.domain.length < domain.length) throw createRepeatedKeyError(domain);
+        const isSameDomain = permuted.domain.every(
+          (key, index) => key === functionValue.domain[index],
+        );
+        return isSameDomain ? createSortedFunction(functionValue.domain, permuted.range) : permuted;
+      } catch (error) {
+        dropPermutedReceivers(depth);
+        throw error;
+      }
     }
     return range === functionValue.range
       ? functionValue
       : createChangedFunction(functionValue, range);
   }
-  if (kind === "Interval" || !isSetValue(value) || !isEnumerable(value)) return value;
+  if (kind === "Interval" || !isSetValue(value) || !isEnumerable(value)) {
+    sets?.pop();
+    return value;
+  }
   const set = convertAndCacheSet(value);
-  const elements = permuteElements(set.elements, images);
-  return elements ? createSet(elements) : set;
+  const elements = permuteElements(set.elements, images, depth);
+  sets?.pop();
+  if (!elements) return set;
+  try {
+    return createSet(elements);
+  } catch (error) {
+    dropPermutedReceivers(depth);
+    throw error;
+  }
 };
 
 export const getRepresentative = (
@@ -314,12 +349,18 @@ export const getRepresentative = (
   order: number[],
 ): Value[] => {
   let smallest = state;
+  // TLC's compareTo adds its receiver's source to an error under it, so a replay that names the sources compares as TLC does.
+  const isTraced = setTrace.sets !== undefined;
   for (const images of permutations) {
     const permuted = state.slice();
     let comparison = 0;
     for (const index of order) {
       permuted[index] = permuteValue(state[index], images);
-      if (comparison === 0) comparison = compareValues(permuted[index], smallest[index]);
+      if (comparison === 0) {
+        comparison = isTraced
+          ? compareReceiver(permuted[index], smallest[index])
+          : compareValues(permuted[index], smallest[index]);
+      }
       if (comparison > 0) break;
     }
     if (comparison < 0) smallest = permuted;

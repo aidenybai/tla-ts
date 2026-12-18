@@ -379,6 +379,7 @@ export const HOOKS = new Map([
   ["HostLearn", "key"],
   ["HostDomOwners", "kind, fallback, key"],
   ["IsEmptyFunctionCode", "id"],
+  ["IsRuntimeNamedClass", "pos"],
   ["ModuleNode", "id"],
   ["ModuleDeclarations", "s, ctx, node"],
 ]);

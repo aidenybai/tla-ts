@@ -158,6 +158,7 @@ import {
   normalizeDeeply,
   setAliasedState,
   setAliasName,
+  resetStringOrder,
   setStringOrder,
   setValueOptions,
   setViewText,
@@ -1116,11 +1117,11 @@ export const createCheckEnvironment = (
     ...getOperatorModules("constraint"),
     ...getOperatorModules("view"),
   ];
-  setStringOrder(
-    options.rankedStrings !== undefined && runtimeModules.length + rootExtendees.length === 0
-      ? options.rankedStrings
-      : order.getStringOrder(config, runtimeModules, rootExtendees),
-  );
+  if (options.rankedStrings !== undefined && runtimeModules.length + rootExtendees.length === 0) {
+    setStringOrder(options.rankedStrings);
+  } else {
+    order.collectStringOrder(config, runtimeModules, rootExtendees, resetStringOrder());
+  }
   setValueOptions(options);
   setFingerprintPolynomial(options.fingerprintPolynomial ?? 0);
   if (options.isStringOrderFrozen) freezeStringOrder();
@@ -1408,7 +1409,10 @@ export const createSearch = (
   moduleOperators: ResolvedModuleOperator[],
   linkTraceOperator?: () => ResolvedModuleOperator,
 ): Search => {
-  const getVariableOrder = () => created.order.getDeclarationOrder("variable");
+  const getVariableOrder = () =>
+    environment.variables.length <= 1
+      ? [...environment.variables]
+      : created.order.getDeclarationOrder("variable");
   const runtimeInvariants = created.specification.runtimeInvariants;
   const instanceActions = created.specification.instanceActions;
   const getOperatorKey = (operator: ResolvedModuleOperator) => {
@@ -1617,12 +1621,12 @@ export const createSearch = (
   const getViewValue = (expression: Expression, state: Value[], viewEnvironment = environment) =>
     evaluate(expression, getContext(viewEnvironment, state, undefined));
   const getRepresentativeState = (state: Value[]) => {
-    // TLC's TLCStateMut#fingerPrint deep-normalizes a state before it evaluates the view.
+    const representative =
+      symmetryGroup === undefined ? state : getRepresentative(state, symmetryGroup, getTlcOrder());
+    // TLC's TLCStateMut#fingerPrint deep-normalizes a state after it permutes it and before it evaluates the view.
     if (view !== undefined)
       for (let index = 0; index < state.length; index++) normalizeDeeply(state[index]);
-    return symmetryGroup === undefined
-      ? state
-      : getRepresentative(state, symmetryGroup, getTlcOrder());
+    return representative;
   };
   const getViewState = (state: Value[], viewEnvironment = environment) => {
     const representative = getRepresentativeState(state);

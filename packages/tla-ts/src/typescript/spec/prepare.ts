@@ -9,7 +9,7 @@ import { tokenize } from "../../lexer";
 import { parse } from "../../parser";
 import { createCheckEnvironment } from "../../search";
 import { getUnitTexts, type PreparedModule } from "../../tlc/order";
-import { getPlainValues, getRankedStrings, type Value } from "../../values";
+import { getPlainValues, getRankedStrings, getValueHash, type Value } from "../../values";
 import {
   createPackedFactsMap,
   getPackedPreparedFacts,
@@ -60,6 +60,7 @@ import { getHostCalendars, getHostDateFormat, getHostTimeZone } from "./host-int
 import { registerHostIntlData } from "./host-intl-loader";
 import {
   AGENT_CONFIG,
+  applyPreparedModuleGlobals,
   CONFIG,
   createJsTlaRuntime,
   getAgentSteps,
@@ -258,7 +259,9 @@ const prepareModules = (
 
 const encodePreparedModules = (modules: readonly PreparedModule[]) => {
   const entries = modules.map((prepared) => [...(prepared.values ?? [])]);
-  const plain = getPlainValues(entries.flat().map((entry) => entry[1]));
+  const rawValues = entries.flat().map((entry) => entry[1]);
+  for (let index = 0; index < rawValues.length; index++) getValueHash(rawValues[index]);
+  const plain = getPlainValues(rawValues);
   let position = 0;
   const graph = {
     modules: modules.map((prepared, index) => ({
@@ -369,9 +372,16 @@ const getPreparedHost = (
 ): PreparedHost => {
   const parts = prepared.parts;
   const graph = encodePreparedModules(parts.modules);
+  const moduleGlobalRecords: Record<string, string | null> = {};
+  for (const global of prepared.realm.moduleGlobals) {
+    if (global.name === "localStorage") continue;
+    moduleGlobalRecords[global.name] = global.record ?? null;
+  }
   return {
     textsHash: getJsTlaTextsHash(readJsTlaTexts(directory)),
     realmKey: getRuntimeRealmKey(prepared.realm),
+    nodeVersion: globalThis.process?.versions.node,
+    moduleGlobalRecords,
     realmQuery: prepared.realmQuery,
     families: parts.families,
     gates: parts.gates,
@@ -514,6 +524,7 @@ export const prepareRuntime = (directory: string) => {
     const realm = recordNodeRealm(prepared.realmQuery);
     const realmKey = getRuntimeRealmKey(realm);
     if (realmKey === prepared.realmKey) {
+      applyPreparedModuleGlobals(realm, prepared);
       return createJsTlaRuntime(readPrepared(prepared, loaded?.oobTexts), realm);
     }
     const live = prepareDirectory(directory);

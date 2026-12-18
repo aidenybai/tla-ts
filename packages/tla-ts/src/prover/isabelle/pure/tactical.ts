@@ -112,22 +112,31 @@ export const every =
           if (trail === undefined) return undefined;
           const cell = trail.rest.pull();
           if (cell === undefined) trail = trail.next;
-          else if (eqThm(trail.state, cell[0])) trail = { ...trail, rest: cell[1] };
-          else {
-            trail = { state: cell[0], rest: cell[1], position: trail.position, next: trail.next };
-            position = trail.position;
-            state = cell[0];
+          else if (eqThm(trail.state, cell[0])) {
+            trail = cell[1] === emptySeq ? trail.next : { ...trail, rest: cell[1] };
+          } else {
+            const nextPos = trail.position;
+            const nextState = cell[0];
+            trail =
+              cell[1] === emptySeq
+                ? trail.next
+                : { state: nextState, rest: cell[1], position: nextPos, next: trail.next };
+            position = nextPos;
+            state = nextState;
           }
         } else if (position === tactics.length) {
           const saved = trail;
-          return [state, makeSeq(() => evy(saved, 0, undefined))];
+          return [state, saved === undefined ? emptySeq : makeSeq(() => evy(saved, 0, undefined))];
         } else {
           const cell = tactics[position](state).pull();
           if (cell === undefined) state = undefined;
           else {
-            trail = { state: cell[0], rest: cell[1], position: position + 1, next: trail };
+            const nextState = cell[0];
             position += 1;
-            state = cell[0];
+            if (cell[1] !== emptySeq) {
+              trail = { state: nextState, rest: cell[1], position, next: trail };
+            }
+            state = nextState;
           }
         }
       }
@@ -135,13 +144,26 @@ export const every =
     return ofCell(evy(undefined, 0, start));
   };
 
-export const first = (tactics: readonly Tactic[]): Tactic =>
-  tactics.reduceRight((rest, tactic) => orElse(tactic, rest), noTac);
+export const first =
+  (tactics: readonly Tactic[]): Tactic =>
+  (state) => {
+    for (let index = 0; index < tactics.length; index += 1) {
+      const cell = tactics[index](state).pull();
+      if (cell !== undefined) return ofCell(cell);
+    }
+    return emptySeq;
+  };
 
 export const firstGoal =
   (tactics: readonly GoalTactic[]): GoalTactic =>
   (index) =>
-    first(tactics.map((tactic) => tactic(index)));
+  (state) => {
+    for (let tacticIndex = 0; tacticIndex < tactics.length; tacticIndex += 1) {
+      const cell = tactics[tacticIndex](index)(state).pull();
+      if (cell !== undefined) return ofCell(cell);
+    }
+    return emptySeq;
+  };
 
 export const repeatDetermN =
   (count: number, tactic: Tactic): Tactic =>
@@ -184,9 +206,11 @@ export const firstGoalTac =
   (tactic: GoalTactic): Tactic =>
   (state) => {
     const count = nprems(state);
-    const find = (index: number): Tactic =>
-      index > count ? noTac : orElse(tactic(index), find(index + 1));
-    return find(1)(state);
+    for (let index = 1; index <= count; index += 1) {
+      const cell = tactic(index)(state).pull();
+      if (cell !== undefined) return ofCell(cell);
+    }
+    return emptySeq;
   };
 
 export const subgoal =
