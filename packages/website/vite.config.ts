@@ -22,6 +22,7 @@ import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "
 import { getBugReplay } from "./scripts/bug-replay";
 import { BUG_CATEGORIES } from "./scripts/bug-categories";
 import { NPM_BUGS, POPULARITY } from "./scripts/npm-bugs";
+import { WITHDRAWN_SLUGS } from "./scripts/withdrawn-bugs";
 import { PROJECT_LOGOS } from "./scripts/project-logos";
 import { NPM_FUZZ_STUDIES } from "../conformance/fuzz-studies";
 import { BUGS_ROUTE, getPageFile, getShellRoute, NOT_FOUND_ROUTE } from "./src/router";
@@ -341,9 +342,13 @@ const LISTED_NPM_BUGS = [
         ? entry[0]
         : `${entry[1].project}:${entry[1].file}`,
   ),
-].flatMap((group) => (FEATURED_FILES.has(group[0]) ? [] : [group[1][0]]));
+].flatMap((group) =>
+  FEATURED_FILES.has(group[0]) || WITHDRAWN_SLUGS.has(group[1][0][0]) ? [] : [group[1][0]],
+);
 const BUG_PATHS = FEATURED_BUGS.map((bug) => fileURLToPath(new URL(`${bug.slug}.md`, BUGS_URL)));
-const BUG_SLUGS = [...FEATURED_BUGS.map((bug) => bug.slug), ...NPM_BUGS.keys()];
+const BUG_SLUGS = [...FEATURED_BUGS.map((bug) => bug.slug), ...NPM_BUGS.keys()].filter(
+  (slug) => !WITHDRAWN_SLUGS.has(slug),
+);
 
 const readChapter = (slug: string, directory: URL) => {
   const study = directory === BUGS_URL ? NPM_BUGS.get(slug) : undefined;
