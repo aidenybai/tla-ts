@@ -5,6 +5,7 @@ import { Content, ContentBlocks } from "@/components/content";
 import { Footer } from "@/components/footer";
 import { DOCS_SLUGS, getDocsSlug } from "@/lib/docs";
 import type { PageProps } from "@/router";
+import { TitleText } from "@/components/ui/title-text";
 
 const TITLES = Object.fromEntries(DOCS_SLUGS.map((slug) => [slug, chapters[slug].title]));
 
@@ -16,7 +17,9 @@ const Page = (props: PageProps) => {
     <Docs.Root>
       <Docs.Pages slug={slug} titles={TITLES} />
       <div id="content">
-        <Docs.Title>{chapter.title}</Docs.Title>
+        <Docs.Title>
+          <TitleText text={chapter.title} />
+        </Docs.Title>
         <Docs.Summary>
           <ContentBlocks blocks={[{ kind: "paragraph", text: chapter.summary }]} />
         </Docs.Summary>
