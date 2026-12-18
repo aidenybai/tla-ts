@@ -207,7 +207,7 @@ export class CodeStore {
   operandSize = 0;
   readonly texts: string[] = [];
   readonly textIds = new Map<string, number>();
-  readonly smallNumIds = new Int32Array(256).fill(-1);
+  readonly smallNumIds = new Int32Array(4096).fill(-1);
   readonly ascii1Ids = new Int32Array(128).fill(-1);
   readonly isPreinterned: boolean;
 
@@ -586,7 +586,7 @@ const toCodes = (operands: readonly Operand[]) => {
 export const numeral = (value: number): CodeNode =>
   value < 0
     ? store.add1(CODE_KINDS.Apply, INLINE_PLACEMENT, TEXT_UMINUS, numeral(-value))
-    : value < 256 && Number.isInteger(value)
+    : value < 4096 && Number.isInteger(value)
       ? store.add0(CODE_KINDS.Number, INLINE_PLACEMENT, store.getSmallNumId(value))
       : store.add0(CODE_KINDS.Number, INLINE_PLACEMENT, store.getTextId(String(value)));
 
@@ -1158,10 +1158,11 @@ export interface StoredWalker {
   walkReplace: (definition: CodeNode, replace: (node: CodeNode) => CodeNode) => void;
   walkCollect: (
     definition: CodeNode,
-    replace: (node: CodeNode) => CodeNode,
+    replace: ((node: CodeNode) => CodeNode) | undefined,
     onTextId: (textId: number) => void,
     onTextWord: (name: string, isInString: boolean) => void,
     dedupeKeywords?: boolean,
+    renameIds?: Int32Array,
   ) => void;
 }
 
@@ -1181,10 +1182,18 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
   const textExtraWords: (readonly string[] | undefined)[] = [];
   const textStringWords: (readonly string[] | undefined)[] = [];
   let currentReplace: (node: CodeNode) => CodeNode = (node) => node;
+  let currentCollectReplace: ((node: CodeNode) => CodeNode) | undefined;
+  let currentRenameIds: Int32Array | undefined;
   let currentOnTextId: (textId: number) => void = () => undefined;
   let currentOnTextWord: (name: string, isInString: boolean) => void = () => undefined;
   let isDeduplicatingKeywords = false;
   let seenKeywords = 0;
+  let cOperands = codeStore.operands;
+  let cFirsts = codeStore.firsts;
+  let cCounts = codeStore.counts;
+  let cKinds = codeStore.kinds;
+  let cNames = codeStore.names;
+  let cTexts = codeStore.texts;
 
   const analyzeWord = (id: number): number => {
     const count = codeStore.texts.length;
@@ -1237,9 +1246,10 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
   };
 
   const walkReplaceAt = (slot: number) => {
+    const replaceFn = currentReplace;
     for (let tail = slot; tail >= 0;) {
       const orig = codeStore.operands[tail];
-      const node = currentReplace(orig);
+      const node = replaceFn(orig);
       if (node !== orig) codeStore.operands[tail] = node;
       const first = codeStore.firsts[node];
       const count = codeStore.counts[node];
@@ -1327,20 +1337,28 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
   };
 
   const walkCollectAt = (slot: number) => {
+    const replaceFn = currentCollectReplace;
+    const renameIds = currentRenameIds;
+    const renameLength = renameIds === undefined ? 0 : renameIds.length;
     for (let tail = slot; tail >= 0;) {
-      const orig = codeStore.operands[tail];
-      const node = currentReplace(orig);
-      if (node !== orig) codeStore.operands[tail] = node;
-      const first = codeStore.firsts[node];
-      const count = codeStore.counts[node];
-      const kind = codeStore.kinds[node];
+      let node = cOperands[tail];
+      if (replaceFn !== undefined) {
+        const replaced = replaceFn(node);
+        if (replaced !== node) {
+          cOperands[tail] = replaced;
+          node = replaced;
+        }
+      }
+      const first = cFirsts[node];
+      const count = cCounts[node];
+      const kind = cKinds[node];
       switch (kind) {
         case CODE_KINDS.String: {
-          const nameId = codeStore.names[node];
-          if (nameId >= textStringWords.length) textStringWords.length = codeStore.texts.length;
+          const nameId = cNames[node];
+          if (nameId >= textStringWords.length) textStringWords.length = cTexts.length;
           let words = textStringWords[nameId];
           if (words === undefined) {
-            const text = codeStore.texts[nameId];
+            const text = cTexts[nameId];
             if (hasUpperAscii(text)) {
               const formatted = formatString(text);
               const matches: string[] = [];
@@ -1355,12 +1373,28 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           tail = -1;
           break;
         }
-        case CODE_KINDS.Identifier:
-          visitId(codeStore.names[node]);
+        case CODE_KINDS.Identifier: {
+          let nameId = cNames[node];
+          if (renameIds !== undefined && nameId < renameLength) {
+            const mapped = renameIds[nameId];
+            if (mapped >= 0) {
+              nameId = mapped;
+              cNames[node] = mapped;
+            }
+          }
+          visitId(nameId);
           tail = -1;
           break;
+        }
         case CODE_KINDS.Apply: {
-          const nameId = codeStore.names[node];
+          let nameId = cNames[node];
+          if (renameIds !== undefined && nameId < renameLength) {
+            const mapped = renameIds[nameId];
+            if (mapped >= 0) {
+              nameId = mapped;
+              cNames[node] = mapped;
+            }
+          }
           if (count === 2 && nameId < textIsInfix.length && textIsInfix[nameId] === 1) {
             walkCollectAt(first);
             visitId(nameId);
@@ -1383,7 +1417,7 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           tail = first + 2;
           break;
         case CODE_KINDS.Case: {
-          const hasOther = codeStore.names[node] === 1;
+          const hasOther = cNames[node] === 1;
           emitKeyword(8, "CASE");
           const end = first + count - (hasOther ? 1 : 0);
           for (let index = first; index < end; index++) walkCollectAt(index);
@@ -1396,12 +1430,12 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
         case CODE_KINDS.Let:
           emitKeyword(32, "LET");
           for (let index = first; index < first + count - 1; index++) {
-            const inner = codeStore.operands[index];
-            const innerFirst = codeStore.firsts[inner];
-            const params = codeStore.counts[inner] - 1;
-            visitId(codeStore.names[inner]);
+            const inner = cOperands[index];
+            const innerFirst = cFirsts[inner];
+            const params = cCounts[inner] - 1;
+            visitId(cNames[inner]);
             for (let param = 0; param < params; param++) {
-              visitId(codeStore.names[codeStore.operands[innerFirst + param]]);
+              visitId(cNames[cOperands[innerFirst + param]]);
             }
             walkCollectAt(innerFirst + params);
           }
@@ -1416,9 +1450,9 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           break;
         case CODE_KINDS.Record:
           for (let index = first; index < first + count; index++) {
-            const field = codeStore.operands[index];
-            visitId(codeStore.names[field]);
-            walkCollectAt(codeStore.firsts[field]);
+            const field = cOperands[index];
+            visitId(cNames[field]);
+            walkCollectAt(cFirsts[field]);
           }
           tail = -1;
           break;
@@ -1426,16 +1460,16 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           walkCollectAt(first);
           emitKeyword(128, "EXCEPT");
           for (let index = first + 1; index < first + count; index++) {
-            const update = codeStore.operands[index];
-            const updateFirst = codeStore.firsts[update];
-            const steps = codeStore.counts[update] - 1;
+            const update = cOperands[index];
+            const updateFirst = cFirsts[update];
+            const steps = cCounts[update] - 1;
             for (let stepIndex = updateFirst; stepIndex < updateFirst + steps; stepIndex++) {
-              const step = codeStore.operands[stepIndex];
-              if (codeStore.kinds[step] === CODE_KINDS.FieldStep) {
-                visitId(codeStore.names[step]);
+              const step = cOperands[stepIndex];
+              if (cKinds[step] === CODE_KINDS.FieldStep) {
+                visitId(cNames[step]);
               } else {
-                const stepFirst = codeStore.firsts[step];
-                const stepEnd = stepFirst + codeStore.counts[step];
+                const stepFirst = cFirsts[step];
+                const stepEnd = stepFirst + cCounts[step];
                 for (let argument = stepFirst; argument < stepEnd; argument++) {
                   walkCollectAt(argument);
                 }
@@ -1447,23 +1481,23 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           break;
         case CODE_KINDS.FieldAccess:
           walkCollectAt(first);
-          visitId(codeStore.names[node]);
+          visitId(cNames[node]);
           tail = -1;
           break;
         case CODE_KINDS.FunctionConstruction:
           for (let index = first; index < first + count - 1; index++) {
-            const bound = codeStore.operands[index];
-            visitId(codeStore.names[bound]);
-            walkCollectAt(codeStore.firsts[bound]);
+            const bound = cOperands[index];
+            visitId(cNames[bound]);
+            walkCollectAt(cFirsts[bound]);
           }
           tail = first + count - 1;
           break;
         case CODE_KINDS.Exists:
           emitKeyword(256, "E");
           for (let index = first; index < first + count - 1; index++) {
-            const bound = codeStore.operands[index];
-            visitId(codeStore.names[bound]);
-            walkCollectAt(codeStore.firsts[bound]);
+            const bound = cOperands[index];
+            visitId(cNames[bound]);
+            walkCollectAt(cFirsts[bound]);
           }
           tail = first + count - 1;
           break;
@@ -1481,16 +1515,24 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
 
   const walkCollect = (
     definition: CodeNode,
-    replace: (node: CodeNode) => CodeNode,
+    replace: ((node: CodeNode) => CodeNode) | undefined,
     onTextId: (textId: number) => void,
     onTextWord: (name: string, isInString: boolean) => void,
     shouldDedupeKeywords = false,
+    renameIds?: Int32Array,
   ) => {
-    currentReplace = replace;
+    cOperands = codeStore.operands;
+    cFirsts = codeStore.firsts;
+    cCounts = codeStore.counts;
+    cKinds = codeStore.kinds;
+    cNames = codeStore.names;
+    cTexts = codeStore.texts;
+    currentCollectReplace = replace;
+    currentRenameIds = renameIds;
     currentOnTextId = onTextId;
     currentOnTextWord = onTextWord;
     isDeduplicatingKeywords = shouldDedupeKeywords;
-    walkCollectAt(codeStore.firsts[definition] + codeStore.counts[definition] - 1);
+    walkCollectAt(cFirsts[definition] + cCounts[definition] - 1);
   };
 
   return { walkReplace, walkCollect };
@@ -1553,11 +1595,10 @@ export class StoredShapes extends Shapes {
     const kind = codeStore.kinds[node];
     const first = codeStore.firsts[node];
     const count = codeStore.counts[node];
-    this.ensure(this.length + 4);
+    this.ensure(this.length + 3);
     const items = this.items;
     let out = this.length;
-    items[out++] = kind;
-    items[out++] = codeStore.placements[node];
+    items[out++] = kind | (codeStore.placements[node] << 8);
     switch (kind) {
       case CODE_KINDS.Number:
       case CODE_KINDS.String:

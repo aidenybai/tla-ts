@@ -300,7 +300,11 @@ export const FIELDS = {
 };
 
 export const getField = (record: Value | undefined, field: Field): Value | undefined => {
-  if (typeof record !== "object" || record.kind !== "Function") return undefined;
+  if (typeof record !== "object") return undefined;
+  if (record.kind === "LazyFunction" && !record.isApplicationObserved) {
+    return isElementOf(field.name, record.domain) ? applyFunction(record, field.name) : undefined;
+  }
+  if (record.kind !== "Function") return undefined;
   let shape = record.shape;
   if (shape > 0) {
     const slot = field.slots[shape];
