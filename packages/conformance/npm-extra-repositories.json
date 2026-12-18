@@ -2588,5 +2588,25 @@
     "name": "uri-js",
     "repository": "https://github.com/garycourt/uri-js.git",
     "commit": "9a328873a21262651c3790505b24c9e318a0e12d"
+  },
+  {
+    "name": "cron-schedule",
+    "repository": "https://github.com/P4sca1/cron-schedule.git",
+    "commit": "4108e21bc50e75368a5a89f4256160bed8130e85"
+  },
+  {
+    "name": "cron-validate",
+    "repository": "https://github.com/Airfooox/cron-validate.git",
+    "commit": "aa2d5b5288957aeec2562cc10a4165376447b41a"
+  },
+  {
+    "name": "ical.js",
+    "repository": "https://github.com/kewisch/ical.js.git",
+    "commit": "277d52c8db379f133a88957793e03997a65307f4"
+  },
+  {
+    "name": "@breejs/later",
+    "repository": "https://github.com/breejs/later.git",
+    "commit": "2fdfd1ac4f516cbe0dc3618e24cfc183bb86f61b"
   }
 ]

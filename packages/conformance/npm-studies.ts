@@ -244397,6 +244397,363 @@ const STUDIES_12: NpmStudy[] = [
     patch:
       "diff --git a/src/uri.ts b/src/uri.ts\nindex 5419d00..2d9972b 100644\n--- a/src/uri.ts\n+++ b/src/uri.ts\n@@ -185,7 +185,7 @@ function _normalizeIPv6(host:string, protocol:URIRegExps):string {\n \t\tconst fields = Array<string>(fieldCount);\n \n \t\tfor (let x = 0; x < fieldCount; ++x) {\n-\t\t\tfields[x] = firstFields[x] || lastFields[lastFieldsStart + x] || '';\n+\t\t\tfields[x] = firstFields[x] || lastFields[lastFieldsStart + x] || '0';\n \t\t}\n \n \t\tif (isLastFieldIPv4Address) {\n",
   },
+  {
+    name: "cron-schedule",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "8.0.1",
+    slug: "cron-schedule-parse-trailing-garbage",
+    file: "src/cron-parser.ts",
+    line: 101,
+    project: "cron-schedule",
+    title: "parseCronExpression accepted 3/37 as minute 3 and dropped the step",
+    summary:
+      '`parseCronExpression("3/37 * * * *")` returned a cron that runs at minute 3 only, and `parseCronExpression("5x * * * *")` returned minute 5, instead of throwing.',
+    example:
+      "A caller writes `3/37 * * * *` and expects minutes 3 and 40, as other cron libraries give for a start value with a step. The parser returns a schedule for minute 3 alone and reports no error. The inputs `5x * * * *` and `1.5 * * * *` also parse, as minutes 5 and 1. The parser's own tests require an error for malformed elements such as `2-abc` and `**`: https://github.com/P4sca1/cron-schedule/blob/4108e21bc50e75368a5a89f4256160bed8130e85/test/cron-parser.test.ts#L458-L466. The parser documents the forms it supports for a step as `start-end/step` and `*/step`: https://github.com/P4sca1/cron-schedule/blob/4108e21bc50e75368a5a89f4256160bed8130e85/src/cron-parser.ts#L113-L116. No upstream issue found.",
+    cause:
+      "`parseSingleElement` converts the element with `Number.parseInt`, which reads leading digits and ignores the rest of the string. Any element that starts with a number parses as that number. The patch treats an element as a number only when it is all digits, so the existing `NaN` error fires for the rest.",
+    action: "checkParse()",
+    observation: "rejectsElement",
+    actual: false,
+    expected: true,
+    invariant: "rejectsTrailingCharacters",
+    property:
+      "`checkParse` parses `3/37 * * * *` and records the parsed minutes, or `error` if the parser throws. `rejectsTrailingCharacters` requires an error.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rejectsElement = FALSE\n\nState 2: <checkParse>\n/\\ tested = TRUE\n/\\ rejectsElement = FALSE",
+    states: 2,
+    record:
+      'import { parseCronExpression } from "./module.js";\n\nlet result;\ntry {\n  result = [...parseCronExpression("3/37 * * * *").minutes].join(",");\n} catch {\n  result = "error";\n}\nconsole.log(JSON.stringify({ result }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet rejectsElement = false;\n\nexport const checkParse = () => {\n  tested = true;\n  rejectsElement = outputs.result === "error";\n};\n\nexport const rejectsTrailingCharacters = () => !tested || rejectsElement;',
+    patch:
+      "diff --git a/src/cron-parser.ts b/src/cron-parser.ts\nindex 2d5d496..4360529 100644\n--- a/src/cron-parser.ts\n+++ b/src/cron-parser.ts\n@@ -98,7 +98,9 @@ function parseElement(element: string, constraint: IConstraint): Set<number> {\n \tconst parseSingleElement = (singleElement: string): number => {\n \t\tsingleElement =\n \t\t\tconstraint.aliases?.[singleElement.toLowerCase()] ?? singleElement\n-\t\tconst parsedElement = Number.parseInt(singleElement, 10)\n+\t\tconst parsedElement = /^-?[0-9]+$/.test(singleElement)\n+\t\t\t? Number.parseInt(singleElement, 10)\n+\t\t\t: Number.NaN\n \n \t\tif (Number.isNaN(parsedElement)) {\n \t\t\tthrow new Error(`Failed to parse ${element}: ${singleElement} is NaN.`)\n",
+  },
+  {
+    name: "cron-validate",
+    dependencies: ["yup@1.7.1"],
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "1.5.3",
+    slug: "cron-validate-allow-stepping-false-rejects-all",
+    file: "src/helper.ts",
+    line: 263,
+    project: "cron-validate",
+    title: "cron rejected every expression when allowStepping was false",
+    summary:
+      '`cron("* * * * *", { override: { allowStepping: false } })` returned an error result although the expression has no step.',
+    example:
+      "A caller turns stepping off to forbid `*/5`. After that, `* * * * *` and `0 12 * * 1` fail with `Stepping ('/') is not allowed.` for every field. No expression can pass. The README describes `allowStepping`: https://github.com/Airfooox/cron-validate/blob/aa2d5b5288957aeec2562cc10a4165376447b41a/README.md?plain=1#L165-L167. That text says false disallows the use of the `/` operation. The error text itself says the option is about the `/` symbol: https://github.com/Airfooox/cron-validate/blob/aa2d5b5288957aeec2562cc10a4165376447b41a/src/helper.ts#L263-L265. Upstream issue: https://github.com/Airfooox/cron-validate/issues/345.",
+    cause:
+      "`checkListElement` returns the stepping error whenever `allowStepping` is false. It does not look at whether the list element contains a `/`. The patch applies the check only when the element splits into two parts on `/`.",
+    action: "checkPlain()",
+    observation: "acceptsPlain",
+    actual: false,
+    expected: true,
+    invariant: "allowsExpressionsWithoutSteps",
+    property:
+      "`checkPlain` validates `* * * * *` with `allowStepping` set to false and records whether the result is valid. `allowsExpressionsWithoutSteps` requires a valid result.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ acceptsPlain = FALSE\n\nState 2: <checkPlain>\n/\\ tested = TRUE\n/\\ acceptsPlain = FALSE",
+    states: 2,
+    record:
+      'import cron from "./module.js";\n\nconst result = cron("* * * * *", { override: { allowStepping: false } });\nconsole.log(JSON.stringify({ isValid: result.isValid() }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet acceptsPlain = false;\n\nexport const checkPlain = () => {\n  tested = true;\n  acceptsPlain = outputs.isValid === true;\n};\n\nexport const allowsExpressionsWithoutSteps = () => !tested || acceptsPlain;',
+    patch:
+      "diff --git a/src/helper.ts b/src/helper.ts\nindex 93f40c5..fb3a4d1 100644\n--- a/src/helper.ts\n+++ b/src/helper.ts\n@@ -260,7 +260,7 @@ const checkListElement = (\n     )\n   }\n \n-  if (!options.allowStepping) {\n+  if (stepArray.length === 2 && !options.allowStepping) {\n     return err('Stepping (\\'/\\') is not allowed.')\n   }\n \n",
+  },
+  {
+    name: "cron-validate",
+    dependencies: ["yup@1.7.1"],
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "1.5.3",
+    slug: "cron-validate-default-preset-month-zero",
+    file: "src/option.ts",
+    line: 43,
+    project: "cron-validate",
+    title: "cron accepted month 0 with the default preset",
+    summary:
+      '`cron("0 0 1 0 *")` returned a valid result, and so did `0 0 0 1 *` with day of month 0.',
+    example:
+      "A caller validates `0 0 1 0 *` with no options and gets a valid result. Month 0 does not exist in crontab, so the job never runs or the cron daemon rejects the line. Day of month 0 passes in the same way. The default preset cites crontab.org as its reference: https://github.com/Airfooox/cron-validate/blob/aa2d5b5288957aeec2562cc10a4165376447b41a/src/option.ts#L8. That page gives month as 1-12 and day of month as 1-31. The README lists the default preset with the same reference: https://github.com/Airfooox/cron-validate/blob/aa2d5b5288957aeec2562cc10a4165376447b41a/README.md?plain=1#L75. Every other built-in preset that uses 1-based months starts both ranges at 1: https://github.com/Airfooox/cron-validate/blob/aa2d5b5288957aeec2562cc10a4165376447b41a/src/presets.ts#L74-L81. Upstream issue: https://github.com/Airfooox/cron-validate/issues/349.",
+    cause:
+      "The default preset sets `minValue: 0` for `daysOfMonth` and `months`. The limit check also skips a lower limit of 0, so nothing rejects the value. The patch sets both minimum values to 1.",
+    action: "checkMonth()",
+    observation: "rejectsMonthZero",
+    actual: false,
+    expected: true,
+    invariant: "startsMonthsAtOne",
+    property:
+      "`checkMonth` validates `0 0 1 0 *` with the default preset and records whether the result is valid. `startsMonthsAtOne` requires an error result.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rejectsMonthZero = FALSE\n\nState 2: <checkMonth>\n/\\ tested = TRUE\n/\\ rejectsMonthZero = FALSE",
+    states: 2,
+    record:
+      'import cron from "./module.js";\n\nconst result = cron("0 0 1 0 *");\nconsole.log(JSON.stringify({ isValid: result.isValid() }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet rejectsMonthZero = false;\n\nexport const checkMonth = () => {\n  tested = true;\n  rejectsMonthZero = outputs.isValid === false;\n};\n\nexport const startsMonthsAtOne = () => !tested || rejectsMonthZero;',
+    patch:
+      "diff --git a/src/option.ts b/src/option.ts\nindex d6b708c..5a3c785 100644\n--- a/src/option.ts\n+++ b/src/option.ts\n@@ -36,11 +36,11 @@ const optionPresets: { [presetId: string]: OptionPreset } = {\n       maxValue: 23,\n     },\n     daysOfMonth: {\n-      minValue: 0,\n+      minValue: 1,\n       maxValue: 31,\n     },\n     months: {\n-      minValue: 0,\n+      minValue: 1,\n       maxValue: 12,\n     },\n     daysOfWeek: {\n",
+  },
+  {
+    name: "cron-validate",
+    dependencies: ["yup@1.7.1"],
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "1.5.3",
+    slug: "cron-validate-hex-number-accepted",
+    file: "src/helper.ts",
+    line: 50,
+    project: "cron-validate",
+    title: "cron accepted a hexadecimal number as a minute value",
+    summary:
+      '`cron("0x1F * * * *")` returned a valid result, and so did `1e1 * * * *` and `+5 * * * *`.',
+    example:
+      "A form validates user input with `cron` before saving a schedule. The input `0x1F * * * *` passes as valid. No cron dialect reads `0x1F`, `1e1` or `+5` as a minute, so the scheduler rejects the saved expression later or reads it in another way. The default preset points to crontab.org, where each field is a decimal number in a fixed range: https://github.com/Airfooox/cron-validate/blob/aa2d5b5288957aeec2562cc10a4165376447b41a/src/option.ts#L8. The checker already tries to reject non-integer values with its own error message: https://github.com/Airfooox/cron-validate/blob/aa2d5b5288957aeec2562cc10a4165376447b41a/src/helper.ts#L55-L58. No upstream issue found for these forms. Issue https://github.com/Airfooox/cron-validate/issues/291 covers decimals.",
+    cause:
+      "`checkSingleElementWithinLimits` converts the element with `Number()` and only checks for `NaN`. `Number()` accepts hexadecimal, exponent and signed notation, so those strings become in-range integers. The patch also requires the element to consist of decimal digits, with an optional fraction that the existing integer check then rejects.",
+    action: "checkHex()",
+    observation: "rejectsHex",
+    actual: false,
+    expected: true,
+    invariant: "acceptsDecimalDigitsOnly",
+    property:
+      "`checkHex` validates `0x1F * * * *` with the default preset and records whether the result is valid. `acceptsDecimalDigitsOnly` requires an error result.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rejectsHex = FALSE\n\nState 2: <checkHex>\n/\\ tested = TRUE\n/\\ rejectsHex = FALSE",
+    states: 2,
+    record:
+      'import cron from "./module.js";\n\nconst result = cron("0x1F * * * *");\nconsole.log(JSON.stringify({ isValid: result.isValid() }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet rejectsHex = false;\n\nexport const checkHex = () => {\n  tested = true;\n  rejectsHex = outputs.isValid === false;\n};\n\nexport const acceptsDecimalDigitsOnly = () => !tested || rejectsHex;',
+    patch:
+      "diff --git a/src/helper.ts b/src/helper.ts\nindex 93f40c5..dc49ac2 100644\n--- a/src/helper.ts\n+++ b/src/helper.ts\n@@ -48,7 +48,7 @@ const checkSingleElementWithinLimits = (\n   }\n \n   const number = Number(element)\n-  if (Number.isNaN(number)) {\n+  if (Number.isNaN(number) || !/^\\d+(\\.\\d+)?$/.test(element)) {\n     return err(`Element '${element}' of ${cronFieldType} field is invalid.`)\n   }\n \n",
+  },
+  {
+    name: "cron-validate",
+    dependencies: ["yup@1.7.1"],
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "1.5.3",
+    slug: "cron-validate-nth-weekday-zero-accepted",
+    file: "src/helper.ts",
+    line: 155,
+    project: "cron-validate",
+    title: "cron accepted 1#0 as the zeroth Monday of the month",
+    summary:
+      '`cron("* * * * 1#0", { override: { useNthWeekdayOfMonth: true } })` returned a valid result.',
+    example:
+      "With `useNthWeekdayOfMonth` on, `1#2` means the second Monday of the month. `1#0` passes as valid, and so does `1#1.5`. A month has no zeroth Monday, so a scheduler that receives the expression never runs the job or rejects it. The checker's own error message says a positive number is expected after `#`: https://github.com/Airfooox/cron-validate/blob/aa2d5b5288957aeec2562cc10a4165376447b41a/src/helper.ts#L155-L159. Upstream issue: https://github.com/Airfooox/cron-validate/issues/347.",
+    cause:
+      "`checkSingleElement` rejects the occurrence only when the text after `#` is empty or not a number. The string `0` is not empty and converts to a number, so it passes. There is an upper bound of 5 and no lower bound or integer check. The patch requires the occurrence to be decimal digits with a value of at least 1.",
+    action: "checkOccurrence()",
+    observation: "rejectsZero",
+    actual: false,
+    expected: true,
+    invariant: "requiresPositiveOccurrence",
+    property:
+      "`checkOccurrence` validates `* * * * 1#0` with `useNthWeekdayOfMonth` enabled and records whether the result is valid. `requiresPositiveOccurrence` requires an error result.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rejectsZero = FALSE\n\nState 2: <checkOccurrence>\n/\\ tested = TRUE\n/\\ rejectsZero = FALSE",
+    states: 2,
+    record:
+      'import cron from "./module.js";\n\nconst result = cron("* * * * 1#0", { override: { useNthWeekdayOfMonth: true } });\nconsole.log(JSON.stringify({ isValid: result.isValid() }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet rejectsZero = false;\n\nexport const checkOccurrence = () => {\n  tested = true;\n  rejectsZero = outputs.isValid === false;\n};\n\nexport const requiresPositiveOccurrence = () => !tested || rejectsZero;',
+    patch:
+      "diff --git a/src/helper.ts b/src/helper.ts\nindex 93f40c5..c7fd07a 100644\n--- a/src/helper.ts\n+++ b/src/helper.ts\n@@ -152,7 +152,7 @@ const checkSingleElement = (\n     }\n \n     const occurrenceNum = Number(occurrence)\n-    if (!occurrence || Number.isNaN(occurrenceNum)) {\n+    if (!/^\\d+$/.test(occurrence ?? '') || occurrenceNum < 1) {\n       return err(\n         `Unexpected value following the '#' symbol, a positive number was expected but found ${occurrence}.`,\n       )\n",
+  },
+  {
+    name: "ical.js",
+    version: "2.2.1",
+    slug: "ical-js-byhour-unsorted-order",
+    file: "lib/ical/recur_iterator.js",
+    line: 219,
+    project: "ical.js",
+    title:
+      "The recurrence iterator returned dates out of order for a BYHOUR list that was not sorted",
+    summary:
+      "Iterating `FREQ=DAILY;BYHOUR=18,6;COUNT=4` from 2020-02-28T06:00:00Z returned 18:00 before 06:00 on each day.",
+    example:
+      "A daily rule with `BYHOUR=18,6` yields 2020-02-28T18:00, 2020-02-28T06:00, 2020-02-29T18:00, 2020-02-29T06:00. The occurrences go backwards in time, so a caller that stops at the first date past a range end loses the 06:00 occurrences. `BYMINUTE=24,36,30` behaves the same way. The README says the library implements RFC 5545: https://github.com/kewisch/ical.js/blob/277d52c8db379f133a88957793e03997a65307f4/README.md?plain=1#L4. RFC 5545 section 3.3.10 defines the BYxxx parts as lists that expand or limit the set of occurrences, with no meaning given to list order: https://datatracker.ietf.org/doc/html/rfc5545#section-3.3.10. The iterator already sorts BYDAY and BYMONTHDAY: https://github.com/kewisch/ical.js/blob/277d52c8db379f133a88957793e03997a65307f4/lib/ical/recur_iterator.js#L216-L220. No upstream issue found.",
+    cause:
+      "`init` sorts the BYDAY rules and normalizes BYMONTHDAY, but it leaves BYSECOND, BYMINUTE and BYHOUR in the order the rule lists them. `next_generic` walks each list by index, so the dates follow list order. The patch sorts the iterator's own copy of the three lists in `init`. The rule keeps its original order for `toString`.",
+    action: "checkOrder()",
+    observation: "isChronological",
+    actual: false,
+    expected: true,
+    invariant: "returnsDatesInOrder",
+    property:
+      "`checkOrder` iterates `FREQ=DAILY;BYHOUR=18,6;COUNT=4` from 2020-02-28T06:00:00Z and records the dates. `returnsDatesInOrder` requires 06:00 and 18:00 on February 28, then 06:00 and 18:00 on February 29.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ isChronological = FALSE\n\nState 2: <checkOrder>\n/\\ tested = TRUE\n/\\ isChronological = FALSE",
+    states: 2,
+    record:
+      'import ICAL from "./package/lib/ical/module.js";\n\nconst iterator = ICAL.Recur.fromString("FREQ=DAILY;BYHOUR=18,6;COUNT=4").iterator(\n  ICAL.Time.fromString("2020-02-28T06:00:00Z"),\n);\nconst dates = [];\nfor (let next = iterator.next(); next && dates.length < 8; next = iterator.next()) {\n  dates.push(next.toString());\n}\nconsole.log(JSON.stringify({ dates: dates.join(" ") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet isChronological = false;\n\nexport const checkOrder = () => {\n  tested = true;\n  isChronological = outputs.dates === "2020-02-28T06:00:00Z 2020-02-28T18:00:00Z 2020-02-29T06:00:00Z 2020-02-29T18:00:00Z";\n};\n\nexport const returnsDatesInOrder = () => !tested || isChronological;',
+    patch:
+      'diff --git a/lib/ical/recur_iterator.js b/lib/ical/recur_iterator.js\nindex 3cb85c1..43b519c 100644\n--- a/lib/ical/recur_iterator.js\n+++ b/lib/ical/recur_iterator.js\n@@ -219,6 +219,12 @@ class RecurIterator {\n       this.sort_byday_rules(parts.BYDAY);\n     }\n \n+    for (let part of ["BYSECOND", "BYMINUTE", "BYHOUR"]) {\n+      if (part in parts) {\n+        parts[part].sort((a, b) => a - b);\n+      }\n+    }\n+\n     // The BYYEARDAY may only appear with BYDAY\n     if ("BYYEARDAY" in parts) {\n       if ("BYMONTH" in parts || "BYWEEKNO" in parts ||\n',
+  },
+  {
+    name: "ical.js",
+    version: "2.2.1",
+    slug: "ical-js-byweekno-byday-inverted",
+    file: "lib/ical/recur_iterator.js",
+    line: 1250,
+    project: "ical.js",
+    title: "The recurrence iterator returned every Monday except the one in the BYWEEKNO week",
+    summary:
+      "Iterating `FREQ=YEARLY;BYWEEKNO=20;BYDAY=MO;COUNT=3` from 1997-05-12T09:00:00Z returned May 19, May 26 and June 2 of 1997 instead of the Monday of week 20 in 1997, 1998 and 1999.",
+    example:
+      "The rule is an example from RFC 5545: Monday of week number 20, with the occurrences 1997-05-12, 1998-05-11 and 1999-05-17. The iterator skips May 12, the one Monday the rule names, and yields the Mondays that follow it. A yearly event shows up every week. The README says the library implements RFC 5545: https://github.com/kewisch/ical.js/blob/277d52c8db379f133a88957793e03997a65307f4/README.md?plain=1#L4. The RFC example is in section 3.8.5.3: https://datatracker.ietf.org/doc/html/rfc5545#section-3.8.5.3. Upstream fixed this on the main branch in https://github.com/kewisch/ical.js/pull/1057, and no release contains the fix yet.",
+    cause:
+      "The BYDAY with BYWEEKNO branch of `expand_year_days` keeps a day when `this.by_data.BYWEEKNO.indexOf(weekno)` is truthy. `indexOf` returns -1 for a week that is not listed, which is truthy, and 0 for the first listed week, which is falsy. The test is inverted for the first entry and true for every unlisted week. The patch compares the result with -1.",
+    action: "checkWeekNumber()",
+    observation: "staysInWeek20",
+    actual: false,
+    expected: true,
+    invariant: "keepsListedWeeksOnly",
+    property:
+      "`checkWeekNumber` iterates `FREQ=YEARLY;BYWEEKNO=20;BYDAY=MO;COUNT=3` from 1997-05-12T09:00:00Z and records the dates. `keepsListedWeeksOnly` requires 1997-05-12, 1998-05-11 and 1999-05-17 at 09:00.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ staysInWeek20 = FALSE\n\nState 2: <checkWeekNumber>\n/\\ tested = TRUE\n/\\ staysInWeek20 = FALSE",
+    states: 2,
+    record:
+      'import ICAL from "./package/lib/ical/module.js";\n\nconst iterator = ICAL.Recur.fromString("FREQ=YEARLY;BYWEEKNO=20;BYDAY=MO;COUNT=3").iterator(\n  ICAL.Time.fromString("1997-05-12T09:00:00Z"),\n);\nconst dates = [];\nfor (let next = iterator.next(); next && dates.length < 6; next = iterator.next()) {\n  dates.push(next.toString());\n}\nconsole.log(JSON.stringify({ dates: dates.join(" ") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet staysInWeek20 = false;\n\nexport const checkWeekNumber = () => {\n  tested = true;\n  staysInWeek20 = outputs.dates === "1997-05-12T09:00:00Z 1998-05-11T09:00:00Z 1999-05-17T09:00:00Z";\n};\n\nexport const keepsListedWeeksOnly = () => !tested || staysInWeek20;',
+    patch:
+      "diff --git a/lib/ical/recur_iterator.js b/lib/ical/recur_iterator.js\nindex 3cb85c1..6a2f53a 100644\n--- a/lib/ical/recur_iterator.js\n+++ b/lib/ical/recur_iterator.js\n@@ -1247,7 +1247,7 @@ class RecurIterator {\n         let tt = Time.fromDayOfYear(day, aYear);\n         let weekno = tt.weekNumber(this.rule.wkst);\n \n-        if (this.by_data.BYWEEKNO.indexOf(weekno)) {\n+        if (this.by_data.BYWEEKNO.indexOf(weekno) !== -1) {\n           this.days.push(day);\n         }\n       }\n",
+  },
+  {
+    name: "ical.js",
+    version: "2.2.1",
+    slug: "ical-js-monthly-bymonth-ignores-interval",
+    file: "lib/ical/recur_iterator.js",
+    line: 1005,
+    project: "ical.js",
+    title: "The recurrence iterator ignored INTERVAL for a monthly rule with BYMONTH",
+    summary:
+      "Iterating `FREQ=MONTHLY;INTERVAL=2;BYMONTH=1,2;COUNT=4` from 2020-01-10T13:45:00Z returned February 10, a month the two-month interval never reaches.",
+    example:
+      "The rule steps two months at a time from January, so it only visits odd months. Of those, BYMONTH keeps January. The occurrences should be January 10 of 2020, 2021, 2022 and 2023. The iterator yields 2020-01-10, 2020-02-10, 2021-01-10 and 2021-02-10. `FREQ=MONTHLY;INTERVAL=5;BYMONTH=1` yields every January instead of every fifth one. python-dateutil returns the four Januaries. The README says the library implements RFC 5545: https://github.com/kewisch/ical.js/blob/277d52c8db379f133a88957793e03997a65307f4/README.md?plain=1#L4. RFC 5545 section 3.3.10 says INTERVAL sets how often the rule repeats, and that BYMONTH limits a MONTHLY rule: https://datatracker.ietf.org/doc/html/rfc5545#section-3.3.10. No upstream issue found.",
+    cause:
+      "`increment_month` handles any rule with BYMONTH by moving to the next entry of the BYMONTH list. That is right when BYMONTH expands a YEARLY rule. For a MONTHLY rule BYMONTH is a limit, and the step must be INTERVAL months. Walking the list ignores INTERVAL and the start month. The patch makes a MONTHLY rule always step by its interval. The existing contracting rule check then drops months outside BYMONTH, and `next` counts those months toward its give-up limit.",
+    action: "checkInterval()",
+    observation: "keepsInterval",
+    actual: false,
+    expected: true,
+    invariant: "stepsByInterval",
+    property:
+      "`checkInterval` iterates `FREQ=MONTHLY;INTERVAL=2;BYMONTH=1,2;COUNT=4` from 2020-01-10T13:45:00Z and records the dates. `stepsByInterval` requires January 10 of 2020, 2021, 2022 and 2023.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsInterval = FALSE\n\nState 2: <checkInterval>\n/\\ tested = TRUE\n/\\ keepsInterval = FALSE",
+    states: 2,
+    record:
+      'import ICAL from "./package/lib/ical/module.js";\n\nconst iterator = ICAL.Recur.fromString("FREQ=MONTHLY;INTERVAL=2;BYMONTH=1,2;COUNT=4").iterator(\n  ICAL.Time.fromString("2020-01-10T13:45:00Z"),\n);\nconst dates = [];\nfor (let next = iterator.next(); next && dates.length < 8; next = iterator.next()) {\n  dates.push(next.toString());\n}\nconsole.log(JSON.stringify({ dates: dates.join(" ") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsInterval = false;\n\nexport const checkInterval = () => {\n  tested = true;\n  keepsInterval = outputs.dates === "2020-01-10T13:45:00Z 2021-01-10T13:45:00Z 2022-01-10T13:45:00Z 2023-01-10T13:45:00Z";\n};\n\nexport const stepsByInterval = () => !tested || keepsInterval;',
+    patch:
+      'diff --git a/lib/ical/recur_iterator.js b/lib/ical/recur_iterator.js\nindex 3cb85c1..9262500 100644\n--- a/lib/ical/recur_iterator.js\n+++ b/lib/ical/recur_iterator.js\n@@ -424,7 +424,7 @@ class RecurIterator {\n         break;\n       case "MONTHLY":\n         valid = this.next_month();\n-        if (valid) {\n+        if (valid && this.check_contract_restriction("BYMONTH", this.last.month)) {\n           invalid_count = 0;\n         } else if (++invalid_count == 336) {\n           // We\'ve been through all 91 month variations and not found a recurrence. Stop.\n@@ -1002,7 +1002,7 @@ class RecurIterator {\n \n   increment_month() {\n     this.last.day = 1;\n-    if (this.has_by_data("BYMONTH")) {\n+    if (this.has_by_data("BYMONTH") && this.rule.freq != "MONTHLY") {\n       this.by_indices.BYMONTH++;\n \n       if (this.by_indices.BYMONTH == this.by_data.BYMONTH.length) {\n',
+  },
+  {
+    name: "ical.js",
+    version: "2.2.1",
+    slug: "ical-js-monthly-invalid-day-reused",
+    file: "lib/ical/recur_iterator.js",
+    line: 751,
+    project: "ical.js",
+    title:
+      "The recurrence iterator returned February 1 for a monthly rule on day 31 with two BYMINUTE values",
+    summary:
+      "Iterating `FREQ=MONTHLY;BYMONTHDAY=31;BYMINUTE=19,45;COUNT=6` from 2021-01-31T02:19:00Z returned 2021-02-01T02:45:00Z as the third occurrence.",
+    example:
+      "The rule asks for 02:19 and 02:45 on the 31st of each month. The iterator yields January 31 at 02:19 and 02:45, then February 1 at 02:45, then March 31 at 02:19 and 02:45, then April 1 at 02:45. The first of the month is not day 31. `FREQ=MONTHLY;BYDAY=2SA;BYMINUTE=19,45` yields February 1 in the same way. With one BYMINUTE value the months without a 31st are skipped as they should be. The README says the library implements RFC 5545: https://github.com/kewisch/ical.js/blob/277d52c8db379f133a88957793e03997a65307f4/README.md?plain=1#L4. RFC 5545 section 3.3.10 says BYMONTHDAY limits a MONTHLY rule to the listed days, and that an invalid date such as February 31 is ignored: https://datatracker.ietf.org/doc/html/rfc5545#section-3.3.10. No upstream issue found.",
+    cause:
+      "`next_month` first steps the time of day with `next_hour`. If the time has not wrapped, it returns valid at once and keeps the current day. When the previous call moved to a month that lacks the day, it left the iterator on day 1 and reported not valid. The next call then stepped the minute from 19 to 45 and returned that placeholder day as an occurrence. The patch adds `skip_invalid_day`, which moves the time of day indices to their last entry when `next_month` reports not valid, so the next call wraps and looks for a new day.",
+    action: "checkMonthly()",
+    observation: "staysOnDay31",
+    actual: false,
+    expected: true,
+    invariant: "skipsMonthsWithoutTheDay",
+    property:
+      "`checkMonthly` iterates `FREQ=MONTHLY;BYMONTHDAY=31;BYMINUTE=19,45;COUNT=6` from 2021-01-31T02:19:00Z and records the dates. `skipsMonthsWithoutTheDay` requires 02:19 and 02:45 on January 31, March 31 and May 31.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ staysOnDay31 = FALSE\n\nState 2: <checkMonthly>\n/\\ tested = TRUE\n/\\ staysOnDay31 = FALSE",
+    states: 2,
+    record:
+      'import ICAL from "./package/lib/ical/module.js";\n\nconst iterator = ICAL.Recur.fromString("FREQ=MONTHLY;BYMONTHDAY=31;BYMINUTE=19,45;COUNT=6").iterator(\n  ICAL.Time.fromString("2021-01-31T02:19:00Z"),\n);\nconst dates = [];\nfor (let next = iterator.next(); next && dates.length < 8; next = iterator.next()) {\n  dates.push(next.toString());\n}\nconsole.log(JSON.stringify({ dates: dates.join(" ") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet staysOnDay31 = false;\n\nexport const checkMonthly = () => {\n  tested = true;\n  staysOnDay31 = outputs.dates === "2021-01-31T02:19:00Z 2021-01-31T02:45:00Z 2021-03-31T02:19:00Z 2021-03-31T02:45:00Z 2021-05-31T02:19:00Z 2021-05-31T02:45:00Z";\n};\n\nexport const skipsMonthsWithoutTheDay = () => !tested || staysOnDay31;',
+    patch:
+      'diff --git a/lib/ical/recur_iterator.js b/lib/ical/recur_iterator.js\nindex 3cb85c1..12e6c19 100644\n--- a/lib/ical/recur_iterator.js\n+++ b/lib/ical/recur_iterator.js\n@@ -808,7 +808,7 @@ class RecurIterator {\n         this.by_indices.BYMONTHDAY = 0;\n         this.increment_month();\n         if (this.by_indices.BYMONTHDAY >= this.by_data.BYMONTHDAY.length) {\n-          return 0;\n+          return this.skip_invalid_day();\n         }\n       }\n \n@@ -835,7 +835,20 @@ class RecurIterator {\n       }\n     }\n \n-    return data_valid;\n+    return data_valid || this.skip_invalid_day();\n+  }\n+\n+  /**\n+   * Marks the current day as not being an occurrence, so that the next call\n+   * moves to another day instead of using its remaining times of day.\n+   *\n+   * @return {Number} Always 0, the "not valid" result\n+   */\n+  skip_invalid_day() {\n+    for (let part of ["BYSECOND", "BYMINUTE", "BYHOUR"]) {\n+      this.by_indices[part] = this.by_data[part].length - 1;\n+    }\n+    return 0;\n   }\n \n   next_weekday_by_week() {\n',
+  },
+  {
+    name: "ical.js",
+    version: "2.2.1",
+    slug: "ical-js-utc-offset-drops-seconds",
+    file: "lib/ical/utc_offset.js",
+    line: 29,
+    project: "ical.js",
+    title: "UtcOffset.fromString dropped the seconds of a UTC offset",
+    summary:
+      '`ICAL.UtcOffset.fromString("-04:56:02")` returned an offset whose `toSeconds()` was -17760 and whose `toString()` was `-04:56`.',
+    example:
+      "A VTIMEZONE for New York has `TZOFFSETFROM:-045602` for the local mean time used before 1883. The parser turns it into the jCal value `-04:56:02`. `getFirstValue()` on that property returns a `UtcOffset` of -17760 seconds, which is 2 seconds off. Writing the value back gives `TZOFFSETFROM:-0456`. The README says the library implements RFC 5545: https://github.com/kewisch/ical.js/blob/277d52c8db379f133a88957793e03997a65307f4/README.md?plain=1#L4. RFC 5545 section 3.3.14 defines the UTC offset as a sign, hours, minutes and optional seconds: https://datatracker.ietf.org/doc/html/rfc5545#section-3.3.14. The value type in the same package already reads and writes the seconds: https://github.com/kewisch/ical.js/blob/277d52c8db379f133a88957793e03997a65307f4/lib/ical/design.js#L162-L176. The source has a TODO for it: https://github.com/kewisch/ical.js/blob/277d52c8db379f133a88957793e03997a65307f4/lib/ical/utc_offset.js#L28. No upstream issue found.",
+    cause:
+      "`UtcOffset` stores hours, minutes and a sign only. `fromString` reads characters 1 to 6 and ignores the rest. `fromSeconds`, `toSeconds` and `toString` have no seconds part either. The patch adds a `seconds` field, parses it when present, and includes it in the three conversions. `toString` prints the seconds only when they are not zero.",
+    action: "checkOffset()",
+    observation: "keepsSeconds",
+    actual: false,
+    expected: true,
+    invariant: "parsesOffsetSeconds",
+    property:
+      "`checkOffset` parses `-04:56:02` with `UtcOffset.fromString` and records `toString()` and `toSeconds()`. `parsesOffsetSeconds` requires `-04:56:02` and -17762.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsSeconds = FALSE\n\nState 2: <checkOffset>\n/\\ tested = TRUE\n/\\ keepsSeconds = FALSE",
+    states: 2,
+    record:
+      'import ICAL from "./package/lib/ical/module.js";\n\nconst offset = ICAL.UtcOffset.fromString("-04:56:02");\nconsole.log(JSON.stringify({ result: offset.toString() + " " + offset.toSeconds() }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsSeconds = false;\n\nexport const checkOffset = () => {\n  tested = true;\n  keepsSeconds = outputs.result === "-04:56:02 -17762";\n};\n\nexport const parsesOffsetSeconds = () => !tested || keepsSeconds;',
+    patch:
+      "diff --git a/lib/ical/utc_offset.js b/lib/ical/utc_offset.js\nindex 75806f5..cf04b0a 100644\n--- a/lib/ical/utc_offset.js\n+++ b/lib/ical/utc_offset.js\n@@ -25,10 +25,13 @@ class UtcOffset {\n   static fromString(aString) {\n     // -05:00\n     let options = {};\n-    //TODO: support seconds per rfc5545 ?\n     options.factor = (aString[0] === '+') ? 1 : -1;\n     options.hours = strictParseInt(aString.slice(1, 3));\n     options.minutes = strictParseInt(aString.slice(4, 6));\n+    if (aString.length > 6) {\n+      // -04:56:02\n+      options.seconds = strictParseInt(aString.slice(7, 9));\n+    }\n \n     return new UtcOffset(options);\n   }\n@@ -69,6 +72,12 @@ class UtcOffset {\n    */\n   minutes = 0;\n \n+  /**\n+   * The seconds in the utc-offset\n+   * @type {Number}\n+   */\n+  seconds = 0;\n+\n   /**\n    * The sign of the utc offset, 1 for positive offset, -1 for negative\n    * offsets.\n@@ -125,6 +134,9 @@ class UtcOffset {\n \n     secs -= (this.hours * 3600);\n     this.minutes = trunc(secs / 60);\n+\n+    secs -= (this.minutes * 60);\n+    this.seconds = trunc(secs);\n     return this;\n   }\n \n@@ -134,7 +146,7 @@ class UtcOffset {\n    * @return {Number}                 The offset in seconds\n    */\n   toSeconds() {\n-    return this.factor * (60 * this.minutes + 3600 * this.hours);\n+    return this.factor * (this.seconds + 60 * this.minutes + 3600 * this.hours);\n   }\n \n   /**\n@@ -181,7 +193,8 @@ class UtcOffset {\n    * @return {String}\n    */\n   toString() {\n-    return (this.factor == 1 ? \"+\" : \"-\") + pad2(this.hours) + ':' + pad2(this.minutes);\n+    return (this.factor == 1 ? \"+\" : \"-\") + pad2(this.hours) + ':' + pad2(this.minutes) +\n+           (this.seconds ? ':' + pad2(this.seconds) : '');\n   }\n }\n export default UtcOffset;\n",
+  },
+  {
+    name: "@breejs/later",
+    version: "4.2.0",
+    slug: "later-cron-weekday-seven-saturday",
+    file: "src/index.js",
+    line: 1401,
+    project: "Later",
+    title: "parse.cron read day of week 7 as Saturday",
+    summary:
+      '`later.parse.cron("0 0 * * 7")` produced a schedule whose next run after 2021-01-01 was Saturday 2021-01-02 instead of Sunday 2021-01-03.',
+    example:
+      "A job with the cron expression `0 0 * * 7` runs every Saturday. In cron, 7 is Sunday, the same as 0, and `0 0 * * 0` does run on Sundays here. The range `5-7` gives Friday and Saturday and leaves Sunday out. The package's own test is named `should parse 7 as Sunday`: https://github.com/breejs/later/blob/2fdfd1ac4f516cbe0dc3618e24cfc183bb86f61b/test/parse/cron-test.js#L364-L367. Its assertion expects `d: [7]`, and in Later's `d` constraint 1 is Sunday and 7 is Saturday, as the name table shows: https://github.com/breejs/later/blob/2fdfd1ac4f516cbe0dc3618e24cfc183bb86f61b/src/index.js#L1372-L1378. The crontab(5) manual says 0 or 7 is Sunday: https://man7.org/linux/man-pages/man5/crontab.5.html. No upstream issue found.",
+    cause:
+      "`getValue` adds 1 to a cron weekday to get Later's 1 to 7 numbering and clamps the result to 7. Weekday 7 becomes 8 and the clamp turns it into 7, which is Saturday. The patch lets the value reach 8 and makes `add` wrap a weekday above 7 back to 1, so 7 means Sunday alone and inside ranges.",
+    action: "checkWeekday()",
+    observation: "runsOnSunday",
+    actual: false,
+    expected: true,
+    invariant: "readsSevenAsSunday",
+    property:
+      "`checkWeekday` parses `0 0 * * 7`, asks the schedule for the next run from Friday 2021-01-01T00:00:00Z in UTC mode, and records it. `readsSevenAsSunday` requires Sunday 2021-01-03T00:00:00.000Z.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ runsOnSunday = FALSE\n\nState 2: <checkWeekday>\n/\\ tested = TRUE\n/\\ runsOnSunday = FALSE",
+    states: 2,
+    record:
+      'import later from "./package/src/index.js";\n\nlater.date.UTC();\nconst schedule = later.parse.cron("0 0 * * 7");\nconst next = later.schedule(schedule).next(1, new Date("2021-01-01T00:00:00Z"));\nconsole.log(JSON.stringify({ next: next.toISOString() }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet runsOnSunday = false;\n\nexport const checkWeekday = () => {\n  tested = true;\n  runsOnSunday = outputs.next === "2021-01-03T00:00:00.000Z";\n};\n\nexport const readsSevenAsSunday = () => !tested || runsOnSunday;',
+    patch:
+      "diff --git a/src/index.js b/src/index.js\nindex cd2650b..f55a17b 100644\n--- a/src/index.js\n+++ b/src/index.js\n@@ -1398,7 +1398,7 @@ later.parse.cron = function (expr, hasSeconds) {\n   function getValue(value, offset, max) {\n     return isNaN(value)\n       ? NAMES[value] || null\n-      : Math.min(Number(value) + (offset || 0), max || 9999);\n+      : Math.min(Number(value) + (offset || 0), (max || 9999) + (offset || 0));\n   }\n \n   function cloneSchedule(sched) {\n@@ -1420,8 +1420,10 @@ later.parse.cron = function (expr, hasSeconds) {\n     }\n \n     while (i <= max) {\n-      if (!sched[name].includes(i)) {\n-        sched[name].push(i);\n+      // day of week 7 is Sunday, the same as 0\n+      const value = name === 'd' && i > NAMES.SAT ? i - NAMES.SAT : i;\n+      if (!sched[name].includes(value)) {\n+        sched[name].push(value);\n       }\n \n       i += inc || 1;\n",
+  },
 ];
 
 export const NPM_STUDIES: NpmStudy[] = [
