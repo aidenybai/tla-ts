@@ -378,7 +378,12 @@ const GLOBAL_SCOPE: EvalScope = {
 };
 
 export const getEvalSources = (
-  files: readonly { sourceFile: ts.SourceFile; kind: string }[],
+  files: readonly {
+    sourceFile: ts.SourceFile;
+    kind: string;
+    cachedMeta?: { readonly hasEvalOrFunction: boolean };
+    ensureSourceFile?: () => ts.SourceFile;
+  }[],
   parse: (key: EvalKey) => EvalParse,
   parseFunction: (key: FunctionKey) => FunctionParse,
   parseAgent: (source: string) => EvalParse,
@@ -513,6 +518,13 @@ export const getEvalSources = (
     });
   };
   for (const file of files) {
+    if (file.cachedMeta !== undefined) {
+      if (!file.cachedMeta.hasEvalOrFunction) continue;
+      if (file.ensureSourceFile !== undefined) {
+        file.sourceFile = file.ensureSourceFile();
+        file.ensureSourceFile = undefined;
+      }
+    }
     EVAL_OR_FUNCTION_CANDIDATE_RE.lastIndex = 0;
     if (!EVAL_OR_FUNCTION_CANDIDATE_RE.test(file.sourceFile.text)) {
       continue;

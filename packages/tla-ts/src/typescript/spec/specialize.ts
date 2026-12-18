@@ -13,6 +13,16 @@ import {
   type Locals,
 } from "./locals";
 import { getModuleId, MODULE_ID_BASE } from "./module-order";
+import {
+  areModuleUnitsEnabled,
+  type CompiledFileUnit,
+  computeUnitKey,
+  getGlobalsHash,
+  hashString,
+  loadCompiledFileUnit,
+  type ParsedFileMeta,
+  saveCompiledFileUnit,
+} from "./module-unit";
 import type { ResolutionFailure } from "./resolve";
 import {
   addUniqueTextId,
@@ -23,6 +33,7 @@ import {
   applyStatic3,
   boundIn,
   CODE_KINDS,
+  CodeStore,
   codeUnits,
   type CodeNode,
   defineOperator,
@@ -50,6 +61,7 @@ import {
   setOf,
   string,
   subscript,
+  swapCodeStore,
   TEXT_ASSERT,
   TEXT_COMPLETION,
   TEXT_CTX,
@@ -327,6 +339,12 @@ export interface ProgramFile {
   // A warning that names Node's process id, which Node prints as it loads the file.
   warning?: FileWarning;
   names?: readonly string[];
+  // Optional content-addressed metadata for immutable per-module compilation units.
+  rawText?: string;
+  rawTextHash?: string;
+  transpiledTextLength?: number;
+  cachedMeta?: ParsedFileMeta;
+  ensureSourceFile?: () => ts.SourceFile;
 }
 
 export interface ProgramRegion {
@@ -935,12 +953,23 @@ const isPassed = (object: ts.ObjectLiteralExpression) =>
   (isCallExpression(object.parent) || isNewExpression(object.parent)) &&
   (object.parent.arguments ?? []).some((argument) => argument === object);
 
-const isReflected = (object: ts.ObjectLiteralExpression, escaping: ReadonlySet<string>) =>
-  isVariableDeclaration(object.parent) &&
-  isIdentifier(object.parent.name) &&
-  escaping.has(object.parent.name.text);
+const isReflected = (
+  object: ts.ObjectLiteralExpression,
+  escaping: ReadonlySet<string>,
+  onCheckEscaping?: (name: string, result: boolean) => void,
+) => {
+  if (!(isVariableDeclaration(object.parent) && isIdentifier(object.parent.name))) return false;
+  const name = object.parent.name.text;
+  const result = escaping.has(name);
+  onCheckEscaping?.(name, result);
+  return result;
+};
 
-const getFunctionKey = (node: ts.Node, escaping: ReadonlySet<string>) => {
+const getFunctionKey = (
+  node: ts.Node,
+  escaping: ReadonlySet<string>,
+  onCheckEscaping?: (name: string, result: boolean) => void,
+) => {
   if (
     isExported(node) ||
     (isVariableDeclaration(node.parent) && isExported(node.parent.parent.parent))
@@ -953,7 +982,7 @@ const getFunctionKey = (node: ts.Node, escaping: ReadonlySet<string>) => {
       : (isFunctionExpression(node) || isArrowFunction(node)) &&
           ((isPropertyAssignment(node.parent) &&
             !isPassed(node.parent.parent) &&
-            !isReflected(node.parent.parent, escaping)) ||
+            !isReflected(node.parent.parent, escaping, onCheckEscaping)) ||
             isVariableDeclaration(node.parent)) &&
           node.parent.initializer === node
         ? node.parent.name
@@ -1265,7 +1294,12 @@ const METHOD_PRODUCTIONS = {
 };
 
 export const isHostProcess = (files: readonly ProgramFile[]) =>
-  files[0].kind !== "script" && !files.some((file) => isProcessDeclared(file.sourceFile));
+  files[0].kind !== "script" &&
+  !files.some((file) =>
+    file.cachedMeta !== undefined
+      ? file.cachedMeta.isProcessDeclared
+      : isProcessDeclared(file.sourceFile),
+  );
 
 const getSourceRange = (node: ts.Node, sourceFile?: ts.SourceFile) => {
   const modifiers = ts.canHaveModifiers(node) ? (ts.getModifiers(node) ?? []) : [];
@@ -1308,16 +1342,86 @@ export const specialize = (
     ),
     ...evals.agents.flatMap((source) => (source.kind === "parsed" ? [source.sourceFile] : [])),
   ];
+  const isProcessNode = isHostProcess(files);
+  const hasHostFile = files.some((file) => file.kind === "host");
+  if (evalFiles.length >= MODULE_ID_BASE) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't number ${evalFiles.length} eval sources, as module ids start at ${MODULE_ID_BASE}`,
+    );
+  }
+  const fileIds = [
+    ...moduleKeys.map(getModuleId),
+    ...evalFiles.map((_sourceFile, index) => index + 1),
+  ];
+  const sourceRanks = fileIds
+    .map((_id, index) => index)
+    .toSorted((left, right) => fileIds[left] - fileIds[right]);
+  const unitsEnabled = areModuleUnitsEnabled();
+  const globalsHash = unitsEnabled ? getGlobalsHash(globals) : "";
+  const nodeEnv = unitsEnabled ? (getEnvironmentVariable("NODE_ENV") ?? "") : "";
+  const unitKeys: (string | undefined)[] = new Array(files.length).fill(undefined);
+  const candidateUnits: (CompiledFileUnit | undefined)[] = new Array(files.length).fill(undefined);
+  if (unitsEnabled) {
+    for (let index = 1; index < files.length; index++) {
+      const file = files[index];
+      if (file.kind !== "commonjs" && file.kind !== "module" && file.kind !== "json") continue;
+      const rawHash = file.rawTextHash ?? hashString(file.rawText ?? file.sourceFile.text);
+      const sortedTargets = [...file.targets]
+        .map(([spec, target]) => [spec, target === 0 ? 0 : fileIds[target - 1]] as const)
+        .toSorted((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+      const sortedNames = file.names === undefined ? [] : [...file.names].toSorted();
+      const sortedFailures =
+        file.failures === undefined
+          ? []
+          : [...file.failures]
+              .filter(([spec]) => file.targets.get(spec) === 0)
+              .toSorted((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+      const sortedMissing =
+        file.missingRequires === undefined ? [] : [...file.missingRequires].toSorted();
+      const key = computeUnitKey({
+        moduleKey: moduleKeys[index],
+        kind: file.kind,
+        path: file.path,
+        rawTextHash: rawHash,
+        isRejected: file.isRejected === true,
+        hasFrameLocals: options.hasFrameLocals,
+        isProcessNode,
+        nodeEnv,
+        globalsHash,
+        targets: sortedTargets,
+        facadeModuleId: file.facade === undefined ? 0 : fileIds[file.facade - 1],
+        names: sortedNames,
+        failures: sortedFailures,
+        exportNames: file.exportNames,
+        missingRequires: sortedMissing,
+        jsonValid: file.kind === "json" ? file.json !== undefined : false,
+      });
+      unitKeys[index] = key;
+      candidateUnits[index] = loadCompiledFileUnit(key);
+    }
+  }
   const sourceFiles = [...files.map((file) => file.sourceFile), ...evalFiles];
   const sourceSegments = new Map<ts.SourceFile, { start: number; end: number; at: number }[]>();
   const filePositions = new Map<ts.SourceFile, FileNodePositions>();
   const fileLocalsAnalysis = new Map<ts.SourceFile, FileLocalsAnalysis>();
   const throwIndexes = new Map<ts.Node, number>();
+  const fileScanSummaries: (
+    | {
+        refNames: string[];
+        localOcc: Int32Array;
+        localFlags: Uint8Array;
+        refNameIds: Map<string, number>;
+      }
+    | undefined
+  )[] = new Array(files.length).fill(undefined);
   const pushSorted = (list: number[], value: number) => {
     if (value >= 0) list.push(value);
   };
-  for (let fileIndex = 0; fileIndex < sourceFiles.length; fileIndex++) {
-    const sourceFile = sourceFiles[fileIndex];
+  const scanSourceFile = (
+    sourceFile: ts.SourceFile,
+    fileIndex: number,
+    mergeProgramCounts: boolean,
+  ) => {
     const ranges: { start: number; end: number }[] = [];
     const closures: number[] = [];
     const argumentsOrEval: number[] = [];
@@ -1630,13 +1734,23 @@ export const specialize = (
       }
     };
     scanFile(sourceFile);
-    for (let id = 0; id < refNames.length; id++) {
-      const name = refNames[id];
-      const count = localOcc[id];
-      if (count > 0) occurrences.set(name, (occurrences.get(name) ?? 0) + count);
-      const flags = localFlags[id];
-      if ((flags & 1) !== 0) declaredNames.add(name);
-      if ((flags & 2) !== 0) escaping.add(name);
+    if (mergeProgramCounts) {
+      for (let id = 0; id < refNames.length; id++) {
+        const name = refNames[id];
+        const count = localOcc[id];
+        if (count > 0) occurrences.set(name, (occurrences.get(name) ?? 0) + count);
+        const flags = localFlags[id];
+        if ((flags & 1) !== 0) declaredNames.add(name);
+        if ((flags & 2) !== 0) escaping.add(name);
+      }
+    }
+    if (fileIndex >= 1 && fileIndex < files.length && unitKeys[fileIndex] !== undefined) {
+      fileScanSummaries[fileIndex] = {
+        refNames,
+        localOcc: localOcc.subarray(0, refNames.length),
+        localFlags: localFlags.subarray(0, refNames.length),
+        refNameIds,
+      };
     }
     fileLocalsAnalysis.set(sourceFile, {
       refNames,
@@ -1665,30 +1779,89 @@ export const specialize = (
         segments.push({ ...range, at: last === undefined ? 0 : last.at + last.end - last.start });
     }
     sourceSegments.set(sourceFile, segments);
+  };
+  for (let fileIndex = 0; fileIndex < sourceFiles.length; fileIndex++) {
+    const cached = fileIndex < files.length ? candidateUnits[fileIndex] : undefined;
+    if (cached !== undefined) {
+      const names = cached.scanNames;
+      const occ = cached.scanOcc;
+      const flags = cached.scanFlags;
+      for (let id = 0; id < names.length; id++) {
+        const name = names[id];
+        const count = occ[id];
+        if (count > 0) occurrences.set(name, (occurrences.get(name) ?? 0) + count);
+        const flag = flags[id];
+        if ((flag & 1) !== 0) declaredNames.add(name);
+        if ((flag & 2) !== 0) escaping.add(name);
+      }
+      continue;
+    }
+    if (fileIndex < files.length && files[fileIndex].ensureSourceFile !== undefined) {
+      const realSf = files[fileIndex].ensureSourceFile!();
+      files[fileIndex].sourceFile = realSf;
+      files[fileIndex].ensureSourceFile = undefined;
+      sourceFiles[fileIndex] = realSf;
+    }
+    scanSourceFile(sourceFiles[fileIndex], fileIndex, true);
   }
-  const isProcessNode = isHostProcess(files);
+  const verifyUnit = (unit: CompiledFileUnit): boolean => {
+    if (unit.usesDynamicImport && !hasHostFile) return false;
+    for (let i = 0; i < unit.envReads.length; i++) {
+      if (getEnvironmentVariable(unit.envReads[i][0]) !== unit.envReads[i][1]) return false;
+    }
+    for (let i = 0; i < unit.usedDeclaredNames.length; i++) {
+      if (!declaredNames.has(unit.usedDeclaredNames[i])) return false;
+    }
+    for (let i = 0; i < unit.usedUndeclaredNames.length; i++) {
+      if (declaredNames.has(unit.usedUndeclaredNames[i])) return false;
+    }
+    for (let i = 0; i < unit.checkedEscapingTrue.length; i++) {
+      if (!escaping.has(unit.checkedEscapingTrue[i])) return false;
+    }
+    for (let i = 0; i < unit.checkedEscapingFalse.length; i++) {
+      if (escaping.has(unit.checkedEscapingFalse[i])) return false;
+    }
+    for (let i = 0; i < unit.checkedOccSingle.length; i++) {
+      const key = unit.checkedOccSingle[i];
+      if ((occurrences.get(key) ?? 0) > 1 || internalKeys.has(key)) return false;
+    }
+    for (let i = 0; i < unit.checkedOccMulti.length; i++) {
+      const key = unit.checkedOccMulti[i];
+      if ((occurrences.get(key) ?? 0) <= 1 && !internalKeys.has(key)) return false;
+    }
+    return true;
+  };
+  for (let fileIndex = 1; fileIndex < files.length; fileIndex++) {
+    const candidate = candidateUnits[fileIndex];
+    if (candidate === undefined) continue;
+    if (!verifyUnit(candidate)) {
+      candidateUnits[fileIndex] = undefined;
+      const file = files[fileIndex];
+      const realSf =
+        file.ensureSourceFile !== undefined ? file.ensureSourceFile() : file.sourceFile;
+      file.sourceFile = realSf;
+      file.ensureSourceFile = undefined;
+      sourceFiles[fileIndex] = realSf;
+      scanSourceFile(realSf, fileIndex, false);
+    }
+  }
   const fileNumbers = new Map(sourceFiles.map((sourceFile, index) => [sourceFile, index + 1]));
-  if (evalFiles.length >= MODULE_ID_BASE) {
-    throw new TlaTypeScriptError(
-      `tla-ts can't number ${evalFiles.length} eval sources, as module ids start at ${MODULE_ID_BASE}`,
-    );
-  }
-  const fileIds = [
-    ...moduleKeys.map(getModuleId),
-    ...evalFiles.map((_sourceFile, index) => index + 1),
-  ];
-  const sourceRanks = fileIds
-    .map((_id, index) => index)
-    .toSorted((left, right) => fileIds[left] - fileIds[right]);
   const getFileId = (sourceFile: ts.SourceFile) => {
     const file = fileNumbers.get(sourceFile) ?? 0;
     return file === 0 ? 0 : fileIds[file - 1];
   };
   const fileStarts = new Map<ts.SourceFile, number>();
+  const fileStartOffsets = new Int32Array(files.length);
   let totalFileLength = 0;
   for (let fileIndex = 0; fileIndex < sourceFiles.length; fileIndex++) {
     fileStarts.set(sourceFiles[fileIndex], totalFileLength);
-    totalFileLength += sourceFiles[fileIndex].text.length;
+    if (fileIndex < files.length) {
+      fileStartOffsets[fileIndex] = totalFileLength;
+      totalFileLength +=
+        files[fileIndex].transpiledTextLength ?? sourceFiles[fileIndex].text.length;
+    } else {
+      totalFileLength += sourceFiles[fileIndex].text.length;
+    }
   }
   const definitions: CodeNode[] = [];
   const definitionFiles: number[] = [];
@@ -1723,9 +1896,26 @@ export const specialize = (
     (currentSourceFile !== undefined
       ? currentSourceFileNumber
       : (fileNumbers.get(node.getSourceFile()) ?? 0)) > files.length;
-  const words = new Set<string>();
+  const allWords = new Set<string>();
+  let words = allWords;
   const argumentCounts = new Set<ts.PropertyAccessExpression>();
-  const identifiers = new Set<string>();
+  const allIdentifiers = new Set<string>();
+  let identifiers = allIdentifiers;
+  interface UnitAssumptionRecorder {
+    readonly recordDeclared: (name: string, result: boolean) => void;
+    readonly recordEscaping: (name: string, result: boolean) => void;
+    readonly recordOccurrence: (key: string, isUnnamed: boolean) => void;
+    readonly recordEnv: (name: string, value: string | undefined) => void;
+    readonly usedDeclaredNames: Set<string>;
+    readonly usedUndeclaredNames: Set<string>;
+    readonly checkedEscapingTrue: Set<string>;
+    readonly checkedEscapingFalse: Set<string>;
+    readonly checkedOccSingle: Set<string>;
+    readonly checkedOccMulti: Set<string>;
+    readonly envReads: Map<string, string | undefined>;
+    usesDynamicImport: boolean;
+  }
+  let activeRecorder: UnitAssumptionRecorder | undefined;
   const codes: {
     id: number;
     file: number;
@@ -1856,10 +2046,12 @@ export const specialize = (
   };
 
   const getIdentifierPosition = (node: ts.Identifier) => {
-    const offset =
-      declaredNames.has(node.text) || globals.has(node.text)
-        ? undefined
-        : getIdentifierOffset(node, currentSourceFile);
+    let isKnown = globals.has(node.text);
+    if (!isKnown) {
+      isKnown = declaredNames.has(node.text);
+      activeRecorder?.recordDeclared(node.text, isKnown);
+    }
+    const offset = isKnown ? undefined : getIdentifierOffset(node, currentSourceFile);
     return offset === undefined ? tuple([]) : getPosition(node, offset);
   };
 
@@ -2031,6 +2223,8 @@ export const specialize = (
         ]);
 
   const instantiations: Code[] = [];
+  const instCounts = new Int32Array(files.length + 1);
+  const instOrigins: { id: number; file: number; number: number }[] = [];
   const instantiateDeclarations = (
     entries: readonly {
       instantiate: Code;
@@ -2045,8 +2239,15 @@ export const specialize = (
     if (entries.length === 0) return state;
     const records = entries.map((entry) => {
       instantiations.push(entry.instantiate);
+      instCounts[currentFile] += 1;
+      const origin = {
+        id: instantiations.length,
+        file: currentFile,
+        number: instCounts[currentFile],
+      };
+      instOrigins.push(origin);
       return recordOf([
-        ["code", numeral(instantiations.length)],
+        ["code", getBasedNumber("Instantiate", origin.file, origin.id, origin.number)],
         ["mode", string(entry.mode)],
         ["name", codeUnits(entry.name)],
         ["slot", numeral(entry.slot)],
@@ -2315,9 +2516,10 @@ export const specialize = (
       );
     }
     if (node.expression.kind === SK.ImportKeyword) {
-      if (!files.some((file) => file.kind === "host")) {
+      if (!hasHostFile) {
         throw new TlaTypeScriptError("tla-ts can't compile import() outside a module", node);
       }
+      if (activeRecorder !== undefined) activeRecorder.usesDynamicImport = true;
       const specifier = value(node.arguments[0], scope);
       const options: Code =
         node.arguments.length > 1
@@ -2959,7 +3161,9 @@ export const specialize = (
           ((propNode.expression as ts.PropertyAccessExpression).expression as ts.Identifier)
             .text === "process"
         ) {
-          const variable = getEnvironmentVariable(propNode.name.text);
+          const envName = propNode.name.text;
+          const variable = getEnvironmentVariable(envName);
+          activeRecorder?.recordEnv(envName, variable);
           return (state) =>
             applyStatic2(TEXT_OK, state, variable === undefined ? "Undefined" : getStr(variable));
         }
@@ -4350,9 +4554,12 @@ export const specialize = (
       if (functions.length > 0) steps.push(letStep(["fs", instantiated]));
       return chain(steps, getEvaluation(functions.length > 0 ? "fs" : functionState, "bodyCtx"));
     };
-    const key = getFunctionKey(node, escaping);
+    const key = getFunctionKey(node, escaping, activeRecorder?.recordEscaping);
     const isUnnamed =
       key !== undefined && (occurrences.get(key) ?? 0) <= 1 && !internalKeys.has(key);
+    if (key !== undefined && activeRecorder !== undefined) {
+      activeRecorder.recordOccurrence(key, isUnnamed);
+    }
     const isGenerator = flavor === "generator" || flavor === "asyncGenerator";
     const bodyOrigin =
       isGenerator && !isUnnamed ? addBody(statementList(statements, scope)) : undefined;
@@ -6656,10 +6863,10 @@ export const specialize = (
     );
     return undefined;
   };
-  const moduleDeclarations = files.map((file, index) => {
-    currentFile = index + 1;
-    setCurrentSourceFile(file.sourceFile);
-    return file.kind === "host"
+  const unitSourceTextDefs = new Map<number, CodeNode>();
+  const globalStore = getCodeStore();
+  const compileFileDirect = (file: ProgramFile, index: number) =>
+    file.kind === "host"
       ? hostCode(file, index + 1)
       : file.kind === "module"
         ? file.isRejected === true
@@ -6670,7 +6877,287 @@ export const specialize = (
           : file.kind === "json"
             ? jsonCode(file, index + 1)
             : undefined;
+  const createRecorder = (fileIndex: number): UnitAssumptionRecorder => {
+    const summary = fileScanSummaries[fileIndex];
+    const usedDeclaredNames = new Set<string>();
+    const usedUndeclaredNames = new Set<string>();
+    const checkedEscapingTrue = new Set<string>();
+    const checkedEscapingFalse = new Set<string>();
+    const checkedOccSingle = new Set<string>();
+    const checkedOccMulti = new Set<string>();
+    const envReads = new Map<string, string | undefined>();
+    return {
+      usedDeclaredNames,
+      usedUndeclaredNames,
+      checkedEscapingTrue,
+      checkedEscapingFalse,
+      checkedOccSingle,
+      checkedOccMulti,
+      envReads,
+      usesDynamicImport: false,
+      recordDeclared(name, result) {
+        if (result) {
+          const localId = summary?.refNameIds.get(name);
+          if (localId === undefined || (summary!.localFlags[localId] & 1) === 0) {
+            usedDeclaredNames.add(name);
+          }
+        } else {
+          usedUndeclaredNames.add(name);
+        }
+      },
+      recordEscaping(name, result) {
+        if (result) {
+          const localId = summary?.refNameIds.get(name);
+          if (localId === undefined || (summary!.localFlags[localId] & 2) === 0) {
+            checkedEscapingTrue.add(name);
+          }
+        } else {
+          checkedEscapingFalse.add(name);
+        }
+      },
+      recordOccurrence(key, isUnnamed) {
+        if (isUnnamed) {
+          checkedOccSingle.add(key);
+        } else {
+          const localId = summary?.refNameIds.get(key);
+          const localCount = localId === undefined ? 0 : summary!.localOcc[localId];
+          if (localCount <= 1) checkedOccMulti.add(key);
+        }
+      },
+      recordEnv(name, val) {
+        if (!envReads.has(name)) envReads.set(name, val);
+      },
+    };
+  };
+  const blitVerifiedUnit = (unit: CompiledFileUnit, index: number) => {
+    const fileNum = index + 1;
+    const offset = globalStore.blitRows(unit.rows, unit.uniqueTextFlags);
+    const defs = unit.definitions;
+    for (let i = 0; i < defs.length; i++) {
+      definitions.push(defs[i] + offset);
+      definitionFiles.push(fileNum);
+    }
+    unitSourceTextDefs.set(index, unit.sourceTextDef + offset);
+    const codeBase = codes.length;
+    const codeDefs = unit.codeDefs;
+    for (let i = 0; i < codeDefs.length; i++) {
+      codeCounts[fileNum] += 1;
+      const localNum = codeCounts[fileNum];
+      const def = codeDefs[i];
+      codes.push({
+        id: codes.length + 1,
+        file: fileNum,
+        number: localNum,
+        suffix: getSuffix(fileNum, localNum),
+        definition: def === -1 ? undefined : def + offset,
+      });
+    }
+    const emptyLocals = unit.emptyFunctionCodeLocalNumbers;
+    for (let i = 0; i < emptyLocals.length; i++) {
+      emptyFunctionCodes.push(codeBase + emptyLocals[i]);
+    }
+    const loopBodies = unit.loopBodies;
+    for (let i = 0; i < loopBodies.length; i++) {
+      loopCounts[fileNum] += 1;
+      const localNum = loopCounts[fileNum];
+      const body = loopBodies[i];
+      loops.push({
+        id: loops.length + 1,
+        file: fileNum,
+        number: localNum,
+        suffix: getSuffix(fileNum, localNum),
+        body: body === -1 ? undefined : body + offset,
+      });
+    }
+    const bodyNodes = unit.bodyNodes;
+    for (let i = 0; i < bodyNodes.length; i++) {
+      const node = bodyNodes[i] + offset;
+      bodies.push(() => node);
+      bodyCounts[fileNum] += 1;
+      bodyOrigins.push({ id: bodies.length, file: fileNum, number: bodyCounts[fileNum] });
+    }
+    const instNodes = unit.instantiationNodes;
+    for (let i = 0; i < instNodes.length; i++) {
+      const node = instNodes[i] + offset;
+      instantiations.push(() => node);
+      instCounts[fileNum] += 1;
+      instOrigins.push({ id: instantiations.length, file: fileNum, number: instCounts[fileNum] });
+    }
+    for (let i = 0; i < unit.templatesCount; i++) {
+      templateCounts[fileNum] += 1;
+      templates.push({ id: templates.length + 1, file: fileNum, number: templateCounts[fileNum] });
+    }
+    const rtClasses = unit.runtimeNamedClasses;
+    for (let i = 0; i < rtClasses.length; i++) {
+      runtimeNamedClasses.push(rtClasses[i] + offset);
+    }
+    if (unit.usesSiteBase) siteFiles[fileNum] = 1;
+    if (unit.isAsync) isAsync = true;
+    for (let i = 0; i < unit.words.length; i++) allWords.add(unit.words[i]);
+    for (let i = 0; i < unit.identifiers.length; i++) allIdentifiers.add(unit.identifiers[i]);
+    return unit.moduleDeclarationsName === "" ? undefined : unit.moduleDeclarationsName;
+  };
+  const moduleDeclarations = files.map((file, index) => {
+    moduleNames = new Set();
+    const verified = candidateUnits[index];
+    if (verified !== undefined) {
+      return blitVerifiedUnit(verified, index);
+    }
+    currentFile = index + 1;
+    setCurrentSourceFile(file.sourceFile);
+    const unitKey = unitKeys[index];
+    if (unitKey === undefined) {
+      return compileFileDirect(file, index);
+    }
+    const defStart = definitions.length;
+    const codeStart = codes.length;
+    const loopStart = loops.length;
+    const bodyStart = bodies.length;
+    const instStart = instantiations.length;
+    const templateStart = templates.length;
+    const emptyStart = emptyFunctionCodes.length;
+    const classStart = runtimeNamedClasses.length;
+    const prevIsAsync = isAsync;
+    isAsync = false;
+    const fileWords = new Set<string>();
+    const fileIdentifiers = new Set<string>();
+    words = fileWords;
+    identifiers = fileIdentifiers;
+    const recorder = createRecorder(index);
+    activeRecorder = recorder;
+    const fileStore = new CodeStore(true, 1024);
+    swapCodeStore(fileStore);
+    let declName: string | undefined;
+    let bodyNodes: Int32Array;
+    let instNodes: Int32Array;
+    let sourceTextDef: CodeNode;
+    try {
+      declName = compileFileDirect(file, index);
+      const bodyCount = bodies.length - bodyStart;
+      bodyNodes = new Int32Array(bodyCount);
+      for (let i = 0; i < bodyCount; i++) {
+        bodyNodes[i] = bodies[bodyStart + i]("s", "ctx");
+      }
+      const instCount = instantiations.length - instStart;
+      instNodes = new Int32Array(instCount);
+      for (let i = 0; i < instCount; i++) {
+        instNodes[i] = instantiations[instStart + i]("s", "ctx");
+      }
+      const segText = (sourceSegments.get(file.sourceFile) ?? [])
+        .map((segment) => getOriginalText(file.sourceFile).slice(segment.start, segment.end))
+        .join("");
+      sourceTextDef = defineOperator(`SourceText${moduleKeys[index]}`, [], getSourceUnits(segText));
+    } finally {
+      swapCodeStore(globalStore);
+      activeRecorder = undefined;
+      words = allWords;
+      identifiers = allIdentifiers;
+    }
+    const fileIsAsync = isAsync;
+    isAsync = prevIsAsync || fileIsAsync;
+    for (const word of fileWords) allWords.add(word);
+    for (const id of fileIdentifiers) allIdentifiers.add(id);
+    const unitDefs = new Int32Array(definitions.length - defStart);
+    for (let i = 0; i < unitDefs.length; i++) unitDefs[i] = definitions[defStart + i];
+    const unitCodeDefs = new Int32Array(codes.length - codeStart);
+    for (let i = 0; i < unitCodeDefs.length; i++) {
+      const def = codes[codeStart + i].definition;
+      unitCodeDefs[i] = def === undefined ? -1 : def;
+    }
+    const unitLoopBodies = new Int32Array(loops.length - loopStart);
+    for (let i = 0; i < unitLoopBodies.length; i++) {
+      const body = loops[loopStart + i].body;
+      unitLoopBodies[i] = body === undefined ? -1 : body;
+    }
+    const unitRuntimeClasses = new Int32Array(runtimeNamedClasses.length - classStart);
+    for (let i = 0; i < unitRuntimeClasses.length; i++) {
+      unitRuntimeClasses[i] = runtimeNamedClasses[classStart + i];
+    }
+    const unitEmptyLocals = new Int32Array(emptyFunctionCodes.length - emptyStart);
+    for (let i = 0; i < unitEmptyLocals.length; i++) {
+      unitEmptyLocals[i] = emptyFunctionCodes[emptyStart + i] - codeStart;
+    }
+    const summary = fileScanSummaries[index];
+    const rows = fileStore.getRows();
+    const modKey = moduleKeys[index];
+    const codePrefix = `Code${modKey}_`;
+    const loopPrefix = `Loop${modKey}_`;
+    const declPrefix = `ModuleDeclarations${modKey}_`;
+    const modNodeName = `ModuleNode${modKey}`;
+    const srcTextName = `SourceText${modKey}`;
+    const baseSuffix = `Base${modKey}`;
+    const uniqueTextFlags = new Uint8Array(rows.texts.length);
+    for (let i = 0; i < rows.texts.length; i++) {
+      const text = rows.texts[i];
+      if (fileStore.textIds.get(text) !== i) {
+        uniqueTextFlags[i] = 1;
+      } else if (
+        text.includes(modKey) &&
+        !text.startsWith(codePrefix) &&
+        !text.startsWith(loopPrefix) &&
+        !text.startsWith(declPrefix) &&
+        text !== modNodeName &&
+        text !== srcTextName &&
+        !text.endsWith(baseSuffix)
+      ) {
+        uniqueTextFlags[i] = 1;
+      }
+    }
+    const unit: CompiledFileUnit = {
+      rows,
+      uniqueTextFlags,
+      definitions: unitDefs,
+      sourceTextDef,
+      codeDefs: unitCodeDefs,
+      loopBodies: unitLoopBodies,
+      bodyNodes,
+      instantiationNodes: instNodes,
+      runtimeNamedClasses: unitRuntimeClasses,
+      emptyFunctionCodeLocalNumbers: unitEmptyLocals,
+      templatesCount: templates.length - templateStart,
+      usesSiteBase: siteFiles[index + 1] === 1,
+      moduleDeclarationsName: declName ?? "",
+      isAsync: fileIsAsync,
+      usesDynamicImport: recorder.usesDynamicImport,
+      words: [...fileWords],
+      identifiers: [...fileIdentifiers],
+      scanNames: summary?.refNames ?? [],
+      scanOcc: summary?.localOcc ?? new Int32Array(0),
+      scanFlags: summary?.localFlags ?? new Uint8Array(0),
+      usedDeclaredNames: [...recorder.usedDeclaredNames],
+      usedUndeclaredNames: [...recorder.usedUndeclaredNames],
+      checkedEscapingTrue: [...recorder.checkedEscapingTrue],
+      checkedEscapingFalse: [...recorder.checkedEscapingFalse],
+      checkedOccSingle: [...recorder.checkedOccSingle],
+      checkedOccMulti: [...recorder.checkedOccMulti],
+      envReads: [...recorder.envReads],
+    };
+    saveCompiledFileUnit(unitKey, unit);
+    const offset = globalStore.blitRows(unit.rows, unit.uniqueTextFlags);
+    for (let i = defStart; i < definitions.length; i++) definitions[i] += offset;
+    for (let i = codeStart; i < codes.length; i++) {
+      const def = codes[i].definition;
+      if (def !== undefined) codes[i].definition = def + offset;
+    }
+    for (let i = loopStart; i < loops.length; i++) {
+      const body = loops[i].body;
+      if (body !== undefined) loops[i].body = body + offset;
+    }
+    for (let i = 0; i < bodyNodes.length; i++) {
+      const node = bodyNodes[i] + offset;
+      bodies[bodyStart + i] = () => node;
+    }
+    for (let i = 0; i < instNodes.length; i++) {
+      const node = instNodes[i] + offset;
+      instantiations[instStart + i] = () => node;
+    }
+    for (let i = classStart; i < runtimeNamedClasses.length; i++) {
+      runtimeNamedClasses[i] += offset;
+    }
+    unitSourceTextDefs.set(index, sourceTextDef + offset);
+    return declName;
   });
+  moduleNames = new Set();
   currentFile = 0;
   setCurrentSourceFile(entry.sourceFile);
   const program =
@@ -6823,6 +7310,8 @@ export const specialize = (
     ),
   );
   const sources = sourceFiles.map((sourceFile, position) => {
+    const cachedSourceDef = unitSourceTextDefs.get(position);
+    if (cachedSourceDef !== undefined) return cachedSourceDef;
     const text = (sourceSegments.get(sourceFile) ?? [])
       .map((segment) => getOriginalText(sourceFile).slice(segment.start, segment.end))
       .join("");
@@ -6877,10 +7366,11 @@ export const specialize = (
       ...getBaseLines("Code", codes),
       ...getBaseLines("Loop", loops),
       ...getBaseLines("Body", bodyOrigins),
+      ...getBaseLines("Instantiate", instOrigins),
       ...getBaseLines("Template", templates),
-      ...files.flatMap((file, index) =>
+      ...files.flatMap((_file, index) =>
         siteFiles[index + 1] === 1
-          ? [`SiteBase${moduleKeys[index]} == ${fileStarts.get(file.sourceFile) ?? 0}`]
+          ? [`SiteBase${moduleKeys[index]} == ${fileStartOffsets[index]}`]
           : [],
       ),
     ],
