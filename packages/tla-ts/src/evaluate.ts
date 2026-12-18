@@ -328,7 +328,7 @@ export interface Environment {
   compiler: ExpressionCompiler;
   definitions: Map<string, Definition>;
   theorems: Map<string, SourceRange>;
-  rootKeys: Map<string, string>;
+  rootKeys: Pick<ReadonlyMap<string, string>, "get" | "has">;
   builtins: Map<string, Builtin>;
   replacedDefinitions: ReadonlyMap<string, Definition>;
   constants: Map<string, Value>;
@@ -343,7 +343,7 @@ export interface Environment {
   originalNames: ReadonlyMap<string, string>;
   variableLocations: SourceLocation[];
   facts: DefinitionFacts;
-  narrowDefinitions: ReadonlySet<Definition>;
+  narrowDefinitions: Pick<ReadonlySet<Definition>, "has">;
   startupValues: (Value | undefined)[];
   preparedStartup: (ReadonlyMap<Definition, Value> | undefined)[];
   releaseExportInput?: (definition: Definition) => void;

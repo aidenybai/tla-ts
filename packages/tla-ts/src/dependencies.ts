@@ -14,10 +14,10 @@ import type { Closure, Environment } from "./evaluate";
 import { hasSubstitutedName, substitutionFrames } from "./instances";
 import {
   CODE_KINDS,
+  type DeferredBodyGroup,
   getBuiltBody,
-  getLazyBodies,
+  getDeferredBodyGroup,
   getLazyStoredBody,
-  type LazyBodies,
   type LazyStoredCode,
 } from "./lazy-body";
 import { ACTION_LEVEL, CONSTANT_LEVEL, TEMPORAL_LEVEL, VARIABLE_LEVEL } from "./levels";
@@ -1956,13 +1956,16 @@ export const createDefinitionFacts = (
       ((closedShown[id] & SHOWN_MASK) === 0 ? 0 : REEVALUATION_SHOWN);
   }
   for (let edge = 0; edge < callees.length; edge++) {
-    if (owners[edge] === -1) continue;
-    const callee = rows[callees[edge] * words];
+    const edgeOwner = owners[edge];
+    if (edgeOwner === -1) continue;
+    const calleeId = callees[edge];
+    const callee = rows[calleeId * words];
+    if ((callee & PURITY_MASK) === 0) continue;
     if (
-      !isEvaluatedOnce(definitions[callees[edge]], callee) ||
+      !isEvaluatedOnce(definitions[calleeId], callee) ||
       ((edgeFlags[edge] & SUBSTITUTE_EDGE) !== 0 && (callee & REEVALUATION_SHOWN) !== 0)
     ) {
-      lets.effects[owners[edge]] |= callee & PURITY_MASK;
+      lets.effects[edgeOwner] |= callee & PURITY_MASK;
     }
   }
   for (let number = lets.parents.length - 1; number >= 0; number--) {
@@ -2487,10 +2490,313 @@ const collectReachedBodies = (
       }
     }
   };
+  const PURE_INF = 0x7fffffff;
+  const hasPureOuterReach = (expressions: Expression[]) => {
+    if (scope.size === 0) return false;
+    const visitCheck = (node: Expression): boolean => {
+      const name = getReferencedName(node);
+      if (name !== undefined && (isLocallyResolved(node) || node.kind === "OperatorReference")) {
+        const boundDepth = scope.get(name);
+        if (boundDepth !== undefined && boundDepth > 0) return true;
+      }
+      return someChild(node, visitCheck);
+    };
+    for (let index = 0; index < expressions.length; index++) {
+      if (visitCheck(expressions[index])) return true;
+    }
+    return false;
+  };
+  const pushPureBinding = (name: string, depthVal: number) => {
+    const previous = scope.get(name);
+    if (previous !== undefined && previous > 0 && previous <= depthVal) return;
+    savedNames.push(name);
+    savedValues.push(previous);
+    scope.set(name, depthVal);
+  };
+  let pureChildDepth = 0;
+  let pureChildMin = PURE_INF;
+  const visitPureChild = (child: Expression) => {
+    const childMin = visitPure(child, pureChildDepth);
+    if (childMin < pureChildMin) pureChildMin = childMin;
+  };
+  const visitPureBounds = (bounds: Bound[], body: Expression, depth: number): number => {
+    let setMin = PURE_INF;
+    for (let index = 0; index < bounds.length; index++) {
+      const boundMin = visitPure(bounds[index].set, depth);
+      if (boundMin < setMin) setMin = boundMin;
+    }
+    if (setMin > depth) {
+      const bodyMin = visitPure(body, depth);
+      return bodyMin < setMin ? bodyMin : setMin;
+    }
+    const mark = savedNames.length;
+    const names = getBoundNames(bounds);
+    for (let index = 0; index < names.length; index++) {
+      pushPureBinding(names[index], setMin);
+    }
+    const bodyMin = visitPure(body, depth);
+    unwindBindings(mark);
+    return bodyMin < setMin ? bodyMin : setMin;
+  };
+  const visitPure = (node: Expression, depth: number): number => {
+    switch (node.kind) {
+      case "Number":
+      case "Decimal":
+      case "String":
+      case "ExceptAt":
+        return PURE_INF;
+      case "Identifier":
+        if (node.resolution?.kind === "Local") {
+          const boundDepth = scope.get(node.name);
+          return boundDepth !== undefined && boundDepth > 0 ? boundDepth : PURE_INF;
+        }
+        return PURE_INF;
+      case "OperatorReference": {
+        const boundDepth = scope.get(node.operator);
+        return boundDepth !== undefined && boundDepth > 0 ? boundDepth : PURE_INF;
+      }
+      case "Apply": {
+        let min = PURE_INF;
+        if (node.resolution?.kind === "Local") {
+          const boundDepth = scope.get(node.operator);
+          if (boundDepth !== undefined && boundDepth > 0) min = boundDepth;
+        }
+        const args = node.args;
+        for (let index = 0; index < args.length; index++) {
+          const childMin = visitPure(args[index], depth);
+          if (childMin < min) min = childMin;
+        }
+        return min;
+      }
+      case "If": {
+        let min = visitPure(node.condition, depth);
+        const thenMin = visitPure(node.consequent, depth);
+        if (thenMin < min) min = thenMin;
+        const elseMin = visitPure(node.alternative, depth);
+        return elseMin < min ? elseMin : min;
+      }
+      case "FieldAccess":
+        return visitPure(node.record, depth);
+      case "Tuple":
+      case "SetEnumeration": {
+        let min = PURE_INF;
+        const elements = node.elements;
+        for (let index = 0; index < elements.length; index++) {
+          const childMin = visitPure(elements[index], depth);
+          if (childMin < min) min = childMin;
+        }
+        return min;
+      }
+      case "Record":
+      case "RecordSet": {
+        let min = PURE_INF;
+        const fields = node.fields;
+        for (let index = 0; index < fields.length; index++) {
+          const childMin = visitPure(fields[index].value, depth);
+          if (childMin < min) min = childMin;
+        }
+        return min;
+      }
+      case "And":
+      case "Or": {
+        let min = PURE_INF;
+        const operands = node.operands;
+        for (let index = 0; index < operands.length; index++) {
+          const childMin = visitPure(operands[index], depth);
+          if (childMin < min) min = childMin;
+        }
+        return min;
+      }
+      case "FunctionApplication": {
+        let min = visitPure(node.function, depth);
+        const args = node.args;
+        for (let index = 0; index < args.length; index++) {
+          const childMin = visitPure(args[index], depth);
+          if (childMin < min) min = childMin;
+        }
+        return min;
+      }
+      case "Case": {
+        let min = PURE_INF;
+        const arms = node.arms;
+        for (let index = 0; index < arms.length; index++) {
+          const condMin = visitPure(arms[index].condition, depth);
+          if (condMin < min) min = condMin;
+          const armMin = visitPure(arms[index].body, depth);
+          if (armMin < min) min = armMin;
+        }
+        if (node.other !== undefined) {
+          const otherMin = visitPure(node.other, depth);
+          if (otherMin < min) min = otherMin;
+        }
+        return min;
+      }
+      case "Lambda": {
+        const mark = savedNames.length;
+        const innerDepth = depth + 1;
+        for (let index = 0; index < node.params.length; index++) {
+          pushPureBinding(node.params[index], innerDepth);
+        }
+        const bodyMin = visitPure(node.body, innerDepth);
+        unwindBindings(mark);
+        return bodyMin <= depth ? bodyMin : PURE_INF;
+      }
+      case "Let": {
+        const defs = node.definitions;
+        let isRecursive = false;
+        let hasFunction = false;
+        for (let index = 0; index < defs.length; index++) {
+          if (defs[index].isRecursive) isRecursive = true;
+          if (defs[index].kind === "Function") hasFunction = true;
+        }
+        if (isRecursive || hasFunction) {
+          let min = PURE_INF;
+          const sharedReach = isRecursive
+            ? hasPureOuterReach(defs.flatMap(getDefinitionExpressions))
+            : false;
+          const mark = savedNames.length;
+          for (let index = 0; index < defs.length; index++) {
+            const def = defs[index];
+            const reach = isRecursive
+              ? sharedReach
+              : scope.size === 0
+                ? false
+                : hasPureOuterReach(getDefinitionExpressions(def));
+            if (reach) {
+              pushPureBinding(def.name, depth);
+              if (depth < min) min = depth;
+            }
+          }
+          for (let index = 0; index < defs.length; index++) {
+            const def = defs[index];
+            const defMin = visitPureDefinition(def, depth);
+            if (defMin < min) min = defMin;
+          }
+          const bodyMin = visitPure(node.body, depth);
+          unwindBindings(mark);
+          return bodyMin < min ? bodyMin : min;
+        }
+        const mark = savedNames.length;
+        let min = PURE_INF;
+        for (let index = 0; index < defs.length; index++) {
+          const def = defs[index];
+          if (def.kind !== "Operator") continue;
+          let defMin: number;
+          if (def.params.length === 0) {
+            defMin = visitPure(def.body, depth);
+          } else {
+            const paramMark = savedNames.length;
+            const innerDepth = depth + 1;
+            for (let paramIndex = 0; paramIndex < def.params.length; paramIndex++) {
+              pushPureBinding(def.params[paramIndex].name, innerDepth);
+            }
+            defMin = visitPure(def.body, innerDepth);
+            unwindBindings(paramMark);
+          }
+          if (defMin <= depth) {
+            if (defMin < min) min = defMin;
+            pushPureBinding(def.name, defMin);
+          }
+        }
+        const bodyMin = visitPure(node.body, depth);
+        unwindBindings(mark);
+        return bodyMin < min ? bodyMin : min;
+      }
+      case "FunctionConstruction": {
+        let setMin = PURE_INF;
+        const bounds = node.bounds;
+        for (let index = 0; index < bounds.length; index++) {
+          const boundMin = visitPure(bounds[index].set, depth);
+          if (boundMin < setMin) setMin = boundMin;
+        }
+        const mark = savedNames.length;
+        const innerDepth = depth + 1;
+        const names = getBoundNames(bounds);
+        for (let index = 0; index < names.length; index++) {
+          pushPureBinding(names[index], innerDepth);
+        }
+        const bodyMin = visitPure(node.body, innerDepth);
+        unwindBindings(mark);
+        if (bodyMin <= depth) parameterBodies.add(node.body);
+        const bodyOuter = bodyMin <= depth ? bodyMin : PURE_INF;
+        return bodyOuter < setMin ? bodyOuter : setMin;
+      }
+      case "SetFilter": {
+        const setMin = visitPure(node.bound.set, depth);
+        const mark = savedNames.length;
+        const innerDepth = depth + 1;
+        const names = getBoundNames([node.bound]);
+        for (let index = 0; index < names.length; index++) {
+          pushPureBinding(names[index], innerDepth);
+        }
+        const predMin = visitPure(node.predicate, innerDepth);
+        unwindBindings(mark);
+        if (setMin <= depth || predMin <= depth) parameterBodies.add(node.predicate);
+        const predOuter = predMin <= depth ? predMin : PURE_INF;
+        return predOuter < setMin ? predOuter : setMin;
+      }
+      case "Forall":
+      case "Exists":
+        return visitPureBounds(node.bounds, node.body, depth);
+      case "SetMap":
+        return visitPureBounds(node.bounds, node.expression, depth);
+      case "Choose":
+        return node.set
+          ? visitPureBounds([{ pattern: node.pattern, set: node.set }], node.body, depth)
+          : visitPure(node.body, depth);
+      default: {
+        const prevDepth = pureChildDepth;
+        const prevMin = pureChildMin;
+        pureChildDepth = depth;
+        pureChildMin = PURE_INF;
+        forEachChild(node, visitPureChild);
+        const result = pureChildMin;
+        pureChildDepth = prevDepth;
+        pureChildMin = prevMin;
+        return result;
+      }
+    }
+  };
+  const visitPureDefinition = (definition: Definition, depth: number): number => {
+    if (definition.kind !== "Function") {
+      const mark = savedNames.length;
+      const innerDepth = depth + 1;
+      for (let index = 0; index < definition.params.length; index++) {
+        pushPureBinding(definition.params[index].name, innerDepth);
+      }
+      const bodyMin = visitPure(definition.body, innerDepth);
+      unwindBindings(mark);
+      return bodyMin <= depth ? bodyMin : PURE_INF;
+    }
+    const fnMark = savedNames.length;
+    pushBinding(definition.name, 0);
+    if (hasPureOuterReach([definition.body])) parameterBodies.add(definition.body);
+    unwindBindings(fnMark);
+    let setMin = PURE_INF;
+    const bounds = definition.bounds;
+    for (let index = 0; index < bounds.length; index++) {
+      const boundMin = visitPure(bounds[index].set, depth);
+      if (boundMin < setMin) setMin = boundMin;
+    }
+    const mark = savedNames.length;
+    const innerDepth = depth + 1;
+    const names = getBoundNames(bounds);
+    for (let index = 0; index < names.length; index++) {
+      pushPureBinding(names[index], innerDepth);
+    }
+    const bodyMin = visitPure(definition.body, innerDepth);
+    unwindBindings(mark);
+    const bodyOuter = bodyMin <= depth ? bodyMin : PURE_INF;
+    return bodyOuter < setMin ? bodyOuter : setMin;
+  };
   const isStreamedDefinition = (id: number) => (effectRows.rows[id * words] & STREAMED) !== 0;
   const visitBody = (definition: Definition, isEffectful: boolean, isStreamed: boolean) => {
     if (!environment.bodyValues.has(definition.body)) {
-      visitDefinition(definition, isEffectful, isStreamed);
+      if (!isEffectful && !isStreamed) {
+        visitPureDefinition(definition, 0);
+      } else {
+        visitDefinition(definition, isEffectful, isStreamed);
+      }
     }
   };
   for (let id = 0; id < definitions.length; id++) {
@@ -2505,13 +2811,13 @@ const collectReachedBodies = (
   const walked = { parameterBodies, streamedBodies };
   let walkedCount = 0;
   const deferredGroups: {
-    bodies: LazyBodies;
+    bodies: DeferredBodyGroup;
     pending: Map<Definition, boolean>;
     cursor: number;
   }[] = [];
   const deferredByBodies = new Map<
-    LazyBodies,
-    { bodies: LazyBodies; pending: Map<Definition, boolean>; cursor: number }
+    DeferredBodyGroup,
+    { bodies: DeferredBodyGroup; pending: Map<Definition, boolean>; cursor: number }
   >();
   return {
     bodies: varyingBodies,
@@ -2526,7 +2832,7 @@ const collectReachedBodies = (
           }
           const definition = definitions[walkedCount];
           if (getBuiltBody(definition) === undefined) {
-            const lazyBodies = getLazyBodies(definition);
+            const lazyBodies = getDeferredBodyGroup(definition);
             if (lazyBodies !== undefined) {
               let group = deferredByBodies.get(lazyBodies);
               if (group === undefined) {

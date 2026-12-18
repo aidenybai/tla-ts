@@ -61,12 +61,42 @@ export interface LazyStoredCode {
   accepted?: AcceptedResolver;
 }
 
-export interface LazyBodies {
+export interface DeferredBodyGroup {
+  built?: Definition[];
+}
+
+export interface LazyBodies extends DeferredBodyGroup {
   build: (tree: number) => Expression;
   onBuilt: (definition: OperatorDefinition, names: number) => void;
   stored?: LazyStoredCode;
   built?: OperatorDefinition[];
 }
+
+const DEFERRED_BODY_GROUP = Symbol("deferredBodyGroup");
+
+const isDeferredBodyGroup = (value: unknown): value is DeferredBodyGroup =>
+  typeof value === "object" && value !== null;
+
+const getOwnDeferredGroup = (definition: object): DeferredBodyGroup | undefined => {
+  const found: unknown = Reflect.get(definition, DEFERRED_BODY_GROUP);
+  return isDeferredBodyGroup(found) ? found : undefined;
+};
+
+export const registerDeferredBody = (definition: Definition, group: DeferredBodyGroup) => {
+  Object.defineProperty(definition, DEFERRED_BODY_GROUP, {
+    value: group,
+    writable: true,
+    configurable: true,
+  });
+};
+
+export const markDeferredBodyBuilt = (definition: Definition) => {
+  const group = getOwnDeferredGroup(definition);
+  if (group !== undefined) {
+    Reflect.deleteProperty(definition, DEFERRED_BODY_GROUP);
+    (group.built ??= []).push(definition);
+  }
+};
 
 class LazyOperatorDefinition implements OperatorDefinition {
   readonly kind = "Operator" as const;
@@ -115,11 +145,15 @@ class LazyOperatorDefinition implements OperatorDefinition {
   }
 
   static getBuilt(definition: Definition): Expression | undefined {
-    return definition instanceof LazyOperatorDefinition ? definition.#body : definition.body;
+    if (definition instanceof LazyOperatorDefinition) return definition.#body;
+    if (getOwnDeferredGroup(definition) !== undefined) return undefined;
+    return definition.body;
   }
 
-  static getBodies(definition: Definition): LazyBodies | undefined {
-    return definition instanceof LazyOperatorDefinition ? definition.#bodies : undefined;
+  static getDeferredGroup(definition: Definition): DeferredBodyGroup | undefined {
+    return definition instanceof LazyOperatorDefinition
+      ? definition.#bodies
+      : getOwnDeferredGroup(definition);
   }
 
   static deferNames(definition: Definition, start: number): boolean {
@@ -172,8 +206,8 @@ export const getDeferredBodyCheck = (modules: readonly PreparedModule[]) => {
 
 export const getBuiltBody = (definition: Definition) => LazyOperatorDefinition.getBuilt(definition);
 
-export const getLazyBodies = (definition: Definition): LazyBodies | undefined =>
-  LazyOperatorDefinition.getBodies(definition);
+export const getDeferredBodyGroup = (definition: Definition): DeferredBodyGroup | undefined =>
+  LazyOperatorDefinition.getDeferredGroup(definition);
 
 export const deferNames = (definition: Definition, start: number) =>
   LazyOperatorDefinition.deferNames(definition, start);
