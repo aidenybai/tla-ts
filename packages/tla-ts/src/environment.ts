@@ -763,6 +763,14 @@ export const createEnvironment = (
     return definitions.get(key);
   };
   const parameterized = new Map<string, boolean>();
+  const parameterizedSuffixes = new Set<string>();
+  const isKeyParameterized = (key: string): boolean => {
+    const own = parameterized.get(key);
+    if (own !== undefined) return own;
+    if (parameterizedSuffixes.size === 0) return false;
+    const sep = key.indexOf(KEY_SEPARATOR);
+    return sep !== -1 && parameterizedSuffixes.has(key.slice(sep));
+  };
   const unresolvedBodyKeys = new Set<string>();
   const copySources = new Map<string, CopySource>();
   const exportedCopies = new Set<string>();
@@ -801,7 +809,7 @@ export const createEnvironment = (
     getLinkedDefinition(key) ?? getReplacedLevelDefinition(key, name);
   const getInstanceDefinition = (key: string) =>
     getLinkedDefinition(key) ??
-    (parameterized.get(key) === true ? replacedDefinitions.get(key) : undefined);
+    (isKeyParameterized(key) ? replacedDefinitions.get(key) : undefined);
   const builtinAliases = new Map<string, string>();
   const standardAliasBodies = new Set<Expression>();
   const runtime = createRuntime(config.checkDeadlock, options.seed);
@@ -1379,7 +1387,7 @@ export const createEnvironment = (
     key: string,
   ) =>
     instance.name === undefined
-      ? linked.declarations.length > 0 && parameterized.get(key) === true
+      ? linked.declarations.length > 0 && isKeyParameterized(key)
       : substitutionCount > 0;
 
   const getSubstitutionErrors = (
@@ -1517,7 +1525,7 @@ export const createEnvironment = (
           substitutedNames.has(name)
         );
       },
-      isParameterized: (key) => parameterized.get(key) === true,
+      isParameterized: isKeyParameterized,
       addDefinition: (source, name, isExported, getCopy, create, reservedKey) => {
         const key = reservedKey ?? createName(`${name}@${module.name}`);
         const created = create(key);
@@ -1571,7 +1579,7 @@ export const createEnvironment = (
       const key = symbol.key;
       if (
         symbol.goal?.statement.kind === "AssumeProve" &&
-        (instance.name !== undefined || parameterized.get(key) === true)
+        (instance.name !== undefined || isKeyParameterized(key))
       ) {
         const theoremKey = createName(key);
         parameterized.set(theoremKey, !isParameterFree);
@@ -1634,14 +1642,14 @@ export const createEnvironment = (
                 (instance.isLocal ||
                   declarations.length === 0 ||
                   entry[1].kind !== "Theorem" ||
-                  parameterized.get(entry[1].key) === true))),
+                  isKeyParameterized(entry[1].key)))),
         )
         .map((entry): [string, ModuleSymbol] => {
           const isInnerSubstituted =
             entry[1].isSubstituted === true ||
             (entry[1].kind === "Theorem" &&
               declarations.length > 0 &&
-              (instance.name !== undefined || parameterized.get(entry[1].key) === true));
+              (instance.name !== undefined || isKeyParameterized(entry[1].key)));
           const copiedArity = entry[1].params?.length ?? entry[1].arity;
           if (instance.name === undefined) {
             return [
@@ -1649,28 +1657,29 @@ export const createEnvironment = (
               {
                 key: getKey(entry[1], entry[0]),
                 arity:
-                  instance.isLocal || parameterized.get(entry[1].key) === true
+                  instance.isLocal || isKeyParameterized(entry[1].key)
                     ? copiedArity
                     : entry[1].arity,
                 params: entry[1].params,
                 kind: entry[1].kind,
                 range:
-                  instance.isLocal || parameterized.get(entry[1].key) === true
+                  instance.isLocal || isKeyParameterized(entry[1].key)
                     ? instance.location.range
                     : entry[1].range,
                 // SANY copies what a LOCAL INSTANCE imports to the instance, but a copy from a module without parameters keeps the original's location.
                 sourceRange:
                   entry[1].sourceRange ??
-                  (instance.isLocal && parameterized.get(entry[1].key) !== true
+                  (instance.isLocal && !isKeyParameterized(entry[1].key)
                     ? entry[1].range
                     : undefined),
-                functionArity:
-                  parameterized.get(entry[1].key) === true ? undefined : entry[1].functionArity,
+                functionArity: isKeyParameterized(entry[1].key)
+                  ? undefined
+                  : entry[1].functionArity,
                 goal: entry[1].goal,
                 isSubstituted: isInnerSubstituted,
                 isCopiedTheorem:
                   entry[1].kind === "Theorem" &&
-                  (instance.isLocal || parameterized.get(entry[1].key) === true),
+                  (instance.isLocal || isKeyParameterized(entry[1].key)),
               },
             ];
           }
@@ -1688,7 +1697,7 @@ export const createEnvironment = (
               range: instance.location.range,
               sourceRange:
                 entry[1].sourceRange ??
-                (parameterized.get(entry[1].key) === true ? undefined : entry[1].range),
+                (isKeyParameterized(entry[1].key) ? undefined : entry[1].range),
               functionArity: declarations.length > 0 ? undefined : entry[1].functionArity,
               goal: entry[1].goal,
               isSubstituted: isInnerSubstituted,
@@ -1922,7 +1931,7 @@ export const createEnvironment = (
       getOuterDefinition: (key) =>
         substitutionDefinitions.find((definition) => definition.name === key),
       isSubstitutedConstant: () => false,
-      isParameterized: (key) => parameterized.get(key) === true,
+      isParameterized: isKeyParameterized,
       addDefinition: (source, name, isExported, getCopy, create) => {
         const key = `${name}${KEY_SEPARATOR}${instance.module}${suffix}.${copies.length}`;
         const definition = create(key);
@@ -2738,7 +2747,17 @@ export const createEnvironment = (
         ((accepted !== undefined || plainLevels !== undefined) &&
           moduleDefinitions.length === resolved.boundDefinitions.length));
     if (isUniqueLinkedAsIs) {
-      const hasParameterized = !isParameterFree || parameterized.size > 0;
+      const useParameterizedSuffix =
+        !isParameterFree &&
+        moduleDefinitions.length > 512 &&
+        scope.symbols.size === 0 &&
+        parsed.instances.length === 0 &&
+        parsed.modules.length === 0;
+      if (useParameterizedSuffix) parameterizedSuffixes.add(keySuffix);
+      const hasParameterized =
+        (!isParameterFree && !useParameterizedSuffix) ||
+        parameterized.size > 0 ||
+        (isParameterFree && parameterizedSuffixes.has(keySuffix));
       const isUsingLazySymbols =
         moduleDefinitions.length > 4096 &&
         scope.symbols.size === 0 &&
@@ -2769,6 +2788,7 @@ export const createEnvironment = (
         }
         if (hasParameterized) {
           if (!isParameterFree) parameterized.set(key, true);
+          else if (parameterizedSuffixes.has(keySuffix)) parameterized.set(key, false);
           else parameterized.delete(key);
         }
         if (
@@ -2834,6 +2854,7 @@ export const createEnvironment = (
         const key = `${definition.name}${keySuffix}`;
         definitions.set(key, definition);
         if (!isParameterFree) parameterized.set(key, true);
+        else if (parameterizedSuffixes.has(keySuffix)) parameterized.set(key, false);
         else if (parameterized.size > 0) parameterized.delete(key);
         // SANY's checks resolved every body of a module they accepted.
         if (

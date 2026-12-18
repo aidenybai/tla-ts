@@ -2611,7 +2611,25 @@ const createStoredLayouter = (
   const writeLayoutList = (start: number, end: number) => {
     for (let slot = start; slot < end; slot++) {
       if (slot > start) writeFixed(",", 1, NO_GAP, TOK_COMMA);
-      writeExpr(operands[slot], slot === start ? NO_GAP : SPACE);
+      const item = operands[slot];
+      const itemGap = slot === start ? NO_GAP : SPACE;
+      if (placements[item] === 0) {
+        const itemKind = kinds[item];
+        if (itemKind === CODE_KINDS.Identifier || itemKind === CODE_KINDS.Number) {
+          writeStoreId(names[item], itemGap);
+          continue;
+        }
+        if (itemKind === CODE_KINDS.FieldAccess) {
+          const base = operands[firsts[item]];
+          if (placements[base] === 0 && kinds[base] === CODE_KINDS.Identifier) {
+            writeStoreId(names[base], itemGap);
+            writeFixed(".", 1, NO_GAP, TOK_DOT);
+            writeStoreId(names[item], NO_GAP);
+            continue;
+          }
+        }
+      }
+      writeExpr(item, itemGap);
     }
   };
 
@@ -2846,6 +2864,19 @@ const createStoredLayouter = (
         innerIndent = placement.innerIndent;
       }
       const kind = kinds[node];
+      if (kind === CODE_KINDS.Identifier || kind === CODE_KINDS.Number) {
+        writeStoreId(names[node], tokensGap);
+        break;
+      }
+      if (kind === CODE_KINDS.FieldAccess) {
+        const base = operands[firsts[node]];
+        if (placements[base] === 0 && kinds[base] === CODE_KINDS.Identifier) {
+          writeStoreId(names[base], tokensGap);
+          writeFixed(".", 1, NO_GAP, TOK_DOT);
+          writeStoreId(names[node], NO_GAP);
+          break;
+        }
+      }
       if (kind === CODE_KINDS.Let) {
         writeFixed("LET", 3, tokensGap, TOK_LET);
         const count = counts[node];
