@@ -136,7 +136,7 @@ const CAPTIONS = [
     logos: [],
   },
   {
-    text: "TLA-ts has found 1,000+ bugs in open source projects",
+    text: "1,000+ bugs found in open source",
     from: 6900,
     to: 11_250,
     isCentered: false,
@@ -145,7 +145,7 @@ const CAPTIONS = [
     ),
   },
   {
-    text: "You can use it to fix bugs in your codebase",
+    text: "Fix bugs in your codebase",
     from: 11_450,
     to: TITLE_MS[0] - 200,
     isCentered: false,
