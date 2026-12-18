@@ -1245,6 +1245,7 @@ registerHooks({
     describe.each([
       ["+", "s = s + s"],
       ["+=", "s += s"],
+      ["concat", "s = s.concat(s)"],
     ])("built by %s", (_name, step) => {
       const getText = (check: string) =>
         `let s = "x";\nlet i = 0;\nlet facts;\ntry {\n  for (; i < 40; i++) ${step};\n} catch (error) {\n  facts = [i, s.length, error instanceof RangeError, error.message].join("|");\n}\n${check}\n`;
@@ -1273,19 +1274,6 @@ registerHooks({
       expect([0, 1]).not.toContain(result.status);
       expect(result.stdout).toContain(
         "tla-ts can't print what Node prints for this uncaught exception",
-      );
-    });
-
-    it("stops where concat throws it, whose stack trace holds a string too long for a TLA+ value", () => {
-      const directory = copyFixtures("passing");
-      writeFileSync(
-        join(directory, "long.mjs"),
-        'let s = "x";\ntry {\n  for (let i = 0; i < 40; i++) s = s.concat(s);\n} catch {}\n',
-      );
-      const result = runCli(directory, ["long.mjs"]);
-      expect([0, 1]).not.toContain(result.status);
-      expect(result.stderr).toContain(
-        "tla-ts can't hold a sequence of 268435456 elements, which holds at most 134217728",
       );
     });
   });
