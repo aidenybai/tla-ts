@@ -1561,6 +1561,7 @@ export interface StartupDefinition {
 export interface StartupModule {
   substitutes: StartupSubstitute[];
   definitions: StartupDefinition[];
+  getOrderedDefinitions?: () => StartupDefinition[];
 }
 
 const evaluateAtStartup = (
@@ -1746,7 +1747,11 @@ export const evaluateStartupDefinitions = (
         );
       }
     }
-    for (const entry of module.definitions) {
+    const entries =
+      options.isDeferring === false && module.getOrderedDefinitions !== undefined
+        ? module.getOrderedDefinitions()
+        : module.definitions;
+    for (const entry of entries) {
       const definitionId = getPendingDefinition(entry, environment);
       if (definitionId === undefined) continue;
       const definition = entry.definition;

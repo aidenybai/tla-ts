@@ -79,6 +79,41 @@ export const TEXT_NOT = 30;
 export const TEXT_COMPLETION = 31;
 export const TEXT_ASSERT = 32;
 export const TEXT_R0 = 33;
+const TEXT_TRUE_VAL = 43;
+const TEXT_FALSE_VAL = 44;
+const TEXT_CHECKED = 45;
+const TEXT_GET_VALUE = 46;
+const TEXT_PUT_VALUE = 47;
+const TEXT_LOCAL_VALUE = 48;
+const TEXT_PUT_VALUE_THEN = 49;
+const TEXT_GET_VALUE_THEN = 50;
+const TEXT_STATEMENT_RESULT = 51;
+const TEXT_MEMBER_REFERENCE = 52;
+const TEXT_LOCAL_REFERENCE = 53;
+const TEXT_BINARY_RIGHT_THEN = 54;
+const TEXT_EQUALITY_RIGHT_THEN = 55;
+const TEXT_RELATIONAL_RIGHT_THEN = 56;
+const TEXT_CALL = 57;
+const TEXT_NEW = 58;
+const TEXT_RESULT_THEN = 59;
+const TEXT_UPDATE_EMPTY_THEN = 60;
+const TEXT_CHECKED_STATE = 61;
+const TEXT_CHECKED_VALUE = 62;
+const TEXT_IS_STRICTLY_EQUAL = 63;
+const TEXT_UNARY_THEN = 64;
+const TEXT_UPDATE_VALUE_THEN = 65;
+const TEXT_COMPOUND_THEN = 66;
+const TEXT_FOR_INCREMENT_THEN = 67;
+const TEXT_NEXT_ITERATION_VALUE = 68;
+const TEXT_INTRINSIC = 69;
+const TEXT_ARG = 70;
+const TEXT_ARGS = 71;
+const TEXT_EQEQ = 72;
+const TEXT_LTE = 73;
+const TEXT_MAPTO = 74;
+const TEXT_MERGE = 75;
+const TEXT_NORMAL_COMPLETION = 76;
+const TEXT_LOOP = 77;
 
 const STATIC_TEXTS: readonly string[] = [
   "s",
@@ -124,6 +159,41 @@ const STATIC_TEXTS: readonly string[] = [
   "r7",
   "r8",
   "r9",
+  "True",
+  "False",
+  "Checked",
+  "GetValue",
+  "PutValue",
+  "LocalValue",
+  "PutValueThen",
+  "GetValueThen",
+  "StatementResult",
+  "MemberReference",
+  "LocalReference",
+  "BinaryRightThen",
+  "EqualityRightThen",
+  "RelationalRightThen",
+  "Call",
+  "New",
+  "ResultThen",
+  "UpdateEmptyThen",
+  "CheckedState",
+  "CheckedValue",
+  "IsStrictlyEqual",
+  "UnaryThen",
+  "UpdateValueThen",
+  "CompoundThen",
+  "ForIncrementThen",
+  "NextIterationValue",
+  "Intrinsic",
+  "Arg",
+  "args",
+  "==",
+  "<=",
+  ":>",
+  "@@",
+  "NormalCompletion",
+  "loop",
 ];
 
 export class CodeStore {
@@ -139,13 +209,15 @@ export class CodeStore {
   readonly textIds = new Map<string, number>();
   readonly smallNumIds = new Int32Array(256).fill(-1);
   readonly ascii1Ids = new Int32Array(128).fill(-1);
+  readonly isPreinterned: boolean;
 
   constructor(shouldPreintern = true) {
+    this.isPreinterned = shouldPreintern;
     if (shouldPreintern) {
       for (let index = 0; index < STATIC_TEXTS.length; index++) {
         const text = STATIC_TEXTS[index];
         this.texts.push(text);
-        this.textIds.set(text, index);
+        if (!this.textIds.has(text)) this.textIds.set(text, index);
         if (text.length === 1) this.ascii1Ids[text.charCodeAt(0)] = index;
       }
     }
@@ -164,20 +236,100 @@ export class CodeStore {
         this.ascii1Ids[code] = id;
         return id;
       }
-    } else if (length === 2) {
-      const first = text.charCodeAt(0);
-      if (first === 114) {
-        const digit = text.charCodeAt(1) - 48;
-        if (digit >= 0 && digit <= 9 && this.texts.length > TEXT_R0 + digit) {
-          return TEXT_R0 + digit;
+    } else if (this.isPreinterned) {
+      switch (length) {
+        case 2: {
+          const first = text.charCodeAt(0);
+          if (first === 114) {
+            const digit = text.charCodeAt(1) - 48;
+            if (digit >= 0 && digit <= 9) return TEXT_R0 + digit;
+          } else if (text === "Ok") return TEXT_OK;
+          else if (text === "<=") return TEXT_LTE;
+          else if (text === "==") return TEXT_EQEQ;
+          else if (text === ":>") return TEXT_MAPTO;
+          else if (text === "@@") return TEXT_MERGE;
+          break;
         }
-      } else if (text === "Ok" && this.texts.length > TEXT_OK) {
-        return TEXT_OK;
+        case 3:
+          if (text === "ctx") return TEXT_CTX;
+          if (text === "Val") return TEXT_VAL;
+          if (text === "Str") return TEXT_STR;
+          if (text === "Num") return TEXT_NUM;
+          if (text === "New") return TEXT_NEW;
+          if (text === "Arg") return TEXT_ARG;
+          break;
+        case 4:
+          if (text === "True") return TEXT_TRUE_VAL;
+          if (text === "Null") return TEXT_NULL;
+          if (text === "IntV") return TEXT_INTV;
+          if (text === "Bool") return TEXT_BOOL;
+          if (text === "Call") return TEXT_CALL;
+          if (text === "args") return TEXT_ARGS;
+          if (text === "loop") return TEXT_LOOP;
+          if (text === "TRUE") return TEXT_TRUE;
+          break;
+        case 5:
+          if (text === "False") return TEXT_FALSE_VAL;
+          if (text === "Empty") return TEXT_EMPTY;
+          if (text === "FALSE") return TEXT_FALSE;
+          break;
+        case 6:
+          if (text === "Absent") return TEXT_ABSENT;
+          if (text === "Assert") return TEXT_ASSERT;
+          break;
+        case 7:
+          if (text === "Checked") return TEXT_CHECKED;
+          break;
+        case 8:
+          if (text === "GetValue") return TEXT_GET_VALUE;
+          if (text === "PutValue") return TEXT_PUT_VALUE;
+          if (text === "IsAbrupt") return TEXT_IS_ABRUPT;
+          break;
+        case 9:
+          if (text === "Undefined") return TEXT_UNDEFINED;
+          if (text === "UnaryThen") return TEXT_UNARY_THEN;
+          if (text === "Intrinsic") return TEXT_INTRINSIC;
+          if (text === "IsNullish") return TEXT_IS_NULLISH;
+          break;
+        case 10:
+          if (text === "LocalValue") return TEXT_LOCAL_VALUE;
+          if (text === "ResultThen") return TEXT_RESULT_THEN;
+          if (text === "Completion") return TEXT_COMPLETION;
+          break;
+        case 12:
+          if (text === "PutValueThen") return TEXT_PUT_VALUE_THEN;
+          if (text === "GetValueThen") return TEXT_GET_VALUE_THEN;
+          if (text === "CheckedState") return TEXT_CHECKED_STATE;
+          if (text === "CheckedValue") return TEXT_CHECKED_VALUE;
+          if (text === "CompoundThen") return TEXT_COMPOUND_THEN;
+          break;
+        case 14:
+          if (text === "LocalReference") return TEXT_LOCAL_REFERENCE;
+          if (text === "ToBooleanValue") return TEXT_TO_BOOLEAN;
+          break;
+        case 15:
+          if (text === "StatementResult") return TEXT_STATEMENT_RESULT;
+          if (text === "MemberReference") return TEXT_MEMBER_REFERENCE;
+          if (text === "BinaryRightThen") return TEXT_BINARY_RIGHT_THEN;
+          if (text === "UpdateEmptyThen") return TEXT_UPDATE_EMPTY_THEN;
+          if (text === "IsStrictlyEqual") return TEXT_IS_STRICTLY_EQUAL;
+          if (text === "UpdateValueThen") return TEXT_UPDATE_VALUE_THEN;
+          break;
+        case 16:
+          if (text === "ForIncrementThen") return TEXT_FOR_INCREMENT_THEN;
+          if (text === "NormalCompletion") return TEXT_NORMAL_COMPLETION;
+          break;
+        case 17:
+          if (text === "EqualityRightThen") return TEXT_EQUALITY_RIGHT_THEN;
+          break;
+        case 18:
+          if (text === "NextIterationValue") return TEXT_NEXT_ITERATION_VALUE;
+          break;
+        case 19:
+          if (text === "RelationalRightThen") return TEXT_RELATIONAL_RIGHT_THEN;
+          break;
+        default:
       }
-    } else if (length === 3) {
-      if (text === "ctx" && this.texts.length > TEXT_CTX) return TEXT_CTX;
-      if (text === "Val" && this.texts.length > TEXT_VAL) return TEXT_VAL;
-      if (text === "Str" && this.texts.length > TEXT_STR) return TEXT_STR;
     }
     const known = this.textIds.get(text);
     if (known !== undefined) return known;

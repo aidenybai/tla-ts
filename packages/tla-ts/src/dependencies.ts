@@ -90,6 +90,7 @@ interface EffectRows {
   ids: Map<Definition, number>;
   effects: Uint32Array;
   rows: Uint32Array;
+  local: Uint32Array;
   words: number;
 }
 
@@ -109,6 +110,7 @@ const LEVEL_READ = 4096;
 const TRACE_READ = 8192;
 const HAS_EXCEPT = 16384;
 const HAS_EXCEPT_READY = 32768;
+const NO_BODY_CONSTRUCT = 65536;
 const SHOWN_EXCEPT_MASK = HAS_EXCEPT | REPEATED_EFFECT | RANDOM;
 
 const PARAMETER_REACH = 1;
@@ -1522,6 +1524,7 @@ export const createDefinitionFacts = (
             break;
           }
           if (kind === CODE_KINDS.FunctionConstruction || kind === CODE_KINDS.Exists) {
+            if (kind === CODE_KINDS.FunctionConstruction) row0 &= ~NO_BODY_CONSTRUCT;
             const bodySlot = first + count - 1;
             for (let slot = first; slot < bodySlot; slot++) {
               walkStored(operands[firsts[operands[slot]]]);
@@ -1546,7 +1549,7 @@ export const createDefinitionFacts = (
           currentId = id;
           localOffset = id * words;
           letStarts[id] = lets.parents.length;
-          row0 = HAS_EXCEPT_READY;
+          row0 = HAS_EXCEPT_READY | NO_BODY_CONSTRUCT;
           owner = -1;
           const defNode = defNodes[tree];
           const defFirst = firsts[defNode];
@@ -1698,127 +1701,250 @@ export const createDefinitionFacts = (
   const edgeFlags = localEdges.edgeFlags;
   const owners = localEdges.owners;
   const definitionCount = definitions.length;
-  const sccScratch = createSccScratch(definitionCount);
-  const readStarts = new Int32Array(definitionCount + 1);
-  const readTargets = new Int32Array(callees.length);
-  let readOut = 0;
-  let hasLevelExcluded = false;
-  let hasBoundExcluded = false;
+  const edgeCount = callees.length;
+  const reverseCounts = new Int32Array(definitionCount);
+  for (let edge = 0; edge < edgeCount; edge++) {
+    const target = callees[edge];
+    if (target >= 0) reverseCounts[target]++;
+  }
+  const reverseStarts = new Int32Array(definitionCount + 1);
   for (let id = 0; id < definitionCount; id++) {
-    readStarts[id] = readOut;
-    const end = edgeStarts[id + 1];
-    for (let edge = edgeStarts[id]; edge < end; edge++) {
-      const flags = edgeFlags[edge];
-      if ((flags & OVERRIDDEN_EDGE) === 0) {
-        readTargets[readOut++] = callees[edge];
-        if ((flags & LEVEL_EDGE) === 0) hasLevelExcluded = true;
-        if ((flags & BOUND_EDGE) === 0) hasBoundExcluded = true;
+    reverseStarts[id + 1] = reverseStarts[id] + reverseCounts[id];
+    reverseCounts[id] = reverseStarts[id];
+  }
+  const reverseTotal = reverseStarts[definitionCount];
+  const reverseCallers = new Int32Array(reverseTotal);
+  const reverseFlags = new Uint8Array(reverseTotal);
+  for (let caller = 0; caller < definitionCount; caller++) {
+    const end = edgeStarts[caller + 1];
+    for (let edge = edgeStarts[caller]; edge < end; edge++) {
+      const target = callees[edge];
+      if (target >= 0) {
+        const position = reverseCounts[target]++;
+        reverseCallers[position] = caller;
+        reverseFlags[position] = edgeFlags[edge];
       }
     }
   }
-  readStarts[definitionCount] = readOut;
-  const readEdges: EdgeLists = { starts: readStarts, targets: readTargets.subarray(0, readOut) };
-  const readScc = computeSccOrder(readEdges, sccScratch, false);
-  const reads = closeMultiWord(local, words, readEdges, readScc, READ_MASK);
-  const scratchStarts = new Int32Array(definitionCount + 1);
-  const scratchTargets = new Int32Array(callees.length);
-  let hasAnyLevel = false;
-  let hasAnyStartup = false;
-  for (let id = 0; id < definitionCount; id++) {
-    const word = local[id * words];
-    if ((word & TEMPORAL_LEVEL_FLAGS) !== 0) hasAnyLevel = true;
-    if ((word & ABOVE_CONSTANT_BOUND) !== 0) hasAnyStartup = true;
-  }
-  let levels: Uint32Array;
-  if (!hasAnyLevel) {
-    levels = new Uint32Array(definitionCount);
-  } else if (!hasLevelExcluded) {
-    levels = closeSingleWord(local, words, readEdges, readScc, TEMPORAL_LEVEL_FLAGS);
-  } else {
-    let out = 0;
+  const queueCapacity = definitionCount + 1;
+  const workQueue = new Int32Array(queueCapacity);
+  const inQueueBits = new Uint32Array((definitionCount + 31) >>> 5);
+  const closeSingleWordReverse = (
+    source: Uint32Array,
+    stride: number,
+    mask: number,
+    requiredFlags: number,
+    forbiddenFlags: number,
+  ) => {
+    const closed = new Uint32Array(definitionCount);
+    let head = 0;
+    let tail = 0;
     for (let id = 0; id < definitionCount; id++) {
-      scratchStarts[id] = out;
-      const end = edgeStarts[id + 1];
-      for (let edge = edgeStarts[id]; edge < end; edge++) {
-        if ((edgeFlags[edge] & (OVERRIDDEN_EDGE | LEVEL_EDGE)) === LEVEL_EDGE) {
-          scratchTargets[out++] = callees[edge];
+      const bits = source[id * stride] & mask;
+      if (bits !== 0) {
+        closed[id] = bits;
+        inQueueBits[id >>> 5] |= 1 << (id & 31);
+        workQueue[tail++] = id;
+      }
+    }
+    while (head !== tail) {
+      const callee = workQueue[head++];
+      if (head === queueCapacity) head = 0;
+      inQueueBits[callee >>> 5] &= ~(1 << (callee & 31));
+      const bits = closed[callee];
+      const start = reverseStarts[callee];
+      const end = reverseStarts[callee + 1];
+      for (let edge = start; edge < end; edge++) {
+        const flags = reverseFlags[edge];
+        if ((flags & forbiddenFlags) !== 0 || (flags & requiredFlags) !== requiredFlags) continue;
+        const caller = reverseCallers[edge];
+        const previous = closed[caller];
+        const next = previous | bits;
+        if (next !== previous) {
+          closed[caller] = next;
+          const wordIndex = caller >>> 5;
+          const bit = 1 << (caller & 31);
+          if ((inQueueBits[wordIndex] & bit) === 0) {
+            inQueueBits[wordIndex] |= bit;
+            workQueue[tail++] = caller;
+            if (tail === queueCapacity) tail = 0;
+          }
         }
       }
     }
-    scratchStarts[definitionCount] = out;
-    const levelEdges: EdgeLists = {
-      starts: scratchStarts,
-      targets: scratchTargets.subarray(0, out),
-    };
-    levels = closeSingleWord(
-      local,
-      words,
-      levelEdges,
-      computeSccOrder(levelEdges, sccScratch, true),
-      TEMPORAL_LEVEL_FLAGS,
-    );
-  }
-  let startup: Uint32Array;
-  if (!hasAnyStartup) {
-    startup = new Uint32Array(definitionCount);
-  } else if (!hasBoundExcluded) {
-    startup = closeSingleWord(local, words, readEdges, readScc, ABOVE_CONSTANT_BOUND);
-  } else {
-    let out = 0;
-    for (let id = 0; id < definitionCount; id++) {
-      scratchStarts[id] = out;
-      const end = edgeStarts[id + 1];
-      for (let edge = edgeStarts[id]; edge < end; edge++) {
-        if ((edgeFlags[edge] & (OVERRIDDEN_EDGE | BOUND_EDGE)) === BOUND_EDGE) {
-          scratchTargets[out++] = callees[edge];
-        }
-      }
-    }
-    scratchStarts[definitionCount] = out;
-    const startupEdges: EdgeLists = {
-      starts: scratchStarts,
-      targets: scratchTargets.subarray(0, out),
-    };
-    startup = closeSingleWord(
-      local,
-      words,
-      startupEdges,
-      computeSccOrder(startupEdges, sccScratch, true),
-      ABOVE_CONSTANT_BOUND,
-    );
-  }
-  let closedShown: Uint32Array;
-  if (environment.substitutions.size > 0) {
-    closedShown = closeSingleWord(localImpurity, 1, readEdges, readScc, SHOWN_MASK);
-  } else {
-    closedShown = localImpurity;
-  }
-  let purityOut = 0;
-  for (let id = 0; id < definitionCount; id++) {
-    scratchStarts[id] = purityOut;
-    const end = edgeStarts[id + 1];
-    for (let edge = edgeStarts[id]; edge < end; edge++) {
-      const calleeId = callees[edge];
-      if (
-        !isEvaluatedOnce(definitions[calleeId], reads[calleeId * words] | startup[calleeId]) ||
-        ((edgeFlags[edge] & SUBSTITUTE_EDGE) !== 0 && (closedShown[calleeId] & SHOWN_MASK) !== 0)
-      ) {
-        scratchTargets[purityOut++] = calleeId;
-      }
-    }
-  }
-  scratchStarts[definitionCount] = purityOut;
-  const purityEdges: EdgeLists = {
-    starts: scratchStarts,
-    targets: scratchTargets.subarray(0, purityOut),
+    return closed;
   };
-  const purity = closeSingleWord(
-    localImpurity,
-    1,
-    purityEdges,
-    computeSccOrder(purityEdges, sccScratch, true),
-    PURITY_MASK,
+  let reads = local.slice();
+  {
+    let head = 0;
+    let tail = 0;
+    if (words === 2) {
+      for (let id = 0; id < definitionCount; id++) {
+        const base = id * 2;
+        if ((reads[base] & READ_MASK) !== 0 || reads[base + 1] !== 0) {
+          inQueueBits[id >>> 5] |= 1 << (id & 31);
+          workQueue[tail++] = id;
+        }
+      }
+    } else {
+      for (let id = 0; id < definitionCount; id++) {
+        const base = id * words;
+        let isSeed = (reads[base] & READ_MASK) !== 0;
+        for (let word = 1; !isSeed && word < words; word++) {
+          if (reads[base + word] !== 0) isSeed = true;
+        }
+        if (isSeed) {
+          inQueueBits[id >>> 5] |= 1 << (id & 31);
+          workQueue[tail++] = id;
+        }
+      }
+    }
+    const popBudget = definitionCount * 4 + 1024;
+    let pops = 0;
+    let isBudgetExceeded = false;
+    while (head !== tail) {
+      if (++pops > popBudget) {
+        isBudgetExceeded = true;
+        inQueueBits.fill(0);
+        break;
+      }
+      const callee = workQueue[head++];
+      if (head === queueCapacity) head = 0;
+      inQueueBits[callee >>> 5] &= ~(1 << (callee & 31));
+      const calleeBase = callee * words;
+      const calleeBits0 = reads[calleeBase] & READ_MASK;
+      const start = reverseStarts[callee];
+      const end = reverseStarts[callee + 1];
+      if (words === 2) {
+        const calleeBits1 = reads[calleeBase + 1];
+        for (let edge = start; edge < end; edge++) {
+          if ((reverseFlags[edge] & OVERRIDDEN_EDGE) !== 0) continue;
+          const caller = reverseCallers[edge];
+          const callerBase = caller * 2;
+          const prev0 = reads[callerBase];
+          const next0 = prev0 | calleeBits0;
+          const prev1 = reads[callerBase + 1];
+          const next1 = prev1 | calleeBits1;
+          if (next0 !== prev0 || next1 !== prev1) {
+            reads[callerBase] = next0;
+            reads[callerBase + 1] = next1;
+            const wordIndex = caller >>> 5;
+            const bit = 1 << (caller & 31);
+            if ((inQueueBits[wordIndex] & bit) === 0) {
+              inQueueBits[wordIndex] |= bit;
+              workQueue[tail++] = caller;
+              if (tail === queueCapacity) tail = 0;
+            }
+          }
+        }
+      } else {
+        for (let edge = start; edge < end; edge++) {
+          if ((reverseFlags[edge] & OVERRIDDEN_EDGE) !== 0) continue;
+          const caller = reverseCallers[edge];
+          const callerBase = caller * words;
+          const prev0 = reads[callerBase];
+          const next0 = prev0 | calleeBits0;
+          let hasChanged = next0 !== prev0;
+          if (hasChanged) reads[callerBase] = next0;
+          for (let word = 1; word < words; word++) {
+            const prevWord = reads[callerBase + word];
+            const nextWord = prevWord | reads[calleeBase + word];
+            if (nextWord !== prevWord) {
+              reads[callerBase + word] = nextWord;
+              hasChanged = true;
+            }
+          }
+          if (hasChanged) {
+            const wordIndex = caller >>> 5;
+            const bit = 1 << (caller & 31);
+            if ((inQueueBits[wordIndex] & bit) === 0) {
+              inQueueBits[wordIndex] |= bit;
+              workQueue[tail++] = caller;
+              if (tail === queueCapacity) tail = 0;
+            }
+          }
+        }
+      }
+    }
+    if (isBudgetExceeded) {
+      const readStarts = new Int32Array(definitionCount + 1);
+      const readTargets = new Int32Array(edgeCount);
+      let readOut = 0;
+      for (let id = 0; id < definitionCount; id++) {
+        readStarts[id] = readOut;
+        const end = edgeStarts[id + 1];
+        for (let edge = edgeStarts[id]; edge < end; edge++) {
+          if ((edgeFlags[edge] & OVERRIDDEN_EDGE) === 0) {
+            readTargets[readOut++] = callees[edge];
+          }
+        }
+      }
+      readStarts[definitionCount] = readOut;
+      const readEdges: EdgeLists = {
+        starts: readStarts,
+        targets: readTargets.subarray(0, readOut),
+      };
+      reads = closeMultiWord(local, words, readEdges, computeSccOrder(readEdges), READ_MASK);
+    }
+  }
+  const levels = closeSingleWordReverse(
+    local,
+    words,
+    TEMPORAL_LEVEL_FLAGS,
+    LEVEL_EDGE,
+    OVERRIDDEN_EDGE,
   );
+  const startup = closeSingleWordReverse(
+    local,
+    words,
+    ABOVE_CONSTANT_BOUND,
+    BOUND_EDGE,
+    OVERRIDDEN_EDGE,
+  );
+  const closedShown =
+    environment.substitutions.size > 0
+      ? closeSingleWordReverse(localImpurity, 1, SHOWN_MASK, 0, OVERRIDDEN_EDGE)
+      : localImpurity;
+  const purity = new Uint32Array(definitionCount);
+  {
+    let head = 0;
+    let tail = 0;
+    for (let id = 0; id < definitionCount; id++) {
+      const bits = localImpurity[id] & PURITY_MASK;
+      if (bits !== 0) {
+        purity[id] = bits;
+        inQueueBits[id >>> 5] |= 1 << (id & 31);
+        workQueue[tail++] = id;
+      }
+    }
+    while (head !== tail) {
+      const callee = workQueue[head++];
+      if (head === queueCapacity) head = 0;
+      inQueueBits[callee >>> 5] &= ~(1 << (callee & 31));
+      const isOnce = isEvaluatedOnce(definitions[callee], reads[callee * words] | startup[callee]);
+      const isShownSubst = isOnce && (closedShown[callee] & SHOWN_MASK) !== 0;
+      if (isOnce && !isShownSubst) continue;
+      const bits = purity[callee];
+      const start = reverseStarts[callee];
+      const end = reverseStarts[callee + 1];
+      for (let edge = start; edge < end; edge++) {
+        if (isOnce && (reverseFlags[edge] & SUBSTITUTE_EDGE) === 0) continue;
+        const caller = reverseCallers[edge];
+        const previous = purity[caller];
+        const next = previous | bits;
+        if (next !== previous) {
+          purity[caller] = next;
+          const wordIndex = caller >>> 5;
+          const bit = 1 << (caller & 31);
+          if ((inQueueBits[wordIndex] & bit) === 0) {
+            inQueueBits[wordIndex] |= bit;
+            workQueue[tail++] = caller;
+            if (tail === queueCapacity) tail = 0;
+          }
+        }
+      }
+    }
+  }
   const rows = reads.slice();
   for (let id = 0; id < definitions.length; id++) {
     const position = id * words;
@@ -1980,8 +2106,7 @@ export const createDefinitionFacts = (
           exceptLocal[definitions.length + index] = extraRows[index] & SHOWN_EXCEPT_MASK;
         }
         const allEdges: EdgeLists = { starts, targets };
-        const scratch =
-          totalCount === definitions.length ? sccScratch : createSccScratch(totalCount);
+        const scratch = createSccScratch(totalCount);
         shownExceptCache = closeSingleWord(
           exceptLocal,
           1,
@@ -1994,11 +2119,12 @@ export const createDefinitionFacts = (
     if (shownExceptCache === null) return undefined;
     return (shownExceptCache[id] & SHOWN_EXCEPT_MASK) !== 0;
   };
-  const effects = closeSingleWord(localImpurity, 1, readEdges, readScc, EFFECT_MASK);
+  const effects = closeSingleWordReverse(localImpurity, 1, EFFECT_MASK, 0, OVERRIDDEN_EDGE);
   const varying = collectReachedBodies(definitions, assumptions, environment, {
     ids,
     effects,
     rows,
+    local,
     words,
   });
   const hasEffectfulValue = varying.hasEffectfulValue;
@@ -2072,11 +2198,6 @@ const getOuterReach = (
   }
   return reach & mask;
 };
-
-const bindNames = (scope: ReadonlyMap<string, number>, names: string[], reach: number) =>
-  reach === 0
-    ? scope
-    : new Map([...scope, ...names.map((name): [string, number] => [name, reach])]);
 
 const isParameterized = (definition: Definition) =>
   definition.kind !== "Function" && definition.params.length > 0;
@@ -2203,149 +2324,194 @@ const collectReachedBodies = (
     }
     return false;
   };
-  const getReach = (
-    expressions: Expression[],
-    scope: ReadonlyMap<string, number>,
-    isEffectful: boolean,
-  ) =>
+  const getReach = (expressions: Expression[], isEffectful: boolean) =>
     (isEffectful && hasEffect(expressions) ? EFFECT_REACH : 0) | getOuterReach(expressions, scope);
   const getDefinitionReach = (
     expressions: Expression[],
-    scope: ReadonlyMap<string, number>,
     isEffectful: boolean,
+    isStreamed: boolean,
   ) =>
     (isEffectful && hasEffect(expressions) ? EFFECT_REACH : 0) |
-    (hasStream(expressions) ? STREAM_REACH : 0) |
+    (isStreamed && hasStream(expressions) ? STREAM_REACH : 0) |
     getOuterReach(expressions, scope, PARAMETER_REACH | EFFECT_REACH | STREAM_REACH);
-  const addValue = (
-    expressions: Expression[],
-    scope: ReadonlyMap<string, number>,
-    isEffectful: boolean,
-  ) => {
-    hasEffectfulValue ||= isEffectful && (getReach(expressions, scope, true) & EFFECT_REACH) !== 0;
+  const scope = new Map<string, number>();
+  const savedNames: string[] = [];
+  const savedValues: (number | undefined)[] = [];
+  const pushBinding = (name: string, value: number) => {
+    savedNames.push(name);
+    savedValues.push(scope.get(name));
+    scope.set(name, value);
   };
-  const addBody = (
-    expressions: Expression[],
-    body: Expression,
-    scope: ReadonlyMap<string, number>,
-    isEffectful: boolean,
-  ) => {
+  const unwindBindings = (mark: number) => {
+    while (savedNames.length > mark) {
+      const name = savedNames.pop();
+      const previous = savedValues.pop();
+      if (name === undefined) continue;
+      if (previous === undefined) scope.delete(name);
+      else scope.set(name, previous);
+    }
+  };
+  const addValue = (expressions: Expression[], isEffectful: boolean) => {
+    hasEffectfulValue ||= isEffectful && (getReach(expressions, true) & EFFECT_REACH) !== 0;
+  };
+  const addBody = (expressions: Expression[], body: Expression, isEffectful: boolean) => {
     const reach = getOuterReach(expressions, scope);
     if ((reach & EFFECT_REACH) !== 0) varyingBodies.add(body);
     else if (reach !== 0) parameterBodies.add(body);
-    addValue(expressions, scope, isEffectful);
+    addValue(expressions, isEffectful);
   };
   const visitBounds = (
     bounds: Bound[],
     body: Expression,
     reach: number,
-    scope: ReadonlyMap<string, number>,
     isEffectful: boolean,
+    isStreamed: boolean,
   ) => {
-    const sets = bounds.map((bound) => bound.set);
-    for (const set of sets) visit(set, scope, isEffectful);
-    const boundReach = reach | getReach(sets, scope, isEffectful);
-    visit(body, bindNames(scope, getBoundNames(bounds), boundReach), isEffectful);
-  };
-  const visitDefinition = (
-    definition: Definition,
-    scope: ReadonlyMap<string, number>,
-    isEffectful: boolean,
-  ) => {
-    if (definition.kind !== "Function") {
-      const params = definition.params.map((param) => param.name);
-      visit(definition.body, bindNames(scope, params, PARAMETER_REACH), isEffectful);
+    const sets: Expression[] = [];
+    for (let index = 0; index < bounds.length; index++) {
+      const set = bounds[index].set;
+      sets.push(set);
+      visit(set, isEffectful, isStreamed);
+    }
+    const boundReach = reach | getReach(sets, isEffectful);
+    if (boundReach === 0) {
+      visit(body, isEffectful, isStreamed);
       return;
     }
-    const bodyScope = new Map(scope).set(definition.name, 0);
-    addBody([definition.body], definition.body, bodyScope, isEffectful);
-    visitBounds(definition.bounds, definition.body, PARAMETER_REACH, scope, isEffectful);
+    const mark = savedNames.length;
+    const names = getBoundNames(bounds);
+    for (let index = 0; index < names.length; index++) {
+      pushBinding(names[index], boundReach);
+    }
+    visit(body, isEffectful, isStreamed);
+    unwindBindings(mark);
   };
-  const visit = (
-    node: Expression,
-    scope: ReadonlyMap<string, number>,
-    isEffectful: boolean,
-  ): void => {
+  const visitDefinition = (definition: Definition, isEffectful: boolean, isStreamed: boolean) => {
+    const mark = savedNames.length;
+    if (definition.kind !== "Function") {
+      for (let index = 0; index < definition.params.length; index++) {
+        pushBinding(definition.params[index].name, PARAMETER_REACH);
+      }
+      visit(definition.body, isEffectful, isStreamed);
+      unwindBindings(mark);
+      return;
+    }
+    pushBinding(definition.name, 0);
+    addBody([definition.body], definition.body, isEffectful);
+    unwindBindings(mark);
+    visitBounds(definition.bounds, definition.body, PARAMETER_REACH, isEffectful, isStreamed);
+  };
+  let isCurrentEffectful = false;
+  let isCurrentStreamed = false;
+  const visitChild = (child: Expression) => visit(child, isCurrentEffectful, isCurrentStreamed);
+  const visit = (node: Expression, isEffectful: boolean, isStreamed: boolean): void => {
     if (isEffectful && node.kind === "Apply") {
-      for (const argument of node.args) {
-        if (isOperatorName(argument, scope, environment)) addValue([argument], scope, true);
+      const args = node.args;
+      for (let index = 0; index < args.length; index++) {
+        const argument = args[index];
+        if (isOperatorName(argument, scope, environment)) addValue([argument], true);
       }
     }
     switch (node.kind) {
-      case "Lambda":
-        addValue([node.body], scope, isEffectful);
-        return visit(node.body, bindNames(scope, node.params, PARAMETER_REACH), isEffectful);
+      case "Lambda": {
+        addValue([node.body], isEffectful);
+        const mark = savedNames.length;
+        for (let index = 0; index < node.params.length; index++) {
+          pushBinding(node.params[index], PARAMETER_REACH);
+        }
+        visit(node.body, isEffectful, isStreamed);
+        unwindBindings(mark);
+        return;
+      }
       case "Let": {
         const isRecursive = node.definitions.some((definition) => definition.isRecursive);
         const sharedReach = isRecursive
           ? getDefinitionReach(
               node.definitions.flatMap(getDefinitionExpressions),
-              scope,
               isEffectful,
+              isStreamed,
             )
           : 0;
-        let inner: Map<string, number> | undefined;
-        for (const definition of node.definitions) {
+        const mark = savedNames.length;
+        for (let index = 0; index < node.definitions.length; index++) {
+          const definition = node.definitions[index];
           const reach = isRecursive
             ? sharedReach
-            : getDefinitionReach(getDefinitionExpressions(definition), inner ?? scope, isEffectful);
+            : !isEffectful && !isStreamed && scope.size === 0
+              ? 0
+              : getDefinitionReach(getDefinitionExpressions(definition), isEffectful, isStreamed);
           if ((reach & EFFECT_REACH) !== 0 && definition.kind === "Operator") {
             varyingBodies.add(definition.body);
           }
           if ((reach & STREAM_REACH) !== 0) streamedBodies.add(definition.body);
           if (reach !== 0) {
-            inner ??= new Map(scope);
-            inner.set(definition.name, isParameterized(definition) ? reach | OPERATOR_NAME : reach);
+            pushBinding(
+              definition.name,
+              isParameterized(definition) ? reach | OPERATOR_NAME : reach,
+            );
           }
         }
-        const bodyScope = inner ?? scope;
-        for (const definition of node.definitions)
-          visitDefinition(definition, bodyScope, isEffectful);
-        return visit(node.body, bodyScope, isEffectful);
+        for (let index = 0; index < node.definitions.length; index++) {
+          visitDefinition(node.definitions[index], isEffectful, isStreamed);
+        }
+        visit(node.body, isEffectful, isStreamed);
+        unwindBindings(mark);
+        return;
       }
       case "FunctionConstruction":
-        addBody([node.body], node.body, scope, isEffectful);
-        return visitBounds(node.bounds, node.body, PARAMETER_REACH, scope, isEffectful);
+        addBody([node.body], node.body, isEffectful);
+        return visitBounds(node.bounds, node.body, PARAMETER_REACH, isEffectful, isStreamed);
       case "Forall":
       case "Exists":
-        return visitBounds(node.bounds, node.body, 0, scope, isEffectful);
+        return visitBounds(node.bounds, node.body, 0, isEffectful, isStreamed);
       case "SetMap":
-        return visitBounds(node.bounds, node.expression, 0, scope, isEffectful);
+        return visitBounds(node.bounds, node.expression, 0, isEffectful, isStreamed);
       case "SetFilter":
-        addBody([node.bound.set, node.predicate], node.predicate, scope, isEffectful);
-        return visitBounds([node.bound], node.predicate, PARAMETER_REACH, scope, isEffectful);
+        addBody([node.bound.set, node.predicate], node.predicate, isEffectful);
+        return visitBounds([node.bound], node.predicate, PARAMETER_REACH, isEffectful, isStreamed);
       case "Choose":
         return node.set
           ? visitBounds(
               [{ pattern: node.pattern, set: node.set }],
               node.body,
               0,
-              scope,
               isEffectful,
+              isStreamed,
             )
-          : visit(node.body, scope, isEffectful);
-      default:
-        forEachChild(node, (child) => visit(child, scope, isEffectful));
+          : visit(node.body, isEffectful, isStreamed);
+      default: {
+        isCurrentEffectful = isEffectful;
+        isCurrentStreamed = isStreamed;
+        forEachChild(node, visitChild);
         return;
+      }
     }
   };
   const isStreamedDefinition = (id: number) => (effectRows.rows[id * words] & STREAMED) !== 0;
-  const visitBody = (definition: Definition, isEffectful: boolean) => {
+  const visitBody = (definition: Definition, isEffectful: boolean, isStreamed: boolean) => {
     if (!environment.bodyValues.has(definition.body)) {
-      visitDefinition(definition, new Map(), isEffectful);
+      visitDefinition(definition, isEffectful, isStreamed);
     }
   };
   for (let id = 0; id < definitions.length; id++) {
-    if (isEffectfulDefinition(id)) visitBody(definitions[id], true);
+    if (isEffectfulDefinition(id)) {
+      visitBody(definitions[id], true, isStreamedDefinition(id));
+    }
   }
-  for (const assumption of assumptions) visit(assumption, new Map(), hasEffect([assumption]));
+  for (const assumption of assumptions) {
+    visit(assumption, hasEffect([assumption]), hasStream([assumption]));
+  }
   const isEveryBodyWalked = hasEffectfulValue;
   const walked = { parameterBodies, streamedBodies };
   let walkedCount = 0;
-  const deferredGroups: { bodies: LazyBodies; pending: Set<Definition>; cursor: number }[] = [];
+  const deferredGroups: {
+    bodies: LazyBodies;
+    pending: Map<Definition, boolean>;
+    cursor: number;
+  }[] = [];
   const deferredByBodies = new Map<
     LazyBodies,
-    { bodies: LazyBodies; pending: Set<Definition>; cursor: number }
+    { bodies: LazyBodies; pending: Map<Definition, boolean>; cursor: number }
   >();
   return {
     bodies: varyingBodies,
@@ -2353,7 +2519,11 @@ const collectReachedBodies = (
     getWalked: () => {
       for (; walkedCount < definitions.length; walkedCount++) {
         if (isEffectfulDefinition(walkedCount)) continue;
-        if (isEveryBodyWalked || isStreamedDefinition(walkedCount)) {
+        const isStreamed = isStreamedDefinition(walkedCount);
+        if (isEveryBodyWalked || isStreamed) {
+          if ((effectRows.local[walkedCount * words] & NO_BODY_CONSTRUCT) !== 0 && !isStreamed) {
+            continue;
+          }
           const definition = definitions[walkedCount];
           if (getBuiltBody(definition) === undefined) {
             const lazyBodies = getLazyBodies(definition);
@@ -2362,17 +2532,17 @@ const collectReachedBodies = (
               if (group === undefined) {
                 group = {
                   bodies: lazyBodies,
-                  pending: new Set(),
+                  pending: new Map(),
                   cursor: lazyBodies.built?.length ?? 0,
                 };
                 deferredByBodies.set(lazyBodies, group);
                 deferredGroups.push(group);
               }
-              group.pending.add(definition);
+              group.pending.set(definition, isStreamed);
               continue;
             }
           }
-          visitBody(definition, false);
+          visitBody(definition, false, isStreamed);
         }
       }
       for (let index = 0; index < deferredGroups.length; index++) {
@@ -2382,7 +2552,11 @@ const collectReachedBodies = (
         const pending = group.pending;
         for (; group.cursor < built.length; group.cursor++) {
           const builtDefinition = built[group.cursor];
-          if (pending.delete(builtDefinition)) visitBody(builtDefinition, false);
+          const isStreamed = pending.get(builtDefinition);
+          if (isStreamed !== undefined) {
+            pending.delete(builtDefinition);
+            visitBody(builtDefinition, false, isStreamed);
+          }
         }
       }
       return walked;
