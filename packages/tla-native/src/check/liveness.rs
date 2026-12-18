@@ -508,7 +508,7 @@ impl<'e> LiveAtoms<'e> {
         }
     }
 
-    fn enter_state(&self, state: &Rc<[Value]>) {
+    pub fn enter_state(&self, state: &Rc<[Value]>) {
         let mut current = self.current.borrow_mut();
         if let Some((known, epoch)) = current.as_ref() {
             if Rc::ptr_eq(known, state) && *epoch == self.evaluator.get_state_epoch() {

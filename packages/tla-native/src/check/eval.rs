@@ -1550,6 +1550,75 @@ impl Evaluator {
         }
     }
 
+    fn apply_set_operator(&self, builtin: Builtin, args: &'static [Node], left: Value, right: Value, env: &Env, state: &EvalState) -> CheckResult<Value> {
+        let set_operator = match builtin {
+            Builtin::Cup => SetOperator::Cup,
+            Builtin::Cap => SetOperator::Cap,
+            _ => SetOperator::Minus,
+        };
+        let is_reducible = |value: &Value| matches!(value, Value::Set(_) | Value::Interval(..)) || get_unnormalized(value).is_some();
+        let (left, right) = if set_operator != SetOperator::Minus && !is_reducible(&left) && is_reducible(&right) {
+            (right, left)
+        } else {
+            (left, right)
+        };
+        let is_empty_reducible = match &left {
+            Value::Set(elements) => elements.is_empty(),
+            Value::Interval(low, high) => low > high,
+            _ => false,
+        };
+        if set_operator == SetOperator::Cup && is_empty_reducible {
+            return Ok(right);
+        }
+        if !is_reducible(&left) || set_operator == SetOperator::Cup && !is_reducible(&right) {
+            return Ok(create_lazy(LazyKind::Operation(set_operator, left, right)));
+        }
+        let Some((elements, _)) = get_unnormalized(&left) else {
+            return match get_operation_elements(set_operator, &left, &right) {
+                Ok(elements) => Ok(Value::Set(Rc::new(elements))),
+                Err(error) => Err(self.get_ordered_failure(error, || self.get_operation_order(builtin, args, env, state).map(|_order| ()))),
+            };
+        };
+        // TLC's SetEnumValue#cup, #cap and #diff walk an unnormalized set in written order and leave the result unnormalized.
+        let mut kept = vec![];
+        if set_operator == SetOperator::Cup {
+            kept.extend_from_slice(elements);
+            for element in to_finite_set(&right)?.iter() {
+                if !is_element_of(element, &left)? {
+                    kept.push(element.clone());
+                }
+            }
+        } else {
+            for element in elements {
+                if is_element_of(element, &right)? == (set_operator == SetOperator::Cap) {
+                    kept.push(element.clone());
+                }
+            }
+        }
+        create_literal_set(kept, &self.has_unnormalized)
+    }
+
+    // TLC.java:89 deep-normalizes PrintT's argument, so a lazy set over a set TLC cannot normalize fails only there.
+    fn evaluate_printed(&self, node: &'static Node, env: &Env, state: &EvalState) -> CheckResult<Value> {
+        let value = match &node.kind {
+            NodeKind::Hoisted { node: inner, .. } => self.evaluate_printed(inner, &None, &EvalState::constant()),
+            NodeKind::StateHoisted { node: inner, .. } => self.evaluate_printed(inner, env, state),
+            NodeKind::Product(factors) => self.evaluate_list(factors, env, state).map(|sets| create_lazy(LazyKind::Product(sets))),
+            NodeKind::FunctionSet(nodes) => self
+                .evaluate(&nodes[0], env, state)
+                .and_then(|domain| Ok(create_lazy(LazyKind::FunctionSet(domain, self.evaluate(&nodes[1], env, state)?)))),
+            NodeKind::RecordSet { names, values } => {
+                self.evaluate_list(values, env, state).map(|sets| create_lazy(LazyKind::RecordSet(names.to_vec(), sets)))
+            }
+            NodeKind::Builtin { builtin: builtin @ (Builtin::Cup | Builtin::Cap | Builtin::SetMinus), args } => self.evaluate(&args[0], env, state).and_then(|left| {
+                let right = self.evaluate(&args[1], env, state)?;
+                self.apply_set_operator(*builtin, args, left, right, env, state)
+            }),
+            _ => return self.evaluate(node, env, state),
+        };
+        value.map_err(|error| self.add_frame(error, Frame::Node(node)))
+    }
+
     #[cold]
     fn get_ordered_failure(&self, error: CheckError, find: impl FnOnce() -> CheckResult<()>) -> CheckError {
         if error.kind == CheckErrorKind::Evaluation {
@@ -2649,52 +2718,13 @@ impl Evaluator {
             Builtin::Cup | Builtin::Cap | Builtin::SetMinus => {
                 let left = self.evaluate(&args[0], env, state)?;
                 let right = self.evaluate(&args[1], env, state)?;
-                let set_operator = match builtin {
-                    Builtin::Cup => SetOperator::Cup,
-                    Builtin::Cap => SetOperator::Cap,
-                    _ => SetOperator::Minus,
-                };
-                let is_reducible = |value: &Value| matches!(value, Value::Set(_) | Value::Interval(..)) || get_unnormalized(value).is_some();
-                let (left, right) = if set_operator != SetOperator::Minus && !is_reducible(&left) && is_reducible(&right) {
-                    (right, left)
-                } else {
-                    (left, right)
-                };
-                let is_empty_reducible = match &left {
-                    Value::Set(elements) => elements.is_empty(),
-                    Value::Interval(low, high) => low > high,
-                    _ => false,
-                };
-                if set_operator == SetOperator::Cup && is_empty_reducible {
-                    return Ok(right);
-                }
-                if !is_reducible(&left) || set_operator == SetOperator::Cup && !is_reducible(&right) {
-                    self.check_lazy_operands(&[&left, &right])?;
-                    return Ok(create_lazy(LazyKind::Operation(set_operator, left, right)));
-                }
-                let Some((elements, _)) = get_unnormalized(&left) else {
-                    return match get_operation_elements(set_operator, &left, &right) {
-                        Ok(elements) => Ok(Value::Set(Rc::new(elements))),
-                        Err(error) => Err(self.get_ordered_failure(error, || self.get_operation_order(builtin, args, env, state).map(|_order| ()))),
-                    };
-                };
-                // TLC's SetEnumValue#cup, #cap and #diff walk an unnormalized set in written order and leave the result unnormalized.
-                let mut kept = vec![];
-                if set_operator == SetOperator::Cup {
-                    kept.extend_from_slice(elements);
-                    for element in to_finite_set(&right)?.iter() {
-                        if !is_element_of(element, &left)? {
-                            kept.push(element.clone());
-                        }
-                    }
-                } else {
-                    for element in elements {
-                        if is_element_of(element, &right)? == (set_operator == SetOperator::Cap) {
-                            kept.push(element.clone());
-                        }
+                let value = self.apply_set_operator(builtin, args, left, right, env, state)?;
+                if let Value::Lazy(lazy) = &value {
+                    if let LazyKind::Operation(_, left, right) = &lazy.kind {
+                        self.check_lazy_operands(&[left, right])?;
                     }
                 }
-                create_literal_set(kept, &self.has_unnormalized)
+                Ok(value)
             }
             Builtin::Subset => {
                 let base = self.evaluate(&args[0], env, state)?;
@@ -3007,7 +3037,7 @@ impl Evaluator {
             }
             Builtin::PrintT => {
                 self.record_effect()?;
-                let value = self.evaluate(&args[0], env, state)?;
+                let value = self.evaluate_printed(&args[0], env, state)?;
                 check_printed_unnormalized(&value)
                     .and_then(|_| check_printable(&value))
                     .map_err(|error| get_enumerating_java_error(PRINT_T_SIGNATURE, &[&value], error))?;
@@ -3030,7 +3060,11 @@ impl Evaluator {
                         let value = self.system_properties.iter().find(|entry| entry.0 == name).map_or(&*key.text, |entry| &entry.1);
                         Ok(self.interner.create_runtime_string(value.to_string()))
                     }
-                    _ => Err(unsupported("TLCGet of a value other than a register or a field of TLCGet(\"config\")")),
+                    Value::Str(_) => Err(unsupported("TLCGet of a value other than a register or a field of TLCGet(\"config\")")),
+                    key => Err(get_evaluating_java_error(
+                        TLC_GET_SIGNATURE,
+                        get_value_error("The argument of TLCGet should be a nonnegative integer, but instead it is:", &key),
+                    )),
                 }
             }
             Builtin::TlcGetOrDefault => {

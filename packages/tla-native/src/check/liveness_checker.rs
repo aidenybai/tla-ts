@@ -3,13 +3,14 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use super::compile::{Builtin, Callee, DefinitionId, Level, Node, NodeKind};
-use super::errors::{tlc_error, CheckResult};
+use super::errors::{stopped, tlc_error, CheckResult};
 use super::eval::{get_binding, get_closure_env, Binding, Env, EvalState, Evaluator};
 use super::fx_hash::FxHashMap;
 use super::liveness::{are_variables_unchanged, LiveAtoms};
-use super::successors::SpecAction;
-use super::tableau::{ErrorModel, Live, LiveExpression, Solution, Tableau};
-use super::value::{values_equal, FunctionClass, Value};
+use super::successors::{is_complete, Partial, Run, Runner, SpecAction};
+use super::tableau::{ErrorModel, Live, LiveAction, LiveExpression, Solution, Tableau};
+use super::typed::{compile_action, is_same_successor, TypedAction};
+use super::value::{contains_lazy, values_equal, FunctionClass, Value};
 
 pub struct LiveSuccessor {
     pub index: usize,
@@ -453,7 +454,28 @@ fn has_late_branches(evaluator: &Evaluator, action: &SpecAction) -> bool {
 struct StepTakers {
     takers: Vec<Vec<usize>>,
     enabled_takers: HashMap<usize, Vec<EnabledTaker>>,
+    leaves: Vec<Option<EdgeLeaf>>,
+    leaf_enabled: Vec<Option<usize>>,
     edges: EdgeTakers,
+}
+
+struct EdgeLeaf {
+    node: &'static Node,
+    env: Env,
+    runner: &'static Runner,
+    typed: RefCell<LeafTyped>,
+}
+
+enum LeafTyped {
+    Untried,
+    Armed(TypedAction),
+    Disabled,
+}
+
+struct LeafSteps {
+    state: Option<Rc<[Value]>>,
+    steps: Vec<Vec<Rc<[Value]>>>,
+    generated: Vec<Option<bool>>,
 }
 
 struct EdgeTakers {
@@ -662,9 +684,30 @@ fn compare_step(edge_action: &EdgeAction, next: &Rc<[Value]>, step: &Rc<[Value]>
     Some(is_equal)
 }
 
+fn get_edge_action(evaluator: &Evaluator, action: &SpecAction) -> Option<EdgeAction> {
+    let mut edge_action = EdgeAction::default();
+    edge_action.add_conjunct(evaluator, action.node, None, &mut vec![])?;
+    (!edge_action.is_quantified || !edge_action.has_late_guard).then_some(edge_action)
+}
+
+// Tool.java:273 splits no conjunction, so an atom over part of one next-state action has no action of its own. Its steps from each state decide it instead where each of its split actions assigns every variable and checks no guard after an assignment.
+fn get_edge_leaf(evaluator: &Evaluator, node: &'static Node, env: &Env) -> Option<EdgeLeaf> {
+    let mut leaves = vec![];
+    evaluator.get_next_actions(node, env, "", &mut leaves).ok()?;
+    for leaf in &leaves {
+        let edge_action = get_edge_action(evaluator, leaf)?;
+        if has_late_branches(evaluator, leaf) || edge_action.has_late_guard || edge_action.variables.len() < evaluator.variables.len() {
+            return None;
+        }
+    }
+    (!leaves.is_empty()).then(|| EdgeLeaf { node, env: env.clone(), runner: evaluator.get_runner(node, false), typed: RefCell::new(LeafTyped::Untried) })
+}
+
 fn get_step_takers(evaluator: &Evaluator, live_atoms: &[Live], actions: &[SpecAction]) -> StepTakers {
     let mut takers: Vec<Vec<usize>> = live_atoms.iter().map(|_atom| vec![]).collect();
     let mut enabled_takers: HashMap<usize, Vec<EnabledTaker>> = HashMap::new();
+    let mut leaves: Vec<Option<EdgeLeaf>> = live_atoms.iter().map(|_atom| None).collect();
+    let mut leaf_enabled = vec![None; live_atoms.len()];
     let mut edges = EdgeTakers {
         slots: vec![None; actions.len()],
         actions: vec![],
@@ -686,17 +729,20 @@ fn get_step_takers(evaluator: &Evaluator, live_atoms: &[Live], actions: &[SpecAc
         };
         let called = find_call_actions(evaluator, action_node, &action_atom.env, actions);
         let called = if called.is_empty() { find_split_actions(evaluator, action_node, &action_atom.env, actions) } else { called };
+        if called.is_empty() && is_side_effect_free {
+            leaves[position] = get_edge_leaf(evaluator, action_node, &action_atom.env);
+            if leaves[position].is_some() {
+                edges.box_subscripts[position] = box_subscript;
+                if let Some(enabled_position) = action_atom.enabled.as_ref().and_then(|enabled| live_atoms.iter().position(|candidate| Rc::ptr_eq(candidate, enabled))) {
+                    leaf_enabled[enabled_position] = Some(position);
+                }
+            }
+            continue;
+        }
         if called.is_empty() || called.iter().any(|action| has_late_branches(evaluator, &actions[*action])) {
             continue;
         }
-        let edge_actions: Option<Vec<EdgeAction>> = called
-            .iter()
-            .map(|action| {
-                let mut edge_action = EdgeAction::default();
-                edge_action.add_conjunct(evaluator, actions[*action].node, None, &mut vec![])?;
-                (!edge_action.is_quantified || !edge_action.has_late_guard).then_some(edge_action)
-            })
-            .collect();
+        let edge_actions: Option<Vec<EdgeAction>> = called.iter().map(|action| get_edge_action(evaluator, &actions[*action])).collect();
         if let Some(edge_actions) = edge_actions.filter(|_edge_actions| is_side_effect_free) {
             for (action, edge_action) in called.iter().zip(edge_actions) {
                 let slot = *edges.slots[*action].get_or_insert_with(|| {
@@ -719,7 +765,7 @@ fn get_step_takers(evaluator: &Evaluator, live_atoms: &[Live], actions: &[SpecAc
         }
         takers[enabled_position] = called;
     }
-    StepTakers { takers, enabled_takers, edges }
+    StepTakers { takers, enabled_takers, leaves, leaf_enabled, edges }
 }
 
 pub struct LivenessChecker<'e> {
@@ -727,8 +773,11 @@ pub struct LivenessChecker<'e> {
     live_atoms: Vec<Live>,
     takers: Vec<Vec<usize>>,
     enabled_takers: HashMap<usize, Vec<EnabledTaker>>,
+    leaves: Vec<Option<EdgeLeaf>>,
+    leaf_enabled: Vec<Option<usize>>,
     edges: EdgeTakers,
     expansion: RefCell<Expansion>,
+    leaf_steps: RefCell<LeafSteps>,
     behaviors: Vec<BehaviorGraph>,
     action_id_count: usize,
     atom_count: usize,
@@ -812,6 +861,8 @@ impl<'e> LivenessChecker<'e> {
             None => StepTakers {
                 takers: live_atoms.iter().map(|_atom| vec![]).collect(),
                 enabled_takers: HashMap::new(),
+                leaves: vec![],
+                leaf_enabled: vec![],
                 edges: EdgeTakers { slots: vec![], actions: vec![], atom_slots: vec![], box_subscripts: vec![] },
             },
         };
@@ -900,9 +951,12 @@ impl<'e> LivenessChecker<'e> {
                 enabled: vec![0; live_atoms.len()],
                 steps: vec![vec![]; step_takers.edges.actions.len()],
             }),
+            leaf_steps: RefCell::new(LeafSteps { state: None, steps: vec![vec![]; live_atoms.len()], generated: vec![None; live_atoms.len()] }),
             live_atoms,
             takers,
             enabled_takers: step_takers.enabled_takers,
+            leaves: step_takers.leaves,
+            leaf_enabled: step_takers.leaf_enabled,
             edges: step_takers.edges,
             behaviors,
             action_id_count: action_ids.len(),
@@ -1004,8 +1058,116 @@ impl<'e> LivenessChecker<'e> {
         Some(false)
     }
 
+    fn generate_leaf(&self, leaf: &EdgeLeaf, state: &Rc<[Value]>, steps: &mut Vec<Rc<[Value]>>) -> bool {
+        steps.clear();
+        if let LeafTyped::Armed(typed) = &*leaf.typed.borrow() {
+            if typed.run(state, steps).is_ok() {
+                return true;
+            }
+            steps.clear();
+        }
+        let evaluator = self.atoms.evaluator;
+        self.atoms.enter_state(state);
+        evaluator.composed_count.set(0);
+        let run = Run { is_init: false, is_enabled: false, current: Some(state) };
+        let mut partial: Partial = vec![None; evaluator.variables.len()];
+        let result = evaluator.run(leaf.runner, &run, &leaf.env, &mut partial, &mut |successor| {
+            if !is_complete(successor) || successor.iter().flatten().any(contains_lazy) {
+                return Err(stopped());
+            }
+            steps.push(successor.iter().flatten().cloned().collect());
+            Ok(())
+        });
+        if result.is_err() || evaluator.composed_count.get() > 0 {
+            return false;
+        }
+        if matches!(*leaf.typed.borrow(), LeafTyped::Untried) && !steps.is_empty() {
+            let mut typed_steps = vec![];
+            let typed = match compile_action(evaluator, leaf.node, &leaf.env, state, &[]) {
+                Some(typed)
+                    if typed.run(state, &mut typed_steps).is_ok()
+                        && typed_steps.len() == steps.len()
+                        && typed_steps.iter().zip(steps.iter()).all(|(typed_step, step)| is_same_successor(typed_step, step)) =>
+                {
+                    LeafTyped::Armed(typed)
+                }
+                _ => LeafTyped::Disabled,
+            };
+            *leaf.typed.borrow_mut() = typed;
+        }
+        true
+    }
+
+    fn get_leaf_steps(&self, position: usize, state: &Rc<[Value]>) -> Option<std::cell::RefMut<'_, LeafSteps>> {
+        let mut leaf_steps = self.leaf_steps.borrow_mut();
+        if !leaf_steps.state.as_ref().is_some_and(|known| Rc::ptr_eq(known, state)) {
+            leaf_steps.state = Some(state.clone());
+            leaf_steps.generated.fill(None);
+        }
+        if leaf_steps.generated[position].is_none() {
+            let leaf_steps = &mut *leaf_steps;
+            leaf_steps.generated[position] = Some(self.leaves[position].as_ref().is_some_and(|leaf| self.generate_leaf(leaf, state, &mut leaf_steps.steps[position])));
+        }
+        (leaf_steps.generated[position] == Some(true)).then_some(leaf_steps)
+    }
+
+    // Tool.java:3060 ends ENABLED's search at the first step of the action that changes the subscript, and the search evaluates the action as generating its steps does.
+    fn take_leaf_enabled(&self, position: usize, state: &Rc<[Value]>) -> Option<bool> {
+        let LiveExpression::Action(action) = &*self.live_atoms[position] else {
+            return None;
+        };
+        let leaf_steps = self.get_leaf_steps(position, state)?;
+        for step in &leaf_steps.steps[position] {
+            if !self.atoms.is_unchanged_step(action, state, step).ok()? {
+                return Some(true);
+            }
+        }
+        Some(false)
+    }
+
+    // LNAction.java:81 compares the step with each step of the atom's action in order. Comparing every variable of each step, rather than those of one split action in its order, is None wherever that order may throw.
+    fn take_leaf_edge(&self, position: usize, action: &LiveAction, state: &Rc<[Value]>, next: &Rc<[Value]>) -> CheckResult<Option<bool>> {
+        let box_subscript = &self.edges.box_subscripts[position];
+        if box_subscript.is_none() && self.atoms.is_unchanged_step(action, state, next)? {
+            return Ok(Some(false));
+        }
+        let Some(leaf_steps) = self.get_leaf_steps(position, state) else {
+            return Ok(None);
+        };
+        let mut is_taken = false;
+        for step in &leaf_steps.steps[position] {
+            let mut is_equal = true;
+            for (value, stepped) in next.iter().zip(step.iter()) {
+                let Some(is_variable_equal) = compare_like_tlc(value, stepped) else {
+                    return Ok(None);
+                };
+                is_equal &= is_variable_equal;
+            }
+            if is_equal {
+                is_taken = true;
+                break;
+            }
+        }
+        Ok(Some(match box_subscript {
+            Some(variables) if !is_taken => are_variables_unchanged(variables, state, next)?,
+            _ => is_taken,
+        }))
+    }
+
     fn holds(&self, position: usize, state: &Rc<[Value]>, next: &Rc<[Value]>) -> CheckResult<bool> {
         let atom = &self.live_atoms[position];
+        if let Some(Some(action_position)) = self.leaf_enabled.get(position) {
+            return match self.take_leaf_enabled(*action_position, state) {
+                Some(is_enabled) => Ok(is_enabled),
+                None => self.atoms.holds_state(atom, state),
+            };
+        }
+        if let (LiveExpression::Action(action), Some(Some(_leaf))) = (&**atom, self.leaves.get(position)) {
+            return match self.take_leaf_edge(position, action, state, next)? {
+                Some(is_taken) => Ok(is_taken),
+                None => self.atoms.holds_action(action, state, next),
+            };
+        }
         {
             let expansion = self.expansion.borrow();
             if expansion.is_taken

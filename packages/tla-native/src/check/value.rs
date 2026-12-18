@@ -1386,6 +1386,19 @@ pub fn is_finite_set(value: &Value) -> CheckResult<bool> {
     }
 }
 
+// SetOfFcnsValue.java:119: TLC prints the element without pretty-printing it.
+fn get_non_function_member_error(element: &Value, set: &Value) -> CheckError {
+    if get_unnormalized(element).is_some() || get_unnormalized(set).is_some() {
+        return unsupported("TLC's error for printing a set it cannot normalize in a membership error");
+    }
+    match (get_message_text(element), get_message_text(set)) {
+        (Ok(_), Ok(set_text)) => {
+            value_error(format!("Attempted to check if \n{}\nwhich is not a TLC function value, is in the set of functions:\n{set_text}", format_value(element)))
+        }
+        (Err(error), _) | (_, Err(error)) => error,
+    }
+}
+
 // SetOfRcdsValue.java:104: TLC prints the element without pretty-printing it.
 fn get_non_record_error(element: &Value, set: &Value) -> CheckError {
     match (get_message_text(element), get_message_text(set)) {
@@ -1394,11 +1407,14 @@ fn get_non_record_error(element: &Value, set: &Value) -> CheckError {
     }
 }
 
-fn get_model_value_member(element: &Value, set: &str) -> CheckResult<bool> {
-    match element {
-        Value::Model(model) if model.model_type.is_none() => Ok(false),
-        Value::Model(_) => Err(tlc_error(&format!("TLC's error for checking whether a typed model value is in {set}"))),
-        _ => Err(tlc_error(&format!("TLC's error for checking whether {} is in {set}", format_value(element)))),
+// ModelValue.java:258 fails for a typed model value.
+fn get_model_value_member(element: &Value, set: &Value) -> CheckResult<bool> {
+    if matches!(element, Value::Model(model) if model.model_type.is_none()) {
+        return Ok(false);
+    }
+    match (get_message_text(element), get_message_text(set)) {
+        (Ok(text), Ok(set_text)) => Err(value_error(format!("Attempted to check if the typed model value {text} is an element of\n{set_text}"))),
+        (Err(error), _) | (_, Err(error)) => Err(error),
     }
 }
 
@@ -1977,12 +1993,13 @@ pub fn get_domain(function: &Value) -> CheckResult<Value> {
     }
 }
 
-fn is_element_of_function_set(element: &Value, domain: &Value, range: &Value) -> CheckResult<bool> {
+fn is_element_of_function_set(element: &Value, set: &Value, domain: &Value, range: &Value) -> CheckResult<bool> {
     let Value::Function(function) = element else {
-        if let Value::Lambda(lambda) = element {
-            return Err(get_lambda_conversion_error(lambda));
-        }
-        return get_model_value_member(element, "a set of functions");
+        return match element {
+            Value::Lambda(lambda) => Err(get_lambda_conversion_error(lambda)),
+            Value::Model(_) => get_model_value_member(element, set),
+            _ => Err(get_non_function_member_error(element, set)),
+        };
     };
     let domain_set = to_finite_set(domain)?;
     if domain_set.len() != function.domain.len() {
@@ -2038,17 +2055,17 @@ pub fn is_element_of(element: &Value, set: &Value) -> CheckResult<bool> {
             }
             LazyKind::Infinite(InfiniteSet::Nat) => match element {
                 Value::Int(number) => Ok(*number >= 0),
-                Value::Model(_) => get_model_value_member(element, "Nat"),
+                Value::Model(_) => get_model_value_member(element, set),
                 _ => Err(get_membership_error(element, "Nat")),
             },
             LazyKind::Infinite(InfiniteSet::Int) => match element {
                 Value::Int(_) => Ok(true),
-                Value::Model(_) => get_model_value_member(element, "Int"),
+                Value::Model(_) => get_model_value_member(element, set),
                 _ => Err(get_membership_error(element, "Int")),
             },
             LazyKind::Infinite(InfiniteSet::String) => match element {
                 Value::Str(_) => Ok(true),
-                Value::Model(_) => get_model_value_member(element, "STRING"),
+                Value::Model(_) => get_model_value_member(element, set),
                 _ => Err(get_membership_error(element, "STRING")),
             },
             LazyKind::Infinite(InfiniteSet::Any) => Ok(true),
@@ -2063,12 +2080,12 @@ pub fn is_element_of(element: &Value, set: &Value) -> CheckResult<bool> {
                 }
                 Ok(true)
             }
-            LazyKind::FunctionSet(domain, range) => is_element_of_function_set(element, domain, range),
+            LazyKind::FunctionSet(domain, range) => is_element_of_function_set(element, set, domain, range),
             LazyKind::RecordSet(names, sets) => {
                 let Value::Function(function) = element else {
                     return match element {
                         Value::Lambda(lambda) => Err(get_lambda_conversion_error(lambda)),
-                        Value::Model(_) => get_model_value_member(element, "a set of records"),
+                        Value::Model(_) => get_model_value_member(element, set),
                         _ => Err(get_non_record_error(element, set)),
                     };
                 };
@@ -2095,7 +2112,7 @@ pub fn is_element_of(element: &Value, set: &Value) -> CheckResult<bool> {
                     return match element {
                         Value::Function(function) if function.domain.iter().all(|key| matches!(key, Value::Int(_))) => Ok(false),
                         Value::Lambda(lambda) => Err(get_lambda_tuple_error(lambda)),
-                        Value::Model(_) => get_model_value_member(element, "a set of tuples"),
+                        Value::Model(_) => get_model_value_member(element, set),
                         _ => Err(get_mismatch_error("Attempted to check if non-tuple\n", element, "\nis in the set of tuples:\n", set)),
                     };
                 };
@@ -2116,10 +2133,14 @@ pub fn is_element_of(element: &Value, set: &Value) -> CheckResult<bool> {
             },
             LazyKind::Sequences(base) => {
                 let Some(elements) = get_sequence_elements(element) else {
-                    if let Value::Lambda(lambda) = element {
-                        return Err(get_lambda_tuple_error(lambda));
-                    }
-                    return get_model_value_member(element, "Seq(S)");
+                    return match element {
+                        Value::Lambda(lambda) => Err(get_lambda_tuple_error(lambda)),
+                        Value::Model(_) => get_model_value_member(element, set),
+                        _ if get_unnormalized(element).is_some() || get_unnormalized(set).is_some() => {
+                            Err(unsupported("TLC's error for printing a set it cannot normalize in a membership error"))
+                        }
+                        _ => Err(get_message_text(set).map_or_else(|error| error, |text| get_membership_error(element, &text))),
+                    };
                 };
                 for item in elements {
                     if !is_element_of(item, base)? {
@@ -2686,6 +2707,19 @@ pub fn contains_unnormalized(value: &Value) -> bool {
 
 // TLC's SetEnumValue#toString normalizes the set before it prints it.
 pub fn check_printed_unnormalized(value: &Value) -> CheckResult<()> {
+    let Value::Lazy(lazy) = value else {
+        return check_printed_operand(value);
+    };
+    // SetOfTuplesValue.java:336, SetOfFcnsValue.java:326, SetOfRcdsValue.java:275, SetCupValue.java:151 and SetDiffValue.java:158 deep-normalize their operands in order, and SetOfRcdsValue sorts them by name first.
+    match &lazy.kind {
+        LazyKind::Product(sets) => sets.iter().try_for_each(check_printed_operand),
+        LazyKind::FunctionSet(left, right) | LazyKind::Operation(_, left, right) => check_printed_operand(left).and_then(|_| check_printed_operand(right)),
+        LazyKind::RecordSet(names, sets) => get_record_order(names).iter().try_for_each(|index| check_printed_operand(&sets[*index])),
+        _ => check_printed_operand(value),
+    }
+}
+
+fn check_printed_operand(value: &Value) -> CheckResult<()> {
     match get_unnormalized(value) {
         Some((elements, _)) if elements.iter().any(contains_unnormalized) => Err(unsupported("TLC's printing of nested sets it cannot normalize")),
         Some((_, error)) => Err(error.clone()),
