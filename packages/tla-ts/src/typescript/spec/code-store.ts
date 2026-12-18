@@ -1145,17 +1145,30 @@ export const walkStoredCode = (
   return node;
 };
 
+export const PLACEMENT_OVERHEAD = new Uint16Array(PLACEMENT_COUNT);
+export const PLACEMENT_INNER_GAP = new Uint16Array(PLACEMENT_COUNT);
+for (let id = 0; id < PLACEMENT_COUNT; id++) {
+  const indent = getIndent(id);
+  const inner = getInnerIndent(id);
+  const blank = getBlankIndent(id);
+  const isParen = isParenthesizedId(id);
+  PLACEMENT_OVERHEAD[id] =
+    (blank >= 0 ? blank + 1 : 0) + (indent >= 0 ? indent + 1 : isParen ? 1 : 0) + (isParen ? 2 : 0);
+  PLACEMENT_INNER_GAP[id] = inner >= 0 ? inner + 1 : 1;
+}
+
 export interface FastCollectContext {
   textFlags: Uint8Array;
   seenReadEpoch: Int32Array;
   ensureTextTables: (id: number) => void;
   epoch: number;
-  currentNames: string[];
+  currentNames: string[] | undefined;
   currentReadIds: number[];
   collectedList: string[] | undefined;
   seenGlobalStrings: Set<string>;
   onTextWord: (name: string, isInString: boolean) => void;
   renameIds: Int32Array | undefined;
+  lengthUpperBound: number;
 }
 
 export interface StoredWalker {
@@ -1206,8 +1219,22 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
   let cFirsts = codeStore.firsts;
   let cCounts = codeStore.counts;
   let cKinds = codeStore.kinds;
+  let cPlacements = codeStore.placements;
   let cNames = codeStore.names;
   let cTexts = codeStore.texts;
+  let cTextLengths = new Int32Array(0);
+  let cUpperBound = 0;
+
+  const ensureTextLengths = () => {
+    const count = cTexts.length;
+    if (cTextLengths.length >= count) return;
+    const grown = new Int32Array(Math.max(count, cTextLengths.length * 2, 256));
+    grown.set(cTextLengths);
+    for (let index = cTextLengths.length; index < count; index++) {
+      grown[index] = cTexts[index].length;
+    }
+    cTextLengths = grown;
+  };
 
   const analyzeWord = (id: number): number => {
     const count = codeStore.texts.length;
@@ -1810,10 +1837,8 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
       if ((flags & 2) === 0) {
         context.textFlags[textId] = flags | 2;
         const text = cTexts[textId];
-        context.currentNames.push(text);
-        if (context.collectedList !== undefined && !context.seenGlobalStrings.has(text)) {
-          context.collectedList.push(text);
-        }
+        if (context.currentNames !== undefined) context.currentNames.push(text);
+        if (context.collectedList !== undefined) context.collectedList.push(text);
       }
       if ((flags & 1) !== 0 && context.seenReadEpoch[textId] !== context.epoch) {
         context.seenReadEpoch[textId] = context.epoch;
@@ -1828,6 +1853,28 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
     for (let index = 0; index < words.length; index++) onWord(words[index], isInString);
   };
 
+  const visitFastDefId = (textId: number) => {
+    let kind = textId < textWordKind.length ? textWordKind[textId] : 0;
+    if (kind === 0) kind = analyzeWord(textId);
+    if (kind === 1) return;
+    if (kind === 2) {
+      const context = fastCtx;
+      if (textId >= context.textFlags.length) context.ensureTextTables(textId);
+      const flags = context.textFlags[textId];
+      if ((flags & 2) === 0) {
+        context.textFlags[textId] = flags | 2;
+        const text = cTexts[textId];
+        if (context.currentNames !== undefined) context.currentNames.push(text);
+        if (context.collectedList !== undefined) context.collectedList.push(text);
+      }
+      return;
+    }
+    const words = textExtraWords[textId];
+    if (words === undefined) return;
+    const onWord = fastCtx.onTextWord;
+    for (let index = 0; index < words.length; index++) onWord(words[index], true);
+  };
+
   const emitFastKeyword = (bit: number, word: string) => {
     if ((seenKeywords & bit) !== 0) return;
     seenKeywords |= bit;
@@ -1839,6 +1886,8 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
     const renameLength = renameIds === undefined ? 0 : renameIds.length;
     for (let tail = slot; tail >= 0;) {
       const node = cOperands[tail];
+      const placementId = cPlacements[node];
+      if (placementId !== 0) cUpperBound += PLACEMENT_OVERHEAD[placementId];
       const first = cFirsts[node];
       const count = cCounts[node];
       const kind = cKinds[node];
@@ -1852,10 +1901,23 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
               cNames[node] = mapped;
             }
           }
+          cUpperBound += 1 + cTextLengths[nameId];
           visitFastId(nameId);
           tail = -1;
           break;
         }
+        case CODE_KINDS.Number:
+          cUpperBound += 1 + cTextLengths[cNames[node]];
+          tail = -1;
+          break;
+        case CODE_KINDS.Units:
+          cUpperBound += 5 + 7 * cTextLengths[cNames[node]];
+          tail = -1;
+          break;
+        case CODE_KINDS.ExceptAt:
+          cUpperBound += 2;
+          tail = -1;
+          break;
         case CODE_KINDS.Apply: {
           let nameId = cNames[node];
           if (renameIds !== undefined && nameId < renameLength) {
@@ -1865,6 +1927,7 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
               cNames[node] = mapped;
             }
           }
+          cUpperBound += 3 + cTextLengths[nameId] + (count > 1 ? count - 1 : 0);
           if (count === 2 && nameId < textIsInfix.length && textIsInfix[nameId] === 1) {
             walkCollectFastAt(first);
             visitFastId(nameId);
@@ -1880,6 +1943,7 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
         }
         case CODE_KINDS.String: {
           const nameId = cNames[node];
+          cUpperBound += 3 + 2 * cTextLengths[nameId];
           if (nameId >= textStringWords.length) textStringWords.length = cTexts.length;
           let words = textStringWords[nameId];
           if (words === undefined) {
@@ -1900,6 +1964,7 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           break;
         }
         case CODE_KINDS.If:
+          cUpperBound += 13;
           emitFastKeyword(1, "IF");
           walkCollectFastAt(first);
           emitFastKeyword(2, "THEN");
@@ -1908,14 +1973,24 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           tail = first + 2;
           break;
         case CODE_KINDS.Let:
+          cUpperBound += 6 + PLACEMENT_INNER_GAP[placementId];
           emitFastKeyword(32, "LET");
           for (let index = first; index < first + count - 1; index++) {
             const inner = cOperands[index];
+            const innerPlacement = cPlacements[inner];
+            if (innerPlacement !== 0) cUpperBound += PLACEMENT_OVERHEAD[innerPlacement];
             const innerFirst = cFirsts[inner];
             const params = cCounts[inner] - 1;
-            visitFastId(cNames[inner]);
+            const innerNameId = cNames[inner];
+            cUpperBound += 4 + cTextLengths[innerNameId] + (params > 0 ? 2 * params : 0);
+            visitFastId(innerNameId);
             for (let param = 0; param < params; param++) {
-              visitFastId(cNames[cOperands[innerFirst + param]]);
+              const paramNode = cOperands[innerFirst + param];
+              const paramPlacement = cPlacements[paramNode];
+              if (paramPlacement !== 0) cUpperBound += PLACEMENT_OVERHEAD[paramPlacement];
+              const paramId = cNames[paramNode];
+              cUpperBound += cTextLengths[paramId];
+              visitFastId(paramId);
             }
             walkCollectFastAt(innerFirst + params);
           }
@@ -1923,26 +1998,49 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           tail = first + count - 1;
           break;
         case CODE_KINDS.Tuple:
+          cUpperBound += 5 + (count > 1 ? count - 1 : 0);
+          for (let index = first; index < first + count; index++) walkCollectFastAt(index);
+          tail = -1;
+          break;
         case CODE_KINDS.SetEnumeration:
+          cUpperBound += 3 + (count > 1 ? count - 1 : 0);
+          for (let index = first; index < first + count; index++) walkCollectFastAt(index);
+          tail = -1;
+          break;
         case CODE_KINDS.FunctionApplication:
+          cUpperBound += 2 + (count > 2 ? count - 2 : 0);
           for (let index = first; index < first + count; index++) walkCollectFastAt(index);
           tail = -1;
           break;
         case CODE_KINDS.Record:
+          cUpperBound += 3 + (count > 1 ? 2 * (count - 1) : 0);
           for (let index = first; index < first + count; index++) {
             const field = cOperands[index];
-            visitFastId(cNames[field]);
+            const fieldPlacement = cPlacements[field];
+            if (fieldPlacement !== 0) cUpperBound += PLACEMENT_OVERHEAD[fieldPlacement];
+            const fieldNameId = cNames[field];
+            cUpperBound += 4 + cTextLengths[fieldNameId];
+            visitFastId(fieldNameId);
             walkCollectFastAt(cFirsts[field]);
           }
           tail = -1;
           break;
-        case CODE_KINDS.FieldAccess:
+        case CODE_KINDS.FieldAccess: {
+          const fieldNameId = cNames[node];
+          cUpperBound += 1 + cTextLengths[fieldNameId];
           walkCollectFastAt(first);
-          visitFastId(cNames[node]);
+          visitFastId(fieldNameId);
           tail = -1;
           break;
+        }
         case CODE_KINDS.Case: {
           const hasOther = cNames[node] === 1;
+          const innerGap = PLACEMENT_INNER_GAP[placementId];
+          const arms = (count - (hasOther ? 1 : 0)) / 2;
+          cUpperBound +=
+            5 +
+            (arms > 0 ? (arms - 1) * (innerGap + 2) + arms * 3 : 0) +
+            (hasOther ? innerGap + 11 : 0);
           emitFastKeyword(8, "CASE");
           const end = first + count - (hasOther ? 1 : 0);
           for (let index = first; index < end; index++) walkCollectFastAt(index);
@@ -1953,19 +2051,29 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           break;
         }
         case CODE_KINDS.Except:
+          cUpperBound += 10;
           walkCollectFastAt(first);
           emitFastKeyword(128, "EXCEPT");
           for (let index = first + 1; index < first + count; index++) {
             const update = cOperands[index];
+            const updatePlacement = cPlacements[update];
+            if (updatePlacement !== 0) cUpperBound += PLACEMENT_OVERHEAD[updatePlacement];
+            cUpperBound += 5;
             const updateFirst = cFirsts[update];
             const steps = cCounts[update] - 1;
             for (let stepIndex = updateFirst; stepIndex < updateFirst + steps; stepIndex++) {
               const step = cOperands[stepIndex];
+              const stepPlacement = cPlacements[step];
+              if (stepPlacement !== 0) cUpperBound += PLACEMENT_OVERHEAD[stepPlacement];
               if (cKinds[step] === CODE_KINDS.FieldStep) {
-                visitFastId(cNames[step]);
+                const stepNameId = cNames[step];
+                cUpperBound += 1 + cTextLengths[stepNameId];
+                visitFastId(stepNameId);
               } else {
                 const stepFirst = cFirsts[step];
-                const stepEnd = stepFirst + cCounts[step];
+                const stepCount = cCounts[step];
+                cUpperBound += 2 + (stepCount > 1 ? stepCount - 1 : 0);
+                const stepEnd = stepFirst + stepCount;
                 for (let argument = stepFirst; argument < stepEnd; argument++) {
                   walkCollectFastAt(argument);
                 }
@@ -1976,23 +2084,34 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           tail = -1;
           break;
         case CODE_KINDS.FunctionConstruction:
+          cUpperBound += 7 + (count > 2 ? count - 2 : 0);
           for (let index = first; index < first + count - 1; index++) {
             const bound = cOperands[index];
-            visitFastId(cNames[bound]);
+            const boundPlacement = cPlacements[bound];
+            if (boundPlacement !== 0) cUpperBound += PLACEMENT_OVERHEAD[boundPlacement];
+            const boundNameId = cNames[bound];
+            cUpperBound += 5 + cTextLengths[boundNameId];
+            visitFastId(boundNameId);
             walkCollectFastAt(cFirsts[bound]);
           }
           tail = first + count - 1;
           break;
         case CODE_KINDS.Exists:
+          cUpperBound += 5 + (count > 2 ? count - 2 : 0);
           emitFastKeyword(256, "E");
           for (let index = first; index < first + count - 1; index++) {
             const bound = cOperands[index];
-            visitFastId(cNames[bound]);
+            const boundPlacement = cPlacements[bound];
+            if (boundPlacement !== 0) cUpperBound += PLACEMENT_OVERHEAD[boundPlacement];
+            const boundNameId = cNames[bound];
+            cUpperBound += 5 + cTextLengths[boundNameId];
+            visitFastId(boundNameId);
             walkCollectFastAt(cFirsts[bound]);
           }
           tail = first + count - 1;
           break;
         default:
+          cUpperBound = Infinity;
           tail = -1;
           break;
       }
@@ -2004,10 +2123,31 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
     cFirsts = codeStore.firsts;
     cCounts = codeStore.counts;
     cKinds = codeStore.kinds;
+    cPlacements = codeStore.placements;
     cNames = codeStore.names;
     cTexts = codeStore.texts;
+    if (cTextLengths.length < cTexts.length) ensureTextLengths();
     fastCtx = context;
-    walkCollectFastAt(cFirsts[definition] + cCounts[definition] - 1);
+    cUpperBound = context.lengthUpperBound + 1;
+    const defPlacement = cPlacements[definition];
+    if (defPlacement !== 0) cUpperBound += PLACEMENT_OVERHEAD[defPlacement];
+    const defFirst = cFirsts[definition];
+    const params = cCounts[definition] - 1;
+    const defNameId = cNames[definition];
+    cUpperBound += 4 + cTextLengths[defNameId] + (params > 0 ? 2 * params : 0);
+    if (context.collectedList !== undefined) {
+      visitFastDefId(defNameId);
+    }
+    for (let param = 0; param < params; param++) {
+      const paramNode = cOperands[defFirst + param];
+      const paramPlacement = cPlacements[paramNode];
+      if (paramPlacement !== 0) cUpperBound += PLACEMENT_OVERHEAD[paramPlacement];
+      const paramId = cNames[paramNode];
+      cUpperBound += cTextLengths[paramId];
+      if (context.collectedList !== undefined) visitFastDefId(paramId);
+    }
+    walkCollectFastAt(defFirst + params);
+    context.lengthUpperBound = cUpperBound;
   };
 
   const walkCollect = (

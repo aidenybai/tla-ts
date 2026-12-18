@@ -1096,13 +1096,32 @@ export const createDefinitionFacts = (
   const collectLocalEdges = () => {
     const letFirsts = new Int32Array(definitions.length);
     const edgeStarts = new Int32Array(definitions.length + 1);
-    const callees: number[] = [];
-    const edgeFlags: number[] = [];
-    const owners: number[] = [];
+    let edgeCapacity = Math.max(256, definitions.length * 4);
+    let calleesBuf = new Int32Array(edgeCapacity);
+    let edgeFlagsBuf = new Uint8Array(edgeCapacity);
+    let ownersBuf = new Int32Array(edgeCapacity);
+    let edgeCount = 0;
+    const growEdges = () => {
+      edgeCapacity *= 2;
+      const nextCallees = new Int32Array(edgeCapacity);
+      nextCallees.set(calleesBuf);
+      calleesBuf = nextCallees;
+      const nextFlags = new Uint8Array(edgeCapacity);
+      nextFlags.set(edgeFlagsBuf);
+      edgeFlagsBuf = nextFlags;
+      const nextOwners = new Int32Array(edgeCapacity);
+      nextOwners.set(ownersBuf);
+      ownersBuf = nextOwners;
+    };
+    const pushEdge = (calleeId: number, flags: number, edgeOwner: number) => {
+      if (edgeCount === edgeCapacity) growEdges();
+      calleesBuf[edgeCount] = calleeId;
+      edgeFlagsBuf[edgeCount] = flags;
+      ownersBuf[edgeCount] = edgeOwner;
+      edgeCount++;
+    };
     const addEdge = (callee: Definition, flags: number, owner: number) => {
-      callees.push(ids.get(callee) ?? -1);
-      edgeFlags.push(flags);
-      owners.push(owner);
+      pushEdge(ids.get(callee) ?? -1, flags, owner);
     };
     const hasExtraReplaced = extraReplaced.length > 0;
     const preparedEntries = preparedTable?.entries;
@@ -1306,11 +1325,15 @@ export const createDefinitionFacts = (
         }
         const ownDefs = stored.definitions;
         const ownNodes = stored.definitionNodes;
+        const baseDefId = ownDefs.length > 0 ? (ids.get(ownDefs[0]) ?? -1) : -1;
+        const defTotal = definitions.length;
         for (let tree = 0; tree < ownDefs.length; tree++) {
           const textId = names[ownNodes[tree]];
           if (special[textId] === 1 || resolved[textId] === 1) continue;
           const def = ownDefs[tree];
-          const calleeId = ids.get(def);
+          const seqId = baseDefId >= 0 ? baseDefId + tree : -1;
+          const calleeId =
+            seqId >= 0 && seqId < defTotal && definitions[seqId] === def ? seqId : ids.get(def);
           if (calleeId === undefined) continue;
           resolved[textId] = 1;
           calleeIds[textId] = calleeId;
@@ -1370,9 +1393,7 @@ export const createDefinitionFacts = (
             if (varIdx >= 0) local[localOffset + 1 + (varIdx >>> 5)] |= 1 << (varIdx & 31);
             const calleeId = calleeIds[textId];
             if (calleeId >= 0) {
-              callees.push(calleeId);
-              edgeFlags.push(calleeFlagsIdent[textId]);
-              owners.push(owner);
+              pushEdge(calleeId, calleeFlagsIdent[textId], owner);
             } else if (calleeId <= -2) {
               extraCallers.push(currentId);
               extraTargets.push(-calleeId - 2);
@@ -1405,9 +1426,7 @@ export const createDefinitionFacts = (
               if (varIdx >= 0) local[localOffset + 1 + (varIdx >>> 5)] |= 1 << (varIdx & 31);
               const calleeId = calleeIds[textId];
               if (calleeId >= 0) {
-                callees.push(calleeId);
-                edgeFlags.push(calleeFlagsApply[textId]);
-                owners.push(owner);
+                pushEdge(calleeId, calleeFlagsApply[textId], owner);
               } else if (calleeId <= -2) {
                 extraCallers.push(currentId);
                 extraTargets.push(-calleeId - 2);
@@ -1518,8 +1537,15 @@ export const createDefinitionFacts = (
     for (let id = 0; id < definitions.length; id++) {
       const definition = definitions[id];
 
-      edgeStarts[id] = callees.length;
+      edgeStarts[id] = edgeCount;
       letFirsts[id] = lets.parents.length;
+      if (definition.kind === "Operator") {
+        const lazyStored = getLazyStoredBody(definition);
+        if (lazyStored !== undefined && lazyStored.stored.accepted !== undefined) {
+          getStoredTextTable(lazyStored.stored).collect(id, lazyStored.tree);
+          continue;
+        }
+      }
       const entry = preparedEntries?.get(definition);
       const packIndex = entry === undefined ? -1 : entry >>> PACK_SLOT_BITS;
       const pack =
@@ -1549,10 +1575,12 @@ export const createDefinitionFacts = (
           const nameId = packEdgeNameIds[edgeIndex];
           const targetId = resolvedIds[nameId];
           if (targetId >= 0) {
-            callees.push(targetId);
-            edgeFlags.push(packEdgeFlags[edgeIndex] | resolvedFlags[nameId]);
-            const owner = packOwners[edgeIndex];
-            owners.push(owner === -1 ? -1 : base + owner);
+            const edgeOwner = packOwners[edgeIndex];
+            pushEdge(
+              targetId,
+              packEdgeFlags[edgeIndex] | resolvedFlags[nameId],
+              edgeOwner === -1 ? -1 : base + edgeOwner,
+            );
           } else if (targetId <= -2) {
             extraCallers.push(id);
             extraTargets.push(-targetId - 2);
@@ -1600,13 +1628,6 @@ export const createDefinitionFacts = (
         localImpurity[id] = mapped.row[0] & PURITY_MASK;
         continue;
       }
-      if (definition.kind === "Operator") {
-        const lazyStored = getLazyStoredBody(definition);
-        if (lazyStored !== undefined && lazyStored.stored.accepted !== undefined) {
-          getStoredTextTable(lazyStored.stored).collect(id, lazyStored.tree);
-          continue;
-        }
-      }
       const addReplacedEdge = !hasExtraReplaced
         ? undefined
         : (callee: Definition) => {
@@ -1620,7 +1641,10 @@ export const createDefinitionFacts = (
       local.set(row, id * words);
       localImpurity[id] = row[0] & PURITY_MASK;
     }
-    edgeStarts[definitions.length] = callees.length;
+    edgeStarts[definitions.length] = edgeCount;
+    const callees = calleesBuf.subarray(0, edgeCount);
+    const edgeFlags = edgeFlagsBuf.subarray(0, edgeCount);
+    const owners = ownersBuf.subarray(0, edgeCount);
     if (onLocalFacts !== undefined) {
       onLocalFacts({
         rows: shareNumbers(Uint32Array, local),

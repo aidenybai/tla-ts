@@ -2672,10 +2672,16 @@ export const createEnvironment = (
       .flatMap((theorem) => getProofInstances(theorem.proof))
       .filter((innerInstance) => !getVisibleModules().has(innerInstance.module)))
       if (!getStandardSymbols(instance.module)) getLinkedModule(instance.module, parsed.name);
+    const getDefiningDefinitions = (list: Definition[]) => {
+      for (let index = 0; index < list.length; index++) {
+        if (!isDefining(list[index])) return list.filter(isDefining);
+      }
+      return list;
+    };
     const resolved = isLinkedAsIs
       ? {
           errors: [],
-          boundDefinitions: module.definitions.filter(isDefining),
+          boundDefinitions: getDefiningDefinitions(module.definitions),
           boundRecursive: [],
           boundTheorems: [],
           recursion: {
@@ -2768,6 +2774,7 @@ export const createEnvironment = (
         if (
           definition.kind === "Operator" &&
           accepted === undefined &&
+          fastResolved === undefined &&
           getBuiltBody(definition) !== undefined &&
           isUnresolved(definition.body)
         ) {
@@ -2832,6 +2839,7 @@ export const createEnvironment = (
         if (
           definition.kind === "Operator" &&
           accepted === undefined &&
+          fastResolved === undefined &&
           getBuiltBody(definition) !== undefined &&
           isUnresolved(definition.body)
         ) {

@@ -880,12 +880,27 @@ const createStringOrder = (): StringOrder => ({
 
 const stringOrder = createStringOrder();
 
-export const setStringOrder = (texts: Iterable<string>) => {
-  Object.assign(stringOrder, createStringOrder());
+export const resetStringOrder = () => {
+  const ranks: Record<string, number> = Object.create(null);
+  const list: string[] = [];
+  stringOrder.ranks = ranks;
+  stringOrder.texts = list;
+  stringOrder.searchRank = undefined;
+  stringOrder.unorderedString = undefined;
   modelValues.clear();
   isTypedModelValueCreated = false;
   hasStreamedSet = false;
-  for (const text of texts) rankString(text);
+  return (text: string) => {
+    if (ranks[text] === undefined) {
+      ranks[text] = list.length;
+      list.push(text);
+    }
+  };
+};
+
+export const setStringOrder = (texts: Iterable<string>) => {
+  const intern = resetStringOrder();
+  for (const text of texts) intern(text);
 };
 
 export const freezeStringOrder = () => {
@@ -895,7 +910,8 @@ export const freezeStringOrder = () => {
 
 export const truncateStringOrder = (count: number) => {
   const texts = stringOrder.texts;
-  for (let rank = count; rank < texts.length; rank++) delete stringOrder.ranks[texts[rank]];
+  const ranks = stringOrder.ranks;
+  for (let rank = count; rank < texts.length; rank++) delete ranks[texts[rank]];
   texts.length = count;
 };
 
@@ -955,14 +971,24 @@ export const getDiffBase = (state: Record<string, Value>, previous: Record<strin
   aliasedStates.has(state) ? previous : (aliasedStates.get(previous)?.() ?? previous);
 
 export const rankString = (text: string) => {
-  if (stringOrder.ranks[text] === undefined) {
-    stringOrder.ranks[text] = stringOrder.texts.length;
+  const ranks = stringOrder.ranks;
+  if (ranks[text] === undefined) {
+    ranks[text] = stringOrder.texts.length;
     stringOrder.texts.push(text);
   }
   return text;
 };
 
-export const getStringRank = (text: string) => stringOrder.ranks[rankString(text)];
+export const getStringRank = (text: string) => {
+  const ranks = stringOrder.ranks;
+  let rank = ranks[text];
+  if (rank === undefined) {
+    rank = stringOrder.texts.length;
+    ranks[text] = rank;
+    stringOrder.texts.push(text);
+  }
+  return rank;
+};
 
 export const getRankedCount = () => stringOrder.texts.length;
 
