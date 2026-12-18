@@ -162,7 +162,7 @@ const ArticleContentsLink = (props: ContentsLinkProps) => {
 };
 
 const ArticleTitle = (props: PartProps) => (
-  <h1 className="text-[22px]/8 text-foreground">{props.children}</h1>
+  <h1 className="font-serif text-[22px]/8 text-foreground">{props.children}</h1>
 );
 
 interface BylineProps {
@@ -319,7 +319,7 @@ const ArticleParagraph = (props: ParagraphProps) => (
 const ArticleItem = (props: PartProps) => <Justified tag="li">{props.children}</Justified>;
 
 const ArticleAside = (props: PartProps) => (
-  <Justified tag="aside" className="border-l-2 pl-4 font-serif text-muted-foreground">
+  <Justified tag="aside" className="border-l-2 pl-4 text-muted-foreground">
     {props.children}
   </Justified>
 );

@@ -46,6 +46,13 @@ export interface Constants {
   makeNone: Shape;
   makeMadeBy: Shape;
   makeArrayIterator: Shape;
+  makeForInIterator: Shape;
+  makeJsIterator: Shape;
+  makeBoundSlots: Shape;
+  makeLegacyRegExp: Shape;
+  makeTypedArraySlots: Shape;
+  makeArrayBufferSlots: Shape;
+  makeDataBlock: Shape;
   makeSlots: Shape;
   numberSlotE: number;
   numberSlotI: number;
@@ -177,6 +184,20 @@ export const createConstants = (environment: Environment, getValue: (name: strin
     makeNone: createShape(["none"]),
     makeMadeBy: createShape(["none", "madeBy"]),
     makeArrayIterator: createShape(["iterated", "next", "kind", "state"]),
+    makeForInIterator: createShape(["object", "visited", "visitedKeys", "remaining"]),
+    makeJsIterator: createShape(["kind", "iterator", "next", "done"]),
+    makeBoundSlots: createShape(["target", "this", "args", "constructor"]),
+    makeLegacyRegExp: createShape([
+      "input",
+      "lastMatch",
+      "lastParen",
+      "leftContext",
+      "rightContext",
+      "parens",
+    ]),
+    makeTypedArraySlots: createShape(["buffer", "name", "byteLength", "byteOffset", "arrayLength"]),
+    makeArrayBufferSlots: createShape(["data", "detached", "immutable", "shared", "max"]),
+    makeDataBlock: createShape(["size", "pages"]),
     makeSlots: createShape([
       "realm",
       "kind",

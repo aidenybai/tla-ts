@@ -397,7 +397,8 @@ class RewriterEngine extends SubstCore {
 
   rewrite(expr: number): number {
     const manager = this.manager;
-    return manager.withoutTemporaries(() => {
+    const outer = manager.suspendTemporaries();
+    try {
       if (this.numFrames > 0 || this.scopes.length > 0) {
         this.numFrames = 0;
         this.shrinkResults(0);
@@ -439,7 +440,9 @@ class RewriterEngine extends SubstCore {
       const result = this.resultStack[this.resultStack.length - 1];
       this.resultStack.pop();
       return result;
-    });
+    } finally {
+      manager.resumeTemporaries(outer);
+    }
   }
 
   setLastResult(expr: number) {
@@ -878,7 +881,8 @@ export class BetaReducer extends SubstCore {
 
   rewrite(expr: number): number {
     const manager = this.manager;
-    return manager.withoutTemporaries(() => {
+    const outer = manager.suspendTemporaries();
+    try {
       if (this.numFrames > 0 || this.scopes.length > 0) {
         this.numFrames = 0;
         this.shrinkResults(0);
@@ -917,7 +921,9 @@ export class BetaReducer extends SubstCore {
       const result = this.resultStack[this.resultStack.length - 1];
       this.resultStack.pop();
       return result;
-    });
+    } finally {
+      manager.resumeTemporaries(outer);
+    }
   }
 
   rewriteWithBindings(expr: number, bindings: number[]) {

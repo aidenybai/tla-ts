@@ -1,0 +1,43 @@
+$ node audit/repro/gate-live-reach.mjs
+https://cal.com          /settings   anon 307 /auth/login
+  no single cookie opens it (names tried: 15)
+https://cal.com          /workspace  anon 307 /workspace/workspace-ai-demo?user=workspace
+  no single cookie opens it (names tried: 15)
+https://clerk.com        /dashboard  anon 308 https://dashboard.clerk.com
+  no single cookie opens it (names tried: 12)
+https://vercel.com       /admin      anon 307 /login?next=%2Fadmin%3F__vercel_reauth%3Dlogin.#
+  no single cookie opens it (names tried: 13)
+https://vercel.com       /account    anon 307 /auth-redirect/account/
+  no single cookie opens it (names tried: 13)
+https://www.prisma.io    /admin      anon 308 https://github.com/prisma/studio
+  no single cookie opens it (names tried: 10)
+https://supabase.com     /dashboard  anon 307 /dashboard/org
+  no single cookie opens it (names tried: 11)
+https://supabase.com     /projects   anon 308 https://supabase.com/dashboard/projects
+  no single cookie opens it (names tried: 11)
+https://turso.tech       /dashboard  anon 308 https://app.turso.tech
+  no single cookie opens it (names tried: 10)
+https://turso.tech       /app        anon 308 https://app.turso.tech/
+  no single cookie opens it (names tried: 10)
+https://www.raycast.com  /settings   anon 307 /users/sign_in?return_to=%2Fsettings
+  no single cookie opens it (names tried: 10)
+https://www.raycast.com  /admin      anon 302 https://www.raycast.com/users/sign_in
+  no single cookie opens it (names tried: 10)
+https://www.raycast.com  /account    anon 308 /Account
+  no single cookie opens it (names tried: 10)
+https://www.raycast.com  /workspace  anon 308 /WORKSPACE
+  no single cookie opens it (names tried: 10)
+https://www.figma.com    /settings   anon 302 https://www.figma.com/login
+  no single cookie opens it (names tried: 10)
+https://www.figma.com    /dashboard  anon 308 /dashboard/
+  no single cookie opens it (names tried: 10)
+https://www.figma.com    /account    anon 308 /account/
+  no single cookie opens it (names tried: 10)
+https://www.figma.com    /projects   anon 308 /projects/
+  no single cookie opens it (names tried: 10)
+https://www.figma.com    /workspace  anon 308 /workspace/
+  no single cookie opens it (names tried: 10)
+https://www.figma.com    /app        anon 308 /app/
+  no single cookie opens it (names tried: 10)
+
+no logged-out gate accepted a cookie

@@ -1,0 +1,5 @@
+$ # proxy matcher: has [{type:"cookie",key:"auth",value:"1"}]; page reads cookies().get("auth")
+$ for c in "auth=1" "auth=0; auth=1" "auth=1; auth=0"; do ... fetch /admin/auth with that Cookie header; done
+auth=1           PAGE cookie.1. proxy.yes.
+auth=0; auth=1   PAGE cookie.1. proxy.absent.
+auth=1; auth=0   PAGE cookie.0. proxy.yes.

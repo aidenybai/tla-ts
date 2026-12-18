@@ -2,8 +2,10 @@ import type { Expression } from "./ast";
 import { TlaEvalSourceError, TlaEvaluationError, TlaInvariantError } from "./errors";
 import { parse } from "./parser";
 import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-tla-canonical";
+import { createLoweredEngine, isBaseKept } from "./js-tla-lowered";
 import { createNativeCompiler } from "./js-tla-evaluator";
 import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
+import { callOperatorCode, resolveStoredDispatchOperator } from "./step-engine/program";
 import {
   createShape,
   DECLARATIVE_KINDS,
@@ -13,6 +15,7 @@ import {
   type Shape,
 } from "./step-engine/heap";
 import { getObjectClass, getObjectSlots } from "./step-engine/native-heap";
+import { CODE_KINDS, getLazyStoredBody, type StoredCodeView } from "./lazy-body";
 import {
   evaluate,
   getLazyArgument,
@@ -20,6 +23,7 @@ import {
   toKeepLazyContext,
   type Builtin,
   type Context,
+  type Environment,
   type KeptEvaluation,
 } from "./evaluate";
 import {
@@ -28,9 +32,10 @@ import {
   createFunction,
   createKeyedFunction,
   createRecord,
+  createSet,
   createSortedFunction,
-  createSortedSet,
   createTuple,
+  decodeCodeUnits,
   findDomainPosition,
   getDomain,
   getDomainOfInterval,
@@ -163,7 +168,7 @@ const keepElements = (list: Value[], test: (element: Value) => boolean | undefin
   return tests.includes(undefined) ? undefined : list.filter((_value, index) => tests[index]);
 };
 
-const createSet = (shapes: Shapes, elements: Value[] | undefined) =>
+const createLiteralSet = (shapes: Shapes, elements: Value[] | undefined) =>
   elements && shapes.array(["lset", createTuple(elements)]);
 
 const getArithmetic = (shapes: Shapes, operator: Value, left: number, right: number) => {
@@ -290,12 +295,179 @@ const getAnswer = (text: string, definitions: ReadonlyMap<string, unknown>) => {
   return getQualifiedAnswer(definition.body, definitions);
 };
 
+interface NativeDomTables {
+  readonly kinds: ReadonlyMap<string, readonly string[]>;
+  readonly members: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly optional: ReadonlySet<string>;
+}
+
+const decodeStoredUnits = (
+  code: StoredCodeView,
+  node: number,
+  environment: Environment,
+): string | undefined => {
+  const kind = code.kinds[node];
+  if (kind === CODE_KINDS.Units) return code.texts[code.names[node]];
+  if (kind === CODE_KINDS.Tuple) {
+    const count = code.counts[node];
+    if (count === 0) return "";
+    const first = code.firsts[node];
+    const units: number[] = [];
+    units.length = count;
+    for (let index = 0; index < count; index++) {
+      const element = code.operands[first + index];
+      if (code.kinds[element] !== CODE_KINDS.Number) return undefined;
+      const numeric = Number(code.texts[code.names[element]]);
+      if (!Number.isInteger(numeric) || numeric < 0 || numeric > 0xffff) return undefined;
+      units[index] = numeric;
+    }
+    return decodeCodeUnits(units);
+  }
+  if (kind === CODE_KINDS.Identifier) {
+    const target = environment.definitions.get(`${code.texts[code.names[node]]}@ProgramCode`);
+    if (target?.kind !== "Operator" || target.params.length !== 0) return undefined;
+    const lazy = getLazyStoredBody(target);
+    if (lazy === undefined) return undefined;
+    return decodeStoredUnits(lazy.stored.code, lazy.stored.bodyNodes[lazy.tree], environment);
+  }
+  return undefined;
+};
+
+const readNativeDomTables = (environment: Environment): NativeDomTables | null => {
+  const kindsDef = environment.definitions.get("HostDomKinds@ProgramCode");
+  const membersDef = environment.definitions.get("HostDomMembers@ProgramCode");
+  const optionalDef = environment.definitions.get("HostDomOptional@ProgramCode");
+  if (
+    kindsDef?.kind !== "Operator" ||
+    membersDef?.kind !== "Operator" ||
+    optionalDef?.kind !== "Operator"
+  ) {
+    return null;
+  }
+  const kindsLazy = getLazyStoredBody(kindsDef);
+  const membersLazy = getLazyStoredBody(membersDef);
+  const optionalLazy = getLazyStoredBody(optionalDef);
+  if (kindsLazy === undefined || membersLazy === undefined || optionalLazy === undefined) {
+    return null;
+  }
+  const kinds = new Map<string, readonly string[]>();
+  const kindsCode = kindsLazy.stored.code;
+  const stack: number[] = [kindsLazy.stored.bodyNodes[kindsLazy.tree]];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (node === undefined) continue;
+    if (kindsCode.kinds[node] !== CODE_KINDS.Apply) return null;
+    const operator = kindsCode.texts[kindsCode.names[node]];
+    const first = kindsCode.firsts[node];
+    const count = kindsCode.counts[node];
+    if (operator === "@@" && count === 2) {
+      stack.push(kindsCode.operands[first + 1], kindsCode.operands[first]);
+      continue;
+    }
+    if (operator !== ":>" || count !== 2) return null;
+    const kindText = decodeStoredUnits(kindsCode, kindsCode.operands[first], environment);
+    if (kindText === undefined) return null;
+    const setNode = kindsCode.operands[first + 1];
+    if (kindsCode.kinds[setNode] !== CODE_KINDS.SetEnumeration) return null;
+    const setFirst = kindsCode.firsts[setNode];
+    const setCount = kindsCode.counts[setNode];
+    const owners: string[] = [];
+    owners.length = setCount;
+    for (let index = 0; index < setCount; index++) {
+      const element = kindsCode.operands[setFirst + index];
+      if (kindsCode.kinds[element] !== CODE_KINDS.String) return null;
+      owners[index] = kindsCode.texts[kindsCode.names[element]];
+    }
+    kinds.set(kindText, owners);
+  }
+  const members = new Map<string, ReadonlySet<string>>();
+  const membersCode = membersLazy.stored.code;
+  const membersRoot = membersLazy.stored.bodyNodes[membersLazy.tree];
+  if (membersCode.kinds[membersRoot] !== CODE_KINDS.Record) return null;
+  const mFirst = membersCode.firsts[membersRoot];
+  const mCount = membersCode.counts[membersRoot];
+  for (let index = 0; index < mCount; index++) {
+    const field = membersCode.operands[mFirst + index];
+    const owner = membersCode.texts[membersCode.names[field]];
+    const setNode = membersCode.operands[membersCode.firsts[field]];
+    if (membersCode.kinds[setNode] !== CODE_KINDS.SetEnumeration) return null;
+    const setFirst = membersCode.firsts[setNode];
+    const setCount = membersCode.counts[setNode];
+    const set = new Set<string>();
+    for (let elemIndex = 0; elemIndex < setCount; elemIndex++) {
+      const text = decodeStoredUnits(
+        membersCode,
+        membersCode.operands[setFirst + elemIndex],
+        environment,
+      );
+      if (text === undefined) return null;
+      set.add(text);
+    }
+    members.set(owner, set);
+  }
+  const optional = new Set<string>();
+  const optionalCode = optionalLazy.stored.code;
+  const optionalRoot = optionalLazy.stored.bodyNodes[optionalLazy.tree];
+  if (optionalCode.kinds[optionalRoot] !== CODE_KINDS.SetEnumeration) return null;
+  const oFirst = optionalCode.firsts[optionalRoot];
+  const oCount = optionalCode.counts[optionalRoot];
+  for (let index = 0; index < oCount; index++) {
+    const text = decodeStoredUnits(
+      optionalCode,
+      optionalCode.operands[oFirst + index],
+      environment,
+    );
+    if (text === undefined) return null;
+    optional.add(text);
+  }
+  return { kinds, members, optional };
+};
+
+const decodeValueUnits = (value: Value | undefined): string | undefined => {
+  const elements = value === undefined ? undefined : getSequenceElements(value);
+  if (elements === undefined) return undefined;
+  const length = elements.length;
+  if (length === 0) return "";
+  const units: number[] = [];
+  units.length = length;
+  for (let index = 0; index < length; index++) {
+    const unit = elements[index];
+    if (typeof unit !== "number" || !Number.isInteger(unit) || unit < 0 || unit > 0xffff) {
+      return undefined;
+    }
+    units[index] = unit;
+  }
+  return decodeCodeUnits(units);
+};
+
 const createJsTlaProgramOperators = (
   callReplaced: CallReplaced,
   definitionNames: readonly string[],
   learner: HostLearner | undefined,
 ): Builtin[] => {
   const define = createDefine(callReplaced);
+  const lowered = createLoweredEngine();
+  let domTables: NativeDomTables | null | undefined;
+  let isComparingLowered = false;
+  const checkLowered = (
+    name: string,
+    args: Value[],
+    context: Context | undefined,
+    nativeResult: Value | undefined,
+  ): Value | undefined => {
+    if (nativeResult === undefined || !canonicalCounts.isDifferential) return nativeResult;
+    if (isComparingLowered) return undefined;
+    isComparingLowered = true;
+    try {
+      const expected = callReplaced(name, args, context);
+      if (!valuesEqual(expected, nativeResult)) {
+        throw new TlaEvaluationError(`${name}'s native result differs from its TLA+ definition's`);
+      }
+    } finally {
+      isComparingLowered = false;
+    }
+    return nativeResult;
+  };
   return [
     ...(IS_STEP_ENGINE_ON ? createStepEngineOperators(callReplaced, definitionNames) : []),
     define("StringUnits", 1, (args) => {
@@ -316,6 +488,41 @@ const createJsTlaProgramOperators = (
       }
       return isKept;
     }),
+    define("BaseKept", 4, (args, context) => {
+      if (isComparingLowered || context?.environment.callStack !== undefined) return undefined;
+      return checkLowered(
+        "BaseKept",
+        args,
+        context,
+        isBaseKept(args[0], args[1], args[2], args[3]),
+      );
+    }),
+    define("MaterializeValue", 2, (args, context) => {
+      if (isComparingLowered) return undefined;
+      return checkLowered(
+        "MaterializeValue",
+        args,
+        context,
+        lowered.materializeValue(args[0], args[1], context),
+      );
+    }),
+    define("LowerValue", 3, (args, context) => {
+      if (isComparingLowered) return undefined;
+      return checkLowered(
+        "LowerValue",
+        args,
+        context,
+        lowered.lowerValue(args[0], args[1], args[2], context),
+      );
+    }),
+    define("ModelState", 1, (args, context) => {
+      if (isComparingLowered) return undefined;
+      return checkLowered("ModelState", args, context, lowered.modelState(args[0], context));
+    }),
+    define("LowerModel", 1, (args, context) => {
+      if (isComparingLowered) return undefined;
+      return checkLowered("LowerModel", args, context, lowered.lowerModel(args[0], context));
+    }),
     define("LearnEval", 2, (args) => {
       throw new TlaEvalSourceError(String(args[1]), args[0]);
     }),
@@ -324,6 +531,92 @@ const createJsTlaProgramOperators = (
       if (learner === undefined || text === undefined || context === undefined) return undefined;
       learner.keys.push(args[0]);
       return evaluate(getAnswer(text, context.environment.definitions), context);
+    }),
+    define("ProgramHostDomOwners", 3, (args, context) => {
+      if (isComparingLowered || context === undefined) return undefined;
+      const key = args[2];
+      if (
+        !isFunctionValue(key) ||
+        getField(key, FIELDS.type) !== "string" ||
+        getField(key, FIELDS.host) !== undefined
+      ) {
+        return undefined;
+      }
+      if (domTables === undefined) domTables = readNativeDomTables(context.environment);
+      if (domTables === null) return undefined;
+      const kindText = decodeValueUnits(args[0]);
+      const fallbackText = decodeValueUnits(args[1]);
+      const keyText = decodeValueUnits(getField(key, FIELDS.value));
+      if (kindText === undefined || fallbackText === undefined || keyText === undefined) {
+        return undefined;
+      }
+      const owners =
+        domTables.kinds.get(kindText) ??
+        domTables.kinds.get(fallbackText) ??
+        domTables.kinds.get("");
+      if (owners === undefined) return undefined;
+      const isOptional = domTables.optional.has(keyText);
+      const found: Value[] = [];
+      for (let index = 0; index < owners.length; index++) {
+        const owner = owners[index];
+        if (domTables.members.get(owner)?.has(keyText) === true) {
+          found.push(
+            createRecord([
+              ["isOptional", isOptional],
+              ["name", owner],
+            ]),
+          );
+        }
+      }
+      return checkLowered("ProgramHostDomOwners", args, context, createSet(found));
+    }),
+    define("ProgramInstantiateCode", 3, (args, context) => {
+      if (
+        isComparingLowered ||
+        context === undefined ||
+        context.environment.callStack !== undefined
+      ) {
+        return undefined;
+      }
+      const target = resolveStoredDispatchOperator(
+        context.environment,
+        "ProgramInstantiateCode@ProgramCode",
+        args,
+        5,
+      );
+      if (target === undefined) return undefined;
+      const sliced =
+        target.params.length === args.length ? args : args.slice(0, target.params.length);
+      return checkLowered(
+        "ProgramInstantiateCode",
+        args,
+        context,
+        callOperatorCode(target, context, sliced),
+      );
+    }),
+    define("ProgramLoopIteration", 4, (args, context) => {
+      if (
+        isComparingLowered ||
+        context === undefined ||
+        context.environment.callStack !== undefined
+      ) {
+        return undefined;
+      }
+      const target = resolveStoredDispatchOperator(
+        context.environment,
+        "ProgramLoopIteration@ProgramCode",
+        args,
+        5,
+      );
+      if (target === undefined) return undefined;
+      const sliced =
+        target.params.length === args.length ? args : args.slice(0, target.params.length);
+      return checkLowered(
+        "ProgramLoopIteration",
+        args,
+        context,
+        callOperatorCode(target, context, sliced),
+      );
     }),
     ...EVAL_OPERATORS.map((name) =>
       define(
@@ -587,21 +880,21 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       switch (args[1]) {
         case "union": {
           const kept = keepElements(right, isOut(left));
-          return createSet(shapes, kept && [...left, ...kept]);
+          return createLiteralSet(shapes, kept && [...left, ...kept]);
         }
         case "intersection":
-          return createSet(
+          return createLiteralSet(
             shapes,
             left.length <= right.length
               ? keepElements(left, isIn(right))
               : keepElements(right, isIn(left)),
           );
         case "difference":
-          return createSet(shapes, keepElements(left, isOut(right)));
+          return createLiteralSet(shapes, keepElements(left, isOut(right)));
         case "symmetricDifference": {
           const leftKept = keepElements(left, isOut(right));
           const rightKept = keepElements(right, isOut(left));
-          return createSet(shapes, leftKept && rightKept && [...leftKept, ...rightKept]);
+          return createLiteralSet(shapes, leftKept && rightKept && [...leftKept, ...rightKept]);
         }
         case "isSubsetOf":
           return toBool(left.length <= right.length ? isEvery(left, right) : false);
@@ -1078,140 +1371,6 @@ const getBucket = (units: number[]) =>
     : units.length <= 2
       ? 0
       : units.slice(0, -2).reduce((value, unit) => value * 10 + unit - 48, 0);
-
-const PLAIN_CLOCK_CLASSES = new Set([
-  "ordinary",
-  "array",
-  "error",
-  "boolean",
-  "number",
-  "string",
-  "date",
-  "bigint",
-  "symbol",
-  "namespace",
-  "regexp",
-  "arrayBuffer",
-]);
-
-interface ClockScan {
-  live: Set<number>;
-  isHolding: boolean;
-}
-
-const addClockNodes = (value: Value | undefined, scan: ClockScan) => {
-  if (getField(value, FIELDS.host) !== "clock") return;
-  const positive = getField(value, FIELDS.p);
-  const negative = getField(value, FIELDS.n);
-  if (typeof positive === "number" && positive !== 0) scan.live.add(positive);
-  if (typeof negative === "number" && negative !== 0) scan.live.add(negative);
-  scan.isHolding = true;
-};
-
-const addListClocks = (list: Value | undefined, scan: ClockScan) => {
-  const items = getTuple(list);
-  if (items === undefined) return;
-  for (let index = 0; index < items.length; index++) addClockNodes(items[index], scan);
-};
-
-const addElementClocks = (element: Value | undefined, scan: ClockScan) => {
-  addClockNodes(getField(element, FIELDS.value), scan);
-  addClockNodes(getField(element, FIELDS.get), scan);
-  addClockNodes(getField(element, FIELDS.set), scan);
-  if (getField(element, FIELDS.init) === undefined) return;
-  addClockNodes(getField(element, FIELDS.init), scan);
-  addListClocks(getField(element, FIELDS.initializers), scan);
-};
-
-const addElementListClocks = (list: Value | undefined, scan: ClockScan) => {
-  const items = getTuple(list);
-  if (items === undefined) return;
-  for (let index = 0; index < items.length; index++) addElementClocks(items[index], scan);
-};
-
-const addClassClocks = (slots: Value | undefined, scan: ClockScan) => {
-  addElementListClocks(getField(slots, FIELDS.fields), scan);
-  addElementListClocks(getField(slots, FIELDS.privateMethods), scan);
-  addListClocks(getField(slots, FIELDS.initializers), scan);
-};
-
-const addSlotClocks = (
-  objectClass: Value | undefined,
-  slots: Value | undefined,
-  scan: ClockScan,
-) => {
-  if (typeof objectClass !== "string") return;
-  if (PLAIN_CLOCK_CLASSES.has(objectClass)) {
-    if (objectClass === "number" || objectClass === "date")
-      addClockNodes(getField(slots, FIELDS.data), scan);
-    addListClocks(getField(slots, FIELDS.initializers), scan);
-  } else if (objectClass === "function") {
-    addClassClocks(slots, scan);
-  } else if (objectClass === "bound") {
-    addClockNodes(getField(slots, FIELDS.this), scan);
-    addListClocks(getField(slots, FIELDS.args), scan);
-  } else if (objectClass === "map") {
-    const entries = getTuple(getField(slots, FIELDS.mapData)) ?? [];
-    for (let index = 0; index < entries.length; index++) {
-      addClockNodes(getField(entries[index], FIELDS.key), scan);
-      addClockNodes(getField(entries[index], FIELDS.value), scan);
-    }
-  } else if (objectClass === "set") {
-    addListClocks(getField(slots, FIELDS.setData), scan);
-  } else if (objectClass === "promise") {
-    addClockNodes(getField(slots, FIELDS.result), scan);
-  } else if (objectClass === "cell") {
-    addClockNodes(getField(slots, FIELDS.value), scan);
-  } else if (objectClass === "builtin" && getField(slots, FIELDS.fields) !== undefined) {
-    addClassClocks(slots, scan);
-  }
-};
-
-const addObjectClocks = (object: Value | undefined, scan: ClockScan) => {
-  const props = getField(object, FIELDS.props);
-  if (isFunctionValue(props)) {
-    for (let bucket = 0; bucket < props.range.length; bucket++) {
-      const keyed = props.range[bucket];
-      if (!isFunctionValue(keyed)) continue;
-      for (let key = 0; key < keyed.range.length; key++) {
-        addClockNodes(getField(keyed.range[key], FIELDS.value), scan);
-      }
-    }
-  }
-  addElementListClocks(getField(object, FIELDS.privs), scan);
-  addSlotClocks(getField(object, FIELDS.class), getField(object, FIELDS.slots), scan);
-};
-
-const addEnvironmentClocks = (environment: Value | undefined, scan: ClockScan) => {
-  const kind = getField(environment, FIELDS.kind);
-  if (kind === "declarative" || kind === "catch" || kind === "function" || kind === "module") {
-    const bindings = getField(environment, FIELDS.b);
-    if (isFunctionValue(bindings)) {
-      for (let index = 0; index < bindings.range.length; index++) {
-        addClockNodes(getField(bindings.range[index], FIELDS.value), scan);
-      }
-    }
-  }
-  if (kind === "function" || kind === "global")
-    addClockNodes(getField(environment, FIELDS.this), scan);
-};
-
-const getHeapHolders = (
-  heap: Value | undefined,
-  scan: ClockScan,
-  add: (record: Value | undefined, scan: ClockScan) => void,
-) => {
-  const size = getField(heap, FIELDS.size);
-  if (typeof size !== "number") return undefined;
-  const pages = getField(heap, FIELDS.pages);
-  const holders: number[] = [];
-  for (let index = 1; index <= size; index++) {
-    scan.isHolding = false;
-    add(getHeapEntry(pages, index), scan);
-    if (scan.isHolding) holders.push(index);
-  }
-  return holders;
-};
 
 const getConstant = (context: Context | undefined, name: string) =>
   context?.environment.constants.get(`${name}@ESRuntime`);
@@ -2014,27 +2173,6 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
         }
       }
       return createOk(shapes, state, shapes.type(["undefined"]), empty);
-    }),
-    define("ClockHolders", 1, (args) => {
-      const state = getValue(args[0]);
-      const scan: ClockScan = { live: new Set(), isHolding: false };
-      const objects = getHeapHolders(getField(state, FIELDS.objs), scan, addObjectClocks);
-      const environments = getHeapHolders(getField(state, FIELDS.envs), scan, addEnvironmentClocks);
-      if (objects === undefined || environments === undefined) return undefined;
-      const modules = getTuple(getField(state, FIELDS.modules)) ?? [];
-      const moduleHolders: number[] = [];
-      for (let index = 0; index < modules.length; index++) {
-        scan.isHolding = false;
-        addClockNodes(getField(modules[index], FIELDS.value), scan);
-        addClockNodes(getField(modules[index], FIELDS.error), scan);
-        if (scan.isHolding) moduleHolders.push(index + 1);
-      }
-      return createRecord([
-        ["envs", createSortedSet(environments)],
-        ["modules", createSortedSet(moduleHolders)],
-        ["nodes", createSortedSet([...scan.live].sort((left, right) => left - right))],
-        ["objects", createSortedSet(objects)],
-      ]);
     }),
     define("HostValueIn", 1, (args) => {
       const values = getTuple(getValue(args[0]));

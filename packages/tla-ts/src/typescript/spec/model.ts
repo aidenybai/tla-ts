@@ -13,7 +13,7 @@ import { getClockRuns } from "./clock";
 import { getNativeFunctions, isIndexKey } from "./native";
 import { NATIVE_MODULE } from "./native-module";
 import type { LiteralValue } from "./call-sites";
-import { type CodeDefinition, printCode } from "./code-tree";
+import { printCode } from "./code-tree";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
 import {
   frameModel,
@@ -28,7 +28,14 @@ import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
 import type { ServiceVariables } from "./linearize";
 import { getIoDriverCode, IO_CALLS, IO_DRIVER, IO_LOAD, IO_STEPS } from "./io";
-import { DRIVER, DRIVER_CODE, DRIVER_IMPORT, getDomDefinitions, getReactProject } from "./react";
+import {
+  DRIVER,
+  DRIVER_CODE,
+  DRIVER_IMPORT,
+  type DomTables,
+  getDomTables,
+  getReactProject,
+} from "./react";
 import { getModuleFormat } from "./resolve";
 import { stripTypes } from "./strip-types";
 import { getHostSystem, type ProgramSystem } from "../system";
@@ -664,7 +671,7 @@ interface ModelPlan {
   isStrict: boolean;
   entries: ReadonlySet<string>;
   reads: string;
-  domDefinitions: readonly CodeDefinition[] | undefined;
+  domTables: DomTables | undefined;
   getSteps: () => string;
   extensions: readonly string[];
   assumptions: readonly string[];
@@ -687,6 +694,7 @@ interface ModelOptions {
   isService?: boolean;
   /** The most calls of each exported async function that run at once in a service. */
   calls?: number;
+  compiledText?: string;
 }
 
 const planModel = (
@@ -697,7 +705,7 @@ const planModel = (
 ): ModelPlan | JsTlaScript => {
   const system = options.system ?? getHostSystem();
   const isStrict = options.isStrict ?? false;
-  const text = getCompiledText(fileName, source, system);
+  const text = options.compiledText ?? getCompiledText(fileName, source, system);
   const file = parseFile(fileName, text);
   const identifiers = new Set<string>();
   const collect = (node: ts.Node): void => {
@@ -2915,7 +2923,7 @@ const planModel = (
     isStrict: !isDriven && !isModule && !isCommonJs,
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
-    domDefinitions: isDriven ? getDomDefinitions(getDomDeclarations(options.library)) : undefined,
+    domTables: isDriven ? getDomTables(getDomDeclarations(options.library)) : undefined,
     getSteps: getModelSteps,
     extensions: lowered === undefined ? ["ESCanonical"] : ["ESCanonical", "ESNative"],
     assumptions,
@@ -2957,7 +2965,7 @@ export const compileModelToJsTla = (
         reads: plan.reads,
         extensions: plan.extensions,
         assumptions: plan.assumptions,
-        domDefinitions: plan.domDefinitions,
+        domTables: plan.domTables,
         isService: options.isService,
       },
       system,

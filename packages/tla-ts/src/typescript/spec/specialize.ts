@@ -8,6 +8,9 @@ import type { ResolutionFailure } from "./resolve";
 import {
   afterBlankLine,
   apply,
+  applyStatic1,
+  applyStatic2,
+  applyStatic3,
   boundIn,
   CODE_KINDS,
   codeUnits,
@@ -36,6 +39,13 @@ import {
   setOf,
   string,
   subscript,
+  TEXT_ASSERT,
+  TEXT_COMPLETION,
+  TEXT_IS_ABRUPT,
+  TEXT_IS_NULLISH,
+  TEXT_NOT,
+  TEXT_STR,
+  TEXT_TO_BOOLEAN,
   toCode,
   tuple,
 } from "./code-store";
@@ -136,7 +146,7 @@ interface SpecializedProgram {
   isAsync: boolean;
 }
 
-const getStr = (text: string) => apply("Str", [codeUnits(text)]);
+const getStr = (text: string) => applyStatic1(TEXT_STR, codeUnits(text));
 
 const NO_STATE = "NoState";
 
@@ -175,10 +185,13 @@ const getConstant = (code: Code) => {
 };
 
 const getCompletion = (type: string, value: Operand, target: Operand) =>
-  apply("Completion", [string(type), value, target]);
+  applyStatic3(TEXT_COMPLETION, string(type), value, target);
 
 const checked = (name: string, result: Operand, rest: Operand, abrupt: Operand = name) =>
-  letIn([defineOperator(name, [], result)], ifThen(apply("IsAbrupt", [name]), abrupt, rest));
+  letIn(
+    [defineOperator(name, [], result)],
+    ifThen(applyStatic1(TEXT_IS_ABRUPT, name), abrupt, rest),
+  );
 
 const letStep =
   (...named: (readonly [string, Operand])[]): Step =>
@@ -191,7 +204,7 @@ const letStep =
 const chain = (steps: readonly Step[], last: Operand, indent = 2) =>
   steps.reduceRight((rest, step) => step(onLine(rest, indent)), toCode(last));
 
-const getUnreachable = (message: string) => apply("Assert", ["FALSE", string(message)]);
+const getUnreachable = (message: string) => applyStatic2(TEXT_ASSERT, "FALSE", string(message));
 
 const BINARY_OPERATORS = new Map([
   [ts.SyntaxKind.PlusToken, "+"],
@@ -239,9 +252,9 @@ const EQUALITY_OPERATORS = new Map([
   [ts.SyntaxKind.ExclamationEqualsToken, "!="],
 ]);
 
-const isTruthy = (value: CodeNode) => apply("ToBooleanValue", [value]);
-const isFalsy = (value: CodeNode) => apply("~", [apply("ToBooleanValue", [value])]);
-const isPresent = (value: CodeNode) => apply("~", [apply("IsNullish", [value])]);
+const isTruthy = (value: CodeNode) => applyStatic1(TEXT_TO_BOOLEAN, value);
+const isFalsy = (value: CodeNode) => applyStatic1(TEXT_NOT, applyStatic1(TEXT_TO_BOOLEAN, value));
+const isPresent = (value: CodeNode) => applyStatic1(TEXT_NOT, applyStatic1(TEXT_IS_NULLISH, value));
 
 const LOGICAL_TESTS = new Map([
   [ts.SyntaxKind.AmpersandAmpersandToken, isFalsy],
@@ -504,8 +517,29 @@ const getFunctionsToInitialize = (functions: ts.FunctionDeclaration[]) => {
 
 const dedupe = (names: string[]) => [...new Set(names)];
 
-const getArgumentCountReads = (nodes: readonly ts.Node[]) => {
+interface FileNodePositions {
+  closures: number[];
+  argumentsOrEval: number[];
+  thisNodes: number[];
+}
+
+const hasPositionInRange = (positions: readonly number[], start: number, end: number): boolean => {
+  let low = 0;
+  let high = positions.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (positions[mid] < start) low = mid + 1;
+    else high = mid;
+  }
+  return low < positions.length && positions[low] < end;
+};
+
+const getArgumentCountReads = (
+  nodes: readonly ts.Node[],
+  positionsByFile?: ReadonlyMap<ts.SourceFile, FileNodePositions>,
+) => {
   const reads = new Set<ts.PropertyAccessExpression>();
+  const checkChild = (child: ts.Node): true | undefined => (isCounted(child) ? undefined : true);
   const isCounted = (node: ts.Node): boolean => {
     if (ts.isIdentifier(node)) {
       if (node.text === "eval") return false;
@@ -523,11 +557,25 @@ const getArgumentCountReads = (nodes: readonly ts.Node[]) => {
       reads.add(read);
       return true;
     }
+    if (node.kind <= ts.SyntaxKind.LastToken) return true;
     const outer = getOuterParts(node);
     if (outer !== undefined) return outer.every(isCounted);
-    return ts.forEachChild(node, (child) => (isCounted(child) ? undefined : true)) === undefined;
+    return ts.forEachChild(node, checkChild) === undefined;
   };
-  return nodes.every(isCounted) ? reads : undefined;
+  for (let index = 0; index < nodes.length; index++) {
+    const node = nodes[index];
+    if (positionsByFile !== undefined && node.pos >= 0) {
+      const filePositions = positionsByFile.get(node.getSourceFile());
+      if (
+        filePositions !== undefined &&
+        !hasPositionInRange(filePositions.argumentsOrEval, node.pos, node.end)
+      ) {
+        continue;
+      }
+    }
+    if (!isCounted(node)) return undefined;
+  }
+  return reads;
 };
 
 const isOperand = (node: ts.Expression) => {
@@ -542,12 +590,32 @@ const isOperand = (node: ts.Expression) => {
   );
 };
 
-const getMayUseArguments = (node: ts.Node): boolean => {
+const findMayUseArgumentsChild = (child: ts.Node): true | undefined =>
+  getMayUseArgumentsWalk(child) ? true : undefined;
+
+const getMayUseArgumentsWalk = (node: ts.Node): boolean => {
   if (ts.isIdentifier(node)) return node.text === "arguments" && isReference(node);
+  if (node.kind <= ts.SyntaxKind.LastToken) return false;
   if (isDirectEval(node)) return true;
   const outer = getOuterParts(node);
-  if (outer !== undefined) return outer.some(getMayUseArguments);
-  return ts.forEachChild(node, (child) => (getMayUseArguments(child) ? true : undefined)) ?? false;
+  if (outer !== undefined) return outer.some(getMayUseArgumentsWalk);
+  return ts.forEachChild(node, findMayUseArgumentsChild) ?? false;
+};
+
+const getMayUseArguments = (
+  node: ts.Node,
+  positionsByFile?: ReadonlyMap<ts.SourceFile, FileNodePositions>,
+): boolean => {
+  if (positionsByFile !== undefined && node.pos >= 0) {
+    const filePositions = positionsByFile.get(node.getSourceFile());
+    if (
+      filePositions !== undefined &&
+      !hasPositionInRange(filePositions.argumentsOrEval, node.pos, node.end)
+    ) {
+      return false;
+    }
+  }
+  return getMayUseArgumentsWalk(node);
 };
 
 const getLex = (context: Operand) => {
@@ -563,20 +631,68 @@ const getLex = (context: Operand) => {
 const hasWithAround = (node: ts.Node): boolean =>
   node.parent !== undefined && (ts.isWithStatement(node.parent) || hasWithAround(node.parent));
 
-const readsThis = (node: ts.Node): boolean =>
-  node.kind === ts.SyntaxKind.ThisKeyword ||
-  node.kind === ts.SyntaxKind.SuperKeyword ||
-  ts.isMetaProperty(node) ||
-  (ts.forEachChild(node, (child) => (readsThis(child) ? true : undefined)) ?? false);
+const findReadsThisChild = (child: ts.Node): true | undefined =>
+  readsThisWalk(child) ? true : undefined;
 
-const hasClosure = (node: ts.Node): boolean =>
-  ts.isFunctionDeclaration(node) ||
-  ts.isFunctionExpression(node) ||
-  ts.isArrowFunction(node) ||
-  ts.isMethodDeclaration(node) ||
-  ts.isAccessor(node) ||
-  ts.isClassLike(node) ||
-  (ts.forEachChild(node, (child) => (hasClosure(child) ? true : undefined)) ?? false);
+const readsThisWalk = (node: ts.Node): boolean => {
+  const kind = node.kind;
+  if (kind === ts.SyntaxKind.ThisKeyword || kind === ts.SyntaxKind.SuperKeyword) return true;
+  if (kind <= ts.SyntaxKind.LastToken) return false;
+  if (kind === ts.SyntaxKind.MetaProperty) return true;
+  return ts.forEachChild(node, findReadsThisChild) ?? false;
+};
+
+const readsThis = (
+  node: ts.Node,
+  positionsByFile?: ReadonlyMap<ts.SourceFile, FileNodePositions>,
+): boolean => {
+  if (positionsByFile !== undefined && node.pos >= 0) {
+    const filePositions = positionsByFile.get(node.getSourceFile());
+    if (
+      filePositions !== undefined &&
+      !hasPositionInRange(filePositions.thisNodes, node.pos, node.end)
+    ) {
+      return false;
+    }
+  }
+  return readsThisWalk(node);
+};
+
+const isClosureKind = (kind: ts.SyntaxKind): boolean =>
+  kind === ts.SyntaxKind.FunctionDeclaration ||
+  kind === ts.SyntaxKind.FunctionExpression ||
+  kind === ts.SyntaxKind.ArrowFunction ||
+  kind === ts.SyntaxKind.MethodDeclaration ||
+  kind === ts.SyntaxKind.GetAccessor ||
+  kind === ts.SyntaxKind.SetAccessor ||
+  kind === ts.SyntaxKind.ClassDeclaration ||
+  kind === ts.SyntaxKind.ClassExpression;
+
+const findClosureChild = (child: ts.Node): true | undefined =>
+  hasClosureWalk(child) ? true : undefined;
+
+const hasClosureWalk = (node: ts.Node): boolean => {
+  const kind = node.kind;
+  if (kind <= ts.SyntaxKind.LastToken) return false;
+  if (isClosureKind(kind)) return true;
+  return ts.forEachChild(node, findClosureChild) ?? false;
+};
+
+const hasClosure = (
+  node: ts.Node,
+  positionsByFile?: ReadonlyMap<ts.SourceFile, FileNodePositions>,
+): boolean => {
+  if (positionsByFile !== undefined && node.pos >= 0) {
+    const filePositions = positionsByFile.get(node.getSourceFile());
+    if (
+      filePositions !== undefined &&
+      !hasPositionInRange(filePositions.closures, node.pos, node.end)
+    ) {
+      return false;
+    }
+  }
+  return hasClosureWalk(node);
+};
 
 const isAnonymousFunction = (
   node: ts.Expression,
@@ -1016,14 +1132,6 @@ export const specialize = (
   const occurrences = new Map<string, number>();
   const declaredNames = new Set<string>();
   const escaping = new Set<string>();
-  const countNames = (node: ts.Node): void => {
-    if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node) || ts.isStringLiteralLike(node)) {
-      occurrences.set(node.text, (occurrences.get(node.text) ?? 0) + 1);
-    }
-    if (ts.isIdentifier(node) && isDeclarationName(node)) declaredNames.add(node.text);
-    if (ts.isIdentifier(node) && !isNamedReference(node)) escaping.add(node.text);
-    ts.forEachChild(node, countNames);
-  };
   const evalFiles = [
     ...evals.sources.flatMap((source) => (source.kind === "parsed" ? [source.sourceFile] : [])),
     ...evals.functions.flatMap((source) =>
@@ -1032,7 +1140,73 @@ export const specialize = (
     ...evals.agents.flatMap((source) => (source.kind === "parsed" ? [source.sourceFile] : [])),
   ];
   const sourceFiles = [...files.map((file) => file.sourceFile), ...evalFiles];
-  for (const sourceFile of sourceFiles) countNames(sourceFile);
+  const sourceSegments = new Map<ts.SourceFile, { start: number; end: number; at: number }[]>();
+  const filePositions = new Map<ts.SourceFile, FileNodePositions>();
+  const throwIndexes = new Map<ts.Node, number>();
+  const pushSorted = (list: number[], value: number) => {
+    if (value >= 0) list.push(value);
+  };
+  for (let fileIndex = 0; fileIndex < sourceFiles.length; fileIndex++) {
+    const sourceFile = sourceFiles[fileIndex];
+    const ranges: { start: number; end: number }[] = [];
+    const closures: number[] = [];
+    const argumentsOrEval: number[] = [];
+    const thisNodes: number[] = [];
+    let throwCount = 0;
+    const scanFile = (node: ts.Node): void => {
+      const kind = node.kind;
+      if (ts.isIdentifier(node)) {
+        const name = node.text;
+        occurrences.set(name, (occurrences.get(name) ?? 0) + 1);
+        if (isDeclarationName(node)) declaredNames.add(name);
+        if (!isNamedReference(node)) escaping.add(name);
+        if (name === "arguments" || name === "eval") pushSorted(argumentsOrEval, node.pos);
+        return;
+      }
+      if (ts.isPrivateIdentifier(node) || ts.isStringLiteralLike(node)) {
+        const text = node.text;
+        occurrences.set(text, (occurrences.get(text) ?? 0) + 1);
+        return;
+      }
+      if (kind === ts.SyntaxKind.ThisKeyword || kind === ts.SyntaxKind.SuperKeyword) {
+        pushSorted(thisNodes, node.pos);
+        return;
+      }
+      if (kind <= ts.SyntaxKind.LastToken) return;
+      if (kind === ts.SyntaxKind.MetaProperty) {
+        pushSorted(thisNodes, node.pos);
+      } else if (kind === ts.SyntaxKind.ThrowStatement) {
+        throwCount++;
+        throwIndexes.set(node, throwCount);
+      }
+      if (isClosureKind(kind)) pushSorted(closures, node.pos);
+      if (ts.isFunctionLike(node) || ts.isClassLike(node)) ranges.push(getSourceRange(node));
+      ts.forEachChild(node, scanFile);
+    };
+    scanFile(sourceFile);
+    const sortIfNeeded = (list: number[]) => {
+      for (let index = 1; index < list.length; index++) {
+        if (list[index] < list[index - 1]) {
+          list.sort((left, right) => left - right);
+          break;
+        }
+      }
+    };
+    sortIfNeeded(closures);
+    sortIfNeeded(argumentsOrEval);
+    sortIfNeeded(thisNodes);
+    filePositions.set(sourceFile, { closures, argumentsOrEval, thisNodes });
+    ranges.sort((left, right) => left.start - right.start);
+    const segments: { start: number; end: number; at: number }[] = [];
+    for (let rangeIndex = 0; rangeIndex < ranges.length; rangeIndex++) {
+      const range = ranges[rangeIndex];
+      const last = segments.length > 0 ? segments[segments.length - 1] : undefined;
+      if (last !== undefined && range.start <= last.end) last.end = Math.max(last.end, range.end);
+      else
+        segments.push({ ...range, at: last === undefined ? 0 : last.at + last.end - last.start });
+    }
+    sourceSegments.set(sourceFile, segments);
+  }
   const isProcessNode = isHostProcess(files);
   const fileNumbers = new Map(sourceFiles.map((sourceFile, index) => [sourceFile, index + 1]));
   if (evalFiles.length >= MODULE_ID_BASE) {
@@ -1051,42 +1225,13 @@ export const specialize = (
     const file = fileNumbers.get(sourceFile) ?? 0;
     return file === 0 ? 0 : fileIds[file - 1];
   };
-  const fileStarts = new Map(
-    sourceFiles.map((sourceFile, index) => [
-      sourceFile,
-      sourceFiles.slice(0, index).reduce((start, other) => start + other.text.length, 0),
-    ]),
-  );
+  const fileStarts = new Map<ts.SourceFile, number>();
+  let totalFileLength = 0;
+  for (let fileIndex = 0; fileIndex < sourceFiles.length; fileIndex++) {
+    fileStarts.set(sourceFiles[fileIndex], totalFileLength);
+    totalFileLength += sourceFiles[fileIndex].text.length;
+  }
   const isEvalCode = (node: ts.Node) => (fileNumbers.get(node.getSourceFile()) ?? 0) > files.length;
-  const sourceSegments = new Map(
-    sourceFiles.map((sourceFile) => {
-      const ranges: { start: number; end: number }[] = [];
-      const collect = (node: ts.Node): void => {
-        if (ts.isFunctionLike(node) || ts.isClassLike(node)) ranges.push(getSourceRange(node));
-        ts.forEachChild(node, collect);
-      };
-      collect(sourceFile);
-      const segments: { start: number; end: number; at: number }[] = [];
-      for (const range of ranges.sort((left, right) => left.start - right.start)) {
-        const last = segments.at(-1);
-        if (last !== undefined && range.start <= last.end) last.end = Math.max(last.end, range.end);
-        else
-          segments.push({ ...range, at: last === undefined ? 0 : last.at + last.end - last.start });
-      }
-      return [sourceFile, segments] as const;
-    }),
-  );
-  const throwIndexes = new Map(
-    sourceFiles.flatMap((sourceFile) => {
-      const throws: ts.Node[] = [];
-      const collect = (node: ts.Node): void => {
-        if (ts.isThrowStatement(node)) throws.push(node);
-        ts.forEachChild(node, collect);
-      };
-      collect(sourceFile);
-      return throws.map((node, index) => [node, index + 1] as const);
-    }),
-  );
   const definitions: CodeNode[] = [];
   const definitionFiles: number[] = [];
   let currentFile = 0;
@@ -1101,6 +1246,7 @@ export const specialize = (
     definition?: CodeNode;
   }[] = [];
   const emptyFunctionCodes: number[] = [];
+  const runtimeNamedClasses: CodeNode[] = [];
   const bodies: Code[] = [];
   const bodyOrigins: { id: number; file: number; number: number }[] = [];
   let isAsync = false;
@@ -2445,7 +2591,7 @@ export const specialize = (
           right("s", "ctx"),
           ifThen(
             apply("~", [apply("IsObject", [apply("Val", ["r"])])]),
-            apply("ThrowTypeError", ["r.s"]),
+            apply("InOperatorError", ["r.s", codeUnits(name.text), apply("Val", ["r"])]),
             apply("Ok", [
               "r.s",
               apply("Bool", [
@@ -3218,7 +3364,8 @@ export const specialize = (
     const argumentsNeeded =
       functionNode.kind !== "arrow" &&
       functionNode.kind !== "staticBlock" &&
-      ((body !== undefined && getMayUseArguments(body)) || parameters.some(getMayUseArguments)) &&
+      ((body !== undefined && getMayUseArguments(body, filePositions)) ||
+        parameters.some((parameter) => getMayUseArguments(parameter, filePositions))) &&
       !parameterNames.includes("arguments") &&
       (hasExpressions ||
         (!functionNames.includes("arguments") && !lexicalNames.includes("arguments")));
@@ -3248,7 +3395,7 @@ export const specialize = (
           );
     const countReads =
       argumentsNeeded && isFrameable && body !== undefined
-        ? getArgumentCountReads([...parameters, body])
+        ? getArgumentCountReads([...parameters, body], filePositions)
         : undefined;
     const countedLocals = countReads === undefined ? undefined : getFrameLocals(true);
     const isCounted = (countedLocals?.top.get("arguments") ?? 0) !== 0;
@@ -3713,8 +3860,8 @@ export const specialize = (
       isFramed &&
       !isUnnamed &&
       body !== undefined &&
-      !hasClosure(body) &&
-      (functionNode.kind === "arrow" || !readsThis(body));
+      !hasClosure(body, filePositions) &&
+      (functionNode.kind === "arrow" || !readsThis(body, filePositions));
     if (
       (functionNode.kind === "normal" || functionNode.kind === "arrow") &&
       flavor === "normal" &&
@@ -3771,6 +3918,13 @@ export const specialize = (
       heritage === undefined
         ? apply("Ok", ["s1", "Empty"])
         : value(heritage, scope)("s1", apply("WithLex", ["ctx", "env.e"]));
+    if (
+      constructor === undefined &&
+      innerBinding === undefined &&
+      getContextName(node).isComputed
+    ) {
+      runtimeNamedClasses.push(getPosition(node, node.getStart()));
+    }
     const made =
       constructor === undefined
         ? letIn(
@@ -4629,7 +4783,7 @@ export const specialize = (
       const names = getBound(getDeclaredNames(initializer), nodes, scope);
       const slots = getSlots(nodes, scope);
       const lets =
-        isConst(initializer) || (!hasClosure(node) && !evals.ancestors.has(node))
+        isConst(initializer) || (!hasClosure(node, filePositions) && !evals.ancestors.has(node))
           ? tuple([])
           : tuple(names.map(codeUnits));
       const declaration = declarationList(initializer, scope);
@@ -4832,7 +4986,7 @@ export const specialize = (
               isAwait ? apply("AwaitThen", [next]) : next,
               ifThen(
                 apply("~", [apply("IsObject", [apply("Val", ["r"])])]),
-                apply("ThrowTypeError", ["r.s"]),
+                apply("IteratorResultError", ["r.s", apply("Val", ["r"])]),
                 rest,
               ),
             ),
@@ -5708,7 +5862,7 @@ export const specialize = (
     if (wrapper === undefined || !ts.isFunctionExpression(wrapper)) {
       throw new TlaTypeScriptError("tla-ts can't read this CommonJS module", innerStatement);
     }
-    if (getMayUseArguments(wrapper.body)) {
+    if (getMayUseArguments(wrapper.body, filePositions)) {
       throw new TlaTypeScriptError(
         "tla-ts can't read the arguments of the function that Node wraps a CommonJS module in",
         innerStatement,
@@ -5950,6 +6104,13 @@ export const specialize = (
       "IsEmptyFunctionCode",
       ["id"],
       apply("\\in", ["id", setOf(emptyFunctionCodes.map(numeral))]),
+    ),
+  );
+  addDefinition(
+    defineOperator(
+      "IsRuntimeNamedClass",
+      ["pos"],
+      apply("\\in", ["pos", setOf(runtimeNamedClasses)]),
     ),
   );
   const sources = sourceFiles.map((sourceFile, position) => {

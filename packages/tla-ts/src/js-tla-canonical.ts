@@ -1,4 +1,4 @@
-import { defineOperator, getValue } from "./builtins";
+import { defineContextOperator, getValue } from "./builtins";
 import { TlaEvaluationError, TlaModuleError } from "./errors";
 import { type Context, getStartupValue } from "./evaluate";
 import { EXIT_STATUS } from "./exit-codes";
@@ -16,6 +16,7 @@ import {
   createRecord,
   createSet,
   createSortedFunction,
+  createSortedSet,
   createTuple,
   EDGE_STARTS,
   ENTRY_CLASS_BITS,
@@ -57,6 +58,7 @@ interface Realm {
   objects: number;
   environments: number;
   context: Context | undefined;
+  isClockScan: boolean;
 }
 
 const createUnkeptError = (what: string) =>
@@ -498,7 +500,7 @@ const keepSlots = (slots: Slots, page: CanonicalPage, first: number, end: number
   slots.count = end;
 };
 
-const WEAK_CLASSES = new Set(["weakMap", "weakSet", "weakRef"]);
+const WEAK_CLASSES = new Set(["weakMap", "weakSet", "weakRef", "mapIterator", "setIterator"]);
 
 const ENTRY_CLASSES = new Set(["map", "set"]);
 
@@ -574,6 +576,15 @@ const objectRef = (value: Value, realm: Realm, refs: number[], path: Path) => {
   if (getString(value, FIELDS.type) === "object") {
     const id = getNumber(value, FIELDS.id);
     if (id > realm.objects) pushRef(id, refs, path);
+  } else if (
+    realm.isClockScan &&
+    hasField(value, FIELDS.host) &&
+    get(value, FIELDS.host) === "clock"
+  ) {
+    const positive = getNumber(value, FIELDS.p);
+    const negative = getNumber(value, FIELDS.n);
+    if (positive !== 0) pushRef(positive, refs, path);
+    if (negative !== 0) pushRef(negative, refs, path);
   }
 };
 
@@ -598,17 +609,27 @@ const fieldRefs = (
   getRefs: Refs,
 ) => {
   const value = get(record, field);
-  path.steps.push(getFieldIndex(toFiniteFunction(record), field) * 2);
-  getRefs(value, realm, refs, path);
-  path.steps.pop();
+  if (path.located !== undefined) {
+    path.steps.push(getFieldIndex(toFiniteFunction(record), field) * 2);
+    getRefs(value, realm, refs, path);
+    path.steps.pop();
+  } else {
+    getRefs(value, realm, refs, path);
+  }
 };
 
 const tupleRefs = (list: Value, realm: Realm, refs: number[], path: Path, getRefs: Refs) => {
   const elements = getList(list);
-  for (let index = 0; index < elements.length; index++) {
-    path.steps.push(index * 2 + 1);
-    getRefs(elements[index], realm, refs, path);
-    path.steps.pop();
+  if (path.located !== undefined) {
+    for (let index = 0; index < elements.length; index++) {
+      path.steps.push(index * 2 + 1);
+      getRefs(elements[index], realm, refs, path);
+      path.steps.pop();
+    }
+  } else {
+    for (let index = 0; index < elements.length; index++) {
+      getRefs(elements[index], realm, refs, path);
+    }
   }
 };
 
@@ -919,6 +940,11 @@ const argRefs = (kind: FrameArg, value: Value, realm: Realm, refs: number[], pat
       return fieldRefs(value, FIELDS.c, realm, refs, path, completionRefs);
     case "binding":
       return fieldRefs(value, FIELDS.c, realm, refs, path, resolvedBindingRefs);
+    case "list":
+      return fieldRefs(value, FIELDS.c, realm, refs, path, listCompletionRefs);
+    case "callee":
+      return fieldRefs(value, FIELDS.c, realm, refs, path, calleeCompletionRefs);
+    case "index":
     case "plain":
     case "node":
       return;
@@ -954,6 +980,17 @@ const completionRefs = (completion: Value, realm: Realm, refs: number[], path: P
 const resolvedBindingRefs = (completion: Value, realm: Realm, refs: number[], path: Path) =>
   fieldRefs(completion, FIELDS.value, realm, refs, path, referenceRefs);
 
+const listCompletionRefs = (completion: Value, realm: Realm, refs: number[], path: Path) =>
+  fieldRefs(completion, FIELDS.value, realm, refs, path, valueRefs);
+
+const calleeRefs = (callee: Value, realm: Realm, refs: number[], path: Path) => {
+  fieldRefs(callee, FIELDS.f, realm, refs, path, maybeRef);
+  fieldRefs(callee, FIELDS.this, realm, refs, path, maybeRef);
+};
+
+const calleeCompletionRefs = (completion: Value, realm: Realm, refs: number[], path: Path) =>
+  fieldRefs(completion, FIELDS.value, realm, refs, path, calleeRefs);
+
 const requestRefs = (request: Value, realm: Realm, refs: number[], path: Path) => {
   fieldRefs(request, FIELDS.completion, realm, refs, path, completionRefs);
   fieldRefs(request, FIELDS.capability, realm, refs, path, capabilityRefs);
@@ -985,10 +1022,33 @@ const combinatorElementRefs = (data: Value, realm: Realm, refs: number[], path: 
   fieldRefs(data, FIELDS.called, realm, refs, path, objectRef);
 };
 
+const concatItemRefs = (item: Value, realm: Realm, refs: number[], path: Path) => {
+  fieldRefs(item, FIELDS.method, realm, refs, path, objectRef);
+  fieldRefs(item, FIELDS.iterable, realm, refs, path, objectRef);
+};
+
+const concatItemListRefs = (list: Value, realm: Realm, refs: number[], path: Path) =>
+  tupleRefs(list, realm, refs, path, concatItemRefs);
+
+const helperRefs = (slots: Value, realm: Realm, refs: number[], path: Path) => {
+  const kind = getString(slots, FIELDS.kind);
+  if (kind === "concat") {
+    fieldRefs(slots, FIELDS.items, realm, refs, path, concatItemListRefs);
+    fieldRefs(slots, FIELDS.inner, realm, refs, path, iteratorRefs);
+  } else {
+    fieldRefs(slots, FIELDS.iterated, realm, refs, path, iteratorRefs);
+    fieldRefs(slots, FIELDS.fn, realm, refs, path, maybeRef);
+    fieldRefs(slots, FIELDS.inner, realm, refs, path, iteratorRefs);
+    fieldRefs(slots, FIELDS.buffer, realm, refs, path, valueRefs);
+  }
+};
+
 const finallyRefs = (data: Value, realm: Realm, refs: number[], path: Path) => {
   fieldRefs(data, FIELDS.onFinally, realm, refs, path, objectRef);
   fieldRefs(data, FIELDS.c, realm, refs, path, objectRef);
 };
+
+const CLASSES_WITHOUT_REFS = new Set(["weakMap", "weakSet", "weakRef", "stringIterator"]);
 
 const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
   const objectClass = getString(object, FIELDS.class);
@@ -1023,6 +1083,16 @@ const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
     fieldRefs(slots, FIELDS.iterated, realm, refs, path, maybeRef);
   } else if (objectClass === "asyncFromSync") {
     fieldRefs(slots, FIELDS.sync, realm, refs, path, iteratorRefs);
+  } else if (objectClass === "mapIterator" || objectClass === "setIterator") {
+    fieldRefs(slots, FIELDS.collection, realm, refs, path, objectRef);
+  } else if (objectClass === "regexpStringIterator") {
+    fieldRefs(slots, FIELDS.r, realm, refs, path, objectRef);
+  } else if (objectClass === "forInIterator") {
+    fieldRefs(slots, FIELDS.object, realm, refs, path, objectRef);
+  } else if (objectClass === "wrapForValidIterator") {
+    fieldRefs(slots, FIELDS.iterated, realm, refs, path, iteratorRefs);
+  } else if (objectClass === "iteratorHelper") {
+    helperRefs(slots, realm, refs, path);
   } else if (objectClass === "promise") {
     fieldRefs(slots, FIELDS.result, realm, refs, path, maybeRef);
     if (getString(slots, FIELDS.state) === "pending") {
@@ -1047,7 +1117,6 @@ const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
     for (const field of FROM_ASYNC_VALUE_SLOTS) {
       if (hasField(slots, field)) fieldRefs(slots, field, realm, refs, path, maybeRef);
     }
-  } else if (objectClass === "weakMap" || objectClass === "weakSet" || objectClass === "weakRef") {
   } else if (
     objectClass === "finalizationRegistry" &&
     getList(get(slots, FIELDS.cells)).length === 0
@@ -1075,7 +1144,7 @@ const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
     getDomain(slots).join() === DEFAULT_CONSTRUCTOR_SLOTS.join()
   ) {
     classElementRefs(slots, realm, refs, path);
-  } else {
+  } else if (!CLASSES_WITHOUT_REFS.has(objectClass)) {
     throw createUnkeptError(`an object of class ${objectClass}`);
   }
   path.steps.pop();
@@ -1103,9 +1172,13 @@ const positionRefs = (
   path: Path,
   getRefs: Refs,
 ) => {
-  path.steps.push(position * 2);
-  getRefs(holder.range[position], realm, refs, path);
-  path.steps.pop();
+  if (path.located !== undefined) {
+    path.steps.push(position * 2);
+    getRefs(holder.range[position], realm, refs, path);
+    path.steps.pop();
+  } else {
+    getRefs(holder.range[position], realm, refs, path);
+  }
 };
 
 const bucketRefs = (value: Value, realm: Realm, refs: number[], path: Path) => {
@@ -1331,7 +1404,12 @@ export const createCanonicalOut = (
 ) =>
   new CanonicalOut(toFiniteFunction(createTuple([])), {
     state: undefined,
-    realm: { objects: numbers[0], environments: numbers[1], context: undefined },
+    realm: {
+      objects: numbers[0],
+      environments: numbers[1],
+      context: undefined,
+      isClockScan: false,
+    },
     objectCount: numbers[2],
     environmentCount: numbers[3],
     weakMaps,
@@ -1370,6 +1448,9 @@ interface SuspendedChanges {
   combinatorElementData: Record<string, (inner: Value) => Value>;
   asyncFromSync: Record<string, (inner: Value) => Value>;
   asyncFromSyncClose: Record<string, (inner: Value) => Value>;
+  wrapForValidIterator: Record<string, (inner: Value) => Value>;
+  concatHelper: Record<string, (inner: Value) => Value>;
+  helper: Record<string, (inner: Value) => Value>;
 }
 
 const createSuspendedChanges = (
@@ -1423,6 +1504,18 @@ const createSuspendedChanges = (
     s: () => empty,
     c: (completion: Value) => except(completion, referenceValueChanges),
   };
+  const indexChanges = { s: () => empty };
+  const listValueChanges = { value: renameValues };
+  const listChanges = {
+    s: () => empty,
+    c: (completion: Value) => except(completion, listValueChanges),
+  };
+  const calleeFieldChanges = { f: renameMaybe, this: renameMaybe };
+  const calleeValueChanges = { value: (callee: Value) => except(callee, calleeFieldChanges) };
+  const calleeChanges = {
+    s: () => empty,
+    c: (completion: Value) => except(completion, calleeValueChanges),
+  };
   const renameArg = (kind: FrameArg, value: Value) => {
     switch (kind) {
       case "value":
@@ -1449,6 +1542,12 @@ const createSuspendedChanges = (
         return except(value, resultChanges);
       case "binding":
         return except(value, bindingChanges);
+      case "index":
+        return except(value, indexChanges);
+      case "list":
+        return except(value, listChanges);
+      case "callee":
+        return except(value, calleeChanges);
       case "state":
       case "class":
       case "plain":
@@ -1490,6 +1589,7 @@ const createSuspendedChanges = (
       ),
     frames: renameFrames,
   };
+  const concatItemChanges = { method: renameValue, iterable: renameValue };
   const combinatorChanges = {
     c: renameValue,
     cap: renameCapability,
@@ -1502,6 +1602,17 @@ const createSuspendedChanges = (
     awaitData: awaitDataChanges,
     asyncFromSync: { sync: renameIterator },
     asyncFromSyncClose: { data: renameIterator },
+    wrapForValidIterator: { iterated: renameIterator },
+    concatHelper: {
+      items: (items: Value) => mapTuple(items, (item) => except(item, concatItemChanges)),
+      inner: renameIterator,
+    },
+    helper: {
+      iterated: renameIterator,
+      fn: renameMaybe,
+      inner: renameIterator,
+      buffer: renameValues,
+    },
     combinatorElementData: {
       comb: (comb: Value) => except(comb, combinatorChanges),
       called: renameValue,
@@ -1538,6 +1649,7 @@ const canonicalStateOf = (
     objects: getNumber(initialObjs, FIELDS.size),
     environments: getNumber(get(initial, FIELDS.envs), FIELDS.size),
     context,
+    isClockScan: false,
   };
   const pages = getList(get(objs, FIELDS.pages));
   const initialPages = getList(get(initialObjs, FIELDS.pages));
@@ -2058,6 +2170,23 @@ const canonicalStateOf = (
     privateMethods: renameElements,
     initializers: renameInitializers,
   };
+  const getDroppedBefore = (iterator: Value) => {
+    const slots = get(iterator, FIELDS.slots);
+    const collection = get(slots, FIELDS.collection);
+    if (getString(collection, FIELDS.type) !== "object") return 0;
+    const entries = getList(
+      get(
+        get(getObject(getNumber(collection, FIELDS.id)), FIELDS.slots),
+        getString(iterator, FIELDS.class) === "mapIterator" ? FIELDS.mapData : FIELDS.setData,
+      ),
+    );
+    const index = getNumber(slots, FIELDS.index);
+    let dropped = 0;
+    for (let position = 0; position < index; position++) {
+      if (isModelValue(entries[position], "Empty")) dropped++;
+    }
+    return dropped;
+  };
   const renameSlots = (object: Value) => {
     const objectClass = getString(object, FIELDS.class);
     const slots = get(object, FIELDS.slots);
@@ -2139,6 +2268,27 @@ const canonicalStateOf = (
         return except(slots, { iterated: renameMaybe });
       case "asyncFromSync":
         return except(slots, getSuspendedChanges().asyncFromSync);
+      case "stringIterator":
+        return slots;
+      case "mapIterator":
+      case "setIterator":
+        return except(slots, {
+          collection: renameValue,
+          index: () => getNumber(slots, FIELDS.index) - getDroppedBefore(object),
+        });
+      case "regexpStringIterator":
+        return except(slots, { r: renameValue });
+      case "forInIterator":
+        return except(slots, { object: renameValue });
+      case "wrapForValidIterator":
+        return except(slots, getSuspendedChanges().wrapForValidIterator);
+      case "iteratorHelper":
+        return except(
+          slots,
+          getString(slots, FIELDS.kind) === "concat"
+            ? getSuspendedChanges().concatHelper
+            : getSuspendedChanges().helper,
+        );
       case "promise":
         return getString(slots, FIELDS.state) === "pending"
           ? except(slots, getSuspendedChanges().pendingPromise)
@@ -2307,6 +2457,9 @@ const canonicalStateOf = (
     const slots = get(record, FIELDS.slots);
     const isKeyUnmoved = (key: Value) => getWeakKeyNumber(key) === getNumber(key, FIELDS.id);
     const objectClass = getString(record, FIELDS.class);
+    if (objectClass === "mapIterator" || objectClass === "setIterator") {
+      return getDroppedBefore(record) === 0;
+    }
     if (objectClass === "weakRef") return isKeyUnmoved(get(slots, FIELDS.weakRefTarget));
     if (objectClass === "weakSet") {
       return toFiniteSet(get(slots, FIELDS.weakSetData)).elements.every(isKeyUnmoved);
@@ -2809,8 +2962,281 @@ const getFingerprint = (value: Value) => {
   return fingerprint.join();
 };
 
+const CLOCK_DATA_CLASSES = new Set(["number", "date"]);
+
+const clockRef = (value: Value, refs: number[]) => {
+  if (typeof value !== "object" || value.kind !== "Function") return;
+  const hostIndex = getFieldIndex(value, FIELDS.host);
+  if (hostIndex === -1 || value.range[hostIndex] !== "clock") return;
+  const positive = getNumber(value, FIELDS.p);
+  const negative = getNumber(value, FIELDS.n);
+  if (positive !== 0) refs.push(positive);
+  if (negative !== 0) refs.push(negative);
+};
+
+const isSameCanonicalSlot = (left: CanonicalPage, right: CanonicalPage, slot: number) => {
+  if (left.records[slot] !== undefined && left.records[slot] === right.records[slot]) return true;
+  if (
+    left.sources[slot] !== right.sources[slot] ||
+    left.locations[slot] !== right.locations[slot] ||
+    left.hashes[slot] !== right.hashes[slot] ||
+    left.fingerprints[slot] !== right.fingerprints[slot]
+  ) {
+    return false;
+  }
+  const leftStart = left.edges[EDGE_STARTS + slot];
+  const leftEnd = left.edges[EDGE_STARTS + slot + 1];
+  const rightStart = right.edges[EDGE_STARTS + slot];
+  if (leftEnd - leftStart !== right.edges[EDGE_STARTS + slot + 1] - rightStart) return false;
+  for (let offset = 0; offset < leftEnd - leftStart; offset++) {
+    if (left.edges[leftStart + offset] !== right.edges[rightStart + offset]) return false;
+  }
+  return true;
+};
+
+const clockObjectRefs = (
+  object: Value,
+  realm: Realm,
+  refs: number[],
+  path: Path,
+  isInitial: boolean,
+): boolean => {
+  clockRef(get(object, FIELDS.proto), refs);
+  const props = toFiniteFunction(get(object, FIELDS.props));
+  const propsRange = props.range;
+  for (let bucketIndex = 0; bucketIndex < propsRange.length; bucketIndex++) {
+    const bucket = toFiniteFunction(propsRange[bucketIndex]);
+    const bucketRange = bucket.range;
+    for (let propIndex = 0; propIndex < bucketRange.length; propIndex++) {
+      const descriptor = bucketRange[propIndex];
+      if (typeof descriptor === "object" && descriptor.kind === "Function") {
+        const valueIndex = getFieldIndex(descriptor, FIELDS.value);
+        if (valueIndex !== -1) clockRef(descriptor.range[valueIndex], refs);
+        const getterIndex = getFieldIndex(descriptor, FIELDS.get);
+        if (getterIndex !== -1) clockRef(descriptor.range[getterIndex], refs);
+        const setIndex = getFieldIndex(descriptor, FIELDS.set);
+        if (setIndex !== -1) clockRef(descriptor.range[setIndex], refs);
+      } else {
+        descriptorRefs(descriptor, realm, refs, path);
+      }
+    }
+  }
+  const privs = get(object, FIELDS.privs);
+  if (getList(privs).length > 0) elementListRefs(privs, realm, refs, path);
+  const objectClass = getString(object, FIELDS.class);
+  const slots = get(object, FIELDS.slots);
+  if (PLAIN_CLASSES.has(objectClass)) {
+    if (hasField(slots, FIELDS.initializers)) {
+      const initializers = getList(get(slots, FIELDS.initializers));
+      for (let index = 0; index < initializers.length; index++) clockRef(initializers[index], refs);
+    }
+    if (CLOCK_DATA_CLASSES.has(objectClass)) clockRef(get(slots, FIELDS.data), refs);
+    return true;
+  }
+  if (objectClass === "function") {
+    clockRef(get(slots, FIELDS.home), refs);
+    const fields = get(slots, FIELDS.fields);
+    if (getList(fields).length > 0) elementListRefs(fields, realm, refs, path);
+    const privateMethods = get(slots, FIELDS.privateMethods);
+    if (getList(privateMethods).length > 0) elementListRefs(privateMethods, realm, refs, path);
+    const initializers = get(slots, FIELDS.initializers);
+    if (!isModelValue(initializers, "Empty")) {
+      const list = getList(initializers);
+      for (let index = 0; index < list.length; index++) clockRef(list[index], refs);
+    }
+    return true;
+  }
+  if (objectClass === "weakMap") {
+    const data = toFiniteFunction(get(slots, FIELDS.weakMapData));
+    const range = data.range;
+    for (let index = 0; index < range.length; index++) clockRef(range[index], refs);
+    return true;
+  }
+  if (objectClass === "proxy") {
+    clockRef(get(slots, FIELDS.target), refs);
+    clockRef(get(slots, FIELDS.handler), refs);
+    return true;
+  }
+  if (isInitial) return false;
+  slotRefs(object, realm, refs, path);
+  return true;
+};
+
+const clockEnvironmentRefs = (environment: Value, refs: number[]) => {
+  const kind = getString(environment, FIELDS.kind);
+  if (kind === "declarative" || kind === "catch" || kind === "module" || kind === "function") {
+    const bindings = toFiniteFunction(get(environment, FIELDS.b));
+    const range = bindings.range;
+    for (let index = 0; index < range.length; index++) {
+      const binding = range[index];
+      if (typeof binding === "object" && binding.kind === "Function") {
+        const valueIndex = getFieldIndex(binding, FIELDS.value);
+        if (valueIndex !== -1) clockRef(binding.range[valueIndex], refs);
+      } else {
+        clockRef(get(binding, FIELDS.value), refs);
+      }
+    }
+    if (kind === "function") {
+      clockRef(get(environment, FIELDS.this), refs);
+      clockRef(get(environment, FIELDS.fn), refs);
+      clockRef(get(environment, FIELDS.newTarget), refs);
+    }
+  } else if (kind === "object") {
+    clockRef(get(environment, FIELDS.obj), refs);
+  } else if (kind === "global") {
+    clockRef(get(environment, FIELDS.this), refs);
+  } else {
+    throw createUnkeptError(`an environment of kind ${kind}`);
+  }
+};
+
+const getClockHolders = (state: Value, initial: Value, context: Context | undefined) => {
+  const timeNodes = getList(get(get(state, FIELDS.time), FIELDS.nodes));
+  if (timeNodes.length === 0) {
+    return createRecord([
+      ["envs", createSortedSet([])],
+      ["modules", createSortedSet([])],
+      ["nodes", createSortedSet([])],
+      ["objects", createSortedSet([])],
+    ]);
+  }
+  const objs = get(state, FIELDS.objs);
+  const envs = get(state, FIELDS.envs);
+  const realm: Realm = {
+    objects: getNumber(objs, FIELDS.size),
+    environments: getNumber(envs, FIELDS.size),
+    context,
+    isClockScan: true,
+  };
+  const path: Path = { steps: [], located: undefined };
+  const refs: number[] = [];
+  const isNodeHeld = new Uint8Array(timeNodes.length + 1);
+  const isHolding = () => {
+    for (let index = 0; index < refs.length; index++) isNodeHeld[refs[index]] = 1;
+    const isHeld = refs.length > 0;
+    refs.length = 0;
+    return isHeld;
+  };
+  const initialObjs = get(initial, FIELDS.objs);
+  const initialSize = getNumber(initialObjs, FIELDS.size);
+  const pages = getList(get(objs, FIELDS.pages));
+  const initialPages = getList(get(initialObjs, FIELDS.pages));
+  const getInitialObject = createHeapReader(initialObjs);
+  const objects: number[] = [];
+  const objectPageCount = Math.ceil(realm.objects / PAGE_SIZE);
+  for (let pageIndex = 0; pageIndex < objectPageCount; pageIndex++) {
+    const page = pages[pageIndex];
+    const startId = pageIndex * PAGE_SIZE + 1;
+    const endId = Math.min(realm.objects, startId + PAGE_SIZE - 1);
+    const initialPage = initialPages[pageIndex];
+    if (endId <= initialSize && page === initialPage) continue;
+    if (isCanonicalPage(page)) {
+      const initialCanon =
+        initialPage !== undefined && isCanonicalPage(initialPage) ? initialPage : undefined;
+      for (let id = startId; id <= endId; id++) {
+        const slot = id - startId;
+        const isInitial = id <= initialSize;
+        if (isInitial) {
+          if (page === initialPage) continue;
+          if (initialCanon !== undefined && isSameCanonicalSlot(page, initialCanon, slot)) continue;
+        }
+        const candidate = page.records[slot] ?? page.sources[slot];
+        const isHandled = clockObjectRefs(candidate, realm, refs, path, isInitial);
+        if (!isHandled) {
+          const actual = getPageRecord(page, slot);
+          if (valuesEqual(actual, getInitialObject(id))) {
+            refs.length = 0;
+            continue;
+          }
+          slotRefs(actual, realm, refs, path);
+        }
+        if (refs.length === 0) continue;
+        if (
+          isInitial &&
+          isHandled &&
+          valuesEqual(getPageRecord(page, slot), getInitialObject(id))
+        ) {
+          refs.length = 0;
+          continue;
+        }
+        isHolding();
+        objects.push(id);
+      }
+    } else {
+      const pageList = getList(page);
+      for (let id = startId; id <= endId; id++) {
+        const isInitial = id <= initialSize;
+        if (isInitial && page === initialPage) continue;
+        const candidate = pageList[id - startId];
+        const isHandled = clockObjectRefs(candidate, realm, refs, path, isInitial);
+        if (!isHandled) {
+          if (valuesEqual(candidate, getInitialObject(id))) {
+            refs.length = 0;
+            continue;
+          }
+          slotRefs(candidate, realm, refs, path);
+        }
+        if (refs.length === 0) continue;
+        if (isInitial && isHandled && valuesEqual(candidate, getInitialObject(id))) {
+          refs.length = 0;
+          continue;
+        }
+        isHolding();
+        objects.push(id);
+      }
+    }
+  }
+  const initialTimeNodes = getList(get(get(initial, FIELDS.time), FIELDS.nodes));
+  const shouldSkipInitialEnvs = initialTimeNodes.length === 0;
+  const initialEnvs = get(initial, FIELDS.envs);
+  const initialEnvSize = getNumber(initialEnvs, FIELDS.size);
+  const envPages = getList(get(envs, FIELDS.pages));
+  const initialEnvPages = getList(get(initialEnvs, FIELDS.pages));
+  const environments: number[] = [];
+  const envPageCount = Math.ceil(realm.environments / PAGE_SIZE);
+  for (let pageIndex = 0; pageIndex < envPageCount; pageIndex++) {
+    const page = envPages[pageIndex];
+    const startId = pageIndex * PAGE_SIZE + 1;
+    const endId = Math.min(realm.environments, startId + PAGE_SIZE - 1);
+    const initialPage = initialEnvPages[pageIndex];
+    if (shouldSkipInitialEnvs && endId <= initialEnvSize && page === initialPage) continue;
+    if (isCanonicalPage(page)) {
+      for (let id = startId; id <= endId; id++) {
+        if (shouldSkipInitialEnvs && id <= initialEnvSize && page === initialPage) continue;
+        const slot = id - startId;
+        clockEnvironmentRefs(page.records[slot] ?? page.sources[slot], refs);
+        if (isHolding()) environments.push(id);
+      }
+    } else {
+      const pageList = getList(page);
+      for (let id = startId; id <= endId; id++) {
+        if (shouldSkipInitialEnvs && id <= initialEnvSize && page === initialPage) continue;
+        clockEnvironmentRefs(pageList[id - startId], refs);
+        if (isHolding()) environments.push(id);
+      }
+    }
+  }
+  const modules = getList(get(state, FIELDS.modules));
+  const moduleHolders: number[] = [];
+  for (let index = 0; index < modules.length; index++) {
+    moduleRefs(modules[index], realm, refs, path);
+    if (isHolding()) moduleHolders.push(index + 1);
+  }
+  const nodes: number[] = [];
+  for (let node = 1; node < isNodeHeld.length; node++) if (isNodeHeld[node] === 1) nodes.push(node);
+  return createRecord([
+    ["envs", createSortedSet(environments)],
+    ["modules", createSortedSet(moduleHolders)],
+    ["nodes", createSortedSet(nodes)],
+    ["objects", createSortedSet(objects)],
+  ]);
+};
+
 export const JS_TLA_CANONICAL_OPERATORS = [
-  defineOperator("CanonicalStateOf", 3, (args, context) => {
+  defineContextOperator("ClockHolders", 2, (args, context) =>
+    getClockHolders(getValue(args, 0, "ClockHolders"), getValue(args, 1, "ClockHolders"), context),
+  ),
+  defineContextOperator("CanonicalStateOf", 3, (args, context) => {
     const state = getValue(args, 0, "CanonicalStateOf");
     const initial = getValue(args, 1, "CanonicalStateOf");
     const files = getValue(args, 2, "CanonicalStateOf");

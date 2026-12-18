@@ -1,0 +1,3 @@
+first status 200
+second status 200
+Cookie received by 127.0.0.1: "session=attacker-controlled"

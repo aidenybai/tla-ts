@@ -1,0 +1,2 @@
+fetch status 200
+received [{"host":"badexample.localhost","cookie":"session=planted"}]

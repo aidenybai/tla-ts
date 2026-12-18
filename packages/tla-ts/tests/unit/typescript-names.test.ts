@@ -19,6 +19,23 @@ describe("gives each base a name that no earlier name or reserved word takes", (
     ]);
   });
 
+  it("numbers a base that ends in a number past the names its prefix took", () => {
+    const names = createNames(new Set());
+    const bases = ["x", "x", "x", "x", "x_5", "x_5", "x_5", "x_5", "x_5_2", "x_3"];
+    expect(bases.map((base) => names.getFresh(base))).toEqual([
+      "x",
+      "x_1",
+      "x_2",
+      "x_3",
+      "x_5",
+      "x_5_1",
+      "x_5_2",
+      "x_5_3",
+      "x_5_2_1",
+      "x_3_1",
+    ]);
+  });
+
   it("spells an index the way getFresh spells the same name", () => {
     const bases = ["value", "value", "value_1", "x_2", "x", "x", "x", "kept", "Perms", "1"];
     const names = createNames(new Set(["kept"]));

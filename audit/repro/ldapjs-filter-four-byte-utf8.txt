@@ -1,0 +1,6 @@
+original      => 😀
+filter string => (cn=ð)
+filter bytes  => 28636e3dc3b0c29fc298c28029
+parsed value  => ð
+parsed bytes  => c3b0c29fc298c280
+round trips   => false

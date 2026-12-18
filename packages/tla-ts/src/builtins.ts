@@ -121,7 +121,7 @@ export const defineConstant = (name: string, value: Value): Builtin => ({
 export const defineOperator = (
   name: string,
   arity: number,
-  evaluate: (args: Value[], context?: Context) => Value,
+  evaluate: (args: Value[]) => Value,
 ): Builtin => ({
   kind: "Builtin",
   name,
@@ -129,6 +129,19 @@ export const defineOperator = (
   evaluate,
   evaluateUnary: arity === 1 ? (value) => evaluate([value]) : undefined,
   evaluateBinary: arity === 2 ? (left, right) => evaluate([left, right]) : undefined,
+});
+
+export const defineContextOperator = (
+  name: string,
+  arity: number,
+  evaluate: (args: Value[], context: Context | undefined) => Value,
+): Builtin => ({
+  kind: "Builtin",
+  name,
+  arity,
+  evaluate,
+  evaluateUnary: undefined,
+  evaluateBinary: undefined,
 });
 
 export const defineHigherOrderOperator = (
