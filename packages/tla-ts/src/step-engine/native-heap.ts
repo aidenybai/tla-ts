@@ -588,7 +588,16 @@ const getObjectParts = (row: ObjectRow): SharedParts => {
   else for (const key of rowKeys) items.push(getKeyTla(key));
   items.push(toTla(row.proto));
   if (typeof row.slots !== "number") items.push(row.slots);
-  else if (hasNoLimbs(row.slots)) items.push(emptyTuple);
+  else if (
+    Number.isInteger(row.slots) &&
+    row.slots >= -1 &&
+    row.slots <= 256 &&
+    !Object.is(row.slots, -0)
+  ) {
+    items.push(toTla(row.slots));
+  } else if (hasNoLimbs(row.slots)) {
+    items.push(emptyTuple);
+  }
   items.push(row.privs);
   return { keys, items };
 };
@@ -1433,9 +1442,16 @@ export class NativeHeap {
       reads = new Map();
       this.reads[id] = reads;
     }
+    const constants = registers.constants;
     const position =
       typeof key === "string"
-        ? findUnitsPosition(props, key, registers.constants.makeTyped.shape)
+        ? findUnitsPosition(
+            props,
+            key,
+            constants.makeTyped.shape,
+            constants.typedSlotType,
+            constants.typedSlotValue,
+          )
         : Number.NaN;
     const found = Number.isNaN(position)
       ? lookup(props, keyToTla(key))
