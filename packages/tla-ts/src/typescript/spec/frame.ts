@@ -162,6 +162,7 @@ interface SymmetricType {
   name: string;
   values: string[];
   explicit?: boolean;
+  named?: { value: string; at: string };
 }
 
 interface Parameter {
@@ -4530,7 +4531,22 @@ const getSymmetricTypes = (
   const disjoint = candidates.filter((type) =>
     type.values.every((value) => counts.get(value) === 1),
   );
-  const explicit = disjoint.filter((type) => type.explicit === true);
+  const explicit = disjoint
+    .filter((type) => type.explicit === true)
+    .map((type) => {
+      const found = findAsymmetry(sourceFile, checker, [type], false);
+      return found === undefined ||
+        !(isIdentifier(found) || isStringLiteralLike(found)) ||
+        !type.values.includes(found.text)
+        ? type
+        : {
+            ...type,
+            named: {
+              value: found.text,
+              at: `${sourceFile.fileName}:${sourceFile.getLineAndCharacterOfPosition(found.getStart()).line + 1}`,
+            },
+          };
+    });
   const implicit = getUnnamedTypes(
     sourceFile,
     checker,

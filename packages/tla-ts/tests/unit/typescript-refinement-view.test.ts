@@ -191,6 +191,24 @@ export const bounded = () => seen.size <= 3;
     expect(sym.compiled.notes).toContain("tla-ts checks the model up to permutations of User");
   });
 
+  it.each([
+    [
+      'active.size <= 2 || active.has("u3")',
+      'tla-ts checks the model up to permutations of User, as its @symmetric tag asks, but t_sym.ts:6 names "u3": a violation that singles "u3" out may be missed',
+    ],
+    ["active.size <= 2", "tla-ts checks the model up to permutations of User"],
+  ])(
+    "notes whether a check of %s names a member of a type tagged @symmetric",
+    async (invariant, note) => {
+      const source = `/** @symmetric */\ntype User = "u1" | "u2" | "u3";\nlet active = new Set<User>();\nexport const activate = (u: User) => { if (active.size < 2) active.add(u); };\nexport const done = () => { if (active.size === 2) process.exit(0); };\nexport const holds = () => ${invariant};\n`;
+      const symmetric = await runModel(source, new Map(), "t_sym.ts");
+      expect(symmetric.result.status).toBe("success");
+      expect(symmetric.compiled.notes.filter((text) => text.includes("permutations"))).toEqual([
+        note,
+      ]);
+    },
+  );
+
   it("scales @symmetric + @view natively to 5 interchangeable users (120 permutations) and multiple sets", async () => {
     const storeCode = `
 export class AccessControl {
