@@ -1,0 +1,9 @@
+image=agent0ai/agent-zero@sha256:9ba31a8a13a1075c212d85c22949f3b3ad84c06d8b06a63b6bcabbbeef791a76 created=2026-12-18T13:40:15.491852764Z
+agent_zero listening=http://172.31.2.11:33251
+unauthenticated_root_page_status=200 contains_agent_zero=true
+unauthenticated_csrf_status=200 token_issued=true runtime_id=a4ba900fd2736b4b
+unauthenticated_read_etc_passwd_status=200 contains_root_entry=true
+unauthenticated_read_env_status=200 root_password_present=true allowed_origins_poisoned=true
+write_dynamic_route_status=200 response={"ok":true}
+dynamic_route_post_status=200 response={"id": "uid=0(root) gid=0(root) groups=0(root)", "marker": true}
+tuxee_root_me_status=200 user={"name":"root","home":"/root","uid":0,"gid":0}

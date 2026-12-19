@@ -1,0 +1,6 @@
+image=devlikeapro/waha@sha256:10269d02a020472ca6ed6d58a3a7c3a67cae6a551bb45ebdfe3492077121feaf created=2026-12-02T07:16:27.293380817Z
+waha listening=http://172.31.2.11:33252 listener=http://172.31.2.11:33253
+unauth_mcp_status=401 response={"message":"Unauthorized","statusCode":401}
+mcp_initialize_status=200 "serverInfo":{"name":"whatsapp-server-mcp","version":"2026.11.1 (WEBJS, CORE, linux/x64)"}
+mcp_api_call_status=200 tool_result={"status":200,"response":"{\"marker\":\"tla-waha-ssrf-target-reached\",\"method\":\"GET\",\"path\":\"/waha-ssrf-proof?from=mcp\"}"}
+listener_received=1 method=GET url=/waha-ssrf-proof?from=mcp x_api_key=tla-verify-waha-api-key

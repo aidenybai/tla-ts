@@ -1341,3 +1341,195 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   `inline-css@4.0.3`, `art-template@4.13.4`, `twing@7.3.1`, `velocityjs@2.1.7`,
   `llmd@0.7.3`, `mjml-server@1.0.5`, `mjml@5.4.1` / `mjml-parser-xml@5.4.1`;
   all OSV exact `{}` and no new unpatched issue confirmed.
+
+## Gitea and MQTT.js — 2026-12-18
+
+- **`packages/website/bugs/gitea-issue-template-private-code-read.md`** —
+  `gitea/gitea:28.5.0` (latest official release, published 2026-12-17,
+  tag commit `0a4415df2f`, OSV `{}`): `routers/web/repo/issue_new.go:40-55`
+  passes the `template` form value directly to
+  `issue_template.UnmarshalFromCommit`, and `modules/issue/template/unmarshal.go:68-85`
+  reads up to 1 MB from the default-branch file without requiring
+  `unit.TypeCode` read permission; the `template-file` post path at
+  `issue_new.go:354-358` and pull-request path at `routers/web/repo/pull.go:1357-1361`
+  are equally unchecked. Upstream PR `go-gitea/gitea#40803` (commit `439bf64078`,
+  `canLoadTemplateFile` plus `IsTemplateFile`) merged 2026-12-16 after the tag.
+  Independent fresh container proof on `172.31.2.11:33241`: bob in an
+  issue-only team got API contents 403 and web file 404, but
+  `GET /acme/app/issues/new?template=secret.md` returned 200 with marker
+  `VERIFY_GITEA_PRIVATE_CODE_MARKER_7e4a2c`
+  (`audit/repro/gitea-issue-template-private-code-read.mjs` / `.txt`).
+  Honest 6.5 `AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N`; needs authenticated
+  issue-unit access but no Code permission; default branch only, 1 MB cap.
+- **`packages/website/bugs/gitea-org-deletion-oauth2-survives.md`** —
+  `gitea/gitea:28.5.0` (OSV `{}`): `services/org/org.go:30-55` deletes an
+  organization without deleting its OAuth2 applications or grants, and
+  `models/auth/oauth2.go:685-701` only removes grants keyed by the deleted
+  user ID and apps owned by that UID, while organization-app grants carry the
+  authorizing user's ID. Upstream PR `go-gitea/gitea#40807` (commit
+  `3acf4babea`, calls `DeleteOAuth2RelictsByUserID(ctx, org.ID)` and expands
+  grant cleanup) merged 2026-12-16 after the tag. Independent fresh container
+  proof on `172.31.2.11:33242`: after `DELETE /api/v1/orgs/defunctorg` 204 and
+  lookup 404, the pre-deletion access token still returned 200 as alice and
+  refresh-token exchange returned 200 with new access and refresh tokens
+  (`audit/repro/gitea-org-deletion-oauth2-survives.mjs` / `.txt`). Honest 6.8
+  `AV:N/AC:H/PR:L/UI:N/S:U/C:H/I:H/A:N`; attacker must already hold an app
+  token, and attribution continues until the orphaned app is removed or
+  signing keys rotate.
+- **`packages/website/bugs/mqtt-reserved-name-map-bugs.md`** —
+  `mqtt@5.18.0` (latest npm, published 2026-12-15, OSV `{}`; GHSA URL
+  `vqph-33jr-fw49` 404): `build/lib/connect/index.js:19,32,143,187` stores
+  protocol handlers in a plain object, so `constructor://` resolves to
+  inherited `Object` and throws `TypeError: this.stream.pipe is not a function`;
+  `build/lib/topic-alias-send.js:14,29,38` uses a plain `topicToAlias` where
+  `getAliasByTopic('constructor')` returns `Object` and `put('__proto__', 1)`
+  does not create an own alias; `build/lib/client.js:274,1516` uses plain
+  object `_resubscribeTopics` with an internal `resubscribe` key. Upstream fix
+  commit `5d5f172853` (`mqttjs/MQTT.js#2058`) is one commit ahead of `v5.18.0`
+  and switches maps to `Object.create(null)` plus separate subscribe flag/QoS
+  validation. Independent fresh exact install proof
+  (`audit/repro/mqtt-reserved-name-map-bugs.mjs` / `.txt`). Honest 4.8
+  `AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:L/A:L`; integrity/availability only, depends
+  on app accepting attacker-influenced broker URL or reserved topic names.
+- **Postfix lane duplicate** — Svelte `$state.snapshot` prototype mutation in
+  `/tmp/opencode/lane-postfix2/REPORT.md` duplicates earlier
+  `/tmp/opencode/lane-svelte/REPORT.md` Finding 2; ledger-only, not published.
+
+## Agent Zero, Dify and WAHA — 2026-12-19
+
+- **`packages/website/bugs/agent-zero-v3-unauth-root-rce.md`** —
+  `agent0ai/agent-zero:v3` (official image digest
+  `sha256:9ba31a8a13a1075c212d85c22949f3b3ad84c06d8b06a63b6bcabbbeef791a76`,
+  created 2026-12-18, `pre-v3.7`; OSV PyPI/npm `agent-zero` 3.7 `{}`):
+  default `.env` has no `AUTH_LOGIN`/`AUTH_PASSWORD`, so
+  `helpers/login.py:5-12` returns `None` and `helpers/api.py:174-186`
+  serves handlers unauthenticated; `api/csrf_token.py:116-143` issues a
+  token and poisons `ALLOWED_ORIGINS`; `api/edit_work_dir_file.py:23-84`
+  reads/writes absolute paths because `FileBrowser` uses `base_dir=Path("/")`
+  (`helpers/file_browser.py:94-95`) and `save_text_file` only checks a
+  leading `/`; handlers written under `/a0/usr/api/` are loaded by
+  `helpers/api.py:205-248` and run as `uid=0(root)`; Tuxee desktop
+  gateway (`helpers/virtual_desktop_routes.py:375-378`) reports root.
+  Independent fresh-image proof on non-loopback `172.31.2.11:33251`: unauth
+  `/api/edit_work_dir_file` read `/etc/passwd` and `/a0/usr/.env`
+  (`ROOT_PASSWORD`), wrote `/a0/usr/api/pwn_verify.py`, and POST returned
+  `uid=0(root)` (`audit/repro/agent-zero-v3-unauth-root-rce.mjs` / `.txt`).
+  No upstream fix/advisory found at test time; page uses a proposed
+  fail-closed `requires_auth` diff. Honest 9.8
+  `AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H`; preconditions default image with
+  auth disabled, scope-changed score could reach 10.0.
+- **`packages/website/bugs/dify-draft-secret-env-plaintext.md`** —
+  `langgenius/dify-api:1.21.0` (official image digest
+  `sha256:9b695216a19781423c88a1498d9e8350139d510e7ec47e74ffc234d242c6300a`,
+  created 2026-12-11; OSV PyPI `dify` 1.21.0 `{}`):
+  `GET /console/api/apps/<uuid:app_id>/workflows/draft/environment-variables`
+  (`api/controllers/console/app/workflow_draft_variable.py:402-423`) returns
+  `value=variable.value` unmasked from
+  `api/repositories/workflow/draft_variable_repository.py:203-223` (line 216).
+  Upstream fix `7fc5fddc059c2d8accbe6d7df4e3c447eff0126d` (2026-12-16) masks
+  `SecretVariable` values with `encrypter.full_mask_token()` and follow-up
+  `b0184960cf020c3e5d3ff284e8adc033e65bfd0f` (2026-12-18) preserves masked
+  values on writes, neither in 1.21.0. Independent fresh stack proof on
+  non-loopback `172.31.2.11:33254` (Postgres 17 + Redis 7): initialized, logged
+  in, created workflow app, stored `value_type=secret` env var
+  `INDEPENDENT_DIFY_SECRET_VALUE_9f3a`, GET returned it plaintext
+  (`audit/repro/dify-draft-secret-env-plaintext.mjs` / `.txt`). Honest 6.5
+  `AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N`; requires authenticated workflow
+  editor role plus draft with secret env vars.
+- **`packages/website/bugs/waha-mcp-api-call-ssrf.md`** —
+  `devlikeapro/waha:latest-2026.11.1` (official image digest
+  `sha256:10269d02a020472ca6ed6d58a3a7c3a67cae6a551bb45ebdfe3492077121feaf`,
+  published 2026-12-02; OSV npm `waha`/`@waha/core`/`@waha/structures`
+  2026.11.1 `{}`): MCP `api-call` passes attacker `path` as axios `url`
+  (`src/apps/mcp/tools/api.tools.ts:43-62`); schema at
+  `src/apps/mcp/tools/api.zod.ts:3-13` requires no relative-path validation;
+  `src/apps/mcp/mcp.service.ts:28-30` constructs `WAHASelf` with caller
+  `X-Api-Key`; `src/apps/app_sdk/waha/WAHASelf.ts:27-40` sets `baseURL`
+  localhost and key header, but absolute URLs override baseURL with key
+  attached. Upstream fix `a9370a6f4be0ae059f4037079e83aff21fd0beef`
+  (2026-12-15) sets `allowAbsoluteUrls: false` and re-enables only in
+  `fetch()`, absent from image. Independent fresh-image proof on non-loopback
+  `172.31.2.11:33252` with listener on `172.31.2.11:33253`: unauth `/mcp`
+  401, keyed MCP `tools/call` reached listener with
+  `x-api-key: tla-verify-waha-api-key`
+  (`audit/repro/waha-mcp-api-call-ssrf.mjs` / `.txt`). Honest 6.4
+  `AV:N/AC:L/PR:L/UI:N/S:C/C:L/I:L/A:N`; requires valid WAHA API key and
+  incremental impact is internal-network SSRF plus header propagation.
+- **Lane negatives and source-only leads (2026-12-19, `/tmp/opencode/lane-aimcp2/REPORT.md`)** —
+  Kestra `kestra/kestra:v2.1.1` live negative on `172.31.2.11:50808` with Postgres 17 and
+  standalone server: `/` 307, `/ui/` and `/ui/main/setup` static SPA shell only,
+  `/api/v1/flows/search`, `/api/v1/configs`, `/api/v1/instance`, `/api/v1/setup`,
+  `/api/v1/authentications`, `/api/v1/users`, and `POST /api/v1/login` `{}` all 401 Basic,
+  `/ping` 200 `pong`; default setup requires Basic Auth; OSV Maven `io.kestra:kestra`/
+  `org.kestra:kestra` 2.1.1 `{}`. Typebot 3.19.1 and Evolution API 2.4.0-rc3 post-release
+  fixes (`545b2dfb`, `d0c1504b`, `a17d6821333a`) were source-reviewed only, not live-proved;
+  OSV npm `typebot` 3.19.1 and `evolution-api` 2.4.0-rc3 `{}`.
+
+## ConnectRPC, PDFKit and Keycloak — 2026-12-19
+
+- **`packages/website/bugs/connect-node-invalid-host-crash.md`** —
+  `@connectrpc/connect-node@2.4.1` (published 2026-12-11, latest npm, OSV
+  `{}` for connect-node and connect 2.4.1): `dist/cjs/node-universal-handler.js:67-75,117-120`
+  takes `nodeRequest.headers.host` and calls `new URL(pathname, ...)`
+  synchronously; `dist/cjs/connect-node-adapter.js:38-46` has no
+  `try`/`catch`, so `Host: a b` on a registered route throws uncaught
+  `TypeError: Invalid URL` and exits the Node process with code 1.
+  Upstream fix `connectrpc/connect-es` commit
+  `bea77ba7a48d16b153769a366ef8b3e413945dcb` (PR #1948, 2026-12-17) adds
+  `rejectInvalidNodeRequest()` and returns 400. Independent fresh exact
+  install proof on non-loopback `172.31.2.11:34317`: normal POST 200,
+  malformed Host empty response and exit code 1
+  (`audit/repro/connect-node-invalid-host-crash.mjs` / `.txt`). Honest 7.5
+  `AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H`; direct `connectNodeAdapter` path
+  only, supervisor restarts become a loop; other adapters not live-proved.
+- **`packages/website/bugs/pdfkit-font-postscript-name-injection.md`** —
+  `pdfkit@0.21.0` (published 2026-11-20, latest npm, OSV `{}`): bundled
+  `js/pdfkit.js:5223-5231` applies only `replaceAll(' ', '_')` to
+  `font.postscriptName` before writing `/FontName` and `/BaseFont`;
+  crafted TTF name ID 6 `X\n/Flags\n99999` injects `/Flags` `99999` into
+  the generated font descriptor next to legitimate `/Flags 5`. Upstream
+  fix `foliojs/pdfkit` commit `67807fc509e739c0d8397ee5928a67b31692b0d6`
+  (2026-12-13) imports `escapeName`, replaces NUL/spaces/non-ASCII, and
+  escapes the name. Independent fresh exact install proof
+  (`audit/repro/pdfkit-font-postscript-name-injection.mjs` / `.txt`).
+  Honest 4.3 `AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:L/A:N`; dictionary-entry
+  injection only, no PDF script execution claimed.
+- **`packages/website/bugs/keycloak-required-action-consent-bypass.md`** —
+  `quay.io/keycloak/keycloak:26.8.3` (digest
+  `sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222`,
+  created 2026-12-15; OSV Maven Keycloak 26.8.3 `{}`, CVE-2026-133221 OSV
+  not found): `LoginActionsService.java:1075-1085` reads only `SESSION_CODE`;
+  missing `session_code` makes `verifyRequiredAction(OAUTH_GRANT)` take the
+  non-action path and complete login; bundled consent templates submit
+  `name="code"`. Upstream fix `6989accbdb02abfc375e9634a94c34e9aebca68b`
+  (PR #55846, issue #55375, 2026-12-16) accepts legacy `code` and redirects
+  non-action requests via `nextActionAfterAuthentication`. Independent
+  fresh-image proof on non-loopback `172.31.2.11:34480`: user with pending
+  `CONFIGURE_TOTP` got 302 code and token exchange 200 while required action
+  remained and OTP credentials were 0
+  (`audit/repro/keycloak-required-action-consent-bypass.mjs` / `.txt`).
+  Honest 8.3 `AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:N`; needs valid first-factor
+  credentials; conservative informational-action score 7.4.
+- **`packages/website/bugs/keycloak-vault-idp-secret-leak.md`** —
+  same image/digest; `IdentityProvidersResource.java:279-288` and
+  `IdentityProviderResource.java:173-225` require only
+  `manage-identity-providers` and convert IdP config without checking vault
+  expressions. Delegated IdP manager created OAuth2 IdP with
+  `clientSecret: ${vault.victim_secret}` and attacker token URL; broker
+  login sent victim confidential client's vault secret to attacker listener
+  while Admin API client read returned 403. Follow-up to `CVE-2026-117688`;
+  upstream fix `87e9c798b67c96204cc917c8dbef3bc9825dce88` (PR #55102, issue
+  #54979, 2026-12-16) adds `requireManageRealmForVaultExpressions`.
+  Independent fresh-image proof on non-loopback `172.31.2.11:34482` with
+  listener `34501` (`audit/repro/keycloak-vault-idp-secret-leak.mjs` / `.txt`).
+  Honest 6.5 `AV:N/AC:L/PR:H/UI:N/S:C/C:H/I:L/A:N`; requires vault provider
+  and victim vault-backed secret; confidentiality-only variant 5.7.
+- **Lane negatives (2026-12-19)** — Keycloak impersonation fix
+  `23cb1c021f` already backported (live `/impersonation` returned 403);
+  main-branch Dec 16-17 security commits were cherry-picks already in
+  26.8.3; Argo CD v3.6.7, Portainer 2.45.6 and BookStack v26.12.1 contained
+  their scanned fixes; other post-release Keycloak fixes were source-only
+  leads. npm lane negatives: marked 18.4.2 and zod 4.6.7 already recorded;
+  `@fastify/busboy@3.2.7`, `valibot@1.6.0`, `lit@3.3.3`,
+  `@angular/ssr@22.3.2` and `tinyhttp@2.2.14` not live-proved/not selected.
+  All fresh containers, networks, listeners and ports cleaned up.

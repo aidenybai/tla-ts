@@ -486,6 +486,56 @@ const FEATURED_BUGS = [
     project: "MJML",
     name: "mjml",
   },
+  {
+    slug: "gitea-issue-template-private-code-read",
+    project: "Gitea",
+    name: "gitea",
+  },
+  {
+    slug: "gitea-org-deletion-oauth2-survives",
+    project: "Gitea",
+    name: "gitea",
+  },
+  {
+    slug: "mqtt-reserved-name-map-bugs",
+    project: "MQTT.js",
+    name: "mqtt",
+  },
+  {
+    slug: "agent-zero-v3-unauth-root-rce",
+    project: "Agent Zero",
+    name: "agent-zero",
+  },
+  {
+    slug: "dify-draft-secret-env-plaintext",
+    project: "Dify",
+    name: "dify",
+  },
+  {
+    slug: "waha-mcp-api-call-ssrf",
+    project: "WAHA",
+    name: "waha",
+  },
+  {
+    slug: "connect-node-invalid-host-crash",
+    project: "@connectrpc/connect-node",
+    name: "connect-node",
+  },
+  {
+    slug: "pdfkit-font-postscript-name-injection",
+    project: "PDFKit",
+    name: "pdfkit",
+  },
+  {
+    slug: "keycloak-required-action-consent-bypass",
+    project: "Keycloak",
+    name: "keycloak",
+  },
+  {
+    slug: "keycloak-vault-idp-secret-leak",
+    project: "Keycloak",
+    name: "keycloak",
+  },
 ];
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),

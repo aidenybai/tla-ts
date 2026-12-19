@@ -1,0 +1,6 @@
+gitea=28.5.0 listening=http://172.31.2.11:33242
+org=defunctorg oauth_app=verify-org-app client_id=a90c3ce5-9611-469b-ba22-e497f89df4af
+authorized_user=alice token_before_delete_status=200
+delete_org_status=204 org_lookup_after_delete_status=404
+access_token_after_delete_status=200 user_login=alice
+refresh_after_delete_status=200 issued_new_access_token=true issued_new_refresh_token=true

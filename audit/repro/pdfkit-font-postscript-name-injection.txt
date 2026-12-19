@@ -1,0 +1,17 @@
+generated_pdf_bytes=5970
+postscript_name="X\n/Flags\n99999"
+font_descriptor_excerpt=
+<<
+/Type /FontDescriptor
+/FontName /CZZZZZ+X
+/Flags
+99999
+/Flags 5
+/FontBBox [-558.59375 -374.511719 717.773438 1028.320313]
+/ItalicAngle 0
+/Ascent 928.222656
+/Descent -235.839844
+/CapHeight 928.222656
+/XHeight 0
+/StemV 0
+injected_flags_line_index=74

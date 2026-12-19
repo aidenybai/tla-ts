@@ -1,0 +1,11 @@
+normal_status_line=HTTP/1.1 200 OK
+normal_body={"text":"echo:hi"}
+malformed_host_response=""
+server_exit_code=1
+server_exit_signal=null
+server_stderr_first_lines=
+node:internal/url:911
+      href = bindingUrl.parse(input, base, true);
+                        ^
+
+TypeError: Invalid URL

@@ -1,0 +1,5 @@
+mqtt=5.18.0
+alias_for_unregistered_constructor=function Object
+alias_for___proto___after_put=[object Object]
+topic_to_alias_prototype=Object.prototype
+constructor_scheme_error=TypeError: this.stream.pipe is not a function

@@ -1,0 +1,7 @@
+gitea=28.5.0 listening=http://172.31.2.11:33241
+private_repo=acme/app file=secret.md marker=VERIFY_GITEA_PRIVATE_CODE_MARKER_7e4a2c
+bob_code_api_status=403 message_includes_denied=true
+bob_web_file_status=404 body="Not found."
+bob_issue_template_status=200
+bob_issue_template_contains_marker=true
+marker_context="># Secret runbook VERIFY_GITEA_PRIVATE_CODE_MARKER_7e4a2c Do"
