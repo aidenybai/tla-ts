@@ -3012,7 +3012,7 @@ const planModel = (
     const events = define(
       "Events",
       (operatorName) =>
-        `${operatorName}(m) == LET r == Completed(ModelCall(m, ${getUnitsOf(DRIVER.events)}, <<>>)) IN Range(Shown(r.s, Val(r), 0))`,
+        `${operatorName}(m) ==\n  LET r == Completed(ModelCall(m, ${getUnitsOf(DRIVER.events)}, <<>>))\n      events == Range(Shown(r.s, Val(r), 0))\n  IN IF \\E x \\in events : x[1] = "stop" THEN Assert(FALSE, "tla-ts can't choose the values a user enters in an input of type " \\o (CHOOSE x \\in events : x[1] = "stop")[3])\n     ELSE events`,
     );
     const fire = define(
       "Fire",

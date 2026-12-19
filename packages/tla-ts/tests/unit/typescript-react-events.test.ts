@@ -129,6 +129,27 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  it("fires no event at a hidden input, which no user can change", () => {
+    const outcome = checkComponents("search.tsx", SEARCH.slice(0, 1), [
+      ["<input value", '<input type="hidden" value'],
+    ]);
+    expect(outcome.events).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it.each(["color", "date", "range"])(
+    "stops at an input of type %s, whose values tla-ts doesn't list",
+    (type) => {
+      const outcome = checkComponents("search.tsx", SEARCH.slice(0, 1), [
+        ["<input value", `<input type="${type}" value`],
+      ]);
+      expect(outcome.stop).toBe(
+        `tla-ts can't choose the values a user enters in an input of type ${type}`,
+      );
+      expect(outcome.verdict).toBeUndefined();
+    },
+  );
+
   const LATER: ComponentStep[] = [
     { kind: "mount", name: "Later" },
     { kind: "fire", event: "click button 1" },
