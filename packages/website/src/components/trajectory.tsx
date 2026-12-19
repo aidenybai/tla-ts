@@ -99,10 +99,24 @@ interface TextProps {
   text: string;
 }
 
+const TrajectoryProse = (props: TextProps) =>
+  props.text
+    .replace(/^#{1,6} +(.+)$/gm, "**$1**")
+    .split(/\*\*([^*\n]+)\*\*/)
+    .map((part, index) =>
+      index % 2 === 0 ? (
+        part
+      ) : (
+        <strong key={index} className="font-medium">
+          {part}
+        </strong>
+      ),
+    );
+
 const TrajectoryText = (props: TextProps) =>
   props.text.split("`").map((part, index) =>
     index % 2 === 0 || part === "" ? (
-      part
+      <TrajectoryProse key={index} text={part} />
     ) : (
       <code key={index} className="rounded-sm bg-muted px-1 font-mono text-[0.9em]">
         {part}

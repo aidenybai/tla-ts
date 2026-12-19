@@ -204,11 +204,20 @@ export const getWorkLabel = (tools: TrajectoryTool[]): StepLabel => {
   };
 };
 
+const SINGLE_COMMAND =
+  /^text\(await tools\.exec_command\(\{cmd:("(?:[^"\\]|\\.)*")(?:,"?\w+"?:[^,{}]+)*\}\)\);?$/;
+
 export const getToolInput = (call: AtifToolCall) => {
   const kind = getToolKind(call);
   if (call.function_name === "Bash" || call.function_name === "shell")
     return `$ ${getArgument(call, "command")}`;
-  if (kind === "command") return getArgument(call, "input") || getArgument(call, "code");
+  if (kind === "command") {
+    const input = getArgument(call, "input");
+    const command = SINGLE_COMMAND.exec(input.trim())?.[1];
+    return command === undefined
+      ? input || getArgument(call, "code")
+      : `$ ${String(JSON.parse(command))}`;
+  }
   if (kind === "read") return getPath(call);
   return JSON.stringify(call.arguments, null, 2);
 };
