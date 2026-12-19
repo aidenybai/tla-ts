@@ -108,6 +108,9 @@ const getNodeBuiltins = (): NodeBuiltins | undefined => {
 export const areModuleUnitsEnabled = (): boolean =>
   globalThis.process?.env?.TLA_TS_NO_MODULE_UNITS !== "1";
 
+export const isDiskUnitCacheEnabled = (): boolean =>
+  areModuleUnitsEnabled() && getDiskBuiltins() !== undefined;
+
 const getDiskBuiltins = () => (BUILD_ID === "" ? undefined : getNodeBuiltins());
 
 const getUnitDir = (builtins: NodeBuiltins): string => {
@@ -1112,11 +1115,18 @@ export const decodeCompiledProgramImage = (buf: Uint8Array): CompiledProgramImag
 
 const MAX_MEMORY_PROGRAMS = 8;
 const memoryPrograms = new Map<string, WeakRef<CompiledProgramImage>>();
+let lastMemoryProgramKey: string | undefined;
+let lastMemoryProgram: CompiledProgramImage | undefined;
 
 export const loadCompiledProgramImage = (key: string): CompiledProgramImage | undefined => {
   if (!areModuleUnitsEnabled()) return undefined;
+  if (lastMemoryProgramKey === key && lastMemoryProgram !== undefined) return lastMemoryProgram;
   const inMemory = memoryPrograms.get(key)?.deref();
-  if (inMemory !== undefined) return inMemory;
+  if (inMemory !== undefined) {
+    lastMemoryProgramKey = key;
+    lastMemoryProgram = inMemory;
+    return inMemory;
+  }
   if (memoryPrograms.has(key)) memoryPrograms.delete(key);
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return undefined;
@@ -1130,6 +1140,8 @@ export const loadCompiledProgramImage = (key: string): CompiledProgramImage | un
       if (oldest !== undefined) memoryPrograms.delete(oldest);
     }
     memoryPrograms.set(key, new WeakRef(image));
+    lastMemoryProgramKey = key;
+    lastMemoryProgram = image;
     return image;
   } catch {
     return undefined;
@@ -1143,6 +1155,8 @@ export const saveCompiledProgramImage = (key: string, image: CompiledProgramImag
     if (oldest !== undefined) memoryPrograms.delete(oldest);
   }
   memoryPrograms.set(key, new WeakRef(image));
+  lastMemoryProgramKey = key;
+  lastMemoryProgram = image;
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return;
   const dir = getUnitDir(builtins);
@@ -1368,13 +1382,8 @@ export interface CompiledEntryImage {
   readonly envVars: readonly (readonly [string, string | undefined])[];
 }
 
-const MAX_MEMORY_ENTRIES = 8;
-const memoryEntries = new Map<string, CompiledEntryImage>();
-
 export const loadCompiledEntryImage = (key: string): CompiledEntryImage | undefined => {
   if (!areModuleUnitsEnabled()) return undefined;
-  const inMemory = memoryEntries.get(key);
-  if (inMemory !== undefined) return inMemory;
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return undefined;
   const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tle`);
@@ -1387,13 +1396,7 @@ export const loadCompiledEntryImage = (key: string): CompiledEntryImage | undefi
     ) {
       return undefined;
     }
-    const image = parsed as CompiledEntryImage;
-    if (memoryEntries.size >= MAX_MEMORY_ENTRIES) {
-      const oldest = memoryEntries.keys().next().value;
-      if (oldest !== undefined) memoryEntries.delete(oldest);
-    }
-    memoryEntries.set(key, image);
-    return image;
+    return parsed as CompiledEntryImage;
   } catch {
     return undefined;
   }
@@ -1401,11 +1404,6 @@ export const loadCompiledEntryImage = (key: string): CompiledEntryImage | undefi
 
 export const saveCompiledEntryImage = (key: string, image: CompiledEntryImage): void => {
   if (!areModuleUnitsEnabled()) return;
-  if (memoryEntries.size >= MAX_MEMORY_ENTRIES) {
-    const oldest = memoryEntries.keys().next().value;
-    if (oldest !== undefined) memoryEntries.delete(oldest);
-  }
-  memoryEntries.set(key, image);
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return;
   const dir = getUnitDir(builtins);
@@ -1422,7 +1420,8 @@ export const clearMemoryModuleUnits = (): void => {
   memoryUnits.clear();
   memoryMeta.clear();
   memoryPrograms.clear();
+  lastMemoryProgramKey = undefined;
+  lastMemoryProgram = undefined;
   memoryFacts.clear();
   memoryDom.clear();
-  memoryEntries.clear();
 };

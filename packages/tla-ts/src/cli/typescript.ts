@@ -35,8 +35,8 @@ import { ROOT } from "../typescript/spec/prepare-fast";
 import { layOutLazyProgramCode } from "../typescript/spec/program-code";
 import { createCachedHostAnswer } from "../typescript/spec/host-answer";
 import {
-  areModuleUnitsEnabled,
   hashString,
+  isDiskUnitCacheEnabled,
   loadCompiledEntryImage,
   loadCompiledProgramImage,
   saveCompiledEntryImage,
@@ -623,7 +623,7 @@ interface EntryOptions {
 }
 
 const isEntryCacheAllowed = (options: EntryOptions) =>
-  areModuleUnitsEnabled() &&
+  isDiskUnitCacheEnabled() &&
   globalThis.process?.env.TLA_TS_CODE_TREES === undefined &&
   globalThis.process?.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined &&
   (options.heldExports === undefined || options.heldExports.size === 0);
