@@ -2427,7 +2427,6 @@ export const frameModel = (
               name: parameter,
               type: parameterType,
               node: undefined,
-              isRest: false,
               isOptional: false,
             },
           ],
