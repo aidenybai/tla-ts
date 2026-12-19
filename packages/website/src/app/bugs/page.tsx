@@ -7,6 +7,8 @@ import { Content, ContentBlocks } from "@/components/content";
 import { Docs } from "@/components/docs";
 import { Footer } from "@/components/footer";
 import { BugIndex } from "@/components/bug-index";
+import { Section } from "@/components/section";
+import { Trajectory } from "@/components/trajectory";
 import { BugCards, BugSource, topBugs } from "@/components/found-bugs";
 import { bugSectionsContext } from "@/lib/bug-sections";
 import type { ContentSection } from "@/lib/site-data";
@@ -44,6 +46,15 @@ const Page = (props: PageProps) => {
             </Docs.Summary>
             <Docs.Body>
               <Content sections={study.sections} />
+              {study.trajectory && (
+                <Trajectory.Root id={study.trajectory}>
+                  <Section.Root>
+                    <Section.Title>How an agent found it</Section.Title>
+                    <Trajectory.Summary />
+                    <Trajectory.Steps />
+                  </Section.Root>
+                </Trajectory.Root>
+              )}
             </Docs.Body>
           </>
         ) : (

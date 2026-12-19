@@ -123,4 +123,5 @@ export interface BugListing {
   additions: number;
   deletions: number;
   logo?: Logo;
+  trajectory?: string;
 }
