@@ -37,6 +37,7 @@ import {
 import {
   callTla,
   getGlobalValue,
+  getOperatorGlobalValue,
   getShortName,
   getTlaDefinition,
   inferKind,
@@ -3959,6 +3960,7 @@ interface StoredCompilerState {
   readonly accepted: NonNullable<LazyStoredCode["accepted"]>;
   readonly resolvedKeys: (string | undefined)[];
   readonly portsByKey: Map<string, Port>;
+  readonly defIndexByTextId: Int32Array;
   readonly opKind: Uint8Array;
   readonly portsById: Map<number, Port>;
   readonly defsById: Map<number, Definition & { kind: "Operator" }>;
@@ -3997,13 +3999,41 @@ const getStoredCompiler = (
     stored.resolvedKeys = resolvedKeys;
   }
   const initialUndo = 256;
+  const portsByKey = getPortsByKey(natives);
+  const defIndexByTextId = new Int32Array(textCount);
+  defIndexByTextId.fill(-1);
+  const environment = natives.program.context.environment;
+  const excludedOwn = new Set<string>();
+  const addProgramSuffix = (key: string) => {
+    if (key.endsWith("@ProgramCode")) excludedOwn.add(key.slice(0, -12));
+  };
+  for (const key of portsByKey.keys()) addProgramSuffix(key);
+  for (const key of environment.replacedDefinitions.keys()) addProgramSuffix(key);
+  for (const key of environment.constants.keys()) addProgramSuffix(key);
+  const defNodes = stored.definitionNodes;
+  const codeNames = stored.code.names;
+  if (excludedOwn.size === 0) {
+    for (let i = 0; i < defNodes.length; i++) {
+      const textId = codeNames[defNodes[i]];
+      if (defIndexByTextId[textId] === -1) defIndexByTextId[textId] = i;
+    }
+  } else {
+    const codeTexts = stored.code.texts;
+    for (let i = 0; i < defNodes.length; i++) {
+      const textId = codeNames[defNodes[i]];
+      if (defIndexByTextId[textId] === -1 && !excludedOwn.has(codeTexts[textId])) {
+        defIndexByTextId[textId] = i;
+      }
+    }
+  }
   const state: StoredCompilerState = {
     natives,
     stored,
     code: stored.code,
     accepted,
     resolvedKeys,
-    portsByKey: getPortsByKey(natives),
+    portsByKey,
+    defIndexByTextId,
     opKind: new Uint8Array(textCount),
     portsById: new Map(),
     defsById: new Map(),
@@ -4050,6 +4080,12 @@ const resolveStoredKey = (sc: StoredCompilerState, textId: number): string => {
 const resolveStoredOp = (sc: StoredCompilerState, textId: number): number => {
   const existing = sc.opKind[textId];
   if (existing !== 0) return existing;
+  const defIdx = sc.defIndexByTextId[textId];
+  if (defIdx >= 0) {
+    sc.defsById.set(textId, sc.stored.definitions[defIdx]);
+    sc.opKind[textId] = SC_OP_PROG;
+    return SC_OP_PROG;
+  }
   const accepted = sc.accepted;
   if (accepted.ownTextIds !== undefined && accepted.ownTextIds[textId] === 1) {
     const key = resolveStoredKey(sc, textId);
@@ -4126,6 +4162,15 @@ const getStoredUnits = (sc: StoredCompilerState, textId: number): Value => {
 const getStoredGlobal = (sc: StoredCompilerState, textId: number): Value => {
   const existing = sc.globalsById.get(textId);
   if (existing !== undefined || sc.globalsById.has(textId)) return existing!;
+  const defIdx = sc.defIndexByTextId[textId];
+  if (defIdx >= 0) {
+    const def = sc.stored.definitions[defIdx];
+    const value = getOperatorGlobalValue(sc.natives.program, def, () =>
+      resolveStoredKey(sc, textId),
+    );
+    sc.globalsById.set(textId, value);
+    return value;
+  }
   const key = resolveStoredKey(sc, textId);
   const value = getGlobalValue(sc.natives.program, {
     kind: "Identifier",

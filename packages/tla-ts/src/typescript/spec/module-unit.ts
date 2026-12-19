@@ -7,7 +7,7 @@ import type { ProgramRegion } from "./specialize";
 
 declare const __TLA_TS_BUILD_ID__: string | undefined;
 
-export const UNIT_FORMAT_VERSION = 4;
+export const UNIT_FORMAT_VERSION = 5;
 const BUILD_ID = typeof __TLA_TS_BUILD_ID__ === "string" ? __TLA_TS_BUILD_ID__ : "";
 const UNIT_MAGIC = 0x31554c54; // "TLU1" little-endian
 const META_MAGIC = 0x314d4c54; // "TLM1" little-endian
@@ -107,6 +107,9 @@ const getNodeBuiltins = (): NodeBuiltins | undefined => {
 
 export const areModuleUnitsEnabled = (): boolean =>
   globalThis.process?.env?.TLA_TS_NO_MODULE_UNITS !== "1";
+
+export const isDiskUnitCacheEnabled = (): boolean =>
+  areModuleUnitsEnabled() && getDiskBuiltins() !== undefined;
 
 const getDiskBuiltins = () => (BUILD_ID === "" ? undefined : getNodeBuiltins());
 
@@ -1112,11 +1115,18 @@ export const decodeCompiledProgramImage = (buf: Uint8Array): CompiledProgramImag
 
 const MAX_MEMORY_PROGRAMS = 8;
 const memoryPrograms = new Map<string, WeakRef<CompiledProgramImage>>();
+let lastMemoryProgramKey: string | undefined;
+let lastMemoryProgram: CompiledProgramImage | undefined;
 
 export const loadCompiledProgramImage = (key: string): CompiledProgramImage | undefined => {
   if (!areModuleUnitsEnabled()) return undefined;
+  if (lastMemoryProgramKey === key && lastMemoryProgram !== undefined) return lastMemoryProgram;
   const inMemory = memoryPrograms.get(key)?.deref();
-  if (inMemory !== undefined) return inMemory;
+  if (inMemory !== undefined) {
+    lastMemoryProgramKey = key;
+    lastMemoryProgram = inMemory;
+    return inMemory;
+  }
   if (memoryPrograms.has(key)) memoryPrograms.delete(key);
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return undefined;
@@ -1130,6 +1140,8 @@ export const loadCompiledProgramImage = (key: string): CompiledProgramImage | un
       if (oldest !== undefined) memoryPrograms.delete(oldest);
     }
     memoryPrograms.set(key, new WeakRef(image));
+    lastMemoryProgramKey = key;
+    lastMemoryProgram = image;
     return image;
   } catch {
     return undefined;
@@ -1143,6 +1155,8 @@ export const saveCompiledProgramImage = (key: string, image: CompiledProgramImag
     if (oldest !== undefined) memoryPrograms.delete(oldest);
   }
   memoryPrograms.set(key, new WeakRef(image));
+  lastMemoryProgramKey = key;
+  lastMemoryProgram = image;
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return;
   const dir = getUnitDir(builtins);
@@ -1335,10 +1349,79 @@ export const saveCachedDomTablesJson = (key: string, json: string): void => {
   }
 };
 
+export interface EntryReadFile {
+  readonly path: string;
+  readonly size: number;
+  readonly mtimeMs: number;
+  readonly sha256: string;
+}
+
+export interface CompiledEntryImage {
+  readonly version: number;
+  readonly programImageKey: string;
+  readonly specName: string;
+  readonly config: string;
+  readonly isLowered: boolean;
+  readonly hasProcessWord: boolean;
+  readonly hostProcessKey: string;
+  readonly navigatorKey: string;
+  readonly notes: readonly string[];
+  readonly warnings: readonly { readonly message: string; readonly code: string | undefined }[];
+  readonly exportCounts:
+    | { readonly called: number; readonly functions: number; readonly calledOnLiterals: number }
+    | undefined;
+  readonly frame: string | undefined;
+  readonly exportTables: readonly (readonly [string, number])[] | undefined;
+  readonly shownNames: readonly (readonly [string, string])[] | undefined;
+  readonly readFiles: readonly EntryReadFile[];
+  readonly existingFiles: readonly string[];
+  readonly missingFiles: readonly string[];
+  readonly dirExists: readonly (readonly [string, boolean])[];
+  readonly dirListings: readonly (readonly [string, readonly string[]])[];
+  readonly realpaths: readonly (readonly [string, string])[];
+  readonly envVars: readonly (readonly [string, string | undefined])[];
+}
+
+export const loadCompiledEntryImage = (key: string): CompiledEntryImage | undefined => {
+  if (!areModuleUnitsEnabled()) return undefined;
+  const builtins = getDiskBuiltins();
+  if (builtins === undefined) return undefined;
+  const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tle`);
+  try {
+    const parsed: unknown = JSON.parse(builtins.fs.readFileSync(filePath, "utf8"));
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      (parsed as CompiledEntryImage).version !== UNIT_FORMAT_VERSION
+    ) {
+      return undefined;
+    }
+    return parsed as CompiledEntryImage;
+  } catch {
+    return undefined;
+  }
+};
+
+export const saveCompiledEntryImage = (key: string, image: CompiledEntryImage): void => {
+  if (!areModuleUnitsEnabled()) return;
+  const builtins = getDiskBuiltins();
+  if (builtins === undefined) return;
+  const dir = getUnitDir(builtins);
+  if (!ensureDir(builtins, dir)) return;
+  const filePath = builtins.path.join(dir, `${key}.tle`);
+  try {
+    writeAtomic(builtins, filePath, encodeUtf8(JSON.stringify(image)));
+  } catch {
+    // Content-addressed store is best-effort; ignore disk errors.
+  }
+};
+
 export const clearMemoryModuleUnits = (): void => {
   memoryUnits.clear();
   memoryMeta.clear();
   memoryPrograms.clear();
+  lastMemoryProgramKey = undefined;
+  lastMemoryProgram = undefined;
   memoryFacts.clear();
   memoryDom.clear();
 };

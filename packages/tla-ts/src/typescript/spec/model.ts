@@ -3180,6 +3180,7 @@ const planModel = (
       hasView: config.view !== undefined,
       isLowered: lowered !== undefined,
       serviceVariables: options.isService === true ? { heap: variable, calls } : undefined,
+      entryCache: preparedRefinements.length === 0 ? compiled.entryCache : undefined,
     };
   };
   return {

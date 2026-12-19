@@ -945,6 +945,7 @@ export interface Search {
   isLookupPure: boolean;
   isNextReplayed: boolean;
   isTraceRebuildShown: boolean;
+  isTraceEffectFree: boolean;
   isViewTraced: boolean;
   isImpure: () => boolean;
   getTypedChecks: (liveness: Solution[] | undefined) =>
@@ -1826,6 +1827,18 @@ export const createSearch = (
         ],
         environment,
         "replayed",
+      ),
+    isTraceEffectFree:
+      scopeExpressions !== undefined &&
+      !isExpressionImpure(
+        [
+          ...(spec.init ? [spec.init] : []),
+          ...(spec.next ? [spec.next] : []),
+          ...(view ? [view.expression] : []),
+          ...scopeExpressions,
+        ],
+        environment,
+        "nonPrintEffect",
       ),
     isViewTraced:
       view !== undefined && isExpressionImpure([view.expression], environment, "traced"),

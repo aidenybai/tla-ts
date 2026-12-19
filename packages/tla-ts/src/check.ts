@@ -221,7 +221,7 @@ export interface CheckOptions {
   version?: TlcVersion;
   onProgress?: (progress: CheckProgress) => void;
   /** Recompiles a program's spec with the eval and Function strings and the host's Intl answers that its check learned. */
-  learnKeys?: (keys: readonly (Value | undefined)[]) => LearnedSpec;
+  learnKeys?: (keys: readonly (Value | undefined)[]) => LearnedSpec | Promise<LearnedSpec>;
   /** The host's answer, as TLA+, to a key of HostLearn that the spec's tables leave out. */
   answerHost?: (key: Value) => string | undefined;
 }
@@ -232,7 +232,7 @@ export interface LearnedSpec {
   loadModule?: (name: string) => string | undefined;
   preparedModules?: readonly PreparedModule[];
   getWorkerProgram?: () => WorkerProgram;
-  learnKeys?: (keys: readonly (Value | undefined)[]) => LearnedSpec;
+  learnKeys?: (keys: readonly (Value | undefined)[]) => LearnedSpec | Promise<LearnedSpec>;
   answerHost?: (key: Value) => string | undefined;
 }
 
@@ -1233,7 +1233,9 @@ const searchStates = (
   const fingerprintStates: Value[][] = [];
   const parents: number[] = [];
   const actions: (string | undefined)[] = [];
+  const stepActions: (SpecAction | undefined)[] = [];
   const depths: number[] = [];
+  let hasExcludedState = false;
   const seenStates = createStateTable(fingerprintStates);
   const exploredStates: Value[][] = [];
   const exploredFingerprintStates: Value[][] = [];
@@ -1494,6 +1496,7 @@ const searchStates = (
     parent: number,
     action: string | undefined,
     fingerprint?: Int32Array,
+    specAction?: SpecAction,
   ) => {
     const depth = parent === -1 ? 1 : depths[parent] + 1;
     kept.count += state.length + 1;
@@ -1503,6 +1506,7 @@ const searchStates = (
     );
     parents.push(parent);
     actions.push(action);
+    stepActions.push(specAction);
     depths.push(depth);
     writeStoredFingerprint(states.length - 1, fingerprint);
   };
@@ -1526,8 +1530,12 @@ const searchStates = (
     fingerprintStates,
     parents,
     actions,
+    stepActions,
+    nextActions,
     tracedSteps,
     isTraceRebuilt,
+    isTraceEffectFree: search.isTraceEffectFree,
+    hasExcludedState: () => hasExcludedState,
     hasPostconditions,
     captureOutput,
     printOutput: (lines) => {
@@ -1675,7 +1683,10 @@ const searchStates = (
         getStepState,
       );
     }
-    if (!isInModel) return undefined;
+    if (!isInModel) {
+      hasExcludedState = true;
+      return undefined;
+    }
     markSeenState(seenStates, hash, states.length);
     addState(state, fingerprintState, -1, undefined);
     return undefined;
@@ -1704,10 +1715,19 @@ const searchStates = (
     };
   };
   // Deviation from TLC: under -continue, TLC reports failing to rebuild the violating step as a failure of the invariant.
-  const getViolationTrace = (index: number, successor: Successor, isSuccessorWritten: boolean) =>
+  const getViolationTrace = (
+    index: number,
+    successor: Successor,
+    isSuccessorWritten: boolean,
+    specAction?: SpecAction,
+  ) =>
     options.isContinued
       ? traces.getTrace(index, successor, { isPrintedOnly: true, isCurrentKept: true })
-      : traces.getTrace(index, successor, { isRebuildFailureKept: true, isSuccessorWritten });
+      : traces.getTrace(index, successor, {
+          isRebuildFailureKept: true,
+          isSuccessorWritten,
+          specAction,
+        });
   const visitSuccessor = (
     index: number,
     successor: Successor,
@@ -1721,6 +1741,7 @@ const searchStates = (
     current.candidateLevel = depths[index] + 1;
     if (action && liveness?.isTakingSteps) liveness.takeStep(state, successor.state, action);
     const found = lookUpSuccessor(state, successor);
+    if (!found.isInModel) hasExcludedState = true;
     if (sourceState && found.isInModel) {
       stateWriter?.writeSuccessor(
         sourceState,
@@ -1778,7 +1799,7 @@ const searchStates = (
           violatingStates?.add(successor.state);
           const violation = {
             name: violated.name,
-            ...getViolationTrace(index, successor, isNew),
+            ...getViolationTrace(index, successor, isNew, action),
           };
           if (!violatingStates)
             return withOutDegrees(reportViolation("invariant-violation", violation));
@@ -1802,7 +1823,7 @@ const searchStates = (
     const violatedProperty = search.findViolatedActionProperty(state, successor.state);
     const propertyViolation = violatedProperty && {
       name: violatedProperty.name,
-      ...getViolationTrace(index, successor, isNew),
+      ...getViolationTrace(index, successor, isNew, action),
     };
     if (propertyViolation && !options.isContinued) {
       return withOutDegrees(reportViolation("liveness-violation", propertyViolation));
@@ -1825,6 +1846,7 @@ const searchStates = (
       index,
       successor.action,
       successor.fingerprint,
+      action,
     );
     current.candidate = undefined;
     runtime.queueSize++;
@@ -2753,6 +2775,7 @@ const searchStates = (
               parentIndex,
               violating.successor,
               found.isInModel && !found.isSeen,
+              violating.action,
             ),
           }),
         );

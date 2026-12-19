@@ -391,7 +391,7 @@ const checkSpec = async (
       : {
           counts: compiled.exportCounts,
           name: basename(compiled.path),
-          frame: await import("../typescript/spec/frame"),
+          frame: await import("../typescript/spec/export-lines"),
         };
   let skippedExports = 0;
   const getExportLinesOfRun = () =>
@@ -568,14 +568,14 @@ const checkSpec = async (
             getRuntimeInvariantSource(name) ?? input.loadModule(name) ?? loadFile(name),
           preparedModules: input.preparedModules,
           getWorkerProgram: workerPrograms?.encodeWorkerModules(input.preparedModules),
-          learnKeys: learnInput && ((keys) => getLearnedSpec(learnInput(keys))),
+          learnKeys: learnInput && (async (keys) => getLearnedSpec(await learnInput(keys))),
           answerHost: input.answerHost,
         };
       };
       const learnCompiled = compiled?.learnKeys;
       const natives = compiled && (await import("../js-tla-native")).natives;
       const options: CheckOptions & CliSettings = {
-        learnKeys: learnCompiled && ((keys) => getLearnedSpec(learnCompiled(keys))),
+        learnKeys: learnCompiled && (async (keys) => getLearnedSpec(await learnCompiled(keys))),
         answerHost: compiled?.answerHost,
         workers: args.workers,
         getWorkerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),

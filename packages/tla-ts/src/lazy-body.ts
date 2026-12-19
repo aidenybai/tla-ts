@@ -74,6 +74,7 @@ export interface LazyBodies extends DeferredBodyGroup {
   onBuilt: (definition: OperatorDefinition, names: number) => void;
   stored?: LazyStoredCode;
   built?: OperatorDefinition[];
+  moduleName?: string;
 }
 
 const DEFERRED_BODY_GROUP = Symbol("deferredBodyGroup");
@@ -101,6 +102,8 @@ export const markDeferredBodyBuilt = (definition: Definition) => {
     (group.built ??= []).push(definition);
   }
 };
+
+export const EMPTY_LAZY_PARAMS: OperatorParam[] = [];
 
 class LazyOperatorDefinition implements OperatorDefinition {
   readonly kind = "Operator" as const;
@@ -135,15 +138,25 @@ class LazyOperatorDefinition implements OperatorDefinition {
     configurable: true,
   };
 
-  constructor(shell: Omit<OperatorDefinition, "body">, lazyBodies: LazyBodies, tree: number) {
-    this.name = shell.name;
-    this.params = shell.params;
-    this.head = shell.head;
+  constructor(
+    name: string,
+    params: OperatorParam[],
+    head: SourceRange | undefined,
+    bodyRange: SourceRange | undefined,
+    isLocal: boolean,
+    isRecursive: boolean,
+    location: SourceLocation,
+    lazyBodies: LazyBodies,
+    tree: number,
+  ) {
+    this.name = name;
+    this.params = params;
+    this.head = head;
     Object.defineProperty(this, "body", LazyOperatorDefinition.#bodyDescriptor);
-    this.bodyRange = shell.bodyRange;
-    this.isLocal = shell.isLocal;
-    this.isRecursive = shell.isRecursive;
-    this.location = shell.location;
+    this.bodyRange = bodyRange;
+    this.isLocal = isLocal;
+    this.isRecursive = isRecursive;
+    this.location = location;
     this.#bodies = lazyBodies;
     this.#tree = tree;
   }
@@ -170,7 +183,7 @@ class LazyOperatorDefinition implements OperatorDefinition {
 
   static getBodyModule(definition: Definition): string | undefined {
     if (definition instanceof LazyOperatorDefinition && definition.#body === undefined) {
-      return definition.bodyRange?.module;
+      return definition.#bodies.moduleName ?? definition.bodyRange?.module;
     }
     return definition.body.location.range?.module;
   }
@@ -198,7 +211,39 @@ export const createLazyShell = (
   shell: Omit<OperatorDefinition, "body">,
   lazyBodies: LazyBodies,
   tree: number,
-): OperatorDefinition => new LazyOperatorDefinition(shell, lazyBodies, tree);
+): OperatorDefinition =>
+  new LazyOperatorDefinition(
+    shell.name,
+    shell.params,
+    shell.head,
+    shell.bodyRange,
+    shell.isLocal,
+    shell.isRecursive,
+    shell.location,
+    lazyBodies,
+    tree,
+  );
+
+export const createLazyStoredShell = (
+  name: string,
+  params: OperatorParam[],
+  head: SourceRange,
+  bodyRange: SourceRange,
+  location: SourceLocation,
+  lazyBodies: LazyBodies,
+  tree: number,
+): OperatorDefinition =>
+  new LazyOperatorDefinition(
+    name,
+    params,
+    head,
+    bodyRange,
+    false,
+    false,
+    location,
+    lazyBodies,
+    tree,
+  );
 
 export const getDeferredBodyCheck = (modules: readonly PreparedModule[]) => {
   const definitions = new Set<object>();

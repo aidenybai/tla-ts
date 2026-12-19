@@ -15,7 +15,7 @@ import { tokenize, type Token } from "../../lexer";
 import { INFIX_OPERATORS, parenthesizedRanges, parse } from "../../parser";
 import { formatString } from "../../printer";
 import { TokenLocation, TokenRange } from "../../source-location";
-import { createLazyShell, type LazyBodies } from "../../lazy-body";
+import { createLazyStoredShell, EMPTY_LAZY_PARAMS, type LazyBodies } from "../../lazy-body";
 import { getParsedTexts } from "../../tlc/order";
 import {
   CODE_KINDS,
@@ -2957,22 +2957,27 @@ const createStoredLayouter = (
     const definitionName = texts[nameId];
     const indent = PLACEMENTS[placement].indent;
     const name = writeHeadStoreId(nameId, indent === SPACE ? NO_GAP : indent);
-    const paramList: OperatorDefinition["params"] = [];
-    paramList.length = params;
-    for (let position = 0; position < params; position++) {
-      if (position === 0) writeHeadFixed("(", 1, NO_GAP, TOK_LPAREN);
-      else writeHeadFixed(",", 1, NO_GAP, TOK_COMMA);
-      const paramId = names[operands[first + position]];
-      const token = writeHeadStoreId(paramId, position === 0 ? NO_GAP : SPACE);
-      const paramLocation = new TokenLocation(lines[token], columns[token], positions);
-      paramLocation.setRange(token, token);
-      paramList[position] = {
-        name: texts[paramId],
-        arity: 0,
-        location: paramLocation,
-      };
+    let paramList: OperatorDefinition["params"];
+    if (params === 0) {
+      paramList = EMPTY_LAZY_PARAMS;
+    } else {
+      paramList = [];
+      paramList.length = params;
+      for (let position = 0; position < params; position++) {
+        if (position === 0) writeHeadFixed("(", 1, NO_GAP, TOK_LPAREN);
+        else writeHeadFixed(",", 1, NO_GAP, TOK_COMMA);
+        const paramId = names[operands[first + position]];
+        const token = writeHeadStoreId(paramId, position === 0 ? NO_GAP : SPACE);
+        const paramLocation = new TokenLocation(lines[token], columns[token], positions);
+        paramLocation.setRange(token, token);
+        paramList[position] = {
+          name: texts[paramId],
+          arity: 0,
+          location: paramLocation,
+        };
+      }
+      writeHeadFixed(")", 1, NO_GAP, TOK_RPAREN);
     }
-    if (params > 0) writeHeadFixed(")", 1, NO_GAP, TOK_RPAREN);
     const head = tokenCount - 1;
     writeHeadFixed("==", 2, SPACE, TOK_EQEQ);
     const bodyNode = operands[first + params];
@@ -3127,7 +3132,6 @@ export const layOutStoredModule = (
   };
   const operatorFlags = buildOperatorFlags(store);
   const layout = new Layout(name, true, undefined, true, Math.max(1024, treeCount * 6));
-  const layOutDefinition = createStoredLayouter(store, layout, operatorFlags, tracker);
   const bodyStarts = new Int32Array(treeCount);
   const definitionNodes = new Int32Array(treeCount);
   const bodyNodes = new Int32Array(treeCount);
@@ -3144,6 +3148,7 @@ export const layOutStoredModule = (
       return writeStoredExpression(store, bodyNodes[tree], SPACE, replay);
     },
     onBuilt,
+    moduleName: name,
     stored: {
       code: store,
       definitionNodes,
@@ -3151,6 +3156,7 @@ export const layOutStoredModule = (
       definitions: storedDefinitions,
     },
   };
+  const layOutDefinition = createStoredLayouter(store, layout, operatorFlags, tracker);
   const tokens: Token[] = [];
   let lineCount = 0;
   let nextChunk = 0;
@@ -3204,21 +3210,15 @@ export const layOutStoredModule = (
     shippedTrees[base] = start;
     shippedTrees[base + 1] = end;
     shippedTrees[base + 2] = treeLine;
-    const shell = createLazyShell(
-      {
-        kind: "Operator",
-        name: written.definitionName,
-        params: written.params,
-        head: layout.getRange(written.name, written.head),
-        bodyRange: layout.getRange(written.bodyStart, end - 1),
-        isLocal: false,
-        isRecursive: false,
-        location: layout.getLocation(written.name, written.name, end - 1),
-      },
+    storedDefinitions[tree] = createLazyStoredShell(
+      written.definitionName,
+      written.params,
+      layout.getRange(written.name, written.head),
+      layout.getRange(written.bodyStart, end - 1),
+      layout.getLocation(written.name, written.name, end - 1),
       lazyBodies,
       tree,
     );
-    storedDefinitions[tree] = shell;
     if (layout.line > lineCount) lineCount = layout.line;
   }
   flushNextChunk();
@@ -3288,35 +3288,6 @@ export interface ShippedLayout {
   recordFields: string[];
 }
 
-const writeLazyDefinition = (
-  store: CodeStore,
-  node: CodeNode,
-  layout: Layout,
-  lazyBodies: LazyBodies,
-  tree: number,
-  end: number,
-) => {
-  const written = writeStoredHead(store, node, NO_GAP, layout);
-  return {
-    bodyStart: written.bodyStart,
-    bodyNode: written.bodyNode,
-    definition: createLazyShell(
-      {
-        kind: "Operator",
-        name: written.definitionName,
-        params: written.params,
-        head: layout.getRange(written.name, written.head),
-        bodyRange: layout.getRange(written.bodyStart, end - 1),
-        isLocal: false,
-        isRecursive: false,
-        location: layout.getLocation(written.name, written.name, end - 1),
-      },
-      lazyBodies,
-      tree,
-    ),
-  };
-};
-
 export const layOutLazyModule = (
   name: string,
   parts: readonly (string | CodeNode)[],
@@ -3335,6 +3306,7 @@ export const layOutLazyModule = (
   const definitionNodes = new Int32Array(treeCount);
   const bodyNodes = new Int32Array(treeCount);
   const definitions: OperatorDefinition[] = [];
+  definitions.length = treeCount;
   const lazyBodies: LazyBodies = {
     build: (tree) => {
       const eqToken = bodyStarts[tree] - 1;
@@ -3344,6 +3316,7 @@ export const layOutLazyModule = (
       return writeStoredExpression(store, bodyNodes[tree], SPACE, replay);
     },
     onBuilt,
+    moduleName: name,
     stored: {
       code: store,
       definitionNodes,
@@ -3351,9 +3324,9 @@ export const layOutLazyModule = (
       definitions,
     },
   };
-  const layout = new Layout(name, true, positions);
   const tokens: Token[] = [];
   let lineCount = 0;
+  let nextTree = 0;
   let pendingStrings: string[] = [];
   let pendingStartLine = 1;
   let lastEnd: Token | undefined;
@@ -3363,7 +3336,15 @@ export const layOutLazyModule = (
     lastEnd = tokenizeStringChunk(chunk, pendingStartLine, tokens);
     pendingStrings = [];
   };
-  for (const part of parts) {
+  const storeFirsts = store.firsts;
+  const storeCounts = store.counts;
+  const storeNames = store.names;
+  const storeOperands = store.operands;
+  const storeTexts = store.texts;
+  const shippedTrees = shipped.trees;
+  const shippedLines = shipped.lines;
+  for (let partIndex = 0; partIndex < parts.length; partIndex++) {
+    const part = parts[partIndex];
     if (typeof part === "string") {
       if (pendingStrings.length === 0) pendingStartLine = lineCount + 1;
       pendingStrings.push(part);
@@ -3372,17 +3353,50 @@ export const layOutLazyModule = (
     }
     flushStrings();
     lastEnd = undefined;
-    const tree = definitions.length;
-    layout.cursor = shipped.trees[3 * tree];
-    layout.line = shipped.trees[3 * tree + 2];
-    layout.column = 1;
-    const end = shipped.trees[3 * tree + 1];
-    const written = writeLazyDefinition(store, part, layout, lazyBodies, tree, end);
-    bodyStarts[tree] = written.bodyStart;
+    const tree = nextTree++;
+    const base = 3 * tree;
+    const start = shippedTrees[base];
+    const end = shippedTrees[base + 1];
+    const first = storeFirsts[part];
+    const paramCount = storeCounts[part] - 1;
+    const headToken = paramCount === 0 ? start : start + 2 * paramCount + 1;
+    const bodyStart = headToken + 2;
+    let params: OperatorDefinition["params"];
+    if (paramCount === 0) {
+      params = EMPTY_LAZY_PARAMS;
+    } else {
+      params = [];
+      params.length = paramCount;
+      for (let position = 0; position < paramCount; position++) {
+        const token = start + 2 * position + 2;
+        const paramLocation = new TokenLocation(
+          shippedLines[token],
+          shipped.columns[token],
+          positions,
+        );
+        paramLocation.setRange(token, token);
+        params[position] = {
+          name: storeTexts[storeNames[storeOperands[first + position]]],
+          arity: 0,
+          location: paramLocation,
+        };
+      }
+    }
+    bodyStarts[tree] = bodyStart;
     definitionNodes[tree] = part;
-    bodyNodes[tree] = written.bodyNode;
-    definitions.push(written.definition);
-    const treeEndLine = shipped.lines[end - 1];
+    bodyNodes[tree] = storeOperands[first + paramCount];
+    const location = new TokenLocation(shippedLines[start], shipped.columns[start], positions);
+    location.setRange(start, end - 1);
+    definitions[tree] = createLazyStoredShell(
+      storeTexts[storeNames[part]],
+      params,
+      new TokenRange(name, positions, start, headToken),
+      new TokenRange(name, positions, bodyStart, end - 1),
+      location,
+      lazyBodies,
+      tree,
+    );
+    const treeEndLine = shippedLines[end - 1];
     if (treeEndLine > lineCount) lineCount = treeEndLine;
   }
   flushStrings();

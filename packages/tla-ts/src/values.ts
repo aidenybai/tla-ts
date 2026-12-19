@@ -1007,7 +1007,12 @@ const createStringOrder = (): StringOrder => ({
 
 const stringOrder = createStringOrder();
 
-export const resetStringOrder = () => {
+export interface StringInterner {
+  (text: string): void;
+  internUniqueBatch?: (texts: readonly string[]) => void;
+}
+
+export const resetStringOrder = (): StringInterner => {
   const ranks = new Map<string, number>();
   const list: string[] = [];
   stringOrder.ranks = ranks;
@@ -1017,12 +1022,43 @@ export const resetStringOrder = () => {
   modelValues.clear();
   isTypedModelValueCreated = false;
   hasStreamedSet = false;
-  return (text: string) => {
+  const intern: StringInterner = (text: string) => {
     if (!ranks.has(text)) {
       ranks.set(text, list.length);
       list.push(text);
     }
   };
+  intern.internUniqueBatch = (texts: readonly string[]) => {
+    const len = texts.length;
+    if (len === 0) return;
+    let rank = list.length;
+    if (len >= 256 && rank <= 4096) {
+      if (rank === 0) {
+        for (let i = 0; i < len; i++) {
+          const text = texts[i];
+          ranks.set(text, rank);
+          list[rank++] = text;
+        }
+        return;
+      }
+      const existing = new Set<string>(list);
+      for (let i = 0; i < len; i++) {
+        const text = texts[i];
+        if (existing.has(text)) continue;
+        ranks.set(text, rank);
+        list[rank++] = text;
+      }
+      return;
+    }
+    for (let i = 0; i < len; i++) {
+      const text = texts[i];
+      if (!ranks.has(text)) {
+        ranks.set(text, rank);
+        list[rank++] = text;
+      }
+    }
+  };
+  return intern;
 };
 
 export const setStringOrder = (texts: Iterable<string>) => {
