@@ -794,6 +794,8 @@ interface ModelOptions {
   // The most values that TLC puts in a set, as its -maxSetSize sets it.
   setBound?: number;
   system?: ProgramSystem;
+  /** Only an entry that owns the TypeScript project can release it. */
+  releaseParsedFiles?: () => void;
   isStrict?: boolean;
   heldExports?: ReadonlyMap<number, string>;
   /** Calls each exported async function as an action that starts a call, and completes tla-ts:io's requests. */
@@ -3229,6 +3231,7 @@ export const compileModelToJsTla = (
   return plan.finish(
     compileToJsTla(plan.code, fileName, runtime, {
       isModule: plan.isModule,
+      releaseParsedFiles: options.releaseParsedFiles,
       model: {
         steps: plan.getSteps(),
         entries: [...plan.entries],

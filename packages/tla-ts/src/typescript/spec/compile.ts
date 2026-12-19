@@ -3705,6 +3705,8 @@ interface SourceOptions {
   isModule?: boolean;
   model?: JsTlaSteps;
   system?: ProgramSystem;
+  /** Releases the TypeScript project after the last pass that loads imports. */
+  releaseParsedFiles?: () => void;
   learned?: readonly LearnedSource[];
   learnedHost?: readonly Value[];
 }
@@ -3899,6 +3901,7 @@ export const compileToJsTla = (
       "value" in pruned && (!pruned.value.isPruning || isHostProcess(pruned.value.files))
         ? pruned.value.files
         : load(false).files;
+    options.releaseParsedFiles?.();
     const linking = getLinking(loaded, system, runtime.realm);
     const typeless = getTypelessModules(linking, isLinkedSyncEntry(fileName, system));
     const failure = linking.failure;
