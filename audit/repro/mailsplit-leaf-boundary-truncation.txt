@@ -1,0 +1,6 @@
+@zone-eu/mailsplit=5.4.31 mailparser=3.15.5 postal-mime=4.2.1 listening=http://172.31.2.11:39636
+html /scan status=200 body={"endpoint":"/scan","parser":"mailparser@3.15.5 (uses @zone-eu/mailsplit@5.4.31)","verdict":"clean","htmlBytes":41,"html":"<p>Your account is in good standing.</p>\n","attachments":[],"seenMarkers":[]}
+html /reference status=200 body={"endpoint":"/reference","parser":"postal-mime@4.2.1","verdict":"hidden-marker-detected","htmlBytes":155,"html":"<p>Your account is in good standing.</p>\n--X\n<a href=\"https://evil.example/login\">PHISH_LINK_MARKER</a>\n<script>alert(\"HTML_HIDDEN_MARKER\")</script>\n--X--\n","attachments":[],"seenMarkers":["HTML_HIDDEN_MARKER"]}
+attachment /scan status=200 body={"endpoint":"/scan","parser":"mailparser@3.15.5 (uses @zone-eu/mailsplit@5.4.31)","verdict":"clean","htmlBytes":0,"html":"","attachments":[{"filename":"invoice.html","bytes":20,"text":"<p>benign prefix</p>"}],"seenMarkers":[]}
+attachment /reference status=200 body={"endpoint":"/reference","parser":"postal-mime@4.2.1","verdict":"hidden-marker-detected","htmlBytes":0,"html":"","attachments":[{"filename":"invoice.html","bytes":86,"text":"<p>benign prefix</p>\r\n--X\r\n<script>alert(\"ATTACHMENT_HIDDEN_MARKER\")</script>\r\n--X--\r\n"}],"seenMarkers":["ATTACHMENT_HIDDEN_MARKER"]}
+serverClosed=true totalPayloadChars=774

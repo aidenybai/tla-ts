@@ -129,6 +129,7 @@ export const BUG_CATEGORIES = new Map<string, BugCategory>([
   ["nunjucks-compile-is-code-injection", "security"],
   ["audiobookshelf-logout-json-cookie-crash", "security"],
   ["better-auth-host-header-reset-poisoning", "security"],
+  ["better-auth-admin-field-authority-escalation", "security"],
   ["iodine-ide-unauth-ws-terminal-rce", "security"],
   ["n8n-instance-ai-sandbox-key-exfil", "security"],
   ["eta-symlink-views-bypass", "security"],
@@ -148,4 +149,7 @@ export const BUG_CATEGORIES = new Map<string, BugCategory>([
   ["nodemailer-recipient-domain-divergence", "security"],
   ["dompurify-selectedcontent-mirror-xss", "security"],
   ["lit-ssr-style-breakout-xss", "security"],
+  ["ejs-filename-sourceurl-code-injection", "security"],
+  ["roundcube-modcss-dns-ssrf", "security"],
+  ["mailsplit-leaf-boundary-truncation", "security"],
 ]);

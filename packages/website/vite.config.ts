@@ -467,6 +467,11 @@ const FEATURED_BUGS = [
     name: "better-auth",
   },
   {
+    slug: "better-auth-admin-field-authority-escalation",
+    project: "Better Auth",
+    name: "better-auth",
+  },
+  {
     slug: "iodine-ide-unauth-ws-terminal-rce",
     project: "Iodine",
     name: "iodine-ide",
@@ -560,6 +565,21 @@ const FEATURED_BUGS = [
     slug: "lit-ssr-style-breakout-xss",
     project: "@lit-labs/ssr",
     name: "lit-ssr",
+  },
+  {
+    slug: "ejs-filename-sourceurl-code-injection",
+    project: "EJS",
+    name: "ejs",
+  },
+  {
+    slug: "roundcube-modcss-dns-ssrf",
+    project: "Roundcube",
+    name: "roundcube",
+  },
+  {
+    slug: "mailsplit-leaf-boundary-truncation",
+    project: "@zone-eu/mailsplit",
+    name: "mailsplit",
   },
 ];
 const FEATURED_FILES = new Set(

