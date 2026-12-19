@@ -460,18 +460,38 @@ interface PlanLevels {
   lastFingerprint: number;
 }
 
-export const createPlanLevels = (): PlanLevels => ({
-  hKeys: new Int32Array(0),
-  hBases: new Int32Array(0),
-  hEntries: new Int32Array(0),
-  hValues: new Int32Array(0),
-  fKeys: new Int32Array(0),
-  fBases: new Int32Array(0),
-  fEntries: new Int32Array(0),
-  fValues: new Int32Array(0),
+const SHARED_PLAN_LEVELS: PlanLevels = {
+  hKeys: new Int32Array(64),
+  hBases: new Int32Array(64),
+  hEntries: new Int32Array(64),
+  hValues: new Int32Array(64),
+  fKeys: new Int32Array(64),
+  fBases: new Int32Array(64),
+  fEntries: new Int32Array(64),
+  fValues: new Int32Array(64),
   lastHash: 0,
   lastFingerprint: 0,
-});
+};
+
+const growPlanLevels = (levels: PlanLevels, needed: number): void => {
+  let cap = levels.hValues.length;
+  while (cap <= needed) cap *= 2;
+  const grow = (src: Int32Array) => {
+    const next = new Int32Array(cap);
+    next.set(src);
+    return next;
+  };
+  levels.hKeys = grow(levels.hKeys);
+  levels.hBases = grow(levels.hBases);
+  levels.hEntries = grow(levels.hEntries);
+  levels.hValues = grow(levels.hValues);
+  levels.fKeys = grow(levels.fKeys);
+  levels.fBases = grow(levels.fBases);
+  levels.fEntries = grow(levels.fEntries);
+  levels.fValues = grow(levels.fValues);
+};
+
+export const createPlanLevels = (): PlanLevels => SHARED_PLAN_LEVELS;
 
 const computeMadeKeys = (
   levels: PlanLevels,
@@ -480,24 +500,15 @@ const computeMadeKeys = (
   plan: Int32Array,
 ): void => {
   const planLen = plan.length;
-  if (planLen > levels.hValues.length) {
-    levels.hKeys = new Int32Array(planLen);
-    levels.hBases = new Int32Array(planLen);
-    levels.hEntries = new Int32Array(planLen);
-    levels.hValues = new Int32Array(planLen);
-    levels.fKeys = new Int32Array(planLen);
-    levels.fBases = new Int32Array(planLen);
-    levels.fEntries = new Int32Array(planLen);
-    levels.fValues = new Int32Array(planLen);
-  }
-  const hKeys = levels.hKeys;
-  const hBases = levels.hBases;
-  const hEntries = levels.hEntries;
-  const hValues = levels.hValues;
-  const fKeys = levels.fKeys;
-  const fBases = levels.fBases;
-  const fEntries = levels.fEntries;
-  const fValues = levels.fValues;
+  let hKeys = levels.hKeys;
+  let hBases = levels.hBases;
+  let hEntries = levels.hEntries;
+  let hValues = levels.hValues;
+  let fKeys = levels.fKeys;
+  let fBases = levels.fBases;
+  let fEntries = levels.fEntries;
+  let fValues = levels.fValues;
+  let cap = hValues.length;
   hValues[0] = plan[0];
   fValues[0] = plan[1];
   let open = 0;
@@ -521,6 +532,18 @@ const computeMadeKeys = (
     }
     const entered = plan[offset + 2];
     offset += 3;
+    if (open + entered >= cap) {
+      growPlanLevels(levels, open + entered);
+      hKeys = levels.hKeys;
+      hBases = levels.hBases;
+      hEntries = levels.hEntries;
+      hValues = levels.hValues;
+      fKeys = levels.fKeys;
+      fBases = levels.fBases;
+      fEntries = levels.fEntries;
+      fValues = levels.fValues;
+      cap = hValues.length;
+    }
     for (let index = 0; index < entered; index++, offset += PLAN_LEVEL) {
       open++;
       hKeys[open] = plan[offset];
