@@ -796,22 +796,15 @@ const SERVICES: Service[] = [
       if (!words.has("compare") && !words.has("localeCompare")) return methods;
       const strings = [...literals.arguments].filter((text) => text.length <= 40);
       if (strings.length > most || strings.length ** 2 > MOST_COMPARES) return undefined;
-      const count = strings.length;
-      const signs = new Int8Array(count * count);
-      const ranks = strings.map((left, leftIndex) => {
-        let rank = 0;
-        for (let rightIndex = 0; rightIndex < count; rightIndex++) {
-          const sign = Math.sign(collator.compare(left, strings[rightIndex]));
-          signs[leftIndex * count + rightIndex] = sign;
-          if (sign > 0) rank += 1;
-        }
-        return rank;
-      });
-      const isConsistent = signs.every(
-        (sign, index) =>
-          sign === Math.sign(ranks[Math.floor(index / count)] - ranks[index % count]),
-      );
-      if (!isConsistent) return undefined;
+      const compare = collator.compare;
+      const order = strings.map((_text, index) => index);
+      order.sort((left, right) => compare(strings[left], strings[right]));
+      const ranks = new Int32Array(strings.length);
+      for (let index = 1; index < order.length; index++) {
+        const left = order[index - 1];
+        const right = order[index];
+        ranks[right] = compare(strings[left], strings[right]) === 0 ? ranks[left] : index;
+      }
       for (const [index, text] of strings.entries()) {
         methods.set(
           `"rank", <<${getUnitsOf(text)}>>`,
