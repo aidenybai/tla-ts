@@ -4196,6 +4196,16 @@ export const frameModel = (
       (returnType.flags & ts.TypeFlags.BooleanLike) === 0 ||
       isBuilt
     ) {
+      if (
+        variables.length > 0 &&
+        definition.node.parameters.length > 0 &&
+        returnType !== undefined &&
+        (returnType.flags & ts.TypeFlags.BooleanLike) !== 0
+      ) {
+        notes.push(
+          `tla-ts checks ${getShownName(definition)} only for a throw: it returns a boolean but takes parameters, and only a function with none is an invariant`,
+        );
+      }
       translateCall(definition);
       continue;
     }
