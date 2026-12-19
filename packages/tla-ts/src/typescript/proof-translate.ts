@@ -86,7 +86,6 @@ interface Binding {
   value: string;
 }
 
-/** The values a path holds: a Map, shared by the paths that hold the same values, whose entries a LET binding replaces in place. */
 interface Environment {
   values: Map<ts.Symbol, Value>;
   returned: Value | undefined;
@@ -238,7 +237,6 @@ const formatValue = (value: Value, column: number): string => {
   return `IF ${conditional.condition.text}\n${pad(column + 2)}THEN ${formatValue(conditional.whenTrue, inner)}\n${pad(column + 2)}ELSE ${formatValue(conditional.whenFalse, inner)}`;
 };
 
-/** Wraps a body laid out at column in the LET of its bindings, whose IN moves the body 4 columns right. */
 const formatLets = (lets: readonly Binding[], body: string, column: number | undefined) => {
   if (lets.length === 0) return body;
   const bindings = lets.map((binding) => `${binding.name} == ${binding.value}`);
