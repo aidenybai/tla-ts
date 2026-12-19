@@ -3088,5 +3088,20 @@
     "name": "wildcard-match",
     "repository": "https://github.com/axtgr/wildcard-match.git",
     "commit": "a33212e42b8d054c8322b15167c6a8dbadb04b51"
+  },
+  {
+    "name": "pure-color",
+    "repository": "https://github.com/WickyNilliams/pure-color.git",
+    "commit": "22add01e19613a9a2297757cdb6882785338412f"
+  },
+  {
+    "name": "trie-prefix-tree",
+    "repository": "https://github.com/lyndseybrowning/trie-prefix-tree.git",
+    "commit": "dcb48612606e4af37f9c1d240420bf9b13228f65"
+  },
+  {
+    "name": "trie-search",
+    "repository": "https://github.com/joshjung/trie-search.git",
+    "commit": "2e3c6fc459758b740681c51bd61c6ca1d60e8b49"
   }
 ]
