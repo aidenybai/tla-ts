@@ -412,7 +412,12 @@ export const createTraceBuilder = (context: TraceContext) => {
               lines: [] as OutputLine[],
             };
           }
-        } else if (position === last && known === 2 && traceOptions.isSuccessorWritten) {
+        } else if (
+          position === last &&
+          known === 2 &&
+          alias !== undefined &&
+          traceOptions.isSuccessorWritten
+        ) {
           const resolved = resolvePureStepAction(traceOptions.specAction, steps[last].action);
           if (resolved !== undefined && isLastStateFingerprintClean()) {
             return {
@@ -492,15 +497,6 @@ export const createTraceBuilder = (context: TraceContext) => {
       if (
         aliased !== undefined &&
         !environment.variables.every((name) => Object.hasOwn(aliased, name))
-      ) {
-        return { error: undefined, lines: [] };
-      }
-      if (
-        aliased === undefined &&
-        isRuntimePure &&
-        !options.isViewPrinted &&
-        (position < last ||
-          (known === 2 && traceOptions.isSuccessorWritten && isLastStateFingerprintClean()))
       ) {
         return { error: undefined, lines: [] };
       }
