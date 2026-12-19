@@ -2199,6 +2199,7 @@ const mergeDefinitions = (
   module: Module,
   definitions: OperatorDefinition[],
   recordFields: string[],
+  shippedTrees?: Int32Array,
 ): Module => {
   const leftDefs = module.definitions;
   const rightLen = definitions.length;
@@ -2209,8 +2210,14 @@ const mergeDefinitions = (
   for (let i = 0; i < leftDefs.length; i++) {
     const item = leftDefs[i];
     const itemLine = item.location.line;
-    while (position < rightLen && definitions[position].location.line < itemLine) {
-      mergedDefs[written++] = definitions[position++];
+    if (shippedTrees !== undefined) {
+      while (position < rightLen && shippedTrees[3 * position + 2] < itemLine) {
+        mergedDefs[written++] = definitions[position++];
+      }
+    } else {
+      while (position < rightLen && definitions[position].location.line < itemLine) {
+        mergedDefs[written++] = definitions[position++];
+      }
     }
     mergedDefs[written++] = item;
   }
@@ -2224,8 +2231,14 @@ const mergeDefinitions = (
   for (let i = 0; i < leftUnits.length; i++) {
     const item = leftUnits[i];
     const itemLine = getModuleUnitLocation(item).line;
-    while (position < rightLen && definitions[position].location.line < itemLine) {
-      mergedUnits[written++] = { kind: "Definition", definition: definitions[position++] };
+    if (shippedTrees !== undefined) {
+      while (position < rightLen && shippedTrees[3 * position + 2] < itemLine) {
+        mergedUnits[written++] = { kind: "Definition", definition: definitions[position++] };
+      }
+    } else {
+      while (position < rightLen && definitions[position].location.line < itemLine) {
+        mergedUnits[written++] = { kind: "Definition", definition: definitions[position++] };
+      }
     }
     mergedUnits[written++] = item;
   }
@@ -3245,13 +3258,18 @@ export const layOutStoredModule = (
     addStringPartText(parsedText);
   }
   const module = parse("", "tlc", tokens);
-  const recursive = new Set(getRecursiveNames(module));
-  for (let index = 0; index < storedDefinitions.length; index++) {
-    storedDefinitions[index].isRecursive = recursive.has(storedDefinitions[index].name);
+  const recursiveNames = getRecursiveNames(module);
+  if (recursiveNames.length > 0) {
+    const recursive = new Set(recursiveNames);
+    for (let index = 0; index < storedDefinitions.length; index++) {
+      const def = storedDefinitions[index];
+      if (recursive.has(def.name)) def.isRecursive = true;
+    }
   }
   const recordFields = [...new Set([...module.recordFields, ...layout.recordFields])].sort();
   return {
-    module: mergeDefinitions(module, storedDefinitions, recordFields),
+    module: mergeDefinitions(module, storedDefinitions, recordFields, shippedTrees),
+    stringModule: module,
     texts: { parsed: tracker.parsedTexts, strings: tracker.parsedStrings },
     trees: storedDefinitions,
     shipped: {
@@ -3304,6 +3322,7 @@ export const layOutLazyModule = (
   shipped: ShippedLayout,
   onBuilt: LazyBodies["onBuilt"],
   cacheKey?: string,
+  cachedStringModule?: Module,
 ) => {
   const store = getCodeStore();
   const positions: GrowingPositions = {
@@ -3336,18 +3355,6 @@ export const layOutLazyModule = (
       cacheKey,
     },
   };
-  const tokens: Token[] = [];
-  let lineCount = 0;
-  let nextTree = 0;
-  let pendingStrings: string[] = [];
-  let pendingStartLine = 1;
-  let lastEnd: Token | undefined;
-  const flushStrings = () => {
-    if (pendingStrings.length === 0) return;
-    const chunk = pendingStrings.length === 1 ? pendingStrings[0] : pendingStrings.join("\n");
-    lastEnd = tokenizeStringChunk(chunk, pendingStartLine, tokens);
-    pendingStrings = [];
-  };
   const storeFirsts = store.firsts;
   const storeCounts = store.counts;
   const storeNames = store.names;
@@ -3356,17 +3363,7 @@ export const layOutLazyModule = (
   const shippedTrees = shipped.trees;
   const shippedLines = shipped.lines;
   const shippedColumns = shipped.columns;
-  for (let partIndex = 0; partIndex < parts.length; partIndex++) {
-    const part = parts[partIndex];
-    if (typeof part === "string") {
-      if (pendingStrings.length === 0) pendingStartLine = lineCount + 1;
-      pendingStrings.push(part);
-      lineCount += countLines(part);
-      continue;
-    }
-    flushStrings();
-    lastEnd = undefined;
-    const tree = nextTree++;
+  const makeShell = (tree: number, part: CodeNode): number => {
     const base = 3 * tree;
     const start = shippedTrees[base];
     const end = shippedTrees[base + 1];
@@ -3431,27 +3428,68 @@ export const layOutLazyModule = (
       lazyBodies,
       tree,
     );
-    const treeEndLine = shippedLines[end - 1];
-    if (treeEndLine > lineCount) lineCount = treeEndLine;
-  }
-  flushStrings();
-  if (lastEnd !== undefined) {
-    tokens.push(lastEnd);
+    return shippedLines[end - 1];
+  };
+  let module: Module;
+  if (cachedStringModule !== undefined) {
+    let nextTree = 0;
+    for (let partIndex = 0; partIndex < parts.length; partIndex++) {
+      const part = parts[partIndex];
+      if (typeof part === "string") continue;
+      makeShell(nextTree++, part);
+    }
+    module = cachedStringModule;
   } else {
-    tokens.push({
-      kind: "End",
-      text: "",
-      spelling: undefined,
-      line: Math.max(1, lineCount),
-      column: 1,
-      endColumn: 1,
-    });
+    const tokens: Token[] = [];
+    let lineCount = 0;
+    let nextTree = 0;
+    let pendingStrings: string[] = [];
+    let pendingStartLine = 1;
+    let lastEnd: Token | undefined;
+    const flushStrings = () => {
+      if (pendingStrings.length === 0) return;
+      const chunk = pendingStrings.length === 1 ? pendingStrings[0] : pendingStrings.join("\n");
+      lastEnd = tokenizeStringChunk(chunk, pendingStartLine, tokens);
+      pendingStrings = [];
+    };
+    for (let partIndex = 0; partIndex < parts.length; partIndex++) {
+      const part = parts[partIndex];
+      if (typeof part === "string") {
+        if (pendingStrings.length === 0) pendingStartLine = lineCount + 1;
+        pendingStrings.push(part);
+        lineCount += countLines(part);
+        continue;
+      }
+      flushStrings();
+      lastEnd = undefined;
+      const treeEndLine = makeShell(nextTree++, part);
+      if (treeEndLine > lineCount) lineCount = treeEndLine;
+    }
+    flushStrings();
+    if (lastEnd !== undefined) {
+      tokens.push(lastEnd);
+    } else {
+      tokens.push({
+        kind: "End",
+        text: "",
+        spelling: undefined,
+        line: Math.max(1, lineCount),
+        column: 1,
+        endColumn: 1,
+      });
+    }
+    module = parse("", "tlc", tokens);
   }
-  const module = parse("", "tlc", tokens);
-  const recursive = new Set(getRecursiveNames(module));
-  for (const definition of definitions) definition.isRecursive = recursive.has(definition.name);
+  const recursiveNames = getRecursiveNames(module);
+  if (recursiveNames.length > 0) {
+    const recursive = new Set(recursiveNames);
+    for (let index = 0; index < definitions.length; index++) {
+      const def = definitions[index];
+      if (recursive.has(def.name)) def.isRecursive = true;
+    }
+  }
   return {
-    module: mergeDefinitions(module, definitions, shipped.recordFields),
+    module: mergeDefinitions(module, definitions, shipped.recordFields, shippedTrees),
     trees: definitions,
   };
 };

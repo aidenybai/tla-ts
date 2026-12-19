@@ -991,70 +991,237 @@ const checkModelValueTypes = (left: Value, right: Value, isEquality: boolean) =>
   throw createAttemptError(describeModelValueTypes, left, right, isEquality);
 };
 
+interface IndexedStringBatch {
+  readonly baseRank: number;
+  readonly count: number;
+  readonly texts: readonly string[];
+  readonly slots: Int32Array;
+  readonly mask: number;
+  readonly skipped: Int32Array;
+}
+
+interface PlainStringSegment {
+  readonly baseRank: number;
+  readonly texts: readonly string[];
+}
+
 interface StringOrder {
   ranks: Map<string, number>;
-  texts: string[];
+  batches: IndexedStringBatch[];
+  segments: (PlainStringSegment | IndexedStringBatch)[];
+  tailBase: number;
+  tailTexts: string[];
+  totalCount: number;
   searchRank: number | undefined;
   unorderedString: string | undefined;
 }
 
+export const hashUniqueString = (text: string): number => {
+  const len = text.length;
+  let h = (2166136261 ^ len) | 0;
+  if (len <= 16) {
+    for (let i = 0; i < len; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  } else {
+    for (let i = 0; i < 8; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+    for (let i = len - 8; i < len; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  }
+  return h;
+};
+
+export const buildUniqueStringIndex = (texts: readonly string[]): Int32Array | undefined => {
+  const len = texts.length;
+  if (len === 0) return undefined;
+  let cap = 16;
+  const needed = len * 2;
+  while (cap < needed) cap <<= 1;
+  const mask = cap - 1;
+  const slots = new Int32Array(cap);
+  for (let i = 0; i < len; i++) {
+    const text = texts[i];
+    let slot = hashUniqueString(text) & mask;
+    for (;;) {
+      const entry = slots[slot];
+      if (entry === 0) {
+        slots[slot] = i + 1;
+        break;
+      }
+      if (texts[entry - 1] === text) return undefined;
+      slot = (slot + 1) & mask;
+    }
+  }
+  return slots;
+};
+
+const countLessThan = (sorted: Int32Array, value: number): number => {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (sorted[mid] < value) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+};
+
+const probeStringIndex = (
+  texts: readonly string[],
+  slots: Int32Array,
+  mask: number,
+  target: string,
+): number => {
+  let slot = hashUniqueString(target) & mask;
+  for (;;) {
+    const entry = slots[slot];
+    if (entry === 0) return -1;
+    const idx = entry - 1;
+    if (texts[idx] === target) return idx;
+    slot = (slot + 1) & mask;
+  }
+};
+
 const createStringOrder = (): StringOrder => ({
   ranks: new Map(),
-  texts: [],
+  batches: [],
+  segments: [],
+  tailBase: 0,
+  tailTexts: [],
+  totalCount: 0,
   searchRank: undefined,
   unorderedString: undefined,
 });
 
 const stringOrder = createStringOrder();
 
+const lookupBatchRank = (text: string): number | undefined => {
+  const batches = stringOrder.batches;
+  for (let b = 0; b < batches.length; b++) {
+    const batch = batches[b];
+    const idx = probeStringIndex(batch.texts, batch.slots, batch.mask, text);
+    if (idx !== -1) {
+      const rank = batch.baseRank + idx - countLessThan(batch.skipped, idx);
+      stringOrder.ranks.set(text, rank);
+      return rank;
+    }
+  }
+  return undefined;
+};
+
+const lookupStringRank = (text: string): number | undefined => {
+  const rank = stringOrder.ranks.get(text);
+  if (rank !== undefined) return rank;
+  return stringOrder.batches.length === 0 ? undefined : lookupBatchRank(text);
+};
+
 export interface StringInterner {
   (text: string): void;
-  internUniqueBatch?: (texts: readonly string[]) => void;
+  internUniqueBatch?: (texts: readonly string[], precomputedSlots?: Int32Array) => void;
 }
 
 export const resetStringOrder = (): StringInterner => {
   const ranks = new Map<string, number>();
-  const list: string[] = [];
+  const batches: IndexedStringBatch[] = [];
+  const segments: (PlainStringSegment | IndexedStringBatch)[] = [];
+  const tailTexts: string[] = [];
   stringOrder.ranks = ranks;
-  stringOrder.texts = list;
+  stringOrder.batches = batches;
+  stringOrder.segments = segments;
+  stringOrder.tailBase = 0;
+  stringOrder.tailTexts = tailTexts;
+  stringOrder.totalCount = 0;
   stringOrder.searchRank = undefined;
   stringOrder.unorderedString = undefined;
   modelValues.clear();
   isTypedModelValueCreated = false;
   hasStreamedSet = false;
   const intern: StringInterner = (text: string) => {
-    if (!ranks.has(text)) {
-      ranks.set(text, list.length);
-      list.push(text);
+    if (lookupStringRank(text) === undefined) {
+      ranks.set(text, stringOrder.totalCount++);
+      stringOrder.tailTexts.push(text);
     }
   };
-  intern.internUniqueBatch = (texts: readonly string[]) => {
+  intern.internUniqueBatch = (texts: readonly string[], precomputedSlots?: Int32Array) => {
     const len = texts.length;
     if (len === 0) return;
-    let rank = list.length;
-    if (len >= 256 && rank <= 32768) {
+    const total = stringOrder.totalCount;
+    const slots =
+      precomputedSlots !== undefined && len >= 256 && len > total * 2
+        ? precomputedSlots
+        : undefined;
+    if (slots !== undefined) {
+      if (stringOrder.tailTexts.length > 0) {
+        segments.push({ baseRank: stringOrder.tailBase, texts: stringOrder.tailTexts });
+        stringOrder.tailTexts = [];
+      }
+      const mask = slots.length - 1;
+      const skippedList: number[] = [];
+      for (let s = 0; s < segments.length; s++) {
+        const seg = segments[s];
+        if ("slots" in seg) {
+          const segTexts = seg.texts;
+          const segSkipped = seg.skipped;
+          let skipPos = 0;
+          const skipLen = segSkipped.length;
+          for (let i = 0; i < segTexts.length; i++) {
+            if (skipPos < skipLen && segSkipped[skipPos] === i) {
+              skipPos++;
+              continue;
+            }
+            const idx = probeStringIndex(texts, slots, mask, segTexts[i]);
+            if (idx !== -1) skippedList.push(idx);
+          }
+        } else {
+          const segTexts = seg.texts;
+          for (let i = 0; i < segTexts.length; i++) {
+            const idx = probeStringIndex(texts, slots, mask, segTexts[i]);
+            if (idx !== -1) skippedList.push(idx);
+          }
+        }
+      }
+      if (skippedList.length > 1) skippedList.sort((a, b) => a - b);
+      const skipped = Int32Array.from(skippedList);
+      const count = len - skipped.length;
+      const batch: IndexedStringBatch = {
+        baseRank: total,
+        count,
+        texts,
+        slots,
+        mask,
+        skipped,
+      };
+      batches.push(batch);
+      segments.push(batch);
+      const nextTotal = total + count;
+      stringOrder.tailBase = nextTotal;
+      stringOrder.totalCount = nextTotal;
+      return;
+    }
+    const tail = stringOrder.tailTexts;
+    if (batches.length === 0 && len >= 256 && total <= 32768) {
+      let rank = total;
       if (rank === 0) {
         for (let i = 0; i < len; i++) {
           const text = texts[i];
-          ranks.set(text, rank);
-          list[rank++] = text;
+          ranks.set(text, rank++);
+          tail.push(text);
         }
+        stringOrder.totalCount = rank;
         return;
       }
-      const existing = new Set<string>(list);
+      const existing = new Set<string>(tail);
       for (let i = 0; i < len; i++) {
         const text = texts[i];
         if (existing.has(text)) continue;
-        ranks.set(text, rank);
-        list[rank++] = text;
+        ranks.set(text, rank++);
+        tail.push(text);
       }
+      stringOrder.totalCount = rank;
       return;
     }
     for (let i = 0; i < len; i++) {
       const text = texts[i];
-      if (!ranks.has(text)) {
-        ranks.set(text, rank);
-        list[rank++] = text;
+      if (lookupStringRank(text) === undefined) {
+        ranks.set(text, stringOrder.totalCount++);
+        tail.push(text);
       }
     }
   };
@@ -1067,15 +1234,23 @@ export const setStringOrder = (texts: Iterable<string>) => {
 };
 
 export const freezeStringOrder = () => {
-  stringOrder.searchRank = stringOrder.texts.length;
+  stringOrder.searchRank = stringOrder.totalCount;
   stringOrder.unorderedString = undefined;
 };
 
 export const truncateStringOrder = (count: number) => {
-  const texts = stringOrder.texts;
-  const ranks = stringOrder.ranks;
-  for (let rank = count; rank < texts.length; rank++) ranks.delete(texts[rank]);
-  texts.length = count;
+  if (count >= stringOrder.totalCount) return;
+  if (count >= stringOrder.tailBase) {
+    const keep = count - stringOrder.tailBase;
+    const tail = stringOrder.tailTexts;
+    const ranks = stringOrder.ranks;
+    for (let i = keep; i < tail.length; i++) ranks.delete(tail[i]);
+    tail.length = keep;
+    stringOrder.totalCount = count;
+    return;
+  }
+  const kept = getRankedStrings(0).slice(0, count);
+  setStringOrder(kept);
 };
 
 export const getUnorderedString = () => stringOrder.unorderedString;
@@ -1134,34 +1309,68 @@ export const getDiffBase = (state: Record<string, Value>, previous: Record<strin
   aliasedStates.has(state) ? previous : (aliasedStates.get(previous)?.() ?? previous);
 
 export const rankString = (text: string) => {
-  const ranks = stringOrder.ranks;
-  if (!ranks.has(text)) {
-    ranks.set(text, stringOrder.texts.length);
-    stringOrder.texts.push(text);
+  if (lookupStringRank(text) === undefined) {
+    stringOrder.ranks.set(text, stringOrder.totalCount++);
+    stringOrder.tailTexts.push(text);
   }
   return text;
 };
 
 export const getStringRank = (text: string) => {
-  const ranks = stringOrder.ranks;
-  let rank = ranks.get(text);
+  let rank = lookupStringRank(text);
   if (rank === undefined) {
-    rank = stringOrder.texts.length;
-    ranks.set(text, rank);
-    stringOrder.texts.push(text);
+    rank = stringOrder.totalCount++;
+    stringOrder.ranks.set(text, rank);
+    stringOrder.tailTexts.push(text);
   }
   return rank;
 };
 
-export const getRankedCount = () => stringOrder.texts.length;
+export const getRankedCount = () => stringOrder.totalCount;
 
-export const getRankedStrings = (start = 0) => stringOrder.texts.slice(start);
+export const getRankedStrings = (start = 0): string[] => {
+  const tailBase = stringOrder.tailBase;
+  if (start >= tailBase) return stringOrder.tailTexts.slice(start - tailBase);
+  const out: string[] = [];
+  const segments = stringOrder.segments;
+  for (let s = 0; s < segments.length; s++) {
+    const seg = segments[s];
+    if ("slots" in seg) {
+      const segEnd = seg.baseRank + seg.count;
+      if (segEnd <= start) continue;
+      const segTexts = seg.texts;
+      const segSkipped = seg.skipped;
+      let skipPos = 0;
+      const skipLen = segSkipped.length;
+      let rank = seg.baseRank;
+      for (let i = 0; i < segTexts.length; i++) {
+        if (skipPos < skipLen && segSkipped[skipPos] === i) {
+          skipPos++;
+          continue;
+        }
+        if (rank >= start) out.push(segTexts[i]);
+        rank++;
+      }
+    } else {
+      const segTexts = seg.texts;
+      const segEnd = seg.baseRank + segTexts.length;
+      if (segEnd <= start) continue;
+      const from = start > seg.baseRank ? start - seg.baseRank : 0;
+      for (let i = from; i < segTexts.length; i++) out.push(segTexts[i]);
+    }
+  }
+  const tail = stringOrder.tailTexts;
+  for (let i = 0; i < tail.length; i++) out.push(tail[i]);
+  return out;
+};
 
 const compareStrings = (left: string, right: string) => {
   if (left === right) return 0;
   const ranks = stringOrder.ranks;
-  const leftRank = ranks.get(left);
-  const rightRank = ranks.get(right);
+  let leftRank = ranks.get(left);
+  if (leftRank === undefined && stringOrder.batches.length > 0) leftRank = lookupBatchRank(left);
+  let rightRank = ranks.get(right);
+  if (rightRank === undefined && stringOrder.batches.length > 0) rightRank = lookupBatchRank(right);
   const searchRank = stringOrder.searchRank;
   if (
     searchRank !== undefined &&
@@ -6080,7 +6289,7 @@ const findStringIndex = (sortedValues: Value[], target: string, targetRank: numb
 
 export const findSortedIndex = (sortedValues: Value[], target: Value, compare = compareValues) => {
   if (compare === compareValues && typeof target === "string") {
-    const targetRank = stringOrder.ranks.get(target);
+    const targetRank = lookupStringRank(target);
     const searchRank = stringOrder.searchRank;
     if (targetRank !== undefined && (searchRank === undefined || targetRank < searchRank)) {
       return findStringIndex(sortedValues, target, targetRank);
@@ -6831,7 +7040,7 @@ const findIdenticalKey = (domain: Value[], argument: Value) => {
     const ranks = stringOrder.ranks;
     const searchRank = stringOrder.searchRank;
     if (searchRank === undefined) {
-      const argRank = ranks.get(argument);
+      const argRank = lookupStringRank(argument);
       let low = 0;
       let high = length - 1;
       while (low <= high) {
@@ -6839,7 +7048,9 @@ const findIdenticalKey = (domain: Value[], argument: Value) => {
         const probe = domain[mid];
         if (typeof probe !== "string") return -1;
         if (probe === argument) return mid;
-        const probeRank = ranks.get(probe);
+        const probeRank =
+          ranks.get(probe) ??
+          (stringOrder.batches.length === 0 ? undefined : lookupBatchRank(probe));
         let isLess: boolean;
         if (probeRank !== undefined && argRank !== undefined) isLess = probeRank < argRank;
         else if (probeRank !== undefined) isLess = true;

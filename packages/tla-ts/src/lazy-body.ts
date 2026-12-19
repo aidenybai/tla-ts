@@ -263,6 +263,16 @@ class LazyOperatorDefinition implements OperatorDefinition {
     this.#tree = tree;
   }
 
+  static getLazyGroup(definition: Definition): LazyBodies | undefined {
+    return definition instanceof LazyOperatorDefinition ? definition.#bodies : undefined;
+  }
+
+  static getLazyTree(definition: Definition, group: LazyBodies): number {
+    return definition instanceof LazyOperatorDefinition && definition.#bodies === group
+      ? definition.#tree
+      : -1;
+  }
+
   static getBuilt(definition: Definition): Expression | undefined {
     if (definition instanceof LazyOperatorDefinition) return definition.#body;
     if (getOwnDeferredGroup(definition) !== undefined) return undefined;
@@ -352,6 +362,12 @@ export const createLazyStoredShell = (
     lazyBodies,
     tree,
   );
+
+export const getLazyBodiesGroup = (definition: Definition): LazyBodies | undefined =>
+  LazyOperatorDefinition.getLazyGroup(definition);
+
+export const getLazyBodiesTree = (definition: Definition, group: LazyBodies): number =>
+  LazyOperatorDefinition.getLazyTree(definition, group);
 
 export const getDeferredBodyCheck = (modules: readonly PreparedModule[]) => {
   const definitions = new Set<object>();

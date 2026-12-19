@@ -1,5 +1,6 @@
 import type { Module, OperatorDefinition } from "../../ast";
 import { type LetOwners, noteLetOwners } from "../../dependencies";
+import { decodeGraph, type EncodedGraph } from "../../graph-codec";
 import type { ModuleTexts, PreparedModule } from "../../tlc/order";
 import {
   layOutLazyModule,
@@ -64,15 +65,28 @@ export const layOutProgramCode = (parts: readonly (string | CodeNode)[], cacheKe
   };
 };
 
+const textDecoder = new TextDecoder();
+
+const decodeCachedStringModule = (bytes: Uint8Array | undefined): Module | undefined => {
+  if (bytes === undefined || bytes.byteLength === 0) return undefined;
+  try {
+    return decodeGraph(JSON.parse(textDecoder.decode(bytes)) as EncodedGraph) as Module;
+  } catch {
+    return undefined;
+  }
+};
+
 export const layOutLazyProgramCode = (
   rows: CodeRows,
   parts: readonly (string | CodeNode)[],
   shipped: ShippedLayout,
   texts: ModuleTexts,
   cacheKey?: string,
+  stringModuleBytes?: Uint8Array,
 ) => {
   const store = installCodeStore(rows);
   const letOwners: LetOwners = new WeakMap();
+  const cachedStringModule = decodeCachedStringModule(stringModuleBytes);
   const laidOut = layOutLazyModule(
     "ProgramCode",
     parts,
@@ -81,6 +95,7 @@ export const layOutLazyProgramCode = (
       noteLetOwners(definition, letOwners);
     },
     cacheKey,
+    cachedStringModule,
   );
   const getText = () => printStoredModule("ProgramCode", store, parts);
   const codeFacts = getCodeFacts(parts, laidOut.trees);
