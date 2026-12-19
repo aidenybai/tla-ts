@@ -7891,6 +7891,7 @@ const getReadyHash = (value: Value): number => {
   }
   if (value.kind !== "Function" || (value.flags & VALUE_UNSORTED) !== 0) return UNREADY_HASH;
   if (value.hash !== 0 || (value.flags & VALUE_PAGE) !== 0) return value.hash;
+  if (value.writtenKeys !== undefined) return UNREADY_HASH;
   let hash = FUNCTION_HASH_SEED;
   const shape = value.shape;
   const domain = value.domain;
@@ -8023,7 +8024,12 @@ export const hashInsertedEntry = (
   key: Value,
   value: Value,
 ) => {
-  if (typeof holder !== "object" || holder.kind !== "Function" || holder instanceof CanonicalPage) {
+  if (
+    typeof holder !== "object" ||
+    holder.kind !== "Function" ||
+    holder instanceof CanonicalPage ||
+    inserted.writtenKeys !== undefined
+  ) {
     return;
   }
   const isHolderHashed = holder.hash !== 0 && holder.hash !== UNFINGERPRINTABLE_HASH;
