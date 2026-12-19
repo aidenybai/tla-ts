@@ -1335,10 +1335,94 @@ export const saveCachedDomTablesJson = (key: string, json: string): void => {
   }
 };
 
+export interface EntryReadFile {
+  readonly path: string;
+  readonly size: number;
+  readonly mtimeMs: number;
+  readonly sha256: string;
+}
+
+export interface CompiledEntryImage {
+  readonly version: number;
+  readonly programImageKey: string;
+  readonly specName: string;
+  readonly config: string;
+  readonly isLowered: boolean;
+  readonly hasProcessWord: boolean;
+  readonly hostProcessKey: string;
+  readonly navigatorKey: string;
+  readonly notes: readonly string[];
+  readonly warnings: readonly { readonly message: string; readonly code: string | undefined }[];
+  readonly exportCounts:
+    | { readonly called: number; readonly functions: number; readonly calledOnLiterals: number }
+    | undefined;
+  readonly frame: string | undefined;
+  readonly exportTables: readonly (readonly [string, number])[] | undefined;
+  readonly shownNames: readonly (readonly [string, string])[] | undefined;
+  readonly readFiles: readonly EntryReadFile[];
+  readonly existingFiles: readonly string[];
+  readonly missingFiles: readonly string[];
+  readonly dirExists: readonly (readonly [string, boolean])[];
+  readonly dirListings: readonly (readonly [string, readonly string[]])[];
+  readonly realpaths: readonly (readonly [string, string])[];
+  readonly envVars: readonly (readonly [string, string | undefined])[];
+}
+
+const MAX_MEMORY_ENTRIES = 8;
+const memoryEntries = new Map<string, CompiledEntryImage>();
+
+export const loadCompiledEntryImage = (key: string): CompiledEntryImage | undefined => {
+  if (!areModuleUnitsEnabled()) return undefined;
+  const inMemory = memoryEntries.get(key);
+  if (inMemory !== undefined) return inMemory;
+  const builtins = getDiskBuiltins();
+  if (builtins === undefined) return undefined;
+  const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tle`);
+  try {
+    const parsed: unknown = JSON.parse(builtins.fs.readFileSync(filePath, "utf8"));
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      (parsed as CompiledEntryImage).version !== UNIT_FORMAT_VERSION
+    ) {
+      return undefined;
+    }
+    const image = parsed as CompiledEntryImage;
+    if (memoryEntries.size >= MAX_MEMORY_ENTRIES) {
+      const oldest = memoryEntries.keys().next().value;
+      if (oldest !== undefined) memoryEntries.delete(oldest);
+    }
+    memoryEntries.set(key, image);
+    return image;
+  } catch {
+    return undefined;
+  }
+};
+
+export const saveCompiledEntryImage = (key: string, image: CompiledEntryImage): void => {
+  if (!areModuleUnitsEnabled()) return;
+  if (memoryEntries.size >= MAX_MEMORY_ENTRIES) {
+    const oldest = memoryEntries.keys().next().value;
+    if (oldest !== undefined) memoryEntries.delete(oldest);
+  }
+  memoryEntries.set(key, image);
+  const builtins = getDiskBuiltins();
+  if (builtins === undefined) return;
+  const dir = getUnitDir(builtins);
+  if (!ensureDir(builtins, dir)) return;
+  const filePath = builtins.path.join(dir, `${key}.tle`);
+  try {
+    writeAtomic(builtins, filePath, encodeUtf8(JSON.stringify(image)));
+  } catch {
+    // Content-addressed store is best-effort; ignore disk errors.
+  }
+};
+
 export const clearMemoryModuleUnits = (): void => {
   memoryUnits.clear();
   memoryMeta.clear();
   memoryPrograms.clear();
   memoryFacts.clear();
   memoryDom.clear();
+  memoryEntries.clear();
 };
