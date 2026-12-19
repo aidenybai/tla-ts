@@ -45,7 +45,7 @@ export const shareCodeRows = (rows: CodeRows): CodeRows => ({
   firsts: shareNumbers(Int32Array, rows.firsts),
   counts: shareNumbers(Int32Array, rows.counts),
   operands: shareNumbers(Int32Array, rows.operands),
-  texts: rows.texts,
+  texts: Array.from(rows.texts),
   hasNonTlcNumber: rows.hasNonTlcNumber,
 });
 export const TEXT_S = 0;

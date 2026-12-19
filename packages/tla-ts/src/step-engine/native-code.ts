@@ -7797,7 +7797,7 @@ const hydrateCachedFragment = (
       if (decoded === DECODE_FAILED_REF) return undefined;
       refs[i] = decoded;
     } else if (slot >= -1027) {
-      refs[i] = slot === -1 ? null : slot === -2 ? false : slot === -3 ? true : -(slot + 4);
+      refs[i] = slot === -1 ? null : slot === -2 ? false : slot === -3 ? true : -4 - slot;
     } else {
       refs[i] = getFragStr(image, -(slot + 1028));
     }

@@ -1,6 +1,11 @@
 import type { CachedFactsImage } from "../../dependencies";
-import { buildTreeNameIndex, CODE_KINDS, type TreeNameIndex } from "../../lazy-body";
-import { buildUniqueStringIndex, hashUniqueString } from "../../values";
+import {
+  buildTreeNameIndex,
+  CODE_KINDS,
+  createLazyArrayProxy,
+  type TreeNameIndex,
+} from "../../lazy-body";
+import { buildUniqueStringIndex, hashUniqueString, type LazyStringList } from "../../values";
 import type { CodeRows } from "./code-store";
 import type { ShippedLayout } from "./code-tree";
 import type { ResolutionFailure } from "./resolve";
@@ -8,7 +13,7 @@ import type { ProgramRegion } from "./specialize";
 
 declare const __TLA_TS_BUILD_ID__: string | undefined;
 
-export const UNIT_FORMAT_VERSION = 13;
+export const UNIT_FORMAT_VERSION = 14;
 const BUILD_ID = typeof __TLA_TS_BUILD_ID__ === "string" ? __TLA_TS_BUILD_ID__ : "";
 const UNIT_MAGIC = 0x31554c54; // "TLU1" little-endian
 const META_MAGIC = 0x314d4c54; // "TLM1" little-endian
@@ -284,6 +289,44 @@ const encodeIndexedStringBlob = (
     blob = encodeUtf8(big);
   }
   return { isUtf16, blob, offsets };
+};
+
+const encodeStringGroupsIndexed = (
+  groups: readonly (readonly string[])[],
+): { isUtf16: boolean; blob: Uint8Array; offsets: Int32Array; groupCounts: Int32Array } => {
+  let totalStrings = 0;
+  for (let g = 0; g < groups.length; g++) totalStrings += groups[g].length;
+  const groupCounts = new Int32Array(groups.length);
+  const offsets = new Int32Array(totalStrings + 1);
+  const all: string[] = [];
+  let idx = 0;
+  let charPos = 0;
+  for (let g = 0; g < groups.length; g++) {
+    const group = groups[g];
+    groupCounts[g] = group.length;
+    for (let i = 0; i < group.length; i++) {
+      const s = group[i];
+      offsets[idx++] = charPos;
+      charPos += s.length;
+      all.push(s);
+    }
+  }
+  offsets[idx] = charPos;
+  const big = all.join("");
+  const isUtf16 = !big.isWellFormed();
+  let blob: Uint8Array;
+  if (isUtf16) {
+    const out = new Uint8Array(big.length * 2);
+    for (let i = 0; i < big.length; i++) {
+      const code = big.charCodeAt(i);
+      out[i * 2] = code & 0xff;
+      out[i * 2 + 1] = code >> 8;
+    }
+    blob = out;
+  } else {
+    blob = encodeUtf8(big);
+  }
+  return { isUtf16, blob, offsets, groupCounts };
 };
 
 const encodeStringGroups = (
@@ -884,6 +927,9 @@ export interface CompiledProgramImage {
     readonly parsed: string[];
     readonly strings: string[];
     readonly parsedIndex?: Int32Array;
+    readonly stringsIndex?: Int32Array;
+    readonly parsedLazy?: LazyStringList;
+    readonly stringsLazy?: LazyStringList;
   };
   readonly codeLength: number;
   readonly config: string;
@@ -1008,22 +1054,15 @@ export const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Ar
       stringsExtra.push(s);
     }
   }
-  const stringGroups: readonly (readonly string[])[] = [
-    rowTexts,
-    stringParts,
-    image.shipped.recordFields,
-    parsedExtra,
-    stringsExtra,
-    image.viewNames,
-    image.leafNames,
-    envNames,
-    envValues,
-    [image.config],
-  ];
   const parsedIndex =
     image.texts.parsedIndex ??
     (parsedLen >= 256
       ? (buildUniqueStringIndex(image.texts.parsed) ?? new Int32Array(0))
+      : new Int32Array(0));
+  const stringsIndex =
+    image.texts.stringsIndex ??
+    (stringsLen >= 256
+      ? (buildUniqueStringIndex(image.texts.strings) ?? new Int32Array(0))
       : new Int32Array(0));
   const stringModuleBytes = image.stringModuleBytes ?? new Uint8Array(0);
   const treeNameIndex =
@@ -1035,13 +1074,27 @@ export const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Ar
         (treeNameIndex.hasNonIdentifierName ? 0x10000000 : 0) |
         (treeNameIndex.hasBang ? 0x20000000 : 0)
       : 0;
-  const encodedStrings = encodeStringGroups(stringGroups);
+  const stringGroups: readonly (readonly string[])[] = [
+    rowTexts,
+    stringParts,
+    image.shipped.recordFields,
+    parsedExtra,
+    stringsExtra,
+    image.viewNames,
+    image.leafNames,
+    envNames,
+    envValues,
+    [image.config],
+    treeNameIndex?.cPrefixNames ?? [],
+    treeNameIndex?.moduleNodeNames ?? [],
+  ];
+  const encodedStrings = encodeStringGroupsIndexed(stringGroups);
   const nodeCount = image.rows.kinds.length;
   const opCount = image.rows.operands.length;
   const linesLen = image.shipped.lines.length;
   const treesLen = image.shipped.trees.length;
 
-  let totalBytes = 84;
+  let totalBytes = 88;
   totalBytes += align4(nodeCount);
   totalBytes += align4(nodeCount * 2);
   totalBytes += nodeCount * 4 * 3;
@@ -1054,10 +1107,11 @@ export const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Ar
   totalBytes += parsedCodes.byteLength;
   totalBytes += stringCodes.byteLength;
   totalBytes += parsedIndex.byteLength;
+  totalBytes += stringsIndex.byteLength;
   totalBytes += treeNameSlots.byteLength;
   totalBytes += align4(stringModuleBytes.byteLength);
   totalBytes += encodedStrings.groupCounts.byteLength;
-  totalBytes += encodedStrings.lengths.byteLength;
+  totalBytes += encodedStrings.offsets.byteLength;
   totalBytes += align4(encodedStrings.blob.byteLength);
 
   const out = new Uint8Array(totalBytes);
@@ -1072,7 +1126,7 @@ export const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Ar
   view.setInt32(28, image.codeLength, true);
   view.setInt32(32, image.rows.hasNonTlcNumber === true ? 1 : 0, true);
   view.setInt32(36, encodedStrings.isUtf16 ? 1 : 0, true);
-  view.setInt32(40, encodedStrings.lengths.length, true);
+  view.setInt32(40, encodedStrings.offsets.length - 1, true);
   view.setInt32(44, encodedStrings.blob.byteLength, true);
   view.setInt32(48, envCount, true);
   view.setInt32(52, regionsJsonBytes.byteLength, true);
@@ -1083,8 +1137,9 @@ export const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Ar
   view.setInt32(72, treeNameMeta, true);
   view.setInt32(76, parsedLen, true);
   view.setInt32(80, stringsLen, true);
+  view.setInt32(84, stringsIndex.length, true);
 
-  let pos = 84;
+  let pos = 88;
   const writeBytes = (src: Uint8Array) => {
     out.set(src, pos);
     pos = align4(pos + src.byteLength);
@@ -1109,16 +1164,17 @@ export const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Ar
   if (parsedLen > 0) writeTyped(parsedCodes);
   if (stringsLen > 0) writeTyped(stringCodes);
   if (parsedIndex.length > 0) writeTyped(parsedIndex);
+  if (stringsIndex.length > 0) writeTyped(stringsIndex);
   if (treeNameSlots.length > 0) writeTyped(treeNameSlots);
   if (stringModuleBytes.byteLength > 0) writeBytes(stringModuleBytes);
   writeTyped(encodedStrings.groupCounts);
-  writeTyped(encodedStrings.lengths);
+  writeTyped(encodedStrings.offsets);
   writeBytes(encodedStrings.blob);
   return out;
 };
 
 export const decodeCompiledProgramImage = (buf: Uint8Array): CompiledProgramImage | undefined => {
-  if (buf.byteLength < 84) return undefined;
+  if (buf.byteLength < 88) return undefined;
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   if (view.getInt32(0, true) !== PROG_MAGIC) return undefined;
   if (view.getInt32(4, true) !== UNIT_FORMAT_VERSION) return undefined;
@@ -1141,8 +1197,9 @@ export const decodeCompiledProgramImage = (buf: Uint8Array): CompiledProgramImag
   const treeNameMeta = view.getInt32(72, true);
   const parsedLen = view.getInt32(76, true);
   const stringsLen = view.getInt32(80, true);
+  const stringsIndexLen = view.getInt32(84, true);
 
-  let pos = 84;
+  let pos = 88;
   const kinds = readUint8Slice(buf, pos, nodeCount);
   pos = align4(pos + nodeCount);
   const placements = readUint16Slice(buf, pos, nodeCount);
@@ -1175,9 +1232,47 @@ export const decodeCompiledProgramImage = (buf: Uint8Array): CompiledProgramImag
   pos += stringsLen * 4;
   const parsedIndex = parsedIndexLen > 0 ? readInt32Slice(buf, pos, parsedIndexLen) : undefined;
   pos += parsedIndexLen * 4;
+  const stringsIndex = stringsIndexLen > 0 ? readInt32Slice(buf, pos, stringsIndexLen) : undefined;
+  pos += stringsIndexLen * 4;
   const treeNameSlots =
     treeNameSlotsLen > 0 ? readInt32Slice(buf, pos, treeNameSlotsLen) : undefined;
   pos += treeNameSlotsLen * 4;
+  const stringModuleBytes =
+    stringModuleByteLength > 0 ? readUint8Slice(buf, pos, stringModuleByteLength) : undefined;
+  pos = align4(pos + stringModuleByteLength);
+
+  pos = align4(pos);
+  const groupCounts = readInt32Slice(buf, pos, 12);
+  pos += 12 * 4;
+  const strOffsets = readInt32Slice(buf, pos, totalStrings + 1);
+  pos += (totalStrings + 1) * 4;
+  const strBig = isUtf16
+    ? decodeUtf16Le(buf, pos, blobByteLength)
+    : decodeUtf8(buf, pos, blobByteLength);
+
+  const groupBases = new Int32Array(12);
+  for (let g = 1; g < 12; g++) groupBases[g] = groupBases[g - 1] + groupCounts[g - 1];
+  const sliceGroup = (g: number): string[] => {
+    const base = groupBases[g];
+    const count = groupCounts[g];
+    // eslint-disable-next-line unicorn/no-new-array
+    const arr = new Array<string>(count);
+    for (let i = 0; i < count; i++) {
+      arr[i] = strBig.slice(strOffsets[base + i], strOffsets[base + i + 1]);
+    }
+    return arr;
+  };
+  const stringParts = sliceGroup(1);
+  const recordFields = sliceGroup(2);
+  const stringsExtra = sliceGroup(4);
+  const viewNames = sliceGroup(5);
+  const leafNames = sliceGroup(6);
+  const envNames = sliceGroup(7);
+  const envValues = sliceGroup(8);
+  const configGroup = sliceGroup(9);
+  const cPrefixNames = sliceGroup(10);
+  const moduleNodeNames = sliceGroup(11);
+
   const treeNameIndex: TreeNameIndex | undefined =
     treeNameSlots !== undefined
       ? {
@@ -1185,41 +1280,91 @@ export const decodeCompiledProgramImage = (buf: Uint8Array): CompiledProgramImag
           uniqueCount: treeNameMeta & 0x0fffffff,
           hasNonIdentifierName: (treeNameMeta & 0x10000000) !== 0,
           hasBang: (treeNameMeta & 0x20000000) !== 0,
+          cPrefixNames,
+          moduleNodeNames,
         }
       : undefined;
-  const stringModuleBytes =
-    stringModuleByteLength > 0 ? readUint8Slice(buf, pos, stringModuleByteLength) : undefined;
-  pos = align4(pos + stringModuleByteLength);
 
-  const decodedStrings = decodeStringGroups(buf, pos, 10, totalStrings, blobByteLength, isUtf16);
-  const [
-    rowTexts,
-    stringParts,
-    recordFields,
-    parsedExtra,
-    stringsExtra,
-    viewNames,
-    leafNames,
-    envNames,
-    envValues,
-    configGroup,
-  ] = decodedStrings.groups;
-  // eslint-disable-next-line unicorn/no-new-array
-  const parsedTexts = new Array<string>(parsedLen);
-  if (parsedCodes !== undefined) {
-    for (let i = 0; i < parsedLen; i++) {
-      const code = parsedCodes[i];
-      parsedTexts[i] = code >= 0 ? rowTexts[code] : parsedExtra[~code];
+  const rowTextCount = groupCounts[0];
+  let rowTexts: string[];
+  let parsedTexts: string[];
+  let stringTexts: string[];
+  let parsedLazy: LazyStringList | undefined;
+  let stringsLazy: LazyStringList | undefined;
+  if (rowTextCount <= 4096) {
+    rowTexts = sliceGroup(0);
+    const parsedExtra = sliceGroup(3);
+    // eslint-disable-next-line unicorn/no-new-array
+    parsedTexts = new Array<string>(parsedLen);
+    if (parsedCodes !== undefined) {
+      for (let i = 0; i < parsedLen; i++) {
+        const code = parsedCodes[i];
+        parsedTexts[i] = code >= 0 ? rowTexts[code] : parsedExtra[~code];
+      }
+    }
+    // eslint-disable-next-line unicorn/no-new-array
+    stringTexts = new Array<string>(stringsLen);
+    if (stringCodes !== undefined) {
+      for (let i = 0; i < stringsLen; i++) {
+        const code = stringCodes[i];
+        stringTexts[i] = code >= 0 ? rowTexts[code] : stringsExtra[~code];
+      }
+    }
+  } else {
+    const rowTextBase = groupBases[0];
+    const parsedExtraBase = groupBases[3];
+    const parsedExtraCount = groupCounts[3];
+    // eslint-disable-next-line unicorn/no-new-array
+    const rowTextCache = new Array<string | undefined>(rowTextCount);
+    const getRowText = (i: number): string => {
+      let s = rowTextCache[i];
+      if (s === undefined) {
+        const idx = rowTextBase + i;
+        s = strBig.slice(strOffsets[idx], strOffsets[idx + 1]);
+        rowTextCache[i] = s;
+      }
+      return s;
+    };
+    // eslint-disable-next-line unicorn/no-new-array
+    const parsedExtraCache = new Array<string | undefined>(parsedExtraCount);
+    const getParsedExtra = (i: number): string => {
+      let s = parsedExtraCache[i];
+      if (s === undefined) {
+        const idx = parsedExtraBase + i;
+        s = strBig.slice(strOffsets[idx], strOffsets[idx + 1]);
+        parsedExtraCache[i] = s;
+      }
+      return s;
+    };
+    rowTexts = createLazyArrayProxy(rowTextCount, getRowText);
+    if (parsedCodes !== undefined) {
+      const lazyParsed: LazyStringList = {
+        length: parsedLen,
+        get(i: number): string {
+          const code = parsedCodes[i];
+          return code >= 0 ? getRowText(code) : getParsedExtra(~code);
+        },
+      };
+      parsedLazy = lazyParsed;
+      parsedTexts = createLazyArrayProxy(parsedLen, (i) => lazyParsed.get(i));
+    } else {
+      parsedTexts = [];
+    }
+    if (stringCodes !== undefined) {
+      const lazyStrings: LazyStringList = {
+        length: stringsLen,
+        get(i: number): string {
+          const code = stringCodes[i];
+          return code >= 0 ? getRowText(code) : stringsExtra[~code];
+        },
+      };
+      stringsLazy = lazyStrings;
+      stringTexts = createLazyArrayProxy(stringsLen, (i) => lazyStrings.get(i));
+    } else {
+      stringTexts = [];
     }
   }
-  // eslint-disable-next-line unicorn/no-new-array
-  const stringTexts = new Array<string>(stringsLen);
-  if (stringCodes !== undefined) {
-    for (let i = 0; i < stringsLen; i++) {
-      const code = stringCodes[i];
-      stringTexts[i] = code >= 0 ? rowTexts[code] : stringsExtra[~code];
-    }
-  }
+
   // eslint-disable-next-line unicorn/no-new-array
   const parts = new Array<string | number>(partCount);
   for (let i = 0; i < partCount; i++) {
@@ -1250,7 +1395,14 @@ export const decodeCompiledProgramImage = (buf: Uint8Array): CompiledProgramImag
       trees,
       recordFields,
     },
-    texts: { parsed: parsedTexts, strings: stringTexts, parsedIndex },
+    texts: {
+      parsed: parsedTexts,
+      strings: stringTexts,
+      parsedIndex,
+      stringsIndex,
+      parsedLazy,
+      stringsLazy,
+    },
     codeLength,
     config: configGroup[0] ?? "",
     viewNames,

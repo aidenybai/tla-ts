@@ -221,6 +221,8 @@ export interface TreeNameIndex {
   readonly uniqueCount: number;
   readonly hasNonIdentifierName: boolean;
   readonly hasBang: boolean;
+  readonly cPrefixNames?: readonly string[];
+  readonly moduleNodeNames?: readonly string[];
 }
 
 export interface LazyDefinitionList {
@@ -344,6 +346,8 @@ export const buildTreeNameIndex = (
   let uniqueCount = 0;
   let hasNonIdentifierName = false;
   let hasBang = false;
+  const cPrefixNames: string[] = [];
+  const moduleNodeNames: string[] = [];
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i];
     if (typeof part === "string") continue;
@@ -358,6 +362,11 @@ export const buildTreeNameIndex = (
         hasNonIdentifierName = true;
       }
       if (!hasBang && name.indexOf("!") !== -1) hasBang = true;
+      if (first === 67 && (name.startsWith("Convert") || name.startsWith("Check"))) {
+        cPrefixNames.push(name);
+      } else if (first === 77 && name.startsWith("ModuleNode")) {
+        moduleNodeNames.push(name);
+      }
     }
     let slot = hashDefName(name) & mask;
     for (;;) {
@@ -374,7 +383,7 @@ export const buildTreeNameIndex = (
       slot = (slot + 1) & mask;
     }
   }
-  return { slots, uniqueCount, hasNonIdentifierName, hasBang };
+  return { slots, uniqueCount, hasNonIdentifierName, hasBang, cPrefixNames, moduleNodeNames };
 };
 
 export const findStoredTreeByName = (stored: LazyStoredCode, name: string): number => {

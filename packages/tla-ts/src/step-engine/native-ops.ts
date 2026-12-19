@@ -775,7 +775,15 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (!isKey(key)) {
       return crossing("GetV", ["state", "n", "n", "n"], [STATE, start, key, receiver]);
     }
-    for (let current = start; ;) {
+    const h = heap();
+    const found = h.findOrdinaryProperty(start, key);
+    if (found !== undefined) {
+      if (isData(found)) return found.value;
+      if (found.get === undefined || found.get === ABSENT) return undefined;
+      return callFunction(found.get, receiver, []);
+    }
+    if (h.resolvedObj === undefined) return undefined;
+    for (let current = h.resolvedObj; ;) {
       const objectClass = heap().getClass(current.id);
       if (objectClass === "namespace" && typeof key === "string") {
         const value = getExport(current.id, key);
@@ -1238,17 +1246,15 @@ export const createNativePorts = (program: Program): NativePorts => {
       ? Object.is(left, right)
       : valuesEqual(toTla(left), toTla(right));
   const hasOrdinaryProperty = (start: NObj, key: NKey): boolean | undefined => {
-    for (let current = start; ;) {
-      const objectClass = heap().getClass(current.id);
-      if (GET_EXOTIC.has(objectClass) || objectClass === "error") return undefined;
-      if (heap().getOwn(current.id, key) !== undefined) return true;
-      const proto = heap().getProto(current.id);
-      if (!(proto instanceof NObj)) return false;
-      current = proto;
-    }
+    const h = heap();
+    if (h.findOrdinaryProperty(start, key) !== undefined) return true;
+    return h.resolvedObj === undefined ? false : undefined;
   };
   const hasProperty = (start: NObj, key: NKey, isPureOnly = false): Result | undefined => {
-    for (let current = start; ;) {
+    const h = heap();
+    if (h.findOrdinaryProperty(start, key) !== undefined) return true;
+    if (h.resolvedObj === undefined) return false;
+    for (let current = h.resolvedObj; ;) {
       const objectClass = heap().getClass(current.id);
       if (objectClass === "proxy") {
         const proxySlots = heap().getSlots(current.id);
@@ -6531,17 +6537,10 @@ export const createNativePorts = (program: Program): NativePorts => {
       : undefined;
   };
   const getChainData = (target: NObj, key: NKey): NativeValue | typeof NONE => {
-    for (
-      let current: NativeValue = target;
-      current instanceof NObj;
-      current = heap().getProto(current.id)
-    ) {
-      const objectClass = heap().getClass(current.id);
-      if (GET_EXOTIC.has(objectClass) || objectClass === "error") return NONE;
-      const own = heap().getOwn(current.id, key);
-      if (own !== undefined) return isData(own) ? own.value : NONE;
-    }
-    return undefined;
+    const h = heap();
+    const own = h.findOrdinaryProperty(target, key);
+    if (own !== undefined) return isData(own) ? own.value : NONE;
+    return h.resolvedObj === undefined ? undefined : NONE;
   };
   const hasNoReturnMethod = (iteratorRecord: Value) => {
     const iterator = fromTla(getFieldOf(iteratorRecord, FIELDS.iterator));

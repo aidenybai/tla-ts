@@ -436,6 +436,26 @@ export class LayeredDefinitions implements Map<string, Definition> {
       const deleted = layer.deleted;
       const meta = getLazyDefinitionList(defs);
       if (meta !== undefined) {
+        const preModuleNodes =
+          prefix === "ModuleNode" ? meta.treeNameIndex?.moduleNodeNames : undefined;
+        if (preModuleNodes !== undefined) {
+          for (let j = 0; j < preModuleNodes.length; j++) {
+            const name = preModuleNodes[j];
+            if (deleted === undefined || !deleted.has(name)) visit(`${name}${suffix}`);
+          }
+          const extraDefs = meta.extraDefs;
+          for (let j = 0; j < extraDefs.length; j++) {
+            const name = extraDefs[j].name;
+            if (
+              name.charCodeAt(0) === prefixFirst &&
+              name.startsWith(prefix) &&
+              (deleted === undefined || !deleted.has(name))
+            ) {
+              visit(`${name}${suffix}`);
+            }
+          }
+          continue;
+        }
         const getNameAt = meta.getNameAt;
         const len = defs.length;
         if (deleted === undefined || deleted.size === 0) {
@@ -1749,14 +1769,26 @@ export const createEnvironment = (
       const modDefs = linked.module.definitions;
       const lazyMeta = getLazyDefinitionList(modDefs);
       if (lazyMeta !== undefined) {
-        const getNameAt = lazyMeta.getNameAt;
-        const len = modDefs.length;
-        const names: string[] = [];
-        for (let index = 0; index < len; index++) {
-          const defName = getNameAt(index);
-          if (defName.charCodeAt(0) === 67) names.push(defName);
+        const preCPrefix = lazyMeta.treeNameIndex?.cPrefixNames;
+        if (preCPrefix !== undefined) {
+          const names: string[] = [];
+          for (let index = 0; index < preCPrefix.length; index++) names.push(preCPrefix[index]);
+          const extraDefs = lazyMeta.extraDefs;
+          for (let index = 0; index < extraDefs.length; index++) {
+            const defName = extraDefs[index].name;
+            if (defName.charCodeAt(0) === 67) names.push(defName);
+          }
+          definitionNames = names;
+        } else {
+          const getNameAt = lazyMeta.getNameAt;
+          const len = modDefs.length;
+          const names: string[] = [];
+          for (let index = 0; index < len; index++) {
+            const defName = getNameAt(index);
+            if (defName.charCodeAt(0) === 67) names.push(defName);
+          }
+          definitionNames = names;
         }
-        definitionNames = names;
       } else {
         definitionNames = modDefs.map((definition) => definition.name);
       }
@@ -4225,16 +4257,19 @@ export const createEnvironment = (
                 upperOwns[0] === coreOperatorMap;
               const singleUpperOwn =
                 upperLazies.length === 0 && upperOwns.length === 1 ? upperOwns[0] : undefined;
+              const skipUpperNameCheck =
+                !hasUpper || (isOnlyCoreUpper && !lazy.table.hasNonIdentifierName);
               const getNameAt = lazyMeta?.getNameAt;
               for (let index = 0; index < zeroCount; index++) {
                 const pos = positions[index];
-                const defName =
-                  defs !== undefined
-                    ? defs[index].name
-                    : getNameAt !== undefined
-                      ? getNameAt(pos)
-                      : modDefs[pos].name;
-                if (hasUpper) {
+                let defName: string | undefined;
+                if (!skipUpperNameCheck) {
+                  defName =
+                    defs !== undefined
+                      ? defs[index].name
+                      : getNameAt !== undefined
+                        ? getNameAt(pos)
+                        : modDefs[pos].name;
                   if (isOnlyCoreUpper) {
                     const firstChar = defName.charCodeAt(0);
                     if (
@@ -4280,7 +4315,14 @@ export const createEnvironment = (
                   }
                 }
                 const def = defs !== undefined ? defs[index] : modDefs[pos];
-                if (!processEntry(`${defName}${suffix}`, def, false, isInheritedLayer)) {
+                const resolvedName =
+                  defName ??
+                  (defs !== undefined
+                    ? defs[index].name
+                    : getNameAt !== undefined
+                      ? getNameAt(pos)
+                      : modDefs[pos].name);
+                if (!processEntry(`${resolvedName}${suffix}`, def, false, isInheritedLayer)) {
                   return undefined;
                 }
               }
