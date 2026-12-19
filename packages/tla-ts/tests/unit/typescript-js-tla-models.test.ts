@@ -334,6 +334,49 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("calls an export that a call builds, by its inferred type's signature", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-built-exports-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (built: string) => `
+      let n = 0;
+      const incImpl = () => {
+        if (n < 3) n += 1;
+      };
+      const makeInc = () => () => {
+        if (n < 3) n += 1;
+      };
+      const withLog = <T,>(fn: T): T => fn;
+      export const inc = ${built};
+      export const small = () => n < 2;
+    `;
+
+    it.each(["makeInc()", "withLog(incImpl)", "incImpl.bind(null)"])(
+      "finds Node's violation where %s builds the action",
+      async (built) => {
+        const source = getSource(built);
+        const path = join(directory, "built.ts");
+        writeFileSync(path, source);
+        expect(runStepsInNode(path, ["inc", "inc"]).at(-1)).toEqual({ small: false });
+        expect((await checkModel(source)).status).toBe("invariant-violation");
+      },
+    );
+
+    it("fails where a built check throws", async () => {
+      const result = await checkModel(`
+        let count = 0;
+        export function advance() {
+          count = 1;
+        }
+        const makeCheck = () => () => {
+          if (count === 1) throw new TypeError("broken");
+          return count;
+        };
+        export const read = makeCheck();
+      `);
+      expect(result.message).toContain("broken");
+    });
+  });
+
   describe("calls no function whose parameter has more values than TLC lists", () => {
     const getSource = (thrown: number) =>
       `export const isCode = (codes: [number, number, number, number, number, number, number, number]) => codes.length === 8;\nexport const twice = (n: 0 | 1) => {\n  if ((n as number) === ${thrown}) throw new Error("thrown");\n  return n * 2;\n};\n`;

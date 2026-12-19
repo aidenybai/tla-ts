@@ -1175,13 +1175,12 @@ export const frameModel = (
     if (type !== undefined && isFunctionTypeNode(type)) {
       return [{ ...declared, node: type, body: initializer, tags: statementTags }];
     }
-    const aliased = skipCasts(initializer);
-    const signature =
-      type !== undefined
-        ? getCalledSignature(checker.getTypeFromTypeNode(type), initializer)
-        : isIdentifier(aliased) || isPropertyAccessExpression(aliased)
-          ? getCalledSignature(checker.getTypeAtLocation(declared.identifier), initializer)
-          : undefined;
+    const signature = getCalledSignature(
+      type === undefined
+        ? checker.getTypeAtLocation(declared.identifier)
+        : checker.getTypeFromTypeNode(type),
+      initializer,
+    );
     const called = signature?.value.getDeclaration();
     return signature !== undefined &&
       called !== undefined &&
