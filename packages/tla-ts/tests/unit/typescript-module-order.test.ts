@@ -435,7 +435,7 @@ describe("reuse immutable per-module compilation units soundly", () => {
       spawnSync(process.execPath, [join(build, "dist/cli.js"), "main.mjs"], {
         cwd: directory,
         encoding: "utf8",
-        env: { ...process.env, TLA_TS_UNIT_DIR: units },
+        env: { ...process.env, TLA_TS_NO_MODULE_UNITS: undefined, TLA_TS_UNIT_DIR: units },
       });
     const getUnitKinds = () =>
       readdirSync(units, { recursive: true, withFileTypes: true })
