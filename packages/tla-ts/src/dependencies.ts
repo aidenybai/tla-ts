@@ -1273,7 +1273,50 @@ const STARTUP_MASK = NONCONSTANT | ABOVE_CONSTANT_BOUND;
 const isEvaluatedOnce = (definition: Definition, flags: number) =>
   definition.kind === "Operator" && definition.params.length === 0 && (flags & STARTUP_MASK) === 0;
 
-export type LetOwners = WeakMap<Definition, Definition>;
+export interface LetOwners {
+  has(definition: Definition): boolean;
+  get(definition: Definition): Definition | undefined;
+  set(definition: Definition, owner: Definition): unknown;
+}
+
+export class LazyLetOwners implements LetOwners {
+  private readonly owners = new WeakMap<Definition, Definition>();
+  private pending: Definition[] = [];
+
+  defer(definition: Definition): void {
+    this.pending.push(definition);
+  }
+
+  private flush(): void {
+    const pending = this.pending;
+    const count = pending.length;
+    if (count === 0) return;
+    this.pending = [];
+    const owners = this.owners;
+    for (let index = 0; index < count; index++) {
+      noteLetOwners(pending[index], owners);
+    }
+  }
+
+  has(definition: Definition): boolean {
+    if (this.owners.has(definition)) return true;
+    if (this.pending.length === 0) return false;
+    this.flush();
+    return this.owners.has(definition);
+  }
+
+  get(definition: Definition): Definition | undefined {
+    const found = this.owners.get(definition);
+    if (found !== undefined || this.pending.length === 0) return found;
+    this.flush();
+    return this.owners.get(definition);
+  }
+
+  set(definition: Definition, owner: Definition): this {
+    this.owners.set(definition, owner);
+    return this;
+  }
+}
 
 export const noteLetOwners = (definition: Definition, letOwners: LetOwners) => {
   const visit = (node: Expression): void => {
