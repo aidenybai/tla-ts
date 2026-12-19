@@ -330,7 +330,6 @@ const TRAJECTORIES = new Map(
       {
         id: trajectory.trajectory_id,
         agent: trajectory.agent.name,
-        model: trajectory.agent.model_name,
         stepCount: trajectory.final_metrics.total_steps,
       },
     ]);

@@ -115,7 +115,6 @@ export interface Logo {
 export interface BugTrajectory {
   id: string;
   agent: string;
-  model: string;
   stepCount: number;
 }
 

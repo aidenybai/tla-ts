@@ -88,9 +88,9 @@ const TrajectorySummary = () => {
   const stepCount = context.trajectory.stepCount;
   return (
     <p className="text-muted-foreground">
-      {AGENT_NAMES.get(context.trajectory.agent) ?? context.trajectory.agent} on{" "}
-      <code>{context.trajectory.model}</code> found it in {stepCount}{" "}
-      {stepCount === 1 ? "step" : "steps"}. <Link href={context.url}>Download as ATIF</Link>.
+      {AGENT_NAMES.get(context.trajectory.agent) ?? context.trajectory.agent} found it in{" "}
+      {stepCount} {stepCount === 1 ? "step" : "steps"}.{" "}
+      <Link href={context.url}>Download as ATIF</Link>.
     </p>
   );
 };
