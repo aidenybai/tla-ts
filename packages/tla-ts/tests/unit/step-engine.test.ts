@@ -4204,6 +4204,38 @@ export const add = (first: Box, second: Box) => first.value + second.value;
   });
 });
 
+describe("captures record fields in a type predicate's converter", () => {
+  const source = `export const check = (isOne: (value: 1 | 2) => value is 1) => {
+  if (!isOne(1) || isOne(2)) throw new Error("wrong predicate");
+  return 1;
+};
+`;
+
+  it("reads the converted keys and the current state natively", async () => {
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Convert")).toBeGreaterThan(0);
+    expect(native.fallbacks.filter((entry) => entry[0].startsWith("native: Convert"))).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("falls back when the guard reads an older state", async () => {
+    const change: [string, string] = [
+      String.raw`va == NewArray(ka.s, [i \in DOMAIN keyOrder |-> Bool(IsOfType`,
+      String.raw`later == NewArray(ka.s, <<>>)
+      va == NewArray(later.s, [i \in DOMAIN keyOrder |-> Bool(ka.s.objs.size < later.s.objs.size /\ IsOfType`,
+    ];
+    const native = await checkModel(source, "on", "spec.ts", change);
+    const tla = await checkModel(source, "off", "spec.ts", change);
+    expect(tla.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(tla));
+    expect(getNativeFallbacks(native)).toContainEqual([
+      expect.stringMatching(/^native: Convert\d+@ProgramCode: a stale state$/),
+      1,
+    ]);
+  });
+});
+
 describe("reuses a conversion within one expansion", () => {
   const getSource = (most: number) =>
     `class Box {

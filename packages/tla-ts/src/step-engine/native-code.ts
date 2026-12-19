@@ -1778,23 +1778,31 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
   }
 };
 
-const getLocalNames = (expression: Expression, scope: Map<string, Local>) => {
-  const names = new Set<string>();
+const getLocalCaptures = (expression: Expression, scope: Map<string, Local>) => {
+  const captures = new Map<string, Map<string, Expression> | undefined>();
   const stack: Expression[] = [expression];
   while (stack.length > 0) {
     const current = stack.pop();
     if (current === undefined) continue;
+    if (current.kind === "FieldAccess" && isLocal(current.record)) {
+      const name = getLocalName(current.record);
+      if (scope.get(name)?.rep === "record") {
+        if (!captures.has(name)) captures.set(name, new Map());
+        captures.get(name)?.set(current.field, current);
+        continue;
+      }
+    }
     if (
       current.kind === "Identifier" &&
       current.resolution !== undefined &&
       scope.has(current.name)
     ) {
-      names.add(current.name);
+      captures.set(current.name, undefined);
     }
     const children = getChildren(current);
     for (let index = 0; index < children.length; index++) stack.push(children[index]);
   }
-  return [...names];
+  return captures;
 };
 
 const evaluatePure = (
@@ -1812,10 +1820,26 @@ const evaluatePure = (
   });
 
 const compilePure = (unit: Unit, scope: Map<string, Local>, expression: Expression): Code => {
-  const names = getLocalNames(expression, scope);
-  const values = names.map(
-    (name) => `H.toValue(${convert(unit, compileLocal(unit, scope, name), "raw")})`,
-  );
+  const captures = getLocalCaptures(expression, scope);
+  const names = [...captures.keys()];
+  const values = names.map((name) => {
+    const fields = captures.get(name);
+    if (fields === undefined) {
+      return `H.toValue(${convert(unit, compileLocal(unit, scope, name), "raw")})`;
+    }
+    if (fields.has("s") && scope.get(name)?.version !== unit.version) {
+      throw new TlaStepEngineFallback("a stale state");
+    }
+    const entries: string[] = [];
+    for (const [field, access] of fields) {
+      const value =
+        field === "s"
+          ? "H.registers.nativeHeap.materialize()"
+          : convert(unit, compileExpression(unit, scope, access), "raw");
+      entries.push(`[${JSON.stringify(field)}, ${value}]`);
+    }
+    return `H.createRecord([${entries.join(", ")}])`;
+  });
   return {
     rep: "raw",
     js: `H.evaluatePure(${addReference(unit, unit.natives.program)}, ${addReference(unit, expression)}, ${addReference(unit, names)}, [${values.join(", ")}])`,
