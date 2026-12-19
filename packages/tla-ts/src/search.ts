@@ -580,6 +580,7 @@ export const reportStartup = (
       }
     }
     if (candidateValues.length > 0) {
+      for (let i = 0; i < candidateValues.length; i++) markNormalized(candidateValues[i]);
       const encoder = createStateEncoder({ allowObservedEnumerated: true });
       const kept = encoder.encodeEach(candidateValues);
       if (kept.length > 0) {

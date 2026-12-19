@@ -14,13 +14,17 @@ import type { Closure, Environment } from "./evaluate";
 import { hasSubstitutedName, substitutionFrames } from "./instances";
 import {
   CODE_KINDS,
+  createLazyArrayProxy,
   type DeferredBodyGroup,
   getBuiltBody,
   getDeferredBodyGroup,
+  getDefinitionNameTable,
   getLazyBodiesGroup,
   getLazyBodiesTree,
+  getLazyDefinitionList,
   getLazyStoredBody,
   type LazyBodies,
+  type LazyDefinitionList,
   type LazyStoredCode,
 } from "./lazy-body";
 import { ACTION_LEVEL, CONSTANT_LEVEL, TEMPORAL_LEVEL, VARIABLE_LEVEL } from "./levels";
@@ -69,6 +73,7 @@ const getFactExpressions = (definition: Definition, environment: DefinitionNames
 export interface DefinitionFacts {
   ids: ReadonlyMap<Definition, number>;
   definitions: readonly Definition[];
+  getLazyIdAtPos?: (group: LazyBodies, pos: number) => number;
   rows: Uint32Array;
   words: number;
   hasTlcEval: boolean;
@@ -100,6 +105,10 @@ interface EffectRows {
   rows: Uint32Array;
   local: Uint32Array;
   words: number;
+  lazyGroup?: LazyBodies;
+  lazyBase?: number;
+  lazyEnd?: number;
+  lazyExtraIds?: readonly number[];
 }
 
 const NONCONSTANT = 1;
@@ -1380,19 +1389,147 @@ export interface CachedFactsImage {
 
 class DefinitionIdMap implements ReadonlyMap<Definition, number> {
   readonly #own = new Map<Definition, number>();
-  readonly #definitions: Definition[];
+  readonly #prefix: Definition[] = [];
+  readonly #suffix: Definition[] = [];
   #lazyGroup: LazyBodies | undefined = undefined;
+  #lazyDefs: readonly Definition[] | undefined = undefined;
+  #lazyMeta: LazyDefinitionList | undefined = undefined;
   #lazyBase = -1;
   #lazyLen = 0;
+  #lazyTreeToId: Int32Array | undefined = undefined;
+  #lazyIdToPos: Int32Array | undefined = undefined;
+  #lazyPosToId: Int32Array | undefined = undefined;
+  #lazyExtraIds: number[] | undefined = undefined;
   #ownHasLazy = false;
+  #totalLen = 0;
+  #definitionsView: Definition[] | undefined = undefined;
 
-  constructor(definitions: Definition[]) {
-    this.#definitions = definitions;
+  getDefinitions(): Definition[] {
+    if (this.#definitionsView !== undefined) return this.#definitionsView;
+    const lazyDefs = this.#lazyDefs;
+    if (lazyDefs === undefined) {
+      this.#definitionsView = this.#prefix;
+      return this.#prefix;
+    }
+    const prefix = this.#prefix;
+    const suffix = this.#suffix;
+    const base = this.#lazyBase;
+    const end = base + this.#lazyLen;
+    const idToPos = this.#lazyIdToPos;
+    this.#definitionsView = createLazyArrayProxy(this.#totalLen, (index) => {
+      if (index < base) return prefix[index];
+      if (index < end) {
+        const offset = index - base;
+        return lazyDefs[idToPos !== undefined ? idToPos[offset] : offset];
+      }
+      return suffix[index - end];
+    });
+    return this.#definitionsView;
+  }
+
+  getLazyGroup(): LazyBodies | undefined {
+    return this.#lazyGroup;
+  }
+
+  getLazyBase(): number {
+    return this.#lazyBase;
+  }
+
+  getLazyLen(): number {
+    return this.#lazyLen;
+  }
+
+  getLazyExtraIds(): readonly number[] | undefined {
+    return this.#lazyExtraIds;
+  }
+
+  getLazyIdAtPos(group: LazyBodies, pos: number): number {
+    if (this.#lazyGroup !== group || this.#lazyDefs === undefined) return -1;
+    const posToId = this.#lazyPosToId;
+    if (posToId !== undefined) return pos >= 0 && pos < posToId.length ? posToId[pos] : -1;
+    return pos >= 0 && pos < this.#lazyLen ? this.#lazyBase + pos : -1;
+  }
+
+  getLazyTreeAtId(id: number): number {
+    const offset = id - this.#lazyBase;
+    const pos = this.#lazyIdToPos !== undefined ? this.#lazyIdToPos[offset] : offset;
+    const map = this.#lazyMeta?.map;
+    return map === undefined ? pos : map[pos];
+  }
+
+  canAddLazyLayer(): boolean {
+    return this.#lazyGroup === undefined && !this.#ownHasLazy;
+  }
+
+  addLazyLayer(
+    meta: LazyDefinitionList,
+    defs: readonly Definition[],
+    deleted: ReadonlySet<string> | undefined,
+  ): boolean {
+    if (!this.canAddLazyLayer()) return false;
+    let deletedIndices: Set<number> | undefined;
+    if (deleted !== undefined && deleted.size > 0) {
+      const table = getDefinitionNameTable(defs);
+      if (table.uniqueCount !== defs.length) return false;
+      deletedIndices = new Set<number>();
+      for (const name of deleted) {
+        const idx = table.getIndex(name);
+        if (idx !== -1) deletedIndices.add(idx);
+      }
+    }
+    const base = this.#totalLen;
+    if (meta.map === undefined && (deletedIndices === undefined || deletedIndices.size === 0)) {
+      this.#lazyGroup = meta.lazyBodies;
+      this.#lazyDefs = defs;
+      this.#lazyMeta = meta;
+      this.#lazyBase = base;
+      this.#lazyLen = defs.length;
+      this.#totalLen += defs.length;
+      return true;
+    }
+    const totalDefs = defs.length;
+    const maxKept = totalDefs - (deletedIndices?.size ?? 0);
+    const idToPos = new Int32Array(maxKept);
+    const treeToId = new Int32Array(meta.treeCount).fill(-1);
+    const posToId = new Int32Array(totalDefs).fill(-1);
+    const map = meta.map;
+    const extraDefs = meta.extraDefs;
+    const extraIds: number[] = [];
+    let kept = 0;
+    for (let pos = 0; pos < totalDefs; pos++) {
+      if (deletedIndices !== undefined && deletedIndices.has(pos)) continue;
+      const m = map === undefined ? pos : map[pos];
+      if (m >= 0) {
+        const id = base + kept;
+        idToPos[kept++] = pos;
+        posToId[pos] = id;
+        treeToId[m] = id;
+      } else {
+        const extraDef = extraDefs[-m - 1];
+        if (this.#own.has(extraDef)) continue;
+        const id = base + kept;
+        idToPos[kept++] = pos;
+        posToId[pos] = id;
+        this.#own.set(extraDef, id);
+        extraIds.push(id);
+      }
+    }
+    this.#lazyGroup = meta.lazyBodies;
+    this.#lazyDefs = defs;
+    this.#lazyMeta = meta;
+    this.#lazyBase = base;
+    this.#lazyLen = kept;
+    this.#lazyTreeToId = treeToId;
+    this.#lazyIdToPos = idToPos;
+    this.#lazyPosToId = posToId;
+    this.#lazyExtraIds = extraIds;
+    this.#totalLen += kept;
+    return true;
   }
 
   add(definition: Definition): void {
     const group = getLazyBodiesGroup(definition);
-    if (group !== undefined) {
+    if (this.#lazyDefs === undefined && group !== undefined) {
       const tree = getLazyBodiesTree(definition, group);
       if (
         this.#lazyGroup === undefined &&
@@ -1400,9 +1537,10 @@ class DefinitionIdMap implements ReadonlyMap<Definition, number> {
         (!this.#ownHasLazy || !this.#own.has(definition))
       ) {
         this.#lazyGroup = group;
-        this.#lazyBase = this.#definitions.length;
+        this.#lazyBase = this.#totalLen;
         this.#lazyLen = 1;
-        this.#definitions.push(definition);
+        this.#prefix.push(definition);
+        this.#totalLen++;
         return;
       }
       if (
@@ -1411,28 +1549,40 @@ class DefinitionIdMap implements ReadonlyMap<Definition, number> {
         (!this.#ownHasLazy || !this.#own.has(definition))
       ) {
         this.#lazyLen++;
-        this.#definitions.push(definition);
+        this.#prefix.push(definition);
+        this.#totalLen++;
         return;
       }
     }
     if (!this.has(definition)) {
       if (group !== undefined) this.#ownHasLazy = true;
-      this.#own.set(definition, this.#definitions.length);
-      this.#definitions.push(definition);
+      this.#own.set(definition, this.#totalLen);
+      if (this.#lazyDefs === undefined) this.#prefix.push(definition);
+      else this.#suffix.push(definition);
+      this.#totalLen++;
     }
   }
 
   get size(): number {
-    return this.#definitions.length;
+    return this.#totalLen;
   }
 
   get(definition: Definition): number | undefined {
     const group = this.#lazyGroup;
     if (group !== undefined) {
       const tree = getLazyBodiesTree(definition, group);
-      if (tree >= 0 && tree < this.#lazyLen) {
-        const id = this.#lazyBase + tree;
-        if (this.#definitions[id] === definition) return id;
+      if (tree >= 0) {
+        const treeToId = this.#lazyTreeToId;
+        if (treeToId !== undefined) {
+          if (tree < treeToId.length) {
+            const id = treeToId[tree];
+            if (id !== -1) return id;
+          }
+        } else if (tree < this.#lazyLen) {
+          if (this.#lazyDefs !== undefined) return this.#lazyBase + tree;
+          const id = this.#lazyBase + tree;
+          if (this.#prefix[id] === definition) return id;
+        }
       }
     }
     return this.#own.get(definition);
@@ -1442,29 +1592,31 @@ class DefinitionIdMap implements ReadonlyMap<Definition, number> {
     const group = this.#lazyGroup;
     if (group !== undefined) {
       const tree = getLazyBodiesTree(definition, group);
-      if (
-        tree >= 0 &&
-        tree < this.#lazyLen &&
-        this.#definitions[this.#lazyBase + tree] === definition
-      ) {
-        return true;
+      if (tree >= 0) {
+        const treeToId = this.#lazyTreeToId;
+        if (treeToId !== undefined) {
+          if (tree < treeToId.length && treeToId[tree] !== -1) return true;
+        } else if (tree < this.#lazyLen) {
+          if (this.#lazyDefs !== undefined) return true;
+          if (this.#prefix[this.#lazyBase + tree] === definition) return true;
+        }
       }
     }
     return this.#own.has(definition);
   }
 
   *keys(): MapIterator<Definition> {
-    const defs = this.#definitions;
+    const defs = this.getDefinitions();
     for (let i = 0; i < defs.length; i++) yield defs[i];
   }
 
   *values(): MapIterator<number> {
-    const len = this.#definitions.length;
+    const len = this.#totalLen;
     for (let i = 0; i < len; i++) yield i;
   }
 
   *entries(): MapIterator<[Definition, number]> {
-    const defs = this.#definitions;
+    const defs = this.getDefinitions();
     for (let i = 0; i < defs.length; i++) yield [defs[i], i];
   }
 
@@ -1476,7 +1628,7 @@ class DefinitionIdMap implements ReadonlyMap<Definition, number> {
     callback: (value: number, key: Definition, map: ReadonlyMap<Definition, number>) => void,
     thisArg?: unknown,
   ): void {
-    const defs = this.#definitions;
+    const defs = this.getDefinitions();
     for (let i = 0; i < defs.length; i++) callback.call(thisArg, i, defs[i], this);
   }
 }
@@ -1491,12 +1643,38 @@ export const createDefinitionFacts = (
   cachedFacts?: CachedFactsImage,
   onCachedFacts?: (facts: CachedFactsImage) => void,
 ): DefinitionFacts => {
-  const definitions: Definition[] = [];
-  const ids = new DefinitionIdMap(definitions);
+  const ids = new DefinitionIdMap();
   const envDefs = environment.definitions as Map<string, Definition> & {
     forEachValue?: (visit: (definition: Definition) => void) => void;
+    forEachOwnAndLayers?: (
+      visitDef: (definition: Definition) => void,
+      visitLayer: (
+        definitions: readonly Definition[],
+        deleted: ReadonlySet<string> | undefined,
+      ) => void,
+    ) => void;
   };
-  if (envDefs.forEachValue !== undefined) {
+  if (envDefs.forEachOwnAndLayers !== undefined) {
+    envDefs.forEachOwnAndLayers(
+      (definition) => {
+        ids.add(definition);
+      },
+      (layerDefs, deleted) => {
+        const meta = getLazyDefinitionList(layerDefs);
+        if (meta !== undefined && ids.addLazyLayer(meta, layerDefs, deleted)) {
+          return;
+        }
+        if (deleted === undefined || deleted.size === 0) {
+          for (let j = 0; j < layerDefs.length; j++) ids.add(layerDefs[j]);
+        } else {
+          for (let j = 0; j < layerDefs.length; j++) {
+            const def = layerDefs[j];
+            if (!deleted.has(def.name)) ids.add(def);
+          }
+        }
+      },
+    );
+  } else if (envDefs.forEachValue !== undefined) {
     envDefs.forEachValue((definition) => {
       ids.add(definition);
     });
@@ -1510,6 +1688,8 @@ export const createDefinitionFacts = (
       ids.add(replaced);
     }
   }
+  const definitions = ids.getDefinitions();
+  const getLazyIdAtPos = (group: LazyBodies, pos: number) => ids.getLazyIdAtPos(group, pos);
   const words = 1 + ((environment.variables.length + 31) >>> 5);
   if (
     cachedFacts !== undefined &&
@@ -1556,12 +1736,17 @@ export const createDefinitionFacts = (
       rows: cachedRows,
       local: cachedLocal,
       words,
+      lazyGroup: ids.getLazyGroup(),
+      lazyBase: ids.getLazyBase(),
+      lazyEnd: ids.getLazyBase() >= 0 ? ids.getLazyBase() + ids.getLazyLen() : -1,
+      lazyExtraIds: ids.getLazyExtraIds(),
     });
     const hasEffectfulValue = varying.hasEffectfulValue;
     let replayed: Definition[] | undefined;
     return {
       ids,
       definitions,
+      getLazyIdAtPos,
       rows: cachedRows,
       words,
       hasTlcEval: cachedFacts.hasTlcEval,
@@ -1570,11 +1755,17 @@ export const createDefinitionFacts = (
       isFastDeferrableStartup: (id) => getFastStartupStatus(id) !== 2,
       getFastStartupStatus,
       getLetEffects,
-      getReplayedDefinitions: () =>
-        (replayed ??= definitions.filter(
-          (definition, id) =>
-            ((getLetEffects(definition) ?? cachedRows[id * words]) & EFFECT_FLAGS.replayed) !== 0,
-        )),
+      getReplayedDefinitions: () => {
+        if (replayed === undefined) {
+          replayed = [];
+          for (let id = 0; id < definitions.length; id++) {
+            if ((cachedRows[id * words] & EFFECT_FLAGS.replayed) !== 0) {
+              replayed.push(definitions[id]);
+            }
+          }
+        }
+        return replayed;
+      },
       isVaryingBody: (body) =>
         varying.bodies.has(body) ||
         (hasEffectfulValue && varying.getWalked().parameterBodies.has(body)),
@@ -2505,11 +2696,25 @@ export const createDefinitionFacts = (
       return table;
     };
     getStoredTableForExtra = getStoredTextTable;
+    const directLazyGroup = ids.getLazyGroup();
+    const directLazyStored =
+      directLazyGroup?.stored?.accepted !== undefined ? directLazyGroup.stored : undefined;
+    const directLazyBase = directLazyStored !== undefined ? ids.getLazyBase() : -1;
+    const directLazyEnd = directLazyBase >= 0 ? directLazyBase + ids.getLazyLen() : -1;
+    const directLazyTable =
+      directLazyStored !== undefined ? getStoredTextTable(directLazyStored) : undefined;
     for (let id = 0; id < definitions.length; id++) {
-      const definition = definitions[id];
-
       edgeStarts[id] = edgeCount;
       letFirsts[id] = lets.parents.length;
+      if (directLazyTable !== undefined && id >= directLazyBase && id < directLazyEnd) {
+        const tree = ids.getLazyTreeAtId(id);
+        if (tree >= 0) {
+          directLazyTable.collect(id, tree);
+          continue;
+        }
+      }
+      const definition = definitions[id];
+
       if (definition.kind === "Operator") {
         const lazyStored = getLazyStoredBody(definition);
         if (lazyStored !== undefined && lazyStored.stored.accepted !== undefined) {
@@ -3160,12 +3365,17 @@ export const createDefinitionFacts = (
     rows,
     local,
     words,
+    lazyGroup: ids.getLazyGroup(),
+    lazyBase: ids.getLazyBase(),
+    lazyEnd: ids.getLazyBase() >= 0 ? ids.getLazyBase() + ids.getLazyLen() : -1,
+    lazyExtraIds: ids.getLazyExtraIds(),
   });
   const hasEffectfulValue = varying.hasEffectfulValue;
   let replayed: Definition[] | undefined;
   return {
     ids,
     definitions,
+    getLazyIdAtPos,
     rows,
     words,
     hasTlcEval,
@@ -3174,11 +3384,17 @@ export const createDefinitionFacts = (
     isFastDeferrableStartup,
     getFastStartupStatus,
     getLetEffects,
-    getReplayedDefinitions: () =>
-      (replayed ??= definitions.filter(
-        (definition, id) =>
-          ((getLetEffects(definition) ?? rows[id * words]) & EFFECT_FLAGS.replayed) !== 0,
-      )),
+    getReplayedDefinitions: () => {
+      if (replayed === undefined) {
+        replayed = [];
+        for (let id = 0; id < definitions.length; id++) {
+          if ((rows[id * words] & EFFECT_FLAGS.replayed) !== 0) {
+            replayed.push(definitions[id]);
+          }
+        }
+      }
+      return replayed;
+    },
     isVaryingBody: (body) =>
       varying.bodies.has(body) ||
       (hasEffectfulValue && varying.getWalked().parameterBodies.has(body)),
@@ -3857,54 +4073,113 @@ const collectReachedBodies = (
     bodies: DeferredBodyGroup;
     pending: Map<Definition, boolean>;
     cursor: number;
+    lazyBase: number;
+    lazyEnd: number;
   }[] = [];
   const deferredByBodies = new Map<
     DeferredBodyGroup,
-    { bodies: DeferredBodyGroup; pending: Map<Definition, boolean>; cursor: number }
+    {
+      bodies: DeferredBodyGroup;
+      pending: Map<Definition, boolean>;
+      cursor: number;
+      lazyBase: number;
+      lazyEnd: number;
+    }
   >();
+  const skipLazyGroup = effectRows.lazyGroup;
+  const skipLazyBase = skipLazyGroup !== undefined ? (effectRows.lazyBase ?? -1) : -1;
+  const skipLazyEnd = skipLazyGroup !== undefined ? (effectRows.lazyEnd ?? -1) : -1;
+  const skipLazyExtraIds = effectRows.lazyExtraIds;
+  const walkOneId = (id: number) => {
+    if (isEffectfulDefinition(id)) return;
+    const isStreamed = isStreamedDefinition(id);
+    if (isEveryBodyWalked || isStreamed) {
+      if ((effectRows.local[id * words] & NO_BODY_CONSTRUCT) !== 0 && !isStreamed) {
+        return;
+      }
+      const definition = definitions[id];
+      if (getBuiltBody(definition) === undefined) {
+        const lazyBodies = getDeferredBodyGroup(definition);
+        if (lazyBodies !== undefined) {
+          let group = deferredByBodies.get(lazyBodies);
+          if (group === undefined) {
+            group = {
+              bodies: lazyBodies,
+              pending: new Map(),
+              cursor: lazyBodies.built?.length ?? 0,
+              lazyBase: -1,
+              lazyEnd: -1,
+            };
+            deferredByBodies.set(lazyBodies, group);
+            deferredGroups.push(group);
+          }
+          group.pending.set(definition, isStreamed);
+          return;
+        }
+      }
+      visitBody(definition, false, isStreamed);
+    }
+  };
   return {
     bodies: varyingBodies,
     hasEffectfulValue,
     getWalked: () => {
       for (; walkedCount < definitions.length; walkedCount++) {
-        if (isEffectfulDefinition(walkedCount)) continue;
-        const isStreamed = isStreamedDefinition(walkedCount);
-        if (isEveryBodyWalked || isStreamed) {
-          if ((effectRows.local[walkedCount * words] & NO_BODY_CONSTRUCT) !== 0 && !isStreamed) {
-            continue;
+        if (
+          skipLazyGroup !== undefined &&
+          walkedCount === skipLazyBase &&
+          skipLazyEnd > skipLazyBase
+        ) {
+          let group = deferredByBodies.get(skipLazyGroup);
+          if (group === undefined) {
+            group = {
+              bodies: skipLazyGroup,
+              pending: new Map(),
+              cursor: 0,
+              lazyBase: skipLazyBase,
+              lazyEnd: skipLazyEnd,
+            };
+            deferredByBodies.set(skipLazyGroup, group);
+            deferredGroups.push(group);
+          } else {
+            group.lazyBase = skipLazyBase;
+            group.lazyEnd = skipLazyEnd;
+            group.cursor = 0;
           }
-          const definition = definitions[walkedCount];
-          if (getBuiltBody(definition) === undefined) {
-            const lazyBodies = getDeferredBodyGroup(definition);
-            if (lazyBodies !== undefined) {
-              let group = deferredByBodies.get(lazyBodies);
-              if (group === undefined) {
-                group = {
-                  bodies: lazyBodies,
-                  pending: new Map(),
-                  cursor: lazyBodies.built?.length ?? 0,
-                };
-                deferredByBodies.set(lazyBodies, group);
-                deferredGroups.push(group);
-              }
-              group.pending.set(definition, isStreamed);
-              continue;
+          if (skipLazyExtraIds !== undefined) {
+            for (let i = 0; i < skipLazyExtraIds.length; i++) {
+              walkOneId(skipLazyExtraIds[i]);
             }
           }
-          visitBody(definition, false, isStreamed);
+          walkedCount = skipLazyEnd - 1;
+          continue;
         }
+        walkOneId(walkedCount);
       }
       for (let index = 0; index < deferredGroups.length; index++) {
         const group = deferredGroups[index];
         const built = group.bodies.built;
         if (built === undefined || group.cursor >= built.length) continue;
         const pending = group.pending;
+        const lazyBase = group.lazyBase;
+        const lazyEnd = group.lazyEnd;
         for (; group.cursor < built.length; group.cursor++) {
           const builtDefinition = built[group.cursor];
           const isStreamed = pending.get(builtDefinition);
           if (isStreamed !== undefined) {
             pending.delete(builtDefinition);
             visitBody(builtDefinition, false, isStreamed);
+          } else if (lazyBase >= 0) {
+            const id = effectRows.ids.get(builtDefinition);
+            if (id !== undefined && id >= lazyBase && id < lazyEnd && !isEffectfulDefinition(id)) {
+              const streamed = isStreamedDefinition(id);
+              if (
+                streamed ||
+                (isEveryBodyWalked && (effectRows.local[id * words] & NO_BODY_CONSTRUCT) === 0)
+              ) {
+                visitBody(builtDefinition, false, streamed);
+              }
+            }
           }
         }
       }

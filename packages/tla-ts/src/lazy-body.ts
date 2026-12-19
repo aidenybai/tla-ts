@@ -1,6 +1,7 @@
 import type {
   Definition,
   Expression,
+  ModuleUnit,
   OperatorDefinition,
   OperatorParam,
   SourceLocation,
@@ -106,7 +107,103 @@ export const markDeferredBodyBuilt = (definition: Definition) => {
 
 export const EMPTY_LAZY_PARAMS: OperatorParam[] = [];
 
-const hashDefName = (name: string): number => {
+export interface TreeNameIndex {
+  readonly slots: Int32Array;
+  readonly uniqueCount: number;
+  readonly hasNonIdentifierName: boolean;
+  readonly hasBang: boolean;
+}
+
+export interface LazyDefinitionList {
+  readonly stored: LazyStoredCode;
+  readonly lazyBodies: LazyBodies;
+  readonly treeCount: number;
+  readonly map: Int32Array | undefined;
+  readonly unitMap: Int32Array;
+  readonly extraDefs: readonly Definition[];
+  readonly extraPositions: readonly number[] | undefined;
+  readonly extraUnits: readonly ModuleUnit[];
+  readonly isAllSimpleOperators: boolean;
+  readonly getNameAt: (index: number) => string;
+  readonly getTreeNameAt: (tree: number) => string;
+  readonly isLocalAt: (index: number) => boolean;
+  readonly isZeroArityAt: (index: number) => boolean;
+  readonly treeNameIndex?: TreeNameIndex;
+}
+
+const lazyDefinitionLists = new WeakMap<readonly Definition[], LazyDefinitionList>();
+
+export const registerLazyDefinitionList = (
+  definitions: readonly Definition[],
+  meta: LazyDefinitionList,
+): void => {
+  lazyDefinitionLists.set(definitions, meta);
+};
+
+export const getLazyDefinitionList = (
+  definitions: readonly Definition[],
+): LazyDefinitionList | undefined => lazyDefinitionLists.get(definitions);
+
+const parseArrayIndex = (prop: string | symbol, length: number): number => {
+  if (typeof prop !== "string" || prop.length === 0) return -1;
+  const c0 = prop.charCodeAt(0);
+  if (c0 < 48 || c0 > 57) return -1;
+  if (c0 === 48 && prop.length > 1) return -1;
+  const index = Number(prop);
+  return Number.isInteger(index) && index >= 0 && index < length ? index : -1;
+};
+
+export const createLazyArrayProxy = <T>(length: number, materialize: (index: number) => T): T[] => {
+  // eslint-disable-next-line unicorn/no-new-array
+  const raw = new Array<T>(length);
+  const getItem = (index: number): T => {
+    let value = raw[index];
+    if (value === undefined && index < length) {
+      value = materialize(index);
+      raw[index] = value;
+    }
+    return value;
+  };
+  return new Proxy(raw, {
+    get(target, prop, receiver) {
+      if (prop === "length") return target.length;
+      if (prop === Symbol.iterator) {
+        return function* () {
+          const len = target.length;
+          for (let i = 0; i < len; i++) yield getItem(i);
+        };
+      }
+      const index = parseArrayIndex(prop, target.length);
+      if (index !== -1) return getItem(index);
+      return Reflect.get(target, prop, receiver);
+    },
+    has(target, prop) {
+      const index = parseArrayIndex(prop, target.length);
+      if (index !== -1) return true;
+      return Reflect.has(target, prop);
+    },
+    set(target, prop, value, receiver) {
+      return Reflect.set(target, prop, value, receiver);
+    },
+    getOwnPropertyDescriptor(target, prop) {
+      const index = parseArrayIndex(prop, target.length);
+      if (index !== -1) {
+        const value = getItem(index);
+        return { value, writable: true, enumerable: true, configurable: true };
+      }
+      return Reflect.getOwnPropertyDescriptor(target, prop);
+    },
+    ownKeys(target) {
+      const len = target.length;
+      for (let i = 0; i < len; i++) {
+        if (target[i] === undefined && i < length) target[i] = materialize(i);
+      }
+      return Reflect.ownKeys(target);
+    },
+  });
+};
+
+export const hashDefName = (name: string): number => {
   const len = name.length;
   let h = (2166136261 ^ len) | 0;
   if (len <= 16) {
@@ -118,10 +215,67 @@ const hashDefName = (name: string): number => {
   return h;
 };
 
+export const buildTreeNameIndex = (
+  parts: readonly (string | number)[],
+  names: Int32Array,
+  texts: readonly string[],
+): TreeNameIndex | undefined => {
+  let treeCount = 0;
+  for (let i = 0; i < parts.length; i++) {
+    if (typeof parts[i] !== "string") treeCount++;
+  }
+  if (treeCount < 256) return undefined;
+  let cap = 16;
+  const needed = treeCount + (treeCount >>> 1) + 1;
+  while (cap < needed) cap <<= 1;
+  const mask = cap - 1;
+  const slots = new Int32Array(cap);
+  const treeNodes = new Int32Array(treeCount);
+  let tree = 0;
+  let uniqueCount = 0;
+  let hasNonIdentifierName = false;
+  let hasBang = false;
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    if (typeof part === "string") continue;
+    const idx = tree++;
+    treeNodes[idx] = part;
+    const name = texts[names[part]];
+    if (name.length === 0) {
+      hasNonIdentifierName = true;
+    } else {
+      const first = name.charCodeAt(0);
+      if (!((first >= 65 && first <= 90) || (first >= 97 && first <= 122) || first === 95)) {
+        hasNonIdentifierName = true;
+      }
+      if (!hasBang && name.indexOf("!") !== -1) hasBang = true;
+    }
+    let slot = hashDefName(name) & mask;
+    for (;;) {
+      const entry = slots[slot];
+      if (entry === 0) {
+        slots[slot] = idx + 1;
+        uniqueCount++;
+        break;
+      }
+      if (texts[names[treeNodes[entry - 1]]] === name) {
+        slots[slot] = idx + 1;
+        break;
+      }
+      slot = (slot + 1) & mask;
+    }
+  }
+  return { slots, uniqueCount, hasNonIdentifierName, hasBang };
+};
+
 export class LazyDefinitionNameTable {
   readonly definitions: readonly Definition[];
   readonly #slots: Int32Array;
   readonly #mask: number;
+  readonly #getNameAt: ((index: number) => string) | undefined;
+  readonly #getTreeNameAt: ((tree: number) => string) | undefined;
+  readonly #extraByName: Map<string, number> | undefined;
+  readonly #extraPositions: readonly number[] | undefined;
   readonly uniqueCount: number;
   readonly hasLocal: boolean;
   readonly hasNonIdentifierName: boolean;
@@ -129,6 +283,80 @@ export class LazyDefinitionNameTable {
 
   constructor(definitions: readonly Definition[]) {
     this.definitions = definitions;
+    const meta = getLazyDefinitionList(definitions);
+    const pre = meta?.treeNameIndex;
+    if (
+      meta !== undefined &&
+      pre !== undefined &&
+      (meta.map === undefined || meta.extraPositions !== undefined)
+    ) {
+      const slots = pre.slots;
+      const mask = slots.length - 1;
+      const getTreeNameAt = meta.getTreeNameAt;
+      this.#slots = slots;
+      this.#mask = mask;
+      this.#getNameAt = undefined;
+      this.#getTreeNameAt = getTreeNameAt;
+      if (meta.map === undefined) {
+        this.#extraByName = undefined;
+        this.#extraPositions = undefined;
+        this.uniqueCount = pre.uniqueCount;
+        this.hasLocal = false;
+        this.hasNonIdentifierName = pre.hasNonIdentifierName;
+        this.hasBang = pre.hasBang;
+        return;
+      }
+      const extraDefs = meta.extraDefs;
+      const extraPositions = meta.extraPositions!;
+      const extraByName = new Map<string, number>();
+      let uniqueCount = pre.uniqueCount;
+      let hasLocal = false;
+      let hasNonIdentifierName = pre.hasNonIdentifierName;
+      let hasBang = pre.hasBang;
+      for (let i = 0; i < extraDefs.length; i++) {
+        const def = extraDefs[i];
+        const pos = extraPositions[i];
+        if (def.isLocal) hasLocal = true;
+        const name = def.name;
+        if (name.length === 0) {
+          hasNonIdentifierName = true;
+        } else {
+          const first = name.charCodeAt(0);
+          if (!((first >= 65 && first <= 90) || (first >= 97 && first <= 122) || first === 95)) {
+            hasNonIdentifierName = true;
+          }
+          if (!hasBang && name.indexOf("!") !== -1) hasBang = true;
+        }
+        if (!extraByName.has(name)) {
+          // Check if already in tree slots
+          let foundInTree = false;
+          let slot = hashDefName(name) & mask;
+          for (;;) {
+            const entry = slots[slot];
+            if (entry === 0) break;
+            if (getTreeNameAt(entry - 1) === name) {
+              foundInTree = true;
+              break;
+            }
+            slot = (slot + 1) & mask;
+          }
+          if (!foundInTree) uniqueCount++;
+        }
+        extraByName.set(name, pos);
+      }
+      this.#extraByName = extraByName;
+      this.#extraPositions = extraPositions;
+      this.uniqueCount = uniqueCount;
+      this.hasLocal = hasLocal;
+      this.hasNonIdentifierName = hasNonIdentifierName;
+      this.hasBang = hasBang;
+      return;
+    }
+    this.#getTreeNameAt = undefined;
+    this.#extraByName = undefined;
+    this.#extraPositions = undefined;
+    const getNameAt = meta?.getNameAt;
+    this.#getNameAt = getNameAt;
     const len = definitions.length;
     let cap = 16;
     const needed = len * 2;
@@ -139,32 +367,63 @@ export class LazyDefinitionNameTable {
     let hasLocal = false;
     let hasNonIdentifierName = false;
     let hasBang = false;
-    for (let index = 0; index < len; index++) {
-      const def = definitions[index];
-      if (def.isLocal) hasLocal = true;
-      const name = def.name;
-      if (name.length === 0) {
-        hasNonIdentifierName = true;
-      } else {
-        const first = name.charCodeAt(0);
-        if (!((first >= 65 && first <= 90) || (first >= 97 && first <= 122) || first === 95)) {
+    if (meta !== undefined && getNameAt !== undefined) {
+      const isLocalAt = meta.isLocalAt;
+      for (let index = 0; index < len; index++) {
+        if (!hasLocal && isLocalAt(index)) hasLocal = true;
+        const name = getNameAt(index);
+        if (name.length === 0) {
           hasNonIdentifierName = true;
+        } else {
+          const first = name.charCodeAt(0);
+          if (!((first >= 65 && first <= 90) || (first >= 97 && first <= 122) || first === 95)) {
+            hasNonIdentifierName = true;
+          }
+          if (!hasBang && name.indexOf("!") !== -1) hasBang = true;
         }
-        if (!hasBang && name.indexOf("!") !== -1) hasBang = true;
+        let slot = hashDefName(name) & mask;
+        for (;;) {
+          const entry = slots[slot];
+          if (entry === 0) {
+            slots[slot] = index + 1;
+            uniqueCount++;
+            break;
+          }
+          if (getNameAt(entry - 1) === name) {
+            slots[slot] = index + 1;
+            break;
+          }
+          slot = (slot + 1) & mask;
+        }
       }
-      let slot = hashDefName(name) & mask;
-      for (;;) {
-        const entry = slots[slot];
-        if (entry === 0) {
-          slots[slot] = index + 1;
-          uniqueCount++;
-          break;
+    } else {
+      for (let index = 0; index < len; index++) {
+        const def = definitions[index];
+        if (def.isLocal) hasLocal = true;
+        const name = def.name;
+        if (name.length === 0) {
+          hasNonIdentifierName = true;
+        } else {
+          const first = name.charCodeAt(0);
+          if (!((first >= 65 && first <= 90) || (first >= 97 && first <= 122) || first === 95)) {
+            hasNonIdentifierName = true;
+          }
+          if (!hasBang && name.indexOf("!") !== -1) hasBang = true;
         }
-        if (definitions[entry - 1].name === name) {
-          slots[slot] = index + 1;
-          break;
+        let slot = hashDefName(name) & mask;
+        for (;;) {
+          const entry = slots[slot];
+          if (entry === 0) {
+            slots[slot] = index + 1;
+            uniqueCount++;
+            break;
+          }
+          if (definitions[entry - 1].name === name) {
+            slots[slot] = index + 1;
+            break;
+          }
+          slot = (slot + 1) & mask;
         }
-        slot = (slot + 1) & mask;
       }
     }
     this.#slots = slots;
@@ -178,6 +437,40 @@ export class LazyDefinitionNameTable {
   getIndex(name: string): number {
     const slots = this.#slots;
     const mask = this.#mask;
+    const getTreeNameAt = this.#getTreeNameAt;
+    if (getTreeNameAt !== undefined) {
+      let treeIdx = -1;
+      let slot = hashDefName(name) & mask;
+      for (;;) {
+        const entry = slots[slot];
+        if (entry === 0) break;
+        if (getTreeNameAt(entry - 1) === name) {
+          treeIdx = entry - 1;
+          break;
+        }
+        slot = (slot + 1) & mask;
+      }
+      const extraByName = this.#extraByName;
+      if (extraByName === undefined) return treeIdx;
+      const extraIdx = extraByName.get(name);
+      if (treeIdx === -1) return extraIdx ?? -1;
+      const extraPositions = this.#extraPositions!;
+      let mergedPos = treeIdx;
+      for (let i = 0; i < extraPositions.length && extraPositions[i] <= mergedPos; i++) {
+        mergedPos++;
+      }
+      return extraIdx !== undefined && extraIdx > mergedPos ? extraIdx : mergedPos;
+    }
+    const getNameAt = this.#getNameAt;
+    if (getNameAt !== undefined) {
+      let slot = hashDefName(name) & mask;
+      for (;;) {
+        const entry = slots[slot];
+        if (entry === 0) return -1;
+        if (getNameAt(entry - 1) === name) return entry - 1;
+        slot = (slot + 1) & mask;
+      }
+    }
     const defs = this.definitions;
     let slot = hashDefName(name) & mask;
     for (;;) {

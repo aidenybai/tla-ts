@@ -1,5 +1,5 @@
 import type { CachedFactsImage } from "../../dependencies";
-import { CODE_KINDS } from "../../lazy-body";
+import { buildTreeNameIndex, CODE_KINDS, type TreeNameIndex } from "../../lazy-body";
 import { buildUniqueStringIndex } from "../../values";
 import type { CodeRows } from "./code-store";
 import type { ShippedLayout } from "./code-tree";
@@ -8,7 +8,7 @@ import type { ProgramRegion } from "./specialize";
 
 declare const __TLA_TS_BUILD_ID__: string | undefined;
 
-export const UNIT_FORMAT_VERSION = 8;
+export const UNIT_FORMAT_VERSION = 9;
 const BUILD_ID = typeof __TLA_TS_BUILD_ID__ === "string" ? __TLA_TS_BUILD_ID__ : "";
 const UNIT_MAGIC = 0x31554c54; // "TLU1" little-endian
 const META_MAGIC = 0x314d4c54; // "TLM1" little-endian
@@ -856,6 +856,7 @@ export interface CompiledProgramImage {
   readonly regions: readonly ProgramRegion[];
   readonly envReads: readonly (readonly [string, string | undefined])[];
   readonly stringModuleBytes?: Uint8Array;
+  readonly treeNameIndex?: TreeNameIndex;
 }
 
 const QUALIFIED_BANG_RE = /^[A-Za-z0-9_]+(?:![A-Za-z0-9_]+)+$/;
@@ -960,13 +961,22 @@ export const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Ar
       ? (buildUniqueStringIndex(image.texts.parsed) ?? new Int32Array(0))
       : new Int32Array(0));
   const stringModuleBytes = image.stringModuleBytes ?? new Uint8Array(0);
+  const treeNameIndex =
+    image.treeNameIndex ?? buildTreeNameIndex(image.parts, image.rows.names, image.rows.texts);
+  const treeNameSlots = treeNameIndex?.slots ?? new Int32Array(0);
+  const treeNameMeta =
+    treeNameIndex !== undefined
+      ? (treeNameIndex.uniqueCount & 0x0fffffff) |
+        (treeNameIndex.hasNonIdentifierName ? 0x10000000 : 0) |
+        (treeNameIndex.hasBang ? 0x20000000 : 0)
+      : 0;
   const encodedStrings = encodeStringGroups(stringGroups);
   const nodeCount = image.rows.kinds.length;
   const opCount = image.rows.operands.length;
   const linesLen = image.shipped.lines.length;
   const treesLen = image.shipped.trees.length;
 
-  let totalBytes = 72;
+  let totalBytes = 76;
   totalBytes += align4(nodeCount);
   totalBytes += align4(nodeCount * 2);
   totalBytes += nodeCount * 4 * 3;
@@ -977,6 +987,7 @@ export const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Ar
   totalBytes += align4(envCount);
   totalBytes += align4(regionsJsonBytes.byteLength);
   totalBytes += parsedIndex.byteLength;
+  totalBytes += treeNameSlots.byteLength;
   totalBytes += align4(stringModuleBytes.byteLength);
   totalBytes += encodedStrings.groupCounts.byteLength;
   totalBytes += encodedStrings.lengths.byteLength;
@@ -1001,9 +1012,10 @@ export const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Ar
   view.setInt32(56, computeSimpleCheckFlags(image.rows), true);
   view.setInt32(60, parsedIndex.length, true);
   view.setInt32(64, stringModuleBytes.byteLength, true);
-  view.setInt32(68, 0, true);
+  view.setInt32(68, treeNameSlots.length, true);
+  view.setInt32(72, treeNameMeta, true);
 
-  let pos = 72;
+  let pos = 76;
   const writeBytes = (src: Uint8Array) => {
     out.set(src, pos);
     pos = align4(pos + src.byteLength);
@@ -1026,6 +1038,7 @@ export const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Ar
   writeBytes(envPresent);
   writeBytes(regionsJsonBytes);
   if (parsedIndex.length > 0) writeTyped(parsedIndex);
+  if (treeNameSlots.length > 0) writeTyped(treeNameSlots);
   if (stringModuleBytes.byteLength > 0) writeBytes(stringModuleBytes);
   writeTyped(encodedStrings.groupCounts);
   writeTyped(encodedStrings.lengths);
@@ -1034,7 +1047,7 @@ export const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Ar
 };
 
 export const decodeCompiledProgramImage = (buf: Uint8Array): CompiledProgramImage | undefined => {
-  if (buf.byteLength < 72) return undefined;
+  if (buf.byteLength < 76) return undefined;
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   if (view.getInt32(0, true) !== PROG_MAGIC) return undefined;
   if (view.getInt32(4, true) !== UNIT_FORMAT_VERSION) return undefined;
@@ -1053,8 +1066,10 @@ export const decodeCompiledProgramImage = (buf: Uint8Array): CompiledProgramImag
   const simpleCheckFlags = view.getInt32(56, true);
   const parsedIndexLen = view.getInt32(60, true);
   const stringModuleByteLength = view.getInt32(64, true);
+  const treeNameSlotsLen = view.getInt32(68, true);
+  const treeNameMeta = view.getInt32(72, true);
 
-  let pos = 72;
+  let pos = 76;
   const kinds = readUint8Slice(buf, pos, nodeCount);
   pos = align4(pos + nodeCount);
   const placements = readUint16Slice(buf, pos, nodeCount);
@@ -1083,6 +1098,18 @@ export const decodeCompiledProgramImage = (buf: Uint8Array): CompiledProgramImag
   pos = align4(pos + regionsByteLength);
   const parsedIndex = parsedIndexLen > 0 ? readInt32Slice(buf, pos, parsedIndexLen) : undefined;
   pos += parsedIndexLen * 4;
+  const treeNameSlots =
+    treeNameSlotsLen > 0 ? readInt32Slice(buf, pos, treeNameSlotsLen) : undefined;
+  pos += treeNameSlotsLen * 4;
+  const treeNameIndex: TreeNameIndex | undefined =
+    treeNameSlots !== undefined
+      ? {
+          slots: treeNameSlots,
+          uniqueCount: treeNameMeta & 0x0fffffff,
+          hasNonIdentifierName: (treeNameMeta & 0x10000000) !== 0,
+          hasBang: (treeNameMeta & 0x20000000) !== 0,
+        }
+      : undefined;
   const stringModuleBytes =
     stringModuleByteLength > 0 ? readUint8Slice(buf, pos, stringModuleByteLength) : undefined;
   pos = align4(pos + stringModuleByteLength);
@@ -1138,6 +1165,7 @@ export const decodeCompiledProgramImage = (buf: Uint8Array): CompiledProgramImag
     regions,
     envReads,
     stringModuleBytes,
+    treeNameIndex,
   };
 };
 

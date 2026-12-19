@@ -1,6 +1,7 @@
 import type { Module, OperatorDefinition } from "../../ast";
 import { type LetOwners, noteLetOwners } from "../../dependencies";
 import { decodeGraph, type EncodedGraph } from "../../graph-codec";
+import type { TreeNameIndex } from "../../lazy-body";
 import type { ModuleTexts, PreparedModule } from "../../tlc/order";
 import {
   layOutLazyModule,
@@ -83,6 +84,7 @@ export const layOutLazyProgramCode = (
   texts: ModuleTexts,
   cacheKey?: string,
   stringModuleBytes?: Uint8Array,
+  treeNameIndex?: TreeNameIndex,
 ) => {
   const store = installCodeStore(rows);
   const letOwners: LetOwners = new WeakMap();
@@ -96,6 +98,7 @@ export const layOutLazyProgramCode = (
     },
     cacheKey,
     cachedStringModule,
+    treeNameIndex,
   );
   const getText = () => printStoredModule("ProgramCode", store, parts);
   const codeFacts = getCodeFacts(parts, laidOut.trees);

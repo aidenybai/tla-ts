@@ -356,6 +356,14 @@ const resolveDispatch = (natives: NativePorts, hook: string, args: Value[]) => {
   return resolved;
 };
 
+const ensureDenseTable = <T>(table: (T | null)[], id: number): void => {
+  if (id >= table.length && id < 65536) {
+    for (let i = table.length; i <= id; i++) {
+      table.push(undefined as unknown as T | null);
+    }
+  }
+};
+
 const getDispatched = (
   natives: NativePorts,
   table: (Fragment | null)[],
@@ -368,8 +376,12 @@ const getDispatched = (
   const found = table[id];
   if (found !== undefined) return found;
   const key = resolveDispatch(natives, hook, args);
-  if (keys !== undefined) keys[id] = key;
+  if (keys !== undefined) {
+    ensureDenseTable(keys, id);
+    keys[id] = key;
+  }
   const fragment = key === null ? null : getFragment(natives, key, isLoop);
+  ensureDenseTable(table, id);
   table[id] = fragment;
   return fragment;
 };
@@ -7683,6 +7695,67 @@ const hydrateCachedFragment = (
   };
 };
 
+const getEncodedRefKey = (encoded: EncodedFragmentRef): string => {
+  if (typeof encoded !== "object" || encoded === null) return JSON.stringify(encoded);
+  switch (encoded[0]) {
+    case 1:
+      return "[1]";
+    case 2:
+      return "[2]";
+    case 3:
+      return "[3]";
+    case 4:
+      return `4\0${encoded[1]}`;
+    case 5:
+      return `5\0${encoded[1]}`;
+    case 6:
+      return `6\0${encoded[1]}\0${encoded[2]}`;
+    case 7: {
+      const base = encoded[1];
+      const name = encoded[2];
+      const thisVal = encoded[4];
+      if (
+        Array.isArray(base) &&
+        base[0] === 6 &&
+        typeof name === "string" &&
+        Array.isArray(thisVal) &&
+        thisVal[0] === 2
+      ) {
+        return `7\0${base[1]}\0${base[2]}\0${name}\0${encoded[3]}`;
+      }
+      return JSON.stringify(encoded);
+    }
+    case 8:
+      return `8\0${encoded[1]}\0${encoded[2]}`;
+    case 9:
+      return `9\0${encoded[1]}`;
+    case 11:
+      return `11\0${encoded[1]}`;
+    case 13:
+      return `13\0${encoded[1]}`;
+    case 14: {
+      const items = encoded[1];
+      const len = items.length;
+      if (len === 0) return "14\0";
+      let allNums = true;
+      for (let i = 0; i < len; i++) {
+        if (typeof items[i] !== "number") {
+          allNums = false;
+          break;
+        }
+      }
+      if (allNums) return `14n\0${items.join(",")}`;
+      return JSON.stringify(encoded);
+    }
+    case 17:
+      return "[17]";
+    case 19:
+      return `19\0${encoded[1]}`;
+    default:
+      return JSON.stringify(encoded);
+  }
+};
+
 const recordCompiledFragment = (
   recorder: FragmentCacheRecorder,
   key: string,
@@ -7714,7 +7787,7 @@ const recordCompiledFragment = (
     if (poolId === undefined) {
       const encoded = encodeFragmentRef(ref, natives, recorder.portKeyByRun);
       if (encoded === UNSERIALIZABLE_REF) return;
-      const serializedKey = JSON.stringify(encoded);
+      const serializedKey = getEncodedRefKey(encoded);
       poolId = refKeyIds.get(serializedKey);
       if (poolId === undefined) {
         poolId = refPool.length;

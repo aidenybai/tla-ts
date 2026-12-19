@@ -4047,6 +4047,7 @@ export const compileToJsTla = (
       cachedImage.texts,
       programImageKey,
       cachedImage.stringModuleBytes,
+      cachedImage.treeNameIndex,
     );
     const view = runtime.getView(cachedImage.viewNames, cachedImage.leafNames);
     return {

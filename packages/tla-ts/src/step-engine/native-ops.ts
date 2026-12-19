@@ -13,6 +13,7 @@ import {
   stringToUnits,
   updateFunction,
   valuesEqual,
+  type FunctionValue,
   type Value,
 } from "../values";
 import { callTla, getGlobalValue, getTlaDefinition, type Program } from "./program";
@@ -31,6 +32,7 @@ import {
   getString,
   insertRecordKey,
   lookup,
+  type Field,
 } from "./heap";
 import {
   ABRUPT,
@@ -3029,10 +3031,14 @@ export const createNativePorts = (program: Program): NativePorts => {
     const frame = new NFrame(func, args, thisValue, site, callers);
     h.setCallers(frame);
     const prevRealmId = h.realmId;
-    const funcRealmId = getFieldOf(h.getSlots(func.id), FIELDS.realm);
+    const slots = h.getSlots(func.id);
+    const slotsShape = typeof slots === "object" && slots.kind === "Function" ? slots.shape : 0;
+    const realmSlot = slotsShape > 0 ? FIELDS.realm.slots[slotsShape] : -1;
+    const funcRealmId =
+      realmSlot >= 0 ? (slots as FunctionValue).range[realmSlot] : getFieldOf(slots, FIELDS.realm);
     if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
     const result =
-      objectClass === "builtin" ? callBuiltin(frame) : ordinaryCall(func, thisValue, args);
+      objectClass === "builtin" ? callBuiltin(frame) : ordinaryCall(func, slots, thisValue, args);
     const afterHeap = heap();
     if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
     afterHeap.setCallers(callers);
@@ -6359,29 +6365,55 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (name?.kind === "String" && arm.body.kind === "Apply")
       builtinOperators.set(name.value, arm.body.operator);
   }
-  const ordinaryCall = (func: NObj, thisValue: NativeValue, args: NativeValue): Result => {
-    const size = heap().environmentSize;
-    const result = ordinaryCallRun(func, thisValue, args);
-    if (result === ABRUPT && heap().completion.type === "tailcall") {
+  const getFieldFast = (record: Value, field: Field): Value => {
+    if (typeof record === "object" && record.kind === "Function") {
+      const shape = record.shape;
+      if (shape > 0) {
+        const slot = field.slots[shape];
+        if (slot >= 0) return record.range[slot];
+      }
+    }
+    return getFieldOf(record, field);
+  };
+  const ordinaryCall = (
+    func: NObj,
+    slots: Value,
+    thisValue: NativeValue,
+    args: NativeValue,
+  ): Result => {
+    const h = heap();
+    const size = h.environmentSize;
+    const result = ordinaryCallRun(func, slots, thisValue, args);
+    const after = heap();
+    if (result === ABRUPT && after.completion.type === "tailcall") {
       throw new TlaStepEngineFallback("a tail call");
     }
-    if (!(heap().envsHeld > size || heap().environmentSize === size))
-      heap().truncateEnvironments(size);
+    if (!(after.envsHeld > size || after.environmentSize === size))
+      after.truncateEnvironments(size);
     return result;
   };
-  const ordinaryCallRun = (func: NObj, thisValue: NativeValue, args: NativeValue): Result => {
-    const slots = heap().getSlots(func.id);
-    if (getFieldOf(slots, FIELDS.classCtor) === true) {
+  const ordinaryCallRun = (
+    func: NObj,
+    slots: Value,
+    thisValue: NativeValue,
+    args: NativeValue,
+  ): Result => {
+    if (getFieldFast(slots, FIELDS.classCtor) === true) {
       return crossing("OrdinaryCallRun", ["state", "n", "n", "n"], [STATE, func, thisValue, args]);
     }
-    const body = getFieldOf(slots, FIELDS.body);
-    const closure = getNumber(getFieldOf(slots, FIELDS.env));
-    const priv = getFieldOf(slots, FIELDS.priv);
+    const body = getFieldFast(slots, FIELDS.body);
+    const closure = getNumber(getFieldFast(slots, FIELDS.env));
+    const priv = getFieldFast(slots, FIELDS.priv);
+    const bodyShape = typeof body === "object" && body.kind === "Function" ? body.shape : 0;
+    const bareSlot = bodyShape > 0 ? FIELDS.bare.slots[bodyShape] : -1;
+    const isBare =
+      bareSlot >= 0
+        ? (body as FunctionValue).range[bareSlot] === true
+        : getField(body, FIELDS.bare) === true;
     let context: NCtx;
-    if (getField(body, FIELDS.bare) === true)
-      context = new NCtx(closure, closure, priv, func, null);
+    if (isBare) context = new NCtx(closure, closure, priv, func, null);
     else {
-      const mode = getFieldOf(slots, FIELDS.thisMode);
+      const mode = getFieldFast(slots, FIELDS.thisMode);
       if (mode !== "strict" && mode !== "lexical")
         throw new TlaStepEngineFallback("a sloppy function's this");
       const constants = registers.constants;
@@ -6401,12 +6433,16 @@ export const createNativePorts = (program: Program): NativePorts => {
       );
       context = new NCtx(environment, environment, priv, func, null);
     }
+    const idSlot = bodyShape > 0 ? FIELDS.id.slots[bodyShape] : -1;
+    const bodyId = getNumber(
+      idSlot >= 0 ? (body as FunctionValue).range[idSlot] : getFieldOf(body, FIELDS.id),
+    );
     const result = runCode(
       natives,
-      getNumber(getFieldOf(body, FIELDS.id)),
+      bodyId,
       func,
       context,
-      toList(args),
+      Array.isArray(args) ? args : toList(args),
     );
     if (result !== ABRUPT) return undefined;
     const completion = heap().completion;

@@ -991,6 +991,7 @@ export class NativeHeap {
   envEpoch = 1;
   private intrinsicRealm: Value | undefined;
   private intrinsicIds: Map<string, number> | undefined;
+  private readonly immutablePropsCache = new WeakMap<FunctionValue, Map<NKey, NDesc | null>>();
 
   constructor(state: FunctionValue) {
     this.state = state;
@@ -1438,6 +1439,23 @@ export class NativeHeap {
       props = lookup(propsTla, bucket);
     }
     if (props === undefined) return undefined;
+    const propsFn = typeof props === "object" && props.kind === "Function" ? props : undefined;
+    let propCache: Map<NKey, NDesc | null> | undefined;
+    if (propsFn !== undefined) {
+      propCache = this.immutablePropsCache.get(propsFn);
+      if (propCache !== undefined) {
+        const cached = propCache.get(key);
+        if (cached !== undefined) {
+          if (cached === null && this.isRandomKeyed[id]) this.checkRandomKeys(id, key, bucket);
+          if (reads === undefined) {
+            reads = new Map();
+            this.reads[id] = reads;
+          }
+          reads.set(key, cached);
+          return cached ?? undefined;
+        }
+      }
+    }
     if (reads === undefined) {
       reads = new Map();
       this.reads[id] = reads;
@@ -1457,10 +1475,20 @@ export class NativeHeap {
       ? lookup(props, keyToTla(key))
       : position === -1
         ? undefined
-        : getFunction(props).range[position];
+        : propsFn !== undefined
+          ? propsFn.range[position]
+          : getFunction(props).range[position];
     const descriptor = found === undefined ? undefined : descriptorFromTla(found);
     if (descriptor === undefined && this.isRandomKeyed[id]) this.checkRandomKeys(id, key, bucket);
-    reads.set(key, descriptor ?? null);
+    const stored = descriptor ?? null;
+    reads.set(key, stored);
+    if (propsFn !== undefined) {
+      if (propCache === undefined) {
+        propCache = new Map();
+        this.immutablePropsCache.set(propsFn, propCache);
+      }
+      propCache.set(key, stored);
+    }
     return descriptor;
   }
 
