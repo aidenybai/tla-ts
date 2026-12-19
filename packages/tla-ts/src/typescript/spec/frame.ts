@@ -859,7 +859,6 @@ export const frameModel = (
     (isFunctionDeclaration(node) || isArrowFunction(node) || isFunctionExpression(node)) &&
     !isPlain(node) &&
     node.asteriskToken === undefined;
-  const isStarted = (node: ts.SignatureDeclaration) => isService && isAwaited(node);
   const getCalledFunction = (node: ts.Node | undefined) => {
     const found = getAnyFunction(node);
     return found !== undefined && (isPlain(found) || isAwaited(found)) ? found : undefined;
@@ -3247,6 +3246,20 @@ export const frameModel = (
   const getReturnType = (definition: Exported) =>
     definition.signature?.value.getReturnType() ??
     checker.getSignatureFromDeclaration(definition.node)?.getReturnType();
+  const isSyncStarted = (definition: Exported) => {
+    const node = definition.node;
+    if (!isService || components.has(definition) || hooks.has(definition)) return false;
+    if (!(isFunctionDeclaration(node) || isArrowFunction(node) || isFunctionExpression(node))) {
+      return false;
+    }
+    const returnType = getReturnType(definition);
+    return (
+      isPlain(node) &&
+      (returnType === undefined || (returnType.flags & ts.TypeFlags.BooleanLike) === 0)
+    );
+  };
+  const isStarted = (definition: Exported) =>
+    (isService && isAwaited(definition.node)) || isSyncStarted(definition);
   const primitiveTypes = [
     { kind: "boolean", type: checker.getBooleanType() },
     { kind: "number", type: checker.getNumberType() },
@@ -3438,7 +3451,7 @@ export const frameModel = (
       }),
     );
   const isStepExport = (definition: Exported) => {
-    if (isStarted(definition.node)) return true;
+    if (isStarted(definition)) return true;
     if (variables.length === 0 || components.has(definition) || hooks.has(definition)) return false;
     const returnType = getReturnType(definition);
     const written = findWrittenState(definition.body, new Set());
@@ -3550,6 +3563,7 @@ export const frameModel = (
     }
     if (found !== undefined) return getUnlistedReason(found.parameter, facts.domains[found.index]);
     return definition.node.parameters.length === 0 &&
+      !isSyncStarted(definition) &&
       (isFunctionDeclaration(definition.node) ||
         isArrowFunction(definition.node) ||
         isFunctionExpression(definition.node)) &&
@@ -4274,7 +4288,8 @@ export const frameModel = (
       called.flatMap((definition) => (hooks.has(definition) ? [definition.name] : [])),
     ),
     exportIndexes: new Map(exported.map((definition, index) => [definition.name, index])),
-    started: steps.flatMap((definition) => (isStarted(definition.node) ? [definition.name] : [])),
+    started: steps.flatMap((definition) => (isStarted(definition) ? [definition.name] : [])),
+    hasSyncStarts: steps.some(isSyncStarted),
   };
 };
 
