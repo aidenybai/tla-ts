@@ -26,6 +26,22 @@
       "destination": "/playground.html"
     },
     {
+      "source": "/video",
+      "destination": "/video.html"
+    },
+    {
+      "source": "/zoom",
+      "destination": "/zoom.html"
+    },
+    {
+      "source": "/new-vid",
+      "destination": "/new-vid.html"
+    },
+    {
+      "source": "/teaser",
+      "destination": "/teaser.html"
+    },
+    {
       "source": "/blog",
       "destination": "/blog.html"
     },
