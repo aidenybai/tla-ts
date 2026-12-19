@@ -245,9 +245,9 @@ ReturnedText(s, v) ==
     [] v.type = "bigint" -> "a BigInt"
     [] O(s, v).class = "array" -> "an array"
     [] OTHER -> IF IsCallable(s, v) THEN "a function" ELSE "an object"
-\* ReturnedText of what a call r returns outside the return type whose term is returns, or "".
+\* ReturnedText of what a call r returns outside the return type whose term is returns, or of what an async function's promise holds once fulfilled, or "".
 ReturnedOf(r, returns) ==
-  IF r.c.type = "throw" \/ IsExiting(r.s) \/ IsOfType(r.s, Val(r), returns) THEN "" ELSE ReturnedText(r.s, Val(r))
+  IF r.c.type = "throw" \/ IsExiting(r.s) THEN "" ELSE LET v == IF returns.kind # "awaited" THEN <<Val(r)>> ELSE IF Slots(r.s, Val(r)).state = "fulfilled" THEN <<Slots(r.s, Val(r)).result>> ELSE <<>> IN IF v = <<>> \/ IsOfType(r.s, v[1], IF returns.kind = "awaited" THEN returns.type ELSE returns) THEN "" ELSE ReturnedText(r.s, v[1])
 \* A call of name that an assumption checks: what it throws, as data rather than a failure, <<>>
 \* where it returns and the call's result where it throws, whose text ThrownText gives, whether it
 \* returns and changes what existed, and ReturnedOf it.
@@ -2579,14 +2579,16 @@ const planModel = (
       const shownName = getShownName(name);
       const shownArguments = bounds.length === 1 ? "<<v>>" : "v";
       const returns = today.returns.get(name);
+      const isAwaited = today.awaited.has(name);
+      const thrownVerb = isAwaited ? "rejects" : "throws";
       const strayed =
         returns === undefined
           ? ""
-          : `\n     ELSE IF r # {} THEN LET m == ${JSON.stringify(`${shownName} returns `)} \\o ${calls}[CHOOSE v \\in r : TRUE].returned \\o ${JSON.stringify(`, outside its declared return type ${returns.written}`)}\n                         IN <<m, FALSE, <<>>, m>>`;
+          : `\n     ELSE IF r # {} THEN LET m == ${JSON.stringify(`${shownName} ${isAwaited ? "resolves to" : "returns"} `)} \\o ${calls}[CHOOSE v \\in r : TRUE].returned \\o ${JSON.stringify(`, outside its declared return type ${returns.written}`)}\n                         IN <<m, FALSE, <<>>, m>>`;
       const outcome = define(
         "Thrown",
         (operatorName) =>
-          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned # ""}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} throws: `)} \\o m>>\n     ELSE IF t # {} THEN LET m == OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} throws (not a violation): `)} \\o m>>${strayed}\n     ELSE <<>>`,
+          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned # ""}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} ${thrownVerb}: `)} \\o m>>\n     ELSE IF t # {} THEN LET m == OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} ${thrownVerb} (not a violation): `)} \\o m>>${strayed}\n     ELSE <<>>`,
       );
       const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
       const declared = exported.get(name)?.node;
