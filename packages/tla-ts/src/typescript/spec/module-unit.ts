@@ -8,7 +8,7 @@ import type { ProgramRegion } from "./specialize";
 
 declare const __TLA_TS_BUILD_ID__: string | undefined;
 
-export const UNIT_FORMAT_VERSION = 10;
+export const UNIT_FORMAT_VERSION = 11;
 const BUILD_ID = typeof __TLA_TS_BUILD_ID__ === "string" ? __TLA_TS_BUILD_ID__ : "";
 const UNIT_MAGIC = 0x31554c54; // "TLU1" little-endian
 const META_MAGIC = 0x314d4c54; // "TLM1" little-endian
@@ -343,6 +343,14 @@ const readInt32Slice = (buf: Uint8Array, offset: number, length: number): Int32A
   const copy = new Uint8Array(length * 4);
   copy.set(buf.subarray(offset, offset + length * 4));
   return new Int32Array(copy.buffer);
+};
+
+const readFloat64Slice = (buf: Uint8Array, offset: number, length: number): Float64Array => {
+  const byteOffset = buf.byteOffset + offset;
+  if ((byteOffset & 7) === 0) return new Float64Array(buf.buffer, byteOffset, length);
+  const copy = new Uint8Array(length * 8);
+  copy.set(buf.subarray(offset, offset + length * 8));
+  return new Float64Array(copy.buffer);
 };
 
 export const encodeCompiledFileUnit = (unit: CompiledFileUnit): Uint8Array => {
@@ -1576,45 +1584,322 @@ export interface CompiledFragmentsImage {
   readonly v8CachedData: Uint8Array;
 }
 
-export const loadCompiledFragmentsImage = (key: string): CompiledFragmentsImage | undefined => {
+export interface BinaryFragmentsImage {
+  readonly nodeVersion: string;
+  readonly strings: readonly string[];
+  readonly poolOffsets: Int32Array;
+  readonly poolWords: Int32Array;
+  readonly poolNums: Float64Array;
+  readonly fragMeta: Int32Array;
+  readonly fragRefOffsets: Int32Array;
+  readonly fragRefSlots: Int32Array;
+  readonly bundleJs: string;
+  readonly v8CachedData: Uint8Array;
+  readonly rawMetaBytes: Uint8Array;
+}
+
+const align8 = (n: number): number => (n + 7) & ~7;
+
+const encodeBinaryFragmentsMeta = (
+  refPool: readonly EncodedFragmentRef[],
+  fragments: readonly CachedFragmentRecord[],
+): Uint8Array => {
+  const strings: string[] = [];
+  const strIds = new Map<string, number>();
+  const internStr = (s: string): number => {
+    let id = strIds.get(s);
+    if (id === undefined) {
+      id = strings.length;
+      strings.push(s);
+      strIds.set(s, id);
+    }
+    return id;
+  };
+  const poolNums: number[] = [];
+  const poolWords: number[] = [];
+  const poolOffsets: number[] = [];
+  const writeRef = (spec: EncodedFragmentRef): void => {
+    if (spec === null) {
+      poolWords.push(-1);
+      return;
+    }
+    if (typeof spec === "boolean") {
+      poolWords.push(spec ? -3 : -2);
+      return;
+    }
+    if (typeof spec === "string") {
+      poolWords.push(-4, internStr(spec));
+      return;
+    }
+    if (typeof spec === "number") {
+      if ((spec | 0) === spec && !Object.is(spec, -0)) {
+        poolWords.push(-5, spec);
+      } else {
+        const idx = poolNums.length;
+        poolNums.push(spec);
+        poolWords.push(-6, idx);
+      }
+      return;
+    }
+    const tag = spec[0];
+    poolWords.push(tag);
+    switch (tag) {
+      case 0:
+      case 4:
+      case 5:
+      case 9:
+      case 11:
+      case 13:
+        poolWords.push(internStr(spec[1]));
+        break;
+      case 1:
+      case 2:
+      case 3:
+      case 17:
+        break;
+      case 6:
+        poolWords.push(spec[1], spec[2]);
+        break;
+      case 7:
+        poolWords.push(spec[3]);
+        writeRef(spec[1]);
+        writeRef(spec[2]);
+        writeRef(spec[4]);
+        break;
+      case 8:
+        poolWords.push(internStr(spec[1]), spec[2]);
+        break;
+      case 10:
+      case 14:
+      case 18: {
+        const items = spec[1];
+        poolWords.push(items.length);
+        for (let i = 0; i < items.length; i++) writeRef(items[i]);
+        break;
+      }
+      case 12:
+        writeRef(spec[1]);
+        break;
+      case 15: {
+        const keys = spec[1];
+        const vals = spec[2];
+        poolWords.push(keys.length);
+        for (let i = 0; i < keys.length; i++) poolWords.push(internStr(keys[i]));
+        for (let i = 0; i < vals.length; i++) writeRef(vals[i]);
+        break;
+      }
+      case 16: {
+        const dom = spec[1];
+        const rng = spec[2];
+        poolWords.push(dom.length);
+        for (let i = 0; i < dom.length; i++) writeRef(dom[i]);
+        for (let i = 0; i < rng.length; i++) writeRef(rng[i]);
+        break;
+      }
+      case 19:
+        poolWords.push(spec[1]);
+        break;
+      case 20:
+        poolWords.push(spec[1]);
+        writeRef(spec[2]);
+        break;
+    }
+  };
+  for (let i = 0; i < refPool.length; i++) {
+    poolOffsets.push(poolWords.length);
+    writeRef(refPool[i]);
+  }
+  const fragCount = fragments.length;
+  const fragMeta = new Int32Array(fragCount * 6);
+  const fragRefOffsets = new Int32Array(fragCount + 1);
+  let totalSlots = 0;
+  for (let i = 0; i < fragCount; i++) {
+    fragRefOffsets[i] = totalSlots;
+    totalSlots += fragments[i][6].length;
+  }
+  fragRefOffsets[fragCount] = totalSlots;
+  const fragRefSlots = new Int32Array(totalSlots);
+  let slotCursor = 0;
+  for (let i = 0; i < fragCount; i++) {
+    const rec = fragments[i];
+    const base = i * 6;
+    fragMeta[base] = internStr(rec[0]);
+    fragMeta[base + 1] = rec[1];
+    fragMeta[base + 2] = rec[2];
+    fragMeta[base + 3] = rec[3];
+    fragMeta[base + 4] = rec[4];
+    fragMeta[base + 5] = rec[5];
+    const refs = rec[6];
+    for (let j = 0; j < refs.length; j++) {
+      const slot = refs[j];
+      if (slot === null) {
+        fragRefSlots[slotCursor++] = -1;
+      } else if (typeof slot === "boolean") {
+        fragRefSlots[slotCursor++] = slot ? -3 : -2;
+      } else if (typeof slot === "string") {
+        fragRefSlots[slotCursor++] = -1028 - internStr(slot);
+      } else if (typeof slot === "number") {
+        if ((slot | 0) === slot && slot >= 0 && slot <= 1023 && !Object.is(slot, -0)) {
+          fragRefSlots[slotCursor++] = -4 - slot;
+        } else {
+          const poolId = poolOffsets.length;
+          poolOffsets.push(poolWords.length);
+          writeRef(slot);
+          fragRefSlots[slotCursor++] = poolId;
+        }
+      } else {
+        fragRefSlots[slotCursor++] = slot[0];
+      }
+    }
+  }
+  const encodedStrings = encodeStringGroups([strings]);
+  const poolCount = poolOffsets.length;
+  const poolWordCount = poolWords.length;
+  const poolNumCount = poolNums.length;
+  // Layout inside metaBuf:
+  // [header 36B] [strGroupCounts 4B + strLengths + strBlob (align4)]
+  // [poolOffsets] [poolWords] [align8 -> poolNums]
+  // [fragMeta] [fragRefOffsets] [fragRefSlots]
+  let size = 36;
+  size = align4(size) + 4 + encodedStrings.lengths.byteLength + encodedStrings.blob.byteLength;
+  size = align4(size) + poolCount * 4 + poolWordCount * 4;
+  size = align8(size) + poolNumCount * 8;
+  size += fragMeta.byteLength + fragRefOffsets.byteLength + fragRefSlots.byteLength;
+  const out = new Uint8Array(size);
+  const view = new DataView(out.buffer);
+  view.setInt32(0, strings.length, true);
+  view.setInt32(4, encodedStrings.blob.byteLength, true);
+  view.setInt32(8, encodedStrings.isUtf16 ? 1 : 0, true);
+  view.setInt32(12, poolCount, true);
+  view.setInt32(16, poolWordCount, true);
+  view.setInt32(20, poolNumCount, true);
+  view.setInt32(24, fragCount, true);
+  view.setInt32(28, totalSlots, true);
+  view.setInt32(32, 0, true);
+  let pos = 36;
+  out.set(new Uint8Array(encodedStrings.groupCounts.buffer), pos);
+  pos += 4;
+  out.set(new Uint8Array(encodedStrings.lengths.buffer), pos);
+  pos += encodedStrings.lengths.byteLength;
+  out.set(encodedStrings.blob, pos);
+  pos = align4(pos + encodedStrings.blob.byteLength);
+  new Int32Array(out.buffer, pos, poolCount).set(poolOffsets);
+  pos += poolCount * 4;
+  new Int32Array(out.buffer, pos, poolWordCount).set(poolWords);
+  pos = align8(pos + poolWordCount * 4);
+  new Float64Array(out.buffer, pos, poolNumCount).set(poolNums);
+  pos += poolNumCount * 8;
+  out.set(new Uint8Array(fragMeta.buffer), pos);
+  pos += fragMeta.byteLength;
+  out.set(new Uint8Array(fragRefOffsets.buffer), pos);
+  pos += fragRefOffsets.byteLength;
+  out.set(new Uint8Array(fragRefSlots.buffer), pos);
+  return out;
+};
+
+const writeBinaryFragmentsFile = (
+  builtins: NodeBuiltins,
+  filePath: string,
+  nodeVersion: string,
+  metaBytes: Uint8Array,
+  bundleBytes: Uint8Array,
+  cachedBytes: Uint8Array,
+): void => {
+  const verBytes = encodeUtf8(nodeVersion);
+  const metaStart = align4(24 + verBytes.byteLength);
+  const bundleStart = metaStart + metaBytes.byteLength;
+  const cachedStart = bundleStart + bundleBytes.byteLength;
+  const out = new Uint8Array(cachedStart + cachedBytes.byteLength);
+  const view = new DataView(out.buffer);
+  view.setInt32(0, FRAG_MAGIC, true);
+  view.setInt32(4, UNIT_FORMAT_VERSION, true);
+  view.setInt32(8, verBytes.byteLength, true);
+  view.setInt32(12, metaBytes.byteLength, true);
+  view.setInt32(16, bundleBytes.byteLength, true);
+  view.setInt32(20, cachedBytes.byteLength, true);
+  out.set(verBytes, 24);
+  out.set(metaBytes, metaStart);
+  out.set(bundleBytes, bundleStart);
+  out.set(cachedBytes, cachedStart);
+  writeAtomic(builtins, filePath, out);
+};
+
+export const loadCompiledFragmentsImage = (key: string): BinaryFragmentsImage | undefined => {
   if (!areModuleUnitsEnabled()) return undefined;
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return undefined;
   const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tlj`);
   try {
     const raw = builtins.fs.readFileSync(filePath);
-    if (raw.byteLength < 20) return undefined;
+    if (raw.byteLength < 24) return undefined;
     const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
     if (view.getInt32(0, true) !== FRAG_MAGIC) return undefined;
     if (view.getInt32(4, true) !== UNIT_FORMAT_VERSION) return undefined;
-    const metaLen = view.getInt32(8, true);
-    const bundleLen = view.getInt32(12, true);
-    const cachedLen = view.getInt32(16, true);
+    const verLen = view.getInt32(8, true);
+    const metaLen = view.getInt32(12, true);
+    const bundleLen = view.getInt32(16, true);
+    const cachedLen = view.getInt32(20, true);
+    const metaStart = align4(24 + verLen);
+    const bundleStart = metaStart + metaLen;
+    const cachedStart = bundleStart + bundleLen;
     if (
-      metaLen < 0 ||
+      verLen < 0 ||
+      metaLen < 36 ||
       bundleLen < 0 ||
       cachedLen < 0 ||
-      20 + metaLen + bundleLen + cachedLen > raw.byteLength
+      cachedStart + cachedLen > raw.byteLength
     ) {
       return undefined;
     }
-    const metaStart = 20;
-    const bundleStart = metaStart + metaLen;
-    const cachedStart = bundleStart + bundleLen;
-    const meta: unknown = JSON.parse(decodeUtf8(raw, metaStart, metaLen));
-    if (typeof meta !== "object" || meta === null) return undefined;
-    const record = meta as { v?: unknown; p?: unknown; f?: unknown };
-    if (typeof record.v !== "string" || !Array.isArray(record.p) || !Array.isArray(record.f)) {
-      return undefined;
-    }
+    const nodeVersion = decodeUtf8(raw, 24, verLen);
+    const rawMetaBytes = raw.subarray(metaStart, metaStart + metaLen);
+    const metaView = new DataView(
+      rawMetaBytes.buffer,
+      rawMetaBytes.byteOffset,
+      rawMetaBytes.byteLength,
+    );
+    const strCount = metaView.getInt32(0, true);
+    const strBlobLen = metaView.getInt32(4, true);
+    const strIsUtf16 = metaView.getInt32(8, true) !== 0;
+    const poolCount = metaView.getInt32(12, true);
+    const poolWordCount = metaView.getInt32(16, true);
+    const poolNumCount = metaView.getInt32(20, true);
+    const fragCount = metaView.getInt32(24, true);
+    const fragRefSlotCount = metaView.getInt32(28, true);
+    const decodedStrings = decodeStringGroups(
+      rawMetaBytes,
+      36,
+      1,
+      strCount,
+      strBlobLen,
+      strIsUtf16,
+    );
+    let pos = decodedStrings.nextOffset;
+    const poolOffsets = readInt32Slice(rawMetaBytes, pos, poolCount);
+    pos += poolCount * 4;
+    const poolWords = readInt32Slice(rawMetaBytes, pos, poolWordCount);
+    pos = align8(pos + poolWordCount * 4);
+    const poolNums = readFloat64Slice(rawMetaBytes, pos, poolNumCount);
+    pos += poolNumCount * 8;
+    const fragMeta = readInt32Slice(rawMetaBytes, pos, fragCount * 6);
+    pos += fragCount * 6 * 4;
+    const fragRefOffsets = readInt32Slice(rawMetaBytes, pos, fragCount + 1);
+    pos += (fragCount + 1) * 4;
+    const fragRefSlots = readInt32Slice(rawMetaBytes, pos, fragRefSlotCount);
     const bundleJs = decodeUtf8(raw, bundleStart, bundleLen);
     const v8CachedData = raw.subarray(cachedStart, cachedStart + cachedLen);
     return {
-      nodeVersion: record.v,
-      refPool: record.p as EncodedFragmentRef[],
-      fragments: record.f as CachedFragmentRecord[],
+      nodeVersion,
+      strings: decodedStrings.groups[0],
+      poolOffsets,
+      poolWords,
+      poolNums,
+      fragMeta,
+      fragRefOffsets,
+      fragRefSlots,
       bundleJs,
       v8CachedData,
+      rawMetaBytes,
     };
   } catch {
     return undefined;
@@ -1634,24 +1919,43 @@ export const saveCompiledFragmentsImage = (
   const filePath = builtins.path.join(dir, `${key}.tlj`);
   try {
     if (!overwrite && builtins.fs.existsSync(filePath)) return;
-    const metaBytes = encodeUtf8(
-      JSON.stringify({ v: image.nodeVersion, p: image.refPool, f: image.fragments }),
-    );
+    const metaBytes = encodeBinaryFragmentsMeta(image.refPool, image.fragments);
     const bundleBytes = encodeUtf8(image.bundleJs);
-    const cachedBytes = image.v8CachedData;
-    const out = new Uint8Array(
-      20 + metaBytes.byteLength + bundleBytes.byteLength + cachedBytes.byteLength,
+    writeBinaryFragmentsFile(
+      builtins,
+      filePath,
+      image.nodeVersion,
+      metaBytes,
+      bundleBytes,
+      image.v8CachedData,
     );
-    const view = new DataView(out.buffer);
-    view.setInt32(0, FRAG_MAGIC, true);
-    view.setInt32(4, UNIT_FORMAT_VERSION, true);
-    view.setInt32(8, metaBytes.byteLength, true);
-    view.setInt32(12, bundleBytes.byteLength, true);
-    view.setInt32(16, cachedBytes.byteLength, true);
-    out.set(metaBytes, 20);
-    out.set(bundleBytes, 20 + metaBytes.byteLength);
-    out.set(cachedBytes, 20 + metaBytes.byteLength + bundleBytes.byteLength);
-    writeAtomic(builtins, filePath, out);
+  } catch {
+    // Content-addressed store is best-effort; ignore disk errors.
+  }
+};
+
+export const saveCompiledFragmentsCachedData = (
+  key: string,
+  loaded: BinaryFragmentsImage,
+  nodeVersion: string,
+  v8CachedData: Uint8Array,
+): void => {
+  if (!areModuleUnitsEnabled()) return;
+  const builtins = getDiskBuiltins();
+  if (builtins === undefined) return;
+  const dir = getUnitDir(builtins);
+  if (!ensureDir(builtins, dir)) return;
+  const filePath = builtins.path.join(dir, `${key}.tlj`);
+  try {
+    const bundleBytes = encodeUtf8(loaded.bundleJs);
+    writeBinaryFragmentsFile(
+      builtins,
+      filePath,
+      nodeVersion,
+      loaded.rawMetaBytes,
+      bundleBytes,
+      v8CachedData,
+    );
   } catch {
     // Content-addressed store is best-effort; ignore disk errors.
   }

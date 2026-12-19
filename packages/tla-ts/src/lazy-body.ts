@@ -9,6 +9,99 @@ import type {
 } from "./ast";
 import type { PreparedModule } from "./tlc/order";
 
+const UNDECIDED_BODY = Symbol("undecidedBody");
+
+export class DeferredOperatorDefinition {
+  kind: unknown;
+  name: unknown;
+  params: unknown;
+  head: unknown;
+  bodyRange: unknown;
+  isLocal: unknown;
+  isRecursive: unknown;
+  location: unknown;
+  #decode: (segment: number) => unknown;
+  #segment: number;
+  #value: unknown = UNDECIDED_BODY;
+  #onDeferred: ((object: object, key: string, value: unknown) => void) | undefined;
+  #group: unknown = undefined;
+
+  constructor(
+    kind: unknown,
+    name: unknown,
+    params: unknown,
+    head: unknown,
+    segment: number,
+    bodyRange: unknown,
+    isLocal: unknown,
+    isRecursive: unknown,
+    location: unknown,
+    decode: (segment: number) => unknown,
+    onDeferred: ((object: object, key: string, value: unknown) => void) | undefined,
+  ) {
+    this.kind = kind;
+    this.name = name;
+    this.params = params;
+    this.head = head;
+    this.bodyRange = bodyRange;
+    this.isLocal = isLocal;
+    this.isRecursive = isRecursive;
+    this.location = location;
+    this.#decode = decode;
+    this.#segment = segment;
+    this.#onDeferred = onDeferred;
+  }
+
+  get body(): unknown {
+    if (this.#value !== UNDECIDED_BODY) return this.#value;
+    const value = this.#decode(this.#segment);
+    this.#value = value;
+    const onDeferred = this.#onDeferred;
+    if (onDeferred !== undefined) {
+      this.#onDeferred = undefined;
+      onDeferred(this, "body", value);
+    }
+    return value;
+  }
+
+  set body(value: unknown) {
+    this.#value = value;
+    this.#onDeferred = undefined;
+  }
+
+  isBodyDeferred(): boolean {
+    return this.#value === UNDECIDED_BODY;
+  }
+
+  getGroup(): unknown {
+    return this.#group;
+  }
+
+  setGroup(group: unknown): void {
+    this.#group = group;
+  }
+
+  takeGroup(): unknown {
+    const group = this.#group;
+    this.#group = undefined;
+    return group;
+  }
+
+  toJSON() {
+    return {
+      kind: this.kind,
+      name: this.name,
+      params: this.params,
+      head: this.head,
+      body: this.body,
+      bodyRange: this.bodyRange,
+      isLocal: this.isLocal,
+      isRecursive: this.isRecursive,
+      location: this.location,
+    };
+  }
+}
+
 export const CODE_KINDS = {
   Number: 0,
   String: 1,
@@ -86,11 +179,19 @@ const isDeferredBodyGroup = (value: unknown): value is DeferredBodyGroup =>
   typeof value === "object" && value !== null;
 
 const getOwnDeferredGroup = (definition: object): DeferredBodyGroup | undefined => {
+  if (definition instanceof DeferredOperatorDefinition) {
+    const found = definition.getGroup();
+    return isDeferredBodyGroup(found) ? found : undefined;
+  }
   const found: unknown = Reflect.get(definition, DEFERRED_BODY_GROUP);
   return isDeferredBodyGroup(found) ? found : undefined;
 };
 
 export const registerDeferredBody = (definition: Definition, group: DeferredBodyGroup) => {
+  if (definition instanceof DeferredOperatorDefinition) {
+    definition.setGroup(group);
+    return;
+  }
   Object.defineProperty(definition, DEFERRED_BODY_GROUP, {
     value: group,
     writable: true,
@@ -99,6 +200,13 @@ export const registerDeferredBody = (definition: Definition, group: DeferredBody
 };
 
 export const markDeferredBodyBuilt = (definition: Definition) => {
+  if (definition instanceof DeferredOperatorDefinition) {
+    const group = definition.takeGroup();
+    if (isDeferredBodyGroup(group)) {
+      (group.built ??= []).push(definition);
+    }
+    return;
+  }
   const group = getOwnDeferredGroup(definition);
   if (group !== undefined) {
     Reflect.deleteProperty(definition, DEFERRED_BODY_GROUP);

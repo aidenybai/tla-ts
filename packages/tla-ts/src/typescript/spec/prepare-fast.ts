@@ -11,6 +11,7 @@ import {
   type LazyCell,
 } from "../../graph-codec";
 import {
+  DeferredOperatorDefinition,
   type DeferredBodyGroup,
   markDeferredBodyBuilt,
   registerDeferredBody,
@@ -383,7 +384,6 @@ export const readPreparedModules = (
 ): PreparedModule[] => {
   const letOwners = new LazyLetOwners();
   const letFree = new WeakSet<object>();
-  const deferredObjects = new Set<object>();
   const deferredBodyGroup: DeferredBodyGroup = {};
   const graph = decodeGraph(encoded, PLAIN_VALUE_REVIVER, {
     onDeferred: (object, key) => {
@@ -394,7 +394,6 @@ export const readPreparedModules = (
         }
       }
     },
-    deferredObjects,
   });
   if (!isPreparedGraph(graph)) throw new TlaGraphError("A bundled graph holds no modules");
   for (const prepared of graph.modules) {
@@ -405,8 +404,9 @@ export const readPreparedModules = (
       const letStarts = facts.letStarts;
       for (let index = 0; index < definitions.length; index++) {
         const definition = definitions[index];
-        const isDeferred = deferredObjects.has(definition);
-        if (isDeferred && Object.getOwnPropertyDescriptor(definition, "body")?.get !== undefined) {
+        const isDeferred =
+          definition instanceof DeferredOperatorDefinition && definition.isBodyDeferred();
+        if (isDeferred) {
           registerDeferredBody(definition, deferredBodyGroup);
         }
         const slot = slots.get(definition.name);
@@ -419,8 +419,9 @@ export const readPreparedModules = (
     } else {
       for (let index = 0; index < definitions.length; index++) {
         const definition = definitions[index];
-        const isDeferred = deferredObjects.has(definition);
-        if (isDeferred && Object.getOwnPropertyDescriptor(definition, "body")?.get !== undefined) {
+        const isDeferred =
+          definition instanceof DeferredOperatorDefinition && definition.isBodyDeferred();
+        if (isDeferred) {
           registerDeferredBody(definition, deferredBodyGroup);
         }
         if (!isDeferred) letOwners.defer(definition);
