@@ -1840,6 +1840,7 @@ const createRootsProgram = (
       };
   const optionsKey = JSON.stringify(options);
   const reusedOldProgram =
+    !system.isHost &&
     project?.projectReferences === undefined &&
     lastReusableProgram !== undefined &&
     lastReusableProgram.optionsKey === optionsKey &&
@@ -2011,7 +2012,7 @@ const createRootsProgram = (
       (isResolvedWithoutTypes(withoutTypes, rootFile) ||
         withoutTypes.getSemanticDiagnostics(rootFile).length === 0)
     ) {
-      if (project?.projectReferences === undefined) {
+      if (!system.isHost && project?.projectReferences === undefined) {
         lastReusableProgram = { optionsKey, library, isHost: system.isHost, program: withoutTypes };
       }
       return withoutTypes;
@@ -2025,7 +2026,7 @@ const createRootsProgram = (
     host: programHost,
     oldProgram,
   });
-  if (project?.projectReferences === undefined) {
+  if (!system.isHost && project?.projectReferences === undefined) {
     lastReusableProgram = { optionsKey, library, isHost: system.isHost, program: created };
   }
   return created;

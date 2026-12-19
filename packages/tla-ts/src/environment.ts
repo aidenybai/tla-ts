@@ -4423,15 +4423,24 @@ export const createEnvironment = (
         isImpureDefinition(definition, environment, "varying")
       ) {
         if (
-          isOverride ||
-          isInherited ||
-          definition.isRecursive ||
-          !isOwnModuleDefinition(definition)
+          isOverride &&
+          isDeferrableModule &&
+          hasShownExcept(definition, environment) === false &&
+          !isImpureDefinition(definition, environment, "varying")
         ) {
-          canOrderMultipleEager = false;
+          result.push({ definition, isOverride });
+        } else {
+          if (
+            isOverride ||
+            isInherited ||
+            definition.isRecursive ||
+            !isOwnModuleDefinition(definition)
+          ) {
+            canOrderMultipleEager = false;
+          }
+          eagerEntries.push({ definition, isOverride });
+          if (eagerEntries.length > 1 && !canOrderMultipleEager) return false;
         }
-        eagerEntries.push({ definition, isOverride });
-        if (eagerEntries.length > 1 && !canOrderMultipleEager) return false;
       } else {
         const defId = facts.ids.get(definition);
         if (defId !== undefined) deferredIds.push(defId);
@@ -4448,7 +4457,7 @@ export const createEnvironment = (
       if (definition === undefined) return true;
       return processEntry(key, definition, isOverride, isInherited);
     };
-    const isSkippingDeferredLayers = skippedOriginKeys === undefined && !hasZeroArityOverride;
+    const isSkippingDeferredLayers = skippedOriginKeys === undefined;
     let inheritedEagers: readonly StartupDefinition[] | undefined;
     if (visibleSymbols instanceof LayeredSymbols) {
       const upperOwns: Map<string, ModuleSymbol>[] = [];

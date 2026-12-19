@@ -483,7 +483,9 @@ export const createJsTlaRuntime = (parts: RuntimeParts, realm: HostRealm): JsTla
   return {
     modules: parts.modules.slice(0, -1),
     getView: (names, leaves) => {
-      const key = `${names.join("\0")}\u0001${leaves.join("\0")}`;
+      const sortedNames = names.length > 1 ? names.toSorted() : names;
+      const sortedLeaves = leaves.length > 1 ? leaves.toSorted() : leaves;
+      const key = `${sortedNames.join("\0")}\u0001${sortedLeaves.join("\0")}`;
       const cached = viewCache.get(key);
       if (cached !== undefined) {
         viewCache.delete(key);
