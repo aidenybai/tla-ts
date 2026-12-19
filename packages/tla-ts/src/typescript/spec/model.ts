@@ -229,7 +229,7 @@ IsOfType(s, v, t) ==
        [] t.kind = "literal" -> IsStrictlyEqual(v, t.value)
        [] t.kind = "union" -> \E i \in DOMAIN t.types : IsOfType(s, v, t.types[i])
        [] t.kind = "all" -> \A i \in DOMAIN t.types : IsOfType(s, v, t.types[i])
-       [] ~IsObject(v) -> FALSE
+       [] ~IsObject(v) -> t.kind = "object" /\ v.type \in t.primitives
        [] O(s, v).class = "proxy" -> TRUE
        [] t.kind = "array" -> length >= 0 /\ \A i \in 0..(length - 1) : IsAt(key(i), t.element)
        [] t.kind = "tuple" -> length = Len(t.types) /\ \A i \in DOMAIN t.types : IsAt(key(i - 1), t.types[i])
@@ -698,6 +698,7 @@ const holdsFunction = (node: unknown): boolean =>
   node !== null &&
   ((isExpression(node) &&
     (isTagged(node, "callback") ||
+      isTagged(node, "guard") ||
       isTagged(node, "constant") ||
       getConstructed(node) !== undefined)) ||
     Object.values(node).some(holdsFunction));
@@ -1377,11 +1378,12 @@ const planModel = (
         undefined,
       );
     }
-    if (isTagged(domain, "callback")) {
+    const isGuard = isTagged(domain, "guard");
+    if (isGuard || isTagged(domain, "callback")) {
       const table = domain.kind === "SetMap" ? domain.bounds[0].set : domain;
       if (table.kind !== "FunctionSet") return unsupported(domain, type);
       const keys = getConverter(table.domain);
-      const values = getConverter(table.range);
+      const values = isGuard ? undefined : getConverter(table.range);
       if (!entries.has(TABLE)) {
         appended.push(
           `const ${TABLE} = (keys, values) => (key) => {\n  for (let index = 0; index < keys.length; index += 1) if (keys[index] === key) return values[index];\n  return undefined;\n};`,
@@ -1392,7 +1394,11 @@ const planModel = (
         define(
           "Convert",
           (name) =>
-            `${name}(s, x) ==\n  LET keyOrder == SetToSeq(DOMAIN x.callback)\n      k == ${defineList(keys.name)}(s, keyOrder)\n      e == ${defineList(values.name)}(k.s, [i \\in DOMAIN keyOrder |-> x.callback[keyOrder[i]]])\n      ka == NewArray(e.s, k.args)\n      va == NewArray(ka.s, e.args)\n      r == Completed(ModelCall(va.s, ${getUnitsOf(TABLE)}, <<ka.v, va.v>>))\n  IN [s |-> r.s, v |-> Val(r)]`,
+            `${name}(s, x) ==\n  LET keyOrder == SetToSeq(DOMAIN x.${isGuard ? "guard" : "callback"})\n      k == ${defineList(keys.name)}(s, keyOrder)\n${
+              values === undefined
+                ? "      ka == NewArray(k.s, k.args)\n      va == NewArray(ka.s, [i \\in DOMAIN keyOrder |-> Bool(IsOfType(ka.s, k.args[i], x.guard[keyOrder[i]]))])"
+                : `      e == ${defineList(values.name)}(k.s, [i \\in DOMAIN keyOrder |-> x.callback[keyOrder[i]]])\n      ka == NewArray(e.s, k.args)\n      va == NewArray(ka.s, e.args)`
+            }\n      r == Completed(ModelCall(va.s, ${getUnitsOf(TABLE)}, <<ka.v, va.v>>))\n  IN [s |-> r.s, v |-> Val(r)]`,
         ),
         undefined,
       );

@@ -34,6 +34,7 @@ export interface CodeRows {
   counts: Int32Array;
   operands: Int32Array;
   texts: readonly string[];
+  hasNonTlcNumber?: boolean;
 }
 
 export const shareCodeRows = (rows: CodeRows): CodeRows => ({
@@ -44,6 +45,7 @@ export const shareCodeRows = (rows: CodeRows): CodeRows => ({
   counts: shareNumbers(Int32Array, rows.counts),
   operands: shareNumbers(Int32Array, rows.operands),
   texts: rows.texts,
+  hasNonTlcNumber: rows.hasNonTlcNumber,
 });
 export const TEXT_S = 0;
 export const TEXT_CTX = 1;
@@ -164,6 +166,7 @@ export class CodeStore {
   operands: Int32Array;
   size = 0;
   operandSize = 0;
+  hasNonTlcNumber = false;
   readonly texts: string[] = [];
   readonly textIds = new Map<string, number>();
   readonly smallNumIds = new Int32Array(4096).fill(-1);
@@ -342,6 +345,13 @@ export class CodeStore {
     this.counts[node] = count;
     this.size = node + 1;
     this.operandSize = first + count;
+    if (
+      kind === CODE_KINDS.Number &&
+      !this.hasNonTlcNumber &&
+      !isTlcInteger(Number(this.texts[name]))
+    ) {
+      this.hasNonTlcNumber = true;
+    }
     return node;
   }
 
@@ -363,6 +373,20 @@ export class CodeStore {
       counts: this.counts.slice(0, this.size),
       operands: this.operands.slice(0, this.operandSize),
       texts: [...this.texts],
+      hasNonTlcNumber: this.hasNonTlcNumber,
+    };
+  }
+
+  getRowsView(): CodeRows {
+    return {
+      kinds: this.kinds.subarray(0, this.size),
+      placements: this.placements.subarray(0, this.size),
+      names: this.names.subarray(0, this.size),
+      firsts: this.firsts.subarray(0, this.size),
+      counts: this.counts.subarray(0, this.size),
+      operands: this.operands.subarray(0, this.operandSize),
+      texts: this.texts,
+      hasNonTlcNumber: this.hasNonTlcNumber,
     };
   }
 
@@ -414,17 +438,20 @@ export class CodeStore {
     const srcNames = rows.names;
     const srcKinds = rows.kinds;
     const hasText = HAS_TEXT_NAME_KIND;
-    for (let i = 0; i < nodeCount; i++) {
-      const name = srcNames[i];
-      dstNames[nodeOffset + i] = hasText[srcKinds[i]] === 1 ? textMap[name] : name;
-    }
     if (opOffset === 0) {
       this.firsts.set(rows.firsts, nodeOffset);
+      for (let i = 0; i < nodeCount; i++) {
+        const name = srcNames[i];
+        dstNames[nodeOffset + i] = hasText[srcKinds[i]] === 1 ? textMap[name] : name;
+      }
     } else {
       const dstFirsts = this.firsts;
       const srcFirsts = rows.firsts;
       for (let i = 0; i < nodeCount; i++) {
-        dstFirsts[nodeOffset + i] = srcFirsts[i] + opOffset;
+        const dstIdx = nodeOffset + i;
+        const name = srcNames[i];
+        dstNames[dstIdx] = hasText[srcKinds[i]] === 1 ? textMap[name] : name;
+        dstFirsts[dstIdx] = srcFirsts[i] + opOffset;
       }
     }
     if (nodeOffset === 0) {
@@ -438,6 +465,16 @@ export class CodeStore {
     }
     this.size = nodeOffset + nodeCount;
     this.operandSize = opOffset + opCount;
+    if (rows.hasNonTlcNumber === true) {
+      this.hasNonTlcNumber = true;
+    } else if (rows.hasNonTlcNumber === undefined && !this.hasNonTlcNumber) {
+      for (let i = 0; i < nodeCount; i++) {
+        if (srcKinds[i] === CODE_KINDS.Number && !isTlcInteger(Number(srcTexts[srcNames[i]]))) {
+          this.hasNonTlcNumber = true;
+          break;
+        }
+      }
+    }
     return nodeOffset;
   }
 
@@ -456,7 +493,7 @@ export class CodeStore {
     return this.texts[this.names[node]];
   }
 
-  isEveryNumberTlc() {
+  scanEveryNumberTlc() {
     for (let node = 0; node < this.size; node++) {
       if (
         this.kinds[node] === CODE_KINDS.Number &&
@@ -466,6 +503,10 @@ export class CodeStore {
       }
     }
     return true;
+  }
+
+  isEveryNumberTlc() {
+    return !this.hasNonTlcNumber;
   }
 }
 
@@ -491,6 +532,8 @@ export const installCodeStore = (rows?: CodeRows) => {
     store.size = rows.kinds.length;
     store.operandSize = rows.operands.length;
     for (const text of rows.texts) store.getTextId(text);
+    store.hasNonTlcNumber =
+      rows.hasNonTlcNumber !== undefined ? rows.hasNonTlcNumber : !store.scanEveryNumberTlc();
   }
   return store;
 };
@@ -602,12 +645,15 @@ const toCodes = (operands: readonly Operand[]) => {
   return result;
 };
 
-export const numeral = (value: number): CodeNode =>
-  value < 0
-    ? store.add1(CODE_KINDS.Apply, INLINE_PLACEMENT, TEXT_UMINUS, numeral(-value))
-    : value < 4096 && Number.isInteger(value)
-      ? store.add0(CODE_KINDS.Number, INLINE_PLACEMENT, store.getSmallNumId(value))
-      : store.add0(CODE_KINDS.Number, INLINE_PLACEMENT, store.getTextId(String(value)));
+export const numeral = (value: number): CodeNode => {
+  if (value < 0)
+    return store.add1(CODE_KINDS.Apply, INLINE_PLACEMENT, TEXT_UMINUS, numeral(-value));
+  if (value < 4096 && Number.isInteger(value)) {
+    return store.add0(CODE_KINDS.Number, INLINE_PLACEMENT, store.getSmallNumId(value));
+  }
+  if (!isTlcInteger(value)) store.hasNonTlcNumber = true;
+  return store.add0(CODE_KINDS.Number, INLINE_PLACEMENT, store.getTextId(String(value)));
+};
 
 export const string = (value: string) =>
   store.add0(CODE_KINDS.String, INLINE_PLACEMENT, store.getTextId(value));
@@ -1217,13 +1263,72 @@ export interface FastCollectContext {
   ensureTextTables: (id: number) => void;
   epoch: number;
   currentNames: string[] | undefined;
-  currentReadIds: number[];
+  readBuf: Int32Array;
+  readCount: number;
+  growReadBuf: () => Int32Array;
   collectedList: string[] | undefined;
   seenGlobalStrings: Set<string>;
   onTextWord: (name: string, isInString: boolean) => void;
   renameIds: Int32Array | undefined;
   lengthUpperBound: number;
 }
+
+const extractCapitalizedWords = (text: string): readonly string[] => {
+  let hasUpper = false;
+  let hasEscape = false;
+  const len = text.length;
+  for (let i = 0; i < len; i++) {
+    const code = text.charCodeAt(i);
+    if (code >= 65 && code <= 90) hasUpper = true;
+    else if (
+      code === 34 ||
+      code === 92 ||
+      code === 10 ||
+      code === 13 ||
+      code === 9 ||
+      code === 12
+    ) {
+      hasEscape = true;
+    }
+  }
+  if (!hasUpper) return EMPTY_WORDS;
+  const source = hasEscape ? formatString(text) : text;
+  const srcLen = source.length;
+  let matches: string[] | undefined;
+  let prevWord = false;
+  let i = 0;
+  while (i < srcLen) {
+    const code = source.charCodeAt(i);
+    if (code >= 65 && code <= 90) {
+      if (!prevWord) {
+        const start = i;
+        i++;
+        while (i < srcLen) {
+          const ch = source.charCodeAt(i);
+          if (
+            (ch >= 65 && ch <= 90) ||
+            (ch >= 97 && ch <= 122) ||
+            (ch >= 48 && ch <= 57) ||
+            ch === 95
+          ) {
+            i++;
+          } else {
+            break;
+          }
+        }
+        matches ??= [];
+        matches.push(source.slice(start, i));
+        prevWord = false;
+        continue;
+      }
+      prevWord = true;
+    } else {
+      prevWord = (code >= 97 && code <= 122) || (code >= 48 && code <= 57) || code === 95;
+    }
+    i++;
+  }
+  return matches ?? EMPTY_WORDS;
+};
 
 export interface StoredWalker {
   walkReplace: (definition: CodeNode, replace: (node: CodeNode) => CodeNode) => void;
@@ -1452,15 +1557,7 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           if (nameId >= textStringWords.length) textStringWords.length = cTexts.length;
           let words = textStringWords[nameId];
           if (words === undefined) {
-            const text = cTexts[nameId];
-            if (hasUpperAscii(text)) {
-              const formatted = formatString(text);
-              const matches: string[] = [];
-              for (const match of formatted.matchAll(CAPITALIZED)) matches.push(match[0]);
-              words = matches.length > 0 ? matches : EMPTY_WORDS;
-            } else {
-              words = EMPTY_WORDS;
-            }
+            words = extractCapitalizedWords(cTexts[nameId]);
             textStringWords[nameId] = words;
           }
           for (let index = 0; index < words.length; index++) currentOnTextWord(words[index], true);
@@ -2012,7 +2109,11 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
       }
       if ((flags & 1) !== 0 && context.seenReadEpoch[textId] !== context.epoch) {
         context.seenReadEpoch[textId] = context.epoch;
-        context.currentReadIds.push(textId);
+        let readBuf = context.readBuf;
+        const readCount = context.readCount;
+        if (readCount === readBuf.length) readBuf = context.growReadBuf();
+        readBuf[readCount] = textId;
+        context.readCount = readCount + 1;
       }
       return;
     }
@@ -2123,15 +2224,7 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
         if (nameId >= textStringWords.length) textStringWords.length = textCount;
         let words = textStringWords[nameId];
         if (words === undefined) {
-          const text = texts[nameId];
-          if (hasUpperAscii(text)) {
-            const formatted = formatString(text);
-            const matches: string[] = [];
-            for (const match of formatted.matchAll(CAPITALIZED)) matches.push(match[0]);
-            words = matches.length > 0 ? matches : EMPTY_WORDS;
-          } else {
-            words = EMPTY_WORDS;
-          }
+          words = extractCapitalizedWords(texts[nameId]);
           textStringWords[nameId] = words;
         }
         if (words.length > 0) {

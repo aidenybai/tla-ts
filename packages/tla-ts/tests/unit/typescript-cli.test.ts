@@ -2015,6 +2015,47 @@ export const same = <T>(x: T): T => x;
       expect(result.status).toBe(0);
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
+
+    it("passes a primitive that its declared object type allows", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "primitive.ts"),
+        `export const loose = (value: number): {} => value;
+export const present = <A>(value: A): NonNullable<A> | undefined => value ?? undefined;
+export const letters = (text: string): Iterable<string> => text;
+export const sized = (text: string): { readonly length: number } => text;
+export const boxed = (flag: boolean): Object => flag;
+`,
+      );
+      const result = runCli(directory, ["primitive.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("passes a value that a type predicate refines", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "maybe.ts"),
+        `export class None {
+  readonly tag = "none";
+}
+export class Some<A> {
+  readonly tag = "some";
+  readonly value: A;
+  constructor(value: A) {
+    this.value = value;
+  }
+}
+export type Maybe<A> = None | Some<A>;
+export const refine = <A, B extends A>(self: A, refinement: (a: A) => a is B): Maybe<B> =>
+  refinement(self) ? new Some(self) : new None();
+export const flatten = <A>(self: Maybe<Maybe<A>>): Maybe<A> => (self instanceof Some ? self.value : self);
+`,
+      );
+      const result = runCli(directory, ["maybe.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("type predicates as the type tests they declare");
+    });
   });
 
   describe("prints a GitHub annotation for each failing export with -github", () => {

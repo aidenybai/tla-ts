@@ -1,7 +1,7 @@
 import type { CodeRows } from "./code-store";
 import type { ResolutionFailure } from "./resolve";
 
-export const UNIT_FORMAT_VERSION = 2;
+export const UNIT_FORMAT_VERSION = 4;
 const UNIT_MAGIC = 0x31554c54; // "TLU1" little-endian
 const META_MAGIC = 0x314d4c54; // "TLM1" little-endian
 
@@ -11,6 +11,9 @@ export interface ParsedFileSpecifier {
 }
 
 export interface ParsedFileMeta {
+  readonly resolvedKind: "commonjs" | "module";
+  readonly hasModuleSyntax: boolean;
+  readonly isPruned: boolean;
   readonly transpiledTextLength: number;
   readonly specifiers: readonly ParsedFileSpecifier[];
   readonly isProcessDeclared: boolean;
@@ -23,6 +26,7 @@ export interface ParsedFileMeta {
   readonly hasCjsAnalysis: boolean;
   readonly cjsExports: readonly string[];
   readonly cjsReexports: readonly string[];
+  readonly envReads: readonly (readonly [string, string | undefined])[];
 }
 
 export interface CompiledFileUnit {
@@ -143,10 +147,12 @@ export const getGlobalsHash = (globals: ReadonlySet<string>): string => {
 };
 
 export const computeFileMetaKey = (
-  kind: "commonjs" | "module" | "json",
+  formatHint: "commonjs" | "module" | "auto",
   path: string,
   rawTextHash: string,
-): string => hashString(`meta\0${UNIT_FORMAT_VERSION}\0${kind}\0${path}\0${rawTextHash}`);
+  nodeEnv: string,
+): string =>
+  hashString(`meta\0${UNIT_FORMAT_VERSION}\0${formatHint}\0${path}\0${rawTextHash}\0${nodeEnv}`);
 
 export interface UnitKeyInput {
   readonly moduleKey: string;
@@ -379,7 +385,8 @@ export const encodeCompiledFileUnit = (unit: CompiledFileUnit): Uint8Array => {
     (unit.usesSiteBase ? 1 : 0) |
     (unit.isAsync ? 2 : 0) |
     (unit.usesDynamicImport ? 4 : 0) |
-    (encodedStrings.isUtf16 ? 8 : 0);
+    (encodedStrings.isUtf16 ? 8 : 0) |
+    (unit.rows.hasNonTlcNumber ? 16 : 0);
   header[0] = UNIT_MAGIC;
   header[1] = UNIT_FORMAT_VERSION;
   header[2] = flags;
@@ -530,7 +537,16 @@ export const decodeCompiledFileUnit = (buf: Uint8Array): CompiledFileUnit | unde
   }
 
   return {
-    rows: { kinds, placements, names, firsts, counts, operands, texts },
+    rows: {
+      kinds,
+      placements,
+      names,
+      firsts,
+      counts,
+      operands,
+      texts,
+      hasNonTlcNumber: (flags & 16) !== 0,
+    },
     uniqueTextFlags,
     definitions,
     sourceTextDef,
@@ -566,15 +582,27 @@ export const encodeParsedFileMeta = (meta: ParsedFileMeta): Uint8Array => {
   for (let i = 0; i < meta.specifiers.length; i++) {
     specFlags[i] = meta.specifiers[i].isRequire ? 1 : 0;
   }
+  const envNames: string[] = [];
+  const envValues: string[] = [];
+  const envPresent = new Uint8Array(meta.envReads.length);
+  for (let i = 0; i < meta.envReads.length; i++) {
+    envNames.push(meta.envReads[i][0]);
+    const val = meta.envReads[i][1];
+    envPresent[i] = val === undefined ? 0 : 1;
+    envValues.push(val ?? "");
+  }
   const encoded = encodeStringGroups([
     specTexts,
     meta.builtinModuleIds,
     meta.cjsExports,
     meta.cjsReexports,
+    envNames,
+    envValues,
   ]);
   const headerBytes = 10 * 4;
   let totalBytes = headerBytes;
   totalBytes = align4(totalBytes + specFlags.length);
+  totalBytes = align4(totalBytes + envPresent.length);
   totalBytes += encoded.groupCounts.length * 4;
   totalBytes += encoded.lengths.length * 4;
   totalBytes = align4(totalBytes + encoded.blob.byteLength);
@@ -589,7 +617,10 @@ export const encodeParsedFileMeta = (meta: ParsedFileMeta): Uint8Array => {
     (meta.hasTimerValue ? 16 : 0) |
     (meta.isNamingEventTarget ? 32 : 0) |
     (encoded.isUtf16 ? 64 : 0) |
-    (meta.hasCjsAnalysis ? 128 : 0);
+    (meta.hasCjsAnalysis ? 128 : 0) |
+    (meta.resolvedKind === "module" ? 256 : 0) |
+    (meta.hasModuleSyntax ? 512 : 0) |
+    (meta.isPruned ? 1024 : 0);
   header[0] = META_MAGIC;
   header[1] = UNIT_FORMAT_VERSION;
   header[2] = flags;
@@ -599,11 +630,13 @@ export const encodeParsedFileMeta = (meta: ParsedFileMeta): Uint8Array => {
   header[6] = encoded.lengths.length;
   header[7] = encoded.blob.byteLength;
   header[8] = totalBytes;
-  header[9] = 0;
+  header[9] = envPresent.length;
 
   let pos = headerBytes;
   out.set(specFlags, pos);
   pos = align4(pos + specFlags.length);
+  out.set(envPresent, pos);
+  pos = align4(pos + envPresent.length);
   out.set(
     new Uint8Array(
       encoded.groupCounts.buffer,
@@ -633,10 +666,13 @@ export const decodeParsedFileMeta = (buf: Uint8Array): ParsedFileMeta | undefine
   const groupCount = header[5];
   const totalStrings = header[6];
   const blobByteLength = header[7];
+  const envLen = header[9];
 
   let pos = 40;
   const specFlags = readUint8Slice(buf, pos, specLen);
   pos = align4(pos + specLen);
+  const envPresent = readUint8Slice(buf, pos, envLen);
+  pos = align4(pos + envLen);
   const decoded = decodeStringGroups(
     buf,
     pos,
@@ -645,13 +681,22 @@ export const decodeParsedFileMeta = (buf: Uint8Array): ParsedFileMeta | undefine
     blobByteLength,
     (flags & 64) !== 0,
   );
-  if (decoded.nextOffset !== buf.byteLength || decoded.groups.length !== 4) return undefined;
-  const [specTexts, builtinModuleIds, cjsExports, cjsReexports] = decoded.groups;
+  if (decoded.nextOffset !== buf.byteLength || decoded.groups.length !== 6) return undefined;
+  const [specTexts, builtinModuleIds, cjsExports, cjsReexports, envNames, envValues] =
+    decoded.groups;
+  if (envNames.length !== envLen || envValues.length !== envLen) return undefined;
   const specifiers: ParsedFileSpecifier[] = new Array(specLen);
   for (let i = 0; i < specLen; i++) {
     specifiers[i] = { text: specTexts[i], isRequire: specFlags[i] === 1 };
   }
+  const envReads: (readonly [string, string | undefined])[] = new Array(envLen);
+  for (let i = 0; i < envLen; i++) {
+    envReads[i] = [envNames[i], envPresent[i] === 1 ? envValues[i] : undefined];
+  }
   return {
+    resolvedKind: (flags & 256) !== 0 ? "module" : "commonjs",
+    hasModuleSyntax: (flags & 512) !== 0,
+    isPruned: (flags & 1024) !== 0,
     transpiledTextLength,
     specifiers,
     isProcessDeclared: (flags & 1) !== 0,
@@ -664,6 +709,7 @@ export const decodeParsedFileMeta = (buf: Uint8Array): ParsedFileMeta | undefine
     builtinModuleIds,
     cjsExports,
     cjsReexports,
+    envReads,
   };
 };
 
