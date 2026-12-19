@@ -2,6 +2,8 @@ import ts from "@typescript/typescript6";
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
+import { getCompiledText } from "../../src/typescript/program";
+import { createMemorySystem } from "../../src/typescript/system";
 import { compileAndCheck } from "./compile-worker";
 import { getExit, runNodeOnJsx } from "./typescript-cli-harness";
 
@@ -48,6 +50,22 @@ describe("compiles JSX as the calls that TypeScript emits for it", () => {
     expect((await compileAndCheck("export const view = <b>text;\n", "unclosed.tsx")).error).toMatch(
       /unclosed\.tsx:1:22 JSX element 'b' has no corresponding closing tag/,
     );
+  });
+
+  it("stops at JSX that tsconfig.json preserves without a file system to find a Babel config", () => {
+    const source = "export const view = <p>{1}</p>;\n";
+    const getSystem = (jsx: string) =>
+      createMemorySystem(
+        new Map([["tsconfig.json", JSON.stringify({ compilerOptions: { jsx } })]]),
+        {
+          fileName: "view.tsx",
+          source,
+        },
+      );
+    expect(() => getCompiledText("view.tsx", source, getSystem("preserve"))).toThrow(
+      "tla-ts can't run view.tsx, whose tsconfig.json leaves its JSX for another tool to compile, without Node's file system to find its Babel config",
+    );
+    expect(getCompiledText("view.tsx", source, getSystem("react-jsx"))).toContain('_jsx("p"');
   });
 
   it("compiles JSX without a file system", async () => {

@@ -1,5 +1,13 @@
 import ts from "@typescript/typescript6";
-import { cpSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { build } from "vite-plus";
 import { describe, expect, it } from "vite-plus/test";
@@ -11,6 +19,7 @@ import {
   isViolatedInNode,
   runCli,
   runNode,
+  runNodeOnBabel,
   runNodeOnJsx,
 } from "./typescript-cli-harness";
 
@@ -1947,13 +1956,67 @@ describe("the CLI with TypeScript files", () => {
       );
       writeFileSync(join(directory, "tsconfig.json"), getConfig(kept));
       expect(runNodeOnJsx(directory, "view.tsx").stderr).toContain("SyntaxError");
-      expect(getExit(runCli(directory, ["view.tsx"]))).toEqual([
+      expect(getExit(runCli(directory, ["view.tsx"], { NODE_PATH: "" }))).toEqual([
         255,
-        "TlaTypeScriptError: tla-ts can't run view.tsx, whose tsconfig.json leaves its JSX for another tool to compile\n",
+        "TlaTypeScriptError: tla-ts can't run view.tsx, whose tsconfig.json leaves its JSX for another tool to compile, and Node finds no @babel/core from it\n",
       ]);
       writeFileSync(join(directory, "tsconfig.json"), getConfig(compiled));
       expect(getExit(runNodeOnJsx(directory, "view.tsx"))).toEqual([0, ""]);
       expect(getExit(runCli(directory, ["view.tsx"]))).toEqual([0, ""]);
+    });
+  });
+
+  describe("runs a file whose tsconfig.json preserves its JSX through the project's Babel config", () => {
+    const copySolid = () => {
+      const directory = copyFixtures("solid");
+      mkdirSync(join(directory, "node_modules/@babel"), { recursive: true });
+      for (const name of [
+        "solid-js",
+        "babel-preset-solid",
+        "@babel/core",
+        "@babel/preset-typescript",
+      ]) {
+        symlinkSync(
+          join(import.meta.dirname, "../../node_modules", name),
+          join(directory, "node_modules", name),
+        );
+      }
+      return directory;
+    };
+
+    it("agrees with Node on Solid's server rendering", () => {
+      const directory = copySolid();
+      expect(getExit(runNodeOnBabel(directory, "app.tsx"))).toEqual([0, ""]);
+      expect(getExit(runCli(directory, ["app.tsx"]))).toEqual([0, ""]);
+      const path = join(directory, "app.tsx");
+      writeFileSync(path, readFileSync(path, "utf8").replace("<b>3 &amp; more", "<b>3 & more"));
+      const wrong = runCli(directory, ["app.tsx"]);
+      expect(getExit(wrong)).toEqual(getExit(runNodeOnBabel(directory, "app.tsx")));
+      expect(wrong.status).toBe(1);
+    });
+
+    it("stops where no Babel config applies to the file", () => {
+      const directory = copySolid();
+      rmSync(join(directory, "babel.config.json"));
+      expect(runNodeOnBabel(directory, "app.tsx").stderr).toContain("SyntaxError");
+      expect(getExit(runCli(directory, ["app.tsx"]))).toEqual([
+        255,
+        "TlaTypeScriptError: tla-ts can't run app.tsx, whose tsconfig.json leaves its JSX for another tool to compile, and no Babel config applies to it\n",
+      ]);
+    });
+
+    it("stops where Babel stops at the file", () => {
+      const directory = copySolid();
+      writeFileSync(join(directory, "app.tsx"), "const view = <b>;\n");
+      expect(runNodeOnBabel(directory, "app.tsx").stderr).toContain(
+        "app.tsx: Unterminated JSX contents. (1:16)",
+      );
+      const result = runCli(directory, ["app.tsx"]);
+      expect(result.status).toBe(255);
+      expect(result.stderr).toContain(
+        "tla-ts can't run app.tsx, whose tsconfig.json leaves its JSX for another tool to compile, and Babel stops with SyntaxError: ",
+      );
+      expect(result.stderr).toContain("app.tsx: Unterminated JSX contents. (1:16)");
     });
   });
 

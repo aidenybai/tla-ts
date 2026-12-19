@@ -92,12 +92,16 @@
   },
   "devDependencies": {
     "@anomaly/tear": "0.3.1",
+    "@babel/core": "7.29.7",
+    "@babel/preset-typescript": "7.28.5",
     "@types/node": "^22",
     "@types/react": "19.3.3",
+    "babel-preset-solid": "1.9.19",
     "publint": "^0.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-reconciler": "0.33.0",
+    "solid-js": "1.9.21",
     "typescript": "^7.1.2",
     "vite-plus": "1.11.0"
   }
