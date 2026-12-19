@@ -1991,7 +1991,14 @@ const planModel = (
   const useHeapSymmetry = canUseHeapSymmetry && symmetric.length > 0;
   const native =
     lowered === undefined || useTlcSymmetry ? undefined : getNativeFunctions(file, lowered);
-  const getReturns = (name: string) => today.returns.get(name)?.term ?? ANY_TERM;
+  const getReturns = (name: string) => {
+    const term = today.returns.get(name)?.term ?? ANY_TERM;
+    return definitions.has(term)
+      ? printExpression(
+          copyDefinitions({ kind: "Identifier", name: term, location: module.location }),
+        )
+      : term;
+  };
   const getDocumented = (name: string) =>
     `{${(exported.get(name)?.documented ?? []).map((error) => JSON.stringify(error)).join(", ")}}`;
   const hasRest = (name: string) =>

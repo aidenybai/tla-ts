@@ -2163,6 +2163,62 @@ export const describe = (
       expect(result.stdout).toContain("type predicates as the type tests they declare");
       expect(result.stdout).not.toContain("outside its declared return type");
     });
+
+    it("checks a type that two return types reach through different recursive paths", () => {
+      const directory = copyFixtures("passing");
+      const source = `export interface Left {
+  readonly right: Right;
+}
+export interface Right {
+  readonly left: Left;
+  readonly size: number;
+}
+export const left = (size: 1 | 2): Left => ({ right: { left: { right: size }, size } }) as unknown as Left;
+export const right = (size: 1 | 2): Right => ({ left: size, size }) as unknown as Right;
+`;
+      writeFileSync(join(directory, "pair.ts"), source);
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          'import { left, right } from "./pair.ts"; console.log(typeof left(1).right.left, typeof right(1).left);',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stdout.trim()).toBe("object number");
+      const result = runCli(directory, ["pair.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        '"right returns an object, outside its declared return type Right"',
+      );
+      expect(result.stdout).not.toContain("left returns");
+    });
+
+    it("checks a type predicate next to a state variable named TypeTerm", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "named.ts"),
+        `export interface Named {
+  readonly name: string;
+}
+export const describe = (
+  value: 1 | 2,
+  isNamed: (value: 1 | 2) => value is (1 | 2) & Named,
+): "anonymous" => (isNamed(value) ? "named" : "anonymous") as "anonymous";
+let TypeTerm = 0;
+export const bump = (): Named => {
+  TypeTerm += 1;
+  if (TypeTerm > 1) throw new RangeError("count " + TypeTerm);
+  return { name: "x" };
+};
+`,
+      );
+      const result = runCli(directory, ["named.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("type predicates as the type tests they declare");
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
   });
 
   describe("prints a GitHub annotation for each failing export with -github", () => {
