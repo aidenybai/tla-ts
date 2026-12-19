@@ -170,6 +170,7 @@ export interface LazyBodies extends DeferredBodyGroup {
   build: (tree: number) => Expression;
   onBuilt: (definition: OperatorDefinition, names: number) => void;
   stored?: LazyStoredCode;
+  accepted?: AcceptedResolver;
   built?: OperatorDefinition[];
   moduleName?: string;
 }
@@ -685,7 +686,7 @@ class LazyOperatorDefinition implements OperatorDefinition {
       if (this.#body !== undefined) return this.#body;
       const body = this.#bodies.build(this.#tree);
       this.#body = body;
-      const accepted = this.#bodies.stored?.accepted;
+      const accepted = this.#bodies.stored?.accepted ?? this.#bodies.accepted;
       if (accepted !== undefined) accepted.resolveDefinition(this);
       this.#bodies.onBuilt(this, this.#names);
       (this.#bodies.built ??= []).push(this);
@@ -842,6 +843,15 @@ export const getDeferredBodyGroup = (definition: Definition): DeferredBodyGroup 
 
 export const deferNames = (definition: Definition, start: number) =>
   LazyOperatorDefinition.deferNames(definition, start);
+
+const pureConstantLazyDefinitions = new WeakSet<Definition>();
+
+export const markPureConstantLazyDefinition = (definition: Definition): void => {
+  pureConstantLazyDefinitions.add(definition);
+};
+
+export const isPureConstantLazyDefinition = (definition: Definition): boolean =>
+  pureConstantLazyDefinitions.has(definition);
 
 export const getBodyModule = (definition: Definition) =>
   LazyOperatorDefinition.getBodyModule(definition);

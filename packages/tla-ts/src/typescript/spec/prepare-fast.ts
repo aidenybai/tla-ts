@@ -478,11 +478,25 @@ export const readPrepared = (
 export const createJsTlaRuntime = (parts: RuntimeParts, realm: HostRealm): JsTlaRuntime => {
   let extensions: ReadonlyMap<string, PreparedModule> | undefined;
   const getView = createModuleView(parts.modules[parts.modules.length - 1]);
+  const viewCache = new Map<string, PreparedModule>();
+  const MAX_VIEW_CACHE = 16;
   return {
     modules: parts.modules.slice(0, -1),
     getView: (names, leaves) => {
+      const key = `${names.join("\0")}\u0001${leaves.join("\0")}`;
+      const cached = viewCache.get(key);
+      if (cached !== undefined) {
+        viewCache.delete(key);
+        viewCache.set(key, cached);
+        return cached;
+      }
       const viewed = getView(names, leaves);
       viewed.view = { names, leaves };
+      if (viewCache.size >= MAX_VIEW_CACHE) {
+        const oldest = viewCache.keys().next().value;
+        if (oldest !== undefined) viewCache.delete(oldest);
+      }
+      viewCache.set(key, viewed);
       return viewed;
     },
     names: new Set(

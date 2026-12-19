@@ -816,9 +816,9 @@ export const decodeParsedFileMeta = (buf: Uint8Array): ParsedFileMeta | undefine
 
 // ---- Immutable content-addressed memory + disk store ----
 
-const MAX_MEMORY_UNITS = 64;
-const MAX_MEMORY_META = 256;
-const memoryUnits = new Map<string, WeakRef<CompiledFileUnit>>();
+const MAX_MEMORY_UNITS = 256;
+const MAX_MEMORY_META = 512;
+const memoryUnits = new Map<string, CompiledFileUnit>();
 const memoryMeta = new Map<string, ParsedFileMeta>();
 
 const writeAtomic = (builtins: NodeBuiltins, filePath: string, data: Uint8Array) => {
@@ -837,9 +837,12 @@ const writeAtomic = (builtins: NodeBuiltins, filePath: string, data: Uint8Array)
 
 export const loadCompiledFileUnit = (key: string): CompiledFileUnit | undefined => {
   if (!areModuleUnitsEnabled()) return undefined;
-  const inMemory = memoryUnits.get(key)?.deref();
-  if (inMemory !== undefined) return inMemory;
-  if (memoryUnits.has(key)) memoryUnits.delete(key);
+  const inMemory = memoryUnits.get(key);
+  if (inMemory !== undefined) {
+    memoryUnits.delete(key);
+    memoryUnits.set(key, inMemory);
+    return inMemory;
+  }
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return undefined;
   const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tlu`);
@@ -851,7 +854,7 @@ export const loadCompiledFileUnit = (key: string): CompiledFileUnit | undefined 
       const oldest = memoryUnits.keys().next().value;
       if (oldest !== undefined) memoryUnits.delete(oldest);
     }
-    memoryUnits.set(key, new WeakRef(unit));
+    memoryUnits.set(key, unit);
     return unit;
   } catch {
     return undefined;
@@ -860,11 +863,13 @@ export const loadCompiledFileUnit = (key: string): CompiledFileUnit | undefined 
 
 export const saveCompiledFileUnit = (key: string, unit: CompiledFileUnit): void => {
   if (!areModuleUnitsEnabled()) return;
-  if (memoryUnits.size >= MAX_MEMORY_UNITS) {
+  if (memoryUnits.has(key)) {
+    memoryUnits.delete(key);
+  } else if (memoryUnits.size >= MAX_MEMORY_UNITS) {
     const oldest = memoryUnits.keys().next().value;
     if (oldest !== undefined) memoryUnits.delete(oldest);
   }
-  memoryUnits.set(key, new WeakRef(unit));
+  memoryUnits.set(key, unit);
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return;
   const dir = getUnitDir(builtins);

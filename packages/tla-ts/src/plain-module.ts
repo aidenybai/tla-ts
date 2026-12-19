@@ -34,9 +34,12 @@ import { CORE_SYMBOLS, DEFINITION_RESOLUTION, LOCAL_RESOLUTION, type Symbols } f
 import {
   deferNames,
   getDefinitionNameTable,
+  getLazyBodiesGroup,
   getLazyDefinitionList,
   getLazyStoredBody,
+  isPureConstantLazyDefinition,
   type AcceptedResolver,
+  type LazyBodies,
   type LazyStoredCode,
 } from "./lazy-body";
 import { CODE_KINDS } from "./typescript/spec/code-store";
@@ -560,11 +563,19 @@ export const resolveAcceptedModule = (
     lazyStored = lazyDefMeta.stored;
     isLazySupported = checkLazyStored(lazyStored);
   }
+  let pureLazyGroups: Set<LazyBodies> | undefined;
   const defsToWalk =
     lazyDefMeta !== undefined && isLazySupported ? lazyDefMeta.extraDefs : module.definitions;
   for (let index = 0; index < defsToWalk.length; index++) {
     const definition = defsToWalk[index];
     if (definition.kind !== "Operator") return undefined;
+    if (isPureConstantLazyDefinition(definition)) {
+      const group = getLazyBodiesGroup(definition);
+      if (group !== undefined) {
+        (pureLazyGroups ??= new Set()).add(group);
+        continue;
+      }
+    }
     if (lazyDefMeta === undefined) {
       const lazy = getLazyStoredBody(definition);
       if (lazy !== undefined) {
@@ -599,7 +610,7 @@ export const resolveAcceptedModule = (
     if (expression.kind === "Identifier") expression.name = key;
     else expression.operator = key;
   }
-  if (lazyStored !== undefined && isLazySupported) {
+  if ((lazyStored !== undefined && isLazySupported) || pureLazyGroups !== undefined) {
     const snapshotFn = Reflect.get(imported, "snapshot");
     const importedSnapshot: ReadonlyMap<string, { readonly key: string }> =
       typeof snapshotFn === "function"
@@ -748,7 +759,7 @@ export const resolveAcceptedModule = (
       }
       walkDef(definition.body);
     };
-    lazyStored.accepted = {
+    const acceptedResolver: AcceptedResolver = {
       own: { has: isOwnName },
       get ownTextIds() {
         ensureLazyOwn();
@@ -762,6 +773,10 @@ export const resolveAcceptedModule = (
       getKey,
       resolveDefinition,
     };
+    if (lazyStored !== undefined && isLazySupported) lazyStored.accepted = acceptedResolver;
+    if (pureLazyGroups !== undefined) {
+      for (const group of pureLazyGroups) group.accepted = acceptedResolver;
+    }
   }
   return { isWide };
 };
