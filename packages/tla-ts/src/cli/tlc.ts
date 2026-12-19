@@ -36,7 +36,7 @@ import {
   SANY_174_STANDARD_MODULES,
   SANY_STANDARD_MODULES,
 } from "../sany/modules";
-import { getSanyReport, type SanyModuleOrigin } from "../sany/report";
+import type { SanyModuleOrigin } from "../sany/report";
 import { getTlcFingerprint } from "../tlc/fingerprint";
 import type { TlcVersion } from "../tlc/version";
 import {
@@ -68,7 +68,6 @@ import {
   printWelcome,
   type Timing,
 } from "./tlc-output";
-import { getTlcUsage } from "./tlc-usage";
 import {
   createModuleLoader,
   findModuleFile,
@@ -489,7 +488,7 @@ const checkSpec = async (
   const sany =
     compiled !== undefined
       ? undefined
-      : getSanyReport(
+      : (await import("../sany/report")).getSanyReport(
           specPath,
           reportMissingFile ? reportMissingModules174(loadModule, reportMissingFile) : loadModule,
           {
@@ -835,7 +834,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   const version = java.tlcVersion ?? "master";
   const parsed = parseTlcArguments(args);
   if (parsed === "usage") {
-    console.log(getTlcUsage());
+    console.log((await import("./tlc-usage")).getTlcUsage());
     return 1;
   }
   if ("error" in parsed) {

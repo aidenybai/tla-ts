@@ -43,7 +43,9 @@ import {
   isDiskUnitCacheEnabled,
   loadCompiledFragmentsImage,
   registerFragmentCacheFlusher,
+  saveCompiledFragmentsCachedData,
   saveCompiledFragmentsImage,
+  type BinaryFragmentsImage,
   type CachedFragmentRecord,
   type CachedFragmentRefSlot,
   type EncodedFragmentRef,
@@ -6246,6 +6248,44 @@ const inlineStoredFragment = (
   return { rep: body.rep, js: `(${steps.join(",")})` };
 };
 
+const compileStoredFragCall = (
+  sc: StoredCompilerState,
+  unit: Unit,
+  first: number,
+  count: number,
+  fragment: Fragment,
+): Code => {
+  const operands = sc.code.operands;
+  let stateArg = "";
+  let rest = "";
+  for (let i = 0; i < count; i++) {
+    const converted = convert(
+      unit,
+      compileStoredExpression(sc, unit, operands[first + i]),
+      i === 0 ? "state" : "n",
+    );
+    if (i === 0) stateArg = converted;
+    else rest += `,${converted}`;
+  }
+  if (
+    fragment.rep === "state" ||
+    fragment.rep === "result" ||
+    fragment.rep === "record" ||
+    fragment.rep === "iterated"
+  ) {
+    nextVersion(unit);
+  }
+  unit.isCrossing ||= fragment.isCrossing;
+  const callee = addReference(unit, fragment);
+  if (count === 0) {
+    return { rep: fragment.rep, js: `${callee}.run(H,${callee}.refs)` };
+  }
+  return {
+    rep: fragment.rep,
+    js: withState(stateArg, `${callee}.run(H,${callee}.refs,H.S${rest})`),
+  };
+};
+
 const compileStoredApply = (sc: StoredCompilerState, unit: Unit, node: number): Code => {
   const code = sc.code;
   const kinds = code.kinds;
@@ -6861,37 +6901,8 @@ const compileStoredApply = (sc: StoredCompilerState, unit: Unit, node: number): 
       const key = resolveStoredKey(sc, textId);
       const definition = sc.defsById.get(textId)!;
       const existing = unit.natives.fragments.get(key);
-      const compileFragCall = (fragment: Fragment): Code => {
-        // eslint-disable-next-line unicorn/no-new-array
-        const values = new Array<string>(count);
-        for (let i = 0; i < count; i++) {
-          values[i] = convert(
-            unit,
-            compileStoredExpression(sc, unit, operands[first + i]),
-            i === 0 ? "state" : "n",
-          );
-        }
-        if (
-          fragment.rep === "state" ||
-          fragment.rep === "result" ||
-          fragment.rep === "record" ||
-          fragment.rep === "iterated"
-        ) {
-          nextVersion(unit);
-        }
-        unit.isCrossing ||= fragment.isCrossing;
-        const callee = addReference(unit, fragment);
-        if (count === 0) {
-          return { rep: fragment.rep, js: `${callee}.run(H,${callee}.refs)` };
-        }
-        const rest = count > 1 ? `,${values.slice(1).join(",")}` : "";
-        return {
-          rep: fragment.rep,
-          js: withState(values[0], `${callee}.run(H,${callee}.refs,H.S${rest})`),
-        };
-      };
       if (existing !== undefined) {
-        if (existing !== null) return compileFragCall(existing);
+        if (existing !== null) return compileStoredFragCall(sc, unit, first, count, existing);
       } else if (
         !definition.isRecursive &&
         (unit.branchDepth === 0 ||
@@ -6907,47 +6918,77 @@ const compileStoredApply = (sc: StoredCompilerState, unit: Unit, node: number): 
         if (inlined !== undefined) return inlined;
       } else if (isLazyResultCandidate(definition)) {
         const reps = getLazyReps(count);
-        // eslint-disable-next-line unicorn/no-new-array
-        const values = new Array<string>(count);
-        for (let i = 0; i < count; i++) {
-          values[i] = convert(
-            unit,
-            compileStoredExpression(sc, unit, operands[first + i]),
-            reps[i],
-          );
+        const v0 = convert(unit, compileStoredExpression(sc, unit, operands[first]), reps[0]);
+        if (count === 2) {
+          const v1 = convert(unit, compileStoredExpression(sc, unit, operands[first + 1]), reps[1]);
+          nextVersion(unit);
+          unit.isCrossing = true;
+          const slotRef = addReference(unit, {
+            fragment: undefined,
+            natives: unit.natives,
+            key,
+            reps,
+          });
+          return { rep: "result", js: withState(v0, `H.l2(${slotRef},${v1})`) };
+        }
+        if (count === 3) {
+          const v1 = convert(unit, compileStoredExpression(sc, unit, operands[first + 1]), reps[1]);
+          const v2 = convert(unit, compileStoredExpression(sc, unit, operands[first + 2]), reps[2]);
+          nextVersion(unit);
+          unit.isCrossing = true;
+          const slotRef = addReference(unit, {
+            fragment: undefined,
+            natives: unit.natives,
+            key,
+            reps,
+          });
+          return { rep: "result", js: withState(v0, `H.l3(${slotRef},${v1},${v2})`) };
+        }
+        if (count === 4) {
+          const v1 = convert(unit, compileStoredExpression(sc, unit, operands[first + 1]), reps[1]);
+          const v2 = convert(unit, compileStoredExpression(sc, unit, operands[first + 2]), reps[2]);
+          const v3 = convert(unit, compileStoredExpression(sc, unit, operands[first + 3]), reps[3]);
+          nextVersion(unit);
+          unit.isCrossing = true;
+          const slotRef = addReference(unit, {
+            fragment: undefined,
+            natives: unit.natives,
+            key,
+            reps,
+          });
+          return { rep: "result", js: withState(v0, `H.l4(${slotRef},${v1},${v2},${v3})`) };
+        }
+        if (count === 5) {
+          const v1 = convert(unit, compileStoredExpression(sc, unit, operands[first + 1]), reps[1]);
+          const v2 = convert(unit, compileStoredExpression(sc, unit, operands[first + 2]), reps[2]);
+          const v3 = convert(unit, compileStoredExpression(sc, unit, operands[first + 3]), reps[3]);
+          const v4 = convert(unit, compileStoredExpression(sc, unit, operands[first + 4]), reps[4]);
+          nextVersion(unit);
+          unit.isCrossing = true;
+          const slotRef = addReference(unit, {
+            fragment: undefined,
+            natives: unit.natives,
+            key,
+            reps,
+          });
+          return { rep: "result", js: withState(v0, `H.l5(${slotRef},${v1},${v2},${v3},${v4})`) };
+        }
+        let argsJs = v0;
+        for (let i = 1; i < count; i++) {
+          argsJs += `,${convert(unit, compileStoredExpression(sc, unit, operands[first + i]), reps[i])}`;
         }
         nextVersion(unit);
         unit.isCrossing = true;
-        const slot: LazyFragmentSlot = { fragment: undefined, natives: unit.natives, key, reps };
-        const slotRef = addReference(unit, slot);
-        if (count === 2) {
-          return { rep: "result", js: withState(values[0], `H.l2(${slotRef},${values[1]})`) };
-        }
-        if (count === 3) {
-          return {
-            rep: "result",
-            js: withState(values[0], `H.l3(${slotRef},${values[1]},${values[2]})`),
-          };
-        }
-        if (count === 4) {
-          return {
-            rep: "result",
-            js: withState(values[0], `H.l4(${slotRef},${values[1]},${values[2]},${values[3]})`),
-          };
-        }
-        if (count === 5) {
-          return {
-            rep: "result",
-            js: withState(
-              values[0],
-              `H.l5(${slotRef},${values[1]},${values[2]},${values[3]},${values[4]})`,
-            ),
-          };
-        }
-        return { rep: "result", js: `H.lN(${slotRef},[${values.join(",")}])` };
+        const slotRef = addReference(unit, {
+          fragment: undefined,
+          natives: unit.natives,
+          key,
+          reps,
+        });
+        return { rep: "result", js: `H.lN(${slotRef},[${argsJs}])` };
       } else {
         const fragment = getFragment(unit.natives, key);
-        if (fragment !== null) return compileFragCall(fragment);
+        if (fragment !== null) return compileStoredFragCall(sc, unit, first, count, fragment);
       }
       return compileStoredCrossing(sc, unit, node, key);
     }
@@ -7245,9 +7286,9 @@ interface FragmentCacheRecorder {
 
 interface FragmentCacheState {
   readonly cacheKey: string;
-  readonly loadedEntries: Map<string, CachedFragmentRecord> | undefined;
+  readonly loadedEntries: Map<string, number> | undefined;
   readonly loadedRuns: DirectRun[] | undefined;
-  readonly loadedRefPool: readonly EncodedFragmentRef[] | undefined;
+  readonly loadedImage: BinaryFragmentsImage | undefined;
   readonly decodedRefPool: unknown[] | undefined;
   readonly recorder: FragmentCacheRecorder | undefined;
 }
@@ -7401,137 +7442,174 @@ const encodeFragmentRef = (
   return UNSERIALIZABLE_REF;
 };
 
-const decodeFragmentRef = (spec: EncodedFragmentRef, natives: NativePorts): unknown => {
-  if (typeof spec !== "object" || spec === null) return spec;
-  switch (spec[0]) {
-    case 0:
-      return spec[1] === "-0" ? -0 : Number(spec[1]);
-    case 1:
-      return undefined;
-    case 2:
-      return EMPTY;
-    case 3:
-      return natives.program;
-    case 4: {
-      const port = natives.ports.get(spec[1]);
-      return port === undefined ? DECODE_FAILED_REF : port.run;
-    }
-    case 5: {
-      const name = spec[1];
-      let field = FIELDS_BY_NAME.get(name) ?? customFieldsByName.get(name);
-      if (field === undefined) {
-        field = createField(name);
-        customFieldsByName.set(name, field);
+const decodeBinaryPoolRef = (
+  image: BinaryFragmentsImage,
+  poolId: number,
+  natives: NativePorts,
+): unknown => {
+  const words = image.poolWords;
+  const strings = image.strings;
+  const nums = image.poolNums;
+  let pos = image.poolOffsets[poolId];
+  const read = (): unknown => {
+    const tag = words[pos++];
+    switch (tag) {
+      case -1:
+        return null;
+      case -2:
+        return false;
+      case -3:
+        return true;
+      case -4:
+        return strings[words[pos++]];
+      case -5:
+        return words[pos++];
+      case -6:
+        return nums[words[pos++]];
+      case 0: {
+        const s = strings[words[pos++]];
+        return s === "-0" ? -0 : Number(s);
       }
-      return field;
-    }
-    case 6:
-      return new NLocalBase(spec[1], spec[2] === 1);
-    case 7: {
-      const base = decodeFragmentRef(spec[1], natives);
-      if (base === DECODE_FAILED_REF) return DECODE_FAILED_REF;
-      const name = decodeFragmentRef(spec[2], natives);
-      if (name === DECODE_FAILED_REF) return DECODE_FAILED_REF;
-      const thisVal = decodeFragmentRef(spec[4], natives);
-      if (thisVal === DECODE_FAILED_REF) return DECODE_FAILED_REF;
-      return new NRef(
-        base as NRef["base"],
-        name as NativeValue,
-        spec[3] === 1,
-        thisVal as NativeValue,
-      );
-    }
-    case 8: {
-      const slot: LazyFragmentSlot = {
-        fragment: undefined,
-        natives,
-        key: spec[1],
-        reps: getLazyReps(spec[2]),
-      };
-      return slot;
-    }
-    case 9: {
-      const callee = getFragment(natives, spec[1]);
-      return callee === null ? DECODE_FAILED_REF : callee;
-    }
-    case 10: {
-      const rawItems = spec[1];
-      // eslint-disable-next-line unicorn/no-new-array
-      const items = new Array<unknown>(rawItems.length);
-      for (let i = 0; i < rawItems.length; i++) {
-        const item = decodeFragmentRef(rawItems[i], natives);
-        if (item === DECODE_FAILED_REF) return DECODE_FAILED_REF;
-        items[i] = item;
+      case 1:
+        return undefined;
+      case 2:
+        return EMPTY;
+      case 3:
+        return natives.program;
+      case 4: {
+        const port = natives.ports.get(strings[words[pos++]]);
+        return port === undefined ? DECODE_FAILED_REF : port.run;
       }
-      return items;
-    }
-    case 11:
-      return createModelValue(spec[1]);
-    case 12: {
-      const inner = decodeFragmentRef(spec[1], natives);
-      return inner === DECODE_FAILED_REF ? DECODE_FAILED_REF : new Raw(inner as Value);
-    }
-    case 13:
-      return stringToUnits(spec[1]);
-    case 14: {
-      const rawRange = spec[1];
-      // eslint-disable-next-line unicorn/no-new-array
-      const range = new Array<Value>(rawRange.length);
-      for (let i = 0; i < rawRange.length; i++) {
-        const val = decodeFragmentRef(rawRange[i], natives);
-        if (val === DECODE_FAILED_REF) return DECODE_FAILED_REF;
-        range[i] = val as Value;
+      case 5: {
+        const name = strings[words[pos++]];
+        let field = FIELDS_BY_NAME.get(name) ?? customFieldsByName.get(name);
+        if (field === undefined) {
+          field = createField(name);
+          customFieldsByName.set(name, field);
+        }
+        return field;
       }
-      return createTuple(range);
-    }
-    case 15: {
-      const keys = spec[1];
-      const rawVals = spec[2];
-      // eslint-disable-next-line unicorn/no-new-array
-      const entries = new Array<[string, Value]>(keys.length);
-      for (let i = 0; i < keys.length; i++) {
-        const val = decodeFragmentRef(rawVals[i], natives);
-        if (val === DECODE_FAILED_REF) return DECODE_FAILED_REF;
-        entries[i] = [keys[i], val as Value];
+      case 6: {
+        const idx = words[pos++];
+        const isConst = words[pos++] === 1;
+        return new NLocalBase(idx, isConst);
       }
-      return createRecord(entries);
-    }
-    case 16: {
-      const rawDom = spec[1];
-      const rawRng = spec[2];
-      // eslint-disable-next-line unicorn/no-new-array
-      const entries = new Array<[Value, Value]>(rawDom.length);
-      for (let i = 0; i < rawDom.length; i++) {
-        const d = decodeFragmentRef(rawDom[i], natives);
-        if (d === DECODE_FAILED_REF) return DECODE_FAILED_REF;
-        const r = decodeFragmentRef(rawRng[i], natives);
-        if (r === DECODE_FAILED_REF) return DECODE_FAILED_REF;
-        entries[i] = [d as Value, r as Value];
+      case 7: {
+        const isStrict = words[pos++] === 1;
+        const base = read();
+        if (base === DECODE_FAILED_REF) return DECODE_FAILED_REF;
+        const name = read();
+        if (name === DECODE_FAILED_REF) return DECODE_FAILED_REF;
+        const thisVal = read();
+        if (thisVal === DECODE_FAILED_REF) return DECODE_FAILED_REF;
+        return new NRef(
+          base as NRef["base"],
+          name as NativeValue,
+          isStrict,
+          thisVal as NativeValue,
+        );
       }
-      return createFunction(entries);
-    }
-    case 17:
-      return EMPTY_SET;
-    case 18: {
-      const rawElems = spec[1];
-      // eslint-disable-next-line unicorn/no-new-array
-      const elems = new Array<Value>(rawElems.length);
-      for (let i = 0; i < rawElems.length; i++) {
-        const el = decodeFragmentRef(rawElems[i], natives);
-        if (el === DECODE_FAILED_REF) return DECODE_FAILED_REF;
-        elems[i] = el as Value;
+      case 8: {
+        const key = strings[words[pos++]];
+        const arity = words[pos++];
+        const slot: LazyFragmentSlot = {
+          fragment: undefined,
+          natives,
+          key,
+          reps: getLazyReps(arity),
+        };
+        return slot;
       }
-      return createEnumeratedSet(elems);
+      case 9: {
+        const callee = getFragment(natives, strings[words[pos++]]);
+        return callee === null ? DECODE_FAILED_REF : callee;
+      }
+      case 10: {
+        const len = words[pos++];
+        // eslint-disable-next-line unicorn/no-new-array
+        const items = new Array<unknown>(len);
+        for (let i = 0; i < len; i++) {
+          const item = read();
+          if (item === DECODE_FAILED_REF) return DECODE_FAILED_REF;
+          items[i] = item;
+        }
+        return items;
+      }
+      case 11:
+        return createModelValue(strings[words[pos++]]);
+      case 12: {
+        const inner = read();
+        return inner === DECODE_FAILED_REF ? DECODE_FAILED_REF : new Raw(inner as Value);
+      }
+      case 13:
+        return stringToUnits(strings[words[pos++]]);
+      case 14: {
+        const len = words[pos++];
+        // eslint-disable-next-line unicorn/no-new-array
+        const range = new Array<Value>(len);
+        for (let i = 0; i < len; i++) {
+          const val = read();
+          if (val === DECODE_FAILED_REF) return DECODE_FAILED_REF;
+          range[i] = val as Value;
+        }
+        return createTuple(range);
+      }
+      case 15: {
+        const len = words[pos++];
+        const keyStart = pos;
+        pos += len;
+        // eslint-disable-next-line unicorn/no-new-array
+        const entries = new Array<[string, Value]>(len);
+        for (let i = 0; i < len; i++) {
+          const val = read();
+          if (val === DECODE_FAILED_REF) return DECODE_FAILED_REF;
+          entries[i] = [strings[words[keyStart + i]], val as Value];
+        }
+        return createRecord(entries);
+      }
+      case 16: {
+        const len = words[pos++];
+        // eslint-disable-next-line unicorn/no-new-array
+        const dom = new Array<Value>(len);
+        for (let i = 0; i < len; i++) {
+          const d = read();
+          if (d === DECODE_FAILED_REF) return DECODE_FAILED_REF;
+          dom[i] = d as Value;
+        }
+        // eslint-disable-next-line unicorn/no-new-array
+        const entries = new Array<[Value, Value]>(len);
+        for (let i = 0; i < len; i++) {
+          const r = read();
+          if (r === DECODE_FAILED_REF) return DECODE_FAILED_REF;
+          entries[i] = [dom[i], r as Value];
+        }
+        return createFunction(entries);
+      }
+      case 17:
+        return EMPTY_SET;
+      case 18: {
+        const len = words[pos++];
+        // eslint-disable-next-line unicorn/no-new-array
+        const elems = new Array<Value>(len);
+        for (let i = 0; i < len; i++) {
+          const el = read();
+          if (el === DECODE_FAILED_REF) return DECODE_FAILED_REF;
+          elems[i] = el as Value;
+        }
+        return createEnumeratedSet(elems);
+      }
+      case 19:
+        return new NObj(words[pos++]);
+      case 20: {
+        const id = words[pos++];
+        const tla = read();
+        return tla === DECODE_FAILED_REF ? DECODE_FAILED_REF : new NSym(id, tla as Value);
+      }
+      default:
+        return DECODE_FAILED_REF;
     }
-    case 19:
-      return new NObj(spec[1]);
-    case 20: {
-      const tla = decodeFragmentRef(spec[2], natives);
-      return tla === DECODE_FAILED_REF ? DECODE_FAILED_REF : new NSym(spec[1], tla as Value);
-    }
-    default:
-      return DECODE_FAILED_REF;
-  }
+  };
+  return read();
 };
 
 const EMPTY_BYTES = new Uint8Array(0);
@@ -7576,17 +7654,7 @@ const initFragmentCacheState = (
           registerFragmentCacheFlusher(() => {
             const v8CachedData = script.createCachedData();
             if (v8CachedData.byteLength > 0) {
-              saveCompiledFragmentsImage(
-                cacheKey,
-                {
-                  nodeVersion,
-                  refPool: loaded.refPool,
-                  fragments: loaded.fragments,
-                  bundleJs: loaded.bundleJs,
-                  v8CachedData,
-                },
-                true,
-              );
+              saveCompiledFragmentsCachedData(cacheKey, loaded, nodeVersion, v8CachedData);
             }
           });
         }
@@ -7594,18 +7662,22 @@ const initFragmentCacheState = (
         runs = compileBundleFactory(`return ${loaded.bundleJs}`)();
       }
       if (Array.isArray(runs)) {
-        const entries = new Map<string, CachedFragmentRecord>();
-        for (let i = 0; i < loaded.fragments.length; i++) {
-          const entry = loaded.fragments[i];
-          entries.set(entry[0], entry);
+        const entries = new Map<string, number>();
+        const fragMeta = loaded.fragMeta;
+        const strings = loaded.strings;
+        const fragCount = (fragMeta.length / 6) | 0;
+        for (let i = 0; i < fragCount; i++) {
+          entries.set(strings[fragMeta[i * 6]], i);
         }
         // eslint-disable-next-line unicorn/no-new-array
-        const decodedRefPool = new Array<unknown>(loaded.refPool.length).fill(UNDECODED_POOL_SLOT);
+        const decodedRefPool = new Array<unknown>(loaded.poolOffsets.length).fill(
+          UNDECODED_POOL_SLOT,
+        );
         return {
           cacheKey,
           loadedEntries: entries,
           loadedRuns: runs,
-          loadedRefPool: loaded.refPool,
+          loadedImage: loaded,
           decodedRefPool,
           recorder: undefined,
         };
@@ -7646,7 +7718,7 @@ const initFragmentCacheState = (
     cacheKey,
     loadedEntries: undefined,
     loadedRuns: undefined,
-    loadedRefPool: undefined,
+    loadedImage: undefined,
     decodedRefPool: undefined,
     recorder,
   };
@@ -7665,38 +7737,46 @@ const initFragmentCache = (
 
 const hydrateCachedFragment = (
   natives: NativePorts,
-  entry: CachedFragmentRecord,
+  fragIdx: number,
   runs: DirectRun[],
-  refPool: readonly EncodedFragmentRef[],
+  image: BinaryFragmentsImage,
   decodedPool: unknown[],
 ): Fragment | undefined => {
-  const run = runs[entry[5]];
-  const rep = CACHE_REPS[entry[1]];
+  const base = fragIdx * 6;
+  const meta = image.fragMeta;
+  const run = runs[meta[base + 5]];
+  const rep = CACHE_REPS[meta[base + 1]];
   if (run === undefined || rep === undefined) return undefined;
-  const encodedRefs = entry[6];
+  const refStart = image.fragRefOffsets[fragIdx];
+  const refEnd = image.fragRefOffsets[fragIdx + 1];
+  const refCount = refEnd - refStart;
   // eslint-disable-next-line unicorn/no-new-array
-  const refs = new Array<unknown>(encodedRefs.length);
-  for (let i = 0; i < encodedRefs.length; i++) {
-    const slot = encodedRefs[i];
-    if (typeof slot !== "object" || slot === null) {
-      refs[i] = slot;
-    } else {
-      const poolId = slot[0];
-      let decoded = decodedPool[poolId];
+  const refs = new Array<unknown>(refCount);
+  const refSlots = image.fragRefSlots;
+  const strings = image.strings;
+  for (let i = 0; i < refCount; i++) {
+    const slot = refSlots[refStart + i];
+    if (slot >= 0) {
+      let decoded = decodedPool[slot];
       if (decoded === UNDECODED_POOL_SLOT) {
-        decoded = decodeFragmentRef(refPool[poolId], natives);
-        decodedPool[poolId] = decoded;
+        decoded = decodeBinaryPoolRef(image, slot, natives);
+        decodedPool[slot] = decoded;
       }
       if (decoded === DECODE_FAILED_REF) return undefined;
       refs[i] = decoded;
+    } else if (slot >= -1027) {
+      refs[i] = slot === -1 ? null : slot === -2 ? false : slot === -3 ? true : -(slot + 4);
+    } else {
+      refs[i] = strings[-(slot + 1028)];
     }
   }
+  const flags = meta[base + 4];
   return {
     rep,
-    slotCount: entry[2],
-    arity: entry[3],
-    isCrossing: (entry[4] & 1) !== 0,
-    isLoop: (entry[4] & 2) !== 0,
+    slotCount: meta[base + 2],
+    arity: meta[base + 3],
+    isCrossing: (flags & 1) !== 0,
+    isLoop: (flags & 2) !== 0,
     refs,
     run,
   };
@@ -7922,16 +8002,16 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
   if (
     loadedCache?.loadedEntries !== undefined &&
     loadedCache.loadedRuns !== undefined &&
-    loadedCache.loadedRefPool !== undefined &&
+    loadedCache.loadedImage !== undefined &&
     loadedCache.decodedRefPool !== undefined
   ) {
-    const cachedEntry = loadedCache.loadedEntries.get(key);
-    if (cachedEntry !== undefined) {
+    const cachedIdx = loadedCache.loadedEntries.get(key);
+    if (cachedIdx !== undefined) {
       const hydrated = hydrateCachedFragment(
         natives,
-        cachedEntry,
+        cachedIdx,
         loadedCache.loadedRuns,
-        loadedCache.loadedRefPool,
+        loadedCache.loadedImage,
         loadedCache.decodedRefPool,
       );
       if (hydrated !== undefined) {
@@ -7972,16 +8052,16 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
     if (
       cacheState?.loadedEntries !== undefined &&
       cacheState.loadedRuns !== undefined &&
-      cacheState.loadedRefPool !== undefined &&
+      cacheState.loadedImage !== undefined &&
       cacheState.decodedRefPool !== undefined
     ) {
-      const cachedEntry = cacheState.loadedEntries.get(key);
-      if (cachedEntry !== undefined) {
+      const cachedIdx = cacheState.loadedEntries.get(key);
+      if (cachedIdx !== undefined) {
         const hydrated = hydrateCachedFragment(
           natives,
-          cachedEntry,
+          cachedIdx,
           cacheState.loadedRuns,
-          cacheState.loadedRefPool,
+          cacheState.loadedImage,
           cacheState.decodedRefPool,
         );
         if (hydrated !== undefined) compiled = hydrated;

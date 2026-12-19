@@ -962,6 +962,7 @@ export class NativeHeap {
   buckets: (Buckets | undefined)[] = [];
   sharedBuckets: (Buckets | undefined)[] = [];
   reads: (Map<NKey, NDesc | null> | undefined)[] = [];
+  namedPropCache: (Map<NKey, NDesc | null> | undefined)[] = [];
   keys: (HeapKey[] | undefined)[] = [];
   objectChecked: (Int32Array | undefined)[] = [];
   dirtyObjects: number[] = [];
@@ -1066,6 +1067,7 @@ export class NativeHeap {
     reserveIds(this.buckets, size);
     reserveIds(this.sharedBuckets, size);
     reserveIds(this.reads, size);
+    reserveIds(this.namedPropCache, size);
     reserveIds(this.keys, size);
     reserveIds(this.isObjectDirty, size);
     this.ensureObjectEpochCapacity(size);
@@ -1253,6 +1255,7 @@ export class NativeHeap {
     this.buckets[id] = undefined;
     this.sharedBuckets[id] = undefined;
     this.reads[id] = undefined;
+    this.namedPropCache[id] = undefined;
     this.keys[id] = undefined;
   }
 
@@ -1271,6 +1274,7 @@ export class NativeHeap {
     this.sharedNamedBuckets[id] = row.namedBucket;
     this.buckets[id] = row.buckets;
     this.reads[id] = row.reads;
+    this.namedPropCache[id] = undefined;
     this.keys[id] = row.keys;
     this.sharedBuckets[id] = row.buckets;
   }
@@ -1404,6 +1408,16 @@ export class NativeHeap {
           }
           return descriptor;
         }
+        const namedCache = this.namedPropCache[id];
+        if (namedCache !== undefined) {
+          const cached = namedCache.get(key);
+          if (cached !== undefined) {
+            if (cached === null && this.isRandomKeyed[id]) {
+              this.checkRandomKeys(id, key, NAMED);
+            }
+            return cached ?? undefined;
+          }
+        }
         bucket = NAMED;
       } else {
         bucket = getBucket(key);
@@ -1425,11 +1439,24 @@ export class NativeHeap {
         }
         return descriptor;
       }
+      const namedCache = this.namedPropCache[id];
+      if (namedCache !== undefined) {
+        const cached = namedCache.get(key);
+        if (cached !== undefined) {
+          if (cached === null && this.isRandomKeyed[id]) {
+            this.checkRandomKeys(id, key, NAMED);
+          }
+          return cached ?? undefined;
+        }
+      }
       bucket = NAMED;
     }
-    let reads = this.reads[id];
-    const read = reads?.get(key);
-    if (read !== undefined) return read ?? undefined;
+    let reads: Map<NKey, NDesc | null> | undefined;
+    if (bucket !== NAMED) {
+      reads = this.reads[id];
+      const read = reads?.get(key);
+      if (read !== undefined) return read ?? undefined;
+    }
     const propsTla = this.propsTla[id];
     let props: Value | undefined;
     if (bucket === NAMED && typeof propsTla === "object" && propsTla.kind === "Function") {
@@ -1444,19 +1471,22 @@ export class NativeHeap {
     if (propsFn !== undefined) {
       propCache = this.immutablePropsCache.get(propsFn);
       if (propCache !== undefined) {
+        if (bucket === NAMED) this.namedPropCache[id] = propCache;
         const cached = propCache.get(key);
         if (cached !== undefined) {
           if (cached === null && this.isRandomKeyed[id]) this.checkRandomKeys(id, key, bucket);
-          if (reads === undefined) {
-            reads = new Map();
-            this.reads[id] = reads;
+          if (bucket !== NAMED) {
+            if (reads === undefined) {
+              reads = new Map();
+              this.reads[id] = reads;
+            }
+            reads.set(key, cached);
           }
-          reads.set(key, cached);
           return cached ?? undefined;
         }
       }
     }
-    if (reads === undefined) {
+    if (bucket !== NAMED && reads === undefined) {
       reads = new Map();
       this.reads[id] = reads;
     }
@@ -1481,12 +1511,13 @@ export class NativeHeap {
     const descriptor = found === undefined ? undefined : descriptorFromTla(found);
     if (descriptor === undefined && this.isRandomKeyed[id]) this.checkRandomKeys(id, key, bucket);
     const stored = descriptor ?? null;
-    reads.set(key, stored);
+    if (reads !== undefined) reads.set(key, stored);
     if (propsFn !== undefined) {
       if (propCache === undefined) {
         propCache = new Map();
         this.immutablePropsCache.set(propsFn, propCache);
       }
+      if (bucket === NAMED) this.namedPropCache[id] = propCache;
       propCache.set(key, stored);
     }
     return descriptor;
@@ -1780,6 +1811,7 @@ export class NativeHeap {
     this.buckets[id] = undefined;
     this.sharedBuckets[id] = undefined;
     this.reads[id] = undefined;
+    this.namedPropCache[id] = undefined;
     this.keys[id] = undefined;
     this.isObjectDirty[id] = true;
     if (id >= this.objectValidEpoch.length) this.ensureObjectEpochCapacity(id);
