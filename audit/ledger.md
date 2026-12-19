@@ -1846,3 +1846,39 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   `parsingSchemaLeavesGlobalsIntact` after six states; trace in
   `.ts.trace.txt`. Dedupe: only prior protobufjs mention was
   lane-jsrce expression/sandbox negative, no prior option-path finding.
+
+## Caddy opaque target path guard bypass — 2026-12-19
+
+- **`packages/website/bugs/caddy-opaque-target-path-guard-bypass.md`** —
+  Latest official `caddy:2.11.9` Docker image (digest
+  `caddy@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7`,
+  created 2026-11-05) / GitHub release `v2.11.9` (published
+  2026-11-05, tag `0d98caea58`). Independent live proof on non-loopback
+  `172.31.2.11:39639` using official `caddy:2.11.9` + `nginx:alpine`:
+  plain protected `/admin/secret` without creds 401, with creds 200;
+  opaque request `GET http:http://opaque.example/admin/secret HTTP/1.1`
+  without creds returned 200 `ADMIN_SECRET_FROM_BACKEND`; backend nginx
+  log showed `"GET http://opaque.example/admin/secret HTTP/1.1" 200 26
+  "-" "-"`. In v2.11.9 `modules/caddyhttp/matchers.go:435-442` matches
+  `r.URL.Path`; `modules/caddyhttp/server.go:554` `ServeHTTP` has no
+  opaque check; `modules/caddyhttp/reverseproxy/reverseproxy.go:1642-1660`
+  clears `Scheme` and `Host` but not `Opaque`. Go parses opaque target
+  with empty `URL.Path`, bypassing `@admin path /admin/*` + `basic_auth`;
+  proxy forwards opaque value as absolute-form target, nginx serves
+  `/admin/secret`. Script `audit/repro/caddy-opaque-target-path-guard-bypass.sh`
+  / `.txt`; port `39639` closed and containers removed. Upstream fix
+  commit `13ae3457cfe6f88be48555e071b4f0a9553990f6` (`caddyhttp: reject
+  opaque targets before routing and proxying`, committed 2026-11-11,
+  addresses scan report `e17d2fcd-d50c-4d68-82d1-96519a437a24`, no
+  associated PR) rejects `r.URL.Opaque != ""` with 400 and clears
+  `newURL.Opaque`; present in master, not in latest tag/release
+  `v2.11.9`. Exact OSV Go query for `github.com/caddyserver/caddy/v2`
+  `2.11.9` returned `{}`; package-wide 35 OSV advisories none opaque;
+  repository 23 advisories none opaque. Preconditions path-scoped
+  security handler before `reverse_proxy`, absolute-URI-resolving backend,
+  raw HTTP/1.1 control. Honest CVSS 3.1 baseline 7.5
+  `AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N`; 9.1 if protected routes allow
+  writes. Model `CaddyOpaqueTargetPathBypass.tla.ts` violates
+  `pathGuardBlocksUnguardedAccess` at State 7 after six actions; trace in
+  `.ts.trace.txt`. Dedupe: ledger only unrelated Caddy comment in
+  web-terminal page; no prior caddy finding.

@@ -586,6 +586,11 @@ const FEATURED_BUGS = [
     project: "protobufjs",
     name: "protobufjs",
   },
+  {
+    slug: "caddy-opaque-target-path-guard-bypass",
+    project: "Caddy",
+    name: "caddy",
+  },
 ];
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),

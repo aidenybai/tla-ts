@@ -153,4 +153,5 @@ export const BUG_CATEGORIES = new Map<string, BugCategory>([
   ["roundcube-modcss-dns-ssrf", "security"],
   ["mailsplit-leaf-boundary-truncation", "security"],
   ["protobufjs-option-path-inherited-write", "security"],
+  ["caddy-opaque-target-path-guard-bypass", "security"],
 ]);

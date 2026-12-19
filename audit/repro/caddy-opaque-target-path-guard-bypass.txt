@@ -1,0 +1,40 @@
+=== target image ===
+tag=[caddy:2.11.9] digest=caddy@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 created=2026-11-05T19:37:08.620385055Z
+v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE=
+=== starting isolated stack on 172.31.2.11:39639 ===
+=== baseline: public path ===
+HTTP/1.1 200 OK
+Content-Length: 10
+Content-Type: text/plain
+Date: Sat, 19 Dec 2026 01:48:12 GMT
+Server: nginx/1.31.11
+Via: 1.1 Caddy
+
+PUBLIC_OK
+=== baseline: protected /admin/secret without credentials ===
+HTTP status: 401
+=== baseline: protected /admin/secret with credentials ===
+HTTP/1.1 200 OK
+Content-Length: 26
+Content-Type: text/plain
+Date: Sat, 19 Dec 2026 01:48:13 GMT
+Server: nginx/1.31.11
+Via: 1.1 Caddy
+
+ADMIN_SECRET_FROM_BACKEND
+=== attack: opaque absolute-URI request target, no credentials ===
+HTTP/1.1 200 OK
+Content-Length: 26
+Content-Type: text/plain
+Date: Sat, 19 Dec 2026 01:48:13 GMT
+Server: nginx/1.31.11
+Via: 1.1 Caddy
+Connection: close
+
+ADMIN_SECRET_FROM_BACKEND
+=== backend nginx access log (shows absolute-URI request line) ===
+172.26.0.3 - - [19/Dec/2026:01:48:12 +0000] "GET /public HTTP/1.1" 200 10 "-" "curl/8.5.0" "172.31.2.11"
+172.26.0.3 - - [19/Dec/2026:01:48:12 +0000] "GET /public HTTP/1.1" 200 10 "-" "curl/8.5.0" "172.31.2.11"
+172.26.0.3 - alice [19/Dec/2026:01:48:13 +0000] "GET /admin/secret HTTP/1.1" 200 26 "-" "curl/8.5.0" "172.31.2.11"
+172.26.0.3 - - [19/Dec/2026:01:48:13 +0000] "GET http://opaque.example/admin/secret HTTP/1.1" 200 26 "-" "-" "172.31.2.11"
+=== PASS: Caddy path guard bypassed by opaque request target ===
