@@ -2,6 +2,7 @@ import type { ViewTables } from "../module-view";
 import type { CodeRows } from "../typescript/spec/code-store";
 import type { ShippedLayout } from "../typescript/spec/code-tree";
 import type { PlainRecord } from "../plain-module";
+import type { StringInterner } from "../values";
 import {
   type Definition,
   type Expression,
@@ -963,7 +964,7 @@ const collectStringOrder = (
   config: ModelConfig,
   runtimeModules: string[],
   rootExtendees: string[],
-  intern: (text: string) => void,
+  intern: StringInterner,
 ): void => {
   const internConfigValue = (value: ConfigValue): void => {
     if (value.kind === "ModelValue") intern(value.name);
@@ -975,10 +976,6 @@ const collectStringOrder = (
     internConfigValue(constant.value);
   }
   for (const text of TLC_STARTUP_STRINGS) intern(text);
-  const getUnitParsedTexts = (name: string | undefined) =>
-    getParsed(name).texts?.parsed ?? getTokenTexts(getUnitTokens(name));
-  const getUnitStrings = (name: string | undefined) =>
-    getParsed(name).texts?.strings ?? getStrings(getUnitTokens(name));
   const getUnitTokens = (name: string | undefined) => {
     const unit = getParsed(name);
     return unit.tokens.slice(unit.start, unit.end);
@@ -1067,8 +1064,13 @@ const collectStringOrder = (
       throw createMissingModuleError(name, importer);
     }
     getParsed(name).getModule();
-    const parsedTexts = getUnitParsedTexts(name);
-    for (let index = 0; index < parsedTexts.length; index++) intern(parsedTexts[index]);
+    const precomputedParsed = getParsed(name).texts?.parsed;
+    if (precomputedParsed !== undefined && intern.internUniqueBatch !== undefined) {
+      intern.internUniqueBatch(precomputedParsed);
+    } else {
+      const parsedTexts = precomputedParsed ?? getTokenTexts(getUnitTokens(name));
+      for (let index = 0; index < parsedTexts.length; index++) intern(parsedTexts[index]);
+    }
   }
   for (let index = 0; index < SEMANTIC_PRELUDE.length; index++) intern(SEMANTIC_PRELUDE[index]);
   const analyzed = new Set<string | undefined>();
@@ -1086,8 +1088,13 @@ const collectStringOrder = (
       internStrings(source, intern);
       return;
     }
-    const unitStrings = getUnitStrings(name);
-    for (let index = 0; index < unitStrings.length; index++) intern(unitStrings[index]);
+    const precomputedStrings = getParsed(name).texts?.strings;
+    if (precomputedStrings !== undefined && intern.internUniqueBatch !== undefined) {
+      intern.internUniqueBatch(precomputedStrings);
+    } else {
+      const unitStrings = precomputedStrings ?? getStrings(getUnitTokens(name));
+      for (let index = 0; index < unitStrings.length; index++) intern(unitStrings[index]);
+    }
   };
   analyze(undefined);
   for (const name of runtimeModules) {
@@ -1129,7 +1136,7 @@ export interface TlcOrder {
     config: ModelConfig,
     runtimeModules: string[],
     rootExtendees: string[],
-    intern: (text: string) => void,
+    intern: StringInterner,
   ) => void;
   getDeclarationOrder: (kind: "variable" | "constant", module?: string) => string[];
   getDefinitionOrder: (module: string | undefined) => string[];

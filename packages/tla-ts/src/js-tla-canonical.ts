@@ -415,77 +415,143 @@ export const createSlotPlan = (source: Value, hash: number, located: readonly nu
 };
 
 interface PlanLevels {
-  keys: Int32Array;
-  bases: Int32Array;
-  entries: Int32Array;
-  values: Int32Array;
+  hKeys: Int32Array;
+  hBases: Int32Array;
+  hEntries: Int32Array;
+  hValues: Int32Array;
+  fKeys: Int32Array;
+  fBases: Int32Array;
+  fEntries: Int32Array;
+  fValues: Int32Array;
+  lastHash: number;
+  lastFingerprint: number;
 }
 
 export const createPlanLevels = (): PlanLevels => ({
-  keys: new Int32Array(0),
-  bases: new Int32Array(0),
-  entries: new Int32Array(0),
-  values: new Int32Array(0),
+  hKeys: new Int32Array(0),
+  hBases: new Int32Array(0),
+  hEntries: new Int32Array(0),
+  hValues: new Int32Array(0),
+  fKeys: new Int32Array(0),
+  fBases: new Int32Array(0),
+  fEntries: new Int32Array(0),
+  fValues: new Int32Array(0),
+  lastHash: 0,
+  lastFingerprint: 0,
 });
 
-const closePlanLevel = (
+const computeMadeKeys = (
   levels: PlanLevels,
-  level: number,
-  combine: (key: number, value: number) => number,
-) => {
-  const values = levels.values;
-  if (values[level] === levels.bases[level]) return;
-  values[level - 1] =
-    (values[level - 1] - levels.entries[level] + combine(levels.keys[level], values[level])) | 0;
+  renamedEdges: Int32Array,
+  first: number,
+  plan: Int32Array,
+): void => {
+  const planLen = plan.length;
+  if (planLen > levels.hValues.length) {
+    levels.hKeys = new Int32Array(planLen);
+    levels.hBases = new Int32Array(planLen);
+    levels.hEntries = new Int32Array(planLen);
+    levels.hValues = new Int32Array(planLen);
+    levels.fKeys = new Int32Array(planLen);
+    levels.fBases = new Int32Array(planLen);
+    levels.fEntries = new Int32Array(planLen);
+    levels.fValues = new Int32Array(planLen);
+  }
+  const hKeys = levels.hKeys;
+  const hBases = levels.hBases;
+  const hEntries = levels.hEntries;
+  const hValues = levels.hValues;
+  const fKeys = levels.fKeys;
+  const fBases = levels.fBases;
+  const fEntries = levels.fEntries;
+  const fValues = levels.fValues;
+  hValues[0] = plan[0];
+  fValues[0] = plan[1];
+  let open = 0;
+  for (let offset = 2; offset < planLen;) {
+    const target = renamedEdges[first + plan[offset]];
+    for (let left = plan[offset + 1]; left > 0; left--, open--) {
+      const hv = hValues[open];
+      if (hv !== hBases[open]) {
+        hValues[open - 1] =
+          (hValues[open - 1] - hEntries[open] + getEntryContribution(hKeys[open], hv)) | 0;
+      }
+      const fv = fValues[open];
+      if (fv !== fBases[open]) {
+        fValues[open - 1] =
+          (fValues[open - 1] - fEntries[open] + getEntryFingerprintOf(fKeys[open], fv)) | 0;
+      }
+    }
+    const entered = plan[offset + 2];
+    offset += 3;
+    for (let index = 0; index < entered; index++, offset += PLAN_LEVEL) {
+      open++;
+      hKeys[open] = plan[offset];
+      const hb = plan[offset + 1];
+      hBases[open] = hb;
+      hEntries[open] = plan[offset + 2];
+      hValues[open] = hb;
+      fKeys[open] = plan[offset + 3];
+      const fb = plan[offset + 4];
+      fBases[open] = fb;
+      fEntries[open] = plan[offset + 5];
+      fValues[open] = fb;
+    }
+    const hLeaf = offset;
+    const fLeaf = offset + 4;
+    offset += PLAN_LEAF;
+    if (target > 0) {
+      const hNum = getNumberHash(target);
+      const hNext = (plan[hLeaf + 3] + getEntryContribution(ID_HASH, hNum)) | 0;
+      if (hNext !== plan[hLeaf + 1]) {
+        hValues[open] =
+          (hValues[open] - plan[hLeaf + 2] + getEntryContribution(plan[hLeaf], hNext)) | 0;
+      }
+      const fNum = getValueFingerprint(target);
+      const fNext = (plan[fLeaf + 3] + getEntryFingerprintOf(ID_FINGERPRINT, fNum)) | 0;
+      if (fNext !== plan[fLeaf + 1]) {
+        fValues[open] =
+          (fValues[open] - plan[fLeaf + 2] + getEntryFingerprintOf(plan[fLeaf], fNext)) | 0;
+      }
+    } else {
+      const num = -target;
+      const hNext = getNumberHash(num);
+      if (hNext !== plan[hLeaf + 1]) {
+        hValues[open] =
+          (hValues[open] - plan[hLeaf + 2] + getEntryContribution(plan[hLeaf], hNext)) | 0;
+      }
+      const fNext = getValueFingerprint(num);
+      if (fNext !== plan[fLeaf + 1]) {
+        fValues[open] =
+          (fValues[open] - plan[fLeaf + 2] + getEntryFingerprintOf(plan[fLeaf], fNext)) | 0;
+      }
+    }
+  }
+  for (; open > 0; open--) {
+    const hv = hValues[open];
+    if (hv !== hBases[open]) {
+      hValues[open - 1] =
+        (hValues[open - 1] - hEntries[open] + getEntryContribution(hKeys[open], hv)) | 0;
+    }
+    const fv = fValues[open];
+    if (fv !== fBases[open]) {
+      fValues[open - 1] =
+        (fValues[open - 1] - fEntries[open] + getEntryFingerprintOf(fKeys[open], fv)) | 0;
+    }
+  }
+  levels.lastHash = hValues[0];
+  levels.lastFingerprint = fValues[0];
 };
-
-const HASH_PART = 0;
-const FINGERPRINT_PART = 1;
 
 export const getMadeKey = (
   levels: PlanLevels,
   renamedEdges: Int32Array,
   first: number,
   plan: Int32Array,
-  part: typeof HASH_PART | typeof FINGERPRINT_PART,
+  part: 0 | 1,
 ) => {
-  if (plan.length > levels.values.length) {
-    levels.keys = new Int32Array(plan.length);
-    levels.bases = new Int32Array(plan.length);
-    levels.entries = new Int32Array(plan.length);
-    levels.values = new Int32Array(plan.length);
-  }
-  const keys = levels.keys;
-  const bases = levels.bases;
-  const entries = levels.entries;
-  const values = levels.values;
-  const combine = part === HASH_PART ? getEntryContribution : getEntryFingerprintOf;
-  const idKey = part === HASH_PART ? ID_HASH : ID_FINGERPRINT;
-  values[0] = plan[part];
-  let open = 0;
-  for (let offset = 2; offset < plan.length;) {
-    const target = renamedEdges[first + plan[offset]];
-    for (let left = plan[offset + 1]; left > 0; left--, open--)
-      closePlanLevel(levels, open, combine);
-    const entered = plan[offset + 2];
-    offset += 3;
-    for (let index = 0; index < entered; index++, offset += PLAN_LEVEL) {
-      open++;
-      keys[open] = plan[offset + 3 * part];
-      bases[open] = plan[offset + 3 * part + 1];
-      entries[open] = plan[offset + 3 * part + 2];
-      values[open] = bases[open];
-    }
-    const leaf = offset + 4 * part;
-    offset += PLAN_LEAF;
-    const number = target > 0 ? target : -target;
-    const numberKey = part === HASH_PART ? getNumberHash(number) : getValueFingerprint(number);
-    const next = target > 0 ? (plan[leaf + 3] + combine(idKey, numberKey)) | 0 : numberKey;
-    if (next === plan[leaf + 1]) continue;
-    values[open] = (values[open] - plan[leaf + 2] + combine(plan[leaf], next)) | 0;
-  }
-  for (; open > 0; open--) closePlanLevel(levels, open, combine);
-  return values[0];
+  computeMadeKeys(levels, renamedEdges, first, plan);
+  return part === 0 ? levels.lastHash : levels.lastFingerprint;
 };
 
 const MAKE_OPEN_SOURCES: (FunctionValue | undefined)[] = [];
@@ -2685,13 +2751,14 @@ const canonicalStateOf = (
     }
     const sourcePlan = plan ?? createSlotPlan(source, hash, located);
     const start = pageScratch[EDGE_STARTS + slots.count];
+    computeMadeKeys(planLevels, pageScratch, start, sourcePlan);
     pushSlot(
       slots,
       undefined,
       source,
       sourcePlan,
-      getMadeKey(planLevels, pageScratch, start, sourcePlan, HASH_PART),
-      getMadeKey(planLevels, pageScratch, start, sourcePlan, FINGERPRINT_PART),
+      planLevels.lastHash,
+      planLevels.lastFingerprint,
       false,
     );
   };
