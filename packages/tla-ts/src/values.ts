@@ -4261,7 +4261,14 @@ const getSubsetBaseSize = (
   value: SubsetValue,
   version: TlcVersion = isVersion174 ? "1.7.4" : "master",
   charges?: ChargeTable,
-) => getCardinality(value.base, version, charges);
+) => {
+  const base = value.base;
+  // TLC's FcnRcdValue#size sorts the function in place, where RecordValue#size keeps a record's field order.
+  if (typeof base === "object" && base.kind === "Function" && base.functionClass !== "record") {
+    forgetWrittenOrder(base);
+  }
+  return getCardinality(base, version, charges);
+};
 
 const getSubsetBase = (value: SubsetValue) => {
   if (getSubsetBaseSize(value) === 0) return [];

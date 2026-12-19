@@ -4499,6 +4499,19 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    ["([k |-> x + 2] :> 1) @@ ([k |-> x + 1] :> 1)", "([k |-> 1] :> 1 @@ [k |-> 2] :> 1)"],
+    ["[b |-> x, a |-> 1]", "[b |-> 0, a |-> 1]"],
+  ])("prints the SUBSET base %s as FcnRcdValue#size leaves it", async (base, printed) => {
+    const result = await checkSteps(
+      `F == ${base}\nInv == \\E T \\in SUBSET F : TRUE`,
+      "INIT Init\nNEXT Next\nINVARIANT Inv",
+    );
+    expect(result.failure?.message).toBe(
+      `Attempted to compute the value of an expression of form\nSUBSET S, but S is a non-enumerable value:\n${printed}`,
+    );
+  });
+
   it("reports an overflowing cardinality without enumerating the set", async () => {
     const result = await checkModule("ASSUME Cardinality(SUBSET (1..31)) > 0");
     expect(result.violation?.message).toBe(
