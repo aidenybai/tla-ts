@@ -4275,7 +4275,10 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
           "async function f() { await null; return new Error(); }\n(await f()).stack;",
           "tla-ts can't",
         ],
-        ["const f = [() => new Error()][0];\nf().stack;", "the name V8 infers for this function"],
+        [
+          'const f = eval("(0, function () { return new Error(); })");\nf().stack;',
+          "the name V8 infers for this function",
+        ],
         [
           "let e: Error | undefined;\nlet resolveP: (value: unknown) => void = () => {};\nnew Promise((resolve) => { resolveP = resolve; });\nconst c = Promise.resolve().then(() => { e = new Error(); });\nc.then(resolveP);\nresolveP(1);\nawait null;\nawait null;\ne?.stack;",
           "the async frames of a stack",
@@ -4289,6 +4292,118 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         expect((await checkModule(source)).message).toContain(stop);
       }
     });
+  });
+
+  // Each anonymous function's frame name, as Node 26 writes it for node /tla-ts/stack.ts.
+  describe("names an anonymous function as V8's FuncNameInferrer does", () => {
+    const literal = "function () { return new Error(); }";
+    const cases = [
+      [
+        "Foo.a.b",
+        `const a = {};\nfunction Foo() { a.b = ${literal}; }\nFoo();\nresult = frame(a.b());`,
+      ],
+      ["Point.f", `function Point() { this.f = ${literal}; }\nresult = frame(new Point().f());`],
+      [
+        "Box.f",
+        `class Box { constructor() { this.f = ${literal}; } }\nresult = frame(new Box().f());`,
+      ],
+      [
+        "error",
+        `function catchError(fn, handler) { try { return fn(); } catch (e) { return handler(e); } }\nfunction createMemo(fn) { return fn(); }\nfunction ErrorBoundary() {\n  let error;\n  return createMemo(() => {\n    let res;\n    catchError(() => (res = new Error()), (err) => { error = err; });\n    return res;\n  });\n}\nresult = frame(ErrorBoundary());`,
+      ],
+      [
+        "B1.error",
+        `let error;\nconst taken = [];\nfunction take(fn) { taken.push(fn); }\nfunction B1() { take(${literal}, (err) => { error = err; }); }\nB1();\nresult = frame(taken[0]());`,
+      ],
+      [
+        "B2.y",
+        `let y;\nconst taken = [];\nfunction take(fn) { taken.push(fn); }\nfunction B2() { take(${literal}, function (err) { y = err; }); y = 3; }\nB2();\nresult = frame(taken[0]());`,
+      ],
+      [
+        "Array.error",
+        `let error;\nconst taken = [];\nfunction take(fn) { taken.push(fn); }\nconst run = (fn) => fn();\nrun(() => { take(${literal}, (err) => { error = err; }); });\nresult = frame(taken[0]());`,
+      ],
+      [
+        "Array.<anonymous>",
+        `let y;\nconst taken = [];\nfunction take(fn) { taken.push(fn); }\nfunction C() { take(${literal}); y = 2; }\nC();\nresult = frame(taken[0]());`,
+      ],
+      [
+        "a.b",
+        `let x;\nconst a = {};\nx = (function () { a.b = ${literal}; })();\nresult = frame(a.b());`,
+      ],
+      [
+        "Y.a.c",
+        `const a = {};\nconst Y = function () { a.c = ${literal}; };\nY();\nresult = frame(a.c());`,
+      ],
+      ["a.d", `const a = {};\n!function Foo() { a.d = ${literal}; }();\nresult = frame(a.d());`],
+      [
+        "Foo.a.d",
+        `const a = {};\nvoid function Foo() { a.d = ${literal}; }();\nresult = frame(a.d());`,
+      ],
+      [
+        "a.e",
+        `const a = {};\n!function () {}(), function Bar() { a.e = ${literal}; }();\nresult = frame(a.e());`,
+      ],
+      [
+        "o.h.k.g",
+        `const o = {};\nconst k = {};\no.h = (() => { k.g = ${literal}; })();\nresult = frame(k.g());`,
+      ],
+      [
+        "o.h.k.g",
+        `const o = {};\nconst k = {};\no.h = (async () => { k.g = ${literal}; })();\nresult = frame(k.g());`,
+      ],
+      [
+        "k.g",
+        `const o = {};\nconst k = {};\no.h = () => { k.g = ${literal}; };\no.h();\nresult = frame(k.g());`,
+      ],
+      [
+        "o.h.k.g",
+        `const o = {};\nconst k = {};\no.h = (() => { k.g = ${literal}; });\no.h();\nresult = frame(k.g());`,
+      ],
+      [
+        "Array.<anonymous>",
+        `const a = {};\nconst taken = [];\nfunction take(fn) { taken.push(fn); }\na.b = take(${literal}, function () {});\nresult = frame(taken[0]());`,
+      ],
+      ["f", `const f = [() => new Error()][0];\nresult = frame(f());`],
+      [
+        "g",
+        `namespace N {\n  export type T = 1;\n}\nconst g = [() => new Error()][0];\nresult = frame(g());`,
+      ],
+      ["a.<computed>", `const a = [];\na[0] = ${literal};\nresult = frame(a[0]());`],
+      ["A.p", `function A() {}\nA["prototype"].p = ${literal};\nresult = frame(new A().p());`],
+      ["obj.w", `let z;\nconst obj = {};\nz = obj.w = ${literal};\nresult = frame(z());`],
+      ["<anonymous>", `function Mk() { return ${literal}; }\nresult = frame(Mk()());`],
+      ["q.p", `const q = { p: [${literal}] };\nresult = frame(q.p[0]());`],
+      [
+        "f.a.r",
+        `const a = {};\nclass Field { f = (a.r = ${literal}); }\nnew Field();\nresult = frame(a.r());`,
+      ],
+      [
+        "new list",
+        `const list = [class { constructor() { this.e = new Error(); } }];\nresult = frame(new list[0]().e);`,
+      ],
+      [
+        "Array.<anonymous>",
+        `const taken = [];\nfunction take(fn) { taken.push(fn); }\nfunction N() { take(${literal}, function named() {}); n = 1; }\nlet n;\nN();\nresult = frame(taken[0]());`,
+      ],
+      [
+        "Array.<anonymous>",
+        `let y;\nlet z;\nconst taken = [];\nfunction take(fn) { taken.push(fn); }\nfunction U() { take(${literal}, function () {}); class K {} z = new Object(); y = 3; }\nU();\nresult = frame(taken[0]());`,
+      ],
+      ["a.t", `let c;\nconst a = {};\nc = true ? (a.t = ${literal}) : 0;\nresult = frame(a.t());`],
+    ];
+    const getSource = (program: string, expected: string) =>
+      `let result = "";\nfunction frame(error) {\n  const match = /^    at (.*) \\(/.exec(error.stack.split("\\n")[1]);\n  return match === null ? "<anonymous>" : match[1];\n}\n${program}\nif (result !== ${JSON.stringify(expected)}) throw new Error(result);`;
+
+    for (const [expected, program] of cases) {
+      it(`agrees with Node on ${expected} from ${program.split("\n").at(-2)}`, async () => {
+        expect((await checkModule(getSource(program, expected))).message).toBeUndefined();
+      });
+
+      it(`rejects another name than ${expected} from ${program.split("\n").at(-2)}`, async () => {
+        expect((await checkModule(getSource(program, `${expected}.x`))).message).toContain(THREW);
+      });
+    }
   });
 
   describe("keeps an error that JS.tla throws exact but for the message Node writes", () => {
@@ -7120,6 +7235,16 @@ if (view !== "${expected}") throw new Error(view);
     it("runs a strict script whose comment ends in a parenthesis above a line of slashes", async () => {
       const source = `"use strict";\n// ToInteger(undefined)\n${"/".repeat(78)}\nvar x;\n`;
       expect((await checkScript(source, false)).message).toBeUndefined();
+    });
+
+    it("runs a sloppy script whose comment ends in with above a line of slashes", async () => {
+      const source = `// A counter that starts with\n${"/".repeat(78)}\nvar x;\n`;
+      expect((await checkScript(source, false)).message).toBeUndefined();
+    });
+
+    it("runs a module whose comment ends in with above a line of slashes", async () => {
+      const source = `// A counter that starts with\n${"/".repeat(78)}\nexport const x = 1;\n`;
+      expect((await checkModule(source)).message).toBeUndefined();
     });
   });
 

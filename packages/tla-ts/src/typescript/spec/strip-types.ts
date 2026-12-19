@@ -2,6 +2,66 @@ import ts from "@typescript/typescript6";
 import { getModifier, hasModifier } from "../context";
 import { TlaStrippingError, TlaTypeScriptError } from "../../errors";
 
+const {
+  isArrowFunction,
+  isAsExpression,
+  isBinaryExpression,
+  isCallExpression,
+  isCatchClause,
+  isClassDeclaration,
+  isClassExpression,
+  isComputedPropertyName,
+  isConditionalExpression,
+  isConstTypeReference,
+  isConstructorDeclaration,
+  isDoStatement,
+  isEnumDeclaration,
+  isExportAssignment,
+  isExportDeclaration,
+  isExpressionWithTypeArguments,
+  isForInStatement,
+  isForOfStatement,
+  isForStatement,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isGetAccessor,
+  isHeritageClause,
+  isIdentifier,
+  isIfStatement,
+  isImportDeclaration,
+  isImportEqualsDeclaration,
+  isIndexSignatureDeclaration,
+  isInferTypeNode,
+  isInterfaceDeclaration,
+  isIterationStatement,
+  isMethodDeclaration,
+  isModuleBlock,
+  isModuleDeclaration,
+  isNamedExports,
+  isNamedImports,
+  isNewExpression,
+  isNonNullExpression,
+  isObjectLiteralExpression,
+  isParameter,
+  isPrivateIdentifier,
+  isPropertyDeclaration,
+  isReturnStatement,
+  isSatisfiesExpression,
+  isSetAccessor,
+  isSourceFile,
+  isStringLiteral,
+  isTaggedTemplateExpression,
+  isThrowStatement,
+  isTypeAliasDeclaration,
+  isTypeAssertionExpression,
+  isTypeNode,
+  isVariableDeclaration,
+  isVariableStatement,
+  isWhileStatement,
+  isWithStatement,
+  isYieldExpression,
+} = ts;
+
 interface Token {
   kind: ts.SyntaxKind;
   start: number;
@@ -153,23 +213,23 @@ const isWord = (kind: ts.SyntaxKind) =>
   (kind >= SyntaxKind.FirstKeyword && kind <= SyntaxKind.LastKeyword);
 
 const isDeclare = (node: ts.Node): boolean => {
-  if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) return true;
-  if (ts.isModuleDeclaration(node)) {
-    return hasModifier(node, SyntaxKind.DeclareKeyword) || ts.isStringLiteral(node.name);
+  if (isInterfaceDeclaration(node) || isTypeAliasDeclaration(node)) return true;
+  if (isModuleDeclaration(node)) {
+    return hasModifier(node, SyntaxKind.DeclareKeyword) || isStringLiteral(node.name);
   }
-  if (ts.isEnumDeclaration(node) || ts.isVariableStatement(node) || ts.isClassDeclaration(node)) {
+  if (isEnumDeclaration(node) || isVariableStatement(node) || isClassDeclaration(node)) {
     return hasModifier(node, SyntaxKind.DeclareKeyword);
   }
-  if (ts.isFunctionDeclaration(node)) {
+  if (isFunctionDeclaration(node)) {
     return hasModifier(node, SyntaxKind.DeclareKeyword) || node.body === undefined;
   }
   return false;
 };
 
-const isUninstantiated = (node: ts.Node): boolean => {
-  if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) return true;
-  if (!ts.isModuleDeclaration(node) || node.body === undefined) return false;
-  return ts.isModuleBlock(node.body)
+export const isUninstantiated = (node: ts.Node): boolean => {
+  if (isInterfaceDeclaration(node) || isTypeAliasDeclaration(node)) return true;
+  if (!isModuleDeclaration(node) || node.body === undefined) return false;
+  return isModuleBlock(node.body)
     ? node.body.statements.every(isUninstantiated)
     : isUninstantiated(node.body);
 };
@@ -191,7 +251,7 @@ const hasStartWithin = (starts: readonly number[], start: number, end: number) =
 };
 
 const getInvalidParameter = (node: ts.ParameterDeclaration) => {
-  const isConstructor = ts.isConstructorDeclaration(node.parent);
+  const isConstructor = isConstructorDeclaration(node.parent);
   if (node.dotDotDotToken !== undefined) {
     if (!isConstructor) {
       throw new TlaTypeScriptError(
@@ -207,7 +267,7 @@ const getInvalidParameter = (node: ts.ParameterDeclaration) => {
       node.dotDotDotToken.end,
     );
   }
-  if (isConstructor && !ts.isIdentifier(node.name) && node.initializer === undefined) {
+  if (isConstructor && !isIdentifier(node.name) && node.initializer === undefined) {
     return new TlaStrippingError(
       INVALID,
       "Typescript parameter property must be an identifier or assignment pattern",
@@ -228,14 +288,14 @@ const getInvalidParameter = (node: ts.ParameterDeclaration) => {
 
 const getInvalidBody = (body: ts.Statement | undefined) =>
   body !== undefined &&
-  (ts.isFunctionDeclaration(body) || ts.isClassDeclaration(body)) &&
+  (isFunctionDeclaration(body) || isClassDeclaration(body)) &&
   body.modifiers === undefined
     ? new TlaStrippingError(
         INVALID,
         "Declaration is not allowed",
         body,
         body.getStart(),
-        body.getStart() + (ts.isFunctionDeclaration(body) ? "function" : "class").length,
+        body.getStart() + (isFunctionDeclaration(body) ? "function" : "class").length,
       )
     : undefined;
 
@@ -251,7 +311,7 @@ const hasParameterModifier = (node: ts.ParameterDeclaration) => {
 const getParseError = (node: ts.Node) => {
   switch (node.kind) {
     case SyntaxKind.Parameter:
-      return ts.isParameter(node) && hasParameterModifier(node)
+      return isParameter(node) && hasParameterModifier(node)
         ? getInvalidParameter(node)
         : undefined;
     case SyntaxKind.WithStatement:
@@ -263,7 +323,7 @@ const getParseError = (node: ts.Node) => {
         node.getStart() + "with".length,
       );
     case SyntaxKind.IfStatement:
-      return ts.isIfStatement(node)
+      return isIfStatement(node)
         ? (getInvalidBody(node.thenStatement) ?? getInvalidBody(node.elseStatement))
         : undefined;
     case SyntaxKind.ForStatement:
@@ -271,7 +331,7 @@ const getParseError = (node: ts.Node) => {
     case SyntaxKind.ForOfStatement:
     case SyntaxKind.WhileStatement:
     case SyntaxKind.DoStatement:
-      return ts.isIterationStatement(node, false) ? getInvalidBody(node.statement) : undefined;
+      return isIterationStatement(node, false) ? getInvalidBody(node.statement) : undefined;
     default:
       return undefined;
   }
@@ -280,7 +340,7 @@ const getParseError = (node: ts.Node) => {
 // Node's parser parses an arrow with a return type speculatively anywhere inside a conditional expression's branch (swc expr.rs:2647).
 const isInConditionalBranch = (node: ts.Node) => {
   for (let child = node, parent = node.parent; parent !== undefined; parent = parent.parent) {
-    if (ts.isConditionalExpression(parent) && child !== parent.condition) return true;
+    if (isConditionalExpression(parent) && child !== parent.condition) return true;
     child = parent;
   }
   return false;
@@ -289,31 +349,31 @@ const isInConditionalBranch = (node: ts.Node) => {
 // Node's parser drops parse errors in the code it parses speculatively (swc typescript.rs:826, mod.rs:462 at amaro v1.1.11).
 const getSpeculativeRegion = (node: ts.Node) => {
   for (let child = node, parent = node.parent; parent !== undefined; parent = parent.parent) {
-    if (ts.isArrowFunction(parent) && parent.typeParameters !== undefined) return "a generic arrow";
-    if (ts.isArrowFunction(parent) && parent.type !== undefined && child === parent.type)
+    if (isArrowFunction(parent) && parent.typeParameters !== undefined) return "a generic arrow";
+    if (isArrowFunction(parent) && parent.type !== undefined && child === parent.type)
       return "an arrow's return type";
     if (
-      ts.isArrowFunction(parent) &&
+      isArrowFunction(parent) &&
       parent.type !== undefined &&
       child === parent.body &&
       isInConditionalBranch(parent)
     )
       return "an arrow with a return type in a conditional expression";
     if (
-      (ts.isCallExpression(parent) ||
-        ts.isNewExpression(parent) ||
-        ts.isTaggedTemplateExpression(parent) ||
-        ts.isExpressionWithTypeArguments(parent)) &&
+      (isCallExpression(parent) ||
+        isNewExpression(parent) ||
+        isTaggedTemplateExpression(parent) ||
+        isExpressionWithTypeArguments(parent)) &&
       parent.typeArguments?.some((argument) => argument === child)
     )
       return "type arguments";
-    if (ts.isInferTypeNode(parent)) return "an infer type";
+    if (isInferTypeNode(parent)) return "an infer type";
     if (
-      (ts.isInterfaceDeclaration(parent) ||
-        ts.isTypeAliasDeclaration(parent) ||
-        ts.isEnumDeclaration(parent) ||
-        ts.isModuleDeclaration(parent) ||
-        (ts.isClassDeclaration(parent) && hasModifier(parent, SyntaxKind.AbstractKeyword))) &&
+      (isInterfaceDeclaration(parent) ||
+        isTypeAliasDeclaration(parent) ||
+        isEnumDeclaration(parent) ||
+        isModuleDeclaration(parent) ||
+        (isClassDeclaration(parent) && hasModifier(parent, SyntaxKind.AbstractKeyword))) &&
       hasModifier(parent, SyntaxKind.ExportKeyword) &&
       !hasModifier(parent, SyntaxKind.DeclareKeyword) &&
       !hasModifier(parent, SyntaxKind.DefaultKeyword)
@@ -325,9 +385,9 @@ const getSpeculativeRegion = (node: ts.Node) => {
 };
 
 const getSyntaxName = (node: ts.Node) =>
-  ts.isParameter(node)
+  isParameter(node)
     ? "a parameter property"
-    : ts.isWithStatement(node)
+    : isWithStatement(node)
       ? "a `with` statement"
       : "a declaration as a statement body";
 
@@ -339,11 +399,11 @@ const findParseError = (node: ts.Node): TlaStrippingError | undefined => {
 
 export const hasNonErasableSyntax = (node: ts.Node): boolean =>
   !isDeclare(node) &&
-  (ts.isEnumDeclaration(node) ||
-    ts.isTypeAssertionExpression(node) ||
-    (ts.isModuleDeclaration(node) && !isUninstantiated(node)) ||
-    (ts.isParameter(node) &&
-      ts.isConstructorDeclaration(node.parent) &&
+  (isEnumDeclaration(node) ||
+    isTypeAssertionExpression(node) ||
+    (isModuleDeclaration(node) && !isUninstantiated(node)) ||
+    (isParameter(node) &&
+      isConstructorDeclaration(node.parent) &&
       node.parent.body !== undefined &&
       (ts.getModifiers(node)?.length ?? 0) > 0) ||
     (ts.forEachChild(node, hasNonErasableSyntax) ?? false));
@@ -387,9 +447,9 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
   };
 
   const rejectGetterParameters = (node: ts.FunctionLikeDeclaration) => {
-    const extra = ts.isGetAccessor(node)
+    const extra = isGetAccessor(node)
       ? node.parameters.find(
-          (parameter) => !ts.isIdentifier(parameter.name) || parameter.name.text !== "this",
+          (parameter) => !isIdentifier(parameter.name) || parameter.name.text !== "this",
         )
       : undefined;
     if (extra !== undefined)
@@ -420,7 +480,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
   };
 
   const getPreviousToken = (node: ts.Node): ts.Node | undefined => {
-    if (ts.isSourceFile(node)) return undefined;
+    if (isSourceFile(node)) return undefined;
     const siblings = node.parent
       .getChildren(sourceFile)
       .flatMap((child) =>
@@ -528,7 +588,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
   };
 
   const fixArrowAsi = (node: ts.Expression | undefined) => {
-    if (node === undefined || !ts.isArrowFunction(node) || node.typeParameters === undefined) {
+    if (node === undefined || !isArrowFunction(node) || node.typeParameters === undefined) {
       return;
     }
     if (hasModifier(node, SyntaxKind.AsyncKeyword)) return;
@@ -540,9 +600,9 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
   };
 
   const getBaseOperator = (node: ts.Expression): ts.SyntaxKind | undefined =>
-    ts.isAsExpression(node) || ts.isSatisfiesExpression(node)
+    isAsExpression(node) || isSatisfiesExpression(node)
       ? getBaseOperator(node.expression)
-      : ts.isBinaryExpression(node) && PRECEDENCES.has(node.operatorToken.kind)
+      : isBinaryExpression(node) && PRECEDENCES.has(node.operatorToken.kind)
         ? node.operatorToken.kind
         : undefined;
 
@@ -562,7 +622,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
 
   const visitParameters = (parameters: ts.NodeArray<ts.ParameterDeclaration>) => {
     const first = parameters.at(0);
-    if (first !== undefined && ts.isIdentifier(first.name) && first.name.text === "this") {
+    if (first !== undefined && isIdentifier(first.name) && first.name.text === "this") {
       const next = getNextToken(first.end);
       replace(
         first.getStart(sourceFile),
@@ -582,7 +642,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
   };
 
   const visitClassMember = (node: ts.ClassElement) => {
-    const isPrivate = node.name !== undefined && ts.isPrivateIdentifier(node.name);
+    const isPrivate = node.name !== undefined && isPrivateIdentifier(node.name);
     const isStatic = hasModifier(node, SyntaxKind.StaticKeyword);
     const keyStart = node.name?.getStart(sourceFile) ?? node.getStart(sourceFile);
     const accessibility =
@@ -594,13 +654,13 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     const start = getMemberStart(node);
     const isHazardKey =
       node.name !== undefined &&
-      (ts.isComputedPropertyName(node.name) ||
-        (ts.isIdentifier(node.name) && ["in", "instanceof"].includes(node.name.text)));
-    if (ts.isIndexSignatureDeclaration(node)) {
+      (isComputedPropertyName(node.name) ||
+        (isIdentifier(node.name) && ["in", "instanceof"].includes(node.name.text)));
+    if (isIndexSignatureDeclaration(node)) {
       replaceNode(node);
       return;
     }
-    if (ts.isConstructorDeclaration(node)) {
+    if (isConstructorDeclaration(node)) {
       if (node.body === undefined) {
         replaceNode(node);
         return;
@@ -624,7 +684,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       visitChildren(node);
       return;
     }
-    if (ts.isMethodDeclaration(node) || ts.isGetAccessor(node) || ts.isSetAccessor(node)) {
+    if (isMethodDeclaration(node) || isGetAccessor(node) || isSetAccessor(node)) {
       rejectGetterParameters(node);
       if (node.body === undefined || (!isPrivate && isAbstract)) {
         replaceNode(node);
@@ -633,7 +693,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       const hasModifiers = isPrivate ? accessibility : isOverride || accessibility;
       if (hasModifiers) stripModifiers(start, keyStart);
       replaceToken(node.questionToken);
-      const isGenerator = ts.isMethodDeclaration(node) && node.asteriskToken !== undefined;
+      const isGenerator = isMethodDeclaration(node) && node.asteriskToken !== undefined;
       if (
         !isPrivate &&
         hasModifiers &&
@@ -648,7 +708,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       visitFunction(node);
       return;
     }
-    if (ts.isPropertyDeclaration(node)) {
+    if (isPropertyDeclaration(node)) {
       if (hasModifier(node, SyntaxKind.AccessorKeyword)) {
         if (isAbstract) {
           replaceNode(node);
@@ -677,7 +737,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         !isPrivate &&
         node.initializer === undefined &&
         node.type !== undefined &&
-        ts.isIdentifier(node.name) &&
+        isIdentifier(node.name) &&
         ["get", "set", "static"].includes(node.name.text)
       ) {
         overwrites.set(getChildToken(node, SyntaxKind.ColonToken).getStart(sourceFile), ";");
@@ -720,19 +780,19 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
 
   const visit = (node: ts.Node | undefined): void => {
     if (node === undefined) return;
-    if (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) return;
+    if (isTypeNode(node) && !isExpressionWithTypeArguments(node)) return;
     if (!VISITED_KINDS.has(node.kind)) {
       visitChildren(node);
       return;
     }
-    if (ts.isVariableDeclaration(node)) {
+    if (isVariableDeclaration(node)) {
       replaceToken(node.exclamationToken);
       visit(node.name);
       replaceAnnotation(node, node.type);
       visit(node.initializer);
       return;
     }
-    if (ts.isParameter(node)) {
+    if (isParameter(node)) {
       checkParseError(node, false);
       visitDecorators(node);
       visit(node.name);
@@ -741,7 +801,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       visit(node.initializer);
       return;
     }
-    if (ts.isArrowFunction(node)) {
+    if (isArrowFunction(node)) {
       if (node.typeParameters !== undefined) {
         const less = getNextLess(node, node.typeParameters);
         const greater = getChildToken(node, SyntaxKind.GreaterThanToken, node.typeParameters.end);
@@ -771,12 +831,12 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       visit(node.body);
       return;
     }
-    if (ts.isReturnStatement(node) || ts.isThrowStatement(node) || ts.isYieldExpression(node)) {
+    if (isReturnStatement(node) || isThrowStatement(node) || isYieldExpression(node)) {
       visit(node.expression);
       fixArrowAsi(node.expression);
       return;
     }
-    if (ts.isClassDeclaration(node) || ts.isClassExpression(node)) {
+    if (isClassDeclaration(node) || isClassExpression(node)) {
       if (isDeclare(node)) {
         replaceNode(node);
         fixAsi(node);
@@ -786,11 +846,11 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       return;
     }
     if (
-      ts.isFunctionDeclaration(node) ||
-      ts.isFunctionExpression(node) ||
-      ts.isMethodDeclaration(node) ||
-      ts.isGetAccessor(node) ||
-      ts.isSetAccessor(node)
+      isFunctionDeclaration(node) ||
+      isFunctionExpression(node) ||
+      isMethodDeclaration(node) ||
+      isGetAccessor(node) ||
+      isSetAccessor(node)
     ) {
       if (isDeclare(node)) {
         replaceNode(node);
@@ -798,7 +858,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         return;
       }
       rejectGetterParameters(node);
-      if (ts.isGetAccessor(node) && ts.isObjectLiteralExpression(node.parent)) {
+      if (isGetAccessor(node) && isObjectLiteralExpression(node.parent)) {
         const open = getChildToken(node, SyntaxKind.OpenParenToken);
         const close = getChildToken(node, SyntaxKind.CloseParenToken);
         replace(open.end, close.getStart(sourceFile));
@@ -807,11 +867,11 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         visit(node.body);
         return;
       }
-      if (ts.isSetAccessor(node) && ts.isObjectLiteralExpression(node.parent)) {
+      if (isSetAccessor(node) && isObjectLiteralExpression(node.parent)) {
         const first = node.parameters.at(0);
         if (
           first !== undefined &&
-          ts.isIdentifier(first.name) &&
+          isIdentifier(first.name) &&
           first.name.text === "this" &&
           node.parameters.length > 1
         ) {
@@ -832,12 +892,12 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       visitFunction(node);
       return;
     }
-    if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) {
+    if (isInterfaceDeclaration(node) || isTypeAliasDeclaration(node)) {
       replaceNode(node);
       fixAsi(node);
       return;
     }
-    if (ts.isVariableStatement(node)) {
+    if (isVariableStatement(node)) {
       if (isDeclare(node)) {
         replaceNode(node);
         fixAsi(node);
@@ -846,7 +906,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       visitChildren(node);
       return;
     }
-    if (ts.isEnumDeclaration(node)) {
+    if (isEnumDeclaration(node)) {
       if (isDeclare(node)) {
         replaceNode(node);
         fixAsi(node);
@@ -861,7 +921,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         ).getStart(sourceFile),
       );
     }
-    if (ts.isModuleDeclaration(node)) {
+    if (isModuleDeclaration(node)) {
       if (isDeclare(node) || isUninstantiated(node)) {
         replaceNode(node);
         fixAsi(node);
@@ -874,31 +934,31 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         getChildToken(node, SyntaxKind.NamespaceKeyword).getStart(sourceFile),
       );
     }
-    if (ts.isImportDeclaration(node)) {
+    if (isImportDeclaration(node)) {
       if (node.importClause?.phaseModifier === SyntaxKind.TypeKeyword) {
         replaceNode(node);
         fixAsi(node);
         return;
       }
       const bindings = node.importClause?.namedBindings;
-      if (bindings !== undefined && ts.isNamedImports(bindings)) {
+      if (bindings !== undefined && isNamedImports(bindings)) {
         for (const item of bindings.elements) replaceTypeSpecifier(item);
       }
       return;
     }
-    if (ts.isExportDeclaration(node)) {
+    if (isExportDeclaration(node)) {
       if (node.isTypeOnly) {
         replaceNode(node);
         fixAsi(node);
         return;
       }
       const clause = node.exportClause;
-      if (clause !== undefined && ts.isNamedExports(clause)) {
+      if (clause !== undefined && isNamedExports(clause)) {
         for (const item of clause.elements) replaceTypeSpecifier(item);
       }
       return;
     }
-    if (ts.isExportAssignment(node)) {
+    if (isExportAssignment(node)) {
       if (node.isExportEquals === true) {
         throw createStrippingError(
           UNSUPPORTED,
@@ -909,7 +969,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       visitChildren(node);
       return;
     }
-    if (ts.isImportEqualsDeclaration(node)) {
+    if (isImportEqualsDeclaration(node)) {
       if (node.isTypeOnly) {
         replaceNode(node);
         fixAsi(node);
@@ -921,7 +981,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         node,
       );
     }
-    if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) {
+    if (isAsExpression(node) || isSatisfiesExpression(node)) {
       const regrouping = getRegroupingOperator(node);
       if (regrouping !== undefined) {
         throw createStrippingError(
@@ -933,28 +993,28 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         );
       }
       replace(node.expression.end, node.end);
-      if (!ts.isConstTypeReference(node.type) || ts.isSatisfiesExpression(node)) {
+      if (!isConstTypeReference(node.type) || isSatisfiesExpression(node)) {
         const keyword = getNextToken(node.expression.end);
         fixAsiInExpression(keyword?.start ?? node.end, node.end);
       }
       visit(node.expression);
       return;
     }
-    if (ts.isNonNullExpression(node)) {
+    if (isNonNullExpression(node)) {
       replace(node.end - 1, node.end);
       visit(node.expression);
       return;
     }
-    if (ts.isTypeAssertionExpression(node)) {
+    if (isTypeAssertionExpression(node)) {
       throw createStrippingError(
         UNSUPPORTED,
         "The angle-bracket syntax for type assertions, `<T>expr`, is not supported in type strip mode. Instead, use the 'as' syntax: `expr as T`.",
         node,
       );
     }
-    if (ts.isExpressionWithTypeArguments(node)) {
+    if (isExpressionWithTypeArguments(node)) {
       if (node.typeArguments !== undefined) {
-        if (ts.isHeritageClause(node.parent)) {
+        if (isHeritageClause(node.parent)) {
           visit(node.expression);
           replaceAngles(node, node.typeArguments);
           return;
@@ -964,19 +1024,19 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       visit(node.expression);
       return;
     }
-    if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+    if (isCallExpression(node) || isNewExpression(node)) {
       visit(node.expression);
       replaceAngles(node, node.typeArguments);
       for (const item of node.arguments ?? []) visit(item);
       return;
     }
-    if (ts.isTaggedTemplateExpression(node)) {
+    if (isTaggedTemplateExpression(node)) {
       visit(node.tag);
       replaceAngles(node, node.typeArguments);
       visit(node.template);
       return;
     }
-    if (ts.isIfStatement(node)) {
+    if (isIfStatement(node)) {
       checkParseError(node, false);
       visit(node.expression);
       visitBody(node.thenStatement);
@@ -984,18 +1044,18 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       return;
     }
     if (
-      ts.isForStatement(node) ||
-      ts.isForInStatement(node) ||
-      ts.isForOfStatement(node) ||
-      ts.isWhileStatement(node) ||
-      ts.isDoStatement(node)
+      isForStatement(node) ||
+      isForInStatement(node) ||
+      isForOfStatement(node) ||
+      isWhileStatement(node) ||
+      isDoStatement(node)
     ) {
       checkParseError(node, false);
       ts.forEachChild(node, (child) => (child === node.statement ? undefined : visit(child)));
       visitBody(node.statement);
       return;
     }
-    if (ts.isCatchClause(node)) {
+    if (isCatchClause(node)) {
       visit(node.variableDeclaration);
       visit(node.block);
       return;
@@ -1015,10 +1075,10 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
 
   const checkModules = (statements: readonly ts.Statement[]) => {
     for (const statement of statements) {
-      if (!ts.isModuleDeclaration(statement)) continue;
+      if (!isModuleDeclaration(statement)) continue;
       const body = statement.body;
-      if (body !== undefined && ts.isModuleBlock(body)) checkModules(body.statements);
-      if (ts.isStringLiteral(statement.name) || statement.name.text === "global") continue;
+      if (body !== undefined && isModuleBlock(body)) checkModules(body.statements);
+      if (isStringLiteral(statement.name) || statement.name.text === "global") continue;
       if ((statement.flags & ts.NodeFlags.GlobalAugmentation) !== 0) continue;
       const keyword = statement
         .getChildren(sourceFile)

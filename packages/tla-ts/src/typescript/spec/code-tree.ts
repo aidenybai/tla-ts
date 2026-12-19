@@ -3252,26 +3252,32 @@ export const layOutStoredModule = (
       recordFields,
     },
     length: stringPartsLength + layout.length + parts.length - 1,
-    getText: () => {
-      const printLayout = new Layout(name, false);
-      let printLineCount = 0;
-      return parts
-        .map((part) => {
-          if (typeof part === "string") {
-            printLineCount += countLines(part);
-            return part;
-          }
-          const treeLine = printLineCount + 1;
-          printLayout.line = treeLine;
-          printLayout.column = 1;
-          const start = printLayout.getCount();
-          writeStoredDefinition(store, part, NO_GAP, printLayout);
-          if (printLayout.line > printLineCount) printLineCount = printLayout.line;
-          return printLayout.print(start, printLayout.getCount(), treeLine);
-        })
-        .join("\n");
-    },
+    getText: () => printStoredModule(name, store, parts),
   };
+};
+
+export const printStoredModule = (
+  name: string,
+  store: CodeStore,
+  parts: readonly (string | CodeNode)[],
+): string => {
+  const printLayout = new Layout(name, false);
+  let printLineCount = 0;
+  return parts
+    .map((part) => {
+      if (typeof part === "string") {
+        printLineCount += countLines(part);
+        return part;
+      }
+      const treeLine = printLineCount + 1;
+      printLayout.line = treeLine;
+      printLayout.column = 1;
+      const start = printLayout.getCount();
+      writeStoredDefinition(store, part, NO_GAP, printLayout);
+      if (printLayout.line > printLineCount) printLineCount = printLayout.line;
+      return printLayout.print(start, printLayout.getCount(), treeLine);
+    })
+    .join("\n");
 };
 
 export interface ShippedLayout {
