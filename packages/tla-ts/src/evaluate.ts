@@ -409,7 +409,9 @@ export interface Environment {
   originalNames: ReadonlyMap<string, string>;
   variableLocations: SourceLocation[];
   facts: DefinitionFacts;
-  narrowDefinitions: Pick<ReadonlySet<Definition>, "has">;
+  narrowDefinitions: Pick<ReadonlySet<Definition>, "has"> & {
+    readonly hasModule?: (moduleName: string) => boolean;
+  };
   startupValues: (Value | undefined)[];
   preparedStartup: (ReadonlyMap<Definition, Value> | undefined)[];
   releaseExportInput?: (definition: Definition) => void;

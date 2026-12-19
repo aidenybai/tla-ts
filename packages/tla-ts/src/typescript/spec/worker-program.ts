@@ -18,6 +18,7 @@ type WorkerModule =
       parts: readonly (string | number)[];
       shipped: ShippedLayout;
       texts: PreparedModule["texts"];
+      cacheKey?: string;
     }
   | { kind: "program" };
 
@@ -48,6 +49,7 @@ const getWorkerModule = (prepared: PreparedModule): WorkerModule =>
           parts: prepared.layout.parts,
           shipped: prepared.layout.shipped,
           texts: prepared.texts,
+          cacheKey: prepared.layout.cacheKey,
         }
       : prepared.facts !== undefined
         ? { kind: "runtime", name: prepared.name }
@@ -120,6 +122,7 @@ export const readWorkerProgram = (
           }
           noteLetOwners(definition, letOwners);
         },
+        workerModule.cacheKey,
       );
       for (const definition of laidOut.module.definitions) {
         if (getBuiltBody(definition) !== undefined) noteLetOwners(definition, letOwners);

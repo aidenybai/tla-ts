@@ -1079,10 +1079,22 @@ export const createDefinitionFacts = (
 ): DefinitionFacts => {
   const definitions: Definition[] = [];
   const ids = new Map<Definition, number>();
-  for (const definition of environment.definitions.values()) {
-    if (!ids.has(definition)) {
-      ids.set(definition, definitions.length);
-      definitions.push(definition);
+  const envDefs = environment.definitions as Map<string, Definition> & {
+    forEachValue?: (visit: (definition: Definition) => void) => void;
+  };
+  if (envDefs.forEachValue !== undefined) {
+    envDefs.forEachValue((definition) => {
+      if (!ids.has(definition)) {
+        ids.set(definition, definitions.length);
+        definitions.push(definition);
+      }
+    });
+  } else {
+    for (const definition of environment.definitions.values()) {
+      if (!ids.has(definition)) {
+        ids.set(definition, definitions.length);
+        definitions.push(definition);
+      }
     }
   }
   for (const [name, replaced] of environment.replacedDefinitions) {

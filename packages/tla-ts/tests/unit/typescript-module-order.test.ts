@@ -518,4 +518,52 @@ describe("reuse immutable per-module compilation units soundly", () => {
       rmSync(directory, { recursive: true, force: true });
     }
   });
+
+  it("persists .tlj compiled fragments on run 1, upgrades V8 bytecode on run 2, and reuses them on run 3", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-frag-cache-"));
+    const units = join(directory, "units");
+    const run = () =>
+      spawnSync(
+        process.execPath,
+        [join(PACKAGE, "dist/cli.js"), "-noTE", "-workers", "1", "model.ts"],
+        {
+          cwd: directory,
+          encoding: "utf8",
+          env: { ...process.env, TLA_TS_NO_MODULE_UNITS: undefined, TLA_TS_UNIT_DIR: units },
+        },
+      );
+    const getTljPaths = () =>
+      readdirSync(units, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile() && extname(entry.name) === ".tlj")
+        .map((entry) => join(entry.parentPath, entry.name));
+    try {
+      writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
+      writeFileSync(join(directory, "dep.ts"), "export const limit = 3;\n");
+      writeFileSync(
+        join(directory, "model.ts"),
+        'import { limit } from "./dep.ts";\nlet x = 0;\nexport const step = () => { if (x < limit) x += 1; };\nexport const inv = () => x <= limit;\n',
+      );
+      const first = run();
+      expect([first.status, first.stderr]).toEqual([0, ""]);
+      expect(first.stdout).toContain("No error has been found.");
+      const tljAfter1 = getTljPaths();
+      expect(tljAfter1.length).toBe(1);
+      const sizeAfter1 = readFileSync(tljAfter1[0]).byteLength;
+
+      const second = run();
+      expect([second.status, second.stderr]).toEqual([0, ""]);
+      expect(second.stdout).toContain("No error has been found.");
+      const tljAfter2 = getTljPaths();
+      expect(tljAfter2.length).toBe(1);
+      const sizeAfter2 = readFileSync(tljAfter2[0]).byteLength;
+      expect(sizeAfter2).toBeGreaterThan(sizeAfter1);
+
+      const third = run();
+      expect([third.status, third.stderr]).toEqual([0, ""]);
+      expect(third.stdout).toContain("No error has been found.");
+      expect(third.stdout).toContain("4 distinct states found");
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
 });

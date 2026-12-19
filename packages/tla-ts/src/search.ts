@@ -42,6 +42,7 @@ import {
 } from "./dependencies";
 import {
   createEnvironment,
+  LayeredDefinitions,
   type ResolvedModuleOperator,
   type RuntimeInvariant,
 } from "./environment";
@@ -917,6 +918,18 @@ const hasWideString = (config: ModelConfig, environment: Environment) => {
   }
   for (const constant of config.constants) {
     if (isWideConfigValue(constant.value) || constant.args?.some(isWideConfigValue)) return true;
+  }
+  const hasNarrowModule = environment.narrowDefinitions.hasModule;
+  if (
+    !resolveName &&
+    hasNarrowModule !== undefined &&
+    environment.definitions instanceof LayeredDefinitions
+  ) {
+    for (const definition of environment.definitions.valuesExcludingModules(hasNarrowModule)) {
+      if (environment.narrowDefinitions.has(definition)) continue;
+      if (isWideDefinition(definition, checked, resolveName)) return true;
+    }
+    return false;
   }
   for (const definition of environment.definitions.values()) {
     if (!resolveName && environment.narrowDefinitions.has(definition)) continue;

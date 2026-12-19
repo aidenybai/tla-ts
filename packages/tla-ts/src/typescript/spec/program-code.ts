@@ -46,9 +46,14 @@ export const getCodeFacts = (
 
 export const layOutProgramCode = (parts: readonly (string | CodeNode)[], cacheKey?: string) => {
   const letOwners: LetOwners = new WeakMap();
-  const laidOut = layOutStoredModule("ProgramCode", parts, (definition) => {
-    noteLetOwners(definition, letOwners);
-  });
+  const laidOut = layOutStoredModule(
+    "ProgramCode",
+    parts,
+    (definition) => {
+      noteLetOwners(definition, letOwners);
+    },
+    cacheKey,
+  );
   return {
     laidOut,
     ...getProgramCode(laidOut.module, laidOut.texts, laidOut.getText, {
@@ -68,9 +73,15 @@ export const layOutLazyProgramCode = (
 ) => {
   const store = installCodeStore(rows);
   const letOwners: LetOwners = new WeakMap();
-  const laidOut = layOutLazyModule("ProgramCode", parts, shipped, (definition) => {
-    noteLetOwners(definition, letOwners);
-  });
+  const laidOut = layOutLazyModule(
+    "ProgramCode",
+    parts,
+    shipped,
+    (definition) => {
+      noteLetOwners(definition, letOwners);
+    },
+    cacheKey,
+  );
   const getText = () => printStoredModule("ProgramCode", store, parts);
   const codeFacts = getCodeFacts(parts, laidOut.trees);
   installCodeStore();

@@ -22,6 +22,8 @@ import { DEFINITION_RESOLUTION, LOCAL_RESOLUTION } from "../resolve";
 import {
   applyFunction,
   createEnumeratedSet,
+  createFunction,
+  createModelValue,
   createRecord,
   createTuple,
   EMPTY_SET,
@@ -29,11 +31,22 @@ import {
   getSequenceElements,
   isElementOf,
   stringToUnits,
+  TextUnits,
   updateFunction,
   valuesEqual,
   type FunctionValue,
+  type SetValue,
   type Value,
 } from "../values";
+import {
+  isDiskUnitCacheEnabled,
+  loadCompiledFragmentsImage,
+  registerFragmentCacheFlusher,
+  saveCompiledFragmentsImage,
+  type CachedFragmentRecord,
+  type CachedFragmentRefSlot,
+  type EncodedFragmentRef,
+} from "../typescript/spec/module-unit";
 import {
   callTla,
   getGlobalValue,
@@ -238,6 +251,7 @@ export interface NativePorts {
   fastBodyState?: FastBodyBuilderState;
   storedCompiler?: StoredCompilerState;
   portsByKey?: Map<string, Port>;
+  fragmentCache?: FragmentCacheState;
 }
 
 const resolveStoredDispatch = (
@@ -6367,13 +6381,550 @@ const compileStoredExpression = (sc: StoredCompilerState, unit: Unit, node: numb
   }
 };
 
+const CACHE_REPS: readonly Rep[] = [
+  "n",
+  "raw",
+  "units",
+  "names",
+  "state",
+  "result",
+  "record",
+  "iterated",
+];
+
+interface FragmentCacheRecorder {
+  readonly cacheKey: string;
+  readonly templateIds: Map<string, number>;
+  readonly templateSources: string[];
+  readonly refPool: EncodedFragmentRef[];
+  readonly refKeyIds: Map<string, number>;
+  readonly refObjIds: Map<unknown, number>;
+  readonly records: CachedFragmentRecord[];
+  readonly recordedKeys: Set<string>;
+  readonly portKeyByRun: Map<unknown, string>;
+  flushed: boolean;
+}
+
+interface FragmentCacheState {
+  readonly cacheKey: string;
+  readonly loadedEntries: Map<string, CachedFragmentRecord> | undefined;
+  readonly loadedRuns: DirectRun[] | undefined;
+  readonly loadedRefPool: readonly EncodedFragmentRef[] | undefined;
+  readonly decodedRefPool: unknown[] | undefined;
+  readonly recorder: FragmentCacheRecorder | undefined;
+}
+
+const fragmentKeyByObj = new WeakMap<Fragment, string>();
+const UNSERIALIZABLE_REF = Symbol("unserializableRef");
+const DECODE_FAILED_REF = Symbol("decodeFailedRef");
+const UNDECODED_POOL_SLOT = Symbol("undecodedPoolSlot");
+const customFieldsByName = new Map<string, Field>();
+
+const encodeFragmentRef = (
+  ref: unknown,
+  natives: NativePorts,
+  portKeyByRun: Map<unknown, string>,
+): EncodedFragmentRef | typeof UNSERIALIZABLE_REF => {
+  if (typeof ref === "string" || typeof ref === "boolean" || ref === null) return ref;
+  if (typeof ref === "number") {
+    return Number.isFinite(ref) && !Object.is(ref, -0)
+      ? ref
+      : [0, Object.is(ref, -0) ? "-0" : String(ref)];
+  }
+  if (ref === undefined) return [1];
+  if (ref === EMPTY) return [2];
+  if (ref === natives.program) return [3];
+  if (typeof ref === "function") {
+    const portKey = portKeyByRun.get(ref);
+    return portKey === undefined ? UNSERIALIZABLE_REF : [4, portKey];
+  }
+  if (Array.isArray(ref)) {
+    // eslint-disable-next-line unicorn/no-new-array
+    const items = new Array<EncodedFragmentRef>(ref.length);
+    for (let i = 0; i < ref.length; i++) {
+      const encoded = encodeFragmentRef(ref[i], natives, portKeyByRun);
+      if (encoded === UNSERIALIZABLE_REF) return UNSERIALIZABLE_REF;
+      items[i] = encoded;
+    }
+    return [10, items];
+  }
+  if (typeof ref === "object") {
+    const fragKey = fragmentKeyByObj.get(ref as Fragment);
+    if (fragKey !== undefined) return [9, fragKey];
+    if (ref instanceof NLocalBase) return [6, ref.slot, ref.constant ? 1 : 0];
+    if (ref instanceof NRef) {
+      const base = encodeFragmentRef(ref.base, natives, portKeyByRun);
+      if (base === UNSERIALIZABLE_REF) return UNSERIALIZABLE_REF;
+      const name = encodeFragmentRef(ref.name, natives, portKeyByRun);
+      if (name === UNSERIALIZABLE_REF) return UNSERIALIZABLE_REF;
+      const thisVal = encodeFragmentRef(ref.this, natives, portKeyByRun);
+      if (thisVal === UNSERIALIZABLE_REF) return UNSERIALIZABLE_REF;
+      return [7, base, name, ref.strict ? 1 : 0, thisVal];
+    }
+    if (ref instanceof Raw) {
+      const inner = encodeFragmentRef(ref.value, natives, portKeyByRun);
+      return inner === UNSERIALIZABLE_REF ? UNSERIALIZABLE_REF : [12, inner];
+    }
+    if (ref instanceof NObj) return [19, ref.id];
+    if (ref instanceof NSym) {
+      const tla = encodeFragmentRef(ref.tla, natives, portKeyByRun);
+      return tla === UNSERIALIZABLE_REF ? UNSERIALIZABLE_REF : [20, ref.id, tla];
+    }
+    if (ref instanceof TextUnits) return [13, ref.text];
+    if (
+      "slots" in ref &&
+      Array.isArray((ref as Field).slots) &&
+      typeof (ref as Field).name === "string"
+    ) {
+      return [5, (ref as Field).name];
+    }
+    if ("natives" in ref && (ref as LazyFragmentSlot).natives === natives) {
+      const slot = ref as LazyFragmentSlot;
+      return [8, slot.key, slot.reps.length];
+    }
+    if ("kind" in ref) {
+      const kind = (ref as { kind: unknown }).kind;
+      if (kind === "ModelValue" && "name" in ref) {
+        return [11, (ref as { name: string }).name];
+      }
+      if (kind === "Function") {
+        const fn = ref as FunctionValue;
+        const cls = fn.functionClass;
+        if (cls === "tuple") {
+          // eslint-disable-next-line unicorn/no-new-array
+          const range = new Array<EncodedFragmentRef>(fn.range.length);
+          for (let i = 0; i < fn.range.length; i++) {
+            const encoded = encodeFragmentRef(fn.range[i], natives, portKeyByRun);
+            if (encoded === UNSERIALIZABLE_REF) return UNSERIALIZABLE_REF;
+            range[i] = encoded;
+          }
+          return [14, range];
+        }
+        if (cls === "record") {
+          const order = fn.writtenKeys;
+          const len = fn.domain.length;
+          // eslint-disable-next-line unicorn/no-new-array
+          const keys = new Array<string>(len);
+          // eslint-disable-next-line unicorn/no-new-array
+          const vals = new Array<EncodedFragmentRef>(len);
+          if (order === undefined) {
+            for (let i = 0; i < len; i++) {
+              const k = fn.domain[i];
+              if (typeof k !== "string") return UNSERIALIZABLE_REF;
+              keys[i] = k;
+              const encoded = encodeFragmentRef(fn.range[i], natives, portKeyByRun);
+              if (encoded === UNSERIALIZABLE_REF) return UNSERIALIZABLE_REF;
+              vals[i] = encoded;
+            }
+          } else {
+            for (let i = 0; i < len; i++) {
+              const k = order[i];
+              if (typeof k !== "string") return UNSERIALIZABLE_REF;
+              const idx = fn.domain.indexOf(k);
+              if (idx < 0) return UNSERIALIZABLE_REF;
+              keys[i] = k;
+              const encoded = encodeFragmentRef(fn.range[idx], natives, portKeyByRun);
+              if (encoded === UNSERIALIZABLE_REF) return UNSERIALIZABLE_REF;
+              vals[i] = encoded;
+            }
+          }
+          return [15, keys, vals];
+        }
+        if (fn.writtenKeys === undefined) {
+          // eslint-disable-next-line unicorn/no-new-array
+          const dom = new Array<EncodedFragmentRef>(fn.domain.length);
+          // eslint-disable-next-line unicorn/no-new-array
+          const rng = new Array<EncodedFragmentRef>(fn.range.length);
+          for (let i = 0; i < fn.domain.length; i++) {
+            const d = encodeFragmentRef(fn.domain[i], natives, portKeyByRun);
+            if (d === UNSERIALIZABLE_REF) return UNSERIALIZABLE_REF;
+            const r = encodeFragmentRef(fn.range[i], natives, portKeyByRun);
+            if (r === UNSERIALIZABLE_REF) return UNSERIALIZABLE_REF;
+            dom[i] = d;
+            rng[i] = r;
+          }
+          return [16, dom, rng];
+        }
+      }
+      if (kind === "Set") {
+        const set = ref as SetValue;
+        if (set.elements.length === 0) return [17];
+        // eslint-disable-next-line unicorn/no-new-array
+        const elems = new Array<EncodedFragmentRef>(set.elements.length);
+        for (let i = 0; i < set.elements.length; i++) {
+          const encoded = encodeFragmentRef(set.elements[i], natives, portKeyByRun);
+          if (encoded === UNSERIALIZABLE_REF) return UNSERIALIZABLE_REF;
+          elems[i] = encoded;
+        }
+        return [18, elems];
+      }
+    }
+  }
+  return UNSERIALIZABLE_REF;
+};
+
+const decodeFragmentRef = (spec: EncodedFragmentRef, natives: NativePorts): unknown => {
+  if (typeof spec !== "object" || spec === null) return spec;
+  switch (spec[0]) {
+    case 0:
+      return spec[1] === "-0" ? -0 : Number(spec[1]);
+    case 1:
+      return undefined;
+    case 2:
+      return EMPTY;
+    case 3:
+      return natives.program;
+    case 4: {
+      const port = natives.ports.get(spec[1]);
+      return port === undefined ? DECODE_FAILED_REF : port.run;
+    }
+    case 5: {
+      const name = spec[1];
+      let field = FIELDS_BY_NAME.get(name) ?? customFieldsByName.get(name);
+      if (field === undefined) {
+        field = createField(name);
+        customFieldsByName.set(name, field);
+      }
+      return field;
+    }
+    case 6:
+      return new NLocalBase(spec[1], spec[2] === 1);
+    case 7: {
+      const base = decodeFragmentRef(spec[1], natives);
+      if (base === DECODE_FAILED_REF) return DECODE_FAILED_REF;
+      const name = decodeFragmentRef(spec[2], natives);
+      if (name === DECODE_FAILED_REF) return DECODE_FAILED_REF;
+      const thisVal = decodeFragmentRef(spec[4], natives);
+      if (thisVal === DECODE_FAILED_REF) return DECODE_FAILED_REF;
+      return new NRef(
+        base as NRef["base"],
+        name as NativeValue,
+        spec[3] === 1,
+        thisVal as NativeValue,
+      );
+    }
+    case 8: {
+      const slot: LazyFragmentSlot = {
+        fragment: undefined,
+        natives,
+        key: spec[1],
+        reps: getLazyReps(spec[2]),
+      };
+      return slot;
+    }
+    case 9: {
+      const callee = getFragment(natives, spec[1]);
+      return callee === null ? DECODE_FAILED_REF : callee;
+    }
+    case 10: {
+      const rawItems = spec[1];
+      // eslint-disable-next-line unicorn/no-new-array
+      const items = new Array<unknown>(rawItems.length);
+      for (let i = 0; i < rawItems.length; i++) {
+        const item = decodeFragmentRef(rawItems[i], natives);
+        if (item === DECODE_FAILED_REF) return DECODE_FAILED_REF;
+        items[i] = item;
+      }
+      return items;
+    }
+    case 11:
+      return createModelValue(spec[1]);
+    case 12: {
+      const inner = decodeFragmentRef(spec[1], natives);
+      return inner === DECODE_FAILED_REF ? DECODE_FAILED_REF : new Raw(inner as Value);
+    }
+    case 13:
+      return stringToUnits(spec[1]);
+    case 14: {
+      const rawRange = spec[1];
+      // eslint-disable-next-line unicorn/no-new-array
+      const range = new Array<Value>(rawRange.length);
+      for (let i = 0; i < rawRange.length; i++) {
+        const val = decodeFragmentRef(rawRange[i], natives);
+        if (val === DECODE_FAILED_REF) return DECODE_FAILED_REF;
+        range[i] = val as Value;
+      }
+      return createTuple(range);
+    }
+    case 15: {
+      const keys = spec[1];
+      const rawVals = spec[2];
+      // eslint-disable-next-line unicorn/no-new-array
+      const entries = new Array<[string, Value]>(keys.length);
+      for (let i = 0; i < keys.length; i++) {
+        const val = decodeFragmentRef(rawVals[i], natives);
+        if (val === DECODE_FAILED_REF) return DECODE_FAILED_REF;
+        entries[i] = [keys[i], val as Value];
+      }
+      return createRecord(entries);
+    }
+    case 16: {
+      const rawDom = spec[1];
+      const rawRng = spec[2];
+      // eslint-disable-next-line unicorn/no-new-array
+      const entries = new Array<[Value, Value]>(rawDom.length);
+      for (let i = 0; i < rawDom.length; i++) {
+        const d = decodeFragmentRef(rawDom[i], natives);
+        if (d === DECODE_FAILED_REF) return DECODE_FAILED_REF;
+        const r = decodeFragmentRef(rawRng[i], natives);
+        if (r === DECODE_FAILED_REF) return DECODE_FAILED_REF;
+        entries[i] = [d as Value, r as Value];
+      }
+      return createFunction(entries);
+    }
+    case 17:
+      return EMPTY_SET;
+    case 18: {
+      const rawElems = spec[1];
+      // eslint-disable-next-line unicorn/no-new-array
+      const elems = new Array<Value>(rawElems.length);
+      for (let i = 0; i < rawElems.length; i++) {
+        const el = decodeFragmentRef(rawElems[i], natives);
+        if (el === DECODE_FAILED_REF) return DECODE_FAILED_REF;
+        elems[i] = el as Value;
+      }
+      return createEnumeratedSet(elems);
+    }
+    case 19:
+      return new NObj(spec[1]);
+    case 20: {
+      const tla = decodeFragmentRef(spec[2], natives);
+      return tla === DECODE_FAILED_REF ? DECODE_FAILED_REF : new NSym(spec[1], tla as Value);
+    }
+    default:
+      return DECODE_FAILED_REF;
+  }
+};
+
+const EMPTY_BYTES = new Uint8Array(0);
+const compileBundleFactory: (body: string) => () => DirectRun[] = Object(Function);
+
+const getNodeVm = (): typeof import("node:vm") | undefined => {
+  const getBuiltin = (
+    globalThis.process as
+      | (NodeJS.Process & { getBuiltinModule?: (id: string) => unknown })
+      | undefined
+  )?.getBuiltinModule;
+  if (typeof getBuiltin !== "function") return undefined;
+  try {
+    return getBuiltin("node:vm") as typeof import("node:vm") | undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const initFragmentCache = (
+  natives: NativePorts,
+  cacheKey: string,
+): FragmentCacheState | undefined => {
+  const existing = natives.fragmentCache;
+  if (existing !== undefined) return existing.cacheKey === cacheKey ? existing : undefined;
+  if (!isDiskUnitCacheEnabled() || !natives.program.context.environment.isCodeGenerationAllowed) {
+    return undefined;
+  }
+  const loaded = loadCompiledFragmentsImage(cacheKey);
+  if (loaded !== undefined) {
+    try {
+      const vm = getNodeVm();
+      const nodeVersion = globalThis.process?.version ?? "";
+      let runs: DirectRun[];
+      if (vm !== undefined) {
+        const hasCachedData =
+          loaded.nodeVersion === nodeVersion && loaded.v8CachedData.byteLength > 0;
+        const script = new vm.Script(
+          loaded.bundleJs,
+          hasCachedData ? { cachedData: loaded.v8CachedData } : undefined,
+        );
+        runs = script.runInThisContext() as DirectRun[];
+        if (!hasCachedData || script.cachedDataRejected) {
+          registerFragmentCacheFlusher(() => {
+            const v8CachedData = script.createCachedData();
+            if (v8CachedData.byteLength > 0) {
+              saveCompiledFragmentsImage(
+                cacheKey,
+                {
+                  nodeVersion,
+                  refPool: loaded.refPool,
+                  fragments: loaded.fragments,
+                  bundleJs: loaded.bundleJs,
+                  v8CachedData,
+                },
+                true,
+              );
+            }
+          });
+        }
+      } else {
+        runs = compileBundleFactory(`return ${loaded.bundleJs}`)();
+      }
+      if (Array.isArray(runs)) {
+        const entries = new Map<string, CachedFragmentRecord>();
+        for (let i = 0; i < loaded.fragments.length; i++) {
+          const entry = loaded.fragments[i];
+          entries.set(entry[0], entry);
+        }
+        // eslint-disable-next-line unicorn/no-new-array
+        const decodedRefPool = new Array<unknown>(loaded.refPool.length).fill(UNDECODED_POOL_SLOT);
+        const state: FragmentCacheState = {
+          cacheKey,
+          loadedEntries: entries,
+          loadedRuns: runs,
+          loadedRefPool: loaded.refPool,
+          decodedRefPool,
+          recorder: undefined,
+        };
+        natives.fragmentCache = state;
+        return state;
+      }
+    } catch {
+      // Corrupt cache; fall back to normal compilation.
+    }
+  }
+  const portKeyByRun = new Map<unknown, string>();
+  for (const [portName, port] of natives.ports) {
+    portKeyByRun.set(port.run, portName);
+  }
+  const recorder: FragmentCacheRecorder = {
+    cacheKey,
+    templateIds: new Map(),
+    templateSources: [],
+    refPool: [],
+    refKeyIds: new Map(),
+    refObjIds: new Map(),
+    records: [],
+    recordedKeys: new Set(),
+    portKeyByRun,
+    flushed: false,
+  };
+  registerFragmentCacheFlusher(() => {
+    if (recorder.flushed || recorder.records.length === 0) return;
+    recorder.flushed = true;
+    const bundleJs = `[\n${recorder.templateSources.map((src) => `function(H,R,L){${src}\n}`).join(",\n")}\n]`;
+    saveCompiledFragmentsImage(recorder.cacheKey, {
+      nodeVersion: "",
+      refPool: recorder.refPool,
+      fragments: recorder.records,
+      bundleJs,
+      v8CachedData: EMPTY_BYTES,
+    });
+  });
+  const state: FragmentCacheState = {
+    cacheKey,
+    loadedEntries: undefined,
+    loadedRuns: undefined,
+    loadedRefPool: undefined,
+    decodedRefPool: undefined,
+    recorder,
+  };
+  natives.fragmentCache = state;
+  return state;
+};
+
+const hydrateCachedFragment = (
+  natives: NativePorts,
+  entry: CachedFragmentRecord,
+  runs: DirectRun[],
+  refPool: readonly EncodedFragmentRef[],
+  decodedPool: unknown[],
+): Fragment | undefined => {
+  const run = runs[entry[5]];
+  const rep = CACHE_REPS[entry[1]];
+  if (run === undefined || rep === undefined) return undefined;
+  const encodedRefs = entry[6];
+  // eslint-disable-next-line unicorn/no-new-array
+  const refs = new Array<unknown>(encodedRefs.length);
+  for (let i = 0; i < encodedRefs.length; i++) {
+    const slot = encodedRefs[i];
+    if (typeof slot !== "object" || slot === null) {
+      refs[i] = slot;
+    } else {
+      const poolId = slot[0];
+      let decoded = decodedPool[poolId];
+      if (decoded === UNDECODED_POOL_SLOT) {
+        decoded = decodeFragmentRef(refPool[poolId], natives);
+        decodedPool[poolId] = decoded;
+      }
+      if (decoded === DECODE_FAILED_REF) return undefined;
+      refs[i] = decoded;
+    }
+  }
+  return {
+    rep,
+    slotCount: entry[2],
+    arity: entry[3],
+    isCrossing: entry[4] === 1,
+    refs,
+    run,
+  };
+};
+
+const recordCompiledFragment = (
+  recorder: FragmentCacheRecorder,
+  key: string,
+  fragment: Fragment,
+  source: string,
+  natives: NativePorts,
+): void => {
+  if (recorder.flushed || recorder.recordedKeys.has(key)) return;
+  const repCode = CACHE_REPS.indexOf(fragment.rep);
+  if (repCode === -1) return;
+  const refs = fragment.refs;
+  // eslint-disable-next-line unicorn/no-new-array
+  const encodedRefs = new Array<CachedFragmentRefSlot>(refs.length);
+  const refObjIds = recorder.refObjIds;
+  const refKeyIds = recorder.refKeyIds;
+  const refPool = recorder.refPool;
+  for (let i = 0; i < refs.length; i++) {
+    const ref = refs[i];
+    if (
+      typeof ref === "string" ||
+      typeof ref === "boolean" ||
+      ref === null ||
+      (typeof ref === "number" && Number.isFinite(ref) && !Object.is(ref, -0))
+    ) {
+      encodedRefs[i] = ref;
+      continue;
+    }
+    let poolId = refObjIds.get(ref);
+    if (poolId === undefined) {
+      const encoded = encodeFragmentRef(ref, natives, recorder.portKeyByRun);
+      if (encoded === UNSERIALIZABLE_REF) return;
+      const serializedKey = JSON.stringify(encoded);
+      poolId = refKeyIds.get(serializedKey);
+      if (poolId === undefined) {
+        poolId = refPool.length;
+        refPool.push(encoded);
+        refKeyIds.set(serializedKey, poolId);
+      }
+      refObjIds.set(ref, poolId);
+    }
+    encodedRefs[i] = [poolId];
+  }
+  let tplIdx = recorder.templateIds.get(source);
+  if (tplIdx === undefined) {
+    tplIdx = recorder.templateSources.length;
+    recorder.templateIds.set(source, tplIdx);
+    recorder.templateSources.push(source);
+  }
+  recorder.recordedKeys.add(key);
+  recorder.records.push([
+    key,
+    repCode,
+    fragment.slotCount,
+    fragment.arity,
+    fragment.isCrossing ? 1 : 0,
+    tplIdx,
+    encodedRefs,
+  ]);
+};
+
 const compileStoredFragment = (
   natives: NativePorts,
   definition: Definition & { kind: "Operator" },
   stored: LazyStoredCode,
   accepted: NonNullable<LazyStoredCode["accepted"]>,
   tree: number,
-): Fragment => {
+): { readonly fragment: Fragment; readonly source: string } => {
   if (!natives.program.context.environment.isCodeGenerationAllowed) {
     throw new TlaStepEngineFallback("a fragment where code generation isn't allowed");
   }
@@ -6434,12 +6985,15 @@ const compileStoredFragment = (
     templates.set(source, run);
   }
   return {
-    rep: body.rep === "raw" ? "n" : body.rep,
-    slotCount: unit.slotCount,
-    arity: params.length,
-    isCrossing: unit.isCrossing,
-    refs: unit.references,
-    run,
+    fragment: {
+      rep: body.rep === "raw" ? "n" : body.rep,
+      slotCount: unit.slotCount,
+      arity: params.length,
+      isCrossing: unit.isCrossing,
+      refs: unit.references,
+      run,
+    },
+    source,
   };
 };
 
@@ -6465,32 +7019,60 @@ export const getFragment = (natives: NativePorts, key: string): Fragment | null 
     refs: [],
     run: () => ABRUPT,
   };
+  fragmentKeyByObj.set(placeholder, key);
   natives.fragments.set(key, placeholder);
   let compiled: Fragment | null = null;
+  let compiledSource: string | undefined;
+  let activeRecorder: FragmentCacheRecorder | undefined;
   const lazy = getLazyStoredBody(definition);
   if (lazy !== undefined && lazy.stored.accepted !== undefined) {
-    try {
-      compiled = compileStoredFragment(
-        natives,
-        definition,
-        lazy.stored,
-        lazy.stored.accepted,
-        lazy.tree,
-      );
-    } catch (error) {
-      if (!(error instanceof TlaStepEngineFallback)) throw error;
-      addCount(counts.fallbacks, `native: ${key}: ${error.message}`);
-    }
+    const cacheKey = lazy.stored.cacheKey;
+    const cacheState = cacheKey !== undefined ? initFragmentCache(natives, cacheKey) : undefined;
     if (
-      compiled !== null &&
-      compiled.rep !== rep &&
-      storedReferencesOperator(
-        getStoredCompiler(natives, lazy.stored, lazy.stored.accepted),
-        lazy.stored.bodyNodes[lazy.tree],
-        key,
-      )
+      cacheState?.loadedEntries !== undefined &&
+      cacheState.loadedRuns !== undefined &&
+      cacheState.loadedRefPool !== undefined &&
+      cacheState.decodedRefPool !== undefined
     ) {
-      compiled = null;
+      const cachedEntry = cacheState.loadedEntries.get(key);
+      if (cachedEntry !== undefined) {
+        const hydrated = hydrateCachedFragment(
+          natives,
+          cachedEntry,
+          cacheState.loadedRuns,
+          cacheState.loadedRefPool,
+          cacheState.decodedRefPool,
+        );
+        if (hydrated !== undefined) compiled = hydrated;
+      }
+    }
+    if (compiled === null) {
+      activeRecorder = cacheState?.recorder;
+      try {
+        const result = compileStoredFragment(
+          natives,
+          definition,
+          lazy.stored,
+          lazy.stored.accepted,
+          lazy.tree,
+        );
+        compiled = result.fragment;
+        compiledSource = result.source;
+      } catch (error) {
+        if (!(error instanceof TlaStepEngineFallback)) throw error;
+        addCount(counts.fallbacks, `native: ${key}: ${error.message}`);
+      }
+      if (
+        compiled !== null &&
+        compiled.rep !== rep &&
+        storedReferencesOperator(
+          getStoredCompiler(natives, lazy.stored, lazy.stored.accepted),
+          lazy.stored.bodyNodes[lazy.tree],
+          key,
+        )
+      ) {
+        compiled = null;
+      }
     }
   } else {
     const definitionBody = getFastDefinitionBody(natives, definition);
@@ -6515,6 +7097,9 @@ export const getFragment = (natives: NativePorts, key: string): Fragment | null 
   placeholder.refs = compiled.refs;
   placeholder.run = compiled.run;
   natives.fragments.set(key, placeholder);
+  if (activeRecorder !== undefined && compiledSource !== undefined) {
+    recordCompiledFragment(activeRecorder, key, placeholder, compiledSource, natives);
+  }
   return placeholder;
 };
 

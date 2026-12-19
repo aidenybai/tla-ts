@@ -61,6 +61,7 @@ export interface LazyStoredCode {
   readonly definitionNodes: Int32Array;
   readonly bodyNodes: Int32Array;
   readonly definitions: readonly OperatorDefinition[];
+  readonly cacheKey?: string;
   accepted?: AcceptedResolver;
   resolvedKeys?: (string | undefined)[];
 }
@@ -104,6 +105,66 @@ export const markDeferredBodyBuilt = (definition: Definition) => {
 };
 
 export const EMPTY_LAZY_PARAMS: OperatorParam[] = [];
+
+export class LazyDefinitionNameTable {
+  readonly definitions: readonly Definition[];
+  readonly byName: Map<string, number>;
+  readonly uniqueCount: number;
+  readonly hasLocal: boolean;
+  readonly hasNonIdentifierName: boolean;
+  readonly hasBang: boolean;
+
+  constructor(definitions: readonly Definition[]) {
+    this.definitions = definitions;
+    const len = definitions.length;
+    const byName = new Map<string, number>();
+    let hasLocal = false;
+    let hasNonIdentifierName = false;
+    let hasBang = false;
+    for (let index = 0; index < len; index++) {
+      const def = definitions[index];
+      if (def.isLocal) hasLocal = true;
+      const name = def.name;
+      if (name.length === 0) {
+        hasNonIdentifierName = true;
+      } else {
+        const first = name.charCodeAt(0);
+        if (!((first >= 65 && first <= 90) || (first >= 97 && first <= 122) || first === 95)) {
+          hasNonIdentifierName = true;
+        }
+        if (!hasBang && name.indexOf("!") !== -1) hasBang = true;
+      }
+      byName.set(name, index);
+    }
+    this.byName = byName;
+    this.uniqueCount = byName.size;
+    this.hasLocal = hasLocal;
+    this.hasNonIdentifierName = hasNonIdentifierName;
+    this.hasBang = hasBang;
+  }
+
+  getIndex(name: string): number {
+    return this.byName.get(name) ?? -1;
+  }
+
+  get(name: string): Definition | undefined {
+    const index = this.byName.get(name);
+    return index === undefined ? undefined : this.definitions[index];
+  }
+}
+
+const definitionNameTables = new WeakMap<readonly Definition[], LazyDefinitionNameTable>();
+
+export const getDefinitionNameTable = (
+  definitions: readonly Definition[],
+): LazyDefinitionNameTable => {
+  let table = definitionNameTables.get(definitions);
+  if (table === undefined) {
+    table = new LazyDefinitionNameTable(definitions);
+    definitionNameTables.set(definitions, table);
+  }
+  return table;
+};
 
 class LazyOperatorDefinition implements OperatorDefinition {
   readonly kind = "Operator" as const;
