@@ -885,6 +885,7 @@ const tryLoadCachedEntry = async (
     programImage.texts,
     image.programImageKey,
     nextParts === programImage.parts ? programImage.stringModuleBytes : undefined,
+    programImage.treeNameIndex,
   );
   const view = runtime.getView(programImage.viewNames, programImage.leafNames);
   const preparedModules = [

@@ -1106,6 +1106,18 @@ const lookupBatchRank = (text: string): number | undefined => {
   return undefined;
 };
 
+const hasStringInBatches = (text: string): boolean => {
+  const batches = stringOrder.batches;
+  for (let b = 0; b < batches.length; b++) {
+    const batch = batches[b];
+    if (probeStringIndex(batch.texts, batch.slots, batch.mask, text) !== -1) return true;
+  }
+  return false;
+};
+
+const hasStringRank = (text: string): boolean =>
+  stringOrder.ranks.has(text) || (stringOrder.batches.length > 0 && hasStringInBatches(text));
+
 const lookupStringRank = (text: string): number | undefined => {
   const rank = stringOrder.ranks.get(text);
   if (rank !== undefined) return rank;
@@ -1134,7 +1146,7 @@ export const resetStringOrder = (): StringInterner => {
   isTypedModelValueCreated = false;
   hasStreamedSet = false;
   const intern: StringInterner = (text: string) => {
-    if (lookupStringRank(text) === undefined) {
+    if (!hasStringRank(text)) {
       ranks.set(text, stringOrder.totalCount++);
       stringOrder.tailTexts.push(text);
     }
@@ -1219,7 +1231,7 @@ export const resetStringOrder = (): StringInterner => {
     }
     for (let i = 0; i < len; i++) {
       const text = texts[i];
-      if (lookupStringRank(text) === undefined) {
+      if (!hasStringRank(text)) {
         ranks.set(text, stringOrder.totalCount++);
         tail.push(text);
       }
@@ -1765,6 +1777,8 @@ export const createSortedFunction = (domain: Value[], range: Value[]): FunctionV
 
 interface ShapeTrieNode {
   shape: number;
+  firstKey: string | undefined;
+  firstChild: ShapeTrieNode | undefined;
   next: Map<string, ShapeTrieNode> | undefined;
 }
 
@@ -1773,7 +1787,12 @@ const shapeKeyHashes: Int32Array[] = [new Int32Array(0)];
 const shapeKeyHashMuls: Int32Array[] = [new Int32Array(0)];
 const shapeKeyFingerprints: Int32Array[] = [new Int32Array(0)];
 const shapeKeyFingerprintMuls: Int32Array[] = [new Int32Array(0)];
-const shapeTrieRoot: ShapeTrieNode = { shape: 0, next: undefined };
+const shapeTrieRoot: ShapeTrieNode = {
+  shape: 0,
+  firstKey: undefined,
+  firstChild: undefined,
+  next: undefined,
+};
 const fieldSlots = new Map<string, number[]>();
 
 export const getRecordShape = (names: Value[]) => {
@@ -1783,6 +1802,10 @@ export const getRecordShape = (names: Value[]) => {
   for (; index < length; index++) {
     const field = names[index];
     if (typeof field !== "string") return 0;
+    if (field === node.firstKey) {
+      node = node.firstChild!;
+      continue;
+    }
     const next = node.next?.get(field);
     if (next === undefined) break;
     node = next;
@@ -1800,13 +1823,23 @@ export const getRecordShape = (names: Value[]) => {
   }
   for (; index < length; index++) {
     const field = names[index] as string;
-    let map = node.next;
-    if (map === undefined) {
-      map = new Map();
-      node.next = map;
+    const child: ShapeTrieNode = {
+      shape: 0,
+      firstKey: undefined,
+      firstChild: undefined,
+      next: undefined,
+    };
+    if (node.firstKey === undefined) {
+      node.firstKey = field;
+      node.firstChild = child;
+    } else {
+      let map = node.next;
+      if (map === undefined) {
+        map = new Map();
+        node.next = map;
+      }
+      map.set(field, child);
     }
-    const child: ShapeTrieNode = { shape: 0, next: undefined };
-    map.set(field, child);
     node = child;
   }
   const fields: string[] = [];
