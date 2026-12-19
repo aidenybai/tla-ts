@@ -16,7 +16,7 @@ Then follow the skill. If the install fails, read [SKILL.md](https://raw.githubu
 
 - [README](https://tla-ts.com/index.md): How it works, the prompt to give a coding agent, the CLI and benchmarks
 - [Formally Verified TypeScript](https://tla-ts.com/blog): Why I built TLA-ts to formally verify TypeScript with TLA+.
-- [I’m really worried about the upcoming cyber apocalypse](https://tla-ts.com/blog/cyber): Models are getting good at breaking software. Why that scares me, and why I think secure program synthesis is the way forward.
+- [I’m really worried about the upcoming cyber apocalypse](https://tla-ts.com/blog/cyber): Models are getting good at breaking software, and we have 50 years of it to deal with.
 - [Playground](https://tla-ts.com/playground): Model check TypeScript in the browser and read the TLA+ it compiles to
 - [Bugs found](https://tla-ts.com/bugs) lists the projects, models, failing traces and fixes.
 
