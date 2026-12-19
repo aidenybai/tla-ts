@@ -3,6 +3,7 @@ import { type RefObject, useEffect, useState } from "react";
 interface InViewOptions {
   amount: number;
   isOnce?: boolean;
+  margin?: string;
 }
 
 export const useInView = (ref: RefObject<Element | null>, options: InViewOptions) => {
@@ -15,10 +16,10 @@ export const useInView = (ref: RefObject<Element | null>, options: InViewOptions
         setIsInView(isIntersecting);
         if (isIntersecting && options.isOnce) observer.disconnect();
       },
-      { threshold: options.amount },
+      { threshold: options.amount, rootMargin: options.margin },
     );
     observer.observe(ref.current);
     return () => observer.disconnect();
-  }, [ref, options.amount, options.isOnce]);
+  }, [ref, options.amount, options.isOnce, options.margin]);
   return isInView;
 };

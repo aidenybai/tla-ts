@@ -1,8 +1,10 @@
 import { IconChevronSm } from "@pierre/icons";
 import { cn } from "cn";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Link } from "@/components/ui/link";
 import { Spinner } from "@/components/ui/spinner";
+import { useInView } from "@/hooks/use-in-view";
 import { type AtifTrajectory, isAtifTrajectory } from "@/lib/atif";
 import {
   getToolInput,
@@ -13,6 +15,7 @@ import {
   type TrajectoryEntry,
   type TrajectoryTool,
 } from "@/lib/trajectory";
+import type { BugTrajectory } from "@/lib/site-data";
 import { createPartsContext } from "@/lib/utils";
 
 type TrajectoryLoad =
@@ -21,8 +24,11 @@ type TrajectoryLoad =
   | { kind: "failed" };
 
 interface TrajectoryContext {
+  trajectory: BugTrajectory;
   url: string;
   load: TrajectoryLoad;
+  stepsRef: RefObject<HTMLDivElement | null>;
+  retry: () => void;
 }
 
 const AGENT_NAMES = new Map([
@@ -34,17 +40,21 @@ const AGENT_NAMES = new Map([
 const trajectoryContext = createPartsContext<TrajectoryContext>("Trajectory.Root");
 
 interface RootProps {
-  id: string;
+  trajectory: BugTrajectory;
   children: ReactNode;
 }
 
 const TrajectoryRoot = (props: RootProps) => {
-  const url = `/trajectories/${props.id}.json`;
+  const url = `/trajectories/${props.trajectory.id}.json`;
   const [load, setLoad] = useState<TrajectoryLoad>({ kind: "loading" });
+  const [attempt, setAttempt] = useState(0);
+  const stepsRef = useRef<HTMLDivElement>(null);
+  const isNear = useInView(stepsRef, { amount: 0, isOnce: true, margin: "100% 0px" });
   useEffect(() => {
+    if (!isNear) return;
     const controller = new AbortController();
     fetch(url, { signal: controller.signal })
-      .then((response) => response.json())
+      .then((response) => (response.ok ? response.json() : undefined))
       .then((value: unknown) =>
         setLoad(
           isAtifTrajectory(value) ? { kind: "loaded", trajectory: value } : { kind: "failed" },
@@ -54,9 +64,20 @@ const TrajectoryRoot = (props: RootProps) => {
         if (!controller.signal.aborted) setLoad({ kind: "failed" });
       });
     return () => controller.abort();
-  }, [url]);
+  }, [url, isNear, attempt]);
   return (
-    <trajectoryContext.PartsContext value={{ url, load }}>
+    <trajectoryContext.PartsContext
+      value={{
+        trajectory: props.trajectory,
+        url,
+        load,
+        stepsRef,
+        retry: () => {
+          setLoad({ kind: "loading" });
+          setAttempt(attempt + 1);
+        },
+      }}
+    >
       {props.children}
     </trajectoryContext.PartsContext>
   );
@@ -64,13 +85,12 @@ const TrajectoryRoot = (props: RootProps) => {
 
 const TrajectorySummary = () => {
   const context = trajectoryContext.useParts();
-  if (context.load.kind !== "loaded") return null;
-  const trajectory = context.load.trajectory;
+  const stepCount = context.trajectory.stepCount;
   return (
     <p className="text-muted-foreground">
-      {AGENT_NAMES.get(trajectory.agent.name) ?? trajectory.agent.name} on{" "}
-      <code>{trajectory.agent.model_name}</code> found it in {trajectory.steps.length} steps.{" "}
-      <Link href={context.url}>Download as ATIF</Link>.
+      {AGENT_NAMES.get(context.trajectory.agent) ?? context.trajectory.agent} on{" "}
+      <code>{context.trajectory.model}</code> found it in {stepCount}{" "}
+      {stepCount === 1 ? "step" : "steps"}. <Link href={context.url}>Download as ATIF</Link>.
     </p>
   );
 };
@@ -112,6 +132,7 @@ const TrajectoryFold = (props: FoldProps) => {
           {props.label.details}
         </span>
         <IconChevronSm
+          aria-hidden
           className={cn(
             "size-3.5 shrink-0 text-faint transition-[rotate,opacity] duration-200 ease-out motion-reduce:transition-none",
             isOpen
@@ -187,23 +208,31 @@ const TrajectoryEntryRow = (props: EntryProps) => {
 
 const TrajectorySteps = () => {
   const context = trajectoryContext.useParts();
-  if (context.load.kind === "failed")
-    return <p className="text-muted-foreground">The trajectory didn’t load.</p>;
-  if (context.load.kind === "loading")
-    return (
-      <p className="flex items-center gap-2 text-faint">
-        <Spinner className="size-3.5" />
-        Loading the trajectory
-      </p>
-    );
   return (
-    <ol className="flex max-h-[40rem] flex-col gap-3 overflow-y-auto overscroll-contain rounded-[0.875rem] border px-4 py-3 text-sm">
-      {getTrajectory(context.load.trajectory).map((entry) => (
-        <li key={entry.key} className="min-w-0">
-          <TrajectoryEntryRow entry={entry} />
-        </li>
-      ))}
-    </ol>
+    <div
+      ref={context.stepsRef}
+      className="h-[40rem] overflow-hidden rounded-[0.875rem] border text-sm"
+    >
+      {context.load.kind === "failed" ? (
+        <div className="flex flex-col items-start gap-3 px-4 py-3">
+          <p className="text-muted-foreground">The trajectory didn’t load.</p>
+          <Button onClick={context.retry}>Try again</Button>
+        </div>
+      ) : context.load.kind === "loading" ? (
+        <p className="flex animate-chip-in items-center gap-2 px-4 py-3 text-faint [animation-delay:400ms]">
+          <Spinner className="size-3.5" />
+          Loading the trajectory
+        </p>
+      ) : (
+        <ol className="flex h-full flex-col gap-3 overflow-y-auto px-4 py-3">
+          {getTrajectory(context.load.trajectory).map((entry) => (
+            <li key={entry.key} className="min-w-0">
+              <TrajectoryEntryRow entry={entry} />
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
   );
 };
 

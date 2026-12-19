@@ -30,6 +30,7 @@ import { BUGS_ROUTE, getPageFile, getShellRoute, NOT_FOUND_ROUTE } from "./src/r
 import type {
   Benchmark,
   BugListing,
+  BugTrajectory,
   Chapter,
   CompiledExample,
   ContentBlock,
@@ -322,10 +323,17 @@ const LISTED_NPM_BUGS = [
 const TRAJECTORIES_URL = new URL("./public/trajectories/", import.meta.url);
 const TRAJECTORIES = new Map(
   readdirSync(TRAJECTORIES_URL).flatMap((file) => {
-    const trajectory: Pick<AtifTrajectory, "trajectory_id" | "extra"> = JSON.parse(
-      readFileSync(new URL(file, TRAJECTORIES_URL), "utf8"),
-    );
-    return trajectory.extra.bugs.map((slug): [string, string] => [slug, trajectory.trajectory_id]);
+    const trajectory: Pick<AtifTrajectory, "trajectory_id" | "agent" | "final_metrics" | "extra"> =
+      JSON.parse(readFileSync(new URL(file, TRAJECTORIES_URL), "utf8"));
+    return trajectory.extra.bugs.map((slug): [string, BugTrajectory] => [
+      slug,
+      {
+        id: trajectory.trajectory_id,
+        agent: trajectory.agent.name,
+        model: trajectory.agent.model_name,
+        stepCount: trajectory.final_metrics.total_steps,
+      },
+    ]);
   }),
 );
 const BUG_PATHS = FEATURED_BUGS.map((bug) => fileURLToPath(new URL(`${bug.slug}.md`, BUGS_URL)));

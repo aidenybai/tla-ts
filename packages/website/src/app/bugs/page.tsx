@@ -47,7 +47,7 @@ const Page = (props: PageProps) => {
             <Docs.Body>
               <Content sections={study.sections} />
               {study.trajectory && (
-                <Trajectory.Root id={study.trajectory}>
+                <Trajectory.Root trajectory={study.trajectory}>
                   <Section.Root>
                     <Section.Title>How an agent found it</Section.Title>
                     <Trajectory.Summary />
