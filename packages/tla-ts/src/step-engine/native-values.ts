@@ -202,8 +202,29 @@ export const hasNoLimbs = (number: number) =>
   Object.is(number, -0) ||
   (Number.isInteger(number) && Math.abs(number) < INT_LIMIT);
 
+const RAW_TRUE = new Raw(true);
+const RAW_FALSE = new Raw(false);
+const RAW_SMALL_INTS: Raw[] = Array.from({ length: 256 }, (_unused, index) => new Raw(index));
+
 export const numberToTla = (number: number): Value => {
   const constants = registers.constants;
+  if (
+    (number | 0) === number &&
+    number >= -1 &&
+    number <= 256 &&
+    (number !== 0 || 1 / number > 0)
+  ) {
+    const idx = number + 1;
+    let cached = constants.smallNumbers[idx];
+    if (cached === undefined) {
+      cached = constants.makeTyped([
+        "number",
+        constants.makeNumber(["int", number < 0, number, constants.emptyTuple, 0]),
+      ]);
+      constants.smallNumbers[idx] = cached;
+    }
+    return cached;
+  }
   const emptyTuple = constants.emptyTuple;
   const makeNumber = constants.makeNumber;
   const makeTyped = constants.makeTyped;
@@ -328,8 +349,14 @@ export const toTla = (value: NativeValue): Value => {
       return value ? constants.trueValue : constants.falseValue;
     case "number":
       return numberToTla(value);
-    case "string":
-      return constants.makeTyped(["string", stringToUnits(value)]);
+    case "string": {
+      const keys = constants.keys;
+      const cached = keys.get(value);
+      if (cached !== undefined) return cached;
+      const made = constants.makeTyped(["string", stringToUnits(value)]);
+      if (value.length <= 16 && keys.size < 4096) keys.set(value, made);
+      return made;
+    }
     case "symbol":
       return value === EMPTY
         ? constants.empty
@@ -384,8 +411,18 @@ export const isEmptyModel = (value: Value) =>
   isModelValue(value) && value.name === registers.constants.empty.name;
 
 export const fromTla = (value: Value): NativeValue => {
-  if (typeof value !== "object") return new Raw(value);
+  if (typeof value !== "object") {
+    if (typeof value === "boolean") return value ? RAW_TRUE : RAW_FALSE;
+    if (typeof value === "number" && (value | 0) === value && value >= 0 && value < 256) {
+      return RAW_SMALL_INTS[value];
+    }
+    return new Raw(value);
+  }
   const constants = registers.constants;
+  if (value === constants.undefinedValue) return undefined;
+  if (value === constants.nullValue) return null;
+  if (value === constants.trueValue) return true;
+  if (value === constants.falseValue) return false;
   if (value.kind !== "Function") {
     if (value === constants.absent) return ABSENT;
     if (value === constants.empty) return EMPTY;

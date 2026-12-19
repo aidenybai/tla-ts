@@ -1433,9 +1433,16 @@ export class NativeHeap {
       reads = new Map();
       this.reads[id] = reads;
     }
+    const constants = registers.constants;
     const position =
       typeof key === "string"
-        ? findUnitsPosition(props, key, registers.constants.makeTyped.shape)
+        ? findUnitsPosition(
+            props,
+            key,
+            constants.makeTyped.shape,
+            constants.typedSlotType,
+            constants.typedSlotValue,
+          )
         : Number.NaN;
     const found = Number.isNaN(position)
       ? lookup(props, keyToTla(key))
