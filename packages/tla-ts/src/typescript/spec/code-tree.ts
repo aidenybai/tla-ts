@@ -3355,6 +3355,7 @@ export const layOutLazyModule = (
   const storeTexts = store.texts;
   const shippedTrees = shipped.trees;
   const shippedLines = shipped.lines;
+  const shippedColumns = shipped.columns;
   for (let partIndex = 0; partIndex < parts.length; partIndex++) {
     const part = parts[partIndex];
     if (typeof part === "string") {
@@ -3376,35 +3377,57 @@ export const layOutLazyModule = (
     let params: OperatorDefinition["params"];
     if (paramCount === 0) {
       params = EMPTY_LAZY_PARAMS;
+    } else if (paramCount === 1) {
+      const t0 = start + 2;
+      params = [
+        {
+          name: storeTexts[storeNames[storeOperands[first]]],
+          arity: 0,
+          location: new TokenLocation(shippedLines[t0], shippedColumns[t0], positions, t0, t0),
+        },
+      ];
+    } else if (paramCount === 2) {
+      const t0 = start + 2;
+      const t1 = start + 4;
+      params = [
+        {
+          name: storeTexts[storeNames[storeOperands[first]]],
+          arity: 0,
+          location: new TokenLocation(shippedLines[t0], shippedColumns[t0], positions, t0, t0),
+        },
+        {
+          name: storeTexts[storeNames[storeOperands[first + 1]]],
+          arity: 0,
+          location: new TokenLocation(shippedLines[t1], shippedColumns[t1], positions, t1, t1),
+        },
+      ];
     } else {
-      params = [];
-      params.length = paramCount;
+      // eslint-disable-next-line unicorn/no-new-array
+      params = new Array<OperatorDefinition["params"][number]>(paramCount);
       for (let position = 0; position < paramCount; position++) {
         const token = start + 2 * position + 2;
-        const paramLocation = new TokenLocation(
-          shippedLines[token],
-          shipped.columns[token],
-          positions,
-        );
-        paramLocation.setRange(token, token);
         params[position] = {
           name: storeTexts[storeNames[storeOperands[first + position]]],
           arity: 0,
-          location: paramLocation,
+          location: new TokenLocation(
+            shippedLines[token],
+            shippedColumns[token],
+            positions,
+            token,
+            token,
+          ),
         };
       }
     }
     bodyStarts[tree] = bodyStart;
     definitionNodes[tree] = part;
     bodyNodes[tree] = storeOperands[first + paramCount];
-    const location = new TokenLocation(shippedLines[start], shipped.columns[start], positions);
-    location.setRange(start, end - 1);
     definitions[tree] = createLazyStoredShell(
       storeTexts[storeNames[part]],
       params,
       new TokenRange(name, positions, start, headToken),
       new TokenRange(name, positions, bodyStart, end - 1),
-      location,
+      new TokenLocation(shippedLines[start], shippedColumns[start], positions, start, end - 1),
       lazyBodies,
       tree,
     );

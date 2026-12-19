@@ -19,6 +19,7 @@ import {
   isLazyValueExpanded,
   type LazyFunctionValue,
   setFunctionClass,
+  TextUnits,
   type Value,
   type ObjectValue,
 } from "./values";
@@ -39,6 +40,7 @@ const INTERVAL_TAG = 12;
 const UNDEFINED_TAG = 13;
 const LIST_TAG = 14;
 const CANONICAL_OUT_TAG = 15;
+const TEXT_UNITS_TAG = 16;
 
 const FUNCTION_CLASSES: FunctionValue["functionClass"][] = [undefined, "tuple", "record"];
 
@@ -74,7 +76,12 @@ export interface StateEncoder {
 
 const isPlain = (value: object) => Object.getPrototypeOf(value) === Object.prototype;
 
-export const createStateEncoder = (): StateEncoder => {
+export interface StateEncoderOptions {
+  readonly allowObservedEnumerated?: boolean;
+}
+
+export const createStateEncoder = (options?: StateEncoderOptions): StateEncoder => {
+  const allowObservedEnumerated = options?.allowObservedEnumerated === true;
   let words = new Int32Array(1024);
   let length = 0;
   let count = 0;
@@ -199,6 +206,15 @@ export const createStateEncoder = (): StateEncoder => {
         );
       });
     }
+    if (value instanceof TextUnits) {
+      if (value.writtenKeys !== undefined) return false;
+      return pushObject(value, () => {
+        pushWord(TEXT_UNITS_TAG);
+        pushHeader(value.flags, value.hash, value.fingerprint);
+        pushString(value.text);
+        return true;
+      });
+    }
     if (value.kind === "Function") {
       if (isPlain(value) && Object.keys(value).length !== FUNCTION_FIELD_COUNT) return false;
       return pushObject(value, () => encodeFunction(value));
@@ -207,7 +223,7 @@ export const createStateEncoder = (): StateEncoder => {
     if (
       value.kind !== "LazyFunction" ||
       enumerated === undefined ||
-      value.isApplicationObserved ||
+      (allowObservedEnumerated ? "costModel" in value : value.isApplicationObserved) ||
       (value.source !== undefined && !isLazyValueExpanded())
     ) {
       return false;
@@ -447,6 +463,16 @@ export const createStateDecoder =
           set.elements = decodeValues(words[cursor++]);
           set.writtenElements = decodeKeys();
           return set;
+        }
+        if (tag === TEXT_UNITS_TAG) {
+          const flags = words[cursor++];
+          const hash = words[cursor++];
+          const fingerprint = words[cursor++];
+          const value = keep(new TextUnits(strings[words[cursor++]]));
+          value.flags = flags;
+          value.hash = hash;
+          value.fingerprint = fingerprint;
+          return value;
         }
         if (tag === PAGE_TAG) return keep(decodePage());
         if (tag === CANONICAL_OUT_TAG) {

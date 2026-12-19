@@ -28,7 +28,6 @@ import {
   getEntryContribution,
   getEntryFingerprintOf,
   getKeyPosition,
-  getNumberHash,
   getPageHash,
   getPageRecord,
   getSequenceElements,
@@ -50,6 +49,7 @@ import {
   PROMISE_BITS,
   REJECTION_BITS,
   setFunctionClass,
+  TextUnits,
   toFiniteFunction,
   toFiniteSet,
   type FunctionValue,
@@ -332,6 +332,35 @@ const PLAN_LEAF = 8;
 
 const PLAN_HOLDERS: FunctionValue[] = [];
 
+const PLAN_HASH_TABLE_SIZE = 4096;
+
+const finalizePlanHash = (hash: number) => {
+  const first = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+  const second = Math.imul(first ^ (first >>> 13), 0xc2b2ae35);
+  return second ^ (second >>> 16);
+};
+
+const finalizePlanFp = (hash: number) => {
+  const first = Math.imul(hash ^ (hash >>> 15), 0x2c1b3c6d);
+  const second = Math.imul(first ^ (first >>> 12), 0x297a2d39);
+  return second ^ (second >>> 15);
+};
+
+const PLAN_NUM_HASH = Int32Array.from({ length: PLAN_HASH_TABLE_SIZE }, (_unused, n) =>
+  finalizePlanHash(n ^ 0x5bd1e995),
+);
+const PLAN_NUM_FP = Int32Array.from({ length: PLAN_HASH_TABLE_SIZE }, (_unused, n) =>
+  finalizePlanFp(n ^ 0x68e31da4),
+);
+const PLAN_ID_HASH_MUL = Math.imul(ID_HASH, 0x27d4eb2d);
+const PLAN_ID_FP_MUL = Math.imul(ID_FINGERPRINT, 0x165667b1);
+const PLAN_OBJ_ID_HASH = Int32Array.from({ length: PLAN_HASH_TABLE_SIZE }, (_unused, n) =>
+  finalizePlanHash((PLAN_ID_HASH_MUL + PLAN_NUM_HASH[n]) | 0),
+);
+const PLAN_OBJ_ID_FP = Int32Array.from({ length: PLAN_HASH_TABLE_SIZE }, (_unused, n) =>
+  finalizePlanFp((PLAN_ID_FP_MUL + PLAN_NUM_FP[n]) | 0),
+);
+
 export const createSlotPlan = (source: Value, hash: number, located: readonly number[]) => {
   let size = 2;
   for (
@@ -369,12 +398,14 @@ export const createSlotPlan = (source: Value, hash: number, located: readonly nu
       const valueHash = ensureValueHashAndFingerprint(inner);
       const keyFingerprint = getValueFingerprint(key);
       const valueFingerprint = getValueFingerprint(inner);
-      plan[planAt++] = keyHash;
+      const keyHashMul = Math.imul(keyHash, 0x27d4eb2d);
+      const keyFpMul = Math.imul(keyFingerprint, 0x165667b1);
+      plan[planAt++] = keyHashMul;
       plan[planAt++] = valueHash;
-      plan[planAt++] = getEntryContribution(keyHash, valueHash);
-      plan[planAt++] = keyFingerprint;
+      plan[planAt++] = finalizePlanHash((keyHashMul + valueHash) | 0);
+      plan[planAt++] = keyFpMul;
       plan[planAt++] = valueFingerprint;
-      plan[planAt++] = getEntryFingerprintOf(keyFingerprint, valueFingerprint);
+      plan[planAt++] = finalizePlanFp((keyFpMul + valueFingerprint) | 0);
       holder = toFiniteFunction(inner);
       PLAN_HOLDERS[level + 1] = holder;
     }
@@ -401,13 +432,15 @@ export const createSlotPlan = (source: Value, hash: number, located: readonly nu
         baseFingerprint = base.fingerprint;
       }
     }
-    plan[planAt++] = keyHash;
+    const keyHashMul = Math.imul(keyHash, 0x27d4eb2d);
+    const keyFpMul = Math.imul(keyFingerprint, 0x165667b1);
+    plan[planAt++] = keyHashMul;
     plan[planAt++] = valueHash;
-    plan[planAt++] = getEntryContribution(keyHash, valueHash);
+    plan[planAt++] = finalizePlanHash((keyHashMul + valueHash) | 0);
     plan[planAt++] = baseHash;
-    plan[planAt++] = keyFingerprint;
+    plan[planAt++] = keyFpMul;
     plan[planAt++] = valueFingerprint;
-    plan[planAt++] = getEntryFingerprintOf(keyFingerprint, valueFingerprint);
+    plan[planAt++] = finalizePlanFp((keyFpMul + valueFingerprint) | 0);
     plan[planAt++] = baseFingerprint;
     previousAt = offset;
   }
@@ -473,13 +506,17 @@ const computeMadeKeys = (
     for (let left = plan[offset + 1]; left > 0; left--, open--) {
       const hv = hValues[open];
       if (hv !== hBases[open]) {
-        hValues[open - 1] =
-          (hValues[open - 1] - hEntries[open] + getEntryContribution(hKeys[open], hv)) | 0;
+        const mh = (hKeys[open] + hv) | 0;
+        const a = Math.imul(mh ^ (mh >>> 16), 0x85ebca6b);
+        const b = Math.imul(a ^ (a >>> 13), 0xc2b2ae35);
+        hValues[open - 1] = (hValues[open - 1] - hEntries[open] + (b ^ (b >>> 16))) | 0;
       }
       const fv = fValues[open];
       if (fv !== fBases[open]) {
-        fValues[open - 1] =
-          (fValues[open - 1] - fEntries[open] + getEntryFingerprintOf(fKeys[open], fv)) | 0;
+        const mf = (fKeys[open] + fv) | 0;
+        const a = Math.imul(mf ^ (mf >>> 15), 0x2c1b3c6d);
+        const b = Math.imul(a ^ (a >>> 12), 0x297a2d39);
+        fValues[open - 1] = (fValues[open - 1] - fEntries[open] + (b ^ (b >>> 15))) | 0;
       }
     }
     const entered = plan[offset + 2];
@@ -501,42 +538,65 @@ const computeMadeKeys = (
     const fLeaf = offset + 4;
     offset += PLAN_LEAF;
     if (target > 0) {
-      const hNum = getNumberHash(target);
-      const hNext = (plan[hLeaf + 3] + getEntryContribution(ID_HASH, hNum)) | 0;
-      if (hNext !== plan[hLeaf + 1]) {
-        hValues[open] =
-          (hValues[open] - plan[hLeaf + 2] + getEntryContribution(plan[hLeaf], hNext)) | 0;
+      let hId: number;
+      let fId: number;
+      if (target < PLAN_HASH_TABLE_SIZE) {
+        hId = PLAN_OBJ_ID_HASH[target];
+        fId = PLAN_OBJ_ID_FP[target];
+      } else {
+        const hNum = finalizePlanHash(target ^ 0x5bd1e995);
+        hId = finalizePlanHash((PLAN_ID_HASH_MUL + hNum) | 0);
+        const fNum = finalizePlanFp(target ^ 0x68e31da4);
+        fId = finalizePlanFp((PLAN_ID_FP_MUL + fNum) | 0);
       }
-      const fNum = getValueFingerprint(target);
-      const fNext = (plan[fLeaf + 3] + getEntryFingerprintOf(ID_FINGERPRINT, fNum)) | 0;
+      const hNext = (plan[hLeaf + 3] + hId) | 0;
+      if (hNext !== plan[hLeaf + 1]) {
+        const mh = (plan[hLeaf] + hNext) | 0;
+        const a = Math.imul(mh ^ (mh >>> 16), 0x85ebca6b);
+        const b = Math.imul(a ^ (a >>> 13), 0xc2b2ae35);
+        hValues[open] = (hValues[open] - plan[hLeaf + 2] + (b ^ (b >>> 16))) | 0;
+      }
+      const fNext = (plan[fLeaf + 3] + fId) | 0;
       if (fNext !== plan[fLeaf + 1]) {
-        fValues[open] =
-          (fValues[open] - plan[fLeaf + 2] + getEntryFingerprintOf(plan[fLeaf], fNext)) | 0;
+        const mf = (plan[fLeaf] + fNext) | 0;
+        const a = Math.imul(mf ^ (mf >>> 15), 0x2c1b3c6d);
+        const b = Math.imul(a ^ (a >>> 12), 0x297a2d39);
+        fValues[open] = (fValues[open] - plan[fLeaf + 2] + (b ^ (b >>> 15))) | 0;
       }
     } else {
       const num = -target;
-      const hNext = getNumberHash(num);
+      const hNext =
+        num < PLAN_HASH_TABLE_SIZE ? PLAN_NUM_HASH[num] : finalizePlanHash(num ^ 0x5bd1e995);
       if (hNext !== plan[hLeaf + 1]) {
-        hValues[open] =
-          (hValues[open] - plan[hLeaf + 2] + getEntryContribution(plan[hLeaf], hNext)) | 0;
+        const mh = (plan[hLeaf] + hNext) | 0;
+        const a = Math.imul(mh ^ (mh >>> 16), 0x85ebca6b);
+        const b = Math.imul(a ^ (a >>> 13), 0xc2b2ae35);
+        hValues[open] = (hValues[open] - plan[hLeaf + 2] + (b ^ (b >>> 16))) | 0;
       }
-      const fNext = getValueFingerprint(num);
+      const fNext =
+        num < PLAN_HASH_TABLE_SIZE ? PLAN_NUM_FP[num] : finalizePlanFp(num ^ 0x68e31da4);
       if (fNext !== plan[fLeaf + 1]) {
-        fValues[open] =
-          (fValues[open] - plan[fLeaf + 2] + getEntryFingerprintOf(plan[fLeaf], fNext)) | 0;
+        const mf = (plan[fLeaf] + fNext) | 0;
+        const a = Math.imul(mf ^ (mf >>> 15), 0x2c1b3c6d);
+        const b = Math.imul(a ^ (a >>> 12), 0x297a2d39);
+        fValues[open] = (fValues[open] - plan[fLeaf + 2] + (b ^ (b >>> 15))) | 0;
       }
     }
   }
   for (; open > 0; open--) {
     const hv = hValues[open];
     if (hv !== hBases[open]) {
-      hValues[open - 1] =
-        (hValues[open - 1] - hEntries[open] + getEntryContribution(hKeys[open], hv)) | 0;
+      const mh = (hKeys[open] + hv) | 0;
+      const a = Math.imul(mh ^ (mh >>> 16), 0x85ebca6b);
+      const b = Math.imul(a ^ (a >>> 13), 0xc2b2ae35);
+      hValues[open - 1] = (hValues[open - 1] - hEntries[open] + (b ^ (b >>> 16))) | 0;
     }
     const fv = fValues[open];
     if (fv !== fBases[open]) {
-      fValues[open - 1] =
-        (fValues[open - 1] - fEntries[open] + getEntryFingerprintOf(fKeys[open], fv)) | 0;
+      const mf = (fKeys[open] + fv) | 0;
+      const a = Math.imul(mf ^ (mf >>> 15), 0x2c1b3c6d);
+      const b = Math.imul(a ^ (a >>> 12), 0x297a2d39);
+      fValues[open - 1] = (fValues[open - 1] - fEntries[open] + (b ^ (b >>> 15))) | 0;
     }
   }
   levels.lastHash = hValues[0];
@@ -759,6 +819,38 @@ const pushRef = (node: number, refs: number[], path: Path) => {
 };
 
 const objectRef = (value: Value, realm: Realm, refs: number[], path: Path) => {
+  if (typeof value === "object" && value.kind === "Function") {
+    const shape = value.shape > 0 ? value.shape : getShape(value);
+    const typeSlot = shape > 0 ? FIELDS.type.slots[shape] : findFieldIndex(value.domain, "type");
+    if (typeSlot >= 0) {
+      const typeVal = value.range[typeSlot];
+      if (typeVal === "object") {
+        const idSlot = shape > 0 ? FIELDS.id.slots[shape] : findFieldIndex(value.domain, "id");
+        const id = idSlot >= 0 ? value.range[idSlot] : getNumber(value, FIELDS.id);
+        if (typeof id !== "number") throw new TlaEvaluationError("id isn't a number");
+        if (id > realm.objects) pushRef(id, refs, path);
+        return;
+      }
+      if (typeof typeVal === "string") {
+        if (value.domain.length >= 3) {
+          const hostSlot =
+            shape > 0 ? FIELDS.host.slots[shape] : findFieldIndex(value.domain, "host");
+          if (hostSlot >= 0 && value.range[hostSlot] === "clock") {
+            const positive = getNumber(value, FIELDS.p);
+            const negative = getNumber(value, FIELDS.n);
+            if (positive !== 0 || negative !== 0) {
+              realm.foundClock = true;
+              if (realm.isClockScan) {
+                if (positive !== 0) pushRef(positive, refs, path);
+                if (negative !== 0) pushRef(negative, refs, path);
+              }
+            }
+          }
+        }
+        return;
+      }
+    }
+  }
   if (getString(value, FIELDS.type) === "object") {
     const id = getNumber(value, FIELDS.id);
     if (id > realm.objects) pushRef(id, refs, path);
@@ -782,7 +874,10 @@ const objectRef = (value: Value, realm: Realm, refs: number[], path: Path) => {
 };
 
 const maybeRef = (value: Value, realm: Realm, refs: number[], path: Path) => {
-  if (!isAbsentOrEmpty(value)) objectRef(value, realm, refs, path);
+  if (typeof value === "object" && value.kind === "ModelValue") {
+    if (value.name === "Absent" || value.name === "Empty") return;
+  }
+  objectRef(value, realm, refs, path);
 };
 
 const environmentRef = (environment: Value, realm: Realm, refs: number[], path: Path) => {
@@ -801,6 +896,21 @@ const fieldRefs = (
   path: Path,
   getRefs: Refs,
 ) => {
+  if (typeof record === "object" && record.kind === "Function") {
+    const shape = record.shape > 0 ? record.shape : getShape(record);
+    const index = shape > 0 ? field.slots[shape] : findFieldIndex(record.domain, field.name);
+    if (index !== -1) {
+      const value = record.range[index];
+      if (path.located !== undefined) {
+        path.steps.push(index * 2);
+        getRefs(value, realm, refs, path);
+        path.steps.pop();
+      } else {
+        getRefs(value, realm, refs, path);
+      }
+      return;
+    }
+  }
   const value = get(record, field);
   if (path.located !== undefined) {
     path.steps.push(getFieldIndex(toFiniteFunction(record), field) * 2);
@@ -1381,7 +1491,16 @@ const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
 };
 
 const getIndex = (key: Value) => {
-  const units = getList(get(key, FIELDS.value));
+  const val = get(key, FIELDS.value);
+  if (val instanceof TextUnits) {
+    const text = val.text;
+    let total = 0;
+    for (let index = 0; index < text.length; index++) {
+      total = total * 10 + text.charCodeAt(index) - 48;
+    }
+    return total;
+  }
+  const units = getList(val);
   let total = 0;
   for (let index = 0; index < units.length; index++) {
     total = total * 10 + Number(units[index]) - 48;
@@ -1390,6 +1509,84 @@ const getIndex = (key: Value) => {
 };
 
 const descriptorRefs = (descriptor: Value, realm: Realm, refs: number[], path: Path) => {
+  if (typeof descriptor === "object" && descriptor.kind === "Function") {
+    const shape = descriptor.shape > 0 ? descriptor.shape : getShape(descriptor);
+    const valIdx =
+      shape > 0 ? FIELDS.value.slots[shape] : findFieldIndex(descriptor.domain, "value");
+    const getIdx = shape > 0 ? FIELDS.get.slots[shape] : findFieldIndex(descriptor.domain, "get");
+    const setIdx = shape > 0 ? FIELDS.set.slots[shape] : findFieldIndex(descriptor.domain, "set");
+    if (valIdx >= 0 && getIdx >= 0 && setIdx >= 0) {
+      const range = descriptor.range;
+      const trackPath = path.located !== undefined;
+      const val = range[valIdx];
+      if (typeof val === "object" && val.kind === "Function") {
+        if (trackPath) {
+          path.steps.push(valIdx * 2);
+          objectRef(val, realm, refs, path);
+          path.steps.pop();
+        } else {
+          objectRef(val, realm, refs, path);
+        }
+      } else if (!(
+        typeof val === "object" &&
+        val.kind === "ModelValue" &&
+        (val.name === "Absent" || val.name === "Empty")
+      )) {
+        if (trackPath) {
+          path.steps.push(valIdx * 2);
+          objectRef(val, realm, refs, path);
+          path.steps.pop();
+        } else {
+          objectRef(val, realm, refs, path);
+        }
+      }
+      const getter = range[getIdx];
+      if (typeof getter === "object" && getter.kind === "Function") {
+        if (trackPath) {
+          path.steps.push(getIdx * 2);
+          objectRef(getter, realm, refs, path);
+          path.steps.pop();
+        } else {
+          objectRef(getter, realm, refs, path);
+        }
+      } else if (!(
+        typeof getter === "object" &&
+        getter.kind === "ModelValue" &&
+        (getter.name === "Absent" || getter.name === "Empty")
+      )) {
+        if (trackPath) {
+          path.steps.push(getIdx * 2);
+          objectRef(getter, realm, refs, path);
+          path.steps.pop();
+        } else {
+          objectRef(getter, realm, refs, path);
+        }
+      }
+      const setter = range[setIdx];
+      if (typeof setter === "object" && setter.kind === "Function") {
+        if (trackPath) {
+          path.steps.push(setIdx * 2);
+          objectRef(setter, realm, refs, path);
+          path.steps.pop();
+        } else {
+          objectRef(setter, realm, refs, path);
+        }
+      } else if (!(
+        typeof setter === "object" &&
+        setter.kind === "ModelValue" &&
+        (setter.name === "Absent" || setter.name === "Empty")
+      )) {
+        if (trackPath) {
+          path.steps.push(setIdx * 2);
+          objectRef(setter, realm, refs, path);
+          path.steps.pop();
+        } else {
+          objectRef(setter, realm, refs, path);
+        }
+      }
+      return;
+    }
+  }
   fieldRefs(descriptor, FIELDS.value, realm, refs, path, maybeRef);
   fieldRefs(descriptor, FIELDS.get, realm, refs, path, maybeRef);
   fieldRefs(descriptor, FIELDS.set, realm, refs, path, maybeRef);
@@ -1496,12 +1693,40 @@ const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => 
   slotRefs(object, realm, refs, path);
 };
 
-const compareUnits = (left: Value[], right: Value[]) => {
-  for (let index = 0; index < Math.min(left.length, right.length); index++) {
-    if (left[index] !== right[index]) return Number(left[index]) - Number(right[index]);
+const compareUnitValues = (left: Value, right: Value): number => {
+  if (left instanceof TextUnits && right instanceof TextUnits) {
+    return left.text < right.text ? -1 : left.text > right.text ? 1 : 0;
   }
-  return left.length - right.length;
+  const leftUnits = left instanceof TextUnits ? undefined : getList(left);
+  const rightUnits = right instanceof TextUnits ? undefined : getList(right);
+  if (leftUnits === undefined && rightUnits !== undefined) {
+    const lt = (left as TextUnits).text;
+    const min = Math.min(lt.length, rightUnits.length);
+    for (let i = 0; i < min; i++) {
+      const diff = lt.charCodeAt(i) - Number(rightUnits[i]);
+      if (diff !== 0) return diff;
+    }
+    return lt.length - rightUnits.length;
+  }
+  if (leftUnits !== undefined && rightUnits === undefined) {
+    const rt = (right as TextUnits).text;
+    const min = Math.min(leftUnits.length, rt.length);
+    for (let i = 0; i < min; i++) {
+      const diff = Number(leftUnits[i]) - rt.charCodeAt(i);
+      if (diff !== 0) return diff;
+    }
+    return leftUnits.length - rt.length;
+  }
+  const lu = leftUnits as Value[];
+  const ru = rightUnits as Value[];
+  const min = Math.min(lu.length, ru.length);
+  for (let index = 0; index < min; index++) {
+    if (lu[index] !== ru[index]) return Number(lu[index]) - Number(ru[index]);
+  }
+  return lu.length - ru.length;
 };
+
+const bindingDomainOrder = new WeakMap<readonly Value[], Int32Array | null>();
 
 const bindingValueRefs = (binding: Value, realm: Realm, refs: number[], path: Path) =>
   fieldRefs(binding, FIELDS.value, realm, refs, path, maybeRef);
@@ -1509,30 +1734,39 @@ const bindingValueRefs = (binding: Value, realm: Realm, refs: number[], path: Pa
 const bindingRefs = (bindings: Value, realm: Realm, refs: number[], path: Path) => {
   const functionValue = toFiniteFunction(bindings);
   const domain = functionValue.domain;
-  if (domain.length <= 1) {
-    if (domain.length === 1) positionRefs(functionValue, 0, realm, refs, path, bindingValueRefs);
+  const len = domain.length;
+  if (len <= 1) {
+    if (len === 1) positionRefs(functionValue, 0, realm, refs, path, bindingValueRefs);
     return;
   }
-  let isOrdered = true;
-  let previous = getList(domain[0]);
-  for (let position = 1; position < domain.length; position++) {
-    const current = getList(domain[position]);
-    if (compareUnits(previous, current) > 0) {
-      isOrdered = false;
-      break;
+  let cachedOrder = bindingDomainOrder.get(domain);
+  if (cachedOrder === undefined) {
+    let isOrdered = true;
+    for (let position = 1; position < len; position++) {
+      if (compareUnitValues(domain[position - 1], domain[position]) > 0) {
+        isOrdered = false;
+        break;
+      }
     }
-    previous = current;
+    if (isOrdered) {
+      cachedOrder = null;
+    } else {
+      const indices = new Int32Array(len);
+      for (let i = 0; i < len; i++) indices[i] = i;
+      indices.sort((left, right) => compareUnitValues(domain[left], domain[right]));
+      cachedOrder = indices;
+    }
+    bindingDomainOrder.set(domain, cachedOrder);
   }
-  if (isOrdered) {
-    for (let position = 0; position < domain.length; position++) {
+  if (cachedOrder === null) {
+    for (let position = 0; position < len; position++) {
       positionRefs(functionValue, position, realm, refs, path, bindingValueRefs);
     }
     return;
   }
-  for (const entry of domain
-    .map((name, position) => ({ units: getList(name), position }))
-    .sort((left, right) => compareUnits(left.units, right.units)))
-    positionRefs(functionValue, entry.position, realm, refs, path, bindingValueRefs);
+  for (let index = 0; index < len; index++) {
+    positionRefs(functionValue, cachedOrder[index], realm, refs, path, bindingValueRefs);
+  }
 };
 
 const environmentRefs = (environment: Value, realm: Realm, refs: number[], path: Path) => {
@@ -2396,17 +2630,57 @@ const canonicalStateOf = (
     if (number === 0) throw new TlaEvaluationError(describeDroppedNode(node));
     return number;
   };
+  const realmObjects = realm.objects;
   const renameValue = (value: Value): Value => {
+    if (typeof value === "object" && value.kind === "Function") {
+      const shape = value.shape > 0 ? value.shape : getShape(value);
+      const typeSlot = shape > 0 ? FIELDS.type.slots[shape] : findFieldIndex(value.domain, "type");
+      if (typeSlot >= 0) {
+        const typeVal = value.range[typeSlot];
+        if (typeVal === "object") {
+          const idSlot = shape > 0 ? FIELDS.id.slots[shape] : findFieldIndex(value.domain, "id");
+          const id = idSlot >= 0 ? value.range[idSlot] : getNumber(value, FIELDS.id);
+          if (typeof id !== "number") throw new TlaEvaluationError("id isn't a number");
+          return id <= realmObjects ? value : renameRef(value, getNew(id));
+        }
+        if (typeof typeVal === "string") return value;
+      }
+    }
     if (getString(value, FIELDS.type) !== "object") return value;
     const id = getNumber(value, FIELDS.id);
-    return id <= realm.objects ? value : renameRef(value, getNew(id));
+    return id <= realmObjects ? value : renameRef(value, getNew(id));
   };
-  const renameMaybe = (value: Value) => (isAbsentOrEmpty(value) ? value : renameValue(value));
+  const renameMaybe = (value: Value): Value => {
+    if (typeof value === "object") {
+      if (value.kind === "Function") {
+        const shape = value.shape > 0 ? value.shape : getShape(value);
+        const typeSlot =
+          shape > 0 ? FIELDS.type.slots[shape] : findFieldIndex(value.domain, "type");
+        if (typeSlot >= 0) {
+          const typeVal = value.range[typeSlot];
+          if (typeVal === "object") {
+            const idSlot = shape > 0 ? FIELDS.id.slots[shape] : findFieldIndex(value.domain, "id");
+            const id = idSlot >= 0 ? value.range[idSlot] : getNumber(value, FIELDS.id);
+            if (typeof id !== "number") throw new TlaEvaluationError("id isn't a number");
+            return id <= realmObjects ? value : renameRef(value, getNew(id));
+          }
+          if (typeof typeVal === "string") return value;
+        }
+      } else if (
+        value.kind === "ModelValue" &&
+        (value.name === "Absent" || value.name === "Empty")
+      ) {
+        return value;
+      }
+    }
+    return isAbsentOrEmpty(value) ? value : renameValue(value);
+  };
   const renameEnvironment = (environment: Value) =>
     typeof environment === "number" && environment > realm.environments
       ? getNew(-environment)
       : environment;
-  const renameValues = (list: Value) => mapTuple(list, renameMaybe);
+  const renameValues = (list: Value) =>
+    isPlainOf(list, "tuple") && list.range.length === 0 ? list : mapTuple(list, renameMaybe);
   let suspendedChanges: SuspendedChanges | undefined;
   const getSuspendedChanges = () =>
     (suspendedChanges ??= createSuspendedChanges(
@@ -2416,22 +2690,64 @@ const canonicalStateOf = (
       renameEnvironment,
       renameValues,
     ));
-  const descriptorFieldChanges: readonly FieldChange[] = [
-    [FIELDS.value, renameMaybe],
-    [FIELDS.get, renameMaybe],
-    [FIELDS.set, renameMaybe],
-  ];
-  const renameDescriptor = (descriptor: Value) =>
-    exceptByFields(descriptor, descriptorFieldChanges);
+  const renameDescriptor = (descriptor: Value) => {
+    const fn = toFiniteFunction(descriptor);
+    const shape = fn.shape > 0 ? fn.shape : getShape(fn);
+    const range = fn.range;
+    const valSlot = shape > 0 ? FIELDS.value.slots[shape] : findFieldIndex(fn.domain, "value");
+    const getSlot = shape > 0 ? FIELDS.get.slots[shape] : findFieldIndex(fn.domain, "get");
+    const setSlot = shape > 0 ? FIELDS.set.slots[shape] : findFieldIndex(fn.domain, "set");
+    let changed: Value[] | undefined;
+    if (valSlot >= 0) {
+      const old = range[valSlot];
+      const next = renameMaybe(old);
+      if (next !== old) {
+        changed = range.slice();
+        changed[valSlot] = next;
+      }
+    }
+    if (getSlot >= 0) {
+      const old = range[getSlot];
+      if (
+        typeof old !== "object" ||
+        old.kind !== "ModelValue" ||
+        (old.name !== "Absent" && old.name !== "Empty")
+      ) {
+        const next = renameMaybe(old);
+        if (next !== old) {
+          changed ??= range.slice();
+          changed[getSlot] = next;
+        }
+      }
+    }
+    if (setSlot >= 0) {
+      const old = range[setSlot];
+      if (
+        typeof old !== "object" ||
+        old.kind !== "ModelValue" ||
+        (old.name !== "Absent" && old.name !== "Empty")
+      ) {
+        const next = renameMaybe(old);
+        if (next !== old) {
+          changed ??= range.slice();
+          changed[setSlot] = next;
+        }
+      }
+    }
+    return changed === undefined && fn.writtenKeys === undefined
+      ? fn
+      : createChangedFunction(fn, changed ?? range.slice());
+  };
   const initFieldChanges: readonly FieldChange[] = [
     [FIELDS.init, renameMaybe],
     [FIELDS.initializers, renameValues],
   ];
   const renameElement = (element: Value) => {
-    const renamed = exceptByFields(element, descriptorFieldChanges);
+    const renamed = renameDescriptor(element);
     return hasField(element, FIELDS.init) ? exceptByFields(renamed, initFieldChanges) : renamed;
   };
-  const renameElements = (list: Value) => mapTuple(list, renameElement);
+  const renameElements = (list: Value) =>
+    isPlainOf(list, "tuple") && list.range.length === 0 ? list : mapTuple(list, renameElement);
   const renameInitializers = (inner: Value) =>
     isModelValue(inner, "Empty") ? inner : renameValues(inner);
   const plainFieldChanges: readonly FieldChange[] = [

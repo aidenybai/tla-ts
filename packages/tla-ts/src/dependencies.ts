@@ -540,6 +540,271 @@ export const getReferencedDefinitions = (expressions: Expression[], environment:
   ];
 };
 
+export const createDefinitionReferenceScanner = (environment: Environment) => {
+  const definitions = environment.definitions;
+  const replacedDefinitions = environment.replacedDefinitions;
+  const substitutions = environment.substitutions;
+  const hasSubstitutions = substitutions.size > 0;
+  interface StoredCache {
+    readonly localCounts: Int32Array;
+    localUndo: Int32Array;
+    readonly resolved: (Definition | null | undefined)[];
+    readonly resolvedReplaced: (Definition | null | undefined)[];
+    walkStack: Int32Array;
+  }
+  const caches = new WeakMap<LazyStoredCode, StoredCache>();
+  const getCache = (stored: LazyStoredCode): StoredCache => {
+    let cache = caches.get(stored);
+    if (cache === undefined) {
+      const textCount = stored.code.texts.length;
+      cache = {
+        localCounts: new Int32Array(textCount),
+        localUndo: new Int32Array(64),
+        resolved: new Array<Definition | null | undefined>(textCount),
+        resolvedReplaced: new Array<Definition | null | undefined>(textCount),
+        walkStack: new Int32Array(256),
+      };
+      caches.set(stored, cache);
+    }
+    return cache;
+  };
+  const scanLazyStored = (
+    stored: LazyStoredCode,
+    tree: number,
+    onDefinition: (definition: Definition) => void,
+  ): boolean => {
+    const accepted = stored.accepted;
+    if (accepted === undefined) return false;
+    const code = stored.code;
+    const kinds = code.kinds;
+    const names = code.names;
+    const firsts = code.firsts;
+    const counts = code.counts;
+    const operands = code.operands;
+    const texts = code.texts;
+    const cache = getCache(stored);
+    const localCounts = cache.localCounts;
+    const resolved = cache.resolved;
+    const resolvedReplaced = cache.resolvedReplaced;
+    let localUndo = cache.localUndo;
+    let localDepth = 0;
+    const pushLocal = (textId: number) => {
+      localCounts[textId]++;
+      if (localDepth === localUndo.length) {
+        const next = new Int32Array(localUndo.length * 2);
+        next.set(localUndo);
+        localUndo = next;
+        cache.localUndo = next;
+      }
+      localUndo[localDepth++] = textId;
+    };
+    const unwindLocals = (targetDepth: number) => {
+      while (localDepth > targetDepth) {
+        localCounts[localUndo[--localDepth]]--;
+      }
+    };
+    const resolveText = (textId: number) => {
+      let def = resolved[textId];
+      if (def === undefined) {
+        const raw = texts[textId];
+        const key = accepted.getKey(raw);
+        const target = hasSubstitutions ? (substitutions.get(key) ?? key) : key;
+        def = definitions.get(target) ?? null;
+        resolved[textId] = def;
+        resolvedReplaced[textId] = replacedDefinitions.get(target) ?? null;
+      }
+      if (def !== null) onDefinition(def);
+      const rep = resolvedReplaced[textId];
+      if (rep !== null && rep !== undefined) onDefinition(rep);
+    };
+    const growStack = (needed: number) => {
+      let cap = cache.walkStack.length;
+      while (cap < needed) cap *= 2;
+      const next = new Int32Array(cap);
+      next.set(cache.walkStack);
+      cache.walkStack = next;
+      return next;
+    };
+    let walkSp = 0;
+    const walk = (startNode: number) => {
+      const baseSp = walkSp;
+      let sp = baseSp;
+      let stack = cache.walkStack;
+      let stackCap = stack.length;
+      let node = startNode;
+      for (;;) {
+        const kind = kinds[node];
+        if (
+          kind === CODE_KINDS.Number ||
+          kind === CODE_KINDS.String ||
+          kind === CODE_KINDS.Units ||
+          kind === CODE_KINDS.ExceptAt
+        ) {
+          if (sp === baseSp) break;
+          node = stack[--sp];
+          continue;
+        }
+        if (kind === CODE_KINDS.Identifier) {
+          const textId = names[node];
+          if (localCounts[textId] === 0) resolveText(textId);
+          if (sp === baseSp) break;
+          node = stack[--sp];
+          continue;
+        }
+        const first = firsts[node];
+        const count = counts[node];
+        if (kind === CODE_KINDS.Apply) {
+          const textId = names[node];
+          if (localCounts[textId] === 0) resolveText(textId);
+          if (count === 1) {
+            node = operands[first];
+            continue;
+          }
+          if (count > 1) {
+            const extra = count - 1;
+            if (sp + extra > stackCap) {
+              stack = growStack(sp + extra);
+              stackCap = stack.length;
+            }
+            for (let slot = first + extra; slot > first; slot--) stack[sp++] = operands[slot];
+            node = operands[first];
+            continue;
+          }
+          if (sp === baseSp) break;
+          node = stack[--sp];
+          continue;
+        }
+        if (kind === CODE_KINDS.FieldAccess) {
+          node = operands[first];
+          continue;
+        }
+        if (kind === CODE_KINDS.Let) {
+          const defEnd = first + count - 1;
+          const savedDepth = localDepth;
+          walkSp = sp;
+          for (let slot = first; slot < defEnd; slot++) {
+            const innerDef = operands[slot];
+            const innerFirst = firsts[innerDef];
+            const innerParams = counts[innerDef] - 1;
+            const innerDepth = localDepth;
+            for (let p = 0; p < innerParams; p++) pushLocal(names[operands[innerFirst + p]]);
+            walk(operands[innerFirst + innerParams]);
+            unwindLocals(innerDepth);
+            pushLocal(names[innerDef]);
+          }
+          walk(operands[defEnd]);
+          unwindLocals(savedDepth);
+          stack = cache.walkStack;
+          stackCap = stack.length;
+          if (sp === baseSp) break;
+          node = stack[--sp];
+          continue;
+        }
+        if (kind === CODE_KINDS.Record) {
+          if (count > 0) {
+            const extra = count - 1;
+            if (extra > 0) {
+              if (sp + extra > stackCap) {
+                stack = growStack(sp + extra);
+                stackCap = stack.length;
+              }
+              for (let slot = first + extra; slot > first; slot--) {
+                stack[sp++] = operands[firsts[operands[slot]]];
+              }
+            }
+            node = operands[firsts[operands[first]]];
+            continue;
+          }
+          if (sp === baseSp) break;
+          node = stack[--sp];
+          continue;
+        }
+        if (kind === CODE_KINDS.Except) {
+          for (let slot = first + count - 1; slot > first; slot--) {
+            const update = operands[slot];
+            const updateFirst = firsts[update];
+            const steps = counts[update] - 1;
+            if (sp + 1 > stackCap) {
+              stack = growStack(sp + 1);
+              stackCap = stack.length;
+            }
+            stack[sp++] = operands[updateFirst + steps];
+            for (let idx = updateFirst + steps - 1; idx >= updateFirst; idx--) {
+              const step = operands[idx];
+              if (kinds[step] !== CODE_KINDS.FieldStep) {
+                const stepFirst = firsts[step];
+                const stepCount = counts[step];
+                if (sp + stepCount > stackCap) {
+                  stack = growStack(sp + stepCount);
+                  stackCap = stack.length;
+                }
+                for (let arg = stepFirst + stepCount - 1; arg >= stepFirst; arg--) {
+                  stack[sp++] = operands[arg];
+                }
+              }
+            }
+          }
+          node = operands[first];
+          continue;
+        }
+        if (kind === CODE_KINDS.FunctionConstruction || kind === CODE_KINDS.Exists) {
+          const bodySlot = first + count - 1;
+          walkSp = sp;
+          for (let slot = first; slot < bodySlot; slot++) {
+            walk(operands[firsts[operands[slot]]]);
+          }
+          const savedDepth = localDepth;
+          for (let slot = first; slot < bodySlot; slot++) pushLocal(names[operands[slot]]);
+          walk(operands[bodySlot]);
+          unwindLocals(savedDepth);
+          stack = cache.walkStack;
+          stackCap = stack.length;
+          if (sp === baseSp) break;
+          node = stack[--sp];
+          continue;
+        }
+        if (count === 1) {
+          node = operands[first];
+          continue;
+        }
+        if (count > 1) {
+          const extra = count - 1;
+          if (sp + extra > stackCap) {
+            stack = growStack(sp + extra);
+            stackCap = stack.length;
+          }
+          for (let slot = first + extra; slot > first; slot--) stack[sp++] = operands[slot];
+          node = operands[first];
+          continue;
+        }
+        if (sp === baseSp) break;
+        node = stack[--sp];
+      }
+      walkSp = baseSp;
+    };
+    const defNode = stored.definitionNodes[tree];
+    const defFirst = firsts[defNode];
+    const paramCount = counts[defNode] - 1;
+    for (let p = 0; p < paramCount; p++) pushLocal(names[operands[defFirst + p]]);
+    walk(stored.bodyNodes[tree]);
+    unwindLocals(0);
+    return true;
+  };
+  return (definition: Definition, onDefinition: (target: Definition) => void) => {
+    if (definition.kind === "Operator") {
+      const lazyStored = getLazyStoredBody(definition);
+      if (
+        lazyStored !== undefined &&
+        scanLazyStored(lazyStored.stored, lazyStored.tree, onDefinition)
+      ) {
+        return;
+      }
+    }
+    const referenced = getReferencedDefinitions(getDefinitionExpressions(definition), environment);
+    for (let index = 0; index < referenced.length; index++) onDefinition(referenced[index]);
+  };
+};
+
 const WIDE_CHARACTER = /[\u0100-\uffff]/;
 
 const DESERIALIZERS = new Set(["JsonDeserialize", "ndJsonDeserialize"]);
