@@ -1018,15 +1018,38 @@ export const frameModel = (
     return { name: getName(declared, "state variable"), symbol, declared };
   });
   const stateSymbols = new Set(variables.map((variable) => variable.symbol));
+  const getBound = (node: ts.Node | undefined): ts.Node | undefined =>
+    node !== undefined &&
+    (isBindingElement(node) || isObjectBindingPattern(node) || isArrayBindingPattern(node))
+      ? getBound(node.parent)
+      : node;
+  const isStateReference = (node: ts.Expression, visited: Set<ts.Node>): boolean => {
+    if (!isIdentifier(node)) return false;
+    const symbol = getSymbol(node);
+    if (symbol === undefined) return false;
+    if (stateSymbols.has(symbol)) return true;
+    const declaration = getBound(symbol.valueDeclaration);
+    if (
+      declaration === undefined ||
+      !isVariableDeclaration(declaration) ||
+      (declaration.parent.flags & ts.NodeFlags.Const) === 0 ||
+      declaration.initializer === undefined ||
+      visited.has(declaration)
+    ) {
+      return false;
+    }
+    visited.add(declaration);
+    return isStateReference(getRoot(skipCasts(declaration.initializer)), visited);
+  };
   const findWrittenState = (node: ts.Node, visited: Set<ts.Node>): ts.Identifier | undefined => {
     const written = getWritten(node);
     const root =
       written === undefined
         ? undefined
-        : getWrittenRoots(written).find((candidate): candidate is ts.Identifier => {
-            const symbol = isIdentifier(candidate) ? getSymbol(candidate) : undefined;
-            return symbol !== undefined && stateSymbols.has(symbol);
-          });
+        : getWrittenRoots(written).find(
+            (candidate): candidate is ts.Identifier =>
+              isIdentifier(candidate) && isStateReference(candidate, new Set()),
+          );
     if (root !== undefined) return root;
     if (isCallExpression(node)) {
       const helper = getTopLevelDeclaration(getSymbol(node.expression));

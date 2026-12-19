@@ -1316,6 +1316,39 @@ describe("the CLI with TypeScript files", () => {
     expect(isViolatedInNode(directory, "overdraft.ts", 2, result.stdout)).toBe("true");
   });
 
+  it.each([
+    [
+      "an alias",
+      "const ref = state;\n  if (ref.n >= 4) return ref.n;\n  ref.n += by;\n  return ref.n;",
+    ],
+    [
+      "a destructured alias",
+      "const { box } = state;\n  if (box.n >= 4) return box.n;\n  box.n += by;\n  return box.n;",
+    ],
+  ])(
+    "frames a function that writes state through %s and returns a value as an action",
+    (_kind, body) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "bump.ts"),
+        `let state = { n: 0, box: { n: 0 } };\nexport const bump = (by: 1 | 2): number => {\n  ${body}\n};\nexport const belowFour = () => state.n + state.box.n < 4;\n`,
+      );
+      writeFileSync(
+        join(directory, "run.ts"),
+        'import { belowFour, bump } from "./bump.ts";\nconsole.log(belowFour(), bump(2), belowFour(), bump(2), belowFour());\n',
+      );
+      expect(runNode(directory, "run.ts").stdout).toBe("true 2 true 4 false\n");
+      const result = runCli(directory, ["-frame", "bump.ts"]);
+      expect(getFrame(result.stdout)).toEqual({
+        step: "bump",
+        values: [[null, null]],
+        check: "belowFour",
+      });
+      expect(result.stdout).toContain("Error: Invariant belowFour is violated.");
+      expect(result.status).toBe(12);
+    },
+  );
+
   it("checks TypeScript and TLA+ files together", () => {
     const directory = copyFixtures("failing");
     cpSync(join(FIXTURES, "../examples/hour-clock"), directory, { recursive: true });
