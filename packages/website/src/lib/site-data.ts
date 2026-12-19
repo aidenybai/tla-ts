@@ -112,6 +112,12 @@ export interface Logo {
   path: string;
 }
 
+export interface BugTrajectory {
+  id: string;
+  agent: string;
+  stepCount: number;
+}
+
 export interface BugListing {
   slug: string;
   project: string;
@@ -123,4 +129,5 @@ export interface BugListing {
   additions: number;
   deletions: number;
   logo?: Logo;
+  trajectory?: BugTrajectory;
 }

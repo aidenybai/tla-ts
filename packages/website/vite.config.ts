@@ -20,6 +20,7 @@ import { LOGO_PATH } from "./src/lib/logo";
 import { fillRoot } from "./src/lib/page-html";
 import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "./src/lib/docs";
 import { getBugReplay } from "./scripts/bug-replay";
+import type { AtifTrajectory } from "./src/lib/atif";
 import { BUG_CATEGORIES } from "./scripts/bug-categories";
 import { NPM_BUGS, POPULARITY } from "./scripts/npm-bugs";
 import { WITHDRAWN_SLUGS } from "./scripts/withdrawn-bugs";
@@ -29,6 +30,7 @@ import { BUGS_ROUTE, getPageFile, getShellRoute, NOT_FOUND_ROUTE } from "./src/r
 import type {
   Benchmark,
   BugListing,
+  BugTrajectory,
   Chapter,
   CompiledExample,
   ContentBlock,
@@ -316,6 +318,21 @@ const LISTED_NPM_BUGS = [
 ].flatMap((group) =>
   FEATURED_FILES.has(group[0]) || WITHDRAWN_SLUGS.has(group[1][0][0]) ? [] : [group[1][0]],
 );
+const TRAJECTORIES_URL = new URL("./public/trajectories/", import.meta.url);
+const TRAJECTORIES = new Map(
+  readdirSync(TRAJECTORIES_URL).flatMap((file) => {
+    const trajectory: Pick<AtifTrajectory, "trajectory_id" | "agent" | "final_metrics" | "extra"> =
+      JSON.parse(readFileSync(new URL(file, TRAJECTORIES_URL), "utf8"));
+    return trajectory.extra.bugs.map((slug): [string, BugTrajectory] => [
+      slug,
+      {
+        id: trajectory.trajectory_id,
+        agent: trajectory.agent.name,
+        stepCount: trajectory.final_metrics.total_steps,
+      },
+    ]);
+  }),
+);
 const BUG_PATHS = FEATURED_BUGS.map((bug) => fileURLToPath(new URL(`${bug.slug}.md`, BUGS_URL)));
 const BUG_SLUGS = [...FEATURED_BUGS.map((bug) => bug.slug), ...NPM_BUGS.keys()].filter(
   (slug) => !WITHDRAWN_SLUGS.has(slug),
@@ -347,6 +364,7 @@ const getBugListing = (
     summary: chapter.summary,
     additions: hunks.reduce((count, hunk) => count + hunk.additionLines, 0),
     deletions: hunks.reduce((count, hunk) => count + hunk.deletionLines, 0),
+    trajectory: TRAJECTORIES.get(bug.slug),
   };
 };
 
