@@ -1,4 +1,3 @@
-import type { Environment } from "../evaluate";
 import { TlaStepEngineFallback } from "../errors";
 import { createTuple, isModelValue, type ModelValue, type Value } from "../values";
 import {
@@ -93,9 +92,12 @@ export const ENGINE_VALUE_NAMES = [
   "False@ESRuntime",
 ] as const;
 
-export const createConstants = (environment: Environment, getValue: (name: string) => Value) => {
-  const empty = environment.constants.get("Empty@ESRuntime");
-  const absent = environment.constants.get("Absent@ESRuntime");
+export const createConstants = (
+  constants: ReadonlyMap<string, Value>,
+  getValue: (name: string) => Value,
+) => {
+  const empty = constants.get("Empty@ESRuntime");
+  const absent = constants.get("Absent@ESRuntime");
   if (
     empty === undefined ||
     absent === undefined ||

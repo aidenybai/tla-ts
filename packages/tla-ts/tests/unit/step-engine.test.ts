@@ -9,19 +9,28 @@ import { Worker } from "node:worker_threads";
 import { afterAll, describe, expect, it, onTestFinished } from "vite-plus/test";
 import { createRuntime } from "../../src/runtime";
 import { getStandardOperators } from "../../src/standard-modules";
+import { createConstants, registers } from "../../src/step-engine/engine";
 import {
   createShape,
+  FIELDS,
   findRecordKey,
+  getField,
+  getFieldOf,
+  getList,
   getNumber,
   insertRecordKey,
   lookup,
 } from "../../src/step-engine/heap";
+import { NativeHeap } from "../../src/step-engine/native-heap";
+import { ABSENT, NDesc } from "../../src/step-engine/native-values";
 import {
   applyFunction,
   combineFunctions,
   createFunction,
+  createModelValue,
   createRecord,
   createSortedFunction,
+  createTuple,
   getEntryContribution,
   getValueFingerprint,
   getValueHash,
@@ -427,6 +436,125 @@ export const map = (self: 0 | 1 | 2, f: (a: 0 | 1 | 2) => 0 | 1 | 2) => {
     const native = await checkModel(getSource(3), "differential", fileName);
     expect(native.message).toContain("too far: 4");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(3), "off", fileName)));
+  });
+});
+
+describe("calls a class by the slots that making it writes after it creates the function", () => {
+  const getSource = (most: number) =>
+    `class Base {
+  base = 1;
+  get() {
+    return this.base;
+  }
+}
+class Counter extends Base {
+  count = 10;
+  read() {
+    return super.get() + this.count;
+  }
+}
+const isCalledBare = () => {
+  try {
+    (Counter as unknown as () => void)();
+    return true;
+  } catch {
+    return false;
+  }
+};
+let total = 0;
+export const step = (n: 0 | 1) => {
+  if (isCalledBare()) throw new Error("called a class without new");
+  total = (total + new Counter().read() + n) % 8;
+  if (total > ${most}) throw new Error("too far: " + total);
+  return total;
+};
+`;
+
+  it("agrees with Node and JS.tla", async () => {
+    const native = await checkModel(getSource(7), "differential");
+    expect(getCallEntries(native)).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(7), "off")));
+  });
+
+  it("stops where Node and JS.tla stop on another result", async () => {
+    const native = await checkModel(getSource(6), "differential");
+    expect(native.message).toContain("too far: 7");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(6), "off")));
+  });
+});
+
+describe("keeps a function's slots record when a write changes only its properties", () => {
+  it("materializes the record the function's slots were read from", () => {
+    const savedConstants = registers.constants;
+    const savedHeap = registers.nativeHeap;
+    onTestFinished(() => {
+      registers.constants = savedConstants;
+      registers.nativeHeap = savedHeap;
+    });
+    const engineConstants = createConstants(
+      new Map([
+        ["Empty@ESRuntime", createModelValue("Empty@ESRuntime")],
+        ["Absent@ESRuntime", createModelValue("Absent@ESRuntime")],
+      ]),
+      createModelValue,
+    );
+    registers.constants = engineConstants;
+    const slots = createRecord([
+      ["realm", 1],
+      ["body", createRecord([["id", 1]])],
+      ["env", 1],
+      ["priv", engineConstants.noPrivateEnvironment],
+      ["thisMode", "strict"],
+      ["ctorKind", "base"],
+      ["classCtor", false],
+      ["fields", engineConstants.emptyTuple],
+      ["privateMethods", engineConstants.emptyTuple],
+    ]);
+    const record = engineConstants.makeObjectRecord([
+      engineConstants.nullValue,
+      true,
+      engineConstants.emptyTuple,
+      engineConstants.emptyTuple,
+      "function",
+      slots,
+      engineConstants.emptyTuple,
+    ]);
+    const heap = new NativeHeap(
+      createRecord([
+        [
+          "objs",
+          createRecord([
+            ["pages", createTuple([createTuple([record])])],
+            ["size", 1],
+          ]),
+        ],
+        [
+          "envs",
+          createRecord([
+            ["pages", engineConstants.emptyTuple],
+            ["size", 0],
+          ]),
+        ],
+        ["envsHeld", 0],
+        ["written", false],
+        [
+          "writeMark",
+          createRecord([
+            ["objects", 0],
+            ["environments", 0],
+          ]),
+        ],
+        ["realmId", 1],
+      ]),
+    );
+    registers.nativeHeap = heap;
+    expect(heap.getFunctionSlots(1).isBaseConstructor).toBe(true);
+    heap.putOwn(1, "calls", new NDesc(true, true, ABSENT, ABSENT, true, true));
+    const page = getList(getFieldOf(getFieldOf(heap.materialize(), FIELDS.objs), FIELDS.pages))[0];
+    const made = getList(page)[0];
+    expect(made).not.toBe(record);
+    expect(getField(made, FIELDS.slots)).toBe(slots);
   });
 });
 

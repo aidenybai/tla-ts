@@ -107,7 +107,7 @@ const getProgram = (stepEngine: StepEngine, context: Context): EngineProgram => 
   };
   const made: EngineProgram = {
     program,
-    constants: createConstants(context.environment, getValue),
+    constants: createConstants(context.environment.constants, getValue),
     natives: undefined,
     heap: undefined,
     maxHeapObjects: context.environment.runtime.maxHeapObjects,
