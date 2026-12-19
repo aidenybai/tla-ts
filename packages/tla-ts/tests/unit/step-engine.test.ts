@@ -218,6 +218,55 @@ export const tick = (n: 0 | 1) => {
   });
 });
 
+describe("checks what a function returns against its declared return type natively", () => {
+  const getSource = (missed: (held: string, other: string) => string) => `class Box {
+  readonly value: number;
+  constructor(value: number) {
+    this.value = value;
+  }
+  read(): number {
+    return this.value;
+  }
+}
+type Shape = { kind: "circle"; radius: number } | { kind: "square"; side: number };
+const counted = {
+  get size(): number {
+    return 1;
+  },
+};
+export const kindOf = (flag: boolean): number | string => (flag ? 1 : ${missed('"one"', "true")});
+export const literal = (flag: boolean): "on" | 0 => (flag ? "on" : ${missed("0", '"off"')});
+export const shape = (flag: boolean): Shape =>
+  flag ? { kind: "circle", radius: 1 } : ${missed('{ kind: "square", side: 2 }', '{ kind: "square", side: "2" }')};
+export const both = (flag: boolean): { a: number } & { b: string } =>
+  flag ? { a: 1, b: "b" } : ${missed('{ a: 2, b: "c" }', "{ a: 2 }")};
+export const lengthOf = (flag: boolean): { length: number } => (flag ? "abc" : ${missed("[1, 2]", "5")});
+export const list = (flag: boolean): number[] => (flag ? [1, 2] : ${missed("[]", '["1"]')});
+export const pair = (flag: boolean): [string, number] => (flag ? ["a", 1] : ${missed('["b", 2]', '["b", 2, 3]')});
+export const boxed = (flag: boolean): Box => (flag ? new Box(1) : ${missed("new Box(2)", "{ value: 2 }")});
+export const call = (flag: boolean): (() => number) => (flag ? () => 1 : ${missed("() => 2", "2")});
+export const sized = (flag: boolean): { size: number } => (flag ? counted : { size: 2 });
+export const proxied = (flag: boolean): { size: number } => new Proxy(flag ? counted : { size: 2 }, {});
+export const proxiedList = (flag: boolean): number[] => new Proxy(flag ? [1] : [], {});
+`;
+  const HELD = getSource((held) => held);
+  const MISSED = getSource((_held, other) => `(${other} as any)`);
+
+  it("agrees with JS.tla where every value is of its declared type, deciding each natively", async () => {
+    const native = await checkModel(HELD, "differential");
+    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(getEntries(native, "ReturnedOf")).toBe(0);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(HELD, "off")));
+  });
+
+  it("agrees with JS.tla where a value of each kind of type is outside it", async () => {
+    const native = await checkModel(MISSED, "differential");
+    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(getEntries(native, "ReturnedOf")).toBeGreaterThanOrEqual(9);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(MISSED, "off")));
+  });
+});
+
 describe("runs a TypeScript check's program code natively by default", () => {
   const source = `let count = 0;
 export const tick = (n: 0 | 1) => {

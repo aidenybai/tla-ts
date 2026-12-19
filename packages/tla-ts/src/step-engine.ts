@@ -163,11 +163,16 @@ const getAssumed = (engine: EngineProgram, args: Value[], result: Slot): Value =
   }
   const isKept = heap.isWritten ? isCheckKept(args[0], heap.materialize()) : true;
   if (isKept === undefined) throw new TlaStepEngineFallback("a CheckKept that TLA+ decides");
+  const isHeld =
+    applyFunction(args[3], "kind") === "any" ||
+    (result !== ABRUPT &&
+      engine.natives?.ports.get("IsOfType")?.run(STATE, result, args[3]) === true);
+  if (!isHeld) addCount(counts.entries, "ReturnedOf");
   return createRecord([
     ["changed", !isKept],
     [
       "returned",
-      applyFunction(args[3], "kind") === "any"
+      isHeld
         ? ""
         : callTla(engine.program, "ReturnedOf@ProgramCode", [
             toResultTla(heap.materialize(), result),
