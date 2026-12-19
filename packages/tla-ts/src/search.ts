@@ -450,9 +450,11 @@ export const reportStartup = (
     const image = loadStartupValuesImage(cacheKey);
     if (image !== undefined) {
       const factDefs = environment.facts.definitions;
+      const isLazyProgramCode = environment.facts.isLazyStoredId;
       let valid = true;
       for (let i = 0; i < image.entries.length; i++) {
         const [defId, name, mod] = image.entries[i];
+        if (mod === "ProgramCode" && isLazyProgramCode?.(defId) === true) continue;
         const def = factDefs[defId];
         if (def === undefined || def.name !== name || (getBodyModule(def) ?? "") !== mod) {
           valid = false;
@@ -486,7 +488,9 @@ export const reportStartup = (
               markNormalized(value);
               environment.startupValues[defId] = value;
               environment.preparedStartup[defId] = undefined;
-              environment.releaseExportInput?.(factDefs[defId]);
+              if (environment.releaseExportInput !== undefined) {
+                environment.releaseExportInput(factDefs[defId]);
+              }
             }
             if (image.initialStateCount > 0 && image.initialStateWidth > 0) {
               const width = image.initialStateWidth;
@@ -640,13 +644,13 @@ export const reportStartup = (
     }
   };
 
-  if (!deferSave) saveSnapshot();
   for (const name of config.invariants) {
     const definition = getConfigPredicate("invariant", name, environment);
     if (!definition) {
       onProgress?.({ kind: "constant-level-invariant", name });
       continue;
     }
+    if (loadedFromCache) continue;
     const levels = environment.sanyLevels.analyzeDefinition(definition, new Map());
     if (levels.level >= ACTION_LEVEL) {
       const note =
@@ -662,6 +666,7 @@ export const reportStartup = (
       );
     }
   }
+  if (!deferSave) saveSnapshot();
   return cacheKey !== undefined
     ? {
         cachedInitialStates,

@@ -325,7 +325,7 @@ export class CanonicalPage implements FunctionValue {
   shape = 0;
   flags = VALUE_CANONICAL | VALUE_PAGE;
   edges: Int32Array;
-  locations: (number[] | undefined)[];
+  locations: (number[] | Int32Array | undefined)[];
   plans: (Int32Array | undefined)[];
   sources: Value[];
   records: (Value | undefined)[];
@@ -340,7 +340,7 @@ export class CanonicalPage implements FunctionValue {
 
   constructor(
     edges: Int32Array,
-    locations: (number[] | undefined)[],
+    locations: (number[] | Int32Array | undefined)[],
     plans: (Int32Array | undefined)[],
     sources: Value[],
     records: (Value | undefined)[],
