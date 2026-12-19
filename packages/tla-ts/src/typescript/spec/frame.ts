@@ -142,6 +142,15 @@ interface TypeTerm {
   isOuterSymbol: readonly boolean[];
 }
 
+const hasOuterSymbol = (outer: readonly ts.Type[], symbol: ts.Symbol | undefined) =>
+  outer.some((innerType) => innerType.getSymbol() === symbol);
+
+const isSameOuter = (typeTerm: TypeTerm, outer: readonly ts.Type[]) =>
+  typeTerm.types.every((query, index) => outer.includes(query) === typeTerm.isOuterType[index]) &&
+  typeTerm.symbols.every(
+    (query, index) => hasOuterSymbol(outer, query) === typeTerm.isOuterSymbol[index],
+  );
+
 interface Declared {
   name: string;
   declaration: ts.FunctionDeclaration | ts.VariableDeclaration | ts.ExportAssignment;
@@ -3252,8 +3261,6 @@ export const frameModel = (
   const typeTerms = new Map<ts.Type, TypeTerm[]>();
   const typeTermIndexes = new Map<string, number>();
   const typeTermBodies: string[] = [];
-  const hasOuterSymbol = (outer: readonly ts.Type[], symbol: ts.Symbol | undefined) =>
-    outer.some((innerType) => innerType.getSymbol() === symbol);
   const getTypeTermReference = (text: string) => {
     const index = typeTermIndexes.get(text) ?? typeTermBodies.push(text) - 1;
     typeTermIndexes.set(text, index);
@@ -3264,16 +3271,7 @@ export const frameModel = (
   const getInlineTypeTerm = (text: string): string =>
     replaceTypeTermReferences(text, (index) => getInlineTypeTerm(typeTermBodies[index]));
   const getTypeTerm = (type: ts.Type, outer: readonly ts.Type[]): TypeTerm => {
-    const known = typeTerms
-      .get(type)
-      ?.find(
-        (entry) =>
-          entry.types.every((query, index) => outer.includes(query) === entry.isOuterType[index]) &&
-          entry.symbols.every(
-            (query, index) => hasOuterSymbol(outer, query) === entry.isOuterSymbol[index],
-          ),
-      );
-    if (known !== undefined) return known;
+    for (const known of typeTerms.get(type) ?? []) if (isSameOuter(known, outer)) return known;
     const types = new Set([type]);
     const symbols = new Set<ts.Symbol | undefined>();
     const getInner = (inner: ts.Type) => {
