@@ -961,7 +961,9 @@ export const createNativePorts = (program: Program): NativePorts => {
       current.get,
       current.set,
     ];
-    if (!fields.every((field) => isPlain(field))) return undefined;
+    if (!fields.every((field) => isPlain(field)) || heap().getClass(id) === "function") {
+      return undefined;
+    }
     const isAccessor = descriptor.get !== ABSENT || descriptor.set !== ABSENT;
     const isGeneric = !isAccessor && !isData(descriptor);
     const isCurrentAccessor = !isData(current);
@@ -1654,6 +1656,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     result === ABRUPT ? ABRUPT : getValue(result),
   );
   const putOwnData = (object: NObj, name: string, value: NativeValue) => {
+    if (name === "prototype" && heap().getClass(object.id) === "function") return false;
     const descriptor = getOwnNamedData(object.id, name, SET_CLASSES);
     if (descriptor?.writable !== true) return false;
     heap().putOwn(
@@ -2294,6 +2297,13 @@ export const createNativePorts = (program: Program): NativePorts => {
     const record = toTla(element);
     const key = fromTla(getFieldOf(record, FIELDS.key));
     if (getType(key) === "private") return element;
+    if (
+      isKey(key) &&
+      heap().getClass(getId(home)) === "function" &&
+      heap().getOwn(getId(home), key) !== undefined
+    ) {
+      return crossing("DefineElementOn", ["n", "result", "raw"], [home, element, isEnumerable]);
+    }
     const kind = getField(record, FIELDS.kind);
     const descriptor =
       kind === "method"
@@ -3682,6 +3692,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   const setPrototypeOf = (target: NativeValue, proto: NativeValue): Result | typeof NONE => {
     if (!(proto instanceof NObj) && proto !== null) return NONE;
+    if (proto instanceof NObj && heap().getClass(proto.id) === "function") return NONE;
     if (isWrapped(target)) return target;
     if (!(target instanceof NObj) || heap().getClass(target.id) === "proxy") return NONE;
     if (heap().getProto(target.id) === proto) return target;
@@ -5819,7 +5830,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       if (
         method === "create" &&
-        (first instanceof NObj || first === null) &&
+        ((first instanceof NObj && heap().getClass(first.id) !== "function") || first === null) &&
         second === undefined
       ) {
         return heap().getRef(
