@@ -4308,7 +4308,6 @@ const compileBuiltinApply = (
     : undefined;
   if (covered) return covered;
   // TLC's Tool#evalAppl evaluates a connective that an operator argument names as that connective at the application.
-  // Deviation from TLC: SpecProcessor#processConstantDefns throws a NullPointerException on a zero-arity definition that applies a connective a module-level INSTANCE substitutes, even an unused one.
   if (builtin.name === "=>" || builtin.name === "/\\" || builtin.name === "\\/") {
     const left = getEvaluator(args[0], environment);
     const right = getEvaluator(args[1], environment);
