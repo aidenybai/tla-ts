@@ -8,6 +8,7 @@ Superagent's node agent filters incoming cookies in `filterCookiesForHost` (`lib
 
 ```js
 for (const part of parts.slice(1)) {
+  const index = part.indexOf("=");
   const name = (index === -1 ? part : part.slice(0, index)).trim().toLowerCase();
   if (name !== "domain") continue;
   const domain = (index === -1 ? "" : part.slice(index + 1))
@@ -35,7 +36,7 @@ Measured with `superagent@10.4.2` and `cookiejar@2.1.4` on Node v26.15.1. On a s
 
 ## The model
 
-One `Set-Cookie` header is validated by its first `Domain` attribute and stored by its last. The invariant: a stored cookie keeps the host it was checked against.
+The model restates the observed result and does not run superagent. One `Set-Cookie` header is validated by its first `Domain` attribute and stored by its last. The invariant: a stored cookie keeps the host it was checked against.
 
 ```ts
 let tested = false;

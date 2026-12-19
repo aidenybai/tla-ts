@@ -1,6 +1,6 @@
 # Number.round returned Infinity in Effect
 
-`Number.round(2.5, 308)` returned `Infinity`, because an intermediate multiplier overflowed.
+`Number.round(2.5, 308)` returned `Infinity`, because the intermediate product overflowed.
 
 ## The bug
 
@@ -29,7 +29,7 @@ export function increasingPrecisionPreservesExactFraction(): boolean {
 
 ## What TLA-ts found
 
-`npx tla` on the code before the fix (trimmed):
+The fix is proposed. Main (75fac0bd, 2026-12-03) and effect@4.2.1 still return `Infinity`, and #11419 fixed integers only. `npx tla` on the code before the proposed fix (trimmed):
 
 ```text
 Error: Invariant increasingPrecisionPreservesExactFraction is violated.
@@ -45,7 +45,7 @@ State 2: <roundFraction(308)>
 /\ actual = "Infinity"
 ```
 
-After the fix, the same model checks all 4 distinct states and finds no violation.
+After the proposed fix, the same model checks all 4 distinct states and finds no violation.
 
 ## The fix
 

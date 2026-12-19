@@ -1,6 +1,6 @@
 # `micromark` copies and rescans nested list event slices quadratically
 
-Nested list markers such as `+ + + ... x` make `micromark@4.0.3` copy and scan a growing event slice for every closing list. A compact input of 4,000 markers takes about 897 ms.
+Nested list markers such as `+ + + ... x` make `micromark` 4.0.2 and 4.0.3 copy and scan a growing event slice for every closing list. A compact input of 4,000 markers takes about 897 ms.
 
 ## The bug
 
@@ -13,11 +13,11 @@ nested-list markers=4000: 897.4 ms, output=87999 bytes
 nested-list markers=8000: 2758.5 ms, output=175999 bytes
 ```
 
-Measured with `micromark@4.0.3` on Node v26.13.1. The input is `"+ ".repeat(n) + "x"`; 4,000 markers is 8,001 characters and takes about 897 ms, and doubling again takes about 2.8 s. Untrusted markdown with deep list nesting can consume seconds of CPU and allocate many temporary event arrays.
+Measured with `micromark@4.0.3` on Node v26.13.1. These are one machine's numbers. A second run on Node 24.18.1 measured 275, 1210 and 4658 ms for 2000, 4000 and 8000 markers. The growth of about 4x per doubling reproduces, the absolute numbers do not. The input is `"+ ".repeat(n) + "x"`; 4,000 markers is 8,001 characters and takes about 897 ms, and doubling again takes about 2.8 s. Untrusted markdown with deep list nesting can consume seconds of CPU and allocate many temporary event arrays.
 
 ## The model
 
-A nested list input with 4,000 markers is parsed within a 250 ms budget. The invariant: parsing stays under the budget.
+The model records a measured number and does not run micromark. A nested list input with 4,000 markers is parsed within a 250 ms budget. The invariant: parsing stays under the budget.
 
 ```ts
 let tested = false;
@@ -54,7 +54,7 @@ State 2: <parse()>
 
 ## The fix
 
-Replace the per-list slice copy and rescan with a single pass that keeps active container state on a stack. Each event updates the innermost list once, so loose-list detection is linear and produces the same HTML.
+Replace the per-list slice copy and rescan with a single pass that keeps active container state on a stack. Each event updates the innermost list once, so loose-list detection is linear and produces the same HTML. Total parse time stays super-linear at very deep nesting because of the tokenizer. The same change is needed in `dev/lib/compile.js`.
 
 ```diff
 --- a/lib/compile.js

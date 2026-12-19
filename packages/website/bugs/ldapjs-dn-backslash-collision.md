@@ -1,6 +1,6 @@
 # `@ldapjs/dn` does not escape backslashes, so distinct values serialize to the same DN
 
-RFC 4514 distinguished names use backslash as the escape introducer. `@ldapjs/dn`'s value serializer escapes commas, plus signs and other reserved characters but emits a literal backslash unchanged, so a comma and a literal `\2c` sequence produce the same DN string.
+RFC 4514 distinguished names use backslash as the escape introducer. `@ldapjs/dn`'s value serializer escapes commas, plus signs and other reserved characters but emits a literal backslash unchanged, so a comma and a literal `\2c` sequence produce the same DN string. ldapjs is archived and unmaintained, and 1.1.0 (2023-04-24) is the last release.
 
 ## The bug
 
@@ -33,7 +33,7 @@ Measured with `@ldapjs/dn@1.1.0` on Node v26.15.1. The escaping is not round-tri
 
 ## The model
 
-Two different input values are serialized; both produce the same DN string. The invariant: distinct values serialize to distinct DNs.
+The model restates the observed result and does not run `@ldapjs/dn`. Two different input values are serialized; both produce the same DN string. The invariant: distinct values serialize to distinct DNs.
 
 ```ts
 let tested = false;

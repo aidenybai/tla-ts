@@ -672,7 +672,7 @@ index d053472..3f18d84 100644
     file: "pkgs/core/src/isExists/index.ts",
     line: 26,
     project: "date-fns",
-    title: "isExists rejected January 1 in date-fns",
+    title: "isExists rejected every date in years 0 through 99 in date-fns",
     summary:
       "`isExists(1, 0, 1)` returned `false` because the date constructor changed year 1 to 1901.",
     example:
@@ -1668,7 +1668,7 @@ index 5c05d1e..5a298e2 100644
     project: "Immutable.js",
     title: "Immutable.js treated one copy and two copies as equal",
     summary:
-      '`Repeat("red", 1).equals(Repeat("red", 2))` returned `true`. An empty sequence also reported that it contained `"red"`.',
+      '`Repeat("red", 1).equals(Repeat("red", 2))` returned `true`. An empty sequence also reported that it contained `"red"` (the value of the first empty Repeat created, which all empty Repeats share).',
     example:
       "A list grows from one red row to two. A caller that uses `equals()` to decide when to redraw would miss the new row. Both sequences stored the same value, and the comparison skipped the repetition count. The membership check also skipped the count when it was zero.",
     cause:
@@ -6052,7 +6052,7 @@ index e52a3d5..09f7401 100644
     summary:
       "At 995 milliseconds, `ss.SS` printed `00.100`. Reading that as a decimal makes the time look almost nine tenths of a second early.",
     example:
-      "A stopwatch displays hundredths of a second. At 995 milliseconds the field grew from two digits to three. The [format table](https://github.com/taylorhakes/fecha/blob/2aa169dea2746dca03187abbfcceecf9002f9dd4/README.md#L290-L305) gives `SS` a range of 00 to 99. A single `S` also produced 10.",
+      "A stopwatch displays hundredths of a second. At 995 milliseconds the field grew from two digits to three. The [format table](https://github.com/taylorhakes/fecha/blob/2aa169dea2746dca03187abbfcceecf9002f9dd4/README.md#L290-L305) gives `SS` a range of 0 to 99. A single `S` also produced 10.",
     cause:
       "The formatter rounded the fraction on its own, leaving the seconds field unchanged. The patch takes the first one or two digits of the milliseconds. It updates the source and both module builds. The minified build and source maps need regeneration before release.",
     action: "show(995, false)",
@@ -7211,7 +7211,7 @@ index 9407dd8..e7ae411 100644
     project: "date-fns-tz",
     title: "A timestamp of zero picked today's time zone offset",
     summary:
-      "For Kathmandu, `getTimezoneOffset` returned 345 minutes for `0` and 330 minutes for `new Date(0)`.",
+      "For Kathmandu, `getTimezoneOffset` returned 20700000 milliseconds (345 minutes) for `0` and 19800000 milliseconds (330 minutes) for `new Date(0)`.",
     example:
       "Both inputs refer to the start of 1970. Kathmandu used an offset of five hours and 30 minutes then. Passing the timestamp as a number added 15 minutes to the result. The two forms agreed one millisecond later.",
     cause:
@@ -7408,7 +7408,7 @@ index 08da5a1..cf16d99 100644
     example:
       "Schedule a one-hour meeting at 09:00. Add a calendar marker at 09:30 with the same start and end time. Luxon says the marker is empty and the intersection is `null`. Yet `overlaps` returns `true` in both directions.",
     cause:
-      "Luxon checked whether each interval started before the other ended. A marker inside the meeting passes both checks. The patch requires both intervals to have length. When merging sorted intervals, it still absorbs markers inside a longer interval.",
+      "Luxon checked whether each interval started before the other ended. A marker inside the meeting passes both checks. The patch requires both intervals to have length. This changes behaviour: a caller that uses a zero-length interval as a point-in-range check gets `false` where it got `true`. When merging sorted intervals, it still absorbs markers inside a longer interval.",
     action: "check(0, false)",
     observation: "overlaps",
     actual: true,
@@ -8911,11 +8911,11 @@ index 962bf62..a253186 100644
     project: "Day.js",
     title: "A quarterly meeting moved an hour late in Day.js",
     summary:
-      "Adding one quarter to noon on January 31 in New York gave April 30 at noon with January's UTC offset. The saved meeting started at 1 p.m. local time.",
+      "Adding one quarter to noon on January 31 in New York gave April 30 at noon with January's UTC offset. On a machine set to UTC, the saved meeting started at 1 p.m. local time.",
     example:
-      "With the UTC, Timezone and QuarterOfYear plugins, Day.js gets April 30 right. New York changes from UTC−5 to UTC−4 between those two dates. Day.js kept UTC−5. Saving the result gave `17:00Z`, an hour after noon in New York.",
+      "With the UTC, Timezone and QuarterOfYear plugins, Day.js gets April 30 right. New York changes from UTC−5 to UTC−4 between those two dates. Day.js kept UTC−5. On a machine set to UTC, saving the result gave `17:00Z`, an hour after noon in New York. On a Los Angeles host the saved instant is `16:00Z`.",
     cause:
-      "Day.js did calendar arithmetic with the starting offset. The patch adds calendar units to the local clock reading and looks up the offset for the resulting date in the original time zone. Adding a fixed number of hours still measures elapsed time.",
+      "Day.js did calendar arithmetic with the starting offset. The same happens when adding days, weeks, months or years. The patch adds calendar units to the local clock reading and looks up the offset for the resulting date in the original time zone. Adding a fixed number of hours still measures elapsed time.",
     action: "schedule(false, 1)",
     observation: "saved",
     actual: "2024-04-30T17:00:00.000Z",
@@ -9797,9 +9797,9 @@ index 75ff163..3fad56b 100644
     project: "Day.js",
     title: "Changing the display offset changed the Unix timestamp",
     summary:
-      "At the Unix epoch, `format('X')` printed 7200 with a two-hour offset. The same Day.js object returned zero from `unix()`.",
+      "At the Unix epoch, `format('X')` printed 7200 with a two-hour offset on a machine set to UTC. The same Day.js object returned zero from `unix()`.",
     example:
-      "An event starts at midnight UTC on January 1, 1970. A calendar shows 2 a.m. to someone two hours ahead. The instant is still zero seconds after the epoch. Exporting the timestamp with the AdvancedFormat plugin added those two hours again.",
+      "An event starts at midnight UTC on January 1, 1970. A calendar shows 2 a.m. to someone two hours ahead. The instant is still zero seconds after the epoch. On a machine set to UTC, exporting the timestamp with the AdvancedFormat plugin added those two hours again.",
     cause:
       "The formatter read the internal Date that Day.js shifts to display local time. The patch asks `unix()` for seconds and `valueOf()` for milliseconds. Both methods account for the display offset.",
     action: "display(false, false)",
@@ -13763,7 +13763,7 @@ console.log(JSON.stringify({ weekday: parse(text, "EEEE", reference, { locale: k
     name: "date-fns",
     version: "4.4.0",
     file: "pkgs/core/src/locale/kk/_lib/match/index.ts",
-    line: 39,
+    line: 66,
     project: "date-fns",
     slug: "date-fns-kazakh-month-parse",
     title: "parse read the Kazakh June as May",
@@ -14443,7 +14443,7 @@ console.log(
     name: "date-fns",
     version: "4.4.0",
     file: "pkgs/core/src/locale/hr/_lib/match/index.ts",
-    line: 71,
+    line: 85,
     project: "date-fns",
     slug: "date-fns-croatian-weekday-parse",
     title: "parse could not read the Croatian day names",
@@ -15332,7 +15332,7 @@ console.log(JSON.stringify({ valid }));`,
     name: "date-fns",
     version: "4.4.0",
     file: "pkgs/core/src/locale/hi/_lib/match/index.ts",
-    line: 75,
+    line: 88,
     project: "date-fns",
     slug: "date-fns-hindi-period-parse",
     title: "parse could not read the Hindi day periods its formatter writes",
@@ -15399,7 +15399,7 @@ console.log(JSON.stringify({ valid }));`,
     name: "date-fns",
     version: "4.4.0",
     file: "pkgs/core/src/locale/bg/_lib/match/index.ts",
-    line: 75,
+    line: 71,
     project: "date-fns",
     slug: "date-fns-bulgarian-period-parse",
     title: "parse could not read the Bulgarian day periods its formatter writes",
@@ -16293,7 +16293,7 @@ console.log(JSON.stringify({ valid }));`,
     summary:
       '`parse("наутро", "B", reference, { locale: mk })` failed, though the Macedonian formatter writes it for the morning.',
     example:
-      "The match pattern listed prefixes (`претп`, `попл`, `утро`, `вечер`, `ноќ`) that stopped inside the words the formatter writes (`претпладне`, `попладне`, `наутро`, `напладне`, `навечер`, `ноќе`). Every period failed to parse.",
+      "The match pattern listed stems (`претп`, `попл`, `ноќ`) that stopped inside the words the formatter writes, and `утро`, `пладне`, `вечер` without the leading `на` (`претпладне`, `попладне`, `наутро`, `напладне`, `навечер`, `ноќе`). Every period except midnight (`полноќ`) failed to parse.",
     cause: "The fix lists the full words.",
     action: "checkMacedonianPeriod()",
     observation: "parsesPeriod",
@@ -17294,7 +17294,7 @@ console.log(
     title: "parse could not read the Hungarian abbreviated quarter",
     summary: "`parse` failed on `I. n.év`, the Hungarian abbreviation for the first quarter.",
     example:
-      "The abbreviated match pattern only allowed a digit before `n.év`, so the roman numeral the formatter writes never matched. The parse patterns were also anchored to the end of the text, which `negyedév` never satisfies.",
+      "The abbreviated match pattern only allowed a digit before `n.év`, so the roman numeral the formatter writes never matched. The parse patterns for the first and second quarter were also anchored to the end of the text, which `negyedév` never satisfies, so `I. negyedév` and `II. negyedév` failed while III and IV parsed.",
     cause:
       "The fix accepts the roman numerals in the abbreviation and matches them at the start, with lookaheads so `I` cannot claim `IV`.",
     action: "checkHungarianQuarter()",
@@ -17445,7 +17445,7 @@ console.log(
     title: "parse could not read the Azerbaijani quarter suffix",
     summary: "`parse` failed on `3cü kvartal`, the Azerbaijani name of the third quarter.",
     example:
-      "The wide pattern allowed `ci` after the digit, but the locale writes `cü` (`3cü kvartal`). The wide quarter never matched.",
+      "The wide pattern allowed `ci` after the digit, but the locale writes `cü` (`3cü kvartal`). The third and fourth wide quarters never matched (`1ci kvartal` and `2ci kvartal` parsed).",
     cause: "The fix accepts the `cü` suffix.",
     action: "checkAzerbaijaniQuarter()",
     observation: "parsedQuarter",
@@ -18158,7 +18158,7 @@ console.log(
     summary:
       "`parse` returned year -2022 for `ك 2023`, the Uyghur way to write 2023 in the current era.",
     example:
-      "The era table had no abbreviated pattern, and its parse patterns knew only the wide phrases (`مىيلادىدىن بۇرۇن`, `مىيلادىدىن كىيىن`), so the abbreviated letter `ك` was not recognised and the year was turned into its BC counterpart.",
+      "The era table had no abbreviated pattern, and its parse patterns looked for the second word of each wide phrase at the start of the text (`/^بۇرۇن/`, `/^كىيىن/`), so they claimed neither the letters nor the phrases (the wide `GGGG y` form also returned -2022), so the abbreviated letter `ك` was not recognised and the year was turned into its BC counterpart.",
     cause: "The fix adds the abbreviated letter and parses both the letters and the phrases.",
     action: "checkUyghurEra()",
     observation: "parsedYear",
@@ -18559,7 +18559,7 @@ console.log(
     title: "parse could not read the Polish era followed by a year",
     summary: "`parse` failed on `n.e. 2023`, the Polish way to write 2023 in the current era.",
     example:
-      "The era pattern ended with `s*`, so it swallowed the space that the format's separator needed, and the year after it could not be read. The era alone parsed, but `G y` did not.",
+      "The era pattern ended with `\\s*`, so it swallowed the space that the format's separator needed, and the year after it could not be read. The era alone parsed, but `G y` did not.",
     cause: "The fix stops the era pattern at the last letter of the abbreviation.",
     action: "checkPolishEra()",
     observation: "parsedYear",
@@ -19241,7 +19241,7 @@ console.log(
     summary:
       "`parse` returned year -2022 for `ಕ್ರಿ.ಶ 2023`, the Kannada abbreviation for the current era.",
     example:
-      "The era matched, but the parse patterns expected the text to begin with `ಪೂ` or `ಪ್ರ`, while the abbreviation begins with `ಕ್ರಿ`. The era was not claimed and the year became its BC counterpart.",
+      "The era matched, but the parse patterns expected the text to begin with `ಪೂ`, `ಶ` or `ಪ್ರ`, while the abbreviation begins with `ಕ್ರಿ`. The era was not claimed and the year became its BC counterpart.",
     cause: "The fix looks for the era markers anywhere in the matched text.",
     action: "checkKannadaEra()",
     observation: "parsedYear",
@@ -19976,7 +19976,7 @@ console.log(
     title: "parse could not read the Esperanto earlier era",
     summary: "`parse` failed on `antaŭ Komuna Erao 2`, the Esperanto name of the earlier era.",
     example:
-      "The pattern spelled the prefix `antaǔ` with a breve on the u, while the locale writes `antaŭ` with a breve on the u as a different letter, so the prefix never matched.",
+      "The pattern spelled the prefix `antaǔ` with a caron on the u (U+01D4), while the locale writes `antaŭ` with a breve (U+016D), so the prefix never matched.",
     cause: "The fix spells the prefix the way the locale writes it.",
     action: "checkEsperantoEra()",
     observation: "parsedYear",
@@ -22087,7 +22087,7 @@ console.log(
     title: "parse could not read the accented Spanish Saturday",
     summary: "`parse` failed on `sáb`, the Spanish abbreviation for Saturday.",
     example:
-      "The abbreviation carries the accent (`sáb`), while the parse pattern expected `sa` without it, so Saturday never matched at any width.",
+      "The abbreviation carries the accent (`sáb`), while the parse pattern expected `sa` without it, so the accented Saturday did not parse at the short, abbreviated or wide width (the narrow `s` and the unaccented `sab` parsed).",
     cause: "The fix accepts the accented letter.",
     action: "checkSpanishWeekday()",
     observation: "parsedDay",
@@ -22812,7 +22812,7 @@ console.log(
     line: 24,
     project: "date-fns",
     slug: "date-fns-kannada-weeks",
-    title: "formatDuration threw when the duration had weeks",
+    title: "formatDuration threw in the Kannada locale when the duration had weeks",
     summary:
       "`formatDuration({ weeks: 3 }, { locale: kn })` threw, because the Kannada distance table has no week entries.",
     example:
@@ -23154,7 +23154,7 @@ console.log(JSON.stringify({ value }));`,
     title: "subset said a range with an upper bound was not inside `*`",
     summary: '`subset("<2.0.0", "*")` returned false, though `*` matches every version.',
     example:
-      "The wildcard super range matches every version, so any subrange is a subset of it. The code replaced `*` with the synthetic `>=0.0.0` comparator and then applied its one-sided-range rule. That rule treats a lower bound with no matching upper bound in the subrange as an escape. So it reported a subrange with only an upper bound, such as `<2.0.0` or `<=1.2.3`, as not contained.",
+      "The wildcard super range matches every version, so any subrange is a subset of it. The code replaced `*` with the synthetic `>=0.0.0` comparator and then applied its one-sided-range rule. That rule treats a lower bound in the super range as an escape when the subrange has no lower bound of its own. So it reported a subrange with only an upper bound, such as `<2.0.0` or `<=1.2.3`, as not contained.",
     cause:
       "The fix remembers that the super range was the wildcard and skips the one-sided check for it.",
     action: "checkWildcardSuperset()",
@@ -41699,12 +41699,12 @@ console.log(JSON.stringify({ isEqual, error }));`,
     line: 55,
     project: "Day.js",
     slug: "dayjs-localized-meridiem-parse",
-    title: "Strict parse read the afternoon meridiem as morning",
+    title: "Day.js parsed the Japanese afternoon marker as morning",
     summary: "`customParseFormat` rejected the localized afternoon text that `format` produced.",
     example:
       "Formatting 15:30 in Japanese gave `3 午後`. Parsing that text back strictly failed, and the lenient parse returned 03:00.",
     cause:
-      "The parser scanned hours 1 through 24. It marked a meridiem as afternoon only when the first match came after hour 12. So a form that first appears at hour 12 (`午後`, `오후`, `PM`) was read as morning. The fix treats hour 12 as afternoon.",
+      "The parser scanned hours 1 through 24. It marked a meridiem as afternoon only when the first match came after hour 12. So a form that first appears at hour 12 (`午後`, `오후`) was read as morning. The fix treats hour 12 as afternoon.",
     action: "checkMeridiem()",
     observation: "parsesAfternoon",
     actual: false,
@@ -241281,7 +241281,7 @@ const STUDIES_12: NpmStudy[] = [
     summary:
       "`parse('fr; q=0.9, en;q=0.8')` returned three languages: `fr` with quality 1, a language named `q` with quality 1, and `en` with quality 0.8. The header lists two languages, and `fr` has quality 0.9.",
     example:
-      "A client sends `Accept-Language: fr; q=0.9, en;q=0.8`. The parser drops the weight of `fr`, so `fr` ranks as a full preference, and it reports a language called `q`. `pick(['q'], 'de, fr; q=0.2')` then returns `q`. The README says the parser follows the HTTP spec (https://github.com/opentable/accept-language-parser/blob/3a1133a42889482e768f01d0b4e4384bb14aa762/README.md?plain=1#L44). RFC 9110 defines the weight as `OWS \";\" OWS \"q=\" qvalue`, so spaces around the semicolon are valid (https://www.rfc-editor.org/rfc/rfc9110.html#section-12.4.2). No upstream issue reports it.",
+      'A client sends `Accept-Language: fr; q=0.9, en;q=0.8`. The parser drops the weight of `fr`, so `fr` ranks as a full preference, and it reports a language called `q`. `pick([\'q\'], \'de, fr; q=0.2\')` then returns `q`. The README appeals to the HTTP spec for how it reads quality values ("as per the http spec, omitting the quality value implies 1.0") (https://github.com/opentable/accept-language-parser/blob/3a1133a42889482e768f01d0b4e4384bb14aa762/README.md?plain=1#L44). RFC 9110 defines the weight as `OWS ";" OWS "q=" qvalue`, so spaces around the semicolon are valid (https://www.rfc-editor.org/rfc/rfc9110.html#section-12.4.2). No upstream issue reports it.',
     cause:
       "The token regex accepted `;q=` only when it touched the language tag. A space ended the match, and the next match started at `q`. The fix lets the regex take spaces and tabs around the semicolon and trims the tag before splitting it.",
     action: "checkSpacedWeight()",
@@ -242037,7 +242037,7 @@ const STUDIES_12: NpmStudy[] = [
     summary:
       "After `Qty('1 pint').toBase()` ran once, `Qty('1 point').toBase().toString()` returned `0.000473176473 m3` instead of `0.000352777778 m`.",
     example:
-      "A program converts one pint to base units and later converts one point. The second call returns a volume in cubic metres. The README says `toBase` converts to SI units (https://github.com/gentooboontoo/js-quantities/blob/4a6666d1048766d2fefcf0c11f16f6f51132993a/README.md?plain=1#L153). The unit table defines a point as a length of 0.000352777778 m (https://github.com/gentooboontoo/js-quantities/blob/4a6666d1048766d2fefcf0c11f16f6f51132993a/src/quantities/definitions.js#L55). No upstream issue was found.",
+      "A program converts one pint to base units and later converts one point. The second call returns a volume in cubic metres. The README says `toBase` converts to SI units (https://github.com/gentooboontoo/js-quantities/blob/4a6666d1048766d2fefcf0c11f16f6f51132993a/README.md?plain=1#L153). The unit table defines a point as a length of 0.000352777778 m (https://github.com/gentooboontoo/js-quantities/blob/4a6666d1048766d2fefcf0c11f16f6f51132993a/src/quantities/definitions.js#L55). Upstream pull request https://github.com/gentooboontoo/js-quantities/pull/111 (2020, closed unmerged) reports the same symptom. Issue https://github.com/gentooboontoo/js-quantities/issues/26 covers the shared `pt` alias.",
     cause:
       "`toBase` cached the base conversion under the display string from `units()`. The point and the pint both display as `pt`, so they shared one cache entry. The fix builds the cache key from the internal unit names.",
     action: "checkPoint()",
@@ -242070,7 +242070,7 @@ const STUDIES_12: NpmStudy[] = [
     example:
       "Formatting 1e21 with thousands separators printed `1e,+21`. The same call with `mantissa: 0` prints `1,000,000,000,000,000,000,000`. The type declaration documents `thousandSeparated` as a plain grouping option (https://github.com/BenjaminVanRyseghem/numbro/blob/0e58867a98bc84cb309c772cbd1d642c047c8405/numbro.d.ts#L82). Upstream issue: https://github.com/BenjaminVanRyseghem/numbro/issues/778.",
     cause:
-      "With no mantissa set, `formatNumber` started from `value.toString()`, which is `1e+21` for large values. `replaceDelimiters` then grouped the characters of that string. The fix expands a positive exponent with `toFixedLarge` before grouping.",
+      "With no mantissa set, `formatNumber` started from `value.toString()`, which is `1e+21` for large values. `replaceDelimiters` then grouped the characters of that string. The fix expands a positive exponent with `toFixedLarge` before grouping. It also changes output that has no separator: `numbro(1e21).format()` goes from `1e+21` to `1000000000000000000000`.",
     action: "checkLarge()",
     observation: "groupsDigits",
     actual: false,
@@ -242933,7 +242933,7 @@ const STUDIES_12: NpmStudy[] = [
     project: "dset",
     title: "dset created an array for an empty-string key",
     summary:
-      '`dset(target, ["a", ""], 1)` made `target.a` an array with a property named `""`. `JSON.stringify(target)` then printed `{"a":[]}` and the value was gone.',
+      '`dset(target, ["a", ""], 1)` made `target.a` an array with a property named `""`. `JSON.stringify(target)` then printed `{"a":[]}` without the value.',
     example:
       "A value stored under an empty key disappears when the object is serialised. The README says arrays are created only when integers are encountered (https://github.com/lukeed/dset/blob/05b1ec0f8cebe3b5d5667285bc7da90f38a7215e/readme.md#L161). Upstream issue: https://github.com/lukeed/dset/issues/35.",
     cause:
@@ -243239,13 +243239,13 @@ const STUDIES_12: NpmStudy[] = [
     version: "5.5.0",
     slug: "just-diff-apply-nested-move",
     file: "packages/collection-diff-apply/index.mjs",
-    line: 121,
+    line: 120,
     project: "just-diff-apply",
     title: "diffApply moved a nested value to the wrong object",
     summary:
       '`diffApply({a: 1, b: {c: 2}}, [{op: "move", from: ["b", "c"], path: ["d"]}])` produced `{a: 1, b: {d: 2}}`. The value belongs at the top-level key `d`.',
     example:
-      "A `move` whose source and target have different parents writes the value next to the source. When the target path is nested, the call throws `Cannot use 'in' operator to search for 'b' in undefined`. The README documents `move` as moving the value at `from` to `path` (https://github.com/angus-c/just/blob/d8c5dd18941062d8db7e9310ecc8f53fd607df54/README.md#L253-L259). No upstream issue reports this.",
+      "A `move` whose source and target have different parents writes the value next to the source. When the target path is nested, the call throws `Cannot use 'in' operator to search for 'b' in undefined`. The README documents `move` as moving the value at `from` to `path` (https://github.com/angus-c/just/blob/d8c5dd18941062d8db7e9310ecc8f53fd607df54/README.md#L253-L259). Upstream pull request https://github.com/angus-c/just/pull/599 reported the same fault and was closed by its author without a merge.",
     cause:
       "`diffApply` never sets `subToObject` to the root before it walks the target path, and it writes the moved value into the parent of the source. The fix starts the walk at the root and writes into the parent of the target.",
     action: "check()",
@@ -243822,7 +243822,7 @@ const STUDIES_12: NpmStudy[] = [
     summary:
       '`strftime.utc()("%j", new Date("2021-01-01T00:00:00Z"))` returned `000` instead of `001`.',
     example:
-      "A caller formats midnight UTC on 2021-01-01 with `%j` and gets `000`. One millisecond later the result is `001`. Midnight on December 31 gives `364` instead of `365`. Every date at exactly 00:00:00.000 is one day short. The README says `%j` is the day of the year in the range 001-366: https://github.com/samsonjs/strftime/blob/8db2211a2f700e7a99933959da88df0ea72b9851/Readme.md?plain=1#L130. No upstream issue found.",
+      "A caller formats midnight UTC on 2021-01-01 with `%j` and gets `000`. One millisecond later the result is `001`. Midnight on December 31 gives `364` instead of `365`. When the system time zone has no daylight saving time, every date at exactly 00:00:00.000 is one day short. The README says `%j` is the day of the year in the range 001-366: https://github.com/samsonjs/strftime/blob/8db2211a2f700e7a99933959da88df0ea72b9851/Readme.md?plain=1#L127. No upstream issue found.",
     cause:
       "The `%j` case rounds the time elapsed since the start of the year up with `Math.ceil`. At exactly midnight the elapsed time is a whole number of days, so nothing rounds up and the result is one short. The start of the year also comes from `new Date(year, 0, 1)`, which maps years 0 to 99 to 1900 to 1999. The patch counts whole calendar days between the date and January 1 of the same year and adds one.",
     action: "checkDayOfYear()",
@@ -243974,7 +243974,7 @@ const STUDIES_12: NpmStudy[] = [
     version: "1.0.6",
     slug: "fast-text-encoding-decode-keeps-bom",
     file: "src/o-decoder.js",
-    line: 81,
+    line: 80,
     project: "fast-text-encoding",
     title: "TextDecoder.decode kept the UTF-8 byte order mark",
     summary:
@@ -244410,7 +244410,7 @@ const STUDIES_12: NpmStudy[] = [
     summary:
       '`parseCronExpression("3/37 * * * *")` returned a cron that runs at minute 3 only, and `parseCronExpression("5x * * * *")` returned minute 5, instead of throwing.',
     example:
-      "A caller writes `3/37 * * * *` and expects minutes 3 and 40, as other cron libraries give for a start value with a step. The parser returns a schedule for minute 3 alone and reports no error. The inputs `5x * * * *` and `1.5 * * * *` also parse, as minutes 5 and 1. The parser's own tests require an error for malformed elements such as `2-abc` and `**`: https://github.com/P4sca1/cron-schedule/blob/4108e21bc50e75368a5a89f4256160bed8130e85/test/cron-parser.test.ts#L458-L466. The parser documents the forms it supports for a step as `start-end/step` and `*/step`: https://github.com/P4sca1/cron-schedule/blob/4108e21bc50e75368a5a89f4256160bed8130e85/src/cron-parser.ts#L113-L116. No upstream issue found.",
+      "A caller writes `3/37 * * * *` and expects minutes 3 and 40, as other cron libraries give for a start value with a step. The parser returns a schedule for minute 3 alone and reports no error. The inputs `5x * * * *` and `1.5 * * * *` also parse, as minutes 5 and 1. The parser's own tests require an error for malformed elements such as `2-abc` and `**`: https://github.com/P4sca1/cron-schedule/blob/4108e21bc50e75368a5a89f4256160bed8130e85/test/cron-parser.test.ts#L458-L466. The parser documents the forms it supports for a step as `start-end/step` and `*/step`: https://github.com/P4sca1/cron-schedule/blob/4108e21bc50e75368a5a89f4256160bed8130e85/src/cron-parser.ts#L113-L116. Upstream pull request https://github.com/P4sca1/cron-schedule/pull/390 (opened 2026-12-12, open) fixes the same fault.",
     cause:
       "`parseSingleElement` converts the element with `Number.parseInt`, which reads leading digits and ignores the rest of the string. Any element that starts with a number parses as that number. The patch treats an element as a number only when it is all digits, so the existing `NaN` error fires for the rest.",
     action: "checkParse()",
@@ -244480,7 +244480,7 @@ const STUDIES_12: NpmStudy[] = [
     example:
       "A caller validates `0 0 1 0 *` with no options and gets a valid result. Month 0 does not exist in crontab, so the job never runs or the cron daemon rejects the line. Day of month 0 passes in the same way. The default preset cites crontab.org as its reference: https://github.com/Airfooox/cron-validate/blob/aa2d5b5288957aeec2562cc10a4165376447b41a/src/option.ts#L8. That page gives month as 1-12 and day of month as 1-31. The README lists the default preset with the same reference: https://github.com/Airfooox/cron-validate/blob/aa2d5b5288957aeec2562cc10a4165376447b41a/README.md?plain=1#L75. Every other built-in preset that uses 1-based months starts both ranges at 1: https://github.com/Airfooox/cron-validate/blob/aa2d5b5288957aeec2562cc10a4165376447b41a/src/presets.ts#L74-L81. Upstream issue: https://github.com/Airfooox/cron-validate/issues/349.",
     cause:
-      "The default preset sets `minValue: 0` for `daysOfMonth` and `months`. The limit check also skips a lower limit of 0, so nothing rejects the value. The patch sets both minimum values to 1.",
+      "The default preset sets `minValue: 0` for `daysOfMonth` and `months`. The value 0 is not below a lower limit of 0, so nothing rejects it. The patch sets both minimum values to 1.",
     action: "checkMonth()",
     observation: "rejectsMonthZero",
     actual: false,
@@ -244734,7 +244734,7 @@ const STUDIES_12: NpmStudy[] = [
     summary:
       '`later.parse.cron("0 0 * * 7")` produced a schedule whose next run after 2021-01-01 was Saturday 2021-01-02 instead of Sunday 2021-01-03.',
     example:
-      "A job with the cron expression `0 0 * * 7` runs every Saturday. In cron, 7 is Sunday, the same as 0, and `0 0 * * 0` does run on Sundays here. The range `5-7` gives Friday and Saturday and leaves Sunday out. The package's own test is named `should parse 7 as Sunday`: https://github.com/breejs/later/blob/2fdfd1ac4f516cbe0dc3618e24cfc183bb86f61b/test/parse/cron-test.js#L364-L367. Its assertion expects `d: [7]`, and in Later's `d` constraint 1 is Sunday and 7 is Saturday, as the name table shows: https://github.com/breejs/later/blob/2fdfd1ac4f516cbe0dc3618e24cfc183bb86f61b/src/index.js#L1372-L1378. The crontab(5) manual says 0 or 7 is Sunday: https://man7.org/linux/man-pages/man5/crontab.5.html. No upstream issue found.",
+      "A job with the cron expression `0 0 * * 7` runs every Saturday. In cron, 7 is Sunday, the same as 0, and `0 0 * * 0` does run on Sundays here. The range `5-7` gives Friday and Saturday and leaves Sunday out. The package's own test is named `should parse 7 as Sunday`: https://github.com/breejs/later/blob/2fdfd1ac4f516cbe0dc3618e24cfc183bb86f61b/test/parse/cron-test.js#L364-L367. Its assertion expects `d: [7]`, and in Later's `d` constraint 1 is Sunday and 7 is Saturday, as the name table shows: https://github.com/breejs/later/blob/2fdfd1ac4f516cbe0dc3618e24cfc183bb86f61b/src/index.js#L1372-L1378. The crontab(5) manual says 0 or 7 is Sunday: https://man7.org/linux/man-pages/man5/crontab.5.html. The breejs fork has no issue for it. The project it was forked from has an open report: https://github.com/bunkat/later/issues/152.",
     cause:
       "`getValue` adds 1 to a cron weekday to get Later's 1 to 7 numbering and clamps the result to 7. Weekday 7 becomes 8 and the clamp turns it into 7, which is Saturday. The patch lets the value reach 8 and makes `add` wrap a weekday above 7 back to 1, so 7 means Sunday alone and inside ranges.",
     action: "checkWeekday()",
@@ -248164,7 +248164,7 @@ index b97bfac..e83d173 100644
     summary:
       "`parse` joined a raw html block to the next block without the line break the block ends with. So the following paragraph began on the block's last line.",
     example:
-      "Parsing a `<div>` block that is followed by a blank line and a paragraph returned `<div>\n*foo*<p><em>bar</em></p>`. The spec expects the paragraph to start on its own line. The same fault cut the final line break off 36 of the spec's examples.",
+      "Parsing a `<div>` block that is followed by a blank line and a paragraph returned `<div>\n*foo*<p><em>bar</em></p>`. The spec expects the paragraph to start on its own line. The same fault cut the line break off 14 of the spec's 652 examples.",
     cause:
       "The html token keeps its text without trailing blank lines, so a block that was followed by a blank line lost the line break as well. The renderer returned the text as it stood. The fix makes the renderer end a block of raw html with exactly one line break, leaving inline html untouched.",
     action: "checkBlockBreak()",
@@ -256117,7 +256117,7 @@ console.log(JSON.stringify({ matches: back.getDay() === 1 }));
     example:
       "the locale formats `subota` for Saturday and `nedelja` for Sunday. Parsing tests the prefixes in order, so `subota` matched the first entry intended for Sunday and `nedelja` matched none of them, and a round trip through the same token changed or lost the day.",
     cause:
-      "the parse table was written with the prefixes of an English locale instead of the Serbian names. The fix matches `ne`, `po`, `ut`, `sr`, `ce`, `pe` and `su`, and the narrow table uses the initial letters `n`, `p`, `u`, `s`, `c` and `s`.",
+      "the parse table was written with the prefixes of an English locale instead of the Serbian names. The fix matches `ne`, `po`, `ut`, `sr`, `če` (or `ce`), `pe` and `su`, and the narrow table uses `n`, `p`, `u`, `s`, `č`, `p` and `s`.",
     action: "parseSaturday()",
     observation: "matches",
     actual: false,
@@ -257832,13 +257832,13 @@ console.log(JSON.stringify({ matches }));
     line: 110,
     project: "date-fns",
     slug: "date-fns-be-tarask-december-parse",
-    title: "the Belarusian December parse stem dropped the soft sign",
+    title: "the Belarusian (Taraškievica, `be-tarask`) December parse stem dropped the soft sign",
     summary:
-      "parsing the Belarusian December name failed because the parse entry was `/^\u0441\u043d/` while the name begins `\u0441\u044c\u043d\u0435\u0436`, with a soft sign between the two letters.",
+      "parsing the Belarusian (Taraškievica, `be-tarask`) December name failed because the parse entry was `/^\u0441\u043d/` while the name begins `\u0441\u044c\u043d\u0435\u0436`, with a soft sign between the two letters.",
     example:
       "the wide and abbreviated December names both begin `\u0441\u044c`, as in `\u0441\u044c\u043d\u0435\u0436\u043d\u044f`. The parse table tested `^\u0441\u043d` against the matched text, and Cyrillic `\u0441\u044c` is not `\u0441\u043d`, so December had no entry and the round trip returned an invalid date.",
     cause:
-      "the stem was copied from Russian, which writes `\u0441\u043d\u0435\u0436` without the soft sign. The fix tests `^\u0441\u044c`, the beginning the Belarusian names actually use.",
+      "the stem was copied from the standard Belarusian `be` locale, which writes `\u0441\u043d\u0435\u0436\u0430\u043d\u044c` without the soft sign. The fix tests `^\u0441\u044c`, the beginning the Belarusian names actually use.",
     action: "parseDecember()",
     observation: "matches",
     actual: false,
@@ -258194,9 +258194,9 @@ console.log(JSON.stringify({ matches }));
     slug: "date-fns-fa-ir-month-abbreviations",
     title: "the Persian abbreviated months were shadowed by their own stems",
     summary:
-      "parsing the Persian abbreviated July name returned an invalid date because the pattern tried `\u062c\u0648\u0644` before `\u062c\u0648\u0644\u0640` and had no alternative for `\u0633\u067e\u062a\u0640` or `\u0627\u0643\u062a\u0640`.",
+      "parsing the Persian abbreviated July name returned an invalid date because the pattern tried `\u062c\u0648\u0644` before `\u062c\u0648\u0644\u0640` and had no alternative for `\u0633\u067e\u062a\u0640` or `\u0627\u06a9\u062a\u0640`.",
     example:
-      "the abbreviated table writes `\u062c\u0648\u0644\u0640`, `\u0633\u067e\u062a\u0640` and `\u0627\u0643\u062a\u0640` with a tatweel. The pattern listed `\u062c\u0648\u0644` first, which consumed the letters and left the tatweel, and listed `\u0633\u067e\u062a\u0645\u0628\u0631` and `\u0627\u06a9\u062a\u0628\u0631` without the shorter forms, so September and October never matched.",
+      "the abbreviated table writes `\u062c\u0648\u0644\u0640`, `\u0633\u067e\u062a\u0640` and `\u0627\u06a9\u062a\u0640` with a tatweel. The pattern listed `\u062c\u0648\u0644` first, which consumed the letters and left the tatweel, and listed `\u0633\u067e\u062a\u0645\u0628\u0631` and `\u0627\u06a9\u062a\u0628\u0631` without the shorter forms, so September and October never matched.",
     cause:
       "the alternatives were written from the full names and one shorter stem came first. The fix puts `\u062c\u0648\u0644\u0640` before `\u062c\u0648\u0644` and adds `\u0633\u067e\u062a\u0640` and `\u0627\u06a9\u062a\u0640`.",
     action: "parseMonths()",
@@ -272612,11 +272612,11 @@ index 34c96a9..14a674f 100644
     slug: "unzipper-dotdot-prefix",
     title: "Every entry whose name starts with two dots is skipped",
     summary:
-      "The zip slip guard compares the relative path against the two character prefix `..`. A legal entry named `..leading.txt` is taken for an escape and skipped without a callback or an error. Extracting a normal archive silently loses that file and still reports success. The same test runs in both the streaming and the directory extractor. No CVE covers 0.12.5.",
+      "The zip slip guard compares the relative path against the two character prefix `..`. A legal entry named `..leading.txt` is taken for an escape and skipped without an error or any event. Extracting a normal archive silently loses that file. With a small file the extraction still reports success. With a 300,000 byte file the streaming extractor never finishes, because the skipped entry is not drained. The same test runs in both the streaming and the directory extractor. No CVE covers 0.12.5.",
     example:
-      "The record extracts an archive containing `ok.txt`, `sub/dir/deep.txt`, `..leading.txt`, `../escape.txt` and `sub/./dot.txt`. On 0.12.5 the first, second, fourth and fifth go where they belong and `..leading.txt` never appears. With the record's patch all five are extracted, and the escape still stays outside the destination.",
+      "The record extracts an archive containing `ok.txt`, `sub/dir/deep.txt`, `..leading.txt`, `../escape.txt` and `sub/./dot.txt`. On 0.12.5 `ok.txt`, `sub/dir/deep.txt` and `sub/./dot.txt` are extracted, `../escape.txt` is skipped as intended, and `..leading.txt` never appears. With the record's patch `..leading.txt` is extracted too, and `../escape.txt` is still skipped.",
     cause:
-      "The guard tests `rel.startsWith('..')` on the whole string rather than on its leading segment. `path.relative` returns `..` only for an escape and `..` plus a separator for a parent. A root-level name that merely begins with two dots is therefore rejected with the escapes. The patch compares segments: `rel === '..'`, or `rel` beginning with `..` and the platform separator.",
+      "The guard tests `rel.startsWith('..')` on the whole string rather than on its leading segment. For a path outside the destination `path.relative` returns `..` itself or a string starting with `..` plus a separator. A root-level name that merely begins with two dots is therefore rejected with the escapes. The patch compares segments: `rel === '..'`, or `rel` beginning with `..` and the platform separator.",
     action: "ExtractDotdotEntry()",
     observation: "leaked",
     actual: true,
@@ -275970,7 +275970,7 @@ index 061ade1..bc23f3a 100644
     slug: "bignumber-tofraction-floor-loop",
     title: "toFraction never returns when the rounding mode is round floor",
     summary:
-      "Under `BigNumber.config({ ROUNDING_MODE: ROUND_FLOOR })` every call to `toFraction` loops forever, including `new BigNumber(1).toFraction()`, for any finite value and any maximum denominator. A handler that converts an attacker-supplied decimal amount to a fraction blocks the event loop and pins a core until the process is killed. The same call returns instantly under the default rounding mode. No CVE covers 11.1.5.",
+      "Under `BigNumber.config({ ROUNDING_MODE: ROUND_FLOOR })` `toFraction` loops forever whenever the fraction comes out exact, including `new BigNumber(1).toFraction()` and every call without a maximum denominator. A maximum denominator small enough to cut the expansion short still returns: `new BigNumber('0.333').toFraction(10)` gives 1/3. A handler that converts an attacker-supplied decimal amount to a fraction blocks the event loop and pins a core until the process is killed. The same call returns instantly under the default rounding mode. No CVE covers 11.1.5.",
     example:
       "The record asks a child process to convert `0.5` to a fraction after setting the rounding mode, and kills it after four seconds. It then checks seven ordinary conversions. On 11.1.5 the child never prints and is killed. With the record's patch it prints `1/2`, and the seven ordinary conversions keep their results.",
     cause:
@@ -276110,11 +276110,11 @@ index 6b706a7..12f1017 100644
     slug: "needle-malformed-location-crash",
     title: "An unparsable redirect location kills the process instead of calling back",
     summary:
-      "A response whose `Location` header cannot be parsed throws inside needle's response handler, where nothing catches it. The exception escapes to the socket and terminates the process instead of reaching the request callback. A server, an open redirector or an unfilled URL template such as `http://api.example.com:$PORT/x` is enough to kill the caller, and the awaiting code never resumes. No CVE covers 3.5.0.",
+      "When `follow_max` is above 0, a response whose `Location` header cannot be parsed throws inside needle's response handler, where nothing catches it. The default `follow_max` of 0 returns the 3xx response. The exception escapes to the socket and terminates the process instead of reaching the request callback. A server, an open redirector or an unfilled URL template such as `http://api.example.com:$PORT/x` is enough to kill the caller, and the awaiting code never resumes. No CVE covers 3.5.0.",
     example:
-      "The record follows a good redirect and a bad one, and watches for an uncaught exception. On 3.5.0 the bad `Location` with a non-numeric port raises `ERR_INVALID_ARG_VALUE` and never calls back. With the record's patch it rejects the request with `ERR_INVALID_URL`, while the good redirect still delivers its body, path and authorization header.",
+      "The record follows a good redirect and a bad one, and watches for an uncaught exception. On 3.5.0 the bad `Location` with a non-numeric port raises an uncaught `ERR_INVALID_URL` (Node 22/24) or `ERR_INVALID_ARG_VALUE` (Node 26) and never calls back. With the record's patch it rejects the request with `ERR_INVALID_URL`, while the good redirect still delivers its body, path and authorization header.",
     cause:
-      "The same-host test runs legacy `url.parse` on the attacker-supplied header and the follow path runs `new URL`. Neither is guarded, so both throw synchronously out of the response callback. The patch makes the host comparison fail closed, which also strips the sensitive headers. It delivers a parse error through the existing completion path.",
+      "The same-host test runs legacy `url.parse` on the attacker-supplied header and the follow path runs `new URL`. Neither is guarded, so either can throw synchronously out of the response callback, depending on the Node version. The patch makes the host comparison fail closed, which also strips the sensitive headers. It delivers a parse error through the existing completion path.",
     action: "FollowLocation()",
     observation: "leaked",
     actual: true,
@@ -277009,7 +277009,7 @@ index 7a0e9c2..9b765c1 100644
     slug: "cli-table3-split-surrogate",
     title: "A truncated cell is cut between the halves of a surrogate pair",
     summary:
-      "`truncateWidth` cuts an over-long cell to the column width with `substr` and `slice`, which count UTF-16 code units. A cell of astral characters is therefore cut through a character. A four-column cell holding three thumbs up renders a lone high surrogate followed by the ellipsis instead of the ellipsis alone. The malformed cell also feeds the padding step, so the row is laid out from a string the terminal does not print. Any table built from remote text shows replacement characters. No CVE covers 0.6.5.",
+      "`truncateWidth` cuts an over-long cell to the column width with `substr` and `slice`, which count UTF-16 code units. A cell of astral characters is therefore cut through a character. A four-column cell holding three thumbs up renders a lone high surrogate followed by the ellipsis instead of the ellipsis alone. The malformed cell also feeds the padding step, so the row is laid out from a string the terminal does not print. A table built from remote text shows a replacement character wherever the cut lands inside an astral character. No CVE covers 0.6.5.",
     example:
       "The record renders a cell of three thumbs up in a four-column table, the same cell holding only an ellipsis, and three ordinary cells. On 0.6.5 the emoji cell contains an unpaired surrogate. With the record's patch it equals the ellipsis cell, and the long text, double-width and coloured cells keep their output.",
     cause:
@@ -277486,7 +277486,7 @@ index a71d8ecc1..3a64b6534 100644
     slug: "validator-isurl-backslash-allowlist",
     title: "The url host allowlist accepts a backslash before the at sign",
     summary:
-      "Browsers read a backslash in an http url as a slash, so `http://evil.com\\@good.com` has the host `evil.com` and the path `/@good.com`. `isURL` splits the authority on the at sign and reads the host as `good.com`. A `host_whitelist` of `good.com` therefore passes a url the browser loads from `evil.com`. The same confusion runs the other way for `host_blacklist`. The check is what stops a proxy or an image loader from fetching an internal host. No CVE covers 13.15.35.",
+      "Browsers read a backslash in an http url as a slash, so `http://evil.com\\@good.com` has the host `evil.com` and the path `/@good.com`. `isURL` splits the authority on the at sign and reads the host as `good.com`. A `host_whitelist` of `good.com` therefore passes a url the browser loads from `evil.com`. The same confusion runs the other way for `host_blacklist`. An application that relies on this option before fetching a url, such as a proxy or an image loader, can be sent to a host outside its list. No CVE covers 13.15.35.",
     example:
       "The record asks `isURL` about a url with a backslash before the at sign under a strict allowlist, then four ordinary urls that the allowlist must accept or reject. On 13.15.35 the backslash url passes the allowlist even though `new URL` reports `evil.com`. With the record's patch it is rejected and the ordinary urls keep their verdicts.",
     cause:
@@ -277924,7 +277924,7 @@ index 3e98ab9..305d372 100644
     slug: "tar-stream-null-size",
     title: "A size field the parser cannot decode is accepted and the entry payload is dropped",
     summary:
-      "The header decoder turns a size field that uses base 256 with a leading byte other than 0x80 or 0xff into `null`. The guard only checks that the size is not negative, which `null` passes. The entry is emitted with a null size, its payload is never consumed and the parser never finishes. A caller that trusts the header allocates from the value and crashes, and the archive is silently truncated. No CVE covers 3.3.0.",
+      "The header decoder turns a size field that uses base 256 with a leading byte other than 0x80 or 0xff into `null`. The guard only checks that the size is not negative, which `null` passes. The entry is emitted with a null size, its payload is never consumed and the parser never finishes. No error is raised, so a caller that waits for the extract stream to finish waits forever. No CVE covers 3.3.0.",
     example:
       "The record reads an archive whose size field is `81 00 00 00 00 00 00 00 00 00 00 03`, then two well formed archives with an octal and a valid binary size. On 3.3.0 the corrupt archive emits an entry with a null size and then stalls, while the two well formed archives deliver three bytes. With the record's patch the corrupt archive is reported as an error and the two well formed archives are unchanged.",
     cause:
@@ -278776,7 +278776,7 @@ index 91ceb17..5d61198 100644
     slug: "linkify-long-host",
     title: "A schemaless link whose host is longer than the scan window is dropped",
     summary:
-      "The autolinker slices the text sixty four code units before the top level label when it validates a host without a scheme. A host longer than that slice contains no separator and the link is silently dropped. A seventy two character host such as a sixty character label under example.com produced a link in 5.0.2 and produces none in every 6.x release. Only the explicit `http://` form still links. No CVE covers 6.1.2.",
+      "With `fuzzyLink: true`, the autolinker slices the text sixty four code units before the top level label when it validates a host without a scheme. A host longer than that slice contains no separator and the link is silently dropped. A seventy two character host such as a sixty character label under example.com produced a link in 5.0.2, 6.0.0 and 6.1.0 and produces none since 6.1.1. Only the explicit `http://` form still links. No CVE covers 6.1.2.",
     example:
       "The record matches a text holding a long schemaless host, then six ordinary texts. On 6.1.2 the long host yields no match. With the record's patch it yields exactly one url, and the ordinary host, a host with no dot, a network path, an email and the explicit scheme form keep their results.",
     cause:
@@ -279515,11 +279515,12 @@ index 7c4aee8..6c0a4cf 100644
     line: 88,
     project: "pino",
     slug: "pino-wildcard-censor-crash",
-    title: "A logger that combines a wildcard path with a censor function cannot be constructed",
+    title:
+      "A wildcard redaction path hands the censor function an internal symbol, so a censor that joins the path throws",
     summary:
-      "The documented censor function receives the array of key names. A wildcard path passes an internal symbol as its first element, so any string operation on the path throws. The logger cannot be built at all. With a lone wildcard the throw happens while the initial bindings are serialized, so no log line is ever written. Nested wildcard paths such as `*.secret` fail the same way, and the field name never reaches the censor. No CVE covers 10.4.0.",
+      "The documented censor function receives the array of key names. A wildcard path passes an internal symbol as its first element, so joining or concatenating the path throws. With a lone wildcard and the default base bindings the throw happens inside pino() while those bindings are serialized, so the logger is never built. With `base: null` it is built and throws on the first log call. Nested wildcard paths such as `*.secret` build, then throw when an object with that field is logged, and the top-level key never reaches the censor. No CVE covers 10.4.0.",
     example:
-      "The record builds loggers with a keyed censor on a wildcard, on a nested wildcard, and on a literal path. It also builds one with a string censor on a wildcard. It then logs one object with each. On 10.4.0 both wildcard cases throw. With the record's patch every value is censored under its own key. The literal path and string censor keep their output.",
+      "The record builds loggers with a keyed censor on a wildcard, on a nested wildcard, and on a literal path. It also builds one with a string censor on a wildcard. It then logs one object with each. On 10.4.0 the lone wildcard throws when the logger is built and the nested wildcard throws when the object is logged. With the record's patch every value is censored under its own key. The literal path and string censor keep their output.",
     cause:
       "The shape table stores a wildcard under a symbol. The stringifier built for it passes that symbol to the censor without replacing it with the key that matched. This happens because the serializer never passes the matched key to the stringifier. The patch passes the key through the serializer and substitutes it in the path given to the censor.",
     action: "RedactKeyedCensorCrash()",
@@ -280219,7 +280220,7 @@ index e07f3978..9120b94a 100644
     example:
       "The record removes `/1.0` from a three element array, removes `/-` from another and then removes `/1`. It also reads two escaped keys. On 0.6.2 the fractional token deletes an element and the dash token does not throw. With the record's patch both are rejected, and the plain index still removes its own element. The escaped keys keep their values.",
     cause:
-      "Any token is accepted as an index, because the unary plus turns a fraction into a truncated index and a dash into zero. The guard only rejects an empty token that is also not a number, which cannot happen. The patch tests the token against the canonical array index form before splicing.",
+      "Any token is accepted as an index, because the unary plus turns `1.0` into 1 and a dash into NaN, which the splice reads as index zero. The guard only rejects an empty token that is also not a number, which cannot happen. The patch tests the token against the canonical array index form before splicing.",
     action: "RemovePointer()",
     observation: "leaked",
     actual: true,
@@ -281845,7 +281846,7 @@ index 36456f8..4035477 100644
     slug: "shell-quote-escaped-glob",
     title: "An escaped glob character is reported as a glob",
     summary:
-      "The parser marks a word as a glob even when every glob character in it is escaped. An argument written as a literal star is returned as a glob object. A caller that expands globs replaces it with every matching file. A caller that spawns the array passes a comment-like object in its place. The same fault breaks a round trip through the library's own quoting helper, which escapes the character to stop globbing. No CVE covers 1.12.0.",
+      "The parser marks a word as a glob even when every glob character in it is escaped. An argument written as a literal star is returned as a glob object. A caller that expands globs replaces it with every matching file. A caller that spawns the array passes a glob operator object in its place. The same fault breaks a round trip through the library's own quoting helper, which escapes the character to stop globbing. No CVE covers 1.12.0.",
     example:
       "The record parses a command whose last argument is an escaped star, then six controls. On 1.12.0 the escaped star is a glob object. With the record's patch it stays the literal text. The unescaped globs, the escaped double star, the quoted stars and the plain words keep their parse.",
     cause:
@@ -284014,7 +284015,7 @@ index 620f563..15d9ac9 100644
     slug: "elliptic-recover-long-digest",
     title: "A public key recovered from a long digest is not the signer's",
     summary:
-      "With a digest longer than thirty two bytes the signer truncates it as the standard requires, while the recovery helper keeps every bit. Recovering a public key from that signature returns a different key even though verification of the same signature succeeds. A caller that identifies the signer by recovery authenticates the wrong key. No CVE covers 6.6.1.",
+      "With a digest longer than thirty two bytes the signer truncates it as the standard requires, while the recovery helper keeps every bit. Recovering a public key from that signature returns a different key even though verification of the same signature succeeds. A caller that identifies the signer by recovery gets a key that is not the signer's, so a valid signature is attributed to the wrong identity or rejected. No CVE covers 6.6.1.",
     example:
       "The record signs a thirty two byte digest and a thirty three byte one with one key, recovers both public keys and verifies both signatures. On 6.6.1 the short digest recovers the signer and the long one does not, while both signatures verify. With the record's patch both recover the signer. The short recovery and both verifications keep their results.",
     cause:
@@ -284657,7 +284658,7 @@ index 8e94b80..6cadc01 100755
     slug: "mysql2-zero-date-text",
     title: "The zero date is decoded as eighteen ninety nine through one protocol only",
     summary:
-      "A date column holding the zero date decodes to the last day of November eighteen ninety nine when the row arrives through the text protocol. The same stored value decodes to an invalid date through the binary protocol. One row yields two different values depending on the api used. The text value is a date the server never stored, so writing it back replaces the zero date. An invalid date check never fires on that path. No CVE covers 3.27.0.",
+      "A date column holding the zero date decodes to the last day of November eighteen ninety nine when the row arrives through the text protocol and the connection uses the default local time zone or `Z`. The same stored value decodes to an invalid date through the binary protocol. One row yields two different values depending on the api used. The text value is a date the server never stored, so writing it back replaces the zero date. An invalid date check never fires on that path. No CVE covers 3.27.0.",
     example:
       "The record decodes the zero date through both protocols and three ordinary dates through both. On 3.27.0 the text zero date is eighteen ninety nine. With the record's patch both protocols answer an invalid date. The three ordinary dates decode identically in both.",
     cause:
@@ -285850,7 +285851,7 @@ index b6f94a2..9f024d8 100644
     project: "happy-dom",
     slug: "happy-dom-rawtext-end-tag",
     title:
-      "A raw text element whose content ends in a less than sign drops its text and every sibling after it",
+      "A script or style whose text ends in an unspaced comparison such as `a<b` loses its text and every sibling after it",
     summary:
       "The markup tokenizer accepts a less than sign inside a tag name. While a script or style is open the first character of its own end tag is absorbed into a bogus start tag and the end tag is never seen. The element is left empty and never closed, so every element after it is discarded from the tree. A page whose inline script ends with a comparison loses that code and the rest of the body. No CVE covers 21.0.4.",
     example:
@@ -286548,7 +286549,7 @@ index 62808e7..225aa32 100644
     slug: "ldapjs-dn-escaped-space",
     title: "An escaped space followed by a hex digit is decoded as a hexadecimal byte",
     summary:
-      "The distinguished name parser reads the two characters after a backslash as a hex pair without checking that both are hex digits. The valid escape for a space followed by a letter becomes a control character and the rest of the escape is dropped. A name that arrives in a bind, search or modify request is decoded into a different string. The server compares and authorizes against an entry the client did not name. No CVE covers 1.1.0.",
+      "The distinguished name parser reads the two characters after a backslash as a hex pair without checking that both are hex digits. The valid escape for a space followed by a letter becomes a control character and the rest of the escape is dropped. A name that arrives in a bind, search or modify request is decoded into a different string. The server can then compare and authorize against an entry the client did not name. No CVE covers 1.1.0.",
     example:
       "The record parses a name whose value contains an escaped space and compares it with the intended string. It then round trips five names that use valid escapes. On 1.1.0 the escaped space becomes a carriage return plus a shortened tail. With the record's patch it parses as a space. The other five keep their values.",
     cause:
@@ -287035,7 +287036,7 @@ index ddfb2d3..af8a89c 100644
     slug: "resolve.exports-pattern-key",
     title: "A pattern key is turned into a regular expression without escaping",
     summary:
-      "The matcher pastes the literal halves of a pattern key into a regular expression, so metacharacters in the key act as pattern syntax. A key containing a plus sign throws a syntax error on every resolve. A key containing a dot matches a request that holds a different character, so a specifier resolves to a file that does not belong to it. No CVE covers 2.0.4.",
+      "The matcher pastes the literal halves of a pattern key into a regular expression, so metacharacters in the key act as pattern syntax. A key that is not a valid regular expression, such as `./c++/*`, throws a syntax error on every resolve that is not an exact key, and a key with one plus sign such as `./a+b/*` never matches its own path. A key containing a dot matches a request that holds a different character, so a specifier resolves to a file that does not belong to it. No CVE covers 2.0.4.",
     example:
       "The record resolves a key with a plus sign, one with parentheses and one with a dot against literal and non literal requests, then three ordinary maps. On 2.0.4 the metacharacter keys throw or match the wrong request. With the record's patch they match literally. The ordinary maps keep resolving.",
     cause:
@@ -287135,7 +287136,7 @@ index b72b601..1cdd9b4 100644
     slug: "libmime-latin9-wrong-charset",
     title: "latin7 through latin10 are decoded with the wrong single byte character set",
     summary:
-      "The charset normaliser rewrites a latin label into an iso-8859 label with the same number. The labels latin7 to latin10 then name the Greek, Hebrew, Turkish and Latin-6 tables instead of Latin-7 to Latin-10. Every body, subject, filename and encoded word that declares one of the four labels is decoded with an unrelated table. A euro sign arrives as a currency sign and no error is raised anywhere. No CVE covers 5.6.5.",
+      "The charset normaliser rewrites a latin label into an iso-8859 label with the same number. The labels latin7 to latin10 then name the Greek, Hebrew, Turkish and Latin-6 tables instead of Latin-7 to Latin-10. Every body, subject, filename and encoded word that declares one of the four labels is decoded with a different table. A euro sign arrives as a currency sign and no error is raised anywhere. No CVE covers 5.6.5.",
     example:
       "The record decodes a euro sign from an encoded word and from a body declared as latin9. It then decodes the same byte from an iso-8859-15 word, an iso-8859-15 body and a latin5 word. On 5.6.5 the two latin9 forms return a currency sign. With the record's patch they return a euro sign. The three controls keep their characters.",
     cause:
@@ -287228,7 +287229,7 @@ index d925e18..80c5067 100644
     slug: "mqtt-packet-invalid-utf8-topic",
     title: "An ill formed utf-8 topic name is accepted and decodes to the name of another topic",
     summary:
-      "Every string field is turned into a JavaScript string with a decoder that replaces an ill formed sequence with the replacement character instead of failing. Two different topic names on the wire become the same string. A broker keyed by the parsed topic then delivers a publication to a subscriber of a different topic. It also answers a subscribe with a filter the client never wrote. The specification asks the receiver to close the connection. No CVE covers 10.0.0.",
+      "Every string field is turned into a JavaScript string with a decoder that replaces an ill formed sequence with the replacement character instead of failing. Two different topic names on the wire become the same string. A broker keyed by the parsed topic can then deliver a publication to a subscriber of a different topic. A subscribe is likewise registered under a filter the client never sent. The specification asks the receiver to close the connection. No CVE covers 10.0.0.",
     example:
       "The record publishes to an ill formed two byte sequence, an overlong form and an encoded surrogate. It then publishes to the valid encoding of the replacement character and to three valid names. On 10.0.0 the three ill formed names are accepted. With the record's patch they are rejected as malformed. The valid names and a wildcard subscribe keep their output.",
     cause:
@@ -287436,7 +287437,7 @@ index 71ed3a7..f0043a9 100644
     slug: "mqtt-packet-will-qos",
     title: "A connect whose will qos is 3 is accepted and its will cannot be encoded",
     summary:
-      "The connect reader takes the two will qos bits and checks them only when no will is present. A client can send the value 3, which the specification forbids, and the parser passes it on. That value reaches a publisher that knows only qos 0, 1 and 2, so publishing the will throws. A broker hands it to a subscriber that asked for qos 0, while a subscriber that asked for qos 1 or 2 never receives it. No CVE covers 10.0.0.",
+      "The connect reader takes the two will qos bits and checks them only when no will is present. A client can send the value 3, which the specification forbids, and the parser passes it on. That value reaches a publisher that knows only qos 0, 1 and 2, so publishing the will throws. No CVE covers 10.0.0.",
     example:
       "The record sends a connect with will qos 3, one each with will qos 0, 1 and 2, and one without a will, and publishes each will. On 10.0.0 the qos 3 packet is accepted and publishing its will throws. With the record's patch it is rejected. The three ordinary wills and the will-less connect keep their results.",
     cause:
@@ -287587,9 +287588,10 @@ index 71ed3a7..20a81b4 100644
     line: 47,
     project: "xml-crypto",
     slug: "xml-crypto-canonical-order",
-    title: "Canonicalization sorts namespaces and attributes by locale rather than by code point",
+    title:
+      "Canonicalization sorts namespace prefixes by locale and attributes by a joined string rather than by code point",
     summary:
-      "Namespace prefixes are sorted with a locale comparison, so a lowercase prefix is written before an uppercase one that the specification orders first. Attributes are compared as one joined string, so a longer namespace can outrank a shorter one whose local name sorts earlier. The digest this library signs and checks covers octets that no other signature implementation computes. Each rejects the other signature. No CVE covers 6.4.0.",
+      "Namespace prefixes are sorted with a locale comparison, so a lowercase prefix is written before an uppercase one that the specification orders first. Attributes are compared as one joined string, so a longer namespace can outrank a shorter one whose local name sorts earlier. The digest this library signs and checks covers octets that a conforming implementation such as libxml2 does not compute. Each rejects the other signature. No CVE covers 6.4.0.",
     example:
       "The record signs a document whose two namespace prefixes differ in case and computes the digest the specification defines for those bytes. It then does the same for two lowercase prefixes. On 6.4.0 the mixed case digest differs from the expected one. With the record's patch it matches. The lowercase control keeps matching.",
     cause:
@@ -287786,9 +287788,9 @@ index b8bfeb6..b52c723 100644
     slug: "xml-crypto-id-collision",
     title: "Signing mints an id that can already name another element",
     summary:
-      "An element with no id is given the next value of a counter that starts at zero and never reads the document. A document that already carries that id ends up with two elements sharing it. The generated reference then dereferences to either of them and the library refuses the signature it just produced. A verifier that takes the first match digests the wrong element. No CVE covers 6.4.0.",
+      "An element with no id is given the next value of a counter that starts at zero and never reads the document. A document that already carries that id ends up with two elements sharing it. The generated reference then dereferences to either of them and the library refuses the signature it just produced. No CVE covers 6.4.0.",
     example:
-      "The record signs a document whose root already carries the id the counter will mint, and then one whose target carries an explicit id. On 6.4.0 the first signature fails its own verification. With the record's patch it mints an unused id and verifies. The explicit id control keeps verifying.",
+      "The record signs a document whose root already carries the id the counter will mint, and then one whose target carries an explicit id. On 6.4.0 the first signature fails its own verification. With the record's patch it mints an unused id and verifies. The explicit id control keeps verifying. Signing two elements with two `SignedXml` instances reproduces it without a hand-written id.",
     cause:
       "The minted value is whatever the instance counter reached, not a value the document lacks. The reference resolver refuses a fragment that names more than one element. The patch advances the counter until the candidate names no element.",
     action: "IdCollisionCheck()",
@@ -290000,7 +290002,7 @@ index d691cc7..1d38ce0 100644
     slug: "proxy-addr-zero-prefix",
     title: "A zero length network prefix is rejected as an invalid range",
     summary:
-      "The subnet prefix length is tested for being at most zero. A zero prefix is valid and matches every address of its family, but the test refuses it as an error. An unparsable prefix is refused for the same reason. Setting a trust proxy rule to a slash zero range throws while the application configures itself, where it should trust every peer. No CVE covers 2.0.8.",
+      "The subnet prefix length is tested for being at most zero. A zero prefix is valid and matches every address of its family, but the test refuses it as an error. An unparsable prefix is refused for the same reason. Setting a trust proxy rule to a slash zero range throws while the application configures itself, where it should trust every peer of that address family. No CVE covers 2.0.8.",
     example:
       "The record compiles an ipv4 and an ipv6 zero prefix rule. It then compiles a private range, a loopback rule, an out of range prefix, an unparsable prefix and one forwarded address. On 2.0.8 the zero prefix rules throw. With the record's patch they trust their addresses, and the other five checks keep their answers.",
     cause:
@@ -290782,7 +290784,7 @@ index c6aac2c..2b12ec9 100644
     slug: "gifenc-palette-view",
     title: "The byte offset of the pixel view is ignored when quantising",
     summary:
-      "The palette routines build a word view over the whole backing buffer instead of over the array they were handed. So a view that starts partway into a pixel buffer is quantised from the wrong pixels. It comes back with an index for every pixel in the buffer rather than the view. Cropping a frame the ordinary way before encoding therefore encodes the wrong region of the image. No CVE covers 1.0.3.",
+      "The palette routines build a word view over the whole backing buffer instead of over the array they were handed. So a view that starts partway into a pixel buffer is quantised from the wrong pixels. It comes back with an index for every pixel in the buffer rather than the view. Passing a band of rows taken with `subarray`, or a small Node `Buffer` that lives in the shared pool, therefore encodes the wrong pixels. No CVE covers 1.0.3.",
     example:
       "The record hands the palette routine a view of the last two pixels of a four pixel buffer, then the whole buffer and an empty array. On 1.0.3 the cropped answer has four entries taken from the first pixels. With the record's patch it has two entries for the two red pixels, and the whole buffer and empty array keep their answers.",
     cause:
@@ -291217,7 +291219,7 @@ index d894f30..a3ace73 100755
     slug: "diff-match-patch-surrogate",
     title: "A patch between two emoji throws while it is being written as text",
     summary:
-      "Replacing one emoji with another makes the diff end its first common run between the two code units of the emoji. So the patch text holds a lone surrogate, and the encoder rejects it. Writing the patch as text then throws a uniform resource identifier error and the patch is lost. Yet writing text is the only way to store or send a patch. No CVE covers 1.0.5.",
+      "Replacing one emoji with another that shares its first code unit makes the diff end its first common run between the two code units of the emoji. So the patch text holds a lone surrogate, and the encoder rejects it. Writing the patch as text then throws a uniform resource identifier error and the patch is lost. Text is the documented way to store or send a patch. No CVE covers 1.0.5.",
     example:
       "The record makes a patch between two emoji and round trips it through text, then round trips four ordinary changes. On 1.0.5 the emoji patch never serialises. With the record's patch it does, and the four ordinary changes keep their text.",
     cause:
@@ -294701,7 +294703,7 @@ index d812cd5..58aa3fc 100644
     slug: "pg-pool-end-drops-waiters",
     title: "Pool end abandons the requests that are waiting for a client",
     summary:
-      "pg-pool 3.14.0 closes the idle clients and returns from its ending branch without touching the pending queue. So a request that is waiting for a free client is neither run nor called back. Its promise never settles while end() reports success. That turns a query queued at shutdown into a silently lost request, and a process that awaits it hangs. No CVE covers pg-pool 3.14.0.",
+      "pg-pool 3.14.0 closes the idle clients and returns from its ending branch without touching the pending queue. So a request that is waiting for a free client is neither run nor called back. With the default connectionTimeoutMillis of 0 its promise never settles while end() reports success. With a timeout set it is rejected with a timeout error instead. That turns a query queued at shutdown into a silently lost request, and code that awaits it never continues. No CVE covers pg-pool 3.14.0.",
     example:
       "node ev-pg-pool-end.cjs    (pool of one client, the client is busy, two queries wait)\nwaiting before end: 2\nend resolved, waiting now: 2\nevents: [ 'query select 1', 'first settled' ]",
     cause:
