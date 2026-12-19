@@ -141,9 +141,26 @@ State 7: <runInjectedCommand>
 
 ## The fix
 
-Escape U+2028 and U+2029 in the JSON-quoted filename before embedding it in generated JavaScript:
+Escape U+2028 and U+2029 in the JSON-quoted filename in both the CommonJS and ESM builds before embedding it in generated JavaScript:
 
 ```diff
+diff --git a/lib/cjs/ejs.js b/lib/cjs/ejs.js
+index daf0ed6..b2549d2 100644
+--- a/lib/cjs/ejs.js
++++ b/lib/cjs/ejs.js
+@@ -532,7 +532,11 @@ Template.prototype = {
+         /** @type {FunctionConstructor} */
+         var ctor;
+         /** @type {string} */
+-        var sanitizedFilename = opts.filename ? JSON.stringify(opts.filename) : 'undefined';
++        var sanitizedFilename = opts.filename
++          ? JSON.stringify(opts.filename)
++              .replace(/\u2028/g, '\\u2028')
++              .replace(/\u2029/g, '\\u2029')
++          : 'undefined';
+         if (!this.source) {
+             this.generateSource();
+             prepended +=
 diff --git a/lib/esm/ejs.js b/lib/esm/ejs.js
 index dad77e3..61979e8 100644
 --- a/lib/esm/ejs.js
@@ -158,7 +175,7 @@ index dad77e3..61979e8 100644
 +          .replace(/\u2028/g, '\\u2028')
 +          .replace(/\u2029/g, '\\u2029')
 +      : 'undefined';
-
+ 
      if (!this.source) {
        this.generateSource();
 ```

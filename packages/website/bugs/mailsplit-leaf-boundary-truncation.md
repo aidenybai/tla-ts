@@ -9,20 +9,20 @@ In a fresh install of `@zone-eu/mailsplit@5.4.31`, `lib/mime-node.js:251-255` co
 ```js
 this.multipart =
   (this.contentType &&
-    this.contentType.substr(0, this.contentType.indexOf("/")) === "multipart" &&
-    this.contentType.substr(this.contentType.indexOf("/") + 1)) ||
+    this.contentType.substr(0, this.contentType.indexOf('/')) === 'multipart' &&
+    this.contentType.substr(this.contentType.indexOf('/') + 1)) ||
   false;
 ```
 
 At `lib/mime-node.js:262-265`, the parser reads the `boundary` parameter and assigns `this._boundary` without checking `this.multipart`:
 
 ```js
-let boundary = (parsedContentType.params.boundary || "").trimEnd();
+let boundary = (parsedContentType.params.boundary || '').trimEnd();
 let ascii = Buffer.byteLength(boundary) === boundary.length;
 this._boundary = boundary && ascii ? Buffer.from(boundary) : false;
 ```
 
-`lib/message-splitter.js:463-467` uses `this.node._boundary` for the current node in `checkBoundary()`, and `:593-610` treats a matching delimiter line outside the header/body scope as a child or sibling boundary and flushes the current node. RFC 2046 §5.1 defines `boundary` only for `multipart/*`; Python's `email` package and `postal-mime` ignore it on leaves. `mailparser@3.15.5` imports `@zone-eu/mailsplit` at `package.json:95` (`"@zone-eu/mailsplit": "5.4.31"`) and instantiates `Splitter` in `dist/esm/mail-parser.js:1,14`.
+`lib/message-splitter.js:463-467` uses `this.node._boundary` for the current node in `checkBoundary()`, and `:593-610` treats a matching delimiter line outside the header/body scope as a child or sibling boundary and flushes the current node. RFC 2046 §5.1 defines `boundary` only for `multipart/*`; Python's `email` package and `postal-mime` ignore it on leaves. `mailparser@3.15.5` pins `@zone-eu/mailsplit` at `package.json:95` (`"@zone-eu/mailsplit": "5.4.31"`); `dist/esm/mail-parser.js` imports and destructures `Splitter` at lines 1 and 14, instantiating it at line 186.
 
 A fresh exact install (`@zone-eu/mailsplit@5.4.31`, `mailparser@3.15.5`, `postal-mime@4.2.1`) was bound to non-loopback `172.31.2.11:39636`. The server's `/scan` endpoint parses messages with `mailparser` and marks a message `clean` when the hidden marker is absent; `/reference` parses the same bytes with `postal-mime`. A top-level `text/html` body with `boundary=X` and a line `--X` before the hidden marker was reported `clean` with 41 HTML bytes by `/scan`, while `/reference` saw 155 bytes including the hidden link and script marker. The same truncation reduced an 86-byte attachment to a 20-byte benign prefix in `/scan`:
 

@@ -4,7 +4,7 @@
 
 ## The bug
 
-In the `v1.41.3` tag (`1f4003d784f4902ad66c5a800a6ce8d7064ddaae`), `validateVectorSettingsAgainst` at `usecases/schema/class.go:1569-1571` delegates to `validateVectorSettingsFor`. Its loop over named vectors at `usecases/schema/class.go:1633-1645` validates the vectorizer and index type but never checks that the map key is a valid target-vector name:
+In the `v1.41.3` tag (`1f4003d784f4902ad66c5a800a6ce8d7064ddaae`), `validateVectorSettingsAgainst` at `usecases/schema/class.go:1569-1571` delegates to `validateVectorSettingsFor`. Its loop over named vectors at `usecases/schema/class.go:1633-1659` validates the vectorizer and index type but never checks that the map key is a valid target-vector name:
 
 ```go
 for name, cfg := range class.VectorConfig {
@@ -34,7 +34,7 @@ for _, t := range p.Targets {
 }
 ```
 
-Creating a new tenant loads a new shard. `NewShard` calls `ensureFilesAreRemovedForDroppedVectorIndexes` at `adapters/repos/db/shard_init.go:55`, which loops dropped entries at `adapters/repos/db/shard_drop_vector_index_helper.go:38-52`. In `removeVectorIndexFiles` at lines 85-149, a fresh shard has no vector-index mapping format version, so `readVectorIndexRecordOffline` (`adapters/repos/db/shard_vector_mapping.go:395-409`) returns `initialized=false`. The `!initialized` branch at lines 103-106 calls `helpers.VectorIndexArtifactsFor(targetVector, otherTargetVectors)`. That function at `adapters/repos/db/helpers/helpers.go:283-316` has no path-component check; `vectorIndexArtifactNames` at lines 178-211 calls `GetVectorsBucketName(targetVector)` (`helpers.go:40-45`), which returns `vectors_<targetVector>`. Lines 137-146 then join the bucket name to `lsmDir` and call `os.RemoveAll`:
+Creating a new tenant loads a new shard. `NewShard` calls `ensureFilesAreRemovedForDroppedVectorIndexes` at `adapters/repos/db/shard_init.go:55`, which loops dropped entries at `adapters/repos/db/shard_drop_vector_index_helper.go:38-52`. In `removeVectorIndexFiles` at lines 85-149, a fresh shard has no vector-index mapping format version, so `readVectorIndexRecordOffline` (`adapters/repos/db/shard_vector_mapping.go:395-409`) returns `initialized=false`. The `!initialized` branch at lines 103-106 calls `helpers.VectorIndexArtifactsFor(targetVector, otherTargetVectors)`. That function at `adapters/repos/db/helpers/helpers.go:283-316` has no path-component check; `vectorIndexArtifactNames` at lines 178-211 calls `GetVectorsBucketName(targetVector)` (`helpers.go:40-45`), which returns `vectors_<targetVector>`. Lines 137-143 join the bucket name to `lsmDir` and lines 145-149 call `os.RemoveAll`:
 
 ```go
 lsmDir := filepath.Join(indexPath, shardName, "lsm")
@@ -79,7 +79,7 @@ RESULT: arbitrary /victim/important deleted; control preserved
 
 Exact-version OSV queries for `github.com/weaviate/weaviate` at `1.41.3` and `v1.41.3` returned `{}`. The package-wide OSV query returned 8 advisories, all with fixed ranges ending at `1.38.0-rc.0` or earlier. GitHub's latest release is `v1.41.3` from 2026-12-10. Upstream PR `#14125` (merge commit `ae5efd24b198d336dd7f6e9315397a906afbc418`, commits `d0d2fac67a17e52314aa7dccc18138e16bd48f57` and `fa702d332fb3308bdd5c22a168c67d5b9d502666`, 2026-12-14) validates new named-vector names, rejects drops whose cleanup task would reject the name, and makes non-path-component names own no artifacts. No release tag contains the fix as of 2026-12-19.
 
-CVSS 3.1 is **6.5** (`AV:N/AC:L/PR:H/UI:N/S:U/C:N/I:H/A:H`). Preconditions: a multi-tenant collection with an existing tenant, and a principal allowed to update collection metadata and drop vector indexes. The live reproduction enables anonymous access to keep the HTTP sequence minimal; a standard authenticated deployment still requires schema-update privileges. The deletion reaches paths mounted into the container; files outside the container are affected only when mounted in. No file read, file write, or code execution was shown. If deletion is scored as crossing into host scope, scope changes; the base score above conservatively treats it as container-scope impact.
+CVSS 3.1 is **6.5** (`AV:N/AC:L/PR:H/UI:N/S:U/C:N/I:H/A:H`). Preconditions: a multi-tenant collection with an existing tenant, and a principal with collection `UPDATE` permission (the authorization check covers collections data and metadata, so metadata-only access is not sufficient). The live reproduction enables anonymous access to keep the HTTP sequence minimal; a standard authenticated deployment still requires schema-update privileges. The deletion reaches paths mounted into the container; files outside the container are affected only when mounted in. No file read, file write, or code execution was shown. If deletion is scored as crossing into host scope, scope changes; the base score above conservatively treats it as container-scope impact.
 
 ## The model
 

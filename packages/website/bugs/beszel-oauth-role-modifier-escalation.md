@@ -4,7 +4,7 @@
 
 ## The bug
 
-At release tag `v0.21.2` (`c97759f0ca4badc824ab0ff43f1571cc3c8f3a72`), `internal/hub/collections.go:31-37` sets the `users` create rule to `@request.context = 'oauth2'` when `USER_CREATION=true`, enabling OAuth self-registration. `internal/hub/hub.go:110` binds `InitializeOAuthUserRole` to the `OnRecordAuthWithOAuth2Request` hook. That hook at `internal/users/users.go:42-50` only overwrites the literal `role` key:
+At release tag `v0.21.2` (`c97759f0ca4badc824ab0ff43f1571cc3c8f3a72`), `internal/hub/collections.go:31-37` sets the `users` create rule to `@request.context = 'oauth2'` when `USER_CREATION=true`, enabling OAuth self-registration. `internal/hub/hub.go:110` binds `InitializeOAuthUserRole` to the `OnRecordAuthWithOAuth2Request` hook. That hook at `internal/users/users.go:43-51` only overwrites the literal `role` key:
 
 ```go
 func (um *UserManager) InitializeOAuthUserRole(e *core.RecordAuthWithOAuth2RequestEvent) error {

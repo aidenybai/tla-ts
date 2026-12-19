@@ -1533,7 +1533,7 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   `v1.41.3` `{}`, package-wide 8 advisories all fixed at `1.38.0-rc.0` or
   earlier; no workspace dedupe hits). `PUT /v1/schema/{class}` accepts a
   new named-vector key containing `../` because `validateVectorSettingsFor`
-  at `usecases/schema/class.go:1633-1645` never validates the map key; the
+  at `usecases/schema/class.go:1633-1659` never validates the map key; the
   update returns HTTP 422 from the existing shard yet persists the entry.
   `DeleteClassVectorIndex` (`usecases/schema/property.go:254-333`) rewrites
   it to `none` and logs the payload decoder's rejected name
@@ -1542,7 +1542,7 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   at `shard_init.go:55`; fresh-shard `readVectorIndexRecordOffline`
   returns `initialized=false`, `VectorIndexArtifactsFor`
   (`helpers.go:283-316`) joins `vectors_<target>` without a path-component
-  guard, and `shard_drop_vector_index_helper.go:137-146` calls
+  guard, and `shard_drop_vector_index_helper.go:137-143,145-149` calls
   `os.RemoveAll` on the resolved path. Independent fresh official-image
   proof on non-loopback `172.31.2.11:34510`, `container_uid=0`, host bind
   mount `/victim`: `PUT` 422 persisted malicious key; `DELETE` 200
@@ -1641,8 +1641,8 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
 - **`packages/website/bugs/dompurify-selectedcontent-mirror-xss.md`** —
   `dompurify@3.5.1` (latest npm, published 2026-12-02T11:06:40.950Z;
   GitHub release `3.5.1` published 2026-12-02T11:04:16Z). Exact-version
-  OSV query returned `{}`; package-wide OSV contains only prior
-  GHSA-87xg-pxx2-7hvx / CVE-2026-47423 affecting `3.4.4` and fixed in
+  OSV query returned `{}`; package-wide OSV contains older advisories
+  including GHSA-87xg-pxx2-7hvx / CVE-2026-47423 affecting `3.4.4` and fixed in
   `3.4.5`, which stopped allowing `selectedcontent` by default. Installed
   `src/purify.ts:3089-3092` performs one forward `_createNodeIterator`
   walk; lines `600-604` drop mirror content assuming it duplicates the
@@ -1759,9 +1759,9 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   `sha256:8641bc68a66dac8929aef6782c32c18aa247413a0f0b571e16204039ad2e5497`,
   created 2026-12-17). `program/actions/mail/index.php:1302` proxies remote
   stylesheet links only when `rcube_utils::is_local_url()` returns false;
-  `program/lib/Roundcube/rcube_utils.php:428-475` checks only literal IP
-  ranges and `metadata.google.internal`/`localhost`, never resolves other
-  hostnames. `program/actions/utils/modcss.php:35-61` fetches the stored URL
+  `program/lib/Roundcube/rcube_utils.php:428-475` checks literal IP
+  ranges, `xip_ip()` wildcard-DNS helper hostnames, and
+  `metadata.google.internal`/`localhost`, never resolves arbitrary hostnames. `program/actions/utils/modcss.php:35-61` fetches the stored URL
   with Guzzle before CSS validation. Independent live proof on non-loopback
   `172.31.2.11:39635` with isolated Docker network and internal-only Python
   service aliased `newsletter.attacker.test -> 172.26.0.2`: message with
@@ -1776,8 +1776,9 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   08:03:17Z) resolves hostnames, checks `rcube_utils::is_local_ip()`, and
   pins resolved IP for cURL; not in any release after 1.7.7 as of 2026-12-19
   (`release-1.7` 59 commits ahead). Dedupe: OSV 10 advisories all modified
-  <=2026-04-14, GitHub repo advisories 0, GitHub Advisory DB searches 0,
-  NVD checks unrelated. Preconditions: victim opens attacker HTML mail and
+  <=2026-04-14, GitHub repo advisories 0, GitHub Advisory DB has two older unrelated
+  CSS-proxy advisories (`GHSA-6pvc-73xq-46hq`, `GHSA-mpw2-q5qr-3w4j`),
+  search for `roundcube 1.7.7` returned nothing, NVD checks unrelated. Preconditions: victim opens attacker HTML mail and
   allows remote content (default `show_images=0` at
   `defaults.inc.php:1375`, proof used `_safe=1`); attacker hostname resolves
   to internal target. Honest CVSS 3.1 baseline 4.7
@@ -1824,7 +1825,7 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
 - **`packages/website/bugs/protobufjs-option-path-inherited-write.md`** —
   `protobufjs@8.8.1` (latest npm, published 2026-10-11T17:12:37Z). Exact
   OSV query `{}`; package-wide separate `CVE-2026-144580` is unrelated
-  digit-leading field name issue. Installed `src/util.js:224-239`
+  digit-leading field name issue. Installed `src/util.js:224-251`
   `util.setProperty` rejects only `__proto__`/`prototype`/`constructor`
   then descends `dst[part]` without own-property check; call chain
   `src/parse.js:805,911-913`, `src/object.js:313-335` (and features
@@ -1891,7 +1892,7 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   OSV query `{}`; package-wide OSV zero advisories; repo GitHub
   advisories zero. Independent fresh install live proof on non-loopback
   `172.31.2.11:39640`: 62-byte `calc((100dvh - 10.5rem) + (4vh + 230px))`
-  with `minify: true` killed child with `SIGSEGV`; 89-byte
+  killed child with `SIGSEGV` (also reproduces with `minify: false`); 89-byte
   `linear-gradient(oklch(0% 0 0), light-dark(currentcolor, red))` with
   Chrome 90 targets panicked at `src/values/color.rs:517:47` (`to_rgb().unwrap()`
   on `Err(())`) and `SIGABRT`; nested calc depth 14/16/18/20 took
@@ -1904,7 +1905,8 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   currentColor fallback panic, PRs #1383/#1390/#1434 (2026-11-24..12-13)
   fix nested parse complexity; none in npm release. Preconditions:
   untrusted CSS reaches transform(), native binding; panic needs legacy
-  targets + light-dark(currentcolor), segfault needs minify. Honest CVSS
+  targets + light-dark(currentcolor), segfault needs no special option.
+  Honest CVSS
   3.1 baseline 7.5 `AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H` conditional on
   untrusted CSS; availability only, no RCE/memory disclosure proven.
   Model `LightningcssCraftedCssAbort.tla.ts` violates

@@ -4,14 +4,16 @@
 
 ## The bug
 
-The installed `@lit-labs/ssr/lib/lit-element-renderer.js:111-116` renders element styles by pushing the literal raw-text element and `style.cssText`:
+The installed `@lit-labs/ssr/lib/lit-element-renderer.js:111-117` renders element styles by pushing the literal raw-text element and `style.cssText`:
 
 ```js
-result.push("<style>");
-for (const style of styles) {
-  result.push(style.cssText);
+if (styles !== undefined && styles.length > 0) {
+    result.push('<style>');
+    for (const style of styles) {
+        result.push(style.cssText);
+    }
+    result.push('</style>');
 }
-result.push("</style>");
 ```
 
 HTML parses `<style>` content as raw text until the first `</style>` end tag, and character references are not decoded there, so HTML escaping alone cannot fix the value. Lit's `css` tag accepts literal strings and numbers, while dynamic values require `unsafeCSS` or another `CSSResult`; `unsafeCSS` deliberately wraps a value without escaping. When a dynamic or derived CSS value containing `</style><img src=x onerror=...>` reaches `static styles`, the serialized shadow root breaks out of the style element and the injected HTML executes.

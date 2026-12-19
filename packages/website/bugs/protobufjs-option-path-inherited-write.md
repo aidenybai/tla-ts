@@ -4,7 +4,7 @@
 
 ## The bug
 
-In a fresh install of `protobufjs@8.8.1`, `src/util.js:224-239` implements `util.setProperty` by recursively reading `dst[part]` and writing back to `dst[part]`:
+In a fresh install of `protobufjs@8.8.1`, `src/util.js:224-251` implements `util.setProperty` by recursively reading `dst[part]` and writing back to `dst[part]`:
 
 ```js
 util.setProperty = function setProperty(dst, path, value, ifNotSet) {
@@ -48,7 +48,7 @@ B direct hasOwnProperty.call threw: TypeError: Object.prototype.hasOwnProperty.c
 B subsequent protobuf.parse threw: TypeError: Object.prototype.hasOwnProperty.call is not a function
 ```
 
-An exact-version OSV query for `protobufjs@8.8.1` returned `{}`. The package has a separate OSV record, `CVE-2026-144580`, for digit-leading field names causing generated-code `SyntaxError`; that is a different bug whose GIT-only range does not match this npm version. Upstream `master` `src/util.js:224-239` and `package.json` still report `8.8.1` and contain the same unguarded code as of 2026-12-19. Open PRs `#2457` (opened 2026-11-17, "Only descend into own properties in util.setProperty") and `#2472` (opened 2026-12-05, "Don't write through inherited properties in util.setProperty") both add an own-property check before reading or descending, but neither is merged and no newer npm release exists.
+An exact-version OSV query for `protobufjs@8.8.1` returned `{}`. The package has a separate OSV record, `CVE-2026-144580`, for digit-leading field names causing generated-code `SyntaxError`; that is a different bug whose GIT-only range does not match this npm version. Upstream `master` `src/util.js:224-251` and `package.json` still report `8.8.1` and contain the same unguarded code as of 2026-12-19. Open PRs `#2457` (opened 2026-11-17, "Only descend into own properties in util.setProperty") and `#2472` (opened 2026-12-05, "Don't write through inherited properties in util.setProperty") both add an own-property check before reading or descending, but neither is merged and no newer npm release exists.
 
 Preconditions: an application parses attacker-influenced `.proto` schema text with `protobuf.parse()` or `protobuf.load()` (for example a schema upload, multi-tenant API, build service, or untrusted repository). The attacker must control an option path in that schema. Impact: persistent global mutation of shared built-in function objects and process-wide denial of service when a commonly called built-in method such as `Object.prototype.hasOwnProperty.call` becomes non-callable; any subsequent code relying on the mutated method fails. The proof did not establish remote code execution or confidentiality loss, so the honest CVSS 3.1 vector is **8.1** (`AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:H`). If schemas are trusted developer-only input, impact is lower. The proof process exited normally after printing; port `39637` was verified closed.
 
