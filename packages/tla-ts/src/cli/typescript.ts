@@ -695,7 +695,7 @@ const validateEntryImage = (image: CompiledEntryImage, resolvedPath: string): bo
   }
   for (let i = 0; i < image.envVars.length; i++) {
     const [name, expected] = image.envVars[i];
-    if (process.env[name] !== expected) return false;
+    if ((process.env[name] ?? null) !== (expected ?? null)) return false;
   }
   for (let i = 0; i < image.readFiles.length; i++) {
     const entry = image.readFiles[i];
@@ -853,7 +853,7 @@ const createRecordingSystem = (base: ProgramSystem): SystemRecorder => {
         dirExists: [...dirExists.entries()],
         dirListings: [...dirListings.entries()],
         realpaths: [...realpaths.entries()],
-        envVars: [...envVars.entries()],
+        envVars: [...envVars.entries()].map(([name, value]) => [name, value ?? null] as const),
       };
     },
   };

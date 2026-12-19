@@ -118,7 +118,7 @@ export type Slot =
   | typeof ABRUPT
   | typeof STATE;
 
-type DirectRun = (helpers: unknown, references: unknown[], locals: Slot[]) => Slot;
+type DirectRun = (helpers: unknown, references: unknown[], ...args: Slot[]) => Slot;
 
 export const toNative = (slot: Slot): NativeValue => {
   if (typeof slot !== "object") {
@@ -167,10 +167,10 @@ const getIterated = (slot: Slot): NIterated => {
   return slot;
 };
 
-const getResultCompletion = (locals: Slot[], slot: number) =>
-  locals[slot] === ABRUPT
-    ? toCompletion(locals[slot + 1])
-    : new NCompletion("normal", toNative(locals[slot]), registers.constants.empty);
+const getResultCompletion = (result: Slot, comp: Slot) =>
+  result === ABRUPT
+    ? toCompletion(comp)
+    : new NCompletion("normal", toNative(result), registers.constants.empty);
 
 interface Code {
   rep: Rep;
@@ -662,11 +662,27 @@ const getLocalName = (expression: Expression) => {
   return expression.name;
 };
 
-const LOCAL_SLOTS = Array.from({ length: 512 }, (_unused, index) => `L[${index}]`);
+const LOCAL_SLOTS = Array.from({ length: 512 }, (_unused, index) => `l${index}`);
 const REF_SLOTS = Array.from({ length: 512 }, (_unused, index) => `R[${index}]`);
 
-const getLocalSlotJs = (slot: number) => (slot < 512 ? LOCAL_SLOTS[slot] : `L[${slot}]`);
+const getLocalSlotJs = (slot: number) => (slot < 512 ? LOCAL_SLOTS[slot] : `l${slot}`);
 const getRefSlotJs = (index: number) => (index < 512 ? REF_SLOTS[index] : `R[${index}]`);
+
+const PARAM_NAMES_CACHE = Array.from({ length: 16 }, (_unused, arity) =>
+  arity === 0 ? "H,R" : `H,R,${Array.from({ length: arity }, (_u, idx) => `l${idx}`).join(",")}`,
+);
+
+const getParamNamesJs = (arity: number) =>
+  arity < PARAM_NAMES_CACHE.length
+    ? PARAM_NAMES_CACHE[arity]
+    : `H,R,${Array.from({ length: arity }, (_u, idx) => `l${idx}`).join(",")}`;
+
+const buildLocalDeclsJs = (arity: number, slotCount: number): string => {
+  if (slotCount <= arity) return "";
+  let out = `var ${getLocalSlotJs(arity)}`;
+  for (let i = arity + 1; i < slotCount; i++) out += `,${getLocalSlotJs(i)}`;
+  return `${out};`;
+};
 
 const addReference = (unit: Unit, value: unknown): string => {
   if (value === undefined) return "undefined";
@@ -800,16 +816,13 @@ const adoptResult = (record: Value) => {
   return fromCompletion(getFieldOf(record, FIELDS.c));
 };
 
-const readResult = (locals: Slot[], slot: number) => {
-  const result = locals[slot];
-  if (result === ABRUPT) registers.nativeHeap.completion = toCompletion(locals[slot + 1]);
+const readResult = (result: Slot, comp: Slot) => {
+  if (result === ABRUPT) registers.nativeHeap.completion = toCompletion(comp);
   return result;
 };
 
-const readVal = (locals: Slot[], slot: number) => {
-  const result = locals[slot];
-  return result === ABRUPT ? toCompletion(locals[slot + 1]).value : result;
-};
+const readVal = (result: Slot, comp: Slot) =>
+  result === ABRUPT ? toCompletion(comp).value : result;
 
 const getIteratedVal = (iterated: NIterated) =>
   iterated.completion === undefined ? iterated.value : iterated.completion.value;
@@ -999,7 +1012,9 @@ const compileLocal = (
     }
     return {
       rep: "result",
-      js: local.isNormal ? getLocalSlotJs(slot) : `H.rr(L,${slot})`,
+      js: local.isNormal
+        ? getLocalSlotJs(slot)
+        : `H.rr(${getLocalSlotJs(slot)},${getLocalSlotJs(slot + 1)})`,
     };
   }
   if (local.rep === "iterated" && local.version !== unit.version && !isValueOnly) {
@@ -1017,8 +1032,8 @@ const compileCompletion = (
     const local = scope.get(getLocalName(expression.record));
     if (local?.rep !== "result") throw new TlaStepEngineFallback("a completion of another rep");
     return local.isNormal
-      ? `new H.NCompletion("normal",H.tn(L[${local.slot}]),H.registers.constants.empty)`
-      : `H.rc(L,${local.slot})`;
+      ? `new H.NCompletion("normal",H.tn(${getLocalSlotJs(local.slot)}),H.registers.constants.empty)`
+      : `H.rc(${getLocalSlotJs(local.slot)},${getLocalSlotJs(local.slot + 1)})`;
   }
   if (expression.kind === "Apply") {
     const name = getShortName(expression.operator);
@@ -1082,9 +1097,9 @@ const compileTruth = (unit: Unit, scope: Map<string, Local>, expression: Express
     const quantified = addFunction(
       unit,
       (name) =>
-        `function ${name}(L) { for (let index = 0; index < ${values}.length; index++) { L[${slot}] = ${values}[index]; if (${body} === ${isExists}) return ${isExists}; } return ${!isExists}; }`,
+        `function ${name}() { for (let index = 0; index < ${values}.length; index++) { ${getLocalSlotJs(slot)} = ${values}[index]; if (${body} === ${isExists}) return ${isExists}; } return ${!isExists}; }`,
     );
-    return `${quantified}(L)`;
+    return `${quantified}()`;
   }
   if (expression.kind === "Identifier" && !isLocal(expression)) {
     if (expression.name === "TRUE") return "true";
@@ -1684,7 +1699,7 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
     case "ExceptAt": {
       const slot = unit.exceptAt;
       if (slot === undefined) throw new TlaStepEngineFallback("an @ outside an EXCEPT");
-      return { rep: "raw", js: `L[${slot}]` };
+      return { rep: "raw", js: getLocalSlotJs(slot) };
     }
     case "SetEnumeration": {
       if (hasLocalOrExceptAt(expression, false)) {
@@ -1944,7 +1959,7 @@ const compileLet = (
         const code = compileExpression(unit, scope, definition.body);
         if (index === lastIndex && isRestoreFrameGuard && code.rep === "result") {
           unit.entryFrameSlot ??= unit.slotCount++;
-          const restored = `H.rf(${code.js},L,${unit.entryFrameSlot})`;
+          const restored = `H.rf(${code.js},${getLocalSlotJs(unit.entryFrameSlot)})`;
           let js: string;
           if (steps === undefined) {
             js = restored;
@@ -2064,7 +2079,7 @@ const compileTopBody = (
         return {
           rep: "result",
           statements,
-          js: `H.rf(${code.js},L,${unit.entryFrameSlot})`,
+          js: `H.rf(${code.js},${getLocalSlotJs(unit.entryFrameSlot)})`,
         };
       }
       if (
@@ -2162,7 +2177,7 @@ const compileIf = (
     if (slot !== undefined) {
       return {
         rep: "result",
-        js: `(${getLocalSlotJs(slot)}===H.A?H.rr(L,${slot}):${rest.js})`,
+        js: `(${getLocalSlotJs(slot)}===H.A?H.rr(${getLocalSlotJs(slot)},${getLocalSlotJs(slot + 1)}):${rest.js})`,
       };
     }
     return { rep: "result", js: `(${result.js}===H.A?H.A:${rest.js})` };
@@ -2187,7 +2202,7 @@ const compileIf = (
     if (local.isNormal) return rest;
     return {
       rep: "result",
-      js: `(H.isIterContinuing(L, ${local.slot}, ${labels}) ? ${rest.js} : H.finishIterEnd(L, ${local.slot}, ${value}))`,
+      js: `(H.isIterContinuing(${getLocalSlotJs(local.slot)}, ${getLocalSlotJs(local.slot + 1)}, ${labels}) ? ${rest.js} : H.finishIterEnd(${getLocalSlotJs(local.slot + 1)}, ${value}))`,
     };
   }
   const test = compileTruth(unit, scope, condition);
@@ -2350,7 +2365,7 @@ const compileExcept = (
   ) {
     unit.entryFrameSlot ??= unit.slotCount++;
     const slot = unit.entryFrameSlot;
-    return { rep: "result", js: `H.fastRestoreFrame(${base.js}, L, ${slot})` };
+    return { rep: "result", js: `H.fastRestoreFrame(${base.js}, ${getLocalSlotJs(slot)})` };
   }
   if (
     (base.rep === "raw" || base.rep === "n") &&
@@ -2374,14 +2389,14 @@ const compileExcept = (
         unit,
         inner.path.map((step) => (step.kind === "Field" ? step.name : "")),
       );
-      return `record = H.updateFunction(record, ${stepPath}, 0, (old) => { L[${slot}] = old; return H.toValue(${value}); });`;
+      return `record = H.updateFunction(record, ${stepPath}, 0, (old) => { ${getLocalSlotJs(slot)} = old; return H.toValue(${value}); });`;
     });
     const updated = addFunction(
       unit,
       (name) =>
-        `function ${name}(L) { let record = H.toValue(${baseJs}); ${steps.join(" ")} return record; }`,
+        `function ${name}() { let record = H.toValue(${baseJs}); ${steps.join(" ")} return record; }`,
     );
-    return { rep: "raw", js: `${updated}(L)` };
+    return { rep: "raw", js: `${updated}()` };
   }
   if (base.rep === "n" || base.rep === "raw") {
     const baseJs = convert(unit, base, "n");
@@ -2557,7 +2572,9 @@ const compileApply = (
           if (local?.rep === "result") {
             return {
               rep: "n",
-              js: local.isNormal ? getLocalSlotJs(local.slot) : `H.rv(L,${local.slot})`,
+              js: local.isNormal
+                ? getLocalSlotJs(local.slot)
+                : `H.rv(${getLocalSlotJs(local.slot)},${getLocalSlotJs(local.slot + 1)})`,
             };
           }
         }
@@ -2585,7 +2602,7 @@ const compileApply = (
               rep: "result",
               js: local.isNormal
                 ? `H.sr(${result.js},${getLocalSlotJs(local.slot)})`
-                : `H.sv(${result.js},L,${local.slot})`,
+                : `H.sv(${result.js},${getLocalSlotJs(local.slot)},${getLocalSlotJs(local.slot + 1)})`,
             };
           }
         }
@@ -2621,8 +2638,8 @@ const compileApply = (
             return {
               rep: "n",
               js: isSimpleValue
-                ? `H.fastNextIterVal(L, ${slot}, ${value})`
-                : `H.fastNextIterValLazy(L, ${slot}, () => ${value})`,
+                ? `H.fastNextIterVal(${getLocalSlotJs(slot)}, ${getLocalSlotJs(slot + 1)}, ${value})`
+                : `H.fastNextIterValLazy(${getLocalSlotJs(slot)}, ${getLocalSlotJs(slot + 1)}, () => ${value})`,
             };
           }
         }
@@ -3093,7 +3110,7 @@ const compileApply = (
 const INLINED_MOST = 64;
 
 const getFrameSaving = (slot: number) =>
-  `(H.registers.nativeHeap.getFrame(), L[${slot}] = new H.NSavedFrame(H.registers.nativeHeap.frame, H.registers.nativeHeap.frameTla))`;
+  `(H.registers.nativeHeap.getFrame(), ${getLocalSlotJs(slot)} = new H.NSavedFrame(H.registers.nativeHeap.frame, H.registers.nativeHeap.frameTla))`;
 
 const getParamScope = (unit: Unit, definition: Definition & { kind: "Operator" }) => {
   const scope = new Map<string, Local>();
@@ -3261,11 +3278,7 @@ const getLazyReps = (count: number): Rep[] =>
 const callLazy2 = (slot: LazyFragmentSlot, arg1: Slot): Slot => {
   const frag = slot.fragment !== undefined ? slot.fragment : resolveLazyFragment(slot);
   if (frag === null) return crossResult(slot.natives.program, slot.key, slot.reps, [STATE, arg1]);
-  // eslint-disable-next-line unicorn/no-new-array
-  const inner = new Array<Slot>(frag.slotCount);
-  inner[0] = STATE;
-  inner[1] = arg1;
-  return frag.run(HELPERS, frag.refs, inner);
+  return frag.run(HELPERS, frag.refs, STATE, arg1);
 };
 
 const callLazy3 = (slot: LazyFragmentSlot, arg1: Slot, arg2: Slot): Slot => {
@@ -3273,45 +3286,35 @@ const callLazy3 = (slot: LazyFragmentSlot, arg1: Slot, arg2: Slot): Slot => {
   if (frag === null) {
     return crossResult(slot.natives.program, slot.key, slot.reps, [STATE, arg1, arg2]);
   }
-  // eslint-disable-next-line unicorn/no-new-array
-  const inner = new Array<Slot>(frag.slotCount);
-  inner[0] = STATE;
-  inner[1] = arg1;
-  inner[2] = arg2;
-  return frag.run(HELPERS, frag.refs, inner);
+  return frag.run(HELPERS, frag.refs, STATE, arg1, arg2);
+};
+
+const callLazy4 = (slot: LazyFragmentSlot, arg1: Slot, arg2: Slot, arg3: Slot): Slot => {
+  const frag = slot.fragment !== undefined ? slot.fragment : resolveLazyFragment(slot);
+  if (frag === null) {
+    return crossResult(slot.natives.program, slot.key, slot.reps, [STATE, arg1, arg2, arg3]);
+  }
+  return frag.run(HELPERS, frag.refs, STATE, arg1, arg2, arg3);
+};
+
+const callLazy5 = (
+  slot: LazyFragmentSlot,
+  arg1: Slot,
+  arg2: Slot,
+  arg3: Slot,
+  arg4: Slot,
+): Slot => {
+  const frag = slot.fragment !== undefined ? slot.fragment : resolveLazyFragment(slot);
+  if (frag === null) {
+    return crossResult(slot.natives.program, slot.key, slot.reps, [STATE, arg1, arg2, arg3, arg4]);
+  }
+  return frag.run(HELPERS, frag.refs, STATE, arg1, arg2, arg3, arg4);
 };
 
 const callLazyN = (slot: LazyFragmentSlot, args: Slot[]): Slot => {
   const frag = slot.fragment !== undefined ? slot.fragment : resolveLazyFragment(slot);
   if (frag === null) return crossResult(slot.natives.program, slot.key, slot.reps, args);
-  // eslint-disable-next-line unicorn/no-new-array
-  const inner = new Array<Slot>(frag.slotCount);
-  for (let index = 0; index < args.length; index++) inner[index] = args[index];
-  return frag.run(HELPERS, frag.refs, inner);
-};
-
-const callFrag2 = (frag: Fragment, arg1: Slot): Slot => {
-  // eslint-disable-next-line unicorn/no-new-array
-  const inner = new Array<Slot>(frag.slotCount);
-  inner[0] = STATE;
-  inner[1] = arg1;
-  return frag.run(HELPERS, frag.refs, inner);
-};
-
-const callFrag3 = (frag: Fragment, arg1: Slot, arg2: Slot): Slot => {
-  // eslint-disable-next-line unicorn/no-new-array
-  const inner = new Array<Slot>(frag.slotCount);
-  inner[0] = STATE;
-  inner[1] = arg1;
-  inner[2] = arg2;
-  return frag.run(HELPERS, frag.refs, inner);
-};
-
-const callFragN = (frag: Fragment, args: Slot[]): Slot => {
-  // eslint-disable-next-line unicorn/no-new-array
-  const inner = new Array<Slot>(frag.slotCount);
-  for (let index = 0; index < args.length; index++) inner[index] = args[index];
-  return frag.run(HELPERS, frag.refs, inner);
+  return frag.run(HELPERS, frag.refs, ...args);
 };
 
 const fastSetFrameSlot = (index: Slot, value: Slot): typeof STATE => {
@@ -3324,9 +3327,8 @@ const fastSetFrameSlot = (index: Slot, value: Slot): typeof STATE => {
   return STATE;
 };
 
-const fastRestoreFrame = (result: Slot, locals: Slot[], slot: number): Slot => {
+const fastRestoreFrame = (result: Slot, saved: Slot): Slot => {
   const heap = registers.nativeHeap;
-  const saved = locals[slot];
   if (!(saved instanceof NSavedFrame)) throw new TlaStepEngineFallback("an unsaved frame");
   heap.frame = saved.frame;
   heap.frameTla = saved.frameTla;
@@ -3585,6 +3587,21 @@ const compileLazyFragmentCall = (
       js: withState(values[0], `H.l3(${slotRef},${values[1]},${values[2]})`),
     };
   }
+  if (values.length === 4) {
+    return {
+      rep: "result",
+      js: withState(values[0], `H.l4(${slotRef},${values[1]},${values[2]},${values[3]})`),
+    };
+  }
+  if (values.length === 5) {
+    return {
+      rep: "result",
+      js: withState(
+        values[0],
+        `H.l5(${slotRef},${values[1]},${values[2]},${values[3]},${values[4]})`,
+      ),
+    };
+  }
   return {
     rep: "result",
     js: `H.lN(${slotRef},[${values.join(",")}])`,
@@ -3610,16 +3627,14 @@ const compileFragmentCall = (
   }
   unit.isCrossing ||= fragment.isCrossing;
   const callee = addReference(unit, fragment);
-  if (values.length === 2) {
-    return { rep: fragment.rep, js: withState(values[0], `H.f2(${callee},${values[1]})`) };
+  if (values.length === 0) {
+    return { rep: fragment.rep, js: `${callee}.run(H,${callee}.refs)` };
   }
-  if (values.length === 3) {
-    return {
-      rep: fragment.rep,
-      js: withState(values[0], `H.f3(${callee},${values[1]},${values[2]})`),
-    };
-  }
-  return { rep: fragment.rep, js: `H.fN(${callee},[${values.join(",")}])` };
+  const rest = values.length > 1 ? `,${values.slice(1).join(",")}` : "";
+  return {
+    rep: fragment.rep,
+    js: withState(values[0], `${callee}.run(H,${callee}.refs,H.S${rest})`),
+  };
 };
 
 const compileCrossing = (
@@ -3653,14 +3668,14 @@ const compileCrossing = (
       };
 };
 
-const fastStmtResultVal = (value: Slot, locals: Slot[], slot: number): Slot => {
+const fastStmtResultVal = (value: Slot, result: Slot, comp: Slot): Slot => {
   if (value === ABRUPT) {
     const completion = registers.nativeHeap.completion;
     return completion.value === EMPTY
-      ? abrupt(new NCompletion(completion.type, toNative(readVal(locals, slot)), completion.target))
+      ? abrupt(new NCompletion(completion.type, toNative(readVal(result, comp)), completion.target))
       : ABRUPT;
   }
-  return value === EMPTY ? readVal(locals, slot) : value;
+  return value === EMPTY ? readVal(result, comp) : value;
 };
 
 const fastStmtResult = (value: Slot, last: NativeValue): Slot => {
@@ -3683,13 +3698,13 @@ const fastStmtResultLazy = (value: Slot, getLast: () => Slot): Slot => {
   return value === EMPTY ? getLast() : value;
 };
 
-const fastNextIterVal = (locals: Slot[], slot: number, fallback: NativeValue): Slot => {
-  const found = readVal(locals, slot);
+const fastNextIterVal = (result: Slot, comp: Slot, fallback: NativeValue): Slot => {
+  const found = readVal(result, comp);
   return found === EMPTY ? fallback : found;
 };
 
-const fastNextIterValLazy = (locals: Slot[], slot: number, getFallback: () => Slot): Slot => {
-  const found = readVal(locals, slot);
+const fastNextIterValLazy = (result: Slot, comp: Slot, getFallback: () => Slot): Slot => {
+  const found = readVal(result, comp);
   return found === EMPTY ? getFallback() : found;
 };
 
@@ -3706,11 +3721,11 @@ const fastNextIterLazy = (completion: NCompletion, getFallback: () => Slot): Slo
 const fastUpdateEmptyCompletion = (found: NCompletion, value: Slot): NCompletion =>
   found.value !== EMPTY ? found : new NCompletion(found.type, toNative(value), found.target);
 
-const isIterContinuing = (locals: Slot[], slot: number, labels: Slot): boolean =>
-  locals[slot] !== ABRUPT || loopContinues(toCompletion(locals[slot + 1]), toValue(labels));
+const isIterContinuing = (result: Slot, comp: Slot, labels: Slot): boolean =>
+  result !== ABRUPT || loopContinues(toCompletion(comp), toValue(labels));
 
-const finishIterEnd = (locals: Slot[], slot: number, value: Slot): typeof ABRUPT => {
-  const completion = toCompletion(locals[slot + 1]);
+const finishIterEnd = (comp: Slot, value: Slot): typeof ABRUPT => {
+  const completion = toCompletion(comp);
   return abrupt(
     completion.value === EMPTY
       ? new NCompletion(completion.type, toNative(value), completion.target)
@@ -3770,10 +3785,9 @@ const HELPERS = {
   gv: fastGetValueThen,
   l2: callLazy2,
   l3: callLazy3,
+  l4: callLazy4,
+  l5: callLazy5,
   lN: callLazyN,
-  f2: callFrag2,
-  f3: callFrag3,
-  fN: callFragN,
   gi: getIntrinsic,
   gf: getRecordField,
   r1: readFieldRaw,
@@ -3847,9 +3861,6 @@ const HELPERS = {
   callLazy2,
   callLazy3,
   callLazyN,
-  callFrag2,
-  callFrag3,
-  callFragN,
   fastSetFrameSlot,
   fastRestoreFrame,
   fastLocalValue,
@@ -4284,7 +4295,10 @@ const compileStoredLocal = (
     }
     return {
       rep: "result",
-      js: (flags & 2) !== 0 ? getLocalSlotJs(slot) : `H.rr(L,${slot})`,
+      js:
+        (flags & 2) !== 0
+          ? getLocalSlotJs(slot)
+          : `H.rr(${getLocalSlotJs(slot)},${getLocalSlotJs(slot + 1)})`,
     };
   }
   if (repCode === SC_REP_ITERATED && version !== unit.version && !isValueOnly) {
@@ -4487,8 +4501,8 @@ const compileStoredCompletion = (sc: StoredCompilerState, unit: Unit, node: numb
       }
       const slot = sc.localSlot[id];
       return (sc.localFlags[id] & 2) !== 0
-        ? `new H.NCompletion("normal",H.tn(L[${slot}]),H.registers.constants.empty)`
-        : `H.rc(L,${slot})`;
+        ? `new H.NCompletion("normal",H.tn(${getLocalSlotJs(slot)}),H.registers.constants.empty)`
+        : `H.rc(${getLocalSlotJs(slot)},${getLocalSlotJs(slot + 1)})`;
     }
   }
   if (kind === CODE_KINDS.Apply) {
@@ -4567,9 +4581,9 @@ const compileStoredTruth = (sc: StoredCompilerState, unit: Unit, node: number): 
       const quantified = addFunction(
         unit,
         (name) =>
-          `function ${name}(L) { for (let index = 0; index < ${values}.length; index++) { L[${slot}] = ${values}[index]; if (${body} === true) return true; } return false; }`,
+          `function ${name}() { for (let index = 0; index < ${values}.length; index++) { ${getLocalSlotJs(slot)} = ${values}[index]; if (${body} === true) return true; } return false; }`,
       );
-      return `${quantified}(L)`;
+      return `${quantified}()`;
     }
     throw new TlaStepEngineFallback("a quantifier over another set");
   }
@@ -4862,7 +4876,10 @@ const compileStoredExcept = (sc: StoredCompilerState, unit: Unit, node: number):
         const rec = operands[firsts[uVal]];
         if (isStoredLocal(sc, rec) && (sc.localFlags[names[rec]] & 1) !== 0) {
           unit.entryFrameSlot ??= unit.slotCount++;
-          return { rep: "result", js: `H.fastRestoreFrame(${base.js}, L, ${unit.entryFrameSlot})` };
+          return {
+            rep: "result",
+            js: `H.fastRestoreFrame(${base.js}, ${getLocalSlotJs(unit.entryFrameSlot)})`,
+          };
         }
       }
     }
@@ -4928,15 +4945,15 @@ const compileStoredExcept = (sc: StoredCompilerState, unit: Unit, node: number):
       for (let s = 0; s < stepCount; s++) pathNames.push(texts[names[operands[uFirst + s]]]);
       const stepPath = addReference(unit, pathNames);
       steps.push(
-        `record = H.updateFunction(record, ${stepPath}, 0, (old) => { L[${slot}] = old; return H.toValue(${value}); });`,
+        `record = H.updateFunction(record, ${stepPath}, 0, (old) => { ${getLocalSlotJs(slot)} = old; return H.toValue(${value}); });`,
       );
     }
     const updated = addFunction(
       unit,
       (name) =>
-        `function ${name}(L) { let record = H.toValue(${baseJs}); ${steps.join(" ")} return record; }`,
+        `function ${name}() { let record = H.toValue(${baseJs}); ${steps.join(" ")} return record; }`,
     );
-    return { rep: "raw", js: `${updated}(L)` };
+    return { rep: "raw", js: `${updated}()` };
   }
   throw new TlaStepEngineFallback("an EXCEPT of another form");
 };
@@ -4968,7 +4985,7 @@ const compileStoredIf = (sc: StoredCompilerState, unit: Unit, node: number): Cod
       const slot = sc.localSlot[id];
       return {
         rep: "result",
-        js: `(${getLocalSlotJs(slot)}===H.A?H.rr(L,${slot}):${rest.js})`,
+        js: `(${getLocalSlotJs(slot)}===H.A?H.rr(${getLocalSlotJs(slot)},${getLocalSlotJs(slot + 1)}):${rest.js})`,
       };
     }
   }
@@ -5003,9 +5020,10 @@ const compileStoredIf = (sc: StoredCompilerState, unit: Unit, node: number): Cod
         const rest = compileStoredExpression(sc, unit, alt);
         if (rest.rep !== "result") throw new TlaStepEngineFallback("a loop of another rep");
         if ((sc.localFlags[id] & 2) !== 0) return rest;
+        const iterSlot = sc.localSlot[id];
         return {
           rep: "result",
-          js: `(H.isIterContinuing(L, ${sc.localSlot[id]}, ${labels}) ? ${rest.js} : H.finishIterEnd(L, ${sc.localSlot[id]}, ${value}))`,
+          js: `(H.isIterContinuing(${getLocalSlotJs(iterSlot)}, ${getLocalSlotJs(iterSlot + 1)}, ${labels}) ? ${rest.js} : H.finishIterEnd(${getLocalSlotJs(iterSlot + 1)}, ${value}))`,
         };
       }
     }
@@ -5159,7 +5177,7 @@ const compileStoredLet = (sc: StoredCompilerState, unit: Unit, startNode: number
         const compiled = compileStoredExpression(sc, unit, operands[firsts[innerDef]]);
         if (i === lastIndex && isRestoreFrameGuard && compiled.rep === "result") {
           unit.entryFrameSlot ??= unit.slotCount++;
-          const restored = `H.rf(${compiled.js},L,${unit.entryFrameSlot})`;
+          const restored = `H.rf(${compiled.js},${getLocalSlotJs(unit.entryFrameSlot)})`;
           let js: string;
           if (steps === undefined) js = restored;
           else {
@@ -5274,7 +5292,7 @@ const compileStoredTopBody = (
         return {
           rep: "result",
           statements,
-          js: `H.rf(${compiled.js},L,${unit.entryFrameSlot})`,
+          js: `H.rf(${compiled.js},${getLocalSlotJs(unit.entryFrameSlot)})`,
         };
       }
       if (i === lastIndex && hasAbruptGuard && compiled.rep === "result") {
@@ -5497,7 +5515,10 @@ const compileStoredApply = (sc: StoredCompilerState, unit: Unit, node: number): 
           const slot = sc.localSlot[id];
           return {
             rep: "n",
-            js: (sc.localFlags[id] & 2) !== 0 ? getLocalSlotJs(slot) : `H.rv(L,${slot})`,
+            js:
+              (sc.localFlags[id] & 2) !== 0
+                ? getLocalSlotJs(slot)
+                : `H.rv(${getLocalSlotJs(slot)},${getLocalSlotJs(slot + 1)})`,
           };
         }
         const res = compileStoredLocal(sc, unit, id, true);
@@ -5529,7 +5550,7 @@ const compileStoredApply = (sc: StoredCompilerState, unit: Unit, node: number): 
               js:
                 (sc.localFlags[id] & 2) !== 0
                   ? `H.sr(${result.js},${getLocalSlotJs(slot)})`
-                  : `H.sv(${result.js},L,${slot})`,
+                  : `H.sv(${result.js},${getLocalSlotJs(slot)},${getLocalSlotJs(slot + 1)})`,
             };
           }
         }
@@ -5568,8 +5589,8 @@ const compileStoredApply = (sc: StoredCompilerState, unit: Unit, node: number): 
           return {
             rep: "n",
             js: isSimpleValue
-              ? `H.fastNextIterVal(L, ${slot}, ${value})`
-              : `H.fastNextIterValLazy(L, ${slot}, () => ${value})`,
+              ? `H.fastNextIterVal(${getLocalSlotJs(slot)}, ${getLocalSlotJs(slot + 1)}, ${value})`
+              : `H.fastNextIterValLazy(${getLocalSlotJs(slot)}, ${getLocalSlotJs(slot + 1)}, () => ${value})`,
           };
         }
       }
@@ -6059,16 +6080,14 @@ const compileStoredApply = (sc: StoredCompilerState, unit: Unit, node: number): 
         }
         unit.isCrossing ||= fragment.isCrossing;
         const callee = addReference(unit, fragment);
-        if (count === 2) {
-          return { rep: fragment.rep, js: withState(values[0], `H.f2(${callee},${values[1]})`) };
+        if (count === 0) {
+          return { rep: fragment.rep, js: `${callee}.run(H,${callee}.refs)` };
         }
-        if (count === 3) {
-          return {
-            rep: fragment.rep,
-            js: withState(values[0], `H.f3(${callee},${values[1]},${values[2]})`),
-          };
-        }
-        return { rep: fragment.rep, js: `H.fN(${callee},[${values.join(",")}])` };
+        const rest = count > 1 ? `,${values.slice(1).join(",")}` : "";
+        return {
+          rep: fragment.rep,
+          js: withState(values[0], `${callee}.run(H,${callee}.refs,H.S${rest})`),
+        };
       };
       if (existing !== undefined) {
         if (existing !== null) return compileFragCall(existing);
@@ -6104,6 +6123,21 @@ const compileStoredApply = (sc: StoredCompilerState, unit: Unit, node: number): 
           return {
             rep: "result",
             js: withState(values[0], `H.l3(${slotRef},${values[1]},${values[2]})`),
+          };
+        }
+        if (count === 4) {
+          return {
+            rep: "result",
+            js: withState(values[0], `H.l4(${slotRef},${values[1]},${values[2]},${values[3]})`),
+          };
+        }
+        if (count === 5) {
+          return {
+            rep: "result",
+            js: withState(
+              values[0],
+              `H.l5(${slotRef},${values[1]},${values[2]},${values[3]},${values[4]})`,
+            ),
           };
         }
         return { rep: "result", js: `H.lN(${slotRef},[${values.join(",")}])` };
@@ -6324,7 +6358,7 @@ const compileStoredExpression = (sc: StoredCompilerState, unit: Unit, node: numb
     case CODE_KINDS.ExceptAt: {
       const slot = unit.exceptAt;
       if (slot === undefined) throw new TlaStepEngineFallback("an @ outside an EXCEPT");
-      return { rep: "raw", js: `L[${slot}]` };
+      return { rep: "raw", js: getLocalSlotJs(slot) };
     }
     case CODE_KINDS.SetEnumeration: {
       if (storedHasLocalOrExceptAt(sc, node, false)) {
@@ -6713,12 +6747,10 @@ const getNodeVm = (): typeof import("node:vm") | undefined => {
   }
 };
 
-const initFragmentCache = (
+const initFragmentCacheState = (
   natives: NativePorts,
   cacheKey: string,
 ): FragmentCacheState | undefined => {
-  const existing = natives.fragmentCache;
-  if (existing !== undefined) return existing.cacheKey === cacheKey ? existing : undefined;
   if (!isDiskUnitCacheEnabled() || !natives.program.context.environment.isCodeGenerationAllowed) {
     return undefined;
   }
@@ -6765,7 +6797,7 @@ const initFragmentCache = (
         }
         // eslint-disable-next-line unicorn/no-new-array
         const decodedRefPool = new Array<unknown>(loaded.refPool.length).fill(UNDECODED_POOL_SLOT);
-        const state: FragmentCacheState = {
+        return {
           cacheKey,
           loadedEntries: entries,
           loadedRuns: runs,
@@ -6773,8 +6805,6 @@ const initFragmentCache = (
           decodedRefPool,
           recorder: undefined,
         };
-        natives.fragmentCache = state;
-        return state;
       }
     } catch {
       // Corrupt cache; fall back to normal compilation.
@@ -6799,7 +6829,7 @@ const initFragmentCache = (
   registerFragmentCacheFlusher(() => {
     if (recorder.flushed || recorder.records.length === 0) return;
     recorder.flushed = true;
-    const bundleJs = `[\n${recorder.templateSources.map((src) => `function(H,R,L){${src}\n}`).join(",\n")}\n]`;
+    const bundleJs = `[\n${recorder.templateSources.join(",\n")}\n]`;
     saveCompiledFragmentsImage(recorder.cacheKey, {
       nodeVersion: "",
       refPool: recorder.refPool,
@@ -6808,7 +6838,7 @@ const initFragmentCache = (
       v8CachedData: EMPTY_BYTES,
     });
   });
-  const state: FragmentCacheState = {
+  return {
     cacheKey,
     loadedEntries: undefined,
     loadedRuns: undefined,
@@ -6816,7 +6846,16 @@ const initFragmentCache = (
     decodedRefPool: undefined,
     recorder,
   };
-  natives.fragmentCache = state;
+};
+
+const initFragmentCache = (
+  natives: NativePorts,
+  cacheKey: string,
+): FragmentCacheState | undefined => {
+  const existing = natives.fragmentCache;
+  if (existing !== undefined) return existing.cacheKey === cacheKey ? existing : undefined;
+  const state = initFragmentCacheState(natives, cacheKey);
+  if (state !== undefined) natives.fragmentCache = state;
   return state;
 };
 
@@ -6900,11 +6939,12 @@ const recordCompiledFragment = (
     }
     encodedRefs[i] = [poolId];
   }
-  let tplIdx = recorder.templateIds.get(source);
+  const fnSource = `function(${getParamNamesJs(fragment.arity)}){${source}\n}`;
+  let tplIdx = recorder.templateIds.get(fnSource);
   if (tplIdx === undefined) {
     tplIdx = recorder.templateSources.length;
-    recorder.templateIds.set(source, tplIdx);
-    recorder.templateSources.push(source);
+    recorder.templateIds.set(fnSource, tplIdx);
+    recorder.templateSources.push(fnSource);
   }
   recorder.recordedKeys.add(key);
   recorder.records.push([
@@ -6975,14 +7015,17 @@ const compileStoredFragment = (
   const frameSlot = unit.entryFrameSlot;
   const saving = frameSlot === undefined ? "" : `${getFrameSaving(frameSlot)}; `;
   const result = body.rep === "raw" ? `H.ft(H.tv(${body.js}))` : body.js;
+  const localsDecl = buildLocalDeclsJs(params.length, unit.slotCount);
   const helpersSource = unit.functions.length === 0 ? "" : `${unit.functions.join("\n")}\n`;
   const statementsSource = body.statements.length === 0 ? "" : body.statements.join("");
-  const source = `"use strict";${helpersSource}${saving}${statementsSource}return ${result}`;
+  const source = `"use strict";${localsDecl}${helpersSource}${saving}${statementsSource}return ${result}`;
+  const paramNames = getParamNamesJs(params.length);
+  const templateKey = `${params.length}\0${source}`;
   const templates = natives.templates;
-  let run = templates.get(source);
+  let run = templates.get(templateKey);
   if (run === undefined) {
-    run = compileDirectRun("H,R,L", source);
-    templates.set(source, run);
+    run = compileDirectRun(paramNames, source);
+    templates.set(templateKey, run);
   }
   return {
     fragment: {
@@ -7131,22 +7174,26 @@ const compileFragment = (
   };
   const scope = getParamScope(unit, definition);
   const body = compileTopBody(unit, scope, definitionBody);
+  const arity = definition.params.length;
   const frameSlot = unit.entryFrameSlot;
   const saving = frameSlot === undefined ? "" : `${getFrameSaving(frameSlot)}; `;
   const result = body.rep === "raw" ? `H.ft(H.tv(${body.js}))` : body.js;
+  const localsDecl = buildLocalDeclsJs(arity, unit.slotCount);
   const helpersSource = unit.functions.length === 0 ? "" : `${unit.functions.join("\n")}\n`;
   const statementsSource = body.statements.length === 0 ? "" : body.statements.join("");
-  const source = `"use strict";${helpersSource}${saving}${statementsSource}return ${result}`;
+  const source = `"use strict";${localsDecl}${helpersSource}${saving}${statementsSource}return ${result}`;
+  const paramNames = getParamNamesJs(arity);
+  const templateKey = `${arity}\0${source}`;
   const templates = natives.templates;
-  let run = templates.get(source);
+  let run = templates.get(templateKey);
   if (run === undefined) {
-    run = compileDirectRun("H,R,L", source);
-    templates.set(source, run);
+    run = compileDirectRun(paramNames, source);
+    templates.set(templateKey, run);
   }
   return {
     rep: body.rep === "raw" ? "n" : body.rep,
     slotCount: unit.slotCount,
-    arity: definition.params.length,
+    arity,
     isCrossing: unit.isCrossing,
     refs: unit.references,
     run,
@@ -7176,11 +7223,20 @@ export const getHookFragment = (natives: NativePorts, hook: string, args: Value[
 };
 
 export const runFragment = (fragment: Fragment, args: NativeValue[]) => {
-  // eslint-disable-next-line unicorn/no-new-array
-  const locals = new Array<Slot>(fragment.slotCount);
-  locals[0] = STATE;
-  for (let index = 1; index < fragment.arity; index++) locals[index] = args[index - 1];
-  return fragment.run(HELPERS, fragment.refs, locals);
+  switch (args.length) {
+    case 0:
+      return fragment.run(HELPERS, fragment.refs, STATE);
+    case 1:
+      return fragment.run(HELPERS, fragment.refs, STATE, args[0]);
+    case 2:
+      return fragment.run(HELPERS, fragment.refs, STATE, args[0], args[1]);
+    case 3:
+      return fragment.run(HELPERS, fragment.refs, STATE, args[0], args[1], args[2]);
+    case 4:
+      return fragment.run(HELPERS, fragment.refs, STATE, args[0], args[1], args[2], args[3]);
+    default:
+      return fragment.run(HELPERS, fragment.refs, STATE, ...args);
+  }
 };
 
 export const runInstantiate = (natives: NativePorts, context: NativeValue, id: number) => {
@@ -7207,12 +7263,7 @@ export const runInstantiate = (natives: NativePorts, context: NativeValue, id: n
       [STATE, context, id],
     );
   }
-  // eslint-disable-next-line unicorn/no-new-array
-  const locals = new Array<Slot>(fragment.slotCount);
-  locals[0] = STATE;
-  locals[1] = context;
-  locals[2] = id;
-  return toResult(fragment.run(HELPERS, fragment.refs, locals));
+  return toResult(fragment.run(HELPERS, fragment.refs, STATE, context, id));
 };
 
 export const runCode = (
@@ -7243,13 +7294,7 @@ export const runCode = (
       [STATE, func, context, args, id],
     );
   }
-  // eslint-disable-next-line unicorn/no-new-array
-  const locals = new Array<Slot>(fragment.slotCount);
-  locals[0] = STATE;
-  locals[1] = func;
-  locals[2] = context;
-  locals[3] = args;
-  return toResult(fragment.run(HELPERS, fragment.refs, locals));
+  return toResult(fragment.run(HELPERS, fragment.refs, STATE, func, context, args, id));
 };
 
 export const toResultTla = (state: Value, result: Slot): Value =>
@@ -7276,12 +7321,6 @@ export const runLoop = (
   let mark = 0;
   let remaining = 1;
   let before: Value | undefined;
-  // eslint-disable-next-line unicorn/no-new-array
-  let locals = fragment === null ? undefined : new Array<Slot>(fragment.slotCount);
-  if (locals !== undefined) {
-    locals[0] = STATE;
-    locals[2] = loopValue;
-  }
   const directKey = fragment === null ? natives.iterationKeys[loopId] : null;
   const directTarget =
     directKey !== null && directKey !== undefined
@@ -7295,25 +7334,15 @@ export const runLoop = (
       ? directKey
       : "ProgramLoopIteration@ProgramCode";
   for (;;) {
-    let result: NativeValue | typeof ABRUPT;
-    if (fragment === null || locals === undefined) {
-      result = crossResult(
-        natives.program,
-        crossKey,
-        ["state", "n", "raw", "n"],
-        [STATE, context, loop, value],
-      );
-    } else {
-      if (locals.length < fragment.slotCount) {
-        // eslint-disable-next-line unicorn/no-new-array
-        locals = new Array<Slot>(fragment.slotCount);
-        locals[0] = STATE;
-        locals[2] = loopValue;
-      }
-      locals[1] = context;
-      locals[3] = value;
-      result = toResult(fragment.run(HELPERS, fragment.refs, locals));
-    }
+    const result: NativeValue | typeof ABRUPT =
+      fragment === null
+        ? crossResult(
+            natives.program,
+            crossKey,
+            ["state", "n", "raw", "n"],
+            [STATE, context, loop, value],
+          )
+        : toResult(fragment.run(HELPERS, fragment.refs, STATE, context, loopValue, value));
     if (result !== ABRUPT) return result;
     const completion = registers.nativeHeap.completion;
     if (completion.type !== "iterate") return ABRUPT;

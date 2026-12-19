@@ -7,7 +7,7 @@ import type { ProgramRegion } from "./specialize";
 
 declare const __TLA_TS_BUILD_ID__: string | undefined;
 
-export const UNIT_FORMAT_VERSION = 5;
+export const UNIT_FORMAT_VERSION = 6;
 const BUILD_ID = typeof __TLA_TS_BUILD_ID__ === "string" ? __TLA_TS_BUILD_ID__ : "";
 const UNIT_MAGIC = 0x31554c54; // "TLU1" little-endian
 const META_MAGIC = 0x314d4c54; // "TLM1" little-endian
@@ -1381,7 +1381,7 @@ export interface CompiledEntryImage {
   readonly dirExists: readonly (readonly [string, boolean])[];
   readonly dirListings: readonly (readonly [string, readonly string[]])[];
   readonly realpaths: readonly (readonly [string, string])[];
-  readonly envVars: readonly (readonly [string, string | undefined])[];
+  readonly envVars: readonly (readonly [string, string | null])[];
 }
 
 export const loadCompiledEntryImage = (key: string): CompiledEntryImage | undefined => {
