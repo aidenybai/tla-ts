@@ -12,13 +12,13 @@
       "step_id": 1,
       "timestamp": "2026-12-03T04:57:38.646Z",
       "source": "user",
-      "message": "run tla-ts  on solidjs https://github.com/solidjs/solid\n\nhttps://tla-ts.com/\n\nand isee if you can find bugs using it (try to find a direct stem using it)"
+      "message": "Run tla-ts (https://tla-ts.com/) on SolidJS (https://github.com/solidjs/solid) and see if you can find bugs with it. Try to find one that comes directly from tla-ts."
     },
     {
       "step_id": 2,
       "timestamp": "2026-12-03T04:57:51.663Z",
       "source": "user",
-      "message": "do not do cybersecurity, just find bugs"
+      "message": "Don't do security work. Just find bugs."
     },
     {
       "step_id": 3,
@@ -171,7 +171,7 @@
       "step_id": 5,
       "timestamp": "2026-12-03T04:59:02.883Z",
       "source": "user",
-      "message": "do this on https://github.com/Effect-TS/effect, https://www.google.com/search?q=typescript+github and https://github.com/vadimdemedes/ink and https://github.com/anomalyco/opentui and t3code and opencode to find bugs for me"
+      "message": "Do the same for Effect (https://github.com/Effect-TS/effect), TypeScript (https://github.com/microsoft/TypeScript), Ink (https://github.com/vadimdemedes/ink), OpenTUI (https://github.com/anomalyco/opentui), t3code and opencode."
     },
     {
       "step_id": 6,
@@ -435,6 +435,7 @@
       }
     }
   ],
+  "notes": "User messages are edited for spelling and clarity.",
   "final_metrics": {
     "total_steps": 8
   },

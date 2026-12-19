@@ -12,7 +12,7 @@
       "step_id": 1,
       "timestamp": "2026-12-03T05:25:37.802Z",
       "source": "user",
-      "message": "wait how come solid and t3code didnt find any. did tla-ts break?"
+      "message": "Why didn't the Solid and t3code runs find any bugs? Did tla-ts break?"
     },
     {
       "step_id": 2,
@@ -49,7 +49,7 @@
       "step_id": 4,
       "timestamp": "2026-12-03T05:26:36.824Z",
       "source": "user",
-      "message": "go deep, i wan to find a real bug in those"
+      "message": "Go deeper. I want to find a real bug in those."
     },
     {
       "step_id": 5,
@@ -79,7 +79,7 @@
       "step_id": 6,
       "timestamp": "2026-12-03T05:27:08.854Z",
       "source": "user",
-      "message": "sme with ink"
+      "message": "Same with Ink."
     },
     {
       "step_id": 7,
@@ -1323,6 +1323,7 @@
       "model_name": "gpt-6.1-sol"
     }
   ],
+  "notes": "User messages are edited for spelling and clarity.",
   "final_metrics": {
     "total_steps": 19
   },
