@@ -246036,6 +246036,585 @@ const STUDIES_13: NpmStudy[] = [
   },
 ];
 
+const STUDIES_14: NpmStudy[] = [
+  {
+    name: "alphanum-sort",
+    version: "1.1.0",
+    slug: "alphanum-sort-trailing-space-compares-equal",
+    file: "lib/compare.js",
+    line: 176,
+    project: "alphanum-sort",
+    title: "sort left 'ac' before 'ab' when the array also held a string that ends in a space",
+    summary:
+      "`sort(['ac', 'a ', 'ab'])` returned `['ac', 'a ', 'ab']`. `sort(['b', ' ', 'a'])` returned `['b', ' ', 'a']`.",
+    example:
+      "One value with a trailing space, such as `'a '`, makes the result unsorted for the other values: `'ac'` stays ahead of `'ab'`. Without that value `sort(['ac', 'ab'])` returns `['ab', 'ac']`. The README says the function \"Returns a sorted copy of `array`\".",
+    cause:
+      "The comparison skips whitespace and then reads the next character. When one string has no character left, the code compares against NaN, decides nothing, steps past a real character of the other string and falls back to comparing total lengths. So `'a '` compares equal to `'ab'` and to `'ac'`. The patch stops the loop when one string runs out and ranks the string that ran out first as the smaller one, then keeps the old total-length tie-break.",
+    action: "sortWithTrailingSpace()",
+    observation: "keepsOrder",
+    actual: false,
+    expected: true,
+    invariant: "resultIsSorted",
+    property:
+      "`sortWithTrailingSpace` sorts `['ac', 'a ', 'ab']` and `['b', ' ', 'a']`. `resultIsSorted` requires `ab` before `ac` in the first result and `a` before `b` in the second.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsOrder = FALSE\n\nState 2: <sortWithTrailingSpace>\n/\\ tested = TRUE\n/\\ keepsOrder = FALSE",
+    states: 2,
+    record:
+      'import sort from "./package/lib/index.js";\n\nconst sorted = sort(["ac", "a ", "ab"]);\nconst letters = sort(["b", " ", "a"]);\nconsole.log(\n  JSON.stringify({\n    sorted,\n    abBeforeAc: sorted.indexOf("ab") < sorted.indexOf("ac"),\n    letters,\n    aBeforeB: letters.indexOf("a") < letters.indexOf("b"),\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsOrder = false;\n\nexport const sortWithTrailingSpace = () => {\n  tested = true;\n  keepsOrder = outputs.abBeforeAc === true && outputs.aBeforeB === true;\n};\n\nexport const resultIsSorted = () => !tested || keepsOrder;',
+    patch:
+      "diff --git a/lib/compare.js b/lib/compare.js\nindex 9a291a8..bc75076 100644\n--- a/lib/compare.js\n+++ b/lib/compare.js\n@@ -45,6 +45,11 @@ module.exports = function (opts, a, b) {\n \t\t\tcb = b.charCodeAt(ib);\n \t\t}\n \n+\t\t// one string has nothing left after its spaces\n+\t\tif (ia >= ma || ib >= mb) {\n+\t\t\tbreak;\n+\t\t}\n+\n \t\t// skip and save sign\n \t\tif (checkSign) {\n \t\t\tta = a.charCodeAt(ia + 1);\n@@ -161,6 +166,11 @@ module.exports = function (opts, a, b) {\n \t\t\t}\n \t\t}\n \n+\t\t// one string ended with this number\n+\t\tif (ia >= ma || ib >= mb) {\n+\t\t\tbreak;\n+\t\t}\n+\n \t\t// compare ascii codes\n \t\tif (ca < cb) {\n \t\t\treturn -1;\n@@ -173,6 +183,14 @@ module.exports = function (opts, a, b) {\n \t\tib += 1;\n \t}\n \n+\t// the string that ran out first is the shorter one\n+\tif (ia >= ma && ib < mb) {\n+\t\treturn -1;\n+\t}\n+\tif (ia < ma && ib >= mb) {\n+\t\treturn 1;\n+\t}\n+\n \t// compare length\n \tif (ma < mb) {\n \t\treturn -1;\n",
+  },
+  {
+    name: "arg",
+    version: "5.0.2",
+    slug: "arg-number-array-rejected-negative-value",
+    file: "index.js",
+    line: 157,
+    project: "arg",
+    title: "arg rejected a negative number passed to a [Number] option",
+    summary:
+      '`arg({"--offset": [Number]}, {argv: ["--offset", "-5"]})` threw `option requires argument: --offset`. With the scalar type `Number` the same argv returns `{ _: [], "--offset": -5 }`.',
+    example:
+      'A CLI that declares `--offset` as `[Number]` so users can repeat it fails on `--offset 3 --offset -5` with "option requires argument: --offset". The README says array types mean "the argument may be passed multiple times" with the same type function (https://github.com/vercel/arg/blob/20e630a8a581dfe7ac9a47290b9be66d2ac5c752/README.md#L79-L81). The upstream test "should parse negative numbers (separate argument form)" accepts `--int -5` for `Number` (https://github.com/vercel/arg/blob/20e630a8a581dfe7ac9a47290b9be66d2ac5c752/test.js#L507-L523). Open upstream PR: https://github.com/vercel/arg/pull/79 .',
+    cause:
+      "The parser lets a negative number follow an option only when the option type is `Number` or `BigInt`. For an array spec it had already replaced the type with a collecting wrapper, so the comparison failed. The patch keeps the element type beside the wrapper and compares that.",
+    action: "checkNegative()",
+    observation: "acceptsNegative",
+    actual: false,
+    expected: true,
+    invariant: "arrayAcceptsNegative",
+    property:
+      "`checkNegative` parses `--offset 3 --offset -5` with `--offset` declared as `[Number]` and records the values or the error code. `arrayAcceptsNegative` requires the values 3 and -5.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ acceptsNegative = FALSE\n\nState 2: <checkNegative>\n/\\ tested = TRUE\n/\\ acceptsNegative = FALSE",
+    states: 2,
+    record:
+      'import arg from "./package/index.js";\n\nlet result;\ntry {\n  result = arg({ "--offset": [Number] }, { argv: ["--offset", "3", "--offset", "-5"] })["--offset"].join(",");\n} catch (error) {\n  result = String(error.code);\n}\nconsole.log(JSON.stringify({ result }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet acceptsNegative = false;\n\nexport const checkNegative = () => {\n  tested = true;\n  acceptsNegative = outputs.result === "3,-5";\n};\n\nexport const arrayAcceptsNegative = () => !tested || acceptsNegative;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 3f60f4c..b67c84a 100644\n--- a/index.js\n+++ b/index.js\n@@ -58,6 +58,7 @@ function arg(\n \t\t}\n \n \t\tlet type = opts[key];\n+\t\tlet valueType = type;\n \t\tlet isFlag = false;\n \n \t\tif (\n@@ -66,6 +67,7 @@ function arg(\n \t\t\ttypeof type[0] === 'function'\n \t\t) {\n \t\t\tconst [fn] = type;\n+\t\t\tvalueType = fn;\n \t\t\ttype = (value, name, prev = []) => {\n \t\t\t\tprev.push(fn(value, name, prev[prev.length - 1]));\n \t\t\t\treturn prev;\n@@ -87,7 +89,7 @@ function arg(\n \t\t\t);\n \t\t}\n \n-\t\thandlers[key] = [type, isFlag];\n+\t\thandlers[key] = [type, isFlag, valueType];\n \t}\n \n \tfor (let i = 0, len = argv.length; i < len; i++) {\n@@ -136,7 +138,7 @@ function arg(\n \t\t\t\t\t}\n \t\t\t\t}\n \n-\t\t\t\tconst [type, isFlag] = handlers[argName];\n+\t\t\t\tconst [type, isFlag, valueType] = handlers[argName];\n \n \t\t\t\tif (!isFlag && j + 1 < separatedArguments.length) {\n \t\t\t\t\tthrow new ArgError(\n@@ -154,9 +156,9 @@ function arg(\n \t\t\t\t\t\t\targv[i + 1][0] === '-' &&\n \t\t\t\t\t\t\t!(\n \t\t\t\t\t\t\t\targv[i + 1].match(/^-?\\d*(\\.(?=\\d))?\\d*$/) &&\n-\t\t\t\t\t\t\t\t(type === Number ||\n+\t\t\t\t\t\t\t\t(valueType === Number ||\n \t\t\t\t\t\t\t\t\t// eslint-disable-next-line no-undef\n-\t\t\t\t\t\t\t\t\t(typeof BigInt !== 'undefined' && type === BigInt))\n+\t\t\t\t\t\t\t\t\t(typeof BigInt !== 'undefined' && valueType === BigInt))\n \t\t\t\t\t\t\t))\n \t\t\t\t\t) {\n \t\t\t\t\t\tconst extended =\n",
+  },
+  {
+    name: "color-string",
+    dependencies: ["color-name"],
+    version: "2.1.4",
+    slug: "color-string-rgb-signed-exponent",
+    file: "index.js",
+    line: 55,
+    project: "color-string",
+    title: "get.rgb returned null for an rgba string that to.rgb generated with a small alpha",
+    summary:
+      "`to.rgb(136, 191, 77, 7.5e-7)` returned `rgba(136, 191, 77, 7.5e-7)`, and `get.rgb` of that string returned `null` instead of `[136, 191, 77, 7.5e-7]`.",
+    example:
+      'A caller that computes a faint colour and stores it as a string gets `rgba(136, 191, 77, 7.5e-7)` from `to.rgb`. Browsers accept this string, but `get.rgb` and `get` return `null` for it. The README calls the package a "library for parsing and generating CSS color strings", and its tests accept the same notation in hsl and hwb strings, such as `hwb(200, 20%, 33%, 1e-7)`. Issue https://github.com/Qix-/color-string/issues/88 reported this input and was closed as fixed, but only unsigned exponents were added. Open pull request: https://github.com/Qix-/color-string/pull/98',
+    cause:
+      "The rgba regular expression matches an exponent as `e` followed by digits, with no sign. JavaScript prints numbers below 1e-6 with a negative exponent, so the generated string does not match. The hsl and hwb expressions already allow `e[+-]?`. The fix allows the optional sign in the four numbers of the rgba expression.",
+    action: "checkExponentAlpha()",
+    observation: "parsesOwnOutput",
+    actual: false,
+    expected: true,
+    invariant: "readsGeneratedRgb",
+    property:
+      "`checkExponentAlpha` generates an rgba string with alpha 7.5e-7 through `to.rgb` and parses it with `get.rgb`. `readsGeneratedRgb` requires the parsed value to be `[136, 191, 77, 7.5e-7]`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ parsesOwnOutput = FALSE\n\nState 2: <checkExponentAlpha>\n/\\ tested = TRUE\n/\\ parsesOwnOutput = FALSE",
+    states: 2,
+    record:
+      'import colorString from "./package/index.js";\n\nconst generated = colorString.to.rgb(136, 191, 77, 7.5e-7);\nconsole.log(\n  JSON.stringify({\n    generated,\n    parsed: JSON.stringify(colorString.get.rgb(generated)),\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet parsesOwnOutput = false;\n\nexport const checkExponentAlpha = () => {\n  tested = true;\n  parsesOwnOutput = outputs.parsed === "[136,191,77,7.5e-7]";\n};\n\nexport const readsGeneratedRgb = () => !tested || parsesOwnOutput;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 05047ab..03efb1c 100644\n--- a/index.js\n+++ b/index.js\n@@ -52,7 +52,7 @@ cs.get.rgb = function (string) {\n \n \tconst abbr = /^#([a-f\\d]{3,4})$/i;\n \tconst hex = /^#([a-f\\d]{6})([a-f\\d]{2})?$/i;\n-\tconst rgba = /^rgba?\\(\\s*([+-]?(?:\\d*\\.)?\\d+(?:e\\d+)?)(?=[\\s,])\\s*(?:,\\s*)?([+-]?(?:\\d*\\.)?\\d+(?:e\\d+)?)(?=[\\s,])\\s*(?:,\\s*)?([+-]?(?:\\d*\\.)?\\d+(?:e\\d+)?)\\s*(?:[\\s,|/]\\s*([+-]?(?:\\d*\\.)?\\d+(?:e\\d+)?)(%?)\\s*)?\\)$/i;\n+\tconst rgba = /^rgba?\\(\\s*([+-]?(?:\\d*\\.)?\\d+(?:e[+-]?\\d+)?)(?=[\\s,])\\s*(?:,\\s*)?([+-]?(?:\\d*\\.)?\\d+(?:e[+-]?\\d+)?)(?=[\\s,])\\s*(?:,\\s*)?([+-]?(?:\\d*\\.)?\\d+(?:e[+-]?\\d+)?)\\s*(?:[\\s,|/]\\s*([+-]?(?:\\d*\\.)?\\d+(?:e[+-]?\\d+)?)(%?)\\s*)?\\)$/i;\n \tconst per = /^rgba?\\(\\s*([+-]?[\\d.]+)%\\s*,?\\s*([+-]?[\\d.]+)%\\s*,?\\s*([+-]?[\\d.]+)%\\s*(?:[\\s,|/]\\s*([+-]?[\\d.]+)(%?)\\s*)?\\)$/i;\n \tconst keyword = /^(\\w+)$/;\n \n",
+  },
+  {
+    name: "concat-stream",
+    dependencies: ["readable-stream", "inherits", "buffer-from", "typedarray"],
+    version: "2.0.0",
+    slug: "concat-stream-string-encoding-mixed-chunks",
+    file: "index.js",
+    line: 96,
+    project: "concat-stream",
+    title: "concat with string encoding threw when a string chunk followed a first Buffer chunk",
+    summary:
+      "With `concat({ encoding: 'string' }, cb)`, writing `Buffer.from('ab')` and then `'cd'` threw a `TypeError` from `Buffer.concat` on finish and `cb` never ran. Writing `'x'` and then the three bytes of `€` in two Buffers gave `x` plus three U+FFFD characters.",
+    example:
+      "A stream whose first chunk is a Buffer and whose later chunk is a string crashes the process with an uncaught `TypeError` when the caller asked for a string. If the first chunk is a string, a character split across two Buffer chunks comes back as replacement characters. The README says data can be written as strings, Buffers, arrays and Uint8Arrays and that the `string` encoding returns a string (https://github.com/maxogden/concat-stream/blob/ceaa101bd2e19c5878a98dd6cb875108f49bf5c5/readme.md#L78-L84). The upstream test `string from mixed write encodings` mixes these types and expects `nacho dogs` (https://github.com/maxogden/concat-stream/blob/ceaa101bd2e19c5878a98dd6cb875108f49bf5c5/test/string.js#L39-L51).",
+    cause:
+      "`stringConcat` chooses between two strategies by looking only at the first chunk. If it is a Buffer, it passes every chunk to `Buffer.concat`, including strings, which throws. Otherwise it joins the chunks, so each Buffer is decoded alone and a split character is lost. The fix decodes each run of adjacent binary chunks together and joins the results with the string chunks.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      "`check` writes a Buffer and then a string to one `string` stream, and a string and then the bytes of `€` in two Buffers to another. `holds` requires `abcd` from the first and `x€` from the second.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import concat from "./package/index.js";\n\nconst collect = (parts) => {\n  const stream = concat({ encoding: "string" });\n  for (const part of parts) stream.body.push(part);\n  try {\n    return stream.getBody();\n  } catch (error) {\n    return "threw " + error.name;\n  }\n};\nconst viaCallback = (parts) =>\n  new Promise((resolve) => {\n    process.once("uncaughtException", (error) => resolve("threw " + error.name));\n    const stream = concat({ encoding: "string" }, resolve);\n    for (const part of parts) stream.write(part);\n    stream.end();\n  });\n\nconst euro = Buffer.from("€");\nconst bufferThenString = await viaCallback([Buffer.from("ab"), "cd"]);\nconst splitCharacter = collect(["x", euro.subarray(0, 1), euro.subarray(1)]);\nconsole.log(JSON.stringify({ bufferThenString, splitCharacter }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.bufferThenString === "abcd" && outputs.splitCharacter === "x€";\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex dd672a7..445e9c3 100644\n--- a/index.js\n+++ b/index.js\n@@ -80,26 +80,27 @@ function isBufferish (p) {\n \n function stringConcat (parts) {\n   var strings = []\n-  var needsToString = false\n+  var pending = []\n+  function flush () {\n+    if (pending.length) strings.push(Buffer.concat(pending).toString('utf8'))\n+    pending = []\n+  }\n   for (var i = 0; i < parts.length; i++) {\n     var p = parts[i]\n     if (typeof p === 'string') {\n+      flush()\n       strings.push(p)\n     } else if (Buffer.isBuffer(p)) {\n-      strings.push(p)\n+      pending.push(p)\n     } else if (isBufferish(p)) {\n-      strings.push(bufferFrom(p))\n+      pending.push(bufferFrom(p))\n     } else {\n-      strings.push(bufferFrom(String(p)))\n+      flush()\n+      strings.push(String(p))\n     }\n   }\n-  if (Buffer.isBuffer(parts[0])) {\n-    strings = Buffer.concat(strings)\n-    strings = strings.toString('utf8')\n-  } else {\n-    strings = strings.join('')\n-  }\n-  return strings\n+  flush()\n+  return strings.join('')\n }\n \n function bufferConcat (parts) {\n",
+  },
+  {
+    name: "env-var",
+    version: "8.0.0",
+    slug: "env-var-as-json-object-accepted-number",
+    file: "lib/accessors/json-object.js",
+    line: 8,
+    project: "env-var",
+    title: "asJsonObject returned a number for a variable that held 42",
+    summary:
+      '`env.from({ CONFIG: "42" }).get("CONFIG").asJsonObject()` returned the number `42`. It did not throw, although 42 is not a JSON object.',
+    example:
+      'With `CONFIG=42`, or `CONFIG=null`, `asJsonObject()` returns the number or `null`. Code that then reads a property of the result gets `undefined` or a TypeError far from the configuration error. API.md says asJsonObject "verifies that the data is a JSON Object, e.g. {a: 1}" (https://github.com/evanshortiss/env-var/blob/8c6a223f78e7d154d14442950f2710a6c47f98ef/API.md#asjsonobject). An array already throws "should be a parseable JSON Object". Upstream issue: https://github.com/evanshortiss/env-var/issues/178 .',
+    cause:
+      'The accessor rejected only arrays with `Array.isArray(ret)`. Every other JSON value passed. The patch also rejects `null` and every value whose type is not "object".',
+    action: "checkNumber()",
+    observation: "rejectsNumber",
+    actual: false,
+    expected: true,
+    invariant: "objectAccessorRejectsNumber",
+    property:
+      '`checkNumber` reads a variable that holds `42` with `asJsonObject()` and records the returned value or the error. `objectAccessorRejectsNumber` requires the error "should be a parseable JSON Object".',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rejectsNumber = FALSE\n\nState 2: <checkNumber>\n/\\ tested = TRUE\n/\\ rejectsNumber = FALSE",
+    states: 2,
+    record:
+      'import env from "./package/env-var.js";\n\nlet result;\ntry {\n  result = "value: " + JSON.stringify(env.from({ CONFIG: "42" }).get("CONFIG").asJsonObject());\n} catch (error) {\n  result = "error: " + error.message.replaceAll(\'"\', "<q>");\n}\nconsole.log(JSON.stringify({ result }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet rejectsNumber = false;\n\nexport const checkNumber = () => {\n  tested = true;\n  rejectsNumber = outputs.result === "error: env-var: <q>CONFIG<q> should be a parseable JSON Object";\n};\n\nexport const objectAccessorRejectsNumber = () => !tested || rejectsNumber;',
+    patch:
+      "diff --git a/lib/accessors/json-object.js b/lib/accessors/json-object.js\nindex 27fdae6..512954c 100644\n--- a/lib/accessors/json-object.js\n+++ b/lib/accessors/json-object.js\n@@ -5,7 +5,7 @@ const asJson = require('./json')\n module.exports = function asJsonObject (value) {\n   var ret = asJson(value)\n \n-  if (Array.isArray(ret)) {\n+  if (typeof ret !== 'object' || ret === null || Array.isArray(ret)) {\n     throw new Error('should be a parseable JSON Object')\n   }\n \n",
+  },
+  {
+    name: "event-emitter",
+    dependencies: ["d", "es5-ext", "type"],
+    version: "0.3.7",
+    slug: "event-emitter-unify-two-listeners-each",
+    file: "unify.js",
+    line: 5,
+    project: "event-emitter",
+    title: "unify threw when both emitters had two or more listeners for the same event",
+    summary:
+      "With two `test` listeners on `emitter1` and two on `emitter2`, `unify(emitter1, emitter2)` threw `TypeError: Cannot read properties of undefined (reading 'apply')`.",
+    example:
+      "A caller unifies two emitters that each already have two listeners for one event name and gets a `TypeError` instead of shared event handling. With one listener on either side the call works. The README says `unify` makes events emitted on one emitter also fire on the other, and its example ends with four listeners for `test` all invoked from both emitters (https://github.com/medikoo/event-emitter/blob/1e9298ec69e9cf8552203a7c1f3bdc21ca4430f2/README.md#L72-L98).",
+    cause:
+      "`unify.js` assigns `Array.prototype.apply`, which does not exist, to its `push` helper. The helper is only used when both emitters hold a listener array for the same event, so `push.apply` reads a property of `undefined`. The fix assigns `Array.prototype.push`.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      "`check` adds listeners `a` and `b` to one emitter and `c` and `d` to another for the event `test`, calls `unify`, and emits `test` on each emitter. `holds` requires the calls `a,b,c,d` from both emits.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import ee from "./package/index.js";\nimport unify from "./package/unify.js";\n\nconst first = ee();\nconst second = ee();\nlet calls = [];\nfirst.on("test", () => calls.push("a"));\nfirst.on("test", () => calls.push("b"));\nsecond.on("test", () => calls.push("c"));\nsecond.on("test", () => calls.push("d"));\nlet fromFirst = "";\nlet fromSecond = "";\ntry {\n  unify(first, second);\n  first.emit("test");\n  fromFirst = calls.join(",");\n  calls = [];\n  second.emit("test");\n  fromSecond = calls.join(",");\n} catch (error) {\n  fromFirst = "threw " + error.name;\n}\nconsole.log(JSON.stringify({ fromFirst, fromSecond }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.fromFirst === "a,b,c,d" && outputs.fromSecond === "a,b,c,d";\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      'diff --git a/unify.js b/unify.js\nindex 84f16d0..14b10a4 100644\n--- a/unify.js\n+++ b/unify.js\n@@ -2,7 +2,7 @@\n \n var forEach           = require("es5-ext/object/for-each")\n   , validValue        = require("es5-ext/object/valid-object")\n-  , push              = Array.prototype.apply\n+  , push              = Array.prototype.push\n   , defineProperty    = Object.defineProperty\n   , create            = Object.create\n   , objHasOwnProperty = Object.prototype.hasOwnProperty\n',
+  },
+  {
+    name: "event-target-shim",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "6.0.2",
+    slug: "event-target-shim-once-after-removal-in-dispatch",
+    file: "src/lib/event-target.ts",
+    line: 252,
+    project: "event-target-shim",
+    title:
+      "dispatchEvent threw when a listener removed an earlier listener and a later listener used once",
+    summary:
+      "With listeners `first`, `second` and `third` (added with `once: true`), where `first` calls `removeEventListener` for `second`, `dispatchEvent` threw `TypeError: Cannot read properties of undefined (reading 'flags')` and `third` did not run.",
+    example:
+      "A handler that removes a listener registered before a `once` listener breaks that `once` listener during the same dispatch. `dispatchEvent` throws a `TypeError` and the `once` handler is skipped. With more listeners after the `once` one, a different listener is removed in its place. The README says the package implements the WHATWG `EventTarget` interface with `once` support (https://github.com/mysticatea/event-target-shim/blob/035736c9fe5dbf0c6ceee2a50f7fb0de8dbe63d8/README.md#L9). The DOM standard's inner invoke steps run each listener that is not removed and remove a `once` listener itself from the list (https://dom.spec.whatwg.org/#concept-event-listener-inner-invoke). Upstream issue: https://github.com/mysticatea/event-target-shim/issues/61.",
+    cause:
+      "`dispatchEvent` walks a snapshot of the listener array and removes a `once` listener with `removeListenerAt(list, i)`, using its index in the snapshot. A removal made by an earlier listener replaces `list.listeners` with a shorter copy, so index `i` points at another listener or past the end. The fix looks the listener up in the current array and only steps the loop index back when the array being walked was changed.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      "`check` adds `first`, `second` and a `once` listener `third` for the event `ping`, where `first` removes `second`, and dispatches `ping` twice. `holds` requires the calls `first,third` from the first dispatch and `first` from the second, with no exception.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import { EventTarget, Event } from "./module.js";\n\nconst target = new EventTarget();\nlet calls = [];\nconst second = () => calls.push("second");\nconst first = () => {\n  calls.push("first");\n  target.removeEventListener("ping", second);\n};\nconst third = () => calls.push("third");\ntarget.addEventListener("ping", first);\ntarget.addEventListener("ping", second);\ntarget.addEventListener("ping", third, { once: true });\nconst dispatch = () => {\n  calls = [];\n  try {\n    target.dispatchEvent(new Event("ping"));\n  } catch (error) {\n    calls.push("threw " + error.name);\n  }\n  return calls.join(",");\n};\nconst firstDispatch = dispatch();\nconst secondDispatch = dispatch();\nconsole.log(JSON.stringify({ firstDispatch, secondDispatch }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.firstDispatch === "first,third" && outputs.secondDispatch === "first";\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      "diff --git a/src/lib/event-target.ts b/src/lib/event-target.ts\nindex d08ec5c..fd66853 100644\n--- a/src/lib/event-target.ts\n+++ b/src/lib/event-target.ts\n@@ -249,10 +249,20 @@ export class EventTarget<\n                 }\n \n                 // Remove this listener if has the `once` flag.\n-                if (isOnce(listener) && removeListenerAt(list, i, !cow)) {\n-                    // Because this listener was removed, the next index is the\n-                    // same as the current value.\n-                    i -= 1\n+                if (isOnce(listener)) {\n+                    // A listener may have replaced `list.listeners` with a\n+                    // copy, so look the listener up in the current array.\n+                    const isIterating = list.listeners === listeners\n+                    const index = list.listeners.indexOf(listener)\n+                    if (\n+                        index !== -1 &&\n+                        removeListenerAt(list, index, !cow) &&\n+                        isIterating\n+                    ) {\n+                        // Because this listener was removed, the next index is the\n+                        // same as the current value.\n+                        i -= 1\n+                    }\n                 }\n \n                 // Call this listener with the `passive` flag.\n",
+  },
+  {
+    name: "getopts",
+    version: "2.3.0",
+    slug: "getopts-whitespace-value-parsed-as-zero",
+    file: "index.js",
+    line: 6,
+    project: "getopts",
+    title: "getopts parsed an option value of one space as the number 0",
+    summary:
+      '`getopts(["--separator", " ", "--indent=\\t"])` returned `{ _: [], separator: 0, indent: 0 }`. The space and the tab were lost.',
+    example:
+      'A tool that reads `--separator " "` gets the number 0 and joins its output with "0" instead of a space. The README says "A value may contain newlines or other control characters" and shows the value kept as text (https://github.com/jorgebucaran/getopts/blob/35dfad8997697051234aca992eb90c7abd7a5465/README.md#L148-L152). Upstream issue: https://github.com/jorgebucaran/getopts/issues/61 . The maintainer confirmed it there. Options listed in `opts.string` are not affected.',
+    cause:
+      "`parseValue` detects numbers with unary plus. JavaScript converts a string of only whitespace to 0, and the function excluded only the empty string. The patch returns any whitespace-only value unchanged.",
+    action: "checkSeparator()",
+    observation: "keepsSpace",
+    actual: false,
+    expected: true,
+    invariant: "valueKeepsSpace",
+    property:
+      '`checkSeparator` parses `--separator " " --indent=<tab>` and records whether both values come back as the strings that were passed. `valueKeepsSpace` requires that.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsSpace = FALSE\n\nState 2: <checkSeparator>\n/\\ tested = TRUE\n/\\ keepsSpace = FALSE",
+    states: 2,
+    record:
+      'import getopts from "./package/index.js";\n\nconst options = getopts(["--separator", " ", "--indent=\\t"]);\nconsole.log(\n  JSON.stringify({\n    separator: typeof options.separator + ":" + options.separator,\n    indent: typeof options.indent + ":" + options.indent,\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsSpace = false;\n\nexport const checkSeparator = () => {\n  tested = true;\n  keepsSpace = outputs.separator === "string: " && outputs.indent === "string:\\t";\n};\n\nexport const valueKeepsSpace = () => !tested || keepsSpace;',
+    patch:
+      'diff --git a/index.js b/index.js\nindex e15c70f..a7be025 100644\n--- a/index.js\n+++ b/index.js\n@@ -3,7 +3,7 @@ const SHORTSPLIT = /$|[!-@[-`{-~][\\s\\S]*/g\n const isArray = Array.isArray\n \n const parseValue = function (any) {\n-  if (any === "") return ""\n+  if (/^\\s*$/.test(any)) return any\n   if (any === "false") return false\n   const maybe = +any\n   return maybe * 0 === 0 ? maybe : any\n',
+  },
+  {
+    name: "immutable-json-patch",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "6.0.3",
+    slug: "immutable-json-patch-revert-move-child-to-parent-nests-document",
+    file: "src/revertJSONPatch.ts",
+    line: 131,
+    project: "immutable-json-patch",
+    title:
+      "revertJSONPatch put the whole document at the target path when a move replaced a parent with its child",
+    summary:
+      'For `{ user: { name: { first: "Ada" }, id: 7 } }` and `[{ op: "move", from: "/user/name/first", path: "/user/name" }]`, `revertJSONPatch` returned `[{ op: "replace", path: "/user/name", value: <the whole document> }]`. Applying it gave `{ user: { name: { user: { name: { first: "Ada" }, id: 7 } }, id: 7 } }`.',
+    example:
+      'Undo of a move that replaces an object with one of its own descendants nests a copy of the entire document inside itself. The README says the returned operations "will revert the provided list with JSON Patch operations when applied". The case works only when the target path is the root, which is the one case the upstream tests cover.',
+    cause:
+      "`revertMove` handles the move of a child onto its parent by returning a replace whose value is `document`. That is the old value only when the path is the root. The patch uses `getIn(document, path)`, the old value at the target path. When the target is an array item the move inserts and replaces nothing, so the patch lets that case fall through to the normal reverse move.",
+    action: "revertMoveToParent()",
+    observation: "restoresDocument",
+    actual: false,
+    expected: true,
+    invariant: "revertRestoresDocument",
+    property:
+      "`revertMoveToParent` applies the move, builds the revert operations with `revertJSONPatch` and applies them to the updated document. `revertRestoresDocument` requires the result to equal the original document.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ restoresDocument = FALSE\n\nState 2: <revertMoveToParent>\n/\\ tested = TRUE\n/\\ restoresDocument = FALSE",
+    states: 2,
+    record:
+      'import { immutableJSONPatch, revertJSONPatch } from "./module.js";\n\nconst document = { user: { name: { first: "Ada" }, id: 7 } };\nconst operations = [{ op: "move", from: "/user/name/first", path: "/user/name" }];\nconst updated = immutableJSONPatch(document, operations);\nconst revert = revertJSONPatch(document, operations);\nconst restored = immutableJSONPatch(updated, revert);\nconsole.log(\n  JSON.stringify({\n    updated,\n    revert,\n    restored,\n    restoredEqualsOriginal: JSON.stringify(restored) === JSON.stringify(document),\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet restoresDocument = false;\n\nexport const revertMoveToParent = () => {\n  tested = true;\n  restoresDocument = outputs.restoredEqualsOriginal === true;\n};\n\nexport const revertRestoresDocument = () => !tested || restoresDocument;',
+    patch:
+      "diff --git a/src/revertJSONPatch.ts b/src/revertJSONPatch.ts\nindex 522fef7..af6d39f 100644\n--- a/src/revertJSONPatch.ts\n+++ b/src/revertJSONPatch.ts\n@@ -122,13 +122,13 @@ function revertMove<T>(\n   path: JSONPath,\n   from: JSONPath\n ): [JSONPatchReplace] | [JSONPatchMove] | [JSONPatchMove, JSONPatchAdd] {\n-  if (path.length < from.length && startsWith(from, path)) {\n+  if (path.length < from.length && startsWith(from, path) && !isArrayItem(document, path)) {\n     // replacing the parent with the child\n     return [\n       {\n         op: 'replace',\n         path: compileJSONPointer(path),\n-        value: document\n+        value: getIn(document, path)\n       }\n     ]\n   }\n",
+  },
+  {
+    name: "mri",
+    bundle: "node",
+    version: "1.2.0",
+    slug: "mri-whitespace-value-parsed-as-zero",
+    file: "src/index.js",
+    line: 10,
+    project: "mri",
+    title: "mri parsed a flag value of one space as the number 0",
+    summary:
+      '`mri(["--separator", " "])` returned `{ _: [], separator: 0 }`. The space was replaced by the number 0.',
+    example:
+      'A tool that reads `--separator " "` or `--indent "  "` gets the number 0 instead of the text the user typed. An empty value, as in `--name ""`, also becomes 0. The readme says "Numerical values are cast as `Number`s when possible" (https://github.com/lukeed/mri/blob/e73e9f9d5b02124d14ac17dac2c4801687d3e99a/readme.md#L106). A space is not a numerical value. Flags listed in `options.string` are not affected.',
+    cause:
+      "`toVal` detects numbers with unary plus. JavaScript converts an empty or whitespace-only string to 0, so the check accepted it as a number. The patch moves the cast into one helper that returns such strings unchanged.",
+    action: "checkSeparator()",
+    observation: "keepsSpace",
+    actual: false,
+    expected: true,
+    invariant: "valueKeepsSpace",
+    property:
+      '`checkSeparator` parses `--separator " "` and records the type and text of the value. `valueKeepsSpace` requires the string of one space.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsSpace = FALSE\n\nState 2: <checkSeparator>\n/\\ tested = TRUE\n/\\ keepsSpace = FALSE",
+    states: 2,
+    record:
+      'import mri from "./module.js";\n\nconst options = mri(["--separator", " "]);\nconsole.log(\n  JSON.stringify({\n    separator: typeof options.separator + ":" + options.separator,\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsSpace = false;\n\nexport const checkSeparator = () => {\n  tested = true;\n  keepsSpace = outputs.separator === "string: ";\n};\n\nexport const valueKeepsSpace = () => !tested || keepsSpace;',
+    patch:
+      "diff --git a/src/index.js b/src/index.js\nindex 1a233e5..8f7c2ec 100644\n--- a/src/index.js\n+++ b/src/index.js\n@@ -2,12 +2,17 @@ function toArr(any) {\n \treturn any == null ? [] : Array.isArray(any) ? any : [any];\n }\n \n+function toNum(val) {\n+\tvar x = +val;\n+\treturn (typeof val === 'string' && val.trim() === '') || x * 0 !== 0 ? val : x;\n+}\n+\n function toVal(out, key, val, opts) {\n-\tvar x, old=out[key], nxt=(\n+\tvar old=out[key], nxt=(\n \t\t!!~opts.string.indexOf(key) ? (val == null || val === true ? '' : String(val))\n \t\t: typeof val === 'boolean' ? val\n-\t\t: !!~opts.boolean.indexOf(key) ? (val === 'false' ? false : val === 'true' || (out._.push((x = +val,x * 0 === 0) ? x : val),!!val))\n-\t\t: (x = +val,x * 0 === 0) ? x : val\n+\t\t: !!~opts.boolean.indexOf(key) ? (val === 'false' ? false : val === 'true' || (out._.push(toNum(val)),!!val))\n+\t\t: toNum(val)\n \t);\n \tout[key] = old == null ? nxt : (Array.isArray(old) ? old.concat(nxt) : [old, nxt]);\n }\n",
+  },
+  {
+    name: "node-html-parser",
+    dependencies: ["css-select", "entities"],
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "9.0.22",
+    slug: "node-html-parser-replace-with-attached-node",
+    file: "src/nodes/html.ts",
+    line: 505,
+    project: "node-html-parser",
+    title: "replaceWith left the replacement node in its old position as well",
+    summary:
+      "After `parse('<ul><li>a</li><li>b</li></ul>')`, replacing the first `li` with the second through `replaceWith` gave `<ul><li>b</li><li>b</li></ul>` instead of `<ul><li>b</li></ul>`.",
+    example:
+      'The same node object then sits twice in `childNodes`, so the item is printed twice and a later `remove()` deletes both copies. The README says `replaceWith` will "Replace current element with other node(s)". `before`, `after`, `prepend` and `append` already detach a node argument from its old parent, which fixed https://github.com/taoqf/node-html-parser/issues/171 for `appendChild`.',
+    cause:
+      "`replaceWith` puts a node argument into the parent's child list and sets its `parentNode`, but never removes it from the child list it was in. The fix removes each node argument from its old parent before it is inserted, as `resolveInsertable` does for the other insertion methods.",
+    action: "checkReplaceWith()",
+    observation: "movesNode",
+    actual: false,
+    expected: true,
+    invariant: "replacementAppearsOnce",
+    property:
+      "`checkReplaceWith` parses a list with two items and replaces the first item with the second. `replacementAppearsOnce` requires the serialized list to hold the second item once.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ movesNode = FALSE\n\nState 2: <checkReplaceWith>\n/\\ tested = TRUE\n/\\ movesNode = FALSE",
+    states: 2,
+    record:
+      'import { parse } from "./module.js";\n\nconst root = parse("<ul><li>a</li><li>b</li></ul>");\nconst items = root.querySelectorAll("li");\nitems[0].replaceWith(items[1]);\nconst list = root.querySelector("ul");\nconsole.log(\n  JSON.stringify({\n    html: root.toString(),\n    childCount: list.childNodes.length,\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet movesNode = false;\n\nexport const checkReplaceWith = () => {\n  tested = true;\n  movesNode = outputs.html === "<ul><li>b</li></ul>";\n};\n\nexport const replacementAppearsOnce = () => !tested || movesNode;',
+    patch:
+      "diff --git a/src/nodes/html.ts b/src/nodes/html.ts\nindex a1f9c0d..cf2b875 100644\n--- a/src/nodes/html.ts\n+++ b/src/nodes/html.ts\n@@ -502,6 +502,7 @@ export default class HTMLElement extends Node {\n \t\tconst content = nodes\n \t\t\t.map((node) => {\n \t\t\t\tif (node instanceof Node) {\n+\t\t\t\t\tif (node !== this) node.remove();\n \t\t\t\t\treturn [node];\n \t\t\t\t} else if (typeof node == 'string') {\n \t\t\t\t\tconst r = parse(node, this._parseOptions);\n",
+  },
+  {
+    name: "property-expr",
+    version: "2.0.6",
+    slug: "property-expr-foreach-skips-quoting-second-special-segment",
+    file: "index.js",
+    line: 27,
+    project: "property-expr",
+    title: "forEach left the second of two special-character segments unquoted",
+    summary:
+      '`expr.forEach("first-name.last-name", cb)` reported `isBracket` as true for `first-name` and false for `last-name`. The safe getter from `property-expr/compiler` for the same path threw `ReferenceError: name is not defined`.',
+    example:
+      'A path with two dashed keys in a row, such as `first-name.last-name`, gets `"first-name"` quoted and `last-name` bare. The compiled safe getter then builds `(data["first-name"] || {}).last-name` and throws instead of returning 3. The upstream test at test.js line 42 expects a dashed key to resolve: `getter(\'foo.FE43-D880-21AE\', true)(obj)` must be 3. It passes only because one plain segment sits before the dashed one.',
+    cause:
+      "`SPEC_CHAR_REGEX` has the `g` flag and `hasSpecialChars` calls `.test()` on it. A global regex keeps `lastIndex` after a match, so the next call starts searching in the middle of the next segment and misses its special character. The patch drops the `g` flag.",
+    action: "walkDashedPath()",
+    observation: "quotesBothSegments",
+    actual: false,
+    expected: true,
+    invariant: "quotesEverySpecialSegment",
+    property:
+      "`walkDashedPath` runs `forEach` on `first-name.last-name` and calls the compiled safe getter on an object that holds 3 at that path. `quotesEverySpecialSegment` requires both segments to be reported as quoted and the getter to return 3.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ quotesBothSegments = FALSE\n\nState 2: <walkDashedPath>\n/\\ tested = TRUE\n/\\ quotesBothSegments = FALSE",
+    states: 2,
+    record:
+      'import expr from "./package/index.js";\nimport compiler from "./package/compiler.js";\n\nconst quoted = [];\nexpr.forEach("first-name.last-name", (part, isBracket) => quoted.push(isBracket));\nlet value;\ntry {\n  value = compiler.getter("first-name.last-name", true)({ "first-name": { "last-name": 3 } });\n} catch (error) {\n  value = String(error);\n}\nconsole.log(JSON.stringify({ quoted, value }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet quotesBothSegments = false;\n\nexport const walkDashedPath = () => {\n  tested = true;\n  quotesBothSegments = outputs.quoted[0] === true && outputs.quoted[1] === true && outputs.value === 3;\n};\n\nexport const quotesEverySpecialSegment = () => !tested || quotesBothSegments;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 7903e46..dacef32 100644\n--- a/index.js\n+++ b/index.js\n@@ -24,7 +24,7 @@ Cache.prototype.set = function (key, value) {\n var SPLIT_REGEX = /[^.^\\]^[]+|(?=\\[\\]|\\.\\.)/g,\n   DIGIT_REGEX = /^\\d+$/,\n   LEAD_DIGIT_REGEX = /^\\d/,\n-  SPEC_CHAR_REGEX = /[~`!#$%\\^&*+=\\-\\[\\]\\\\';,/{}|\\\\\":<>\\?]/g,\n+  SPEC_CHAR_REGEX = /[~`!#$%\\^&*+=\\-\\[\\]\\\\';,/{}|\\\\\":<>\\?]/,\n   CLEAN_QUOTES_REGEX = /^\\s*(['\"]?)(.*?)(\\1)\\s*$/,\n   MAX_CACHE_SIZE = 512\n \n",
+  },
+  {
+    name: "pubsub-js",
+    version: "1.9.5",
+    slug: "pubsub-js-unsubscribe-prefix-topic",
+    file: "src/pubsub.js",
+    line: 245,
+    project: "PubSubJS",
+    title: "unsubscribe with a topic also removed subscribers of topics that share its prefix",
+    summary:
+      "After `subscribe('enter', f)` and `subscribe('entering', g)`, `unsubscribe('enter')` removed both. `publishSync('entering')` then returned `false` and `g` did not run.",
+    example:
+      "A subscriber to `entering` stops receiving messages after another part of the program clears the topic `enter`. The README says `unsubscribe('a.b')` stops notifications for `a.b` and `a.b.c` and leaves `a` alone, so a topic only covers itself and its dot-separated children (https://github.com/mroderick/PubSubJS/blob/e708af5bf3f992a50c5e51d61b933047481c5a41/README.md#L110-L120). Upstream issue: https://github.com/mroderick/PubSubJS/issues/215.",
+    cause:
+      "`clearSubscriptions` and the topic test inside `unsubscribe` match with `m.indexOf(topic) === 0`, a plain string prefix. The fix matches the topic itself or a name that starts with the topic followed by a dot.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      "`check` subscribes to `enter` and `entering`, calls `unsubscribe('enter')`, and publishes both topics with `publishSync`. `holds` requires that the `enter` subscriber stays silent and the `entering` subscriber receives its message.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import PubSub from "./package/src/pubsub.js";\n\nconst calls = [];\nPubSub.subscribe("enter", (topic) => calls.push(topic));\nPubSub.subscribe("entering", (topic) => calls.push(topic));\nPubSub.unsubscribe("enter");\nconst enterPublished = PubSub.publishSync("enter", 1);\nconst enteringPublished = PubSub.publishSync("entering", 2);\nconsole.log(JSON.stringify({ calls: calls.join(","), enterPublished, enteringPublished }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.calls === "entering" && outputs.enteringPublished === true && outputs.enterPublished === false;\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      "diff --git a/src/pubsub.js b/src/pubsub.js\nindex d4b311b..b7af4c7 100644\n--- a/src/pubsub.js\n+++ b/src/pubsub.js\n@@ -242,7 +242,7 @@\n     PubSub.clearSubscriptions = function clearSubscriptions(topic){\n         var m;\n         for (m in messages){\n-            if (Object.prototype.hasOwnProperty.call(messages, m) && m.indexOf(topic) === 0){\n+            if (Object.prototype.hasOwnProperty.call(messages, m) && (m === topic || m.indexOf(topic + '.') === 0)){\n                 delete messages[m];\n             }\n         }\n@@ -313,7 +313,7 @@\n         var descendantTopicExists = function(topic) {\n                 var m;\n                 for ( m in messages ){\n-                    if ( Object.prototype.hasOwnProperty.call(messages, m) && m.indexOf(topic) === 0 ){\n+                    if ( Object.prototype.hasOwnProperty.call(messages, m) && m.indexOf(topic + '.') === 0 ){\n                         // a descendant of the topic exists:\n                         return true;\n                     }\n",
+  },
+  {
+    name: "shellwords",
+    bundle: "node",
+    version: "1.1.1",
+    slug: "shellwords-split-second-escaped-quote",
+    file: "src/shellwords.ts",
+    line: 57,
+    project: "shellwords",
+    title: "split kept the backslash of the second escaped quote in a double-quoted phrase",
+    summary:
+      '`split(\'echo "say \\\\"hi\\\\" now"\')` returned `["echo", "say \\"hi\\\\\\" now"]`. The second word should be `say "hi" now`, but the backslash before the second quote stayed.',
+    example:
+      'Splitting the command line `curl -d "{\\"a\\":\\"b\\"}"` gives the data argument `{"a\\":\\"b\\"}` instead of `{"a":"b"}`. A Bourne shell removes the backslash from every `\\"` inside double quotes. The README says split works "in the same way the UNIX Bourne shell does" (https://github.com/jimmycuadra/shellwords/blob/da600fd7562fdc526a1ee393f7e7e2a3eb68f15f/README.md#L31). The upstream test "respects escaped quotes within quotes" covers one escaped quote only. Open upstream PR: https://github.com/jimmycuadra/shellwords/pull/14 .',
+    cause:
+      '`split` removes backslashes with `replace(/\\\\(?=.)/, "")`. The pattern has no global flag, so only the first escape sequence of a quoted phrase is unescaped. The patch walks every sequence of a double-quoted phrase and unescapes each escaped quote, backslash, dollar sign and backtick. It leaves the first sequence and single-quoted phrases as they were.',
+    action: "checkQuotes()",
+    observation: "unescapesBoth",
+    actual: false,
+    expected: true,
+    invariant: "splitUnescapesBoth",
+    property:
+      '`checkQuotes` splits `echo "say \\"hi\\" now"` and records the second word. `splitUnescapesBoth` requires `say "hi" now`.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ unescapesBoth = FALSE\n\nState 2: <checkQuotes>\n/\\ tested = TRUE\n/\\ unescapesBoth = FALSE",
+    states: 2,
+    record:
+      'import { split } from "./module.js";\n\nconst words = split(\'echo "say \\\\"hi\\\\" now"\');\nconsole.log(JSON.stringify({ word: words[1].replaceAll(\'"\', "<q>") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet unescapesBoth = false;\n\nexport const checkQuotes = () => {\n  tested = true;\n  unescapesBoth = outputs.word === "say <q>hi<q> now";\n};\n\nexport const splitUnescapesBoth = () => !tested || unescapesBoth;',
+    patch:
+      'diff --git a/src/shellwords.ts b/src/shellwords.ts\nindex 0da5eb0..27179e6 100644\n--- a/src/shellwords.ts\n+++ b/src/shellwords.ts\n@@ -53,7 +53,15 @@ export const split = (line = "") => {\n           addition = escape;\n         }\n \n-        if (addition) {\n+        if (dq) {\n+          // Every escaped quote, backslash, dollar and backtick loses its backslash, not only the first sequence.\n+          let isFirst = true;\n+          field += dq.replace(/\\\\(.)/g, (sequence: string, character: string) => {\n+            const isKept = !isFirst && !\'"\\\\$`\'.includes(character);\n+            isFirst = false;\n+            return isKept ? sequence : character;\n+          });\n+        } else if (addition) {\n           field += addition.replace(/\\\\(?=.)/, "");\n         }\n       }\n',
+  },
+  {
+    name: "slice-ansi",
+    dependencies: ["ansi-styles", "string-width"],
+    version: "10.0.1",
+    slug: "slice-ansi-bold-dim-dropped-bold",
+    file: "index.js",
+    line: 57,
+    project: "slice-ansi",
+    title: "sliceAnsi dropped bold from a slice of text that was both bold and dim",
+    summary:
+      '`sliceAnsi("\\u001B[1m\\u001B[2mbold dim\\u001B[22m\\u001B[22m", 0, 4)` returned `"\\u001B[2mbold\\u001B[22m"`. The bold code was gone, so the slice was only dim.',
+    example:
+      'The input is the output of `chalk.bold.dim("bold dim")`. A terminal shows it bold and dim. The first four columns sliced by slice-ansi show dim only. The readme says the input is a "String with ANSI escape codes. Like one styled by chalk" (https://github.com/chalk/slice-ansi/blob/9043bde48c295833b60385d28cfc3fea769b621a/readme.md#string). The same loss happens when the slice starts after the style codes, for example columns 2 to 4.',
+    cause:
+      "The slicer stores each active style under its end code. Bold (SGR 1) and dim (SGR 2) share the end code 22, so the later one replaced the earlier one in the map. When the slice began, the slicer wrote the map back and one of the two was missing. The patch gives dim its own key, lets code 22 close both, and writes each end code once.",
+    action: "checkBoldDim()",
+    observation: "keepsBold",
+    actual: false,
+    expected: true,
+    invariant: "sliceKeepsBold",
+    property:
+      "`checkBoldDim` slices columns 0 to 4 of a bold and dim string and records whether the result still opens with the bold code and the dim code. `sliceKeepsBold` requires both.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsBold = FALSE\n\nState 2: <checkBoldDim>\n/\\ tested = TRUE\n/\\ keepsBold = FALSE",
+    states: 2,
+    record:
+      'import sliceAnsi from "./package/index.js";\n\nconst styled = "\\u001B[1m\\u001B[2mbold dim\\u001B[22m\\u001B[22m";\nconsole.log(\n  JSON.stringify({\n    slice: sliceAnsi(styled, 0, 4).replaceAll("\\u001B", "ESC"),\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsBold = false;\n\nexport const checkBoldDim = () => {\n  tested = true;\n  keepsBold = outputs.slice === "ESC[1mESC[2mboldESC[22m";\n};\n\nexport const sliceKeepsBold = () => !tested || keepsBold;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 25b728a..1767ff0 100644\n--- a/index.js\n+++ b/index.js\n@@ -22,7 +22,7 @@ class SliceOutput {\n \t#writeSgr(token, isPastEnd) {\n \t\tconst hasStart = token.fragments.some(fragment => fragment.type === 'start');\n \t\tif (isPastEnd) {\n-\t\t\tconst hasClosingEffect = token.fragments.some(({type, endCode}) => (type === 'reset' && this.#styles.size > 0) || (type === 'end' && this.#styles.has(endCode)));\n+\t\t\tconst hasClosingEffect = token.fragments.some(({type, endCode}) => (type === 'reset' && this.#styles.size > 0) || (type === 'end' && this.#hasStyle(endCode)));\n \t\t\tif (hasStart || !hasClosingEffect) {\n \t\t\t\treturn;\n \t\t\t}\n@@ -38,6 +38,16 @@ class SliceOutput {\n \t\t}\n \t}\n \n+\t#hasStyle(endCode) {\n+\t\tfor (const style of this.#styles.values()) {\n+\t\t\tif (style.endCode === endCode) {\n+\t\t\t\treturn true;\n+\t\t\t}\n+\t\t}\n+\n+\t\treturn false;\n+\t}\n+\n \t#applySgrFragments(fragments) {\n \t\tfor (const fragment of fragments) {\n \t\t\t// Each `break` below ends one fragment's `switch`, not the loop.\n@@ -49,13 +59,19 @@ class SliceOutput {\n \t\t\t\t}\n \n \t\t\t\tcase 'end': {\n-\t\t\t\t\tthis.#styles.delete(fragment.endCode);\n+\t\t\t\t\t// Bold and dim share one end code, so it closes both.\n+\t\t\t\t\tfor (const [key, style] of this.#styles) {\n+\t\t\t\t\t\tif (style.endCode === fragment.endCode) {\n+\t\t\t\t\t\t\tthis.#styles.delete(key);\n+\t\t\t\t\t\t}\n+\t\t\t\t\t}\n+\n \t\t\t\t\tbreak;\n \t\t\t\t}\n \n \t\t\t\tcase 'start': {\n-\t\t\t\t\tthis.#styles.delete(fragment.endCode);\n-\t\t\t\t\tthis.#styles.set(fragment.endCode, fragment.code);\n+\t\t\t\t\tthis.#styles.delete(fragment.key);\n+\t\t\t\t\tthis.#styles.set(fragment.key, {code: fragment.code, endCode: fragment.endCode});\n \t\t\t\t\tbreak;\n \t\t\t\t}\n \n@@ -123,7 +139,10 @@ class SliceOutput {\n \n \t\tthis.#phase = 'emitting';\n \t\t// Spreading style values works on Node.js 22 without converting the iterator to an array.\n-\t\tthis.#output.push(...this.#styles.values());\n+\t\tfor (const style of this.#styles.values()) {\n+\t\t\tthis.#output.push(style.code);\n+\t\t}\n+\n \t\tif (this.#hyperlink) {\n \t\t\tthis.#openHyperlink(this.#hyperlink.token);\n \t\t}\n@@ -195,7 +214,7 @@ class SliceOutput {\n \t\tthis.#settleHyperlink();\n \t\t// Disable active codes at the end.\n \t\t// eslint-disable-next-line unicorn/prefer-iterator-to-array -- Same Node.js 22 floor as in `begin`.\n-\t\tthis.#output.push(...[...this.#styles.keys()].toReversed());\n+\t\tthis.#output.push(...new Set([...this.#styles.values()].map(style => style.endCode).toReversed()));\n \t\treturn this.#output.join('');\n \t}\n }\ndiff --git a/tokenize-ansi.js b/tokenize-ansi.js\nindex dfc469f..952e221 100644\n--- a/tokenize-ansi.js\n+++ b/tokenize-ansi.js\n@@ -43,6 +43,7 @@ const CODE_POINT_CSI_INTERMEDIATE_END = '/'.codePointAt(0);\n const CODE_POINT_CSI_FINAL_START = '@'.codePointAt(0);\n const CODE_POINT_CSI_FINAL_END = '~'.codePointAt(0);\n const SGR_RESET_CODE = 0;\n+const SGR_DIM_CODE = 2;\n const SGR_EXTENDED_COLOR_END_CODES = new Map([\n \t[38, 39],\n \t[48, 49],\n@@ -130,11 +131,14 @@ function getSgrFragments(code) {\n \t\t\t}\n \t\t}\n \n-\t\tconst endCode = extendedColorEndCode ?? ansiStyles.codes.get(codeNumber);\n+\t\tconst endCodeNumber = extendedColorEndCode ?? ansiStyles.codes.get(codeNumber);\n+\t\tconst endCode = endCodeNumber === undefined ? ansiStyles.reset.open : ansiStyles.color.ansi(endCodeNumber);\n \t\tfragments.push({\n \t\t\ttype: 'start',\n \t\t\tcode: createSgrCode(sgrPrefix, rawCodes.slice(index, index + fragmentLength)),\n-\t\t\tendCode: endCode === undefined ? ansiStyles.reset.open : ansiStyles.color.ansi(endCode),\n+\t\t\tendCode,\n+\t\t\t// Bold and dim share an end code but do not replace each other.\n+\t\t\tkey: codeNumber === SGR_DIM_CODE ? `${endCode}dim` : endCode,\n \t\t});\n \t\tindex += fragmentLength;\n \t}\n",
+  },
+  {
+    name: "streamsearch",
+    version: "1.1.0",
+    slug: "streamsearch-lookbehind-prefix-dropped",
+    file: "lib/sbmh.js",
+    line: 155,
+    project: "streamsearch",
+    title: "push dropped buffered bytes that preceded a match starting inside the held-back data",
+    summary:
+      "Searching for `-->` in the chunks `<!-- a --` and `->b` reported the text `<!-- a `, a match and `b`. The `-` before the match was never passed to the callback.",
+    example:
+      "A caller that copies the non-matching data loses one byte: the stream `<!-- a --->b` comes out as `<!-- a ` and `b` around the match instead of `<!-- a -` and `b`. This happens when a chunk ends with bytes that look like the start of the needle, and the real match starts after the first of those bytes. The README says the callback is called any time there is non-matching data and that `data` contains the data that did not match the needle (https://github.com/mscdex/streamsearch/blob/2df4e8db15b379f6faf0196a4ea3868bd3046e32/README.md#L78-L82). Upstream issue: https://github.com/mscdex/streamsearch/issues/19.",
+    cause:
+      "When a match starts inside the lookbehind buffer, `feed` sets `_lookbehindSize` to 0 and then tests `pos > -self._lookbehindSize` to decide whether unmatched bytes precede the match. The test can never pass for a negative `pos`, so those bytes are discarded. The fix reads the size into a local before clearing it and uses the local for the test and the callback range.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      "`check` searches for `-->` in the chunks `<!-- a --` and `->b`, joins the data from every callback and marks each match. `holds` requires `<!-- a -`, then a match, then `b`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import StreamSearch from "./package/lib/sbmh.js";\n\nconst parts = [];\nlet text = "";\nconst search = new StreamSearch(Buffer.from("-->"), (isMatch, data, start, end) => {\n  if (data) text += data.toString("latin1", start, end);\n  if (isMatch) {\n    parts.push(text, "MATCH");\n    text = "";\n  }\n});\nfor (const chunk of ["<!-- a --", "->b"]) search.push(Buffer.from(chunk));\nsearch.destroy();\nparts.push(text);\nconsole.log(JSON.stringify({ parts: parts.join("|") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.parts === "<!-- a -|MATCH|b";\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      "diff --git a/lib/sbmh.js b/lib/sbmh.js\nindex 510cae2..434e2c4 100644\n--- a/lib/sbmh.js\n+++ b/lib/sbmh.js\n@@ -150,10 +150,11 @@ function feed(self, data) {\n \n       if (ch === lastNeedleChar\n           && matchNeedle(self, data, pos, lastNeedleCharPos)) {\n+        const lbSize = self._lookbehindSize;\n         self._lookbehindSize = 0;\n         ++self.matches;\n-        if (pos > -self._lookbehindSize)\n-          self._cb(true, lookbehind, 0, self._lookbehindSize + pos, false);\n+        if (pos > -lbSize)\n+          self._cb(true, lookbehind, 0, lbSize + pos, false);\n         else\n           self._cb(true, undefined, 0, 0, true);\n \n",
+  },
+  {
+    name: "turndown",
+    dependencies: ["@mixmark-io/domino"],
+    bundle: "node",
+    entry: "src/turndown.js",
+    version: "7.2.5",
+    slug: "turndown-indented-fence-in-code",
+    file: "src/commonmark-rules.js",
+    line: 116,
+    project: "Turndown",
+    title: "turndown closed a fenced code block early when the code had an indented fence line",
+    summary:
+      "With `codeBlockStyle: 'fenced'`, `turndown('<pre><code>a\\n  ```\\nb</code></pre>')` wrapped the code in a three-backtick fence, so the indented ``` line inside the code ends the block.",
+    example:
+      'The output is a ``` line, `a`, an indented ``` line, `b`, and a closing ``` line. A CommonMark reader ends the code block at the indented line, then shows `b` as a paragraph and opens a second, empty code block. Turndown already lengthens the fence when the code has a fence run at the start of a line: the upstream test "triple ticks inside code" expects four backticks. CommonMark section 4.5 says "The closing code fence may be preceded by up to three spaces of indentation". Open issue: https://github.com/mixmark-io/turndown/issues/559',
+    cause:
+      "The rule looks for fence runs in the code with a regular expression anchored at the start of a line, so a run after one to three spaces is not counted. The fix lets the expression skip up to three leading spaces and measures only the run.",
+    action: "checkIndentedFence()",
+    observation: "fenceOutlastsCode",
+    actual: false,
+    expected: true,
+    invariant: "fenceIsLongerThanCodeRun",
+    property:
+      "`checkIndentedFence` converts a pre/code block whose second line is two spaces and three backticks. `fenceIsLongerThanCodeRun` requires the opening fence to be four backticks.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ fenceOutlastsCode = FALSE\n\nState 2: <checkIndentedFence>\n/\\ tested = TRUE\n/\\ fenceOutlastsCode = FALSE",
+    states: 2,
+    record:
+      'import TurndownService from "./module.js";\n\nconst service = new TurndownService({ codeBlockStyle: "fenced" });\nconst markdown = service.turndown("<pre><code>a\\n  ```\\nb</code></pre>");\nconsole.log(\n  JSON.stringify({\n    markdown,\n    openingFence: markdown.split("\\n")[0],\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet fenceOutlastsCode = false;\n\nexport const checkIndentedFence = () => {\n  tested = true;\n  fenceOutlastsCode = outputs.openingFence === "````";\n};\n\nexport const fenceIsLongerThanCodeRun = () => !tested || fenceOutlastsCode;',
+    patch:
+      "diff --git a/src/commonmark-rules.js b/src/commonmark-rules.js\nindex 8591f7f..1094628 100644\n--- a/src/commonmark-rules.js\n+++ b/src/commonmark-rules.js\n@@ -113,12 +113,12 @@ rules.fencedCodeBlock = {\n \n     const fenceChar = options.fence.charAt(0)\n     let fenceSize = 3\n-    const fenceInCodeRegex = new RegExp('^' + fenceChar + '{3,}', 'gm')\n+    const fenceInCodeRegex = new RegExp('^ {0,3}(' + fenceChar + '{3,})', 'gm')\n \n     let match\n     while ((match = fenceInCodeRegex.exec(code))) {\n-      if (match[0].length >= fenceSize) {\n-        fenceSize = match[0].length + 1\n+      if (match[1].length >= fenceSize) {\n+        fenceSize = match[1].length + 1\n       }\n     }\n \n",
+  },
+  {
+    name: "xpath",
+    version: "0.1.0",
+    slug: "xpath-string-length-surrogate-pair",
+    file: "xpath.js",
+    line: 4001,
+    project: "xpath",
+    title: "string-length counted a character above U+FFFF as two characters",
+    summary:
+      '`string-length("😀ab")` returned 4 instead of 3, and `substring("😀ab", 2, 1)` returned the lone surrogate U+DE00 instead of `a`.',
+    example:
+      'An expression such as `//title[string-length() <= 3]` skips a title that holds one emoji and two letters, because the emoji counts as two. `substring` and `translate` split the same character into two halves, so `substring("😀ab", 2, 1)` returns half of the emoji. XPath 1.0 section 3.6 says: "implementations of XPath in such languages must take care to ensure that a surrogate pair is correctly treated as a single XPath character" (https://www.w3.org/TR/1999/REC-xpath-19991116/#strings). The README calls the package a "DOM 3 XPath 1.0 implemention". An open issue reports the fault: https://github.com/goto100/xpath/issues/163.',
+    cause:
+      "`string-length`, `substring` and `translate` index JavaScript strings by UTF-16 code unit. The fix splits each string into characters that keep a surrogate pair together, and the three functions count and index those characters.",
+    action: "checkStringLength()",
+    observation: "countsCharacters",
+    actual: false,
+    expected: true,
+    invariant: "countsSurrogatePairOnce",
+    property:
+      "`checkStringLength` evaluates `string-length` and `substring(…, 2, 1)` on a string made of U+1F600 followed by `ab`. `countsSurrogatePairOnce` requires the length 3 and the second character `a`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ countsCharacters = FALSE\n\nState 2: <checkStringLength>\n/\\ tested = TRUE\n/\\ countsCharacters = FALSE",
+    states: 2,
+    record:
+      "import xpath from \"./package/xpath.js\";\n\nconst text = String.fromCodePoint(0x1f600) + \"ab\";\nconsole.log(\n  JSON.stringify({\n    length: xpath.parse('string-length(\"' + text + '\")').evaluateNumber(),\n    second: xpath.parse('substring(\"' + text + '\", 2, 1)').evaluateString(),\n  }),\n);",
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet countsCharacters = false;\n\nexport const checkStringLength = () => {\n  tested = true;\n  countsCharacters = outputs.length === 3 && outputs.second === "a";\n};\n\nexport const countsSurrogatePairOnce = () => !tested || countsCharacters;',
+    patch:
+      'diff --git a/xpath.js b/xpath.js\nindex 8d3403b..70a1d5e 100644\n--- a/xpath.js\n+++ b/xpath.js\n@@ -194,6 +194,11 @@ var xpath = (typeof exports === \'undefined\') ? {} : exports;\n \r\n     function toString(x) { return x.toString(); }\r\n     var join = function (s, xs) { return xs.join(s); };\r\n+\r\n+    // A surrogate pair is a single XPath character (XPath 1.0 3.6).\r\n+    var toCharacters = function (s) {\r\n+        return s.match(/[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]|[\\s\\S]/g) || [];\r\n+    };\r\n     var wrap = function (pref, suf, str) { return pref + str + suf; };\r\n \r\n     var prototypeConcat = Array.prototype.concat;\r\n@@ -3975,7 +3980,7 @@ var xpath = (typeof exports === \'undefined\') ? {} : exports;\n         if (!(arguments.length == 3 || arguments.length == 4)) {\r\n             throw new Error("Function substring expects (string, number, number?)");\r\n         }\r\n-        var s = arguments[1].evaluate(c).stringValue();\r\n+        var s = toCharacters(arguments[1].evaluate(c).stringValue());\r\n         var start = Math.round(arguments[2].evaluate(c).numberValue());\r\n         var end = arguments.length == 4 ? start + Math.round(arguments[3].evaluate(c).numberValue()) : Infinity;\r\n         // Characters at 1-based position p with start <= p < end (XPath 1.0 4.2). A NaN\r\n@@ -3985,7 +3990,7 @@ var xpath = (typeof exports === \'undefined\') ? {} : exports;\n         }\r\n         var from = Math.max(start, 1) - 1;\r\n         var to = Math.min(end, s.length + 1) - 1;\r\n-        return new XString(from < to ? s.substring(from, to) : "");\r\n+        return new XString(from < to ? s.slice(from, to).join("") : "");\r\n     };\r\n \r\n     Functions.stringLength = function () {\r\n@@ -3998,7 +4003,7 @@ var xpath = (typeof exports === \'undefined\') ? {} : exports;\n         } else {\r\n             throw new Error("Function string-length expects (string?)");\r\n         }\r\n-        return new XNumber(s.length);\r\n+        return new XNumber(toCharacters(s).length);\r\n     };\r\n \r\n     Functions.normalizeSpace = function () {\r\n@@ -4039,9 +4044,9 @@ var xpath = (typeof exports === \'undefined\') ? {} : exports;\n             throw new Error("Function translate expects (string, string, string)");\r\n         }\r\n \r\n-        var value = eValue.evaluate(c).stringValue();\r\n-        var from = eFrom.evaluate(c).stringValue();\r\n-        var to = eTo.evaluate(c).stringValue();\r\n+        var value = toCharacters(eValue.evaluate(c).stringValue());\r\n+        var from = toCharacters(eFrom.evaluate(c).stringValue());\r\n+        var to = toCharacters(eTo.evaluate(c).stringValue());\r\n \r\n         var cMap = reduce(function (acc, ch, i) {\r\n             if (!(ch in acc)) {\r\n',
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -246050,6 +246629,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_11,
   ...STUDIES_12,
   ...STUDIES_13,
+  ...STUDIES_14,
   {
     name: "iconv-lite",
     version: "0.7.3",
