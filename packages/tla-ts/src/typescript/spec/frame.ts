@@ -2377,7 +2377,9 @@ export const frameModel = (
       .getTypeOfSymbol(symbol)
       .getProperties()
       .filter((property) => property.name === "any")
-      .flatMap((property) => checker.getTypeOfSymbol(property).getCallSignatures()[0].getParameters());
+      .flatMap((property) =>
+        checker.getTypeOfSymbol(property).getCallSignatures()[0].getParameters(),
+      );
     const getCalled = (name: string, parameter: string, parameterType: ts.Type, values: string) => {
       const field = getField(
         {
