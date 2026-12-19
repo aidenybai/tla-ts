@@ -1679,7 +1679,7 @@ describe("runs iteration, declarations and operators natively", () => {
 });
 
 describe("compares a run with JS.tla once, where nothing nests it", () => {
-  const source = `export const step = (n: 0 | 1) => [1, 2, 3].filter((value) => value * 2 > n).length;
+  const source = `export const step = (n: 0 | 1) => [1, 2, 3].findLast((value) => value * 2 > n) ?? 0;
 `;
 
   it("compares the outermost runs only", async () => {

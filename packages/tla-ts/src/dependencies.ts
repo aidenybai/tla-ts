@@ -68,6 +68,7 @@ export interface DefinitionFacts {
   rows: Uint32Array;
   words: number;
   hasTlcEval: boolean;
+  hasEffectful: boolean;
   getShownExcept: (definition: Definition) => boolean | undefined;
   isFastDeferrableStartup: (id: number) => boolean;
   getLetEffects: (definition: Definition) => number | undefined;
@@ -2104,6 +2105,7 @@ export const createDefinitionFacts = (
   }
   const rows = reads;
   let hasTlcEval = false;
+  let hasEffectful = false;
   for (let id = 0; id < definitionCount; id++) {
     const position = id * words;
     const combined =
@@ -2114,6 +2116,7 @@ export const createDefinitionFacts = (
       ((closedShown[id] & SHOWN_MASK) === 0 ? 0 : REEVALUATION_SHOWN);
     rows[position] = combined;
     if ((combined & TLC_EVAL) !== 0) hasTlcEval = true;
+    if ((combined & EFFECT_MASK) !== 0) hasEffectful = true;
   }
   for (let edge = 0; edge < callees.length; edge++) {
     const edgeOwner = owners[edge];
@@ -2334,6 +2337,7 @@ export const createDefinitionFacts = (
     rows,
     words,
     hasTlcEval,
+    hasEffectful,
     getShownExcept,
     isFastDeferrableStartup,
     getLetEffects,
@@ -3104,13 +3108,7 @@ export const isExpressionImpure = (
   effect: keyof typeof EFFECT_FLAGS,
 ) => (getExpressionsRow(expressions, environment)[0] & EFFECT_FLAGS[effect]) !== 0;
 
-export const hasEffectfulDefinition = (environment: Environment) => {
-  const facts = environment.facts;
-  for (let id = 0; id < facts.ids.size; id++) {
-    if ((facts.rows[id * facts.words] & EFFECT_MASK) !== 0) return true;
-  }
-  return false;
-};
+export const hasEffectfulDefinition = (environment: Environment) => environment.facts.hasEffectful;
 
 export const isBodyVarying = (
   expressions: Expression[],
