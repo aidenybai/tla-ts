@@ -36,7 +36,12 @@ import {
   isTypelessModule,
   type ResolutionFailure,
 } from "./resolve";
-import { getHostSystem, type HostProcess, type ProgramSystem } from "../system";
+import {
+  formatHostProcessDef,
+  getHostProcessKeyFromHost,
+  patchProgramHostProcess,
+} from "../host-env";
+import { getHostSystem, type ProgramSystem } from "../system";
 import type { PreparedModule } from "../../tlc/order";
 import { isMisread, readJavaScript } from "./javascript-syntax";
 import { decodeCodeUnits, formatValue, getSequenceElements, type Value } from "../../values";
@@ -180,6 +185,14 @@ const pathToFileURL = (path: string) =>
   globalThis.process?.getBuiltinModule?.("node:url").pathToFileURL(path) ??
   new URL(path, "file:///");
 
+export interface JsTlaEntryCacheInfo {
+  readonly programImageKey: string;
+  readonly hasProcessWord: boolean;
+  readonly hostProcessKey: string;
+  readonly navigatorKey: string;
+  readonly envReads: readonly (readonly [string, string | undefined])[];
+}
+
 export interface JsTlaSpec {
   name: string;
   source: string;
@@ -191,6 +204,7 @@ export interface JsTlaSpec {
   typelessModules: readonly TypelessModule[];
   learnKeys: (keys: readonly (Value | undefined)[]) => JsTlaSpec;
   answerHost: ((key: Value) => string | undefined) | undefined;
+  entryCache?: JsTlaEntryCacheInfo;
 }
 
 interface JsTlaSteps {
@@ -3579,58 +3593,18 @@ const PROCESS_WORD = /\bprocess\b/;
 
 const REACT_PATH = /\/node_modules\/react(?:-dom)?\//;
 
-const getHostProcessKey = (files: readonly ProgramFile[], entry: string, system: ProgramSystem) => {
-  const host = files.some((file) =>
+const hasProcessWordInFiles = (files: readonly ProgramFile[]) =>
+  files.some((file) =>
     file.cachedMeta !== undefined
       ? file.cachedMeta.hasProcessWord
       : PROCESS_WORD.test(file.sourceFile.text),
-  )
-    ? system.getProcess()
-    : undefined;
-  if (host === undefined) return "none";
-  return JSON.stringify({
-    execPath: host.execPath,
-    entry,
-    platform: host.platform,
-    arch: host.arch,
-    version: host.version,
-    cwd: host.cwd,
-    versions: host.versions,
-    stdin: host.stdin,
-    stdout: host.stdout,
-    stderr: host.stderr,
-    keys: host.keys,
-  });
-};
+  );
 
-const getHostProcess = (files: readonly ProgramFile[], entry: string, system: ProgramSystem) => {
-  const host = files.some((file) =>
-    file.cachedMeta !== undefined
-      ? file.cachedMeta.hasProcessWord
-      : PROCESS_WORD.test(file.sourceFile.text),
-  )
-    ? system.getProcess()
-    : undefined;
-  if (host === undefined) return `HostProcess(key) == IF key = "known" THEN FALSE ELSE Empty`;
-  const getPairs = (pairs: readonly [string, string][]) =>
-    `<<${pairs.map((pair) => `<<${getUnitsOf(pair[0])}, ${getUnitsOf(pair[1])}>>`).join(", ")}>>`;
-  const getStream = (stream: HostProcess["stdout"]) =>
-    `[isTTY |-> ${stream.isTTY ? "TRUE" : "FALSE"}, columns |-> ${stream.columns ?? -1}, rows |-> ${stream.rows ?? -1}]`;
-  return `HostProcess(key) ==
-  CASE key = "known" -> TRUE
-    [] key = "execPath" -> ${getUnitsOf(host.execPath)}
-    [] key = "entry" -> ${getUnitsOf(entry)}
-    [] key = "platform" -> ${getUnitsOf(host.platform)}
-    [] key = "arch" -> ${getUnitsOf(host.arch)}
-    [] key = "version" -> ${getUnitsOf(host.version)}
-    [] key = "cwd" -> ${getUnitsOf(host.cwd)}
-    [] key = "versions" -> ${getPairs(host.versions)}
-    [] key = "env" -> ${getPairs(host.env)}
-    [] key = "stdin" -> ${getStream(host.stdin)}
-    [] key = "stdout" -> ${getStream(host.stdout)}
-    [] key = "stderr" -> ${getStream(host.stderr)}
-    [] key = "keys" -> {${host.keys.map(getUnitsOf).join(", ")}}`;
-};
+const getHostProcessKey = (files: readonly ProgramFile[], entry: string, system: ProgramSystem) =>
+  getHostProcessKeyFromHost(hasProcessWordInFiles(files) ? system.getProcess() : undefined, entry);
+
+const getHostProcess = (files: readonly ProgramFile[], entry: string, system: ProgramSystem) =>
+  formatHostProcessDef(hasProcessWordInFiles(files) ? system.getProcess() : undefined, entry);
 
 const getHostNavigator = (words: ReadonlySet<string>, system: ProgramSystem) => {
   const host = words.has("navigator") ? system.getNavigator() : undefined;
@@ -3902,6 +3876,7 @@ export const compileToJsTla = (
   };
   let programImageKey: string | undefined;
   let cachedImage: CompiledProgramImage | undefined;
+  let cachedEntryCache: JsTlaEntryCacheInfo | undefined;
   let cachedTypelessModules: ReturnType<typeof getTypelessModules> extends Map<unknown, infer V>
     ? V[] | undefined
     : undefined;
@@ -3974,26 +3949,21 @@ export const compileToJsTla = (
             }
           }
           if (envMatches) {
-            const liveHostProcess = foldNames(
-              getHostProcess(loaded, system.resolvePath(fileName), system).replace(
-                HOOK_NAMES,
-                (hook) => `Program${hook}`,
-              ),
-            );
-            const parts = found.parts;
-            let nextParts = parts;
-            for (let i = 0; i < parts.length; i++) {
-              const part = parts[i];
-              if (typeof part === "string" && part.startsWith("ProgramHostProcess(key) ==")) {
-                if (part !== liveHostProcess) {
-                  const copy = parts.slice();
-                  copy[i] = liveHostProcess;
-                  nextParts = copy;
-                }
-                break;
-              }
-            }
-            cachedImage = nextParts === parts ? found : { ...found, parts: nextParts };
+            const hasProc = hasProcessWordInFiles(loaded);
+            const resolvedEntry = system.resolvePath(fileName);
+            const host = hasProc ? system.getProcess() : undefined;
+            const nextParts = patchProgramHostProcess(found.parts, host, resolvedEntry);
+            cachedImage = nextParts === found.parts ? found : { ...found, parts: nextParts };
+            cachedEntryCache =
+              programImageKey === undefined
+                ? undefined
+                : {
+                    programImageKey,
+                    hasProcessWord: hasProc,
+                    hostProcessKey: getHostProcessKeyFromHost(host, resolvedEntry),
+                    navigatorKey: JSON.stringify(system.getNavigator() ?? null),
+                    envReads: found.envReads,
+                  };
             cachedTypelessModules = [...typeless.values()];
             return undefined;
           }
@@ -4108,6 +4078,7 @@ export const compileToJsTla = (
               learnedHostTexts.has(formatValue(key))
                 ? undefined
                 : getHostAnswer(key, runtime.realm),
+      entryCache: cachedEntryCache,
     };
   }
   if (compiled === undefined) {
@@ -4776,7 +4747,9 @@ export const compileToJsTla = (
         ]),
     "",
   ].join("\n");
+  let missEntryCache: JsTlaEntryCacheInfo | undefined;
   if (programImageKey !== undefined && code.programCode.layout !== undefined) {
+    const savedEnvReads = [...recordedEnvReads.entries()];
     saveCompiledProgramImage(programImageKey, {
       rows: code.programCode.layout.rows,
       parts: code.programCode.layout.parts,
@@ -4787,8 +4760,20 @@ export const compileToJsTla = (
       viewNames,
       leafNames: leaves.map((leaf) => leaf.name),
       regions: program.regions,
-      envReads: [...recordedEnvReads.entries()],
+      envReads: savedEnvReads,
     });
+    const hasProc = hasProcessWordInFiles(files);
+    const resolvedEntry = system.resolvePath(fileName);
+    missEntryCache = {
+      programImageKey,
+      hasProcessWord: hasProc,
+      hostProcessKey: getHostProcessKeyFromHost(
+        hasProc ? system.getProcess() : undefined,
+        resolvedEntry,
+      ),
+      navigatorKey: JSON.stringify(system.getNavigator() ?? null),
+      envReads: savedEnvReads,
+    };
   }
   installCodeStore();
   return {
@@ -4823,5 +4808,6 @@ export const compileToJsTla = (
         ? undefined
         : (key) =>
             learnedHostTexts.has(formatValue(key)) ? undefined : getHostAnswer(key, runtime.realm),
+    entryCache: missEntryCache,
   };
 };

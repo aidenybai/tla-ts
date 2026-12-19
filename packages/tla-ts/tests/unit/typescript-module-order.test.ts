@@ -462,4 +462,55 @@ describe("reuse immutable per-module compilation units soundly", () => {
       rmSync(directory, { recursive: true, force: true });
     }
   });
+
+  it("reuses .tle warm entry manifests across unrelated env changes and invalidates on file edits", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-entry-cache-"));
+    const units = join(directory, "units");
+    const run = (extraEnv: Record<string, string> = {}) =>
+      spawnSync(
+        process.execPath,
+        [join(PACKAGE, "dist/cli.js"), "-noTE", "-workers", "1", "model.ts"],
+        {
+          cwd: directory,
+          encoding: "utf8",
+          env: { ...process.env, TLA_TS_UNIT_DIR: units, ...extraEnv },
+        },
+      );
+    const listFilesByExt = (ext: string) =>
+      readdirSync(units, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile() && extname(entry.name) === ext)
+        .map((entry) => entry.name);
+    try {
+      writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
+      writeFileSync(join(directory, "dep.ts"), "export const limit = 2;\n");
+      writeFileSync(
+        join(directory, "model.ts"),
+        'import { limit } from "./dep.ts";\nlet count = 0;\nexport const inc = () => { if (count < limit) count++; };\nexport const ok = () => count <= limit;\n',
+      );
+      const first = run({ DUMMY_ENTRY_ENV: "1" });
+      expect([first.status, first.stderr]).toEqual([0, ""]);
+      expect(first.stdout).toContain("No error has been found.");
+      expect(listFilesByExt(".tle").length).toBe(1);
+      expect(listFilesByExt(".tlp").length).toBe(1);
+
+      // Unrelated env var change still hits .tle and .tlp without creating duplicates.
+      const second = run({ DUMMY_ENTRY_ENV: "2" });
+      expect([second.status, second.stderr]).toEqual([0, ""]);
+      expect(second.stdout).toContain("No error has been found.");
+      expect(listFilesByExt(".tle").length).toBe(1);
+      expect(listFilesByExt(".tlp").length).toBe(1);
+
+      // Modifying an imported file invalidates .tle and produces the updated result.
+      writeFileSync(join(directory, "dep.ts"), "export const limit = 0;\n");
+      writeFileSync(
+        join(directory, "model.ts"),
+        'import { limit } from "./dep.ts";\nlet count = 0;\nexport const inc = () => { count = 1; };\nexport const ok = () => count <= limit;\n',
+      );
+      const third = run({ DUMMY_ENTRY_ENV: "3" });
+      expect(third.status).not.toBe(0);
+      expect(third.stdout).toContain("Invariant ok is violated.");
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
 });
