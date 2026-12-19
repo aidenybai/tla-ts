@@ -738,6 +738,12 @@ const getKindSet = (kinds: readonly string[]) =>
 const getKindTerm = (kinds: readonly string[]) =>
   `[kind |-> "kind", kinds |-> ${getKindSet(kinds)}]`;
 
+const isSubstitutionType = (type: ts.Type): type is ts.SubstitutionType =>
+  (type.flags & ts.TypeFlags.Substitution) !== 0;
+
+const isNoInferType = (type: ts.Type): type is ts.SubstitutionType =>
+  isSubstitutionType(type) && (type.constraint.flags & ts.TypeFlags.Unknown) !== 0;
+
 interface NodePrinter {
   printNode(hint: ts.EmitHint, node: ts.Node, sourceFile: ts.SourceFile | undefined): string;
 }
@@ -1920,7 +1926,10 @@ export const frameModel = (
   const getListed = (type: ts.Type) => {
     const seen = new Set<ts.Type>();
     let current = type;
-    while (current.flags & ts.TypeFlags.TypeParameter && !seen.has(current)) {
+    while (
+      (current.flags & ts.TypeFlags.TypeParameter || isNoInferType(current)) &&
+      !seen.has(current)
+    ) {
       seen.add(current);
       const substituted = getSubstitution(current);
       if (substituted === undefined) return getConstraint(current) ?? current;
@@ -2004,7 +2013,10 @@ export const frameModel = (
     if (same.length === 0) expandingByKey.delete(key);
   };
   const substitutions = new Map<ts.Type, Substitution>();
-  const getSubstitution = (type: ts.Type) => {
+  const getSubstitution = (type: ts.Type): ts.Type | undefined => {
+    if (isNoInferType(type)) {
+      return getSubstitution(type.baseType) ?? type.baseType;
+    }
     const substitution = substitutions.get(type);
     const frame = domainFrames.at(-1);
     if (

@@ -2806,6 +2806,46 @@ export async function refuse(flag: boolean): Promise<void> {
     expect(result.stdout).toContain(`"size throws: ${fault}"`);
   });
 
+  it("lists a NoInfer type argument's values as the type argument's own", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "box.ts"),
+      "export interface Box<T> {\n  readonly value: T;\n  read(): T;\n}\nexport const make = <T extends 1 | 2>(value: T): Box<T> => ({ value, read: () => value });\nexport const combine = <T extends 1 | 2>(left: Box<T>, right: Box<NoInfer<T>>) =>\n  (left.read() === right.read() ? undefined : left)!.value + right.value;\n",
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { combine, make } from "./box.ts";\ntry {\n  combine(make(1), make(1));\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'value')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["box.ts"]);
+    expect(result.stdout).toContain(
+      "tla-ts calls combine with T := ({1, 2}); Box<T> := make(value); Box<NoInfer<T>> := make(value)\n",
+    );
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(`"combine throws: ${fault}"`);
+  });
+
+  it("builds a NoInfer type argument's value with a factory of the type argument's values", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "graph.ts"),
+      'export interface Graph<T extends "directed" | "undirected"> extends Iterable<number> {\n  readonly type: T;\n  readonly edges: ReadonlyArray<number>;\n}\nexport const directed = (): Graph<"directed"> => ({\n  type: "directed",\n  edges: [],\n  *[Symbol.iterator]() {},\n});\nexport const compose = <T extends "directed" | "undirected">(self: Graph<T>, that: Graph<NoInfer<T>>) =>\n  (that.edges.length === 0 ? undefined : self)!.edges.length;\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { compose, directed } from "./graph.ts";\ntry {\n  compose(directed(), directed());\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'edges')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["graph.ts"]);
+    expect(result.stdout).toContain(
+      "tla-ts calls compose with Graph<T> := directed(); Graph<NoInfer<T>> := directed()\n",
+    );
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(`"compose throws: ${fault}"`);
+  });
+
   describe("builds a value with a module's other factories where one of them always throws", () => {
     const writeModules = (most: number) => {
       const directory = copyFixtures("passing");
