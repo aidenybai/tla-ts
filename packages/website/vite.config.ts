@@ -298,8 +298,6 @@ const FEATURED_BUGS = [
     file: "packages/typescript/src/api/path.ts",
   },
   { slug: "superagent-duplicate-domain-cookie", project: "superagent", name: "superagent" },
-  { slug: "cookiejar-domain-boundary", project: "cookiejar", name: "cookiejar" },
-  { slug: "jsrsasign-jwt-audience-string", project: "jsrsasign", name: "jsrsasign" },
   { slug: "ldapjs-dn-backslash-collision", project: "@ldapjs/dn", name: "@ldapjs/dn" },
   { slug: "xss-single-quoted-attribute", project: "js-xss", name: "js-xss" },
   { slug: "micromark-list-quadratic", project: "micromark", name: "micromark" },
