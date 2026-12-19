@@ -2983,5 +2983,110 @@
     "name": "truncate",
     "repository": "https://github.com/FGRibreau/node-truncate.git",
     "commit": "464eff9ce67ca544795a33109be6a6735932a907"
+  },
+  {
+    "name": "colord",
+    "repository": "https://github.com/omgovich/colord.git",
+    "commit": "6f98b8080c421828d787cb781ba92168c27fc295"
+  },
+  {
+    "name": "coordinate-parser",
+    "repository": "https://github.com/otto-dev/coordinate-parser.git",
+    "commit": "69b6c325c6c97b6838ef09380f5af593791f217b"
+  },
+  {
+    "name": "css-selector-parser",
+    "repository": "https://github.com/mdevils/css-selector-parser.git",
+    "commit": "764df0c40a9df3d056ea1bde28ffbb3c163ffbdd"
+  },
+  {
+    "name": "d3-contour",
+    "repository": "https://github.com/d3/d3-contour.git",
+    "commit": "6e2fa9cd2eaa064ac44a671961d4a375373e5469"
+  },
+  {
+    "name": "esquery",
+    "repository": "https://github.com/estools/esquery.git",
+    "commit": "444da2c9b1f973555102b0e3a2c62f5d607dc6fe"
+  },
+  {
+    "name": "@flatten-js/interval-tree",
+    "repository": "https://github.com/alexbol99/flatten-interval-tree.git",
+    "commit": "af3601cf2937d955a88813385a926fafb970856f"
+  },
+  {
+    "name": "ibantools",
+    "repository": "https://github.com/Simplify/ibantools.git",
+    "commit": "1307a672a86055227d6c693077373997a65cc50b"
+  },
+  {
+    "name": "interval-tree-1d",
+    "repository": "https://github.com/mikolalysenko/interval-tree-1d.git",
+    "commit": "adc7a60a8af9e0376f66ab7c00fcb4954f0e70b1"
+  },
+  {
+    "name": "jsbarcode",
+    "repository": "https://github.com/lindell/JsBarcode.git",
+    "commit": "fbe17cbff898ae6a4797b4489bd66034d2ae8e7e"
+  },
+  {
+    "name": "json-diff-ts",
+    "repository": "https://github.com/ltwlf/json-diff-ts.git",
+    "commit": "eb7190ca4ab2a74066df26abed6b17a3ff42400a"
+  },
+  {
+    "name": "jsonata",
+    "repository": "https://github.com/jsonata-js/jsonata.git",
+    "commit": "b0e8c8b391ea95ad803430dc9b2b9696a603b326"
+  },
+  {
+    "name": "jsondiffpatch",
+    "repository": "https://github.com/benjamine/jsondiffpatch.git",
+    "commit": "ce76b39942891bbbeb60bf6a2ab3b7cbdb758923"
+  },
+  {
+    "name": "n2words",
+    "repository": "https://github.com/forzagreen/n2words.git",
+    "commit": "b60dd54d63f3be9d0ff165d2dff1ff534af602d8"
+  },
+  {
+    "name": "outdent",
+    "repository": "https://github.com/cspotcode/outdent.git",
+    "commit": "3124b5584fbb3b25688751660fe6812a42bfb852"
+  },
+  {
+    "name": "parse5",
+    "repository": "https://github.com/inikulin/parse5.git",
+    "commit": "8eea616557e806822fea140df955f269fb0c51a1"
+  },
+  {
+    "name": "@eslint-community/regexpp",
+    "repository": "https://github.com/eslint-community/regexpp.git",
+    "commit": "85e5eb27ed8bc11440a8553a4f51728fd191728f"
+  },
+  {
+    "name": "@turf/center-of-mass",
+    "repository": "https://github.com/Turfjs/turf.git",
+    "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
+  },
+  {
+    "name": "@turf/directional-mean",
+    "repository": "https://github.com/Turfjs/turf.git",
+    "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
+  },
+  {
+    "name": "@turf/distance",
+    "repository": "https://github.com/Turfjs/turf.git",
+    "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
+  },
+  {
+    "name": "@turf/square",
+    "repository": "https://github.com/Turfjs/turf.git",
+    "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
+  },
+  {
+    "name": "wildcard-match",
+    "repository": "https://github.com/axtgr/wildcard-match.git",
+    "commit": "a33212e42b8d054c8322b15167c6a8dbadb04b51"
   }
 ]
