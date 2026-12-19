@@ -2984,33 +2984,50 @@ export const frameModel = (
       }
       const isPredicate = predicate !== undefined;
       const valuesMask = getRungMask(mask, (index) => !isUnlisted(keys[index]) || !isPredicate);
+      const returned = callback.getReturnType();
+      const isPromised =
+        !search.isMethod && getTypeName(returned) === "Promise" && isTypeReference(returned);
       const listedValues =
-        valuesMask === 0 ? NOT_LISTED : findSizedDomain(callback.getReturnType(), valuesMask);
+        valuesMask === 0
+          ? NOT_LISTED
+          : findSizedDomain(
+              isPromised ? checker.getTypeArguments(returned)[0] : returned,
+              valuesMask,
+            );
       return mapRungs(mask, [keys, listedValues], (index, group): Domain | Infinite => {
         const keyDomain = keys[index];
         if ((valuesMask & (1 << index)) === 0) return keyDomain;
         const values = listedValues[index];
         if (isUnlisted(values)) return values;
+        const getPromised = (domain: Domain): Domain => {
+          if (!isPromised) return domain;
+          addAssumed(group, "promises that callbacks return as fulfilled at once");
+          const inner = getBoundName("inner");
+          return {
+            text: `{[promised |-> ${inner}] : ${inner} \\in ${domain.text}}`,
+            size: domain.size,
+          };
+        };
         if (isUnlisted(keyDomain)) {
           addAssumed(
             group,
             `${search.isMethod ? "methods" : "callbacks"} whose first argument no table keys as constants`,
           );
           const value = getBoundName("value");
-          return {
+          return getPromised({
             text: `{[constant |-> ${value}] : ${value} \\in (${values.text})}`,
             size: values.size,
-          };
+          });
         }
         addAssumed(
           group,
           `${search.isMethod ? "methods" : "callbacks"} as tables of ${first === undefined ? "no argument" : "their first argument"}`,
         );
         const table = getBoundName("table");
-        return {
+        return getPromised({
           text: `{[callback |-> ${table}] : ${table} \\in [(${keyDomain.text}) -> (${values.text})]}`,
           size: values.size ** keyDomain.size,
-        };
+        });
       });
     }
     const declared = type

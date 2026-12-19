@@ -2197,6 +2197,22 @@ export const describe = (
         0,
         '"first resolves to undefined, outside its declared return type Promise<string>"',
       ],
+      [
+        "shout.ts",
+        "export const shout = async (load: (id: 1 | 2) => Promise<string | undefined>): Promise<string> => {\n  const name = await load(1);\n  return name.toUpperCase();\n};\n",
+        "shout(async () => undefined)",
+        "TypeError: Cannot read properties of undefined (reading 'toUpperCase')",
+        10,
+        '"shout rejects: TypeError: Cannot read properties of undefined (reading \'toUpperCase\')"\n[ function |-> "shout",\n  arguments |-> <<[promised |-> [callback |-> <<Undefined, Undefined>>]]>>,\n  at |-> "shout.ts:1" ]',
+      ],
+      [
+        "settle.ts",
+        "export const settle = async <T>(load: () => Promise<T | undefined>): Promise<string> => String((await load()).valueOf());\n",
+        "settle(async () => undefined)",
+        "TypeError: Cannot read properties of undefined (reading 'valueOf')",
+        10,
+        '"settle rejects: TypeError: Cannot read properties of undefined (reading \'valueOf\')"\n[ function |-> "settle",\n  arguments |-> <<[promised |-> [callback |-> (Undefined :> Undefined)]]>>,\n  at |-> "settle.ts:1" ]',
+      ],
     ])("agrees with Node on %s", (file, source, call, settled, status, shown) => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, file), source);
