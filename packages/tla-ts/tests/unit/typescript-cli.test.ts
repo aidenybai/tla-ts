@@ -2846,6 +2846,44 @@ export async function refuse(flag: boolean): Promise<void> {
     expect(result.stdout).toContain(`"compose throws: ${fault}"`);
   });
 
+  it("lists a string-keyed record as the records over the strings it samples", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "keys.ts"),
+      "export const firstKey = (self: Record<string, number>): string =>\n  Object.keys(self)[0].toUpperCase();\n",
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { firstKey } from "./keys.ts";\ntry {\n  firstKey({});\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'toUpperCase')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["keys.ts"]);
+    expect(result.stdout).toContain('tla-ts calls firstKey with string keys as {"", "a", "b"}\n');
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(`"firstKey throws: ${fault}"`);
+  });
+
+  it("lists a mapped type over a string type parameter as a string-keyed record", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "keyed.ts"),
+      "export type Keyed<K extends string, A> = { readonly [P in K]: A };\nexport const read = <K extends string>(self: Keyed<K, number>, key: K): string =>\n  self[key].toFixed();\n",
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { read } from "./keyed.ts";\ntry {\n  read({}, "a");\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'toFixed')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["keyed.ts"]);
+    expect(result.stdout).toContain(
+      'tla-ts calls read with K := {"", "a", "b"}; string keys as {"", "a", "b"}\n',
+    );
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(`"read throws: ${fault}"`);
+  });
+
   describe("builds a value with a module's other factories where one of them always throws", () => {
     const writeModules = (most: number) => {
       const directory = copyFixtures("passing");
