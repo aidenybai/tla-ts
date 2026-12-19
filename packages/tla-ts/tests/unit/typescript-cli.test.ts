@@ -2664,6 +2664,31 @@ export async function refuse(flag: boolean): Promise<void> {
     expect(result.stdout).toContain("State 2: <add(2) line ");
   });
 
+  describe("names the action that throws, its arguments and its line", () => {
+    const source =
+      'let users: { name: string }[] = [{ name: "a" }];\nexport const remove = () => {\n  if (users.length > 0) users.pop();\n};\nexport const rename = (to: "b" | "c") => {\n  users[0].name = to;\n};\nexport const relabel = (to: "b" | "c") => {\n  if (users.length > 0) users[0].name = to;\n};\n';
+    const fault = "TypeError: Cannot set properties of undefined (setting 'name')";
+    it.each([
+      ["", fault, 14],
+      ["-strictThrows", "Cannot set properties of undefined (setting 'name')", 14],
+    ])("as the stateless check does %s", (flag, shown, status) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "fault.ts"), source);
+      writeFileSync(
+        join(directory, "run.ts"),
+        'import { remove, rename } from "./fault.ts";\nremove();\ntry {\n  rename("b");\n} catch (error) {\n  console.log(String(error));\n}\n',
+      );
+      expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+      const result = runCli(directory, [...(flag === "" ? [] : [flag]), "fault.ts"]);
+      expect(result.status).toBe(status);
+      expect(result.stdout).toContain(
+        `"rename throws: ${shown}"\n[function |-> "rename", arguments |-> <<"`,
+      );
+      expect(result.stdout).toMatch(/arguments \|-> <<"[bc]">>, at \|-> "fault\.ts:5"\]\n/);
+      expect(result.stdout).toContain(`the second argument was:\n"${shown}"\n`);
+    });
+  });
+
   describe("stops rather than skips an export whose parameter takes other values than the constructor's", () => {
     it.each([
       ["an empty array", "(limits: readonly Limit[]) => limits.length"],
