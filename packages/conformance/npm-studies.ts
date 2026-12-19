@@ -2264,7 +2264,8 @@ index 20ca8bc..b42aba6 100644
     invariant: "oneAnswer",
     property:
       "`read` sends one item through `isEmpty`, `every` or `sequenceEqual`, which should each answer `false`. The subscriber either completes the source during the callback or waits for the callback to return. `oneAnswer` requires each operator to answer once.",
-    trace: "State 1: <Initial predicate>",
+    trace:
+      'State 1: <Initial predicate>\nanswers = "false"\n\nState 2: <read(0,TRUE)>\nanswers = "false,true"',
     states: 1,
     model:
       'import { Subject, every, isEmpty, of, sequenceEqual } from "./module.js";\n\nlet answers = "false";\n\nexport const read = (operator: 0 | 1 | 2, isNested: boolean) => {\n  const operators = [isEmpty(), every(() => false), sequenceEqual(of(2))];\n  const source = new Subject<number>();\n  const found: boolean[] = [];\n  source.pipe(operators[operator]).subscribe((answer) => {\n    found.push(answer);\n    if (isNested) source.complete();\n  });\n  source.next(1);\n  source.complete();\n  answers = found.join(",");\n};\n\nexport const oneAnswer = () => answers === "false";',
