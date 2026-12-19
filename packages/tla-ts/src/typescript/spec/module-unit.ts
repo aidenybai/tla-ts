@@ -1,6 +1,6 @@
 import type { CachedFactsImage } from "../../dependencies";
 import { buildTreeNameIndex, CODE_KINDS, type TreeNameIndex } from "../../lazy-body";
-import { buildUniqueStringIndex } from "../../values";
+import { buildUniqueStringIndex, hashUniqueString } from "../../values";
 import type { CodeRows } from "./code-store";
 import type { ShippedLayout } from "./code-tree";
 import type { ResolutionFailure } from "./resolve";
@@ -8,7 +8,7 @@ import type { ProgramRegion } from "./specialize";
 
 declare const __TLA_TS_BUILD_ID__: string | undefined;
 
-export const UNIT_FORMAT_VERSION = 11;
+export const UNIT_FORMAT_VERSION = 12;
 const BUILD_ID = typeof __TLA_TS_BUILD_ID__ === "string" ? __TLA_TS_BUILD_ID__ : "";
 const UNIT_MAGIC = 0x31554c54; // "TLU1" little-endian
 const META_MAGIC = 0x314d4c54; // "TLM1" little-endian
@@ -256,6 +256,34 @@ const decodeUtf16Le = (buf: Uint8Array, offset: number, length: number): string 
     chunks.push(String.fromCharCode(...codes.subarray(i, i + 32768)));
   }
   return chunks.join("");
+};
+
+const encodeIndexedStringBlob = (
+  texts: readonly string[],
+): { isUtf16: boolean; blob: Uint8Array; offsets: Int32Array } => {
+  const count = texts.length;
+  const offsets = new Int32Array(count + 1);
+  let cursor = 0;
+  for (let i = 0; i < count; i++) {
+    offsets[i] = cursor;
+    cursor += texts[i].length;
+  }
+  offsets[count] = cursor;
+  const big = texts.join("");
+  const isUtf16 = !big.isWellFormed();
+  let blob: Uint8Array;
+  if (isUtf16) {
+    const out = new Uint8Array(big.length * 2);
+    for (let i = 0; i < big.length; i++) {
+      const code = big.charCodeAt(i);
+      out[i * 2] = code & 0xff;
+      out[i * 2 + 1] = code >> 8;
+    }
+    blob = out;
+  } else {
+    blob = encodeUtf8(big);
+  }
+  return { isUtf16, blob, offsets };
 };
 
 const encodeStringGroups = (
@@ -1586,7 +1614,10 @@ export interface CompiledFragmentsImage {
 
 export interface BinaryFragmentsImage {
   readonly nodeVersion: string;
-  readonly strings: readonly string[];
+  readonly strBig: string;
+  readonly strOffsets: Int32Array;
+  readonly strCache: (string | undefined)[];
+  readonly fragKeySlots: Int32Array;
   readonly poolOffsets: Int32Array;
   readonly poolWords: Int32Array;
   readonly poolNums: Float64Array;
@@ -1752,17 +1783,36 @@ const encodeBinaryFragmentsMeta = (
       }
     }
   }
-  const encodedStrings = encodeStringGroups([strings]);
+  const encodedStrings = encodeIndexedStringBlob(strings);
+  let keyCap = 16;
+  const keyNeeded = fragCount * 2;
+  while (keyCap < keyNeeded) keyCap <<= 1;
+  const keyMask = keyCap - 1;
+  const fragKeySlots = new Int32Array(fragCount === 0 ? 0 : keyCap);
+  for (let i = 0; i < fragCount; i++) {
+    const key = fragments[i][0];
+    let slot = hashUniqueString(key) & keyMask;
+    for (;;) {
+      const existing = fragKeySlots[slot];
+      if (existing === 0) {
+        fragKeySlots[slot] = i + 1;
+        break;
+      }
+      if (fragments[existing - 1][0] === key) break;
+      slot = (slot + 1) & keyMask;
+    }
+  }
   const poolCount = poolOffsets.length;
   const poolWordCount = poolWords.length;
   const poolNumCount = poolNums.length;
   // Layout inside metaBuf:
-  // [header 36B] [strGroupCounts 4B + strLengths + strBlob (align4)]
-  // [poolOffsets] [poolWords] [align8 -> poolNums]
+  // [header 36B] [strOffsets (strCount+1)*4] [strBlob (align4)]
+  // [fragKeySlots] [poolOffsets] [poolWords] [align8 -> poolNums]
   // [fragMeta] [fragRefOffsets] [fragRefSlots]
   let size = 36;
-  size = align4(size) + 4 + encodedStrings.lengths.byteLength + encodedStrings.blob.byteLength;
-  size = align4(size) + poolCount * 4 + poolWordCount * 4;
+  size += encodedStrings.offsets.byteLength;
+  size = align4(size + encodedStrings.blob.byteLength);
+  size += fragKeySlots.byteLength + poolCount * 4 + poolWordCount * 4;
   size = align8(size) + poolNumCount * 8;
   size += fragMeta.byteLength + fragRefOffsets.byteLength + fragRefSlots.byteLength;
   const out = new Uint8Array(size);
@@ -1775,14 +1825,16 @@ const encodeBinaryFragmentsMeta = (
   view.setInt32(20, poolNumCount, true);
   view.setInt32(24, fragCount, true);
   view.setInt32(28, totalSlots, true);
-  view.setInt32(32, 0, true);
+  view.setInt32(32, fragKeySlots.length, true);
   let pos = 36;
-  out.set(new Uint8Array(encodedStrings.groupCounts.buffer), pos);
-  pos += 4;
-  out.set(new Uint8Array(encodedStrings.lengths.buffer), pos);
-  pos += encodedStrings.lengths.byteLength;
+  out.set(new Uint8Array(encodedStrings.offsets.buffer), pos);
+  pos += encodedStrings.offsets.byteLength;
   out.set(encodedStrings.blob, pos);
   pos = align4(pos + encodedStrings.blob.byteLength);
+  if (fragKeySlots.byteLength > 0) {
+    out.set(new Uint8Array(fragKeySlots.buffer), pos);
+    pos += fragKeySlots.byteLength;
+  }
   new Int32Array(out.buffer, pos, poolCount).set(poolOffsets);
   pos += poolCount * 4;
   new Int32Array(out.buffer, pos, poolWordCount).set(poolWords);
@@ -1866,15 +1918,16 @@ export const loadCompiledFragmentsImage = (key: string): BinaryFragmentsImage | 
     const poolNumCount = metaView.getInt32(20, true);
     const fragCount = metaView.getInt32(24, true);
     const fragRefSlotCount = metaView.getInt32(28, true);
-    const decodedStrings = decodeStringGroups(
-      rawMetaBytes,
-      36,
-      1,
-      strCount,
-      strBlobLen,
-      strIsUtf16,
-    );
-    let pos = decodedStrings.nextOffset;
+    const fragKeySlotCount = metaView.getInt32(32, true);
+    let pos = 36;
+    const strOffsets = readInt32Slice(rawMetaBytes, pos, strCount + 1);
+    pos += (strCount + 1) * 4;
+    const strBig = strIsUtf16
+      ? decodeUtf16Le(rawMetaBytes, pos, strBlobLen)
+      : decodeUtf8(rawMetaBytes, pos, strBlobLen);
+    pos = align4(pos + strBlobLen);
+    const fragKeySlots = readInt32Slice(rawMetaBytes, pos, fragKeySlotCount);
+    pos += fragKeySlotCount * 4;
     const poolOffsets = readInt32Slice(rawMetaBytes, pos, poolCount);
     pos += poolCount * 4;
     const poolWords = readInt32Slice(rawMetaBytes, pos, poolWordCount);
@@ -1888,9 +1941,14 @@ export const loadCompiledFragmentsImage = (key: string): BinaryFragmentsImage | 
     const fragRefSlots = readInt32Slice(rawMetaBytes, pos, fragRefSlotCount);
     const bundleJs = decodeUtf8(raw, bundleStart, bundleLen);
     const v8CachedData = raw.subarray(cachedStart, cachedStart + cachedLen);
+    // eslint-disable-next-line unicorn/no-new-array
+    const strCache = new Array<string | undefined>(strCount);
     return {
       nodeVersion,
-      strings: decodedStrings.groups[0],
+      strBig,
+      strOffsets,
+      strCache,
+      fragKeySlots,
       poolOffsets,
       poolWords,
       poolNums,

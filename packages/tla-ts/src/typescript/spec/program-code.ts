@@ -70,9 +70,19 @@ export const layOutProgramCode = (parts: readonly (string | CodeNode)[], cacheKe
 const textDecoder = new TextDecoder();
 
 const decodeCachedStringModule = (bytes: Uint8Array | undefined): Module | undefined => {
-  if (bytes === undefined || bytes.byteLength === 0) return undefined;
+  if (bytes === undefined || bytes.byteLength < 4) return undefined;
   try {
-    return decodeGraph(JSON.parse(textDecoder.decode(bytes)) as EncodedGraph) as Module;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const headerLen = view.getInt32(0, true);
+    if (headerLen < 0 || 4 + headerLen > bytes.byteLength) return undefined;
+    const headerJson =
+      typeof Buffer !== "undefined"
+        ? Buffer.from(bytes.buffer, bytes.byteOffset + 4, headerLen).toString("utf8")
+        : textDecoder.decode(bytes.subarray(4, 4 + headerLen));
+    const encoded = JSON.parse(headerJson) as EncodedGraph;
+    encoded.streamBytes = bytes.subarray(4 + headerLen);
+    encoded.isBinaryStream = true;
+    return decodeGraph(encoded) as Module;
   } catch {
     return undefined;
   }

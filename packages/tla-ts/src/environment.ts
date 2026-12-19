@@ -1743,7 +1743,7 @@ export const createEnvironment = (
     const isAnnotated =
       ANNOTATED_OVERRIDE_MODULES.has(name) || options.overriddenModules?.has(name) === true;
     let definitionNames: readonly string[];
-    if (options.natives === undefined) {
+    if (options.natives === undefined || name !== "ProgramCode") {
       definitionNames = [];
     } else {
       const modDefs = linked.module.definitions;
@@ -1751,9 +1751,11 @@ export const createEnvironment = (
       if (lazyMeta !== undefined) {
         const getNameAt = lazyMeta.getNameAt;
         const len = modDefs.length;
-        // eslint-disable-next-line unicorn/no-new-array
-        const names = new Array<string>(len);
-        for (let index = 0; index < len; index++) names[index] = getNameAt(index);
+        const names: string[] = [];
+        for (let index = 0; index < len; index++) {
+          const defName = getNameAt(index);
+          if (defName.charCodeAt(0) === 67) names.push(defName);
+        }
         definitionNames = names;
       } else {
         definitionNames = modDefs.map((definition) => definition.name);

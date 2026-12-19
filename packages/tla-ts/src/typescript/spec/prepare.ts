@@ -9,7 +9,13 @@ import { tokenize } from "../../lexer";
 import { parse } from "../../parser";
 import { createCheckEnvironment } from "../../search";
 import { getUnitTexts, type PreparedModule } from "../../tlc/order";
-import { getPlainValues, getRankedStrings, getValueHash, type Value } from "../../values";
+import {
+  buildUniqueStringIndex,
+  getPlainValues,
+  getRankedStrings,
+  getValueHash,
+  type Value,
+} from "../../values";
 import {
   createPackedFactsMap,
   getPackedPreparedFacts,
@@ -234,7 +240,9 @@ const prepareModules = (
     const isRuntime = prepared.name === "ESRuntime";
     const valued = {
       ...prepared,
-      texts: isRuntime ? { parsed: strings, strings: [] } : prepared.texts,
+      texts: isRuntime
+        ? { parsed: strings, strings: [], parsedIndex: buildUniqueStringIndex(strings) }
+        : prepared.texts,
       values: new Map(
         prepared.module.definitions.flatMap((definition): [Definition, Value][] => {
           const value = getStartupValue(definition, started.environment);

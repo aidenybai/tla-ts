@@ -837,6 +837,11 @@ registerStaticMaker(["kind", "declarations", "location"], (r) => ({
   location: r(),
 }));
 registerStaticMaker(["parsed", "strings"], (r) => ({ parsed: r(), strings: r() }));
+registerStaticMaker(["parsed", "strings", "parsedIndex"], (r) => ({
+  parsed: r(),
+  strings: r(),
+  parsedIndex: r(),
+}));
 registerStaticMaker(
   [
     "words",

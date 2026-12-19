@@ -1,5 +1,5 @@
 import ts from "@typescript/typescript6";
-import { encodeGraph } from "../../graph-codec";
+import { convertStreamToBinary, encodeGraph } from "../../graph-codec";
 import {
   TlaCommonJsLoadError,
   TlaLinkError,
@@ -4756,9 +4756,28 @@ export const compileToJsTla = (
   let missEntryCache: JsTlaEntryCacheInfo | undefined;
   if (programImageKey !== undefined && code.programCode.layout !== undefined) {
     const savedEnvReads = [...recordedEnvReads.entries()];
-    const stringModuleBytes = new TextEncoder().encode(
-      JSON.stringify(encodeGraph(code.laidOut.stringModule)),
+    const encodedStringGraph = encodeGraph(code.laidOut.stringModule);
+    const converted = convertStreamToBinary(
+      encodedStringGraph.stream,
+      encodedStringGraph.tables[3],
+      encodedStringGraph.tables[5],
     );
+    const binaryTables = encodedStringGraph.tables.slice() as typeof encodedStringGraph.tables;
+    if (converted.starts !== undefined) binaryTables[3] = converted.starts;
+    if (converted.lazyStarts !== undefined) binaryTables[5] = converted.lazyStarts;
+    const headerBytes = new TextEncoder().encode(
+      JSON.stringify({
+        tables: binaryTables,
+        stream: "",
+        ...(encodedStringGraph.bytes === undefined ? {} : { bytes: encodedStringGraph.bytes }),
+      }),
+    );
+    const stringModuleBytes = new Uint8Array(
+      4 + headerBytes.byteLength + converted.bytes.byteLength,
+    );
+    new DataView(stringModuleBytes.buffer).setInt32(0, headerBytes.byteLength, true);
+    stringModuleBytes.set(headerBytes, 4);
+    stringModuleBytes.set(converted.bytes, 4 + headerBytes.byteLength);
     saveCompiledProgramImage(programImageKey, {
       rows: code.programCode.layout.rows,
       parts: code.programCode.layout.parts,
