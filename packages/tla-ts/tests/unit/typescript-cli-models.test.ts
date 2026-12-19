@@ -509,6 +509,42 @@ registerHooks({
     });
   });
 
+  describe("calls an AbortSignal parameter with a signal that never aborts and one that has", () => {
+    it.each([
+      [
+        "signal.reason.name",
+        [],
+        "[\"Cannot read properties of undefined (reading 'name')\"]",
+        10,
+        "check throws: TypeError: Cannot read properties of undefined (reading 'name')",
+      ],
+      [
+        'signal.aborted ? String(signal.reason) : "live"',
+        ["-strictThrows"],
+        "[]",
+        0,
+        "No error has been found",
+      ],
+      ["signal.throwIfAborted()", ["-strictThrows"], "[null]", 10, "check throws: aborted"],
+      ["signal.throwIfAborted()", [], "[null]", 0, '"check throws (not a violation): aborted"'],
+    ])("agrees with Node where check runs %s with %j", (body, flags, thrown, status, line) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `/// <reference lib="dom" />\nexport const check = (signal: AbortSignal) => ${body};\n`,
+      );
+      expect(getNodeThrows(directory, '[AbortSignal.any([]), AbortSignal.abort("aborted")]')).toBe(
+        thrown,
+      );
+      const result = runCli(directory, [...flags, "model.ts"]);
+      expect(result.stdout).toContain(
+        'tla-ts calls check with AbortSignal := AbortSignal.any([]), AbortSignal.abort("aborted")\n',
+      );
+      expect(result.status).toBe(status);
+      expect(result.stdout).toContain(line);
+    });
+  });
+
   describe("lists a record's numbers from fewer values where the record has more than TLC lists", () => {
     const fields =
       "  a: number;\n  b: number;\n  c: number;\n  d: number;\n  e: number;\n  f: number;\n  g?: number;\n";
