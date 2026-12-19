@@ -98,7 +98,12 @@ export interface PreparedModule {
   /** @internal The names and leaves of a view of the runtime, which a check's worker views again. */
   view?: { names: readonly string[]; leaves: readonly string[] };
   /** @internal The code rows and text parts that ProgramCode was laid out from, for a worker. */
-  layout?: { rows: CodeRows; parts: readonly (string | number)[]; shipped: ShippedLayout };
+  layout?: {
+    rows: CodeRows;
+    parts: readonly (string | number)[];
+    shipped: ShippedLayout;
+    cacheKey?: string;
+  };
   /** @internal The main thread's plain check of ProgramCode, which a check's worker replays. */
   plain?: PlainRecord;
 }

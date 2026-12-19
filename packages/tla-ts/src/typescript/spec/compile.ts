@@ -3792,7 +3792,14 @@ const computeProgramImageKey = (
     JSON.stringify(model.entries),
     JSON.stringify(model.extensions ?? null),
     JSON.stringify(model.assumptions ?? null),
-    JSON.stringify(model.domTables ?? null),
+    model.domTables === undefined
+      ? ""
+      : JSON.stringify({
+          kinds: [...model.domTables.kinds.entries()].map(([k, v]) => [k, [...v]]),
+          members: [...model.domTables.members.entries()].map(([k, v]) => [k, [...v]]),
+          optional: [...model.domTables.optional],
+          initials: model.domTables.initials,
+        }),
     getHostProcess(files, system.resolvePath(fileName), system),
     JSON.stringify(system.getNavigator() ?? null),
     system.getEnvironmentVariable("NODE_ENV") ?? "",
@@ -4018,6 +4025,7 @@ export const compileToJsTla = (
       cachedImage.parts,
       cachedImage.shipped,
       cachedImage.texts,
+      programImageKey,
     );
     const view = runtime.getView(cachedImage.viewNames, cachedImage.leafNames);
     return {
@@ -4678,7 +4686,7 @@ export const compileToJsTla = (
     getDefinitionBlocks(named, moduleBlocks.length, fillStoredRanks),
     (definition) => definition.code,
   );
-  const code = layOutProgramCode(parts);
+  const code = layOutProgramCode(parts, programImageKey);
   const laidOut = code.laidOut;
   if (referenceTrees !== undefined) {
     const reference = compact(

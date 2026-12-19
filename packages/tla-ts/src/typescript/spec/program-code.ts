@@ -44,7 +44,7 @@ export const getCodeFacts = (
   isStoredLiteralsChecked: getCodeStore().isEveryNumberTlc() ? true : undefined,
 });
 
-export const layOutProgramCode = (parts: readonly (string | CodeNode)[]) => {
+export const layOutProgramCode = (parts: readonly (string | CodeNode)[], cacheKey?: string) => {
   const letOwners: LetOwners = new WeakMap();
   const laidOut = layOutStoredModule("ProgramCode", parts, (definition) => {
     noteLetOwners(definition, letOwners);
@@ -53,7 +53,7 @@ export const layOutProgramCode = (parts: readonly (string | CodeNode)[]) => {
     laidOut,
     ...getProgramCode(laidOut.module, laidOut.texts, laidOut.getText, {
       ...getCodeFacts(parts, laidOut.trees),
-      layout: { rows: getCodeStore().getRowsView(), parts, shipped: laidOut.shipped },
+      layout: { rows: getCodeStore().getRowsView(), parts, shipped: laidOut.shipped, cacheKey },
       letOwners,
     }),
   };
@@ -64,6 +64,7 @@ export const layOutLazyProgramCode = (
   parts: readonly (string | CodeNode)[],
   shipped: ShippedLayout,
   texts: ModuleTexts,
+  cacheKey?: string,
 ) => {
   const store = installCodeStore(rows);
   const letOwners: LetOwners = new WeakMap();
@@ -75,7 +76,7 @@ export const layOutLazyProgramCode = (
   installCodeStore();
   return getProgramCode(laidOut.module, texts, getText, {
     ...codeFacts,
-    layout: { rows, parts, shipped },
+    layout: { rows, parts, shipped, cacheKey },
     letOwners,
   });
 };

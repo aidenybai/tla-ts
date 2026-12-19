@@ -43,6 +43,7 @@ export interface StoredCodeView {
   readonly operands: Int32Array;
   readonly texts: readonly string[];
   readonly textIds?: ReadonlyMap<string, number>;
+  readonly simpleCheckFlags?: number;
   readonly size: number;
 }
 
