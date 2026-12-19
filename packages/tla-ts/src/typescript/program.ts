@@ -1853,15 +1853,9 @@ const createRootsProgram = (
   const optionsKey = JSON.stringify(options);
   const programHost: ts.CompilerHost & SourceRedirectingHost = {
     ...host,
-    jsDocParsingMode: ts.JSDocParsingMode.ParseForTypeInfo,
+    jsDocParsingMode: ts.JSDocParsingMode.ParseAll,
     useSourceOfProjectReferenceRedirect: () => true,
-    getSourceFile: (fileName, given) => {
-      const languageVersion = roots.includes(fileName)
-        ? {
-            ...(typeof given === "object" ? given : { languageVersion: given }),
-            jsDocParsingMode: ts.JSDocParsingMode.ParseAll,
-          }
-        : given;
+    getSourceFile: (fileName, languageVersion) => {
       const key = `${optionsKey}\n${JSON.stringify(languageVersion)}\n${fileName}`;
       const shared = runFiles?.get(key);
       if (shared !== undefined && (fileName !== source?.path || shared.text === source.text)) {

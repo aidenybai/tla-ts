@@ -2395,6 +2395,34 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
     });
   });
 
+  describe("reads the tags of a function that a module re-exports from another .ts file", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-imported-tags-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const counter = `let count = 0;
+export const increment = () => {
+  count += 1;
+};
+/** @constraint */
+export const small = () => count < 3;
+`;
+    writeFileSync(join(directory, "c.ts"), counter);
+
+    it.each([
+      ["star.ts", 'export * as m from "./c.ts";\n'],
+      ["named.ts", 'export { increment, small } from "./c.ts";\n'],
+    ])(
+      "takes %s's re-exported @constraint as a constraint, as the file itself does",
+      async (file, source) => {
+        const direct = await checkModel(counter, join(directory, "c.ts"));
+        expect(getCounts(direct)).toEqual(["success", 3, 4]);
+        writeFileSync(join(directory, file), source);
+        expect(getCounts(await checkModel(source, join(directory, file)))).toEqual(
+          getCounts(direct),
+        );
+      },
+    );
+  });
+
   describe("checks the exported functions of a model that imports a file", () => {
     const STOPPED_ASSUMPTION = ["assumption-violation", 0, 0];
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-plan-"));
