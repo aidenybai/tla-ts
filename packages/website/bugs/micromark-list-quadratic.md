@@ -17,39 +17,60 @@ Measured with `micromark@4.0.3` on Node v26.13.1. These are one machine's number
 
 ## The model
 
-The model records a measured number and does not run micromark. A nested list input with 4,000 markers is parsed within a 250 ms budget. The invariant: parsing stays under the budget.
+The model imports `micromark@4.0.3` and counts the events that `Array.prototype.slice` copies while it parses `"+ ".repeat(n) + "x"`. `parse` picks 16, 32 or 64 markers and parses that input and one twice as long. The invariant: doubling the markers at most doubles the copied events.
 
 ```ts
+import { micromark } from "./node_modules/micromark/index.js";
+
 let tested = false;
 let markers = 0;
-let elapsedMs = 0;
+let copiedEvents = 0;
+let copiedEventsAtDouble = 0;
 
-export function parse(): void {
+const countCopiedEvents = (count: number) => {
+  const slice = Array.prototype.slice;
+  let copied = 0;
+  Array.prototype.slice = function (this: unknown[], start?: number, end?: number) {
+    const result = slice.call(this, start, end);
+    const first = result[0];
+    if (Array.isArray(first) && (first[0] === "enter" || first[0] === "exit"))
+      copied += result.length;
+    return result;
+  };
+  micromark("+ ".repeat(count) + "x");
+  Array.prototype.slice = slice;
+  return copied;
+};
+
+export function parse(count: 16 | 32 | 64): void {
   if (tested) return;
-  markers = 4000;
-  elapsedMs = 897;
+  markers = count;
+  copiedEvents = countCopiedEvents(count);
+  copiedEventsAtDouble = countCopiedEvents(count * 2);
   tested = true;
 }
 
-export function parsesWithinBudget(): boolean {
-  return !tested || elapsedMs <= 250;
+export function doublingMarkersAtMostDoublesCopies(): boolean {
+  return !tested || copiedEventsAtDouble <= 2 * copiedEvents;
 }
 ```
 
 ## What TLA-ts found
 
 ```text
-Error: Invariant parsesWithinBudget is violated.
+Error: Invariant doublingMarkersAtMostDoublesCopies is violated.
 
 State 1: <Initial predicate>
 /\ tested = FALSE
 /\ markers = 0
-/\ elapsedMs = 0
+/\ copiedEvents = 0
+/\ copiedEventsAtDouble = 0
 
-State 2: <parse()>
+State 2: <parse(16)>
 /\ tested = TRUE
-/\ markers = 4000
-/\ elapsedMs = 897
+/\ markers = 16
+/\ copiedEvents = 1726
+/\ copiedEventsAtDouble = 5454
 ```
 
 ## The fix

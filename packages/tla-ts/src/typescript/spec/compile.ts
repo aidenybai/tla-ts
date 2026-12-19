@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { encodeGraph } from "../../graph-codec";
 import {
   TlaCommonJsLoadError,
   TlaLinkError,
@@ -3915,7 +3916,7 @@ export const compileToJsTla = (
     )?.warning;
     if (warning !== undefined) throw warning.stop;
     const moduleKeys = getModuleKeys(loaded, system);
-    if (canUseProgramImage && loaded.length >= 2) {
+    if (canUseProgramImage && loaded.length >= 1) {
       const candidateIds = moduleKeys.map(getModuleId);
       const candidateSteps = isRunningAgents
         ? model.agentSteps
@@ -3953,7 +3954,10 @@ export const compileToJsTla = (
             const resolvedEntry = system.resolvePath(fileName);
             const host = hasProc ? system.getProcess() : undefined;
             const nextParts = patchProgramHostProcess(found.parts, host, resolvedEntry);
-            cachedImage = nextParts === found.parts ? found : { ...found, parts: nextParts };
+            cachedImage =
+              nextParts === found.parts
+                ? found
+                : { ...found, parts: nextParts, stringModuleBytes: undefined };
             cachedEntryCache =
               programImageKey === undefined
                 ? undefined
@@ -4042,6 +4046,7 @@ export const compileToJsTla = (
       cachedImage.shipped,
       cachedImage.texts,
       programImageKey,
+      cachedImage.stringModuleBytes,
     );
     const view = runtime.getView(cachedImage.viewNames, cachedImage.leafNames);
     return {
@@ -4750,6 +4755,9 @@ export const compileToJsTla = (
   let missEntryCache: JsTlaEntryCacheInfo | undefined;
   if (programImageKey !== undefined && code.programCode.layout !== undefined) {
     const savedEnvReads = [...recordedEnvReads.entries()];
+    const stringModuleBytes = new TextEncoder().encode(
+      JSON.stringify(encodeGraph(code.laidOut.stringModule)),
+    );
     saveCompiledProgramImage(programImageKey, {
       rows: code.programCode.layout.rows,
       parts: code.programCode.layout.parts,
@@ -4761,6 +4769,7 @@ export const compileToJsTla = (
       leafNames: leaves.map((leaf) => leaf.name),
       regions: program.regions,
       envReads: savedEnvReads,
+      stringModuleBytes,
     });
     const hasProc = hasProcessWordInFiles(files);
     const resolvedEntry = system.resolvePath(fileName);

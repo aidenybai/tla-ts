@@ -695,7 +695,7 @@ const validateEntryImage = (image: CompiledEntryImage, resolvedPath: string): bo
   }
   for (let i = 0; i < image.envVars.length; i++) {
     const [name, expected] = image.envVars[i];
-    if ((process.env[name] ?? null) !== expected) return false;
+    if ((process.env[name] ?? null) !== (expected ?? null)) return false;
   }
   for (let i = 0; i < image.readFiles.length; i++) {
     const entry = image.readFiles[i];
@@ -768,7 +768,7 @@ const createRecordingSystem = (base: ProgramSystem): SystemRecorder => {
   const dirExists = new Map<string, boolean>();
   const dirListings = new Map<string, string[]>();
   const realpaths = new Map<string, string>();
-  const envVars = new Map<string, string | null>();
+  const envVars = new Map<string, string | undefined>();
   const recorder: SystemRecorder = {
     hasUncacheableReadDir: false,
     recordReadFile: (filePath, content) => {
@@ -821,7 +821,7 @@ const createRecordingSystem = (base: ProgramSystem): SystemRecorder => {
       },
       getEnvironmentVariable: (name) => {
         const value = base.getEnvironmentVariable(name);
-        if (!envVars.has(name)) envVars.set(name, value ?? null);
+        if (!envVars.has(name)) envVars.set(name, value);
         return value;
       },
     },
@@ -844,7 +844,7 @@ const createRecordingSystem = (base: ProgramSystem): SystemRecorder => {
       }
       for (let i = 0; i < extraEnvReads.length; i++) {
         const [name, value] = extraEnvReads[i];
-        if (!envVars.has(name)) envVars.set(name, value ?? null);
+        if (!envVars.has(name)) envVars.set(name, value);
       }
       return {
         readFiles: recordedReads,
@@ -853,7 +853,7 @@ const createRecordingSystem = (base: ProgramSystem): SystemRecorder => {
         dirExists: [...dirExists.entries()],
         dirListings: [...dirListings.entries()],
         realpaths: [...realpaths.entries()],
-        envVars: [...envVars.entries()],
+        envVars: [...envVars.entries()].map(([name, value]) => [name, value ?? null] as const),
       };
     },
   };
@@ -884,6 +884,7 @@ const tryLoadCachedEntry = async (
     programImage.shipped,
     programImage.texts,
     image.programImageKey,
+    nextParts === programImage.parts ? programImage.stringModuleBytes : undefined,
   );
   const view = runtime.getView(programImage.viewNames, programImage.leafNames);
   const preparedModules = [

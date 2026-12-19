@@ -2255,12 +2255,17 @@ export const createEnvironment = (
     const localCopies = new Map<string, InstanceCopy>();
     const createLocalSubstitution = (declaration: KeyedDeclaration): Expression => {
       const replacement = getReplacement(declaration);
+      const builtin =
+        replacement.kind === "Identifier" && replacement.resolution === undefined
+          ? replacement.name
+          : replacement.kind === "OperatorReference"
+            ? replacement.operator
+            : undefined;
       if (
         declaration.arity > 0 &&
-        replacement.kind === "Identifier" &&
-        replacement.resolution === undefined &&
-        builtins.has(replacement.name) &&
-        !definitions.has(replacement.name)
+        builtin !== undefined &&
+        builtins.has(builtin) &&
+        !definitions.has(builtin)
       ) {
         return replacement;
       }

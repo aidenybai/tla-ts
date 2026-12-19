@@ -135,6 +135,8 @@ export const createTraceBuilder = (context: TraceContext) => {
   const isTraceRuntimePure = () =>
     context.isTraceEffectFree &&
     runtime.printed === 0 &&
+    // TLC's MP#printWarning prints the run's first warning again when getTrace reevaluates Init, since its -nowarning hint changes its text.
+    !runtime.hasWarned &&
     environment.coverage === undefined &&
     !context.hasPostconditions &&
     !options.isContinued &&

@@ -3,12 +3,7 @@ import { TlaError, TlaGraphError } from "../../errors";
 import type { OperatorLevels } from "../../levels";
 import type { PreparedModule } from "../../tlc/order";
 import { parsePrintedUnits, PLAIN_VALUE_REVIVER, type Value } from "../../values";
-import {
-  createPackedFactsMap,
-  noteLetOwners,
-  type LetOwners,
-  type PackedPreparedFacts,
-} from "../../dependencies";
+import { createPackedFactsMap, LazyLetOwners, type PackedPreparedFacts } from "../../dependencies";
 import {
   convertBinaryToAsciiStream,
   decodeGraph,
@@ -310,6 +305,7 @@ export const AGENT_CONFIG = CONFIG.replace(
 
 export const OOB_TEXT_PREFIX = "\u0000OOB:";
 export const PREPARED_FILE = "js-tla-runtime.json";
+export const REALM_FILE = "js-tla-realm.json";
 export const STREAMS_FILE = "js-tla-runtime.streams";
 
 class DecodedMap<Key, Entry> extends Map<Key, Entry> {
@@ -385,7 +381,7 @@ export const readPreparedModules = (
   encoded: EncodedGraph,
   oobTexts?: readonly (() => string)[],
 ): PreparedModule[] => {
-  const letOwners: LetOwners = new WeakMap();
+  const letOwners = new LazyLetOwners();
   const letFree = new WeakSet<object>();
   const deferredObjects = new Set<object>();
   const deferredBodyGroup: DeferredBodyGroup = {};
@@ -394,7 +390,7 @@ export const readPreparedModules = (
       if (key === "body" && isDecodedDefinition(object)) {
         markDeferredBodyBuilt(object);
         if (!letFree.has(object)) {
-          noteLetOwners(object, letOwners);
+          letOwners.defer(object);
         }
       }
     },
@@ -417,7 +413,7 @@ export const readPreparedModules = (
         if (slot !== undefined && letStarts[slot + 1] === letStarts[slot]) {
           letFree.add(definition);
         } else if (!isDeferred) {
-          noteLetOwners(definition, letOwners);
+          letOwners.defer(definition);
         }
       }
     } else {
@@ -427,7 +423,7 @@ export const readPreparedModules = (
         if (isDeferred && Object.getOwnPropertyDescriptor(definition, "body")?.get !== undefined) {
           registerDeferredBody(definition, deferredBodyGroup);
         }
-        if (!isDeferred) noteLetOwners(definition, letOwners);
+        if (!isDeferred) letOwners.defer(definition);
       }
     }
   }
@@ -511,6 +507,12 @@ export const recordNodeRealm = (query: RealmQuery) => {
   const bun = globalThis.process?.versions.bun;
   if (bun !== undefined) throw new TlaError(`tla-ts can't record the host on Bun ${bun}`);
   return recordHostRealm(query);
+};
+
+export const getPreparedRealm = (prepared: PreparedHost): HostRealm => {
+  if (globalThis.process?.versions.bun === undefined) return recordNodeRealm(prepared.realmQuery);
+  const path = process.getBuiltinModule("node:path").join(import.meta.dirname, REALM_FILE);
+  return JSON.parse(process.getBuiltinModule("node:fs").readFileSync(path, "utf8"));
 };
 
 export const readPreparedHost = (
@@ -693,7 +695,7 @@ export const tryPrepareFastRuntime = (directory: string): JsTlaRuntime | undefin
   const loaded = readPreparedHost(false);
   const prepared = loaded?.prepared;
   if (prepared?.textsHash !== getJsTlaDirectoryHash(directory)) return undefined;
-  const realm = recordNodeRealm(prepared.realmQuery);
+  const realm = getPreparedRealm(prepared);
   if (getRuntimeRealmKey(realm) !== prepared.realmKey) return undefined;
   applyPreparedModuleGlobals(realm, prepared);
   return createJsTlaRuntime(readPrepared(prepared, loaded?.oobTexts), realm);

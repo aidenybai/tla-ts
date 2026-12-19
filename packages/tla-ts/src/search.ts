@@ -467,7 +467,10 @@ export const reportStartup = (
           const totalWidth =
             image.entries.length + image.initialStateCount * image.initialStateWidth;
           const decoded =
-            createStateDecoder(totalWidth)({
+            createStateDecoder(
+              totalWidth,
+              true,
+            )({
               words: image.words,
               strings: image.strings,
               count: image.count,
@@ -1439,6 +1442,7 @@ export const createOutputCapture = (onPrint: (text: string) => void) => {
       const warn = runtime.warn;
       const printPrompt = runtime.printPrompt;
       runtime.warn = (code, text) => {
+        runtime.hasWarned = true;
         // TLC's MP#printWarning fails on a warning -messagesAsErrors lists, even one whose output tla-ts holds back.
         if (errorCodes.includes(code)) throw new TlaWarningAsError(code, text);
         if (capturedLines) capturedLines.push({ kind: "warning", code, text });

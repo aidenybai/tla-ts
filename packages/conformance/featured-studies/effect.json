@@ -1,0 +1,12 @@
+{
+  "repository": "https://github.com/Effect-TS/effect.git",
+  "commit": "75fac0bd758f2131f97143e7818624862705eeeb",
+  "study": {
+    "name": "effect",
+    "project": "Effect",
+    "file": "packages/effect/src/Number.ts",
+    "invariant": "increasingPrecisionPreservesExactFraction",
+    "slug": "effect",
+    "model": "import { round } from \"./package/packages/effect/src/Number.ts\";\n\nlet tested = false;\nlet precisionUsed = 0;\nlet actual = \"\";\nexport function roundFraction(precision: 307 | 308 | 309): void {\n  precisionUsed = precision;\n  actual = String(round(2.5, precision));\n  tested = true;\n}\n\nexport function increasingPrecisionPreservesExactFraction(): boolean {\n  return !tested || actual === \"2.5\";\n}"
+  }
+}
