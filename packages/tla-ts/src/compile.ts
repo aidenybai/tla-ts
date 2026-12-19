@@ -17,7 +17,7 @@ export interface CompiledSpec {
   loadModule: (name: string) => string | undefined;
   preparedModules: PreparedModule[];
   /** Recompiles the spec with the eval and Function strings and the host's Intl answers that its check learned. */
-  learnKeys?: (keys: readonly (Value | undefined)[]) => CompiledSpec;
+  learnKeys?: (keys: readonly (Value | undefined)[]) => CompiledSpec | Promise<CompiledSpec>;
   /** The host's answer, as TLA+, to a key of HostLearn that the spec's tables leave out. */
   answerHost?: (key: Value) => string | undefined;
 }

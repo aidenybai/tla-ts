@@ -1,26 +1,28 @@
 import { IconBug, IconTriangleFill } from "@pierre/icons";
 import { useMemo } from "react";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { getTraceSearch, type SearchState, type TraceStep } from "@/lib/search";
+import type { Search, SearchState } from "@/lib/search";
 import { Statechart } from "./statechart";
 
 const NO_COLORS = {};
 const LINE_HEIGHT = 18;
 
 interface BugChartProps {
-  trace: TraceStep[];
+  search: Search;
   columns: 1 | 2;
 }
 
 export const BugChart = (props: BugChartProps) => {
   const isNarrow = useMediaQuery("(max-width: 639px)");
-  const search = useMemo(() => getTraceSearch(props.trace, () => undefined), [props.trace]);
   const card = useMemo(() => {
-    const count = props.trace[0].variables.length;
+    const states = props.search.listedStates;
+    const count = states[0].variables.length;
     const rows = Math.ceil(count / props.columns);
     const getColumnWidth = (start: number) => {
-      const lengths = props.trace.flatMap((step) =>
-        step.variables.slice(start, start + rows).map((line) => line.length),
+      const lengths = states.flatMap((state) =>
+        state.variables
+          .slice(start, start + rows)
+          .map((variable) => variable.name.length + 3 + variable.value.length),
       );
       return 16 + 8 * Math.max(...lengths);
     };
@@ -57,10 +59,10 @@ export const BugChart = (props: BugChartProps) => {
         </g>
       ),
     };
-  }, [props.trace, props.columns]);
+  }, [props.search, props.columns]);
   return (
     <Statechart.Root
-      search={search}
+      search={props.search}
       card={card}
       colors={NO_COLORS}
       onHover={() => {}}

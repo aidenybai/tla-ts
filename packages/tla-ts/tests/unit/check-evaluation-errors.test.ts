@@ -252,6 +252,27 @@ describe("evaluation errors match TLC", () => {
   );
 
   it.each([
+    ["=>", "P => Q when P was\nan integer."],
+    ["/\\", "P /\\ Q when P was\nan integer."],
+    ["\\/", "P \\/ Q when P was\nan integer."],
+    ["<=>", "P <=> Q when P or Q was not a boolean."],
+  ])(
+    "reports %s that a LET's INSTANCE substitutes at its application when another LET definition reaches it, like TLC",
+    async (operator, form) => {
+      const inner =
+        "---- MODULE I ----\nEXTENDS Integers\nCONSTANT Op(_, _)\nApplied == Op(2, 3)\n====";
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nASSUME LET Sum == INSTANCE I WITH Op <- ${operator}\n           Reached == Sum!Applied\n       IN  Reached\n====`,
+        config: "",
+        loadModule: (name) => (name === "I" ? inner : undefined),
+      });
+      expect(result.violation?.message).toBe(
+        `Attempted to evaluate an expression of form ${form}\nline 4, col 12 to line 4, col 19 of module I`,
+      );
+    },
+  );
+
+  it.each([
     [
       "\\/",
       "ASSUME Sum!Applied",
@@ -4478,6 +4499,32 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    ["([k |-> x + 2] :> 1) @@ ([k |-> x + 1] :> 1)", "([k |-> 1] :> 1 @@ [k |-> 2] :> 1)"],
+    ["[b |-> x, a |-> 1]", "[b |-> 0, a |-> 1]"],
+  ])("prints the SUBSET base %s as FcnRcdValue#size leaves it", async (base, printed) => {
+    const result = await checkSteps(
+      `F == ${base}\nInv == \\E T \\in SUBSET F : TRUE`,
+      "INIT Init\nNEXT Next\nINVARIANT Inv",
+    );
+    expect(result.failure?.message).toBe(
+      `Attempted to compute the value of an expression of form\nSUBSET S, but S is a non-enumerable value:\n${printed}`,
+    );
+  });
+
+  it.each(["\\E a \\in {1} :", "LET a == 1 IN"])(
+    "prints a record an EXCEPT stores in written order under %s, as TLC's takeExcept leaves it",
+    async (binder) => {
+      const result = await check({
+        source: `---- MODULE M ----\nCONSTANT T\nVARIABLE r\nInit == r = [t \\in T |-> <<>>]\nNext == \\E t \\in T : ${binder} r' \\subseteq [r EXCEPT ![t] = [b |-> 1, a |-> 2]]\n====`,
+        config: "CONSTANT T = {t1, t2}\nINIT Init\nNEXT Next",
+      });
+      expect(result.failure?.message).toBe(
+        `${UNEXPECTED_EXCEPTION}Attempted to compute the value of an expression of form\nSUBSET S, but S is a non-enumerable value:\n(t1 :> [b |-> 1, a |-> 2] @@ t2 :> <<>>)`,
+      );
+    },
+  );
+
   it("reports an overflowing cardinality without enumerating the set", async () => {
     const result = await checkModule("ASSUME Cardinality(SUBSET (1..31)) > 0");
     expect(result.violation?.message).toBe(
@@ -5402,6 +5449,19 @@ describe("evaluation errors match TLC", () => {
       ]);
     },
   );
+
+  it("fails at -maxSetSize to fingerprint UNION SUBSET (1..40) as TLC's UnionValue#toSetEnum collects its first elements", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = UNION SUBSET (1..40)\nNext == x' = x\n====",
+      config: "INIT Init\nNEXT Next",
+      maxSetSize: 10,
+    });
+    expect([result.failure?.message, getFailureSummary(result)]).toEqual([
+      "Attempted to construct a set with too many elements (>10).",
+      ["error", [], [1, 0, 0, 1], 75],
+    ]);
+  });
 
   it.each([
     ["\\E f \\in [1 .. 40 -> 1 .. 3] : f[1] = x", { x: 0 }, [3, 1, 1, 1]],
@@ -6784,6 +6844,24 @@ describe("evaluation errors match TLC", () => {
       75,
     ]);
   });
+
+  it.each([
+    ["[a : 1..11, b : 1..10]", "[a: 1..11, b: 1..10]"],
+    ["(1..8) \\X (1..5)", "(1..8 \\X 1..5)"],
+    ["[1..2 -> 1..7]", "[1..2 -> 1..7]"],
+  ])(
+    "reports the overflow of SUBSET %s before its base passes -maxSetSize, as SubsetValue#toSetEnum takes size() first",
+    async (base, printed) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = SUBSET (${base})\nNext == x' = x\n====`,
+        config: "INIT Init\nNEXT Next",
+        maxSetSize: 20,
+      });
+      expect(result.failure?.message).toBe(
+        `Overflow when computing the number of elements in:\nSUBSET ${printed}`,
+      );
+    },
+  );
 
   it("reports a variable read before the initial predicate assigns it like TLC", async () => {
     const result = await check({

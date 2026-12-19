@@ -1708,12 +1708,19 @@ interface RunProject {
   program: ts.Program;
 }
 
-export const shareParsedFiles = async <Result>(run: () => Promise<Result>) => {
+export const shareParsedFiles = async <Result>(
+  run: (releaseParsedFiles?: () => void) => Promise<Result>,
+) => {
   if (runFiles !== undefined) return run();
-  runFiles = new Map();
-  runProjects = new Map();
+  const files = new Map<string, ts.SourceFile>();
+  const projects = new Map<string, RunProject>();
+  runFiles = files;
+  runProjects = projects;
   try {
-    return await run();
+    return await run(() => {
+      projects.clear();
+      files.clear();
+    });
   } finally {
     runFiles = undefined;
     runProjects = undefined;
