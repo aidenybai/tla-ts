@@ -156,8 +156,8 @@ const OpenSourceSection = () => (
     </Article.Paragraph>
     <Article.Paragraph>
       You could argue that defenders have access to the same models. And sure, I can sic a thousand
-      agents on my codebase to find vulnerabilities and patch them. But I have to find and fix every
-      single vulnerability. An attacker only needs to find one!
+      agents on my codebase to find vulnerabilities and patch them. But I have to find and fix
+      every. single. vulnerability. An attacker only needs to find one!
     </Article.Paragraph>
     <Article.Paragraph>
       Even if I manage to secure my entire codebase, I now have to worry about every single
