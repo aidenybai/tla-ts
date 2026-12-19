@@ -2338,7 +2338,12 @@ const HOST_PATCHES = [
     [] m = "replaceableSet" ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
          IF IsAbrupt(list) THEN list ELSE Ok(SetO(list.s, data, [O(list.s, data) EXCEPT !.slots.value = Arg(Val(list), 1)]), Undefined)
-    [] m = "hostMethodGet" -> IF Arg(args, 2) \\notin {SV("name"), SV("length")} THEN HostStop(data) ELSE Get(s, Arg(args, 1), Arg(args, 2))
+    [] m = "hostMethodGet" ->
+         CASE Arg(args, 2) = SymHasInstance -> Get(s, Intrinsic(s, "FunctionPrototype"), SymHasInstance)
+           [] data = N("Response") /\\ Arg(args, 2) = SV("prototype") ->
+                LET methods == ResponseMethods(s) IN Ok(methods, HiddenGet(methods, HiddenGet(methods, methods.hostHandler, SV("responseMethods")), SV("prototype")))
+           [] Arg(args, 2) \\notin {SV("name"), SV("length")} -> HostStop(data)
+           [] OTHER -> Get(s, Arg(args, 1), Arg(args, 2))
     [] m = "performanceNow" ->
          IF ~IsObject(Arg(args, 2)) \\/ O(s, Arg(args, 2)).class # "proxy" \\/ O(s, Arg(args, 2)).slots.target # data
          THEN HostStop(N("performance.now")) ELSE ClockRead(s, "perf")

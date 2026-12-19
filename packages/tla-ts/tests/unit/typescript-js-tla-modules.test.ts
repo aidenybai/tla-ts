@@ -2439,6 +2439,7 @@ describe("runs Node's Headers as undici defines its class", () => {
       log.push(response.headers instanceof Headers, Object.getPrototypeOf(response.headers) === P, show(response.headers));
       const values = [new Headers(), {}, null, 1, new Map(), Object.create(P)];
       log.push(typeof Headers === "undefined", values.map((value) => value instanceof Headers).join());
+      log.push(typeof Response === "undefined", [...values, response].map((value) => value instanceof Response).join(), Object.getPrototypeOf(response) === Response.prototype);
       if (JSON.stringify(log) !== ${JSON.stringify(JSON.stringify(expected))}) throw new Error(JSON.stringify(log));`,
   });
   const LOG = [
@@ -2541,6 +2542,9 @@ describe("runs Node's Headers as undici defines its class", () => {
     "a=1&content-type=text/plain;charset=UTF-8",
     false,
     "true,false,false,false,false,true",
+    false,
+    "false,false,false,false,false,false,true",
+    true,
   ];
 
   it("agrees with Node", async () => {
