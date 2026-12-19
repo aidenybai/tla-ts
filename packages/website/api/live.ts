@@ -81,8 +81,10 @@ const parseBug = (value: unknown): LiveBug | undefined => {
 
 const parseItem = (value: unknown): LiveItem | undefined => {
   if (!isRecord(value) || !isTime(value.time)) return undefined;
-  if ((value.kind === "thought" || value.kind === "message") && isText(value.text, 4000))
-    return { kind: value.kind, time: value.time, text: value.text };
+  if (value.kind === "thought" && isText(value.text, 4000) && isCount(value.durationMs))
+    return { kind: "thought", time: value.time, text: value.text, durationMs: value.durationMs };
+  if (value.kind === "message" && isText(value.text, 4000))
+    return { kind: "message", time: value.time, text: value.text };
   if (
     value.kind === "tool" &&
     isText(value.tool, 60) &&

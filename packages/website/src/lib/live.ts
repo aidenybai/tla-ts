@@ -17,8 +17,15 @@ export interface LiveBug {
   evidence: string;
 }
 
-export interface LiveText {
-  kind: "thought" | "message";
+export interface LiveThought {
+  kind: "thought";
+  time: string;
+  text: string;
+  durationMs: number;
+}
+
+export interface LiveMessage {
+  kind: "message";
   time: string;
   text: string;
 }
@@ -31,7 +38,7 @@ export interface LiveTool {
   output: string;
 }
 
-export type LiveItem = LiveText | LiveTool;
+export type LiveItem = LiveThought | LiveMessage | LiveTool;
 
 export interface LiveUpdate {
   project: LiveProject | null;

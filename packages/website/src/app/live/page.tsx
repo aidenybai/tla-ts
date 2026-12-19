@@ -21,7 +21,7 @@ const Page = () => (
         <Docs.Body>
           <Live.Status />
           <Live.Count />
-          <Live.Transcript />
+          <Live.Trajectory />
           <Section.Root>
             <Section.Title>Bugs by project</Section.Title>
             <Live.Projects />

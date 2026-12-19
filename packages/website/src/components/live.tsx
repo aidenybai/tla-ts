@@ -1,15 +1,22 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "cn";
-import { AgentSession } from "@/components/agent-session";
+import { IconChevronSm } from "@pierre/icons";
 import { LINK_CLASS_NAME } from "@/components/ui/button-variants";
 import { Spinner } from "@/components/ui/spinner";
-import type { LiveItem, LiveSeverity, LiveState } from "@/lib/live";
+import type { LiveSeverity, LiveState, LiveTool } from "@/lib/live";
+import {
+  getThinkingLabel,
+  getToolLabel,
+  getTrajectory,
+  getWorkLabel,
+  type StepLabel,
+  type TrajectoryEntry,
+} from "@/lib/trajectory";
 import { createPartsContext } from "@/lib/utils";
 
 const POLL_MS = 2000;
 const OFFLINE_MS = 30_000;
 const PIN_SLACK_PX = 48;
-const OUTPUT_LINES = 8;
 const BUG_TIME_FORMAT = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
 const SEVERITY_CLASS_NAMES: Record<LiveSeverity, string> = {
   high: "text-destructive",
@@ -142,94 +149,161 @@ const LiveCount = () => {
   );
 };
 
-interface ItemProps {
-  item: LiveItem;
+interface TextProps {
+  text: string;
 }
 
-const LiveItemLine = (props: ItemProps) => {
-  if (props.item.kind !== "tool")
-    return props.item.kind === "thought" ? (
-      <p className="mt-2 flex gap-2 text-muted-foreground italic">
-        <span aria-hidden className="shrink-0">
-          ✻
-        </span>
-        <span className="min-w-0 whitespace-pre-wrap wrap-anywhere">{props.item.text}</span>
-      </p>
+const LiveText = (props: TextProps) =>
+  props.text.split("`").map((part, index) =>
+    index % 2 === 0 || part === "" ? (
+      part
     ) : (
-      <AgentSession.Reply>
-        <span className="whitespace-pre-wrap">{props.item.text}</span>
-      </AgentSession.Reply>
-    );
-  const lines = props.item.output.trimEnd().split("\n");
-  const hidden = lines.length - OUTPUT_LINES;
+      <code key={index} className="rounded-sm bg-muted px-1 font-mono text-[0.9em]">
+        {part}
+      </code>
+    ),
+  );
+
+interface FoldProps {
+  label: StepLabel;
+  isDefaultOpen: boolean;
+  children: ReactNode;
+}
+
+const LiveFold = (props: FoldProps) => {
+  const [isToggledOpen, setToggledOpen] = useState<boolean>();
+  const isOpen = isToggledOpen ?? props.isDefaultOpen;
   return (
-    <>
-      <AgentSession.Tool
-        name={props.item.tool.charAt(0).toUpperCase() + props.item.tool.slice(1)}
-        input={props.item.input}
-      />
-      {props.item.output.trim() !== "" && (
-        <AgentSession.Result>
-          {hidden > 0 && <span className="block text-faint">{hidden} earlier lines</span>}
-          <span className="whitespace-pre-wrap">{lines.slice(-OUTPUT_LINES).join("\n")}</span>
-        </AgentSession.Result>
-      )}
-    </>
+    <div className="flex min-w-0 flex-col gap-1">
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        onClick={() => setToggledOpen(!isOpen)}
+        className="group flex max-w-full min-w-0 cursor-pointer items-center gap-1 self-start rounded-xs text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint"
+      >
+        <span className="shrink-0 text-muted-foreground group-hover:text-foreground">
+          {props.label.action}
+        </span>
+        <span className="min-w-0 truncate text-faint group-hover:text-muted-foreground">
+          {props.label.details}
+        </span>
+        <IconChevronSm
+          className={cn(
+            "size-3.5 shrink-0 text-faint transition-[rotate,opacity] duration-200 ease-out motion-reduce:transition-none",
+            isOpen
+              ? "opacity-100"
+              : "-rotate-90 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100",
+          )}
+        />
+      </button>
+      {isOpen && props.children}
+    </div>
   );
 };
 
-const LiveTranscript = () => {
+interface ToolProps {
+  tool: LiveTool;
+}
+
+const LiveToolCard = (props: ToolProps) => (
+  <div className="max-h-52 overflow-auto rounded-lg border bg-card px-2.5 py-1.5 font-mono text-xs/5 whitespace-pre-wrap wrap-anywhere">
+    <p className="text-foreground">
+      {props.tool.tool === "shell" && <span className="text-faint">$ </span>}
+      {props.tool.input}
+    </p>
+    {props.tool.output !== "" && <p className="text-muted-foreground">{props.tool.output}</p>}
+  </div>
+);
+
+interface EntryProps {
+  entry: TrajectoryEntry;
+  isLatest: boolean;
+}
+
+const LiveEntry = (props: EntryProps) => {
+  if (props.entry.kind === "message")
+    return (
+      <p className="whitespace-pre-wrap text-foreground wrap-anywhere">
+        <LiveText text={props.entry.message.text} />
+      </p>
+    );
+  if (props.entry.kind === "thinking")
+    return (
+      <LiveFold label={getThinkingLabel(props.entry.thoughts)} isDefaultOpen={props.isLatest}>
+        {props.entry.thoughts.map((thought, index) => (
+          <p
+            key={`${thought.time} ${index}`}
+            className="whitespace-pre-wrap text-faint wrap-anywhere"
+          >
+            <LiveText text={thought.text} />
+          </p>
+        ))}
+      </LiveFold>
+    );
+  const tools = props.entry.tools;
+  return (
+    <LiveFold label={getWorkLabel(tools)} isDefaultOpen={props.isLatest}>
+      {tools.length === 1 ? (
+        <LiveToolCard tool={tools[0]} />
+      ) : (
+        <ol className="flex flex-col gap-1">
+          {tools.map((tool, index) => (
+            <li key={`${tool.time} ${index}`} className="min-w-0">
+              <LiveFold label={getToolLabel(tool)} isDefaultOpen={false}>
+                <LiveToolCard tool={tool} />
+              </LiveFold>
+            </li>
+          ))}
+        </ol>
+      )}
+    </LiveFold>
+  );
+};
+
+const LiveTrajectory = () => {
   const live = liveContext.useParts();
   const listRef = useRef<HTMLOListElement>(null);
   const isPinnedRef = useRef(true);
   const transcript = live.state?.transcript ?? [];
+  const entries = getTrajectory(transcript);
   const stepStartedAt = live.isOnline ? live.state?.stepStartedAt : undefined;
   useLayoutEffect(() => {
     const list = listRef.current;
     if (list && isPinnedRef.current) list.scrollTop = list.scrollHeight;
   }, [transcript]);
   return (
-    <div className="dark overflow-hidden rounded-xl bg-terminal text-left font-mono text-xs/5 text-foreground shadow-raised sm:text-[13px]/6">
-      <div className="flex items-center gap-3 px-4 pt-4">
-        <AgentSession.Mascot />
-        <p className="min-w-0 text-muted-foreground">
-          <span className="font-semibold text-foreground">OpenCode</span>
-          <br />
-          <span className="wrap-anywhere">~/{live.state?.project?.name ?? "bug-hunt"}</span>
-        </p>
-      </div>
+    <div className="overflow-hidden rounded-[0.875rem] border text-sm">
       <ol
         ref={listRef}
-        aria-label="Agent transcript"
+        aria-label="Agent trajectory"
         onScroll={(event) => {
           const list = event.currentTarget;
           isPinnedRef.current =
             list.scrollHeight - list.scrollTop - list.clientHeight < PIN_SLACK_PX;
         }}
-        className="mt-1 h-[28rem] overflow-y-auto overscroll-contain px-4 pb-3"
+        className="flex h-[28rem] flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3"
       >
-        {transcript.map((item, index) => (
-          <li key={`${item.time} ${index}`}>
-            <LiveItemLine item={item} />
+        {entries.map((entry, index) => (
+          <li key={entry.key} className="min-w-0">
+            <LiveEntry entry={entry} isLatest={index === entries.length - 1} />
           </li>
         ))}
-        {transcript.length === 0 && (
-          <li className="mt-2 text-muted-foreground">
+        {entries.length === 0 && (
+          <li className="text-muted-foreground">
             {live.isOnline ? "Starting the next project…" : "Waiting for the agent."}
           </li>
         )}
       </ol>
-      <p className="flex items-center gap-2 border-t border-border px-4 py-2 text-muted-foreground">
+      <p className="flex items-center gap-2 border-t px-4 py-2 text-faint">
         {stepStartedAt ? (
           <>
             <Spinner className="size-3.5 text-agent" />
-            Thinking for <span className="tabular-nums">{getClock(stepStartedAt, live.now)}</span>
+            Working for <span className="tabular-nums">{getClock(stepStartedAt, live.now)}</span>
           </>
+        ) : live.isOnline ? (
+          "Waiting"
         ) : (
-          <>
-            <span aria-hidden>{">"}</span>
-            {live.isOnline ? "Running tools" : "Idle"}
-          </>
+          "Idle"
         )}
       </p>
     </div>
@@ -302,7 +376,7 @@ export const Live = {
   Root: LiveRoot,
   Status: LiveStatus,
   Count: LiveCount,
-  Transcript: LiveTranscript,
+  Trajectory: LiveTrajectory,
   Projects: LiveProjects,
   Bugs: LiveBugs,
 };
