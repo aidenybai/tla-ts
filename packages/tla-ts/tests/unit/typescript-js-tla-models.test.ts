@@ -1070,6 +1070,39 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
     });
   });
 
+  describe("checks a model that sleeps on a promise that setTimeout resolves", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-sleep-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (expected: string) => `let order = "";
+let isDone = false;
+export const run = async () => {
+  if (isDone) return;
+  isDone = true;
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  await sleep(0);
+  order += "slept";
+};
+export const isSleptAfterRun = () => !isDone || order === "${expected}";
+`;
+
+    it("agrees with Node", async () => {
+      const path = join(directory, "spec.ts");
+      writeFileSync(path, getSource("slept"));
+      expect(runStepsInNode(path, ["run"])).toEqual([
+        { isSleptAfterRun: true },
+        { isSleptAfterRun: true },
+      ]);
+      expectCounts(await checkModel(getSource("slept"))).toEqual(["deadlock", 2, 2]);
+      writeFileSync(path, getSource(""));
+      expect(runStepsInNode(path, ["run"])).toEqual([
+        { isSleptAfterRun: true },
+        { isSleptAfterRun: false },
+      ]);
+      const wrong = await checkModel(getSource(""));
+      expect(wrong.name, wrong.message).toBe("isSleptAfterRun");
+    });
+  });
+
   describe("keeps the WeakRefs whose targets a step reaches, and a FinalizationRegistry", () => {
     const getSource = (operator: string, target = "fibers[count]") =>
       `const fibers = [{ id: 1 }, { id: 2 }];\nconst registry = new FinalizationRegistry<number>(() => {});\nconst refs: WeakRef<object>[] = [];\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) {\n    refs.push(new WeakRef(${target}));\n    count += 1;\n  }\n};\nexport const isHeld = () =>\n  count ${operator} 2 &&\n  registry instanceof FinalizationRegistry &&\n  refs.every((ref, index) => ref.deref() === fibers[index]);\n`;

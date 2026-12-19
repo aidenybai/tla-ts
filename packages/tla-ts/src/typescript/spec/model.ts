@@ -5,7 +5,7 @@ import { parseModule } from "../../parser";
 import { TlaTypeScriptError } from "../../errors";
 import { ExportTables } from "../../export-tables";
 import { printDefinition } from "../../printer";
-import { getCommonJsExports, hasModifier, isCast } from "../context";
+import { findTimerValue, getCommonJsExports, hasModifier, isCast } from "../context";
 import { getCompiledText, getDomDeclarationText, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
 import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
@@ -877,7 +877,8 @@ const planModel = (
           !statement.isTypeOnly),
     ) ||
     (getModuleFormat(fileName, text, system) === "module" &&
-      (hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
+      (findTimerValue(file) !== undefined ||
+        hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
         isReadingImportMeta(file) ||
         [...today.constructors.values()].some((constructor) => constructor.module !== undefined)));
   const module = today.source;
