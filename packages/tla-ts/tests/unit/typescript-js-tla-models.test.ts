@@ -2107,6 +2107,37 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
     });
   });
 
+  describe("stops where an async function with no parameters resolves to false", () => {
+    const getSource = (isZ: boolean, declared: string, modifier = "async ") => `
+      let text = "abc";
+      export const append = () => {
+        if (text.length < 4) text += "${isZ ? "z" : "y"}";
+      };
+      export const hasNoZ = ${modifier}()${declared} => !text.includes("z");
+    `;
+    const STOP =
+      "tla-ts can't tell whether hasNoZ is an invariant: it resolves to false, and only a function that returns a boolean is one";
+
+    it.each(["", ": Promise<boolean>", ": Promise<any>", ": Promise<boolean | undefined>"])(
+      "stops for the return type %s",
+      async (declared) => {
+        const result = await checkModel(getSource(true, declared));
+        expect(result.status).not.toBe("success");
+        expect(result.message).toContain(STOP);
+      },
+    );
+
+    it("checks the rest of the states where it never resolves to false, as Node finds", async () => {
+      const explored = await exploreInNode(getSource(false, "", ""), "spec.ts");
+      expect(explored.status).toBe("deadlock");
+      expectCounts(await checkModel(getSource(false, ""))).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
+
   describe("keeps a CommonJS module's require in the state", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-require-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));

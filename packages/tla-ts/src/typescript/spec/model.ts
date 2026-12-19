@@ -280,6 +280,13 @@ UnsettledText(name) ==
 \* which stops where it returns false, as there it fails as an invariant and holds as a check.
 SettledOf(s, name, args) ==
   IF Val(Completed(CheckCall(s, name, args))) = False THEN Assert(FALSE, UnsettledText(name)) ELSE TRUE
+AwaitedText(name) ==
+  "tla-ts can't tell whether " \o UnitsToString(name) \o " is an invariant: it resolves to false, and only a function that returns a boolean is one. Make it return a boolean to check that it holds, or resolve to another type to check that it resolves"
+\* Whether the promise of an async function's call r is fulfilled with false.
+IsFulfilledFalse(r) == Slots(r.s, Val(r)).state = "fulfilled" /\ Slots(r.s, Val(r)).result = False
+\* SettledOf for an async function, which stops where its promise is fulfilled with false.
+AwaitedSettledOf(s, name, args) ==
+  IF IsFulfilledFalse(Completed(CheckCall(s, name, args))) THEN Assert(FALSE, AwaitedText(name)) ELSE TRUE
 \* What a check shows of a value: TLA+'s values of today's compiler's model, where a number is an
 \* integer, a string a string, an array a sequence, a Set a set, a Map a function, and another
 \* object a record of its enumerable own data properties.
@@ -636,7 +643,10 @@ FaultStepOf(s, name, args, documented) ==
 \* A call as a step of a check whose return type may be a boolean, which stops where it returns
 \* false, as SettledOf does.
 SettledStepOf(s, name, args) ==
-  UNION {LET r == Completed(NotExited(x)) IN IF Val(r) = False THEN Assert(FALSE, UnsettledText(name)) ELSE ChangedOf(s, r) : x \in ModelRuns(s, name, args)}`;
+  UNION {LET r == Completed(NotExited(x)) IN IF Val(r) = False THEN Assert(FALSE, UnsettledText(name)) ELSE ChangedOf(s, r) : x \in ModelRuns(s, name, args)}
+\* SettledStepOf for an async function, which stops where its promise is fulfilled with false.
+AwaitedSettledStepOf(s, name, args) ==
+  UNION {LET r == Completed(NotExited(x)) IN IF IsFulfilledFalse(r) THEN Assert(FALSE, AwaitedText(name)) ELSE ChangedOf(s, r) : x \in ModelRuns(s, name, args)}`;
 
 const STEP_OF_BLOCKS = parseStaticBlocks(STEP_OF);
 
@@ -648,9 +658,11 @@ type CheckKind =
   | "SettledOf"
   | "CheckStepOf"
   | "SettledStepOf"
+  | "AwaitedSettledOf"
+  | "AwaitedSettledStepOf"
   | "AssumedOf";
 
-const getNativeOutcome = (kind: CheckKind, name: string) => {
+const getNativeOutcome = (kind: CheckKind, name: string, operator: string) => {
   const changed = String.raw`IF n.w /\ n.m # a[1] THEN {n.m} ELSE {}`;
   const settled = (rest: string) =>
     `IF n.v = False THEN Assert(FALSE, UnsettledText(${name})) ELSE ${rest}`;
@@ -662,6 +674,8 @@ const getNativeOutcome = (kind: CheckKind, name: string) => {
     FaultReturnsOf: "TRUE",
     FaultStepOf: changed,
     SettledStepOf: settled(changed),
+    AwaitedSettledOf: `${operator}(a)`,
+    AwaitedSettledStepOf: `${operator}(a)`,
     AssumedOf: String.raw`[thrown |-> <<>>, changed |-> n.w /\ n.m # a[1], returned |-> ""]`,
   };
   return outcomes[kind];
@@ -2255,7 +2269,7 @@ const planModel = (
         : define(
             "NativeCheck",
             (operatorName) =>
-              `${operatorName}(a) ==\n  LET n == ${nativeCall} IN\n  IF n.type = "bail"${kind === "AssumedOf" && today.returns.has(name) ? ` \\/ ~(LIsPrimitive(n.v) /\\ IsOfType(a[1], n.v, ${getReturns(name)}))` : ""} THEN ${operator}(a) ELSE ${getNativeOutcome(kind, getBinding(name))}`,
+              `${operatorName}(a) ==\n  LET n == ${nativeCall} IN\n  IF n.type = "bail"${kind === "AssumedOf" && today.returns.has(name) ? ` \\/ ~(LIsPrimitive(n.v) /\\ IsOfType(a[1], n.v, ${getReturns(name)}))` : ""} THEN ${operator}(a) ELSE ${getNativeOutcome(kind, getBinding(name), operator)}`,
           );
     return (state: string, values: string[]) =>
       `ApplyTo(${checked}, <<${[state, ...values].join(", ")}>>)`;
@@ -2371,7 +2385,7 @@ const planModel = (
   };
   const defineCheckStep = (
     name: string,
-    kind: "CheckStepOf" | "FaultStepOf" | "SettledStepOf",
+    kind: "CheckStepOf" | "FaultStepOf" | "SettledStepOf" | "AwaitedSettledStepOf",
     bounds: Bound[],
     isSkippable: boolean,
   ): Expression => {
@@ -2421,10 +2435,13 @@ const planModel = (
     const bounds = getBounds(name, body);
     const names = boundNames(bounds);
     const isSettled = today.unsettled.has(name);
+    const isAwaited = today.awaited.has(name);
     const kind = !isCallCheck(body)
       ? "HoldsOf"
       : isSettled
-        ? "SettledOf"
+        ? isAwaited
+          ? "AwaitedSettledOf"
+          : "SettledOf"
         : isStrict
           ? "ReturnsOf"
           : "FaultReturnsOf";
@@ -2435,7 +2452,13 @@ const planModel = (
       checkSteps.push(
         defineCheckStep(
           name,
-          isSettled ? "SettledStepOf" : isStrict ? "CheckStepOf" : "FaultStepOf",
+          isSettled
+            ? isAwaited
+              ? "AwaitedSettledStepOf"
+              : "SettledStepOf"
+            : isStrict
+              ? "CheckStepOf"
+              : "FaultStepOf",
           bounds,
           false,
         ),
@@ -2569,7 +2592,13 @@ const planModel = (
       if (!isCallCheck(body) || bounds.some((bound) => bound.pattern.kind !== "Name")) {
         const check = defineCheck(
           name,
-          isCallCheck(body) ? (today.unsettled.has(name) ? "SettledOf" : "ReturnsOf") : "HoldsOf",
+          !isCallCheck(body)
+            ? "HoldsOf"
+            : !today.unsettled.has(name)
+              ? "ReturnsOf"
+              : today.awaited.has(name)
+                ? "AwaitedSettledOf"
+                : "SettledOf",
           bounds,
         );
         const holds = quantify(bounds, check(started, names));

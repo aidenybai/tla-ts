@@ -4175,13 +4175,18 @@ export const frameModel = (
       continue;
     }
     const returnType = getReturnType(definition);
+    const isAsync = isAwaited(definition.node);
+    const settledType =
+      returnType !== undefined && isAsync ? checker.getAwaitedType(returnType) : returnType;
     if (
       definition.node.parameters.length === 0 &&
-      returnType !== undefined &&
-      (returnType.flags & ts.TypeFlags.BooleanLike) === 0 &&
-      ((returnType.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) !== 0 ||
-        (returnType.isUnion() &&
-          returnType.types.some((inner) => (inner.flags & ts.TypeFlags.BooleanLike) !== 0)))
+      settledType !== undefined &&
+      (isAsync || (settledType.flags & ts.TypeFlags.BooleanLike) === 0) &&
+      ((settledType.flags &
+        (ts.TypeFlags.BooleanLike | ts.TypeFlags.Any | ts.TypeFlags.Unknown)) !==
+        0 ||
+        (settledType.isUnion() &&
+          settledType.types.some((inner) => (inner.flags & ts.TypeFlags.BooleanLike) !== 0)))
     ) {
       unsettled.add(definition.name);
     }
