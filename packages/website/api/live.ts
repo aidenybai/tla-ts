@@ -8,7 +8,7 @@ import type {
   LiveUpdate,
 } from "../src/lib/live";
 
-const STATE_KEY = "live";
+const STATE_KEY = `live:${process.env.VERCEL_ENV}`;
 const STATE_TTL_SECONDS = "86400";
 const MAX_BODY_BYTES = 512 * 1024;
 const MAX_BUGS = 500;
