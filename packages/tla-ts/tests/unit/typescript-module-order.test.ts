@@ -519,6 +519,53 @@ describe("reuse immutable per-module compilation units soundly", () => {
     }
   });
 
+  it("checks again when a Node hook redirects an import after a warm entry manifest", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-entry-hook-"));
+    const units = join(directory, "units");
+    const run = (nodeArguments: string[]) =>
+      spawnSync(process.execPath, [...nodeArguments, "model.ts"], {
+        cwd: directory,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          NODE_ENV: "production",
+          TLA_TS_NO_MODULE_UNITS: undefined,
+          TLA_TS_UNIT_DIR: units,
+        },
+      });
+    const cli = [join(PACKAGE, "dist/cli.js"), "-noTE", "-workers", "1"];
+    try {
+      writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
+      writeFileSync(join(directory, "dep.ts"), "export const limit = 2;\n");
+      writeFileSync(
+        join(directory, "other.ts"),
+        'export const limit = 3;\nconsole.log("other.ts");\n',
+      );
+      writeFileSync(
+        join(directory, "loader.mjs"),
+        'import { registerHooks } from "node:module";\nregisterHooks({\n  resolve: (specifier, context, next) =>\n    next(specifier === "./dep.ts" ? "./other.ts" : specifier, context),\n});\n',
+      );
+      writeFileSync(
+        join(directory, "model.ts"),
+        'import { limit } from "./dep.ts";\nlet count = 0;\nexport const inc = () => { if (count < limit) count++; };\nexport const ok = () => count <= limit;\n',
+      );
+      expect(run(["--import", "./loader.mjs"]).stdout).toBe("other.ts\n");
+      const plain = run(cli);
+      expect([plain.status, plain.stderr]).toEqual([0, ""]);
+      const hooked = run(["--import", "./loader.mjs", ...cli]);
+      rmSync(units, { recursive: true, force: true });
+      const cold = run(["--import", "./loader.mjs", ...cli]);
+      expect(cold.stderr).toContain("tla-ts can't read the types of a module that Node loads");
+      expect([hooked.status, hooked.stdout, hooked.stderr]).toEqual([
+        cold.status,
+        cold.stdout,
+        cold.stderr,
+      ]);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("persists .tlj compiled fragments on run 1, upgrades V8 bytecode on run 2, and reuses them on run 3", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-frag-cache-"));
     const units = join(directory, "units");
