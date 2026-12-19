@@ -310,6 +310,7 @@ export const AGENT_CONFIG = CONFIG.replace(
 
 export const OOB_TEXT_PREFIX = "\u0000OOB:";
 export const PREPARED_FILE = "js-tla-runtime.json";
+export const REALM_FILE = "js-tla-realm.json";
 export const STREAMS_FILE = "js-tla-runtime.streams";
 
 class DecodedMap<Key, Entry> extends Map<Key, Entry> {
@@ -513,6 +514,12 @@ export const recordNodeRealm = (query: RealmQuery) => {
   return recordHostRealm(query);
 };
 
+export const getPreparedRealm = (prepared: PreparedHost): HostRealm => {
+  if (globalThis.process?.versions.bun === undefined) return recordNodeRealm(prepared.realmQuery);
+  const path = process.getBuiltinModule("node:path").join(import.meta.dirname, REALM_FILE);
+  return JSON.parse(process.getBuiltinModule("node:fs").readFileSync(path, "utf8"));
+};
+
 export const readPreparedHost = (
   forDifferential = false,
 ): { prepared: PreparedHost; oobTexts: (() => string)[] } | undefined => {
@@ -693,7 +700,7 @@ export const tryPrepareFastRuntime = (directory: string): JsTlaRuntime | undefin
   const loaded = readPreparedHost(false);
   const prepared = loaded?.prepared;
   if (prepared?.textsHash !== getJsTlaDirectoryHash(directory)) return undefined;
-  const realm = recordNodeRealm(prepared.realmQuery);
+  const realm = getPreparedRealm(prepared);
   if (getRuntimeRealmKey(realm) !== prepared.realmKey) return undefined;
   applyPreparedModuleGlobals(realm, prepared);
   return createJsTlaRuntime(readPrepared(prepared, loaded?.oobTexts), realm);
