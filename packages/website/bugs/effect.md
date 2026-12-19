@@ -11,7 +11,7 @@
 The model imports the real `Number.round`. `roundFraction` picks precision 307, 308 or 309 and rounds 2.5. `increasingPrecisionPreservesExactFraction` says the result must still be 2.5.
 
 ```ts
-import { round } from "../../src/Number.ts";
+import { round } from "./package/packages/effect/src/Number.ts";
 
 let tested = false;
 let precisionUsed = 0;
