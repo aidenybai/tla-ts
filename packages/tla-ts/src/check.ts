@@ -1233,7 +1233,7 @@ const searchStates = (
     stateWriter === undefined &&
     coverage === undefined &&
     !isCanonicalizedFirst;
-  const useLazyFingerprintLookup = liveness === undefined;
+  const useLazyFingerprintLookup = liveness === undefined && options.natives !== undefined;
 
   const states: Value[][] = [];
   const fingerprintStates: Value[][] = [];
