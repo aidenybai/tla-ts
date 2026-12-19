@@ -326,6 +326,69 @@ interface ExpressionCompiler {
   holdsComposition: (first: Expression, second: Expression, context: Context) => boolean;
 }
 
+export const DEFERRED_NONE = 0;
+export const DEFERRED_PENDING = 1;
+export const DEFERRED_WITHHELD = 2;
+
+export class DeferredStartupTable {
+  readonly states: Uint8Array;
+  readonly ids: ReadonlyMap<Definition, number>;
+  count = 0;
+  private fallback: Map<Definition, StartupDeferral> | undefined;
+
+  constructor(ids: ReadonlyMap<Definition, number>) {
+    this.ids = ids;
+    this.states = new Uint8Array(ids.size);
+  }
+
+  get size(): number {
+    return this.count + (this.fallback?.size ?? 0);
+  }
+
+  get(definition: Definition): StartupDeferral | undefined {
+    const id = this.ids.get(definition);
+    if (id !== undefined) {
+      const code = this.states[id];
+      return code === DEFERRED_NONE
+        ? undefined
+        : code === DEFERRED_PENDING
+          ? "deferred"
+          : "withheld";
+    }
+    return this.fallback?.get(definition);
+  }
+
+  has(definition: Definition): boolean {
+    const id = this.ids.get(definition);
+    if (id !== undefined) return this.states[id] !== DEFERRED_NONE;
+    return this.fallback?.has(definition) ?? false;
+  }
+
+  set(definition: Definition, value: StartupDeferral): this {
+    const id = this.ids.get(definition);
+    if (id !== undefined) {
+      const prev = this.states[id];
+      this.states[id] = value === "deferred" ? DEFERRED_PENDING : DEFERRED_WITHHELD;
+      if (prev === DEFERRED_NONE) this.count++;
+      return this;
+    }
+    this.fallback ??= new Map();
+    this.fallback.set(definition, value);
+    return this;
+  }
+
+  delete(definition: Definition): boolean {
+    const id = this.ids.get(definition);
+    if (id !== undefined) {
+      if (this.states[id] === DEFERRED_NONE) return false;
+      this.states[id] = DEFERRED_NONE;
+      this.count--;
+      return true;
+    }
+    return this.fallback?.delete(definition) ?? false;
+  }
+}
+
 export interface Environment {
   runtime: CheckerRuntime;
   compiler: ExpressionCompiler;
@@ -350,7 +413,7 @@ export interface Environment {
   startupValues: (Value | undefined)[];
   preparedStartup: (ReadonlyMap<Definition, Value> | undefined)[];
   releaseExportInput?: (definition: Definition) => void;
-  deferredStartup: Map<Definition, StartupDeferral>;
+  deferredStartup: DeferredStartupTable;
   startupErrors: (TlaAssertionError | undefined)[];
   tlcEvalValues: WeakMap<Expression, Value>;
   substitutedDefinitions: Set<Definition>;
@@ -1468,10 +1531,11 @@ export const getStartupValue = (definition: Definition, environment: Environment
       return decoded;
     }
   }
-  const deferral = environment.deferredStartup.get(definition);
-  if (deferral === undefined) return value;
-  if (deferral === "withheld") throw new TlaWithheldValueError(definition.name);
-  environment.deferredStartup.delete(definition);
+  const deferralCode = environment.deferredStartup.states[definitionId];
+  if (deferralCode === DEFERRED_NONE) return value;
+  if (deferralCode === DEFERRED_WITHHELD) throw new TlaWithheldValueError(definition.name);
+  environment.deferredStartup.states[definitionId] = DEFERRED_NONE;
+  environment.deferredStartup.count--;
   try {
     evaluateAtStartup(definition, definitionId, environment);
   } catch (error) {
@@ -1516,7 +1580,9 @@ export const getDeferredValue = (
     }
   }
   const value =
-    environment.deferredStartup.size === 0 ? undefined : getStartupValue(definition, environment);
+    environment.deferredStartup.states[definitionId] === DEFERRED_NONE
+      ? undefined
+      : getStartupValue(definition, environment);
   const failure = environment.startupErrors[definitionId];
   if (value === undefined && failure !== undefined && isStartupErrorRethrown(environment)) {
     throw failure;
@@ -1538,9 +1604,11 @@ export const getLookupValue = (definition: Definition, environment: Environment)
   (definition.kind === "Operator" ? getBodyLiteral(definition.body, environment) : undefined);
 
 export const hasStartupValue = (definition: Definition, environment: Environment) => {
-  if (environment.deferredStartup.get(definition) === "withheld") return true;
   const definitionId = environment.facts.ids.get(definition);
-  if (definitionId !== undefined && environment.preparedStartup[definitionId] !== undefined) {
+  if (definitionId !== undefined) {
+    if (environment.deferredStartup.states[definitionId] === DEFERRED_WITHHELD) return true;
+    if (environment.preparedStartup[definitionId] !== undefined) return true;
+  } else if (environment.deferredStartup.get(definition) === "withheld") {
     return true;
   }
   return getStartupValue(definition, environment) !== undefined;
@@ -1564,6 +1632,7 @@ export interface StartupDefinition {
 export interface StartupModule {
   substitutes: StartupSubstitute[];
   definitions: StartupDefinition[];
+  deferredIds?: readonly number[];
   getOrderedDefinitions?: () => StartupDefinition[];
 }
 
@@ -1834,7 +1903,7 @@ const evaluateAtStartup = (
 const getPendingSubstitute = (substitute: StartupSubstitute, environment: Environment) => {
   const definitionId = environment.facts.ids.get(substitute.definition);
   return definitionId !== undefined &&
-    environment.deferredStartup.get(substitute.definition) !== "withheld" &&
+    environment.deferredStartup.states[definitionId] !== DEFERRED_WITHHELD &&
     ((environment.startupValues[definitionId] === undefined &&
       environment.preparedStartup[definitionId] === undefined) ||
       isReevaluationShown(substitute.definition, environment))
@@ -1848,7 +1917,7 @@ const getPendingDefinition = (entry: StartupDefinition, environment: Environment
   if (!isEvaluatedAtStartup(definition, environment)) return undefined;
   const definitionId = environment.facts.ids.get(definition);
   return definitionId !== undefined &&
-    environment.deferredStartup.get(definition) !== "withheld" &&
+    environment.deferredStartup.states[definitionId] !== DEFERRED_WITHHELD &&
     ((environment.startupValues[definitionId] === undefined &&
       environment.preparedStartup[definitionId] === undefined) ||
       (entry.isOverride && isReevaluationShown(definition, environment)))
@@ -1935,19 +2004,42 @@ export const evaluateStartupDefinitions = (
         );
       }
     }
+    if (options.isDeferring !== false && module.deferredIds !== undefined) {
+      const deferredIds = module.deferredIds;
+      const states = environment.deferredStartup.states;
+      const startupValues = environment.startupValues;
+      const preparedStartup = environment.preparedStartup;
+      let added = 0;
+      for (let index = 0; index < deferredIds.length; index++) {
+        const id = deferredIds[index];
+        if (
+          states[id] === DEFERRED_NONE &&
+          startupValues[id] === undefined &&
+          preparedStartup[id] === undefined
+        ) {
+          states[id] = DEFERRED_PENDING;
+          added++;
+        }
+      }
+      environment.deferredStartup.count += added;
+    }
     const entries =
       options.isDeferring === false && module.getOrderedDefinitions !== undefined
         ? module.getOrderedDefinitions()
         : module.definitions;
+    const deferredStates = environment.deferredStartup.states;
     for (const entry of entries) {
       const definitionId = getPendingDefinition(entry, environment);
       if (definitionId === undefined) continue;
       const definition = entry.definition;
       if (
         !entry.isOverride &&
-        (environment.deferredStartup.has(definition) || isDeferred(definition))
+        (deferredStates[definitionId] !== DEFERRED_NONE || isDeferred(definition))
       ) {
-        environment.deferredStartup.set(definition, "deferred");
+        if (deferredStates[definitionId] === DEFERRED_NONE) {
+          deferredStates[definitionId] = DEFERRED_PENDING;
+          environment.deferredStartup.count++;
+        }
         continue;
       }
       try {

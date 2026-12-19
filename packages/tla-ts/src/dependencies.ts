@@ -65,12 +65,15 @@ const getFactExpressions = (definition: Definition, environment: DefinitionNames
 
 export interface DefinitionFacts {
   ids: Map<Definition, number>;
+  definitions: readonly Definition[];
   rows: Uint32Array;
   words: number;
   hasTlcEval: boolean;
   hasEffectful: boolean;
   getShownExcept: (definition: Definition) => boolean | undefined;
   isFastDeferrableStartup: (id: number) => boolean;
+  /** 0 = non-constant (skip at startup), 1 = deferrable constant, 2 = needs full check */
+  getFastStartupStatus: (id: number) => 0 | 1 | 2;
   getLetEffects: (definition: Definition) => number | undefined;
   getReplayedDefinitions: () => readonly Definition[];
   isVaryingBody: (body: Expression) => boolean;
@@ -1293,65 +1296,111 @@ export const createDefinitionFacts = (
         textMeta[textId] = meta;
       };
       const textIds = stored.code.textIds;
+      const hasTextIdsMap = textIds !== undefined && textIds.size > 0;
       const keySuffix = accepted === undefined ? "" : accepted.getKey("");
-      const hasPreMarkedVars =
-        textIds !== undefined &&
-        (accepted === undefined || accepted.getKey("x") === `x${keySuffix}`);
-      if (hasPreMarkedVars) {
-        const special = new Uint8Array(textCount);
+      const isSimpleSuffix = accepted === undefined || accepted.getKey("x") === `x${keySuffix}`;
+      const hasPreMarkedVars = hasTextIdsMap && isSimpleSuffix;
+      if (isSimpleSuffix) {
         const suffixLength = keySuffix.length;
-        const markSpecial = (key: string) => {
-          const textId = textIds.get(key);
-          if (textId !== undefined) special[textId] = 1;
-          if (suffixLength > 0 && key.endsWith(keySuffix)) {
-            const rawId = textIds.get(key.slice(0, -suffixLength));
-            if (rawId !== undefined) special[rawId] = 1;
-          }
-        };
-        for (const key of environment.builtins.keys()) markSpecial(key);
-        if (hasVariables) {
-          for (const key of environment.variableIndex.keys()) {
-            markSpecial(key);
+        if (hasTextIdsMap) {
+          const special = new Uint8Array(textCount);
+          const markSpecial = (key: string) => {
             const textId = textIds.get(key);
-            if (textId !== undefined) textMeta[textId] |= 2;
-          }
-        }
-        if (hasSubstitutions) {
-          for (const key of environment.substitutions.keys()) markSpecial(key);
-        }
-        if (hasConstants) {
-          for (const key of environment.constants.keys()) markSpecial(key);
-        }
-        if (hasTheorems) {
-          for (const key of environment.theorems.keys()) markSpecial(key);
-        }
-        for (const key of environment.replacedDefinitions.keys()) markSpecial(key);
-        if (hasOriginalNames) {
-          for (const [key, original] of environment.originalNames) {
-            markSpecial(key);
-            const textId = textIds.get(key);
-            if (textId !== undefined && hasVariables && environment.variableIndex.has(original)) {
-              textMeta[textId] |= 2;
+            if (textId !== undefined) special[textId] = 1;
+            if (suffixLength > 0 && key.endsWith(keySuffix)) {
+              const rawId = textIds.get(key.slice(0, -suffixLength));
+              if (rawId !== undefined) special[rawId] = 1;
+            }
+          };
+          for (const key of environment.builtins.keys()) markSpecial(key);
+          if (hasVariables) {
+            for (const key of environment.variableIndex.keys()) {
+              markSpecial(key);
+              const textId = textIds.get(key);
+              if (textId !== undefined) textMeta[textId] |= 2;
             }
           }
-        }
-        const ownDefs = stored.definitions;
-        const ownNodes = stored.definitionNodes;
-        const baseDefId = ownDefs.length > 0 ? (ids.get(ownDefs[0]) ?? -1) : -1;
-        const defTotal = definitions.length;
-        for (let tree = 0; tree < ownDefs.length; tree++) {
-          const textId = names[ownNodes[tree]];
-          if (special[textId] === 1 || (textMeta[textId] & 1) !== 0) continue;
-          const def = ownDefs[tree];
-          const seqId = baseDefId >= 0 ? baseDefId + tree : -1;
-          const calleeId =
-            seqId >= 0 && seqId < defTotal && definitions[seqId] === def ? seqId : ids.get(def);
-          if (calleeId === undefined) continue;
-          textMeta[textId] |= 1;
-          calleeIds[textId] = calleeId;
-          varIndex[textId] = -1;
-          calleeFlagsApply[textId] = LEVEL_EDGE | BOUND_EDGE;
-          calleeFlagsIdent[textId] = def.params.length > 0 ? LEVEL_EDGE : LEVEL_EDGE | BOUND_EDGE;
+          if (hasSubstitutions) {
+            for (const key of environment.substitutions.keys()) markSpecial(key);
+          }
+          if (hasConstants) {
+            for (const key of environment.constants.keys()) markSpecial(key);
+          }
+          if (hasTheorems) {
+            for (const key of environment.theorems.keys()) markSpecial(key);
+          }
+          for (const key of environment.replacedDefinitions.keys()) markSpecial(key);
+          if (hasOriginalNames) {
+            for (const [key, original] of environment.originalNames) {
+              markSpecial(key);
+              const textId = textIds.get(key);
+              if (textId !== undefined && hasVariables && environment.variableIndex.has(original)) {
+                textMeta[textId] |= 2;
+              }
+            }
+          }
+          const ownDefs = stored.definitions;
+          const ownNodes = stored.definitionNodes;
+          const baseDefId = ownDefs.length > 0 ? (ids.get(ownDefs[0]) ?? -1) : -1;
+          const defTotal = definitions.length;
+          for (let tree = 0; tree < ownDefs.length; tree++) {
+            const textId = names[ownNodes[tree]];
+            if (special[textId] === 1 || (textMeta[textId] & 1) !== 0) continue;
+            const def = ownDefs[tree];
+            const seqId = baseDefId >= 0 ? baseDefId + tree : -1;
+            const calleeId =
+              seqId >= 0 && seqId < defTotal && definitions[seqId] === def ? seqId : ids.get(def);
+            if (calleeId === undefined) continue;
+            textMeta[textId] |= 1;
+            calleeIds[textId] = calleeId;
+            varIndex[textId] = -1;
+            calleeFlagsApply[textId] = LEVEL_EDGE | BOUND_EDGE;
+            calleeFlagsIdent[textId] = def.params.length > 0 ? LEVEL_EDGE : LEVEL_EDGE | BOUND_EDGE;
+          }
+        } else {
+          const specialNames = new Set<string>();
+          const markSpecialName = (key: string) => {
+            specialNames.add(key);
+            if (suffixLength > 0 && key.endsWith(keySuffix)) {
+              specialNames.add(key.slice(0, -suffixLength));
+            }
+          };
+          for (const key of environment.builtins.keys()) markSpecialName(key);
+          if (hasVariables) {
+            for (const key of environment.variableIndex.keys()) markSpecialName(key);
+          }
+          if (hasSubstitutions) {
+            for (const key of environment.substitutions.keys()) markSpecialName(key);
+          }
+          if (hasConstants) {
+            for (const key of environment.constants.keys()) markSpecialName(key);
+          }
+          if (hasTheorems) {
+            for (const key of environment.theorems.keys()) markSpecialName(key);
+          }
+          for (const key of environment.replacedDefinitions.keys()) markSpecialName(key);
+          if (hasOriginalNames) {
+            for (const key of environment.originalNames.keys()) markSpecialName(key);
+          }
+          const ownDefs = stored.definitions;
+          const ownNodes = stored.definitionNodes;
+          const baseDefId = ownDefs.length > 0 ? (ids.get(ownDefs[0]) ?? -1) : -1;
+          const defTotal = definitions.length;
+          for (let tree = 0; tree < ownDefs.length; tree++) {
+            const textId = names[ownNodes[tree]];
+            if ((textMeta[textId] & 1) !== 0) continue;
+            const def = ownDefs[tree];
+            if (specialNames.has(def.name)) continue;
+            const seqId = baseDefId >= 0 ? baseDefId + tree : -1;
+            const calleeId =
+              seqId >= 0 && seqId < defTotal && definitions[seqId] === def ? seqId : ids.get(def);
+            if (calleeId === undefined) continue;
+            textMeta[textId] |= 1;
+            calleeIds[textId] = calleeId;
+            varIndex[textId] = -1;
+            calleeFlagsApply[textId] = LEVEL_EDGE | BOUND_EDGE;
+            calleeFlagsIdent[textId] = def.params.length > 0 ? LEVEL_EDGE : LEVEL_EDGE | BOUND_EDGE;
+          }
         }
       }
       let localTextDepth = 0;
@@ -2316,12 +2365,13 @@ export const createDefinitionFacts = (
     if (id === undefined) return undefined;
     return getShownExceptById(id);
   };
-  const isFastDeferrableStartup = (id: number): boolean => {
+  const getFastStartupStatus = (id: number): 0 | 1 | 2 => {
     const flags = rows[id * words];
-    if ((flags & ABOVE_CONSTANT_BOUND) !== 0) return true;
-    if ((flags & EFFECT_MASK) !== 0) return false;
-    return getShownExceptById(id) === false;
+    if ((flags & ABOVE_CONSTANT_BOUND) !== 0) return 0;
+    if ((flags & EFFECT_MASK) !== 0) return 2;
+    return getShownExceptById(id) === false ? 1 : 2;
   };
+  const isFastDeferrableStartup = (id: number): boolean => getFastStartupStatus(id) !== 2;
   const effects = closeSingleWordReverse(localImpurity, 1, EFFECT_MASK, 0, OVERRIDDEN_EDGE);
   const varying = collectReachedBodies(definitions, assumptions, environment, {
     ids,
@@ -2334,12 +2384,14 @@ export const createDefinitionFacts = (
   let replayed: Definition[] | undefined;
   return {
     ids,
+    definitions,
     rows,
     words,
     hasTlcEval,
     hasEffectful,
     getShownExcept,
     isFastDeferrableStartup,
+    getFastStartupStatus,
     getLetEffects,
     getReplayedDefinitions: () =>
       (replayed ??= definitions.filter(

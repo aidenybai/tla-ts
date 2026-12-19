@@ -1,9 +1,12 @@
 import type { CodeRows } from "./code-store";
+import type { ShippedLayout } from "./code-tree";
 import type { ResolutionFailure } from "./resolve";
+import type { ProgramRegion } from "./specialize";
 
 export const UNIT_FORMAT_VERSION = 4;
 const UNIT_MAGIC = 0x31554c54; // "TLU1" little-endian
 const META_MAGIC = 0x314d4c54; // "TLM1" little-endian
+const PROG_MAGIC = 0x31504c54; // "TLP1" little-endian
 
 export interface ParsedFileSpecifier {
   readonly text: string;
@@ -819,7 +822,272 @@ export const saveParsedFileMeta = (key: string, meta: ParsedFileMeta): void => {
   }
 };
 
+export interface CompiledProgramImage {
+  readonly rows: CodeRows;
+  readonly parts: readonly (string | number)[];
+  readonly shipped: ShippedLayout;
+  readonly texts: { readonly parsed: string[]; readonly strings: string[] };
+  readonly codeLength: number;
+  readonly config: string;
+  readonly viewNames: readonly string[];
+  readonly leafNames: readonly string[];
+  readonly regions: readonly ProgramRegion[];
+  readonly envReads: readonly (readonly [string, string | undefined])[];
+}
+
+export const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Array => {
+  const partCount = image.parts.length;
+  const partCodes = new Int32Array(partCount);
+  const stringParts: string[] = [];
+  for (let i = 0; i < partCount; i++) {
+    const part = image.parts[i];
+    if (typeof part === "string") {
+      partCodes[i] = ~stringParts.length;
+      stringParts.push(part);
+    } else {
+      partCodes[i] = part;
+    }
+  }
+  const envCount = image.envReads.length;
+  const envNames: string[] = [];
+  const envValues: string[] = [];
+  const envPresent = new Uint8Array(envCount);
+  for (let i = 0; i < envCount; i++) {
+    envNames.push(image.envReads[i][0]);
+    const val = image.envReads[i][1];
+    if (val !== undefined) {
+      envPresent[i] = 1;
+      envValues.push(val);
+    } else {
+      envValues.push("");
+    }
+  }
+  const regionsJsonBytes = encodeUtf8(JSON.stringify(image.regions));
+  const stringGroups: readonly (readonly string[])[] = [
+    image.rows.texts,
+    stringParts,
+    image.shipped.recordFields,
+    image.texts.parsed,
+    image.texts.strings,
+    image.viewNames,
+    image.leafNames,
+    envNames,
+    envValues,
+    [image.config],
+  ];
+  const encodedStrings = encodeStringGroups(stringGroups);
+  const nodeCount = image.rows.kinds.length;
+  const opCount = image.rows.operands.length;
+  const linesLen = image.shipped.lines.length;
+  const treesLen = image.shipped.trees.length;
+
+  let totalBytes = 64;
+  totalBytes += align4(nodeCount);
+  totalBytes += align4(nodeCount * 2);
+  totalBytes += nodeCount * 4 * 3;
+  totalBytes += opCount * 4;
+  totalBytes += partCount * 4;
+  totalBytes += linesLen * 4 * 3;
+  totalBytes += treesLen * 4;
+  totalBytes += align4(envCount);
+  totalBytes += align4(regionsJsonBytes.byteLength);
+  totalBytes += encodedStrings.groupCounts.byteLength;
+  totalBytes += encodedStrings.lengths.byteLength;
+  totalBytes += align4(encodedStrings.blob.byteLength);
+
+  const out = new Uint8Array(totalBytes);
+  const view = new DataView(out.buffer);
+  view.setInt32(0, PROG_MAGIC, true);
+  view.setInt32(4, UNIT_FORMAT_VERSION, true);
+  view.setInt32(8, nodeCount, true);
+  view.setInt32(12, opCount, true);
+  view.setInt32(16, partCount, true);
+  view.setInt32(20, linesLen, true);
+  view.setInt32(24, treesLen, true);
+  view.setInt32(28, image.codeLength, true);
+  view.setInt32(32, image.rows.hasNonTlcNumber === true ? 1 : 0, true);
+  view.setInt32(36, encodedStrings.isUtf16 ? 1 : 0, true);
+  view.setInt32(40, encodedStrings.lengths.length, true);
+  view.setInt32(44, encodedStrings.blob.byteLength, true);
+  view.setInt32(48, envCount, true);
+  view.setInt32(52, regionsJsonBytes.byteLength, true);
+  view.setInt32(56, 0, true);
+  view.setInt32(60, 0, true);
+
+  let pos = 64;
+  const writeBytes = (src: Uint8Array) => {
+    out.set(src, pos);
+    pos = align4(pos + src.byteLength);
+  };
+  const writeTyped = (src: ArrayBufferView) => {
+    out.set(new Uint8Array(src.buffer, src.byteOffset, src.byteLength), pos);
+    pos = align4(pos + src.byteLength);
+  };
+  writeBytes(image.rows.kinds);
+  writeTyped(image.rows.placements);
+  writeTyped(image.rows.names);
+  writeTyped(image.rows.firsts);
+  writeTyped(image.rows.counts);
+  writeTyped(image.rows.operands);
+  writeTyped(partCodes);
+  writeTyped(image.shipped.lines);
+  writeTyped(image.shipped.columns);
+  writeTyped(image.shipped.endColumns);
+  writeTyped(image.shipped.trees);
+  writeBytes(envPresent);
+  writeBytes(regionsJsonBytes);
+  writeTyped(encodedStrings.groupCounts);
+  writeTyped(encodedStrings.lengths);
+  writeBytes(encodedStrings.blob);
+  return out;
+};
+
+export const decodeCompiledProgramImage = (buf: Uint8Array): CompiledProgramImage | undefined => {
+  if (buf.byteLength < 64) return undefined;
+  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  if (view.getInt32(0, true) !== PROG_MAGIC) return undefined;
+  if (view.getInt32(4, true) !== UNIT_FORMAT_VERSION) return undefined;
+  const nodeCount = view.getInt32(8, true);
+  const opCount = view.getInt32(12, true);
+  const partCount = view.getInt32(16, true);
+  const linesLen = view.getInt32(20, true);
+  const treesLen = view.getInt32(24, true);
+  const codeLength = view.getInt32(28, true);
+  const hasNonTlcNumber = view.getInt32(32, true) !== 0;
+  const isUtf16 = view.getInt32(36, true) !== 0;
+  const totalStrings = view.getInt32(40, true);
+  const blobByteLength = view.getInt32(44, true);
+  const envCount = view.getInt32(48, true);
+  const regionsByteLength = view.getInt32(52, true);
+
+  let pos = 64;
+  const kinds = readUint8Slice(buf, pos, nodeCount);
+  pos = align4(pos + nodeCount);
+  const placements = readUint16Slice(buf, pos, nodeCount);
+  pos = align4(pos + nodeCount * 2);
+  const names = readInt32Slice(buf, pos, nodeCount);
+  pos += nodeCount * 4;
+  const firsts = readInt32Slice(buf, pos, nodeCount);
+  pos += nodeCount * 4;
+  const counts = readInt32Slice(buf, pos, nodeCount);
+  pos += nodeCount * 4;
+  const operands = readInt32Slice(buf, pos, opCount);
+  pos += opCount * 4;
+  const partCodes = readInt32Slice(buf, pos, partCount);
+  pos += partCount * 4;
+  const lines = readInt32Slice(buf, pos, linesLen);
+  pos += linesLen * 4;
+  const columns = readInt32Slice(buf, pos, linesLen);
+  pos += linesLen * 4;
+  const endColumns = readInt32Slice(buf, pos, linesLen);
+  pos += linesLen * 4;
+  const trees = readInt32Slice(buf, pos, treesLen);
+  pos += treesLen * 4;
+  const envPresent = readUint8Slice(buf, pos, envCount);
+  pos = align4(pos + envCount);
+  const regions = JSON.parse(decodeUtf8(buf, pos, regionsByteLength)) as ProgramRegion[];
+  pos = align4(pos + regionsByteLength);
+
+  const decodedStrings = decodeStringGroups(buf, pos, 10, totalStrings, blobByteLength, isUtf16);
+  const [
+    rowTexts,
+    stringParts,
+    recordFields,
+    parsedTexts,
+    stringTexts,
+    viewNames,
+    leafNames,
+    envNames,
+    envValues,
+    configGroup,
+  ] = decodedStrings.groups;
+  // eslint-disable-next-line unicorn/no-new-array
+  const parts = new Array<string | number>(partCount);
+  for (let i = 0; i < partCount; i++) {
+    const code = partCodes[i];
+    parts[i] = code < 0 ? stringParts[~code] : code;
+  }
+  const envReads: [string, string | undefined][] = [];
+  for (let i = 0; i < envCount; i++) {
+    envReads.push([envNames[i], envPresent[i] === 1 ? envValues[i] : undefined]);
+  }
+  return {
+    rows: {
+      kinds,
+      placements,
+      names,
+      firsts,
+      counts,
+      operands,
+      texts: rowTexts,
+      hasNonTlcNumber,
+    },
+    parts,
+    shipped: {
+      lines,
+      columns,
+      endColumns,
+      trees,
+      recordFields,
+    },
+    texts: { parsed: parsedTexts, strings: stringTexts },
+    codeLength,
+    config: configGroup[0] ?? "",
+    viewNames,
+    leafNames,
+    regions,
+    envReads,
+  };
+};
+
+const MAX_MEMORY_PROGRAMS = 8;
+const memoryPrograms = new Map<string, WeakRef<CompiledProgramImage>>();
+
+export const loadCompiledProgramImage = (key: string): CompiledProgramImage | undefined => {
+  if (!areModuleUnitsEnabled()) return undefined;
+  const inMemory = memoryPrograms.get(key)?.deref();
+  if (inMemory !== undefined) return inMemory;
+  if (memoryPrograms.has(key)) memoryPrograms.delete(key);
+  const builtins = getNodeBuiltins();
+  if (builtins === undefined) return undefined;
+  const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tlp`);
+  try {
+    const raw = builtins.fs.readFileSync(filePath);
+    const image = decodeCompiledProgramImage(raw);
+    if (image === undefined) return undefined;
+    if (memoryPrograms.size >= MAX_MEMORY_PROGRAMS) {
+      const oldest = memoryPrograms.keys().next().value;
+      if (oldest !== undefined) memoryPrograms.delete(oldest);
+    }
+    memoryPrograms.set(key, new WeakRef(image));
+    return image;
+  } catch {
+    return undefined;
+  }
+};
+
+export const saveCompiledProgramImage = (key: string, image: CompiledProgramImage): void => {
+  if (!areModuleUnitsEnabled()) return;
+  if (memoryPrograms.size >= MAX_MEMORY_PROGRAMS) {
+    const oldest = memoryPrograms.keys().next().value;
+    if (oldest !== undefined) memoryPrograms.delete(oldest);
+  }
+  memoryPrograms.set(key, new WeakRef(image));
+  const builtins = getNodeBuiltins();
+  if (builtins === undefined) return;
+  const dir = getUnitDir(builtins);
+  if (!ensureDir(builtins, dir)) return;
+  const filePath = builtins.path.join(dir, `${key}.tlp`);
+  try {
+    if (builtins.fs.existsSync(filePath)) return;
+    writeAtomic(builtins, filePath, encodeCompiledProgramImage(image));
+  } catch {
+    // Content-addressed store is best-effort; ignore disk errors.
+  }
+};
+
 export const clearMemoryModuleUnits = (): void => {
   memoryUnits.clear();
   memoryMeta.clear();
+  memoryPrograms.clear();
 };

@@ -188,6 +188,53 @@ const toRecord = (record: Value, fields: [string, Value][]) =>
     ? record
     : createRecord(fields);
 
+const TRACE_FIELD = createField("trace");
+
+type FieldChange = readonly [Field, (inner: Value, record: Value) => Value];
+
+const exceptField1 = (
+  record: Value,
+  field: Field,
+  change: (inner: Value, record: Value) => Value,
+) => {
+  const functionValue = toFiniteFunction(record);
+  const shape = functionValue.shape > 0 ? functionValue.shape : getShape(functionValue);
+  const index = shape > 0 ? field.slots[shape] : findFieldIndex(functionValue.domain, field.name);
+  if (index === -1) {
+    return functionValue.writtenKeys === undefined
+      ? functionValue
+      : createChangedFunction(functionValue, functionValue.range.slice());
+  }
+  const previous = functionValue.range[index];
+  const changed = change(previous, record);
+  if (changed === previous && functionValue.writtenKeys === undefined) return functionValue;
+  const range = functionValue.range.slice();
+  range[index] = changed;
+  return createChangedFunction(functionValue, range);
+};
+
+const exceptByFields = (record: Value, changes: readonly FieldChange[]) => {
+  const functionValue = toFiniteFunction(record);
+  const shape = functionValue.shape > 0 ? functionValue.shape : getShape(functionValue);
+  const domain = functionValue.domain;
+  const origRange = functionValue.range;
+  let range: Value[] | undefined;
+  for (let i = 0; i < changes.length; i++) {
+    const entry = changes[i];
+    const field = entry[0];
+    const index = shape > 0 ? field.slots[shape] : findFieldIndex(domain, field.name);
+    if (index === -1) continue;
+    const previous = origRange[index];
+    const changed = entry[1](previous, record);
+    if (changed === previous) continue;
+    range ??= origRange.slice();
+    range[index] = changed;
+  }
+  return range === undefined && functionValue.writtenKeys === undefined
+    ? functionValue
+    : createChangedFunction(functionValue, range ?? origRange.slice());
+};
+
 const except = (record: Value, changes: Record<string, (inner: Value, record: Value) => Value>) => {
   const functionValue = toFiniteFunction(record);
   let range: Value[] | undefined;
@@ -2296,33 +2343,49 @@ const canonicalStateOf = (
       renameEnvironment,
       renameValues,
     ));
-  const descriptorChanges = { value: renameMaybe, get: renameMaybe, set: renameMaybe };
-  const renameDescriptor = (descriptor: Value) => except(descriptor, descriptorChanges);
-  const initChanges = { init: renameMaybe, initializers: renameValues };
+  const descriptorFieldChanges: readonly FieldChange[] = [
+    [FIELDS.value, renameMaybe],
+    [FIELDS.get, renameMaybe],
+    [FIELDS.set, renameMaybe],
+  ];
+  const renameDescriptor = (descriptor: Value) =>
+    exceptByFields(descriptor, descriptorFieldChanges);
+  const initFieldChanges: readonly FieldChange[] = [
+    [FIELDS.init, renameMaybe],
+    [FIELDS.initializers, renameValues],
+  ];
   const renameElement = (element: Value) => {
-    const renamed = except(element, descriptorChanges);
-    return hasField(element, FIELDS.init) ? except(renamed, initChanges) : renamed;
+    const renamed = exceptByFields(element, descriptorFieldChanges);
+    return hasField(element, FIELDS.init) ? exceptByFields(renamed, initFieldChanges) : renamed;
   };
   const renameElements = (list: Value) => mapTuple(list, renameElement);
   const renameInitializers = (inner: Value) =>
     isModelValue(inner, "Empty") ? inner : renameValues(inner);
-  const plainChanges = {
-    initializers: renameValues,
-    trace: (trace: Value) => toRecord(trace, [["dropped", true]]),
-  };
-  const viewChanges = { buffer: renameMaybe };
+  const plainFieldChanges: readonly FieldChange[] = [
+    [FIELDS.initializers, renameValues],
+    [TRACE_FIELD, (trace: Value) => toRecord(trace, [["dropped", true]])],
+  ];
   const fromAsyncChanges = Object.fromEntries(
     FROM_ASYNC_VALUE_SLOTS.map((field) => [field.name, renameMaybe]),
   );
   const finallyChanges = { onFinally: renameValue, c: renameValue };
   const intlChanges = Object.fromEntries(INTL_SLOTS.map((field) => [field.name, renameMaybe]));
-  const functionChanges = {
-    env: renameEnvironment,
-    home: renameMaybe,
-    fields: renameElements,
-    privateMethods: renameElements,
-    initializers: renameInitializers,
-  };
+  const functionFieldChanges: readonly FieldChange[] = [
+    [FIELDS.env, renameEnvironment],
+    [FIELDS.home, renameMaybe],
+    [FIELDS.fields, renameElements],
+    [FIELDS.privateMethods, renameElements],
+    [FIELDS.initializers, renameInitializers],
+  ];
+  const boundFieldChanges: readonly FieldChange[] = [
+    [FIELDS.target, renameValue],
+    [FIELDS.this, renameMaybe],
+    [FIELDS.args, renameValues],
+  ];
+  const proxyFieldChanges: readonly FieldChange[] = [
+    [FIELDS.target, renameMaybe],
+    [FIELDS.handler, renameMaybe],
+  ];
   const getDroppedBefore = (iterator: Value) => {
     const slots = get(iterator, FIELDS.slots);
     const collection = get(slots, FIELDS.collection);
@@ -2343,14 +2406,18 @@ const canonicalStateOf = (
   const renameSlots = (object: Value) => {
     const objectClass = getString(object, FIELDS.class);
     const slots = get(object, FIELDS.slots);
-    if (PLAIN_CLASSES.has(objectClass)) return except(slots, plainChanges);
-    if (VIEW_CLASSES.has(objectClass)) return except(slots, viewChanges);
+    if (PLAIN_CLASSES.has(objectClass)) {
+      const slotsFn = toFiniteFunction(slots);
+      if (slotsFn.domain.length === 0 && slotsFn.writtenKeys === undefined) return slotsFn;
+      return exceptByFields(slotsFn, plainFieldChanges);
+    }
+    if (VIEW_CLASSES.has(objectClass)) return exceptField1(slots, FIELDS.buffer, renameMaybe);
     if (INTL_CLASSES.has(objectClass)) return except(slots, intlChanges);
     switch (objectClass) {
       case "function":
-        return except(slots, functionChanges);
+        return exceptByFields(slots, functionFieldChanges);
       case "bound":
-        return except(slots, { target: renameValue, this: renameMaybe, args: renameValues });
+        return exceptByFields(slots, boundFieldChanges);
       case "map":
         return except(slots, {
           mapData: (inner) =>
@@ -2487,7 +2554,7 @@ const canonicalStateOf = (
         return slots;
       }
       default:
-        return except(slots, { target: renameMaybe, handler: renameMaybe });
+        return exceptByFields(slots, proxyFieldChanges);
     }
   };
   const renameProps = (props: Value) => {
@@ -2521,37 +2588,45 @@ const canonicalStateOf = (
     }
     return setFunctionClass(createSortedFunction(keys, kept), buckets.functionClass);
   };
-  const objectChanges = {
-    proto: renameMaybe,
-    props: renameProps,
-    privs: renameElements,
-    slots: (_slots: Value, object: Value) => renameSlots(object),
-  };
-  const renameObject = (object: Value) => except(object, objectChanges);
-  const bindingChanges = { value: renameMaybe };
-  const renameBinding = (binding: Value) => except(binding, bindingChanges);
+  const objectFieldChanges: readonly FieldChange[] = [
+    [FIELDS.proto, renameMaybe],
+    [FIELDS.props, renameProps],
+    [FIELDS.privs, renameElements],
+    [FIELDS.slots, (_slots: Value, object: Value) => renameSlots(object)],
+  ];
+  const renameObject = (object: Value) => exceptByFields(object, objectFieldChanges);
+  const renameBinding = (binding: Value) => exceptField1(binding, FIELDS.value, renameMaybe);
   const renameBindings = (bindings: Value) => mapRange(bindings, renameBinding);
-  const declarativeChanges = { outer: renameEnvironment, b: renameBindings };
-  const functionEnvironmentChanges = {
-    outer: renameEnvironment,
-    b: renameBindings,
-    this: renameMaybe,
-    fn: renameValue,
-    newTarget: renameMaybe,
-  };
-  const objectEnvironmentChanges = { outer: renameEnvironment, obj: renameValue };
-  const globalChanges = { outer: renameEnvironment, this: renameMaybe };
+  const declarativeFieldChanges: readonly FieldChange[] = [
+    [FIELDS.outer, renameEnvironment],
+    [FIELDS.b, renameBindings],
+  ];
+  const functionEnvironmentFieldChanges: readonly FieldChange[] = [
+    [FIELDS.outer, renameEnvironment],
+    [FIELDS.b, renameBindings],
+    [FIELDS.this, renameMaybe],
+    [FIELDS.fn, renameValue],
+    [FIELDS.newTarget, renameMaybe],
+  ];
+  const objectEnvironmentFieldChanges: readonly FieldChange[] = [
+    [FIELDS.outer, renameEnvironment],
+    [FIELDS.obj, renameValue],
+  ];
+  const globalFieldChanges: readonly FieldChange[] = [
+    [FIELDS.outer, renameEnvironment],
+    [FIELDS.this, renameMaybe],
+  ];
   const renameEnvironmentRecord = (environment: Value) => {
     const kind = getString(environment, FIELDS.kind);
-    return except(
+    return exceptByFields(
       environment,
       kind === "declarative" || kind === "catch" || kind === "module"
-        ? declarativeChanges
+        ? declarativeFieldChanges
         : kind === "function"
-          ? functionEnvironmentChanges
+          ? functionEnvironmentFieldChanges
           : kind === "object"
-            ? objectEnvironmentChanges
-            : globalChanges,
+            ? objectEnvironmentFieldChanges
+            : globalFieldChanges,
     );
   };
   let pageScratch = new Int32Array(EDGE_NODES + 4 * PAGE_SIZE);
