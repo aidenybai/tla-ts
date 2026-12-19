@@ -3536,7 +3536,13 @@ export const layOutLazyModule = (
     for (let partIndex = 0; partIndex < parts.length; partIndex++) {
       const part = parts[partIndex];
       if (typeof part === "string") continue;
-      recordTree(nextTree++, part);
+      const start = shippedTrees[3 * nextTree];
+      const first = storeFirsts[part];
+      const paramCount = storeCounts[part] - 1;
+      bodyStarts[nextTree] = (paramCount === 0 ? start : start + 2 * paramCount + 1) + 2;
+      definitionNodes[nextTree] = part;
+      bodyNodes[nextTree] = storeOperands[first + paramCount];
+      nextTree++;
     }
     module = cachedStringModule;
   } else {
