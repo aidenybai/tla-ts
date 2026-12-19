@@ -60,15 +60,10 @@ const TrajectorySummary = () => {
   const context = trajectoryContext.useParts();
   if (context.load.kind !== "loaded") return null;
   const trajectory = context.load.trajectory;
-  const otherCount = trajectory.extra.bugs.length - 1;
   return (
     <p className="text-muted-foreground">
-      A Claude Code agent on <code>{trajectory.agent.model_name}</code> found this bug in a hunt of{" "}
-      {trajectory.steps.length} steps.
-      {otherCount > 0 &&
-        ` The same hunt found ${otherCount} other listed ${otherCount === 1 ? "bug" : "bugs"}.`}{" "}
-      It also holds leads that review dropped. Open a row to see the command and its output, or
-      download the <Link href={context.url}>trajectory as ATIF</Link>.
+      Claude Code on <code>{trajectory.agent.model_name}</code> found it in{" "}
+      {trajectory.steps.length} steps. <Link href={context.url}>Download as ATIF</Link>.
     </p>
   );
 };
