@@ -596,6 +596,11 @@ const FEATURED_BUGS = [
     project: "Lightning CSS",
     name: "lightningcss",
   },
+  {
+    slug: "csv-parse-duplicate-column-quadratic",
+    project: "csv-parse",
+    name: "csv-parse",
+  },
 ];
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),

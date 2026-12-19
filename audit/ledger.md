@@ -1911,3 +1911,30 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   `cssTransformSurvivesUntrustedStylesheet` at State 7 after six actions;
   trace in `.ts.trace.txt`. Dedupe: no prior lightningcss mention in
   ledger/bugs/lane reports.
+
+## csv-parse duplicate-column quadratic grouping — 2026-12-19
+
+- **`packages/website/bugs/csv-parse-duplicate-column-quadratic.md`** —
+  `csv-parse@7.0.3` (latest npm, published 2026-09-25T12:16:18.480Z).
+  Exact OSV query `{}`; package-wide two older advisories
+  `GHSA-582f-p4pg-xc74` fixed 4.4.6 and `GHSA-8cw4-87c7-c6xx` fixed
+  7.0.2; repo only latter. Installed `lib/api/index.js:592-608` and
+  `dist/cjs/sync.cjs:1625` copy accumulated grouped array with
+  `obj[name].concat(record[i])` on every duplicate column under
+  `columns:true` + `group_columns_by_name:true`. Independent fresh
+  install live proof on non-loopback `172.31.2.11:39641`: duplicate
+  n=4000/8000/16000/32000 took 76.7/240.6/812.3/5049.9 ms
+  (436889 bytes at 32000), unique 16000 control 265779 bytes took
+  76.8 ms. Script `audit/repro/csv-parse-duplicate-column-quadratic.mjs`
+  / `.txt`; port `39641` closed. Upstream PR #584 merged commit
+  `2a23e5d84896d9e726937aee005d641ee5e01239` 2026-12-14T12:36:03Z
+  changing source to push in place and adding 10000-column test; PR notes
+  dist bundles need regeneration before publishing; npm latest still
+  7.0.3. Preconditions columns:true + group_columns_by_name:true and
+  untrusted CSV. Honest CVSS 3.1 baseline 5.3
+  `AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L`; 7.5 if remote worker starvation
+  scored A:H. Availability only, record content correct.
+  Model `CsvParseDuplicateColumnQuadratic.tla.ts` violates
+  `duplicateColumnsParseResponsively` at State 7 after six actions;
+  trace in `.ts.trace.txt`. Dedupe: no prior csv-parse mention in
+  ledger/bugs/lane reports.

@@ -1,0 +1,12 @@
+csv-parse=7.0.3 listening=http://172.31.2.11:39641
+server request GET /duplicate-4000.csv from=172.31.2.11
+duplicate n=4000 bytes=50889 ms=76.7 grouped=4000
+server request GET /duplicate-8000.csv from=172.31.2.11
+duplicate n=8000 bytes=102889 ms=240.6 grouped=8000
+server request GET /duplicate-16000.csv from=172.31.2.11
+duplicate n=16000 bytes=212889 ms=812.3 grouped=16000
+server request GET /duplicate-32000.csv from=172.31.2.11
+duplicate n=32000 bytes=436889 ms=5049.9 grouped=32000
+server request GET /unique-16000.csv from=172.31.2.11
+unique n=16000 bytes=265779 ms=76.8
+serverClosed=true

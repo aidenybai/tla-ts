@@ -155,4 +155,5 @@ export const BUG_CATEGORIES = new Map<string, BugCategory>([
   ["protobufjs-option-path-inherited-write", "security"],
   ["caddy-opaque-target-path-guard-bypass", "security"],
   ["lightningcss-crafted-css-native-crash", "security"],
+  ["csv-parse-duplicate-column-quadratic", "security"],
 ]);
