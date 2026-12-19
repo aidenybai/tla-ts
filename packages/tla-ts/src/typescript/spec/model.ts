@@ -613,14 +613,14 @@ ExitStep(s, e) ==
   IF e.exitCode # 0 THEN ExitCodeStop(e)
   ELSE IF e.written THEN Assert(FALSE, "tla-ts can't model an action that changes the state and then calls process.exit")
   ELSE {StepEnd(s)}
-StepOf(s, name, converted) ==
-  UNION {IF IsExiting(r.s) THEN ExitStep(converted.s, r.s)
-         ELSE IF Completed(r).s.written THEN {StepEnd(r.s)} ELSE {} : r \in ModelRuns(converted.s, name, converted.args)}
+StepOf(s, name, converted, shown, call) ==
+  UNION {IF IsExiting(r.s) THEN ExitStep(converted.s, r.s) ELSE IF r.c.type = "throw" THEN IF PrintT(shown \o ThrownText(r)) /\ PrintT(call) THEN Assert(FALSE, ThrownText(r)) ELSE {}
+         ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {} : r \in ModelRuns(converted.s, name, converted.args)}
 \* A step that stops where it throws a fault, and leaves no state where it throws another error, as
 \* a check's call counts it as no violation.
-FaultActionOf(s, name, converted, documented) ==
+FaultActionOf(s, name, converted, documented, shown, call) ==
   UNION {IF IsExiting(r.s) THEN ExitStep(converted.s, r.s)
-         ELSE IF r.c.type = "throw" THEN IF IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE {}
+         ELSE IF r.c.type = "throw" THEN IF ~IsFault(r, documented) THEN {} ELSE IF PrintT(shown \o OutcomeText(r)) /\ PrintT(call) THEN Assert(FALSE, OutcomeText(r)) ELSE {}
          ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {} : r \in ModelRuns(converted.s, name, converted.args)}
 \* The state that a check's call r, from s, leaves as a step, which a driver that calls the check
 \* reaches whatever it returns: none where the call changes nothing that a later call may read.
@@ -2179,6 +2179,21 @@ const planModel = (
     while (names.includes(outcome)) outcome += "_";
     return `\\E ${outcome} \\in ${outcomes} : IoStepped(${outcome}) /\\ ${variable}' = ${outcome}.s /\\ ${calls}' = IoCalls(${calls}, ${outcome})`;
   };
+  const getShownName = (name: string) => {
+    const binding = bindings.get(name);
+    return (
+      today.imported.get(binding ?? "")?.path ??
+      (binding === "*default*" ? "default" : (binding ?? name))
+    );
+  };
+  const getCall = (name: string, shownArguments: string) => {
+    const declared = exported.get(name)?.node;
+    const location =
+      declared === undefined
+        ? ""
+        : `, at |-> ${JSON.stringify(`${declared.getSourceFile().fileName}:${declared.getSourceFile().getLineAndCharacterOfPosition(declared.getStart()).line + 1}`)}`;
+    return `[function |-> ${JSON.stringify(getShownName(name))}, arguments |-> ${shownArguments}${location}]`;
+  };
   const serviceActions: string[] = [];
   for (const [action, bounds] of actions) {
     entries.add(bindings.get(action) ?? action);
@@ -2186,7 +2201,7 @@ const planModel = (
     const step = define(
       "Step",
       (name) =>
-        `${name}(a) ==\n  LET s == StepStart(${getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(<<${startIndex}, [i \\in DOMAIN converted.args |-> Shown(converted.s, converted.args[i], 0)]>>)>>)` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`})`}`,
+        `${name}(a) ==\n  LET s == StepStart(${getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(<<${startIndex}, [i \\in DOMAIN converted.args |-> Shown(converted.s, converted.args[i], 0)]>>)>>)` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`}, ${JSON.stringify(`${getShownName(action)} ${today.awaited.has(action) ? "rejects" : "throws"}: `)}, ${getCall(action, `<<${bounds.map((_value, index) => `a[${index + 2}]`).join(", ")}>>`)})`}`,
     );
     if (startIndex !== undefined) {
       serviceActions.push(
@@ -2450,13 +2465,6 @@ const planModel = (
   };
   for (const item of config.invariants) defineInvariant(item);
   for (const item of config.constraints) defineInvariant(item);
-  const getShownName = (name: string) => {
-    const binding = bindings.get(name);
-    return (
-      today.imported.get(binding ?? "")?.path ??
-      (binding === "*default*" ? "default" : (binding ?? name))
-    );
-  };
   const changes: string[] = [];
   const convertedTables = new Map<string, string>();
   const getConvertedTable = (set: Expression, converter: string, isSkippable: boolean) => {
@@ -2613,12 +2621,7 @@ const planModel = (
           `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned # ""}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} ${thrownVerb}: `)} \\o m>>\n     ELSE IF t # {} THEN LET m == OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} ${thrownVerb} (not a violation): `)} \\o m>>${strayed}\n     ELSE <<>>`,
       );
       const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
-      const declared = exported.get(name)?.node;
-      const location =
-        declared === undefined
-          ? ""
-          : `, at |-> ${JSON.stringify(`${declared.getSourceFile().fileName}:${declared.getSourceFile().getLineAndCharacterOfPosition(declared.getStart()).line + 1}`)}`;
-      const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${outcome}[4]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]${location}]) ELSE PrintT(${outcome}[4])`;
+      const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${outcome}[4]) /\\ PrintT(${getCall(name, `${outcome}[3]`)}) ELSE PrintT(${outcome}[4])`;
       if (isStateless) {
         changes.push(changed);
         checkSteps.push(
