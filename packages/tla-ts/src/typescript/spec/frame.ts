@@ -3374,7 +3374,8 @@ export const frameModel = (
     return parameter === undefined ||
       chosen.has(parameter) ||
       !used.every((candidate) => chosen.has(candidate)) ||
-      !isSetType(checker.getTypeAtLocation(set))
+      !isSetType(checker.getTypeAtLocation(set)) ||
+      findWrittenState(set, new Set()) !== undefined
       ? undefined
       : { parameter, isDependent: used.length > 0 };
   };
