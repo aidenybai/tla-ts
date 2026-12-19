@@ -1212,6 +1212,30 @@ export const measure = (box: Box) => {
     expect(result.stdout).toContain('"check throws: -2147483647"\n');
   });
 
+  it("calls an export with each bigint literal its parameter takes, and names why it calls none with a fraction", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "model.ts"),
+      `export const add = (x: 1n | 2n): bigint => {\n  if (x === 2n) throw new Error(String(x));\n  return x;\n};\nexport const pick = (v: -1 | 0.5 | 1000): number => v;\nexport const wide = (x: 0x80000000n): bigint => x;\n`,
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { add } from "./model.ts";\nfor (const x of [1n, 2n]) {\n  try {\n    console.log(String(add(x)));\n  } catch (error) {\n    console.log(error.message);\n  }\n}\n',
+    );
+    expect(runNode(directory, "run.ts").stdout).toBe("1\n2\n");
+    const result = runCli(directory, ["-strictThrows", "model.ts"]);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(
+      '"add throws: 2"\n[function |-> "add", arguments |-> <<[bigint |-> 2]>>, at |-> "model.ts:1"]\n',
+    );
+    expect(result.stdout).toContain(
+      "tla-ts calls no pick: its parameter v takes values it can't list: 0.5 isn't an integer, and tla-ts lists only integers\n",
+    );
+    expect(result.stdout).toContain(
+      "tla-ts calls no wide: its parameter x takes values it can't list: 2147483648n is outside the 32-bit integers that TLC lists\n",
+    );
+  });
+
   describe("checks a directory as one service", () => {
     const getTraceOutput = (stdout: string) =>
       stdout.replaceAll(/ line \d+, col \d+ to line \d+, col \d+ of module ProgramCode/g, "");
