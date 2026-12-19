@@ -236,11 +236,11 @@ export const checkWithClock = async (
       if (hostKeys.length === 0) return result;
     } catch (error) {
       if (error instanceof TlaEvalSourceError) {
-        return checkLearning({ ...attemptOptions, ...learnKeys([...hostKeys, error.key]) });
+        return checkLearning({ ...attemptOptions, ...(await learnKeys([...hostKeys, error.key])) });
       }
       if (hostKeys.length === 0) throw error;
     }
-    return checkLearning({ ...attemptOptions, ...learnKeys(hostKeys) });
+    return checkLearning({ ...attemptOptions, ...(await learnKeys(hostKeys)) });
   };
   const natives =
     options.natives === undefined && options.preparedModules !== undefined
