@@ -123,12 +123,10 @@ const TrajectoryFold = (props: FoldProps) => {
         type="button"
         aria-expanded={isOpen}
         onClick={() => setOpen(!isOpen)}
-        className="group flex max-w-full min-w-0 cursor-pointer items-center gap-1 self-start rounded-xs text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint"
+        className="group flex max-w-full min-w-0 cursor-pointer items-center gap-1 self-start rounded-xs text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint pointer-coarse:py-3"
       >
-        <span className="shrink-0 text-muted-foreground group-hover:text-foreground">
-          {props.label.action}
-        </span>
-        <span className="min-w-0 truncate text-muted-foreground/60 group-hover:text-muted-foreground">
+        <span className="shrink-0 text-foreground">{props.label.action}</span>
+        <span className="min-w-0 truncate text-muted-foreground group-hover:text-foreground">
           {props.label.details}
         </span>
         <IconChevronSm
@@ -166,7 +164,7 @@ const TrajectoryEntryRow = (props: EntryProps) => {
     return (
       <p
         className={cn(
-          "whitespace-pre-wrap wrap-anywhere text-foreground",
+          "whitespace-pre-wrap wrap-anywhere text-foreground pointer-coarse:my-1.5",
           props.entry.source === "user" && "rounded-lg bg-muted px-3 py-2",
         )}
       >
@@ -192,7 +190,7 @@ const TrajectoryEntryRow = (props: EntryProps) => {
       {tools.length === 1 ? (
         <TrajectoryToolCard tool={tools[0]} />
       ) : (
-        <ol className="flex flex-col gap-1">
+        <ol className="flex flex-col gap-1 pointer-coarse:gap-0">
           {tools.map((tool) => (
             <li key={tool.call.tool_call_id} className="min-w-0">
               <TrajectoryFold label={getToolLabel(tool.call)}>
@@ -224,7 +222,7 @@ const TrajectorySteps = () => {
           Loading the trajectory
         </p>
       ) : (
-        <ol className="flex h-full flex-col gap-3 overflow-y-auto px-4 py-3">
+        <ol className="flex h-full flex-col gap-3 overflow-y-auto px-4 py-3 pointer-coarse:gap-0">
           {getTrajectory(context.load.trajectory).map((entry) => (
             <li key={entry.key} className="min-w-0">
               <TrajectoryEntryRow entry={entry} />
