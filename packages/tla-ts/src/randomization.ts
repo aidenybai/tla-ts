@@ -10,6 +10,7 @@ import {
   type JavaRandom,
 } from "./tlc/random";
 import {
+  createEnumeratedSet,
   createSet,
   getCardinality,
   isTlcEnumerable,
@@ -142,7 +143,7 @@ export const createRandomizationOperators = (runtime: CheckerRuntime): Builtin[]
         if (typeof set !== "object" || !ALLOCATING_FIRST_KINDS.has(set.kind)) toFiniteSet(set);
         throw new TlaEvaluationError("Requested array size exceeds VM limit");
       }
-      return createSet(getRandomSubset(count, set, runtime.getRandom(), runtime.version));
+      return createEnumeratedSet(getRandomSubset(count, set, runtime.getRandom(), runtime.version));
     }),
     RANDOM_SUBSET_SIGNATURE,
   ),
